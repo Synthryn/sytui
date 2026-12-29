@@ -54,3 +54,27 @@ describe("render under fake setTimeout", () => {
     expect(view.frame()).not.toContain("Leaving body");
   });
 });
+
+describe("user.advanceTime", () => {
+  afterEach(async () => {
+    await view?.unmount();
+    view = undefined;
+  });
+
+  it("runs the component timers that fall due, without waiting for them", async () => {
+    // Longer than the test may take on the real clock.
+    const exit = 600_000;
+    const scene = (isOpen: boolean) =>
+      h(
+        ModalOverlay,
+        { isOpen, exitDuration: exit },
+        h(Modal, null, h(Dialog, { "aria-label": "Note" }, "Leaving body")),
+      );
+    view = await render(scene(true), { columns: 40, rows: 12 });
+    await view.rerender(scene(false));
+    await view.user.advanceTime(exit / 2);
+    expect(view.frame()).toContain("Leaving body");
+    await view.user.advanceTime(exit / 2);
+    expect(view.frame()).not.toContain("Leaving body");
+  });
+});

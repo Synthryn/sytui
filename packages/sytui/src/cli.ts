@@ -5,11 +5,16 @@ import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseDevArguments, runDev, SytuiDevError } from "./dev.ts";
 import { parseTestArguments, runTests } from "./test-command.ts";
-import { generateSytuiStarter, SytuiStarterError, type SytuiStarterOptions } from "./starter.ts";
+import {
+  generateSytuiStarter,
+  parseStarterTemplate,
+  SytuiStarterError,
+  type SytuiStarterOptions,
+} from "./starter.ts";
 import { VERSION } from "./runtime/version.ts";
 
 const USAGE =
-  "usage: sytui starter <directory> [--name <package-name>]\n" +
+  "usage: sytui starter <directory> [--name <package-name>] [--template chat|logs|settings]\n" +
   "       sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [-- <app arguments>]\n" +
   "       sytui test [<file>...] [-- <node --test options>]\n" +
   "       sytui editor-css [--theme <file.css>]\n" +
@@ -25,31 +30,32 @@ function parseStarterArguments(arguments_: readonly string[]): SytuiStarterOptio
       "pass an empty destination directory to generate a starter",
     );
   }
-  let name: string | undefined;
-  for (let index = 1; index < arguments_.length; index += 1) {
-    const argument = arguments_[index];
-    if (argument !== "--name") {
+  const values = new Map<string, string>();
+  for (let index = 1; index < arguments_.length; index += 2) {
+    const flag = arguments_[index] ?? "";
+    if (flag !== "--name" && flag !== "--template") {
+      throw new SytuiStarterError("starter-invalid-name", `unknown starter option: ${flag}`, USAGE);
+    }
+    const value = arguments_[index + 1];
+    if (value === undefined || value.startsWith("--")) {
+      throw new SytuiStarterError("starter-invalid-name", `${flag} requires a value`, USAGE);
+    }
+    if (values.has(flag)) {
       throw new SytuiStarterError(
         "starter-invalid-name",
-        `unknown starter option: ${argument ?? ""}`,
+        `${flag} may only be supplied once`,
         USAGE,
       );
     }
-    const next = arguments_[index + 1];
-    if (next === undefined || next.startsWith("--")) {
-      throw new SytuiStarterError("starter-invalid-name", "--name requires a package name", USAGE);
-    }
-    if (name !== undefined) {
-      throw new SytuiStarterError(
-        "starter-invalid-name",
-        "--name may only be supplied once",
-        USAGE,
-      );
-    }
-    name = next;
-    index += 1;
+    values.set(flag, value);
   }
-  return name === undefined ? { directory } : { directory, name };
+  const name = values.get("--name");
+  const template = values.get("--template");
+  return {
+    directory,
+    ...(name === undefined ? {} : { name }),
+    ...(template === undefined ? {} : { template: parseStarterTemplate(template) }),
+  };
 }
 
 function reportTestFailure(cause: unknown): void {

@@ -4,8 +4,21 @@ import { Button, ButtonContext } from "../../src/components/button/index.ts";
 import { Provider, provide } from "../../src/components/shared/index.ts";
 import doc from "../../../../showcase/src/docs/button/button.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
+import * as rootContext from "../../src/react/root-context.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll } from "./support.ts";
+
+/** The default classes a `Button` of `variant` is drawn with. */
+const buttonClasses = async (variant: "primary" | "secondary"): Promise<string> => {
+  const seen: (string | undefined)[] = [];
+  const className = (values: { defaultClassName: string | undefined }): string => {
+    seen.push(values.defaultClassName);
+    return "";
+  };
+  const view = await mount(h(Button, { variant, className }, "Save"));
+  await view.unmount();
+  return String(seen.at(-1));
+};
 
 const stop = (id: string): ReactElement =>
   h("view", { key: id, id, focusable: true }, h("text", null, id));
@@ -29,7 +42,10 @@ function Saving({ log }: { log: string[] }): ReactElement {
 }
 
 describe("Button", () => {
-  afterEach(unmountAll);
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await unmountAll();
+  });
   defineLeafCells({
     doc,
     docFile: new URL("../../../../showcase/src/docs/button/button.doc.tsx", import.meta.url)
@@ -39,6 +55,15 @@ describe("Button", () => {
     token: "primary",
     property: "background",
     long: h(Button, null, "x".repeat(1000)),
+  });
+
+  it("keeps a gap between a filled button and its focus ring where the ring is pixels", async () => {
+    expect(await buttonClasses("primary")).not.toContain("ring-offset");
+    vi.spyOn(rootContext, "useDrawing").mockReturnValue("pixels");
+    expect(await buttonClasses("primary")).toContain(
+      "data-[focus-visible]:ring-offset-2 data-[focus-visible]:ring-offset-background",
+    );
+    expect(await buttonClasses("secondary")).not.toContain("ring-offset");
   });
 
   it("presses with Enter and Space and publishes a named button", async () => {
@@ -225,6 +250,11 @@ describe("Button", () => {
     await view.user.press(view.getByText("Saving", { exact: false }));
     expect(log).toEqual(["press"]);
     expect(getFocused()).not.toBeNull();
+  });
+
+  it("a small pending button shows its spinner before the label", async () => {
+    const view = await mount(h(Button, { size: "small", isPending: true }, "Save"));
+    expect(view.frame()).toMatch(/[\u2800-\u28ff]Save/u);
   });
 
   it("a pending button renders its spinner without a React warning", async () => {

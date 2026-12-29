@@ -1,7 +1,16 @@
 import { useState, type ReactElement } from "react";
 import type { SortDescriptor } from "react-stately";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Cell, Column, Row, Table, TableBody, TableHeader } from "@synthryn/sytui";
+import {
+  Cell,
+  Column,
+  Row,
+  Table,
+  TableBody,
+  TableHeader,
+  TableLayout,
+  Virtualizer,
+} from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
@@ -82,6 +91,27 @@ const Empty = () => (
 );
 // #endregion
 
+// #region variant: Many rows
+const ManyRows = () => (
+  <Virtualizer layout={TableLayout}>
+    <Table aria-label="Log" className="h-[10lh]">
+      <TableHeader>
+        <Column id="line" isRowHeader>
+          Line
+        </Column>
+      </TableHeader>
+      <TableBody items={Array.from({ length: 10_000 }, (_, id) => ({ id }))}>
+        {(item) => (
+          <Row id={item.id}>
+            <Cell>{`Entry ${item.id + 1}`}</Cell>
+          </Row>
+        )}
+      </TableBody>
+    </Table>
+  </Virtualizer>
+);
+// #endregion
+
 const doc: ComponentDoc = {
   name: "Table",
   stage: "wide",
@@ -145,6 +175,28 @@ const SortableWithARowAction = () => <SortableFiles />;`,
     </TableHeader>
     <TableBody renderEmptyState={() => "No results"} children={[]} />
   </Table>
+);`,
+    },
+    {
+      title: "Many rows",
+      Demo: ManyRows,
+      source: `const ManyRows = () => (
+  <Virtualizer layout={TableLayout}>
+    <Table aria-label="Log" className="h-[10lh]">
+      <TableHeader>
+        <Column id="line" isRowHeader>
+          Line
+        </Column>
+      </TableHeader>
+      <TableBody items={Array.from({ length: 10_000 }, (_, id) => ({ id }))}>
+        {(item) => (
+          <Row id={item.id}>
+            <Cell>{\`Entry \${item.id + 1}\`}</Cell>
+          </Row>
+        )}
+      </TableBody>
+    </Table>
+  </Virtualizer>
 );`,
     },
   ],

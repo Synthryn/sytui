@@ -34,7 +34,7 @@ use sample::{
     Edges, composite_clip, edges, intersect, layer_of, layout_rect, mul255, paint_rect,
     rgb_background, rgb_foreground, sample_gradient, sample_gradient_at, surround, within,
 };
-use shading::Half;
+use shading::{Canvas, Half, push_halves};
 
 type Rgb = (u8, u8, u8);
 
@@ -210,12 +210,23 @@ pub(super) fn lower_to_composite(
     };
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
     let Lowering {
-        mut surfaces, borders, caps_drawn, halves, text_extents, depth, warnings, ..
+        mut surfaces,
+        borders,
+        caps_drawn,
+        halves,
+        text_extents,
+        backdrop,
+        depth,
+        warnings,
+        ..
     } = lowering;
     let mut lines = Vec::new();
-    let outlines = push_borders(borders, &mut surfaces, &mut lines, (sidecar, profile, depth))?;
-    if outlines.is_empty() && caps_drawn.is_empty() && halves.is_empty() {
-        return Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings));
+    let target = (sidecar, profile, depth);
+    let outlines = push_borders(borders, &mut surfaces, &mut lines, (columns, rows), target)?;
+    let canvas = Canvas { columns, rows, depth, backdrop };
+    if outlines.is_empty() && caps_drawn.is_empty() {
+        push_halves(&mut surfaces, halves, &text_extents, target)?;
+        return canvas.finish(&surfaces, warnings);
     }
     // Rings, outlines and caps are decoration: CSS never draws them over content text. The
     // content is composed first, and a decoration yields the cells (a ring side, a cap) that hold
@@ -237,6 +248,8 @@ pub(super) fn lower_to_composite(
             })
         })
     };
+    // Under the rings and outlines: their lines cross a shadow's rim and a gradient's halves.
+    push_halves(&mut surfaces, halves, &text_extents, target)?;
     let mut joins = Joins::new();
     for ((order, _), border) in outlines {
         border.append(
@@ -269,11 +282,7 @@ pub(super) fn lower_to_composite(
             Some(_) => {}
         }
     }
-    for half in halves {
-        let covered = half.below(&text_extents) || holds_glyph(half.cell.x, half.cell.y);
-        half.surfaces(sidecar, profile, depth, covered, &mut surfaces)?;
-    }
-    Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings))
+    canvas.finish(&surfaces, warnings)
 }
 
 /// A box's border by paint order, and whether it is a ring around the box.
@@ -284,6 +293,7 @@ fn push_borders(
     borders: BTreeMap<(u64, bool), BorderBox>,
     surfaces: &mut Vec<PaintSurface>,
     lines: &mut Vec<Line>,
+    (columns, rows): (usize, usize),
     (sidecar, profile, depth): (&CellSidecar, UnicodeProfile, AnsiColorDepth),
 ) -> Result<Vec<BorderEntry>, FramePipelineError> {
     let (mut outlines, mut borders): (Vec<_>, Vec<_>) =
@@ -308,7 +318,7 @@ fn push_borders(
             &mut Joins::new(),
         )?;
     }
-    join_touching(lines);
+    join_touching(lines, surfaces, (columns, rows), profile)?;
     push_lines(surfaces, lines, profile)?;
     Ok(outlines)
 }

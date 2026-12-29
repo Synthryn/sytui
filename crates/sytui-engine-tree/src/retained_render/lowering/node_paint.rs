@@ -253,7 +253,7 @@ impl NodePaint<'_> {
                 record.scale,
                 (
                     ascii_lines,
-                    if record.pixel { border_line_styles(node) } else { cell_line_styles(node) },
+                    if record.pixel { border_line_styles(node) } else { cell_line_styles(node)? },
                 ),
                 record.moved.is_surface(),
                 record.pixel.then(|| pixel_border_colors(node, &record.style)).flatten(),

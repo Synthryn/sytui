@@ -80,8 +80,7 @@ const OWN_STEPS = {
     step("unit-slow", pnpm("test:release:slow")),
     step("unit-tests", pnpm("test:prepared:unit")),
     step("pack", pnpm("pack")),
-    // Reported only: a changed count warns until the numbers have proved stable.
-    step("counts", pnpm("check:counts"), { advisory: true }),
+    step("counts", pnpm("check:counts")),
     step("pty", pnpm("test:prepared:pty")),
     step("unicode-contract", [
       "pnpm",

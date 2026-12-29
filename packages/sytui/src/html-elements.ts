@@ -40,6 +40,8 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly onAction?: UIActionHandler;
   readonly hidden?: boolean;
   readonly disabled?: boolean;
+  /** Takes the focus when it mounts, if it can be focused. */
+  readonly autoFocus?: boolean;
   readonly tabIndex?: number;
   /** `false`: a click activates the element but leaves focus where it was; Tab still reaches it. */
   readonly pointerFocus?: boolean;

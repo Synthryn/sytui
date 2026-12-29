@@ -16,7 +16,12 @@ import type {
   SytuiTerminalDimensions,
 } from "./facade-types.ts";
 import { createSourceApp } from "./host-app.ts";
-import { releaseSessionHolds, startEngineTimer } from "./runtime/timers.ts";
+import {
+  driveTimers,
+  releaseSessionHolds,
+  startEngineTimer,
+  type TimerDriver,
+} from "./runtime/timers.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import type { SytuiTheme } from "./public-types.ts";
@@ -42,6 +47,7 @@ export type {
   RoleQueryOptions,
   Screen,
   TestHandle,
+  TestIdHandle,
   TextMatcher,
   TextQueryOptions,
 } from "./testing-screen.ts";
@@ -165,20 +171,38 @@ async function listening(input: TestInputStream): Promise<void> {
   throw new Error("render: the application did not start reading input");
 }
 
-/** Moves the motion clock. Clicks count by it too, not by how fast the machine runs the test. */
-function createTestClock(motion: () => ((millis: number) => void) | undefined): {
+/**
+ * Moves the motion clock and the component timers together. Clicks count by it too, not by how
+ * fast the machine runs the test.
+ */
+function createTestClock(
+  motion: () => ((millis: number) => void) | undefined,
+  timers: TimerDriver,
+): {
   now: () => number;
-  advanceClock: (millis: number) => void;
+  advance: (millis: number, settle: () => Promise<void>) => Promise<void>;
   nextGesture: () => void;
 } {
   let now = 0;
+  const move = (millis: number): void => {
+    const advance = motion();
+    if (advance === undefined) throw new Error("user.advanceTime: no native session");
+    advance(millis);
+    now += millis;
+  };
   return {
     now: () => now,
-    advanceClock: (millis) => {
-      const advance = motion();
-      if (advance === undefined) throw new Error("user.advanceTime: no native session");
-      advance(millis);
-      now += millis;
+    advance: async (millis, settled) => {
+      let remaining = millis;
+      // Each timer runs at its own time: what it starts is animated and timed from there.
+      for (let passed = timers.runNext(remaining); passed !== null;) {
+        move(passed);
+        remaining -= passed;
+        await settled();
+        passed = timers.runNext(remaining);
+      }
+      timers.pass(remaining);
+      move(remaining);
     },
     nextGesture: () => {
       now += 1000;
@@ -221,6 +245,14 @@ function terminalEnvironment(options: RenderOptions) {
   };
 }
 
+function footerOptions({ screenMode, footerHeight, footerMaxHeight }: RenderOptions) {
+  return {
+    ...(screenMode === undefined ? {} : { screenMode }),
+    ...(footerHeight === undefined ? {} : { footerHeight }),
+    ...(footerMaxHeight === undefined ? {} : { footerMaxHeight }),
+  };
+}
+
 /** When the run itself failed, `cause` may only say that the app was closing: the reason. */
 function failureOf(running: Promise<unknown>, cause: unknown): Promise<unknown> {
   return running.then(
@@ -249,7 +281,9 @@ export async function render(
     }),
   });
   let advanceClock: ((millis: number) => void) | undefined;
-  const clock = createTestClock(() => advanceClock);
+  // Before the tree mounts, so the timers it starts are driven too.
+  const timers = driveTimers();
+  const clock = createTestClock(() => advanceClock, timers);
   let committed: SytuiFrameAccessibility | null = null;
   const assembly = createDirectAppAssembly({
     ...(options.theme === undefined ? {} : { theme: options.theme }),
@@ -267,6 +301,7 @@ export async function render(
     ...(options.onError === undefined ? {} : { onError: options.onError }),
   });
   await assembly.ready.catch((cause: unknown) => {
+    timers.release();
     assembly.unmount();
     throw cause;
   });
@@ -274,11 +309,7 @@ export async function render(
   const app: SytuiApp<null> = createSourceApp({
     inline,
     advanced: {
-      ...(options.screenMode === undefined ? {} : { screenMode: options.screenMode }),
-      ...(options.footerHeight === undefined ? {} : { footerHeight: options.footerHeight }),
-      ...(options.footerMaxHeight === undefined
-        ? {}
-        : { footerMaxHeight: options.footerMaxHeight }),
+      ...footerOptions(options),
       nativeSession: observedHeadlessNativeSession((session) => {
         advanceClock = session.testAdvanceMotionClock?.bind(session);
       }),
@@ -310,7 +341,10 @@ export async function render(
       assembly.unmount();
       await app.close();
       await running;
-    }).finally(restoreHolds);
+    }).finally(() => {
+      timers.release();
+      restoreHolds();
+    });
     return closing;
   };
   try {

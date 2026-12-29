@@ -5,6 +5,7 @@ import {
   fieldOutline,
   fieldPadding,
   type Control,
+  type FieldFocus,
   type TextSize,
 } from "./control.ts";
 
@@ -21,5 +22,5 @@ export const FieldGroupContext = createContext(false);
  * The box of a field: as tall as a button of the same size, its content in the middle from top to
  * bottom. `focus` names the state that shows the focus outline.
  */
-export const fieldBox = (control: Control, focus: Parameters<typeof fieldOutline>[1]): string =>
+export const fieldBox = (control: Control, focus: FieldFocus): string =>
   `${LEADING} ${control.box} ${fieldPadding(control)} text-foreground ${fieldOutline(control, focus)}`;

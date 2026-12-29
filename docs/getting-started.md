@@ -68,6 +68,9 @@ starter. It refuses to overwrite a non-empty directory:
 npx @synthryn/sytui starter ./my-terminal-app
 ```
 
+`--template chat`, `--template logs` or `--template settings` writes a smaller app instead, with its
+test: a streaming chat, a log viewer with a filter, or a settings form.
+
 ## TypeScript
 
 The project is an ES module, needs React's and Node's types, and takes its JSX runtime from SyTUI:

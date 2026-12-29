@@ -78,7 +78,8 @@ impl RasterCanvas {
             let line = if line < 1.0 { thickness } else { line };
             let gap = thickness - line;
             if rect.stroke == 0 {
-                for offset in [0.0, gap] {
+                let offsets: &[f32] = if gap > 0.0 { &[0.0, gap] } else { &[0.0] };
+                for &offset in offsets {
                     let strip = if across {
                         (x, y + offset, width, line)
                     } else {
@@ -89,6 +90,10 @@ impl RasterCanvas {
                 return Ok(());
             }
             fill(rounded_ring_path((x, y, width, height), radii, line), FillRule::EvenOdd);
+            // Without a gap the two lines are one: painted twice, a translucent border darkens.
+            if gap <= 0.0 {
+                return Ok(());
+            }
             let inner = (x + gap, y + gap, width - 2.0 * gap, height - 2.0 * gap);
             let radii = radii.map(|radius| (radius - gap).max(0.0));
             fill(rounded_ring_path(inner, radii, line), FillRule::EvenOdd);

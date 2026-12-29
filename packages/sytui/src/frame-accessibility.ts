@@ -39,6 +39,8 @@ function frameAccessibility(
         name: node?.name ?? null,
         state: node?.state ?? null,
         bounds: visible,
+        rect: Object.freeze({ ...placement.rect }),
+        contentRect: Object.freeze({ ...placement.contentRect }),
         focused: focusedNodeId === placement.node,
         hovered: hover.has(placement.node),
       }),

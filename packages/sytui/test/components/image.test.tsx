@@ -101,6 +101,29 @@ describe("Image", () => {
     expect(view.screen.getByText(/cut short/u)).toBeDefined();
   });
 
+  it("says why a complete file cannot be decoded, beside its alt text", async () => {
+    const bytes = atob(PNG);
+    // One byte of the pixel data is wrong: the header and the end marker are whole.
+    const at = bytes.indexOf("IDAT") + 6;
+    const data = btoa(
+      `${bytes.slice(0, at)}${String.fromCodePoint(bytes.charCodeAt(at) ^ 0xff)}${bytes.slice(at + 1)}`,
+    );
+    const reasons: string[] = [];
+    const view = await mount(
+      h(Image, {
+        alt: "Swatch",
+        bounds: { columns: 60, rows: 6 },
+        source: { mimeType: "image/png", data },
+        onError: (reason: string) => void reasons.push(reason),
+      }),
+      { columns: 80, rows: 12 },
+    );
+    expect(view.frame()).toContain("error:");
+    expect(view.frame()).toContain("(Swatch)");
+    expect(reasons).toHaveLength(1);
+    expect(withProp("image.alt").props["image.source"]).toBeUndefined();
+  });
+
   it("keeps the sibling and says why when a 2049 x 2048 picture is refused", async () => {
     const view = await mount(
       h(

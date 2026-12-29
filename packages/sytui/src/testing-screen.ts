@@ -93,6 +93,14 @@ export interface TestHandle {
   readonly bounds: Readonly<{ column: number; row: number; width: number; height: number }> | null;
 }
 
+/** An element found by its `data-testid`, with the boxes the last frame gave it. */
+export interface TestIdHandle extends TestHandle {
+  /** The border box as laid out, also where it is scrolled or clipped out of view. */
+  readonly rect: SytuiFrameNode["rect"];
+  /** The box inside the border and padding. */
+  readonly contentRect: SytuiFrameNode["contentRect"];
+}
+
 export interface Screen {
   getByText: (text: TextMatcher, options?: TextQueryOptions) => TestHandle;
   queryByText: (text: TextMatcher, options?: TextQueryOptions) => TestHandle | null;
@@ -129,12 +137,12 @@ export interface Screen {
     waitOptions?: WaitForOptions,
   ) => Promise<TestHandle[]>;
   /** Elements by their `data-testid`; `bounds` is the box of cells they show. */
-  getByTestId: (testId: TextMatcher) => TestHandle;
-  queryByTestId: (testId: TextMatcher) => TestHandle | null;
-  findByTestId: (testId: TextMatcher, waitOptions?: WaitForOptions) => Promise<TestHandle>;
-  getAllByTestId: (testId: TextMatcher) => TestHandle[];
-  queryAllByTestId: (testId: TextMatcher) => TestHandle[];
-  findAllByTestId: (testId: TextMatcher, waitOptions?: WaitForOptions) => Promise<TestHandle[]>;
+  getByTestId: (testId: TextMatcher) => TestIdHandle;
+  queryByTestId: (testId: TextMatcher) => TestIdHandle | null;
+  findByTestId: (testId: TextMatcher, waitOptions?: WaitForOptions) => Promise<TestIdHandle>;
+  getAllByTestId: (testId: TextMatcher) => TestIdHandle[];
+  queryAllByTestId: (testId: TextMatcher) => TestIdHandle[];
+  findAllByTestId: (testId: TextMatcher, waitOptions?: WaitForOptions) => Promise<TestIdHandle[]>;
   /** The node that holds keyboard focus, or null. */
   focused: () => TestHandle | null;
   /** What the terminal shows in one cell: its text, colours and attributes. */
@@ -298,7 +306,7 @@ function queryAllRole(
   return found.map((node) => nodeHandle(app, node, runs));
 }
 
-function testIdHandle(app: SytuiApp<null>, node: SytuiFrameNode): TestHandle {
+function testIdHandle(app: SytuiApp<null>, node: SytuiFrameNode): TestIdHandle {
   const rect = node.bounds;
   const text = runsOf(app)
     .filter((span) => rect !== null && within(rect, span))
@@ -313,6 +321,8 @@ function testIdHandle(app: SytuiApp<null>, node: SytuiFrameNode): TestHandle {
     column: at?.column ?? null,
     row: rect === null ? null : rect.row + Math.floor(rect.height / 2),
     bounds: rect === null ? null : Object.freeze({ ...rect }),
+    rect: node.rect,
+    contentRect: node.contentRect,
   });
 }
 
@@ -327,12 +337,12 @@ function roleLabel(role: SytuiAccessibilityNode["role"], options: RoleQueryOptio
 }
 
 /** The `queryBy`, `getBy`, `getAllBy` and `find` variants of one query, as Testing Library has them. */
-function queries<Matcher, Options>(
-  queryAll: (matcher: Matcher, options?: Options) => TestHandle[],
+function queries<Matcher, Options, Handle extends TestHandle = TestHandle>(
+  queryAll: (matcher: Matcher, options?: Options) => Handle[],
   label: (matcher: Matcher, options?: Options) => string,
   settle: () => Promise<void>,
 ) {
-  const queryBy = (matcher: Matcher, options?: Options): TestHandle | null => {
+  const queryBy = (matcher: Matcher, options?: Options): Handle | null => {
     const found = queryAll(matcher, options);
     if (found.length > 1) {
       throw new Error(
@@ -343,12 +353,12 @@ function queries<Matcher, Options>(
   };
   const missing = (matcher: Matcher, options?: Options): Error =>
     new Error(`screen: ${label(matcher, options)} not found`);
-  const getBy = (matcher: Matcher, options?: Options): TestHandle => {
+  const getBy = (matcher: Matcher, options?: Options): Handle => {
     const handle = queryBy(matcher, options);
     if (handle === null) throw missing(matcher, options);
     return handle;
   };
-  const getAllBy = (matcher: Matcher, options?: Options): TestHandle[] => {
+  const getAllBy = (matcher: Matcher, options?: Options): Handle[] => {
     const found = queryAll(matcher, options);
     if (found.length === 0) throw missing(matcher, options);
     return found;

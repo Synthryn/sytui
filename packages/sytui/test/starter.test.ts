@@ -71,14 +71,14 @@ describe("sytui starter", () => {
         "tsconfig.json",
         ".oxlintrc.json",
         "README.md",
-        "AGENTS.md",
-        "CLAUDE.md",
         ".gitignore",
         "sytui.config.ts",
         "src/app.tsx",
         "src/main.tsx",
         "src/app.test.tsx",
         "src/bun-smoke.test.tsx",
+        "AGENTS.md",
+        "CLAUDE.md",
         ".claude/skills/sytui/SKILL.md",
       ]);
       expect(secondResult.files).toEqual(firstResult.files);
@@ -139,6 +139,53 @@ describe("sytui starter", () => {
       const mainImports = importedPackages(emittedMain);
       expect(appImports).toEqual(["@synthryn/sytui/jsx-runtime", "react", "@synthryn/sytui"]);
       expect(mainImports).toEqual(["@synthryn/sytui/jsx-runtime", "@synthryn/sytui", "./app.js"]);
+    } finally {
+      cleanup(root);
+    }
+  });
+
+  it("writes a tested example as the app of a template", () => {
+    const root = temporaryRoot();
+    try {
+      for (const template of ["chat", "logs", "settings"] as const) {
+        const directory = join(root, template);
+        const { files } = generateSytuiStarter({ directory, template });
+        expect(files).toContain("src/app.test.tsx");
+        expect(files).not.toContain("src/bun-smoke.test.tsx");
+        const example = join(import.meta.dirname, "../../../examples", template);
+        expect(fs.readFileSync(join(directory, "src/app.tsx"), "utf8")).toBe(
+          fs.readFileSync(join(example, "app.tsx"), "utf8"),
+        );
+        const main = fs.readFileSync(join(directory, "src/main.tsx"), "utf8");
+        expect(main).toMatch(/from "\.\/app\.js";/u);
+        expect(main).not.toContain("examples/");
+        expect(readRecord(join(directory, "package.json")).scripts).not.toHaveProperty("test:bun");
+      }
+      expect(
+        () =>
+          void Reflect.apply(generateSytuiStarter, undefined, [
+            { directory: join(root, "other"), template: "todo" },
+          ]),
+      ).toThrowError(expect.objectContaining({ code: "starter-unknown-template" }));
+      expect(fs.existsSync(join(root, "other"))).toBe(false);
+    } finally {
+      cleanup(root);
+    }
+  });
+
+  it("names only package files that exist in the instructions for agents", () => {
+    const root = temporaryRoot();
+    try {
+      const directory = join(root, "app");
+      generateSytuiStarter({ directory });
+      const notes = fs.readFileSync(join(directory, "AGENTS.md"), "utf8");
+      const repository = join(import.meta.dirname, "../../..");
+      const pages = [...notes.matchAll(/^- `([a-z/-]+\.md)`/gmu)].flatMap((match) =>
+        match.slice(1),
+      );
+      expect(pages.length).toBeGreaterThan(0);
+      for (const page of pages)
+        expect(fs.existsSync(join(repository, "docs", page)), page).toBe(true);
     } finally {
       cleanup(root);
     }

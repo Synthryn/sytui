@@ -7,7 +7,7 @@ mod handle_fixture;
 mod style_program_paint_common;
 use style_program_paint_common::*;
 
-use sytui_engine::{AnsiColor, CommittedFrame};
+use sytui_engine::{AnsiColor, CommittedFrame, Engine};
 use sytui_protocol::{Mutation, PropertyValue};
 
 const BG_RED_500_HALF: u32 = 10;
@@ -156,13 +156,13 @@ fn dotted_and_double_borders_use_their_glyphs_and_each_side_keeps_its_own_style(
     }
 
     // `border-top-style: dashed` alone: only the top run is dashed; its corners are the
-    // top side's light corners, the bottom and verticals stay solid.
+    // top side's light corners, the bottom and verticals stay solid, heavy at 2px.
     let top = styled_border(&[("border-top-style", "dashed")], false);
     let screen = top.screen();
     assert_eq!(screen.text_at(0, 3), Some("┄"));
-    assert_eq!(screen.text_at(3, 3), Some("─"));
-    assert_eq!(screen.text_at(2, 0), Some("│"));
-    assert_eq!(screen.text_at(2, 7), Some("│"));
+    assert_eq!(screen.text_at(3, 3), Some("━"));
+    assert_eq!(screen.text_at(2, 0), Some("┃"));
+    assert_eq!(screen.text_at(2, 7), Some("┃"));
 }
 
 #[test]
@@ -290,5 +290,37 @@ fn shadow_lg_and_a_translucent_colour_composite_below_the_box() {
     assert_eq!(blended, (149, 191, 255), "independent arithmetic");
     for column in 2..8 {
         assert_half(&frame, 5, column, rgb(blended));
+    }
+}
+
+/// Commits `engine` and checks that the five cells of row 0 sample a red-500 to blue-500
+/// gradient running left to right.
+fn assert_red_to_blue(engine: &mut Engine) {
+    let frame = commit(engine, 20);
+    for column in 0..5_u32 {
+        // The line is (0, y)..(5, y), so the centre of cell i lies at t = (i + 0.5) / 5.
+        let t = (f64::from(column) + 0.5) / 5.0;
+        let channel = |from: u8, to: u8| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "an interpolated byte"
+            )]
+            let byte = (f64::from(from) + (f64::from(to) - f64::from(from)) * t).round() as u8;
+            byte
+        };
+        let expected = (
+            channel(RED_500.0, BLUE_500.0),
+            channel(RED_500.1, BLUE_500.1),
+            channel(RED_500.2, BLUE_500.2),
+        );
+        let column = usize::try_from(column).expect("column");
+        let AnsiColor::TrueColor { red, green, blue } = background(&frame, 0, column) else {
+            unreachable!(
+                "cell {column} has no truecolor background: {:?}",
+                engine.take_style_diagnostics()
+            );
+        };
+        assert_eq!((red, green, blue), expected, "cell {column}");
     }
 }

@@ -10,14 +10,82 @@ export interface TimerOptions {
   readonly unref?: boolean;
 }
 
+// Captured at load: a test that fakes the clock must not move the deadlines of driven timers.
+const realNow = performance.now.bind(performance);
+
+/** The timers a test can move forward, while something drives them. */
+const driven = new Set<{ readonly due: number; readonly run: () => void }>();
+let drivers = 0;
+let advanced = 0;
+
 export function startTimer(
   callback: () => void,
   delayMs: number,
   options: TimerOptions = {},
 ): Timer {
-  const handle = setTimeout(callback, delayMs);
-  if (options.unref === true) handle.unref();
-  return { cancel: () => clearTimeout(handle) };
+  // A timer that does not keep the process alive watches the outside world, not the interface.
+  if (drivers === 0 || options.unref === true) {
+    const handle = setTimeout(callback, delayMs);
+    if (options.unref === true) handle.unref();
+    return { cancel: () => clearTimeout(handle) };
+  }
+  const entry = {
+    due: realNow() + advanced + delayMs,
+    run: (): void => {
+      cancel();
+      callback();
+    },
+  };
+  const handle = setTimeout(entry.run, delayMs);
+  const cancel = (): void => {
+    driven.delete(entry);
+    clearTimeout(handle);
+  };
+  driven.add(entry);
+  return { cancel };
+}
+
+/**
+ * Component timers started from now on still run on their own, and also fall due by the time a test
+ * moves this clock forward.
+ */
+export interface TimerDriver {
+  /**
+   * Run the earliest timer due within `millis` and return the whole milliseconds that passed to
+   * reach it; null when none is due.
+   */
+  runNext: (millis: number) => number | null;
+  /** Let time pass without running anything. */
+  pass: (millis: number) => void;
+  release: () => void;
+}
+
+export function driveTimers(): TimerDriver {
+  drivers += 1;
+  let released = false;
+  return {
+    runNext: (millis) => {
+      const now = realNow() + advanced;
+      let next: { readonly due: number; readonly run: () => void } | undefined;
+      for (const entry of driven) {
+        if (next === undefined || entry.due < next.due) next = entry;
+      }
+      if (next === undefined || next.due > now + millis) return null;
+      const passed = Math.min(millis, Math.max(0, Math.ceil(next.due - now)));
+      advanced += passed;
+      next.run();
+      return passed;
+    },
+    pass: (millis) => {
+      advanced += millis;
+    },
+    release: () => {
+      if (released) return;
+      released = true;
+      drivers -= 1;
+      if (drivers === 0) driven.clear();
+    },
+  };
 }
 
 // Captured at load: a test that fakes the global timers after importing SyTUI must not move the

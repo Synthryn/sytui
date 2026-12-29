@@ -1,5 +1,6 @@
 import { createElement as h, type ReactElement, type ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as rootContext from "../../src/react/root-context.ts";
 import { instanceOfHandle, type DirectHandle, type DirectRect } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/index.ts";
 import {
@@ -151,7 +152,10 @@ const place = async (locale: string, placement: string) => {
 };
 
 describe("Popover", () => {
-  afterEach(unmountAll);
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await unmountAll();
+  });
 
   defineLeafCells({
     doc,
@@ -465,6 +469,26 @@ describe("Popover", () => {
       const arrowRow = lines[popover.row];
       expect(arrowRow).toContain("\u25B2");
       expect(arrowRow?.indexOf("\u25B2")).toBe(trigger.column + Math.floor(trigger.width / 2));
+    });
+
+    it("stands between the popover and the trigger where the border is a line of pixels", async () => {
+      vi.spyOn(rootContext, "useDrawing").mockReturnValue("pixels");
+      const refs: Refs = {};
+      const view = await mount(
+        page({
+          refs,
+          gap: 1,
+          popover: { placement: "bottom" },
+          body: [h(OverlayArrow, { key: "a" }), h("text", { key: "t" }, "body text")],
+        }),
+        SIZE,
+      );
+      await open(view);
+      const row = view
+        .frame()
+        .split("\n")
+        .findIndex((line) => line.includes("\u25B2"));
+      expect(row).toBe(rect(refs, "popover").row - 1);
     });
 
     it("renders nothing outside a popover", async () => {

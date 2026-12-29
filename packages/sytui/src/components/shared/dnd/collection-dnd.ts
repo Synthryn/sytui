@@ -511,12 +511,15 @@ export class CollectionDnd {
     const end = start + (vertical ? rect.height : rect.width) - 1;
     const delta = point === start ? -1 : point === end ? 1 : 0;
     if (delta === 0) return false;
-    const keys = this.adapter.keys();
-    const index = keys.findIndex((key) => {
+    // Not the neighbour of the item under the pointer: the drop indicator may hold the edge row.
+    const beyond = (key: Key): boolean => {
       const item = this.adapter.handleOf(key)?.getRect() ?? null;
-      return item !== null && inRect(item, column, row);
-    });
-    const next = index === -1 ? undefined : keys[index + delta];
+      if (item === null) return false;
+      const first = vertical ? item.row : item.column;
+      return delta > 0 ? first > point : first + (vertical ? item.height : item.width) <= point;
+    };
+    const keys = this.adapter.keys();
+    const next = delta > 0 ? keys.find(beyond) : keys.findLast(beyond);
     if (next === undefined) return false;
     this.adapter.handleOf(next)?.scrollIntoView({ block: "nearest" });
     return true;

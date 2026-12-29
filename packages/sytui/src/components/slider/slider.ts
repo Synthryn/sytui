@@ -108,7 +108,7 @@ interface SliderParts {
   mirrored: boolean;
   fieldProps: FieldResult["fieldProps"];
   thumbs: Map<number, DirectHandle>;
-  /** A track painted by its own gradient: this utility class is appended and the fill is not drawn. */
+  /** A track painted by its own gradient: this `backgroundImage` is set and the fill is not drawn. */
   paint?: string;
   /** The accessible value text of a thumb, instead of the formatted number. */
   valueText?: (index: number) => string;
@@ -333,7 +333,9 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
       ...hoverProps,
       // A painted track keeps its gradient while disabled, so it fades instead.
       ...(paint !== undefined && isDisabled ? { isDisabled: true } : {}),
-      className: `relative ${resolved.className ?? ""}${paint === undefined ? "" : ` ${paint} data-[disabled]:[opacity:0.4]`}`,
+      className: `relative ${resolved.className ?? ""}${paint === undefined ? "" : " data-[disabled]:[opacity:0.4]"}`,
+      // The author's own `style` wins.
+      ...(paint === undefined ? {} : { style: { backgroundImage: paint, ...resolved.style } }),
       ...pointerProps,
       ref,
     }),

@@ -78,11 +78,11 @@ export function channelStops(color: Color, channel: ColorChannel): string[] {
   });
 }
 
-type GradientDirection = "to_right" | "to_left" | "to_top";
+type GradientDirection = "to right" | "to left" | "to top";
 
-/** The Tailwind utility of an evenly spaced linear gradient through `stops`. */
-export function gradientClass(direction: GradientDirection, stops: readonly string[]): string {
-  return `bg-[linear-gradient(${direction},${stops.join(",")})]`;
+/** An evenly spaced linear gradient through `stops`, as a `backgroundImage` value. */
+export function linearGradient(direction: GradientDirection, stops: readonly string[]): string {
+  return `linear-gradient(${direction}, ${stops.join(", ")})`;
 }
 
 /** The colour of `color` with `channel` set to `fraction` (0 to 1) of its range. */

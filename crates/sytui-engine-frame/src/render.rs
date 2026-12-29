@@ -17,6 +17,7 @@ use color::{
     style_sequence,
 };
 pub use compact::*;
+mod readable;
 pub use encode::*;
 
 const CLEAR_AND_HOME: &str = "\x1b[2J\x1b[H";
