@@ -19,6 +19,10 @@ use crate::{BindingError, BindingResult};
 const BEGIN_SYNCHRONIZED: &[u8] = b"\x1b[?2026h";
 const END_SYNCHRONIZED: &[u8] = b"\x1b[?2026l";
 const CLEAR_SCREEN: &[u8] = b"\x1b[2J";
+/// A terminal that narrowed before the frame reached it cuts a row at its edge; wrapped, the row
+/// would push the footer's rows over the written ones.
+const NO_AUTOWRAP: &[u8] = b"\x1b[?7l";
+const AUTOWRAP: &[u8] = b"\x1b[?7h";
 /// Erase from the cursor to the end of the screen.
 const CLEAR_BELOW: &[u8] = b"\x1b[J";
 
@@ -199,8 +203,13 @@ impl SplitFooter {
             }
             None => frame,
         };
+        out.extend_from_slice(NO_AUTOWRAP);
         let drawn = bytes::relative(&mut out, body, &mut self.painted);
         self.cursor = drawn.cursor;
+        for width in &mut self.painted {
+            *width = (*width).min(size.0);
+        }
+        out.extend_from_slice(AUTOWRAP);
         out.extend_from_slice(b"\x1b[0m");
         let caret = bytes::shows_caret(frame);
         if caret && drawn.clipped {
