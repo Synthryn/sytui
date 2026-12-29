@@ -272,7 +272,7 @@ describe("SyTUI malformed boundary rejection", () => {
       remedy: "correct the input",
       context: contractErrorContext({
         contractId: "sytui.core",
-        contractRevision: "0.15",
+        contractRevision: "0.16",
         instanceId: "7",
         generation: "8",
         correlationId: "9",
@@ -283,7 +283,7 @@ describe("SyTUI malformed boundary rejection", () => {
     const error = requireContractError(result);
     expect(error).toMatchObject({
       contractId: "sytui.core",
-      contractRevision: "0.15",
+      contractRevision: "0.16",
       instanceId: "7",
       generation: "8",
       correlationId: "9",

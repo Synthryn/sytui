@@ -84,14 +84,14 @@ describe("SyTUI closed JSON Schema contract", () => {
   });
 
   it("chains the schema report identity to the previous ledger revision", () => {
-    expect(schemaReport.contractRevision).toBe("sytui.core:0.15");
+    expect(schemaReport.contractRevision).toBe("sytui.core:0.16");
     expect(schemaReport.identityDecision).toMatchObject({
       kind: "new-minor-revision",
-      from: "sytui.core:0.14",
-      to: "sytui.core:0.15",
+      from: "sytui.core:0.15",
+      to: "sytui.core:0.16",
     });
     expect(schemaReport.identityDecision.previousManifestDigest).toBe(
-      requireLedgerDigest(readJson(revisionLedgerUrl), "0.14"),
+      requireLedgerDigest(readJson(revisionLedgerUrl), "0.15"),
     );
     expect(vectors.schemaCatalogDigest).toBe(schemaReport.catalogDigest);
   });

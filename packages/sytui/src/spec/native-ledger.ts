@@ -48,7 +48,16 @@ type NativeSliceRevision =
   | "0.19"
   | "0.20"
   | "0.21";
-type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11" | "0.12" | "0.13" | "0.14" | "0.15";
+type NativeSliceSpecRevision =
+  | "0.8"
+  | "0.9"
+  | "0.10"
+  | "0.11"
+  | "0.12"
+  | "0.13"
+  | "0.14"
+  | "0.15"
+  | "0.16";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
 interface NativeSliceProtocolRevision extends Readonly<Record<string, JsonValue>> {
@@ -319,7 +328,7 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "015b1a1c516772588c0d8da35d0a725feedf1022360aa0db7789294abef9df25",
+      manifestDigest: "917663a92d70abbb2cb603390fef0e739267a0554a46cb4ce84f73a6499464a6",
     }),
   ]),
 });

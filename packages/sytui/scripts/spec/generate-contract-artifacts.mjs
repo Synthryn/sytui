@@ -476,7 +476,7 @@ for (const [contractId, schemaDocument] of Object.entries(SCHEMA_DOCUMENTS)) {
     contractId,
     revision:
       contractId === "sytui.core"
-        ? "0.15"
+        ? "0.16"
         : contractId === "events"
           ? "0.9"
           : contractId === "accessibility"
@@ -498,23 +498,25 @@ const sortedDocumentReports = documentReports.toSorted((left, right) =>
 const manifest = contractManifest();
 for (const documentReport of sortedDocumentReports) {
   if (manifest.schemaHashes?.[documentReport.contractId] !== documentReport.canonicalSha256) {
-    throw new Error(`manifest schema hash is stale for ${documentReport.contractId}`);
+    throw new Error(
+      `manifest schema hash is stale for ${documentReport.contractId}; expected ${documentReport.canonicalSha256}`,
+    );
   }
 }
 const reportPayload = {
-  reportRevision: "0.15",
-  contractRevision: "sytui.core:0.15",
+  reportRevision: "0.16",
+  contractRevision: "sytui.core:0.16",
   schemaDialect: "https://json-schema.org/draft/2020-12/schema",
   canonicalization: "RFC8785",
   closure: "additionalProperties-false-on-every-object-schema",
   manifestDigest: manifest.manifestDigest,
   identityDecision: {
     kind: "new-minor-revision",
-    from: "sytui.core:0.14",
-    to: "sytui.core:0.15",
-    previousManifestDigest: "ea1e5ab57f8975df964879b618f534257b4e7fd491d97bcf600a1f8bbb071cff",
+    from: "sytui.core:0.15",
+    to: "sytui.core:0.16",
+    previousManifestDigest: "be4a6e81335c6138713cebb4fd8292c609547ce2b9803c95afebf4ac26a58e78",
     reason:
-      "Extend the closed semantic vocabulary with the menuitemcheckbox, menuitemradio, alertdialog, and navigation roles and the optional activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize, and sort state fields",
+      "Remove the ExtensionManifest schema from the closed core contract: extensions are not a goal of the first stable line",
   },
   documents: sortedDocumentReports,
 };
@@ -545,8 +547,8 @@ const cases = validInputs.map(([id, schemaId, value]) => {
   };
 });
 const canonicalValuesArtifact = {
-  fixtureRevision: "0.15",
-  contractRevision: "sytui.core:0.15",
+  fixtureRevision: "0.16",
+  contractRevision: "sytui.core:0.16",
   canonicalization: "RFC8785-after-closed-schema-validation",
   schemaCatalogDigest: report.catalogDigest,
   cases,
@@ -560,7 +562,7 @@ const invalidLines = invalidInputs.map(
 );
 const invalidReport = `# SyTUI malformed boundary fixtures
 
-Contract: \`sytui.core:0.15\`
+Contract: \`sytui.core:0.16\`
 
 These vectors are rejected before canonical hashing. Diagnostics contain only
 stable codes, bounded structural paths, and actionable remedies; fixture

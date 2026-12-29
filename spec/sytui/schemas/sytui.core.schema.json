@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sytui.dev/spec/0.15/sytui.core.schema.json",
+  "$id": "https://sytui.dev/spec/0.16/sytui.core.schema.json",
   "title": "SyTUI scene contract",
   "$ref": "#/$defs/SceneSnapshot",
   "$defs": {
@@ -29,7 +29,7 @@
           "const": "sytui.core"
         },
         "revision": {
-          "const": "0.15"
+          "const": "0.16"
         }
       },
       "required": ["contractId", "revision"],
@@ -962,7 +962,8 @@
             "0.12",
             "0.13",
             "0.14",
-            "0.15"
+            "0.15",
+            "0.16"
           ]
         },
         "semanticHash": {
@@ -1026,7 +1027,7 @@
           "const": "sytui.core"
         },
         "revision": {
-          "const": "0.15"
+          "const": "0.16"
         },
         "hashAlgorithm": {
           "const": "sha256"
@@ -1120,121 +1121,6 @@
         "revisions",
         "compatibilityAxes",
         "manifestDigest"
-      ],
-      "additionalProperties": false
-    },
-    "ExtensionManifest": {
-      "type": "object",
-      "properties": {
-        "manifestRevision": {
-          "const": "0.1"
-        },
-        "packageId": {
-          "$ref": "#/$defs/Identifier"
-        },
-        "artifactVersion": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "artifactDigest": {
-          "$ref": "#/$defs/Sha256"
-        },
-        "contractId": {
-          "const": "sytui.core"
-        },
-        "contractRevision": {
-          "const": "0.15"
-        },
-        "semanticHash": {
-          "$ref": "#/$defs/Sha256"
-        },
-        "contributionId": {
-          "$ref": "#/$defs/Identifier"
-        },
-        "displayName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "extensionClass": {
-          "type": "string",
-          "enum": ["backend", "component", "declarative", "library"]
-        },
-        "capabilityRequests": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/CapabilityRequest"
-          },
-          "minItems": 0,
-          "maxItems": 256
-        },
-        "resourceProfile": {
-          "$ref": "#/$defs/ResourceProfile"
-        },
-        "stateSchemaRevision": {
-          "$ref": "#/$defs/Uint64"
-        },
-        "platforms": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Identifier"
-          },
-          "minItems": 0,
-          "maxItems": 64,
-          "uniqueItems": true
-        },
-        "licenseExpression": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "publisher": {
-          "type": "object",
-          "properties": {
-            "name": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            },
-            "source": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048
-            }
-          },
-          "required": ["name", "source"],
-          "additionalProperties": false
-        },
-        "provenanceDigest": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/Sha256"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "manifestRevision",
-        "packageId",
-        "artifactVersion",
-        "artifactDigest",
-        "contractId",
-        "contractRevision",
-        "semanticHash",
-        "contributionId",
-        "displayName",
-        "extensionClass",
-        "capabilityRequests",
-        "resourceProfile",
-        "stateSchemaRevision",
-        "platforms",
-        "licenseExpression",
-        "publisher",
-        "provenanceDigest"
       ],
       "additionalProperties": false
     },

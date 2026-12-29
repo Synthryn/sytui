@@ -7,7 +7,7 @@ export type OverflowValue = "clip" | "hidden" | "scroll" | "visible";
 
 interface ContractIdentity {
   readonly contractId: "sytui.core";
-  readonly revision: "0.15";
+  readonly revision: "0.16";
 }
 
 type SurfaceKind = "fixed" | "fullscreen" | "inline" | "virtual";

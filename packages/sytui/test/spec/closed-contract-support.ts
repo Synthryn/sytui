@@ -132,8 +132,8 @@ export function loadVectors(): ContractVectors {
   const artifact = readJson(vectorsUrl);
   if (
     !isUnknownObject(artifact) ||
-    artifact.fixtureRevision !== "0.15" ||
-    artifact.contractRevision !== "sytui.core:0.15" ||
+    artifact.fixtureRevision !== "0.16" ||
+    artifact.contractRevision !== "sytui.core:0.16" ||
     artifact.canonicalization !== "RFC8785-after-closed-schema-validation" ||
     typeof artifact.schemaCatalogDigest !== "string" ||
     !Array.isArray(artifact.cases) ||
@@ -214,8 +214,8 @@ export function loadSchemaReport(): SchemaReport {
   const report = readJson(reportUrl);
   if (
     !isUnknownObject(report) ||
-    report.reportRevision !== "0.15" ||
-    report.contractRevision !== "sytui.core:0.15" ||
+    report.reportRevision !== "0.16" ||
+    report.contractRevision !== "sytui.core:0.16" ||
     report.schemaDialect !== "https://json-schema.org/draft/2020-12/schema" ||
     report.closure !== "additionalProperties-false-on-every-object-schema" ||
     typeof report.catalogDigest !== "string" ||

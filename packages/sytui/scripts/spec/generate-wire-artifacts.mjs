@@ -81,11 +81,13 @@ function validateSourceManifests(coreManifest, nativeManifest) {
   if (nativeManifest.specRevision !== coreManifest.revision) {
     throw new Error("native slice and core manifest revisions disagree");
   }
-  if (sha256CanonicalWithoutDigest(coreManifest) !== coreManifest.manifestDigest) {
-    throw new Error("core manifest digest is stale");
+  const coreDigest = sha256CanonicalWithoutDigest(coreManifest);
+  if (coreDigest !== coreManifest.manifestDigest) {
+    throw new Error(`core manifest digest is stale; expected ${coreDigest}`);
   }
-  if (sha256CanonicalWithoutDigest(nativeManifest) !== nativeManifest.manifestDigest) {
-    throw new Error("native slice manifest digest is stale");
+  const nativeDigest = sha256CanonicalWithoutDigest(nativeManifest);
+  if (nativeDigest !== nativeManifest.manifestDigest) {
+    throw new Error(`native slice manifest digest is stale; expected ${nativeDigest}`);
   }
   for (const key of [
     "protocolRevision",

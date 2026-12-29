@@ -47,7 +47,7 @@ function semantic(role, name, relationships = [], checked = null) {
 
 export function sceneSnapshot() {
   return {
-    spec: { contractId: "sytui.core", revision: "0.15" },
+    spec: { contractId: "sytui.core", revision: "0.16" },
     sessionGeneration: "1",
     baseRevision: null,
     revision: "1",
@@ -347,7 +347,7 @@ function failureRecord() {
     remedy: "retry the task after checking the extension state",
     terminalOutcome: "failed",
     contractId: "sytui.core",
-    contractRevision: "0.15",
+    contractRevision: "0.16",
     instanceId: "1",
     correlationId: "1",
     generation: "1",

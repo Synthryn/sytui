@@ -95,7 +95,7 @@ function schemaRevision(schemaId: ContractSchemaId) {
       "TaskOutcome",
     ].includes(schemaId)
   ) {
-    return "0.15";
+    return "0.16";
   }
   if (schemaId === "SemanticSnapshot") return "0.9";
   if (schemaId === "AccessibilitySnapshot" || schemaId === "BridgeAction") return "0.8";
