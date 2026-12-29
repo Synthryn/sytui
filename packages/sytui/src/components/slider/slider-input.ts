@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { SliderState } from "react-stately/useSliderState";
-import type { DirectHandle } from "../../react/index.ts";
+import type { DirectHandle, DirectRect } from "../../react/index.ts";
 import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
 import { useEvent } from "../shared/utils.ts";
 
@@ -11,6 +11,12 @@ interface TrackPoint {
   length: number;
 }
 
+const covers = (rect: DirectRect, { column, row }: PointerEvent): boolean =>
+  column >= rect.column &&
+  column < rect.column + rect.width &&
+  row >= rect.row &&
+  row < rect.row + rect.height;
+
 export interface TrackPointerInput {
   state: SliderState;
   thumbs: ReadonlyMap<number, DirectHandle>;
@@ -18,13 +24,11 @@ export interface TrackPointerInput {
   isDisabled: boolean;
   horizontal: boolean;
   mirrored: boolean;
-  /** The thumb may stand between two columns. */
-  fine: boolean;
 }
 
 /** A press moves the nearest thumb, which then follows the pointer until release, wherever it is. */
 export function useTrackPointer(input: TrackPointerInput) {
-  const { state, thumbs, track, isDisabled, horizontal, mirrored, fine } = input;
+  const { state, thumbs, track, isDisabled, horizontal, mirrored } = input;
   const dragging = useRef<number | null>(null);
   /** The position along the track last acted on. */
   const reached = useRef(0);
@@ -60,13 +64,10 @@ export function useTrackPointer(input: TrackPointerInput) {
     reached.current = at.fraction;
     state.setThumbDragging(index, true);
     thumbs.get(index)?.focus();
-    // A press on the thumb's own cell grabs it where it is rather than snapping it to the cell centre.
-    const percentOf = state.getThumbPercent(index);
-    const along = horizontal !== mirrored ? percentOf : 1 - percentOf;
-    const position = along * (at.length - 1);
-    // A thumb between two columns covers both.
-    const onThumb = fine ? Math.abs(position - at.cell) < 1 : Math.round(position) === at.cell;
-    if (!onThumb) state.setThumbPercent(index, at.fraction);
+    // A press on the thumb as drawn grabs it where it is rather than snapping it to the cell centre.
+    const drawn = thumbs.get(index)?.getRect();
+    if (drawn === null || drawn === undefined || !covers(drawn, event))
+      state.setThumbPercent(index, at.fraction);
   });
   const onPointerMove = useEvent((event: PointerEvent): void => {
     const index = dragging.current;

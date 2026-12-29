@@ -76,17 +76,28 @@ const PickerStateContext = createContext<PickerState | null>(null);
 
 const keyOf = (color: Color): string => color.toString("hexa");
 
-/** Focuses the swatch drawn above or below the focused one; none there leaves the focus. */
+/** Focuses the nearest swatch of the row above or below the focused one; no row there leaves it. */
 function focusInColumn(focus: FocusManager, down: 1 | -1): void {
   const from = focus.getFocused()?.getRect();
   if (from === null || from === undefined) return;
+  let best: { handle: DirectHandle; rows: number; columns: number } | null = null;
+  // Refusing every swatch walks them all without moving the focus.
   const accept = (handle: DirectHandle): boolean => {
     const rect = handle.getRect();
-    return rect !== null && rect.column === from.column && (rect.row - from.row) * down > 0;
+    if (rect === null) return false;
+    const rows = (rect.row - from.row) * down;
+    const columns = Math.abs(rect.column - from.column);
+    if (
+      rows > 0 &&
+      (best === null || rows < best.rows || (rows === best.rows && columns < best.columns))
+    )
+      best = { handle, rows, columns };
+    return false;
   };
-  // In reading order the first match each way is the nearest row.
   if (down === 1) focus.focusNext({ accept });
   else focus.focusPrevious({ accept });
+  const found = best as { handle: DirectHandle } | null;
+  found?.handle.focus();
 }
 
 /**

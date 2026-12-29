@@ -185,7 +185,11 @@ function HexField(options: {
           Home: () => state.decrementToMin(),
           End: () => state.incrementToMax(),
         };
-        const step = edit && Object.hasOwn(steps, event.key) ? steps[event.key] : undefined;
+        // Shift with Home or End selects text, as in any input.
+        const selects =
+          event.modifiers.includes("shift") && (event.key === "Home" || event.key === "End");
+        const step =
+          edit && !selects && Object.hasOwn(steps, event.key) ? steps[event.key] : undefined;
         if (event.key === "Enter") commit();
         else if (step !== undefined) {
           event.preventDefault();

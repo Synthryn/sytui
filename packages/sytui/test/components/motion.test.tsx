@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProgressBar } from "../../src/components/progress-bar/index.ts";
 import { Skeleton } from "../../src/components/skeleton/index.ts";
 import { Spinner } from "../../src/components/spinner/index.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import skeletonDoc from "../../../../showcase/src/docs/skeleton/skeleton.doc.tsx";
 import spinnerDoc from "../../../../showcase/src/docs/spinner/spinner.doc.tsx";
 import scrollPanelDoc from "../../../../showcase/src/docs/scroll-panel/scroll-panel.doc.tsx";
@@ -69,6 +70,14 @@ describe("indeterminate ProgressBar", () => {
       "      ██",
       "██",
     ]);
+  });
+
+  it("mirrors every frame right to left, so it keeps to whole cells there", async () => {
+    fakeIntervals();
+    const view = await mount(h(I18nProvider, { locale: "he-IL" }, bar));
+    const looks = [await run(view, 0)];
+    for (let tick = 0; tick < 6; tick += 1) looks.push(await run(view, 80));
+    expect(looks.join("")).not.toMatch(/[▏▎▍▌▋▊▉]/u);
   });
 
   it("is still and starts no timer under reduced motion", async () => {
