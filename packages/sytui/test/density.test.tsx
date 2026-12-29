@@ -26,6 +26,16 @@ describe("density", () => {
     await view.unmount();
   });
 
+  it("names a misspelt --density instead of keeping the default in silence", async () => {
+    await expect(
+      render(
+        <ThemeProvider theme={{ "--density": "neerest" }}>
+          <view />
+        </ThemeProvider>,
+      ),
+    ).rejects.toThrow(/--density/u);
+  });
+
   it("starts an app that sets the density on run()", async () => {
     const output = new TestOutput();
     const { source: _ignored, ...options } = appOptions(new TestInput(), output);

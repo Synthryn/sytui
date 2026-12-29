@@ -34,6 +34,8 @@ export type ThemeVariables = Readonly<Record<string, string>>;
  */
 export type SpacingDensity = "floor" | "nearest" | "up";
 
+const DENSITIES: ReadonlySet<string> = new Set<SpacingDensity>(["floor", "nearest", "up"]);
+
 export interface ThemeScopeUpdate {
   readonly scopeId: number;
   /** The complete set, not a delta. */
@@ -113,6 +115,11 @@ export function normalizeThemeVariables(variables: ThemeVariables): ThemeVariabl
     }
     if (Buffer.byteLength(value) > THEME_SCOPE_LIMITS.valueBytes) {
       throw new RangeError(`theme variable ${name} exceeds ${THEME_SCOPE_LIMITS.valueBytes} bytes`);
+    }
+    if (name === "--density" && !value.includes("var(") && !DENSITIES.has(value.trim())) {
+      throw new TypeError(
+        `invalid theme variable value for --density: ${JSON.stringify(value)} is not "floor", "nearest" or "up"`,
+      );
     }
     normalized[name] = value;
   }
