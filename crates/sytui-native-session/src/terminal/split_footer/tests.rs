@@ -3,10 +3,17 @@ use std::sync::atomic::AtomicBool;
 use super::SplitFooterSettings;
 use crate::terminal::NativeTerminal;
 
+mod screen;
+mod scrollback;
+
 const ROWS: u16 = 3;
 
 fn footer(settings: SplitFooterSettings) -> NativeTerminal {
-    let mut terminal = NativeTerminal::new_injected(10, 8, 64 * 1024).expect("terminal");
+    footer_of(10, 8, settings)
+}
+
+fn footer_of(columns: u16, rows: u16, settings: SplitFooterSettings) -> NativeTerminal {
+    let mut terminal = NativeTerminal::new_injected(columns, rows, 64 * 1024).expect("terminal");
     terminal.enable_split_footer(settings);
     terminal
 }

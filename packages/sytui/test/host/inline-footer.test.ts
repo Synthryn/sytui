@@ -88,6 +88,11 @@ class ScrollingTerminal {
         this.screen.splice(this.bottom, 1);
         this.screen.splice(this.row, 0, this.blank());
       }
+    } else if (final === "M") {
+      for (let line = 0; line < first; line += 1) {
+        this.screen.splice(this.row, 1);
+        this.screen.splice(this.bottom, 0, this.blank());
+      }
     } else if (final === "J" && (body === "" || numbers[0] === 0)) {
       at(this.screen, this.row).fill(" ", this.column);
       for (let row = this.row + 1; row < this.rows; row += 1) this.screen[row] = this.blank();
@@ -282,6 +287,72 @@ describe("inline split-footer", () => {
     expect(view.lines().every((line) => line === "")).toBe(true);
     await frame("g1", "g2", "g3");
     expect(view.lines().slice(7)).toEqual(["g1", "g2", "g3"]);
+  });
+
+  it("fills the rows a shorter footer freed before it scrolls, leaving no blank lines", async () => {
+    const { terminal, view, flush, frame } = setup();
+    const rows = Array.from({ length: 12 }, (_, index) => `r${index}`);
+    await terminal.handle.writeAbove(rows.slice(0, 9));
+    await terminal.handle.setFooterHeight(8);
+    await terminal.handle.setFooterHeight(3);
+    await frame("f1", "f2", "f3");
+    await terminal.handle.writeAbove(rows.slice(9));
+    flush();
+    expect(committed(view)).toEqual([...rows, "f1", "f2", "f3"]);
+    const all = [...view.scrollback, ...view.lines()];
+    const first = all.indexOf("r0");
+    expect(all.slice(first, first + rows.length)).toEqual(rows);
+  });
+
+  it.each([1, 9, 10])(
+    "keeps every row when it writes beside a footer of %i rows",
+    async (height) => {
+      const { terminal, view, flush } = setup();
+      await terminal.handle.writeAbove(["r1", "r2"]);
+      await terminal.handle.setFooterHeight(height);
+      await terminal.handle.writeAbove(["r3", "r4"]);
+      await terminal.handle.setFooterHeight(3);
+      await terminal.handle.writeAbove(["r5"]);
+      flush();
+      expect(committed(view)).toEqual(["r1", "r2", "r3", "r4", "r5"]);
+    },
+  );
+
+  it.each([
+    { anchor: "bottom", start: () => setup(), written: ["item"] },
+    { anchor: "cursor", start: () => underPrompt("keep"), written: ["$ one", "$ two", "item"] },
+  ])(
+    "draws nothing below a footer at the $anchor that a taller frame reaches before its resize",
+    async ({ start, written }) => {
+      const { terminal, view, flush, frame } = start();
+      const taller = Array.from({ length: 8 }, (_, row) => `\u001b[${row + 1};1Hg${row}`).join("");
+      await frame("\u001b[2J\u001b[Hf1\u001b[2;1Hf2\u001b[3;1Hf3");
+      await terminal.handle.writeAbove(["item"]);
+      await frame(`\u001b[2J\u001b[H${taller}`);
+      await terminal.handle.setFooterHeight(8);
+      await frame(`\u001b[2J\u001b[H${taller}`);
+      await terminal.handle.setFooterHeight(3);
+      flush();
+      expect(committed(view).filter((line) => !/^[fg]\d/.test(line))).toEqual(written);
+    },
+  );
+
+  it("leaves the shell's lines alone when rows are laid out again after a loan", async () => {
+    const { terminal, view, flush, frame } = setup();
+    await terminal.handle.writeAbove(["r1", "r2"]);
+    await frame("f1", "f2", "f3");
+    const idle = vi.fn<() => void>();
+    const loan = await lendStdioTerminal(terminal.handle, {
+      suspend: idle,
+      resume: idle,
+      stop: idle,
+    });
+    flush();
+    view.apply(textBytes("\r\ndone\r\n"));
+    loan.end();
+    await terminal.handle.rewriteAbove(["r1", "r2"], ["n1", "n2"], 0);
+    await frame("g1", "g2", "g3");
+    expect(committed(view).filter((line) => !/^[fg]\d/.test(line))).toEqual(["r1", "r2", "done"]);
   });
 
   it("rejects footer changes outside split-footer mode", async () => {

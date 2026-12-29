@@ -17,7 +17,7 @@ import {
   type WriteCallback,
 } from "./captured-operations.ts";
 import { assertWriteProvenance, captureStderr, type OutputWrite } from "./captured-writer.ts";
-import { BottomFooter, CursorFooter, rewriteFits, type FooterLayout } from "./footer-layout.ts";
+import { BottomFooter, CursorFooter, type FooterLayout } from "./footer-layout.ts";
 import { completeFrameBackground } from "./canvas-background.ts";
 import { RegionSafeOutput } from "./region-safe-output.ts";
 import {
@@ -237,9 +237,15 @@ export class CapturedOutput {
     this.#route ??= (rows) => this.writeAbove(rows);
   }
 
+  /** Before the terminal goes to someone else: the cursor goes below a kept footer. */
+  leaveFooter(clear = false): void {
+    if (this.#screen.screenMode !== "split-footer") return;
+    this.writeControl(encode(this.#footer.leave(this.#geometry(), clear)));
+  }
+
   /** The terminal was someone else's (a stop, a loan), so the footer has moved. */
   displaceFooter(): void {
-    this.#footer.displaced?.();
+    this.#footer.displaced();
   }
 
   /** The footer changed from `previous` requested rows; the next frame is the caller's. */
@@ -271,9 +277,8 @@ export class CapturedOutput {
       "rewrite",
       (geometry) => {
         const fresh = rows.slice(kept);
-        if (rewriteFits(replaced, fresh, geometry)) {
-          return encode(this.#footer.rewrite(replaced, fresh, geometry, this.#canvas));
-        }
+        const rewritten = this.#footer.rewrite(replaced, fresh, geometry, this.#canvas);
+        if (rewritten !== null) return encode(rewritten);
         const clear = encode(this.#footer.clear(geometry, this.#canvas));
         return concatBytes([clear, this.#above(rows, geometry)]);
       },
@@ -741,13 +746,7 @@ export class CapturedOutput {
       this.#restorationStarted = true;
       this.#finalizing = true;
       try {
-        if (
-          this.#ownsOutput &&
-          this.#screen.screenMode === "split-footer" &&
-          this.#failure === null
-        ) {
-          this.writeControl(encode(this.#footer.leave(this.#geometry(), this.#clearOnExit)));
-        }
+        if (this.#ownsOutput && this.#failure === null) this.leaveFooter(this.#clearOnExit);
         const closeError = this.#finishClose?.();
         this.#restoreError ??= closeError ?? null;
       } catch (cause: unknown) {

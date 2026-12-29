@@ -83,11 +83,17 @@ export function createInlineScreen<State, Root>(
       if (native === null) handle().report(bytes);
       else await native.writeTerminalSequence?.(bytes);
     },
-    writeAbove(rows: readonly string[]): Promise<void> {
+    async writeAbove(rows: readonly string[]): Promise<void> {
       disturbances += 1;
-      return native === null
+      await (native === null
         ? handle().writeAbove(rows)
-        : (native.writeAbove?.(rows) ?? unsupported("writeAbove"));
+        : (native.writeAbove?.(rows) ?? unsupported("writeAbove")));
+      // A footer filling the screen is printed over, so it has to be drawn again.
+      const { geometry } = session.snapshot;
+      if (geometry.renderOffset <= 1) {
+        session.invalidateBaseline();
+        app.repaintInFull();
+      }
     },
     async rewriteAbove(
       replaced: readonly string[],

@@ -71,6 +71,10 @@ export class StdioOutputIo {
     return this.#capturedOutput.rewriteAbove(replaced, rows, kept);
   }
 
+  leaveFooter(): void {
+    this.#capturedOutput.leaveFooter();
+  }
+
   displaceFooter(): void {
     this.#capturedOutput.displaceFooter();
   }

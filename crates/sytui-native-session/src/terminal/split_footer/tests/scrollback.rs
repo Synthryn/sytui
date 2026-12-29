@@ -1,0 +1,423 @@
+//! Every line written to the scrollback stays there once, in order, whatever the footer does.
+
+use std::fmt::Write as _;
+use std::sync::atomic::AtomicBool;
+
+use sytui_terminal::TerminalSize;
+
+use super::screen::Screen;
+use super::{SplitFooterSettings, footer_of};
+use crate::terminal::{NativeTerminal, NativeTerminalBackend};
+
+const COLUMNS: u16 = 40;
+const ROWS: u16 = 12;
+/// Every footer row starts with this, and no written line does.
+const FOOTER: char = '~';
+
+struct Inline {
+    terminal: NativeTerminal,
+    screen: Screen,
+    written: Vec<String>,
+    /// Rows and columns of the last painted frame.
+    painted: u16,
+    columns: u16,
+    /// The columns the app lays out for.
+    width: u16,
+    /// A footer placed at the foot scrolls the screen up by its own height, so whatever was empty
+    /// there stays blank above it: after how many written lines that happened.
+    placements: Vec<usize>,
+    anchor_cursor: bool,
+    kitty: bool,
+}
+
+impl Inline {
+    /// A shell that printed `shell` lines, and then a footer of three rows.
+    fn new(anchor_cursor: bool, shell: u16, kitty: bool) -> Self {
+        let settings = SplitFooterSettings { rows: 3, anchor_cursor, ..Default::default() };
+        let mut inline = Self {
+            terminal: footer_of(COLUMNS, ROWS, settings),
+            screen: Screen::new(COLUMNS, ROWS),
+            written: Vec::new(),
+            painted: 0,
+            columns: COLUMNS,
+            width: COLUMNS,
+            placements: Vec::new(),
+            anchor_cursor,
+            kitty,
+        };
+        if kitty {
+            let replies = sytui_terminal::InputParser::new().feed(b"\x1bP>|kitty(0.49.2)\x1b\\", 1);
+            for record in replies.events {
+                assert!(inline.terminal.identity.observe(&record), "a version answer");
+            }
+        }
+        inline.shell("shell", shell);
+        inline.place(3);
+        inline
+    }
+
+    /// The first frame, or the first after the terminal was something else's.
+    fn place(&mut self, rows: u16) {
+        if !self.anchor_cursor {
+            self.placements.push(self.written.len());
+        }
+        self.paint(rows, None);
+    }
+
+    fn line(&mut self, name: &str) -> String {
+        let line = format!("{name} {:03}", self.written.len());
+        self.written.push(line.clone());
+        line
+    }
+
+    /// Lines printed by something that owns the terminal at the moment.
+    fn shell(&mut self, name: &str, count: u16) {
+        for _ in 0..count {
+            let line = self.line(name);
+            self.screen.apply(format!("{line}\r\n").as_bytes());
+        }
+    }
+
+    fn drain(&mut self) {
+        let output = self.terminal.take_output(usize::MAX).expect("output");
+        self.screen.apply(&output);
+    }
+
+    fn write(&mut self, count: u16) {
+        let lines: Vec<String> = (0..count).map(|_| self.line("item")).collect();
+        self.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+        self.drain();
+    }
+
+    /// A complete frame of `rows` rows, with the caret on `caret` or hidden.
+    fn paint(&mut self, rows: u16, caret: Option<u16>) {
+        let mut frame = "\x1b[2J\x1b[H".to_owned();
+        for row in 0..rows {
+            write!(frame, "\x1b[{};1H{FOOTER}{}", row + 1, footer_row(row, rows, self.width))
+                .expect("a string takes text");
+        }
+        match caret {
+            Some(row) => write!(frame, "\x1b[{};3H\x1b[?25h", row + 1),
+            None => write!(frame, "\x1b[?25l"),
+        }
+        .expect("a string takes text");
+        let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
+        self.screen.apply(&bytes);
+        self.painted = rows;
+        self.columns = self.width;
+    }
+
+    fn set_rows(&mut self, rows: u16) {
+        self.terminal.set_footer_rows(rows, &AtomicBool::new(false)).expect("footer rows");
+        self.drain();
+    }
+
+    /// The order of an app whose footer height follows its content: the new frame is committed,
+    /// then the footer is sized for it, then it is painted in full.
+    fn size(&mut self, rows: u16) {
+        self.paint(rows, None);
+        self.check();
+        self.set_rows(rows);
+        self.check();
+        self.paint(rows, None);
+        self.check();
+        self.assert_one_footer();
+    }
+
+    /// The terminal changes size; the app has not heard of it yet.
+    fn reshape(&mut self, columns: u16, rows: u16) {
+        let NativeTerminalBackend::Injected { platform, .. } = &self.terminal.backend else {
+            panic!("an injected terminal");
+        };
+        platform.set_size(TerminalSize::new(columns, rows)).expect("size");
+        self.screen.resize(columns, rows);
+    }
+
+    fn resize(&mut self, columns: u16, rows: u16) {
+        self.terminal.resize(columns, rows).expect("resize");
+        self.screen.resize(columns, rows);
+        self.width = columns;
+        self.drain();
+    }
+
+    /// Every written line is there once, in order, with no blank line between two of them.
+    fn check(&self) {
+        let mut kept: Vec<String> =
+            self.screen.text().into_iter().filter(|line| !line.starts_with(FOOTER)).collect();
+        for &after in &self.placements {
+            let Some(last) = after.checked_sub(1).map(|index| &self.written[index]) else {
+                continue;
+            };
+            if let Some(start) = kept.iter().position(|line| line == last) {
+                while kept.get(start + 1).is_some_and(String::is_empty) {
+                    kept.remove(start + 1);
+                }
+            }
+        }
+        let first = kept.iter().position(|line| !line.is_empty()).unwrap_or(kept.len());
+        let end = kept.iter().rposition(|line| !line.is_empty()).map_or(first, |last| last + 1);
+        assert_eq!(kept[first..end], self.written, "screen: {:#?}", self.screen.visible());
+    }
+
+    /// No screen row holds a footer row other than the current footer's. On a terminal that gives
+    /// lines back no line at all does, unless the rewrap made the footer taller than the screen.
+    fn assert_no_stale_footer(&self, overflowed: bool) {
+        self.assert_one_footer();
+        if self.kitty && !overflowed {
+            let all = self.screen.text();
+            let rows = all.iter().filter(|line| line.starts_with(FOOTER)).count();
+            let height = self.terminal.footer_region().expect("split footer").0.min(self.painted);
+            assert_eq!(rows, usize::from(height), "all lines: {all:#?}");
+        }
+    }
+
+    /// The screen shows the rows of the last frame, once, as far as the screen holds them.
+    fn assert_one_footer(&self) {
+        let visible = self.screen.visible();
+        let shown: Vec<&str> =
+            visible.iter().filter_map(|line| line.strip_prefix(FOOTER)).collect();
+        let height = self.terminal.footer_region().expect("split footer").0.min(self.painted);
+        let expected: Vec<String> =
+            (0..height).map(|row| footer_row(row, self.painted, self.columns)).collect();
+        assert_eq!(shown, expected, "screen: {visible:#?}");
+    }
+}
+
+/// A footer row as wide as the screen, its first column left to the marker.
+fn footer_row(row: u16, rows: u16, columns: u16) -> String {
+    let mut text = format!("row {row} of {rows} ");
+    while text.len() + 1 < usize::from(columns) {
+        text.push('-');
+    }
+    text
+}
+
+/// Where the cursor is when the app starts: on the first, a middle and the last row.
+const STARTS: [u16; 3] = [0, 5, 30];
+const ANCHORS: [bool; 2] = [false, true];
+
+fn each(test: impl Fn(&mut Inline)) {
+    for kitty in [false, true] {
+        for anchor_cursor in ANCHORS {
+            for shell in STARTS {
+                eprintln!("kitty {kitty}, anchor_cursor {anchor_cursor}, {shell} shell lines");
+                test(&mut Inline::new(anchor_cursor, shell, kitty));
+            }
+        }
+    }
+}
+
+#[test]
+fn growing_and_shrinking_keeps_every_line() {
+    each(|inline| {
+        inline.write(1);
+        inline.size(10);
+        inline.size(3);
+        inline.write(1);
+        inline.check();
+    });
+}
+
+#[test]
+fn a_footer_as_tall_as_the_screen_or_taller_keeps_every_line() {
+    for height in [ROWS - 1, ROWS, ROWS + 9] {
+        each(|inline| {
+            inline.write(6);
+            inline.size(height);
+            inline.write(2);
+            inline.paint(height, None);
+            inline.check();
+            inline.size(3);
+            inline.write(1);
+            inline.check();
+        });
+    }
+}
+
+#[test]
+fn a_footer_of_one_row_grows_without_covering_a_line() {
+    each(|inline| {
+        inline.size(1);
+        inline.write(2);
+        inline.size(8);
+        inline.write(2);
+        inline.check();
+    });
+}
+
+#[test]
+fn several_growths_and_items_in_one_frame_keep_every_line() {
+    each(|inline| {
+        inline.write(2);
+        inline.paint(12, None);
+        inline.set_rows(6);
+        inline.write(3);
+        inline.set_rows(12);
+        inline.write(14);
+        inline.set_rows(2);
+        inline.set_rows(9);
+        inline.write(1);
+        inline.paint(9, None);
+        inline.check();
+        inline.assert_one_footer();
+    });
+}
+
+#[test]
+fn output_written_while_the_footer_grows_keeps_every_line() {
+    each(|inline| {
+        inline.write(3);
+        inline.paint(10, None);
+        inline.write(2);
+        inline.set_rows(10);
+        inline.write(2);
+        inline.paint(10, None);
+        inline.check();
+        inline.assert_one_footer();
+    });
+}
+
+const SIZES: [(u16, u16); 5] = [(30, ROWS), (15, ROWS), (60, ROWS), (COLUMNS, 9), (COLUMNS, 20)];
+
+/// Rows of the footer left behind show up as footer rows beside the current ones.
+#[test]
+fn resizing_a_tall_footer_keeps_every_line() {
+    for (columns, rows) in SIZES {
+        for caret in [None, Some(5)] {
+            eprintln!("to {columns}x{rows}, caret {caret:?}");
+            // Eight full-width rows rewrapped narrower: two or three screen rows each.
+            let overflowed = 8 * COLUMNS.div_ceil(columns) > rows;
+            let overflowed_back = 8 * columns.div_ceil(COLUMNS) > ROWS;
+            each(|inline| {
+                inline.write(6);
+                inline.size(8);
+                inline.paint(8, caret);
+                inline.resize(columns, rows);
+                inline.paint(8, caret);
+                inline.check();
+                inline.assert_no_stale_footer(overflowed);
+                inline.resize(COLUMNS, ROWS);
+                inline.paint(8, caret);
+                inline.check();
+                if overflowed || overflowed_back {
+                    // Widening brings the terminal's own copies of footer rows back on screen.
+                    inline.set_rows(3);
+                    inline.paint(3, None);
+                } else {
+                    inline.assert_no_stale_footer(false);
+                    inline.write(1);
+                    inline.size(3);
+                }
+                inline.write(14);
+                inline.check();
+            });
+        }
+    }
+}
+
+#[test]
+fn a_frame_drawn_before_the_app_hears_of_a_new_size_leaves_no_footer_rows() {
+    each(|inline| {
+        inline.write(2);
+        inline.size(8);
+        inline.reshape(30, ROWS);
+        inline.paint(8, None);
+        inline.check();
+        inline.resize(30, ROWS);
+        inline.paint(8, None);
+        inline.check();
+        // Eight rows rewrapped to sixteen on twelve.
+        inline.assert_no_stale_footer(true);
+    });
+}
+
+#[test]
+fn a_footer_that_still_fits_after_a_rewrap_leaves_no_row_behind() {
+    each(|inline| {
+        inline.write(6);
+        inline.size(4);
+        inline.reshape(30, ROWS);
+        inline.paint(4, None);
+        inline.resize(30, ROWS);
+        inline.paint(4, None);
+        inline.check();
+        inline.assert_no_stale_footer(false);
+        inline.resize(COLUMNS, ROWS);
+        inline.paint(4, None);
+        inline.check();
+        inline.assert_no_stale_footer(false);
+    });
+}
+
+#[test]
+fn suspending_and_resuming_a_tall_footer_keeps_every_line() {
+    for height in [8, ROWS] {
+        each(|inline| {
+            inline.write(4);
+            inline.size(height);
+            inline.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+            inline.drain();
+            inline.shell("meanwhile", 3);
+            inline.terminal.resume().expect("resume");
+            inline.place(height);
+            inline.check();
+            inline.write(2);
+            // The suspended footer's copy stays on screen.
+            inline.set_rows(3);
+            inline.paint(3, None);
+            inline.check();
+        });
+    }
+}
+
+#[test]
+fn leaving_a_tall_footer_keeps_every_line() {
+    for height in [8, ROWS] {
+        each(|inline| {
+            inline.write(4);
+            inline.size(height);
+            inline.terminal.write_split_footer_exit(false, &AtomicBool::new(false)).expect("exit");
+            inline.drain();
+            inline.shell("after", 2);
+            inline.check();
+        });
+    }
+}
+
+#[test]
+fn leaving_after_a_shrink_puts_what_follows_right_after_the_written_lines() {
+    for clear_on_exit in [false, true] {
+        each(|inline| {
+            inline.write(4);
+            inline.size(8);
+            inline.size(3);
+            inline.terminal.split_footer.as_mut().expect("footer").settings.clear_on_exit =
+                clear_on_exit;
+            inline.terminal.write_split_footer_exit(false, &AtomicBool::new(false)).expect("exit");
+            inline.drain();
+            inline.shell("after", 2);
+            inline.check();
+        });
+    }
+}
+
+/// Rows an app lays out again after a width change are not looked for above other output.
+#[test]
+fn a_rewrite_after_resuming_leaves_the_scrollback_alone() {
+    each(|inline| {
+        inline.write(2);
+        let replaced = inline.written[inline.written.len() - 2..].to_vec();
+        inline.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+        inline.drain();
+        inline.shell("meanwhile", 2);
+        inline.terminal.resume().expect("resume");
+        inline.place(3);
+        inline
+            .terminal
+            .rewrite_above(&replaced, &replaced, 0, &AtomicBool::new(false))
+            .expect("rewrite");
+        inline.drain();
+        inline.paint(3, None);
+        inline.check();
+    });
+}
