@@ -221,16 +221,17 @@ impl FakeTerminal {
 
 /// Feeds the fake terminal's answer to `output` through the input parser into the session.
 fn deliver(terminal: &mut NativeTerminal, fake: &mut FakeTerminal, output: &[u8]) {
-    let replies = fake.answer(output);
+    deliver_replies(terminal, &fake.answer(output)).expect("reply");
+}
+
+fn deliver_replies(terminal: &mut NativeTerminal, replies: &[u8]) -> crate::BindingResult<()> {
     let generation = terminal.probe_generation();
     let fed =
         sytui_terminal::InputParser::with_generation(generation.session(), generation.route())
             .expect("parser")
-            .feed(&replies, 0);
+            .feed(replies, 0);
     assert!(fed.remainder.is_empty(), "the parser takes every reply");
-    for event in fed.events {
-        terminal.observe_probe_record(&event).expect("reply");
-    }
+    fed.events.iter().try_for_each(|event| terminal.observe_probe_record(event).map(drop))
 }
 
 /// Runs the startup proof to its end; a stage the terminal leaves unanswered expires.
@@ -341,23 +342,61 @@ fn a_terminal_that_works_again_after_a_silence_gets_its_pictures_back() {
     assert!(output.windows(4).any(|bytes| bytes == b"a=t,"), "the picture is sent again");
 }
 
+/// Lets time pass up to the next question about pictures, and the terminal answer it.
+fn ask_again(terminal: &mut NativeTerminal, fake: &mut FakeTerminal) {
+    let wait = terminal.next_runtime_kitty_reply_deadline().expect("a new question is due");
+    let now = terminal.runtime_kitty_clock.now_ms();
+    terminal.set_runtime_kitty_time_for_test(now + u64::try_from(wait.as_millis()).unwrap());
+    terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    finish_proof(terminal, fake);
+}
+
+fn go_over_a_limit(terminal: &mut NativeTerminal) {
+    terminal.note_frame_without_pictures(Some("over a limit"));
+    terminal.give_up_graphics_for_frame_without_pictures();
+}
+
 /// A page over a limit says nothing about the terminal, and it may shrink much later.
 #[test]
 fn a_page_over_a_limit_is_told_and_tried_again_until_it_fits() {
     let (mut terminal, mut fake) = start(KITTY_0_32_2);
     for _ in 0..6 {
-        terminal.note_frame_without_pictures(Some("over a limit"));
-        terminal.give_up_graphics_for_frame_without_pictures();
+        go_over_a_limit(&mut terminal);
         assert_eq!(terminal.observation().render_backend, "cell");
         assert_eq!(terminal.graphics_loss_field().as_deref(), Some("over a limit"));
-        let wait = terminal.next_runtime_kitty_reply_deadline().expect("a new question is due");
-        let now = terminal.runtime_kitty_clock.now_ms();
-        terminal.set_runtime_kitty_time_for_test(now + u64::try_from(wait.as_millis()).unwrap());
-        terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
-        finish_proof(&mut terminal, &mut fake);
+        ask_again(&mut terminal, &mut fake);
         assert_eq!(terminal.observation().render_backend, "kitty");
         assert_eq!(terminal.graphics_loss_field(), None);
     }
+}
+
+/// The page fits again, but by now the terminal refuses each picture: it is asked as often as one
+/// that never saw a page over a limit, then left alone.
+#[test]
+fn a_terminal_that_refuses_pictures_after_a_page_over_a_limit_is_left_alone() {
+    let (mut terminal, mut fake) = start(KITTY_0_32_2);
+    for _ in 0..5 {
+        go_over_a_limit(&mut terminal);
+        ask_again(&mut terminal, &mut fake);
+    }
+    let mut refuse = |terminal: &mut NativeTerminal| {
+        let plan = plan(&terminal.probe_generation(), terminal.resize_generation, &[(1, 0)]);
+        terminal
+            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("graphics frame");
+        let output = terminal.take_output(1 << 20).expect("frame output");
+        let replies = String::from_utf8(fake.answer(&output)).expect("ASCII replies");
+        deliver_replies(terminal, replies.replace(";OK", ";ENOSPC:full").as_bytes())
+            .expect_err("the refusal is reported");
+        assert!(!terminal.renders_kitty_graphics(), "a refused picture ends the route");
+    };
+    refuse(&mut terminal);
+    for _ in 0..3 {
+        ask_again(&mut terminal, &mut FakeTerminal::new(KITTY_0_32_2));
+        assert!(terminal.renders_kitty_graphics());
+        refuse(&mut terminal);
+    }
+    assert_eq!(terminal.next_runtime_kitty_reply_deadline(), None, "no question is left");
 }
 
 /// A plan showing each `(resource, left pixel)` as one cell-sized image.
