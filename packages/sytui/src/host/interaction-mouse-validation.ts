@@ -42,8 +42,9 @@ export function validateMouseEvent(
 }
 
 /**
- * A mouse motion report that names no held button, while a press is still open: the terminal never
- * sent the release (Kitty before 0.34 drops one outside its window). The press has ended.
+ * A motion report that names no held button, or a second press of the held one, while a press is
+ * still open: the terminal never sent the release (Kitty before 0.34 drops one outside its window).
+ * The press has ended.
  */
 export function lostRelease(active: ActivePointerState | null, event: InputMouseEvent): boolean {
   return (
@@ -52,8 +53,10 @@ export function lostRelease(active: ActivePointerState | null, event: InputMouse
     active.device !== "touch" &&
     active.device !== "pen" &&
     active.device === (event.device ?? "mouse") &&
-    event.action === "move" &&
-    event.button === "none"
+    ((event.action === "move" && event.button === "none") ||
+      (event.action === "press" &&
+        event.button === active.button &&
+        (event.pointerId ?? 0) === active.pointerId))
   );
 }
 

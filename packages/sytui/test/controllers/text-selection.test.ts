@@ -57,6 +57,19 @@ describe("TextSelectionController", () => {
     now.mockRestore();
   });
 
+  it("counts clicks by when they arrived, not by when the app got to them", () => {
+    const controller = new TextSelectionController({ frame });
+    const press = (arrivedAtMs: number): void => {
+      controller.pointer({ action: "press", button: "primary", column: 0, row: 0, arrivedAtMs });
+    };
+
+    press(1000);
+    press(9000);
+    expect(controller.snapshot.granularity).toBe("cell");
+    press(9100);
+    expect(controller.snapshot.granularity).toBe("word");
+  });
+
   it("promotes repeated clicks to word and line selection", () => {
     const controller = new TextSelectionController({ frame });
 

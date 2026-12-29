@@ -45,7 +45,7 @@ export interface DirectScroll {
   /** The containers whose scroll row the last accepted commit moved: what was planned from their rows is stale. */
   scrolled(): readonly string[];
   /** Queues a wheel report of `delta` rows over `node`; Rust picks the container, the notch and the glide. */
-  wheel(node: bigint, delta: number): void;
+  wheel(node: bigint, delta: number, at?: number): void;
   /** Queues the scroll a plain navigation key performs from `node`; false when the key is no scroll key or no container at or above `node` can move that way, so it stays free. */
   key(node: bigint, key: string): boolean;
   /** Queues a move of exactly the container `node` to `row`, gliding when `smooth`; false when `node` is not a placed container that can move there. */
@@ -102,6 +102,7 @@ class Scroll implements DirectScroll {
   readonly #requestFrame: (() => void) | undefined;
   readonly #feel: ScrollFeel | undefined;
   readonly #now: () => number;
+  readonly #gestureClock: (() => number) | undefined;
   #placements: readonly NativeGeometryPlacement[] = [];
   /** Built on the first read of a commit: reads are rare next to commits. */
   #index: ReadonlyMap<string, NativeGeometryPlacement> | null = null;
@@ -138,6 +139,7 @@ class Scroll implements DirectScroll {
     this.#requestFrame = options.requestFrame;
     this.#feel = options.feel;
     this.#now = options.feel?.now ?? (() => performance.now());
+    this.#gestureClock = options.feel?.now;
   }
 
   accept(commit: NativeAppliedCommit | null): void {
@@ -227,8 +229,9 @@ class Scroll implements DirectScroll {
     return { column, row, width, height };
   }
 
-  wheel(node: bigint, delta: number): void {
-    this.#queue({ kind: "wheel", node: String(node), amount: delta });
+  /** `at` is when the report arrived; a clock the host supplies counts alone. */
+  wheel(node: bigint, delta: number, at?: number): void {
+    this.#queue({ kind: "wheel", node: String(node), amount: delta }, at);
   }
 
   key(node: bigint, key: string): boolean {
@@ -310,12 +313,12 @@ class Scroll implements DirectScroll {
     return false;
   }
 
-  #queue(command: Omit<NativeScrollCommand, "atMillis" | "scope">): void {
+  #queue(command: Omit<NativeScrollCommand, "atMillis" | "scope">, arrived?: number): void {
     if (this.#commands.length >= MAX_COMMANDS) return;
     const modal = this.#graph.topModal();
     this.#commands.push({
       ...command,
-      atMillis: this.#now(),
+      atMillis: this.#gestureClock?.() ?? arrived ?? performance.now(),
       ...(modal === undefined ? {} : { scope: String(modal.handle.node) }),
     });
     this.#requestFrame?.();

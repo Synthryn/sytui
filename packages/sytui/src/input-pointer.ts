@@ -147,7 +147,7 @@ function handlePointerPress(
   };
   const isDoubleClick =
     state.lastClick?.nodeId === binding.nodeId &&
-    performance.now() - state.lastClick.at <= MULTI_CLICK_MS &&
+    (event.arrivedAtMs ?? performance.now()) - state.lastClick.at <= MULTI_CLICK_MS &&
     state.lastClick.column === event.column &&
     state.lastClick.row === event.row;
   if (isDoubleClick && !event.modifiers.includes("shift")) {
@@ -221,7 +221,7 @@ function handleActivePointer(
         column: event.column,
         row: event.row,
         nodeId: binding.nodeId,
-        at: performance.now(),
+        at: event.arrivedAtMs ?? performance.now(),
       });
   return true;
 }

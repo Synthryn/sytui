@@ -481,3 +481,35 @@ fn a_field_that_scrolls_without_new_text_draws_its_new_position() {
     assert_ne!(after, before);
     assert_eq!(after, pixels(&frame_of(field(0))));
 }
+
+#[test]
+fn selecting_a_tall_line_marks_its_whole_height() {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(1, "height", PropertyValue::Integer(i64::from(ROWS))),
+        word(1, "flex-direction", "column"),
+    ];
+    mutations.extend(line(2, 1, "Settings"));
+    mutations.push(style(2, "fontSize", PropertyValue::Integer(2)));
+    mutations.push(style(2, "height", PropertyValue::Integer(2)));
+    mutations.push(Mutation::SetProperty {
+        handle: handle(2),
+        name: text("selectable"),
+        value: PropertyValue::Bool(true),
+    });
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut options = FramePipelineOptions::new(COLUMNS);
+    options.selection = Some(ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(0, 3)));
+
+    let frame = frame_under(options, mutations);
+    let surface = &frame.graphics().resources()[0];
+    let row = usize::try_from(surface.width()).expect("width") * 4;
+    let second_cell_row = surface
+        .rgba()
+        .chunks_exact(row)
+        .skip(CELL.1 as usize)
+        .take(CELL.1 as usize)
+        .flat_map(|pixels| pixels.as_chunks::<4>().0.iter().copied());
+    assert!(second_cell_row.into_iter().any(|pixel| pixel == [59, 79, 156, 255]));
+}

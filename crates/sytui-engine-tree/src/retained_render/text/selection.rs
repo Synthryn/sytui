@@ -31,6 +31,7 @@ impl TextRaster<'_> {
         run: &Run,
         (left, top): (i64, i64),
         (cell_width, cell_height): (i64, i64),
+        box_height: i64,
     ) -> Vec<(i64, i64, i64, i64)> {
         let mut areas = Vec::new();
         let start = i64::try_from(run.column).unwrap_or(0);
@@ -47,11 +48,14 @@ impl TextRaster<'_> {
         };
         for span in spans.iter().filter(|span| span.selected()) {
             let (from, wide) = across(span.column(), span.width());
-            push_area(&mut areas, (from, top, wide, cell_height));
+            push_area(&mut areas, (from, top, wide, box_height));
         }
         let Some(selection) = self.options.selection else { return areas };
         let (width, height) = (i64::from(self.cell.width()), i64::from(self.cell.height()));
-        for row in top / height..(top + cell_height + height - 1) / height {
+        // A tall run has its cells on its first row only: that row selects the whole box.
+        let tall = box_height > cell_height;
+        let end = if tall { top / height + 1 } else { (top + cell_height + height - 1) / height };
+        for row in top / height..end {
             let Ok(screen_row) = usize::try_from(row) else { continue };
             for span in spans.iter().filter(|span| span.selectable()) {
                 let (from, wide) = across(span.column(), span.width());
@@ -60,7 +64,8 @@ impl TextRaster<'_> {
                         .is_ok_and(|column| selection.contains(screen_row, column))
                 });
                 if selected {
-                    push_area(&mut areas, (from, row * height, wide, height));
+                    let area = if tall { (top, box_height) } else { (row * height, height) };
+                    push_area(&mut areas, (from, area.0, wide, area.1));
                 }
             }
         }

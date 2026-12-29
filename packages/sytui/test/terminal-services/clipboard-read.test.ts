@@ -68,9 +68,11 @@ function terminal(
   mode: number | null,
   reply: (id: string) => readonly TerminalReply[],
   variables: Record<string, string> = {},
+  appName?: () => string,
 ): Terminal {
   const sent: string[] = [];
   const reader: ClipboardReader = new ClipboardReader({
+    ...(appName === undefined ? {} : { appName }),
     environment: () => detectEnvironment({ environment: variables }),
     send: (sequence) => {
       const text = latin1(sequence);
@@ -472,5 +474,13 @@ describe("parsePastedPaths", () => {
     const text = Array.from({ length: 5 }, (_, index) => `/a/${String(index)}.png`).join("\n");
     expect(parsePastedPaths(text, 4)).toEqual([]);
     expect(parsePastedPaths(text, 5)).toHaveLength(5);
+  });
+});
+
+describe("clipboard permission prompt", () => {
+  it("names the app's window title", async () => {
+    const { reader, sent } = terminal(1, png, {}, () => "Notes");
+    await reader.read();
+    expect(sent.at(-1)).toContain(`:name=${b64("Notes")};`);
   });
 });

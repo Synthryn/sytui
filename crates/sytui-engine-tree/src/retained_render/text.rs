@@ -585,7 +585,13 @@ impl<'a> TextRaster<'a> {
                 y.saturating_add(image.origin_y),
                 mask,
             );
-            let areas = self.selected_areas(&frame, &run, (left, top), (cell_width, cell_height));
+            let areas = self.selected_areas(
+                &frame,
+                &run,
+                (left, top),
+                (cell_width, cell_height),
+                box_height,
+            );
             self.draw_selected(canvas, atlas, (shaped, ink_scale, x, y), &areas, mask)?;
             // Glyph pixels carry no decoration the cells would have drawn.
             let across = i64::saturating_from((shaped.advance() * ink_scale).round());
