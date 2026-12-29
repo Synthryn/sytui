@@ -27,7 +27,7 @@ pub(super) fn rounded_rect_contains_scaled(
     let width_center = i128::from(width) * 2;
     let height_center = i128::from(height) * 2;
     let doubled = |(radius_x, radius_y): (u64, u64)| {
-        (i128::from(radius_x.min(width / 2)) * 2, i128::from(radius_y.min(height / 2)) * 2)
+        (i128::from(radius_x.min(width)) * 2, i128::from(radius_y.min(height)) * 2)
     };
     let [top_left, top_right, bottom_right, bottom_left] = radii.map(doubled);
     let corners = [

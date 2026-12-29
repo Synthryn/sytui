@@ -6,7 +6,7 @@ use style_css_common::{
 };
 use sytui_engine::style_css::{
     Color, Gradient, GradientKind, InterpolationSpace, Length, LinearDirection, LoweredValue,
-    RadialShape, Reason, Rgba, lower_programs,
+    RadialRadius, RadialShape, Reason, Rgba, lower_programs,
 };
 
 #[test]
@@ -518,6 +518,7 @@ fn explicit_gradients_cover_directions_spaces_and_stop_resolution() -> TestResul
         GradientKind::Radial(RadialShape {
             circle: true,
             extent: "farthest-corner",
+            size: None,
             at: (0.0, 0.0)
         })
     );
@@ -527,6 +528,7 @@ fn explicit_gradients_cover_directions_spaces_and_stop_resolution() -> TestResul
         GradientKind::Radial(RadialShape {
             circle: false,
             extent: "closest-side",
+            size: None,
             at: (25.0, 75.0)
         })
     );
@@ -540,8 +542,7 @@ fn explicit_gradients_cover_directions_spaces_and_stop_resolution() -> TestResul
 #[test]
 fn gradient_rejections() {
     for (css, reason) in [
-        ("repeating-conic-gradient(red, blue)", Reason::UnsupportedValue),
-        ("repeating-linear-gradient(red, blue 10%)", Reason::UnsupportedValue),
+        ("repeating-linear-gradient(red 0%, blue 0.1%)", Reason::LimitExceeded),
         ("url(\"a.png\")", Reason::RouteLimited),
         ("linear-gradient(red)", Reason::InvalidValue),
         ("linear-gradient(red, blue 10px)", Reason::UnsupportedValue),
@@ -551,7 +552,8 @@ fn gradient_rejections() {
         ("linear-gradient(in lab, red, blue)", Reason::UnsupportedValue),
         ("linear-gradient(red 1% 2% 3%, blue)", Reason::InvalidValue),
         ("linear-gradient(nope, blue)", Reason::UnsupportedValue),
-        ("radial-gradient(10px 20px at center, red, blue)", Reason::UnsupportedValue),
+        ("radial-gradient(circle 10px 20px, red, blue)", Reason::InvalidValue),
+        ("radial-gradient(circle 50%, red, blue)", Reason::InvalidValue),
         ("radial-gradient(at 10px 10px, red, blue)", Reason::UnsupportedValue),
         ("red, blue", Reason::UnsupportedValue),
     ] {
@@ -726,4 +728,51 @@ fn shorthands_reset_their_delay_and_keep_their_names_next_to_keywords() {
     assert_eq!(set.declarations[0].value, LoweredValue::Text("opacity,color".to_owned()));
     assert_eq!(set.diagnostics[0].property, "transition-behavior");
     assert_eq!(set.diagnostics[0].reason, Reason::RouteLimited);
+}
+
+#[test]
+fn a_repeating_gradient_tiles_its_period_over_the_line() -> Result<(), String> {
+    let set = lower(&[("background-image", "repeating-linear-gradient(red 0% 25%, blue 25% 50%)")]);
+    let stops = &grad(&set)?.stops;
+    let red = stops[0].color;
+    let blue = stops[stops.len() - 1].color;
+    assert_ne!(red, blue);
+    // The colour just inside each band, and the hard edges between them.
+    for (start, color) in [(0.0, red), (25.0, blue), (50.0, red), (75.0, blue)] {
+        for at in [start, start + 25.0] {
+            assert!(
+                stops
+                    .iter()
+                    .any(|stop| stop.position.total_cmp(&at).is_eq() && stop.color == color),
+                "{at} {stops:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_radial_gradient_takes_an_explicit_size() -> Result<(), String> {
+    for (css, size) in [
+        ("radial-gradient(40px, red, blue)", [RadialRadius::Px(40.0); 2]),
+        ("radial-gradient(circle 2rem, red, blue)", [RadialRadius::Px(32.0); 2]),
+        (
+            "radial-gradient(ellipse 50% 8px, red, blue)",
+            [RadialRadius::Percent(50.0), RadialRadius::Px(8.0)],
+        ),
+    ] {
+        let set = lower(&[("background-image", css)]);
+        let GradientKind::Radial(shape) = grad(&set)?.kind else {
+            return Err(format!("{css} is not radial"));
+        };
+        assert_eq!(shape.size, Some(size), "{css}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_negative_scale_is_refused_instead_of_shrinking_the_box_away() {
+    let set = lower(&[("scale", "-1 1")]);
+    assert_eq!(set.diagnostics.len(), 1);
+    assert_eq!(set.diagnostics[0].reason, Reason::UnsupportedValue);
 }

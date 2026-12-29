@@ -16,59 +16,139 @@ pub enum PaintClipSpace {
     Viewport,
 }
 
+/// One corner: the horizontal and vertical radius of its quarter ellipse.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub struct CornerRadius {
+    /// Radius along the horizontal edge.
+    pub x: u32,
+    /// Radius along the vertical edge.
+    pub y: u32,
+}
+
+impl CornerRadius {
+    /// A circular corner.
+    #[must_use]
+    pub const fn circle(radius: u32) -> Self {
+        Self { x: radius, y: radius }
+    }
+
+    /// Whether the corner is square: CSS needs both radii to round it.
+    #[must_use]
+    pub const fn is_zero(self) -> bool {
+        self.x == 0 || self.y == 0
+    }
+
+    /// The radii of the edge `across` and `down` device pixels inside this one.
+    #[must_use]
+    pub const fn inset(self, across: u32, down: u32) -> Self {
+        Self { x: self.x.saturating_sub(across), y: self.y.saturating_sub(down) }
+    }
+
+    /// The radii `by` device pixels outside (or, negative, inside) this one; a square corner
+    /// stays square.
+    #[must_use]
+    pub fn grown(self, by: i64) -> Self {
+        if self.is_zero() {
+            return Self::default();
+        }
+        let grow = |radius: u32| u32::try_from((i64::from(radius) + by).max(0)).unwrap_or(u32::MAX);
+        Self { x: grow(self.x), y: grow(self.y) }
+    }
+}
+
 /// Corner radii of a rounded rectangle, clockwise from the top-left.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub struct CornerRadii {
-    /// Top-left corner radius.
-    pub top_left: u32,
-    /// Top-right corner radius.
-    pub top_right: u32,
-    /// Bottom-right corner radius.
-    pub bottom_right: u32,
-    /// Bottom-left corner radius.
-    pub bottom_left: u32,
+    /// Top-left corner.
+    pub top_left: CornerRadius,
+    /// Top-right corner.
+    pub top_right: CornerRadius,
+    /// Bottom-right corner.
+    pub bottom_right: CornerRadius,
+    /// Bottom-left corner.
+    pub bottom_left: CornerRadius,
 }
 
 impl CornerRadii {
-    /// The same radius on every corner.
+    /// The same circular radius on every corner.
     #[must_use]
     pub const fn uniform(radius: u32) -> Self {
-        Self { top_left: radius, top_right: radius, bottom_right: radius, bottom_left: radius }
+        Self::circles([radius; 4])
+    }
+
+    /// Circular corners, clockwise from the top-left.
+    #[must_use]
+    pub const fn circles([top_left, top_right, bottom_right, bottom_left]: [u32; 4]) -> Self {
+        Self {
+            top_left: CornerRadius::circle(top_left),
+            top_right: CornerRadius::circle(top_right),
+            bottom_right: CornerRadius::circle(bottom_right),
+            bottom_left: CornerRadius::circle(bottom_left),
+        }
     }
 
     /// Whether every corner is square.
     #[must_use]
     pub const fn is_zero(self) -> bool {
-        self.top_left == 0 && self.top_right == 0 && self.bottom_right == 0 && self.bottom_left == 0
-    }
-
-    /// The largest corner radius.
-    #[must_use]
-    pub const fn max(self) -> u32 {
-        let top = if self.top_left > self.top_right { self.top_left } else { self.top_right };
-        let bottom =
-            if self.bottom_left > self.bottom_right { self.bottom_left } else { self.bottom_right };
-        if top > bottom { top } else { bottom }
+        self.top_left.is_zero()
+            && self.top_right.is_zero()
+            && self.bottom_right.is_zero()
+            && self.bottom_left.is_zero()
     }
 
     /// The radii in clockwise order from the top-left.
     #[must_use]
-    pub const fn to_array(self) -> [u32; 4] {
+    pub const fn to_array(self) -> [CornerRadius; 4] {
         [self.top_left, self.top_right, self.bottom_right, self.bottom_left]
+    }
+
+    /// Change every corner.
+    #[must_use]
+    pub fn map(self, change: impl Fn(CornerRadius) -> CornerRadius) -> Self {
+        Self {
+            top_left: change(self.top_left),
+            top_right: change(self.top_right),
+            bottom_right: change(self.bottom_right),
+            bottom_left: change(self.bottom_left),
+        }
+    }
+
+    /// The radii of the edge inside `top`, `right`, `bottom` and `left` widths of this one, as
+    /// CSS curves the inner edge of a border.
+    #[must_use]
+    pub const fn inset(self, [top, right, bottom, left]: [u32; 4]) -> Self {
+        Self {
+            top_left: self.top_left.inset(left, top),
+            top_right: self.top_right.inset(right, top),
+            bottom_right: self.bottom_right.inset(right, bottom),
+            bottom_left: self.bottom_left.inset(left, bottom),
+        }
+    }
+
+    /// The sides of a `width` x `height` box and the radii that lie along each.
+    const fn sides(self, width: u32, height: u32) -> [(u32, u32, u32); 4] {
+        [
+            (width, self.top_left.x, self.top_right.x),
+            (height, self.top_right.y, self.bottom_right.y),
+            (width, self.bottom_right.x, self.bottom_left.x),
+            (height, self.bottom_left.y, self.top_left.y),
+        ]
+    }
+
+    /// Whether adjacent corners overlap on a side of a `width` x `height` box.
+    #[must_use]
+    pub fn overlaps(self, width: u32, height: u32) -> bool {
+        self.sides(width, height)
+            .into_iter()
+            .any(|(length, first, second)| u64::from(first) + u64::from(second) > u64::from(length))
     }
 
     /// Scale the radii down, as CSS does, so adjacent corners on one side
     /// never overlap within a `width` x `height` box.
     #[must_use]
     pub fn fitted(self, width: u32, height: u32) -> Self {
-        let sides = [
-            (width, self.top_left, self.top_right),
-            (height, self.top_right, self.bottom_right),
-            (width, self.bottom_right, self.bottom_left),
-            (height, self.bottom_left, self.top_left),
-        ];
         let mut factor = 1.0_f64;
-        for (length, first, second) in sides {
+        for (length, first, second) in self.sides(width, height) {
             let sum = u64::from(first) + u64::from(second);
             if sum > u64::from(length) {
                 #[expect(clippy::cast_precision_loss, reason = "radii and sides are small")]
@@ -85,12 +165,7 @@ impl CornerRadii {
             reason = "a scaled radius is non-negative and no larger than the original"
         )]
         let scale = |radius: u32| (f64::from(radius) * factor).floor() as u32;
-        Self {
-            top_left: scale(self.top_left),
-            top_right: scale(self.top_right),
-            bottom_right: scale(self.bottom_right),
-            bottom_left: scale(self.bottom_left),
-        }
+        self.map(|corner| CornerRadius { x: scale(corner.x), y: scale(corner.y) })
     }
 }
 

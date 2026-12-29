@@ -1,6 +1,7 @@
 //! Retained style keys and the validation of the values retained rendering reads.
 
 use super::model::contains_rect;
+use super::radii::{corner_fractions, style_corner_radii, style_radius};
 use crate::SHADOW_KEYS;
 use crate::StyleUnitAxis;
 use crate::layout_mapping::PaintLengths;
@@ -52,18 +53,6 @@ pub(super) const STYLE_GRADIENT_DIRECTION: &str = "gradientDirection";
 pub(super) const STYLE_SHADOW_INSET: &str = "shadowInset";
 pub(super) const STYLE_GRADIENT_SHAPE: &str = "gradientShape";
 pub(super) const STYLE_TEXT_POLICY: &str = "textPolicy";
-
-fn style_corner_radii(
-    node: &crate::node::RetainedNode,
-) -> Result<[Option<u32>; 4], FramePipelineError> {
-    let mut radii = [None; 4];
-    for (radius, key) in radii.iter_mut().zip(STYLE_CORNER_RADII) {
-        if node.styles.contains_key(key) {
-            *radius = Some(style_u32(node, key)?);
-        }
-    }
-    Ok(radii)
-}
 
 /// Whether CSS `visibility` resolves to `hidden` for the node: the property inherits, so the
 /// nearest ancestor-or-self that authors it decides. A hidden box keeps its layout but paints
@@ -186,8 +175,9 @@ pub(super) fn computed_style(
     // route rasterizes. Cells draw it as one rounded line in each side's
     // padding cell, so the line never covers content; a side without padding
     // (and every side of a square box, whose edge is sub-cell) draws nothing.
-    let rounded = style_u32(node, STYLE_RADIUS)? > 0
-        || style_corner_radii(node)?.iter().flatten().any(|radius| *radius > 0);
+    let rounded = style_radius(node, STYLE_RADIUS)? > 0
+        || style_corner_radii(node)?.iter().flatten().any(|radius| *radius > 0)
+        || corner_fractions(node).iter().flatten().any(|fraction| *fraction > 0.0);
     let padding = layout.padding();
     let bare = |padding: u32| implicit_border_width.max(u32::from(rounded && padding > 0));
     let border_widths = style_border_widths(
@@ -212,7 +202,7 @@ pub(super) fn computed_style(
         foreground,
         background,
         border,
-        style_u32(node, STYLE_RADIUS)?,
+        style_radius(node, STYLE_RADIUS)?,
         gradient,
         shadow,
         opacity,
@@ -396,7 +386,10 @@ fn style_length(
     }
 }
 
-fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePipelineError> {
+pub(super) fn style_u32(
+    node: &crate::node::RetainedNode,
+    key: &str,
+) -> Result<u32, FramePipelineError> {
     match node.styles.get(key) {
         None => Ok(0),
         Some(PropertyValue::Integer(value)) => {

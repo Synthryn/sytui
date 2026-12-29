@@ -4,7 +4,7 @@ import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from "../host-props.ts";
 import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
 import { sameIds } from "./classes.ts";
-import { sealCommit } from "./commit.ts";
+import { sealCommit, rootOperations } from "./commit.ts";
 import type {
   ClassContext,
   ClassPolicy,
@@ -42,6 +42,8 @@ function integer(value: number): SlicePropertyValue {
 }
 
 export interface DirectSinkOptions {
+  /** See `hostElementOf`. */
+  readonly preflight: boolean;
   readonly nodeAllocator: NodeAllocator;
   readonly transactionAllocator: TransactionAllocator;
   readonly classPolicy: ClassPolicy;
@@ -125,7 +127,9 @@ export class DirectSink {
 
   constructor(options: DirectSinkOptions) {
     this.#options = options;
-    this.root = createInstance(options.nodeAllocator, "#root", "view", {}, null);
+    // Preflight gives the screen the theme's page colours, as its reset does `body`.
+    const page = options.preflight ? { className: "bg-background text-foreground" } : {};
+    this.root = createInstance(options.nodeAllocator, "#root", "view", page, null);
   }
 
   /** Something to send: native operations, or an interaction change that needs publishing. */
@@ -140,6 +144,11 @@ export class DirectSink {
         this.#updated >
         0 || this.#options.classPolicy.dirty
     );
+  }
+
+  /** True when HTML tags are lowered as under Tailwind's reset. */
+  get preflight(): boolean {
+    return this.#options.preflight;
   }
 
   create(type: string, props: Props, owner = "", tag = type): DirectInstance {
@@ -419,6 +428,7 @@ export class DirectSink {
   dispose(): DirectCommit {
     this.#ensureRoot();
     this.#operations.push({ kind: "delete", handle: this.root.handle });
+    if (this.root.classes !== "") this.#options.classPolicy.release(this.root.classes);
     this.#disposed = true;
     return this.#seal();
   }
@@ -477,23 +487,13 @@ export class DirectSink {
   #ensureRoot(): void {
     if (this.root.emitted) return;
     this.root.emitted = true;
-    this.#operations.push({ kind: "create-root", handle: this.root.handle });
-    if (this.#options.fitHeight === true) {
-      this.#operations.push({
-        kind: "set-property",
-        handle: this.root.handle,
-        name: "fitHeight",
-        value: { kind: "bool", value: true },
-      });
-    }
-    if (this.#options.ascii?.() === true) {
-      this.#operations.push({
-        kind: "set-style",
-        handle: this.root.handle,
-        name: "glyphProfile",
-        value: { kind: "text", value: "ascii" },
-      });
-    }
+    this.#operations.push(
+      ...rootOperations(this.root.handle, {
+        fitHeight: this.#options.fitHeight === true,
+        ascii: this.#options.ascii?.() === true,
+      }),
+    );
+    this.#syncClasses(this.root);
   }
 
   #depth(instance: DirectInstance): number {

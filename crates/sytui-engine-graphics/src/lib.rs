@@ -19,12 +19,12 @@ use sytui_engine_layout::{
 #[cfg(test)]
 use sytui_engine_paint::*;
 use sytui_engine_paint::{
-    CornerRadii, CustomPaintFallback, MAX_PAINT_CLIP_DEPTH, MAX_PAINT_CLIPS, MAX_PAINT_NODES,
-    MAX_PAINT_RESOURCES, MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES,
-    MAX_RGBA_SURFACE_PIXELS, PaintClip, PaintClipChain, PaintClipShape, PaintError, PaintErrorKind,
-    PaintIR, PaintNode, PaintPoint, PaintRect, PaintResourceKind, PaintResourceRef, PaintTransform,
-    PaintTraversalEvent, RGBA_BYTES_PER_PIXEL, RasterPromotionError, RasterPromotionErrorKind,
-    RasterPromotionPlan, RasterPromotionProfile,
+    CornerRadii, CornerRadius, CustomPaintFallback, MAX_PAINT_CLIP_DEPTH, MAX_PAINT_CLIPS,
+    MAX_PAINT_NODES, MAX_PAINT_RESOURCES, MAX_RGBA_SURFACE_DIMENSION,
+    MAX_RGBA_SURFACE_MEMORY_BYTES, MAX_RGBA_SURFACE_PIXELS, PaintClip, PaintClipChain,
+    PaintClipShape, PaintError, PaintErrorKind, PaintIR, PaintNode, PaintPoint, PaintRect,
+    PaintResourceKind, PaintResourceRef, PaintTransform, PaintTraversalEvent, RGBA_BYTES_PER_PIXEL,
+    RasterPromotionError, RasterPromotionErrorKind, RasterPromotionPlan, RasterPromotionProfile,
 };
 use sytui_engine_text::CellSpan;
 #[cfg(test)]

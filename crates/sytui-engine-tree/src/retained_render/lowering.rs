@@ -41,7 +41,7 @@ pub(super) fn build_paint_nodes(
         ))
     })?;
     let bounds = record.bounds;
-    let radii = device_radii(&record.style, bounds, record.scale);
+    let radii = corner_radii(node, &record.style, bounds, record.scale, record.pixel);
     let order = u64::try_from(record.placement.source_order).unwrap_or(u64::MAX);
     let cell = state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
     let paint = NodePaint {

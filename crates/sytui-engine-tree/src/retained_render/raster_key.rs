@@ -151,6 +151,7 @@ fn node(
             rect.fill.hash(hasher);
             rect.stroke.hash(hasher);
             rect.side_widths.hash(hasher);
+            rect.sides.hash(hasher);
             rect.line_style.hash(hasher);
             rect.ascii_lines.hash(hasher);
         }

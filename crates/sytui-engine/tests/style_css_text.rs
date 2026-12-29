@@ -189,7 +189,7 @@ fn unsupported_properties_produce_complete_diagnostics() {
         ("transform", "translateX(1px)"),
         ("rotate", "45deg"),
         ("clip-path", "circle(50%)"),
-        ("font-variant-numeric", "tabular-nums"),
+        ("font-variant-caps", "small-caps"),
         ("-webkit-font-smoothing", "antialiased"),
         ("background", "red"),
     ] {

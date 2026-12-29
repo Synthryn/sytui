@@ -58,5 +58,9 @@ fn factor(token: &Tok) -> Res<f64> {
         Tok::Pct(percent) => percent / 100.0,
         other => number(std::slice::from_ref(other))?,
     };
-    Ok(value.clamp(0.0, MAX_SCALE))
+    // Mirroring needs the box's pixels flipped, which no route draws; it must not vanish.
+    if value < 0.0 {
+        return unsupported("a negative scale mirrors the box, which is not drawn");
+    }
+    Ok(value.min(MAX_SCALE))
 }

@@ -69,18 +69,19 @@ use sytui_engine_layout::{
 #[cfg(test)]
 use sytui_engine_paint::*;
 use sytui_engine_paint::{
-    BorderEdge, BorderLineStyle, CornerRadii, CustomPaintCapability, CustomPaintCellFallback,
-    CustomPaintFallback, CustomPaintGeometry, CustomPaintNode, CustomPaintPathCommand,
-    CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration, CustomPaintRegistry,
-    CustomPaintSemanticRole, CustomPaintSemantics, Gradient, GradientShape, GradientStop, Image,
-    MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_WORK,
-    NativeTextAnchor, NativeTextPolicy, NativeTextSource, PaintClip, PaintClipChain,
-    PaintClipShape, PaintClipSpace, PaintColor, PaintContextId, PaintError, PaintIR, PaintNode,
-    PaintOrder, PaintOrderEntry, PaintPoint, PaintRect, PaintResourceRef, PaintStackingContext,
-    PaintStackingContextKind, PaintStackingScope, PaintTextRange, PaintTransform, PaletteColor,
-    Path, PathCommand, RGBA_BYTES_PER_PIXEL, RasterPromotionContext, RasterPromotionPlan,
-    RasterPromotionProfile, RasterPromotionReason, Rect, RoundedRect, Shadow, StackingMetadata,
-    arcs_clear_of, canvas_path, corner_squares, glyph, is_known, path, style_color,
+    BorderEdge, BorderLineStyle, CornerRadii, CornerRadius, CustomPaintCapability,
+    CustomPaintCellFallback, CustomPaintFallback, CustomPaintGeometry, CustomPaintNode,
+    CustomPaintPathCommand, CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration,
+    CustomPaintRegistry, CustomPaintSemanticRole, CustomPaintSemantics, Gradient, GradientShape,
+    GradientStop, Image, MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_PIXELS,
+    MAX_RASTER_PROMOTION_WORK, NativeTextAnchor, NativeTextPolicy, NativeTextSource, PaintClip,
+    PaintClipChain, PaintClipShape, PaintClipSpace, PaintColor, PaintContextId, PaintError,
+    PaintIR, PaintNode, PaintOrder, PaintOrderEntry, PaintPoint, PaintRect, PaintResourceRef,
+    PaintStackingContext, PaintStackingContextKind, PaintStackingScope, PaintTextRange,
+    PaintTransform, PaletteColor, Path, PathCommand, RGBA_BYTES_PER_PIXEL, RasterPromotionContext,
+    RasterPromotionPlan, RasterPromotionProfile, RasterPromotionReason, Rect, RoundedRect, Shadow,
+    StackingMetadata, arcs_clear_of, canvas_path, corner_squares, glyph, is_known, path,
+    style_color,
 };
 #[cfg(test)]
 use sytui_engine_style::*;

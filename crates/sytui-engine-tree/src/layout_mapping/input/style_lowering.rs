@@ -523,6 +523,10 @@ impl LayoutMapper {
                 | "border"
                 // Line styles and outlines are painted only; they reserve no layout space.
                 | "border-style"
+                | "border-top-color"
+                | "border-right-color"
+                | "border-bottom-color"
+                | "border-left-color"
                 | "border-top-style"
                 | "border-right-style"
                 | "border-bottom-style"
@@ -545,7 +549,9 @@ impl LayoutMapper {
                 | "gradient"
                 | "gradientDirection"
                 | "gradientShape"
+                | "gradientRadius"
                 | "shadowInset"
+                | "background-clip"
                 | "filter"
                 | "opacity"
                 | "translate"
@@ -573,6 +579,7 @@ impl LayoutMapper {
                 // size scales the text measurement instead.
                 | "fontWeight"
                 | "fontFamily"
+                | "fontVariantNumeric"
                 | "fontSize"
                 | "fontPx"
                 | "textShadow"

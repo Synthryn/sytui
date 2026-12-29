@@ -154,12 +154,8 @@ fn admit_rounded_rect(
     dimension: u32,
 ) -> Result<Option<PaintRect>, PaintError> {
     validate_rect(value.bounds, dimension, "rounded rect bounds")?;
-    let max_radius = value.bounds.width.min(value.bounds.height) / 2;
-    if value.radii.max() > max_radius {
-        return Err(PaintError::geometry(format!(
-            "rounded rect radius {} exceeds maximum {max_radius}",
-            value.radii.max()
-        )));
+    if value.radii.overlaps(value.bounds.width, value.bounds.height) {
+        return Err(PaintError::geometry("rounded rect corners overlap on a side"));
     }
     Ok(Some(value.bounds))
 }

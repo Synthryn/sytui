@@ -65,19 +65,21 @@ pub struct FontRequest {
     pub weight: u16,
     /// Select the italic face when the family has one.
     pub italic: bool,
+    /// Give every digit the same width (OpenType `tnum`).
+    pub tabular_figures: bool,
 }
 
 impl FontRequest {
     /// Regular-weight upright bundled sans.
     #[must_use]
     pub fn sans() -> Self {
-        Self { family: FontFamily::Sans, weight: 400, italic: false }
+        Self { family: FontFamily::Sans, weight: 400, italic: false, tabular_figures: false }
     }
 
     /// Regular-weight upright bundled mono.
     #[must_use]
     pub fn mono() -> Self {
-        Self { family: FontFamily::Mono, weight: 400, italic: false }
+        Self { family: FontFamily::Mono, weight: 400, italic: false, tabular_figures: false }
     }
 
     /// Same request at another weight.

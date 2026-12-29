@@ -120,6 +120,8 @@ export interface DirectRootOptions {
    * microtask scheduling.
    */
   readonly gate?: ReactHostFrameGate;
+  /** Lower HTML tags as under Tailwind's reset, on a screen in the theme's page colours. */
+  readonly preflight?: boolean;
   /** Told why a text over the byte limit was replaced by a notice. */
   readonly onTextCut?: (message: string) => void;
   /** React's uncaught-error callback. Defaults to rethrowing on a microtask. */
@@ -344,6 +346,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     interactionGraph: options.interactionGraph,
     fitHeight: options.fitHeight,
     ascii: options.ascii,
+    preflight: options.preflight ?? false,
     onTextCut: options.onTextCut ?? noop,
   });
   const listeners = new Set<() => void>();

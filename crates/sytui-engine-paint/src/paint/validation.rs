@@ -305,12 +305,8 @@ pub(super) fn validate_clip(clip: PaintClip, dimension: u32) -> Result<(), Paint
         PaintClipShape::Rect(bounds) => validate_rect(bounds, dimension, "paint clip bounds"),
         PaintClipShape::RoundedRect { bounds, radii } => {
             validate_rect(bounds, dimension, "paint rounded clip bounds")?;
-            let max_radius = bounds.width.min(bounds.height) / 2;
-            let radius = radii.max();
-            if radius > max_radius {
-                return Err(PaintError::geometry(format!(
-                    "paint rounded clip radius {radius} exceeds maximum {max_radius}"
-                )));
+            if radii.overlaps(bounds.width, bounds.height) {
+                return Err(PaintError::geometry("paint rounded clip corners overlap on a side"));
             }
             Ok(())
         }

@@ -425,6 +425,12 @@ fn lower_text(property: &str, tokens: &[Tok]) -> Res<Fields> {
         },
         "font-family" => one("font-family", LoweredValue::Text(font_family(tokens)?)),
         "font-size" => length("font-size", tokens, UNSIGNED),
+        // Only tabular figures are drawn; the other numeric variants have no switch.
+        "font-variant-numeric" => kw(
+            "font-variant-numeric",
+            tokens,
+            &[("normal", "normal"), ("tabular-nums", "tabular-nums")],
+        ),
         "font-weight" => match tokens {
             [Tok::Ident(word)] if word == "normal" => {
                 one("font-weight", LoweredValue::Integer(400))
@@ -514,9 +520,16 @@ fn lower_paint(property: &str, tokens: &[Tok]) -> Res<Fields> {
         "outline-style" => kw("outline-style", tokens, BORDER_STYLES),
         "outline-width" => one("outline-width", LoweredValue::Length(border_width_value(tokens)?)),
         "outline-offset" => length("outline-offset", tokens, SIGNED_NO_PERCENT),
-        "background-clip" | "-webkit-background-clip" => {
-            kw("background-clip", tokens, &[("text", "text")])
-        }
+        "background-clip" | "-webkit-background-clip" => kw(
+            "background-clip",
+            tokens,
+            &[
+                ("text", "text"),
+                ("border-box", "border-box"),
+                ("padding-box", "padding-box"),
+                ("content-box", "content-box"),
+            ],
+        ),
         "background-image" => {
             one("background-image", LoweredValue::Gradient(parse_gradient(tokens)?))
         }

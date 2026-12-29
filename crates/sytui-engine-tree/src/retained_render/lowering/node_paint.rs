@@ -7,7 +7,8 @@ use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
     border_line_styles, border_nodes, cell_line_styles, cells_of, native_text_source,
-    outline_nodes, pixel_border_colors, pixel_outline_node, ring_nodes, text_for_node,
+    outline_nodes, pixel_border_colors, pixel_outline_node, ring_nodes, rounded_corners,
+    text_for_node,
 };
 use crate::style_color::resolved_paint_color;
 use crate::{
@@ -122,6 +123,64 @@ impl NodePaint<'_> {
         !self.record.pixel && !self.node.resolved_ascii
     }
 
+    /// The box a background paints and the radii of its corners, by `background-clip`: the
+    /// border box, inside the borders, or the content box.
+    fn background_box(&self) -> (PaintRect, crate::CornerRadii) {
+        let record = self.record;
+        let bounds = record.bounds;
+        let inside = match self.node.styles.get("background-clip") {
+            Some(PropertyValue::Text(value)) if value.as_str() == "padding-box" => {
+                let widths = record.style.paint().border().widths();
+                let [top, right, bottom, left] =
+                    [widths.top, widths.right, widths.bottom, widths.left]
+                        .map(|width| record.scale.px(width));
+                PaintRect::new(
+                    bounds.x.saturating_add(i32::try_from(left).unwrap_or(i32::MAX)),
+                    bounds.y.saturating_add(i32::try_from(top).unwrap_or(i32::MAX)),
+                    bounds.width.saturating_sub(left).saturating_sub(right),
+                    bounds.height.saturating_sub(top).saturating_sub(bottom),
+                )
+            }
+            Some(PropertyValue::Text(value)) if value.as_str() == "content-box" => {
+                record.content_bounds
+            }
+            _ => return (bounds, self.radii),
+        };
+        let left = inside.x.abs_diff(bounds.x);
+        let top = inside.y.abs_diff(bounds.y);
+        let right = bounds.width.saturating_sub(inside.width).saturating_sub(left);
+        let bottom = bounds.height.saturating_sub(inside.height).saturating_sub(top);
+        (inside, self.radii.inset([top, right, bottom, left]))
+    }
+
+    /// The shape of the node's gradient over `bounds`; an explicit radial size is resolved on it
+    /// in device pixels, or in cells.
+    fn gradient_shape(&self, bounds: PaintRect) -> crate::GradientShape {
+        let shape = self.record.style.paint().gradient_shape();
+        let Some(PropertyValue::Text(size)) = self.node.styles.get("gradientRadius") else {
+            return shape;
+        };
+        let radius = |text: &str, length: u32, cell: u32| -> Option<u32> {
+            if let Some(percent) = text.strip_suffix('%') {
+                let fraction = percent.parse::<f64>().ok()? / 100.0;
+                return Some(super::share(fraction, length));
+            }
+            let px: u32 = text.strip_suffix("px")?.parse::<f64>().ok().map(round_px)?;
+            Some(if self.record.pixel {
+                self.record.scale.px(px)
+            } else {
+                cells_of(i64::from(px), cell).unsigned_abs()
+            })
+        };
+        let parsed = size.as_str().split_once(' ').and_then(|(across, down)| {
+            Some(crate::GradientShape::Ellipse {
+                radius_x: radius(across, bounds.width, self.cell.0)?,
+                radius_y: radius(down, bounds.height, self.cell.1)?,
+            })
+        });
+        parsed.unwrap_or(shape)
+    }
+
     pub(super) fn push_fill(
         &self,
         body: &mut RichPaintNodes,
@@ -129,7 +188,11 @@ impl NodePaint<'_> {
     ) -> Result<(), FramePipelineError> {
         let record = self.record;
         let style = &record.style;
-        let bounds = record.bounds;
+        let (bounds, radii) = self.background_box();
+        if bounds.width == 0 || bounds.height == 0 {
+            return Ok(());
+        }
+        let clipped = bounds != record.bounds;
         let stacking = self.stacking;
         if let Some(gradient) = style.paint().gradient().filter(|_| !record.hidden) {
             let (start, end) = match style.paint().gradient_direction() {
@@ -149,7 +212,7 @@ impl NodePaint<'_> {
                     ))
                 })?;
             crate::reserve_rich(rich_budget, bytes).map_err(FramePipelineError::Engine)?;
-            let gradient = PaintNode::Gradient(
+            let mut gradient = PaintNode::Gradient(
                 crate::Gradient::new(
                     bounds,
                     start,
@@ -162,10 +225,17 @@ impl NodePaint<'_> {
                         })
                         .collect(),
                 )
-                .with_shape(style.paint().gradient_shape())
+                .with_shape(self.gradient_shape(bounds))
                 .with_cell_blocks(self.cell_blocks()),
             )
             .with_stacking(stacking);
+            // The box's own clip rounds the border box only; a smaller background has its own.
+            if clipped && record.pixel && !radii.is_zero() {
+                let clip =
+                    PaintClipChain::from_clip(PaintClip::rounded_rect_corners(bounds, radii))
+                        .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+                gradient = PaintNode::clip_chain(clip, vec![gradient]).with_stacking(stacking);
+            }
             body.push(gradient, rich_budget)?;
         } else if !record.hidden
             && (style.paint().background().alpha != 0
@@ -177,27 +247,22 @@ impl NodePaint<'_> {
             // a rounded rect without arcs.
             // A cell box has no sub-cell arc, so its rounded corners become block caps
             // on the authored corners, which the radii may fit to nothing on a short box.
-            let authored = style.paint().radii();
-            let caps = crate::CornerRadii {
-                top_left: u32::from(authored.top_left > 0),
-                top_right: u32::from(authored.top_right > 0),
-                bottom_right: u32::from(authored.bottom_right > 0),
-                bottom_left: u32::from(authored.bottom_left > 0),
-            };
-            let capped = !record.pixel && !self.node.resolved_ascii && !caps.is_zero();
+            let caps =
+                crate::CornerRadii::circles(rounded_corners(self.node, style).map(u32::from));
+            let capped = !record.pixel && !clipped && !self.node.resolved_ascii && !caps.is_zero();
             // Border and fill share one paint order, and the cell layer leaves an order that holds a
             // rounded rect to the image. So a box with a pixel border puts its fill there too.
             let pixel_border =
                 record.pixel && pixel_border_colors(self.node, &record.style).is_some();
-            let background = if self.radii.is_zero()
-                && !record.moved.is_surface()
-                && !capped
-                && !pixel_border
-            {
+            // Cells take a border's corners from the box, not from a fill inside it.
+            let square = radii.is_zero() || (clipped && !record.pixel);
+            // A cell cannot end a fill inside itself, so pixels draw a clipped one.
+            let flat = square && !(record.pixel && clipped);
+            let background = if flat && !record.moved.is_surface() && !capped && !pixel_border {
                 PaintNode::rect(bounds, style.paint().background())
             } else {
                 let rounded = crate::RoundedRect::new(bounds, 0, style.paint().background())
-                    .with_radii(self.radii);
+                    .with_radii(radii);
                 PaintNode::RoundedRect(if capped { rounded.with_cell_caps(caps) } else { rounded })
             };
             body.push(background.with_stacking(stacking), rich_budget)?;
@@ -248,7 +313,7 @@ impl NodePaint<'_> {
         if !record.hidden {
             for border in border_nodes(
                 &record.style,
-                bounds,
+                (bounds, self.radii),
                 stacking,
                 record.scale,
                 (
@@ -474,6 +539,17 @@ impl NodePaint<'_> {
             Ok(body)
         }
     }
+}
+
+/// A non-negative authored length in whole pixels.
+fn round_px(px: f64) -> u32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to the pixel range before the cast"
+    )]
+    let whole = px.clamp(0.0, 32_768.0).round() as u32;
+    whole
 }
 
 /// A shadow spread in rows. Growing never rounds to nothing, like any shadow length; shrinking

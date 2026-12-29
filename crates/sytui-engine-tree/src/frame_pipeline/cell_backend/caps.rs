@@ -49,8 +49,12 @@ impl Lowering<'_> {
         // square: a cell cannot draw a smaller arc than a quarter, which bites a visible notch.
         let cells = if bounds.height == 1 {
             vec![
-                (at(0, 0), '\u{2590}', radii.top_left > 0 || radii.bottom_left > 0),
-                (at(last_x, 0), '\u{258c}', radii.top_right > 0 || radii.bottom_right > 0),
+                (at(0, 0), '\u{2590}', !radii.top_left.is_zero() || !radii.bottom_left.is_zero()),
+                (
+                    at(last_x, 0),
+                    '\u{258c}',
+                    !radii.top_right.is_zero() || !radii.bottom_right.is_zero(),
+                ),
             ]
         } else {
             Vec::new()
