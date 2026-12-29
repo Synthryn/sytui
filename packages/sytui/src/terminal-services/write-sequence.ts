@@ -1,4 +1,9 @@
-import type { SytuiSequenceReceipt, SytuiWriteSequence } from "../capabilities.ts";
+import type {
+  SytuiEnvironment,
+  SytuiSequenceReceipt,
+  SytuiWriteSequence,
+} from "../capabilities.ts";
+import { screenSafe } from "./sequences.ts";
 import { writeSequence, type SequenceSessionSource } from "./send.ts";
 
 type Refusal = Extract<SytuiSequenceReceipt, { readonly written: false }>;
@@ -68,12 +73,17 @@ function isOscOnly(text: string): boolean {
 }
 
 /** Application-written OSC strings through the bridge's current native session. */
-export function nativeWriteSequence(bridge: SequenceSessionSource): SytuiWriteSequence {
+export function nativeWriteSequence(
+  bridge: SequenceSessionSource,
+  environment?: () => SytuiEnvironment,
+): SytuiWriteSequence {
   return async (sequence) => {
     if (typeof sequence !== "string" || !isOscOnly(sequence)) {
       return refused("invalid", "a sequence is one or more complete OSC strings");
     }
-    const bytes = ENCODER.encode(sequence);
+    // Screen reads only the low byte of each character, so others become ESC or BEL there.
+    const screen = environment?.().multiplexer.value === "screen";
+    const bytes = ENCODER.encode(screen ? screenSafe(sequence, "\x07\x1b") : sequence);
     if (bytes.length > MAX_SEQUENCE_BYTES) {
       return refused("invalid", `a sequence is at most ${MAX_SEQUENCE_BYTES} bytes`);
     }

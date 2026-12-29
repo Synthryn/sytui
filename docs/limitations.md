@@ -160,7 +160,8 @@ Hyper is still refused before command matching: handle the raw key event instead
   then only `inferred`.
 - **Notifications.** Only Kitty reads urgency (OSC 99). iTerm2, Ghostty and WezTerm show OSC 9 as a
   single message, so the title and body are joined. A terminal that reads none of the sequences
-  ignores them; Apple Terminal, VS Code, Windows Terminal and Mosh are treated as having none.
+  ignores them; Apple Terminal, VS Code and Mosh are treated as having none and get the bell.
+  Windows Terminal shows a notification only from 1.26 on with a setting SyTUI cannot read.
 
 ## Behaviour notes
 

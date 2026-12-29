@@ -339,6 +339,16 @@ describe("ClipboardReader.receivePaste", () => {
     expect(sent).toEqual([]);
   });
 
+  it("returns a dropped folder as a path, not as old clipboard content", async () => {
+    const { reader, sent } = terminal(2, png);
+    expect(await reader.receivePaste(directory)).toEqual({
+      ok: true,
+      source: "paths",
+      files: [{ kind: "path", path: directory, mime: "inode/directory", local: true }],
+    });
+    expect(sent).toEqual([]);
+  });
+
   it("reads the bytes through the clipboard when the dropped path is not on this machine", async () => {
     const { reader } = terminal(2, png);
     const receipt = await reader.receivePaste("/Users/them/Desktop/shot.png");

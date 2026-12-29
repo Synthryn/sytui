@@ -10,16 +10,16 @@ const hosts = resolveConfig({}).copyHosts;
 const detect = (environment: Record<string, string>) => detectEnvironment({ environment });
 
 describe("copyOnSelect policy", () => {
-  it("defaults to auto with tmux, rex and herdr as the hosts that copy", () => {
+  it("defaults to auto with rex and herdr as the hosts that copy", () => {
     const config = resolveConfig({});
     expect(config.copyOnSelect).toBe("auto");
-    expect(config.copyHosts).toEqual(["tmux", "rex", "herdr"]);
+    expect(config.copyHosts).toEqual(["rex", "herdr"]);
   });
 
   it.each([
     [{}, true],
     [{ TERM_PROGRAM: "ghostty" }, true],
-    [{ TMUX: "x" }, false],
+    [{ TMUX: "x" }, true],
     [{ REX_SESSION: "s" }, false],
     [{ HERDR_PANE_ID: "p" }, false],
     [{ ZELLIJ: "0" }, true],
@@ -30,7 +30,7 @@ describe("copyOnSelect policy", () => {
   });
 
   it("true and false decide outright, whatever the host", () => {
-    expect(copiesOnSelect(true, hosts, detect({ TMUX: "x" }))).toBe(true);
+    expect(copiesOnSelect(true, hosts, detect({ REX_SESSION: "s" }))).toBe(true);
     expect(copiesOnSelect(false, hosts, detect({}))).toBe(false);
   });
 

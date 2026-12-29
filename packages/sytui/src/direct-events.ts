@@ -10,7 +10,11 @@ import type {
   SemanticEvent,
 } from "./host/index.ts";
 import { normalizePaste, offerPaste, oversizedPaste, reportInputCut } from "./paste-text.ts";
-import { reportTerminalFocus, resetTerminalFocus } from "./runtime/terminal-focus.ts";
+import {
+  noteTerminalInput,
+  reportTerminalFocus,
+  resetTerminalFocus,
+} from "./runtime/terminal-focus.ts";
 import {
   instanceOfHandle,
   publicInstanceOf,
@@ -335,6 +339,9 @@ class Events implements DirectInputHooks {
       this.#follow.pointerAt = null;
       this.#setStyleNodes(null, null);
       if (event.type === "resize") this.cancelPointers();
+    }
+    if (event.type === "key" || (event.type === "mouse" && event.action === "press")) {
+      noteTerminalInput();
     }
     if (event.type === "mouse") this.#postPointer(pointerOfRecord(record, receipt), receipt);
     else this.#postKey(keyOfRecord(event), receipt);

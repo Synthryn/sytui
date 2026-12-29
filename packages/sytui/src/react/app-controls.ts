@@ -105,6 +105,8 @@ export interface SytuiClipboardItem {
 }
 
 export interface SytuiClipboardReadOptions {
+  /** The name the terminal shows when it asks the person for permission. */
+  readonly appName?: string;
   /**
    * Where the terminal offers no read, ask a helper program of this machine: `wl-paste`, `xclip`,
    * `pbpaste` or PowerShell. Never used over SSH or Mosh. Default false.
@@ -165,9 +167,9 @@ export type SytuiReceivedFile =
   | Readonly<{
       readonly kind: "path";
       readonly path: string;
-      /** From the extension; `application/octet-stream` when unknown. */
+      /** From the extension; `application/octet-stream` when unknown, `inode/directory` for a folder. */
       readonly mime: string;
-      /** Whether the path names a file on the machine the app runs on; false for a drop on another machine over SSH. */
+      /** Whether the path names a file or folder on the machine the app runs on; false for a drop on another machine over SSH. */
       readonly local: boolean;
     }>;
 
@@ -211,8 +213,8 @@ export interface SytuiClipboard {
   receivePaste(text: string, options?: SytuiPasteOptions): Promise<SytuiPasteReceipt>;
 }
 
-/** The desktop-notification sequences a terminal may understand. */
-export type SytuiNotificationRoute = "osc777" | "osc9" | "osc99";
+/** The desktop-notification sequences a terminal may understand, or the bell for one that has none. */
+export type SytuiNotificationRoute = "bell" | "osc777" | "osc9" | "osc99";
 
 /**
  * Which notification sequence `notify` uses: `auto` picks the one the detected terminal reads,
@@ -233,7 +235,14 @@ export interface SytuiNotifyOptions {
   readonly id?: string;
   /** Overrides the `notifications` setting for this call. */
   readonly route?: SytuiNotificationSetting;
-  /** Send even while the terminal window reports it has the focus. Default false. */
+  /** Whether the bell may ring, at most once a second. Default: the `bell` setting, else true. */
+  readonly bell?: boolean;
+  /** The application's name, shown by the Kitty notification protocol (`osc99`) only. */
+  readonly appName?: string;
+  /**
+   * Send even while the person is at this window: it reports the focus, or, where no report has
+   * come, a key or click arrived in the last ten seconds. Default false.
+   */
   readonly always?: boolean;
 }
 
@@ -247,6 +256,8 @@ export type SytuiNotifyReceipt =
       readonly emitted: true;
       readonly route: SytuiNotificationRoute;
       readonly wrap: "screen" | "tmux" | null;
+      /** Whether the bell rang: alone, or beside a notification that may not arrive. */
+      readonly bell: boolean;
       readonly acceptance: "unconfirmed";
     }>
   | Readonly<{
@@ -256,6 +267,7 @@ export type SytuiNotifyReceipt =
         | "failed"
         | "focused"
         | "invalid"
+        | "rate-limited"
         | "unavailable"
         | "unsupported";
       readonly message: string;

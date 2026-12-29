@@ -119,6 +119,7 @@ export class CapturedOutput {
   /** Where a natively owned split footer takes captured rows; `"ended"` once it stops. */
   #route: CaptureRoute | "ended" | null = null;
   #routed: Promise<void> = Promise.resolve();
+  readonly #unsettled = new Set<{ readonly text: string }>();
   #partialRow = "";
   readonly #decoder = new TextDecoder();
   #releaseStderr: (() => void) | null = null;
@@ -213,7 +214,12 @@ export class CapturedOutput {
       this.#releaseStderr = this.#captureStderr();
       this.#route = processCapture.route ?? null;
     }
-    this.#forgetExit = onHeldOutputExit(() => this.#printHeld(writeToStdout));
+    this.#forgetExit = onHeldOutputExit(() => {
+      // Rows sent but not settled may be lost with the process: print them, at worst twice.
+      for (const rows of this.#unsettled) writeToStdout(encode(rows.text));
+      this.#unsettled.clear();
+      this.#printHeld(writeToStdout);
+    });
   }
 
   flush(): void {
@@ -397,9 +403,16 @@ export class CapturedOutput {
     if (rows.length === 0) return;
     const plain = rows.map(plainRow);
     // Sent before this returns: the process may exit right after the write.
+    const sent = { text: `${plain.join("\r\n")}\r\n` };
+    this.#unsettled.add(sent);
     this.#routed = new Promise<void>((resolve) => {
       resolve(route(plain));
-    }).catch(() => this.#held.add(encode(`${plain.join("\r\n")}\r\n`)));
+    }).then(
+      () => void this.#unsettled.delete(sent),
+      () => {
+        if (this.#unsettled.delete(sent)) this.#held.add(encode(sent.text));
+      },
+    );
   }
 
   #printHeld(write: (bytes: Uint8Array) => void): void {

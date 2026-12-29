@@ -5,6 +5,8 @@ const WRITE_ATTEMPTS = 3;
 
 /** Holds a write back while another program has the terminal. */
 interface TerminalWriteGate {
+  /** Another program has the terminal. */
+  readonly lent: boolean;
   write<Outcome>(
     send: () => Promise<Outcome>,
     accepted: Outcome,

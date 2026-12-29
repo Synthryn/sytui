@@ -146,8 +146,8 @@ document:
   focus. Use `Select`, `Disclosure` and the field components for those
   behaviours; the tags are the primitives.
 - `dialog` is hidden unless `open`; use `Dialog` and `Modal` for a real dialog.
-- `input type="password"` draws bullets and keeps the value out of copies and the
-  accessibility tree. `input` has no `checkbox` type; use `Checkbox`.
+- `input` has no `type` variants (checkbox, password); use `Checkbox` and
+  `TextField`.
 
 These elements need a browser engine and throw an error that names the tag and
 the component to use: `script`, `style`, `iframe`, `video`, `audio`, `canvas`
@@ -607,10 +607,6 @@ the theme's `text` and `surface` unless the theme names it.
 A `ring` color set anywhere without `ring-foreground` gets black or white text,
 whichever reads better on it.
 
-Styles come from class names. A rule in `tailwind.theme` whose selector has none is logged at
-start as `sytui.tailwind.rule-never-applies`, with its selector and line. `prefix(...)` and
-`--*: initial` are refused, because the built-in components would lose their classes.
-
 ### A web stylesheet
 
 `tailwind.theme` and a provider's `theme` also take a shadcn/ui `globals.css` as
@@ -741,9 +737,9 @@ reflows inside whatever pane holds it:
 </aside>
 ```
 
-A `rem` of the breakpoint is two columns: `@xs` is 40 cells, `@sm` 48, `@md` 56, `@lg` 64, `@xl` 72,
-and a bound is inclusive (`@md` applies at 56 cells). The viewport variants `sm:` (80 cells), `md:`
-(96), `lg:` (128) still measure the terminal. Name a container with `@container/name` and address it with `@md/name:`.
+A `rem` of the breakpoint is one column: `@xs` is 20 cells, `@sm` 24, `@md` 28, `@lg` 32, `@xl` 36,
+and a bound is inclusive (`@md` applies at 28 cells). The viewport variants `sm:` (40 cells), `md:`
+(48), `lg:` (64) still measure the terminal. Name a container with `@container/name` and address it with `@md/name:`.
 
 ## Configuration
 
@@ -768,8 +764,9 @@ export default defineConfig({
   frameBudgetMs: 16,
   mouse: "auto", // auto | capture | passthrough
   copyOnSelect: "auto", // auto | true | false
-  copyHosts: ["tmux", "rex", "herdr"], // hosts that copy a selection themselves
-  notifications: "auto", // auto | off | osc99 | osc9 | osc777
+  copyHosts: ["rex", "herdr"], // hosts that copy a selection themselves
+  notifications: "auto", // auto | off | bell | osc99 | osc9 | osc777
+  bell: true, // whether notify may ring the terminal bell
   hyperlinks: "auto", // auto | true | false
 });
 ```
@@ -894,7 +891,7 @@ change, so a memoized child sees it. `subscribe` is the same signal for code out
 | `keyboardProtocol`  | `kitty`, `legacy`, `unknown`                                                                                                           | Inferred from the terminal; tmux, screen and Mosh are `legacy`. No probe reply reaches TypeScript, so this is never `observed`.                                                                                                                             |
 | `superKey`          | `unbound-only`, `unavailable`, `unknown`                                                                                               | `unbound-only`: Super/Cmd chords arrive through the Kitty keyboard protocol except the ones the terminal binds itself. See [Limitations](../limitations.md#super-and-cmd).                                                                                  |
 | `clipboard`         | `osc52`, `unavailable`, `unknown`                                                                                                      | The `clipboard` capability when observed; otherwise a per-terminal table.                                                                                                                                                                                   |
-| `notifications`     | `osc99`, `osc9`, `osc777`, `none`                                                                                                      | Kitty reads OSC 99; Ghostty, WezTerm, iTerm2 and Rex read OSC 9; foot reads OSC 777; Apple Terminal, VS Code, Windows Terminal and Mosh have none. Unidentified terminals fall back to OSC 777 (`unknown`).                                                 |
+| `notifications`     | `osc99`, `osc9`, `osc777`, `none`                                                                                                      | Kitty reads OSC 99; Ghostty, WezTerm, iTerm2 and Rex read OSC 9; foot and Windows Terminal (1.26) read OSC 777; Apple Terminal, VS Code and Mosh have none. Unidentified terminals fall back to OSC 777 (`unknown`).                                        |
 
 ### `useClipboard()`
 
@@ -914,8 +911,9 @@ send no reply, so neither is a confirmation; on `unconfirmed` say the text was s
 not that it was copied.
 
 `copyOnSelect` (`auto`, `true` or `false`) copies the pointer selection when a drag, or a double or triple
-click, ends on a selection. A click that selected only the cell under it copies nothing. `auto` skips the hosts in `copyHosts` (default `tmux`, `rex`, `herdr`), which
-already copy a selection themselves; `true` and `false` decide outright.
+click, ends on a selection. A click that selected only the cell under it copies nothing. `auto` skips the hosts in `copyHosts` (default `rex`, `herdr`), which
+already copy a selection themselves; `true` and `false` decide outright. tmux is not one of them: it
+passes a drag on to an app that captures the mouse, so the app copies.
 
 ### Clipboard reads, pasted files and images
 
@@ -934,7 +932,7 @@ shell and with a time-out, and reports `transport: "local-helper"`. The last two
 
 - A drag and drop pastes file paths, which terminals quote, backslash-escape or give as `file://`
   URLs. Paths that exist on the machine the app runs on come back as `{ kind: "path", path, mime,
-  local: true }` and nothing is sent to the terminal.
+  local: true }` and nothing is sent to the terminal. A folder's `mime` is `inode/directory`.
 - Paths that do not exist here (a drop on another machine over SSH) and an empty paste (many terminals
   paste nothing for an image) ask the clipboard. The result is `{ kind: "bytes", mime, bytes }` items
   with `source: "clipboard"`. When the terminal cannot deliver them the paths come back with
@@ -981,6 +979,7 @@ Options of `read` and `receivePaste`:
 | Option             | Default                                         | Meaning                                                                   |
 | ------------------ | ----------------------------------------------- | ------------------------------------------------------------------------- |
 | `mimeTypes`        | PNG, JPEG, WebP, GIF images and `text/uri-list` | The types to ask for.                                                     |
+| `appName`          | the window title, else `Terminal app`           | The name the terminal shows when it asks for permission.                  |
 | `maxBytes`         | 8 MiB                                           | Most decoded bytes across all items; more is `SYTUI_CLIPBOARD_TOO_LARGE`. |
 | `maxItems`         | 16                                              | Most items; more is `SYTUI_CLIPBOARD_TOO_LARGE`.                          |
 | `timeoutMs`        | 15000                                           | Wait for the terminal, including the time it asks the user.               |
@@ -1020,29 +1019,46 @@ sequence. `hyperlinks: true` or `false` forces them on or off. A caller that pas
 ### `useNotify()`
 
 `notify({ title, body, urgency })` writes one desktop-notification sequence and resolves to
-`{ emitted: true, route, wrap, acceptance: "unconfirmed" }` or `{ emitted: false, reason, message }`
-with `reason` one of `disabled`, `unsupported`, `invalid`, `unavailable`, `failed`. `emitted`
+`{ emitted: true, route, wrap, bell, acceptance: "unconfirmed" }` or `{ emitted: false, reason, message }`
+with `reason` one of `disabled`, `unsupported`, `invalid`, `unavailable`, `failed`, `focused`, `rate-limited`. `emitted`
 means the sequence reached the terminal, not that it was shown. The route follows
 `environment.notifications` unless the `notifications` setting (or the `route` option of one call)
-forces `osc99`, `osc9` or `osc777`, or turns notifications `off`:
+forces `bell`, `osc99`, `osc9` or `osc777`, or turns notifications `off`:
 
 | Route    | Bytes                                                                                            | Urgency             |
 | -------- | ------------------------------------------------------------------------------------------------ | ------------------- |
 | `osc99`  | `ESC ] 99 ; i=<id>:d=0:u=<n> ; <title> ESC \` then `ESC ] 99 ; i=<id>:d=1:p=body ; <body> ESC \` | `u=0`, `u=1`, `u=2` |
-| `osc9`   | `ESC ] 9 ; <title>: <body> BEL`                                                                  | not carried         |
+| `osc9`   | `ESC ] 9 ; <title>: <body> BEL` (a space before a leading digit)                                 | not carried         |
 | `osc777` | `ESC ] 777 ; notify ; <title> ; <body> BEL` (a `;` in the title becomes `,`)                     | not carried         |
+| `bell`   | `BEL`                                                                                            | not carried         |
 
-The title is at most 256 characters and the body 4096; control characters become spaces so text
-cannot end the sequence early. Native OS delivery stays in the application.
+While the person is at this window nothing is sent (`focused`) unless `always` is set: the terminal
+reports the focus, or, where no report has come, a key or click arrived in the last ten seconds. The
+Kitty form also says to show it only when the window has no focus.
+
+A Kitty title or body over 2,048 bytes is split into several chunks, `appName` is sent as its
+application name, and inside screen the text is sent as base64 and the chunks end with BEL.
+
+The bell rings where the terminal has no notification sequence, and beside one that may not arrive:
+in tmux, which drops it unless `allow-passthrough` is on, and in Windows Terminal, which shows one
+from 1.26 on with its setting enabled. It rings at most once a second. The `bell` setting, or `bell`
+on one call, turns it off.
+
+The title is at most 256 characters and the body 4096; control characters become spaces and invisible
+ones such as bidi overrides are removed, so text cannot reorder itself or end the sequence early. Under GNU screen, titles and notification text are printable ASCII
+(`?` for the rest; Kitty notifications keep theirs as base64), because screen would read some characters as
+escape codes. Native OS delivery stays in the application.
 
 ### `useTerminalTitle()`
 
 `terminalTitle(title)` sets the terminal window or tab title with `ESC ] 2 ; <title> BEL` and
 resolves to `{ set: true }` or `{ set: false, reason, message }` with `reason` one of `invalid`,
 `unavailable`, `failed`. `set` means the sequence reached the terminal, not that the title changed.
-Control characters are removed; a title over 256 characters is refused as `invalid`. The first
+Control and invisible characters are removed; a title over 256 characters is refused as `invalid`. The first
 title also saves the person's own on the terminal's title stack (`ESC [ 22 ; 2 t`);
-`terminalTitle(null)` restores it (`ESC [ 23 ; 2 t`), and so does closing the app. The sequence is
+`terminalTitle(null)` restores it, and so does closing the app or ending the process: an empty title
+(for WezTerm, `wezterm`) for terminals without a title stack, then `ESC [ 23 ; 2 t`. A title you set
+by hand in such a terminal is lost. The sequence is
 never wrapped for tmux or screen, which read it as the pane title.
 
 ### `useApp().writeSequence(sequence)`
@@ -1055,6 +1071,8 @@ program status (`OSC 7501`), in order with frames. It resolves to `{ written: tr
   Anything else, such as CSI, plain text or an unfinished string, is `invalid` and writes nothing.
   So is more than 2 MiB.
 - The bytes go out as given. Wrap them for tmux and check that the terminal supports them yourself.
+  Under GNU screen every character outside printable ASCII, other than the string ends, is sent as
+  `?`, because screen would read some of them as escape codes.
 - During `withTerminal` the bytes wait until the terminal is back. After the app closes it is
   `unavailable`.
 

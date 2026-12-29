@@ -16,7 +16,7 @@ function profileEnabled(layer: SytuiConfig): boolean | undefined {
 }
 
 const DEFAULT_BUDGET_MS = 16;
-const DEFAULT_COPY_HOSTS: readonly SytuiMultiplexer[] = Object.freeze(["tmux", "rex", "herdr"]);
+const DEFAULT_COPY_HOSTS: readonly SytuiMultiplexer[] = Object.freeze(["rex", "herdr"]);
 
 const SCRIPTS: Readonly<Record<string, string>> = { latin: "Latn", cyrillic: "Cyrl" };
 
@@ -159,6 +159,7 @@ export function resolveConfig(layers: {
     copyOnSelect: pick((layer) => layer.copyOnSelect) ?? "auto",
     copyHosts: pick((layer) => layer.copyHosts) ?? DEFAULT_COPY_HOSTS,
     notifications: pick((layer) => layer.notifications) ?? "auto",
+    bell: pick((layer) => layer.bell) ?? true,
     hyperlinks: pick((layer) => layer.hyperlinks) ?? "auto",
   };
 }

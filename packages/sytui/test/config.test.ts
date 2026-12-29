@@ -123,8 +123,9 @@ describe("config", () => {
         locale: "en-US",
         colorScheme: "auto",
         copyOnSelect: "auto",
-        copyHosts: ["tmux", "rex", "herdr"],
+        copyHosts: ["rex", "herdr"],
         notifications: "auto",
+        bell: true,
         hyperlinks: "auto",
       });
     });
