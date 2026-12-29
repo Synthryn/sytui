@@ -5,7 +5,7 @@ import { useColorSliderState, type ColorSliderState } from "../shared/lazy-state
 import {
   bindColor,
   channelStops,
-  gradientClass,
+  linearGradient,
   parseColor,
   spaceFor,
   spaceOf,
@@ -87,9 +87,9 @@ export function ColorSlider(props: ColorSliderProps): ReactElement {
   const horizontal = orientation === "horizontal";
   const direction = horizontal
     ? inherited.direction === "rtl"
-      ? "to_left"
-      : "to_right"
-    : "to_top";
+      ? "to left"
+      : "to right"
+    : "to top";
   const name = state.value.getChannelName(channel, locale);
   return createElement(ColorSliderStateContext.Provider, {
     value: state,
@@ -109,7 +109,7 @@ export function ColorSlider(props: ColorSliderProps): ReactElement {
       state,
       orientation,
       isDisabled,
-      paint: gradientClass(direction, channelStops(state.value, channel)),
+      paint: linearGradient(direction, channelStops(state.value, channel)),
       valueText: () =>
         `${state.value.formatChannelValue(channel, locale)}, ${state.getDisplayColor().getColorName(locale)}`,
     }),
