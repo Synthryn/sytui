@@ -69,7 +69,8 @@ pub(super) fn sample_gradient_at(gradient: &crate::Gradient, across: f64, down: 
             if length == 0.0 { 0.0 } else { ((px - sx) * lx + (py - sy) * ly) / length }
         }
     };
-    stop_color(&gradient.stops, t.clamp(0.0, 1.0))
+    // Past the last stop the gradient takes its colour, so `t` is not clamped to the line.
+    stop_color(&gradient.stops, t)
 }
 
 /// Interpolate the stops at `t` in `0.0..=1.0`, channel by channel.

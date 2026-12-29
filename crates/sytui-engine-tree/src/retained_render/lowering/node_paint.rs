@@ -153,32 +153,57 @@ impl NodePaint<'_> {
         (inside, self.radii.inset([top, right, bottom, left]))
     }
 
-    /// The shape of the node's gradient over `bounds`; an explicit radial size is resolved on it
-    /// in device pixels, or in cells.
+    /// The shape of the node's gradient over `bounds`; an explicit radial size or extent is
+    /// resolved on it in device pixels, or in cells.
     fn gradient_shape(&self, bounds: PaintRect) -> crate::GradientShape {
         let shape = self.record.style.paint().gradient_shape();
         let Some(PropertyValue::Text(size)) = self.node.styles.get("gradientRadius") else {
             return shape;
         };
-        let radius = |text: &str, length: u32, cell: u32| -> Option<u32> {
-            if let Some(percent) = text.strip_suffix('%') {
-                let fraction = percent.parse::<f64>().ok()? / 100.0;
-                return Some(super::share(fraction, length));
-            }
-            let px: u32 = text.strip_suffix("px")?.parse::<f64>().ok().map(round_px)?;
-            Some(if self.record.pixel {
-                self.record.scale.px(px)
-            } else {
-                cells_of(i64::from(px), cell).unsigned_abs()
-            })
-        };
         let parsed = size.as_str().split_once(' ').and_then(|(across, down)| {
-            Some(crate::GradientShape::Ellipse {
-                radius_x: radius(across, bounds.width, self.cell.0)?,
-                radius_y: radius(down, bounds.height, self.cell.1)?,
-            })
+            let [radius_x, radius_y] = match across {
+                "circle" | "ellipse" => self.extent_radii(bounds, across == "circle", down),
+                _ => [
+                    self.explicit_radius(across, bounds.width, self.cell.0)?,
+                    self.explicit_radius(down, bounds.height, self.cell.1)?,
+                ],
+            };
+            Some(crate::GradientShape::Ellipse { radius_x, radius_y })
         });
         parsed.unwrap_or(shape)
+    }
+
+    /// One explicit radius on a side of `length`, whose unit is `cell` logical pixels on cells.
+    fn explicit_radius(&self, text: &str, length: u32, cell: u32) -> Option<u32> {
+        if let Some(percent) = text.strip_suffix('%') {
+            let fraction = percent.parse::<f64>().ok()? / 100.0;
+            return Some(super::share(fraction, length));
+        }
+        let px: u32 = text.strip_suffix("px")?.parse::<f64>().ok().map(round_px)?;
+        Some(if self.record.pixel {
+            self.record.scale.px(px)
+        } else {
+            cells_of(i64::from(px), cell).unsigned_abs()
+        })
+    }
+
+    /// The radii of an extent keyword about the centre of `bounds`: to its sides or its corners.
+    /// A circle is round on screen, so on cells it is measured in logical pixels.
+    fn extent_radii(&self, bounds: PaintRect, circle: bool, extent: &str) -> [u32; 2] {
+        let unit = if self.record.pixel { (1, 1) } else { self.cell };
+        let half_width = f64::from(bounds.width) * f64::from(unit.0) / 2.0;
+        let half_height = f64::from(bounds.height) * f64::from(unit.1) / 2.0;
+        let (across, down) = if circle {
+            let radius = match extent {
+                "closest-side" => half_width.min(half_height),
+                "farthest-side" => half_width.max(half_height),
+                _ => half_width.hypot(half_height),
+            };
+            (radius, radius)
+        } else {
+            (half_width, half_height)
+        };
+        [super::share(across / f64::from(unit.0), 1), super::share(down / f64::from(unit.1), 1)]
     }
 
     pub(super) fn push_fill(
