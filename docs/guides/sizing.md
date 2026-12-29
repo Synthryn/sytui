@@ -76,6 +76,12 @@ export const bar = (
 );
 ```
 
+## Small spacing
+
+Spacing takes whole rows and columns, so a small step such as `gap-1`, `py-1` or `p-1` rounds up to
+one row or column. For a denser screen, the `density: "nearest"` option of `run()` rounds to the
+nearest cell instead, and those steps add nothing.
+
 ## Width
 
 A button is as wide as its words. `className="w-full"` makes it fill its parent; `w-[20ch]` makes

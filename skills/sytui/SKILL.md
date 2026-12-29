@@ -57,6 +57,7 @@ Import everything for application code from `@synthryn/sytui` (and `@synthryn/sy
 - A string may sit directly inside any container. Text leaves (`span`) hold text only.
 - `@synthryn/sytui` also exports React Aria-shaped components: `Button`, `ToggleButton`, `TextField`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`, `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more. They are unstyled: style each part with `className` and the `data-*` state attributes (`data-[hovered]:`, `data-[focus-visible]:`). Import them by name from `@synthryn/sytui`: `import { Select } from "@synthryn/sytui"`.
 - Give controls an accessible name with `aria-label` or a `Label` child.
+- Focus differs from the web: at start the first focusable element already has focus without showing it, and the first Tab or Shift+Tab shows it there and moves nothing. Count that press in tests.
 
 ## Tailwind
 
