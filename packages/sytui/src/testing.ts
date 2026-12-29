@@ -192,13 +192,13 @@ function createTestClock(
   };
   return {
     now: () => now,
-    advance: async (millis, settle) => {
+    advance: async (millis, settled) => {
       let remaining = millis;
       // Each timer runs at its own time: what it starts is animated and timed from there.
       for (let passed = timers.runNext(remaining); passed !== null;) {
         move(passed);
         remaining -= passed;
-        await settle();
+        await settled();
         passed = timers.runNext(remaining);
       }
       timers.pass(remaining);
@@ -242,6 +242,14 @@ function terminalEnvironment(options: RenderOptions) {
     rawModeAvailable: true,
     term: "xterm-256color",
     ...(options.styleEnvironment?.colorDepth === "truecolor" ? { colorTerm: "truecolor" } : {}),
+  };
+}
+
+function footerOptions({ screenMode, footerHeight, footerMaxHeight }: RenderOptions) {
+  return {
+    ...(screenMode === undefined ? {} : { screenMode }),
+    ...(footerHeight === undefined ? {} : { footerHeight }),
+    ...(footerMaxHeight === undefined ? {} : { footerMaxHeight }),
   };
 }
 
@@ -301,11 +309,7 @@ export async function render(
   const app: SytuiApp<null> = createSourceApp({
     inline,
     advanced: {
-      ...(options.screenMode === undefined ? {} : { screenMode: options.screenMode }),
-      ...(options.footerHeight === undefined ? {} : { footerHeight: options.footerHeight }),
-      ...(options.footerMaxHeight === undefined
-        ? {}
-        : { footerMaxHeight: options.footerMaxHeight }),
+      ...footerOptions(options),
       nativeSession: observedHeadlessNativeSession((session) => {
         advanceClock = session.testAdvanceMotionClock?.bind(session);
       }),

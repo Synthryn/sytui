@@ -164,9 +164,14 @@ function useDecodeReport(
 ): void {
   const report = useEffectEvent((reason: string) => onError?.(reason));
   const wanted = onError !== undefined;
+  // One object per source and reason: another source refused for the same reason is told again.
+  const failure = useMemo(
+    () => (rejected === undefined ? undefined : { source: data, reason: rejected }),
+    [data, rejected],
+  );
   useEffect(() => {
-    if (wanted && rejected !== undefined) report(rejected);
-  }, [wanted, data, rejected]);
+    if (wanted && failure !== undefined) report(failure.reason);
+  }, [wanted, failure]);
 }
 
 /**

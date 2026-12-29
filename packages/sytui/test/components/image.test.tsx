@@ -106,7 +106,7 @@ describe("Image", () => {
     // One byte of the pixel data is wrong: the header and the end marker are whole.
     const at = bytes.indexOf("IDAT") + 6;
     const data = btoa(
-      `${bytes.slice(0, at)}${String.fromCodePoint((bytes.codePointAt(at) ?? 0) ^ 0xff)}${bytes.slice(at + 1)}`,
+      `${bytes.slice(0, at)}${String.fromCodePoint(bytes.charCodeAt(at) ^ 0xff)}${bytes.slice(at + 1)}`,
     );
     const reasons: string[] = [];
     const view = await mount(

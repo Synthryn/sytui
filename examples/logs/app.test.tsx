@@ -3,7 +3,7 @@ import test from "node:test";
 import { render } from "@synthryn/sytui/testing";
 import { LogViewer, sampleLines } from "./app.js";
 
-test("log viewer filters ten thousand lines", async () => {
+void test("log viewer filters ten thousand lines", async () => {
   const app = await render(<LogViewer lines={sampleLines(10_000)} />, {
     columns: 80,
     rows: 20,

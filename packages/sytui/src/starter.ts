@@ -542,7 +542,7 @@ npm install
 
 ## Test
 
-${template === undefined ? "\`npm test\`, or \`npm run test:bun\` under Bun." : "\`npm test\`."}
+${template === undefined ? "`npm test`, or `npm run test:bun` under Bun." : "`npm test`."}
 
 ## Edit
 

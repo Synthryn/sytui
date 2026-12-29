@@ -206,7 +206,7 @@ async function kittyRoute(): Promise<Route> {
       if (bytes !== "") await terminal.input(bytes);
     },
     {
-      advanceClock: () => {
+      advance: () => {
         throw new Error("a real terminal session has no test motion clock");
       },
       frame: () => Promise.resolve(),

@@ -1,4 +1,5 @@
 <!-- BEGIN:sytui -->
+
 # This is not the web and not Ink
 
 React and Tailwind v4 classes, drawn by a native engine in a terminal. There is no DOM.

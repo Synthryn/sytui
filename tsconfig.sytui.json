@@ -26,7 +26,9 @@
     "packages/**/*.tsx",
     "showcase/**/*.ts",
     "showcase/**/*.tsx",
-    "scripts/**/*.ts"
+    "scripts/**/*.ts",
+    "examples/**/*.ts",
+    "examples/**/*.tsx"
   ],
   "exclude": ["**/dist/**", "**/node_modules/**"]
 }

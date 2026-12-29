@@ -161,10 +161,11 @@ describe("sytui starter", () => {
         expect(main).not.toContain("examples/");
         expect(readRecord(join(directory, "package.json")).scripts).not.toHaveProperty("test:bun");
       }
-      expect(() =>
-        Reflect.apply(generateSytuiStarter, undefined, [
-          { directory: join(root, "other"), template: "todo" },
-        ]),
+      expect(
+        () =>
+          void Reflect.apply(generateSytuiStarter, undefined, [
+            { directory: join(root, "other"), template: "todo" },
+          ]),
       ).toThrowError(expect.objectContaining({ code: "starter-unknown-template" }));
       expect(fs.existsSync(join(root, "other"))).toBe(false);
     } finally {
@@ -179,7 +180,9 @@ describe("sytui starter", () => {
       generateSytuiStarter({ directory });
       const notes = fs.readFileSync(join(directory, "AGENTS.md"), "utf8");
       const repository = join(import.meta.dirname, "../../..");
-      const pages = [...notes.matchAll(/^- `([a-z/-]+\.md)`/gmu)].map((match) => match[1] ?? "");
+      const pages = [...notes.matchAll(/^- `([a-z/-]+\.md)`/gmu)].flatMap((match) =>
+        match.slice(1),
+      );
       expect(pages.length).toBeGreaterThan(0);
       for (const page of pages)
         expect(fs.existsSync(join(repository, "docs", page)), page).toBe(true);

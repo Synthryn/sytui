@@ -3,7 +3,7 @@ import test from "node:test";
 import { render } from "@synthryn/sytui/testing";
 import { type Settings, SettingsForm } from "./app.js";
 
-test("settings form hands over what was entered", async () => {
+void test("settings form hands over what was entered", async () => {
   const saved: Settings[] = [];
   const app = await render(<SettingsForm onSave={(settings) => void saved.push(settings)} />, {
     columns: 60,

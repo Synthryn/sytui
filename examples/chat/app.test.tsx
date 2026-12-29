@@ -21,7 +21,7 @@ function scripted() {
   };
 }
 
-test("chat sends with Enter, streams the reply and cancels one left running", async () => {
+void test("chat sends with Enter, streams the reply and cancels one left running", async () => {
   const bot = scripted();
   const app = await render(<Chat reply={bot.source} />, {
     columns: 60,
