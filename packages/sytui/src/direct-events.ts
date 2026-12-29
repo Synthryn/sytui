@@ -207,7 +207,7 @@ class Events implements DirectInputHooks {
     for (const move of moves) {
       const scroller = this.#graph.resolve(move.scroller);
       if (scroller !== undefined) {
-        this.#scrollTo(scroller, { row: move.row }, options.smooth === true);
+        this.#scrollTo(scroller, move, options.smooth === true);
       }
     }
     return true;

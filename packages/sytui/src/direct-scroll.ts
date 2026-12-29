@@ -18,7 +18,24 @@ import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 
 /** What scrolling reads of an accepted commit. */
 export interface ScrollGeometry {
-  readonly geometry?: { readonly placements: readonly NativeGeometryPlacement[] } | undefined;
+  readonly geometry?: { readonly placements: readonly ScrollPlacement[] } | undefined;
+}
+
+/** A placement with what the commit says about scrolling it. */
+export type ScrollPlacement = NativeGeometryPlacement & {
+  /** The element's `scroll-m*` classes, in cells. */
+  readonly scrollMargin?: Exclude<DirectScrollInsets, number> | undefined;
+  /** The container's `scroll-p*` classes, in cells. */
+  readonly scrollPadding?: Exclude<DirectScrollInsets, number> | undefined;
+  /** Axes that `overflow: hidden` overflows: only a move to an offset scrolls them. */
+  readonly scrollLocked?: { readonly columns: boolean; readonly rows: boolean } | undefined;
+};
+
+/** A move that shows an element: where one container goes on each axis it has to move. */
+export interface RevealMove {
+  readonly scroller: bigint;
+  readonly row?: number;
+  readonly column?: number;
 }
 
 export interface DirectScrollOptions {
@@ -58,12 +75,9 @@ export interface DirectScroll {
   scrollContainer(node: bigint, offset: number, smooth: boolean, axis?: "x"): boolean;
   /**
    * The moves that show `node`, from the last accepted commit: each scrolling container around it,
-   * innermost first, with the row to move it to; "unplaced" when the commit did not place `node`.
+   * innermost first, with where to move it; "unplaced" when the commit did not place `node`.
    */
-  reveal(
-    node: bigint,
-    options: DirectScrollIntoViewOptions,
-  ): readonly { readonly scroller: bigint; readonly row: number }[] | "unplaced";
+  reveal(node: bigint, options: DirectScrollIntoViewOptions): readonly RevealMove[] | "unplaced";
   /** Drops the queued moves of exactly the container `node` along `axis`: a plain `scrollTo` supersedes them. */
   cancel(node: bigint, axis?: "x"): void;
   /** Hands the queued gestures (and the configured feel) to the next commit context; undefined when there is nothing to say. */
@@ -114,9 +128,9 @@ class Scroll implements DirectScroll {
   readonly #feel: ScrollFeel | undefined;
   readonly #now: () => number;
   readonly #gestureClock: (() => number) | undefined;
-  #placements: readonly NativeGeometryPlacement[] = [];
+  #placements: readonly ScrollPlacement[] = [];
   /** Built on the first read of a commit: reads are rare next to commits. */
-  #index: ReadonlyMap<string, NativeGeometryPlacement> | null = null;
+  #index: ReadonlyMap<string, ScrollPlacement> | null = null;
   #commands: NativeScrollCommand[] = [];
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
   #wheeled: { readonly at: number; readonly idle: number } | undefined;
@@ -290,28 +304,30 @@ class Scroll implements DirectScroll {
     return true;
   }
 
-  reveal(
-    node: bigint,
-    options: DirectScrollIntoViewOptions,
-  ): readonly { readonly scroller: bigint; readonly row: number }[] | "unplaced" {
+  reveal(node: bigint, options: DirectScrollIntoViewOptions): readonly RevealMove[] | "unplaced" {
     const index = this.#lookup();
     const target = index.get(String(node));
     if (target === undefined) return "unplaced";
     const seen = new Set<string>([target.nativeNode]);
-    const moves: { scroller: bigint; row: number }[] = [];
+    const moves: RevealMove[] = [];
     // Where the target will stand once the inner containers have moved.
-    let { row: at } = target.rect;
+    let { row, column } = target.rect;
     for (
       let port = target.nativeOwner === null ? undefined : index.get(target.nativeOwner);
       port !== undefined && !seen.has(port.nativeNode);
       port = port.nativeOwner === null ? undefined : index.get(port.nativeOwner)
     ) {
       seen.add(port.nativeNode);
-      if (maxRow(port) === 0) continue;
-      const row = revealRow(port, at, target.rect.height, options);
-      if (row === null) continue;
-      moves.push({ scroller: BigInt(port.nativeNode), row });
-      at -= row - port.scrollOffset.rows;
+      const down = revealRows(port, row, target, options);
+      const across = revealColumns(port, column, target, options);
+      if (down === null && across === null) continue;
+      moves.push({
+        scroller: BigInt(port.nativeNode),
+        ...(down === null ? {} : { row: down }),
+        ...(across === null ? {} : { column: across }),
+      });
+      if (down !== null) row -= down - port.scrollOffset.rows;
+      if (across !== null) column -= across - port.scrollOffset.columns;
     }
     return moves;
   }
@@ -327,7 +343,8 @@ class Scroll implements DirectScroll {
       at = at.nativeOwner === null ? undefined : index.get(at.nativeOwner)
     ) {
       seen.add(at.nativeNode);
-      const max = reach(at, axis);
+      const locked = axis === "x" ? at.scrollLocked?.columns : at.scrollLocked?.rows;
+      const max = locked === true ? 0 : reach(at, axis);
       const offset = axis === "x" ? at.scrollOffset.columns : at.scrollOffset.rows;
       if (max > 0 && (heading < 0 ? offset > 0 : offset < max)) {
         return true;
@@ -363,7 +380,7 @@ class Scroll implements DirectScroll {
     return this.#readAt;
   }
 
-  #lookup(): ReadonlyMap<string, NativeGeometryPlacement> {
+  #lookup(): ReadonlyMap<string, ScrollPlacement> {
     this.#index ??= new Map(this.#placements.map((placement) => [placement.nativeNode, placement]));
     return this.#index;
   }
@@ -374,8 +391,8 @@ class Scroll implements DirectScroll {
  * few placements of the last one is compared at those positions alone.
  */
 function scrolledNodes(
-  before: readonly NativeGeometryPlacement[],
-  after: readonly NativeGeometryPlacement[],
+  before: readonly ScrollPlacement[],
+  after: readonly ScrollPlacement[],
 ): readonly string[] {
   const moved: string[] = [];
   const compare = (known: NativeGeometryPlacement | undefined, next: NativeGeometryPlacement) => {
@@ -400,42 +417,99 @@ function scrolledNodes(
   return moved;
 }
 
-/** The row `port` moves to so that `height` rows at `top` on screen show; null when it need not move. */
-function revealRow(
-  port: NativeGeometryPlacement,
-  at: number,
-  targetHeight: number,
-  options: DirectScrollIntoViewOptions,
-): number | null {
-  const offset = port.scrollOffset.rows;
-  const height = port.contentRect.height;
-  const margin = insets(options.scrollMargin);
-  const padding = insets(options.scrollPadding);
-  // Rows inside the scrolled content; the rect of a placed element already carries the offset.
-  const top = at - port.contentRect.row + offset - margin.top;
-  const bottom = top + margin.top + targetHeight + margin.bottom;
-  const start = top - padding.top;
-  const end = bottom - height + padding.bottom;
-  const block = options.block ?? "start";
-  let row: number;
-  if (block === "start") row = start;
-  else if (block === "end") row = end;
-  else if (block === "center") row = Math.floor((top + bottom - height) / 2);
-  else if (bottom - top > height - padding.top - padding.bottom) {
-    // Taller than the port: untouched while it covers the port, else its start comes into view.
-    if (top <= offset + padding.top && bottom >= offset + height - padding.bottom) return null;
-    row = start;
-  } else if (top < offset + padding.top) row = start;
-  else if (bottom > offset + height - padding.bottom) row = end;
-  else return null;
-  row = Math.min(Math.max(0, row), maxRow(port));
-  return row === offset ? null : row;
+/** One axis of a reveal: the element's span on screen inside a container's content box. */
+interface Span {
+  readonly at: number;
+  readonly length: number;
+  readonly port: number;
+  readonly view: number;
+  readonly offset: number;
+  readonly max: number;
+  readonly margin: readonly [number, number];
+  readonly padding: readonly [number, number];
+  readonly align: "start" | "center" | "end" | "nearest";
 }
 
-function insets(value: DirectScrollInsets | undefined): { top: number; bottom: number } {
-  const [top, bottom] =
-    typeof value === "object" ? [value.top ?? 0, value.bottom ?? 0] : [value ?? 0, value ?? 0];
-  return { top: Math.max(0, Math.round(top)), bottom: Math.max(0, Math.round(bottom)) };
+/** The offset that shows the span; null when the container need not move. */
+function revealOffset(span: Span): number | null {
+  const { offset, view, align } = span;
+  const [before, after] = span.padding;
+  // Cells inside the scrolled content; the rect of a placed element already carries the offset.
+  const near = span.at - span.port + offset - span.margin[0];
+  const far = near + span.margin[0] + span.length + span.margin[1];
+  const start = near - before;
+  const end = far - view + after;
+  let to: number;
+  if (align === "start") to = start;
+  else if (align === "end") to = end;
+  else if (align === "center") to = Math.floor((near + far - view) / 2);
+  else if (far - near > view - before - after) {
+    // Larger than the port: untouched while it covers the port, else its start comes into view.
+    if (near <= offset + before && far >= offset + view - after) return null;
+    to = start;
+  } else if (near < offset + before) to = start;
+  else if (far > offset + view - after) to = end;
+  else return null;
+  to = Math.min(Math.max(0, to), span.max);
+  return to === offset ? null : to;
+}
+
+function revealRows(
+  port: ScrollPlacement,
+  at: number,
+  target: ScrollPlacement,
+  options: DirectScrollIntoViewOptions,
+): number | null {
+  const max = maxRow(port);
+  if (max === 0) return null;
+  const margin = insets(options.scrollMargin, target.scrollMargin);
+  const padding = insets(options.scrollPadding, port.scrollPadding);
+  return revealOffset({
+    at,
+    length: target.rect.height,
+    port: port.contentRect.row,
+    view: port.contentRect.height,
+    offset: port.scrollOffset.rows,
+    max,
+    margin: [margin.top, margin.bottom],
+    padding: [padding.top, padding.bottom],
+    align: options.block ?? "start",
+  });
+}
+
+function revealColumns(
+  port: ScrollPlacement,
+  at: number,
+  target: ScrollPlacement,
+  options: DirectScrollIntoViewOptions,
+): number | null {
+  const max = reach(port, "x");
+  if (max === 0) return null;
+  const margin = insets(options.scrollMargin, target.scrollMargin);
+  const padding = insets(options.scrollPadding, port.scrollPadding);
+  return revealOffset({
+    at,
+    length: target.rect.width,
+    port: port.contentRect.column,
+    view: port.contentRect.width,
+    offset: port.scrollOffset.columns,
+    max,
+    margin: [margin.left, margin.right],
+    padding: [padding.left, padding.right],
+    align: options.inline ?? "nearest",
+  });
+}
+
+/** The cells on each side: the caller's plus those of the element's own classes. */
+function insets(
+  value: DirectScrollInsets | undefined,
+  own: Exclude<DirectScrollInsets, number> | undefined,
+): { top: number; right: number; bottom: number; left: number } {
+  const side = (name: "top" | "right" | "bottom" | "left"): number => {
+    const given = typeof value === "object" ? (value[name] ?? 0) : (value ?? 0);
+    return Math.max(0, Math.round(given)) + (own?.[name] ?? 0);
+  };
+  return { top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left") };
 }
 
 /** The furthest a container can be scrolled along `axis`. */
@@ -445,7 +519,7 @@ function reach(placement: NativeGeometryPlacement, axis: "x" | undefined): numbe
     : maxRow(placement);
 }
 
-function maxRow(placement: NativeGeometryPlacement): number {
+function maxRow(placement: ScrollPlacement): number {
   return Math.max(0, placement.scrollExtent.height - placement.contentRect.height);
 }
 

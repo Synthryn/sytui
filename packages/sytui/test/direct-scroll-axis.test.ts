@@ -60,4 +60,48 @@ describe("horizontal scroll commands", () => {
       { kind: "to", amount: 12, axis: "x" },
     ]);
   });
+
+  it("leaves a locked axis to the next container but still reveals into it", () => {
+    const scroll = createDirectScroll({ graph });
+    const placed = {
+      generation: "1",
+      owner: null,
+      clippedRect: null,
+      visible: true,
+      isOverlay: false,
+      zIndex: 0,
+      sourceOrder: 0,
+      scrollOffset: { rows: 0, columns: 0 },
+    };
+    const box = { column: 0, row: 0, width: 10, height: 5 };
+    const child = { column: 20, row: 8, width: 4, height: 1 };
+    scroll.accept({
+      geometry: {
+        placements: [
+          {
+            ...placed,
+            node: "1",
+            nativeNode: "1",
+            nativeOwner: null,
+            rect: box,
+            contentRect: box,
+            scrollExtent: { width: 30, height: 20 },
+            scrollLocked: { columns: true, rows: true },
+          },
+          {
+            ...placed,
+            node: "2",
+            nativeNode: "2",
+            nativeOwner: "1",
+            rect: child,
+            contentRect: child,
+            scrollExtent: { width: 4, height: 1 },
+            scrollMargin: { top: 0, right: 2, bottom: 1, left: 0 },
+          },
+        ],
+      },
+    });
+    expect(scroll.key(2n, "ArrowDown")).toBe(false);
+    expect(scroll.reveal(2n, { block: "nearest" })).toEqual([{ scroller: 1n, row: 5, column: 16 }]);
+  });
 });

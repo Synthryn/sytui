@@ -69,16 +69,25 @@ export interface DirectScrollToOptions {
   readonly smooth?: boolean;
 }
 
-/** Rows kept clear above (`top`) and below (`bottom`) the revealed element; a number sets both. */
-export type DirectScrollInsets = number | { readonly top?: number; readonly bottom?: number };
+/** Cells kept clear on each side of the revealed element (rows above and below, columns beside it); a number sets all four. */
+export type DirectScrollInsets =
+  | number
+  | {
+      readonly top?: number;
+      readonly right?: number;
+      readonly bottom?: number;
+      readonly left?: number;
+    };
 
-/** How `DirectHandle.scrollIntoView` aligns the element: `Element.scrollIntoView` for rows. */
+/** How `DirectHandle.scrollIntoView` aligns the element, as `Element.scrollIntoView` does. */
 export interface DirectScrollIntoViewOptions extends DirectScrollToOptions {
   /** Where the element lands in the scroll container; default `"start"`, as on the web. */
   readonly block?: "start" | "center" | "end" | "nearest";
-  /** Like `scroll-margin-block`: rows around the element that must show with it. */
+  /** The same sideways, in a container that scrolls columns; default `"nearest"`, as on the web. */
+  readonly inline?: "start" | "center" | "end" | "nearest";
+  /** Like `scroll-margin`: cells around the element that must show with it, added to its `scroll-m*` classes. */
   readonly scrollMargin?: DirectScrollInsets;
-  /** Like the container's `scroll-padding-block`: rows at the container's edges nothing is aligned into. */
+  /** Like the container's `scroll-padding`: cells at its edges nothing is aligned into, added to its `scroll-p*` classes. */
   readonly scrollPadding?: DirectScrollInsets;
 }
 

@@ -1,15 +1,17 @@
 import {
+  Children,
   createContext,
   createElement,
+  isValidElement,
   useContext,
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import type { Key } from "react-stately";
-import type { DirectHandle } from "../../react/index.ts";
 import { useAsciiOnly } from "../../react/root-context.ts";
-import type { PointerEvent } from "../shared/events.ts";
+import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
 import { useHover } from "../shared/hover.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { useEvent } from "../shared/utils.ts";
@@ -123,4 +125,32 @@ export function useColumnWidths(
     onResize?.(latest.current);
   });
   return { widths, resize };
+}
+
+const RESIZE_STEPS: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 };
+
+/** The resizers among a header's children, and the keys that resize from the focused header. */
+export function headerResizing(
+  children: ReactNode,
+  column: ColumnResize,
+  direction: "ltr" | "rtl",
+): {
+  readonly resizers: readonly ReactNode[];
+  readonly onKeyDown: (event: KeyboardEvent) => void;
+} {
+  const resizers = Children.toArray(children).filter(
+    (part) => isValidElement(part) && part.type === ColumnResizer,
+  );
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const step = RESIZE_STEPS[event.key];
+    const width = column.width();
+    const resizes = step !== undefined && event.modifiers.includes("shift") && resizers.length > 0;
+    if (!resizes || width === null) {
+      event.continuePropagation();
+      return;
+    }
+    event.preventDefault();
+    column.resize(width + (direction === "rtl" ? -step : step));
+  };
+  return { resizers, onKeyDown };
 }

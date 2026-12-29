@@ -122,14 +122,16 @@ describe("pointer", () => {
   });
 });
 
+const field = (name: string): ReactElement =>
+  h(TextField, { key: name, "aria-label": name, name, isRequired: true }, h(Input, null));
+
+const form = (names: readonly string[]): ReactElement =>
+  h(Form, { "aria-label": "order" }, names.map(field));
+
 describe("form", () => {
   afterEach(unmountAll);
 
   it("focuses the topmost invalid field, even one that mounted later", async () => {
-    const field = (name: string): ReactElement =>
-      h(TextField, { key: name, "aria-label": name, name, isRequired: true }, h(Input, null));
-    const form = (names: readonly string[]): ReactElement =>
-      h(Form, { "aria-label": "order" }, names.map(field));
     const view = await mount(form(["lower"]), SIZE);
     await view.rerender(form(["upper", "lower"]));
     await view.user.keyboard("{Tab}{Tab}{Enter}");

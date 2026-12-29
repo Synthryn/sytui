@@ -31,21 +31,19 @@ function table(
   );
 }
 
+const kindAt = (frame: string): number => (frame.split("\n")[1] ?? "").indexOf("kind");
+const ignore = (): void => undefined;
+
 describe("ColumnResizer", () => {
   afterEach(unmountAll);
-
-  const kindAt = (frame: string): number => (frame.split("\n")[1] ?? "").indexOf("kind");
-  const ignore = (): void => undefined;
 
   it("resizes with a drag without sorting", async () => {
     const onResize = vi.fn<(widths: ReadonlyMap<Key, number>) => void>();
     const onSortChange = vi.fn<(descriptor: SortDescriptor) => void>();
     const view = await mount(table(onResize, onSortChange), SIZE);
     const before = kindAt(view.frame());
-    const lines = view.frame().split("\n");
-    const row = lines.findIndex((line) => line.includes("│ "));
-    const at = { column: (lines[row] ?? "").indexOf("│ ", 2), row };
-    await view.user.pointer({ ...at, action: "drag", to: { ...at, column: at.column + 4 } });
+    const at = { column: 11, row: 1 };
+    await view.user.pointer({ ...at, action: "drag", to: { ...at, column: 15 } });
     expect(kindAt(view.frame())).toBe(before + 4);
     expect(onResize.mock.calls.at(-1)?.[0].get("name")).toBe(16);
     expect(onSortChange).not.toHaveBeenCalled();

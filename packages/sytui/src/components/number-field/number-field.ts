@@ -167,6 +167,38 @@ function pageStepOf(
   return step ?? (format?.style === "percent" ? 0.01 : 1);
 }
 
+function stepperProps(
+  repeat: StepperRepeat,
+  label: string,
+  glyph: string,
+  isDisabled: boolean,
+): ButtonProps {
+  return {
+    ...repeat,
+    variant: "quiet",
+    className: "text-inherit",
+    size: "small",
+    "aria-label": label,
+    children: glyph,
+    isDisabled,
+    excludeFromTabOrder: true,
+  };
+}
+
+/** A focused field steps under the wheel; an unfocused one lets the page scroll. */
+function wheelSteps(
+  state: NumberFieldState,
+  steps: boolean,
+): { onWheel?: (event: DirectWheelEvent) => void } {
+  if (!steps) return {};
+  return {
+    onWheel: (event) => {
+      if (event.deltaRow < 0) state.increment();
+      else if (event.deltaRow > 0) state.decrement();
+    },
+  };
+}
+
 function useFocusWithin() {
   const [within, setWithin] = useState(false);
   const onFocusWithin = useEvent(() => setWithin(true));
@@ -283,21 +315,6 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     },
     isDisabled: isDisabled || !state.canDecrement,
   });
-  const stepper = (
-    repeat: StepperRepeat,
-    label: string,
-    glyph: string,
-    can: boolean,
-  ): ButtonProps => ({
-    ...repeat,
-    variant: "quiet",
-    className: "text-inherit",
-    size: "small",
-    "aria-label": label,
-    children: glyph,
-    isDisabled: isDisabled || !can,
-    excludeFromTabOrder: true,
-  });
   return createElement(
     FieldContext.Provider,
     { value: context },
@@ -320,8 +337,18 @@ export function NumberField(props: NumberFieldProps): ReactElement {
         provide(ButtonContext, {
           slots: {
             [DEFAULT_SLOT]: {},
-            increment: stepper(increase, numberString(locale, "increase"), "+", state.canIncrement),
-            decrement: stepper(decrease, numberString(locale, "decrease"), "-", state.canDecrement),
+            increment: stepperProps(
+              increase,
+              numberString(locale, "increase"),
+              "+",
+              isDisabled || !state.canIncrement,
+            ),
+            decrement: stepperProps(
+              decrease,
+              numberString(locale, "decrease"),
+              "-",
+              isDisabled || !state.canDecrement,
+            ),
           },
         }),
       ],
@@ -332,15 +359,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
           ...resolved,
           onFocusWithin,
           onBlurWithin,
-          // A focused field steps under the wheel; an unfocused one lets the page scroll.
-          ...(within && !isDisabled && !isReadOnly
-            ? {
-                onWheel: (event: DirectWheelEvent) => {
-                  if (event.deltaRow < 0) state.increment();
-                  else if (event.deltaRow > 0) state.decrement();
-                },
-              }
-            : {}),
+          ...wheelSteps(state, within && !isDisabled && !isReadOnly),
           ref,
         }),
       ),
