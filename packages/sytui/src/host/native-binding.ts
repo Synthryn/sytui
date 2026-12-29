@@ -382,6 +382,38 @@ function heldStderrProvider(candidate: {
   };
 }
 
+function markupProvider(
+  candidate: {
+    readonly markdownParse?: unknown;
+    readonly highlightCode?: unknown;
+    readonly diffText?: unknown;
+    readonly imageError?: unknown;
+  },
+  artifactPath: string,
+): Pick<NativeBinding, "markup"> {
+  const { markdownParse, highlightCode, diffText, imageError } = candidate;
+  if (
+    typeof markdownParse !== "function" ||
+    typeof highlightCode !== "function" ||
+    typeof diffText !== "function"
+  ) {
+    return {};
+  }
+  return {
+    markup: nativeMarkupProvider(
+      {
+        markdownParse: (request) => Reflect.apply(markdownParse, undefined, [request]),
+        highlightCode: (request) => Reflect.apply(highlightCode, undefined, [request]),
+        diffText: (request) => Reflect.apply(diffText, undefined, [request]),
+        ...(typeof imageError === "function"
+          ? { imageError: (data) => Reflect.apply(imageError, undefined, [data]) }
+          : {}),
+      },
+      artifactPath,
+    ),
+  };
+}
+
 export function asNativeBinding(
   value: unknown,
   artifactPath: string,
@@ -401,9 +433,6 @@ export function asNativeBinding(
   const nativeWrapWindow = candidate.wrapWindow;
   const nativeWrapRowCount = candidate.wrapRowCount;
   const nativeRestoreConsole = candidate.restoreConsole;
-  const nativeMarkdownParse = candidate.markdownParse;
-  const nativeHighlightCode = candidate.highlightCode;
-  const nativeDiffText = candidate.diffText;
   const nativeChildPty = candidate.NativeChildPty;
   const nativeMessages = candidate.nativeMessages;
   if (typeof nativeMessages !== "function") {
@@ -453,20 +482,7 @@ export function asNativeBinding(
           ),
         }
       : {}),
-    ...(typeof nativeMarkdownParse === "function" &&
-    typeof nativeHighlightCode === "function" &&
-    typeof nativeDiffText === "function"
-      ? {
-          markup: nativeMarkupProvider(
-            {
-              markdownParse: (request) => Reflect.apply(nativeMarkdownParse, undefined, [request]),
-              highlightCode: (request) => Reflect.apply(nativeHighlightCode, undefined, [request]),
-              diffText: (request) => Reflect.apply(nativeDiffText, undefined, [request]),
-            },
-            artifactPath,
-          ),
-        }
-      : {}),
+    ...markupProvider(candidate, artifactPath),
     ...(typeof nativeChildPty === "function"
       ? {
           childProcess: nativeChildProcessProvider(nativeChildPty, artifactPath),

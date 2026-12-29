@@ -40,6 +40,8 @@ export interface CodeBlockProps {
   lineNumbers?: boolean;
   /** Fold long lines onto further rows, breaking inside a token wider than the line; off clips them. Default `CODE_BLOCK_DEFAULTS.wrap`. */
   wrap?: boolean;
+  /** Columns between tab stops. Selecting the drawn code then copies spaces; the copy button keeps the tabs. Default: the terminal's 4. */
+  tabSize?: number;
   /** Lines to mark, numbered from 1 as the gutter shows them: `[3, [7, 9]]`. */
   highlightLines?: readonly CodeBlockLineSelector[];
   /** Draw only this window of the code; the rest is neither drawn nor highlighted. */
@@ -92,6 +94,21 @@ function marked(
     selectors.some((selector) =>
       typeof selector === "number" ? selector === line : line >= selector[0] && line <= selector[1],
     );
+}
+
+/** The runs of a line with each tab turned into the spaces that reach the next stop of `size` columns. */
+// shortcut: counts a column per code point, so a tab after wide characters stops a column early.
+function expandTabs(tokens: readonly HighlightToken[], size: number): readonly HighlightToken[] {
+  let column = 0;
+  return tokens.map((token) => {
+    let text = "";
+    for (const character of token.text) {
+      const added = character === "\t" ? " ".repeat(size - (column % size)) : character;
+      text += added;
+      column += character === "\t" ? added.length : 1;
+    }
+    return { ...token, text };
+  });
 }
 
 function codeLine(
@@ -164,6 +181,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
     firstLineNumber = CODE_BLOCK_DEFAULTS.firstLineNumber,
     maxLines = CODE_BLOCK_DEFAULTS.maxLines,
     parseBudget = CODE_BLOCK_DEFAULTS.parseBudget,
+    tabSize,
     moreLabel = CODE_BLOCK_DEFAULTS.moreLabel,
   } = merged;
   const classes = mergedClasses(merged.classes);
@@ -206,11 +224,12 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   const isMarked = marked(merged.highlightLines);
   const lastNumber = firstLineNumber + first + result.lines.length - 1;
   const width = String(Math.max(lastNumber, 1)).length;
-  const look = JSON.stringify([merged.classes, wrap, lineNumbers, firstLineNumber, width]);
+  const look = JSON.stringify([merged.classes, wrap, lineNumbers, firstLineNumber, width, tabSize]);
   const lines = cache.lines(look, result.lines, first, merged.highlightLines, (tokens, index) => {
     const number = firstLineNumber + first + index;
     const key = String(first + index);
-    const body = codeLine(tokens, classes, !wrap, "code");
+    const runs = tabSize === undefined ? tokens : expandTabs(tokens, Math.max(1, tabSize));
+    const body = codeLine(runs, classes, !wrap, "code");
     const gutter = lineNumbers
       ? createElement(
           "span",

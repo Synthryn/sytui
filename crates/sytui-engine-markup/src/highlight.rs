@@ -250,7 +250,7 @@ pub(crate) fn warm_up() {
         let run = || {
             for (language, code) in WARM_UP {
                 let window = Window { first_line: 0, line_limit: 8, parse_budget: 8 };
-                let _ = highlight(language, code, window);
+                drop(highlight(language, code, window));
             }
         };
         // Without a thread the grammars compile at first use.

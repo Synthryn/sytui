@@ -58,6 +58,7 @@ export interface NativeMarkupExports {
   readonly markdownParse: NativeCall;
   readonly highlightCode: NativeCall;
   readonly diffText: NativeCall;
+  readonly imageError?: NativeCall;
 }
 
 /** Admits each request before it crosses the boundary and re-validates the result against it. */
@@ -66,7 +67,20 @@ export function nativeMarkupProvider(
   artifactPath: string,
 ): MarkupProvider {
   const invalid = (message: string): Error => invalidNativeArtifact(message, artifactPath);
+  const { imageError } = exports;
   return Object.freeze({
+    ...(imageError === undefined
+      ? {}
+      : {
+          imageError(data: Uint8Array): string | undefined {
+            const reason = imageError(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+            if (reason === null || reason === undefined) return undefined;
+            if (typeof reason !== "string") {
+              throw invalid("the artifact returned an invalid image check");
+            }
+            return reason;
+          },
+        }),
     parseMarkdown(source: string): readonly MarkdownNode[] {
       const wellFormed = admitText(source, "markdown source", MARKDOWN_MAX_BYTES);
       const output = exports.markdownParse({ source: wellFormed });

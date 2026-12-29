@@ -41,7 +41,7 @@ pub use error::{BindingError, BindingErrorKind, BindingResult};
 pub use markup::{
     NativeDiffRequest, NativeHighlightLine, NativeHighlightOutput, NativeHighlightRequest,
     NativeHighlightToken, NativeMarkdownNode, NativeMarkdownRequest, native_diff_text,
-    native_highlight_code, native_markdown_parse,
+    native_highlight_code, native_image_error, native_markdown_parse,
 };
 #[cfg(feature = "napi")]
 pub use motion::{

@@ -1,5 +1,12 @@
-import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
-import type { DirectHandle } from "../../react/index.ts";
+import {
+  createElement,
+  useEffect,
+  useEffectEvent,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { useRenderContext, type DirectHandle } from "../../react/index.ts";
 import {
   createMediaSource,
   MAX_MEDIA_ALT_LENGTH,
@@ -123,6 +130,11 @@ export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "childre
   error?: string;
   loadingLabel?: string;
   errorLabel?: string;
+  /**
+   * Called when `source` cannot be drawn, with the reason: refused bytes, or bytes the native
+   * decoder rejects. Giving it decodes each new source once more.
+   */
+  onError?: (message: string) => void;
   /** What the cell route shows in place of the pixels. Default: `alt`. */
   cellFallback?: ReactNode;
   "aria-describedby"?: string;
@@ -140,8 +152,26 @@ const RAW_PROPS = [
   "image.rendering",
 ] as const;
 
-function sourceBytes(source: MediaSource): Uint8Array {
-  return Uint8Array.from(atob(source.data), (char) => char.charCodeAt(0));
+/** Tells `onError` once per source why its picture cannot be drawn. */
+function useDecodeReport(
+  source: MediaSource | undefined,
+  rejected: string | undefined,
+  onError: ImageProps["onError"],
+): void {
+  const markup = useRenderContext().markup;
+  const report = useEffectEvent((reason: string) => onError?.(reason));
+  const wanted = onError !== undefined;
+  const data = source?.data;
+  useEffect(() => {
+    if (!wanted) return;
+    const reason =
+      rejected ?? (data === undefined ? undefined : markup?.imageError?.(sourceBytes(data)));
+    if (reason !== undefined) report(reason);
+  }, [wanted, data, rejected, markup]);
+}
+
+function sourceBytes(data: string): Uint8Array {
+  return Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
 }
 
 function cropBytes(crop: ImageCrop): Uint8Array {
@@ -200,6 +230,7 @@ export function Image(props: ImageProps): ReactElement {
     throw new TypeError("Image fit must be contain, cover, fill, none, or scale-down");
   }
   const crop = props.crop === undefined ? undefined : checkedCrop(props.crop, source);
+  useDecodeReport(source, rejected, props.onError);
   const error = props.error ?? rejected;
   const failed = typeof error === "string" && error.trim().length > 0;
   const placeholder = failed
@@ -245,7 +276,8 @@ export function Image(props: ImageProps): ReactElement {
       "image.alt": printed,
       "image.fit": fit,
       "image.rendering": props.rendering === "pixelated" ? "pixelated" : undefined,
-      "image.source": source === undefined || loading || failed ? undefined : sourceBytes(source),
+      "image.source":
+        source === undefined || loading || failed ? undefined : sourceBytes(source.data),
       "image.crop": crop === undefined ? undefined : cropBytes(crop),
     },
     cellFallback(placeholder),

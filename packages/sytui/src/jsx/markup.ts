@@ -130,6 +130,8 @@ export interface MarkupProvider {
    * prefixed by a space, `-` or `+` under an `@@ -1,n +1,m @@` header; `""` when both are empty.
    */
   diff(oldText: string, newText: string): string;
+  /** Why the bytes are not a picture the engine can draw; `undefined` when they decode. */
+  imageError?(data: Uint8Array): string | undefined;
 }
 
 export class MarkupUnavailableError extends Error {
