@@ -351,6 +351,7 @@ export async function render(
     committed: () => committed,
     screen: () => output.snapshot(),
     leftOutOfTabOrder: assembly.leftOutOfTabOrder,
+    namedByAria: assembly.namedByAria,
   });
   return view;
 }

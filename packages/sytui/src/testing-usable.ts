@@ -8,6 +8,7 @@ export interface UsableProbe {
   readonly committed: () => SytuiFrameAccessibility | null;
   readonly screen: () => VirtualScreenSnapshot;
   readonly leftOutOfTabOrder: (nodeId: string) => boolean;
+  readonly namedByAria: (nodeId: string) => boolean;
 }
 
 const probes = new WeakMap<RenderResult, UsableProbe>();
@@ -204,7 +205,11 @@ function focusShows(id: string, focused: Shot, rest: Shot): boolean {
 }
 
 /** The label the box shows, when it is only a part of `name`. */
-function cutLabel(node: SytuiAccessibilityNode, screen: VirtualScreenSnapshot): string | null {
+function cutLabel(
+  node: SytuiAccessibilityNode,
+  screen: VirtualScreenSnapshot,
+  aria: boolean,
+): string | null {
   const { bounds } = node;
   if (bounds === null || !LABELLED.has(node.role)) return null;
   let touchesEdge = false;
@@ -221,9 +226,9 @@ function cutLabel(node: SytuiAccessibilityNode, screen: VirtualScreenSnapshot): 
   const name = node.name.replace(/\s+/gu, "");
   const squeezed = shown.replace(/\s+/gu, "");
   if (squeezed.includes(name)) return null;
-  // A part of the name counts when it runs into the box's edge or ends in an ellipsis; a short
-  // label beside a longer accessible name has room around it.
-  const clipped = touchesEdge && squeezed.length > 1 && name.includes(squeezed);
+  // Without ARIA the name is the drawn text, so showing a part of it is a cut. Beside an ARIA name
+  // a short label has room around it, so only one that runs into the box's edge is cut.
+  const clipped = (!aria || touchesEdge) && squeezed.length > 1 && name.includes(squeezed);
   const ellipsis = squeezed.indexOf("…");
   const shortened = ellipsis > 0 && name.startsWith(squeezed.slice(0, ellipsis));
   return clipped || shortened ? shown : null;
@@ -235,8 +240,8 @@ function describe(node: SytuiAccessibilityNode): string {
 
 /**
  * Fail when a user could not use the screen: a control that Tab (with the arrow keys inside lists,
- * menus, tabs, radio groups, toolbars, trees and grids) cannot reach, one that looks the same with
- * and without focus, or a label that is cut off. `excludeFromTabOrder` and `tabIndex={-1}` are
+ * menus, tabs, radio groups, toolbars, trees and grids) cannot reach, one that takes the focus off
+ * screen or looks the same with and without it, or a label that is cut off. `excludeFromTabOrder` and `tabIndex={-1}` are
  * taken as meant. It presses Tab through the whole screen, so the focus ends elsewhere than it
  * began. The look without focus needs a second place for the focus, or none at the start.
  */
@@ -250,7 +255,7 @@ export async function expectUsable(view: RenderResult): Promise<void> {
   const faults = new Set<string>();
   for (const shot of shots) {
     for (const node of controls(shot)) {
-      const label = cutLabel(node, shot.screen);
+      const label = cutLabel(node, shot.screen, probe.namedByAria(node.id));
       if (label !== null) {
         faults.add(`${describe(node)}: the label is cut off, the screen shows "${label}"`);
       }
@@ -262,6 +267,10 @@ export async function expectUsable(view: RenderResult): Promise<void> {
   for (const shot of tabbed) {
     const node = shot.focused === null ? undefined : shot.nodes.get(shot.focused);
     if (node === undefined || !CONTROLS.has(node.role)) continue;
+    if (node.bounds === null) {
+      faults.add(`${describe(node)}: takes the focus where it cannot be seen`);
+      continue;
+    }
     const rest = shots.find((other) => other.focused !== node.id && other.nodes.has(node.id));
     if (rest !== undefined && !focusShows(node.id, shot, rest)) {
       faults.add(`${describe(node)}: looks the same with and without focus`);

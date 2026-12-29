@@ -48,4 +48,19 @@ describe("testing: expectUsable", () => {
     expect(failure).toContain('button "Dead": cannot be reached with the keyboard');
     expect(failure.split("\n- ")).toHaveLength(4);
   });
+
+  it("reports a label cut inside the padding and focus that lands off screen", async () => {
+    view = await render(
+      <div className="flex flex-col gap-1 p-1">
+        <Button className="w-[10ch]">Save all changes now</Button>
+        <Button className="absolute left-[100ch]">Elsewhere</Button>
+      </div>,
+    );
+    const failure = await expectUsable(view).then(
+      () => "",
+      (error: unknown) => String(error),
+    );
+    expect(failure).toContain('button "Save all changes now": the label is cut off');
+    expect(failure).toContain('button "Elsewhere": takes the focus where it cannot be seen');
+  });
 });

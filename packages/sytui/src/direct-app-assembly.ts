@@ -27,7 +27,7 @@ import { createInputNotice } from "./input-notice.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 import { createDirectInteractionGraph } from "./direct-interaction-graph.ts";
-import { leftOutOfTabOrder, testIdOf } from "./direct-interaction-props.ts";
+import { leftOutOfTabOrder, namedByAria, testIdOf } from "./direct-interaction-props.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiActionHandlers } from "./input-binding.ts";
@@ -112,6 +112,8 @@ export interface DirectAppAssembly {
   readonly onHandlerError: HandlerErrorReporter | undefined;
   /** Whether the element of this accessibility node was left out of the Tab order on purpose. */
   readonly leftOutOfTabOrder: (nodeId: string) => boolean;
+  /** Whether that element carries `aria-label` or `aria-labelledby`. */
+  readonly namedByAria: (nodeId: string) => boolean;
   /** Settles once the application's Tailwind compiler exists; trees rendered before it wait for it. */
   readonly ready: Promise<void>;
   readonly render: (element: ReactNode) => void;
@@ -614,6 +616,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     source,
     renderRoot,
     leftOutOfTabOrder: (nodeId) => leftOutOfTabOrder(graph.resolve(BigInt(nodeId))),
+    namedByAria: (nodeId) => namedByAria(graph.resolve(BigInt(nodeId))),
     ready: renderer.ready,
     render: (element) => renderer.render(notice.wrap(element)),
     unmount,

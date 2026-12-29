@@ -72,6 +72,12 @@ export function leftOutOfTabOrder(instance: DirectInstance | undefined): boolean
   );
 }
 
+/** The author named this element with ARIA, so what it draws need not be its whole name. */
+export function namedByAria(instance: DirectInstance | undefined): boolean {
+  const props = instance?.props;
+  return props?.["aria-label"] !== undefined || props?.["aria-labelledby"] !== undefined;
+}
+
 export function hasHandler(instance: DirectInstance, names: readonly string[]): boolean {
   return names.some((name) => propFunction(instance, name) !== null);
 }
