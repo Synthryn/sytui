@@ -95,6 +95,16 @@ function contains(outer: DirectHandle | null, inner: DirectHandle | null): boole
   return false;
 }
 
+/** Whether an HTML element with `autoFocus` inside `root` has the focus: it makes no claim. */
+function holdsAutoFocus(root: DirectHandle | null): boolean {
+  const focused = getFocused();
+  return (
+    focused !== null &&
+    instanceOfHandle(focused)?.props.autoFocus === true &&
+    contains(root, focused)
+  );
+}
+
 /** Whether `target` is inside a system-layer overlay (a toast), which the modal's outside presses leave alone. */
 function inSystemLayer(target: DirectHandle | null): boolean {
   for (
@@ -132,7 +142,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
   const onLayoutChange = useEvent((_event: LayoutEvent): void => {
     if (focused.current) return;
     focused.current = true;
-    if (claim.current) return;
+    if (claim.current || holdsAutoFocus(root.current)) return;
     props.initialFocus?.current?.focus();
     if (contains(root.current, getFocused())) return;
     if (manager.focusFirst({ accept: tabStop }) === null) manager.focusFirst();
