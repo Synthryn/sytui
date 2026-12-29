@@ -1,25 +1,25 @@
 use super::{prelude::*, support::*};
 
-fn text(value: &str) -> BoundedText {
+pub(super) fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).assert_value("text")
 }
 
-fn style(node: u64, name: &str, value: PropertyValue) -> Mutation {
+pub(super) fn style(node: u64, name: &str, value: PropertyValue) -> Mutation {
     Mutation::SetStyle { handle: handle(node), name: text(name), value }
 }
 
-fn size(node: u64, width: i64, height: i64) -> [Mutation; 2] {
+pub(super) fn size(node: u64, width: i64, height: i64) -> [Mutation; 2] {
     [
         style(node, "width", PropertyValue::Integer(width)),
         style(node, "height", PropertyValue::Integer(height)),
     ]
 }
 
-fn column(node: u64) -> Mutation {
+pub(super) fn column(node: u64) -> Mutation {
     style(node, "direction", PropertyValue::Text(text("column")))
 }
 
-fn scroll(node: u64) -> Mutation {
+pub(super) fn scroll(node: u64) -> Mutation {
     style(node, "overflow", PropertyValue::Text(text("scroll")))
 }
 
@@ -78,7 +78,10 @@ fn touch(transaction: u64) -> Vec<u8> {
     )
 }
 
-fn context(focused: Option<u64>, reveal_focus: Option<bool>) -> crate::NativeCommitContext {
+pub(super) fn context(
+    focused: Option<u64>,
+    reveal_focus: Option<bool>,
+) -> crate::NativeCommitContext {
     let style_states = focused.map(|node| {
         vec![crate::NativeStyleStateEvidence {
             node: node.to_string(),
@@ -129,7 +132,7 @@ fn context(focused: Option<u64>, reveal_focus: Option<bool>) -> crate::NativeCom
     }
 }
 
-fn commit(
+pub(super) fn commit(
     session: &NativeSession,
     bytes: &[u8],
     context: crate::NativeCommitContext,

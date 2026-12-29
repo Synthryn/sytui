@@ -1,5 +1,6 @@
 //! Layout adapter that maps retained nodes to the solver and stores the resulting snapshot.
 
+use super::work::LayoutShift;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -94,6 +95,7 @@ impl LayoutAdapter {
             &mut cache,
             &mut tree,
             &mut SolveScratch::default(),
+            &IdMap::default(),
             ReuseInputs {
                 previous: None,
                 dirty_ids: &BTreeSet::new(),
@@ -241,6 +243,7 @@ impl LayoutAdapter {
             measurement_cache,
             tree,
             scratch,
+            &layout_cache.shifts,
             ReuseInputs {
                 previous,
                 dirty_ids: &dirty_ids,
@@ -282,6 +285,7 @@ impl LayoutAdapter {
         };
         let (result, work) = store_snapshot(layout_cache, scratch, request, output, parts)?;
         layout_cache.stats.record(work);
+        layout_cache.shifts_changed = false;
         Ok(presentation_result(result, &overlays))
     }
 
@@ -468,6 +472,7 @@ impl LayoutAdapter {
         cache: &mut IntrinsicMeasurementCache,
         tree: &mut LayoutTree,
         scratch: &mut SolveScratch,
+        shifts: &IdMap<u64, LayoutShift>,
         reuse: ReuseInputs<'_>,
     ) -> Result<SolveOutput, LayoutError> {
         self.limits.validate()?;
@@ -496,7 +501,7 @@ impl LayoutAdapter {
             NodeBox { x: root.x, y: root.y, width: root.width, height: root.height },
             NodePlacement { owner_id: None, inherited_clip: viewport_clip, containing_block: None },
         )?;
-        context.place_overlays(&request.overlays, viewport_clip, &request.root)?;
+        context.place_overlays(&request.overlays, viewport_clip, &request.root, shifts)?;
         let active_conditions = request
             .conditions
             .iter()

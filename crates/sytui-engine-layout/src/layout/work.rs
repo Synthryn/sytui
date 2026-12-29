@@ -80,12 +80,49 @@ impl LayoutWorkStats {
 #[derive(Clone, Debug, Default)]
 pub struct LayoutCache {
     pub(crate) snapshot: Option<LayoutSnapshot>,
+    /// How far the boxes drawn away from where layout puts them are moved, by node.
+    pub(crate) shifts: IdMap<u64, LayoutShift>,
+    /// The retained result was solved with other shifts.
+    pub(crate) shifts_changed: bool,
     pub(crate) tree: Option<Rc<LayoutTree>>,
     pub(crate) scratch: ScratchSlot,
     pub(crate) stats: LayoutWorkStats,
 }
 
+/// How far a box is drawn from where layout puts it, and whether it then shows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LayoutShift {
+    /// Columns to the right.
+    pub columns: i32,
+    /// Rows down.
+    pub rows: i32,
+    /// Whether any of the moved box is inside its clip.
+    pub visible: bool,
+}
+
 impl LayoutCache {
+    /// Retain where boxes are drawn after layout, for the overlays placed against them; true
+    /// when that differs from what the retained result was solved with.
+    pub fn set_shifts(&mut self, shifts: impl Iterator<Item = (u64, Option<LayoutShift>)>) -> bool {
+        let mut next = IdMap::default();
+        for (node, shift) in shifts {
+            match shift {
+                Some(shift) => next.insert(node, shift),
+                None => next.remove(&node),
+            };
+        }
+        let changed = next != self.shifts;
+        self.shifts = next;
+        self.shifts_changed |= changed;
+        changed
+    }
+
+    /// The node of the retained request that a placement of `id` came from.
+    pub fn node(&self, id: u64, generation: u64) -> Option<&LayoutNode> {
+        let snapshot = self.snapshot.as_ref()?;
+        node_at_path(&snapshot.request.root, snapshot.node_paths.get(&(id, generation))?)
+    }
+
     /// Construct an empty retained layout cache.
     #[must_use]
     pub fn new() -> Self {
@@ -160,9 +197,11 @@ impl LayoutCache {
         request: &LayoutRequest,
         validated_nodes: usize,
     ) -> Option<LayoutResult> {
-        let result = self.snapshot.as_ref().filter(|snapshot| snapshot.request == *request).map(
-            |snapshot| presentation_result(snapshot.result.clone(), &snapshot.request.overlays),
-        )?;
+        let fresh = !self.shifts_changed;
+        let result =
+            self.snapshot.as_ref().filter(|s| fresh && s.request == *request).map(|snapshot| {
+                presentation_result(snapshot.result.clone(), &snapshot.request.overlays)
+            })?;
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
         self.stats.validated_nodes = self.stats.validated_nodes.saturating_add(validated_nodes);
@@ -186,7 +225,8 @@ impl LayoutCache {
         dirty_ids: &[u64],
     ) -> Option<LayoutResult> {
         let snapshot = self.snapshot.as_mut().filter(|snapshot| {
-            snapshot.request.viewport == request.viewport
+            !self.shifts_changed
+                && snapshot.request.viewport == request.viewport
                 && snapshot.request.conditions == request.conditions
                 && snapshot.request.overlays == request.overlays
                 && same_layout(&snapshot.request.root, &request.root)

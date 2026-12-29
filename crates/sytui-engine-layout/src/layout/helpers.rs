@@ -356,6 +356,24 @@ pub(crate) fn padding_clip_rect(content: LayoutRect, node: &LayoutNode) -> Layou
     }
 }
 
+impl LayoutNode {
+    /// The clip the boxes inside this node take: `inherited` narrowed by its overflow, when its
+    /// content box is at `content`.
+    #[must_use]
+    pub fn child_clip(
+        &self,
+        content: LayoutRect,
+        inherited: Option<LayoutRect>,
+    ) -> Option<LayoutRect> {
+        clip_for_axes(
+            inherited,
+            padding_clip_rect(content, self),
+            overflow_axes(self),
+            scrollbar_gutters(self) != (0, 0),
+        )
+    }
+}
+
 pub(crate) fn clip_for_axes(
     inherited: Option<LayoutRect>,
     padding_box: LayoutRect,

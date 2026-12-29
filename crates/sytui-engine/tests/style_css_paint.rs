@@ -708,6 +708,12 @@ fn transition_shorthand_gives_each_property_its_own_timing() {
     assert!(
         lower(&[("transition-timing-function", "steps(1, jump-none)")]).declarations.is_empty()
     );
+    // An invalid curve drops its whole list, so no curve moves to another property.
+    assert!(
+        lower(&[("transition-timing-function", "cubic-bezier(2, 0, 1, 1), linear")])
+            .declarations
+            .is_empty()
+    );
 }
 
 #[test]

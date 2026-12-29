@@ -55,7 +55,7 @@ pub use style::{
 };
 pub use text_flow::{paint_text, single_line_advance};
 pub use work::MappingBase;
-pub use work::{LayoutCache, LayoutWorkStats};
+pub use work::{LayoutCache, LayoutShift, LayoutWorkStats};
 
 pub use model::MAX_LAYOUT_TOTAL_NODES;
 
