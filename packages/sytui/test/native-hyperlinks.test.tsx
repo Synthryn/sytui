@@ -1,5 +1,5 @@
 /** @jsxImportSource @synthryn/sytui */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 import type { NativeCommitContext } from "../src/host/index.ts";
 import type { MarkdownNode } from "../src/jsx/index.ts";
@@ -183,7 +183,11 @@ describe("OSC 8 hyperlinks", () => {
     ]) {
       expect(isSafeHyperlinkUri(disguised)).toBe(false);
     }
+    expect(isSafeHyperlinkUri("file:///tmp/notes.txt")).toBe(false);
+    vi.stubEnv("SYTUI_FILE_LINKS", "1");
     expect(isSafeHyperlinkUri("file:///tmp/notes.txt")).toBe(true);
+    expect(isSafeHyperlinkUri("file://other.example/x")).toBe(false);
+    vi.unstubAllEnvs();
     expect(isSafeHyperlinkUri("https://example.test/\u{1f469}\u200d\u{1f4bb}")).toBe(true);
     const first = pick(
       await outputs([

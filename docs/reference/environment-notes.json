@@ -25,6 +25,11 @@
       "default": "50; 1000 where the Kitty keyboard protocol is on",
       "effect": "How long a lone Escape byte waits for the rest of a key sequence. Raise it over a slow SSH link when arrow or function keys turn into Escape and letters."
     },
+    "SYTUI_FILE_LINKS": {
+      "values": "`1`",
+      "default": "off: a `file:` address is plain text",
+      "effect": "Writes local `file:` addresses as links. A click then opens whatever the address names on the machine of the terminal."
+    },
     "SYTUI_SHIFT_CLICK": {
       "values": "`1`",
       "default": "off: the terminal keeps Shift+click for its own selection",

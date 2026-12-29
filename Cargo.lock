@@ -1019,6 +1019,7 @@ dependencies = [
  "sytui-engine-core",
  "sytui-protocol",
  "tiny-skia",
+ "tracing",
  "unicode-bidi",
  "unicode-segmentation",
  "unicode-width",

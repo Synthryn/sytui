@@ -11,5 +11,7 @@ mod shaping;
 mod tests;
 
 pub use atlas::{GlyphAtlas, RasterText, rasterize};
-pub use fonts::{FontError, FontFamily, FontRequest, FontSystem, LoadedFace, bundled_covers};
+pub use fonts::{
+    FontError, FontFamily, FontRequest, FontSystem, LoadedFace, bundled_covers, pixels_draw,
+};
 pub use shaping::{FontFeature, SearchMatch, ShapeError, ShapedGlyph, ShapedText};

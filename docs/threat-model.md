@@ -75,8 +75,8 @@ asked to approve, clean it first.
 - **Unfiltered output.** On the main screen, output goes straight to the terminal. On the alternate screen it is held
   and printed as it was written once the app leaves, and so is error output held until exit. Writes that bypass Node's
   streams (`fs.writeSync`, native code, other processes) are never filtered. The split footer keeps direction controls.
-- **A link's label need not match its target.** What opens on a click is up to your terminal. A `file:` link can name
-  any file on this machine.
+- **A link's label need not match its target.** What opens on a click is up to your terminal. A `file:` address is a link only with
+  `SYTUI_FILE_LINKS=1`; it can then name any file on this machine.
 - **Terminal replies are not authenticated.** They are recognised by their shape. The graphics check starts at a random
   identifier in every process, but replies that carry no identifier can be imitated by input, and input typed before
   the app opened the terminal is read like any other.

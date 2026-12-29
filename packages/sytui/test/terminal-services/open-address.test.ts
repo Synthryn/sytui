@@ -1,0 +1,33 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openAddress } from "../../src/terminal-services/open-address.ts";
+
+const spawn = vi.hoisted(() =>
+  vi.fn<() => object>(() => ({ on: vi.fn<() => void>(), unref: vi.fn<() => void>() })),
+);
+vi.mock("node:child_process", () => ({ spawn }));
+
+describe("opening a link address", () => {
+  beforeEach(() => {
+    for (const name of ["SSH_TTY", "SSH_CONNECTION", "SSH_CLIENT"]) vi.stubEnv(name, "");
+    spawn.mockClear();
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("passes a web address to the desktop opener as one argument", () => {
+    expect(openAddress("https://example.test/a?b=1&c=$(x)", "linux")).toBe(true);
+    expect(spawn).toHaveBeenCalledWith(
+      "xdg-open",
+      ["https://example.test/a?b=1&c=$(x)"],
+      expect.anything(),
+    );
+  });
+
+  it("starts nothing for a local file, an unsafe scheme or an SSH session", () => {
+    vi.stubEnv("SYTUI_FILE_LINKS", "1");
+    expect(openAddress("file:///tmp/a.desktop", "linux")).toBe(false);
+    expect(openAddress("javascript:alert(1)", "linux")).toBe(false);
+    vi.stubEnv("SSH_TTY", "/dev/pts/1");
+    expect(openAddress("https://example.test/", "linux")).toBe(false);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+});

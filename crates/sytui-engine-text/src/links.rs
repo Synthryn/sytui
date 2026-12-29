@@ -1,11 +1,12 @@
 //! Interned hyperlink targets: cells carry a small id, never the URL.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, Once, PoisonError};
 
 /// Longest link target admitted, in bytes.
 pub const MAX_LINK_BYTES: usize = 16_384;
-/// Most distinct targets a process interns; past it a link is simply dropped.
+/// Most distinct targets a process interns; past it a new link is dropped and one warning logged.
+/// An id is never reused: cells already on the screen would silently change target.
 pub const MAX_LINK_TARGETS: usize = 65_535;
 
 const SAFE_SCHEMES: [&str; 4] = ["http", "https", "mailto", "file"];
@@ -48,11 +49,11 @@ fn authority(rest: &str) -> Option<&str> {
     rest.strip_prefix("//").map(|tail| tail.split(['/', '?', '#']).next().unwrap_or_default())
 }
 
-/// Whether `url` may be written into an OSC 8 sequence: a bounded `http`, `https`, `mailto` or
-/// local `file` address that reads as what it is. Controls, white space, direction controls and
+/// Whether `url` may be written into an OSC 8 sequence: a bounded `http`, `https`, `mailto` or,
+/// with `file_links`, local `file` address that reads as what it is. Controls, white space, direction controls and
 /// tag characters are refused anywhere; other invisible characters in the host and in `mailto`.
 /// A path may hold joiners and variation selectors, as pasted emoji and Persian words do.
-fn is_safe(url: &str) -> bool {
+fn is_safe(url: &str, file_links: bool) -> bool {
     if url.is_empty() || url.len() > MAX_LINK_BYTES {
         return false;
     }
@@ -81,8 +82,11 @@ fn is_safe(url: &str) -> bool {
             !host.is_empty() && !host.contains('@') && !host.chars().any(is_ignorable)
         }),
         // Another host would have the terminal open a file on that machine.
-        "file" => authority(rest)
-            .is_some_and(|host| host.is_empty() || host.eq_ignore_ascii_case("localhost")),
+        "file" => {
+            file_links
+                && authority(rest)
+                    .is_some_and(|host| host.is_empty() || host.eq_ignore_ascii_case("localhost"))
+        }
         _ => !rest.is_empty() && !rest.starts_with("//") && !rest.chars().any(is_ignorable),
     }
 }
@@ -90,7 +94,10 @@ fn is_safe(url: &str) -> bool {
 /// Intern `url` and return its non-zero id, or `None` when the target is unsafe or the table is full.
 #[must_use]
 pub fn intern_link(url: &str) -> Option<u32> {
-    if !is_safe(url) {
+    // Local files are opt-in: a click opens whatever the address names on this machine.
+    let file_links = url.get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
+        && std::env::var_os("SYTUI_FILE_LINKS").is_some_and(|value| value == "1");
+    if !is_safe(url, file_links) {
         return None;
     }
     let mut table = LINKS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -98,6 +105,12 @@ pub fn intern_link(url: &str) -> Option<u32> {
         return Some(*id);
     }
     if table.urls.len() >= MAX_LINK_TARGETS {
+        static FULL: Once = Once::new();
+        FULL.call_once(|| {
+            tracing::warn!(
+                "link table full: {MAX_LINK_TARGETS} addresses, new ones are plain text"
+            );
+        });
         return None;
     }
     let id = u32::try_from(table.urls.len().saturating_add(1)).ok()?; // at most 65_535: fits a cell's 16-bit link
@@ -139,6 +152,7 @@ mod tests {
             "https:example.test",
             "ssh://example.test",
             "https://\u{202e}example.test",
+            "file:///tmp/a.txt",
             "file://other.example/x",
             "https://exa\u{200b}mple.test/",
             "https://exa\u{61c}mple.test/",
@@ -147,8 +161,9 @@ mod tests {
         ] {
             assert_eq!(intern_link(url), None, "{url:?}");
         }
-        assert!(intern_link("file:///tmp/a.txt").is_some());
-        assert!(intern_link("file://localhost/tmp/a.txt").is_some());
+        assert!(is_safe("file:///tmp/a.txt", true));
+        assert!(is_safe("file://localhost/tmp/a.txt", true));
+        assert!(!is_safe("file://other.example/x", true));
         assert!(intern_link("https://example.test/\u{1f469}\u{200d}\u{1f4bb}\u{fe0f}").is_some());
     }
 }

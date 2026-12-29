@@ -14,6 +14,7 @@ import {
 import type { PressEvent } from "../shared/events.ts";
 import type { RenderProps, RenderValues } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
 
 export interface SwitchRenderProps extends RenderValues {
   isSelected: boolean;
@@ -99,11 +100,12 @@ export function Switch(props: SwitchProps): ReactElement {
     : isSelected
       ? "text-primary"
       : "text-foreground";
+  const { direction } = useLocale();
   return useSelectionRoot({
     role: "switch",
     props: merged,
     values,
-    defaultClassName: SWITCH_CLASS_NAME,
+    defaultClassName: mirrorRow(SWITCH_CLASS_NAME, direction),
     indicator:
       merged.glyphs === "ascii"
         ? createElement(

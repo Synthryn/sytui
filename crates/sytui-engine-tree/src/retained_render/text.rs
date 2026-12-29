@@ -22,7 +22,7 @@ use crate::{
     FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement,
     LayoutResult, NativeTextAnchor, PaintClipShape, PaintNode, PaintOrder, PaintOrderEntry,
     PaintRect, PaintStackingScope, PaintTransform, PixelDimensions, RasterPromotionReason,
-    ScreenSelection, SelectionColors, ShapeError, ShapedText, TextFrame, bundled_covers, rasterize,
+    ScreenSelection, SelectionColors, ShapeError, ShapedText, TextFrame, pixels_draw, rasterize,
 };
 mod fonts;
 mod selection;
@@ -189,7 +189,7 @@ pub(crate) fn approximates_colors(style: &AnsiStyle, foreground_known: bool) -> 
 /// Whether text with no authored family is drawn in the sans face: its colors are exact in
 /// pixels, it may leave the cells, it is its own source, and it holds no terminal graphics (box drawing, blocks,
 /// geometric shapes, braille and private-use icon glyphs), which only tile and align in
-/// the cell grid's monospace, and no character no bundled face draws (a check mark, a
+/// the cell grid's monospace, and no character pixels cannot draw (see [`pixels_draw`]; a check mark, a
 /// spinner), which the terminal's own font draws.
 fn sans_by_default(
     node: &crate::node::RetainedNode,
@@ -203,7 +203,7 @@ fn sans_by_default(
         )
         && !crate::frame_pipeline::has_source_text(node)
         && !crate::layout_mapping::LayoutMapper::node_text(node)
-            .is_some_and(|text| text.chars().any(|c| is_terminal_graphic(c) || !bundled_covers(c)))
+            .is_some_and(|text| text.chars().any(|c| is_terminal_graphic(c) || !pixels_draw(c)))
 }
 
 fn is_terminal_graphic(character: char) -> bool {

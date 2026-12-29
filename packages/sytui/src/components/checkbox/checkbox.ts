@@ -20,6 +20,7 @@ import {
   type SelectionInteractionProps,
 } from "../shared/selection-control.ts";
 import { useDrawing } from "../../react/root-context.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
 
 export interface CheckboxRenderProps extends RenderValues {
   isSelected: boolean;
@@ -169,11 +170,12 @@ export function Checkbox(props: CheckboxProps): ReactElement {
       : isSelected || isIndeterminate
         ? "text-primary"
         : "text-foreground";
+  const { direction } = useLocale();
   return useSelectionRoot({
     role: "checkbox",
     props: merged,
     values,
-    defaultClassName: CHECKBOX_CLASS_NAME,
+    defaultClassName: mirrorRow(CHECKBOX_CLASS_NAME, direction),
     indicator:
       merged.glyphs === "ascii"
         ? createElement("span", { key: "indicator", className: tone }, glyph)

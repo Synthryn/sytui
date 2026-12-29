@@ -258,20 +258,27 @@ impl FontSystem {
         if let Some(face) = chain.iter().find(|face| probe.iter().all(|c| face.covers(*c))) {
             return Arc::clone(face);
         }
-        if let Some(c) = probe.first() {
-            // An emoji prefers a system face with color glyphs, then any face.
-            let color = if emoji {
-                self.system_face_for(*c, request.weight, request.italic, true)
-            } else {
-                None
-            };
-            if let Some(face) =
-                color.or_else(|| self.system_face_for(*c, request.weight, request.italic, false))
-            {
-                return face;
-            }
+        // The whole cluster from one face, so that marks stack; else what its first letter has.
+        let found = self.system_cluster_face(&probe, emoji, request).or_else(|| {
+            self.system_cluster_face(probe.get(..1).unwrap_or_default(), emoji, request)
+        });
+        found.unwrap_or_else(|| Arc::clone(&chain[0]))
+    }
+
+    /// An installed face with every one of `probe`; an emoji prefers one with color glyphs.
+    fn system_cluster_face(
+        &mut self,
+        probe: &[char],
+        emoji: bool,
+        request: &FontRequest,
+    ) -> Option<Arc<LoadedFace>> {
+        if probe.is_empty() {
+            return None;
         }
-        Arc::clone(&chain[0])
+        let color = emoji
+            .then(|| self.system_face_for(probe, request.weight, request.italic, true))
+            .flatten();
+        color.or_else(|| self.system_face_for(probe, request.weight, request.italic, false))
     }
 }
 
@@ -279,6 +286,8 @@ impl FontSystem {
 /// pictograph that is emoji by default (the `Emoji_Presentation` set).
 fn prefers_emoji(grapheme: &str) -> bool {
     grapheme.contains('\u{FE0F}')
+        // A flag is a pair of regional indicators.
+        || grapheme.starts_with(|c| matches!(c, '\u{1F1E6}'..='\u{1F1FF}'))
         || grapheme.chars().any(|c| {
             matches!(c,
                 '\u{1F300}'..='\u{1F64F}' | '\u{1F680}'..='\u{1F6FF}' | '\u{1F900}'..='\u{1FAFF}'
@@ -369,8 +378,6 @@ impl ShapedText {
             }
         }
         self.advance = pen;
-        self.ascent = self.ascent.max(face.ascent_em() * size);
-        self.descent = self.descent.max(face.descent_em() * size);
         self.clusters.extend(run_clusters);
         Ok(())
     }
@@ -424,13 +431,13 @@ impl ShapedText {
         self.advance
     }
 
-    /// Maximum ascent above the baseline over all used faces.
+    /// Ascent above the baseline of the requested face: a fallback face never moves the line.
     #[must_use]
     pub fn ascent(&self) -> f32 {
         self.ascent
     }
 
-    /// Maximum descent below the baseline over all used faces.
+    /// Descent below the baseline of the requested face.
     #[must_use]
     pub fn descent(&self) -> f32 {
         self.descent

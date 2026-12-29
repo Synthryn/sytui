@@ -76,14 +76,21 @@ export function I18nProvider(props: I18nProviderProps): ReactNode {
         : { locale, direction: locale === parent.locale ? parent.direction : directionOf(locale) },
     [locale, parent],
   );
-  return createElement(LocaleContext.Provider, { value }, children);
+  // The engine resolves `dir` from the nearest element above, so a nodeless scope states it for the
+  // elements below. A left-to-right app states nothing.
+  const dir = value.direction === "rtl" || parent.direction === "rtl" ? value.direction : undefined;
+  return createElement(
+    LocaleContext.Provider,
+    { value },
+    createElement("theme-scope", { dir }, children),
+  );
 }
 
 export function useLocale(): Locale {
   return useContext(LocaleContext);
 }
 
-/** A horizontal row's default classes in `direction`: the engine has no `dir`, so right to left is `flex-row-reverse`. */
+/** A horizontal row's default classes in `direction`: the engine does not mirror rows, so right to left is `flex-row-reverse`. */
 export function mirrorRow(className: string, direction: Direction): string {
   return direction === "rtl" ? className.replace("flex-row", "flex-row-reverse") : className;
 }
