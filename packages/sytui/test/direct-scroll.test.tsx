@@ -15,7 +15,7 @@ const label = (index: number, prefix: string): string =>
   `${prefix}${String(index).padStart(2, "0")}`;
 const lines = (count: number, prefix = "row"): ReactElement[] =>
   Array.from({ length: count }, (_, index) =>
-    createElement("text", { key: index }, label(index, prefix)),
+    createElement("text", { key: index, className: "block" }, label(index, prefix)),
   );
 /** The text lines currently shown. */
 const shown = (result: RenderResult): string[] => result.frame().split("\n");
@@ -30,7 +30,7 @@ const Remounting = (): ReactElement => {
         setEpoch(Math.floor(scrollOffset.row / 20)),
     },
     Array.from({ length: 400 }, (_, index) =>
-      createElement("text", { key: `${epoch}:${index}` }, label(index, "row")),
+      createElement("text", { key: `${epoch}:${index}`, className: "block" }, label(index, "row")),
     ),
   );
 };
@@ -111,7 +111,7 @@ describe("direct scrolling", () => {
       createElement(
         "view",
         { className: "h-[128px] overflow-y-auto" },
-        createElement("text", { key: "top" }, "outer-top"),
+        createElement("text", { key: "top", className: "block" }, "outer-top"),
         createElement(
           "view",
           { key: "inner", className: "h-[48px] shrink-0 overflow-y-auto" },
@@ -167,7 +167,7 @@ describe("direct scrolling", () => {
       createElement(
         "view",
         { className: "h-[64px] overflow-y-auto" },
-        createElement("view", { key: "plain", className: "flex-col" }, lines(8)),
+        createElement("view", { key: "plain", className: "flex flex-col" }, lines(8)),
       ),
     );
     await result.user.scroll(result.getByText("row00"), 2);

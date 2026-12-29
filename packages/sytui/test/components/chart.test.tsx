@@ -24,8 +24,10 @@ describe("Chart", () => {
     const view = await mount(
       h(Chart, { label: "Counts", points, width: 30, valueSuffix: "ms", mode: "rows" }),
     );
-    expect(view.frame()).toContain("Alpha");
-    expect(view.frame()).toContain("9ms");
+    const rows = view.frame().split("\n");
+    const alpha = rows.findIndex((row) => row.includes("Alpha"));
+    expect(rows[alpha]).toContain("3ms");
+    expect(rows[alpha + 1]).toMatch(/Beta.*9ms/u);
     expect(spokenValue(view, "chart", "Counts")).toContain("Beta: 9ms");
   });
 

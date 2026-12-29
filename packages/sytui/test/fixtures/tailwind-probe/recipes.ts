@@ -113,7 +113,7 @@ function words(classes: string, probe = "w-[80px] h-[128px] bg-blue-600", conten
   return h(
     "view",
     { className: probe },
-    h("text", { className: cx("w-[80px]", classes) }, content),
+    h("text", { className: cx("block w-[80px]", classes) }, content),
   );
 }
 
@@ -368,7 +368,7 @@ function customScene(row: Row): { scene: Scene; control?: string } | null {
     case "overflow-hidden":
     case "overflow-y-auto":
       return {
-        scene: probeScene({ probe: "w-[160px] h-[16px] bg-blue-600" }),
+        scene: probeScene({ probe: "w-[160px] h-[16px] bg-blue-600", kid: cx("block", KID) }),
         control: "overflow-visible",
       };
     case "z-10":
@@ -395,7 +395,7 @@ function customScene(row: Row): { scene: Scene; control?: string } | null {
             { className: "overflow-y-auto w-[160px] h-[64px] bg-blue-600" },
             h("view", { key: "h", className: cx("top-0 h-[16px] bg-red-500", classes) }, "H"),
             ...Array.from({ length: 8 }, (_, index) =>
-              h("text", { key: index, className: "h-[16px]" }, `row${String(index)}`),
+              h("text", { key: index, className: "block h-[16px]" }, `row${String(index)}`),
             ),
           ),
         control: "relative",

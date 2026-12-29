@@ -29,8 +29,10 @@ function anchored(
 ): ReactElement {
   return h(
     "view",
-    { className: "flex-col" },
-    ...Array.from({ length: options.gap ?? 0 }, (_, index) => h("text", { key: index }, " ")),
+    { className: "flex flex-col" },
+    ...Array.from({ length: options.gap ?? 0 }, (_, index) =>
+      h("text", { key: index, className: "block" }, " "),
+    ),
     h(
       "view",
       {
@@ -95,9 +97,9 @@ describe("direct overlay host", () => {
     mounted = await render(
       h(
         "view",
-        { className: "h-[80px] overflow-y-auto flex-col" },
-        h("text", { key: "a" }, "row0"),
-        h("text", { key: "b" }, "row1"),
+        { className: "h-[80px] overflow-y-auto flex flex-col" },
+        h("text", { key: "a", className: "block" }, "row0"),
+        h("text", { key: "b", className: "block" }, "row1"),
         h(
           "view",
           { key: "trigger", id: "trigger", className: "w-[32px] h-[16px]" },
@@ -109,7 +111,7 @@ describe("direct overlay host", () => {
           h("text", null, "popover"),
         ),
         ...Array.from({ length: 10 }, (_, index) =>
-          h("text", { key: `t${index}` }, `tail${index}`),
+          h("text", { key: `t${index}`, className: "block" }, `tail${index}`),
         ),
       ),
       SIZE,
@@ -134,7 +136,12 @@ describe("direct overlay host", () => {
 
   it("flips above the anchor near the bottom edge", async () => {
     const refs: Refs = {};
-    const body = h("view", { className: "flex-col" }, h("text", null, "a"), h("text", null, "b"));
+    const body = h(
+      "view",
+      { className: "flex flex-col" },
+      h("text", null, "a"),
+      h("text", null, "b"),
+    );
     mounted = await render(
       anchored(refs, { gap: 9, overlay: { placement: "bottom" }, body }),
       SIZE,
@@ -145,7 +152,12 @@ describe("direct overlay host", () => {
 
   it("does not flip when shouldFlip is false", async () => {
     const refs: Refs = {};
-    const body = h("view", { className: "flex-col" }, h("text", null, "a"), h("text", null, "b"));
+    const body = h(
+      "view",
+      { className: "flex flex-col" },
+      h("text", null, "a"),
+      h("text", null, "b"),
+    );
     mounted = await render(anchored(refs, { gap: 9, overlay: { shouldFlip: false }, body }), SIZE);
     // Clamped to the last rows instead.
     expect(refs.overlay?.getRect()).toMatchObject({ row: 8, height: 2 });
@@ -176,7 +188,7 @@ describe("direct overlay host", () => {
     mounted = await render(
       h(
         "view",
-        { className: "flex-col" },
+        { className: "flex flex-col" },
         h("overlay", {
           layer: "system",
           placementRight: 1,
@@ -193,10 +205,10 @@ describe("direct overlay host", () => {
     mounted = await render(
       h(
         "view",
-        { className: "h-[80px] overflow-y-auto flex-col" },
+        { className: "h-[80px] overflow-y-auto flex flex-col" },
         h(
           "view",
-          { key: "demo", className: "flex-col" },
+          { key: "demo", className: "flex flex-col" },
           h("text", null, "demo"),
           h(
             "overlay",
@@ -205,7 +217,7 @@ describe("direct overlay host", () => {
           ),
         ),
         ...Array.from({ length: 20 }, (_, index) =>
-          h("text", { key: `t${index}` }, `tail${index}`),
+          h("text", { key: `t${index}`, className: "block" }, `tail${index}`),
         ),
       ),
       SIZE,
@@ -220,7 +232,7 @@ describe("direct overlay host", () => {
     mounted = await render(
       h(
         "view",
-        { className: "h-[80px] overflow-y-auto flex-col" },
+        { className: "h-[80px] overflow-y-auto flex flex-col" },
         h(
           "view",
           { key: "trigger", id: "trigger", className: "w-[32px] h-[16px]" },
@@ -232,7 +244,7 @@ describe("direct overlay host", () => {
           h("text", null, "popover"),
         ),
         ...Array.from({ length: 20 }, (_, index) =>
-          h("text", { key: `t${index}` }, `tail${index}`),
+          h("text", { key: `t${index}`, className: "block" }, `tail${index}`),
         ),
       ),
       SIZE,
@@ -272,7 +284,7 @@ function modal(content: ReactNode, props: Record<string, unknown> = {}): ReactEl
     "overlay",
     { layer: "modal", className: "w-full h-full flex items-center justify-center", ...props },
     h("view", { stacking: "backdrop", className: "absolute inset-0" }),
-    h("view", { className: "flex-col" }, content),
+    h("view", { className: "flex flex-col" }, content),
   );
 }
 
@@ -281,7 +293,7 @@ function InvokerPage({ refs }: { refs: Refs }): ReactElement {
   const [open, setOpen] = useState(false);
   return h(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     h(
       "view",
       {
@@ -319,12 +331,12 @@ function InvokerPage({ refs }: { refs: Refs }): ReactElement {
 function dialogWithPopover(refs: Refs): ReactElement {
   return h(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     h("text", null, "page"),
     modal([
       h(
         "view",
-        { key: "row", className: "flex-col" },
+        { key: "row", className: "flex flex-col" },
         h(
           "view",
           { key: "b", id: "inner", focusable: true, ref: refTo(refs, "inner") },
@@ -393,7 +405,7 @@ describe("global pointer observer", () => {
     mounted = await render(
       h(
         "view",
-        { className: "flex-col" },
+        { className: "flex flex-col" },
         h(
           "view",
           {
@@ -422,7 +434,7 @@ describe("global pointer observer", () => {
   it("never reports a target the app already unmounted", async () => {
     const seen: string[] = [];
     const target = unmountable();
-    mounted = await render(h("view", { className: "flex-col" }, h(target.Button)), SIZE);
+    mounted = await render(h("view", { className: "flex flex-col" }, h(target.Button)), SIZE);
     // The press unmounts its own target.
     const stop = observePointer(seen, () => target.hide());
     await mounted.user.pointer({ column: 1, row: 0, action: "move" });

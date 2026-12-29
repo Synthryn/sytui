@@ -96,7 +96,7 @@ function List(props: { items: Row[]; api: { current: Api | null } }): ReactEleme
       renderItem: (view) =>
         createElement(
           "text",
-          { style: cellHeight(1) },
+          { className: "block", style: cellHeight(1) },
           view.key === focused ? `> ${view.node.textValue}` : view.node.textValue,
         ),
     }),
@@ -303,7 +303,7 @@ describe("virtualizer in cells", () => {
             view.node.type === "section"
               ? createElement(
                   "view",
-                  { className: "flex-col", style: cellHeight(view.height) },
+                  { className: "flex flex-col", style: cellHeight(view.height) },
                   createElement(
                     "text",
                     { style: cellHeight(view.headingRows) },
@@ -311,7 +311,11 @@ describe("virtualizer in cells", () => {
                   ),
                   children,
                 )
-              : createElement("text", { style: cellHeight(view.height) }, view.node.textValue),
+              : createElement(
+                  "text",
+                  { className: "block", style: cellHeight(view.height) },
+                  view.node.textValue,
+                ),
         }),
       );
     };
@@ -396,7 +400,7 @@ describe("layouts", () => {
           renderItem: (view: VirtualView<object>) =>
             createElement(
               "text",
-              { style: cellHeight(view.height) },
+              { className: "block", style: cellHeight(view.height) },
               [...(view.node.childNodes as Iterable<Node<object>>)]
                 .map((cell) => cell.textValue)
                 .join(""),

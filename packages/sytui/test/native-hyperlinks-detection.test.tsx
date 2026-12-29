@@ -12,7 +12,7 @@ import {
   factoryOptions,
 } from "./host/terminal-factory-support.ts";
 
-const OPEN = /\u001b\]8;(?:id=\d+)?;https:\/\/example\.test\/\u001b\\/u;
+const OPEN = /\]8;id=\d+;https:\/\/example\.test\//u;
 
 /** What a terminal with these variables receives for a link: the host's own profile and evidence, the engine's bytes. */
 async function linkOutput(

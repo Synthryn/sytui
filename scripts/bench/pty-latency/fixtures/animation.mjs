@@ -24,7 +24,7 @@ function Transition() {
 run(
   h(
     "view",
-    { className: "w-full h-full bg-zinc-900 p-[16px]" },
+    { className: "flex flex-col w-full h-full bg-zinc-900 p-[16px]" },
     h("text", null, "animation: ready"),
     kind === "spin" ? h("text", { className: "animate-spin" }, "x") : h(Transition),
   ),

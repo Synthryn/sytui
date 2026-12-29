@@ -23,7 +23,7 @@ const THEME = {
 } as const;
 
 const column = (...children: ReactElement[]): ReactElement =>
-  h("view", { className: "flex-col w-[30ch]" }, ...children);
+  h("view", { className: "flex flex-col w-[30ch]" }, ...children);
 
 const smallSelect = (isInvalid: boolean): ReactElement =>
   h(

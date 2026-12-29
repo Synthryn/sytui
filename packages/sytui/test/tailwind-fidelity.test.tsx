@@ -79,10 +79,10 @@ describe("cell route fidelity of the twenty most used classes", () => {
         h("view", { className: "flex w-[160px] justify-between" }, text("", "a"), text("", "b")),
       ),
     ).toEqual([`a${" ".repeat(18)}b`]);
-    expect(await lines(h("view", { className: "w-[160px]" }, text("w-full text-right")))).toEqual([
-      `${" ".repeat(18)}ab`,
-    ]);
-    expect(await lines(h("view", {}, text("w-[80px] text-center")))).toEqual(["    ab"]);
+    expect(
+      await lines(h("view", { className: "w-[160px]" }, text("block w-full text-right"))),
+    ).toEqual([`${" ".repeat(18)}ab`]);
+    expect(await lines(h("view", {}, text("block w-[80px] text-center")))).toEqual(["    ab"]);
   });
 
   it("snaps spacing to whole cells: p-4 is 2 columns and 1 row, gap-2 and gap-4 both one row", async () => {

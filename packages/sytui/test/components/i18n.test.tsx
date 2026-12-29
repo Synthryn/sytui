@@ -74,9 +74,12 @@ describe("I18nProvider", () => {
     const view = await mount(
       h(
         "view",
-        { className: "flex-col" },
+        { className: "flex flex-col" },
         h(Probe),
-        within("ar-EG", h("view", { className: "flex-col" }, h(Probe), within("de-DE", h(Probe)))),
+        within(
+          "ar-EG",
+          h("view", { className: "flex flex-col" }, h(Probe), within("de-DE", h(Probe))),
+        ),
       ),
     );
     expect(view.queryByText("en-US:ltr")).not.toBeNull();
@@ -121,7 +124,7 @@ describe("I18nProvider", () => {
         "de-DE",
         h(
           "view",
-          { className: "flex-col" },
+          { className: "flex flex-col" },
           h(
             Slider,
             { "aria-label": "S", defaultValue: 1234.5, maxValue: 5000, step: 0.5 },

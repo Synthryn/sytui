@@ -28,6 +28,7 @@ function List(props: {
         "text",
         {
           key: index,
+          className: "block",
           ref: (row: DirectHandle | null) => {
             if (row === null) rows.delete(index);
             else rows.set(index, row);

@@ -71,7 +71,7 @@ function page(options: PageOptions): ReactElement {
   const { refs, gap = 0, indent = 0, log = [] } = options;
   return h(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     ...Array.from({ length: gap }, (_, index) => h("text", { key: index }, " ")),
     h(
       "view",
@@ -384,7 +384,7 @@ describe("Popover", () => {
         const anchor = useHandleRef();
         return h(
           "view",
-          { className: "flex-col" },
+          { className: "flex flex-col" },
           h(Button, { id: "anchor", ref: anchor }, "anchor"),
           h(
             Popover,
@@ -508,11 +508,14 @@ function CoveredPage(props: { refs: Refs; onPagePress: () => void }): ReactEleme
   const names = Array.from({ length: 12 }, (_, index) => String(index));
   return h(
     "view",
-    { className: "flex-col w-full h-full" },
+    { className: "flex flex-col w-full h-full" },
     h("view", { id: "covered", ref: anchor, focusable: true }, h("text", null, "anchor")),
     h(
       "view",
-      { ref: refTo(props.refs, "page"), className: "flex-col w-full h-[160px] overflow-y-auto" },
+      {
+        ref: refTo(props.refs, "page"),
+        className: "flex flex-col w-full h-[160px] overflow-y-auto",
+      },
       ...names.map((name) =>
         h(Button, { key: name, className: "w-full", onPress: props.onPagePress }, `behind ${name}`),
       ),
@@ -524,7 +527,7 @@ function CoveredPage(props: { refs: Refs; onPagePress: () => void }): ReactEleme
         "view",
         {
           ref: refTo(props.refs, "box"),
-          className: "flex-col w-[20ch] h-[96px] border border-border overflow-y-auto",
+          className: "flex flex-col w-[20ch] h-[96px] border border-border overflow-y-auto",
         },
         ...names.map((name) => h("text", { key: name }, `item ${name}`)),
       ),

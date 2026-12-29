@@ -469,7 +469,7 @@ describe("direct variants on a real native cell session", () => {
     vi.stubEnv("SYTUI_LOG", `warn,file=${file}`);
     try {
       const view = await render(
-        h("view", { className: "flex-col gap-1" }, label("A", ""), label("B", "")),
+        h("view", { className: "flex-col gap-1" }, label("A", "block"), label("B", "block")),
         { strictUtilities: true },
       );
       mounted.push(view);
@@ -612,7 +612,7 @@ function RestyleForm({ classes }: Pick<Restyle, "classes">): ReactElement {
         },
       },
       ...Array.from({ length: 10 }, (_, index) =>
-        h("text", { key: index }, `row${String(index).padStart(2, "0")}`),
+        h("text", { key: index, className: "block" }, `row${String(index).padStart(2, "0")}`),
       ),
     ),
     h("input", { value, onChange: setValue, className: classes.field }),

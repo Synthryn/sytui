@@ -63,7 +63,7 @@ export interface SliderProps extends RenderProps<SliderRenderProps> {
 
 export const SliderContext = createSlotContext<SliderProps, DirectHandle>();
 
-const SLIDER_CLASS_NAME = "flex-col w-full";
+const SLIDER_CLASS_NAME = "flex flex-col w-full";
 const SLIDER_VERTICAL_CLASS_NAME = "flex flex-col w-full items-center";
 /** `border` keeps the unfilled part visible on the page and on a card in both themes. */
 const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-border";
