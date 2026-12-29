@@ -42,6 +42,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `assessStyleContrast` returns `readable: null` instead of `true` when it cannot compute a ratio. Handle `null`.
 - Ctrl+Z suspends a full app when no handler takes the key; a focused text field keeps it for undo.
   Handle the key and call `preventDefault()` to keep the app in the foreground.
+- `app.suspend()` throws when a custom `jobControlSource` is given without `jobControlStop`. Pass both.
 
 ### Added
 
