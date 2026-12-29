@@ -34,11 +34,12 @@ const amount = (props: object = {}): ReactElement =>
 const sliderValue = (view: Mounted): string | null =>
   view.accessibility().nodes.find((node) => node.role === "slider")?.value ?? null;
 
+/** The first column of the thumb, which covers parts of two cells when it stands between them. */
 const thumbColumn = (view: Mounted): number =>
   view
     .frame()
     .split("\n")
-    .map((line) => line.search(/[█◆]/u))
+    .map((line) => line.search(/[▏▎▍▌▋▊▉█◆]/u))
     .find((column) => column >= 0) ?? -1;
 
 const focusAfter = async (view: Mounted, keys: string): Promise<string | null | undefined> => {

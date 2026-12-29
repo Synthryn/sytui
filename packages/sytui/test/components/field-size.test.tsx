@@ -31,6 +31,9 @@ const THEME = {
 const column = (...children: ReactElement[]): ReactElement =>
   h("view", { className: "flex-col w-[30ch]" }, ...children);
 
+/** Holds the focus, so that the fields before it are first measured without a ring. */
+const elsewhere = h(Button, { autoFocus: true }, "elsewhere");
+
 const stepper = (props: { size?: "small" | "large"; isInvalid?: boolean } = {}): ReactElement =>
   h(
     NumberField,
@@ -147,6 +150,7 @@ describe("field size", () => {
           isInvalid: true,
           defaultValue: "def",
         }),
+        elsewhere,
       ),
       THEME,
     );
@@ -182,7 +186,7 @@ describe("field size", () => {
   });
 
   it("the border, the focus ring and the invalid ring are drawn by the Group, around the steppers too", async () => {
-    const view = await mount(column(stepper(), stepper({ isInvalid: true })), THEME);
+    const view = await mount(column(stepper(), stepper({ isInvalid: true }), elsewhere), THEME);
     const edge = (row: number): unknown => view.cellAt(row, 0).foreground;
     const border = edge(1);
     const invalid = edge(4);

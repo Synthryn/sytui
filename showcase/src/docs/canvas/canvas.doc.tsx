@@ -120,12 +120,7 @@ const shapes = [
 ] as const;
 
 const Demo = () => (
-  <Canvas
-    width={48}
-    height={12}
-    alt="A sun setting behind three ranges of hills"
-    shapes={shapes}
-  />
+  <Canvas width={48} height={12} alt="A sun setting behind three ranges of hills" shapes={shapes} />
 );`,
 };
 

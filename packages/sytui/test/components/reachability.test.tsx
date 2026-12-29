@@ -13,6 +13,8 @@ const KEYBOARD_ELSEWHERE: readonly (readonly [slug: string, control: RegExp, key
   ["search-field", /^button "Clear search"/u, "Escape in the input"],
   ["table", /^checkbox "Select all"/u, "Control+A on a row"],
   ["tag", /^button "Remove /u, "Delete on the tag"],
+  ["token-field", /^button "Remove /u, "Delete on the token"],
+  ["token-input", /^button "Remove /u, "Delete on the token"],
   ["tree", /^button "(?:Expand|Collapse)"/u, "ArrowRight / ArrowLeft on the row"],
   ["tree-item-content", /^button "Expand"/u, "ArrowRight on the row"],
 ];

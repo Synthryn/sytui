@@ -36,14 +36,14 @@ const around = (control: ReactElement): ReactElement =>
 
 async function clicksAround(
   control: ReactElement,
-  glyph: string | null,
+  locate: (view: Mounted) => { row: number | null; column: number | null },
   log: string[],
 ): Promise<number[]> {
   const view = await mount(around(control), {
     painted: true,
     tailwind: { theme: componentThemeCss() },
   });
-  const at = place(glyph === null ? filled(view) : view.getByText(glyph));
+  const at = place(locate(view));
   const counts: number[] = [];
   for (const row of [at.row - 1, at.row, at.row + 1]) {
     log.length = 0;
@@ -60,7 +60,7 @@ describe("hit target", () => {
     const log: string[] = [];
     const counts = await clicksAround(
       h(Checkbox, { "aria-label": "Agree", onChange: () => log.push("press") }),
-      null,
+      filled,
       log,
     );
     expect(counts).toEqual([1, 1, 1]);
@@ -70,7 +70,7 @@ describe("hit target", () => {
     const log: string[] = [];
     const counts = await clicksAround(
       h(Switch, { "aria-label": "Wi-Fi", onChange: () => log.push("press") }),
-      null,
+      filled,
       log,
     );
     expect(counts).toEqual([1, 1, 1]);
@@ -84,7 +84,7 @@ describe("hit target", () => {
         { "aria-label": "Plan", className: "flex-col py-1" },
         h(Radio, { value: "a", "aria-label": "A", onPress: () => log.push("press") }),
       ),
-      null,
+      filled,
       log,
     );
     expect(counts).toEqual([1, 1, 1]);
@@ -103,7 +103,7 @@ describe("hit target", () => {
         },
         "x",
       ),
-      "x",
+      (view) => view.getByText("x"),
       log,
     );
     expect(counts).toEqual([1, 1, 1]);
@@ -126,7 +126,7 @@ describe("hit target", () => {
           ),
         ),
       ),
-      "x",
+      (view) => view.getByRole("button", { name: "Remove Apple" }),
       log,
     );
     expect(counts).toEqual([1, 1, 1]);

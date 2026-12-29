@@ -80,7 +80,7 @@ export interface SytuiInteractionLifecycle extends InputInteractionLifecycle {
   readonly isClosing: () => boolean;
 }
 
-function interactionLifecycleError(): TerminalAppError {
+export function interactionLifecycleError(): TerminalAppError {
   return new TerminalAppError(
     "SYTUI_APP_INVALID_STATE",
     "an open SyTUI interaction lifecycle",
