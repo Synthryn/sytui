@@ -129,19 +129,19 @@ pub struct EngineState {
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,
     programs: crate::ProgramStore,
     program_eval: crate::ProgramEval,
+    /// Styles resolved from program sets; a clone shares them, as entries are keyed by all that
+    /// decides them.
+    resolved_styles: std::rc::Rc<std::cell::RefCell<programs::ResolvedStyleCache>>,
     scroll_feel: crate::ScrollFeel,
     /// Nodes that ever carried `scrollId` or `scrollThumbFor`; entries of deleted or changed nodes are skipped.
     scroll_links: BTreeSet<NodeId>,
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
-    style_state_evidence: sytui_engine_core::ChunkedMap<(u64, StyleLocalVariantContext)>,
-    /// The shared list `style_state_evidence` was last replaced from, while nothing else has
+    style_evidence: style_evidence::StyleEvidence,
+    /// The shared list `style_evidence` was last replaced from, while nothing else has
     /// edited the map since: replacing it from that same list again changes nothing.
     style_state_source:
         Option<std::sync::Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>>,
-    /// Evidence entries written since the last prune. Deleting a node drops its own entry, so
-    /// only a newly written entry can name a node the tree lacks.
-    style_evidence_touched: Vec<NodeId>,
     style_context_changed: bool,
     style_state_changed: bool,
     /// Counts restyles that moved what a pointer hits: stacking, visibility or `pointer-events`.
@@ -170,6 +170,8 @@ mod mutation;
 mod native_text_cache;
 mod node_map;
 pub(crate) use node_map::NodeMap;
+#[cfg(test)]
+mod program_evidence_tests;
 mod programs;
 #[cfg(test)]
 mod retention_tests;
@@ -180,6 +182,7 @@ mod style_assignment_tests;
 mod style_capture;
 #[cfg(test)]
 mod style_capture_tests;
+mod style_evidence;
 #[cfg(test)]
 mod style_evidence_tests;
 mod style_rich;

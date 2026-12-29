@@ -70,7 +70,7 @@ fn mounting_and_deleting_subtrees_returns_engine_state_to_baseline() {
         vec![
             ("nodes", state.nodes.len()),
             ("detached", state.detached.len()),
-            ("evidence", state.style_state_evidence.len()),
+            ("evidence", state.style_evidence.len()),
             ("handles", state.handles.as_ref().map_or(0, crate::HandleArena::retained_entries)),
             ("hit_test", dump(&state.hit_test)),
             ("intrinsic", dump(&state.intrinsic_measurements)),

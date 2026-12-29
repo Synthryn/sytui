@@ -128,6 +128,8 @@ impl Engine {
             return;
         }
         self.state.cell_pixel_metrics = metrics;
+        // Hit slop is a pixel size, so the regions it grows cover other cells now.
+        self.state.hit_style_revision += 1;
         self.state.layout_cache.clear_snapshot();
         self.state.render_cache.clear();
     }

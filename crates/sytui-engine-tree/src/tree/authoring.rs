@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use sytui_protocol::{HostHandle, NodeGeneration, NodeId, OwnedStyleAuthoring, SessionId};
 
+use super::mutation::HitStyles;
 use super::{EngineState, STYLE_CLASS_DIRTY_FLAGS};
 use crate::{DirtyFlags, EngineError, EngineResult, RichStyleBudget, StyleAuthoringContext};
 use crate::{StyleAuthoringNode, StyleAuthoringTheme};
@@ -165,14 +166,16 @@ impl EngineState {
                     continue;
                 }
                 let (styles, bytes) = output.into_parts();
-                let previous = core::mem::replace(&mut node.styles, styles);
-                drop(previous);
+                let hits = HitStyles::of(&node.styles);
+                node.styles = styles;
+                let hits_changed = hits.differ_from(&node.styles);
                 owner.release_after_drop(authoring.retained_bytes)?;
                 authoring.retained_bytes = bytes;
                 pending_dirty
                     .entry((node.handle.node(), node.handle.generation()))
                     .and_modify(|flags| *flags |= STYLE_CLASS_DIRTY_FLAGS)
                     .or_insert(STYLE_CLASS_DIRTY_FLAGS);
+                self.hit_style_revision += u64::from(hits_changed);
                 self.intrinsic_measurements
                     .invalidate_identity(crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID);
                 self.invalidate_intrinsic_node_and_ancestors(*id);

@@ -1,0 +1,290 @@
+//! The nodes each commit stage visits for a one-node change, at two sizes of the same scene.
+
+use std::sync::Arc;
+
+use sytui_engine::{
+    Engine, EngineResult, RichStyleBudget, StageVisits, StyleCacheNodeIdentity,
+    StyleLocalVariantContext, take_visits,
+};
+use sytui_protocol::{
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
+    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+};
+
+use super::{PreviousReceipt, apply_pending_commit};
+use crate::NativeInteractionGeometry;
+use crate::session::types::ViewportSnapshot;
+use crate::session::{
+    AuthoritySnapshot, CommitContext, NativeInputDispatcher, NativeTerminal, PendingCommit,
+};
+
+const SMALL: u64 = 60;
+const LARGE: u64 = 600;
+const COLUMNS: u16 = 40;
+const ROWS: u16 = 10;
+/// The first row, its text, and the row beside it.
+const ROW: u64 = 2;
+const LABEL: u64 = 3;
+/// `bg-red-500/50` and `hover:bg-red-500`.
+const BG_RED: u32 = 10;
+const HOVER_BG_RED: u32 = 18;
+
+struct Unlimited;
+
+impl RichStyleBudget for Unlimited {
+    fn reserve(&mut self, _additional: usize) -> EngineResult<()> {
+        Ok(())
+    }
+
+    fn release_after_drop(&mut self, _bytes: usize) -> EngineResult<()> {
+        Ok(())
+    }
+}
+
+fn text(value: &str) -> BoundedText {
+    BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
+}
+
+fn handle(node: u64) -> HostHandle {
+    HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(node).expect("node"),
+        NodeGeneration::new(1).expect("generation"),
+    )
+}
+
+fn property(node: u64, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetProperty { handle: handle(node), name: text(name), value }
+}
+
+fn style(node: u64, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetStyle { handle: handle(node), name: text(name), value }
+}
+
+fn attach(node: u64, program_ids: &[u32]) -> Mutation {
+    Mutation::AttachPrograms {
+        handle: handle(node),
+        program_ids: program_ids.to_vec(),
+        theme_scope_id: 0,
+    }
+}
+
+fn program(index: u32) -> Vec<u8> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../../packages/sytui/test/fixtures/tailwind-records/{index:02}.json"));
+    let source = std::fs::read_to_string(path).expect("fixture");
+    let hex = source
+        .split("\"wireHex\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').nth(1))
+        .expect("wire hex");
+    (0..hex.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("hex digit"))
+        .collect()
+}
+
+/// A session's presented engine with what its last commit derived.
+struct Presented {
+    engine: Engine,
+    terminal: NativeTerminal,
+    transaction: u64,
+    context: CommitContext,
+    geometry: Arc<NativeInteractionGeometry>,
+    authority: AuthoritySnapshot,
+    dispatcher: NativeInputDispatcher,
+    focused: Option<HostHandle>,
+}
+
+fn pending(
+    transaction: u64,
+    context: CommitContext,
+    mut operations: Vec<Mutation>,
+) -> PendingCommit {
+    operations.push(Mutation::Commit {
+        transaction: TransactionId::new(transaction).expect("transaction"),
+    });
+    PendingCommit {
+        batch: MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch"),
+        context,
+        viewport: ViewportSnapshot { columns: COLUMNS, rows: ROWS },
+        transaction,
+        recovery_for: None,
+        resident_bytes: 0,
+        rich_resident_bytes: 0,
+    }
+}
+
+/// Every row is a hit region with a group marker, as a list of pressable rows reports it.
+fn context(rows: u64, hovered: Option<u64>) -> CommitContext {
+    let mut evidence = Vec::new();
+    let mut target_bindings = Vec::new();
+    for row in 0..rows {
+        let id = ROW + row * 2;
+        let mut state = StyleLocalVariantContext::new();
+        state.add_group("").expect("group");
+        evidence.push((StyleCacheNodeIdentity::new(id, 1), state.with_hover(hovered == Some(id))));
+        target_bindings.push(crate::TargetBinding {
+            public_node: id,
+            native_node: id,
+            generation: 1,
+        });
+    }
+    CommitContext {
+        columns: COLUMNS,
+        rows: ROWS,
+        hover_capable: Some(true),
+        style_states: Arc::new(evidence),
+        target_bindings: Arc::new(target_bindings),
+        ..CommitContext::default()
+    }
+}
+
+impl Presented {
+    /// A root of one-row views, each with a role, a hover program and a text.
+    fn list(rows: u64) -> Self {
+        let mut operations = vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            style(1, "direction", PropertyValue::Text(text("column"))),
+            style(1, "overflow", PropertyValue::Text(text("hidden"))),
+            Mutation::RegisterPrograms { packets: vec![program(10), program(16)] },
+        ];
+        for row in 0..rows {
+            let (view, label) = (ROW + row * 2, LABEL + row * 2);
+            operations.extend([
+                Mutation::CreateView { handle: handle(view), parent: handle(1) },
+                style(view, "height", PropertyValue::Integer(1)),
+                style(view, "width", PropertyValue::Integer(20)),
+                property(view, "semanticRole", PropertyValue::Text(text("option"))),
+                attach(view, &[HOVER_BG_RED]),
+                Mutation::CreateText {
+                    handle: handle(label),
+                    parent: handle(view),
+                    text: text("ready"),
+                },
+            ]);
+        }
+        let mut engine = Engine::new();
+        let terminal =
+            NativeTerminal::new_injected(COLUMNS, ROWS, 4 * 1024 * 1024).expect("terminal");
+        let context = context(rows, None);
+        let pending = pending(1, context.clone(), operations);
+        let previous = PreviousReceipt { authority: None, dispatcher: None, geometry: None };
+        let applied = apply_pending_commit(
+            &mut engine,
+            &pending,
+            &terminal,
+            None,
+            previous,
+            &mut Unlimited,
+            &mut None,
+        )
+        .expect("scene");
+        let (event, _, authority, dispatcher, _, focused, _, _) = applied;
+        Self {
+            engine,
+            terminal,
+            transaction: 1,
+            context,
+            geometry: Arc::new(event.applied.expect("applied").geometry),
+            authority,
+            dispatcher: dispatcher.expect("routes"),
+            focused,
+        }
+    }
+
+    /// The nodes visited to commit `operations` under `context`.
+    fn commit(&mut self, context: CommitContext, operations: Vec<Mutation>) -> StageVisits {
+        self.transaction += 1;
+        let pending = pending(self.transaction, context.clone(), operations);
+        let mut candidate = self.engine.fork_for_commit();
+        let previous = PreviousReceipt {
+            authority: Some(&self.authority),
+            dispatcher: Some(&self.dispatcher),
+            geometry: Some((&self.context, &self.geometry)),
+        };
+        let _ = take_visits();
+        let applied = apply_pending_commit(
+            &mut candidate,
+            &pending,
+            &self.terminal,
+            self.focused,
+            previous,
+            &mut Unlimited,
+            &mut None,
+        )
+        .expect("commit");
+        let visits = take_visits();
+        let (event, _, authority, dispatcher, _, focused, _, shared) = applied;
+        self.engine = candidate;
+        self.context = context;
+        self.geometry =
+            shared.unwrap_or_else(|| Arc::new(event.applied.expect("applied").geometry));
+        self.authority = authority;
+        self.dispatcher = dispatcher.unwrap_or_else(|| {
+            NativeInputDispatcher::from_engine(&self.engine, &self.context.target_bindings)
+                .expect("routes")
+        });
+        self.focused = focused;
+        visits
+    }
+
+    fn background(&self, node: u64) -> Option<PropertyValue> {
+        self.engine.node(handle(node)).expect("node").styles().get("background").cloned()
+    }
+}
+
+/// Runs `change` on the same list at two sizes, after a first commit of it that settles what a
+/// first use builds, and asserts the visits do not follow the size.
+#[track_caller]
+fn assert_independent_of_size(
+    change: impl Fn(&mut Presented, u64, u64) -> StageVisits,
+) -> StageVisits {
+    let [small, large] = [SMALL, LARGE].map(|rows| {
+        let mut presented = Presented::list(rows);
+        change(&mut presented, rows, 0);
+        change(&mut presented, rows, 1)
+    });
+    assert_eq!(small, large, "visits at {SMALL} and {LARGE} rows");
+    small
+}
+
+#[test]
+fn a_typed_character_visits_the_same_nodes_at_any_tree_size() {
+    assert_independent_of_size(|presented, rows, round| {
+        let value = ["reedy", "ready"][usize::try_from(round).expect("round")];
+        presented.commit(
+            context(rows, None),
+            vec![
+                Mutation::SetText { handle: handle(LABEL), text: text(value) },
+                property(LABEL, "value", PropertyValue::Text(text(value))),
+                property(
+                    LABEL,
+                    "inputCursor",
+                    PropertyValue::Integer(i64::try_from(round).expect("round") + 1),
+                ),
+            ],
+        )
+    });
+}
+
+#[test]
+fn a_colour_class_visits_the_same_nodes_at_any_tree_size() {
+    assert_independent_of_size(|presented, rows, round| {
+        let programs: &[u32] = if round == 0 { &[HOVER_BG_RED, BG_RED] } else { &[HOVER_BG_RED] };
+        let visits = presented.commit(context(rows, None), vec![attach(ROW, programs)]);
+        assert_eq!(presented.background(ROW).is_some(), round == 0);
+        visits
+    });
+}
+
+#[test]
+fn a_moved_hover_visits_the_same_nodes_at_any_tree_size() {
+    assert_independent_of_size(|presented, rows, round| {
+        let hovered = ROW + round * 2;
+        let visits = presented.commit(context(rows, Some(hovered)), vec![]);
+        assert!(presented.background(hovered).is_some(), "the hovered row is painted");
+        assert_eq!(presented.background(ROW).is_some(), round == 0, "the left row is not");
+        visits
+    });
+}

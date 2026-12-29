@@ -394,6 +394,9 @@ fn leaves_invariants_untouched(operation: &Mutation) -> bool {
         Mutation::SetText { .. }
         | Mutation::InsertText { .. }
         | Mutation::DeleteText { .. }
+        | Mutation::RegisterPrograms { .. }
+        | Mutation::AttachPrograms { .. }
+        | Mutation::RetirePrograms { .. }
         | Mutation::CallbackToken { .. } => true,
         Mutation::SetProperty { name, value, .. } => {
             !matches!(value, PropertyValue::Bytes(_))
@@ -473,11 +476,12 @@ pub(super) fn property_dirty_flags(
     default
 }
 
-/// The styles that decide which node a pointer hits.
+/// The styles that decide which node a pointer hits, compared by value. `opacity` decides it too,
+/// by being translucent or not: a translucent element is a stacking context.
 const HIT_STYLES: [&str; 8] = [
+    "disabled",
     "display",
     "isolation",
-    "opacity",
     "pointer-events",
     "pointerEvents",
     "position",
@@ -485,14 +489,44 @@ const HIT_STYLES: [&str; 8] = [
     "z-index",
 ];
 
-/// Rebuilds the effective styles and reports whether one of [`HIT_STYLES`] changed.
+/// What a node's effective styles say about being hit.
+pub(super) struct HitStyles {
+    values: [Option<PropertyValue>; HIT_STYLES.len()],
+    translucent: bool,
+}
+
+impl HitStyles {
+    pub(super) fn of(styles: &BTreeMap<String, PropertyValue>) -> Self {
+        Self {
+            values: HIT_STYLES.map(|name| styles.get(name).cloned()),
+            translucent: translucent(styles),
+        }
+    }
+
+    pub(super) fn differ_from(&self, styles: &BTreeMap<String, PropertyValue>) -> bool {
+        self.translucent != translucent(styles)
+            || HIT_STYLES
+                .iter()
+                .zip(&self.values)
+                .any(|(name, held)| styles.get(*name) != held.as_ref())
+    }
+}
+
+fn translucent(styles: &BTreeMap<String, PropertyValue>) -> bool {
+    matches!(
+        styles.get("opacity"),
+        Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX)
+    )
+}
+
+/// Rebuilds the effective styles and reports whether what a pointer hits changed.
 pub(super) fn rebuild_styles(
     node: &mut RetainedNode,
     budget: &mut Option<&mut dyn RichStyleBudget>,
 ) -> EngineResult<bool> {
-    let before = HIT_STYLES.map(|name| node.styles.get(name).cloned());
+    let before = HitStyles::of(&node.styles);
     merge_styles(node, budget)?;
-    Ok(HIT_STYLES.iter().zip(&before).any(|(name, value)| node.styles.get(*name) != value.as_ref()))
+    Ok(before.differ_from(&node.styles))
 }
 
 fn merge_styles(

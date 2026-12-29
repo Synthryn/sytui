@@ -42,6 +42,21 @@ impl Engine {
         Ok(true)
     }
 
+    /// The handle of the node `id` in the scene; `None` when no node of that generation is
+    /// reachable from a root.
+    #[must_use]
+    pub fn scene_handle(&self, id: u64, generation: u64) -> Option<HostHandle> {
+        let nodes = &self.state.nodes;
+        let node = nodes.get(&NodeId::new(id).ok()?)?;
+        let handle = node.handle;
+        let mut top = node;
+        while let Some(parent) = top.parent {
+            top = nodes.get(&parent)?;
+        }
+        (handle.generation().get() == generation && self.state.roots.contains(&top.handle.node()))
+            .then_some(handle)
+    }
+
     fn visit_scene_node<'a>(
         &'a self,
         id: NodeId,
@@ -285,11 +300,11 @@ impl EngineState {
                     .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
                     .release(node.handle)?;
                 if self
-                    .style_state_evidence
-                    .get(child)
+                    .style_evidence
+                    .get(*child)
                     .is_some_and(|(generation, _)| *generation == node.handle.generation().get())
                 {
-                    self.style_state_evidence.remove(child);
+                    self.style_evidence.remove(*child);
                     self.style_state_source = None;
                 }
                 Ok(())

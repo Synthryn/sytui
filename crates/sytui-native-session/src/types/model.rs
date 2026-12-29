@@ -330,7 +330,7 @@ pub struct NativeFocusSnapshot {
 }
 
 /// Semantic state flags of one node.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSemanticStateSnapshot {
     /// Checked state, when the node is checkable.
@@ -344,7 +344,7 @@ pub struct NativeSemanticStateSnapshot {
 }
 
 /// A range of text within a semantic node.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSemanticTextRange {
     /// Start offset.
@@ -354,7 +354,7 @@ pub struct NativeSemanticTextRange {
 }
 
 /// One node of the accessibility projection.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSemanticNodeSnapshot {
     /// Actions the node supports.

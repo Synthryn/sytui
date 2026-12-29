@@ -4,22 +4,22 @@ use super::super::{
     AnsiColorDepth, AuthoritySnapshot, BindingError, BindingResult, CommitContext, Engine,
     HitTestIndex, HostHandle, LayoutResult, Mutation, MutationBatch, NativeEvent,
     NativeFrameSnapshot, NativeInputDispatcher, NativeInteractionGeometry, NativeTerminal,
-    PatchableBatch, PendingCommit, SemanticEvent, StyleCacheContext, StyleCacheNodeIdentity,
+    PendingCommit, SemanticEvent, StyleCacheContext, StyleCacheNodeIdentity,
     StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth, StyleEnvironment,
     StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence,
     StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, authority_snapshot,
-    capability_observed_value, patchable_batch, semantic_focusable_node, text_sizing_enabled,
+    capability_observed_value, patches_observables, semantic_focusable_node, text_sizing_enabled,
 };
 use crate::messages::RESIDENT_LIMIT_REFUSAL;
 use sytui_engine::{FramePhase, FramePhaseTrace};
 
+use super::geometry::{CommitGeometry, PreviousReceipt, commit_geometry};
 use super::output::{
     ansi_color_depth, effective_color_depth_with_fallback, frame_options,
     pixel_geometry_from_trusted, snapshot_cursor_for_current_route,
 };
 use super::reveal::{reveal_focused_node, solve_layout};
 use super::scroll;
-use super::validation::{native_hit_regions, patch_hit_geometry, topmost_modal_scope};
 
 pub(in crate::session) fn commit_transaction(batch: &MutationBatch) -> BindingResult<u64> {
     batch
@@ -160,49 +160,6 @@ pub(in crate::session) fn style_route_kind(route: &str) -> Option<StyleRouteKind
     }
 }
 
-/// What the receipt of the commit before this candidate already derived.
-#[derive(Clone, Copy)]
-pub(in crate::session) struct PreviousReceipt<'a> {
-    /// Observables of the engine the candidate was cloned from.
-    pub(in crate::session) authority: Option<&'a AuthoritySnapshot>,
-    /// The presented input dispatcher, when it belongs to that same engine.
-    pub(in crate::session) dispatcher: Option<&'a NativeInputDispatcher>,
-    /// The geometry the presented engine's last commit delivered and the context it was built
-    /// under; `None` when the base engine is not the presented one.
-    pub(in crate::session) geometry:
-        Option<(&'a CommitContext, &'a std::sync::Arc<NativeInteractionGeometry>)>,
-}
-
-impl PreviousReceipt<'_> {
-    /// The previous geometry when a text-only commit that solved nothing must reproduce it:
-    /// every input of the geometry assembly is unchanged and no rounded hit mask was layered
-    /// onto it after the commit.
-    fn reusable_geometry(
-        &self,
-        context: &CommitContext,
-    ) -> Option<&std::sync::Arc<NativeInteractionGeometry>> {
-        self.comparable_geometry(context).filter(|_| !context.reveal_focus)
-    }
-
-    /// The previous geometry when it was assembled from the same inputs as the candidate's,
-    /// bar the layout, and carries no rounded hit mask layered onto it after the commit.
-    fn comparable_geometry(
-        &self,
-        context: &CommitContext,
-    ) -> Option<&std::sync::Arc<NativeInteractionGeometry>> {
-        let (previous, geometry) = self.geometry?;
-        (geometry.packed.is_none()
-            && previous.session_generation == context.session_generation
-            && previous.columns == context.columns
-            && previous.rows == context.rows
-            && previous.target_bindings == context.target_bindings
-            && previous.overlays == context.overlays
-            && previous.overlay_backdrops == context.overlay_backdrops
-            && geometry.hit_regions.iter().all(|region| region.rounded_mask.is_none()))
-        .then_some(geometry)
-    }
-}
-
 /// The dispatcher is `None` when the presented one is still valid for the candidate.
 pub(in crate::session) type AppliedPendingCommit = (
     NativeEvent,
@@ -296,61 +253,6 @@ fn take_style_diagnostics(candidate: &mut Engine) -> Vec<crate::NativeStyleDiagn
         .collect()
 }
 
-/// Rebuild the interaction geometry and hit regions for a layout that cannot share the
-/// previous commit's; returns the layout after focus reveal and thumb linking. `base` is the
-/// previous geometry when only placements can differ from it, so it can be patched instead.
-fn assemble_geometry(
-    candidate: &mut Engine,
-    pending: &PendingCommit,
-    transaction: u64,
-    (mut layout, base): (LayoutResult, Option<&NativeInteractionGeometry>),
-    rich_budget: &mut dyn sytui_engine::RichStyleBudget,
-) -> BindingResult<(LayoutResult, NativeInteractionGeometry)> {
-    if pending.context.reveal_focus {
-        layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
-    }
-    layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
-    let scroll_anchors = candidate
-        .visible_scroll_anchors(&layout)
-        .ok_or_else(|| {
-            BindingError::internal("native layout anchors do not match the committed geometry")
-        })?
-        .to_vec();
-    if let Some(geometry) = base.and_then(|base| {
-        patch_hit_geometry(
-            candidate,
-            base,
-            &layout,
-            &scroll_anchors,
-            pending.context.geometry_witness(transaction, layout.viewport.rows),
-        )
-    }) {
-        return Ok((layout, geometry?));
-    }
-    let geometry = NativeInteractionGeometry::from_layout(
-        &layout,
-        &scroll_anchors,
-        transaction,
-        pending.context.session_generation,
-        pending.context.scene_revision,
-        pending.context.root_epoch,
-        (&pending.context.overlay_backdrops, &pending.context.overlays),
-    )?;
-    let modal_scope = topmost_modal_scope(candidate, &geometry)?;
-    candidate.set_modal_scope(modal_scope).map_err(|error| {
-        BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
-    })?;
-    let geometry = geometry.bind_targets(
-        &pending.context.target_bindings,
-        &candidate.placement_paint_levels(&layout),
-    )?;
-    let hit_regions = native_hit_regions(candidate, &geometry, modal_scope.is_some())?;
-    candidate.replace_hit_regions_owned(hit_regions).map_err(|error| {
-        BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
-    })?;
-    Ok((layout, geometry))
-}
-
 #[expect(clippy::too_many_lines, reason = "one commit is one ordered pipeline")]
 pub(in crate::session) fn apply_pending_commit(
     candidate: &mut Engine,
@@ -370,47 +272,24 @@ pub(in crate::session) fn apply_pending_commit(
     }
     let solves_before = candidate.layout_work_stats();
     let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;
+    layout = scroll::run_gestures(candidate, pending, transaction, layout, rich_budget)?;
+    layout = scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
+    if pending.context.reveal_focus {
+        layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
+    }
+    layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
     let solves_after = candidate.layout_work_stats();
-    // A patchable batch leaves structure and callbacks alone; only a text rewrite with no hover,
-    // focus or press restyle of stacking or visibility also leaves paint order and hit regions
-    // alone, so only it can share the previous geometry. A gesture or a glide in flight moves
-    // containers the text solve did not, so it never shares.
-    let patchable = patchable_batch(&pending.batch);
-    let text_only =
-        patchable == Some(PatchableBatch::Text) && candidate.hit_style_revision() == hit_styles;
     let solved_nothing = solves_after.solves > solves_before.solves
         && solves_after.solves - solves_before.solves
             == solves_after.no_op_solves - solves_before.no_op_solves;
-    let scroll_idle =
-        pending.context.scroll.commands.is_empty() && !candidate.scroll_feel_is_active();
-    layout = scroll::run_gestures(candidate, pending, transaction, layout, rich_budget)?;
-    layout = scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
-    let reused_geometry = if text_only && solved_nothing && scroll_idle {
-        previous.reusable_geometry(&pending.context).map(std::sync::Arc::clone)
-    } else {
-        None
-    };
-    let geometry = if let Some(shared) = reused_geometry.as_ref() {
-        // The retained hit map and modal scope of the cloned engine are still current. This
-        // entry-less header carries the witness; the worker swaps in the shared snapshot.
-        shared.without_entries(pending.context.geometry_witness(transaction, layout.viewport.rows))
-    } else {
-        // Text edits leave every node's hit state alone, so only placements can have moved.
-        let base = (text_only
-            && pending.context.overlays.is_empty()
-            && pending.context.overlay_backdrops.is_empty())
+    // Such a batch leaves structure and callbacks alone, and the engine reports a restyle that
+    // changed stacking or what a pointer hits, so the previous geometry can differ by moves only.
+    let patchable = patches_observables(&pending.batch);
+    let base = (patchable && candidate.hit_style_revision() == hit_styles)
         .then(|| previous.comparable_geometry(&pending.context))
         .flatten();
-        let (revealed, geometry) = assemble_geometry(
-            candidate,
-            pending,
-            transaction,
-            (layout, base.map(std::convert::AsRef::as_ref)),
-            rich_budget,
-        )?;
-        layout = revealed;
-        geometry
-    };
+    let CommitGeometry { geometry, shared } =
+        commit_geometry(candidate, pending, transaction, &layout, base, solved_nothing)?;
     let (frame, cursor_requires_physical_proof) = commit_frame_for(
         candidate,
         terminal,
@@ -448,17 +327,17 @@ pub(in crate::session) fn apply_pending_commit(
     event.applied = Some(applied);
     let focused_node =
         committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;
-    let patched = match (patchable, previous.authority) {
-        (Some(_), Some(snapshot)) => {
+    let patched = match previous.authority.filter(|_| patchable) {
+        Some(snapshot) => {
             snapshot.patched(candidate, transaction, &pending.context, focused_node)?
         }
-        _ => None,
+        None => None,
     };
     let observables = match patched {
         Some(snapshot) => snapshot,
         None => authority_snapshot(candidate, transaction, &pending.context, focused_node)?,
     };
-    let input_dispatcher = if patchable.is_some()
+    let input_dispatcher = if patchable
         && previous
             .dispatcher
             .is_some_and(|routes| routes.bound_under(&pending.context.target_bindings))
@@ -476,7 +355,7 @@ pub(in crate::session) fn apply_pending_commit(
         candidate.hit_test_snapshot(),
         focused_node,
         cursor_requires_physical_proof,
-        reused_geometry,
+        shared,
     ))
 }
 
@@ -569,7 +448,7 @@ pub(in crate::session) fn committed_focus(
     }
 
     if let Some(identity) = explicit {
-        let Some(handle) = scene_handle(engine, identity) else {
+        let Some(handle) = engine.scene_handle(identity.id, identity.generation) else {
             // The host named a node removed since the frame it was last shown:
             // focus stays where it was, as for a node that cannot take it.
             return Ok(previous.filter(|focused| semantic_focusable_node(engine, *focused)));
@@ -586,25 +465,6 @@ pub(in crate::session) fn committed_focus(
         return Ok(None);
     }
     Ok(semantic_focusable_node(engine, previous).then_some(previous))
-}
-
-pub(in crate::session) fn scene_handle(
-    engine: &Engine,
-    identity: StyleCacheNodeIdentity,
-) -> Option<HostHandle> {
-    let mut found = None;
-    engine
-        .visit_scene(|node| {
-            let handle = node.handle();
-            let matches = handle.node().get() == identity.id
-                && handle.generation().get() == identity.generation;
-            if matches {
-                found = Some(handle);
-            }
-            !matches
-        })
-        .ok()?;
-    found
 }
 
 fn requires_physical_cursor_proof(

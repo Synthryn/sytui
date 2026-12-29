@@ -1,6 +1,6 @@
 use sytui_protocol::{Mutation, PropertyValue};
 
-use super::{attach, handle, register, run, scope};
+use super::{attach, fixture, handle, register, run, scope, with_id};
 use crate::{
     Engine, LayoutViewport, ProgramEnvironment, StyleCacheContext, StyleCacheNodeIdentity,
     StyleLocalVariantContext,
@@ -233,6 +233,62 @@ fn theme_value_changes_restyle_only_nodes_that_read_the_variable() {
     run(&mut engine, vec![scope(5, 0, &[("--color-red-500", "#0000ff"), ("--other", "1")])])
         .expect("unrelated");
     assert_eq!(engine.program_style_stats().node_restyles, before.node_restyles);
+}
+
+#[test]
+fn nodes_with_the_same_programs_share_one_resolution() {
+    let mut engine = group_scene();
+    let before = engine.program_style_stats();
+    run(
+        &mut engine,
+        vec![attach(2, &[P4], 0), attach(3, &[P4], 0), attach(4, &[P4], 0), attach(5, &[FLEX], 0)],
+    )
+    .expect("attach");
+    let after = engine.program_style_stats();
+    assert_eq!(after.node_restyles - before.node_restyles, 4);
+    assert_eq!(after.resolutions - before.resolutions, 2, "one for each program set");
+    assert_eq!(style(&engine, 4, "padding-top"), style(&engine, 2, "padding-top"));
+    assert!(style(&engine, 4, "padding-top").is_some());
+}
+
+#[test]
+fn a_shared_resolution_holds_only_where_its_variables_are_the_same() {
+    let mut engine = group_scene();
+    run(
+        &mut engine,
+        vec![
+            scope(5, 0, &[("--spacing", "8px")]),
+            scope(6, 0, &[("--spacing", "2px"), ("--other", "1")]),
+            scope(7, 0, &[("--spacing", "8px"), ("--other", "1")]),
+        ],
+    )
+    .expect("scopes");
+    let before = engine.program_style_stats().resolutions;
+    run(
+        &mut engine,
+        vec![attach(2, &[P4], 5), attach(5, &[P4], 6), attach(3, &[P4], 7), attach(4, &[P4], 0)],
+    )
+    .expect("attach");
+    let top = |engine: &Engine, id| style(engine, id, "padding-top").expect("padding");
+    assert_eq!(top(&engine, 2), "sum(32,0,0,0,0,0)");
+    assert_eq!(top(&engine, 5), "sum(8,0,0,0,0,0)");
+    assert_eq!(top(&engine, 3), top(&engine, 2), "another scope with the same value");
+    assert_eq!(engine.program_style_stats().resolutions - before, 2);
+
+    // A node that took a shared result still follows the variables that decided it.
+    run(&mut engine, vec![scope(7, 0, &[("--spacing", "1px")])]).expect("update");
+    assert_eq!(top(&engine, 3), "sum(4,0,0,0,0,0)");
+    assert_eq!(top(&engine, 2), "sum(32,0,0,0,0,0)");
+}
+
+#[test]
+fn a_program_registered_again_under_its_id_is_resolved_again() {
+    let mut engine = group_scene();
+    run(&mut engine, vec![attach(2, &[FLEX], 0)]).expect("attach");
+    assert_eq!(style(&engine, 2, "display").as_deref(), Some("flex"));
+    let grid = Mutation::RegisterPrograms { packets: vec![with_id(fixture(2), FLEX)] };
+    run(&mut engine, vec![grid]).expect("register");
+    assert_eq!(style(&engine, 2, "display").as_deref(), Some("grid"));
 }
 
 #[test]

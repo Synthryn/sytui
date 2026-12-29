@@ -1,12 +1,18 @@
 //! Restyles nodes whose program conditions changed, including inherited programs.
 
+use std::rc::Rc;
+
+use super::resolved::ResolvedStyles;
 use super::{
     Arc, BTreeMap, BTreeSet, ConditionTarget, DirtyFlags, EngineError, EngineResult, EngineState,
-    FLEX_ONLY_PROPERTIES, InheritedPrograms, LoweredDeclaration, LoweredSet, NodeGeneration,
-    NodeId, OwnedProgramRecord, ProgramRecord, Reason, RefCell, RelationshipNode, RichStyleBudget,
-    RichStyleMeasure, STYLE_CLASS_DIRTY_FLAGS, Subject, cascade_rank, declared_custom_properties,
+    InheritedPrograms, LoweredDeclaration, NodeGeneration, NodeId, OwnedProgramRecord,
+    ProgramRecord, Reason, RefCell, RelationshipNode, RichStyleBudget, RichStyleMeasure,
+    STYLE_CLASS_DIRTY_FLAGS, Subject, ThemeScopeId, cascade_rank, declared_custom_properties,
     lower_programs, project_winners, rebuild_styles, release_rich, reserve_rich, rich_map_bytes,
 };
+use crate::ThemeRead;
+use crate::style_css::Diagnostic;
+use sytui_engine_style_runtime::Projection;
 
 /// The inherited programs that applied (owner, program) and whether each is active here.
 type EvaluatedInherited = (Vec<(NodeId, u32)>, Vec<bool>);
@@ -162,10 +168,10 @@ impl EngineState {
         handle: sytui_protocol::HostHandle,
         parsed: &[ProgramRecord<'_>],
         inherited: &[(NodeId, ProgramRecord<'_>)],
-        set: &LoweredSet,
-        projection: &mut sytui_engine_style_runtime::Projection,
+        diagnostics: &[Diagnostic],
+        projection: &Projection,
     ) {
-        for diagnostic in &set.diagnostics {
+        for diagnostic in diagnostics {
             self.program_eval.report_lowering(
                 handle,
                 candidate_of(parsed, inherited, diagnostic.program_id),
@@ -187,13 +193,13 @@ impl EngineState {
             }
             self.program_eval.report_limit(handle, candidate, *program_id, key, limit);
         }
-        for (program_id, key, value) in std::mem::take(&mut projection.unretained) {
+        for (program_id, key, value) in &projection.unretained {
             self.program_eval.report_unretained(
                 handle,
-                candidate_of(parsed, inherited, program_id),
-                program_id,
+                candidate_of(parsed, inherited, *program_id),
+                *program_id,
                 key,
-                value,
+                value.clone(),
             );
         }
     }
@@ -219,19 +225,19 @@ impl EngineState {
             });
             let mut projection = project_winners(set.declarations.iter());
             projection.unretained.clear();
-            self.report_findings(handle, parsed, &[], &set, &mut projection);
+            self.report_findings(handle, parsed, &[], &set.diagnostics, &projection);
         }
     }
 
     /// A flex-only property on a block container does nothing, which reads as a broken layout.
     /// A node whose display is declared anywhere, even under an inactive variant, is left alone.
-    fn report_flex_only<R>(
+    fn report_flex_only(
         &mut self,
         handle: sytui_protocol::HostHandle,
         parsed: &[ProgramRecord<'_>],
         inherited: &[(NodeId, ProgramRecord<'_>)],
         styles: &BTreeMap<String, sytui_protocol::PropertyValue>,
-        winners: &BTreeMap<&'static str, (R, &LoweredDeclaration)>,
+        flex_only: &[(&'static str, u32)],
     ) {
         let display_authored = parsed
             .iter()
@@ -242,15 +248,13 @@ impl EngineState {
             Some(sytui_protocol::PropertyValue::Text(display)) if matches!(display.as_str(), "block" | "inline-block")
         );
         if block && !display_authored {
-            for key in FLEX_ONLY_PROPERTIES {
-                if let Some((_, declaration)) = winners.get(key) {
-                    self.program_eval.report_no_effect(
-                        handle,
-                        candidate_of(parsed, inherited, declaration.program_id),
-                        declaration.program_id,
-                        key,
-                    );
-                }
+            for (key, program_id) in flex_only {
+                self.program_eval.report_no_effect(
+                    handle,
+                    candidate_of(parsed, inherited, *program_id),
+                    *program_id,
+                    key,
+                );
             }
         }
     }
@@ -290,7 +294,7 @@ impl EngineState {
             Some("light") => Some(false),
             _ => None,
         });
-        let reads = RefCell::new(mode.map_or_else(Vec::new, |resolution| resolution.reads));
+        let mode_reads = mode.map_or_else(Vec::new, |resolution| resolution.reads);
         let (active, own_changed) =
             self.evaluate_own(handle, relation, &parsed, force, dirty, dark)?;
         changed |= own_changed;
@@ -320,63 +324,26 @@ impl EngineState {
         let members: Vec<&ProgramRecord<'_>> =
             groups.iter().flat_map(|(_, members)| members.iter().copied()).collect();
         let custom_changed = self.store_custom_properties(node_id, &members);
-        // `@property` registrations with `inherits: false` never take an ancestor's value.
-        let isolated = isolated_properties(&members);
-        let set: LoweredSet = {
-            let scopes = self.programs.scopes();
-            // Precedence: the node's own declarations (the evaluator's environment), the
-            // nearest ancestor's, the theme scope, then the `@property` initial value.
-            let lookup = |name: &str| -> Option<String> {
-                if !isolated.contains(name)
-                    && let Some(value) = self.inherited_custom_property(node_id, name)
-                {
-                    return Some(value);
-                }
-                let resolution = scopes.resolve_variable(scope, name).ok()?;
-                reads.borrow_mut().extend(resolution.reads);
-                resolution.value
-            };
-            lower_programs(&members, Some(&lookup))
-        };
-        let group_of = |program_id: u32| {
-            groups
-                .iter()
-                .position(|(_, members)| members.iter().any(|m| m.program_id == program_id))
-                .unwrap_or(0)
-        };
-        self.programs.rewatch(node_id, &reads.into_inner())?;
+        let records = member_records(&members, &shared, &inherited_shared);
+        let (resolved, reads) = self.resolve_members(node_id, scope, &groups, records, mode_reads);
+        self.programs.rewatch(node_id, &reads)?;
         self.program_eval.scope_seen.insert(node_id, scope);
 
-        let mut winners: BTreeMap<&'static str, (_, &LoweredDeclaration)> = BTreeMap::new();
-        for declaration in &set.declarations {
-            let rank = cascade_rank(declaration, group_of(declaration.program_id));
-            if winners.get(declaration.key).is_none_or(|(best, _)| rank >= *best) {
-                winners.insert(declaration.key, (rank, declaration));
-            }
-        }
-        let winner = |key: &str| winners.get(key).map(|(_, declaration)| &declaration.value);
-        let container = match winner("container-type") {
-            None | Some(crate::style_css::LoweredValue::Keyword("normal")) => None,
-            Some(_) => Some(match winner("container-name") {
-                Some(crate::style_css::LoweredValue::Text(name)) => name.clone(),
-                _ => String::new(),
-            }),
-        };
-        if container.as_ref() != self.program_eval.css_containers.get(&node_id) {
-            match container {
+        if resolved.container.as_ref() != self.program_eval.css_containers.get(&node_id) {
+            match resolved.container.clone() {
                 Some(name) => self.program_eval.css_containers.insert(node_id, name),
                 None => self.program_eval.css_containers.remove(&node_id),
             };
             // The next pass publishes the change; measuring the new container starts one.
-            self.program_eval.evidence_synced = false;
+            self.style_evidence.feed_again(node_id);
         }
-        let mut projection = project_winners(winners.values().map(|(_, declaration)| *declaration));
-        self.report_findings(handle, &parsed, &inherited, &set, &mut projection);
+        let projection = &resolved.projection;
+        self.report_findings(handle, &parsed, &inherited, &resolved.diagnostics, projection);
         self.report_inactive(handle, &parsed, &active);
 
-        let mut styles = projection.styles;
+        let mut styles = projection.styles.clone();
         self.apply_css_initial_flow(node_id, &mut styles);
-        self.report_flex_only(handle, &parsed, &inherited, &styles, &winners);
+        self.report_flex_only(handle, &parsed, &inherited, &styles, &resolved.flex_only);
         self.commit_projected_styles(
             node_id,
             handle,
@@ -386,6 +353,76 @@ impl EngineState {
             budget,
         )?;
         Ok(custom_changed)
+    }
+
+    /// The styles of the active `groups` on `node_id`, and the theme variables they read. They are
+    /// taken from a node that resolved the same `records` to the same variables, if there is one.
+    fn resolve_members(
+        &mut self,
+        node_id: NodeId,
+        scope: ThemeScopeId,
+        groups: &[(&str, Vec<&ProgramRecord<'_>>)],
+        records: Vec<Arc<OwnedProgramRecord>>,
+        mode_reads: Vec<ThemeRead>,
+    ) -> (Rc<ResolvedStyles>, Vec<ThemeRead>) {
+        // One variable environment per node: Tailwind composes `--tw-*` across candidates.
+        let members: Vec<&ProgramRecord<'_>> =
+            groups.iter().flat_map(|(_, members)| members.iter().copied()).collect();
+        // `@property` registrations with `inherits: false` never take an ancestor's value.
+        let isolated = isolated_properties(&members);
+        let scopes = self.programs.scopes();
+        // Every variable is read again on a hit, so a node watches what it depends on either way.
+        let reads = RefCell::new(mode_reads.clone());
+        // Precedence: the node's own declarations (the evaluator's environment), the
+        // nearest ancestor's, the theme scope, then the `@property` initial value.
+        let lookup = |name: &str| -> Option<String> {
+            if !isolated.contains(name)
+                && let Some(value) = self.inherited_custom_property(node_id, name)
+            {
+                return Some(value);
+            }
+            let resolution = scopes.resolve_variable(scope, name).ok()?;
+            reads.borrow_mut().extend(resolution.reads);
+            resolution.value
+        };
+        let restart = || reads.borrow_mut().clone_from(&mode_reads);
+        let held = self.resolved_styles.borrow().get(&records, restart, lookup);
+        if let Some(styles) = held {
+            return (styles, reads.into_inner());
+        }
+        restart();
+        let lookups: RefCell<BTreeMap<String, Option<String>>> = RefCell::default();
+        let recorded = |name: &str| -> Option<String> {
+            let found = lookup(name);
+            lookups.borrow_mut().insert(name.to_owned(), found.clone());
+            found
+        };
+        let set = lower_programs(&members, Some(&recorded));
+        let group_of = |program_id: u32| {
+            groups
+                .iter()
+                .position(|(_, members)| members.iter().any(|m| m.program_id == program_id))
+                .unwrap_or(0)
+        };
+        let mut winners: BTreeMap<&'static str, (_, &LoweredDeclaration)> = BTreeMap::new();
+        for declaration in &set.declarations {
+            let rank = cascade_rank(declaration, group_of(declaration.program_id));
+            if winners.get(declaration.key).is_none_or(|(best, _)| rank >= *best) {
+                winners.insert(declaration.key, (rank, declaration));
+            }
+        }
+        let projection = project_winners(winners.values().map(|(_, declaration)| *declaration));
+        let styles = Rc::new(ResolvedStyles::new(set.diagnostics.clone(), projection, |key| {
+            winners.get(key).map(|(_, declaration)| (*declaration).clone())
+        }));
+        let reads = reads.into_inner();
+        self.resolved_styles.borrow_mut().insert(
+            records,
+            lookups.into_inner().into_iter().collect(),
+            Rc::clone(&styles),
+        );
+        self.program_eval.stats.resolutions += 1;
+        (styles, reads)
     }
 
     fn commit_projected_styles(
@@ -404,7 +441,7 @@ impl EngineState {
         if styles.is_empty() && !self.programs.has_programs(node_id) {
             self.program_eval.projected.remove(&node_id);
         } else {
-            self.program_eval.projected.insert(node_id);
+            self.program_eval.projected.insert(node_id, ());
         }
         let node = self
             .node_mut(node_id)
@@ -469,6 +506,21 @@ fn candidate_of<'r>(
         .chain(inherited.iter().map(|(_, record)| record))
         .find(|record| record.program_id == program_id)
         .map_or("", |record| record.candidate)
+}
+
+/// The registered record behind each of `members`; an id names one record at a time.
+fn member_records(
+    members: &[&ProgramRecord<'_>],
+    own: &[Arc<OwnedProgramRecord>],
+    inherited: &[(NodeId, Arc<OwnedProgramRecord>)],
+) -> Vec<Arc<OwnedProgramRecord>> {
+    let registered = || own.iter().chain(inherited.iter().map(|(_, record)| record));
+    members
+        .iter()
+        .filter_map(|member| {
+            registered().find(|record| record.program_id() == member.program_id).cloned()
+        })
+        .collect()
 }
 
 fn isolated_properties<'r>(members: &[&ProgramRecord<'r>]) -> BTreeSet<&'r str> {

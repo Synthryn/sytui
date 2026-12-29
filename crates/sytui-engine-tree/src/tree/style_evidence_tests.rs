@@ -26,7 +26,7 @@ fn style_evidence_reports_a_change_only_when_the_set_differs() {
     assert!(evidence_changed(&mut engine, &[hovered(2, 1)]), "a dropped node is a change");
     assert!(evidence_changed(&mut engine, &[hovered(2, 2)]), "a new generation is a change");
     assert!(evidence_changed(&mut engine, &[]), "no evidence withdraws it");
-    assert_eq!(engine.state.style_state_evidence.len(), 0);
+    assert_eq!(engine.state.style_evidence.len(), 0);
 }
 
 #[test]
@@ -36,12 +36,6 @@ fn rejected_style_evidence_leaves_the_retained_evidence_alone() {
     // The second entry repeats a node: nothing of the batch may land, not even the first entry.
     assert!(engine.set_style_state_evidence(&[hovered(5, 1), hovered(5, 1)]).is_err());
     assert!(engine.set_style_state_evidence(&[hovered(5, 1), hovered(0, 1)]).is_err());
-    assert_eq!(engine.state.style_state_evidence.len(), 1);
-    assert!(
-        engine
-            .state
-            .style_state_evidence
-            .get(&sytui_protocol::NodeId::new(2).expect("id"))
-            .is_some()
-    );
+    assert_eq!(engine.state.style_evidence.len(), 1);
+    assert!(engine.state.style_evidence.get(sytui_protocol::NodeId::new(2).expect("id")).is_some());
 }

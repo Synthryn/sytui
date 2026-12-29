@@ -7,6 +7,7 @@ use super::super::{
     SessionId, VisualLayer, property_bool,
 };
 use crate::types::IdMap;
+use sytui_engine::{VisitStage, count_visits};
 use sytui_protocol::PropertyValue;
 
 pub(in crate::session) fn native_hit_regions(
@@ -187,6 +188,7 @@ struct HitNodeFacts {
 impl HitNodeFacts {
     fn of(engine: &Engine) -> Self {
         let mut nodes = IdMap::default();
+        count_visits(VisitStage::HitRegions, engine.node_count());
         engine.visit_nodes(|node| {
             let pointer_events = ["pointerEvents", "pointer-events"]
                 .iter()

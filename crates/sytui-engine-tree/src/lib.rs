@@ -16,8 +16,8 @@ mod tree;
 use sytui_engine_core::{
     BTREE_NODE_ALLOCATION_FLOOR, Chunk, ChunkedMap, DirtyFlags, DirtyState, EngineError,
     EngineErrorKind, EngineResult, GraphicsResourceContentHash, HandleArena, InvalidationRevision,
-    RichStyleBudget, RichStyleMeasure, RichStyleScope, Span, Stage, release_rich, reserve_rich,
-    reserve_rich_vector, vector_bytes,
+    RichStyleBudget, RichStyleMeasure, RichStyleScope, Span, Stage, VisitStage, count_visits,
+    release_rich, reserve_rich, reserve_rich_vector, vector_bytes,
 };
 use sytui_engine_css::style_css;
 #[cfg(test)]
@@ -89,20 +89,21 @@ use sytui_engine_style::{
     StyleCatalogIdentity, StyleColorDepth, StyleError, StyleIR, StyleLayout, StyleLength,
     StyleLocalStateKey, StyleLocalVariantContext, StyleLocalVariantPredicate, StylePaint,
     StylePropertyId, StyleResolutionContext, StyleSemanticColor, StyleTheme, StyleUnitAxis,
-    StyleUnitErrorKind, StyleValue, StyleValueProvenance, ThemeScopeId, UtilityVariantPrefix,
-    btree_entry_bytes, canonical_style_catalog, tokenize_utility_list,
+    StyleUnitErrorKind, StyleValue, StyleValueProvenance, ThemeRead, ThemeScopeId,
+    UtilityVariantPrefix, btree_entry_bytes, canonical_style_catalog, tokenize_utility_list,
 };
 #[cfg(test)]
 use sytui_engine_style_runtime::*;
 use sytui_engine_style_runtime::{
-    ConditionError, ConditionState, ConditionTarget, FLEX_ONLY_PROPERTIES, InheritedPrograms,
-    MAX_CONTAINER_UPDATES_PER_FRAME, MAX_STYLE_PROGRAMS, OwnedProgramRecord, ProgramEnvironment,
-    ProgramEval, ProgramStore, ProgramStyleStats, RelationshipNode, SHADOW_KEYS,
-    StyleAuthoringContext, StyleAuthoringNode, StyleAuthoringState, StyleAuthoringTheme,
-    StyleCacheContext, StyleCacheNodeIdentity, StyleDiagnostic, StyleDynamicClassCompiler,
-    StyleProgram, StyleProgramId, StyleRelationshipKind, StyleRelationshipMutation,
-    StyleRelationshipPredicate, activate_prefix, cascade_rank, compile_style_authoring,
-    compile_style_relationship_variants, condition_evidence, project_winners,
+    ConditionError, ConditionNodeEvidence, ConditionState, ConditionTarget, FLEX_ONLY_PROPERTIES,
+    InheritedPrograms, MAX_CONTAINER_UPDATES_PER_FRAME, MAX_STYLE_PROGRAMS, OwnedProgramRecord,
+    ProgramEnvironment, ProgramEval, ProgramStore, ProgramStyleStats, RelationshipNode,
+    SHADOW_KEYS, StyleAuthoringContext, StyleAuthoringNode, StyleAuthoringState,
+    StyleAuthoringTheme, StyleCacheContext, StyleCacheNodeIdentity, StyleDiagnostic,
+    StyleDynamicClassCompiler, StyleProgram, StyleProgramId, StyleRelationshipKind,
+    StyleRelationshipMutation, StyleRelationshipPredicate, activate_prefix, cascade_rank,
+    compile_style_authoring, compile_style_relationship_variants, condition_evidence,
+    project_winners,
 };
 use sytui_engine_text::{
     CellGrid, CellSpan, CursorShape, DecodedImage, FontFamily, FontRequest, FontSystem, GlyphAtlas,

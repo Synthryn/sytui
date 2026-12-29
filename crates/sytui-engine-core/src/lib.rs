@@ -9,6 +9,7 @@ mod invalidation;
 pub mod perf_spans;
 mod rich_style_budget;
 mod saturating;
+mod visits;
 
 pub use chunked_map::{Chunk, ChunkedMap};
 pub use error::{EngineError, EngineErrorKind};
@@ -23,6 +24,7 @@ pub use rich_style_budget::{
     reserve_rich, reserve_rich_vector, vector_bytes,
 };
 pub use saturating::SaturatingFrom;
+pub use visits::{StageVisits, VisitStage, count_visits, take_visits, uncounted};
 
 /// Result type returned by engine operations.
 pub type EngineResult<T> = Result<T, EngineError>;

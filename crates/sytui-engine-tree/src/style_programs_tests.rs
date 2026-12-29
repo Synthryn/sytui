@@ -59,11 +59,11 @@ fn attach(node: u64, program_ids: &[u32], scope: u32) -> Mutation {
     }
 }
 
-fn register(indexes: &[u32]) -> Mutation {
+pub(crate) fn register(indexes: &[u32]) -> Mutation {
     Mutation::RegisterPrograms { packets: indexes.iter().map(|index| fixture(*index)).collect() }
 }
 
-fn run(engine: &mut Engine, mut operations: Vec<Mutation>) -> crate::EngineResult<()> {
+pub(crate) fn run(engine: &mut Engine, mut operations: Vec<Mutation>) -> crate::EngineResult<()> {
     operations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
     engine.apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch"))
 }
