@@ -229,10 +229,6 @@ function admittedSource(source: ImageProps["source"]): {
  */
 export function Image(props: ImageProps): ReactElement {
   const { loading = false, fit = "contain" } = props;
-  const { locale } = useLocale();
-  // Empty alt text marks a decorative picture: a terminal without graphics prints nothing for it.
-  const printed = safeText(props.alt, "", MAX_MEDIA_ALT_LENGTH);
-  const alt = printed === "" ? imageString(locale, "name") : printed;
   const bounds = checkedBounds(props.bounds);
   const { source, rejected } = admittedSource(props.source);
   // `includes` compares identity; a key lookup would coerce `["cover"]` to "cover".
@@ -240,6 +236,10 @@ export function Image(props: ImageProps): ReactElement {
     throw new TypeError("Image fit must be contain, cover, fill, none, or scale-down");
   }
   const crop = props.crop === undefined ? undefined : checkedCrop(props.crop, source);
+  const { locale } = useLocale();
+  // Empty alt text marks a decorative picture: a terminal without graphics prints nothing for it.
+  const printed = safeText(props.alt, "", MAX_MEDIA_ALT_LENGTH);
+  const alt = printed === "" ? imageString(locale, "name") : printed;
   useDecodeReport(source, rejected, props.onError);
   const error = props.error ?? rejected;
   const failed = typeof error === "string" && error.trim().length > 0;
