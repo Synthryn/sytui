@@ -33,6 +33,15 @@ impl NativeTerminal {
     /// Give up on a terminal that left a graphics command unanswered, and ask it the start-up
     /// question again later. Without the probes, a key press does not restore the route.
     pub(super) fn give_up_graphics_for_now(&mut self, reason: &str) {
+        // The questions asked because of a page over a limit say nothing about this terminal: it
+        // gets all of its own, and no more.
+        if core::mem::take(&mut self.graphics_loss.over_a_limit) {
+            self.graphics_loss.retries = 0;
+        }
+        self.leave_pixels_until_retry(reason);
+    }
+
+    fn leave_pixels_until_retry(&mut self, reason: &str) {
         self.geometry_probe = None;
         self.kitty_probe = None;
         self.release_static_probe();
@@ -65,7 +74,7 @@ impl NativeTerminal {
         self.positioned_output_committed = None;
         self.trusted_graphics = None;
         self.graphics_loss.over_a_limit = true;
-        self.give_up_graphics_for_now(reason);
+        self.leave_pixels_until_retry(reason);
     }
 
     /// Schedule the next question, while there is a pause left.
