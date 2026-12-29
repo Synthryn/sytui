@@ -14,6 +14,8 @@ pub(super) struct GraphicsLoss {
     reason: Option<String>,
     retries: usize,
     retry_at_ms: Option<u64>,
+    /// A frame was over a limit: the last pause repeats, where a silent terminal is left alone.
+    over_a_limit: bool,
 }
 
 impl NativeTerminal {
@@ -38,10 +40,40 @@ impl NativeTerminal {
         self.note_graphics_lost(reason);
     }
 
+    /// Notes why the frame just composed had to leave out every picture, if it had to.
+    pub(crate) fn note_frame_without_pictures(&self, reason: Option<&'static str>) {
+        self.frame_without_pictures.set(reason);
+    }
+
+    pub(crate) fn composed_without_pictures(&self) -> bool {
+        self.frame_without_pictures.get().is_some()
+    }
+
+    /// Leaves the pixel route when the frame about to be written holds none of its pictures. Its
+    /// layout was made for pixels, so the host has to lay the page out again for cells.
+    pub(crate) fn give_up_graphics_for_frame_without_pictures(&mut self) {
+        if let Some(reason) = self.frame_without_pictures.take()
+            && self.renders_kitty_graphics()
+        {
+            self.give_up_graphics_for_frame(reason);
+        }
+    }
+
+    /// Leaves the pixel route because of what a frame holds. The terminal is not at fault and the
+    /// page may shrink at any time, so the questions go on.
+    pub(super) fn give_up_graphics_for_frame(&mut self, reason: &str) {
+        self.positioned_output_committed = None;
+        self.trusted_graphics = None;
+        self.graphics_loss.over_a_limit = true;
+        self.give_up_graphics_for_now(reason);
+    }
+
     /// Schedule the next question, while there is a pause left.
     fn arm_graphics_retry(&mut self) {
+        let last = GRAPHICS_RETRY_PAUSES_MS.last().filter(|_| self.graphics_loss.over_a_limit);
         self.graphics_loss.retry_at_ms = GRAPHICS_RETRY_PAUSES_MS
             .get(self.graphics_loss.retries)
+            .or(last)
             .map(|pause| self.runtime_kitty_clock.now_ms().saturating_add(*pause));
     }
 
@@ -114,10 +146,10 @@ impl NativeTerminal {
             event = "sytui.terminal.graphics-retry",
             attempt = self.graphics_loss.retries
         );
-        // A terminal that was silent answers none of the earlier requests; counting on them
-        // would hold back its size reports.
-        self.unanswered_da1_probes.clear();
-        if let Err(error) = self.restart_graphics_probes() {
+        // The questions are those of the start-up. Whatever the terminal has not answered by now
+        // counts as unanswered: waiting for it would hold back the new size reports.
+        let asked = self.forget_asked_probes().and_then(|()| self.restart_graphics_probes());
+        if let Err(error) = asked {
             self.disable_graphics_probes_after(&error);
         } else {
             // This question may go unanswered too.

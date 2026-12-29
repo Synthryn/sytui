@@ -40,6 +40,7 @@ fn submit_frame(
     let force_failure = runtime.should_fail_output();
     #[cfg(not(test))]
     let force_failure = false;
+    runtime.terminal.give_up_graphics_for_frame_without_pictures();
     if force_failure {
         (
             Err(CommittedFrameError::Output(BindingError::invalid_state(
@@ -164,7 +165,9 @@ pub(crate) fn write_commit_output(
             if expected_bytes.is_some() {
                 runtime.terminal.commit_cell_bytes(frame.ansi().bytes());
             }
-            if runtime.terminal.note_painted_frame(route, complete) {
+            // A route lost in this frame is told along with it: the host lays out the next one.
+            let painted = runtime.terminal.note_painted_frame(route, complete);
+            if painted || runtime.terminal.graphics_route() != route {
                 publish_terminal_observation(state, runtime);
             }
             Ok((output, receipt.bytes))

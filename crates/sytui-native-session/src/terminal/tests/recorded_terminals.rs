@@ -245,17 +245,22 @@ fn start(profile: Profile) -> (NativeTerminal, FakeTerminal) {
     terminal.identity_asked = false;
     terminal.ask_terminal_identity().expect("identity questions");
     terminal.start_real_graphics_probes().expect("probes restarted");
+    finish_proof(&mut terminal, &mut fake);
+    (terminal, fake)
+}
+
+fn finish_proof(terminal: &mut NativeTerminal, fake: &mut FakeTerminal) {
     for _ in 0..32 {
         let output = terminal.take_output(1 << 20).expect("startup output");
         if !output.is_empty() {
-            deliver(&mut terminal, &mut fake, &output);
+            deliver(terminal, fake, &output);
         } else if let Some(wait) = terminal.next_probe_deadline() {
             let now = terminal.runtime_kitty_clock.now_ms();
             let wait = u64::try_from(wait.as_millis()).expect("ms");
             terminal.set_runtime_kitty_time_for_test(now + wait);
             terminal.poll_overdue_probe_deadline();
         } else {
-            return (terminal, fake);
+            return;
         }
     }
     panic!("the startup proof did not end");
@@ -302,6 +307,57 @@ fn kitty_0_32_2_keeps_the_images_a_frame_still_shows() {
     assert_eq!(fake.missing, Vec::<u32>::new(), "a put named an image the terminal had dropped");
     assert_eq!(fake.images.len(), 2, "the image that left the screen was freed");
     assert!(terminal.renders_kitty_graphics());
+}
+
+/// The proof at the start is over by then, so the questions of the retry repeat answered ones.
+#[test]
+fn a_terminal_that_works_again_after_a_silence_gets_its_pictures_back() {
+    let (mut terminal, mut fake) = start(KITTY_0_32_2);
+    let show = |terminal: &mut NativeTerminal| {
+        let plan = plan(&terminal.probe_generation(), terminal.resize_generation, &[(1, 0)]);
+        terminal
+            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("graphics frame");
+        terminal.take_output(1 << 20).expect("frame output")
+    };
+    let advance = |terminal: &mut NativeTerminal| {
+        let wait = terminal.next_runtime_kitty_reply_deadline().expect("a deadline");
+        let now = terminal.runtime_kitty_clock.now_ms();
+        terminal.set_runtime_kitty_time_for_test(now + u64::try_from(wait.as_millis()).unwrap());
+        terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    };
+    let _unanswered = show(&mut terminal);
+    while terminal.renders_kitty_graphics() {
+        advance(&mut terminal);
+    }
+    let reason = terminal.graphics_loss_field().expect("the host is told why");
+    assert!(reason.contains("upload reply timed out"), "{reason}");
+
+    advance(&mut terminal);
+    finish_proof(&mut terminal, &mut fake);
+    assert!(terminal.renders_kitty_graphics(), "one new question is enough");
+    assert_eq!(terminal.graphics_loss_field(), None);
+    let output = show(&mut terminal);
+    assert!(output.windows(4).any(|bytes| bytes == b"a=t,"), "the picture is sent again");
+}
+
+/// A page over a limit says nothing about the terminal, and it may shrink much later.
+#[test]
+fn a_page_over_a_limit_is_told_and_tried_again_until_it_fits() {
+    let (mut terminal, mut fake) = start(KITTY_0_32_2);
+    for _ in 0..6 {
+        terminal.note_frame_without_pictures(Some("over a limit"));
+        terminal.give_up_graphics_for_frame_without_pictures();
+        assert_eq!(terminal.observation().render_backend, "cell");
+        assert_eq!(terminal.graphics_loss_field().as_deref(), Some("over a limit"));
+        let wait = terminal.next_runtime_kitty_reply_deadline().expect("a new question is due");
+        let now = terminal.runtime_kitty_clock.now_ms();
+        terminal.set_runtime_kitty_time_for_test(now + u64::try_from(wait.as_millis()).unwrap());
+        terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+        finish_proof(&mut terminal, &mut fake);
+        assert_eq!(terminal.observation().render_backend, "kitty");
+        assert_eq!(terminal.graphics_loss_field(), None);
+    }
 }
 
 /// A plan showing each `(resource, left pixel)` as one cell-sized image.

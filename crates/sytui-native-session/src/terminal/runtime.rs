@@ -65,6 +65,13 @@ impl RuntimeKittyFrame {
         self.expectations.iter().any(|expectation| expectation.requires_success)
     }
 
+    /// Whether an upload still waits for its answer, which every terminal that draws pictures sends.
+    pub(super) fn awaits_upload(&self) -> bool {
+        self.expectations.iter().any(|expectation| {
+            expectation.requires_success && expectation.operation == RuntimeKittyOperation::Upload
+        })
+    }
+
     fn has_query(&self) -> bool {
         self.expectations
             .iter()
@@ -172,7 +179,15 @@ impl NativeTerminal {
     pub(super) fn clear_runtime_kitty_frames(&mut self) {
         self.runtime_kitty_frames.clear();
         self.status_queries.supersede_graphics();
+        self.resume_uploads();
+    }
+
+    /// Ends the hold for the next frame too, which may take its images from a pending cleanup.
+    fn resume_uploads(&mut self) {
         self.graphics.hold_uploads(false);
+        if let Some(cleanup) = &mut self.graphics_cleanup {
+            cleanup.candidate.hold_uploads(false);
+        }
     }
 
     /// When the wait for this frame's answers runs out. An answer to any frame starts the wait
@@ -206,6 +221,9 @@ impl NativeTerminal {
         let Some((index, operation)) = overdue else {
             return Ok(None);
         };
+        if self.stop_waiting_for_status_answers() {
+            return Ok(None);
+        }
         if !self.graphics.uploads_held() {
             self.graphics.hold_uploads(true);
             tracing::info!(
@@ -466,7 +484,7 @@ impl NativeTerminal {
         self.last_kitty_answer_ms = self.observed_now_ms();
         // What was left to cells meanwhile follows in the deferred-upload frames. A repaint
         // would clear the screen, and with it the images the terminal already has.
-        self.graphics.hold_uploads(false);
+        self.resume_uploads();
         // An answer to a query says nothing about an upload still waiting for its own.
         let upload_waits = self.runtime_kitty_frames.iter().any(|frame| {
             frame
@@ -557,7 +575,9 @@ impl NativeTerminal {
     /// The bytes of a frame that cannot be tracked are out, so the answer to its query still comes.
     fn note_untracked_query(&mut self, envelope: &KittyFrameEnvelope) {
         let query = sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY;
-        if envelope.as_bytes().windows(query.len()).any(|window| window == query) {
+        if self.expects_status_answers()
+            && envelope.as_bytes().windows(query.len()).any(|window| window == query)
+        {
             let (generation, now) = (self.probe_generation(), self.runtime_now_ms());
             self.status_queries.sent(StatusQueryOwner::Superseded, generation, now);
         }
@@ -573,8 +593,12 @@ impl NativeTerminal {
         if self.behind_tmux {
             return Ok(());
         }
-        let expectations = runtime_kitty_reply_expectations(envelope.as_bytes())
+        let mut expectations = runtime_kitty_reply_expectations(envelope.as_bytes())
             .inspect_err(|_| self.note_untracked_query(envelope))?;
+        if !self.expects_status_answers() {
+            expectations
+                .retain(|expectation| expectation.operation != RuntimeKittyOperation::SignOfLife);
+        }
         if expectations.is_empty() {
             return Ok(());
         }
