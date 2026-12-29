@@ -43,12 +43,17 @@ function joinedText(children: ReactNode): ReactNode {
   return out;
 }
 
-/** A pending button keeps its label and width: the spinner turns just before the label, in the padding. */
-function pendingContent(label: ReactNode): ReactNode {
+/**
+ * A pending button keeps its label and width: the spinner turns just before the label, in the padding.
+ * `tight`: that padding is one column, so the spinner leaves no gap before the label.
+ */
+function pendingContent(label: ReactNode, tight: boolean): ReactNode {
   return createElement(
     "div",
     { className: "relative flex flex-row items-center justify-center gap-2" },
-    createElement(SpinnerGlyph, { className: "absolute right-full mr-px" }),
+    createElement(SpinnerGlyph, {
+      className: tight ? "absolute right-full" : "absolute right-full mr-px",
+    }),
     label,
   );
 }
@@ -180,6 +185,9 @@ export function Button(props: ButtonProps): ReactElement {
   const control = useControl(merged.size ?? (inField ? "small" : undefined));
   // A quiet small button draws only its glyph, so it centres on the cross axis of a taller row.
   const placement = control.size === "small" && merged.variant === "quiet" ? " self-center" : "";
+  // A small button on cells has one column of padding: a pending one gives it to the spinner, not the cap.
+  const tight = control.size === "small" && control.drawing === "cells";
+  const pending = isPending ? ` relative${tight ? " rounded-none" : ""}` : "";
   // A trigger's own `size` still counts over the look its parent gave it.
   const look =
     merged.look !== undefined && props.size !== undefined
@@ -190,7 +198,7 @@ export function Button(props: ButtonProps): ReactElement {
     values,
     defaultClassName:
       look ??
-      `${buttonVariants({ variant: merged.variant })} ${focusRing(control)}${filledRing(control, merged.variant)} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
+      `${buttonVariants({ variant: merged.variant })} ${focusRing(control)}${filledRing(control, merged.variant)} ${control.box} ${control.padding}${placement}${pending}`,
   });
   const { children, ...rest } = resolved;
   // The brackets stand a gap away from the label.
@@ -214,6 +222,6 @@ export function Button(props: ButtonProps): ReactElement {
       role: merged.role ?? "button",
       ref: focusRef,
     }),
-    isPending ? pendingContent(labelled) : labelled,
+    isPending ? pendingContent(labelled, tight) : labelled,
   );
 }

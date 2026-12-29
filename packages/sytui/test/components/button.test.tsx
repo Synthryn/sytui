@@ -227,6 +227,11 @@ describe("Button", () => {
     expect(getFocused()).not.toBeNull();
   });
 
+  it("a small pending button shows its spinner before the label", async () => {
+    const view = await mount(h(Button, { size: "small", isPending: true }, "Save"));
+    expect(view.frame()).toMatch(/[\u2800-\u28ff]Save/u);
+  });
+
   it("a pending button renders its spinner without a React warning", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
