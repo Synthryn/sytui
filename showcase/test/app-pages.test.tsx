@@ -227,7 +227,6 @@ describe("directory", () => {
     expect(view.queryByRole("dialog")).toBeNull();
     await view.user.press(view.getByRole("row", { name: /Grace Hopper/u }));
     expect(view.queryByRole("dialog", { name: "Person details" })).not.toBeNull();
-    process.stderr.write(view.frame() + "\n@@\n"); await view.user.advanceTime(400); process.stderr.write(view.frame() + "\n");
     expect(view.queryByText("Role: Admiral", { exact: false })).not.toBeNull();
     await view.user.keyboard("{Escape}");
     await eventually(() => expect(view.queryByRole("dialog")).toBeNull());
