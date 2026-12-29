@@ -1,5 +1,5 @@
 import { useValueField } from "../form/use-value-field.ts";
-import { useDrawing } from "../../react/root-context.ts";
+import { useAscii, useDrawing } from "../../react/root-context.ts";
 import { createElement, type ReactElement, type Ref } from "react";
 import { switchMark } from "../shared/selection-marks.ts";
 import { useToggleState } from "../shared/lazy-stately.ts";
@@ -94,7 +94,9 @@ export function Switch(props: SwitchProps): ReactElement {
     isReadOnly,
   };
   const drawing = useDrawing();
-  const glyphs = SELECTION_GLYPHS[merged.glyphs ?? "unicode"];
+  const defaultSet = useAscii() ? "ascii" : "unicode";
+  const set = merged.glyphs ?? defaultSet;
+  const glyphs = SELECTION_GLYPHS[set];
   const tone = isDisabled
     ? "text-muted-foreground"
     : isSelected
@@ -107,7 +109,7 @@ export function Switch(props: SwitchProps): ReactElement {
     values,
     defaultClassName: mirrorRow(SWITCH_CLASS_NAME, direction),
     indicator:
-      merged.glyphs === "ascii"
+      set === "ascii"
         ? createElement(
             "span",
             { key: "indicator", className: tone },

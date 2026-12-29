@@ -44,7 +44,6 @@ const sizes = every<FieldSize>()({
   small: "Small",
   default: "Default",
   large: "Large",
-  icon: { omit: "A field has text and so no square form." },
 });
 
 const FILLED: StateValue = { id: "filled", label: "Filled", kind: "rest", props: {} };
@@ -279,7 +278,6 @@ const CODE: Readonly<Record<Kind, (flags: string, size: string) => string>> = {
 
 const axesFor = (rows: readonly AxisValue[], states: readonly StateValue[]): StateAxes => ({
   omitted: {
-    icon: { omit: "A field has text and so no square form." },
     isOpen: { omit: "Press a field to open its popup." },
     isRequired: { omit: "Only the label shows it." },
   },

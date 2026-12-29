@@ -183,6 +183,8 @@ const TreeRow = memo(function TreeRow(props: {
   const inner = useRenderProps({ children: body.children, values });
   const { className, style, children: _children, ...data } = resolved;
   const { isDisabled } = item.values;
+  // The chevron has a colour of its own, which would stay on the focused row's fill.
+  const onFocusFill = item.values.isFocusVisible ? { className: "text-ring-foreground" } : {};
   const contexts = [
     provide(ButtonContext, {
       slots: {
@@ -193,6 +195,7 @@ const TreeRow = memo(function TreeRow(props: {
           size: "small",
           excludeFromTabOrder: true,
           isDisabled,
+          ...onFocusFill,
           "aria-label": treeString(locale, values.isExpanded ? "collapse" : "expand"),
           onPress: () => props.toggle(node.key),
         },

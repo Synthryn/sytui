@@ -1,5 +1,5 @@
 import { createElement, type ReactElement, type ReactNode } from "react";
-import { useDrawing, type Drawing } from "../../react/root-context.ts";
+import { useAscii, useDrawing, type Drawing } from "../../react/root-context.ts";
 import { Icon } from "../icon/icon.ts";
 
 export interface MarkState {
@@ -17,18 +17,27 @@ export interface MarkState {
  * paints as two bars.
  */
 function fill(state: MarkState, rest: string): string {
-  if (state.isDisabled) return "bg-muted text-muted-foreground";
+  // An empty mark keeps its outline in every state, or it does not look like an option at all.
+  const outline = rest.startsWith("inset-ring") ? rest : "";
+  if (state.isDisabled) {
+    return !state.isSelected && outline !== ""
+      ? `${outline} inset-ring-border/50 text-muted-foreground`
+      : "bg-muted text-muted-foreground";
+  }
   if (state.isReadOnly === true) {
-    return state.isSelected
-      ? "bg-secondary text-secondary-foreground"
-      : // An empty mark keeps its outline, or it does not look like an option at all.
-        `${rest.startsWith("inset-ring") ? `${rest} inset-ring-border/50` : "bg-transparent"} text-muted-foreground`;
+    if (state.isSelected) return "bg-secondary text-secondary-foreground";
+    // A switch keeps a faint track, or only its knob would be left.
+    const empty = rest === "bg-border" ? "bg-border/50" : "bg-transparent";
+    return `${outline === "" ? empty : `${outline} inset-ring-border/50`} text-muted-foreground`;
   }
   const { isSelected, isInvalid, isHovered, isPressed } = state;
   if (isInvalid) {
     if (isSelected) {
       const shade = isPressed ? "/60" : isHovered ? "/85" : "";
       return `bg-destructive${shade} text-destructive-foreground`;
+    }
+    if (outline !== "" && !isPressed && !isHovered) {
+      return `${outline} inset-ring-destructive text-destructive`;
     }
     return `bg-destructive/${isPressed ? "60" : isHovered ? "45" : "30"} text-destructive`;
   }
@@ -44,7 +53,8 @@ function surface(state: MarkState, drawing: Drawing, rest: string): string {
   if (state.isFocusVisible !== true) return fill(state, rest);
   return drawing === "cells"
     ? "bg-ring text-ring-foreground"
-    : `${fill(state, rest)} ring-4 ring-ring`;
+    : // The inner half stays in sight where a neighbouring row paints over the outer one.
+      `${fill(state, rest)} ring-2 ring-ring inset-ring-2 inset-ring-ring`;
 }
 
 const box = (
@@ -92,15 +102,22 @@ export function checkboxMark(
  * Square on cells: rounded ends there take half of each cell, which is half of this box.
  */
 export function TaskMark({ isSelected }: { readonly isSelected: boolean }): ReactElement {
-  const corners = useDrawing() === "cells" ? "" : "rounded-md ";
+  const drawing = useDrawing();
+  const tick = useAscii() ? "x" : "✓";
+  const corners = drawing === "cells" ? "" : "rounded-md ";
+  const paint = isSelected
+    ? "bg-primary text-primary-foreground"
+    : drawing === "cells"
+      ? "bg-secondary text-foreground"
+      : "inset-ring-1 inset-ring-border text-foreground";
   return createElement(
     "div",
     {
       key: "indicator",
       "aria-hidden": true,
-      className: `flex shrink-0 flex-row w-[2ch] justify-start ${corners}${isSelected ? "bg-primary text-primary-foreground" : "bg-border text-foreground"}`,
+      className: `flex shrink-0 flex-row w-[2ch] justify-start ${corners}${paint}`,
     },
-    createElement("span", { className: "translate-x-[0.5ch]" }, isSelected ? "✓" : " "),
+    createElement("span", { className: "translate-x-[0.5ch]" }, isSelected ? tick : " "),
   );
 }
 

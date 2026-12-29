@@ -19,7 +19,7 @@ import {
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import type { RenderProps, RenderValues } from "../shared/props-render.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
-import { useDrawing } from "../../react/root-context.ts";
+import { useAscii, useDrawing } from "../../react/root-context.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { chain } from "../shared/utils.ts";
 
@@ -71,7 +71,7 @@ export const RadioRovingContext = createContext<RadioRoving | null>(null);
 
 /** Default utilities (theme tokens only). */
 const RADIO_CLASS_NAME =
-  "relative flex flex-row gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
+  "relative flex flex-row gap-1 text-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
 
 const FORWARD_KEYS: ReadonlySet<string> = new Set(["arrowdown", "arrowright", "down", "right"]);
 const BACKWARD_KEYS: ReadonlySet<string> = new Set(["arrowup", "arrowleft", "up", "left"]);
@@ -133,7 +133,9 @@ export function Radio(props: RadioProps): ReactElement {
     isRequired: state.isRequired,
   };
   const drawing = useDrawing();
-  const glyphs = SELECTION_GLYPHS[merged.glyphs ?? "unicode"];
+  const defaultSet = useAscii() ? "ascii" : "unicode";
+  const set = merged.glyphs ?? defaultSet;
+  const glyphs = SELECTION_GLYPHS[set];
   const tone = isDisabled
     ? "text-muted-foreground"
     : state.isInvalid
@@ -146,9 +148,13 @@ export function Radio(props: RadioProps): ReactElement {
     role: "radio",
     props: merged,
     values,
-    defaultClassName: mirrorRow(RADIO_CLASS_NAME, direction),
+    // On pixels the mark wears a ring; an underline there would run through its dot.
+    defaultClassName: mirrorRow(
+      drawing === "cells" ? `${RADIO_CLASS_NAME} data-[focus-visible]:underline` : RADIO_CLASS_NAME,
+      direction,
+    ),
     indicator:
-      merged.glyphs === "ascii"
+      set === "ascii"
         ? createElement(
             "span",
             { key: "indicator", className: tone },
@@ -157,6 +163,7 @@ export function Radio(props: RadioProps): ReactElement {
         : radioMark(values, drawing),
     control,
     isSelected,
+    indicatorRadius: "rounded-md",
     state: {
       "aria-checked": isSelected,
       ...(state.isReadOnly ? { "aria-readonly": true } : {}),

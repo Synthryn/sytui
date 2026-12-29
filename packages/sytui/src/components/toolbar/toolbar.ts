@@ -10,7 +10,7 @@ import {
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useMergedRefs } from "../shared/utils.ts";
-import { ControlSizeContext, useControl, type ControlSize } from "../shared/control.ts";
+import { ControlSizeContext, useControl, type TextSize } from "../shared/control.ts";
 
 export interface ToolbarRenderProps extends RenderValues {
   orientation: "horizontal" | "vertical";
@@ -20,9 +20,9 @@ export interface ToolbarProps extends RenderProps<ToolbarRenderProps> {
   id?: string;
   /** Default `"horizontal"`: Left and Right move focus; `"vertical"` uses Up and Down. */
   orientation?: "horizontal" | "vertical";
-  /** A toolbar publishes to accessibility only with a name. */
   /** One size for every control in the bar; a control's own `size` wins. */
-  size?: ControlSize;
+  size?: TextSize;
+  /** A toolbar publishes to accessibility only with a name. */
   "aria-label"?: string;
   "aria-labelledby"?: string;
   slot?: string | null;

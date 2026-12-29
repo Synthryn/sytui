@@ -315,12 +315,19 @@ export function Select(props: SelectProps): ReactElement {
   const trigger = useSelectTrigger({ merged, state, triggerId, valueId, controlRef, naming });
   const control = useControl(merged.size);
   const { isInvalid } = validation.displayValidation;
+  // Focus keeps the border on a tall cell field and the error moves into the fill; one row has only its fill.
+  const invalidLook =
+    control.drawing !== "cells"
+      ? "inset-ring-destructive"
+      : control.size === "small"
+        ? "bg-destructive text-destructive-foreground data-[focus-visible]:underline"
+        : "border-destructive data-[focus-visible]:border-ring data-[focus-visible]:bg-destructive/25";
   const triggerProps: typeof trigger = {
     ...trigger,
     // The trigger is a field: the value on the left, whatever follows it (an arrow) at the right edge.
     look: cn(
       `gap-2 min-w-[12ch] ${fieldBox(control, "data-[focus-visible]")}`,
-      isInvalid && (control.drawing === "cells" ? "border-destructive" : "inset-ring-destructive"),
+      isInvalid && invalidLook,
     ),
   };
   const valueProps: SelectValueProps = {

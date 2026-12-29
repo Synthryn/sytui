@@ -146,6 +146,8 @@ export interface UseSelectionRootInput<Values extends RenderValues> {
   state: Record<string, unknown>;
   /** Tells a `SelectionIndicator` among the children whether the control is selected. */
   isSelected?: boolean;
+  /** The corner class a `SelectionIndicator` follows. */
+  indicatorRadius?: string;
 }
 
 function labelContent(children: ReactNode, id: string): ReactElement {
@@ -199,7 +201,7 @@ export function useSelectionRoot<Values extends RenderValues>(
         ? {}
         : {
             className: isolated(resolved.className),
-            children: selectionScope(input.isSelected, resolved.children),
+            children: selectionScope(input.isSelected, resolved.children, input.indicatorRadius),
           }),
       ref: control.ref,
     }),

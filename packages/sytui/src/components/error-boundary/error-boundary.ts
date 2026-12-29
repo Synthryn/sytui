@@ -1,5 +1,6 @@
 import { Component, createElement, type ReactNode } from "react";
 import { logEvent } from "../../core/logging.ts";
+import { errorText } from "../../handler-errors.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { defineStrings } from "../shared/strings.ts";
 
@@ -29,7 +30,7 @@ function DefaultFallback(props: {
   readonly retry: () => void;
 }): ReactNode {
   const { locale } = useLocale();
-  const message = props.error instanceof Error ? props.error.message : String(props.error);
+  const message = errorText(props.error);
   return createElement(
     "div",
     {
@@ -59,7 +60,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     info: { readonly componentStack?: string | null },
   ): void {
     logEvent("error", "sytui.boundary.caught", {
-      message: error instanceof Error ? error.message : String(error),
+      message: errorText(error),
     });
     this.props.onError?.(error, info.componentStack ?? "");
   }

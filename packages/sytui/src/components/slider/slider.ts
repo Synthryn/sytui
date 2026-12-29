@@ -62,7 +62,7 @@ export const SliderContext = createSlotContext<SliderProps, DirectHandle>();
 
 const SLIDER_CLASS_NAME = "flex-col w-full";
 const SLIDER_VERTICAL_CLASS_NAME = "flex flex-col w-full items-center";
-const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-muted";
+const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-border";
 /** `border` keeps the unfilled part visible on a card in both themes. */
 const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
 const SLIDER_THUMB_CLASS_NAME =

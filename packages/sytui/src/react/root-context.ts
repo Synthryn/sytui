@@ -235,6 +235,7 @@ export function useInlineBridge(): InlineScrollback | null {
 const AppContext = React.createContext<AppServices | null>(null);
 
 const NoColorContext = React.createContext<() => boolean>(() => false);
+const AsciiContext = React.createContext<() => boolean>(() => false);
 
 const noSubscribe = (): (() => void) => () => undefined;
 
@@ -261,17 +262,24 @@ export function useNoColor(): boolean {
   return React.useContext(NoColorContext)();
 }
 
+/** Whether the host draws ASCII only: components then pick glyphs every font has, as `<icon>` does. */
+export function useAscii(): boolean {
+  return React.useContext(AsciiContext)();
+}
+
 export function RenderContextProvider({
   store,
   actions,
   app,
   noColor,
+  ascii,
   children,
 }: {
   readonly store: RenderContextStore;
   readonly actions: ReactActionScope;
   readonly app: AppServices | null;
   readonly noColor: () => boolean;
+  readonly ascii: () => boolean;
   readonly children?: ReactNode;
 }): ReactElement {
   return React.createElement(
@@ -283,7 +291,11 @@ export function RenderContextProvider({
       React.createElement(
         AppContext.Provider,
         { value: app },
-        React.createElement(NoColorContext.Provider, { value: noColor }, children),
+        React.createElement(
+          NoColorContext.Provider,
+          { value: noColor },
+          React.createElement(AsciiContext.Provider, { value: ascii }, children),
+        ),
       ),
     ),
   );

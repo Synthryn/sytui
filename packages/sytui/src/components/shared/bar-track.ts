@@ -1,8 +1,10 @@
+import { cn } from "../../jsx/class-names.ts";
 import { createContext, createElement, useContext, type ReactElement } from "react";
 import { useLocale } from "./i18n.ts";
 import { percent } from "./color.ts";
 import { usePixelRoute } from "./route.ts";
 import { useMotionFrame } from "./motion.ts";
+import { useAscii } from "../../react/root-context.ts";
 
 /** The glyphs of 1/8 to 7/8 of a cell, filling from the left. */
 const PARTIAL = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"] as const;
@@ -52,15 +54,17 @@ export const BarContext = createContext<BarValue>({
 
 export interface BarTrackProps {
   id?: string;
-  /** Replaces the track colour classes. */
+  /** Adds to the track colour classes. */
   className?: string;
-  /** Replaces the fill colour classes. */
+  /** Adds to the fill colour classes. */
   fillClassName?: string;
 }
 
-const BAR_TRACK_CLASS_NAME = "bg-muted";
-const BAR_FILL_CLASS_NAME = "text-primary bg-muted";
-const ASCII_REST_CLASS_NAME = "text-muted-foreground";
+// The border tone, not the muted one: the empty part has to show where the bar ends.
+const BAR_TRACK_CLASS_NAME = "bg-border";
+const BAR_FILL_CLASS_NAME = "text-primary bg-border";
+const ASCII_FILL_CLASS_NAME = "font-mono text-primary";
+const ASCII_REST_CLASS_NAME = "font-mono text-muted-foreground";
 
 /**
  * The Kitty route squashes one row to a quarter at paint time (layout stays in whole cells) into a
@@ -77,7 +81,7 @@ const PIXEL_FILL_CLASS_NAME = "bg-primary";
  */
 export function BarTrack(props: BarTrackProps): ReactElement {
   const { percentage, barWidth, glyphs } = useContext(BarContext);
-  const ascii = glyphs === "ascii";
+  const ascii = useAscii() || glyphs === "ascii";
   const rtl = useLocale().direction === "rtl";
   const pixel = usePixelRoute() && !ascii;
   const segment = Math.max(1, Math.floor(barWidth / 4));
@@ -87,8 +91,19 @@ export function BarTrack(props: BarTrackProps): ReactElement {
   const step = (Math.floor(range / 2) + frame) % Math.max(1, 2 * range);
   const before = step > range ? 2 * range - step : step;
   if (pixel) {
-    const start = percentage === undefined ? before / barWidth : 0;
-    const span = percentage === undefined ? segment / barWidth : percentage / 100;
+    // Layout rounds widths to whole cells, so a value is painted by scaling a full-width fill.
+    const extent =
+      percentage === undefined
+        ? {
+            [rtl ? "right" : "left"]: percent(before / barWidth),
+            width: percent(segment / barWidth),
+          }
+        : {
+            left: "0%",
+            width: "100%",
+            scale: `${String(percentage / 100)} 1`,
+            transformOrigin: rtl ? "100% 50%" : "0% 50%",
+          };
     return createElement(
       "div",
       {
@@ -100,11 +115,19 @@ export function BarTrack(props: BarTrackProps): ReactElement {
         "div",
         { className: PIXEL_RAIL_CLASS_NAME },
         createElement("div", {
-          className: `absolute top-0 left-0 right-0 bottom-0 rounded-full ${props.className ?? BAR_TRACK_CLASS_NAME}`,
+          className: cn(
+            "absolute top-0 left-0 right-0 bottom-0 rounded-full",
+            BAR_TRACK_CLASS_NAME,
+            props.className,
+          ),
         }),
         createElement("div", {
-          className: `absolute top-0 h-full rounded-full ${props.fillClassName ?? PIXEL_FILL_CLASS_NAME}`,
-          style: { [rtl ? "right" : "left"]: percent(start), width: percent(span) },
+          className: cn(
+            "absolute top-0 h-full rounded-full",
+            PIXEL_FILL_CLASS_NAME,
+            props.fillClassName,
+          ),
+          style: extent,
         }),
       ),
       probe,
@@ -119,17 +142,13 @@ export function BarTrack(props: BarTrackProps): ReactElement {
         }
       : rtl && !ascii
         ? wholeCells(percentage / 100, barWidth)
-        : trackGlyphs(percentage / 100, barWidth, glyphs);
+        : trackGlyphs(percentage / 100, barWidth, ascii ? "ascii" : "block");
   const lead = percentage === undefined ? (ascii ? "-" : " ").repeat(before) : "";
-  const trackClass = props.className ?? BAR_TRACK_CLASS_NAME;
-  const restClass = ascii ? ASCII_REST_CLASS_NAME : trackClass;
+  const restClass = cn(ascii ? ASCII_REST_CLASS_NAME : BAR_TRACK_CLASS_NAME, props.className);
+  const fillClass = cn(ascii ? ASCII_FILL_CLASS_NAME : BAR_FILL_CLASS_NAME, props.fillClassName);
   const parts = [
     createElement("span", { key: "lead", className: restClass }, lead),
-    createElement(
-      "span",
-      { key: "fill", className: props.fillClassName ?? BAR_FILL_CLASS_NAME },
-      filled,
-    ),
+    createElement("span", { key: "fill", className: fillClass }, filled),
     createElement("span", { key: "rest", className: restClass }, rest),
   ];
   return createElement(

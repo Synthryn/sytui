@@ -56,7 +56,8 @@ function Track(
     },
     // The engine sizes and places the thumb from the scroll state of the view named `scrollId`.
     createElement("div", {
-      className: `${dragging ? "bg-foreground" : "bg-muted-foreground"} rounded-full w-1`,
+      // Quieter than the content it scrolls; it brightens while it is held.
+      className: `${dragging ? "bg-muted-foreground" : "bg-border"} rounded-full w-1`,
       ref: thumb,
       scrollThumbFor: scrollId,
     }),

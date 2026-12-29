@@ -1,3 +1,4 @@
+import { ROW_DRAG_STATES, ROW_STATES } from "../shared/row.ts";
 import type { ReactElement, ReactNode } from "react";
 import {
   Collection,
@@ -31,8 +32,7 @@ export interface TreeItemProps extends Omit<ListItemProps, "className" | "style"
   hasChildItems?: boolean;
 }
 
-export const TREE_ITEM_CLASS_NAME =
-  "flex flex-row items-center gap-2 px-2 rounded-md text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:font-bold data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
+export const TREE_ITEM_CLASS_NAME = `flex flex-row items-center gap-2 px-2 rounded-md ${ROW_STATES} ${ROW_DRAG_STATES}`;
 
 function isIterable(value: unknown): value is Iterable<unknown> {
   return typeof value === "object" && value !== null && Symbol.iterator in value;

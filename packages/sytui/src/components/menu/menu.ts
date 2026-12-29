@@ -37,6 +37,7 @@ import {
   type StyleProp,
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
+import { emptyRow } from "../shared/row.ts";
 import { useMergedRefs, useEvent, useHandleRef } from "../shared/utils.ts";
 import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
@@ -439,9 +440,7 @@ function OwnedMenu<T>(props: {
     const children = [...(state.collection.getChildren?.(node.key) ?? [])];
     nodes.push(createElement(MenuSectionView, { key: node.key, node }, ...children.map(option)));
   }
-  if (isEmpty && merged.renderEmptyState !== undefined) {
-    nodes.push(createElement("div", { key: "empty" }, content(merged.renderEmptyState(values))));
-  }
+  if (isEmpty) nodes.push(...emptyRow(content(merged.renderEmptyState?.(values))));
   const { children: _children, ...rest } = resolved;
   return createElement(
     "div",

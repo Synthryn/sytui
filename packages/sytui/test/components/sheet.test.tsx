@@ -71,37 +71,34 @@ describe("Sheet", () => {
     ["right", "100% 0px"],
     ["top", "0px -100%"],
     ["bottom", "0px 100%"],
-  ] as const)(
-    "slides in from the %s edge: off it first, then released over 200 ms",
-    async (side, from) => {
-      const styles: (CSSProperties | undefined)[] = [];
-      const sheet = (): ReactElement =>
+  ] as const)("slides in from the %s edge: off it first, then released", async (side, from) => {
+    const styles: (CSSProperties | undefined)[] = [];
+    const sheet = (): ReactElement =>
+      h(
+        DialogTrigger,
+        null,
+        h(Button, { id: "open" }, "open"),
         h(
-          DialogTrigger,
-          null,
-          h(Button, { id: "open" }, "open"),
-          h(
-            Sheet,
-            {
-              side,
-              style: ({ defaultStyle }) => {
-                styles.push(defaultStyle);
-                return { ...defaultStyle };
-              },
+          Sheet,
+          {
+            side,
+            style: ({ defaultStyle }) => {
+              styles.push(defaultStyle);
+              return { ...defaultStyle };
             },
-            h(Dialog, { "aria-label": "Panel" }, "body"),
-          ),
-        );
-      const view = await mount(sheet(), SIZE);
-      await view.user.press(view.getByText("open"));
-      await elapse(view, sheet());
-      expect(styles[0]).toEqual({ translate: from });
-      expect(styles.at(-1)).toMatchObject({
-        translate: "0px 0px",
-        transitionProperty: "translate",
-      });
-    },
-  );
+          },
+          h(Dialog, { "aria-label": "Panel" }, "body"),
+        ),
+      );
+    const view = await mount(sheet(), SIZE);
+    await view.user.press(view.getByText("open"));
+    await elapse(view, sheet());
+    expect(styles[0]).toEqual({ translate: from });
+    expect(styles.at(-1)).toMatchObject({
+      translate: "0px 0px",
+      transitionProperty: "translate",
+    });
+  });
 
   it("defaults to the right edge", async () => {
     const refs: { panel?: DirectHandle | null } = {};
@@ -207,11 +204,14 @@ describe("Sheet", () => {
     const view = await mount(sheet(), SIZE);
     await view.user.press(view.getByText("open"));
     await elapse(view, sheet());
-    expect(seen.at(-1)?.style?.transitionDuration).toBe("200ms");
+    expect(seen.at(-1)?.style?.transitionDuration).toBe("var(--motion-dialog-in)");
     expect(seen.some((entry) => entry.exiting)).toBe(false);
     await view.user.press(view.getByText("Close"));
     const exit = seen.find((entry) => entry.exiting);
-    expect(exit?.style).toMatchObject({ translate: to, transitionDuration: "200ms" });
+    expect(exit?.style).toMatchObject({
+      translate: to,
+      transitionDuration: "var(--motion-dialog-out)",
+    });
     await elapse(view, sheet());
     expect(view.queryByText("Close")).toBeNull();
   });
