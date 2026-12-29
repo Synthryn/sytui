@@ -123,9 +123,21 @@ export function detachSshStream(context: SshRemoteSessionContext): Error[] {
   context.streamBindings = null;
   context.bindingToken += 1;
   if (bindings === null) return [];
-  return removeSshStreamListeners(context.stream, bindings).map((cause) =>
+  const failures = removeSshStreamListeners(context.stream, bindings).map((cause) =>
     createSshRemoteSessionError("SYTUI_SSH_TRANSPORT_FAILURE", cause),
   );
+  try {
+    // A channel may still fail after the session left it, and an unheard `error` ends the server.
+    context.stream.removeListener("error", ignoreLateStreamError);
+    context.stream.on("error", ignoreLateStreamError);
+  } catch (cause: unknown) {
+    failures.push(createSshRemoteSessionError("SYTUI_SSH_TRANSPORT_FAILURE", cause));
+  }
+  return failures;
+}
+
+function ignoreLateStreamError(): void {
+  // The session is gone, so nothing is left to close or report.
 }
 
 function removeAttachedSshStreamListeners(

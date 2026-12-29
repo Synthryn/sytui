@@ -20,7 +20,8 @@ its own process. This recipe was not run against this version.
 ## One process, many channels
 
 A server that accepts SSH itself (for example with the `ssh2` package) passes each channel to `run`.
-This draws character cells only: the pixel route needs a terminal the process owns.
+This draws character cells only: the pixel route needs a terminal the process owns. With
+`SYTUI_LOG=info` the app logs `sytui.native.session-skipped` with the option that caused it.
 
 ```tsx
 import { run, type SytuiInputStream, type SytuiOutputStream } from "@synthryn/sytui";
@@ -51,8 +52,8 @@ What the channel must provide:
 - `setRawMode`: a function that does nothing is right, because SSH already sends raw bytes. Without it
   the app takes the plain-text route.
 - `isTTY`, `columns` and `rows`; on a window change set the new size and emit `resize`.
-- Do not pass `environment.route: "ssh"`: with an injected stream the colours are then lost after the
-  first key or resize.
+- Your own `error` listener on the channel. SyTUI removes its listeners when the app ends, and an
+  `error` nobody hears ends the process.
 
 With `signalPolicy: "caller"` your server owns the process. Handle `uncaughtException` and `SIGTERM`
 yourself: without that, one uncaught error ends every session. Sessions share one process, its memory

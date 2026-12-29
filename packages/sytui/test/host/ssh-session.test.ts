@@ -232,7 +232,9 @@ describe("caller-owned SSH remote sessions", () => {
       expect(stream.listenerCount("data")).toBe(0);
       expect(stream.listenerCount("end")).toBe(0);
       expect(stream.listenerCount("close")).toBe(0);
-      expect(stream.listenerCount("error")).toBe(0);
+      // One listener stays, so that a late channel failure does not end the server.
+      expect(stream.listenerCount("error")).toBe(1);
+      expect(() => stream.emit("error", new Error("reset after close"))).not.toThrow();
       expect(stream.listenerCount("drain")).toBe(0);
       expect(stream.endCalls).toBe(0);
       expect(stream.destroyCalls).toBe(0);
