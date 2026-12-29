@@ -3,6 +3,7 @@ import {
   useEffect,
   useEffectEvent,
   useMemo,
+  useState,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -24,6 +25,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { useLocale } from "../shared/i18n.ts";
+import { useEvent } from "../shared/utils.ts";
 import { defineStrings } from "../shared/strings.ts";
 
 export type { MediaSource };
@@ -136,7 +138,7 @@ export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "childre
   errorLabel?: string;
   /**
    * Called when `source` cannot be drawn, with the reason: refused bytes, or bytes the native
-   * decoder rejects.
+   * decoder rejects when the engine draws them.
    */
   onError?: (message: string) => void;
   /** What a terminal without graphics shows in place of the pixels. Default: a block picture. */
@@ -174,21 +176,34 @@ function useDecodeReport(
   }, [wanted, failure]);
 }
 
+/** Failed sources remembered: the engine reports each once per element. */
+const FAILURES_KEPT = 8;
+
 /**
- * The bytes of an admitted source, and why the native decoder rejects them: the engine draws only
- * the alt text for a file it cannot decode. Each new source is read once.
+ * Why the engine could not decode the source. The engine reports that it failed; only then is the
+ * reason read here, so a picture that draws is decoded once, by the engine.
  */
-function useSourceBytes(data: string | undefined): {
-  readonly bytes?: Uint8Array;
-  readonly undecodable?: string;
+function useDecodeFailure(data: string | undefined): {
+  readonly undecodable?: string | undefined;
+  readonly onImageError: () => void;
 } {
   const markup = useRenderContext().markup;
-  return useMemo(() => {
-    if (data === undefined) return {};
-    const bytes = sourceBytes(data);
-    const undecodable = markup?.imageError?.(bytes);
-    return undecodable === undefined ? { bytes } : { bytes, undecodable };
-  }, [data, markup]);
+  const [failures, setFailures] = useState<readonly { data: string; reason: string }[]>([]);
+  const onImageError = useEvent(() => {
+    // The report may be about a source replaced since: ask about the one held now.
+    if (data === undefined) return;
+    const reason = markup?.imageError?.(sourceBytes(data));
+    if (reason === undefined) return;
+    setFailures((known) => [...known.slice(1 - FAILURES_KEPT), { data, reason }]);
+  });
+  return {
+    undecodable: failures.find((failure) => failure.data === data)?.reason,
+    onImageError,
+  };
+}
+
+function useSourceBytes(data: string | undefined): Uint8Array | undefined {
+  return useMemo(() => (data === undefined ? undefined : sourceBytes(data)), [data]);
 }
 
 function sourceBytes(data: string): Uint8Array {
@@ -259,7 +274,8 @@ export function Image(props: ImageProps): ReactElement {
     throw new TypeError("Image fit must be contain, cover, fill, none, or scale-down");
   }
   const crop = props.crop === undefined ? undefined : checkedCrop(props.crop, source);
-  const { bytes, undecodable } = useSourceBytes(source?.data);
+  const bytes = useSourceBytes(source?.data);
+  const { undecodable, onImageError } = useDecodeFailure(loading ? undefined : source?.data);
   const rejected = admitted.rejected ?? undecodable;
   const { locale } = useLocale();
   // Empty alt text marks a decorative picture: a terminal without graphics prints nothing for it.
@@ -320,6 +336,7 @@ export function Image(props: ImageProps): ReactElement {
       "image.fit": fit,
       "image.rendering": props.rendering === "pixelated" ? "pixelated" : undefined,
       "image.source": loading || failed ? undefined : bytes,
+      onImageError,
       "image.crop": crop === undefined ? undefined : cropBytes(crop),
     },
     replaced ? cellFallback(placeholder) : undefined,

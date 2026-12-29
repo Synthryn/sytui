@@ -4,6 +4,7 @@ import type { InputInteractionArtifactSnapshot, NativeGeometryPlacement } from "
 
 import {
   bindInstanceFocus,
+  IMAGE_FAILED_CODE,
   type DirectFocusHost,
   type DirectKeyObservation,
   type DirectPointerObservation,
@@ -15,6 +16,7 @@ import {
   type InteractionGraph,
   publicInstanceOf,
   unbindInstanceFocus,
+  type NativeStyleProblem,
 } from "./react/index.ts";
 import { hasHandler, isDisabled, isFocusable, propFunction } from "./direct-interaction-props.ts";
 import { watchHandlerResult, type HandlerErrorReporter } from "./handler-errors.ts";
@@ -69,6 +71,10 @@ export interface DirectInteractionGraph
   /** Hands one pointer report to the global observers, in subscription order. */
   observePointer(event: DirectPointerObservation): void;
   /** Tells the elements that wait for their first place, each inside `batch`, what `placements` says. */
+  tellImageFailures(
+    problems: readonly NativeStyleProblem[],
+    batch: (run: () => void) => void,
+  ): void;
   tellArrivals(
     placements: readonly NativeGeometryPlacement[],
     batch: (run: () => void) => void,
@@ -273,6 +279,19 @@ class Graph implements DirectInteractionGraph {
       if (listener === undefined) continue;
       this.#arrivals.delete(node);
       batch(() => listener(rect));
+    }
+  }
+
+  /** `onImageError` on each element whose picture the engine could not decode. */
+  tellImageFailures(
+    problems: readonly NativeStyleProblem[],
+    batch: (run: () => void) => void,
+  ): void {
+    for (const { code, handle } of problems) {
+      if (code !== IMAGE_FAILED_CODE) continue;
+      const instance = this.resolve(BigInt(handle));
+      const listener = instance === undefined ? null : propFunction(instance, "onImageError");
+      if (listener !== null) batch(() => listener(undefined));
     }
   }
 
