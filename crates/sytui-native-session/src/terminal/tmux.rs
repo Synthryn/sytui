@@ -3,9 +3,10 @@
 //! No terminal is asked anything: tmux types the answer to a wrapped question into whichever pane
 //! has the focus. What tmux itself learned when a client attached decides instead.
 
-use super::{NativeGraphicsRoute, NativeTerminal};
+use super::{NativeGraphicsRoute, NativeTerminal, graphics::KittyGraphicsCleanup};
+use crate::{BindingError, BindingResult};
 
-/// After a start, a resize or an attach, tmux has heard from the terminals by then.
+/// After a start, a resize, an attach or a resume, tmux has heard from the terminals by then.
 const CLIENTS_ANSWER_MS: u64 = 2_000;
 
 /// The user's declaration that pictures show behind tmux, and when to compare it with the
@@ -45,9 +46,36 @@ impl NativeTerminal {
         }
     }
 
+    /// The terminal attached now has none of the images the last one was sent: delete them where
+    /// they are and let the next frame upload its own.
+    pub(super) fn forget_tmux_images(&mut self) -> BindingResult<()> {
+        // A cleanup that still waits has forgotten them already.
+        if !self.behind_tmux || !self.renders_kitty_graphics() || self.graphics_cleanup.is_some() {
+            return Ok(());
+        }
+        let generation = self.probe_generation();
+        let (candidate, envelope) = self
+            .graphics
+            .prepare_cleanup_for_generation(&[], self.maximum_output()?, &generation)
+            .map_err(|error| {
+                BindingError::invalid_state(format!(
+                    "native Kitty images behind tmux could not be forgotten: {error}"
+                ))
+            })?;
+        if !envelope.is_empty() {
+            self.graphics_cleanup = Some(KittyGraphicsCleanup {
+                source_route_generation: generation.route().to_owned(),
+                candidate,
+                envelope,
+            });
+            self.graphics_reupload_generation += 1;
+        }
+        Ok(())
+    }
+
     /// Draws cells while a terminal is attached that shows no pictures, and pictures again once
     /// all of them do. Without an answer the route stays.
-    fn follow_tmux_clients(&mut self, clients: Option<Result<(), &'static str>>) {
+    pub(super) fn follow_tmux_clients(&mut self, clients: Option<Result<(), &'static str>>) {
         match clients {
             Some(Err(reason)) if self.graphics_route == NativeGraphicsRoute::TmuxKitty => {
                 self.graphics_route = NativeGraphicsRoute::Multiplexer;

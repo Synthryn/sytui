@@ -124,6 +124,7 @@ impl NativeTerminal {
         })?;
         self.released = false;
         self.note_input_before_questions();
+        self.expect_tmux_clients();
         self.displace_split_footer();
         // The shell drew over the screen meanwhile: the next frame must reach the terminal even
         // when its bytes equal the last ones written.
@@ -142,6 +143,7 @@ impl NativeTerminal {
             NativeTerminalBackend::Injected { session, .. } => session.mode_replay(),
         };
         self.expect_tmux_clients();
+        self.forget_tmux_images()?;
         // Whatever overwrote the screen may have taken the background too.
         self.margin_colour = None;
         if !modes.is_empty() {
