@@ -112,6 +112,8 @@ impl KittyFrameBridge {
         };
         let mut upload_bytes = 0;
         let mut transfer_left = MAX_FRAME_TRANSFER_BYTES;
+        let mut sent_new = false;
+        let mut retiring = self.retiring_resources(&resident);
         let mut resident_bytes = 0;
         let mut admitted = BTreeSet::new();
         for resource in resources {
@@ -121,16 +123,24 @@ impl KittyFrameBridge {
             } else {
                 resource.rgba.len()
             };
-            // The first image always goes, so a frame of an image above the limit makes progress.
-            let first = transfer_left == MAX_FRAME_TRANSFER_BYTES;
-            let transfer = if upload == 0 || self.resource_budget.file_uploads {
-                0
+            let costs_link = upload > 0 && !self.resource_budget.file_uploads;
+            // A changed surface never waits for the link: cells would replace it meanwhile, for
+            // good if it changes in every frame. What changed in it still counts.
+            let changed = if costs_link && visible.contains(&key) {
+                self.take_replaced(resource, &mut retiring)
             } else {
-                transfer_estimate(resource, transfer_left)
+                None
             };
+            let transfer = match changed {
+                Some(bytes) => transfer_estimate(resource, bytes).min(bytes),
+                None if costs_link => transfer_estimate(resource, transfer_left),
+                None => 0,
+            };
+            // The first new image always goes, so one above the limit makes progress.
+            let waits = changed.is_none() && sent_new && transfer > transfer_left;
             if (upload > 0 && self.resource_budget.uploads_held)
                 || upload > upload_budget.saturating_sub(upload_bytes)
-                || (!first && transfer > transfer_left)
+                || waits
                 || resource.rgba.len() > self.resource_budget.quota.saturating_sub(resident_bytes)
                 || admitted.len() >= self.images.limits().max_residencies
             {
@@ -138,6 +148,7 @@ impl KittyFrameBridge {
             }
             upload_bytes += upload;
             transfer_left = transfer_left.saturating_sub(transfer);
+            sent_new |= costs_link && changed.is_none();
             resident_bytes += resource.rgba.len();
             admitted.insert(key);
         }
