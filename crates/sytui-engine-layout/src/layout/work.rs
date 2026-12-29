@@ -5,8 +5,10 @@ use std::sync::Arc;
 
 use super::context::ScratchSlot;
 use super::helpers::{IdMap, IdSet};
+use super::limits::LayoutError;
 use super::model::{
-    LayoutNode, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
+    LayoutNode, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport,
+    LayoutVisibleChildAnchor,
 };
 use super::overlay::{matches_presentation, presentation_result};
 use super::paths::node_at_path;
@@ -234,6 +236,26 @@ impl LayoutCache {
         let snapshot = self.snapshot.as_ref()?;
         matches_presentation(&snapshot.result, result, &snapshot.request.overlays)
             .then_some(snapshot.visible_scroll_anchors.as_slice())
+    }
+
+    /// Return the scroll anchors of the retained solve as read off `placements`: the same
+    /// boxes in the same order, moved after layout.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `placements` do not belong to the retained solve.
+    pub fn visible_scroll_anchors_for_moved(
+        &self,
+        placements: &[LayoutPlacement],
+    ) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError> {
+        let Some(snapshot) = self.snapshot.as_ref() else { return Ok(Vec::new()) };
+        super::flow::committed_scroll_anchors(
+            &snapshot.request.root,
+            placements,
+            &snapshot.placement_ranges,
+            &snapshot.node_paths,
+            &snapshot.request.overlays,
+        )
     }
 }
 
