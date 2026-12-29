@@ -465,36 +465,28 @@ impl<'a> PlannerAnalysis<'a> {
             context = self.order.context(id).and_then(crate::PaintStackingContext::parent);
         }
 
-        // Text promoted only for clipping or display typography is its own image, stacked by
-        // painter order, so it cannot interleave. Cell text and effect groups can.
-        let own_surface = !reasons.is_empty()
-            && reasons.reasons().iter().all(|reason| {
-                matches!(
-                    reason,
-                    RasterPromotionReason::Clipping | RasterPromotionReason::DisplayTypography
-                )
-            });
-        if !own_surface && !profile.interleaved_stacking.is_supported() {
+        // Text that is promoted already is part of an image, its own or its effect group's. Images
+        // stack by painter order, so it cannot interleave with graphics outside: taking those in
+        // would make one image of a dimmed page and the dialog over it. Only cell text can.
+        if reasons.is_empty() && !profile.interleaved_stacking.is_supported() {
             let candidates =
                 self.interleaving_candidates(entry, profile.cell_background, budget)?;
             let before = candidates.iter().any(|candidate| candidate.before);
             let after = candidates.iter().any(|candidate| !candidate.before);
             if before && after {
-                // Plain cell text needs a surface with the graphics under it only: a graphic
-                // over it is an image of its own and stacks above that surface by painter
-                // order, so it must not pull its context (for a dialog, the whole screen) in.
-                // Text of an effect group composites with its neighbours on both sides.
-                let plain = reasons.is_empty();
                 reasons
                     .add_reason(RasterPromotionReason::InterleavedStacking)
                     .map_err(paint_error)?;
+                // The text needs a surface with the graphics under it only: a graphic over it is
+                // an image of its own and stacks above that surface by painter order, so it must
+                // not pull its context (for a dialog, the whole screen) in.
                 // A graphic in an enclosing context paints below the whole inner context, so the
                 // surface stays in the text's own context and does not take the enclosing one in.
                 let mut shared = Vec::new();
                 for candidate in candidates.iter().copied() {
                     let enclosing = candidate.context != entry.context
                         && is_descendant(&self.order, candidate.context, entry.context, budget)?;
-                    if !plain || (candidate.before && !enclosing) {
+                    if candidate.before && !enclosing {
                         shared.push(candidate);
                     }
                 }
