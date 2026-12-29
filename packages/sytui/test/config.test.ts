@@ -308,6 +308,32 @@ describe("config", () => {
     });
   });
 
+  describe("mistakes an author can make", () => {
+    it("asks to await a promise instead of reading it as an empty config", async () => {
+      const root = project({
+        "sytui.config.mjs": "export default Promise.resolve({ renderer: 'cell' });",
+      });
+      await expect(loadConfigFile(join(root, "sytui.config.mjs"))).rejects.toThrow(
+        /await it first/u,
+      );
+      expect(() => validateConfig({ theme: Promise.resolve({}) })).toThrow(/await it first/u);
+    });
+
+    it("points at the variable when a SYTUI_ setting is wrong", () => {
+      expect(() => configFromEnvironment({ SYTUI_TEXT: "serif" })).toThrow(
+        expect.objectContaining({ remedy: "correct or unset the SYTUI_TEXT environment variable" }),
+      );
+    });
+
+    it("warns about a config file whose name is not read", () => {
+      const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
+      const root = project({ "package.json": "{}", "main.js": "", "sytui.config.json": "{}" });
+      expect(discoverConfigFile({ entry: join(root, "main.js") })).toBeNull();
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/sytui\.config\.json is not read/u));
+      warn.mockRestore();
+    });
+  });
+
   describe("run()", () => {
     it("generates an app id when none is given", async () => {
       const { handle } = runProject({});
