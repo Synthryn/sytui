@@ -25,11 +25,12 @@ impl NativeTerminal {
             return Ok(());
         }
         self.identity_asked = true;
-        let graphics = self.graphics_route.allows_graphics_probe() && !self.prints_apc;
-        let true_color = !self.prints_apc
-            && !self.dcs_passes_through
-            && self.capabilities().color_depth.may_be_deeper();
-        let mut query = self.identity.query(graphics, true_color);
+        let mut query = self.identity.query(sytui_terminal::IdentityQuestions {
+            graphics: self.graphics_route.allows_graphics_probe() && !self.prints_apc,
+            settings: !self.prints_apc && !self.dcs_passes_through,
+            // The first page paints over the scaled space only on a screen of its own.
+            text_sizing: self.draws_own_screen,
+        });
         query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
         let envelope = KittyFrameEnvelope::new(query);
         let cancel = Arc::clone(&self.cancel);
@@ -58,7 +59,7 @@ impl NativeTerminal {
     pub(in crate::terminal) fn ask_default_colors(&mut self) -> BindingResult<()> {
         let mut query = DEFAULT_COLORS_QUERY.to_vec();
         query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
-        let envelope = KittyFrameEnvelope::new(query);
+        let envelope = KittyFrameEnvelope::new(self.around_own_background(query));
         let cancel = Arc::clone(&self.cancel);
         self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
         self.track_da1(None);
@@ -132,6 +133,21 @@ impl NativeTerminal {
                 NativeTerminalBackend::Physical { session, .. } => session.confirm_true_color(),
                 NativeTerminalBackend::Injected { session, .. } => session.confirm_true_color(),
             }
+        }
+        if let (Some(shape), NativeTerminalBackend::Physical { session, .. }) =
+            (self.identity.cursor_shape(), &mut self.backend)
+        {
+            session.set_reported_cursor_shape(shape);
+        }
+        // Over SSH nothing but its answers tells Apple Terminal, so the first graphics question
+        // is dropped here, before it is written.
+        if self.identity.prints_apc() {
+            self.prints_apc = true;
+            self.kitty_probe = None;
+            self.release_static_probe();
+        }
+        if self.identity.is_mosh() {
+            self.paces_motion = true;
         }
         // Kitty's version answer keeps uploaded images alive where TERM did not name it.
         if self.identity.version().is_some_and(|version| version.starts_with("kitty(")) {

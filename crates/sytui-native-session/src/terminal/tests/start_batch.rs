@@ -182,6 +182,11 @@ fn a_terminal_that_may_ignore_a_question_gets_them_together_each_with_its_own_da
             assert_eq!(all.matches(question).count(), 1, "{ignored:?} {question:?}: {all:?}");
         }
         assert!(terminal.next_probe_deadline().is_none(), "{ignored:?}: the start settles");
-        assert!(terminal.kitty_static_probe.as_ref().is_some_and(|probe| probe.is_complete()));
+        assert!(
+            terminal
+                .kitty_static_probe
+                .as_ref()
+                .is_some_and(sytui_terminal::KittyStaticProbe::is_complete)
+        );
     }
 }

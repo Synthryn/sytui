@@ -1,4 +1,4 @@
-use crate::TerminalImageResidencyLedger;
+use crate::{TerminalImageResidency, TerminalImageResidencyLedger};
 
 use super::ledger::{PlacementEntry, TerminalPlacementLedger};
 use super::validation::{validate_crop, validate_geometry, validate_image};
@@ -43,6 +43,28 @@ impl TerminalPlacementLedger {
             z_index: update.z_index.unwrap_or(current.z_index),
         };
         self.entries.insert(token.id, entry);
+        Ok(self.snapshot(token.id, entry))
+    }
+
+    /// Point one placement at `image`, the residency that now holds the terminal image it shows.
+    ///
+    /// # Errors
+    ///
+    /// Returns a stale-session, missing, or identity error when `token` is not current or
+    /// `image` is another terminal image.
+    pub(crate) fn follow(
+        &mut self,
+        token: TerminalPlacement,
+        image: TerminalImageResidency,
+    ) -> Result<TerminalPlacement, TerminalPlacementError> {
+        self.check_token(token)?;
+        let entry = self
+            .entries
+            .get_mut(&token.id)
+            .filter(|entry| entry.image.image_id() == image.image_id())
+            .ok_or(TerminalPlacementError::IdentityCollision { placement_id: token.id })?;
+        entry.image = image;
+        let entry = *entry;
         Ok(self.snapshot(token.id, entry))
     }
 

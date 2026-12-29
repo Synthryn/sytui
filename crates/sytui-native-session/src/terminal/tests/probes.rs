@@ -646,3 +646,14 @@ fn a_return_of_focus_asks_only_a_terminal_that_tells_colors_but_not_their_change
         assert_eq!(asks_background(&mut terminal), asked, "{}", answers.escape_ascii());
     }
 }
+
+#[test]
+fn apple_terminal_over_ssh_is_known_by_its_attributes_and_asked_no_graphics_question() {
+    let mut terminal = NativeTerminal::new_probing_on_route_for_test(NativeGraphicsRoute::Ssh);
+    terminal.take_output(1 << 20).expect("identity questions");
+    answer_with(&mut terminal, b"\x1b[>1;95;0c\x1b[?1;2c");
+    answer_chain_like_a_terminal_without_graphics(&mut terminal);
+    let output = terminal.take_output(1 << 20).expect("rest of the chain");
+    assert!(!String::from_utf8_lossy(&output).contains("\x1b_G"));
+    assert!(!terminal.graphics_probe_in_flight());
+}

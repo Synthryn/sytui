@@ -27,7 +27,81 @@ pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String 
         codes.push(color_code(style.foreground, false, depth));
         codes.push(color_code(style.background, true, depth));
     }
-    format!("\x1b[{}m", codes.join(";"))
+    sgr(&codes)
+}
+
+/// Some terminals drop a style sequence with more parameters than this.
+const MAX_SGR_PARAMETERS: usize = 10;
+
+/// The SGR sequences setting `codes`, each with at most [`MAX_SGR_PARAMETERS`] parameters. A
+/// code is never split: a colour's parameters belong together.
+pub(super) fn sgr(codes: &[String]) -> String {
+    let mut sequences = String::new();
+    let mut used = 0;
+    for code in codes {
+        let parameters = 1 + code.matches(';').count();
+        if used > 0 && used + parameters <= MAX_SGR_PARAMETERS {
+            sequences.push(';');
+        } else {
+            sequences.push_str(if used > 0 { "m\x1b[" } else { "\x1b[" });
+            used = 0;
+        }
+        sequences.push_str(code);
+        used += parameters;
+    }
+    sequences.push('m');
+    sequences
+}
+
+/// The contrast ratio text needs against its background to be readable.
+const READABLE_CONTRAST: f32 = 4.5;
+
+/// In sixteen colours the two halves of a pair are each rounded to the nearest entry, which can
+/// land text on a background it cannot be read on. Such text takes the bright or normal form of
+/// its colour if that reads, otherwise black or white. Borders, blocks and braille draw with
+/// their two colours as picture cells and keep them.
+pub(super) fn readable_pair(mut style: AnsiStyle, text: &str, depth: AnsiColorDepth) -> AnsiStyle {
+    if depth != AnsiColorDepth::Ansi16 || style.conceal || draws_shapes(text) {
+        return style;
+    }
+    let (AnsiColor::Ansi16(foreground), AnsiColor::Ansi16(background)) =
+        (lower_color(style.foreground, depth), lower_color(style.background, depth))
+    else {
+        return style;
+    };
+    let contrast = |index| contrast(ansi16_rgb(index), ansi16_rgb(background));
+    if contrast(foreground) >= READABLE_CONTRAST {
+        return style;
+    }
+    let sibling = (foreground % 16) ^ 8;
+    let readable = if contrast(sibling) >= READABLE_CONTRAST {
+        sibling
+    } else if contrast(0) > contrast(15) {
+        0
+    } else {
+        15
+    };
+    style.foreground = AnsiColor::Ansi16(readable);
+    style
+}
+
+fn draws_shapes(text: &str) -> bool {
+    text.chars().next().is_some_and(|first| {
+        matches!(first, '\u{2500}'..='\u{259f}' | '\u{2800}'..='\u{28ff}' | '\u{1fb00}'..='\u{1fbff}')
+    })
+}
+
+/// The WCAG contrast ratio of two colours.
+fn contrast(left: (u8, u8, u8), right: (u8, u8, u8)) -> f32 {
+    let luminance = |(red, green, blue): (u8, u8, u8)| {
+        let linear = |channel: u8| {
+            let value = f32::from(channel) / 255.0;
+            if value <= 0.040_45 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    };
+    let (left, right) = (luminance(left), luminance(right));
+    (left.max(right) + 0.05) / (left.min(right) + 0.05)
 }
 
 /// A selected cell takes the selection pair and keeps bold and italic; without colors it is shown

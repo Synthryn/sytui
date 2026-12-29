@@ -116,17 +116,20 @@ impl KittyFrameBridge {
     }
 
     /// Append the cells the placeholder route writes after the frame's own: blanks where a
-    /// placement left (`rects_before` are the cells placements held), the placeholder cells
+    /// placement left (`shown_before` are the cells placements held), the placeholder cells
     /// in paint order, then the tinted text cells.
     pub(super) fn push_placeholder_cells(
         &self,
         envelope: &mut KittyFrameEnvelope,
-        rects_before: &[PlaceholderRect],
+        shown_before: &[(u32, PlaceholderRect)],
         mut placeholder_cells: Vec<(KittyStackingKey, Vec<u8>)>,
         tint: Vec<u8>,
     ) {
         let vacated = self.placeholder_backdrop.as_deref().map_or_else(Vec::new, |backdrop| {
-            encode_vacated_cells(rects_before, &self.placeholder_rects(), backdrop)
+            let after =
+                self.shown_placeholders().into_iter().map(|(_, rect)| rect).collect::<Vec<_>>();
+            let before = shown_before.iter().map(|(_, rect)| *rect).collect::<Vec<_>>();
+            encode_vacated_cells(&before, &after, backdrop)
         });
         if placeholder_cells.is_empty() && vacated.is_empty() && tint.is_empty() {
             return;

@@ -98,7 +98,7 @@ fn image_only_below_text_remap_emits_negative_z_in_image_order() -> Result<(), K
     assert_eq!(plan.entries().iter().map(|entry| entry.identity).collect::<Vec<_>>(), [4, 1, 2, 3]);
     assert_eq!(
         plan.entries().iter().map(|entry| entry.effective_z_index()).collect::<Vec<_>>(),
-        [-4, -3, -2, -1]
+        [-4096, -3072, -2048, -1024]
     );
     assert!(plan.is_representable());
     Ok(())
@@ -113,8 +113,8 @@ fn image_only_below_text_remap_normalizes_cell_threshold_and_minimum_z()
     ])?;
     let images = plan.images().collect::<Vec<_>>();
     assert_eq!(images.len(), 2);
-    assert_eq!(images[0].effective_z_index(), -2);
-    assert_eq!(images[1].effective_z_index(), -1);
+    assert_eq!(images[0].effective_z_index(), -2048);
+    assert_eq!(images[1].effective_z_index(), -1024);
     assert!(images.iter().all(|image| {
         image.effective_z_index() < 0
             && image.effective_z_index() > KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD
@@ -135,7 +135,7 @@ fn image_only_mixed_layers_emit_strictly_ordered_below_and_above_text_z_planes()
     ])?;
     let z_by_id: Vec<(u64, i32)> =
         plan.images().map(|image| (image.identity, image.effective_z_index())).collect();
-    assert_eq!(z_by_id, [(3, 0), (1, -2), (4, 1), (5, 2), (2, -1)]);
+    assert_eq!(z_by_id, [(3, 0), (1, -2048), (4, 1), (5, 2), (2, -1024)]);
     // BelowText images are strictly ordered negative, AboveText images strictly ordered
     // non-negative above them.
     let below: Vec<i32> = plan
@@ -148,7 +148,7 @@ fn image_only_mixed_layers_emit_strictly_ordered_below_and_above_text_z_planes()
         .filter(|entry| entry.text_layer == PlacementTextLayer::AboveText)
         .map(|entry| entry.effective_z_index())
         .collect();
-    assert_eq!(below, [-2, -1]);
+    assert_eq!(below, [-2048, -1024]);
     assert_eq!(above, [0, 1, 2]);
     assert!(plan.is_representable());
     Ok(())
@@ -599,6 +599,29 @@ fn a_picture_elsewhere_on_the_screen_does_not_renumber_the_others() -> Result<()
     let plan = lower_kitty_image_only_stacking([away(1, 0, 0), away(2, 8, 1), away(3, 0, 2)])?;
     let z: Vec<(u64, i32)> =
         plan.images().map(|image| (image.identity, image.effective_z_index())).collect();
-    assert_eq!(z, [(1, -2), (2, -1), (3, -1)]);
+    assert_eq!(z, [(1, -2048), (2, -1024), (3, -1024)]);
+    Ok(())
+}
+
+/// The values of images that all lie over one another, listed bottom first with what each
+/// placement holds.
+fn renumbered(held: &[(u64, Option<i32>)]) -> Result<Vec<i32>, KittyStackingError> {
+    let entries = held.iter().zip(0_u64..).map(|(&(identity, previous), source_order)| {
+        entry(identity, 0, source_order).with_previous_z_index(previous)
+    });
+    let plan = lower_kitty_image_only_stacking(entries)?;
+    Ok(plan.images().map(|image| image.effective_z_index()).collect())
+}
+
+#[test]
+fn images_keep_their_values_when_others_come_above_between_or_leave()
+-> Result<(), KittyStackingError> {
+    let page = [(1, Some(-2048)), (2, Some(-1024))];
+    // One opens on top, one comes between, the top one leaves.
+    assert_eq!(renumbered(&[page[0], page[1], (3, None)])?, [-2048, -1024, -512]);
+    assert_eq!(renumbered(&[page[0], (3, None), page[1]])?, [-2048, -1536, -1024]);
+    assert_eq!(renumbered(&[page[0]])?, [-2048]);
+    // Two that would now stack wrongly: only the lower one is numbered again.
+    assert_eq!(renumbered(&[page[1], page[0]])?, [-3072, -2048]);
     Ok(())
 }

@@ -6,12 +6,18 @@ export interface Preferences {
   readonly reducedMotion?: boolean;
   readonly contrast?: "more" | "less" | "no-preference";
   readonly colorScheme?: "dark" | "light";
+  /** Draw borders, markers and icons with ASCII, which a screen reader can say. */
+  readonly ascii?: boolean;
 }
 
 /** Makes the caller's own error for a switch with a wrong value. */
 export type InvalidPreference = (name: string, expected: string) => Error;
 
-/** The `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST` and `SYTUI_COLOR_SCHEME` switches. */
+/**
+ * The `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST`, `SYTUI_COLOR_SCHEME` and `SYTUI_SCREEN_READER`
+ * switches. A screen reader reads only terminal text, so its switch also stops animations and
+ * draws with ASCII.
+ */
 export function environmentPreferences(env: Environment, invalid: InvalidPreference): Preferences {
   const choice = <const Value extends string>(
     name: string,
@@ -32,10 +38,17 @@ export function environmentPreferences(env: Environment, invalid: InvalidPrefere
   ]);
   const contrast = choice("SYTUI_CONTRAST", env.SYTUI_CONTRAST, ["more", "less", "no-preference"]);
   const colorScheme = choice("SYTUI_COLOR_SCHEME", env.SYTUI_COLOR_SCHEME, ["dark", "light"]);
+  const reader = choice("SYTUI_SCREEN_READER", env.SYTUI_SCREEN_READER, [
+    "1",
+    "0",
+    "true",
+    "false",
+  ]);
   return {
     ...(motion === undefined ? {} : { reducedMotion: motion === "1" || motion === "true" }),
     ...(contrast === undefined ? {} : { contrast }),
     ...(colorScheme === undefined ? {} : { colorScheme }),
+    ...(reader === "1" || reader === "true" ? { ascii: true, reducedMotion: true } : {}),
   };
 }
 

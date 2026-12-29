@@ -28,6 +28,7 @@ const record = (event, detail = {}) =>
 const asked = (request) =>
   until(new AbortController().signal, () => existsSync(`${sidecar}.${request}`));
 
+const pixels = process.env.SYTUI_TEST_STALL_PIXELS === "1";
 const ROWS = 18;
 let tick = 0;
 let publish = () => undefined;
@@ -36,7 +37,8 @@ function Screen() {
   publish = setCurrent;
   return h(
     "view",
-    { className: "flex-col" },
+    // A rounded border is a picture on the pixel route.
+    { className: pixels ? "flex-col rounded-lg border border-slate-500" : "flex-col" },
     ...Array.from({ length: ROWS }, (_, row) =>
       h(
         "text",

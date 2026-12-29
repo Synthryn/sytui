@@ -9,7 +9,7 @@ fn bridge_reuses_resources_for_movement_and_retires_offscreen_placements() {
         bridge.prepare(b"cells", &initial, Some(&text), Some(&graphics)).expect("initial frame");
     assert!(first.as_bytes().windows(4).any(|window| window == b"a=t,"));
     assert!(first.as_bytes().windows(4).any(|window| window == b"a=p,"));
-    let placement = b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\";
+    let placement = b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1024\x1b\\";
     assert!(first.as_bytes().windows(placement.len()).any(|window| window == placement));
     let text_at = first.as_bytes().windows(5).position(|window| window == b"cells");
     let put_at = first.as_bytes().windows(4).position(|window| window == b"a=p,");
@@ -29,7 +29,7 @@ fn bridge_reuses_resources_for_movement_and_retires_offscreen_placements() {
     assert!(movement.as_bytes().windows(4).any(|window| window == b"a=p,"));
     assert_eq!(
             movement.as_bytes(),
-            b"\x1b7\x1b[1;2H\x1b_Ga=p,q=1,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b[5n\x1b_Ga=d,i=1,p=1,d=i\x1b\\"
+            b"\x1b7\x1b[1;2H\x1b_Ga=p,q=1,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1024\x1b\\\x1b8\x1b[5n\x1b_Ga=d,i=1,p=1,d=i\x1b\\"
         );
     movement.write_to(&mut session, None).expect("movement write");
     bridge = next;
@@ -53,7 +53,7 @@ fn bridge_uses_the_current_visible_origin_after_nested_negative_scroll() {
         .prepare(b"", &nested, Some(&text), Some(&graphics))
         .expect("negative nested placement");
     assert!(frame.as_bytes().ends_with(
-        b"\x1b7\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b[5n"
+        b"\x1b7\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1024\x1b\\\x1b8\x1b[5n"
     ));
     assert!(!frame.as_bytes().windows(5).any(|window| window == b"-24"));
     assert!(!frame.as_bytes().windows(4).any(|window| window == b"-16"));
@@ -88,7 +88,7 @@ fn near_visible_resource_is_warmed_without_a_stale_placement() {
         bridge.prepare(b"", &visible, Some(&text), Some(&graphics)).expect("near-visible entry");
     assert_eq!(
         frame.as_bytes(),
-        b"\x1b7\x1b[1;10H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b[5n"
+        b"\x1b7\x1b[1;10H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1024\x1b\\\x1b8\x1b[5n"
     );
 }
 
@@ -211,7 +211,7 @@ fn subcell_scroll_reissues_the_placement_for_a_changed_pixel_offset() {
         bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("subcell movement");
     assert_eq!(
         frame.as_bytes(),
-        b"\x1b7\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,X=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b[5n"
+        b"\x1b7\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,X=1,c=1,r=1,C=1,z=-1024\x1b\\\x1b8\x1b[5n"
     );
 }
 
@@ -227,7 +227,7 @@ fn an_unscaled_surface_cut_inside_a_cell_is_placed_at_its_own_size() {
     let (_, frame) =
         KittyFrameBridge::new().prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
     let placement =
-        b"\x1b[1;3H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=5,w=16,h=16,Y=5,C=1,z=-1\x1b\\\x1b8\x1b[5n";
+        b"\x1b[1;3H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=5,w=16,h=16,Y=5,C=1,z=-1024\x1b\\\x1b8\x1b[5n";
     assert!(
         frame.as_bytes().ends_with(placement),
         "{:?}",
@@ -361,7 +361,7 @@ fn interactive_movement_reuses_resource_and_updates_placement_in_place() {
         bridge.prepare(b"cells", &moved, Some(&text), Some(&graphics)).expect("movement frame");
     assert_eq!(
         movement.as_bytes(),
-        b"\x1b7\x1b[1;2H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b[5n"
+        b"\x1b7\x1b[1;2H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1024\x1b\\\x1b8\x1b[5n"
     );
     assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=t,"));
     assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=d,"));

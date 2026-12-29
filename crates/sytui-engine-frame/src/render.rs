@@ -12,7 +12,10 @@ mod color;
 mod compact;
 mod encode;
 pub use color::ansi_rgb;
-use color::{ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, style_sequence};
+use color::{
+    ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, readable_pair, sgr,
+    style_sequence,
+};
 pub use compact::*;
 pub use encode::*;
 
@@ -204,6 +207,10 @@ pub struct AnsiEncodeOptions {
     /// Set the terminal cursor colour (OSC 12) from a styled `caret-color`; only routes that draw
     /// the caret in the terminal's own colour honour it.
     pub caret_color: bool,
+    /// The size of the terminal's screen when the frame owns all of it, on the alternate screen
+    /// and with no picture on it: a frame of exactly this size lets the terminal move rows that
+    /// only changed place instead of writing them again. `None` never scrolls.
+    pub scroll_grid: Option<(u16, u16)>,
     /// Maximum encoded bytes admitted for this operation.
     pub maximum_bytes: usize,
 }
@@ -235,6 +242,7 @@ impl Default for AnsiEncodeOptions {
             styles: AnsiStyleTable::default(),
             full_frame: false,
             caret_color: false,
+            scroll_grid: None,
             maximum_bytes: crate::MAX_TEXT_BUFFER_BYTES,
         }
     }
@@ -403,3 +411,5 @@ impl AnsiEncoder {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wire_tests;

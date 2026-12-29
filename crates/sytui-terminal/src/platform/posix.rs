@@ -46,7 +46,7 @@ const STARTUP_REPLY_WINDOW: Duration = Duration::from_millis(200);
 const CLOSING_QUESTION: &[u8] = b"\x1b[5n";
 const CLOSING_ANSWER: &[u8] = b"\x1b[0n";
 /// Longest a suspend waits for that answer.
-const CLOSING_ANSWER_WINDOW: Duration = Duration::from_millis(250);
+const CLOSING_ANSWER_WINDOW: Duration = Duration::from_millis(500);
 
 #[derive(Debug)]
 struct PosixState {

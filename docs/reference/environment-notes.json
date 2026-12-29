@@ -55,6 +55,11 @@
       "default": "the desktop setting, else off",
       "effect": "Stops animations; drives the `motion-reduce:` variant."
     },
+    "SYTUI_SCREEN_READER": {
+      "values": "`1`, `0`, `true`, `false`",
+      "default": "off",
+      "effect": "Draws every character as terminal text a screen reader can reach: the cell renderer, ASCII borders and icons, and no animations."
+    },
     "SYTUI_LOCALE": {
       "values": "BCP 47 tag",
       "default": "derived from `LC_ALL`, `LC_MESSAGES`, `LANG`",

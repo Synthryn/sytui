@@ -707,7 +707,7 @@ fn native_pipeline_materializes_view_text_in_its_solved_content_rect() {
 #[test]
 fn selected_cells_take_the_selection_pair_and_reverse_only_without_color() {
     for (depth, expected) in [
-        (AnsiColorDepth::TrueColor, "38;2;255;255;255;48;2;59;79;156"),
+        (AnsiColorDepth::TrueColor, "38;2;255;255;255m\u{1b}[48;2;59;79;156"),
         (AnsiColorDepth::Ansi256, "38;5;231;48;5;61"),
         (AnsiColorDepth::Monochrome, "\u{1b}[0;7m"),
     ] {

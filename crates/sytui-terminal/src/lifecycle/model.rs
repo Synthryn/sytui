@@ -458,6 +458,8 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) focus_reporting: bool,
     pub(super) color_scheme_reports: bool,
     pub(super) pixel_mouse: bool,
+    /// The DECSCUSR number of the cursor shape the terminal showed before the app drew.
+    pub(super) reported_cursor_shape: Option<u8>,
     /// The OSC 22 name the terminal holds; empty while it shows its own pointer.
     pub(super) pointer_shape: &'static str,
     pub(super) control_retry: u16,

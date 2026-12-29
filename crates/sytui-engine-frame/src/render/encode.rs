@@ -1,11 +1,13 @@
 //! Turns a frame diff into ANSI bytes.
 
+use crate::scroll::ScrollShift;
+
 use super::{
     AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
     AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, CLEAR_AND_HOME,
     DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE,
     SHOW_CURSOR, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code,
-    fmt, style_sequence, text_scale,
+    fmt, readable_pair, sgr, style_sequence, text_scale,
 };
 
 /// Encode a frame diff with default ANSI capabilities.
@@ -73,6 +75,9 @@ pub fn encode_frame_diff_with_options(
         }
         if cleared {
             replacement_context.output.output.push_str(CLEAR_AND_HOME);
+        }
+        if let Some(shift) = diff.scroll().filter(|_| !options.plain_output) {
+            push_scroll(&mut replacement_context.output, shift, rows);
         }
         for operation in diff.operations() {
             match operation {
@@ -281,16 +286,15 @@ fn encode_replacement(
             close_link(context.output.output, &mut carry.link);
         }
         write_cursor(context.output.output, cursor, row, column);
-        let style = ansi_patch_style(options.styles.get(patch.style), patch.selected, options);
+        let style = patch_style(options, patch);
         write_style(context.output.output, &mut carry.pen, style, depth);
         // A terminal that draws it narrower would keep old cells beside it: blank them first.
-        let blanked = !style.conceal && terminals_disagree_on_width(&patch.text, patch.width);
+        let blanked = may_draw_narrower(patch, style);
         if blanked {
             close_link(context.output.output, &mut carry.link);
             push_blanks(context.output.output, patch.width);
             if old_width > patch.width {
-                context.output.output.push_str(RESET_STYLE);
-                carry.pen = Some(AnsiStyle::plain());
+                reset_pen(context.output.output, &mut carry.pen);
                 push_blanks(context.output.output, old_width - patch.width);
             }
             // Absolute: blanks that reach the last column leave the cursor on it, not past it.
@@ -313,8 +317,7 @@ fn encode_replacement(
         let clears_tail = !blanked && old_width > patch.width;
         if clears_tail {
             close_link(context.output.output, &mut carry.link);
-            context.output.output.push_str(RESET_STYLE);
-            carry.pen = Some(AnsiStyle::plain());
+            reset_pen(context.output.output, &mut carry.pen);
             push_blanks(context.output.output, old_width - patch.width);
         }
         // A concealed patch wrote exactly its width in blanks, whatever its text holds.
@@ -330,8 +333,7 @@ fn encode_replacement(
         }
         close_link(context.output.output, &mut carry.link);
         write_cursor(context.output.output, cursor, row, column);
-        context.output.output.push_str(RESET_STYLE);
-        carry.pen = Some(AnsiStyle::plain());
+        reset_pen(context.output.output, &mut carry.pen);
         push_blanks(context.output.output, old_width);
         carry.cursor = Some((row, column.saturating_add(old_width)));
     }
@@ -417,8 +419,7 @@ fn encode_non_positioned_replacement(
     }
     plain_position(context.output, context.plain_cursor, row, column);
     if let Some(patch) = new {
-        let patch_style =
-            ansi_patch_style(options.styles.get(patch.style), patch.selected, options);
+        let patch_style = patch_style(options, patch);
         let style = style_sequence(patch_style, options.capabilities.color_depth);
         if active.as_deref() != Some(style.as_str()) {
             context.output.push_str(&style);
@@ -460,6 +461,68 @@ fn encode_non_positioned_replacement(
         context.plain_cursor.column = column.saturating_add(old_width);
     }
     Ok(())
+}
+
+/// The style a patch's cells are written in.
+fn patch_style(options: &AnsiEncodeOptions, patch: &SpanPatch) -> AnsiStyle {
+    let style = ansi_patch_style(options.styles.get(patch.style), patch.selected, options);
+    readable_pair(style, &patch.text, options.capabilities.color_depth)
+}
+
+/// Whether a terminal's width table may give `patch` fewer columns than it owns. East Asian
+/// ideographs, kana, Hangul and fullwidth forms are two columns in every table; emoji, sequences
+/// with a variation selector and joined scripts are not.
+fn may_draw_narrower(patch: &SpanPatch, style: AnsiStyle) -> bool {
+    if patch.width < 2
+        || style.conceal
+        || text_scale(patch.style) > 1
+        || patch.text.is_ascii()
+        || draws_nothing(&patch.text)
+    {
+        return false;
+    }
+    let mut characters = patch.text.chars();
+    let (first, more) = (characters.next(), characters.next());
+    more.is_some()
+        || !first.is_some_and(|character| {
+            matches!(
+                character,
+                '\u{1100}'..='\u{115f}'
+                    | '\u{2e80}'..='\u{a4cf}'
+                    | '\u{ac00}'..='\u{d7a3}'
+                    | '\u{f900}'..='\u{faff}'
+                    | '\u{fe30}'..='\u{fe4f}'
+                    | '\u{ff00}'..='\u{ff60}'
+                    | '\u{ffe0}'..='\u{ffe6}'
+                    | '\u{20000}'..='\u{3fffd}'
+            )
+        })
+}
+
+/// Return to the default style, unless the terminal is known to be in it.
+fn reset_pen(output: &mut String, pen: &mut Option<AnsiStyle>) {
+    if *pen != Some(AnsiStyle::plain()) {
+        output.push_str(RESET_STYLE);
+        *pen = Some(AnsiStyle::plain());
+    }
+}
+
+/// Move a block of rows with delete or insert line at its top row, which leaves the rows below
+/// the block alone inside a scroll region. The rows left behind take the default background.
+fn push_scroll(context: &mut ReplacementOutput<'_>, shift: ScrollShift, rows: usize) {
+    reset_pen(context.output, &mut context.carry.pen);
+    let margins = shift.bottom < rows;
+    if margins {
+        let region = format!("\x1b[{};{}r", shift.top + 1, shift.bottom);
+        context.output.push_str(&region);
+    }
+    context.output.push_str(&cursor_position(shift.top, 0));
+    let final_byte = if shift.lines > 0 { 'M' } else { 'L' };
+    let moved = format!("\x1b[{}{final_byte}", shift.lines.unsigned_abs());
+    context.output.push_str(&moved);
+    if margins {
+        context.output.push_str("\x1b[r");
+    }
 }
 
 fn push_blanks(output: &mut String, count: usize) {
@@ -595,12 +658,6 @@ fn draws_nothing(text: &str) -> bool {
     !text.is_ascii() && sytui_engine_text::default_unicode_profile().cell_width(text) == 0
 }
 
-/// Whether some terminals draw `text` narrower than its cells: an emoji the variation selector
-/// widens, or one joined from several.
-fn terminals_disagree_on_width(text: &str, width: usize) -> bool {
-    width > 1 && !text.is_ascii() && text.contains(['\u{fe0f}', '\u{200d}'])
-}
-
 /// Whether printing `text` leaves the cursor exactly `width` cells to the right on every terminal.
 ///
 /// Printable ASCII is unambiguous; box-drawing and block elements are the
@@ -697,7 +754,7 @@ fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> S
             }
         }
     }
-    if codes.is_empty() { String::new() } else { format!("\x1b[{}m", codes.join(";")) }
+    if codes.is_empty() { String::new() } else { sgr(&codes) }
 }
 
 /// OSC 12 sets the cursor colour; OSC 112 returns it to the terminal's configured one.

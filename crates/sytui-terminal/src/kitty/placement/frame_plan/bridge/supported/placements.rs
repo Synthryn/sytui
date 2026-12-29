@@ -26,8 +26,12 @@ impl KittyFrameBridge {
         for key in stale {
             let Some(old_resource) = self.resource_keys.get(&key).copied() else { continue };
             let old_identity = resource_identity(old_resource);
-            for id in placement_ids_by_resource.get(&old_identity).into_iter().flatten().copied() {
-                self.delete_current(id, deletes)?;
+            // The placements of an image edited in place stay: they show its new pixels.
+            if !kept_images.contains(&old_identity) {
+                let placed = placement_ids_by_resource.get(&old_identity);
+                for id in placed.into_iter().flatten().copied() {
+                    self.delete_current(id, deletes)?;
+                }
             }
             // A replaced generation of a shown id is dead; an id that left the frame may return.
             let closed = self.virtual_placements_on_upload
@@ -49,6 +53,23 @@ impl KittyFrameBridge {
             self.resource_ids.remove(&key.0);
         }
         self.retire_resource_images_grouped(&retired_resources)
+    }
+
+    /// Point the placements of `old` at `image`, which took over its terminal image.
+    pub(super) fn follow_image(
+        &mut self,
+        old: TerminalImageResidency,
+        image: TerminalImageResidency,
+    ) -> Result<(), KittyFramePlanError> {
+        for token in self.placement_tokens.values_mut() {
+            if token.image().key() != old.key() {
+                continue;
+            }
+            *token = self.placements.follow(*token, image).map_err(|error| {
+                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
+            })?;
+        }
+        Ok(())
     }
 
     pub(super) fn upsert_placement(

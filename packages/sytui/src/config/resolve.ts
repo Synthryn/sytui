@@ -52,7 +52,8 @@ export function localeFromSystem(
 
 /**
  * The one-off `SYTUI_LOG`, `SYTUI_PROFILE`, `SYTUI_RENDERER`, `SYTUI_TEXT`, `SYTUI_COLOR_SCHEME` and `SYTUI_LOCALE`
- * overrides as a config layer. `NO_COLOR` selects the cell renderer unless `SYTUI_RENDERER` says otherwise: the
+ * overrides as a config layer. `SYTUI_SCREEN_READER` selects the cell renderer, where all text is
+ * terminal text. `NO_COLOR` selects it too unless `SYTUI_RENDERER` says otherwise: the
  * Kitty route would still rasterize the authored colours that `NO_COLOR` strips from the cells,
  * leaving a half-coloured frame (no fills, unreadable labels).
  */
@@ -99,9 +100,10 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
       throw configError("SYTUI_TEXT", 'expected one of "pixel", "terminal"');
     layer.text = text;
   }
-  const { colorScheme } = environmentPreferences(env, configError);
+  const { colorScheme, ascii: screenReader } = environmentPreferences(env, configError);
   if (colorScheme !== undefined) layer.colorScheme = colorScheme;
-  if (env.SYTUI_RENDERER !== undefined && env.SYTUI_RENDERER !== "")
+  if (screenReader === true) layer.renderer = "cell";
+  else if (env.SYTUI_RENDERER !== undefined && env.SYTUI_RENDERER !== "")
     layer.renderer = env.SYTUI_RENDERER;
   else if (env.NO_COLOR !== undefined && env.NO_COLOR !== "") layer.renderer = "cell";
   try {

@@ -87,7 +87,7 @@ impl ChildVtModel {
         match operation {
             ChildVtOperation::Text(text) => self.admit_text(state, text)?,
             ChildVtOperation::Control(control) => self.admit_control(state, *control),
-            ChildVtOperation::Style(style) => self.admit_style(state, style)?,
+            ChildVtOperation::Style(style) => Self::admit_style(state, style)?,
             ChildVtOperation::Mode(mode) => admit_mode(state, *mode)?,
             ChildVtOperation::AlternateScreen { enabled } => {
                 state.active = if *enabled {
@@ -166,11 +166,7 @@ impl ChildVtModel {
         ));
     }
 
-    fn admit_style(
-        &self,
-        state: &mut Admission,
-        style: &ChildVtStyle,
-    ) -> Result<(), ChildVtModelError> {
+    fn admit_style(state: &mut Admission, style: &ChildVtStyle) -> Result<(), ChildVtModelError> {
         if style.params.len() > MAX_CHILD_VT_STYLE_PARAMS {
             return Err(ChildVtModelError::StyleParametersExceeded {
                 actual: style.params.len(),

@@ -181,6 +181,24 @@ test("Ctrl+C during a stalled write ends the run and restores termios", { skip }
   assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
 });
 
+test("Ctrl+C ends a run stalled on the pixel route and restores termios", { skip }, async (t) => {
+  // Behind tmux with the opt-in, pictures are drawn without any question to the terminal.
+  const run = await startChild(t, "live", {
+    TMUX: "/nonexistent/sytui,1,0",
+    SYTUI_RENDERER: "kitty",
+    SYTUI_TEST_STALL_PIXELS: "1",
+  });
+  await run.until(() => run.progress() >= 5, "the live view never made progress");
+  assert.ok(run.output().includes("\u001b_G"), "no picture was drawn");
+  await stall(run);
+  run.write(CTRL_C);
+  await run.until(() => !run.alive(), "Ctrl+C did not end the run");
+  assert.equal(run.lastEvent("run-error"), null, run.summary());
+  run.resume();
+  await run.until(() => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"), "no termios receipt");
+  assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
+});
+
 test("a slow reader recovers and the run keeps repainting without Ctrl+C", { skip }, async (t) => {
   const run = await startChild(t, "live");
   await run.until(() => run.progress() >= 5, "the live view never made progress");

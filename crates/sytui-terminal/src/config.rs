@@ -41,13 +41,17 @@ pub(crate) enum ColorHost {
     GnuScreen,
     /// Windows Terminal announces itself with `WT_SESSION`, also to programs inside WSL.
     WindowsTerminal,
+    /// `FORCE_COLOR=3`: the user says 24-bit colour arrives, also under GNU screen.
+    ForcedTrueColor,
     Other,
 }
 
 #[cfg(any(unix, windows))]
 pub(crate) fn color_host() -> ColorHost {
     let present = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
-    if present("STY") {
+    if std::env::var_os("FORCE_COLOR").is_some_and(|value| value == "3") {
+        ColorHost::ForcedTrueColor
+    } else if present("STY") {
         ColorHost::GnuScreen
     } else if present("WT_SESSION") {
         ColorHost::WindowsTerminal

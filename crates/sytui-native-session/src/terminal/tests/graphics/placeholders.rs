@@ -247,7 +247,7 @@ pub(super) fn placeholder_run(output: &str, row: u32, column: u32) -> usize {
 }
 
 #[test]
-fn a_title_drawn_as_an_image_keeps_every_placeholder_when_another_placement_is_removed() {
+fn removing_another_placement_leaves_the_cells_of_a_title_drawn_as_an_image_alone() {
     let (root, title, other) = (handle(1), handle(2), handle(3));
     let mut engine = Engine::new();
     // The surface draws "Hi": the cells hold the text for copy and show blanks.
@@ -291,7 +291,7 @@ fn a_title_drawn_as_an_image_keeps_every_placeholder_when_another_placement_is_r
         .install_trusted_graphics_for_test(7, "kitty", 6, 2, 8, 16, 48, 32)
         .expect("graphics evidence");
     terminal.behind_tmux = true;
-    for (frame, moment) in [(&first, "first shown"), (&second, "the other placement left")] {
+    let mut write = |frame: &sytui_engine::CommittedFrame| {
         terminal
             .write_committed_graphics_frame_checked(
                 frame.ansi().bytes(),
@@ -302,10 +302,14 @@ fn a_title_drawn_as_an_image_keeps_every_placeholder_when_another_placement_is_r
                 false,
             )
             .expect("placeholder output");
-        let output =
-            String::from_utf8(terminal.take_output(usize::MAX).expect("output")).expect("utf8");
-        assert_eq!(placeholder_run(&output, 1, 1), 4, "{moment}: {output:?}");
-    }
+        String::from_utf8(terminal.take_output(usize::MAX).expect("output")).expect("utf8")
+    };
+    let shown = write(&first);
+    assert_eq!(placeholder_run(&shown, 1, 1), 4, "{shown:?}");
+    // The terminal keeps the title's cells, so nothing is written over its row.
+    let removed = write(&second);
+    assert!(!removed.contains("\x1b[1;"), "{removed:?}");
+    assert!(!removed.contains("i=1,p=1,d=i"), "{removed:?}");
 }
 
 /// tmux stays on cells unless the user opts in; the opt-in never reaches

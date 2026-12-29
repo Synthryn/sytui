@@ -184,6 +184,7 @@ impl NativeTerminal {
             crate::config::term().as_deref(),
         );
         terminal.dcs_passes_through = crate::config::is_present("STY");
+        terminal.draws_own_screen = split_footer.is_none();
         if let Err(error) = terminal.start_real_graphics_probes() {
             terminal.disable_graphics_probes_after(&error);
         }
@@ -265,6 +266,8 @@ impl NativeTerminal {
             identity_asked: false,
             colors_again_ms: None,
             prints_apc: false,
+            margin_colour: None,
+            draws_own_screen: false,
             dcs_passes_through: false,
             kitty_opt_in: false,
             kitty_probe: None,

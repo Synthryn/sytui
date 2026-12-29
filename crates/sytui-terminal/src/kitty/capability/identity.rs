@@ -27,6 +27,28 @@ struct FeatureQuestion {
 const COLOR_SCHEME_REPORTS: u8 = 1;
 const PIXEL_MOUSE: u8 = 2;
 
+/// Which of the optional identity questions one session may write.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct IdentityQuestions {
+    /// The Sixel size and graphics feature questions.
+    pub graphics: bool,
+    /// The DECRQSS questions: whether a 24-bit colour is kept, and the cursor shape in use, so
+    /// that leaving can put it back.
+    pub settings: bool,
+    /// Draw one scaled cell at the top left corner and ask where the cursor went. Only for a
+    /// screen the application is about to paint over.
+    pub text_sizing: bool,
+}
+
+/// Whether the terminal draws text sizing (OSC 66).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum TextSizing {
+    #[default]
+    NotAsked,
+    Asked,
+    Answered(bool),
+}
+
 /// The identity questions of one session and their answers.
 #[derive(Debug, Default)]
 pub struct TerminalIdentity {
@@ -38,6 +60,8 @@ pub struct TerminalIdentity {
     /// Set by an answer to the pointer shape question.
     answered_shapes: Option<PointerShapeNames>,
     true_color: bool,
+    cursor_shape: Option<u8>,
+    text_sizing: TextSizing,
     default_foreground: Option<[u8; 3]>,
     default_background: Option<[u8; 3]>,
     /// DEC private modes the terminal answered it can switch.
@@ -59,27 +83,39 @@ pub const DEFAULT_COLORS_QUERY: &[u8] = b"\x1b]10;?\x1b\\\x1b]11;?\x1b\\";
 /// Ask whether the terminal can report a change of its colour scheme (DECRQM 2031).
 const COLOR_SCHEME_REPORTS_QUERY: &[u8] = b"\x1b[?2031$p";
 
+/// Ask which cursor shape is in use (DECRQSS for DECSCUSR).
+const CURSOR_SHAPE_QUERY: &[u8] = b"\x1bP$q q\x1b\\";
+
+/// Write one space at twice the size at the top left corner and ask for the cursor position, which
+/// is column 3 where the scale was drawn and column 1 where the sequence was ignored. The private
+/// form of the report is never read as a function key.
+const TEXT_SIZING_QUERY: &[u8] = b"\x1b7\x1b[H\x1b]66;s=2; \x07\x1b[?6n\x1b8";
+
 /// Ask which pointer shape is shown; only a terminal that takes shapes answers (OSC 22).
 const POINTER_SHAPE_QUERY: &[u8] = b"\x1b]22;?__current__\x1b\\";
 /// Ask whether the terminal can report the mouse in pixels (DECRQM 1016).
 const PIXEL_MOUSE_QUERY: &[u8] = b"\x1b[?1016$p";
 
 impl TerminalIdentity {
-    /// The version, secondary-attributes, keyboard and default-colour questions, plus the Sixel
-    /// size and graphics feature questions when `graphics` and the 24-bit colour question when
-    /// `true_color`.
+    /// The version, secondary-attributes, keyboard and default-colour questions, plus the
+    /// optional ones `questions` allows.
     ///
     /// The caller appends the device-attributes query or another one that ends with it.
-    pub fn query(&mut self, graphics: bool, true_color: bool) -> Vec<u8> {
+    pub fn query(&mut self, questions: IdentityQuestions) -> Vec<u8> {
         let mut query = b"\x1b[>q\x1b[>c\x1b[?u".to_vec();
         query.extend_from_slice(DEFAULT_COLORS_QUERY);
         query.extend_from_slice(COLOR_SCHEME_REPORTS_QUERY);
         query.extend_from_slice(POINTER_SHAPE_QUERY);
         query.extend_from_slice(PIXEL_MOUSE_QUERY);
-        if true_color {
+        if questions.settings {
             query.extend_from_slice(TRUE_COLOR_QUERY);
+            query.extend_from_slice(CURSOR_SHAPE_QUERY);
         }
-        if !graphics {
+        if questions.text_sizing {
+            query.extend_from_slice(TEXT_SIZING_QUERY);
+            self.text_sizing = TextSizing::Asked;
+        }
+        if !questions.graphics {
             return query;
         }
         query.extend_from_slice(b"\x1b[?2;1;0S");
@@ -102,6 +138,11 @@ impl TerminalIdentity {
     pub fn observe(&mut self, record: &TerminalInputEvent) -> bool {
         let InputEvent::Reply { kind, command, payload } = &record.event else { return false };
         match kind {
+            InputReplyKind::Dcs if command.starts_with("1$r") && command.ends_with(" q") => {
+                self.cursor_shape =
+                    command[3..command.len() - 2].parse().ok().filter(|shape| *shape <= 6);
+                true
+            }
             InputReplyKind::Dcs if command.starts_with("1$r") => {
                 // The parser split the attributes at their first `;`.
                 let attributes = format!("{};{payload}", &command[3..]);
@@ -117,6 +158,14 @@ impl TerminalIdentity {
                     version.push_str(payload);
                 }
                 self.version = answer(&version);
+                true
+            }
+            InputReplyKind::Csi
+                if command == "R"
+                    && self.text_sizing == TextSizing::Asked
+                    && matches!(payload.as_str(), "1;1" | "1;3") =>
+            {
+                self.text_sizing = TextSizing::Answered(payload == "1;3");
                 true
             }
             InputReplyKind::Csi if command == "u" => {
@@ -203,18 +252,56 @@ impl TerminalIdentity {
     pub fn speaks_graphics(&self) -> bool {
         const KNOWN: [&str; 4] = ["kitty(", "ghostty", "WezTerm", "Konsole"];
         self.answered_graphics
-            || self.version().is_some_and(|version| KNOWN.iter().any(|name| version.starts_with(name)))
+            || self
+                .version()
+                .is_some_and(|version| KNOWN.iter().any(|name| version.starts_with(name)))
     }
 
-    /// Whether the terminal may draw text sizing (OSC 66): all but a Kitty older than 0.40,
-    /// which drops the text.
+    /// Whether the terminal may draw text sizing (OSC 66). The cursor position after a scaled
+    /// space decides. A terminal that was asked and has not answered is trusted only as Kitty 0.40
+    /// or newer; one that was never asked is refused only as an older Kitty, which drops the text.
     #[must_use]
     pub fn draws_scaled_text(&self) -> bool {
-        let Some(version) = self.version().and_then(|name| name.strip_prefix("kitty(")) else {
-            return true;
-        };
+        match self.text_sizing {
+            TextSizing::Answered(drawn) => drawn,
+            TextSizing::Asked => {
+                self.kitty_minor_version().is_some_and(|version| version >= (0, 40))
+            }
+            TextSizing::NotAsked => {
+                self.kitty_minor_version().is_none_or(|version| version >= (0, 40))
+            }
+        }
+    }
+
+    /// The major and minor version a Kitty named, `None` for any other terminal.
+    fn kitty_minor_version(&self) -> Option<(u32, u32)> {
+        let version = self.version()?.strip_prefix("kitty(")?;
         let mut parts = version.split(['.', ')']).map(str::parse::<u32>);
-        !matches!((parts.next(), parts.next()), (Some(Ok(0)), Some(Ok(minor))) if minor < 40)
+        match (parts.next(), parts.next()) {
+            (Some(Ok(major)), Some(Ok(minor))) => Some((major, minor)),
+            _ => None,
+        }
+    }
+
+    /// The DECSCUSR number of the cursor shape the terminal showed when it was asked.
+    #[must_use]
+    pub const fn cursor_shape(&self) -> Option<u8> {
+        self.cursor_shape
+    }
+
+    /// Whether this terminal prints APC commands, the graphics questions among them, as letters.
+    /// Apple Terminal names no version; its secondary attributes are its own, also over SSH.
+    #[must_use]
+    pub fn prints_apc(&self) -> bool {
+        self.version.is_none() && self.secondary_attributes.as_deref() == Some("1;95;0")
+    }
+
+    /// Whether this is Mosh, which keeps its own screen: its server sets no variable.
+    #[must_use]
+    pub fn is_mosh(&self) -> bool {
+        self.version.is_none()
+            && self.device_attributes.as_deref() == Some("62")
+            && self.secondary_attributes.as_deref() == Some("1;10;0")
     }
 
     /// The parameters of the device-attributes reply.
@@ -385,6 +472,36 @@ mod identity_tests {
     }
 
     #[test]
+    fn the_cursor_after_a_scaled_space_decides_text_sizing() {
+        let asked = |replies: &[u8]| {
+            let mut identity = TerminalIdentity::default();
+            identity.query(IdentityQuestions { text_sizing: true, ..IdentityQuestions::default() });
+            observe(&mut identity, replies);
+            identity.draws_scaled_text()
+        };
+        assert!(asked(b"\x1b[?1;3R"));
+        assert!(!asked(b"\x1b[?1;1R"));
+        assert!(!asked(b""), "silence from a terminal without a version");
+        assert!(asked(b"\x1bP>|kitty(0.42.0)\x1b\\"));
+        assert!(!asked(b"\x1bP>|kitty(0.42.0)\x1b\\\x1b[?1;1R"), "the answer outranks the name");
+    }
+
+    #[test]
+    fn the_answers_name_the_cursor_shape_apple_terminal_and_mosh() {
+        let after = |replies: &[u8]| {
+            let mut identity = TerminalIdentity::default();
+            observe(&mut identity, replies);
+            identity
+        };
+        assert_eq!(after(b"\x1bP1$r2 q\x1b\\").cursor_shape(), Some(2));
+        assert!(!after(b"\x1bP1$r2 q\x1b\\").true_color());
+        assert!(after(b"\x1b[>1;95;0c\x1b[?1;2c").prints_apc());
+        assert!(!after(b"\x1b[>41;390;0c\x1b[?64;1c").prints_apc());
+        assert!(after(b"\x1b[>1;10;0c\x1b[?62c").is_mosh());
+        assert!(!after(b"\x1b[>1;10;0c\x1b[?62;22c").is_mosh());
+    }
+
+    #[test]
     fn only_a_kitty_before_0_40_is_refused_text_sizing() {
         let drawn = |version: &str| {
             let mut identity = TerminalIdentity::default();
@@ -460,9 +577,13 @@ mod identity_tests {
     #[test]
     fn the_colour_question_resets_the_colour_it_set() {
         let mut identity = TerminalIdentity::default();
-        let asked = String::from_utf8(identity.query(false, true)).expect("ascii");
-        assert!(asked.ends_with("\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[m"), "{asked:?}");
-        let plain = String::from_utf8(identity.query(false, false)).expect("ascii");
+        let asked = String::from_utf8(
+            identity.query(IdentityQuestions { settings: true, ..IdentityQuestions::default() }),
+        )
+        .expect("ascii");
+        assert!(asked.contains("\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[m"), "{asked:?}");
+        assert!(asked.ends_with("\x1bP$q q\x1b\\"), "{asked:?}");
+        let plain = String::from_utf8(identity.query(IdentityQuestions::default())).expect("ascii");
         assert!(!plain.contains("$q"), "{plain:?}");
     }
 
@@ -507,13 +628,13 @@ mod identity_tests {
             (";ENOTSUP", "e=p,z=-1;OK", KittyFeatureAnswer::Unsupported),
         ] {
             let mut identity = TerminalIdentity::default();
-            let ids = feature_ids(&identity.query(true, false));
+            let ids = feature_ids(
+                &identity
+                    .query(IdentityQuestions { graphics: true, ..IdentityQuestions::default() }),
+            );
             for (id, answer) in ids.iter().zip([first, second]) {
                 let separator = if answer.starts_with(';') { "" } else { "," };
-                observe(
-                    &mut identity,
-                    format!("\x1b_Gi={id}{separator}{answer}\x1b\\").as_bytes(),
-                );
+                observe(&mut identity, format!("\x1b_Gi={id}{separator}{answer}\x1b\\").as_bytes());
             }
             assert_eq!(identity.kitty_features(), expected, "{first} / {second}");
         }

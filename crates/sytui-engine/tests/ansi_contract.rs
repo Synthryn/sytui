@@ -187,7 +187,7 @@ fn narrower_replacement_clears_the_old_span_tail() {
     let options = AnsiEncodeOptions { styles, ..AnsiEncodeOptions::default() };
     let frame = encode_frame_diff_with_options(&diff, &options).expect("ANSI");
 
-    assert_eq!(frame.as_str(), "\x1b[?2026h\x1b[1;1H\x1b[0;39;49ma\x1b[0m \x1b[0m\x1b[?2026l");
+    assert_eq!(frame.as_str(), "\x1b[?2026h\x1b[1;1H\x1b[0;39;49ma \x1b[0m\x1b[?2026l");
 }
 
 #[test]

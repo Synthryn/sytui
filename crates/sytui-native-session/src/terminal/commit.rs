@@ -262,13 +262,12 @@ impl NativeTerminal {
     }
 
     /// Choose how this frame's images are placed and align the encoder with it.
-    fn select_placement_route(
-        &mut self,
-        direct_unsupported: bool,
-        screen: Option<&sytui_engine::ScreenBuffer>,
-    ) {
-        let placement_mode =
-            sytui_terminal::KittyPlacementMode::select(self.behind_tmux, direct_unsupported);
+    fn select_placement_route(&mut self, screen: Option<&sytui_engine::ScreenBuffer>) {
+        let placement_mode = if self.behind_tmux {
+            sytui_terminal::KittyPlacementMode::Placeholder
+        } else {
+            sytui_terminal::KittyPlacementMode::Direct
+        };
         if self.graphics.placement_mode() != placement_mode
             || self.graphics.behind_tmux() != self.behind_tmux
         {
@@ -322,12 +321,7 @@ impl NativeTerminal {
         };
         let trusted_geometry = trusted.geometry.clone();
         let trusted_graphics = trusted.graphics.clone();
-        self.select_placement_route(
-            trusted_graphics
-                .static_profile
-                .direct_placement_unsupported(&trusted_graphics.generation),
-            screen,
-        );
+        self.select_placement_route(screen);
         self.graphics.set_file_uploads(
             trusted_graphics.transfer.supports(sytui_terminal::TransferMedia::TemporaryFile),
         );

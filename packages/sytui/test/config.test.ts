@@ -146,6 +146,10 @@ describe("config", () => {
       });
       expect(configFromEnvironment({})).toEqual({});
     });
+    it("SYTUI_SCREEN_READER selects the cell renderer over SYTUI_RENDERER", () => {
+      const both = { SYTUI_SCREEN_READER: "1", SYTUI_RENDERER: "kitty" };
+      expect(configFromEnvironment(both).renderer).toBe("cell");
+    });
     it("NO_COLOR selects the cell renderer unless SYTUI_RENDERER or run() says otherwise", () => {
       expect(configFromEnvironment({ NO_COLOR: "1" }).renderer).toBe("cell");
       expect(configFromEnvironment({ NO_COLOR: "" }).renderer).toBeUndefined();

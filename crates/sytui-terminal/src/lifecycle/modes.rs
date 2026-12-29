@@ -112,6 +112,7 @@ where
             cleanup_retry_deadline_ms: 0,
             control_cancel: std::sync::Arc::default(),
             output: OutputState::default(),
+            reported_cursor_shape: None,
             output_fenced: false,
             suspend_snapshot: None,
             restore_on_drop: true,
@@ -225,6 +226,7 @@ where
             cleanup_retry_deadline_ms: 0,
             control_cancel: std::sync::Arc::default(),
             output: OutputState::default(),
+            reported_cursor_shape: None,
             output_fenced: false,
             suspend_snapshot: None,
             restore_on_drop: true,
@@ -263,6 +265,13 @@ where
     /// Opening captures environment evidence only, which cannot know this mode.
     pub const fn confirm_synchronized_output(&mut self) {
         self.capabilities.synchronized_output = true;
+    }
+
+    /// Record the cursor shape the terminal named, as DECSCUSR 0 to 6, to put back on leaving.
+    pub const fn set_reported_cursor_shape(&mut self, shape: u8) {
+        if shape <= 6 {
+            self.reported_cursor_shape = Some(shape);
+        }
     }
 
     /// Record that the terminal kept a 24-bit colour. A terminal without colour stays without.

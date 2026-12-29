@@ -9,8 +9,8 @@ use super::model::{
 use super::mouse_encoding::mouse_tracking_bytes;
 use crate::config::shift_click_reported;
 use crate::output::{
-    END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_STYLE,
-    SHOW_CURSOR, STRING_TERMINATOR,
+    END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_BACKGROUND_COLOR, RESET_CURSOR_COLOR,
+    RESET_CURSOR_SHAPE, RESET_SCROLL_REGION, RESET_STYLE, SHOW_CURSOR, STRING_TERMINATOR,
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
@@ -629,7 +629,10 @@ where
         let had_active_control = self.output.synchronized_output()
             || self.output.cursor_hidden()
             || self.output.cursor_colored()
+            || self.output.background_colored()
             || self.output.cursor_shaped()
+            || (self.reported_cursor_shape.is_some() && self.output.cursor_reshaped())
+            || self.output.scroll_region()
             || self.intent.synchronized_output
             || self.intent.cursor_hidden
             || self.control_retry & (RETRY_SYNCHRONIZED_OUTPUT | RETRY_CURSOR) != 0;
@@ -666,6 +669,12 @@ where
                 }
             }
         }
+        if self.output.background_colored()
+            && let Err(error) = self.write_control(RESET_BACKGROUND_COLOR)
+        {
+            self.control_retry |= RETRY_OUTPUT;
+            return Err(error.error);
+        }
         if self.output.cursor_colored()
             && let Err(error) = self.write_control(RESET_CURSOR_COLOR)
         {
@@ -673,7 +682,22 @@ where
             return Err(error.error);
         }
         if self.output.cursor_shaped()
-            && let Err(error) = self.write_control(RESET_CURSOR_SHAPE)
+            || (self.reported_cursor_shape.is_some() && self.output.cursor_reshaped())
+        {
+            // The shape the terminal named at start, else the one it is configured with.
+            let reset = match self.reported_cursor_shape {
+                Some(shape) => [0x1b, b'[', b'0' + shape, b' ', b'q'],
+                None => RESET_CURSOR_SHAPE,
+            };
+            if let Err(error) = self.write_control(&reset) {
+                self.control_retry |= RETRY_OUTPUT;
+                return Err(error.error);
+            }
+            self.output.cursor_shape_restored();
+        }
+        // A frame cut short inside a scroll region would leave the shell scrolling in a strip.
+        if self.output.scroll_region()
+            && let Err(error) = self.write_control(RESET_SCROLL_REGION)
         {
             self.control_retry |= RETRY_OUTPUT;
             return Err(error.error);

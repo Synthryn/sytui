@@ -456,6 +456,8 @@ fn color_depth_follows_the_terminal_that_draws() {
         ..named("screen.xterm-256color")
     };
     assert_eq!(depth(screen), TerminalColorDepth::Ansi256);
+    let forced = TerminalEnvironment { color_host: ColorHost::ForcedTrueColor, ..screen };
+    assert_eq!(depth(forced), TerminalColorDepth::TrueColor);
     assert_eq!(
         depth(TerminalEnvironment { terminal_type: Some("screen"), ..screen }),
         TerminalColorDepth::Ansi16

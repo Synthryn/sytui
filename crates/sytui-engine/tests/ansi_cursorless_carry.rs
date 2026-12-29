@@ -120,7 +120,7 @@ fn adjacent_cells_share_one_style_sequence_and_every_cell_keeps_its_style() {
 #[test]
 fn line_breaks_between_patches_are_never_styled() {
     let before = striped(&[("aa\nbb\ncc", 1)], 4);
-    let after = striped(&[("aa", 3), ("\nbb\n", 1), ("cc", 3)], 4);
+    let after = striped(&[("aa", 3), ("\nbb\n", 2), ("cc", 3)], 4);
     let output = encode_frame_diff_with_options(
         &diff_frames(Some(&before), &after).expect("diff"),
         &options(),
@@ -130,7 +130,7 @@ fn line_breaks_between_patches_are_never_styled() {
     // Each newline follows a reset, never a still-active bold-blue patch.
     assert_eq!(
         output.as_str(),
-        "\x1b[0;1;39;44maa\x1b[0m\n\x1b[0;39;49mbb\x1b[0m\n\x1b[0;1;39;44mcc\x1b[0m",
+        "\x1b[0;1;39;44maa\x1b[0m\n\x1b[0;31;49mbb\x1b[0m\n\x1b[0;1;39;44mcc\x1b[0m",
         "{:?}",
         output.as_str()
     );

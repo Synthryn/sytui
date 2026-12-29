@@ -96,6 +96,8 @@ impl NativeTerminal {
     pub(crate) fn suspend(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         self.write_split_footer_exit(true, cancel)?;
         self.drop_open_probes_for_suspend();
+        // The session resets the terminal's background; the repaint after resuming sets it again.
+        self.margin_colour = None;
         self.await_status_answers_before_release();
         self.ask_closing_question_before_release();
         let result = match &mut self.backend {
@@ -279,6 +281,25 @@ impl NativeTerminal {
         })
     }
 
+    /// The screen's size when the next cell frame may move rows with the terminal's own commands:
+    /// it owns the whole alternate screen and no picture lies on it. A split footer shares the
+    /// screen with the shell's history.
+    pub(crate) fn scroll_grid(&self) -> Option<(u16, u16)> {
+        let intent = match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.restore_intent(),
+            NativeTerminalBackend::Injected { session, .. } => session.restore_intent(),
+        };
+        let owned = intent.alternate_screen
+            && self.footer_region().is_none()
+            && !self.renders_kitty_graphics()
+            && !self.has_graphics_state()
+            && !self.static_probe_image_resident();
+        owned.then(|| {
+            let size = self.session_size();
+            (size.columns, size.rows)
+        })
+    }
+
     pub(crate) fn resize(&mut self, columns: u16, rows: u16) -> BindingResult<TerminalSize> {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("native terminal dimensions must be non-zero"));
@@ -394,7 +415,9 @@ impl NativeTerminal {
         if !self.released {
             // Freeing the images must never hold up the restore: a terminal that stopped
             // reading keeps them, and its own quota takes them back.
-            let _ = self.remove_images_before_close(&cancel);
+            if let Err(error) = self.remove_images_before_close(&cancel) {
+                tracing::debug!(event = "sytui.terminal.images-kept", reason = error.message());
+            }
             self.await_status_answers_before_release();
             // Without it an answer still on the way is typed into the shell.
             self.ask_closing_question_before_release();

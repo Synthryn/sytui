@@ -353,15 +353,17 @@ fn expected_transfer_chunks(plan: &GraphicsFramePlan, image_ids: &[u32]) -> Vec<
 
 fn expected_initial_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
     let mut frames = expected_transfer_chunks(plan, &[1]);
-    frames
-        .push(b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
+    frames.push(
+        b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1024\x1b\\".to_vec(),
+    );
     frames
 }
 
 fn expected_replacement_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
     let mut frames = expected_transfer_chunks(plan, &[2]);
-    frames
-        .push(b"\x1b[1;1H\x1b_Ga=p,q=1,i=2,p=2,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
+    frames.push(
+        b"\x1b[1;1H\x1b_Ga=p,q=1,i=2,p=2,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1024\x1b\\".to_vec(),
+    );
     frames.push(b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec());
     frames.push(b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec());
     frames
@@ -663,10 +665,14 @@ fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
     let [panel, modal] =
         [placed[0], placed[1]].map(|placement| image_ids[resource_index(placement)]);
     let placements = [
-        format!("\x1b[1;1H\x1b_Ga=p,q=1,i={panel},p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\")
-            .into_bytes(),
-        format!("\x1b[3;1H\x1b_Ga=p,q=1,i={modal},p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\")
-            .into_bytes(),
+        format!(
+            "\x1b[1;1H\x1b_Ga=p,q=1,i={panel},p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2048\x1b\\"
+        )
+        .into_bytes(),
+        format!(
+            "\x1b[3;1H\x1b_Ga=p,q=1,i={modal},p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1024\x1b\\"
+        )
+        .into_bytes(),
     ];
     // Both uploads first, then the placements. The old placement and its image go last.
     assert_eq!(dismissed_graphics[upload_end..upload_end + 2], placements);
@@ -704,8 +710,9 @@ fn assert_hybrid_scene_reflow_and_forced_cells(session: &NativeSession, panel: u
         b"\x1b_Ga=d,i=4,d=I\x1b\\".to_vec(),
     ];
     expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1]));
-    expected_reflow
-        .push(b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=96,h=96,c=12,r=6,C=1,z=-1\x1b\\".to_vec());
+    expected_reflow.push(
+        b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=96,h=96,c=12,r=6,C=1,z=-1024\x1b\\".to_vec(),
+    );
     assert_eq!(reflow_graphics, expected_reflow);
 
     session

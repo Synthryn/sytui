@@ -99,6 +99,10 @@ therefore covers a different number of cells on different terminals (a 48 px tar
   evidence per platform and terminal.
 - **Rex and xterm.js (VS Code).** Both answer the graphics query but hide text beside pictures, so
   they stay on cells. In a local Rex window `SYTUI_GRAPHICS=kitty` asks for pixels.
+- **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
+  terminal's own selection, copy, links, scrollback search and screen reader, and tmux copy mode, do
+  not see it. `SYTUI_RENDERER=cell` draws all of it as terminal text, and `SYTUI_SCREEN_READER=1`
+  does so with ASCII borders and no animations.
 - **Terminal protocol.** The Kitty route needs a terminal that answers the Kitty graphics query.
   Behind tmux it is off until `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty` says the outer
   terminal shows graphics (see [Environment variables](reference/environment.md)). Over SSH,
