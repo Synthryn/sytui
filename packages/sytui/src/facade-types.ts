@@ -392,12 +392,12 @@ export interface SytuiAdvancedAppOptions {
   readonly footerMaxHeight?: number;
   /**
    * Where a split footer starts: at the `"bottom"` of the screen (default), or under the shell
-   * prompt at the `"cursor"`. Needs native terminal ownership, as on a real terminal.
+   * prompt at the `"cursor"`.
    */
   readonly footerAnchor?: "bottom" | "cursor";
   /**
    * Whether the footer stays on screen when a split-footer app exits (`"keep"`, default, painted
-   * once without selection) or is erased (`"clear"`). Needs native terminal ownership.
+   * once without selection) or is erased (`"clear"`).
    */
   readonly exitFooter?: "keep" | "clear";
   /**

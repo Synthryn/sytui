@@ -6,14 +6,18 @@ import {
   terminalLent,
   writesForLoan,
 } from "./held-output.ts";
+import { encode, toCapturedBytes } from "./captured-bytes.ts";
 import {
-  capturedEnvelope,
-  encode,
-  footerPlacement,
-  frameEnvelope,
-  scrollRegion,
-  toCapturedBytes,
-} from "./captured-bytes.ts";
+  asOutputError,
+  callbackValue,
+  createOperation,
+  inheritedWrite,
+  operationResult,
+  type OutputOperation,
+  type WriteCallback,
+} from "./captured-operations.ts";
+import { assertWriteProvenance, captureStderr, type OutputWrite } from "./captured-writer.ts";
+import { BottomFooter, CursorFooter, rewriteFits, type FooterLayout } from "./footer-layout.ts";
 import { completeFrameBackground } from "./canvas-background.ts";
 import { RegionSafeOutput } from "./region-safe-output.ts";
 import {
@@ -23,9 +27,7 @@ import {
 } from "./screen.ts";
 import { concatBytes } from "./stdio-utils.ts";
 
-type OutputWrite = (bytes: Uint8Array, callback?: WriteCallback) => boolean;
 type CapturedWrite = (...arguments_: unknown[]) => boolean;
-type WriteCallback = (error?: Error) => void;
 
 const MAX_CAPTURED_OUTPUT_BYTES = 4_194_304;
 const MAX_CAPTURED_WRITES = 1_024;
@@ -35,43 +37,7 @@ interface OutputEvents {
   removeListener(event: string, listener: (...arguments_: unknown[]) => void): unknown;
 }
 
-interface OutputOperation {
-  readonly bytes: Uint8Array;
-  readonly callbacks: readonly WriteCallback[];
-  readonly capturedBytes: number;
-  readonly retainedWrites: number;
-  readonly kind: "captured" | "frame" | "control" | "composed";
-  /** Requested footer height when the operation was queued; its bytes are laid out for it. */
-  readonly footerHeight: number;
-  /** Builds the final bytes from the dispatch-time geometry, for operations that move the screen. */
-  readonly compose: ((geometry: TerminalScreenGeometry) => Uint8Array) | undefined;
-  callbackSettled: boolean;
-  returned: boolean;
-  drained: boolean;
-  done: boolean;
-  error: Error | undefined;
-  resolve: (() => void) | undefined;
-  reject: ((error: Error) => void) | undefined;
-}
-
-type OutputWriteMethod = (...arguments_: unknown[]) => unknown;
 const CAPTURE_LEASES = new WeakMap<object, symbol>();
-
-export function createOutputWriter(output: object): OutputWrite {
-  const value = Reflect.get(output, "write") as unknown;
-  if (!isOutputWriteMethod(value)) throw new TypeError("stdio output must be writable");
-  return (bytes: Uint8Array, callback?: WriteCallback): boolean => {
-    const result = Reflect.apply(
-      value,
-      output,
-      callback === undefined ? [bytes] : [bytes, callback],
-    );
-    if (typeof result !== "boolean") {
-      throw new TypeError("stdio output write must return boolean");
-    }
-    return result;
-  };
-}
 
 export type CaptureRoute = (rows: readonly string[]) => void | Promise<void>;
 
@@ -102,10 +68,13 @@ export class CapturedOutput {
   #scheduledCallbacks = 0;
   #waitingForDrain = false;
   #bufferedWrites = 0;
-  #placed = false;
   #pumping = false;
   /** Background SGR of the last complete frame's first cell; "" for the terminal default. */
   #canvas = "";
+  readonly #bottom = new BottomFooter(() => this.#screen);
+  /** How the split footer is drawn: at the foot of the screen, or under the cursor. */
+  #footer: FooterLayout = this.#bottom;
+  #clearOnExit = false;
   #finalizing = false;
   #restorationStarted = false;
   #closed = false;
@@ -186,7 +155,7 @@ export class CapturedOutput {
     if (lease !== undefined && lease !== this.#owner) {
       throw new Error("stdio output is already owned by another capture session");
     }
-    this.#assertWriteProvenance(output);
+    assertWriteProvenance(output, this.#observedWriter, this.#prototypeWriter);
     const descriptor = Object.getOwnPropertyDescriptor(output, "write");
     if (
       descriptor !== undefined &&
@@ -211,7 +180,7 @@ export class CapturedOutput {
     if (!processTerminal) return;
     processCapture.current = this;
     if (this.#screen.screenMode === "split-footer") {
-      this.#releaseStderr = this.#captureStderr();
+      this.#releaseStderr = captureStderr(this.#write);
       this.#route = processCapture.route ?? null;
     }
     this.#forgetExit = onHeldOutputExit(() => {
@@ -259,30 +228,24 @@ export class CapturedOutput {
     return operationResult(operation);
   }
 
+  /** Where the footer starts and what it leaves behind; set before the first write. */
+  placeFooter(options: { readonly anchorCursor: boolean; readonly clearOnExit: boolean }): void {
+    this.#clearOnExit = options.clearOnExit;
+    if (!options.anchorCursor) return;
+    this.#footer = new CursorFooter();
+    // Nothing tells which row the cursor is on, so every captured line is appended as a row.
+    this.#route ??= (rows) => this.writeAbove(rows);
+  }
+
   /**
    * The footer changed from `previous` requested rows to the current screen's. Growing scrolls the region above
    * up first so its bottom rows enter scrollback instead of being overwritten; shrinking clears
    * the rows the footer gave up. The new height is the current screen's; the next frame is the caller's.
    */
   resizeFooter(previous: number): Promise<void> {
-    return this.#queueComposed("footer", (geometry) => {
-      const canvas = this.#canvas;
-      const height = geometry.terminalHeight;
-      const before = Math.min(previous, height);
-      const after = geometry.effectiveFooterHeight;
-      if (after > before) {
-        const above = height - before;
-        // Line feeds at the region's bottom margin scroll through the terminal's own scrollback path.
-        return encode(
-          `\u001b[0m${canvas}${scrollRegion(1, above)}\u001b[${above};1H${"\n".repeat(after - before)}\u001b[0m\u001b[r`,
-        );
-      }
-      let erase = `\u001b[0m${canvas}`;
-      for (let row = height - before + 1; row <= height - after; row += 1) {
-        erase += `\u001b[${row};1H\u001b[2K`;
-      }
-      return encode(`${erase}\u001b[0m`);
-    });
+    return this.#queueComposed("footer", (geometry) =>
+      encode(this.#footer.resize(previous, geometry, this.#canvas)),
+    );
   }
 
   /** Adopt the screen options after a footer height change; queued operations keep their own height. */
@@ -293,28 +256,46 @@ export class CapturedOutput {
   /** Append `rows` at the bottom of the area above the footer, scrolling older rows into scrollback. */
   writeAbove(rows: readonly string[]): Promise<void> {
     if (rows.length === 0) return Promise.resolve();
-    // A row may end in a reset, so the canvas background is set again before each scroll.
-    const text = encode(rows.map((row) => `${this.#canvas}\r\n${row}`).join(""));
+    const size = encode(rows.join("\r\n")).byteLength;
+    return this.#queueComposed("above", (geometry) => this.#above(rows, geometry), size);
+  }
+
+  /**
+   * Lay rows written above out again: `replaced`, right above the footer, become `rows` from `kept`
+   * on. Rows no longer on screen cannot be reached, so then all is erased and `rows` written again.
+   */
+  rewriteAbove(replaced: readonly string[], rows: readonly string[], kept: number): Promise<void> {
+    const size = encode(rows.join("\r\n")).byteLength;
     return this.#queueComposed(
-      "above",
+      "rewrite",
       (geometry) => {
-        const bottom = geometry.renderOffset || geometry.terminalHeight;
-        const safe = new RegionSafeOutput().transform(text, bottom, MAX_CAPTURED_OUTPUT_BYTES);
-        return concatBytes([
-          encode(`\u001b[0m${scrollRegion(1, bottom)}\u001b[${bottom};1H`),
-          safe,
-          encode("\u001b[0m\u001b[r"),
-        ]);
+        const fresh = rows.slice(kept);
+        if (rewriteFits(replaced, fresh, geometry)) {
+          return encode(this.#footer.rewrite(replaced, fresh, geometry, this.#canvas));
+        }
+        const clear = encode(this.#footer.clear(geometry, this.#canvas));
+        return concatBytes([clear, this.#above(rows, geometry)]);
       },
-      text.byteLength,
+      size,
     );
   }
 
   /** Clear the screen and the terminal's scrollback. */
   clearScrollback(): Promise<void> {
-    return this.#queueComposed("clear", () =>
-      encode(`\u001b[0m\u001b[r${this.#canvas}\u001b[2J\u001b[3J\u001b[H\u001b[0m`),
+    return this.#queueComposed("clear", (geometry) =>
+      encode(this.#footer.clear(geometry, this.#canvas)),
     );
+  }
+
+  #above(rows: readonly string[], geometry: TerminalScreenGeometry): Uint8Array {
+    // Rows are an app's or another writer's text, so their controls are held to the area above.
+    const safe = new RegionSafeOutput().transform(
+      encode(rows.join("\n")),
+      geometry.renderOffset || geometry.terminalHeight,
+      MAX_CAPTURED_OUTPUT_BYTES,
+    );
+    const lines = new TextDecoder().decode(safe).split("\n");
+    return encode(this.#footer.above(lines, geometry, this.#canvas));
   }
 
   #queueComposed(
@@ -333,11 +314,11 @@ export class CapturedOutput {
     // Terminals without synchronized output ignore the mode, so the wrap is always safe.
     const build = (geometry: TerminalScreenGeometry): Uint8Array => {
       // A first resize only has to place the footer; its scroll is the growth.
-      const placement = this.#place(geometry);
+      const placement = this.#footer.place(geometry);
       return concatBytes([
         encode("\u001b[?2026h"),
-        ...(placement === null ? [] : [placement]),
-        ...(placement !== null && name === "footer" ? [] : [compose(geometry)]),
+        encode(placement),
+        ...(placement !== "" && name === "footer" ? [] : [compose(geometry)]),
         encode("\u001b[?2026l"),
       ]);
     };
@@ -427,20 +408,6 @@ export class CapturedOutput {
     if (lent !== null) this.#held.add(lent);
     const bytes = this.#held.take();
     if (bytes !== null) write(bytes);
-  }
-
-  /** Stderr joins the captured stream, so that both stay in order above the footer. */
-  #captureStderr(): (() => void) | null {
-    if (!process.stderr.isTTY || Object.hasOwn(process.stderr, "write")) return null;
-    const stderr = process.stderr;
-    Object.defineProperty(stderr, "write", {
-      configurable: true,
-      writable: true,
-      value: this.#write,
-    });
-    return () => {
-      if (Reflect.get(stderr, "write") === this.#write) Reflect.deleteProperty(stderr, "write");
-    };
   }
 
   writeControl(bytes: Uint8Array): void {
@@ -640,13 +607,6 @@ export class CapturedOutput {
     this.#maybeRestore();
   }
 
-  /** The bytes that make room for the footer, once, before the first thing drawn around it. */
-  #place(geometry: TerminalScreenGeometry): Uint8Array | null {
-    if (this.#placed || this.#screen.screenMode !== "split-footer") return null;
-    this.#placed = true;
-    return footerPlacement(geometry);
-  }
-
   #envelope(operation: OutputOperation, geometry: TerminalScreenGeometry): Uint8Array {
     if (operation.kind === "control") return operation.bytes;
     const bytes = new RegionSafeOutput().transform(
@@ -656,12 +616,17 @@ export class CapturedOutput {
         : geometry.renderOffset || geometry.terminalHeight,
       MAX_CAPTURED_OUTPUT_BYTES,
     );
-    const placement = this.#place(geometry);
-    const enveloped =
-      operation.kind === "frame"
-        ? frameEnvelope(bytes, geometry)
-        : capturedEnvelope(bytes, geometry, this.#screen);
-    return placement === null ? enveloped : concatBytes([placement, enveloped]);
+    if (operation.kind === "frame") {
+      const frame = this.#footer.frame(bytes, geometry);
+      const framed = typeof frame === "string" ? encode(frame) : frame;
+      // A cursor footer places itself as part of the frame.
+      if (this.#footer !== this.#bottom) return framed;
+      return concatBytes([encode(this.#footer.place(geometry)), framed]);
+    }
+    return concatBytes([
+      encode(this.#footer.place(geometry)),
+      this.#bottom.captured(bytes, geometry),
+    ]);
   }
 
   #footerHeight(): number {
@@ -781,10 +746,7 @@ export class CapturedOutput {
           this.#screen.screenMode === "split-footer" &&
           this.#failure === null
         ) {
-          // Leave the last footer frame in place and start the shell line below it.
-          this.writeControl(
-            encode(`\u001b[0m\u001b[?6l\u001b[r\u001b[${this.#geometry().terminalHeight};1H\r\n`),
-          );
+          this.writeControl(encode(this.#footer.leave(this.#geometry(), this.#clearOnExit)));
         }
         const closeError = this.#finishClose?.();
         this.#restoreError ??= closeError ?? null;
@@ -815,85 +777,6 @@ export class CapturedOutput {
       this.#restoration.resolve();
     }
   }
-
-  #assertWriteProvenance(output: object): void {
-    if (Reflect.get(output, "write") !== this.#observedWriter) {
-      throw new Error("stdio output is already owned or its writer changed before capture");
-    }
-    if (!isOutputWriteMethod(this.#prototypeWriter)) {
-      throw new Error("stdio output capture requires a prototype-provenanced write method");
-    }
-    const descriptor = Object.getOwnPropertyDescriptor(output, "write");
-    if (descriptor !== undefined && descriptor.value !== this.#prototypeWriter) {
-      throw new Error("stdio output is already owned or its writer provenance is invalid");
-    }
-    if (this.#observedWriter !== this.#prototypeWriter) {
-      throw new Error("stdio output is already owned or its writer provenance is invalid");
-    }
-  }
-}
-
-function createOperation(
-  bytes: Uint8Array,
-  callbacks: readonly WriteCallback[],
-  capturedBytes: number,
-  retainedWrites: number,
-  kind: OutputOperation["kind"],
-  footerHeight: number,
-  compose?: OutputOperation["compose"],
-): OutputOperation {
-  return {
-    bytes,
-    callbacks,
-    capturedBytes,
-    retainedWrites,
-    kind,
-    footerHeight,
-    compose,
-    callbackSettled: false,
-    returned: false,
-    drained: false,
-    done: false,
-    error: undefined,
-    resolve: undefined,
-    reject: undefined,
-  };
-}
-
-function operationResult(operation: OutputOperation): boolean | Promise<void> {
-  if (operation.error !== undefined) throw operation.error;
-  if (operation.done) return true;
-  const { promise, resolve, reject } = Promise.withResolvers<void>();
-  operation.resolve = resolve;
-  operation.reject = reject;
-  return promise;
-}
-
-function callbackValue(first: unknown, second: unknown): WriteCallback | undefined {
-  const callback =
-    typeof first === "function" ? first : typeof second === "function" ? second : null;
-  if (callback === null) return undefined;
-  return (error?: Error): void => {
-    Reflect.apply(callback, undefined, error === undefined ? [] : [error]);
-  };
-}
-
-function inheritedWrite(output: object): unknown {
-  let prototype = Reflect.getPrototypeOf(output);
-  while (prototype !== null) {
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, "write");
-    if (descriptor !== undefined) return descriptor.value;
-    prototype = Reflect.getPrototypeOf(prototype);
-  }
-  return undefined;
-}
-
-function isOutputWriteMethod(value: unknown): value is OutputWriteMethod {
-  return typeof value === "function";
-}
-
-function asOutputError(cause: unknown, fallback: string): Error {
-  return cause instanceof Error ? cause : new Error(fallback);
 }
 
 /** The capture holding the process's own stdout, and where a split footer sends its rows. */
