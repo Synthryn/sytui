@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ptySupport } from "./pty/node-pty-test-helper.mjs";
+import { ptySupport, toolSkip } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { until } from "./support/until.mjs";
 import {
@@ -19,16 +19,9 @@ const TMUX_COMMAND_MS = 30_000;
 const MOUSE_ON = "\u001b[?1003h";
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
-function tmuxMissing() {
-  try {
-    execFileSync("tmux", ["-V"], { stdio: "ignore" });
-    return false;
-  } catch {
-    return "tmux is not installed";
-  }
-}
-
 /** The process and its parent as Linux reports them: a wait that hangs has to say which one is stuck. */
+const hasTmux = spawnSync("tmux", ["-V"], { stdio: "ignore" }).status === 0;
+
 function processStates(pid) {
   try {
     const status = readFileSync(`/proc/${pid}/status`, "utf8");
@@ -54,7 +47,7 @@ function isGone(pid) {
 
 test(
   "attaching to tmux again repaints, and the app removes only its own hook",
-  { skip: skip || tmuxMissing() },
+  { skip: skip || toolSkip(hasTmux, "tmux") },
   async (t) => {
     const directory = createOwnedDirectory("sytui-tmux-attach-");
     const socket = join(directory, "s");

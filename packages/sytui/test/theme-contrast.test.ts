@@ -38,6 +38,30 @@ function themesBelow(first: string, second: string, minimum: number): readonly s
     .map(([name]) => name);
 }
 
+/** The largest difference of one channel between two `#rrggbb` colours. */
+function levelsApart(first: string, second: string): number {
+  return Math.max(
+    ...[1, 3, 5].map((at) =>
+      Math.abs(
+        Number.parseInt(first.slice(at, at + 2), 16) -
+          Number.parseInt(second.slice(at, at + 2), 16),
+      ),
+    ),
+  );
+}
+
+/** `theme surface` for each surface that the hover fill is less than 24 levels from. */
+function hoverTooClose(): readonly string[] {
+  return Object.entries(themes).flatMap(([name, theme]) =>
+    (["--color-background", "--color-card"] as const)
+      .filter((surface) => {
+        const [hover, under] = [theme["--color-hover"], theme[surface]];
+        return hover === undefined || under === undefined || levelsApart(hover, under) < 24;
+      })
+      .map((surface) => `${name} ${surface}`),
+  );
+}
+
 const componentTokens: ReadonlySet<string> = new Set(
   Object.keys(DEFAULT_COMPONENT_THEME).map((name) => name.slice("--color-".length)),
 );
@@ -147,6 +171,10 @@ function unfilledTextTokens(files: readonly string[]): string[] {
 }
 
 describe("built-in theme contrast", () => {
+  it("keeps the hover fill apart from the page and the card", () => {
+    expect(hoverTooClose()).toEqual([]);
+  });
+
   it("keeps selected text readable on the selection fill", () => {
     expect(themesBelow("--color-selection-foreground", "--color-selection", 4.5)).toEqual([]);
   });
