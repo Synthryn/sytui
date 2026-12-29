@@ -1,3 +1,4 @@
+import type { LinearFieldSource } from "./linear-echo.ts";
 import { KeyScroll } from "./direct-key-scroll.ts";
 import { DirectWheel } from "./direct-wheel.ts";
 import type {
@@ -505,6 +506,10 @@ class Events implements DirectInputHooks {
     return consumed;
   }
 
+  get fields(): LinearFieldSource {
+    return this.#input;
+  }
+
   #routeKey(input: NativeKey | null, insertText: boolean, run?: KeyRun): boolean {
     if (input === null) return false;
     // The first Tab on a control that never showed the keyboard shows it there and moves nothing.
@@ -518,6 +523,7 @@ class Events implements DirectInputHooks {
       return true;
     }
     if (target === undefined) return false;
+    this.#input.noteKey(input, target);
     const event = new KeyEvent(input, target);
     if (reveals) focusReveals.add(event);
     if (run !== undefined) attachKeyRun(event, run);

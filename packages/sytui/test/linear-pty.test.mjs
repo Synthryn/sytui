@@ -10,7 +10,7 @@ const child = fileURLToPath(new URL("./linear-pty-child.mjs", import.meta.url));
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 
 test(
-  "a linear app takes each key as typed and restores the terminal",
+  "a linear app takes and echoes each key as typed and restores the terminal",
   { skip, timeout: 60_000 },
   async (t) => {
     assert.ok(nodePty, "node-pty is required");
@@ -36,7 +36,7 @@ test(
     });
     let entered = false;
     terminal.onData(() => {
-      if (entered || !output.includes("key:a;")) return;
+      if (entered || !output.includes("Prompt: a")) return;
       entered = true;
       terminal.write("\r");
     });
@@ -46,7 +46,8 @@ test(
     } finally {
       terminal.kill();
     }
-    assert.match(output, /key:Enter;/u);
+    assert.match(output, /keys:a,Enter;/u);
+    assert.doesNotMatch(output, /Prompt: aa/u);
     assert.match(output, /raw-after:false;/u);
     assert.match(output, /TERMIOS_RESTORED/u);
   },

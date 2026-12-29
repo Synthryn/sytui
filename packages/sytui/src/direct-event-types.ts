@@ -1,3 +1,4 @@
+import type { LinearFieldSource } from "./linear-echo.ts";
 import type { InputModifier } from "./host/input-types.ts";
 import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
 import type {
@@ -30,6 +31,8 @@ export interface DirectStyleNodes {
 }
 
 export interface DirectInputHooks {
+  /** The text fields, for the linear mode's echo. */
+  readonly fields?: LinearFieldSource;
   /** The focused element takes Ctrl+C itself (`rawInterrupt`), so it must not end the app. */
   capturesInterrupt(): boolean;
   /** Runs raw key handlers before command routing; true when one called `preventDefault()` and host routing must skip the event. */

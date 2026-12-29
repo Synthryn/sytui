@@ -167,6 +167,16 @@ function valueText(instance: DirectInstance): string | null {
   return input ?? numberText(props["aria-valuenow"]) ?? numberText(props.value);
 }
 
+/** The published value; a masked field's never reaches the accessibility tree. */
+function recordedValue(
+  instance: DirectInstance,
+): Pick<AccessibilitySourceNode, "value" | "sensitive"> {
+  const text = valueText(instance);
+  const value = text === null ? null : recordText(text);
+  const masked = instance.kind === "input" && instance.props.inputMask === true;
+  return masked ? { value, sensitive: true } : { value };
+}
+
 /** A positive integer prop (`aria-level`, `aria-posinset`, `aria-setsize`), else null; -1 (unknown set size) is null. */
 function ariaPosition(props: DirectInstance["props"], name: string): number | null {
   const value = props[name];
@@ -290,7 +300,6 @@ export function accessibilitySource(
     ).slice(0, MAX_NAME),
   ).trim();
   if (name.length === 0 && !input) return null;
-  const value = valueText(instance);
   const placeholder = typeof props.placeholder === "string" ? recordText(props.placeholder) : "";
   const focusable = isFocusable(instance);
   const live = livePoliteness(props["aria-live"]);
@@ -305,7 +314,7 @@ export function accessibilitySource(
     role,
     name: name.length === 0 ? (placeholder.trim().length > 0 ? placeholder : role) : name,
     description: describedBy.text.length > 0 ? recordText(describedBy.text) : null,
-    value: value === null ? null : recordText(value),
+    ...recordedValue(instance),
     state: accessibilityState(instance, role, lookup),
     relationships: Object.freeze([...labelledBy.nodes, ...describedBy.nodes]),
     ...(live === null ? {} : { live }),
