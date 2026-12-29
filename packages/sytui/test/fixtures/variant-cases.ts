@@ -503,7 +503,12 @@ flip("group-data-[open]", (on) =>
 flip("in-data-[open]", (on) =>
   wrap(["div", on ? { "data-open": "yes" } : {}, T("in-data-[open]")]),
 );
-CASES.push({ id: "md:hover", tree: fixed(wrap(T("md:hover"))), phases: HOVER("TT"), columns: 96 });
+CASES.push({
+  id: "md:hover",
+  tree: fixed(wrap(T("md:hover"))),
+  phases: [[], [["hover", "TT"]], [AWAY]],
+  columns: 96,
+});
 add(
   "focus:group-hover",
   fixed(wrap(["div", { className: "group" }, T("focus:group-hover", { tabIndex: 0 })])),

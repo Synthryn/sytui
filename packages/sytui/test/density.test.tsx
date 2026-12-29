@@ -30,7 +30,7 @@ describe("density", () => {
     await expect(
       render(
         <ThemeProvider theme={{ "--density": "neerest" }}>
-          <view />
+          <div />
         </ThemeProvider>,
       ),
     ).rejects.toThrow(/--density/u);
