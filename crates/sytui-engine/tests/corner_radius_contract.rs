@@ -20,25 +20,32 @@ const CELL: (u32, u32) = (8, 16);
 const COLUMNS: u16 = 4;
 const ROWS: u16 = 2;
 
+fn text(value: &str) -> PropertyValue {
+    PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))
+}
+
 /// RGBA of one white 32x32-pixel box with the given radius keys, as the terminal shows it.
 fn render(radii: &[(&str, i64)]) -> (u32, Vec<u8>) {
+    let styles: Vec<_> =
+        radii.iter().map(|&(key, radius)| (key, PropertyValue::Integer(radius))).collect();
+    render_box(ROWS, &styles)
+}
+
+/// RGBA of one white box 32 pixels wide and `rows` cells tall with `styles`.
+fn render_box(rows: u16, styles: &[(&str, PropertyValue)]) -> (u32, Vec<u8>) {
     let root = handle(1);
     let panel = handle(2);
     let mut mutations = vec![
         Mutation::CreateRoot { handle: root },
         Mutation::CreateView { handle: panel, parent: root },
         style(root, "width", PropertyValue::Integer(i64::from(COLUMNS))),
-        style(root, "height", PropertyValue::Integer(i64::from(ROWS))),
+        style(root, "height", PropertyValue::Integer(i64::from(rows))),
         style(panel, "width", PropertyValue::Integer(i64::from(COLUMNS))),
-        style(panel, "height", PropertyValue::Integer(i64::from(ROWS))),
-        style(
-            panel,
-            "background",
-            PropertyValue::Text(BoundedText::try_from_str("white", MAX_TEXT_BYTES).expect("text")),
-        ),
+        style(panel, "height", PropertyValue::Integer(i64::from(rows))),
+        style(panel, "background", text("white")),
     ];
-    for (key, radius) in radii {
-        mutations.push(style(panel, key, PropertyValue::Integer(*radius)));
+    for (key, value) in styles {
+        mutations.push(style(panel, key, value.clone()));
     }
     mutations.push(Mutation::Append { parent: root, child: panel });
     mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
@@ -47,7 +54,7 @@ fn render(radii: &[(&str, i64)]) -> (u32, Vec<u8>) {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     let layout = engine
-        .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
+        .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(rows) })
         .expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
     let witness = PixelGeometryWitness::try_new(
@@ -58,7 +65,7 @@ fn render(radii: &[(&str, i64)]) -> (u32, Vec<u8>) {
             generation.clone(),
         ),
         PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(u32::from(COLUMNS) * CELL.0, u32::from(ROWS) * CELL.1)
+            PixelDimensions::try_new(u32::from(COLUMNS) * CELL.0, u32::from(rows) * CELL.1)
                 .expect("window"),
             generation.clone(),
         ),
@@ -71,7 +78,7 @@ fn render(radii: &[(&str, i64)]) -> (u32, Vec<u8>) {
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(COLUMNS), geometry)
         .expect("graphics frame");
     // Cells fill the box; each surface replaces the cells it covers.
-    let (width, height) = (u32::from(COLUMNS) * CELL.0, u32::from(ROWS) * CELL.1);
+    let (width, height) = (u32::from(COLUMNS) * CELL.0, u32::from(rows) * CELL.1);
     let mut rgba = vec![255; usize::try_from(width * height * 4).expect("box bytes")];
     let graphics = frame.graphics();
     for placement in graphics.placements() {
@@ -126,10 +133,81 @@ fn a_corner_override_squares_or_rounds_only_its_own_corner() {
 #[test]
 fn radii_that_overlap_on_a_side_shrink_proportionally_like_css() {
     // Top side: 30 + 10 > 20, so every radius scales by 20 / 40.
-    let radii = CornerRadii { top_left: 30, top_right: 10, bottom_right: 6, bottom_left: 0 };
-    assert_eq!(
-        radii.fitted(20, 100),
-        CornerRadii { top_left: 15, top_right: 5, bottom_right: 3, bottom_left: 0 }
-    );
+    let radii = CornerRadii::circles([30, 10, 6, 0]);
+    assert_eq!(radii.fitted(20, 100), CornerRadii::circles([15, 5, 3, 0]));
     assert_eq!(CornerRadii::uniform(4).fitted(20, 100), CornerRadii::uniform(4), "fits as is");
+}
+
+fn pixel(surface: &(u32, Vec<u8>), x: u32, y: u32) -> [u8; 4] {
+    let (width, rgba) = surface;
+    let at = usize::try_from((y * width + x) * 4).expect("index");
+    rgba[at..at + 4].try_into().expect("pixel")
+}
+
+#[test]
+fn a_percentage_radius_is_elliptical_along_each_axis() {
+    // 32x16 pixels at 50%: radii 16 across and 8 down, so the box is an ellipse.
+    let ellipse = render_box(1, &[("radius", text("50%"))]);
+    // ((16-4.5)/16)^2 + ((8-1.5)/8)^2 = 1.18: outside, where an 8 pixel circle would paint.
+    assert_eq!(alpha(&ellipse, 4, 1), 0);
+    // (7.5/16)^2 + (5.5/8)^2 = 0.69: inside.
+    assert_eq!(alpha(&ellipse, 8, 2), 255);
+}
+
+#[test]
+fn one_corner_may_be_larger_than_half_the_short_side() {
+    // A 32 pixel quarter circle centred on the far corner; the other corners are square.
+    let large = render(&[("radiusTopLeft", 32)]);
+    // 24.5 pixels from the centre on both axes is 34.6 away: outside (a 16 pixel arc keeps it).
+    assert_eq!(alpha(&large, 7, 7), 0);
+    assert_eq!(alpha(&large, 12, 12), 255);
+    assert_eq!(alpha(&large, 31, 0), 255);
+}
+
+#[test]
+fn a_ring_with_a_transparent_side_keeps_both_edges_curved() {
+    let red = [255, 0, 0, 255];
+    let width = || text("sum(4,0,0,0,0,0)");
+    let ring = render_box(
+        ROWS,
+        &[
+            ("background", text("transparent")),
+            ("radius", PropertyValue::Integer(16)),
+            ("border", text("truecolor:ff0000")),
+            ("border-top-color", text("transparent")),
+            ("border-top-width", width()),
+            ("border-right-width", width()),
+            ("border-bottom-width", width()),
+            ("border-left-width", width()),
+        ],
+    );
+    assert_eq!(alpha(&ring, 16, 1), 0, "the top quarter is transparent");
+    assert_eq!(pixel(&ring, 30, 16), red, "right");
+    assert_eq!(pixel(&ring, 16, 30), red, "bottom");
+    assert_eq!(pixel(&ring, 1, 16), red, "left");
+    // The quarters meet on the diagonals.
+    assert_eq!(alpha(&ring, 22, 3), 0, "top of the top-right diagonal");
+    assert_eq!(pixel(&ring, 28, 9), red, "right of the top-right diagonal");
+    // 12.7 pixels from the centre: in the 12 to 16 ring, inside a square inner edge's hole.
+    assert_eq!(pixel(&ring, 7, 25), red, "the inner edge is curved");
+    assert_eq!(alpha(&ring, 9, 22), 0, "inside the hole");
+}
+
+#[test]
+fn a_clipped_background_stops_at_the_inner_edge_of_the_border() {
+    let width = || text("sum(4,0,0,0,0,0)");
+    let inside = render_box(
+        ROWS,
+        &[
+            ("border", text("transparent")),
+            ("border-top-width", width()),
+            ("border-right-width", width()),
+            ("border-bottom-width", width()),
+            ("border-left-width", width()),
+            ("background-clip", text("padding-box")),
+        ],
+    );
+    assert_eq!([alpha(&inside, 3, 16), alpha(&inside, 4, 16)], [0, 255]);
+    assert_eq!([alpha(&inside, 16, 3), alpha(&inside, 16, 4)], [0, 255]);
+    assert_eq!([alpha(&inside, 27, 16), alpha(&inside, 28, 16)], [255, 0]);
 }

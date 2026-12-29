@@ -2,26 +2,58 @@
 
 use super::{PaintNode, PaintRect, PropertyValue, StackingMetadata, StyleIR};
 
-/// Device-pixel corner radii; no corner exceeds half the box's short side, the largest a rounded
-/// clip or surface admits.
-pub(super) fn device_radii(
+/// The corner radii of a box: lengths, and percentages of its own width and height, scaled down
+/// together where neighbouring corners would overlap. Cells have no arc to size, so a rounded
+/// corner there only says it is one, within half the box's short side.
+pub(super) fn corner_radii(
+    node: &crate::node::RetainedNode,
     style: &StyleIR,
     bounds: PaintRect,
     scale: super::super::model::LengthScale,
+    pixel: bool,
 ) -> crate::CornerRadii {
-    let radii = style.paint().radii();
     let limit = bounds.width.min(bounds.height) / 2;
-    crate::CornerRadii {
-        top_left: scale.px(radii.top_left).min(limit),
-        top_right: scale.px(radii.top_right).min(limit),
-        bottom_right: scale.px(radii.bottom_right).min(limit),
-        bottom_left: scale.px(radii.bottom_left).min(limit),
-    }
+    let fractions = super::super::validation::corner_fractions(node);
+    let lengths = style.paint().radii().to_array();
+    let [top_left, top_right, bottom_right, bottom_left] = std::array::from_fn(|corner| {
+        let px = scale.px(lengths[corner].x);
+        match fractions[corner] {
+            Some(fraction) if pixel => crate::CornerRadius {
+                x: share(fraction, bounds.width),
+                y: share(fraction, bounds.height),
+            },
+            Some(fraction) if fraction > 0.0 => crate::CornerRadius::circle(limit),
+            _ if pixel => crate::CornerRadius::circle(px),
+            _ => crate::CornerRadius::circle(px.min(limit)),
+        }
+    });
+    let radii = crate::CornerRadii { top_left, top_right, bottom_right, bottom_left };
+    if pixel { radii.fitted(bounds.width, bounds.height) } else { radii }
+}
+
+/// `fraction` of `length` pixels.
+fn share(fraction: f64, length: u32) -> u32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the fraction is bounded and not negative; the cast saturates"
+    )]
+    let pixels = (fraction * f64::from(length)).round() as u32;
+    pixels
+}
+
+/// Which corners the node rounds, clockwise from the top-left, whatever the box fits them to.
+pub(super) fn rounded_corners(node: &crate::node::RetainedNode, style: &StyleIR) -> [bool; 4] {
+    let fractions = super::super::validation::corner_fractions(node);
+    let lengths = style.paint().radii().to_array();
+    std::array::from_fn(|corner| {
+        fractions[corner].map_or(lengths[corner].x > 0, |fraction| fraction > 0.0)
+    })
 }
 
 pub(super) fn border_nodes(
     style: &StyleIR,
-    bounds: PaintRect,
+    (bounds, radii): (PaintRect, crate::CornerRadii),
     stacking: StackingMetadata,
     scale: super::super::model::LengthScale,
     (ascii_lines, line_styles): (bool, [crate::BorderLineStyle; 4]),
@@ -30,7 +62,6 @@ pub(super) fn border_nodes(
 ) -> Vec<PaintNode> {
     let color = style.paint().border().color();
     let widths = style.paint().border().widths();
-    let radii = device_radii(style, bounds, scale);
     // Pixels: a border is paint at its CSS width, flush with the box edge, each side in its own
     // colour and line style.
     if let Some(colors) = pixel_colors {
@@ -47,12 +78,8 @@ pub(super) fn border_nodes(
             return vec![PaintNode::RoundedRect(ring).with_stacking(stacking)];
         }
         let solid = line_styles.iter().all(|line| *line == crate::BorderLineStyle::Solid);
-        if one && solid && !radii.is_zero() {
-            let sides = [widths.top, widths.right, widths.bottom, widths.left];
-            let ring = crate::RoundedRect::new(bounds, 0, colors[0])
-                .with_radii(radii)
-                .with_side_widths(sides.map(|width| scale.px(width)));
-            return vec![PaintNode::RoundedRect(ring).with_stacking(stacking)];
+        if solid && !radii.is_zero() {
+            return curved_sides(bounds, radii, widths, colors, stacking, scale);
         }
         let edges: Vec<PaintNode> = border_rects(style, bounds, scale)
             .into_iter()
@@ -68,8 +95,8 @@ pub(super) fn border_nodes(
         if radii.is_zero() || edges.is_empty() {
             return edges;
         }
-        // shortcut: sides of different colours or styles keep a square inner edge; the curve would
-        // need each side cut along the corner's diagonal.
+        // shortcut: sides of different line styles keep a square inner edge; the curve would
+        // need each side's dashes laid along the arc.
         if let Ok(clip) =
             crate::PaintClipChain::from_clip(crate::PaintClip::rounded_rect_corners(bounds, radii))
         {
@@ -112,6 +139,29 @@ pub(super) fn border_nodes(
                 rect = rect.with_ascii_lines();
             }
             PaintNode::Rect(rect).with_stacking(stacking)
+        })
+        .collect()
+}
+
+/// A rounded solid border: one ring per colour, which paints the sides of that colour between
+/// the diagonals of its corners, so both edges stay curved.
+fn curved_sides(
+    bounds: PaintRect,
+    radii: crate::CornerRadii,
+    widths: crate::LayoutInsets,
+    colors: [crate::PaintColor; 4],
+    stacking: StackingMetadata,
+    scale: super::super::model::LengthScale,
+) -> Vec<PaintNode> {
+    let widths = [widths.top, widths.right, widths.bottom, widths.left].map(|px| scale.px(px));
+    (0..4)
+        .filter(|&side| colors[side].alpha != 0 && !colors[..side].contains(&colors[side]))
+        .map(|side| {
+            let ring = crate::RoundedRect::new(bounds, 0, colors[side])
+                .with_radii(radii)
+                .with_side_widths(widths)
+                .with_sides(colors.map(|color| color == colors[side]));
+            PaintNode::RoundedRect(ring).with_stacking(stacking)
         })
         .collect()
 }
@@ -346,20 +396,7 @@ pub(super) fn pixel_outline_node(
     if outer_width == 0 || outer_height == 0 {
         return None;
     }
-    let grow_radius = |radius: u32| {
-        if radius == 0 {
-            0
-        } else {
-            u32::try_from((i64::from(radius) + grow).max(0)).unwrap_or(u32::MAX)
-        }
-    };
-    let outer_radii = crate::CornerRadii {
-        top_left: grow_radius(radii.top_left),
-        top_right: grow_radius(radii.top_right),
-        bottom_right: grow_radius(radii.bottom_right),
-        bottom_left: grow_radius(radii.bottom_left),
-    }
-    .fitted(outer_width, outer_height);
+    let outer_radii = radii.map(|corner| corner.grown(grow)).fitted(outer_width, outer_height);
     let ring = crate::RoundedRect::new(PaintRect::new(x, y, outer_width, outer_height), 0, color)
         .with_radii(outer_radii)
         .with_stroke(stroke)

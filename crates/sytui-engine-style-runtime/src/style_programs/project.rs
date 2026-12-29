@@ -115,25 +115,29 @@ fn border_side(key: &str, property: &str) -> Option<usize> {
     SIDES.iter().position(|name| *name == side)
 }
 
-/// Whole logical pixels of a radius the retained paint can hold: `full` clamps to the style
-/// maximum (the rasterizer shrinks it to half the shorter side), `%`/viewport terms and
-/// `min`/`max` need geometry the projection does not have.
-fn radius_px(value: &LoweredValue) -> Option<i64> {
+/// A radius the retained paint can hold: whole logical pixels, where `full` clamps to the style
+/// maximum (the rasterizer shrinks it to fit the box), or a percentage of the box such as `50%`.
+/// Viewport terms, sums of a percentage and a length, and `min`/`max` need geometry the
+/// projection does not have.
+fn radius(value: &LoweredValue) -> Option<PropertyValue> {
     let maximum = i64::from(MAX_STYLE_RADIUS);
-    match value {
-        LoweredValue::Length(Length::Full) => Some(maximum),
-        LoweredValue::Length(Length::Expr(LengthExpr::Sum(sum)))
-            if sum.percent == 0.0 && sum.vw == 0.0 && sum.vh == 0.0 =>
-        {
-            let px = (sum.px + sum.em * 16.0).clamp(0.0, 32_768.0).round();
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "clamped to the style radius range before the cast"
-            )]
-            Some((px as i64).min(maximum))
-        }
-        _ => None,
+    let LoweredValue::Length(Length::Expr(LengthExpr::Sum(sum))) = value else {
+        return matches!(value, LoweredValue::Length(Length::Full))
+            .then_some(PropertyValue::Integer(maximum));
+    };
+    if sum.vw != 0.0 || sum.vh != 0.0 || sum.ch != 0.0 {
+        return None;
     }
+    if sum.percent != 0.0 {
+        return (sum.px == 0.0 && sum.em == 0.0 && sum.percent > 0.0)
+            .then(|| text(format!("{}%", number(sum.percent))))?;
+    }
+    let px = (sum.px + sum.em * 16.0).clamp(0.0, 32_768.0).round();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "clamped to the style radius range before the cast"
+    )]
+    Some(PropertyValue::Integer((px as i64).min(maximum)))
 }
 
 /// Whole logical pixels of an outline length, which needs no geometry: `percent`/viewport
@@ -324,7 +328,7 @@ struct Projector<'a> {
     has_emphasis: bool,
     /// `font-style: normal` was authored, which switches an inherited italic off.
     upright: bool,
-    corners: [Option<i64>; 4],
+    corners: [Option<PropertyValue>; 4],
     border_colors: [Option<(u32, &'static str, String)>; 4],
     hidden_sides: [bool; 4],
     line_styles: [Option<&'static str>; 4],
@@ -366,7 +370,16 @@ impl<'a> Projector<'a> {
     fn add_grouped(&mut self, declaration: &LoweredDeclaration) -> bool {
         let key = declaration.key;
         if key == "background-clip" {
-            self.clip_text = Some((declaration.program_id, key));
+            match declaration.value {
+                LoweredValue::Keyword("text") => {
+                    self.clip_text = Some((declaration.program_id, key));
+                }
+                // `border-box` is what an unset key paints.
+                LoweredValue::Keyword(word @ ("padding-box" | "content-box")) => {
+                    self.out.styles.extend(text(word).map(|value| (key.to_owned(), value)));
+                }
+                _ => {}
+            }
             return true;
         }
         if key.starts_with("transition-") || key.starts_with("animation") {
@@ -379,8 +392,8 @@ impl<'a> Projector<'a> {
             return true;
         }
         if let Some(slot) = CORNER_KEYS.iter().position(|corner| *corner == key) {
-            match radius_px(&declaration.value) {
-                Some(px) => self.corners[slot] = Some(px),
+            match radius(&declaration.value) {
+                Some(radius) => self.corners[slot] = Some(radius),
                 None => self.unretained(declaration),
             }
             return true;
@@ -583,13 +596,13 @@ impl<'a> Projector<'a> {
         self.clip_to_text();
         append_drop_shadows(&mut self.out, &self.drop_shadows);
         let out = &mut self.out;
-        let corners = self.corners;
+        let corners = std::mem::take(&mut self.corners);
         if corners.iter().all(|corner| corner.is_some() && *corner == corners[0]) {
-            out.styles
-                .extend(corners[0].map(|px| ("radius".to_owned(), PropertyValue::Integer(px))));
+            let [corner, ..] = corners;
+            out.styles.extend(corner.map(|radius| ("radius".to_owned(), radius)));
         } else {
             for (key, corner) in RADIUS_KEYS.into_iter().zip(corners) {
-                out.styles.extend(corner.map(|px| (key.to_owned(), PropertyValue::Integer(px))));
+                out.styles.extend(corner.map(|radius| (key.to_owned(), radius)));
             }
         }
         // Cells draw one border colour, the first side's, with differing sides reported.

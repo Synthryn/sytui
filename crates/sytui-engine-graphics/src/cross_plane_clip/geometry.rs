@@ -18,11 +18,11 @@ pub(super) fn transformed_rounded_shape(
     if scale_x == 0 || scale_y == 0 {
         return Ok(None);
     }
-    let scale = |radius: u32| -> Result<(u64, u64), CrossPlaneClipError> {
+    let scale = |radius: crate::CornerRadius| -> Result<(u64, u64), CrossPlaneClipError> {
         let overflow = || CrossPlaneClipError::overflow("cross-plane rounded radius overflowed");
         Ok((
-            u64::from(radius).checked_mul(scale_x).ok_or_else(overflow)?,
-            u64::from(radius).checked_mul(scale_y).ok_or_else(overflow)?,
+            u64::from(radius.x).checked_mul(scale_x).ok_or_else(overflow)?,
+            u64::from(radius.y).checked_mul(scale_y).ok_or_else(overflow)?,
         ))
     };
     let [top_left, top_right, bottom_right, bottom_left] = radii.to_array();
@@ -95,8 +95,10 @@ pub(super) fn clip_chain_fingerprint(chain: &PaintClipChain) -> u64 {
             hash = hash.wrapping_mul(1_099_511_628_211);
         }
         for radius in clip.shape().radii().unwrap_or_default().to_array() {
-            hash ^= u64::from(radius);
-            hash = hash.wrapping_mul(1_099_511_628_211);
+            for axis in [radius.x, radius.y] {
+                hash ^= u64::from(axis);
+                hash = hash.wrapping_mul(1_099_511_628_211);
+            }
         }
         let transform = clip.transform();
         for value in

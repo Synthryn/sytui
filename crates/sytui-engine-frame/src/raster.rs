@@ -345,8 +345,7 @@ impl RasterCanvas {
             height + 2.0 * spread,
         );
         // CSS grows only rounded corners with the spread.
-        let radii = corner_coords(shadow.radii)
-            .map(|radius| if radius == 0.0 { 0.0 } else { (radius + spread).max(0.0) });
+        let radii = grown_corners(corner_coords(shadow.radii), spread);
         let Some(path) = rounded_rect_path(shape, radii) else { return Ok(()) };
         let mut coverage = padded_shadow_mask(self.bounds, shadow_extent(shadow.blur_radius))?;
         coverage.fill_path(&path, FillRule::Winding, true, Transform::identity());
@@ -384,8 +383,7 @@ impl RasterCanvas {
             width - 2.0 * spread,
             height - 2.0 * spread,
         );
-        if let Some(path) = rounded_rect_path(hole, radii.map(|radius| (radius - spread).max(0.0)))
-        {
+        if let Some(path) = rounded_rect_path(hole, inset_corners(radii, [spread; 4])) {
             coverage.fill_path(&path, FillRule::Winding, true, Transform::identity());
         }
         for value in coverage.data_mut() {
@@ -534,12 +532,36 @@ pub enum RasterClipShape<'a> {
     Paint(&'a PaintClip),
 }
 
-/// Corner radii as raster coordinates, clockwise from the top-left.
-fn corner_coords(radii: CornerRadii) -> [f32; 4] {
-    radii.to_array().map(coord)
+/// Corner radii as raster coordinates: `(x, y)` of each, clockwise from the top-left.
+type Corners = [(f32, f32); 4];
+
+fn corner_coords(radii: CornerRadii) -> Corners {
+    radii.to_array().map(|corner| (coord(corner.x), coord(corner.y)))
 }
 
-fn rounded_rect_path(rect: (f32, f32, f32, f32), radii: [f32; 4]) -> Option<tiny_skia::Path> {
+/// The radii of the edge `[top, right, bottom, left]` inside the one `radii` curve.
+fn inset_corners(
+    [top_left, top_right, bottom_right, bottom_left]: Corners,
+    [top, right, bottom, left]: [f32; 4],
+) -> Corners {
+    let inset =
+        |(x, y): (f32, f32), across: f32, down: f32| ((x - across).max(0.0), (y - down).max(0.0));
+    [
+        inset(top_left, left, top),
+        inset(top_right, right, top),
+        inset(bottom_right, right, bottom),
+        inset(bottom_left, left, bottom),
+    ]
+}
+
+/// The radii of the edge `by` pixels outside the one `radii` curve; a square corner stays square.
+fn grown_corners(radii: Corners, by: f32) -> Corners {
+    radii.map(|(x, y)| {
+        if x <= 0.0 || y <= 0.0 { (0.0, 0.0) } else { ((x + by).max(0.0), (y + by).max(0.0)) }
+    })
+}
+
+fn rounded_rect_path(rect: (f32, f32, f32, f32), radii: Corners) -> Option<tiny_skia::Path> {
     let mut builder = PathBuilder::new();
     push_rounded_rect(&mut builder, rect, radii)?;
     builder.finish()
@@ -548,14 +570,14 @@ fn rounded_rect_path(rect: (f32, f32, f32, f32), radii: [f32; 4]) -> Option<tiny
 /// A ring `stroke` pixels wide inside `rect`, filled with the even-odd rule.
 fn rounded_ring_path(
     (x, y, width, height): (f32, f32, f32, f32),
-    radii: [f32; 4],
+    radii: Corners,
     stroke: f32,
 ) -> Option<tiny_skia::Path> {
     let mut builder = PathBuilder::new();
     push_rounded_rect(&mut builder, (x, y, width, height), radii)?;
     let inner = (x + stroke, y + stroke, width - 2.0 * stroke, height - 2.0 * stroke);
     if inner.2 > 0.0 && inner.3 > 0.0 {
-        push_rounded_rect(&mut builder, inner, radii.map(|radius| (radius - stroke).max(0.0)))?;
+        push_rounded_rect(&mut builder, inner, inset_corners(radii, [stroke; 4]))?;
     }
     builder.finish()
 }
@@ -566,11 +588,22 @@ const K: f32 = 0.552_284_8;
 fn push_rounded_rect(
     builder: &mut PathBuilder,
     rect: (f32, f32, f32, f32),
-    radii: [f32; 4],
+    radii: Corners,
 ) -> Option<()> {
     let (width, height) = (rect.2, rect.3);
-    let radii = radii.map(|radius| radius.min(width / 2.0).min(height / 2.0).max(0.0));
-    push_elliptic_rect(builder, rect, radii.map(|radius| (radius, radius)))
+    let [top_left, top_right, bottom_right, bottom_left] = radii;
+    // As CSS does, shrink every radius by one factor until neighbours fit on their side: a
+    // spread or a gap can leave a box smaller than its corners.
+    let factor = [
+        (width, top_left.0 + top_right.0),
+        (height, top_right.1 + bottom_right.1),
+        (width, bottom_right.0 + bottom_left.0),
+        (height, bottom_left.1 + top_left.1),
+    ]
+    .into_iter()
+    .filter(|(_, sum)| *sum > 0.0)
+    .fold(1.0_f32, |factor, (side, sum)| factor.min(side.max(0.0) / sum));
+    push_elliptic_rect(builder, rect, radii.map(|(x, y)| (x * factor, y * factor)))
 }
 
 /// A rectangle whose corners are quarter ellipses of the `(x, y)` radii, clockwise from the

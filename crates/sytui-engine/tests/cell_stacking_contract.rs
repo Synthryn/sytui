@@ -176,3 +176,24 @@ fn text_with_its_own_vertical_gradient_shows_its_blanks_like_its_letters() {
     assert_ne!(blank, AnsiColor::Default, "the gradient fills the span");
     assert_eq!(blank, colors(&frame, 0, 2).1);
 }
+
+#[test]
+fn a_padding_box_background_leaves_the_border_cells_unfilled() {
+    let blue = AnsiColor::TrueColor { red: 0, green: 0, blue: 255 };
+    for (clip, border_background) in [(None, blue), (Some("padding-box"), AnsiColor::Default)] {
+        let mut mutations = vec![
+            view(handle(2), handle(1)),
+            style(handle(2), "background", word("truecolor:0000ff")),
+        ];
+        mutations.extend(bordered(handle(2), &word("sum(1,0,0,0,0,0)")));
+        mutations.extend(size(handle(2), 6, 3));
+        if let Some(clip) = clip {
+            mutations.push(style(handle(2), "background-clip", word(clip)));
+        }
+        let frame = screen(mutations, AnsiColorDepth::TrueColor);
+        assert_eq!(row(&frame, 0), "\u{250c}\u{2500}\u{2500}\u{2500}\u{2500}\u{2510}      ");
+        assert_eq!(colors(&frame, 0, 0).1, border_background, "{clip:?}");
+        assert_eq!(colors(&frame, 1, 0).1, border_background, "{clip:?}");
+        assert_eq!(colors(&frame, 1, 1).1, blue, "{clip:?}");
+    }
+}

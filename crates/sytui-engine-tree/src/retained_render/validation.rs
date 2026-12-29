@@ -53,13 +53,35 @@ pub(super) const STYLE_SHADOW_INSET: &str = "shadowInset";
 pub(super) const STYLE_GRADIENT_SHAPE: &str = "gradientShape";
 pub(super) const STYLE_TEXT_POLICY: &str = "textPolicy";
 
+/// The radii retained as a percentage of the box, as fractions of it, clockwise from the
+/// top-left; a corner's own radius overrides the box's.
+pub(super) fn corner_fractions(node: &crate::node::RetainedNode) -> [Option<f64>; 4] {
+    STYLE_CORNER_RADII.map(|key| {
+        match node.styles.get(key).or_else(|| node.styles.get(STYLE_RADIUS)) {
+            Some(PropertyValue::Text(value)) => {
+                let percent: f64 = value.as_str().strip_suffix('%')?.parse().ok()?;
+                Some(percent.clamp(0.0, 100_000.0) / 100.0)
+            }
+            _ => None,
+        }
+    })
+}
+
+/// A radius in logical pixels; zero for a percentage, which the lowering resolves on the box.
+fn style_radius(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePipelineError> {
+    match node.styles.get(key) {
+        Some(PropertyValue::Text(value)) if value.as_str().ends_with('%') => Ok(0),
+        _ => style_u32(node, key),
+    }
+}
+
 fn style_corner_radii(
     node: &crate::node::RetainedNode,
 ) -> Result<[Option<u32>; 4], FramePipelineError> {
     let mut radii = [None; 4];
     for (radius, key) in radii.iter_mut().zip(STYLE_CORNER_RADII) {
         if node.styles.contains_key(key) {
-            *radius = Some(style_u32(node, key)?);
+            *radius = Some(style_radius(node, key)?);
         }
     }
     Ok(radii)
@@ -186,8 +208,9 @@ pub(super) fn computed_style(
     // route rasterizes. Cells draw it as one rounded line in each side's
     // padding cell, so the line never covers content; a side without padding
     // (and every side of a square box, whose edge is sub-cell) draws nothing.
-    let rounded = style_u32(node, STYLE_RADIUS)? > 0
-        || style_corner_radii(node)?.iter().flatten().any(|radius| *radius > 0);
+    let rounded = style_radius(node, STYLE_RADIUS)? > 0
+        || style_corner_radii(node)?.iter().flatten().any(|radius| *radius > 0)
+        || corner_fractions(node).iter().flatten().any(|fraction| *fraction > 0.0);
     let padding = layout.padding();
     let bare = |padding: u32| implicit_border_width.max(u32::from(rounded && padding > 0));
     let border_widths = style_border_widths(
@@ -212,7 +235,7 @@ pub(super) fn computed_style(
         foreground,
         background,
         border,
-        style_u32(node, STYLE_RADIUS)?,
+        style_radius(node, STYLE_RADIUS)?,
         gradient,
         shadow,
         opacity,

@@ -523,6 +523,10 @@ impl LayoutMapper {
                 | "border"
                 // Line styles and outlines are painted only; they reserve no layout space.
                 | "border-style"
+                | "border-top-color"
+                | "border-right-color"
+                | "border-bottom-color"
+                | "border-left-color"
                 | "border-top-style"
                 | "border-right-style"
                 | "border-bottom-style"
@@ -546,6 +550,7 @@ impl LayoutMapper {
                 | "gradientDirection"
                 | "gradientShape"
                 | "shadowInset"
+                | "background-clip"
                 | "filter"
                 | "opacity"
                 | "translate"

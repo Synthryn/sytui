@@ -486,9 +486,16 @@ fn lower_paint(property: &str, tokens: &[Tok]) -> Res<Fields> {
         "outline-style" => kw("outline-style", tokens, BORDER_STYLES),
         "outline-width" => one("outline-width", LoweredValue::Length(border_width_value(tokens)?)),
         "outline-offset" => length("outline-offset", tokens, SIGNED_NO_PERCENT),
-        "background-clip" | "-webkit-background-clip" => {
-            kw("background-clip", tokens, &[("text", "text")])
-        }
+        "background-clip" | "-webkit-background-clip" => kw(
+            "background-clip",
+            tokens,
+            &[
+                ("text", "text"),
+                ("border-box", "border-box"),
+                ("padding-box", "padding-box"),
+                ("content-box", "content-box"),
+            ],
+        ),
         "background-image" => {
             one("background-image", LoweredValue::Gradient(parse_gradient(tokens)?))
         }
