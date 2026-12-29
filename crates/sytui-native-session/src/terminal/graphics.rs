@@ -174,13 +174,13 @@ impl NativeTerminal {
 
     /// What the host is told about the proof, and with it how the next frame is laid out:
     /// `pending` while frames are laid out for graphics ahead of it, `holding` before the first
-    /// frame while the start questions are out, `cells` once it settled on cells, else `open`.
+    /// frame while the graphics questions are out, `cells` once it settled on cells, else `open`.
     pub(crate) fn graphics_proof(&self) -> &'static str {
         if !self.renders_kitty_graphics() {
             match self.pending_frame.get() {
                 PendingFrame::Open { .. } => return "pending",
                 PendingFrame::Unclaimed
-                    if self.painted_route.is_none() && self.startup_probe_in_flight() =>
+                    if self.painted_route.is_none() && self.graphics_probe_in_flight() =>
                 {
                     return "holding";
                 }
