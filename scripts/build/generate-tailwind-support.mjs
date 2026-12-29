@@ -146,6 +146,23 @@ const CATEGORY_NOTES = {
     "half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { --spacing: 0.5rem }` makes",
     "`px-N` and `gap-N` exactly N columns and `py-N` exactly N/2 rows (`py-4` adds two rows above and two below,",
     '`px-4` four columns). It also works on a subtree: `style={{ "--spacing": "0.5rem" }}`.',
+    "",
+    "Padding rounds to the nearest whole cell and a half goes up, so on cells these steps look the",
+    "same: `px-0.5`, `px-1` and `px-2` (one column), `px-3` and `px-4` (two), `px-5` and `px-6`",
+    "(three); `py-0.5` to `py-5` (one row), `py-6` and `py-8` (two), `py-10` and `py-12` (three).",
+  ],
+  "Borders/radius": [
+    "On cells a border is one line glyph, so these look the same on a bordered box: every width from",
+    "`border` to `border-8`; every ring width from `ring-1` to `ring-8`; every radius from",
+    "`rounded-xs` to `rounded-full`. Measured on the cell route only.",
+  ],
+  Effects: [
+    "On cells every shadow size from `shadow-xs` to `shadow-2xl` looks the same on a small bordered",
+    "box. Measured on the cell route only.",
+  ],
+  Transitions: [
+    "Five properties animate: `color`, `background-color`, `opacity`, `translate` and `scale`. A",
+    "change of any other property applies at once, also under `transition-all`.",
   ],
   "State variants": [
     "Variants are evaluated by the Tailwind lowering and the engine's condition evaluator, not by the",
