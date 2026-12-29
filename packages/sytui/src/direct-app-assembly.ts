@@ -577,6 +577,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     testIdOf: (node) => testIdOf(graph.resolve(node)),
     sourceTextOf: (node) => sourceTextOf(graph, node),
     renderRoot,
+    tellArrivals: (placements, batch) => graph.tellArrivals(placements, batch),
     bind: hostLink.bind,
     profiler,
     prepare: () => renderer.ready,

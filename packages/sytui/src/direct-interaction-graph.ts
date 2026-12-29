@@ -1,6 +1,6 @@
 import { EventDispatcher } from "./core/interaction-events.ts";
 import { type InteractionResult } from "./core/interaction-shared.ts";
-import type { InputInteractionArtifactSnapshot } from "./host/index.ts";
+import type { InputInteractionArtifactSnapshot, NativeGeometryPlacement } from "./host/index.ts";
 
 import {
   bindInstanceFocus,
@@ -67,6 +67,13 @@ export interface DirectInteractionGraph
   observeKey(event: DirectKeyObservation): void;
   /** Hands one pointer report to the global observers, in subscription order. */
   observePointer(event: DirectPointerObservation): void;
+  /** Tells the elements that wait for their first place, each inside `batch`, what `placements` says. */
+  tellArrivals(
+    placements: readonly NativeGeometryPlacement[],
+    batch: (run: () => void) => void,
+  ): void;
+  /** Tells the commit observers that a commit reached the terminal. */
+  observeCommit(): void;
   /** Hands one scrolled container to the scroll observers. */
   observeScroll(scrolled: DirectInstance): void;
   /** The mounted elements with an `onLayoutChange` or `onScroll` handler, by native node. */
@@ -133,6 +140,8 @@ class Graph implements DirectInteractionGraph {
   readonly #modals = new Set<DirectInstance>();
   readonly #keyListeners = new Set<(event: DirectKeyObservation) => void>();
   readonly #pointerListeners = new Set<(event: DirectPointerObservation) => void>();
+  readonly #arrivals = new Map<bigint, (rect: DirectRect) => void>();
+  readonly #commitListeners = new Set<() => void>();
   readonly #scrollListeners = new Set<(scrolled: DirectInstance) => void>();
 
   constructor(options: DirectInteractionGraphOptions) {
@@ -243,6 +252,35 @@ class Graph implements DirectInteractionGraph {
     };
   }
 
+  awaitPlace(instance: DirectInstance, listener: (rect: DirectRect) => void): () => void {
+    const { node } = instance.handle;
+    this.#arrivals.set(node, listener);
+    return () => {
+      if (this.#arrivals.get(node) === listener) this.#arrivals.delete(node);
+    };
+  }
+
+  tellArrivals(
+    placements: readonly NativeGeometryPlacement[],
+    batch: (run: () => void) => void,
+  ): void {
+    if (this.#arrivals.size === 0) return;
+    for (const { nativeNode, rect } of placements) {
+      const node = BigInt(nativeNode);
+      const listener = this.#arrivals.get(node);
+      if (listener === undefined) continue;
+      this.#arrivals.delete(node);
+      batch(() => listener(rect));
+    }
+  }
+
+  subscribeCommit(listener: () => void): () => void {
+    this.#commitListeners.add(listener);
+    return () => {
+      this.#commitListeners.delete(listener);
+    };
+  }
+
   subscribeScroll(listener: (scrolled: DirectInstance) => void): () => void {
     this.#scrollListeners.add(listener);
     return () => {
@@ -263,6 +301,10 @@ class Graph implements DirectInteractionGraph {
 
   observePointer(event: DirectPointerObservation): void {
     for (const listener of Array.from(this.#pointerListeners)) listener(event);
+  }
+
+  observeCommit(): void {
+    for (const listener of Array.from(this.#commitListeners)) listener();
   }
 
   observeScroll(scrolled: DirectInstance): void {

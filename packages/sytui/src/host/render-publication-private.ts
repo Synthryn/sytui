@@ -24,6 +24,7 @@ import {
   type OwnedNativeOutputReservation,
 } from "./native-output.ts";
 import type { NativeCommitContext } from "./native-context.ts";
+import { runRenderLayoutEffects } from "./render-layout-effects.ts";
 
 import { getRenderPublicationControl } from "./render-publication-control.ts";
 import {
@@ -468,11 +469,18 @@ const ROOT_PROJECTION_ACTIVE = new WeakMap<InputInteractionHost, RootProjectionO
 const ROOT_PROJECTION_INSTALLATIONS = new WeakMap<object, RootProjectionInstallation>();
 const ROOT_PROJECTION_CANDIDATES = new WeakMap<object, RootProjectionInstallation>();
 
+/** What the native layout made of a rendered frame. */
+interface NativeRenderProjection {
+  readonly artifacts: InputInteractionArtifactSnapshot;
+  /** The layout effects changed the tree: the frame is out of date before it is written. */
+  readonly outdated: boolean;
+}
+
 interface NativeRenderLayout {
   readonly attempt: RenderPublicationAttempt;
   /** The host's validated copy of `attempt.sourceArtifacts`: evidence is checked and projected against it. */
   readonly prepared: InputInteractionArtifactSnapshot;
-  readonly resolve: (artifacts: InputInteractionArtifactSnapshot) => void;
+  readonly resolve: (projection: NativeRenderProjection) => void;
   readonly reject: (cause: unknown) => void;
   readonly resumed: Promise<void>;
   readonly resume: () => void;
@@ -535,7 +543,7 @@ export function beginNativeRenderLayout(
   attempt: RenderPublicationAttempt,
   prepared: InputInteractionArtifactSnapshot,
 ): Readonly<{
-  projected: Promise<InputInteractionArtifactSnapshot>;
+  projected: Promise<NativeRenderProjection>;
   finish: (discard: boolean) => Promise<void>;
   retire: () => void;
 }> | null {
@@ -544,11 +552,7 @@ export function beginNativeRenderLayout(
   if (NATIVE_RENDER_LAYOUTS.has(host)) throw new Error("native render layout already pending");
   const { promise: resumed, resolve: resume } = Promise.withResolvers<void>();
   const { promise: completed, resolve: settle } = Promise.withResolvers<void>();
-  const {
-    promise: projected,
-    resolve,
-    reject,
-  } = Promise.withResolvers<InputInteractionArtifactSnapshot>();
+  const { promise: projected, resolve, reject } = Promise.withResolvers<NativeRenderProjection>();
   const layout: NativeRenderLayout = {
     attempt,
     prepared,
@@ -624,7 +628,7 @@ export async function stageNativeRenderLayout(
       checked.value,
     );
     stageRenderProjection(host, projected, evidence);
-    layout.resolve(projected);
+    layout.resolve({ artifacts: projected, outdated: runRenderLayoutEffects(host, evidence) });
   } catch (cause: unknown) {
     layout.reject(cause);
     layout.settle();

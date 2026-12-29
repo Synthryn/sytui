@@ -5,6 +5,7 @@ import type { InlineBridge } from "./inline-bridge.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
 import type { DirectOverlays } from "./direct-overlay-plan.ts";
 import type { NativeMutationTransactionAllocator } from "./host/index.ts";
+import type { RenderLayoutEffects } from "./host/render-layout-effects.ts";
 import type { NativeLoaderOptions } from "./host/native-public-types.ts";
 import type { DirectInputHooks, DirectStyleNodes } from "./direct-event-types.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
@@ -67,6 +68,11 @@ export interface DirectFrameHost {
   readonly renderRoot: SytuiRenderRoot;
   /** Raw key, press, hover and focus handlers around the host input route. */
   readonly events: DirectInputHooks;
+  /**
+   * Tells the elements that wait for their first place where a frame puts them, before it is
+   * written. True when one of them changed the tree, which makes the frame outdated.
+   */
+  readonly layoutEffects: RenderLayoutEffects;
   bind(host: DirectHostBindings): void;
   /** Settles once the application's style compiler exists; `start` and `run` wait for it before the first frame. */
   readonly prepare: () => Promise<void>;

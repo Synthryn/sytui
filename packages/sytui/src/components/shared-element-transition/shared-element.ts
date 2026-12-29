@@ -1,4 +1,3 @@
-import { startTimer } from "../../runtime/timers.ts";
 import {
   createElement,
   useContext,
@@ -10,7 +9,12 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
-import type { DirectHandle, DirectRect } from "../../react/index.ts";
+import {
+  focusHostOf,
+  instanceOfHandle,
+  type DirectHandle,
+  type DirectRect,
+} from "../../react/index.ts";
 import type { LayoutEvent } from "../shared/events.ts";
 import {
   toIntrinsicProps,
@@ -18,7 +22,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { useEvent, useRefProp } from "../shared/utils.ts";
+import { useEvent, useHandleRef, useMergedRefs } from "../shared/utils.ts";
 import { SharedElementContext } from "./shared-element-transition.ts";
 
 export interface SharedElementRenderProps extends RenderValues {
@@ -83,13 +87,14 @@ const transition = (ms: number): CSSProperties => ({
  * motion engine, which never transitions an element's first evaluation, sees each step: hidden at
  * its new place (already on its first commit when a same-named element is placed; no transition,
  * and by `visibility`, since a translucent box makes the engine draw everything behind it as one
- * image); once the host reports where that is, shown at the old place (a 1 ms transition); then
- * back at no offset over `duration`. Cell terminals ignore translate and scale, so there it simply
- * appears in its place.
+ * image), which the host does not draw once it told the element its place; shown at the old place;
+ * then, once that frame is out, back at no offset over `duration`. Cell terminals ignore translate
+ * and scale, so there it simply appears in its place.
  */
 export function SharedElement(props: SharedElementProps): ReactElement {
-  const refProp = useRefProp(props);
-  const { name } = props;
+  const element = useHandleRef();
+  const { name, ref: outer } = props;
+  const ref = useMergedRefs(outer, element);
   const duration = props.duration ?? DEFAULT_SHARED_ELEMENT_DURATION;
   const store = useContext(SharedElementContext);
   // An element that renders while a same-named one is placed is the arrival of a move: commit it hidden at once, not visible first.
@@ -119,10 +124,24 @@ export function SharedElement(props: SharedElementProps): ReactElement {
     origin.current = previous;
     setPhase("hidden");
   });
+  const place = useEvent((rect: DirectRect): void => {
+    placed.current = rect;
+    store?.placed.set(name, rect);
+    const from = origin.current;
+    if (from === null) return;
+    origin.current = null;
+    move.current = { from, releasedAt: null };
+    setOffset(offsetStyle(from, rect));
+    setPhase("offset");
+  });
   useLayoutEffect(() => {
     if (store === null) return undefined;
     arrive();
+    const instance = element.current === null ? undefined : instanceOfHandle(element.current);
+    const stop =
+      instance === undefined ? undefined : focusHostOf(instance)?.awaitPlace(instance, place);
     return () => {
+      stop?.();
       const rect = placed.current;
       if (rect === null) return;
       if (store.placed.get(name) === rect) store.placed.delete(name);
@@ -133,26 +152,20 @@ export function SharedElement(props: SharedElementProps): ReactElement {
         if (store.departed.get(name) === left) store.departed.delete(name);
       });
     };
-  }, [store, name, arrive, presented]);
+  }, [store, name, element, arrive, place, presented]);
   const onLayoutChange = useEvent((event: LayoutEvent): void => {
-    placed.current = event.rect;
-    store?.placed.set(name, event.rect);
-    const from = origin.current;
-    if (from === null) return;
-    origin.current = null;
-    move.current = { from, releasedAt: null };
-    setOffset(offsetStyle(from, event.rect));
-    setPhase("offset");
+    place(event.rect);
   });
-  // The offset commit is the one that has to reach the engine before the last one is made.
+  // The engine has to see the offset by itself before the move back starts.
   useEffect(() => {
     if (phase !== "offset") return undefined;
-    const timer = startTimer(() => {
+    const instance = element.current === null ? undefined : instanceOfHandle(element.current);
+    if (instance === undefined) return undefined;
+    return focusHostOf(instance)?.subscribeCommit(() => {
       if (move.current !== null) move.current.releasedAt = performance.now();
       setPhase("settle");
-    }, 0);
-    return () => timer.cancel();
-  }, [phase]);
+    });
+  }, [phase, element]);
   const defaultStyle: CSSProperties | undefined =
     phase === "hidden"
       ? { visibility: "hidden" }
@@ -176,7 +189,7 @@ export function SharedElement(props: SharedElementProps): ReactElement {
       pointerEvents: "none",
       ...resolved,
       onLayoutChange,
-      ...refProp,
+      ref,
     }),
   );
 }

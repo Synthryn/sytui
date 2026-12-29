@@ -287,6 +287,7 @@ async function executeLeasedTerminalRender(
   options: LeasedTerminalRenderExecutionOptions,
 ): Promise<NodeHostWriteReceipt | null> {
   const control = getRenderPublicationControl(options.interaction);
+  let outdatedReplaced = false;
   for (let replacement = 0; replacement < POINTER_CANCEL_REPLACEMENTS; replacement += 1) {
     const { rendered, candidate } = await renderWithCancellation(options, options.context());
     try {
@@ -302,12 +303,20 @@ async function executeLeasedTerminalRender(
       try {
         if (layout !== null) {
           prepareTerminalRender(options, candidate, attempt);
-          const projected = await rejectInteractionOnAbort(
+          const { artifacts: projected, outdated } = await rejectInteractionOnAbort(
             layout.projected,
             options.signal,
             options.cancellation,
           );
           options.assertLifecycle();
+          // Once per frame: layout effects that keep changing the tree must not hold it back.
+          if (outdated && !outdatedReplaced) {
+            outdatedReplaced = true;
+            await layout.finish(true);
+            retireRenderCandidate(candidate, options);
+            options.onReplaceCandidate();
+            continue;
+          }
           // A projection that moved nothing leaves the frame's own preparation standing.
           if (preparation === null || !sameProjectedParts(projected, preparation.artifacts)) {
             // Moved geometry is prepared in full: a restamp would keep the committed arrays.
