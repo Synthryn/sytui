@@ -101,7 +101,7 @@ const SCENARIOS = {
     ready: SHOWCASE_READY,
     // The first press opens the list at its trigger.
     key: (index, at) =>
-      index === 0 ? clickAt(...at("Medium", [48, 17])) : (index - 1) % 4 < 2 ? "\x1b[B" : "\x1b[A",
+      index === 0 ? clickAt(...at("Medium", [48, 17])) : index % 2 === 1 ? "\x1b[B" : "\x1b[A",
   },
   // Press on the plane left of its thumb, then each step sweeps across it in one read.
   "colorarea-drag": {
