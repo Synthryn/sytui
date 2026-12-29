@@ -1,4 +1,4 @@
-import type { NativeGeometryPlacement } from "./native-geometry.ts";
+import type { NativeGeometryPlacement } from "./native-geometry-model.ts";
 
 /**
  * Nodes out of view only because a scroll owner clipped them. They stay focusable: the native

@@ -1,9 +1,9 @@
+import type { NativeGeometryFailure } from "./native-geometry.ts";
 import type {
-  NativeGeometryFailure,
   NativeGeometryPlacement,
   NativeGeometryTarget,
   NativeGeometryVisibleChildAnchor,
-} from "./native-geometry.ts";
+} from "./native-geometry-model.ts";
 import { isRecord, isUint32 } from "../runtime/guards.ts";
 
 type NativeGeometryTargetParser = (

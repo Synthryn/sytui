@@ -8,7 +8,7 @@ import type {
 import type {
   NativeGeometryHitRegion,
   NativeGeometryPlacement,
-} from "../../src/host/native-geometry.ts";
+} from "../../src/host/native-geometry-model.ts";
 import { projectNativeEvidence } from "../../src/host/native-interaction-projection.ts";
 import { scrollRevealableNodeIds } from "../../src/host/native-interaction-reveal.ts";
 import {

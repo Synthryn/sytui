@@ -8,7 +8,7 @@ import type {
   NativeGeometryPlacement,
   NativeGeometryTarget,
   NativeInteractionGeometry,
-} from "./native-geometry.ts";
+} from "./native-geometry-model.ts";
 import type {
   NativeIdentityIndex,
   NativeInteractionEvidence,

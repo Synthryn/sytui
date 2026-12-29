@@ -5,10 +5,12 @@ import {
   nativeGeometrySnapshot,
   parseNativeGeometry,
   type NativeGeometryFailure,
-  type NativeGeometryHitRegion,
-  type NativeGeometryPlacement,
-  type NativeInteractionGeometry,
 } from "./native-geometry.ts";
+import type {
+  NativeGeometryHitRegion,
+  NativeGeometryPlacement,
+  NativeInteractionGeometry,
+} from "./native-geometry-model.ts";
 import { unpackNativeGeometry, type NativeGeometryShift } from "./native-geometry-packed.ts";
 import { shiftPlacement } from "./geometry-translation.ts";
 import { recordArrayPatch } from "../runtime/array-patch.ts";

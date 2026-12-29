@@ -6,7 +6,7 @@ import { projectNativeModalFocusScopes } from "../../src/host/native-modal-scope
 import type {
   NativeGeometryPlacement,
   NativeInteractionGeometry,
-} from "../../src/host/native-geometry.ts";
+} from "../../src/host/native-geometry-model.ts";
 
 function placement(
   node: string,

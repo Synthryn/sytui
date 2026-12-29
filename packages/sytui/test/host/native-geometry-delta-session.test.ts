@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createElement, type ReactElement } from "react";
 import { createDirectScene } from "./direct-scene.ts";
 import { eventually } from "../support/eventually.ts";
-import type { NativeInteractionGeometry } from "../../src/host/native-geometry.ts";
+import type { NativeInteractionGeometry } from "../../src/host/native-geometry-model.ts";
 import { createNativeSession } from "../../src/host/native-loader.ts";
 
 const viewport = Object.freeze({ columns: 80, rows: 24 });

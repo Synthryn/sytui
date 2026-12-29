@@ -4,12 +4,14 @@ import {
   MAX_NATIVE_GEOMETRY_HIT_REGIONS,
   MAX_NATIVE_GEOMETRY_PLACEMENTS,
   type NativeGeometryFailure,
-  type NativeGeometryHitRegion,
-  type NativeGeometryPlacement,
-  type NativeGeometryRect,
-  type NativeGeometrySides,
-  type NativeGeometryTarget,
 } from "./native-geometry.ts";
+import type {
+  NativeGeometryHitRegion,
+  NativeGeometryPlacement,
+  NativeGeometryRect,
+  NativeGeometrySides,
+  NativeGeometryTarget,
+} from "./native-geometry-model.ts";
 import { isRecord } from "../runtime/guards.ts";
 
 // The record layouts are documented on `NativeGeometryPacked` in the native session crate.

@@ -5,129 +5,16 @@ import {
   parseNativeGeometryVisibleChildAnchor,
   validateNativeGeometryVisibleChildAnchors,
 } from "./native-geometry-visible-anchor.ts";
+import type {
+  NativeGeometryRect,
+  NativeGeometryTarget,
+  NativeGeometryWitness,
+  NativeGeometryPlacement,
+  NativeGeometryHitRegion,
+  NativeGeometryMask,
+  NativeInteractionGeometry,
+} from "./native-geometry-model.ts";
 import { isRecord, isUint32 } from "../runtime/guards.ts";
-
-export interface NativeGeometryRect {
-  readonly column: number;
-  readonly row: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-export interface NativeGeometrySize {
-  readonly width: number;
-  readonly height: number;
-}
-
-export interface NativeGeometryScroll {
-  readonly columns: number;
-  readonly rows: number;
-}
-
-export interface NativeGeometryTarget {
-  readonly node: string;
-  readonly generation: string;
-  readonly nativeNode: string;
-}
-
-/** Cells on each side of a box. */
-export interface NativeGeometrySides {
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly left: number;
-}
-
-/** One flag for each axis. */
-export interface NativeGeometryAxes {
-  readonly columns: boolean;
-  readonly rows: boolean;
-}
-
-/** Generation-bound direct child and row offsets for one visible scroll anchor. */
-export interface NativeGeometryVisibleChildAnchor {
-  readonly child: NativeGeometryTarget;
-  readonly intraChildRow: number;
-  readonly viewportRow: number;
-}
-
-/** Commit identity and viewport that produced one native geometry snapshot. */
-export interface NativeGeometryWitness {
-  readonly transaction: string;
-  readonly sessionGeneration: string;
-  readonly sceneRevision: string;
-  readonly rootEpoch: string;
-  readonly columns: number;
-  readonly rows: number;
-}
-
-export interface NativeGeometryPlacement {
-  readonly node: string;
-  readonly generation: string;
-  readonly owner: string | null;
-  readonly nativeNode: string;
-  readonly nativeOwner: string | null;
-  readonly rect: NativeGeometryRect;
-  readonly contentRect: NativeGeometryRect;
-  readonly clippedRect: NativeGeometryRect | null;
-  readonly scrollExtent: NativeGeometrySize;
-  readonly scrollOffset: NativeGeometryScroll;
-  readonly visible: boolean;
-  readonly isOverlay: boolean;
-  readonly zIndex: number;
-  readonly sourceOrder: number;
-  readonly backdrop?: boolean;
-  /** Generation-bound modal scope for this placement, when present. */
-  readonly modalScope?: NativeGeometryTarget | null;
-  /** Measured visible direct-child anchor for a vertically scrollable placement. */
-  readonly visibleChildAnchor?: NativeGeometryVisibleChildAnchor | null;
-  /** The placement's `scroll-margin` in cells, when it has one. */
-  readonly scrollMargin?: NativeGeometrySides;
-  /** The container's `scroll-padding` in cells, when it has one. */
-  readonly scrollPadding?: NativeGeometrySides;
-  /** Axes that overflow but that the wheel and the keys leave alone (`overflow: hidden`). */
-  readonly scrollLocked?: NativeGeometryAxes;
-}
-
-/**
- * Native applied hit geometry, not a projection of semantic interaction policy.
- * Optional pointerEvents and disabled values may differ from Button.disabled
- * and semantic hit-region policy; use current semantic artifacts and validated
- * native routing to determine effective input eligibility.
- */
-export interface NativeGeometryHitRegion {
-  readonly target: NativeGeometryTarget;
-  readonly owner: NativeGeometryTarget;
-  readonly rect: NativeGeometryRect;
-  readonly clipRect: NativeGeometryRect | null;
-  readonly ownerSpan: NativeGeometryRect | null;
-  readonly scrollOffset: NativeGeometryScroll;
-  readonly visible: boolean;
-  readonly paintOrder: number;
-  readonly backdrop?: boolean;
-  /** Generation-bound modal scope for this hit target, when present. */
-  readonly modalScope?: NativeGeometryTarget | null;
-  readonly pointerEvents?: "auto" | "none";
-  readonly disabled?: boolean;
-  readonly roundedMask?: NativeGeometryMask | null;
-}
-
-interface NativeGeometryMask {
-  readonly bounds: NativeGeometryRect;
-  readonly depth: number;
-  readonly shapeGeneration: string;
-  readonly data: Uint8Array;
-}
-
-/** Bounded native placement geometry captured by one applied frame. */
-export interface NativeInteractionGeometry {
-  readonly geometryHash: string;
-  readonly witness: NativeGeometryWitness;
-  /** Responsive conditions selected by the native layout solve. */
-  readonly activeConditions?: readonly string[];
-  readonly placements: readonly NativeGeometryPlacement[];
-  readonly hitRegions: readonly NativeGeometryHitRegion[];
-}
 
 export const MAX_NATIVE_GEOMETRY_PLACEMENTS = 65_536;
 export const MAX_NATIVE_GEOMETRY_HIT_REGIONS = MAX_NATIVE_GEOMETRY_PLACEMENTS;

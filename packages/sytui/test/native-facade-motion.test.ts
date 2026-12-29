@@ -22,7 +22,10 @@ import {
   type NativeFacadePendingCommit,
   type NativeFacadePendingPublication,
 } from "../src/native-facade-commit.ts";
-import type { NativeGeometryHitRegion, NativeGeometryRect } from "../src/host/native-geometry.ts";
+import type {
+  NativeGeometryHitRegion,
+  NativeGeometryRect,
+} from "../src/host/native-geometry-model.ts";
 import { nativeInputEvidence, nativeInteractionArtifacts } from "./native-facade-fixtures.ts";
 import { omitUndefined, omitUndefinedFor } from "../src/runtime/optional.ts";
 

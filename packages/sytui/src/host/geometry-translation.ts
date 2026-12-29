@@ -1,4 +1,4 @@
-import type { NativeGeometryPlacement, NativeGeometryRect } from "./native-geometry.ts";
+import type { NativeGeometryPlacement, NativeGeometryRect } from "./native-geometry-model.ts";
 
 function shiftRect(rect: NativeGeometryRect, columns: number, rows: number): NativeGeometryRect {
   return Object.freeze({
