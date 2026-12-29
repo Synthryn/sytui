@@ -36,7 +36,9 @@ fn is_plain(node: &LayoutNode) -> bool {
         && node.flex_grow == 0
         && node.has_auto_width()
         && node.flex_basis == LayoutLength::Auto
-        && node.min_width.is_none()
+        // `min-width: 0` only lets the box shrink below its text.
+        && node.min_width.unwrap_or(0) == 0
+        && node.percent_bounds.min_width.is_none()
         && node.max_width.is_none()
         && node.aspect_ratio.is_none()
         && node.margin == LayoutMargin::default()

@@ -337,7 +337,8 @@ fn spaced(parts: &[&str], columns: u16, white_space: &str) -> Engine {
     })
 }
 
-/// A wrapped row of words, each a row of parts; a `Run::Mono` part is a padded code chip.
+/// A wrapped row of words, each a row of parts; a `Run::Mono` part is a padded code chip. Words and
+/// parts may shrink and break, as those of the markdown renderer.
 fn rich(words: &[&[Run<'_>]], columns: u16, white_space: &str) -> Engine {
     wide(columns, true, |row| {
         let mut mutations = Vec::new();
@@ -347,10 +348,13 @@ fn rich(words: &[&[Run<'_>]], columns: u16, white_space: &str) -> Engine {
             next += 1;
             mutations.push(Mutation::CreateView { handle: div, parent: row });
             mutations.push(style(div, "flex-direction", text("row")));
+            mutations.push(style(div, "min-width", PropertyValue::Integer(0)));
             for part in *word {
                 let node = handle(next);
                 next += 1;
                 mutations.extend(sans(node, div, part.label(), white_space));
+                mutations.push(style(node, "min-width", PropertyValue::Integer(0)));
+                mutations.push(style(node, "overflow-wrap", text("break-word")));
                 if matches!(part, Run::Mono(_)) {
                     mutations.push(style(node, "fontFamily", text("mono")));
                     for side in ["padding-left", "padding-right"] {
@@ -400,7 +404,7 @@ fn assert_same_ink(many: &BTreeSet<i64>, one: &BTreeSet<i64>, context: &str) {
     assert_eq!(apart(one, many), Vec::<i64>::new(), "{context}: ink the runs lack");
 }
 
-const SPACES: [&str; 2] = ["pre", "normal"];
+const SPACES: [&str; 3] = ["pre", "pre-wrap", "normal"];
 
 #[test]
 fn runs_that_end_or_start_in_a_space_draw_the_words_of_the_whole_line() {

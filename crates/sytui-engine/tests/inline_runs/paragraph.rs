@@ -187,3 +187,20 @@ fn a_chip_wider_than_the_line_breaks_inside_it_at_every_width() {
         );
     }
 }
+
+#[test]
+fn a_word_wider_than_the_line_breaks_between_words_of_one_line_each() {
+    let words: [&[Run<'_>]; 3] = [&[Run::Sans("see ")], &[Run::Sans(PATH)], &[Run::Sans(" now")]];
+    for columns in [20_u16, 30] {
+        let mut engine = rich(&words, columns, "pre-wrap");
+        let all = engine
+            .layout(LayoutViewport { columns: u32::from(columns), rows: u32::from(TALL) })
+            .expect("layout")
+            .placements;
+        let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("text");
+        let (see, path, now) = (at(11), at(13), at(15));
+        assert!(path.rect.height > 1, "at {columns}: the path takes {} row", path.rect.height);
+        assert!(right(&path) <= i64::from(columns), "at {columns}: ends at {}", right(&path));
+        assert_eq!((see.rect.height, now.rect.height), (1, 1), "at {columns}");
+    }
+}

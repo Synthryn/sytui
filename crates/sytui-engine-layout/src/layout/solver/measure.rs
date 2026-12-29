@@ -85,9 +85,12 @@ impl Measure<'_> {
             // is measured in layout cells already and only its rows are `size` tall.
             let size = text.size.max(1);
             let scale = if text.measure.is_some() { 1 } else { size };
-            // A run of a longer line is one unbroken line however narrow its box rounds to.
+            // A run of a longer line is one unbroken line in the box it rounds to, though that
+            // can be narrower than its text; it breaks only where the line itself is too narrow.
+            let run_columns = usize::try_from(leaf.run.width).unwrap_or(usize::MAX);
+            let whole = leaf.is_run && width.is_none_or(|width| width == 0 || width >= run_columns);
             let columns =
-                width.filter(|_| !leaf.is_run).map_or(usize::MAX, |width| width / scale as usize);
+                width.filter(|_| !whole).map_or(usize::MAX, |width| width / scale as usize);
             let (width, height) =
                 text_flow::measure(&text.content, &text.policy, columns, text.measure.as_ref());
             let cells = |value: usize, scale: u32| {
