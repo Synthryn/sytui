@@ -42,6 +42,9 @@ describe("native geometry validation", () => {
             isOverlay: false,
             zIndex: 0,
             sourceOrder: 0,
+            scrollMargin: { top: 1, right: 0, bottom: -1, left: 0 },
+            scrollPadding: { top: 2, right: 0, bottom: 0, left: 0 },
+            scrollLocked: { columns: true, rows: false },
           },
         ],
       }),
@@ -50,6 +53,9 @@ describe("native geometry validation", () => {
     );
 
     expect(parsed?.placements[0]).toMatchObject({
+      scrollMargin: { top: 1, right: 0, bottom: -1, left: 0 },
+      scrollPadding: { top: 2, right: 0, bottom: 0, left: 0 },
+      scrollLocked: { columns: true, rows: false },
       contentRect: { height: 10 },
       scrollExtent: { height: 120 },
       scrollOffset: { rows: 47 },
