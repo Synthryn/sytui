@@ -12,7 +12,7 @@ const MAX_VAR_DEPTH: usize = 16;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Tok {
-    /// Lower-cased identifier; custom property names keep their case.
+    /// Identifier as written, until [`fold_case`].
     Ident(String),
     Num(f64),
     Dim(f64, String),
@@ -192,14 +192,10 @@ impl Lexer<'_> {
                 Ok(self.single(Tok::Minus))
             }
             byte if is_ident_start(byte) || byte == b'-' => {
-                let name = self.ident();
-                let name = if name.starts_with("--") {
-                    name.to_owned()
-                } else {
-                    name.to_ascii_lowercase()
-                };
+                let name = self.ident().to_owned();
                 if self.peek(0) == Some(b'(') {
                     self.at += 1;
+                    let name = name.to_ascii_lowercase();
                     return Ok(Tok::Func(name, self.sequence(depth + 1, b')')?));
                 }
                 Ok(Tok::Ident(name))
@@ -237,6 +233,28 @@ pub(super) fn tokenize(text: &str) -> Res<Vec<Tok>> {
         return fail(Reason::LimitExceeded, "value exceeds 8192 bytes");
     }
     Lexer { bytes: text.as_bytes(), text, at: 0, count: 0 }.sequence(0, b')')
+}
+
+/// The identifiers of a grid value that are keywords and not the name of a line or an area.
+const GRID_KEYWORDS: [&str; 8] =
+    ["auto", "none", "span", "min-content", "max-content", "auto-fill", "auto-fit", "subgrid"];
+
+/// Lower-cases the identifiers in the value of `property`, whose keywords ignore case. The names
+/// of grid lines and areas and of custom properties keep theirs.
+pub(super) fn fold_case(tokens: &mut [Tok], property: &str) {
+    let names_grid = property.starts_with("grid-") && !property.starts_with("grid-auto-");
+    for tok in tokens {
+        match tok {
+            Tok::Ident(word) => {
+                let keyword = || GRID_KEYWORDS.iter().any(|known| word.eq_ignore_ascii_case(known));
+                if !word.starts_with("--") && (!names_grid || keyword()) {
+                    word.make_ascii_lowercase();
+                }
+            }
+            Tok::Func(_, args) | Tok::Paren(args) | Tok::Bracket(args) => fold_case(args, property),
+            _ => {}
+        }
+    }
 }
 
 /// Resolved custom-property environment for one candidate set.
@@ -333,7 +351,7 @@ impl<'a> Vars<'a> {
             return Ok(None);
         };
         let tokens = tokenize(&text)?;
-        if matches!(tokens.as_slice(), [only] if only.is_ident("initial")) {
+        if matches!(tokens.as_slice(), [Tok::Ident(only)] if only.eq_ignore_ascii_case("initial")) {
             self.memo.insert(name.to_owned(), None);
             return Ok(None);
         }

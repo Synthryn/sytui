@@ -1,4 +1,7 @@
-use super::{props::lower_property, tokens::tokenize};
+use super::{
+    props::lower_property,
+    tokens::{fold_case, tokenize},
+};
 
 /// Split `text` at top-level (parenthesis depth 0) whitespace-delimited `keyword`.
 fn split_top<'t>(text: &'t str, keyword: &str) -> Vec<&'t str> {
@@ -60,6 +63,7 @@ pub fn supports_query(query: &str) -> Option<bool> {
     }
     let (property, value) = inner.split_once(':')?;
     let property = property.trim().to_ascii_lowercase();
-    let Ok(tokens) = tokenize(value.trim()) else { return Some(false) };
+    let Ok(mut tokens) = tokenize(value.trim()) else { return Some(false) };
+    fold_case(&mut tokens, &property);
     Some(lower_property(&property, &tokens).is_ok())
 }
