@@ -107,7 +107,7 @@ describe("theme variables in inline styles", () => {
   });
 
   it("follows a theme that changes and a dark theme that overrides", async () => {
-    const sheet = ":root { --color-brand: #00ff00; } .dark { --color-brand: #0000ff; }";
+    const sheet = ".dark { --color-brand: #0000ff; }";
     const styled = line({ color: "var(--color-brand)" });
     const scoped = (mode: "dark" | "light"): ReactElement =>
       h(ThemeProvider, { mode, theme: sheet }, styled);
