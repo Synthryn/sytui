@@ -153,7 +153,7 @@ describe("SharedElement and SelectionIndicator", () => {
     expect(offsetStyle(from, { ...to, width: 0, height: 0 })).toMatchObject({ scale: "1 1" });
   });
 
-  it("commits hidden, shifted back over a millisecond, then released over the duration", async () => {
+  it("commits hidden, shifted back at once, then released over the duration", async () => {
     const view = await mount(tabs(), { columns: 30, rows: 4 });
     const alpha = view.getByRole("tab", { name: "Alpha" });
     const bravo = view.getByRole("tab", { name: "Bravo" });
@@ -173,7 +173,7 @@ describe("SharedElement and SelectionIndicator", () => {
       translate: `${back}ch 0lh`,
       scale: "1 1",
       transitionProperty: "translate, scale",
-      transitionDuration: "1ms",
+      transitionDuration: "0ms",
     });
     expect(back).toBeLessThan(0);
     expect(released).toMatchObject({
