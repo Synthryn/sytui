@@ -4,7 +4,7 @@ SyTUI source attribution is provided separately in LICENSE; no upstream project 
 # Locked native dependency inventory
 
 - Cargo.lock SHA-256: 64377f24b8fa9ab3be7014c3c7fad086da12e20bae758c7344764b4f6f5db061
-- Inventory SHA-256: b732201d802bbd1f6ce381efaaf1fb897661e72e8d013f958ebd6156463ed9f8
+- Inventory SHA-256: 958c27d1bf23d0ce4924c2fee44465b0eb745f2e35f166c61eb3418178d36b00
 
 ## adler2 2.0.1
 
@@ -16003,7 +16003,7 @@ SOFTWARE.
 - Authors: Alice Cecile <alice.i.cecile@gmail.com>, Johnathan Kelley <jkelleyrtp@gmail.com>, Nico Burns <nico@nicoburns.com>
 - Repository: https://github.com/DioxusLabs/taffy
 - Dependencies: rustc-hash@2.1.5, serde@1.0.230, slotmap@1.1.1, smallvec@1.16.7
-- Activated features: block_layout, flexbox, grid, std, taffy_tree
+- Activated features: block_layout, content_size, flexbox, grid, std, taffy_tree
 
 ### License files
 

@@ -2614,7 +2614,7 @@
       ],
       "repository": "https://github.com/DioxusLabs/taffy",
       "dependencies": ["rustc-hash@2.1.5", "serde@1.0.230", "slotmap@1.1.1", "smallvec@1.16.7"],
-      "features": ["block_layout", "flexbox", "grid", "std", "taffy_tree"],
+      "features": ["block_layout", "content_size", "flexbox", "grid", "std", "taffy_tree"],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -3783,5 +3783,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "b732201d802bbd1f6ce381efaaf1fb897661e72e8d013f958ebd6156463ed9f8"
+  "inventorySha256": "958c27d1bf23d0ce4924c2fee44465b0eb745f2e35f166c61eb3418178d36b00"
 }
