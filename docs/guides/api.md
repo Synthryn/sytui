@@ -1299,6 +1299,9 @@ import { generateSytuiStarter } from "@synthryn/sytui/starter";
 generateSytuiStarter({ directory: "./my-terminal-app" });
 ```
 
+`template: "chat"`, `"logs"` or `"settings"` writes that example app and its test in place of the
+tabbed one.
+
 The generated `src/app.tsx` is one React component built from `@synthryn/sytui`: an
 inline `componentThemeCss` theme, overview/activity `Tabs`, a `TextField` and
 `Button`s, and responsive split cards laid out with Tailwind classes; `main.tsx`
@@ -1313,7 +1316,7 @@ SyTUI lint rules, `AGENTS.md`, `CLAUDE.md`, the agent skill in `.claude/skills/s
 
 | Command                                                               | What it does                                       |
 | --------------------------------------------------------------------- | -------------------------------------------------- |
-| `sytui starter <directory> [--name <package-name>]`                   | Writes the starter project.                        |
+| `sytui starter <directory> [--name <name>] [--template <template>]`   | Writes the starter project.                        |
 | `sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [-- ...]` | Runs an app and reloads it on changes.             |
 | `sytui test [<file>...] [-- <node --test options>]`                   | Bundles and runs test files.                       |
 | `sytui editor-css [--theme <file.css>]`                               | Prints a stylesheet for Tailwind class completion. |

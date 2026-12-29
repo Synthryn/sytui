@@ -12,6 +12,7 @@ import { VERSION } from "./runtime/version.ts";
 export type SytuiStarterErrorCode =
   | "starter-invalid-directory"
   | "starter-invalid-name"
+  | "starter-unknown-template"
   | "starter-path-traversal"
   | "starter-directory-not-empty"
   | "starter-write-failed";
@@ -29,11 +30,17 @@ export class SytuiStarterError extends Error {
   }
 }
 
+const TEMPLATES = ["chat", "logs", "settings"] as const;
+
+/** An app to start from instead of the tabbed starter: a chat, a log viewer or a settings form. */
+export type SytuiStarterTemplate = (typeof TEMPLATES)[number];
+
 export interface SytuiStarterOptions {
   /** Empty or not-yet-created destination directory for the generated app. */
   readonly directory: string;
   /** Lowercase package name; defaults to the destination basename. */
   readonly name?: string;
+  readonly template?: SytuiStarterTemplate;
 }
 
 export interface SytuiStarterResult {
@@ -47,18 +54,16 @@ interface StarterFile {
   readonly contents: string;
 }
 
-/** The skill the package ships, seen from the built module and from the source tree. */
-const SKILL_SOURCES = ["../skills/sytui/SKILL.md", "../../../skills/sytui/SKILL.md"] as const;
-const SKILL_PATH = ".claude/skills/sytui/SKILL.md";
-
 const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9-]{0,62}$/u;
 
 /** Generate a fresh TSX application without downloading packages or touching a non-empty directory. */
 export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarterResult {
   const directory = validateDirectory(options.directory);
   const packageName = validateProjectName(options.name ?? nameFromDirectory(basename(directory)));
+  const template =
+    options.template === undefined ? undefined : parseStarterTemplate(options.template);
   ensureEmptyDirectory(directory);
-  const files = [...starterFiles(packageName), ...skillFiles()];
+  const files = [...starterFiles(packageName, template), ...agentFiles()];
   // A repository may be a mount point, or sit where its parent cannot be written.
   const repository = holdsRepository(directory);
   let stagingDirectory: string;
@@ -137,6 +142,19 @@ function validateProjectName(value: string): string {
     );
   }
   return value;
+}
+
+/** `value` as a template name; refuses one the generator does not have. */
+export function parseStarterTemplate(value: string): SytuiStarterTemplate {
+  const template = TEMPLATES.find((candidate) => candidate === value);
+  if (template === undefined) {
+    throw new SytuiStarterError(
+      "starter-unknown-template",
+      `unknown starter template: ${value}`,
+      `use one of: ${TEMPLATES.join(", ")}`,
+    );
+  }
+  return template;
 }
 
 /** Refuse a destination that holds files; a fresh `git init` is not one. */
@@ -347,48 +365,44 @@ function writeStarterFile(directory: string, file: StarterFile): void {
   fs.writeFileSync(output, file.contents, { encoding: "utf8", flag: "wx" });
 }
 
-const AGENT_NOTES = `<!-- BEGIN:sytui -->
-# This is not the web and not Ink
+/** A file the package ships outside `dist`, read from the built module or from the source tree. */
+function shipped(path: string): string | undefined {
+  const url = [`../${path}`, `../../../${path}`]
+    .map((candidate) => new URL(candidate, import.meta.url))
+    .find((candidate) => fs.existsSync(candidate));
+  return url === undefined ? undefined : fs.readFileSync(url, "utf8");
+}
 
-React and Tailwind v4 classes, drawn by a native engine in a terminal. There is no DOM.
-Before you write UI, read the page you need in \`node_modules/@synthryn/sytui/docs/\`:
-
-- \`getting-started.md\`: setup, \`run()\`, testing, \`sytui dev\` and \`sytui test\`
-- \`guides/api.md\`: the public API
-- \`guides/product-guide.md\`: which component to use
-- \`guides/sizing.md\`: size, width and words
-- \`tailwind-support.md\` and \`limitations.md\`: what a class does on each route
-
-The skill in \`.claude/skills/sytui/SKILL.md\` has the same rules at length.
-
-- Use the package's component, never your own: Button, ToggleButton, TextField with Input or
-  TextArea, Checkbox, Switch, RadioGroup, Select, ComboBox, Slider, Tabs, Table, Dialog in Modal,
-  Menu, Toolbar, Chart, ProgressBar, VirtualFeed (long or streaming lists), Markdown.
-- Components come finished. A \`className\` string adds to the look; choose emphasis with
-  \`variant\` and height with \`size\` (\`small\`, \`default\`, \`large\`, \`icon\`). Do not give a control
-  padding or a height.
-- Colours are names, not values: \`bg-background bg-muted text-foreground text-muted-foreground
-  text-destructive border-border\`.
-- Sizes count terminal cells, not pixels. Breakpoints are measured in columns.
-- \`onChange\` gives the value, not an event. Key events have \`key\` and \`modifiers\` (\`["shift"]\`), no
-  \`shiftKey\`.
-- Give every control a name: \`aria-label\` or a \`Label\` child. Put \`autoFocus\` on the field the
-  user types in first.
-- Unlike a web page, the first focusable element has focus at start without showing it: the first Tab
-  or Shift+Tab shows it there and moves nothing. Count that press in tests.
-
-Done means: \`npm run check\` passes (types, lint, tests).
-<!-- END:sytui -->
-`;
-
-/** The agent skill, copied into the project from the installed package. */
-function skillFiles(): readonly StarterFile[] {
-  const source = SKILL_SOURCES.map((path) => new URL(path, import.meta.url)).find((url) =>
-    fs.existsSync(url),
-  );
-  return source === undefined
+/** The package's instructions for coding agents, copied into the project. */
+function agentFiles(): readonly StarterFile[] {
+  const notes = shipped("skills/sytui/AGENTS.md");
+  const skill = shipped("skills/sytui/SKILL.md");
+  return notes === undefined || skill === undefined
     ? []
-    : [{ path: SKILL_PATH, contents: fs.readFileSync(source, "utf8") }];
+    : [
+        { path: "AGENTS.md", contents: notes },
+        { path: "CLAUDE.md", contents: "@AGENTS.md\n" },
+        { path: ".claude/skills/sytui/SKILL.md", contents: skill },
+      ];
+}
+
+/** The app of a template: the tested example of that name, with imports as `tsc` emits them. */
+function templateSources(template: SytuiStarterTemplate): readonly StarterFile[] {
+  return ["app.tsx", "main.tsx", "app.test.tsx"].map((name) => {
+    const source = shipped(`examples/${template}/${name}`);
+    if (source === undefined) {
+      throw new SytuiStarterError(
+        "starter-write-failed",
+        `the package does not hold the files of the ${template} template`,
+        "reinstall @synthryn/sytui",
+      );
+    }
+    // The example's first line says how to run it inside the repository.
+    const contents = source
+      .replace(/^\/\/ `npx sytui dev .*\n/u, "")
+      .replaceAll('./app.tsx"', './app.js"');
+    return { path: `src/${name}`, contents };
+  });
 }
 
 /** `npm run lint`: the framework's own rules for classes and components a terminal cannot honour. */
@@ -410,24 +424,29 @@ function lintConfig(): string {
   return `${JSON.stringify({ jsPlugins: ["@synthryn/sytui/lint"], rules }, null, 2)}\n`;
 }
 
-function starterFiles(packageName: string): readonly StarterFile[] {
-  return Object.freeze([
-    { path: "package.json", contents: packageManifest(packageName) },
+function starterFiles(
+  packageName: string,
+  template: SytuiStarterTemplate | undefined,
+): readonly StarterFile[] {
+  return [
+    { path: "package.json", contents: packageManifest(packageName, template) },
     { path: "tsconfig.json", contents: projectTypeScriptConfig() },
     { path: ".oxlintrc.json", contents: lintConfig() },
-    { path: "README.md", contents: projectReadme(packageName) },
-    { path: "AGENTS.md", contents: AGENT_NOTES },
-    { path: "CLAUDE.md", contents: "@AGENTS.md\n" },
+    { path: "README.md", contents: projectReadme(packageName, template) },
     { path: ".gitignore", contents: ".sytui-dev/\ndist/\nnode_modules/\n" },
     { path: "sytui.config.ts", contents: starterConfigSource() },
-    { path: "src/app.tsx", contents: starterAppSource() },
-    { path: "src/main.tsx", contents: starterMainSource() },
-    { path: "src/app.test.tsx", contents: starterTestSource() },
-    { path: "src/bun-smoke.test.tsx", contents: starterBunSmokeSource() },
-  ]);
+    ...(template === undefined
+      ? [
+          { path: "src/app.tsx", contents: starterAppSource() },
+          { path: "src/main.tsx", contents: starterMainSource() },
+          { path: "src/app.test.tsx", contents: starterTestSource() },
+          { path: "src/bun-smoke.test.tsx", contents: starterBunSmokeSource() },
+        ]
+      : templateSources(template)),
+  ];
 }
 
-function packageManifest(packageName: string): string {
+function packageManifest(packageName: string, template: SytuiStarterTemplate | undefined): string {
   return `${JSON.stringify(
     {
       name: packageName,
@@ -441,7 +460,10 @@ function packageManifest(packageName: string): string {
         start: "npm run build && node dist/main.js",
         test: "npm run build && node --test dist/app.test.js",
         "start:bun": "npm run build && bun dist/main.js",
-        "test:bun": "npm run build && bun test dist/bun-smoke.test.js",
+        // Only the tabbed starter has a Bun smoke test.
+        ...(template === undefined
+          ? { "test:bun": "npm run build && bun test dist/bun-smoke.test.js" }
+          : {}),
         lint: "oxlint src",
         check: "npm run lint && npm test",
       },
@@ -498,7 +520,7 @@ function projectTypeScriptConfig(): string {
   )}\n`;
 }
 
-function projectReadme(packageName: string): string {
+function projectReadme(packageName: string, template: SytuiStarterTemplate | undefined): string {
   return `# ${packageName}
 
 A SyTUI starter app. SyTUI is alpha software: APIs can change between releases.
@@ -520,7 +542,7 @@ npm install
 
 ## Test
 
-\`npm test\`, or \`npm run test:bun\` under Bun.
+${template === undefined ? "\`npm test\`, or \`npm run test:bun\` under Bun." : "\`npm test\`."}
 
 ## Edit
 
