@@ -94,7 +94,7 @@ fn pulse_dims_opacity_to_half_mid_iteration_and_ping_fades_out() {
     let mut pulse = ProgramMotion::default();
     pulse.restyle(
         node(),
-        &animation("pulse|2000|linear|0|0"),
+        &animation("pulse|2000|linear|0"),
         false,
         &mut BTreeMap::new(),
         &BTreeMap::new(),
@@ -114,7 +114,7 @@ fn pulse_dims_opacity_to_half_mid_iteration_and_ping_fades_out() {
     let mut ping = ProgramMotion::default();
     ping.restyle(
         node(),
-        &animation("ping|1000|linear|0|0"),
+        &animation("ping|1000|linear|0"),
         false,
         &mut BTreeMap::new(),
         &BTreeMap::new(),
@@ -129,7 +129,7 @@ fn spin_rotates_a_single_glyph_and_restores_it_when_the_animation_ends() {
     let mut motion = ProgramMotion::default();
     motion.restyle(
         node(),
-        &animation("spin|1000|linear|0|0"),
+        &animation("spin|1000|linear|0"),
         false,
         &mut BTreeMap::new(),
         &BTreeMap::new(),
@@ -155,7 +155,7 @@ fn bounce_hops_one_row_for_the_first_and_last_quarter() {
     let mut motion = ProgramMotion::default();
     motion.restyle(
         node(),
-        &animation("bounce|1000|linear|0|0"),
+        &animation("bounce|1000|linear|0"),
         false,
         &mut BTreeMap::new(),
         &BTreeMap::new(),
@@ -244,7 +244,7 @@ fn a_fade_on_cells_wakes_less_often_than_on_pixels() {
     let mut motion = ProgramMotion::default();
     motion.restyle(
         node(),
-        &animation("pulse|2000|linear|0|0"),
+        &animation("pulse|2000|linear|0"),
         false,
         &mut BTreeMap::new(),
         &BTreeMap::new(),
@@ -255,11 +255,12 @@ fn a_fade_on_cells_wakes_less_often_than_on_pixels() {
 }
 
 #[test]
-fn an_animation_delay_overrides_the_shorthand_and_a_negative_one_starts_part_way() {
+fn a_delayed_animation_waits_and_a_negative_delay_starts_part_way() {
     let pulse = |delay: i64| {
-        let mut declared = animation("pulse|1000|linear|0|0");
+        let mut declared = animation("pulse|1000|linear|0");
         declared.push(("animation-delay", LoweredValue::Integer(delay)));
-        let mut motion = ProgramMotion { now_micros: 2_000_000, ..ProgramMotion::default() };
+        // A session younger than the delay it asks to skip.
+        let mut motion = ProgramMotion::default();
         let mut styles = BTreeMap::new();
         motion.restyle(node(), &declared, false, &mut styles, &BTreeMap::new());
         styles.get("opacity").cloned()

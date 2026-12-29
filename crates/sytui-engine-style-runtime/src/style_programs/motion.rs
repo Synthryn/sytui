@@ -168,8 +168,7 @@ impl Declared {
             animation: None,
             advance_ms: 0,
         };
-        let mut shorthand_delay = 0;
-        let mut animation_delay = None;
+        let mut animation_delay = 0;
         for (key, value) in declarations {
             match (*key, value) {
                 ("transition-property", LoweredValue::Text(names)) => {
@@ -187,17 +186,16 @@ impl Declared {
                     }
                 }
                 ("animation", LoweredValue::Text(text)) => {
-                    if let Some((kind, timing, delay)) = Self::animation(text) {
-                        declared.animation = Some((kind, timing));
-                        shorthand_delay = delay;
+                    if let Some(animation) = Self::animation(text) {
+                        declared.animation = Some(animation);
                     }
                 }
-                ("animation-delay", LoweredValue::Integer(ms)) => animation_delay = Some(*ms),
+                ("animation-delay", LoweredValue::Integer(ms)) => animation_delay = *ms,
                 _ => {}
             }
         }
         if let Some((_, timing)) = &mut declared.animation {
-            let delay = animation_delay.unwrap_or(shorthand_delay).clamp(-32_768, 32_768);
+            let delay = animation_delay.clamp(-32_768, 32_768);
             let ahead = u32::try_from(delay.max(0)).unwrap_or(0);
             *timing = timing.with_delay(ahead);
             declared.advance_ms = u32::try_from(-delay.min(0)).unwrap_or(0);
@@ -217,18 +215,17 @@ impl Declared {
                 || self.timing.duration_ms() + self.timing.delay_ms() == 0)
     }
 
-    /// The keyframes and timing of an `animation` text, and its delay in milliseconds.
-    fn animation(text: &str) -> Option<(Keyframes, MotionTiming, i64)> {
+    /// The keyframes and timing of an `animation` text.
+    fn animation(text: &str) -> Option<(Keyframes, MotionTiming)> {
         let mut parts = text.split('|');
         let kind = Keyframes::named(parts.next()?)?;
         let duration = parts.next()?.parse().ok()?;
         let curve = easing(parts.next()?)?;
         let iterations: u32 = parts.next()?.parse().ok()?;
-        let delay = parts.next()?.parse().ok()?;
         let repeat =
             if iterations == 0 { MotionRepeat::Infinite } else { MotionRepeat::Count(iterations) };
         let timing = MotionTiming::new(duration).with_easing(curve).with_repeat(repeat);
-        Some((kind, timing, delay))
+        Some((kind, timing))
     }
 
     fn transitions(&self, key: &str) -> bool {
@@ -354,34 +351,41 @@ impl NodeMotion {
     /// it ends without fill.
     fn animation_progress(&self, now: u64) -> Option<(Keyframes, u32)> {
         let (kind, timing) = self.declared.animation?;
-        let start = self.animation_start?;
-        let sample = sample_motion_timing(timing, now.saturating_sub(start) / 1_000, false).ok()?;
+        let elapsed = self.animation_elapsed(now)?;
+        let sample = sample_motion_timing(timing, elapsed / 1_000, false).ok()?;
         if sample.phase() == MotionTimelinePhase::BeforeDelay || sample.is_terminal() {
             return None;
         }
         Some((kind, u32::from(sample.eased_progress())))
     }
 
+    /// Microseconds into the keyframe animation at `now`. A negative delay counts as time already
+    /// played, which the clock cannot express as an earlier start when the session is younger.
+    fn animation_elapsed(&self, now: u64) -> Option<u64> {
+        let start = self.animation_start?;
+        Some(now.saturating_sub(start) + u64::from(self.declared.advance_ms) * 1_000)
+    }
+
     /// Whether keyframes still play at `now` (a delay counts: the first frame is coming).
     fn animation_live(&self, now: u64) -> bool {
-        let (Some((_, timing)), Some(start)) = (self.declared.animation, self.animation_start)
+        let (Some((_, timing)), Some(elapsed)) =
+            (self.declared.animation, self.animation_elapsed(now))
         else {
             return false;
         };
-        sample_motion_timing(timing, now.saturating_sub(start) / 1_000, false)
+        sample_motion_timing(timing, elapsed / 1_000, false)
             .is_ok_and(|sample| !sample.is_terminal())
     }
 
     /// Delay to the next visible change of a live keyframe animation. A linear spin shows one of
     /// four glyphs, so it only needs a frame at each quarter turn; anything else runs per frame.
     fn animation_wake(&self, now: u64, frame_micros: u64) -> u64 {
-        let (Some((Keyframes::Spin, timing)), Some(start)) =
-            (self.declared.animation, self.animation_start)
+        let (Some((Keyframes::Spin, timing)), Some(elapsed)) =
+            (self.declared.animation, self.animation_elapsed(now))
         else {
             return frame_micros;
         };
         let quarter = u64::from(timing.duration_ms()) * 250;
-        let elapsed = now.saturating_sub(start);
         let delay = u64::from(timing.delay_ms()) * 1_000;
         if timing.easing() != MotionEasing::Linear || quarter == 0 || elapsed < delay {
             return frame_micros;
@@ -521,9 +525,7 @@ impl ProgramMotion {
         }
         slot.animation_start = match (slot.declared.animation, animated_before) {
             (Some(_), true) => slot.animation_start,
-            (Some(_), false) => {
-                Some(now.saturating_sub(u64::from(slot.declared.advance_ms) * 1_000))
-            }
+            (Some(_), false) => Some(now),
             (None, _) => None,
         };
         let current = slot.shown(now);
