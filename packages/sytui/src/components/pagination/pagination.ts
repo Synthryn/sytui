@@ -1,0 +1,152 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
+import { createElement, type ReactElement, type Ref } from "react";
+import { useControlledState } from "react-stately/useControlledState";
+import type { DirectHandle } from "../../react/index.ts";
+import { Link } from "../link/link.ts";
+import { CENTRED, focusRing, useControl, type ControlSize } from "../shared/control.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import {
+  forwardedAttributes,
+  toIntrinsicProps,
+  useRenderProps,
+  type ClassNameProp,
+  type RenderValues,
+  type StyleProp,
+} from "../shared/props-render.ts";
+import { defineStrings } from "../shared/strings.ts";
+import { useRefProp } from "../shared/utils.ts";
+import { pageItems } from "./page-items.ts";
+
+export interface PaginationRenderProps extends RenderValues {
+  isDisabled: boolean;
+}
+
+export interface PaginationProps {
+  id?: string;
+  pageCount: number;
+  /** The current page, counted from 1. */
+  page?: number;
+  defaultPage?: number;
+  onPageChange?: (page: number) => void;
+  /** Pages shown on each side of the current one. Default 1. */
+  siblingCount?: number;
+  isDisabled?: boolean;
+  /** The height and side padding of the links. */
+  size?: ControlSize;
+  className?: ClassNameProp<PaginationRenderProps>;
+  style?: StyleProp<PaginationRenderProps>;
+  /** Default "Pagination", in the locale's language. */
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  ref?: Ref<DirectHandle>;
+}
+
+const PAGINATION_CLASS_NAME = "flex flex-row flex-wrap items-center gap-1";
+
+const paginationString = defineStrings("pagination", {
+  en: { label: "Pagination", previous: "Previous", next: "Next", page: "Page" },
+  de: { label: "Seitennummerierung", previous: "Zurück", next: "Weiter", page: "Seite" },
+  ja: { label: "ページ送り", previous: "前へ", next: "次へ", page: "ページ" },
+  he: { label: "עימוד", previous: "הקודם", next: "הבא", page: "עמוד" },
+});
+
+const LINK_CLASS_NAME = `${CENTRED} w-fit min-w-[5ch] text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[current]:bg-primary data-[current]:text-primary-foreground data-[current]:font-bold forced-colors:data-[current]:underline data-[disabled]:text-muted-foreground`;
+
+/**
+ * Previous, page and next links, as a `navigation` region; the current page's link carries
+ * `aria-current="page"`. Each link is a Tab stop that Enter or a click presses.
+ */
+export function Pagination(given: PaginationProps): ReactElement {
+  const props = watchHandlerProps(given);
+  const { pageCount } = props;
+  const isDisabled = props.isDisabled === true;
+  const [wanted, setPage] = useControlledState(
+    props.page,
+    props.defaultPage ?? 1,
+    props.onPageChange,
+  );
+  const page = Math.max(Math.min(wanted, pageCount), 1);
+  const { direction, locale } = useLocale();
+  const control = useControl(props.size);
+  const refProp = useRefProp(props);
+  // The current page's fill would hide the ring, so there it takes the label's colour.
+  const currentRing =
+    control.drawing !== "cells"
+      ? ""
+      : control.size === "small"
+        ? " data-[current]:data-[focus-visible]:bg-ring data-[current]:data-[focus-visible]:text-ring-foreground"
+        : " data-[current]:data-[focus-visible]:ring-primary-foreground";
+  const linkClassName = `${LINK_CLASS_NAME} ${focusRing(control)}${currentRing} ${control.box}`;
+  const link = (options: {
+    key: string;
+    target: number;
+    label: string;
+    name?: string;
+    isCurrent?: boolean;
+    padding: string;
+  }): ReactElement =>
+    createElement(Link, {
+      key: options.key,
+      className: () => `${linkClassName} ${options.padding}`,
+      isDisabled: isDisabled || options.target < 1 || options.target > pageCount,
+      onPress: () => setPage(options.target),
+      children: options.label,
+      ...(options.name === undefined ? {} : { "aria-label": options.name }),
+      ...(options.isCurrent ? { "aria-current": "page" } : {}),
+    });
+  const rtl = direction === "rtl";
+  const pages = pageItems(page, pageCount, props.siblingCount ?? 1).map((item) =>
+    typeof item === "number"
+      ? link({
+          key: String(item),
+          target: item,
+          label: String(item),
+          name: `${paginationString(locale, "page")} ${item}`,
+          isCurrent: item === page,
+          padding: "px-0",
+        })
+      : createElement(
+          "span",
+          { key: item, "aria-hidden": "true", className: "px-1 text-muted-foreground" },
+          "…",
+        ),
+  );
+  const resolved = useRenderProps({
+    ...forwardedAttributes(props),
+    className: props.className,
+    style: props.style,
+    values: { isDisabled },
+    defaultClassName: mirrorRow(PAGINATION_CLASS_NAME, direction),
+  });
+  const { children: _children, ...rest } = resolved;
+  return createElement(
+    "div",
+    toIntrinsicProps({
+      id: props.id,
+      "aria-label":
+        props["aria-label"] ??
+        (props["aria-labelledby"] === undefined ? paginationString(locale, "label") : undefined),
+      "aria-labelledby": props["aria-labelledby"],
+      "aria-describedby": props["aria-describedby"],
+      ...rest,
+      role: "navigation",
+      ...refProp,
+    }),
+    link({
+      key: "previous",
+      target: page - 1,
+      label: `${rtl ? "›" : "‹"} ${paginationString(locale, "previous")}`,
+      name: paginationString(locale, "previous"),
+      padding: control.padding,
+    }),
+    ...pages,
+    link({
+      key: "next",
+      target: page + 1,
+      label: `${paginationString(locale, "next")} ${rtl ? "‹" : "›"}`,
+      name: paginationString(locale, "next"),
+      padding: control.padding,
+    }),
+  );
+}
