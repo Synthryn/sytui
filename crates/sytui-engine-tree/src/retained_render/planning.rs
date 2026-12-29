@@ -298,6 +298,7 @@ fn placement_record(
     let clip = style_clip(
         &style,
         bounds,
+        content_bounds,
         clip,
         scale,
         node.styles.contains_key("outline-width") || extra_shadow,

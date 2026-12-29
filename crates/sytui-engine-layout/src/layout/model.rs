@@ -719,6 +719,13 @@ impl LayoutPlacement {
     pub const fn paint_source_id(self) -> Option<u64> {
         if self.is_overlay { self.owner_id } else { Some(self.id) }
     }
+
+    /// The cells the box shows in where nothing clips it: its border box, and its text past the
+    /// right edge of that.
+    #[must_use]
+    pub fn shown_rect(&self) -> LayoutRect {
+        super::helpers::shown_rect(self.rect, self.content_rect)
+    }
 }
 
 /// Result of one deterministic layout solve.
