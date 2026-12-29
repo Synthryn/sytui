@@ -1,6 +1,6 @@
 //! `background-image` gradients and `box-shadow` lists.
 use super::{
-    color::{angle_degrees, is_color_start, parse_color},
+    color::{angle_degrees, gradient_sample, is_color_start, parse_color},
     length::parse_px,
     tokens::{Tok, split_commas},
     value::{
@@ -68,7 +68,77 @@ pub(super) fn parse_gradient(tokens: &[Tok]) -> Res<Option<Gradient>> {
         };
         (kind, InterpolationSpace::Srgb, parts.as_slice())
     };
-    Ok(Some(Gradient { kind, space, stops: resolve_stops(stops, shape == Shape::Conic)? }))
+    // `in oklch longer hue`: the word before `hue` is the method.
+    let hue = head
+        .windows(2)
+        .find(|pair| pair[1].is_ident("hue"))
+        .and_then(|pair| match &pair[0] {
+            Tok::Ident(method) => Some(method.as_str()),
+            _ => None,
+        })
+        .unwrap_or("shorter");
+    let stops = bake(&resolve_stops(stops, shape == Shape::Conic)?, space, hue);
+    Ok(Some(Gradient { kind, space, stops }))
+}
+
+/// Steps each mixed segment is cut into.
+const SUB_STEPS: u32 = 8;
+
+/// Painters mix neighbouring stops straight in sRGB. Add the stops that make that come out as a
+/// browser's mix (in the gradient's space, premultiplied), and cut the line at 0% and 100% with the
+/// colour it has there.
+fn bake(stops: &[GradientStop], space: InterpolationSpace, hue: &str) -> Vec<GradientStop> {
+    let mixes = |a: &Color, b: &Color| match (a, b) {
+        (Color::Rgba(a), Color::Rgba(b)) if a != b => {
+            (space != InterpolationSpace::Srgb || a.a != b.a).then_some((*a, *b))
+        }
+        _ => None,
+    };
+    let cuts = if stops.len() * SUB_STEPS as usize <= MAX_GRADIENT_STOPS { SUB_STEPS } else { 1 };
+    let mut out: Vec<GradientStop> = Vec::with_capacity(stops.len());
+    let mut push = |stop: GradientStop| {
+        if out.last() != Some(&stop) && out.len() < MAX_GRADIENT_STOPS {
+            out.push(stop);
+        }
+    };
+    for pair in stops.windows(2) {
+        let (from, to) = (pair[0], pair[1]);
+        let span = to.position - from.position;
+        let (start, end) = if span > 0.0 {
+            (
+                ((0.0 - from.position) / span).clamp(0.0, 1.0),
+                ((100.0 - from.position) / span).clamp(0.0, 1.0),
+            )
+        } else {
+            (0.0, 1.0)
+        };
+        if span > 0.0 && start >= end {
+            continue;
+        }
+        let blend = mixes(&from.color, &to.color);
+        let cut = start > 0.0 || end < 1.0;
+        let sample = |t: f64| GradientStop {
+            color: match (from.color, to.color) {
+                (Color::Rgba(a), Color::Rgba(b)) if blend.is_some() || cut && a != b => {
+                    Color::Rgba(gradient_sample(a, b, t, space, hue))
+                }
+                _ if t < 0.5 => from.color,
+                _ => to.color,
+            },
+            position: (from.position + span * t).clamp(0.0, 100.0),
+        };
+        let count = if blend.is_some() { cuts } else { 1 };
+        for step in 0..=count {
+            push(sample(start + (end - start) * f64::from(step) / f64::from(count)));
+        }
+    }
+    // Every stop lies on one side of the line: the line has that side's colour.
+    if out.is_empty()
+        && let Some(edge) = stops.first().filter(|s| s.position > 0.0).or(stops.last())
+    {
+        out.extend([0.0, 100.0].map(|position| GradientStop { color: edge.color, position }));
+    }
+    out
 }
 
 fn interpolation(tokens: &[Tok]) -> Res<InterpolationSpace> {
@@ -77,15 +147,17 @@ fn interpolation(tokens: &[Tok]) -> Res<InterpolationSpace> {
             "srgb" => Ok(InterpolationSpace::Srgb),
             "oklab" => Ok(InterpolationSpace::Oklab),
             "oklch" => Ok(InterpolationSpace::Oklch),
+            "hsl" => Ok(InterpolationSpace::Hsl),
             other => unsupported(format!(
-                "gradient interpolation space `{other}` is not lowered; use srgb, oklab or oklch"
+                "gradient interpolation space `{other}` is not lowered; use srgb, hsl, oklab or oklch"
             )),
         },
-        [Tok::Ident(space), Tok::Ident(_), Tok::Ident(hue)] if hue == "hue" => {
+        [Tok::Ident(space), Tok::Ident(method), Tok::Ident(hue)] if hue == "hue" => {
+            if !matches!(method.as_str(), "shorter" | "longer" | "increasing" | "decreasing") {
+                return invalid("unknown hue interpolation method");
+            }
             match interpolation(&[Tok::Ident(space.clone())])? {
-                InterpolationSpace::Oklch => unsupported(
-                    "gradient hue interpolation methods are not lowered; omit `<method> hue`",
-                ),
+                space @ (InterpolationSpace::Oklch | InterpolationSpace::Hsl) => Ok(space),
                 _ => invalid("hue interpolation applies only to polar spaces"),
             }
         }

@@ -9,7 +9,7 @@
 //! are Björn Ottosson's published `OKLab` definition.
 use super::{
     tokens::Tok,
-    value::{Color, Res, Rgba, invalid, unsupported},
+    value::{Color, InterpolationSpace, Res, Rgba, invalid, unsupported},
 };
 
 /// Colour in an interpolation space; sRGB is gamma encoded and unclamped.
@@ -513,6 +513,73 @@ fn mix(a: Col, b: Col, wa: f64, wb: f64, alpha_scale: f64, space: Space, hue_met
     };
     let c = [channel_mix(0), channel_mix(1), channel_mix(2)];
     Col { space, c, alpha: alpha * alpha_scale }
+}
+
+/// Hue in degrees (`NAN` for a grey), saturation and lightness.
+fn to_hsl(col: Col) -> [f64; 3] {
+    let [r, g, b] = col.c;
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let (delta, l) = (max - min, f64::midpoint(max, min));
+    if delta < 1e-9 {
+        return [f64::NAN, 0.0, l];
+    }
+    let hue = if (max - r).abs() < f64::EPSILON {
+        (g - b) / delta
+    } else if (max - g).abs() < f64::EPSILON {
+        (b - r) / delta + 2.0
+    } else {
+        (r - g) / delta + 4.0
+    };
+    [(hue * 60.0).rem_euclid(360.0), delta / (1.0 - (2.0 * l - 1.0).abs()), l]
+}
+
+fn hsl_to_srgb([h, s, l]: [f64; 3]) -> [f64; 3] {
+    let h = present(h);
+    [0.0, 8.0, 4.0].map(|n: f64| {
+        let k = (n + h / 30.0).rem_euclid(12.0);
+        l - s * l.min(1.0 - l) * (k - 3.0).min(9.0 - k).clamp(-1.0, 1.0)
+    })
+}
+
+/// The colour at `t` between two gradient stops, mixed premultiplied in the gradient's space. `t`
+/// stays just inside the ends, so a fully transparent end takes the hue of the visible one.
+pub(super) fn gradient_sample(
+    a: Rgba,
+    b: Rgba,
+    t: f64,
+    space: InterpolationSpace,
+    hue_method: &str,
+) -> Rgba {
+    let col = |c: Rgba| {
+        let f = |v: u8| f64::from(v) / 255.0;
+        srgb(f(c.r), f(c.g), f(c.b), f(c.a))
+    };
+    let (a, b) = (col(a), col(b));
+    let t = t.clamp(1e-6, 1.0 - 1e-6);
+    let space = match space {
+        InterpolationSpace::Srgb => Space::Srgb,
+        InterpolationSpace::Oklab => Space::Oklab,
+        InterpolationSpace::Oklch => Space::Oklch,
+        InterpolationSpace::Hsl => {
+            let (x, y) = (to_hsl(a), to_hsl(b));
+            let hue = match (x[0].is_nan(), y[0].is_nan()) {
+                (true, _) => y[0],
+                (_, true) => x[0],
+                _ => mix_hue(x[0], y[0], 1.0 - t, t, hue_method),
+            };
+            let alpha = a.alpha * (1.0 - t) + b.alpha * t;
+            let part = |i: usize| {
+                if alpha == 0.0 {
+                    0.0
+                } else {
+                    (x[i] * a.alpha * (1.0 - t) + y[i] * b.alpha * t) / alpha
+                }
+            };
+            let [r, g, b] = hsl_to_srgb([hue, part(1), part(2)]);
+            return finish(srgb(r, g, b, alpha));
+        }
+    };
+    finish(mix(a, b, 1.0 - t, t, 1.0, space, hue_method))
 }
 
 fn parse_parsed(tokens: &[Tok]) -> Res<Parsed> {
