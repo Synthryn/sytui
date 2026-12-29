@@ -37,6 +37,9 @@ for (const [moment, reached] of Object.entries(moments)) {
     });
     type();
     await exited;
-    assert.ok(output.includes("\u001b]9;sytui-typeahead:abc\u0007"), JSON.stringify(output.slice(-400)));
+    assert.ok(
+      output.includes("\u001b]9;sytui-typeahead:abc\u0007"),
+      JSON.stringify(output.slice(-400)),
+    );
   });
 }
