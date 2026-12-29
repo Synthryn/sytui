@@ -12,7 +12,9 @@ mod color;
 mod compact;
 mod encode;
 pub use color::ansi_rgb;
-use color::{ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, style_sequence};
+use color::{
+    ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, readable_pair, style_sequence,
+};
 pub use compact::*;
 pub use encode::*;
 

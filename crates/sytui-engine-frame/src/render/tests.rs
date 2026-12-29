@@ -366,3 +366,19 @@ fn a_new_selection_colour_writes_the_selected_cells_again() {
     assert!(ansi.as_str().contains("48;2;1;2;3"), "{:?}", ansi.as_str());
     assert!(!ansi.as_str().contains('b'), "the cell outside the selection stays");
 }
+
+#[test]
+fn sixteen_colors_keep_a_readable_pair_readable() {
+    use super::{AnsiColor, AnsiColorDepth, AnsiStyle, style_sequence};
+    let rgb = |red, green, blue| AnsiColor::TrueColor { red, green, blue };
+    // Grey text on white: both halves round to silver and white, which no one can read apart.
+    let mut style = AnsiStyle::plain();
+    style.foreground = rgb(170, 170, 170);
+    style.background = rgb(250, 250, 250);
+    let authored_faint = style_sequence(style, AnsiColorDepth::Ansi16);
+    assert!(authored_faint.contains(";37;"), "a faint pair stays: {authored_faint:?}");
+    style.foreground = rgb(115, 115, 115);
+    style.background = rgb(229, 229, 229);
+    let sequence = style_sequence(style, AnsiColorDepth::Ansi16);
+    assert!(sequence.contains(";90;"), "dark grey text on the pale fill: {sequence:?}");
+}

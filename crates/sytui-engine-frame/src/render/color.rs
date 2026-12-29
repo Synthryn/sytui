@@ -1,6 +1,7 @@
 use super::{AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle};
 
 pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
+    let style = readable_pair(style, depth);
     let mut codes = vec![String::from("0")];
     if style.bold {
         codes.push(String::from("1"));
@@ -57,6 +58,49 @@ pub(super) fn ansi_patch_style(
     style.background = background;
     style.foreground = foreground;
     style
+}
+
+/// The least contrast a text and background pair keeps in sixteen colors.
+const MIN_PAIR_CONTRAST: f32 = 3.0;
+
+/// Sixteen colors round text and background each on its own, which can bring a readable pair
+/// together. Such text takes the nearest color that reads on its background.
+pub(super) fn readable_pair(mut style: AnsiStyle, depth: AnsiColorDepth) -> AnsiStyle {
+    if depth != AnsiColorDepth::Ansi16 {
+        return style;
+    }
+    let (Some(text), Some(behind)) = (ansi_rgb(style.foreground), ansi_rgb(style.background))
+    else {
+        return style;
+    };
+    let AnsiColor::Ansi16(background) = lower_color(style.background, depth) else { return style };
+    let behind_drawn = ansi16_rgb(background % 16);
+    let reads = |index: u8| contrast(ansi16_rgb(index), behind_drawn) >= MIN_PAIR_CONTRAST;
+    let drawn = nearest_ansi16(text);
+    // A pair authored faint stays faint.
+    if reads(drawn) || contrast(text, behind) < MIN_PAIR_CONTRAST {
+        return style;
+    }
+    if let Some(index) = (0..16)
+        .filter(|&index| reads(index))
+        .min_by_key(|&index| color_distance(text, ansi16_rgb(index)))
+    {
+        style.foreground = AnsiColor::Ansi16(index);
+    }
+    style
+}
+
+/// The WCAG contrast ratio of two colors.
+fn contrast(left: (u8, u8, u8), right: (u8, u8, u8)) -> f32 {
+    let luminance = |(red, green, blue): (u8, u8, u8)| {
+        let linear = |channel: u8| {
+            let value = f32::from(channel) / 255.0;
+            if value <= 0.040_45 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    };
+    let (left, right) = (luminance(left), luminance(right));
+    (left.max(right) + 0.05) / (left.min(right) + 0.05)
 }
 
 /// The RGB a color is drawn in by pixels; `None` for the terminal's default.

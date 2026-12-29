@@ -5,7 +5,7 @@ use super::{
     AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, CLEAR_AND_HOME,
     DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE,
     SHOW_CURSOR, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code,
-    fmt, style_sequence, text_scale,
+    fmt, readable_pair, style_sequence, text_scale,
 };
 
 /// Encode a frame diff with default ANSI capabilities.
@@ -636,6 +636,7 @@ fn write_style(
 }
 
 fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> String {
+    let (active, target) = (readable_pair(active, depth), readable_pair(target, depth));
     let mut codes: Vec<String> = Vec::new();
     if (active.bold && !target.bold) || (active.dim && !target.dim) {
         // SGR 22 clears bold and dim together, so set back whichever is still wanted.
