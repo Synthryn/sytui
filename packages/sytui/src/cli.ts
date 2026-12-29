@@ -49,6 +49,11 @@ function parseStarterArguments(arguments_: readonly string[]): SytuiStarterOptio
   return name === undefined ? { directory } : { directory, name };
 }
 
+/** `path` as one shell argument. */
+function shellWord(path: string): string {
+  return /^[\w./:\\-]+$/u.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
+}
+
 function run(arguments_: readonly string[]): void {
   const [command, ...rest] = arguments_;
   if (command === "--help" || command === "-h") {
@@ -89,7 +94,8 @@ function run(arguments_: readonly string[]): void {
     const result = generateSytuiStarter(parseStarterArguments(rest));
     process.stdout.write(
       `sytui starter: created ${result.packageName} in ${result.directory}\n` +
-        `sytui starter: ${String(result.files.length)} files written\n`,
+        `sytui starter: ${String(result.files.length)} files written\n` +
+        `\nNext:\n  cd ${shellWord(result.directory)}\n  npm install\n  npm run dev\n`,
     );
   } catch (cause: unknown) {
     const message = cause instanceof SytuiStarterError ? cause.message : String(cause);

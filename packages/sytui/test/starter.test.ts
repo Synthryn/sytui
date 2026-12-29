@@ -87,6 +87,7 @@ describe("sytui starter", () => {
       expect(JSON.stringify(manifest.devDependencies)).not.toContain('"@sytui/');
       expect(manifest.scripts).toEqual({
         build: "tsc -p tsconfig.json",
+        dev: "sytui dev src/main.tsx",
         start: "npm run build && node dist/main.js",
         test: "npm run build && node --test dist/app.test.js",
         "start:bun": "npm run build && bun dist/main.js",
@@ -134,9 +135,8 @@ describe("sytui starter", () => {
     const root = temporaryRoot();
     try {
       const cases: readonly [SytuiStarterOptions, string][] = [
-        [{ directory: `${root}/../escape` }, "starter-path-traversal"],
         [{ directory: join(root, "name-escape"), name: "../escape" }, "starter-path-traversal"],
-        [{ directory: join(root, "bad name") }, "starter-invalid-name"],
+        [{ directory: join(root, "123") }, "starter-invalid-name"],
       ];
       for (const [options, code] of cases) {
         expect(() => generateSytuiStarter(options)).toThrowError(expect.objectContaining({ code }));
@@ -158,6 +158,20 @@ describe("sytui starter", () => {
         expect.objectContaining({ code: "starter-invalid-directory" }),
       );
       expect(fs.readFileSync(fileDestination, "utf8")).toBe("keep-file\n");
+    } finally {
+      cleanup(root);
+    }
+  });
+
+  it("starts in a fresh repository and names the package after the folder", () => {
+    const root = temporaryRoot();
+    try {
+      const destination = join(root, "other", "..", "My_App");
+      fs.mkdirSync(join(root, "My_App", ".git"), { recursive: true });
+      const result = generateSytuiStarter({ directory: destination });
+      expect(result.packageName).toBe("my-app");
+      expect(fs.readdirSync(join(root, "My_App"))).toContain("package.json");
+      expect(fs.readdirSync(join(root, "My_App"))).toContain(".git");
     } finally {
       cleanup(root);
     }

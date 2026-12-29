@@ -52,19 +52,29 @@ const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9-]{0,62}$/u;
 /** Generate a fresh TSX application without downloading packages or touching a non-empty directory. */
 export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarterResult {
   const directory = validateDirectory(options.directory);
-  const packageName = validateProjectName(options.name ?? basename(directory));
-  ensureEmptyDirectory(directory);
+  const packageName = validateProjectName(options.name ?? nameFromDirectory(basename(directory)));
+  const occupant = ensureEmptyDirectory(directory);
   const files = starterFiles(packageName);
+  const result: SytuiStarterResult = Object.freeze({
+    directory,
+    packageName,
+    files: Object.freeze(files.map((file) => file.path)),
+  });
+  // A repository cannot be swapped out from under the files, so they are written into it.
+  if (occupant === "repository") {
+    try {
+      for (const file of files) writeStarterFile(directory, file);
+    } catch (cause: unknown) {
+      if (cause instanceof SytuiStarterError) throw cause;
+      throw writeFailure(`could not write the starter in ${directory}`, cause);
+    }
+    return result;
+  }
   let stagingDirectory: string;
   try {
     stagingDirectory = createStagingDirectory(directory);
   } catch (cause: unknown) {
-    throw new SytuiStarterError(
-      "starter-write-failed",
-      `could not prepare the starter in ${directory}`,
-      "choose an empty writable directory and run the starter again",
-      cause,
-    );
+    throw writeFailure(`could not prepare the starter in ${directory}`, cause);
   }
 
   try {
@@ -73,19 +83,30 @@ export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarter
   } catch (cause: unknown) {
     cleanupStagingDirectory(stagingDirectory);
     if (cause instanceof SytuiStarterError) throw cause;
-    throw new SytuiStarterError(
-      "starter-write-failed",
-      `could not write the starter in ${directory}`,
-      "choose an empty writable directory and run the starter again",
-      cause,
-    );
+    throw writeFailure(`could not write the starter in ${directory}`, cause);
   }
 
-  return Object.freeze({
-    directory,
-    packageName,
-    files: Object.freeze(files.map((file) => file.path)),
-  });
+  return result;
+}
+
+function writeFailure(message: string, cause: unknown): SytuiStarterError {
+  return new SytuiStarterError(
+    "starter-write-failed",
+    message,
+    "choose an empty writable directory and run the starter again",
+    cause,
+  );
+}
+
+/** A directory name as a package name: `My_App` is `my-app`. */
+function nameFromDirectory(directory: string): string {
+  const slug = directory
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^[^a-z]+/u, "")
+    .slice(0, 63)
+    .replace(/-$/u, "");
+  return slug === "" ? directory : slug;
 }
 
 /** Familiar short alias for callers embedding the starter generator. */
@@ -99,7 +120,6 @@ function validateDirectory(value: string): string {
       "pass one empty directory path to `sytui starter`",
     );
   }
-  rejectTraversal(value, "directory");
   const directory = resolve(value);
   if (dirname(directory) === directory) {
     throw new SytuiStarterError(
@@ -123,21 +143,12 @@ function validateProjectName(value: string): string {
   return value;
 }
 
-function rejectTraversal(value: string, subject: string): void {
-  const segments = value.replaceAll("\\", "/").split("/");
-  if (!segments.includes("..")) return;
-  throw new SytuiStarterError(
-    "starter-path-traversal",
-    `starter ${subject} cannot contain a parent-directory segment`,
-    "pass a resolved destination below the directory where the app should be created",
-  );
-}
-
-function ensureEmptyDirectory(directory: string): void {
+/** Refuse a destination that holds files; a fresh `git init` is not one. */
+function ensureEmptyDirectory(directory: string): "nothing" | "repository" {
   try {
     if (!fs.existsSync(directory)) {
       fs.mkdirSync(dirname(directory), { recursive: true });
-      return;
+      return "nothing";
     }
     if (!fs.statSync(directory).isDirectory()) {
       throw new SytuiStarterError(
@@ -146,13 +157,15 @@ function ensureEmptyDirectory(directory: string): void {
         "choose a new directory path",
       );
     }
-    if (fs.readdirSync(directory).length > 0) {
+    const entries = fs.readdirSync(directory);
+    if (entries.some((entry) => entry !== ".git")) {
       throw new SytuiStarterError(
         "starter-directory-not-empty",
         `starter destination is not empty: ${directory}`,
         "choose an empty directory; the starter never overwrites existing files",
       );
     }
+    return entries.length === 0 ? "nothing" : "repository";
   } catch (cause: unknown) {
     if (cause instanceof SytuiStarterError) throw cause;
     throw new SytuiStarterError(
@@ -342,6 +355,7 @@ function packageManifest(packageName: string): string {
       description: "SyTUI starter application",
       scripts: {
         build: "tsc -p tsconfig.json",
+        dev: "sytui dev src/main.tsx",
         start: "npm run build && node dist/main.js",
         test: "npm run build && node --test dist/app.test.js",
         "start:bun": "npm run build && bun dist/main.js",
@@ -355,6 +369,7 @@ function packageManifest(packageName: string): string {
       devDependencies: {
         "@types/react": "19.3.0",
         "@types/node": "^22.0.0",
+        esbuild: "^0.28.0",
         typescript: "^5.9.0",
       },
       engines: { node: ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27", bun: ">=1.3 <2" },
@@ -369,6 +384,8 @@ function projectTypeScriptConfig(): string {
     {
       compilerOptions: {
         target: "ES2022",
+        // No DOM library: `window` and `document` do not exist in a terminal.
+        lib: ["ES2023"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         jsx: "react-jsx",
@@ -403,6 +420,10 @@ A SyTUI starter app. SyTUI is alpha software: APIs can change between releases.
 \`\`\`sh
 npm install
 \`\`\`
+
+## Develop
+
+\`npm run dev\` runs the app and restarts or refreshes it as you save.
 
 ## Start
 
