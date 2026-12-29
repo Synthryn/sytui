@@ -17,8 +17,8 @@ export interface StyleContrastResult {
 }
 
 /**
- * Takes `#rgb`, `#rrggbb` (with alpha), named colors, `rgb()`, `hsl()`, `oklab()`, `oklch()` and
- * terminal color literals. A translucent
+ * Takes `#rgb`, `#rrggbb` (with alpha), named colors, `rgb()`, `hsl()`, `oklab()`, `oklch()`,
+ * `color-mix()` in `srgb` or `oklab`, and terminal color literals. A translucent
  * foreground is mixed over the background. A translucent background, a terminal-default or semantic
  * color and any other value give `null`.
  */
@@ -137,11 +137,59 @@ export function assessThemeContrast(
 function colorForContrast(value: string): Rgba | null {
   const normalized = value.trim().toLowerCase();
   if (normalized === "transparent") return { red: 0, green: 0, blue: 0, alpha: 0 };
+  if (normalized.startsWith("color-mix(")) return colorMix(normalized);
   const parsed = parseTerminalColor(normalized) ?? cssColor(normalized);
   if (parsed === null || parsed.kind === "default") return null;
   if (parsed.kind === "ansi16") return { ...ANSI16_PALETTE[parsed.name], alpha: 1 };
   if (parsed.kind === "ansi256") return { ...xtermColor(parsed.index), alpha: 1 };
   return { ...parsed, alpha: (parsed.alpha ?? 255) / 255 };
+}
+
+/** CSS `color-mix()` in `srgb` or `oklab`; another colour space is not computed. */
+function colorMix(value: string): Rgba | null {
+  const call = /^color-mix\(\s*in (srgb|oklab)\s*,(.*)\)$/su.exec(value);
+  // Commas inside a nested colour function do not separate the two colours.
+  const parts = call?.[2]?.split(/,(?![^()]*(?:\([^()]*\)[^()]*)*\))/u);
+  if (parts?.length !== 2) return null;
+  const [first, second] = parts.map((part) => {
+    const share = /\s(\d+(?:\.\d+)?)%\s*$/u.exec(part);
+    return {
+      color: colorForContrast(share === null ? part : part.slice(0, share.index)),
+      share: share === null ? null : Number(share[1]) / 100,
+    };
+  });
+  if (!first?.color || !second?.color) return null;
+  const share = first.share ?? 1 - (second.share ?? 0.5);
+  const rest = second.share ?? 1 - share;
+  const total = share + rest;
+  if (total <= 0) return null;
+  // Colours are interpolated premultiplied, and shares under 100% leave the mix translucent.
+  const alpha = (first.color.alpha * share + second.color.alpha * rest) / total;
+  const weight = alpha === 0 ? 0 : (first.color.alpha * share) / total / alpha;
+  const inOklab = call?.[1] === "oklab";
+  const from = inOklab ? oklab(first.color) : channels(first.color);
+  const to = inOklab ? oklab(second.color) : channels(second.color);
+  const [x, y, z] = [0, 1, 2].map((at) => (from[at] ?? 0) * weight + (to[at] ?? 0) * (1 - weight));
+  const mixed = inOklab
+    ? colorForContrast(oklabAsOklch(`${(Math.min(1, x ?? 0) * 100).toFixed(4)}%`, y ?? 0, z ?? 0))
+    : { red: Math.round(x ?? 0), green: Math.round(y ?? 0), blue: Math.round(z ?? 0) };
+  return mixed === null ? null : { ...mixed, alpha: alpha * Math.min(1, total) };
+}
+
+function channels(color: Rgb): readonly [number, number, number] {
+  return [color.red, color.green, color.blue];
+}
+
+function oklab(color: Rgb): readonly [number, number, number] {
+  const [red = 0, green = 0, blue = 0] = channels(color).map(linearChannel);
+  const l = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+  const m = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+  const s = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
 }
 
 /** The hue, saturation and lightness of CSS `hsl()` as byte channels. */
