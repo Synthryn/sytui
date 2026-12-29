@@ -266,6 +266,19 @@ fn prepare_candidate(
     Ok(())
 }
 
+fn image_diagnostic(node: sytui_protocol::NodeId) -> crate::NativeStyleDiagnostic {
+    crate::NativeStyleDiagnostic {
+        handle: node.get().to_string(),
+        program_id: 0,
+        candidate: format!("image {}", node.get()),
+        property: "source".to_owned(),
+        value: String::new(),
+        code: "SYTUI_IMAGE_DECODE_FAILED".to_owned(),
+        reason: "the picture could not be decoded".to_owned(),
+        remedy: "supply a bounded PNG or JPEG".to_owned(),
+    }
+}
+
 fn take_style_diagnostics(candidate: &mut Engine) -> Vec<crate::NativeStyleDiagnostic> {
     candidate
         .take_style_diagnostics()
@@ -351,7 +364,7 @@ pub(in crate::session) fn apply_pending_commit(
     let transaction = commit_transaction(&pending.batch)?;
     let hit_styles = candidate.hit_style_revision();
     prepare_candidate(candidate, pending, terminal, rich_budget, completion)?;
-    let style_diagnostics = take_style_diagnostics(candidate);
+    let mut style_diagnostics = take_style_diagnostics(candidate);
     if let Some(feel) = pending.context.scroll.feel {
         candidate.scroll_feel().configure(feel);
     }
@@ -406,6 +419,8 @@ pub(in crate::session) fn apply_pending_commit(
         &layout,
         rich_budget,
     )?;
+    // Pictures are decoded while the frame is painted.
+    style_diagnostics.extend(candidate.take_image_failures().into_iter().map(image_diagnostic));
     candidate.enter_frame_phase(FramePhase::Receipt);
     // Header only: the receipt retains the committed screen and builds the span and cell
     // tables when something reads them.

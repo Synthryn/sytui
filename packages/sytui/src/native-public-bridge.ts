@@ -722,7 +722,11 @@ export function publicSelectionOptions(
   controller.setSource(direct?.sourceTextOf);
   controller.setScroller(direct?.events?.selectionScroller);
   return {
-    selection: () => controller.snapshot.selection ?? undefined,
+    // A press that has not moved only anchors a drag, so there is nothing to mark yet.
+    selection: () => {
+      const { clicked, selection } = controller.snapshot;
+      return clicked ? undefined : (selection ?? undefined);
+    },
     selectionDragging: () => controller.snapshot.dragging,
     selectionFrame: (frame, paint) => {
       if (paint !== undefined) {

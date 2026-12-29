@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use sytui_engine_core::SaturatingFrom;
 
@@ -6,10 +6,11 @@ use crate::{
     DecodedImage, GraphicsResourceContentHash, ImageDecodeError, ImageDecodeLimits, PaintNode,
     PaintRect, PaintResourceRef, StackingMetadata,
 };
-use sytui_protocol::PropertyValue;
+use sytui_protocol::{NodeId, PropertyValue};
 
 const CACHE_BYTES: usize = 32 * 1024 * 1024;
 const CACHE_ENTRIES: usize = 128;
+const FAILURES_KEPT: usize = 1024;
 const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0100_0000_01b3;
 type Entry = Result<Arc<DecodedImage>, ImageDecodeError>;
@@ -23,6 +24,9 @@ struct Cached {
     frame: u64,
     /// Each picture with the frame that last drew it.
     entries: BTreeMap<GraphicsResourceContentHash, (Entry, u64)>,
+    /// Each node and source that did not decode, so it is reported once.
+    failed: BTreeSet<(NodeId, GraphicsResourceContentHash)>,
+    unreported: Vec<NodeId>,
 }
 
 fn decoded_bytes(entry: &Entry) -> usize {
@@ -30,6 +34,21 @@ fn decoded_bytes(entry: &Entry) -> usize {
 }
 
 impl ImageCache {
+    fn fail(&self, node: NodeId, bytes: &[u8]) {
+        let key = (node, GraphicsResourceContentHash::from_bytes(bytes));
+        let mut cache = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if cache.failed.len() >= FAILURES_KEPT {
+            cache.failed.clear();
+        }
+        if cache.failed.insert(key) {
+            cache.unreported.push(node);
+        }
+    }
+
+    pub(crate) fn take_failures(&self) -> Vec<NodeId> {
+        std::mem::take(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner).unreported)
+    }
+
     pub(super) fn next_frame(&self) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).frame += 1;
     }
@@ -96,6 +115,7 @@ pub(super) fn produce(
         return placeholder(bounds);
     }
     let Ok(decoded) = state.decoded_images.get(bytes.as_slice()) else {
+        state.decoded_images.fail(record.node_id, bytes.as_slice());
         return placeholder(bounds);
     };
     let fit = match node.properties.get(crate::rich_media::IMAGE_FIT) {
@@ -204,6 +224,17 @@ fn fit_rect(bounds: PaintRect, width: u32, height: u32, fit: &str) -> (PaintRect
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_picture_that_does_not_decode_is_reported_once_per_node() {
+        let cache = ImageCache::default();
+        let node = NodeId::new(7).expect("node");
+        cache.fail(node, b"broken");
+        cache.fail(node, b"broken");
+        assert_eq!(cache.take_failures(), [node]);
+        cache.fail(node, b"broken");
+        assert!(cache.take_failures().is_empty());
+    }
+
     #[test]
     fn centered_fit_geometry() {
         let bounds = PaintRect::new(10, 20, 100, 100);

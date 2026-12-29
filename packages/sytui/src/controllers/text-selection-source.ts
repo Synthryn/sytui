@@ -6,6 +6,8 @@ interface TextSelectionSource {
   readonly line: string | null;
   /** The `data-selection-box` it is in: a drag within one box copies that box only. */
   readonly box: string | null;
+  /** The table cell it is in: two cells of one row are copied with a tab between them. */
+  readonly cell: string | null;
 }
 
 /** Looks a native text node up by its decimal id; `undefined` once it is gone. */
@@ -60,6 +62,9 @@ export class SelectionSourceReader {
     const before = this.#ranges.get(left);
     const after = this.#ranges.get(right);
     if (before === undefined || after === undefined) return undefined;
+    const { cell } = before.source;
+    if (cell !== null && after.source.cell !== null && cell !== after.source.cell)
+      return left.row === right.row ? "\t" : undefined;
     let gap: string;
     if (before.source === after.source) {
       if (after.start < before.end) return undefined;

@@ -48,13 +48,19 @@ const TEXTS: Readonly<Record<string, readonly [text: string, line: string | null
   g2: ["2 ", "row2"],
   p: ["one two\nthree four", null],
   narrow: ["all if (five) or", null],
+  name: ["name", "cell1"],
+  value: ["value", "cell2"],
 };
+
+const cells: Readonly<Record<string, string>> = { name: "td1", value: "td2" };
 
 function controller(value: TextSelectionFrame): TextSelectionController {
   const selection = new TextSelectionController({ frame: value });
   selection.setSource((node) => {
     const entry = TEXTS[node];
-    return entry === undefined ? undefined : { text: entry[0], line: entry[1], box: null };
+    return entry === undefined
+      ? undefined
+      : { text: entry[0], line: entry[1], box: null, cell: cells[node] ?? null };
   });
   return selection;
 }
@@ -110,6 +116,15 @@ function doubleClick(selection: TextSelectionController, column: number): string
 }
 
 describe("a double click where letters share a cell", () => {
+  it("copies two table cells of a row with a tab, not their padding", () => {
+    const table = frame(20, 1, [
+      { node: "name", row: 0, column: 0, text: "name" },
+      { node: "value", row: 0, column: 10, text: "value" },
+    ]);
+
+    expect(drag(controller(table), [0, 0], [14, 0])).toBe("name\tvalue");
+  });
+
   it.each([
     [0, "all"],
     [1, "all"],
@@ -218,6 +233,7 @@ describe("selection boxes", () => {
       text: { old1: "one", new1: "uno", old2: "two", new2: "dos" }[node] ?? "",
       line: node,
       box: node.startsWith("old") ? "old" : "new",
+      cell: null,
     }));
     return selection;
   };
