@@ -67,24 +67,30 @@ pub(super) fn erase(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
 }
 
 /// Insert `lines` above the footer of `footer_rows` rows, moving the footer down without
-/// repainting it. `lines` must fit beside the footer.
+/// repainting it. `lines` must fit beside the footer. They take the `spare` blank rows right above
+/// the footer first.
 pub(super) fn insert_above(
     out: &mut Vec<u8>,
     lines: &[String],
     screen_rows: usize,
     footer_rows: u16,
+    spare: u16,
     background: &[u8],
 ) {
     let count = u32::try_from(screen_rows).unwrap_or(u32::MAX);
+    let used = count.min(u32::from(spare));
+    let needed = count - used;
     let below = u32::from(footer_rows.saturating_sub(1));
     // Make room under the footer first, so the inserted lines push no footer row off the screen.
     csi(out, below, 'B');
-    out.extend(std::iter::repeat_n(b'\n', screen_rows));
-    csi(out, below.saturating_add(count), 'A');
+    out.extend(std::iter::repeat_n(b'\n', needed as usize));
+    csi(out, below.saturating_add(needed), 'A');
     out.extend_from_slice(b"\x1b[0m");
     out.extend_from_slice(background);
-    csi(out, count, 'L');
+    csi(out, needed, 'L');
+    csi(out, u32::from(spare), 'A');
     print_lines(out, lines, background);
+    csi(out, u32::from(spare) - used, 'B');
 }
 
 /// Print each line and step to the start of the next one, scrolling at the screen's end.
@@ -142,45 +148,115 @@ pub(super) struct Cell {
     pub(super) column: u16,
 }
 
+/// Where [`relative`] left the cursor.
+pub(super) struct Placed {
+    pub(super) cursor: Cell,
+    /// The frame's last cursor address is below the footer, so the cursor is not on it.
+    pub(super) clipped: bool,
+}
+
 /// Append `frame` with its absolute cursor addresses (`CSI row ; column H`) turned into moves
-/// relative to the footer's top row, where the cursor starts. Returns where the cursor ends.
-pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8]) -> Cell {
+/// relative to the footer's top row, where the cursor starts.
+///
+/// `painted` holds one entry for each footer row: the columns written on it so far. A frame laid
+/// out for a taller footer draws nothing below the last of them, where it would land on rows that
+/// are not the footer's.
+pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [u16]) -> Placed {
     let mut cell = Cell::default();
+    let mut column = 0_u16;
+    let mut clipped = false;
     let mut index = 0;
-    let mut copied = 0;
-    while index + 1 < frame.len() {
-        if frame[index] != 0x1b || frame[index + 1] != b'[' {
-            index += 1;
-            continue;
+    while index < frame.len() {
+        let rest = &frame[index..];
+        let length = token_length(rest);
+        let token = &rest[..length];
+        index += length;
+        if let Some(body) = token.strip_prefix(b"\x1b[") {
+            let Some((&last, parameters)) = body.split_last() else {
+                continue;
+            };
+            if last == b'H'
+                && let Some((row, at)) = address(parameters)
+            {
+                clipped = usize::from(row) >= painted.len();
+                if clipped {
+                    continue;
+                }
+                if row > cell.row {
+                    csi(out, u32::from(row - cell.row), 'B');
+                } else {
+                    csi(out, u32::from(cell.row - row), 'A');
+                }
+                if at == 0 {
+                    out.push(b'\r');
+                } else {
+                    csi(out, u32::from(at) + 1, 'G');
+                }
+                cell = Cell { row, column: at };
+                column = at;
+                continue;
+            }
+            // Below the footer only what draws nothing and moves nothing goes on.
+            if clipped && !matches!(last, b'm' | b'h' | b'l' | b'q') {
+                continue;
+            }
+            if last == b'C' {
+                let gap = std::str::from_utf8(parameters).ok().and_then(|text| text.parse().ok());
+                column = column.saturating_add(gap.unwrap_or(1_u16).max(1));
+            }
+        } else if let Some(sized) = token.strip_prefix(b"\x1b]66;") {
+            if clipped {
+                continue;
+            }
+            // Text drawn at twice the size states the width of each cluster.
+            let width = sized.get(6).map_or(1, |digit| u16::from(digit.saturating_sub(b'0')));
+            column = column.saturating_add(width.saturating_mul(2));
+            paint(painted, cell.row, column);
+        } else if token.first() != Some(&0x1b) {
+            if clipped {
+                continue;
+            }
+            let width = std::str::from_utf8(token).map_or(token.len(), text_width);
+            column = column.saturating_add(u16::try_from(width).unwrap_or(u16::MAX));
+            paint(painted, cell.row, column);
         }
-        let start = index + 2;
-        let Some(length) = frame[start..].iter().position(|byte| (0x40..=0x7e).contains(byte))
-        else {
-            break;
-        };
-        index = start + length + 1;
-        if frame[start + length] != b'H' {
-            continue;
-        }
-        let Some((row, column)) = address(&frame[start..start + length]) else {
-            continue;
-        };
-        out.extend_from_slice(&frame[copied..start - 2]);
-        copied = index;
-        if row > cell.row {
-            csi(out, u32::from(row - cell.row), 'B');
-        } else {
-            csi(out, u32::from(cell.row - row), 'A');
-        }
-        if column == 0 {
-            out.push(b'\r');
-        } else {
-            csi(out, u32::from(column) + 1, 'G');
-        }
-        cell = Cell { row, column };
+        out.extend_from_slice(token);
     }
-    out.extend_from_slice(&frame[copied..]);
-    cell
+    Placed { cursor: cell, clipped }
+}
+
+fn paint(painted: &mut [u16], row: u16, column: u16) {
+    if let Some(width) = painted.get_mut(usize::from(row)) {
+        *width = (*width).max(column);
+    }
+}
+
+/// Bytes of the control sequence, command string, or run of text that `rest` starts with.
+fn token_length(rest: &[u8]) -> usize {
+    if rest.first() != Some(&0x1b) {
+        return rest.iter().position(|&byte| byte == 0x1b).unwrap_or(rest.len());
+    }
+    match rest.get(1) {
+        Some(b'[') => rest[2..]
+            .iter()
+            .position(|byte| (0x40..=0x7e).contains(byte))
+            .map_or(rest.len(), |end| end + 3),
+        // A command string ends at BEL or `ESC \`.
+        Some(b']') => rest[2..]
+            .iter()
+            .position(|&byte| byte == 0x07 || byte == 0x1b)
+            .map_or(rest.len(), |end| end + 3 + usize::from(rest[end + 2] == 0x1b)),
+        _ => rest.len().min(2),
+    }
+}
+
+/// Columns a run of printed text takes.
+fn text_width(text: &str) -> usize {
+    if text.is_ascii() {
+        return text.len();
+    }
+    let profile = default_unicode_profile();
+    segment_utf8(text.as_bytes(), profile).clusters().iter().map(|cluster| cluster.width).sum()
 }
 
 /// The zero-based cell of a cursor position parameter list; an omitted value is the first.

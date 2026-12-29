@@ -201,6 +201,7 @@ export class StdioLifecycle {
 
   /** Restore the handle's modes and stop reading; returns why that failed. */
   #giveBackModes(): string | null {
+    this.#outputIo.leaveFooter();
     const report = this.#outputIo.modes.suspendSync();
     if (report.errors.length > 0) return describeModeReport("stdio suspend failed", report);
     this.#input.pause();

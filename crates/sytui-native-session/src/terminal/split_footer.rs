@@ -10,7 +10,7 @@ mod tests;
 
 use std::sync::atomic::AtomicBool;
 
-use sytui_terminal::KittyFrameEnvelope;
+use sytui_terminal::{KittyFrameEnvelope, TerminalPlatform};
 
 use self::bytes::{Cell, csi};
 use super::{NativeTerminal, NativeTerminalBackend};
@@ -35,6 +35,16 @@ pub struct SplitFooterSettings {
     pub rebuilds: bool,
 }
 
+/// What happens to rows a footer at the foot of the screen no longer needs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum FreedRows {
+    /// They stay blank above the footer until something takes them.
+    #[default]
+    Kept,
+    /// The terminal pulls lines back out of its scrollback over them (`CSI count + T`).
+    Unscrolled,
+}
+
 /// The footer's state on the worker.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SplitFooter {
@@ -50,6 +60,16 @@ pub(crate) struct SplitFooter {
     cursor: Cell,
     background: Vec<u8>,
     repaint: bool,
+    /// Columns written on each footer row, which say how many rows the terminal's rewrap makes
+    /// of it.
+    painted: Vec<u16>,
+    /// Blank rows between the last written line and the footer: what a shorter footer freed on a
+    /// terminal that cannot take lines back out of its scrollback. Written lines and a taller
+    /// footer take them first.
+    spare: u16,
+    freed_rows: FreedRows,
+    /// Something else wrote to the terminal, so the rows above the footer may not be ours.
+    interrupted: bool,
 }
 
 impl SplitFooter {
@@ -74,16 +94,36 @@ impl SplitFooter {
         self.cursor = Cell::default();
     }
 
+    /// Screen rows the terminal makes of the footer's first `rows` rows at `columns`.
+    fn reflowed(&self, rows: u16, columns: u16) -> u16 {
+        (0..usize::from(rows)).fold(0, |total, row| {
+            let width = self.painted.get(row).copied().unwrap_or(0);
+            total.saturating_add(width.div_ceil(columns.max(1)).max(1))
+        })
+    }
+
     /// Move to the top of a footer the terminal reflowed to `columns`.
-    fn home_after_resize(&mut self, out: &mut Vec<u8>, old: u16, columns: u16) {
-        let columns = columns.max(1);
-        let wraps = old.div_ceil(columns).max(1);
-        let row =
-            self.cursor.row.saturating_mul(wraps).saturating_add(self.cursor.column / columns);
+    fn home_after_resize(&mut self, out: &mut Vec<u8>, columns: u16) {
+        let row = self
+            .reflowed(self.cursor.row, columns)
+            .saturating_add(self.cursor.column / columns.max(1));
         bytes::to_top(out, row);
         self.cursor = Cell::default();
         self.at_bottom = false;
         self.pushed = 0;
+    }
+
+    /// Leave no blank rows where a footer at the foot took `taken` rows and now takes `height`.
+    /// The footer is erased and the cursor on its first row.
+    fn reclaim(&mut self, out: &mut Vec<u8>, taken: u16, rows: u16, height: u16) {
+        let freed = taken.min(rows).saturating_sub(height);
+        // A footer the rewrap made taller than the screen has rows of its own at the end of the
+        // scrollback, which must not come back.
+        if self.freed_rows == FreedRows::Unscrolled && taken <= rows {
+            unscroll(out, freed);
+        } else {
+            self.spare = self.spare.saturating_add(freed).min(rows - height);
+        }
     }
 
     /// Put the footer on screen, or take up its new position after the terminal changed size.
@@ -92,11 +132,17 @@ impl SplitFooter {
         let height = self.height(rows);
         match self.placed {
             Some(placed) if placed == size => return,
-            Some((old_columns, _)) => {
-                self.home_after_resize(out, old_columns, columns);
+            Some((_, old_rows)) => {
+                let was_at_bottom = self.at_bottom;
+                let taken = self.reflowed(self.height(old_rows), columns);
+                self.home_after_resize(out, columns);
                 out.extend_from_slice(b"\x1b[0m");
                 out.extend_from_slice(CLEAR_BELOW);
                 let bottom = !self.settings.anchor_cursor && !self.settings.rebuilds;
+                self.spare = self.spare.min(rows - height);
+                if bottom && was_at_bottom {
+                    self.reclaim(out, taken, rows, height);
+                }
                 bytes::reserve(out, height, bottom);
                 self.at_bottom = bottom;
                 self.repaint = true;
@@ -108,9 +154,11 @@ impl SplitFooter {
                 self.at_bottom = bottom;
                 self.cursor = Cell::default();
                 self.pushed = 0;
+                self.spare = 0;
                 self.repaint = true;
             }
         }
+        self.painted.clear();
         self.placed = Some(size);
     }
 
@@ -126,16 +174,26 @@ impl SplitFooter {
         let mut out = Vec::with_capacity(frame.len() + 64);
         self.settle(&mut out, size);
         self.home(&mut out, size.1);
-        self.cursor = match complete {
+        let height = self.height(size.1);
+        self.painted.resize(usize::from(height), 0);
+        let body = match complete {
             Some(rest) => {
                 out.extend_from_slice(&frame[..synchronized]);
-                bytes::erase(&mut out, self.height(size.1), &self.background);
-                bytes::relative(&mut out, rest)
+                bytes::erase(&mut out, height, &self.background);
+                self.painted.fill(0);
+                rest
             }
-            None => bytes::relative(&mut out, frame),
+            None => frame,
         };
+        let drawn = bytes::relative(&mut out, body, &mut self.painted);
+        self.cursor = drawn.cursor;
         out.extend_from_slice(b"\x1b[0m");
-        if !bytes::shows_caret(frame) {
+        let caret = bytes::shows_caret(frame);
+        if caret && drawn.clipped {
+            // Its cell is below the footer; the frame that follows the resize shows it.
+            out.extend_from_slice(b"\x1b[?25l");
+        }
+        if !caret || drawn.clipped {
             bytes::to_top(&mut out, self.cursor.row);
             self.cursor = Cell::default();
         }
@@ -159,19 +217,28 @@ impl SplitFooter {
         self.settings.rows = rows;
         out.extend_from_slice(b"\x1b[0m");
         bytes::erase(&mut out, before, &self.background);
+        self.painted.clear();
         if after > before {
+            let grown = after - before;
+            let taken = grown.min(self.spare);
+            self.spare -= taken;
             csi(&mut out, u32::from(before - 1), 'B');
-            out.extend(std::iter::repeat_n(b'\n', usize::from(after - before)));
+            out.extend(std::iter::repeat_n(b'\n', usize::from(grown - taken)));
             csi(&mut out, u32::from(after - 1), 'A');
+            // The rows scrolled for the taller footer are no longer above it.
+            self.pushed = self.pushed.min(usize::from(size.1 - after));
         } else if self.at_bottom {
-            // Lines inserted at the top push the erased rows off the foot of the screen, so the
-            // content above stays against the footer.
-            csi(&mut out, u32::from(size.1), 'A');
-            csi(&mut out, u32::from(before - after), 'L');
-            bytes::reserve(&mut out, 1, false);
-            csi(&mut out, u32::from(size.1), 'B');
-            csi(&mut out, u32::from(after - 1), 'A');
+            // The footer's top moves down. Lines come back from the scrollback to stay against
+            // it, or else the freed rows are kept for what is written next.
+            let freed = before - after;
+            if self.freed_rows == FreedRows::Unscrolled {
+                unscroll(&mut out, freed);
+            } else {
+                self.spare = self.spare.saturating_add(freed).min(size.1 - after);
+            }
+            csi(&mut out, u32::from(freed), 'B');
         }
+        out.push(b'\r');
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(END_SYNCHRONIZED);
         self.repaint = true;
@@ -190,10 +257,16 @@ impl SplitFooter {
             // The footer fills the screen, or one line is taller than the area above: print over
             // the footer and place it again below.
             self.home(&mut out, size.1);
+            csi(&mut out, u32::from(self.spare), 'A');
             out.extend_from_slice(b"\x1b[0m");
             out.extend_from_slice(CLEAR_BELOW);
             bytes::print_lines(&mut out, lines, &self.background);
-            bytes::reserve(&mut out, height, !self.settings.anchor_cursor);
+            let bottom = self.at_bottom || !self.settings.anchor_cursor;
+            bytes::reserve(&mut out, height, bottom);
+            self.at_bottom = bottom;
+            let written = u16::try_from(heights.iter().sum::<usize>()).unwrap_or(u16::MAX);
+            self.spare = self.spare.saturating_sub(written);
+            self.painted.clear();
             self.repaint = true;
         } else {
             let mut start = 0;
@@ -204,7 +277,15 @@ impl SplitFooter {
                     end += 1;
                 }
                 self.home(&mut out, size.1);
-                bytes::insert_above(&mut out, &lines[start..end], count, height, &self.background);
+                bytes::insert_above(
+                    &mut out,
+                    &lines[start..end],
+                    count,
+                    height,
+                    self.spare,
+                    &self.background,
+                );
+                self.spare = self.spare.saturating_sub(u16::try_from(count).unwrap_or(u16::MAX));
                 start = end;
             }
             self.pushed = self.pushed.saturating_add(heights.iter().sum::<usize>());
@@ -217,7 +298,8 @@ impl SplitFooter {
 
     /// Swap the `replaced` rows right above the footer for `lines[kept..]`, leaving history alone.
     /// Rows the terminal no longer shows cannot be reached, so then everything is cleared and all
-    /// of `lines` written again.
+    /// of `lines` written again. After something else wrote to the terminal the rows above the
+    /// footer are not known to be the replaced ones, so they stay as they are.
     fn rewrite_above(
         &mut self,
         size: (u16, u16),
@@ -225,35 +307,57 @@ impl SplitFooter {
         lines: &[String],
         kept: usize,
     ) -> Vec<u8> {
+        if self.interrupted {
+            return Vec::new();
+        }
         let (columns, rows) = size;
-        let room = usize::from(rows - self.height(rows));
+        let height = self.height(rows);
+        let room = usize::from(rows - height);
         let fresh = &lines[kept.min(lines.len())..];
         let count = |lines: &[String]| -> usize {
             lines.iter().map(|line| bytes::screen_rows(line, columns)).sum()
         };
         let erase = count(replaced);
-        if erase > room || count(fresh) > room {
+        let moved = self.placed.filter(|&placed| placed != size);
+        // Screen rows the footer takes before it is drawn again.
+        let taken =
+            moved.map_or(height, |(_, old_rows)| self.reflowed(self.height(old_rows), columns));
+        let above = erase + usize::from(self.spare);
+        if above + usize::from(taken) > usize::from(rows) || count(fresh) > room {
             let mut out = self.clear_scrollback(size);
             out.extend_from_slice(&self.write_above(size, lines));
             return out;
         }
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
+        let was_at_bottom = self.at_bottom;
         match self.placed {
-            Some(placed) if placed != size => {
-                self.home_after_resize(&mut out, placed.0, columns);
-            }
+            Some(_) if moved.is_some() => self.home_after_resize(&mut out, columns),
             Some(_) => self.home(&mut out, rows),
             None => self.settle(&mut out, size),
         }
         self.placed = Some(size);
-        csi(&mut out, u32::try_from(erase).unwrap_or(u32::MAX), 'A');
+        csi(&mut out, u32::try_from(above).unwrap_or(u32::MAX), 'A');
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(CLEAR_BELOW);
         bytes::print_lines(&mut out, fresh, &self.background);
         let bottom = !self.settings.anchor_cursor;
-        bytes::reserve(&mut out, self.height(rows), bottom);
+        // Fewer or shorter rows than before leave blank ones above a footer at the foot.
+        let gap = if bottom && was_at_bottom {
+            let freed = above + usize::from(taken.saturating_sub(height));
+            u16::try_from(freed.saturating_sub(count(fresh))).unwrap_or(u16::MAX)
+        } else {
+            0
+        };
+        self.spare = 0;
+        if self.freed_rows == FreedRows::Unscrolled {
+            unscroll(&mut out, gap);
+        } else {
+            self.spare = gap.min(rows - height);
+        }
+        bytes::reserve(&mut out, height, bottom);
         self.at_bottom = bottom;
         self.cursor = Cell::default();
+        self.painted.clear();
         self.repaint = true;
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(END_SYNCHRONIZED);
@@ -270,6 +374,9 @@ impl SplitFooter {
         self.pushed = 0;
         self.at_bottom = bottom;
         self.cursor = Cell::default();
+        self.painted.clear();
+        self.spare = 0;
+        self.interrupted = false;
         self.repaint = true;
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(END_SYNCHRONIZED);
@@ -278,14 +385,19 @@ impl SplitFooter {
 
     /// Leave the terminal below a kept footer, or on the erased rows of a cleared one.
     fn leave(&mut self, size: (u16, u16), clear: bool) -> Vec<u8> {
-        let Some((columns, _)) = self.placed else {
+        let Some(placed) = self.placed else {
             return Vec::new();
         };
         let mut out = b"\x1b[0m".to_vec();
-        if self.placed == Some(size) {
+        if placed == size {
             self.home(&mut out, size.1);
         } else {
-            self.home_after_resize(&mut out, columns, size.0);
+            self.home_after_resize(&mut out, size.0);
+        }
+        // Blank rows kept above the footer would stay between the output and what comes next.
+        if self.spare > 0 {
+            csi(&mut out, u32::from(self.spare), 'A');
+            csi(&mut out, u32::from(self.spare), 'M');
         }
         if clear {
             out.extend_from_slice(CLEAR_BELOW);
@@ -295,13 +407,51 @@ impl SplitFooter {
         }
         // Whatever borrows the terminal next draws here, so the footer is placed afresh.
         self.placed = None;
+        self.spare = 0;
+        self.interrupted = true;
         out
     }
 }
 
+/// Scroll the screen down by `rows`, filling the top with lines taken back from the scrollback.
+fn unscroll(out: &mut Vec<u8>, rows: u16) {
+    if rows > 0 {
+        out.extend_from_slice(format!("\x1b[{rows}+T").as_bytes());
+    }
+}
+
 impl NativeTerminal {
+    /// Kitty takes lines back out of its scrollback; a multiplexer in between keeps its own.
+    fn freed_rows(&self) -> FreedRows {
+        let kitty = self.identity.version().is_some_and(|version| version.starts_with("kitty"));
+        if kitty && !self.behind_tmux && !self.inside_pane {
+            FreedRows::Unscrolled
+        } else {
+            FreedRows::Kept
+        }
+    }
+
+    /// The footer, told what the terminal can do as far as it has answered by now.
+    fn footer_mut(&mut self) -> Option<&mut SplitFooter> {
+        let freed_rows = self.freed_rows();
+        let footer = self.split_footer.as_mut()?;
+        footer.freed_rows = freed_rows;
+        Some(footer)
+    }
+
     pub(crate) fn enable_split_footer(&mut self, settings: SplitFooterSettings) {
         self.split_footer = Some(SplitFooter::new(settings));
+    }
+
+    /// The terminal's size now, which can be ahead of the size the app has laid out for.
+    fn live_dimensions(&self) -> (u16, u16) {
+        let size = match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.platform().size(),
+            NativeTerminalBackend::Injected { platform, .. } => platform.size(),
+        };
+        size.ok()
+            .filter(|size| size.is_valid())
+            .map_or_else(|| self.terminal_dimensions(), |size| (size.columns, size.rows))
     }
 
     fn terminal_dimensions(&self) -> (u16, u16) {
@@ -355,7 +505,16 @@ impl NativeTerminal {
     /// The frame drawn on the footer, or `None` outside split-footer mode.
     pub(crate) fn split_footer_frame(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
         let size = self.terminal_dimensions();
-        self.split_footer.as_mut().map(|footer| footer.frame(size, frame))
+        let live = self.live_dimensions();
+        self.footer_mut().map(|footer| {
+            if live == size {
+                return footer.frame(size, frame);
+            }
+            // Laid out for a size the terminal no longer has: it would be drawn over rows the
+            // terminal has since moved. The frame after the resize draws the footer.
+            footer.repaint = true;
+            Vec::new()
+        })
     }
 
     /// The cell bytes to write when they differ from `frame`: confined to the footer, or with a
@@ -386,6 +545,7 @@ impl NativeTerminal {
     /// Forget where the footer was: something else used the terminal.
     pub(crate) fn displace_split_footer(&mut self) {
         if let Some(footer) = &mut self.split_footer {
+            footer.interrupted |= footer.placed.is_some();
             footer.placed = None;
             footer.repaint = true;
         }
@@ -405,10 +565,9 @@ impl NativeTerminal {
         cancel: &AtomicBool,
         operation: impl FnOnce(&mut SplitFooter, (u16, u16)) -> Vec<u8>,
     ) -> BindingResult<()> {
-        let size = self.terminal_dimensions();
+        let size = self.live_dimensions();
         let footer = self
-            .split_footer
-            .as_mut()
+            .footer_mut()
             .ok_or_else(|| BindingError::invalid_state("native terminal is not a split footer"))?;
         let bytes = operation(footer, size);
         self.write_split_bytes(bytes, cancel)
@@ -459,8 +618,8 @@ impl NativeTerminal {
         suspending: bool,
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
-        let size = self.terminal_dimensions();
-        let Some(footer) = self.split_footer.as_mut() else {
+        let size = self.live_dimensions();
+        let Some(footer) = self.footer_mut() else {
             return Ok(());
         };
         let clear = !suspending && footer.settings.clear_on_exit;
