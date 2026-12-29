@@ -24,7 +24,8 @@ const options = (): ReactElement[] =>
 
 /**
  * Name, opening key, page, and frames the close presents. A sheet takes two: the focus ring returns
- * to the trigger as it is dismissed, then its scrim leaves after the exit transition.
+ * to the trigger as it is dismissed, then its scrim leaves once the engine reports the exit over,
+ * which it can only say with a frame of the leaving panel.
  */
 const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
   [
@@ -97,7 +98,7 @@ const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
         h(Dialog, { "aria-label": "Panel" }, h("text", null, "body")),
       ),
     ),
-    1,
+    2,
   ],
 ];
 

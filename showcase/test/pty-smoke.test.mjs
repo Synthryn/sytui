@@ -13,6 +13,7 @@ import {
   launch,
   ROWS,
   skip,
+  START_HEADING,
 } from "./pty-app.mjs";
 
 const { COMPONENT_DOCS, completeTheme, THEMES } = await import("sytui-showcase");
@@ -150,12 +151,13 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
     { skip },
     async (t) => {
       const app = launch(t.signal);
-      await app.until("SyTUI showcase");
-      await app.until("Actions");
-      await app.keys(["s", "l", "\r"]);
+      await app.until(START_HEADING);
+      await app.open("sl", "Slider");
       await app.until("Picks a number or a range");
-      // The source sits under the live example, with its Copy button beside it.
-      // With its icon: the footer says Copy too, and is on screen before the button is.
+      // The whole source is behind the Code tab, each sample with its Copy button.
+      await app.click("Code");
+      await app.until("Usage");
+      await app.settled();
       await app.click("◘  Copy");
       await app.until("Copied");
       const source = COMPONENT_DOCS.find((doc) => doc.slug === "slider")?.source;
@@ -173,14 +175,14 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
     async (t) => {
       // The cell route shows where the button is; the screen model cannot read the Kitty route.
       const plain = launch(t.signal);
-      await plain.until("Actions");
+      await plain.until(START_HEADING);
       // Cancel is on the Button page, which is not the start page.
-      const open = ["b", "u", "t", "t", "o", "n", "\r"];
-      await plain.keys(open);
-      await plain.until("Cancel");
+      await plain.open("button", "Button");
+      await plain.until("Components  /  Actions");
       const rows = plain.screen().split("\n");
-      const row = rows.findIndex((line) => line.includes("Cancel"));
-      const column = rows[row].indexOf("Cancel") + 2;
+      // The live example's button, above the code that shows its name again.
+      const row = rows.findIndex((line) => line.includes("Save"));
+      const column = rows[row].indexOf("Save") + 2;
       assert.equal((await plain.quit()).exitCode, 0);
 
       const app = launch(t.signal, KITTY_ENV, kittyTerminal());
@@ -191,7 +193,10 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       // Probe replies can go quiet before the first page: a click sent then presses nothing.
       await app.wrote(drewImage);
       await app.settled();
-      await app.keys(open);
+      // Pixel text cannot be read: the typed name is drawn and quiet before Enter is pressed.
+      await app.keys(["b", "u", "t", "t", "o", "n"]);
+      await app.settled();
+      await app.keys(["\r"]);
       await app.settled();
       // Left down, right down, right up, left up on the button: the second press arrives while
       // the first contact is still down and is dropped.
@@ -212,8 +217,8 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
 
   void test("the token editor exports the @theme block over OSC 52", { skip }, async (t) => {
     const app = launch(t.signal);
-    await app.until("Actions");
-    await app.keys(["t", "o", "k", "e", "n", "\r"]);
+    await app.until(START_HEADING);
+    await app.open("token editor", "Token editor");
     await app.until("Pick a token and change its colour");
     await app.scrollAndClick("Copy @theme");
     await app.until("Copied the @theme block");
@@ -228,23 +233,15 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
     "the renderer switch restarts on the cell route and keeps the page",
     { skip },
     async (t) => {
-      // The cell route shows where the switch is; the screen model cannot read the Kitty route.
-      const plain = launch(t.signal);
-      await plain.until("Actions");
-      const rows = plain.screen().split("\n");
-      const header = rows.findIndex((line) => line.includes("kitty"));
-      assert.ok(header >= 0, "the header shows the renderer switch");
-      // The last letter: the button starts a little further right when it is drawn in pixels.
-      const column = rows[header].indexOf("cell") + "cell".length;
-      assert.equal((await plain.quit()).exitCode, 0);
-
       // The switch shows the route drawn: only a terminal that draws pixels can leave them.
       const app = launch(t.signal, KITTY_ENV, kittyTerminal());
       await app.wrote(drewImage);
       await app.settled();
       await app.keys(["s", "e", "t", "t", "i", "n", "g", "s", "\r"]);
       await app.settled();
-      app.terminal.write(click(column, header + 1));
+      // The bar's words are pictures here, so there is no text to aim at: "Cells" is in the last
+      // row, left of the window size.
+      app.terminal.write(click(COLUMNS - 13, ROWS));
       await app.eventually(() =>
         assert.equal(count(app.output, ALT_ON), 2, "the app restarted in a new terminal session"),
       );
@@ -288,7 +285,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
           // the route is never proven in this run.
           await app.wrote(drewImage);
         } else {
-          await app.until("Actions");
+          await app.until(START_HEADING);
           // Before the storm, which may switch the renderer itself.
           // The start-up questions are asked on every route; anything else belongs to an image.
           const commands = app.output.split("\u001b_G").slice(1);
@@ -327,12 +324,12 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       const app = launch(t.signal, { COLORTERM: "truecolor", NO_COLOR: "" });
       // The colour depth is settled as the first frame is drawn. A resize every millisecond,
       // each to a size not used just before, leaves the terminal changing right at that moment.
-      for (let i = 0; !app.screen().includes("SyTUI showcase") && !t.signal.aborted; i += 1) {
+      for (let i = 0; !app.screen().includes(START_HEADING) && !t.signal.aborted; i += 1) {
         app.terminal.resize(COLUMNS + (i % 40), ROWS + (i % 10));
         await app.pace(1);
       }
       app.terminal.resize(COLUMNS, ROWS);
-      await app.until("Actions");
+      await app.until(START_HEADING);
       const { exitCode } = await app.quit();
       assert.ok(count(app.output, "48;2;") > 0, "the frames carry background colours");
       assert.ok(count(app.output, "38;2;") > 0, "the frames carry foreground colours");
@@ -343,7 +340,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
   for (const signal of ["SIGTERM", "SIGHUP"]) {
     void test(`restores the terminal and ends on ${signal}`, { skip }, async (t) => {
       const app = launch(t.signal);
-      await app.until("Actions");
+      await app.until(START_HEADING);
       const pid = appPid(app.terminal.pid);
       const before = app.output.length;
       // Sent to the app itself, so nothing but its own handler can end it.
@@ -376,7 +373,7 @@ void describe("showcase terminal under a stalled reader", { concurrency: 1 }, ()
         if (graphics) {
           await app.wrote(drewImage);
           await app.settled();
-        } else await app.until("Actions");
+        } else await app.until(START_HEADING);
         const ended = { event: null };
         app.terminal.onExit((event) => {
           ended.event = event;

@@ -85,18 +85,11 @@ const OFFSCREEN: Readonly<Record<SheetSide, CSSProperties>> = {
  * The motion engine never transitions a first evaluation, so the panel is committed off its edge
  * and released a turn later.
  */
-const SLIDE_IN: CSSProperties = {
-  translate: "0px 0px",
-  transitionProperty: "translate",
-  transitionDuration: "var(--motion-dialog-in)",
-  transitionTimingFunction: "var(--ease-enter)",
-};
+const AT_EDGE: CSSProperties = { translate: "0px 0px", transitionProperty: "translate" };
 
-const SLIDE_OUT: CSSProperties = {
-  ...SLIDE_IN,
-  transitionDuration: "var(--motion-dialog-out)",
-  transitionTimingFunction: "var(--ease-exit)",
-};
+// Classes, not inline styles: only a class brings the theme's motion variables with it.
+const SLIDE_IN_CLASS_NAME = "duration-(--motion-dialog-in) ease-(--ease-enter)";
+const SLIDE_OUT_CLASS_NAME = "duration-(--motion-dialog-out) ease-(--ease-exit)";
 
 const SHEET_CLASS_NAME = "flex flex-col overflow-y-auto border-border bg-card text-foreground";
 
@@ -114,11 +107,11 @@ function SheetPanel(props: SheetProps): ReactElement {
   const { children, className, ...resolved } = useRenderProps({
     ...props,
     values,
-    defaultClassName: `${SHEET_CLASS_NAME} ${SIZE_CLASS_NAMES[side]} ${EDGE_CLASS_NAMES[side]}`,
+    defaultClassName: `${SHEET_CLASS_NAME} ${SIZE_CLASS_NAMES[side]} ${EDGE_CLASS_NAMES[side]} ${isExiting ? SLIDE_OUT_CLASS_NAME : SLIDE_IN_CLASS_NAME}`,
     defaultStyle: isExiting
-      ? { ...SLIDE_OUT, ...OFFSCREEN[side] }
+      ? { ...AT_EDGE, ...OFFSCREEN[side] }
       : entered
-        ? SLIDE_IN
+        ? AT_EDGE
         : OFFSCREEN[side],
   });
   const ref = useMergedRefProp(surface, props);

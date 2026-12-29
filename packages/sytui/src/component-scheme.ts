@@ -8,6 +8,7 @@ const ROOT_SCOPE = 0;
 const SCHEME_VARIABLE = "--sytui-color-scheme";
 const RING = "--color-ring";
 const RING_TEXT = "--color-ring-foreground";
+const REFERENCE = /var\(\s*(--[^\s,()]+)/gu;
 
 type Variables = Readonly<Record<string, string>>;
 
@@ -50,6 +51,68 @@ function ringOf(
   return undefined;
 }
 
+/** What the enclosing providers declare: names, the nearest `mode`, and whether a ring color. */
+function declaredAbove(
+  scopes: ReadonlyMap<number, Scope>,
+  source: ReadonlyMap<string, string>,
+  scopeId: number,
+): {
+  readonly names: ReadonlySet<string>;
+  readonly mode: ColorScheme | undefined;
+  readonly ring: boolean;
+} {
+  const names = new Set<string>();
+  let ring = false;
+  let mode: ColorScheme | undefined;
+  for (let at = scopes.get(scopeId); at !== undefined; at = scopes.get(at.update.parentScopeId)) {
+    for (const name of Object.keys(at.update.variables)) names.add(name);
+    for (const name of Object.keys(at.update.dark ?? {})) names.add(name);
+    mode ??= modeOf(at.update.variables);
+    ring ||= ringOf({ ...at.update.variables, ...at.update.dark }, source, false) !== undefined;
+  }
+  return { names, mode, ring };
+}
+
+/**
+ * The theme variables asked for by name, with those `declarations` refer to, as `compiled` has them.
+ * Nothing is read from `compiled` before the first name.
+ */
+function themeReads(
+  compiled: (names: readonly string[]) => Variables,
+  declarations: () => readonly Variables[],
+): {
+  readonly values: () => Variables;
+  /** Whether a name is new, or none were given because `compiled` changed. */
+  readonly add: (names: readonly string[]) => boolean;
+  /** Whether the values changed. */
+  readonly refresh: () => boolean;
+} {
+  const asked = new Set<string>();
+  let values: Variables = {};
+  let read = "{}";
+  return {
+    values: () => values,
+    add: (names) => {
+      const before = asked.size;
+      for (const name of names) asked.add(name);
+      return names.length === 0 || asked.size > before;
+    },
+    refresh: () => {
+      if (asked.size === 0) return false;
+      const names = new Set(asked);
+      for (const value of declarations().flatMap((variables) => Object.values(variables))) {
+        for (const [, name = ""] of value.matchAll(REFERENCE)) names.add(name);
+      }
+      const next = compiled([...names]);
+      const text = JSON.stringify(next);
+      if (text === read) return false;
+      values = next;
+      read = text;
+      return true;
+    },
+  };
+}
+
 /** The component tokens of `scheme` that an `@theme` source leaves to the defaults. */
 function schemeTokens(
   declared: ReadonlyMap<string, string>,
@@ -68,6 +131,9 @@ function schemeTokens(
  * or by an enclosing provider, keeps that value. `application` is what the app declares in each
  * scheme; it and `rootVariables` are declared at the root. A ring color set without its text color
  * gets black or white text, since the default text suits only the default ring.
+ *
+ * Class programs carry the theme variables they read; `declare` names those read otherwise. The
+ * root scope then declares their values from `themeValues`, below everything else.
  */
 export function createComponentScheme(
   theme: string,
@@ -81,10 +147,13 @@ export function createComponentScheme(
   },
   rootVariables: Readonly<Record<string, string>> = {},
   application: (scheme: ColorScheme) => Readonly<Record<string, string>> = () => ({}),
+  themeValues: (names: readonly string[]) => Variables = () => ({}),
 ): {
   readonly follow: (scheme: ColorScheme) => void;
   readonly apply: (update: ThemeScopeUpdate) => void;
   readonly release: (scopeId: number) => void;
+  /** Declares the theme variables among `names`; without names, reads `compiled` again. */
+  readonly declare: (names: readonly string[]) => void;
 } {
   const source = declarationsOf(theme);
   const tokens = schemeTokens(source);
@@ -106,42 +175,31 @@ export function createComponentScheme(
   const scopes = new Map<number, Scope>();
   // The compiled defaults are the dark set, so a dark start declares only the application's own.
   let rootScheme: ColorScheme = "dark";
-  const rootOf = (scheme: ColorScheme): Record<string, string> => ({
+  const declaredBy = (scheme: ColorScheme): Record<string, string> => ({
     ...(scheme === "dark" ? {} : Object.fromEntries(tokens(scheme))),
     ...selection,
     ...application(scheme),
     ...ringText(application(scheme), true),
     ...rootVariables,
   });
+  const rootOf = (scheme: ColorScheme): Record<string, string> => ({
+    ...themed.values(),
+    ...declaredBy(scheme),
+  });
+  const themed = themeReads(themeValues, () => [
+    declaredBy(rootScheme),
+    ...Array.from(scopes.values(), ({ update }) => variablesOf(update)),
+  ]);
   const first = rootOf(rootScheme);
   if (Object.keys(first).length > 0) target.set(ROOT_SCOPE, ROOT_SCOPE, first);
 
-  /** What the enclosing providers declare: names, the nearest `mode`, and whether a ring color. */
-  const declaredAbove = (
-    scopeId: number,
-  ): {
-    readonly names: ReadonlySet<string>;
-    readonly mode: ColorScheme | undefined;
-    readonly ring: boolean;
-  } => {
-    const names = new Set<string>();
-    let ring = false;
-    let mode: ColorScheme | undefined;
-    for (let at = scopes.get(scopeId); at !== undefined; at = scopes.get(at.update.parentScopeId)) {
-      for (const name of Object.keys(at.update.variables)) names.add(name);
-      for (const name of Object.keys(at.update.dark ?? {})) names.add(name);
-      mode ??= modeOf(at.update.variables);
-      ring ||= ringOf({ ...at.update.variables, ...at.update.dark }, source, false) !== undefined;
-    }
-    return { names, mode, ring };
-  };
   const variablesOf = ({
     variables,
     dark,
     parentScopeId,
   }: ThemeScopeUpdate): Record<string, string> => {
     const own = modeOf(variables);
-    const above = declaredAbove(parentScopeId);
+    const above = declaredAbove(scopes, source, parentScopeId);
     const declared = { ...variables, ...((own ?? above.mode ?? rootScheme) === "dark" && dark) };
     const textAbove = above.names.has(RING_TEXT);
     const ownRingText = textAbove ? {} : ringText(declared, false);
@@ -165,6 +223,9 @@ export function createComponentScheme(
     scope.sent = sent;
     target.set(scopeId, parentScopeId, variables);
   };
+  const refreshThemed = (): void => {
+    if (themed.refresh()) target.set(ROOT_SCOPE, ROOT_SCOPE, rootOf(rootScheme));
+  };
 
   return {
     follow: (scheme) => {
@@ -172,6 +233,7 @@ export function createComponentScheme(
       rootScheme = scheme;
       target.set(ROOT_SCOPE, ROOT_SCOPE, rootOf(scheme));
       for (const scope of scopes.values()) send(scope, false);
+      refreshThemed();
     },
     apply: (update) => {
       const scope: Scope = { update, sent: "" };
@@ -179,10 +241,14 @@ export function createComponentScheme(
       send(scope, true);
       // A provider that starts or stops declaring a token changes what its descendants may default.
       for (const other of scopes.values()) if (other !== scope) send(other, false);
+      refreshThemed();
     },
     release: (scopeId) => {
       scopes.delete(scopeId);
       target.remove(scopeId);
+    },
+    declare: (names) => {
+      if (themed.add(names)) refreshThemed();
     },
   };
 }

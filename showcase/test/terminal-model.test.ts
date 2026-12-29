@@ -70,3 +70,34 @@ describe("terminal model erasing", () => {
     expect(model.snapshot()).toEqual(["aZ    ", "ghijkl"]);
   });
 });
+
+describe("terminal model line movement", () => {
+  const painted = `${ESC}[1;1Haa${ESC}[2;1Hbb${ESC}[3;1Hcc${ESC}[4;1Hdd`;
+  const moved = (commands: string): readonly string[] => {
+    const model = createTerminalModel(2, 4);
+    model.replay(painted + commands);
+    return model.snapshot();
+  };
+
+  it("deletes and inserts lines inside the scroll region only", () => {
+    expect(moved(`${ESC}[2;3r${ESC}[2;1H${ESC}[1M${ESC}[r`)).toEqual(["aa", "cc", "  ", "dd"]);
+    expect(moved(`${ESC}[2;3r${ESC}[2;1H${ESC}[1L${ESC}[r`)).toEqual(["aa", "  ", "bb", "dd"]);
+    expect(moved(`${ESC}[1;1H${ESC}[2M`)).toEqual(["cc", "dd", "  ", "  "]);
+  });
+
+  it("observes a moved cell with the style it was painted with", () => {
+    const at = new Map<string, TerminalModelCellObservation>();
+    const model = createTerminalModel(2, 4, {
+      onCell: (cell) => at.set(`${cell.row}:${cell.column}`, cell),
+    });
+    model.replay(`${ESC}[2;1H${ESC}[1mb${ESC}[0m${ESC}[1;1H${ESC}[1M`);
+    expect(at.get("0:0")).toMatchObject({ character: "b", style: { attributes: ["bold"] } });
+    expect(at.get("1:0")).toMatchObject({ character: " ", style: { attributes: [] } });
+  });
+
+  it("restores the saved cursor", () => {
+    const model = createTerminalModel(4, 2);
+    model.replay(`${ESC}[2;2H${ESC}7${ESC}[1;1Ha${ESC}8b`);
+    expect(model.snapshot()).toEqual(["a   ", " b  "]);
+  });
+});

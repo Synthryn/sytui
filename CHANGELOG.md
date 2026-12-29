@@ -42,6 +42,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `assessStyleContrast` returns `readable: null` instead of `true` when it cannot compute a ratio. Handle `null`.
 - Ctrl+Z suspends a full app when no handler takes the key; a focused text field keeps it for undo.
   Handle the key and call `preventDefault()` to keep the app in the foreground.
+- `app.suspend()` throws when a custom `jobControlSource` is given without `jobControlStop`. Pass both.
 
 ### Added
 
@@ -345,6 +346,11 @@ All notable changes to SyTUI are documented here. The format follows
 - Ctrl+C after a plain click on text interrupts the app; an invisible selection of one cell no longer
   takes it.
 - Warnings of the native engine about a class name the class string it came from.
+- Inline styles read theme variables such as `var(--color-red-500)`, also inside `calc()` and after a theme change.
+- A `Sheet` slides in and out with a theme that sets the motion variables.
+- `autoFocus` in a `Sheet` that is open at mount takes the focus.
+- Program output without line breaks no longer grows memory while a split footer is shown.
+- Many screen clears from a program no longer stop a split footer from drawing.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

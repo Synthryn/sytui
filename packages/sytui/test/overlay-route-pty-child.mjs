@@ -125,10 +125,12 @@ function App() {
   return h(
     "view",
     { className: "flex flex-col size-full overflow-hidden" },
-    h("text", { className: "cell:hidden" }, "PIXEL-CLASS"),
-    h("text", { className: "pixel:hidden" }, "CELL-CLASS"),
-    scene === "markdown" ? h(Markdown, { source: DOCUMENT }) : h(Page),
+    // Monospaced text is the terminal's own on both routes, so it can be read in the output.
+    h("text", { className: "font-mono cell:hidden" }, "PIXEL-CLASS"),
+    h("text", { className: "font-mono pixel:hidden" }, "CELL-CLASS"),
+    // First, so that the trigger of the tooltip is on the screen: the page is taller than that.
     OVERLAYS[scene](),
+    scene === "markdown" ? h(Markdown, { source: DOCUMENT }) : h(Page),
     h(ToastRegion, { queue }, ({ toast }) =>
       h(Toast, { toast }, h(ToastContent, null, h(Text, { slot: "title" }, toast.content.title))),
     ),

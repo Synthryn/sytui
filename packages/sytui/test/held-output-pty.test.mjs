@@ -113,6 +113,31 @@ test("a killed app leaves no mode on and the line mode as it was", { skip }, asy
   }
 });
 
+// A script that starts the app again shares its process group with it, like the killed one did.
+test("a killed app that a script starts again keeps its raw mode", { skip }, async (t) => {
+  assert.ok(nodePty, "node-pty is required");
+  const script =
+    'mode=kill; until SYTUI_TEST_HELD=$mode "$0" "$@"; do mode=restarted; done; echo script-done';
+  const terminal = nodePty.spawn("/bin/sh", ["-c", script, process.execPath, CHILD], {
+    cols: 100,
+    rows: 24,
+    cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+    env: { ...process.env, TERM: "xterm-256color" },
+    name: "xterm-256color",
+  });
+  const run = { output: "", exited: false };
+  terminal.onData((chunk) => {
+    run.output += chunk;
+  });
+  t.after(() => terminal.kill("SIGKILL"));
+  await seen(t, run, "script-done");
+  const report = run.output.split("\u001b]9;sytui-tty:")[1];
+  const modes = Buffer.from(report.slice(0, report.indexOf("\u0007")), "base64").toString();
+  for (const flag of ["-icanon", "-isig", "-echo"]) {
+    assert.match(modes, new RegExp(`(^|\\s)${flag}(\\s|$)`, "m"), `${flag} was turned back on`);
+  }
+});
+
 // An interactive shell's line editor has the terminal once the job is gone, and the watcher must
 // leave its line mode alone. zsh keeps the modes the killed app left (`isig` and `opost` off) with
 // or without the watcher, so Ctrl-C is checked in bash, which restores them itself.

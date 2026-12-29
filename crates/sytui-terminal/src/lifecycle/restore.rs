@@ -9,9 +9,9 @@ use super::model::{
 use super::mouse_encoding::mouse_tracking_bytes;
 use crate::config::shift_click_reported;
 use crate::output::{
-    END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_BACKGROUND_COLOR, RESET_CURSOR_COLOR,
-    RESET_CURSOR_SHAPE, RESET_SCROLL_REGION, RESET_SIDE_MARGINS, RESET_STYLE, SHOW_CURSOR,
-    STRING_TERMINATOR,
+    ENABLE_AUTOWRAP, END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_BACKGROUND_COLOR,
+    RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_SCROLL_REGION, RESET_SIDE_MARGINS, RESET_STYLE,
+    SHOW_CURSOR, STRING_TERMINATOR,
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
@@ -643,6 +643,7 @@ where
             || (self.reported_cursor_shape.is_some() && self.output.cursor_reshaped())
             || self.output.scroll_region()
             || self.output.side_margins()
+            || self.output.autowrap_off()
             || self.intent.synchronized_output
             || self.intent.cursor_hidden
             || self.control_retry & (RETRY_SYNCHRONIZED_OUTPUT | RETRY_CURSOR) != 0;
@@ -705,8 +706,10 @@ where
             }
             self.output.cursor_shape_restored();
         }
-        // A frame cut short inside a scroll region would leave the shell scrolling in a strip.
+        // A frame cut short inside a scroll region would leave the shell scrolling in a strip,
+        // and one cut with autowrap off would leave it overwriting the last column.
         for (left_set, reset) in [
+            (self.output.autowrap_off(), ENABLE_AUTOWRAP),
             (self.output.side_margins(), RESET_SIDE_MARGINS),
             (self.output.scroll_region(), RESET_SCROLL_REGION),
         ] {

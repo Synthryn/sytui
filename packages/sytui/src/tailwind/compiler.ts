@@ -25,6 +25,7 @@ import {
   type Branch,
   type Index,
   usedDefaults,
+  themeDefaults,
   layeredSpecificity,
   indexOfSheet,
   derive,
@@ -107,6 +108,11 @@ export interface TailwindCompiler {
   prime(sources: readonly string[]): void;
   /** Inline declaration data serialized by the direct host; never parsed as a stylesheet. */
   compileInline(source: string): readonly ProgramRecord[];
+  /**
+   * Writes `names` to the sheet's `:root` and returns the values of all theme variables asked for
+   * so far, with those their values refer to. A name the theme does not declare has none.
+   */
+  themeVariables(names: readonly string[]): Readonly<Record<string, string>>;
   /** Pins the candidates/programs of `source` against eviction; balanced by `release`. */
   retain(source: string): void;
   release(source: string): void;
@@ -210,6 +216,8 @@ class Session implements TailwindCompiler {
   private unseeded: boolean;
   /** Classes a background build was asked for and has not answered: they render unstyled meanwhile. */
   private readonly pending = new Set<string>();
+  /** Theme variables asked for by name; the sheet keeps them like candidates. */
+  private readonly variables = new Set<string>();
   private queued: string[] = [];
   private inflight = false;
   private readonly listeners = new Set<() => void>();
@@ -415,7 +423,7 @@ class Session implements TailwindCompiler {
     this.saveTimer?.cancel();
     this.saveTimer = undefined;
     cancelExitSave(this.save);
-    const tokens = new Set([...this.base, ...this.candidates.keys()]);
+    const tokens = new Set([...this.base, ...this.candidates.keys(), ...this.variables]);
     if (tokens.size <= SNAPSHOT_MAX_TOKENS) this.store?.([...tokens], this.sheet, this.index.tree);
   };
 
@@ -439,6 +447,7 @@ class Session implements TailwindCompiler {
       for (const [name, entry] of this.candidates) {
         if (entry.status !== "unknown") batch.push(name);
       }
+      batch.push(...this.variables);
     }
     return batch;
   }
@@ -586,6 +595,16 @@ class Session implements TailwindCompiler {
         source: { compiler: COMPILER, stylesheet: this.stylesheet, selector: "" },
       });
     });
+  }
+
+  themeVariables(names: readonly string[]): Readonly<Record<string, string>> {
+    const fresh = names.filter((name) => !this.variables.has(name));
+    for (const name of fresh) this.variables.add(name);
+    const unwritten = fresh.filter(
+      (name) => !this.index.defaults.has(name) && !this.baseTokens.has(name),
+    );
+    if (unwritten.length > 0) this.rebuildSheet(unwritten);
+    return themeDefaults(this.variables, this.index.defaults);
   }
 
   prime(sources: readonly string[]): void {

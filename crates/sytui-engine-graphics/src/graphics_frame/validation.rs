@@ -142,12 +142,12 @@ impl GraphicsFramePlan {
             .any(|order| !self.has_opacity_raster_coverage(*order))
         {
             return Err(GraphicsFramePlanError::stale(
-                "graphics frame opacity coverage has no visible raster placement",
+                "graphics frame opacity coverage has no raster placement",
             ));
         }
         if self.text_raster_coverage.keys().any(|order| !self.has_text_raster_coverage(*order)) {
             return Err(GraphicsFramePlanError::stale(
-                "graphics frame text coverage has no visible raster placement",
+                "graphics frame text coverage has no raster placement",
             ));
         }
         for damage in &self.damage {

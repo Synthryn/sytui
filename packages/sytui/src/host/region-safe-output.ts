@@ -4,8 +4,10 @@ const ESC = 0x1b;
 const CSI = 0x9b;
 const ST = 0x9c;
 const LINE_FEED = 0x0a;
+const ERASE_DISPLAY = 0x4a;
 const UTF8_REPLACEMENT = Object.freeze([0xef, 0xbf, 0xbd]);
 
+type Append = (values: readonly number[], erase?: boolean) => void;
 type ParserState = "csi" | "escape" | "ground" | "string" | "string-escape";
 
 /**
@@ -30,7 +32,11 @@ export class RegionSafeOutput {
 
   transform(bytes: Uint8Array, renderHeight: number | null, maxBytes: number): Uint8Array {
     const output: number[] = [];
-    const append = (values: readonly number[]): void => {
+    let erased = false;
+    const append = (values: readonly number[], erase = false): void => {
+      // Erasing an erased region again changes nothing, and each erase is spelled row by row.
+      if (erase && erased) return;
+      erased = erase;
       if (values.length > maxBytes - output.length) {
         this.#reset();
         throw new RangeError("stdio captured output exceeds its post-transform byte limit");
@@ -58,11 +64,7 @@ export class RegionSafeOutput {
     this.#reset();
   }
 
-  #consume(
-    byte: number,
-    renderHeight: number | null,
-    append: (values: readonly number[]) => void,
-  ): void {
+  #consume(byte: number, renderHeight: number | null, append: Append): void {
     if (this.#state === "ground" && this.#consumeMalformedUtf8Run(byte)) return;
     if (this.#state === "ground" && this.#consumeUtf8(byte, append)) return;
     if (byte === LINE_FEED) this.#finishControl();
@@ -84,7 +86,7 @@ export class RegionSafeOutput {
     }
   }
 
-  #consumeUtf8(byte: number, append: (values: readonly number[]) => void): boolean {
+  #consumeUtf8(byte: number, append: Append): boolean {
     if (this.#utf8.length > 0) {
       if (byte >= 0x80 && byte <= 0xbf) {
         this.#utf8.push(byte);
@@ -128,7 +130,7 @@ export class RegionSafeOutput {
     return false;
   }
 
-  #consumeGround(byte: number, append: (values: readonly number[]) => void): void {
+  #consumeGround(byte: number, append: Append): void {
     if (byte === ESC) {
       this.#state = "escape";
       this.#sequence.push(byte);
@@ -149,7 +151,7 @@ export class RegionSafeOutput {
     }
   }
 
-  #consumeEscape(byte: number, append: (values: readonly number[]) => void): void {
+  #consumeEscape(byte: number, append: Append): void {
     if (byte >= 0x80) {
       // No escape sequence holds such a byte; it is read as the text or control it is.
       this.#finishControl();
@@ -173,11 +175,7 @@ export class RegionSafeOutput {
     if (byte >= 0x30 && byte <= 0x7e) this.#finishControl();
   }
 
-  #consumeCsi(
-    byte: number,
-    renderHeight: number | null,
-    append: (values: readonly number[]) => void,
-  ): void {
+  #consumeCsi(byte: number, renderHeight: number | null, append: Append): void {
     this.#keep(byte);
     if (byte < 0x40 || byte > 0x7e) return;
     let safe: readonly number[] = [];
@@ -188,7 +186,7 @@ export class RegionSafeOutput {
     } finally {
       this.#finishControl();
     }
-    if (safe.length > 0) append(safe);
+    if (safe.length > 0) append(safe, renderHeight !== null && byte === ERASE_DISPLAY);
   }
 
   /** Holds the sequence up to one byte past its limit, which marks it as one to drop. */
@@ -245,7 +243,7 @@ function safeCsi(sequence: readonly number[], renderHeight: number | null): read
   const hasIntermediate = body.some((byte) => byte >= 0x20 && byte <= 0x2f);
   const hasPrivateParameter = body.some((byte) => byte >= 0x3c && byte <= 0x3f);
   if (hasIntermediate || hasPrivateParameter) return [];
-  if (final === 0x4a) {
+  if (final === ERASE_DISPLAY) {
     if (renderHeight === null) return [ESC, 0x5b, ...body, final];
     return safeEraseDisplay(body, renderHeight);
   }

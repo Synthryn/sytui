@@ -170,7 +170,7 @@ export function SharedElement(props: SharedElementProps): ReactElement {
     phase === "hidden"
       ? { visibility: "hidden" }
       : phase === "offset"
-        ? { visibility: "visible", ...offset, ...transition(1) }
+        ? { visibility: "visible", ...offset, ...transition(0) }
         : phase === "settle"
           ? { visibility: "visible", ...SETTLED, ...transition(duration) }
           : undefined;

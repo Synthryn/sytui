@@ -68,7 +68,9 @@ function defaultJobControlStop(): void {
 
 /** Ctrl+Z suspends where `SytuiApp.suspend` could, and is otherwise an ordinary key. */
 export function suspendOnKey(options: JobControlOptions, platform: string): void {
-  if (platform === "win32" || options.continuable?.() === false) return;
+  // Without a stop the terminal would be released and nothing would ever continue the app.
+  if (platform === "win32" || options.stop === undefined || options.continuable?.() === false)
+    return;
   options.suspend?.();
 }
 
@@ -82,6 +84,13 @@ export function requestSuspend(options: JobControlOptions, platform: string): vo
           ? "suspend is not available on Windows"
           : "suspend needs a job-control boundary",
       remedy: "set interrupts.jobControl: true on a POSIX terminal",
+    });
+  }
+  if (options.stop === undefined) {
+    throw new SytuiAppError({
+      code: "SYTUI_APP_INVALID_STATE",
+      message: "suspend needs a way to stop the process",
+      remedy: "set interrupts.jobControlStop beside an injected job-control source",
     });
   }
   if (options.continuable?.() === false) {

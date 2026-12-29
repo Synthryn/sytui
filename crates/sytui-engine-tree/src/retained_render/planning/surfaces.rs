@@ -151,12 +151,38 @@ pub(super) fn rasterized_contexts(
     Ok(raster_items)
 }
 
+/// Record the placement at `source_order` as what draws these paint, opacity and text orders. One
+/// drawn by several surfaces belongs to the first that shows, whose image the terminal may defer.
+fn cover(
+    plan: &mut GraphicsFramePlan,
+    shown: &mut [BTreeSet<u64>; 3],
+    orders: [&Vec<u64>; 3],
+    (source_order, visible): (usize, bool),
+) {
+    let record = [
+        GraphicsFramePlan::record_raster_coverage,
+        GraphicsFramePlan::record_opacity_raster_coverage,
+        GraphicsFramePlan::record_text_raster_coverage,
+    ];
+    for ((orders, shown), record) in orders.into_iter().zip(shown).zip(record) {
+        for &order in orders {
+            if !shown.contains(&order) {
+                record(plan, order, source_order);
+            }
+            if visible {
+                shown.insert(order);
+            }
+        }
+    }
+}
+
 pub(super) fn place_rasters(
     plan: &mut GraphicsFramePlan,
     raster_items: &[RasterizedContext],
     cell_interiors: &[(u64, crate::CellInterior)],
 ) -> Result<(), FramePipelineError> {
     let mut inside = Vec::new();
+    let mut shown = [BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
     for (rank, item) in raster_items.iter().enumerate() {
         let source_order = item.source_order;
         let placement_id = u64::try_from(source_order)
@@ -176,39 +202,15 @@ pub(super) fn place_rasters(
             .with_z_index(i32::try_from(rank).unwrap_or(i32::MAX))
             .with_source_order(source_order);
         plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
-        for &order in &item.placement_orders {
-            // A box split into several surfaces is covered while any of them shows.
-            if !plan.has_raster_coverage(order) {
-                plan.record_raster_coverage(order, source_order);
-            }
-        }
-        for &opacity_order in &item.opacity_orders {
-            plan.record_opacity_raster_coverage(opacity_order, source_order);
-        }
-        for &text_order in &item.text_orders {
-            plan.record_text_raster_coverage(text_order, source_order);
-        }
-        if item.visible.is_some() {
-            inside.push((source_order, &item.inside));
+        let orders = [&item.placement_orders, &item.opacity_orders, &item.text_orders];
+        cover(plan, &mut shown, orders, (source_order, item.visible.is_some()));
+        if item.inside.iter().any(|orders| !orders.is_empty()) {
+            inside.push((source_order, item));
         }
     }
     // A corner surface covers the paint it draws for a surface its block left nothing of.
-    for (source_order, [placements, opacities, texts]) in inside {
-        for &order in placements {
-            if !plan.has_raster_coverage(order) {
-                plan.record_raster_coverage(order, source_order);
-            }
-        }
-        for &order in opacities {
-            if !plan.has_opacity_raster_coverage(order) {
-                plan.record_opacity_raster_coverage(order, source_order);
-            }
-        }
-        for &order in texts {
-            if !plan.has_text_raster_coverage(order) {
-                plan.record_text_raster_coverage(order, source_order);
-            }
-        }
+    for (source_order, item) in inside {
+        cover(plan, &mut shown, item.inside.each_ref(), (source_order, item.visible.is_some()));
     }
 
     for (order, interior) in cell_interiors {

@@ -117,6 +117,35 @@ fn a_sans_label_is_pixels_at_rest_and_follows_its_box_when_it_moves() {
     assert_eq!((left - 16, top, right - 16, bottom), at_rest, "two cells right of where it was");
 }
 
+/// A panel that slides in starts here: its images are kept ready, and nothing of it shows.
+#[test]
+fn a_box_moved_out_of_the_window_leaves_no_trace_in_the_cells() {
+    let backgrounds = |frame: &CommittedFrame| {
+        let table = AnsiStyleTable::new();
+        (0..usize::from(ROWS))
+            .flat_map(|row| (0..usize::from(COLUMNS)).map(move |column| (row, column)))
+            .map(|(row, column)| {
+                table.get(frame.screen().cell(row, column).expect("cell").style()).background
+            })
+            .collect::<Vec<_>>()
+    };
+    let empty = kitty_frame(&mut flat_scene(&[("background", "transparent")]));
+    for card_styles in [
+        &[("translate", "0 300 0 0 0 0")][..],
+        &[("translate", "0 -300 0 0 0 0")],
+        &[("translate", "0 300 0 0 0 0"), ("background", "#1e3c5a80")],
+    ] {
+        for family in ["mono", "sans"] {
+            let label = [("foreground", "truecolor:ffffff"), ("fontFamily", family)];
+            let frame = kitty_frame(&mut styled_label_scene(card_styles, &label));
+            assert_eq!(cell_glyphs(&frame), "", "{card_styles:?} {family}");
+            assert_eq!(backgrounds(&frame), backgrounds(&empty), "{card_styles:?} {family}");
+            let placements = frame.graphics().placements();
+            assert!(placements.iter().all(|placement| !placement.is_visible()));
+        }
+    }
+}
+
 #[test]
 fn the_label_of_a_translated_box_is_drawn_where_the_box_is() {
     // Two cells right: the label's box is pixels 104..120 of row 0.

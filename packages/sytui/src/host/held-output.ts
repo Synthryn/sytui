@@ -8,10 +8,11 @@ import type { HeldStderr } from "./native-session-types.ts";
 /**
  * Off: synchronized output, every mouse mode, focus and colour-scheme reports, alternate scroll,
  * bracketed paste, the pointer shape,
- * the kitty keyboard flags and styles. Reset: cursor shape and colour, and the background. On: the cursor.
+ * the kitty keyboard flags and styles. Reset: cursor shape and colour, and the background. On: autowrap
+ * and the cursor.
  */
 export const RESTORE_MODES =
-  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1016l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?2031l\u001b]22;\u001b\\\u001b[0 q\u001b]112\u001b\\\u001b]111\u001b\\\u001b[<u\u001b[=0;1u\u001b[>4m\u001b[0m\u001b[?25h";
+  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1016l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?2031l\u001b]22;\u001b\\\u001b[0 q\u001b]112\u001b\\\u001b]111\u001b\\\u001b[<u\u001b[=0;1u\u001b[>4m\u001b[0m\u001b[?7h\u001b[?25h";
 
 /**
  * Free the side margins and the scroll region a cut frame left, then show the normal screen.

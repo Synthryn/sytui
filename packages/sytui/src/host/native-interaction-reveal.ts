@@ -1,4 +1,4 @@
-import type { NativeGeometryPlacement } from "./native-geometry-model.ts";
+import type { NativeGeometryPlacement, NativeGeometryWitness } from "./native-geometry-model.ts";
 
 /**
  * Nodes out of view only because a scroll owner clipped them. They stay focusable: the native
@@ -19,6 +19,24 @@ export function scrollRevealableNodeIds(
     }
   }
   return revealable;
+}
+
+/**
+ * Whether a box with area is drawn wholly beside the screen, as a panel about to slide in is. As
+ * in a browser it can take focus there.
+ */
+export function isOffScreen(
+  { rect }: NativeGeometryPlacement,
+  screen: NativeGeometryWitness,
+): boolean {
+  return (
+    rect.width > 0 &&
+    rect.height > 0 &&
+    (rect.column >= screen.columns ||
+      rect.row >= screen.rows ||
+      rect.column + rect.width <= 0 ||
+      rect.row + rect.height <= 0)
+  );
 }
 
 export function isScrollRevealable(

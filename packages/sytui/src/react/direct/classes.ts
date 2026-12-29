@@ -20,6 +20,19 @@ const UNSUPPORTED_REMEDY =
 
 /** `group` and `peer` (optionally named) are markers: official Tailwind emits no CSS for them. */
 const MARKER = /^(?:group|peer)(?:\/.+)?$/u;
+/** A `var()` in a value or in serialized declarations, and the variable it reads. */
+const VARIABLE_READ = /var\(\s*(--[^\s,()"\\]+)/gu;
+const variablesIn = (text: string): string[] =>
+  Array.from(text.matchAll(VARIABLE_READ), ([, name = ""]) => name);
+
+/**
+ * The variables a record's own custom properties read. They are inherited as text by descendants,
+ * whose programs do not carry the theme's values. Tailwind's `--tw-*` compose on one element.
+ */
+const handedDown = ({ declarations = [] }: ProgramIdentity): string[] =>
+  declarations.flatMap(({ property, value = "" }) =>
+    property.startsWith("--") && !property.startsWith("--tw-") ? variablesIn(value) : [],
+  );
 
 /** The slice of the official compiler the policy needs; `@synthryn/sytui`'s `TailwindCompiler` satisfies it. */
 interface ProgramCompileResult<Program extends ProgramIdentity> {
@@ -34,7 +47,11 @@ interface ProgramCompileResult<Program extends ProgramIdentity> {
 
 export interface ProgramIdentity {
   readonly programId: number;
-  readonly declarations?: readonly { readonly property: string; readonly important: boolean }[];
+  readonly declarations?: readonly {
+    readonly property: string;
+    readonly value?: string;
+    readonly important: boolean;
+  }[];
   readonly conditions?: unknown;
   readonly subject?: unknown;
   readonly filter?: unknown;
@@ -207,6 +224,11 @@ export interface ClassPolicyOptions<Program extends ProgramIdentity> {
   readonly strict?: boolean;
   /** Asks the host for a frame when the compiler learned a class after it was admitted. */
   readonly requestFrame?: () => void;
+  /**
+   * Told the variables inline styles read, so that the theme's are declared before the commit
+   * attaches them; told none when the compiler's sheet changed.
+   */
+  readonly declareVariables?: (names: readonly string[]) => void;
   /** Injected logger; the host passes `logEvent` from `packages/sytui/src/core/logging.ts`. */
   readonly log?: (event: string, fields: Readonly<Record<string, unknown>>) => void;
 }
@@ -311,7 +333,9 @@ function createReporter(
     // development aids; strict mode still fails in production.
     if ((code === UNKNOWN_CLASS_CODE || advice || leadsWithLimitId(reason)) && isProduction())
       return;
-    const key = `${context.component}\0${token}`;
+    // One inline property may name one missing variable after another: each is its own report.
+    const missing = code === "SYTUI_CSS_UNRESOLVED_VARIABLE" ? reason : "";
+    const key = `${context.component}\0${token}\0${missing}`;
     if (warned.has(key)) return;
     warned.add(key);
     log?.(UNSUPPORTED_CLASS_EVENT, {
@@ -369,7 +393,7 @@ function packetEncoder<Program extends object>(
 export function createClassPolicy<Program extends ProgramIdentity>(
   options: ClassPolicyOptions<Program>,
 ): ClassPolicy {
-  const { encode, strict = false, log, requestFrame } = options;
+  const { encode, strict = false, log, requestFrame, declareVariables } = options;
   const compiler = readingLists(options.compiler);
   const report = createReporter(strict, log);
   // Last packet the registry holds per id; packets owed to it by the next flush (a later one wins).
@@ -396,6 +420,8 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       const bytes = packet(record);
       if (!sameBytes(pending.get(record.programId) ?? registered.get(record.programId), bytes)) {
         pending.set(record.programId, bytes);
+        const names = handedDown(record);
+        if (names.length > 0) declareVariables?.(names);
       }
     }
     return ids;
@@ -430,6 +456,9 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       if (entry !== undefined) {
         entry.count++;
         return entry.ids;
+      }
+      if (declareVariables !== undefined && source.includes("var(")) {
+        declareVariables(variablesIn(source));
       }
       const ids = collect(compiler.compileInline(source));
       inline.set(source, { count: 1, ids, context });
@@ -468,6 +497,8 @@ export function createClassPolicy<Program extends ProgramIdentity>(
           }
         }
         stale = false;
+        // The sheet may now declare a theme variable that was asked for while it was building.
+        declareVariables?.([]);
       }
       // A program released and admitted again before this flush is still attached: keep it registered.
       const live = new Set<number>();

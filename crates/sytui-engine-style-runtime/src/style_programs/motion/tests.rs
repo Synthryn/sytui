@@ -359,3 +359,14 @@ fn a_box_moving_in_from_out_of_sight_keeps_the_clock_running() {
     let motion = started(&declared, "translate", text_value("10 0 0 0 0 0"));
     assert_eq!(motion.wake_delay(|_| false), Some(FRAME_MICROS));
 }
+
+#[test]
+fn a_node_that_had_nothing_to_play_transitions_from_what_it_showed() {
+    let mut motion = ProgramMotion::default();
+    let before = styled("translate", text_value("0 0 0 0 0 0"));
+    motion.restyle(node(), &[], false, &mut before.clone(), &BTreeMap::new());
+    let mut styles = styled("translate", text_value("10 0 0 0 0 0"));
+    motion.restyle(node(), &transition("translate", 100, "linear"), false, &mut styles, &before);
+    assert_eq!(styles.get("translate"), before.get("translate"));
+    assert!(motion.transitioning(node()));
+}

@@ -345,6 +345,22 @@ fn restore_releases_a_scroll_region_a_cut_frame_left() {
 }
 
 #[test]
+fn restore_switches_autowrap_back_on_after_a_cut_frame() {
+    let switched_on = |frame: &[u8]| {
+        let io = FakeTerminalIo::default();
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+        session.write_frame(frame).expect("frame");
+        let written = session.io().output().len();
+        session.restore().expect("restore");
+        String::from_utf8_lossy(&session.io().output()[written..]).contains("\x1b[?7h")
+    };
+    assert!(switched_on(b"\x1b[?7lfooter"));
+    assert!(switched_on(b"\x1b[?7lfooter\x1b[?7"));
+    assert!(!switched_on(b"\x1b[?7lfooter\x1b[?7h"));
+}
+
+#[test]
 fn restore_leaves_the_cursor_shape_alone_once_a_frame_reset_it() {
     let io = FakeTerminalIo::default();
     let platform = FakeTerminalPlatform::default();

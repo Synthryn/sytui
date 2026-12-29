@@ -1,8 +1,8 @@
+import type { NativeSessionHandle } from "./native-public-types.ts";
 import {
   HeldBytes,
   onHeldOutputExit,
   writeAll,
-  plainRow,
   terminalLent,
   writesForLoan,
 } from "./held-output.ts";
@@ -28,6 +28,7 @@ import {
   type TerminalScreenOptions,
 } from "./screen.ts";
 import { concatBytes } from "./stdio-utils.ts";
+import { CapturedRows, type CaptureRoute } from "./captured-rows.ts";
 
 type CapturedWrite = (...arguments_: unknown[]) => boolean;
 
@@ -37,8 +38,6 @@ interface OutputEvents {
 }
 
 const CAPTURE_LEASES = new WeakMap<object, symbol>();
-
-export type CaptureRoute = (rows: readonly string[]) => void | Promise<void>;
 
 /** Captures external writes without intercepting the session's own frames. */
 export class CapturedOutput {
@@ -82,14 +81,12 @@ export class CapturedOutput {
   #releaseInput: (() => Error | undefined) | null = null;
   /** Writes that would draw over an alternate screen, printed once it is left. */
   readonly #held = new HeldBytes();
+  readonly #rows = new CapturedRows(this.#held);
+  /** What `#chunks` can grow to once their clears are spelled out for the terminal. */
+  #chunkCost = 0;
   /** What others wrote while the terminal was lent. */
   readonly #lentWrites = new HeldBytes();
   /** Where a natively owned split footer takes captured rows; `"ended"` once it stops. */
-  #route: CaptureRoute | "ended" | null = null;
-  #routed: Promise<void> = Promise.resolve();
-  readonly #unsettled = new Set<{ readonly text: string }>();
-  #partialRow = "";
-  readonly #decoder = new TextDecoder();
   #releaseStderr: (() => void) | null = null;
   #forgetExit: (() => void) | null = null;
   readonly #restoration = Promise.withResolvers<void>();
@@ -180,12 +177,10 @@ export class CapturedOutput {
     processCapture.current = this;
     if (this.#screen.screenMode === "split-footer") {
       this.#releaseStderr = captureStderr(this.#write);
-      this.#route = processCapture.route ?? this.#route;
+      this.#rows.route = processCapture.route ?? this.#rows.route;
     }
     this.#forgetExit = onHeldOutputExit(() => {
-      // Rows sent but not settled may be lost with the process: print them, at worst twice.
-      for (const rows of this.#unsettled) writeToStdout(encode(rows.text));
-      this.#unsettled.clear();
+      this.#rows.printUnsettled(writeToStdout);
       // Lines still waiting for a frame would end with the process.
       for (const operation of this.#queue) {
         if (operation.kind === "captured") this.#held.add(operation.bytes);
@@ -233,7 +228,7 @@ export class CapturedOutput {
     if (!options.anchorCursor) return;
     this.#footer = new CursorFooter();
     // The cursor's row is unknown, so every captured line is appended as a row.
-    this.#route ??= (rows) => this.writeAbove(rows);
+    this.#rows.route ??= (rows) => this.writeAbove(rows);
   }
 
   /** Before the terminal goes to someone else: the cursor goes below a kept footer. */
@@ -259,10 +254,28 @@ export class CapturedOutput {
     this.#screen = screen;
   }
 
+  /** Hold what is written from now on; resolves once the rows already sent have settled. */
+  endRows(): Promise<void> {
+    return this.#rows.end();
+  }
+
+  /**
+   * The bytes `bytes` can become once their clears are spelled out for the terminal, which is what
+   * they count against the queue's limit; throws when the queue has no room for that.
+   */
+  #expandedLength(bytes: Uint8Array): number {
+    const geometry = this.#geometry();
+    return new RegionSafeOutput().transform(
+      bytes,
+      geometry.renderOffset || geometry.terminalHeight,
+      MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes,
+    ).byteLength;
+  }
+
   /** Append `rows` at the bottom of the area above the footer, scrolling older rows into scrollback. */
   writeAbove(rows: readonly string[]): Promise<void> {
     if (rows.length === 0) return Promise.resolve();
-    const size = encode(rows.join("\r\n")).byteLength;
+    const size = this.#expandedLength(encode(rows.join("\r\n")));
     return this.#queueComposed("above", (geometry) => this.#above(rows, geometry), size);
   }
 
@@ -271,7 +284,7 @@ export class CapturedOutput {
    * cannot be reached, so then all is erased and `rows` written again.
    */
   rewriteAbove(replaced: readonly string[], rows: readonly string[], kept: number): Promise<void> {
-    const size = encode(rows.join("\r\n")).byteLength;
+    const size = this.#expandedLength(encode(rows.join("\r\n")));
     return this.#queueComposed(
       "rewrite",
       (geometry) => {
@@ -296,7 +309,8 @@ export class CapturedOutput {
     const safe = new RegionSafeOutput().transform(
       encode(rows.join("\n")),
       geometry.renderOffset || geometry.terminalHeight,
-      MAX_CAPTURED_OUTPUT_BYTES,
+      // Admitted within the limit when queued; a taller screen since may spell it longer.
+      Number.MAX_SAFE_INTEGER,
     );
     const lines = new TextDecoder().decode(safe).split("\n");
     return encode(this.#footer.above(lines, geometry, this.#canvas));
@@ -378,36 +392,13 @@ export class CapturedOutput {
     if (bytes !== null) this.#capture([bytes]);
   }
 
-  /** Hold what is written from now on; resolves once the rows already sent have settled. */
-  endRows(): Promise<void> {
-    if (this.#partialRow !== "") this.#sendRows(encode("\n"));
-    this.#route = "ended";
-    return this.#routed;
-  }
-
-  #sendRows(bytes: Uint8Array): void {
-    const route = this.#route;
-    if (typeof route !== "function") return this.#held.add(bytes);
-    const rows = (this.#partialRow + this.#decoder.decode(bytes, { stream: true })).split("\n");
-    this.#partialRow = rows.pop() ?? "";
-    if (rows.length === 0) return;
-    const plain = rows.map(plainRow);
-    // Sent before this returns: the process may exit right after the write.
-    const sent = { text: `${plain.join("\r\n")}\r\n` };
-    this.#unsettled.add(sent);
-    this.#routed = new Promise<void>((resolve) => {
-      resolve(route(plain));
-    }).then(
-      () => void this.#unsettled.delete(sent),
-      () => {
-        if (this.#unsettled.delete(sent)) this.#held.add(encode(sent.text));
-      },
-    );
+  /** The terminal was given back with every row sent so far on it. */
+  rowsWritten(): void {
+    this.#rows.written();
   }
 
   #printHeld(write: (bytes: Uint8Array) => void): void {
-    this.#held.add(encode(plainRow(this.#partialRow)));
-    this.#partialRow = "";
+    this.#held.add(encode(this.#rows.takePartialRow()));
     const lent = this.#lentWrites.take();
     if (lent !== null) this.#held.add(this.#aboveFooter(lent));
     const bytes = this.#held.take();
@@ -451,7 +442,7 @@ export class CapturedOutput {
     this.#releaseInput = releaseInput;
     try {
       const tail = this.#capturedParser.finish(MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes);
-      this.#appendCaptured(tail);
+      this.#appendCaptured(tail, tail.byteLength);
       this.#releaseDeferredCallbacks();
       this.#flushCaptured();
       this.#frameParser.finish(MAX_CAPTURED_OUTPUT_BYTES);
@@ -477,7 +468,7 @@ export class CapturedOutput {
 
   #capture(arguments_: readonly unknown[]): boolean {
     if (this.#failure !== null) throw this.#failure;
-    const holding = this.#screen.screenMode !== "split-footer" || this.#route !== null;
+    const holding = this.#screen.screenMode !== "split-footer" || this.#rows.route !== null;
     if (!holding && (this.#restorationStarted || this.#closed)) {
       throw new Error("stdio output is closing");
     }
@@ -492,21 +483,15 @@ export class CapturedOutput {
       return true;
     }
     if (holding) {
-      if (typeof this.#route === "function") this.#sendRows(this.#aboveFooter(bytes));
-      else this.#held.add(this.#aboveFooter(bytes));
+      // Held until there is a route, and again once it has ended.
+      this.#rows.send(this.#aboveFooter(bytes));
       if (callback !== undefined) queueMicrotask(() => callback());
       return true;
     }
     assertCapacity(this.#capturedWrites, this.#capturedBytes, bytes.byteLength);
     const safe = this.#aboveFooter(bytes);
     // Retain logical controls; expand geometry-dependent erases only at dispatch.
-    const geometry = this.#geometry();
-    new RegionSafeOutput().transform(
-      safe,
-      geometry.renderOffset || geometry.terminalHeight,
-      MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes,
-    );
-    this.#appendCaptured(safe);
+    this.#appendCaptured(safe, this.#expandedLength(safe));
     this.#capturedWrites += 1;
     this.#bufferedWrites += 1;
     if (callback !== undefined) this.#deferredCallbacks.push(callback);
@@ -532,13 +517,14 @@ export class CapturedOutput {
     this.#callbacks.push(...this.#deferredCallbacks.splice(0));
   }
 
-  #appendCaptured(bytes: Uint8Array): void {
+  #appendCaptured(bytes: Uint8Array, cost: number): void {
     if (bytes.byteLength === 0) return;
-    if (bytes.byteLength > MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes) {
+    if (cost > MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes) {
       throw new RangeError("stdio captured output exceeds its post-transform byte limit");
     }
     this.#chunks.push(bytes);
-    this.#capturedBytes += bytes.byteLength;
+    this.#chunkCost += cost;
+    this.#capturedBytes += cost;
   }
 
   #flushCaptured(): OutputOperation | undefined {
@@ -552,11 +538,12 @@ export class CapturedOutput {
     const operation = createOperation(
       payload,
       callbacks,
-      payload.byteLength,
+      this.#chunkCost,
       retainedWrites,
       "captured",
       this.#footerHeight(),
     );
+    this.#chunkCost = 0;
     this.#queue.push(operation);
     return operation;
   }
@@ -580,9 +567,6 @@ export class CapturedOutput {
             operation.compose !== undefined
               ? operation.compose(geometry)
               : this.#envelope(operation, geometry);
-          if (enveloped.byteLength > MAX_CAPTURED_OUTPUT_BYTES) {
-            throw new RangeError("stdio captured output exceeds its post-transform byte limit");
-          }
           const accepted = this.#writeOutput(enveloped, (error?: Error): void => {
             const settle = (): void => {
               operation.callbackSettled = true;
@@ -615,7 +599,7 @@ export class CapturedOutput {
       operation.kind === "frame"
         ? geometry.renderHeight
         : geometry.renderOffset || geometry.terminalHeight,
-      MAX_CAPTURED_OUTPUT_BYTES,
+      Number.MAX_SAFE_INTEGER,
     );
     if (operation.kind === "frame") {
       const frame = this.#footer.frame(bytes, geometry);
@@ -727,9 +711,8 @@ export class CapturedOutput {
       return;
     if (this.pending) {
       try {
-        this.#appendCaptured(
-          this.#capturedParser.finish(MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes),
-        );
+        const tail = this.#capturedParser.finish(MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes);
+        this.#appendCaptured(tail, tail.byteLength);
         this.#releaseDeferredCallbacks();
         this.#flushCaptured();
       } catch (cause: unknown) {
@@ -788,6 +771,18 @@ export function routeCapturedOutput(route: CaptureRoute): () => Promise<void> {
     delete processCapture.route;
     await processCapture.current?.endRows();
   };
+}
+
+/**
+ * Gives the terminal back through `session`. The session writes the rows already routed to it
+ * first, so they are on screen and not to be printed again.
+ */
+export function suspendWithRows(
+  session: Pick<NativeSessionHandle, "suspendTerminal"> | null,
+): void {
+  if (session?.suspendTerminal === undefined) return;
+  session.suspendTerminal();
+  processCapture.current?.rowsWritten();
 }
 
 function writeToStdout(bytes: Uint8Array): void {

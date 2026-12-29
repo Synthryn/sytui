@@ -1,6 +1,7 @@
 /** The class-rule index of a compiled sheet and the records derived from it. */
 import type { ChildNode } from "postcss";
 import { logSuppressedFailure } from "../core/logging.ts";
+import { isThemeVariableName } from "../theme-provider/scope-host.ts";
 import { parseCss } from "../runtime/css-parse.ts";
 import { at } from "../runtime/indexed.ts";
 import { atRuleConditions, UnsupportedError, mapSelectors } from "./conditions.ts";
@@ -76,6 +77,26 @@ export function usedDefaults(
     scan(defaults.get(queue[cursor] ?? "")?.value ?? "");
   }
   return [...defaults.values()].filter((entry) => used.has(entry.name));
+}
+
+/**
+ * What the sheet declares at `:root` for `names` and for every variable their values refer to.
+ * Registered `--tw-*` properties that do not inherit are not the theme's.
+ */
+export function themeDefaults(
+  names: ReadonlySet<string>,
+  defaults: ReadonlyMap<string, Default>,
+): Readonly<Record<string, string>> {
+  const references = [...names].map((name) => ({
+    property: name,
+    value: `var(${name})`,
+    important: false,
+  }));
+  return Object.fromEntries(
+    usedDefaults(references, defaults).flatMap(({ name, value, inherits }) =>
+      inherits && isThemeVariableName(name) ? [[name, value]] : [],
+    ),
+  );
 }
 
 /** The selector's alternatives: it splits at commas outside brackets and parentheses. */
