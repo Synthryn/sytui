@@ -172,19 +172,35 @@ impl NativeTerminal {
         self.pending_hid_fallbacks.set(true);
     }
 
-    /// Time until the pending window ends, while a frame waits on it.
+    /// What the host is told about the proof, and with it how the next frame is laid out:
+    /// `pending` while frames are laid out for graphics ahead of it, `holding` before the first
+    /// frame while the start questions are out, `cells` once it settled on cells, else `open`.
+    pub(crate) fn graphics_proof(&self) -> &'static str {
+        if !self.renders_kitty_graphics() {
+            match self.pending_frame.get() {
+                PendingFrame::Open { .. } => return "pending",
+                PendingFrame::Unclaimed
+                    if self.painted_route.is_none() && self.startup_probe_in_flight() =>
+                {
+                    return "holding";
+                }
+                _ => {}
+            }
+        }
+        if self.settled_on_cells() { "cells" } else { "open" }
+    }
+
+    /// Time until the pending window ends, while it is open.
     pub(crate) fn pending_frame_deadline(&self) -> Option<Duration> {
         let PendingFrame::Open { since_ms } = self.pending_frame.get() else { return None };
-        if !self.pending_hid_fallbacks.get() {
-            return None;
-        }
         let due = since_ms.saturating_add(PENDING_FRAME_WINDOW_MS);
         Some(Duration::from_millis(due.saturating_sub(self.runtime_kitty_clock.now_ms())))
     }
 
     /// Ends the pending window once graphics are proven or the window passed. After a window
     /// that hid fallbacks without a proof, the generation moves so the host repaints them; a
-    /// proof moves the render backend instead. Returns whether the observation changed.
+    /// proof moves the render backend instead. Returns whether the window ended, which changes
+    /// the observation.
     pub(crate) fn settle_pending_frame(&mut self) -> bool {
         let PendingFrame::Open { since_ms } = self.pending_frame.get() else { return false };
         let proven = self.renders_kitty_graphics();
@@ -193,10 +209,9 @@ impl NativeTerminal {
             return false;
         }
         self.pending_frame.set(PendingFrame::Settled);
-        if proven || !self.pending_hid_fallbacks.replace(false) {
-            return false;
+        if self.pending_hid_fallbacks.replace(false) && !proven {
+            self.graphics_reupload_generation += 1;
         }
-        self.graphics_reupload_generation += 1;
         true
     }
 

@@ -55,7 +55,7 @@ pub(crate) fn worker_loop(
 /// it or learns that a proof settled on cells. A proof can end at a deadline, with no input record
 /// behind it to wake anyone.
 fn announce_route_change(
-    before: (GraphicsRoute, bool),
+    before: (GraphicsRoute, &'static str),
     state: &Arc<Mutex<SessionState>>,
     notifier: &WakeNotifier,
     runtime: &WorkerRuntime,

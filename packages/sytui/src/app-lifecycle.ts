@@ -560,7 +560,8 @@ export function bindAssembledPublicApp<State>(
   nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
   suspend: () => void,
   repaint: () => void,
-  ownsTextSelection = false,
+  ownsTextSelection: boolean,
+  ownsTerminal: boolean,
 ): SytuiApp<State> {
   const host = assembled.app;
   const loan = new AppTerminalLoan(assembled.lender, {
@@ -584,14 +585,18 @@ export function bindAssembledPublicApp<State>(
             ? unsupportedImageRecord(snapshot)
             : nativeVectorGraphicsEvidence.record(
                 snapshot,
-                assembled.selection.route !== "ssh" &&
-                  // A proof can be announced while the app is still opening, and only once.
-                  (assembled.app.snapshot.state === "active" ||
-                    assembled.app.snapshot.state === "opening") &&
+                // A proof can be announced while the app is still opening, and only once.
+                (assembled.app.snapshot.state === "active" ||
+                  assembled.app.snapshot.state === "opening") &&
                   assembled.app.lastError === null,
               ),
         nativeVectorGraphicsEvidence.subscribe,
         nativeVectorGraphicsEvidence.replies,
+        // Only a terminal the engine owns gets pixels; the host writer draws cells.
+        () =>
+          ownsTerminal && assembled.app.styleEnvironment.noColor !== true
+            ? nativeVectorGraphicsEvidence.drawn()
+            : "cells",
       ),
       runSignal,
       interactionLifecycle,

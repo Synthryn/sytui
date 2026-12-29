@@ -1,4 +1,4 @@
-import { terminalReplies } from "../capabilities.ts";
+import { drawnRoute, terminalReplies } from "../capabilities.ts";
 import { processEnvironment, type Environment } from "../env/env.ts";
 import { runsUnderMoshServer } from "./mosh-server.ts";
 import type {
@@ -178,6 +178,42 @@ const OSC52: readonly SytuiTerminalName[] = [
 // iTerm2 gates OSC 52 behind a profile setting and VS Code's terminal behind a user setting.
 const OSC52_UNAVAILABLE: readonly SytuiTerminalName[] = ["apple", "vte"];
 
+/**
+ * For a running app, the route its frames are laid out for, so that what reads it agrees with what
+ * is drawn; else what the proof says, else what the variables suggest.
+ */
+function detectRenderer(
+  terminal: SytuiTerminalName,
+  route: SytuiDetection<SytuiGraphicsRoute>,
+  capabilities: DetectEnvironmentOptions["capabilities"],
+): SytuiDetection<"cell" | "kitty" | "unknown"> {
+  const images = capabilities?.get("images").state;
+  const drawn = capabilities === undefined ? null : drawnRoute(capabilities);
+  if (drawn === "pixels") {
+    return images === "observed"
+      ? observed("kitty", "capability: images")
+      : inferred("kitty", "frames are laid out for pixels while graphics are proven");
+  }
+  if (drawn === "cells") {
+    return images === "unsupported"
+      ? observed("cell", "capability: images")
+      : inferred("cell", "frames are drawn in cells until graphics are proven");
+  }
+  if (images === "observed") return observed("kitty", "capability: images");
+  if (images === "unsupported") return observed("cell", "capability: images");
+  if (route.value === "tmux-kitty") return declared("kitty", route.source);
+  if (route.value !== "direct" && route.value !== "ssh") {
+    return inferred("cell", `${route.value} route stays on cells without proof`);
+  }
+  if (KITTY_GRAPHICS.includes(terminal)) {
+    return inferred("kitty", `${terminal} speaks the Kitty graphics protocol`);
+  }
+  // Before the first frame, only a terminal known to speak the protocol is laid out for pixels.
+  return drawn === "expected"
+    ? inferred("cell", "graphics are probed as the app starts")
+    : undetermined("unknown", "graphics are probed when the app starts");
+}
+
 function detectGraphics(
   environment: Environment,
   terminal: SytuiTerminalName,
@@ -211,22 +247,7 @@ function detectGraphics(
   } else {
     route = inferred("direct", "no multiplexer, Mosh or SSH marker");
   }
-  const images = capabilities?.get("images");
-  let renderer: SytuiDetection<"cell" | "kitty" | "unknown">;
-  if (images?.state === "observed") {
-    renderer = observed("kitty", "capability: images");
-  } else if (images?.state === "unsupported") {
-    renderer = observed("cell", "capability: images");
-  } else if (route.value === "tmux-kitty") {
-    renderer = declared("kitty", route.source);
-  } else if (route.value !== "direct" && route.value !== "ssh") {
-    renderer = inferred("cell", `${route.value} route stays on cells without proof`);
-  } else if (KITTY_GRAPHICS.includes(terminal)) {
-    renderer = inferred("kitty", `${terminal} speaks the Kitty graphics protocol`);
-  } else {
-    renderer = undetermined("unknown", "graphics are probed when the app starts");
-  }
-  return Object.freeze({ renderer, route });
+  return Object.freeze({ renderer: detectRenderer(terminal, route, capabilities), route });
 }
 
 function legacyKeyboard(source: string): Pick<SytuiEnvironment, "keyboardProtocol" | "superKey"> {

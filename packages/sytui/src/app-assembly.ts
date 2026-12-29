@@ -370,7 +370,6 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     deferredAdmissionFailure = cause;
     nativeSession = resolvePublicNativeSession(undefined);
   }
-  const advanced = nativeAssemblyOptions(request.advanced, nativeSession);
   let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
   let forceNativeFullFrameAfterNextRoot: (() => void) | null = null;
   // Only a natively owned terminal is suspended through the session; a headless one refuses it.
@@ -380,7 +379,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   try {
     const assembled = assembleConfiguredPublicNodeApp(
       omitUndefinedFor<ConfiguredPublicNodeAssemblyRequest<State>>({
-        advanced,
+        advanced: nativeAssemblyOptions(request.advanced, nativeSession),
         dimensions: request.configuredDimensions,
         terminalDimensions: request.configuredDimensions,
         interaction: request.interaction,
@@ -434,6 +433,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         ),
       () => repaint?.(),
       request.ownsTextSelection,
+      nativeSession.terminalOwnership === "native",
     );
     request.onInteractionApp(interactionApp);
     if (hasDeferredAdmissionFailure) throw deferredAdmissionFailure;

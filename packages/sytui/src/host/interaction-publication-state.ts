@@ -1,3 +1,4 @@
+import { announcedAlready } from "../core/accessibility.ts";
 import type { InteractionResult } from "../core/interaction-shared.ts";
 import {
   artifactError,
@@ -154,7 +155,10 @@ export class InputInteractionPublicationState {
     return Object.freeze({
       ...base,
       sceneRevision: artifacts.sceneRevision,
-      accessibility: Object.freeze({ ...base.accessibility, revision: artifacts.sceneRevision }),
+      accessibility: Object.freeze({
+        ...announcedAlready(base.accessibility),
+        revision: artifacts.sceneRevision,
+      }),
     });
   }
 

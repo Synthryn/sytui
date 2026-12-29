@@ -103,7 +103,10 @@ export function nativeTerminalObservation(
     !isNativeField(nativeRouteGeneration) ||
     !isCanonicalUint64(resizeGeneration) ||
     !isCanonicalUint64(graphicsReuploadGeneration) ||
-    (graphicsProof !== "open" && graphicsProof !== "cells") ||
+    (graphicsProof !== "holding" &&
+      graphicsProof !== "pending" &&
+      graphicsProof !== "open" &&
+      graphicsProof !== "cells") ||
     !isNullableField(graphicsLossReason) ||
     typeof keyboardProtocol !== "boolean" ||
     !isColorScheme(colorScheme) ||

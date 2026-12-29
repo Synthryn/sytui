@@ -1,3 +1,4 @@
+import { announcedAlready } from "./core/accessibility.ts";
 import { hoverChain } from "./direct-style-states.ts";
 import type { InputInteractionArtifactSnapshot, NativeAppliedCommit } from "./host/index.ts";
 import { observeAcceptedRenderPublication } from "./host/render-publication-control.ts";
@@ -98,10 +99,15 @@ export function frameObservation(
   const deliver = (commit: NativeAppliedCommit, onlyIfNew: boolean): void => {
     const current = artifacts();
     if (current === null || current === undefined) return;
-    if (onlyIfNew && current.accessibility === delivered) return;
+    const repeated = current.accessibility === delivered;
+    if (onlyIfNew && repeated) return;
     delivered = current.accessibility;
+    // A frame painted without a new publication has nothing left to announce.
+    const told = repeated
+      ? { ...current, accessibility: announcedAlready(current.accessibility) }
+      : current;
     try {
-      observer(frameAccessibility(current, commit, direct.styleNodes().hovered, direct.testIdOf));
+      observer(frameAccessibility(told, commit, direct.styleNodes().hovered, direct.testIdOf));
     } catch {
       // An observer's exception must not take the application down.
     }

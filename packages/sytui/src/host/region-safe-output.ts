@@ -84,7 +84,10 @@ export class RegionSafeOutput {
           if (!isValidUtf8Sequence(this.#utf8)) {
             append(UTF8_REPLACEMENT);
             this.#malformedUtf8Run = true;
-          } else if (!(this.#utf8[0] === 0xc2 && byte <= 0x9f)) append(this.#utf8);
+          } else if (this.#utf8[0] === 0xc2 && byte <= 0x9f) {
+            // A C1 control written as text is the same control as its one byte.
+            this.#consumeGround(byte, append);
+          } else append(this.#utf8);
           this.#utf8.length = 0;
           this.#expectedUtf8Bytes = 0;
         }

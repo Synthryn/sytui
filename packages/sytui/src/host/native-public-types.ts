@@ -87,7 +87,7 @@ export interface NativeTerminalObservation {
   /** Why pixels stopped being drawn; `null` while they are, and before they ever were. */
   readonly graphicsLossReason: string | null;
   /** `cells` once the terminal settled on cells: no proof of pixels is running or to be retried. */
-  readonly graphicsProof: "open" | "cells";
+  readonly graphicsProof: "holding" | "pending" | "open" | "cells";
   /** The terminal's answer to the version query, as `kitty(0.51.1)`. */
   readonly terminalVersion?: string | null;
   /** Whether the terminal answered the keyboard-protocol query. */

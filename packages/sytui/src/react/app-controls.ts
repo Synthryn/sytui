@@ -441,7 +441,10 @@ export interface SytuiEnvironment {
   /** The terminal emulator; behind a multiplexer or SSH its markers may be stale. */
   readonly terminal: SytuiDetection<SytuiTerminalName>;
   readonly graphics: {
-    /** `kitty` paints rich surfaces as Kitty graphics; `cell` lowers them to terminal cells. */
+    /**
+     * `kitty` paints rich surfaces as Kitty graphics; `cell` lowers them to terminal cells. In a
+     * running app this is what its frames are laid out for, so it can change once a proof ends.
+     */
     readonly renderer: SytuiDetection<"cell" | "kitty" | "unknown">;
     readonly route: SytuiDetection<SytuiGraphicsRoute>;
   };

@@ -74,8 +74,8 @@ impl NativeTerminal {
     }
 
     /// What the host is told about the route; a change of it is published.
-    pub(crate) fn drawn_route(&self) -> (GraphicsRoute, bool) {
-        (self.graphics_route(), self.settled_on_cells())
+    pub(crate) fn drawn_route(&self) -> (GraphicsRoute, &'static str) {
+        (self.graphics_route(), self.graphics_proof())
     }
 
     pub(super) fn graphics_retry_wait_ms(&self) -> Option<u64> {
