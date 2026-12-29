@@ -349,7 +349,7 @@ mod tests {
     #[test]
     fn a_cell_below_tall_text_belongs_to_the_row_that_holds_the_text() {
         let tall = frame("ab\ncd")
-            .proportional(4, 2, TextAlign::Start, None, false, &mut |_, offsets| {
+            .proportional(4, 2, TextAlign::Start, false, &mut |_, offsets| {
                 Some((0_u8..).take(offsets.len()).map(f32::from).collect())
             })
             .expect("tall frame");
