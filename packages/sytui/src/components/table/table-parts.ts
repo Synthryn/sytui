@@ -24,6 +24,7 @@ import { content, isWithin, propsOf, useListItem } from "../shared/list-collecti
 import { usePress } from "../shared/press.ts";
 import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
+import type { KeyboardEvent } from "../shared/events.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { cellHeight } from "../shared/virtualizer/index.ts";
 import {
@@ -33,6 +34,7 @@ import {
   type CellRenderProps,
 } from "./cell.ts";
 import { COLUMN_CLASS_NAME, type ColumnProps, type ColumnRenderProps } from "./column.ts";
+import { ColumnResizeContext, ColumnResizer, type ColumnResize } from "./column-resizer.ts";
 import { ROW_CLASS_NAME, type RowProps } from "./row.ts";
 import type { TableSize } from "./table.ts";
 import { TABLE_HEADER_CLASS_NAME } from "./table-header.ts";
@@ -245,14 +247,17 @@ interface HeaderCellProps {
   sizings: readonly Sizing[];
   sortDescriptor: SortDescriptor | null;
   sort: (column: Key) => void;
+  resize: (column: Key, cells: number, min: unknown, max: unknown) => void;
 }
 
 const SORT_ARROWS = { ascending: "▲", descending: "▼" } as const;
 const ASCII_SORT_ARROWS = { ascending: "^", descending: "v" } as const;
 
+const RESIZE_STEPS: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 };
+
 function HeaderCell(props: HeaderCellProps): ReactElement {
   const { node, manager } = props;
-  const { locale } = useLocale();
+  const { locale, direction: writing } = useLocale();
   const sortArrows = useAsciiOnly() ? ASCII_SORT_ARROWS : SORT_ARROWS;
   const columnProps = propsOf<ColumnProps>(node);
   const selection = isSelectionCell(node);
@@ -261,10 +266,38 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
   const direction =
     props.sortDescriptor?.column === node.key ? props.sortDescriptor.direction : undefined;
   const select = selection && manager.selectionMode === "multiple";
+  // A header with a `ColumnResizer` beside its text.
+  const parts = React.Children.toArray(
+    typeof columnProps.children === "function" ? [] : columnProps.children,
+  );
+  const resizers = parts.filter(
+    (part) => React.isValidElement(part) && part.type === ColumnResizer,
+  );
+  const column: ColumnResize = {
+    label: node.textValue,
+    width: () => focusable.handle.current?.getRect()?.width ?? null,
+    resize: (cells) => {
+      props.resize(node.key, cells, columnProps.minWidth, columnProps.maxWidth);
+    },
+  };
   const focusable = useFocusable({
     isDisabled: !isLeaf,
     excludeFromTabOrder: !props.isTabStop,
     onFocus: () => manager.setFocusedKey(node.key),
+    onKeyDown: (event: KeyboardEvent) => {
+      const step = RESIZE_STEPS[event.key];
+      const width = column.width();
+      if (step === undefined || resizers.length === 0 || width === null) {
+        event.continuePropagation();
+        return;
+      }
+      if (!event.modifiers.includes("shift")) {
+        event.continuePropagation();
+        return;
+      }
+      event.preventDefault();
+      column.resize(width + (writing === "rtl" ? -step : step));
+    },
   });
   const { hoverProps, isHovered } = useHover({ isDisabled: !allowsSorting });
   const { pressProps, isPressed } = usePress({
@@ -306,17 +339,18 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
   });
   const { className, style, children, ...data } = resolved;
   // A sorted text header shows its direction; a render-function header draws its own from `sortDirection`.
+  const text = resizers.length > 0 ? node.textValue : children;
   const marked =
     direction !== undefined &&
     typeof columnProps.children !== "function" &&
-    typeof children === "string"
+    typeof text === "string"
       ? createElement(
           "div",
           { className: "flex flex-row gap-1" },
-          createElement("span", null, children),
+          createElement("span", null, text),
           createElement("span", { "aria-hidden": true }, sortArrows[direction]),
         )
-      : children;
+      : text;
   const contexts = [
     provide(CheckboxContext, {
       slots: {
@@ -347,6 +381,9 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
       Provider,
       { values: contexts },
       select ? createElement(Checkbox, { slot: "selection" }) : content(marked),
+      resizers.length === 0
+        ? null
+        : createElement(ColumnResizeContext, { value: column }, ...resizers),
     ),
   );
 }

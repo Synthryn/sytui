@@ -242,7 +242,7 @@ function lengthOf(size: ColumnStaticSize | undefined): string | undefined {
 }
 
 export function sizingOf(props: ColumnProps): Sizing {
-  const { width } = props;
+  const width = props.width ?? props.defaultWidth;
   const minWidth = lengthOf(props.minWidth);
   const maxWidth = lengthOf(props.maxWidth);
   if (width === undefined) return { ...FILL, minWidth, maxWidth };
