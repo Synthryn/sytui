@@ -1,3 +1,4 @@
+import { environmentValue } from "./env/env.ts";
 import type { SytuiFrameAccessibility, SytuiOutputStream } from "./facade-types.ts";
 import type { RunOptions } from "./react-app.ts";
 
@@ -50,12 +51,50 @@ export function frameSpeaker(emit: (line: string) => void): FrameObserver {
   };
 }
 
+const PASTE_MODE_ON = "\u001b[?2004h";
+const PASTE_MODE_OFF = "\u001b[?2004l";
+
+/**
+ * Passes on the one mode that changes what the app reads: without bracketed paste every pasted
+ * newline is Enter. Everything else written to the replaced stream only draws.
+ */
+function pasteModeFollower(terminal: SytuiOutputStream): (bytes: Uint8Array | string) => void {
+  const off = (): void => void terminal.write(PASTE_MODE_OFF);
+  return (bytes) => {
+    if (terminal.isTTY !== true) return;
+    const written =
+      typeof bytes === "string"
+        ? bytes
+        : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (written.includes(PASTE_MODE_ON)) {
+      terminal.write(PASTE_MODE_ON);
+      process.on("exit", off);
+    }
+    if (written.includes(PASTE_MODE_OFF)) {
+      process.removeListener("exit", off);
+      off();
+    }
+  };
+}
+
+/** A terminal name that admits raw input: lines are written whatever the terminal can draw. */
+function lineTerm(): string {
+  const term = environmentValue("TERM")?.trim();
+  const unusable = term === undefined || term === "" || /^(?:dumb|unknown)$/iu.test(term);
+  return unusable ? "vt100" : term;
+}
+
 /**
  * `options` for the linear mode: the app runs as usual against a stream that reports the terminal's
  * size and discards what is drawn on it, and each frame reaches the terminal as plain lines instead.
+ * The input alone decides whether the app is interactive, and it then holds raw mode as usual.
  */
 export function linearOptions(options: RunOptions, terminal: SytuiOutputStream): RunOptions {
   const speak = frameSpeaker((line) => terminal.write(`${line}\r\n`));
+  const followPasteMode = pasteModeFollower(terminal);
+  const { advanced } = options;
+  const ownStreams =
+    (advanced?.input ?? process.stdin) !== process.stdin || terminal !== process.stdout;
   const output: SytuiOutputStream = {
     get columns() {
       return terminal.columns ?? 80;
@@ -63,10 +102,11 @@ export function linearOptions(options: RunOptions, terminal: SytuiOutputStream):
     get rows() {
       return terminal.rows ?? 24;
     },
-    isTTY: terminal.isTTY === true,
+    isTTY: true,
     on: (event, listener) => terminal.on(event, listener),
     removeListener: (event, listener) => terminal.removeListener(event, listener),
-    write: (_bytes, encoding?: string | (() => void), callback?: () => void) => {
+    write: (bytes, encoding?: string | (() => void), callback?: () => void) => {
+      followPasteMode(bytes);
       const done = typeof encoding === "function" ? encoding : callback;
       if (done !== undefined) queueMicrotask(done);
       return true;
@@ -74,8 +114,15 @@ export function linearOptions(options: RunOptions, terminal: SytuiOutputStream):
   };
   return {
     ...options,
-    // Capturing stdout would take the spoken lines with it.
-    advanced: { ...options.advanced, output, externalOutputMode: "passthrough" },
+    advanced: {
+      ...advanced,
+      output,
+      // Capturing stdout would take the spoken lines with it.
+      externalOutputMode: "passthrough",
+      // Replacing the output must not make the terminal read as a remote, unnamed one.
+      remote: advanced?.remote ?? advanced?.environment?.remote ?? ownStreams,
+      environment: { term: lineTerm(), ...advanced?.environment },
+    },
     onFrameAccessibility: (frame) => {
       speak(frame);
       options.onFrameAccessibility?.(frame);
