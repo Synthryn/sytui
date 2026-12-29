@@ -1,11 +1,14 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Tooltip, TooltipTrigger } from "@synthryn/sytui";
+import { Button, OverlayArrow, Tooltip, TooltipTrigger } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
   <TooltipTrigger>
     <Button>Save</Button>
-    <Tooltip>Writes the file</Tooltip>
+    <Tooltip className="border">
+      <OverlayArrow />
+      Writes the file
+    </Tooltip>
   </TooltipTrigger>
 );
 // #endregion
@@ -86,7 +89,10 @@ const doc: ComponentDoc = {
   source: `const Demo = () => (
   <TooltipTrigger>
     <Button>Save</Button>
-    <Tooltip>Writes the file</Tooltip>
+    <Tooltip className="border">
+      <OverlayArrow />
+      Writes the file
+    </Tooltip>
   </TooltipTrigger>
 );`,
 };
