@@ -47,12 +47,6 @@ interface Transform {
   };
 }
 
-const isRefreshRuntime = (value: unknown): value is RefreshRuntime =>
-  isRecord(value) && typeof value["performReactRefresh"] === "function";
-
-const isTransform = (value: unknown): value is Transform =>
-  isRecord(value) && typeof value["transformSync"] === "function";
-
 const APP_EXTENSIONS = [".tsx", ".ts", ".jsx", ".mts", ".cts"];
 const RESOLVE_SUFFIXES = [".ts", ".tsx", ".jsx", ".js", "/index.ts", "/index.tsx", "/index.js"];
 const FRAMEWORK_DIRECTORY = dirname(fileURLToPath(import.meta.url)) + sep;

@@ -580,7 +580,9 @@ describe("batch priming", () => {
 
 describe("selectors that name svg", () => {
   it("compiles them to rules that match nothing", () => {
-    const result = tw.compileClasses("[&_svg]:p-1 [&>svg]:hidden [&_svg:not([class*='size-'])]:flex");
+    const result = tw.compileClasses(
+      "[&_svg]:p-1 [&>svg]:hidden [&_svg:not([class*='size-'])]:flex",
+    );
     expect(result.unsupported).toEqual([]);
     expect(result.records).toEqual([]);
   });

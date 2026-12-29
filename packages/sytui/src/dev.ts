@@ -69,8 +69,6 @@ export function parseDevArguments(arguments_: readonly string[]): SytuiDevArgume
 export interface SytuiDevOptions extends SytuiDevArguments {
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
-  /** Wall-clock milliseconds, compared with file modification times. */
-  readonly now?: () => number;
   /** Receives the app's stdout/stderr instead of inheriting the terminal (tests). */
   readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
   /** Receives dev-server status lines; defaults to stderr. */
@@ -166,7 +164,7 @@ interface BuiltApp {
 }
 
 /** Bundles TypeScript entries with esbuild; a string is why that failed. */
-async function buildEntry(entry: string, outDirectory: string): Promise<BuiltApp | string> {
+export async function buildEntry(entry: string, outDirectory: string): Promise<BuiltApp | string> {
   const entryDirectory = dirname(entry);
   const esbuild = await loadEsbuild(entryDirectory);
   if (esbuild === null) return `${basename(entry)} needs bundling but esbuild is not installed`;
@@ -213,7 +211,6 @@ class DevRunner {
   readonly #options: SytuiDevOptions;
   readonly #cwd: string;
   readonly #env: NodeJS.ProcessEnv;
-  readonly #now: () => number;
   readonly #entry: string;
   readonly #outDirectory: string;
   readonly #log: (line: string) => void;
@@ -234,7 +231,6 @@ class DevRunner {
   constructor(options: SytuiDevOptions) {
     this.#options = options;
     this.#cwd = options.cwd ?? process.cwd();
-    this.#now = options.now ?? wallClock;
     this.#env = { ...(options.env ?? processEnvironment()), SYTUI_DEV: "1" };
     this.#log = options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
     this.#entry = resolvePath(this.#cwd, options.entry);
@@ -409,7 +405,7 @@ class DevRunner {
 
   /** Build first: a failed build leaves the running app alone. */
   async #restart(): Promise<void> {
-    const since = this.#now();
+    const since = wallClock();
     const bundled = !this.#refresh && BUNDLED_EXTENSIONS.has(extname(this.#entry));
     const built = bundled
       ? await buildEntry(this.#entry, this.#outDirectory)
@@ -472,7 +468,7 @@ class DevRunner {
       this.#options.log?.(`sytui dev: ${message.text}`);
     } else if (!this.#sources.has(message.path)) {
       this.#sources.add(message.path);
-      const since = this.#now();
+      const since = wallClock();
       // The roots are read when its turn comes: an earlier message may still be adding one.
       this.#queue = this.#queue.then(() => this.#rebase([...this.#roots, message.path], since));
     }
@@ -490,7 +486,7 @@ class DevRunner {
     if (this.#refresh) {
       // A missing import is fixed by a file the app never loaded.
       this.#queue = this.#queue.then(() =>
-        this.#rebase([dirname(this.#entry), ...this.#watch, ...this.#sources], this.#now()),
+        this.#rebase([dirname(this.#entry), ...this.#watch, ...this.#sources], wallClock()),
       );
     }
     const how = signal === null ? `exited with code ${String(code)}` : `was killed by ${signal}`;
