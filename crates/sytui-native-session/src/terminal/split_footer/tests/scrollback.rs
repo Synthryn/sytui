@@ -107,6 +107,12 @@ impl Inline {
 
     /// A complete frame of `rows` rows, with the caret on `caret` or hidden.
     fn paint(&mut self, rows: u16, caret: Option<u16>) {
+        let bytes = self.frame(rows, caret);
+        self.screen.apply(&bytes);
+    }
+
+    /// The bytes of a frame, not yet at the terminal.
+    fn frame(&mut self, rows: u16, caret: Option<u16>) -> Vec<u8> {
         let mut frame = "\x1b[2J\x1b[H".to_owned();
         for row in 0..rows {
             write!(frame, "\x1b[{};1H{FOOTER}{}", row + 1, footer_row(row, rows, self.width))
@@ -117,10 +123,9 @@ impl Inline {
             None => write!(frame, "\x1b[?25l"),
         }
         .expect("a string takes text");
-        let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
-        self.screen.apply(&bytes);
         self.painted = rows;
         self.columns = self.width;
+        self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer")
     }
 
     fn set_rows(&mut self, rows: u16) {
@@ -460,4 +465,21 @@ fn a_rewrite_after_the_frame_at_a_new_width_leaves_every_line_once() {
             }
         });
     }
+}
+
+/// Bytes written for the old width can reach a terminal that has already narrowed.
+#[test]
+fn a_frame_on_its_way_while_the_terminal_narrows_scrolls_nothing() {
+    each(|inline| {
+        inline.write(2);
+        inline.size(8);
+        let frame = inline.frame(8, None);
+        inline.reshape(30, ROWS);
+        let scrolled = inline.screen.scrolled();
+        inline.screen.apply(&frame);
+        assert_eq!(inline.screen.scrolled(), scrolled, "{:#?}", inline.screen.visible());
+        inline.resize(30, ROWS);
+        inline.paint(8, None);
+        inline.check();
+    });
 }
