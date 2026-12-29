@@ -108,6 +108,7 @@ pub(crate) fn build_composite(
                 .collect(),
         ),
     };
+    sidecar.graphics_pending = options.graphics_pending;
     let fallbacks = state.cell_fallback_index();
     for placement in &layout.placements {
         let Some(id) =
