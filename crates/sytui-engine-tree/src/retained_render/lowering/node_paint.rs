@@ -112,8 +112,14 @@ impl NodePaint<'_> {
             crate::Shadow::new(record.bounds, offset, blur, spread, color)
                 .with_radii(self.radii)
                 .with_inset(inset)
+                .with_cell_blocks(self.cell_blocks())
                 .with_stacking(self.stacking),
         ))
+    }
+
+    /// Whether this node is drawn in cells that have block glyphs.
+    fn cell_blocks(&self) -> bool {
+        !self.record.pixel && !self.node.resolved_ascii
     }
 
     pub(super) fn push_fill(
@@ -156,7 +162,8 @@ impl NodePaint<'_> {
                         })
                         .collect(),
                 )
-                .with_shape(style.paint().gradient_shape()),
+                .with_shape(style.paint().gradient_shape())
+                .with_cell_blocks(self.cell_blocks()),
             )
             .with_stacking(stacking);
             body.push(gradient, rich_budget)?;

@@ -362,6 +362,8 @@ pub struct Gradient {
     pub stops: Vec<GradientStop>,
     /// How the box maps to the stops.
     pub shape: GradientShape,
+    /// Whether a cell renderer may halve cells with block glyphs, at twice the rows.
+    pub cell_blocks: bool,
     /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
@@ -381,8 +383,16 @@ impl Gradient {
             end,
             stops,
             shape: GradientShape::Line,
+            cell_blocks: false,
             stacking: StackingMetadata::default(),
         }
+    }
+
+    /// Let a cell renderer halve cells with block glyphs.
+    #[must_use]
+    pub const fn with_cell_blocks(mut self, cell_blocks: bool) -> Self {
+        self.cell_blocks = cell_blocks;
+        self
     }
 
     /// Replace the gradient shape.
@@ -428,6 +438,8 @@ pub struct Shadow {
     pub radii: CornerRadii,
     /// Paint inside the shape (CSS `inset`) instead of outside it.
     pub inset: bool,
+    /// Whether a cell renderer may halve cells with block glyphs, at twice the rows.
+    pub cell_blocks: bool,
     /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
@@ -450,8 +462,16 @@ impl Shadow {
             color,
             radii: CornerRadii::uniform(0),
             inset: false,
+            cell_blocks: false,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
+    }
+
+    /// Let a cell renderer halve cells with block glyphs.
+    #[must_use]
+    pub const fn with_cell_blocks(mut self, cell_blocks: bool) -> Self {
+        self.cell_blocks = cell_blocks;
+        self
     }
 
     /// Follow a rounded source shape.

@@ -33,6 +33,7 @@ use sample::{
     Edges, composite_clip, edges, intersect, layer_of, layout_rect, mul255, paint_rect,
     rgb_background, rgb_foreground, sample_gradient, sample_gradient_at, surround, within,
 };
+use shading::Half;
 
 type Rgb = (u8, u8, u8);
 
@@ -196,6 +197,7 @@ pub(super) fn lower_to_composite(
         defaults,
         surfaces: Vec::new(),
         caps_drawn: Vec::new(),
+        halves: Vec::new(),
         text_extents: Vec::new(),
         cap_cells: BTreeMap::new(),
         placements: BTreeMap::new(),
@@ -206,8 +208,9 @@ pub(super) fn lower_to_composite(
         warnings: Vec::new(),
     };
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
-    let Lowering { mut surfaces, borders, caps_drawn, text_extents, depth, warnings, .. } =
-        lowering;
+    let Lowering {
+        mut surfaces, borders, caps_drawn, halves, text_extents, depth, warnings, ..
+    } = lowering;
     let (mut outlines, mut borders): (Vec<_>, Vec<_>) =
         borders.into_iter().partition(|(_, border)| border.yields_to_content());
     // A ring or outline around a bordered box merges into the border: one frame, ring-coloured.
@@ -233,7 +236,7 @@ pub(super) fn lower_to_composite(
     }
     join_touching(&mut lines);
     push_lines(&mut surfaces, &mut lines, profile)?;
-    if outlines.is_empty() && caps_drawn.is_empty() {
+    if outlines.is_empty() && caps_drawn.is_empty() && halves.is_empty() {
         return Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings));
     }
     // Rings, outlines and caps are decoration: CSS never draws them over content text. The
@@ -287,6 +290,15 @@ pub(super) fn lower_to_composite(
             }
             Some(_) => {}
         }
+    }
+    for half in halves {
+        // Text drawn above keeps its cell whole, and so do the blanks between its words.
+        let text_above = text_extents.iter().any(|text| {
+            (text.z_index, text.order) > (half.z_index, half.order)
+                && intersect(text.cells, half.cell) == Some(half.cell)
+        });
+        let covered = text_above || holds_glyph(half.cell.x, half.cell.y);
+        half.surfaces(sidecar, profile, depth, covered, &mut surfaces)?;
     }
     Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings))
 }
@@ -497,6 +509,8 @@ struct Lowering<'a> {
     /// The surfaces of each cap cell, composed only where no glyph sits: at the box's paint order,
     /// and raised above a blank of the box's own text.
     caps_drawn: Vec<DrawnCap>,
+    /// Cells a shadow or a gradient colours by halves where no text sits.
+    halves: Vec<Half>,
     /// The cells each text placement covers, to tell a blank of the box's own text from one
     /// painted above the box.
     text_extents: Vec<TextExtent>,
