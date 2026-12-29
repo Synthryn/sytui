@@ -33,8 +33,8 @@ pub(crate) struct Line {
     /// Whole columns its pieces cover, wherever `text-align` moved them.
     pub(super) columns: u32,
     /// Rows above and below the bottom of the row its text sits on.
-    pub(super) above: u32,
-    pub(super) below: u32,
+    pub(crate) above: u32,
+    pub(crate) below: u32,
 }
 
 impl Line {

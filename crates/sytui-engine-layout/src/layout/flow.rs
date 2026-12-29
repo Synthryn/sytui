@@ -220,12 +220,8 @@ impl SolveContext<'_, '_> {
                     continue;
                 }
             }
-            let planned = plans.get(index).copied().flatten().unwrap_or(NodeBox {
-                x: node_box.x,
-                y: node_box.y,
-                width: 0,
-                height: 0,
-            });
+            let empty = NodeBox { width: 0, height: 0, ..node_box };
+            let planned = plans.get(index).copied().flatten().unwrap_or(empty);
             let mut placed = NodeBox { x: planned.x - shift_x, y: planned.y - shift_y, ..planned };
             if child.position == LayoutPosition::Sticky {
                 placed = self.stick(child, placed, sticky_block(content, axes, &scroll_geometry));

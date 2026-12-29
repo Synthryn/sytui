@@ -4,13 +4,16 @@
 use std::rc::Rc;
 
 use taffy::Point;
-use taffy::prelude::{AvailableSpace, NodeId, Size, Style};
+use taffy::prelude::{AvailableSpace, NodeId, Position, Size, Style};
 
+use super::super::helpers::overflow_axes;
 use super::super::inline::{Atom, InlineContent, Level, Segment, level};
 use super::super::limits::LayoutError;
-use super::super::model::{LayoutLength, LayoutNode, LayoutSize};
+use super::super::model::{LayoutLength, LayoutNode, LayoutOverflow, LayoutSize};
+use super::super::style::LayoutDisplay;
 use super::convert::{columns, float};
 use super::measure::Measure;
+use super::solved::nearest_row;
 use super::{FRAME, LayoutTree, Leaf, ParentContext, SolvedBox, SyncedKids};
 
 /// Times the lines may be solved again because a box on them had to fit their width.
@@ -28,7 +31,28 @@ struct AtomKid {
     natural: f32,
     /// The width it was last solved in; none when that was its natural one.
     fitted: Option<f32>,
+    /// Which line of text in it sits on the line it is on; none when its bottom edge does.
+    sits_on: Option<TextLine>,
     atom: Atom,
+}
+
+/// The line of a box that has the baseline of the box.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TextLine {
+    /// Of a flex or grid box.
+    First,
+    /// Of an inline block.
+    Last,
+}
+
+impl TextLine {
+    fn of(node: &LayoutNode) -> Option<Self> {
+        match node.display {
+            LayoutDisplay::Flex | LayoutDisplay::Grid => Some(Self::First),
+            _ => (overflow_axes(node) == (LayoutOverflow::Visible, LayoutOverflow::Visible))
+                .then_some(Self::Last),
+        }
+    }
 }
 
 /// One group of inline-level children of a block container.
@@ -40,10 +64,6 @@ pub(crate) struct InlineKid {
     /// The children it holds, by their index in the container.
     pub(crate) children: Vec<usize>,
     atoms: Vec<AtomKid>,
-}
-
-fn holds_text(node: &LayoutNode) -> bool {
-    node.text.is_some() || node.children.iter().any(|child| holds_text(child))
 }
 
 /// The boxes at or below `child` that are laid out on their own: atomic boxes, outside other
@@ -65,10 +85,10 @@ impl AtomKid {
             limit: node.percent_bounds.max_width,
             natural: known.map_or(0.0, |known| known.natural),
             fitted: known.and_then(|known| known.fitted),
+            sits_on: TextLine::of(node),
             atom: Atom {
                 size: known.map_or(LayoutSize::default(), |known| known.atom.size),
-                // The text inside sits on the line; the frame below it hangs under.
-                below: if holds_text(node) { node.border.bottom + node.padding.bottom } else { 0 },
+                below: known.map_or(0, |known| known.atom.below),
                 margin: (rows(node.margin.top), rows(node.margin.bottom)),
             },
         }
@@ -256,6 +276,11 @@ impl LayoutTree {
                 let whole = |cells: f32| u32::try_from(columns(cells.ceil())).unwrap_or(u32::MAX);
                 atom.atom.size =
                     LayoutSize { width: whole(size.width), height: whole(size.height) };
+                let end = match atom.sits_on {
+                    Some(line) => self.text_end(node, line)?.map(nearest_row),
+                    None => None,
+                };
+                atom.atom.below = end.map_or(0, |end| whole((size.height - end).max(0.0)));
             }
             let Some(group) = self.inline.get_mut(&id).and_then(|groups| groups.get_mut(index))
             else {
@@ -274,6 +299,44 @@ impl LayoutTree {
             }
         }
         Ok(changed)
+    }
+
+    /// Rows from the top of the border box of `node` to the end of its first or last line of text.
+    fn text_end(&self, node: NodeId, line: TextLine) -> Result<Option<f32>, LayoutError> {
+        let layout = self.layout_of(node);
+        if layout.size.height <= 0.0 {
+            return Ok(None);
+        }
+        if let Some(leaf) = self.tree.get_node_context(node) {
+            let top = layout.border.top + layout.padding.top;
+            let bottom = layout.size.height - layout.border.bottom - layout.padding.bottom;
+            let lines =
+                leaf.inline.as_ref().map(|content| content.lines(whole_columns(layout.size.width)));
+            return Ok(match (lines, line) {
+                (Some(lines), TextLine::First) => lines.first().map(|line| top + float(line.above)),
+                (Some(lines), TextLine::Last) => {
+                    lines.last().map(|line| bottom - float(line.below))
+                }
+                (None, _) if leaf.text.is_none() && leaf.baseline.is_none() => None,
+                (None, TextLine::First) => {
+                    Some(top + leaf.text.as_ref().map_or(1.0, |text| float(text.size.max(1))))
+                }
+                (None, TextLine::Last) => Some(bottom),
+            });
+        }
+        let mut found = None;
+        for child in Self::runtime(self.tree.children(node))? {
+            if Self::runtime(self.tree.style(child))?.position == Position::Absolute {
+                continue;
+            }
+            if let Some(end) = self.text_end(child, line)? {
+                found = Some(self.layout_of(child).location.y + end);
+                if line == TextLine::First {
+                    break;
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// The groups of inline-level children of `id`.

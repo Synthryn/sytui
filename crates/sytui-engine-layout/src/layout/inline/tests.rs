@@ -3,7 +3,8 @@
 use std::rc::Rc;
 
 use super::super::model::{
-    LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow, LayoutPosition, LayoutRect,
+    LayoutAlign, LayoutAxis, LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow,
+    LayoutPosition, LayoutRect,
 };
 use super::super::style::{
     LayoutDisplay, LayoutOverflowWrap, LayoutText, LayoutTextWrap, LayoutWhiteSpace,
@@ -384,6 +385,39 @@ fn a_moved_or_kept_line_keeps_its_parts() {
         let kept = adapter.solve_incremental(&request, &mut cache, &[dirty]).expect("next");
         assert_eq!(kept, LayoutAdapter::new().solve(&request).expect("fresh"));
     }
+}
+
+/// A box three rows tall with `lines` of text in it, on the line with "a".
+fn beside(lines: &str, edit: impl Fn(&mut LayoutNode)) -> (LayoutRect, LayoutRect) {
+    let mut button = LayoutNode::new(3);
+    button.display = LayoutDisplay::Flex;
+    button.shrink_to_fit = true;
+    button.direction = LayoutAxis::Row;
+    button.align = LayoutAlign::Center;
+    button.height = LayoutLength::fixed(3);
+    button.push_child(with_policy(text(4, lines), |policy| {
+        policy.white_space = LayoutWhiteSpace::Pre;
+    }));
+    edit(&mut button);
+    let result = solve(block(vec![text(2, "a"), button]), 20);
+    (rect(&result, 2), rect(&result, 3))
+}
+
+#[test]
+fn text_stands_on_the_line_of_the_text_in_the_box_beside_it() {
+    // A row of padding above and below the label: "a" is on the label's row.
+    let (letter, button) = beside("ok", |_| {});
+    assert_eq!((letter.y, button.y), (1, 0));
+    // An inline block's text starts at its top, and its last line has the baseline.
+    let inline_block = |node: &mut LayoutNode| node.display = LayoutDisplay::Block;
+    assert_eq!(beside("ok", inline_block).0.y, 0);
+    assert_eq!(beside("ok\nok", inline_block).0.y, 1);
+    // One that clips stands on its bottom edge.
+    let clips = |node: &mut LayoutNode| {
+        node.display = LayoutDisplay::Block;
+        node.overflow = LayoutOverflow::Hidden;
+    };
+    assert_eq!(beside("ok", clips).0.y, 2);
 }
 
 #[test]
