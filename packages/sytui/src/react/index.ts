@@ -50,7 +50,7 @@ export type {
   DirectScrollIntoViewOptions,
   DirectScrollPosition,
 } from "./direct/public-instance.ts";
-export { createClassPolicy } from "./direct/classes.ts";
+export { createClassPolicy, IMAGE_FAILED_CODE } from "./direct/classes.ts";
 export type { ProgramCompiler } from "./direct/classes.ts";
 export type {
   ClassPolicy,

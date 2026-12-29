@@ -67,6 +67,11 @@ export interface DirectFrameSourceOptions {
     placements: readonly NativeGeometryPlacement[],
     batch: (run: () => void) => void,
   ) => void;
+  /** Tells the elements whose picture did not decode, each inside `batch`. */
+  readonly tellImageFailures: (
+    problems: readonly NativeStyleProblem[],
+    batch: (run: () => void) => void,
+  ) => void;
   readonly bind: (host: DirectHostBindings) => void;
   readonly prepare: () => Promise<void>;
   /** The host's render context was adopted, before the frame renders against it. */
@@ -205,8 +210,10 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       testIdOf: options.testIdOf,
       sourceTextOf: options.sourceTextOf,
       styleEvidence: () => root.styleEvidence,
-      reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]) =>
-        root.reportStyleDiagnostics(problems),
+      reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]) => {
+        root.reportStyleDiagnostics(problems);
+        options.tellImageFailures(problems, (run) => env.flushSync(run));
+      },
       renderRoot: options.renderRoot,
       events,
       profile: options.profiler,

@@ -7,7 +7,7 @@ import { OVERRIDES } from "../../jsx/class-names.ts";
 /** Event name logged once per (token, component) for a candidate the direct path cannot apply. */
 const UNSUPPORTED_CLASS_EVENT = "sytui.style.unsupported";
 /** A picture whose bytes the engine could not decode; reported like a class diagnostic. */
-const IMAGE_FAILED_CODE = "SYTUI_IMAGE_DECODE_FAILED";
+export const IMAGE_FAILED_CODE = "SYTUI_IMAGE_DECODE_FAILED";
 
 const UNKNOWN_CLASS_CODE = "SYTUI_STYLE_UNKNOWN_CLASS";
 const UNREPRESENTABLE_CLASS_CODE = "SYTUI_STYLE_UNSUPPORTED_CLASS";

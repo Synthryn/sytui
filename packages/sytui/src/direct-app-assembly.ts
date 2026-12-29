@@ -602,6 +602,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     sourceTextOf: (node) => sourceTextOf(graph, node),
     renderRoot,
     tellArrivals: (placements, batch) => graph.tellArrivals(placements, batch),
+    tellImageFailures: (problems, batch) => graph.tellImageFailures(problems, batch),
     bind: hostLink.bind,
     profiler,
     prepare: () => renderer.ready,

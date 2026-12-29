@@ -1,11 +1,31 @@
-import { createElement as h } from "react";
-import { describe, expect, it } from "vitest";
+import { createElement as h, Profiler } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { Image } from "../../src/components/index.ts";
 import doc from "../../../../showcase/src/docs/image/image.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { PNG, bytesProp, mountedInstances, textInBox, withProp } from "./media-support.ts";
 import type { DirectHandle } from "../../src/react/index.ts";
 import { mount } from "./support.ts";
+import type * as NativeMarkup from "../../src/host/native-markup.ts";
+
+// Each picture the component asks the native decoder about.
+const decoded = vi.hoisted((): Uint8Array[] => []);
+vi.mock("../../src/host/native-markup.ts", async (importOriginal) => {
+  const original = await importOriginal<typeof NativeMarkup>();
+  return {
+    ...original,
+    nativeMarkupProvider: (...args: Parameters<typeof original.nativeMarkupProvider>) => {
+      const provider = original.nativeMarkupProvider(...args);
+      return {
+        ...provider,
+        imageError: (data: Uint8Array): string | undefined => {
+          decoded.push(data);
+          return provider.imageError?.(data);
+        },
+      };
+    },
+  };
+});
 
 const source = { mimeType: "image/png", data: PNG, width: 8, height: 4 } as const;
 const bounds = { columns: 16, rows: 3 };
@@ -101,6 +121,22 @@ describe("Image", () => {
     expect(view.screen.getByText(/cut short/u)).toBeDefined();
   });
 
+  it("renders a picture that draws once, and leaves decoding it to the engine", async () => {
+    decoded.length = 0;
+    let renders = 0;
+    const view = await mount(
+      h(
+        Profiler,
+        { id: "image", onRender: () => void (renders += 1) },
+        h(Image, { alt: "Swatch", bounds, source, onError: () => undefined }),
+      ),
+      { painted: true },
+    );
+    expect(view.cellAt(1, 4).background).not.toBeNull();
+    expect(renders).toBe(1);
+    expect(decoded).toHaveLength(0);
+  });
+
   it("says why a complete file cannot be decoded, beside its alt text", async () => {
     const bytes = atob(PNG);
     // One byte of the pixel data is wrong: the header and the end marker are whole.
@@ -108,6 +144,7 @@ describe("Image", () => {
     const data = btoa(
       `${bytes.slice(0, at)}${String.fromCodePoint(bytes.charCodeAt(at) ^ 0xff)}${bytes.slice(at + 1)}`,
     );
+    decoded.length = 0;
     const reasons: string[] = [];
     const view = await mount(
       h(Image, {
@@ -121,6 +158,7 @@ describe("Image", () => {
     expect(view.frame()).toContain("error:");
     expect(view.frame()).toContain("(Swatch)");
     expect(reasons).toHaveLength(1);
+    expect(decoded).toHaveLength(1);
     expect(withProp("image.alt").props["image.source"]).toBeUndefined();
   });
 
