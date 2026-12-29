@@ -715,3 +715,43 @@ fn a_clipped_row_of_runs_ends_in_an_ellipsis() {
         .collect();
     assert_eq!(row, "abcde\u{2026}");
 }
+
+#[test]
+fn an_opacity_in_a_retained_overlay_fades_the_boxes_inside_it() {
+    // A red page under an overlay (3) holding a blue box (4) with green text (5). The opacity
+    // sits on the overlay itself, or on the box inside it.
+    for faded in [3, 4] {
+        let mut mutations =
+            vec![Mutation::RegisterPrograms { packets: vec![program(7, &[("color", "#00ff00")])] }];
+        mutations.extend(root());
+        mutations.extend(view(2, 1));
+        mutations.push(fill(2, RED));
+        mutations.extend(pinned(3, 1));
+        mutations.push(Mutation::SetProperty {
+            handle: handle(3),
+            name: text("overlay"),
+            value: PropertyValue::Bool(true),
+        });
+        mutations.extend(view(4, 3));
+        mutations.push(style(faded, "opacity", PropertyValue::Integer(128)));
+        mutations.push(Mutation::AttachPrograms {
+            handle: handle(4),
+            program_ids: vec![7],
+            theme_scope_id: 0,
+        });
+        mutations.push(fill(4, BLUE));
+        mutations.push(Mutation::CreateText {
+            handle: handle(5),
+            parent: handle(4),
+            text: text("ab"),
+        });
+        mutations.push(Mutation::Append { parent: handle(4), child: handle(5) });
+        // As the host does, project every box of the retained overlay.
+        let overlays =
+            [3, 4, 5].map(|id| LayoutOverlay::retained(87 + id, id, 3, 0, 0, 1)).to_vec();
+        let frame = cells_over(&mut engine(mutations), overlays);
+        let style = AnsiStyleTable::new().get(frame.screen().cell(0, 0).expect("cell").style());
+        assert_eq!(style.background, rgb((127, 0, 128)), "opacity on {faded}");
+        assert_eq!(style.foreground, rgb((127, 128, 0)), "opacity on {faded}");
+    }
+}

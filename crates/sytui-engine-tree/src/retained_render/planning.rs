@@ -3,7 +3,7 @@
 use super::rich_nodes::{RichPaintNodes, with_rich_scratch};
 use std::collections::{BTreeMap, BTreeSet};
 
-use sytui_protocol::NodeId;
+use sytui_protocol::{NodeId, PropertyValue};
 
 use super::corner_split::{cell_filled_boxes, split_group};
 use super::lowering::{
@@ -381,6 +381,46 @@ fn transform_forest(
     (roots, linked)
 }
 
+/// Overlay boxes paint one by one, except inside a translucent one: its opacity composites them as
+/// one group, so they join `children`. Returns the joined records, which no longer paint alone.
+fn nest_faded_overlay_boxes(
+    state: &EngineState,
+    records: &[PlacementPaint],
+    children: &mut BTreeMap<u64, Vec<usize>>,
+) -> BTreeSet<usize> {
+    let mut nested = BTreeSet::new();
+    let faded = |record: &PlacementPaint| record.style.paint().opacity().value() != u8::MAX;
+    if !records.iter().any(|record| record.placement.is_overlay && faded(record)) {
+        return nested;
+    }
+    let overlays = records
+        .iter()
+        .filter(|record| record.placement.is_overlay)
+        .map(|record| (record.node_id, record))
+        .collect::<BTreeMap<_, _>>();
+    let parent_of = |node_id: NodeId| {
+        let node = state.nodes.get(&node_id)?;
+        // A nested overlay is its own layer.
+        if node.properties.get("overlay") == Some(&PropertyValue::Bool(true)) {
+            return None;
+        }
+        overlays.get(&node.parent?).copied()
+    };
+    for (index, record) in records.iter().enumerate() {
+        if !record.placement.is_overlay {
+            continue;
+        }
+        let Some(parent) = parent_of(record.node_id) else {
+            continue;
+        };
+        if std::iter::successors(Some(parent), |ancestor| parent_of(ancestor.node_id)).any(faded) {
+            children.entry(parent.placement.id).or_default().push(index);
+            nested.insert(index);
+        }
+    }
+    nested
+}
+
 /// Build paint from solved placements, using cells when no pixel witness exists.
 pub(crate) fn build_retained_paint(
     state: &EngineState,
@@ -430,6 +470,7 @@ pub(crate) fn build_retained_paint(
             super::transform::apply(state, &mut records, &linked, index, None);
         }
     }
+    let faded = nest_faded_overlay_boxes(state, &records, &mut children);
     state.decoded_images.next_frame();
     let mut paint_nodes = RichPaintNodes::new();
     // CSS canvas propagation: the root element's background paints every
@@ -458,7 +499,7 @@ pub(crate) fn build_retained_paint(
     for (index, record) in records.iter().enumerate() {
         let is_child =
             record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
-        if !is_child || record.placement.is_overlay {
+        if (!is_child || record.placement.is_overlay) && !faded.contains(&index) {
             paint_nodes.extend(
                 build_paint_nodes(state, &records, &children, index, &mut Vec::new(), rich_budget)?,
                 rich_budget,
