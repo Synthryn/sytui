@@ -242,7 +242,7 @@ class Events implements DirectInputHooks {
   }
 
   pointerFocus(): bigint | null {
-    return this.#pointerFocus;
+    return this.#pointerFocus ?? this.#graph.preventedScroll();
   }
 
   capturesInterrupt(): boolean {
@@ -381,6 +381,7 @@ class Events implements DirectInputHooks {
     this.#pointerFocus = null;
     const before = this.#focused;
     this.#focused = now;
+    this.#graph.focusLeft(before);
     if (before !== null) {
       this.#returnTo.push(before);
       if (this.#returnTo.length > RETURN_FOCUS_DEPTH) this.#returnTo.shift();

@@ -3,6 +3,7 @@ import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -113,6 +114,27 @@ export interface ListBehaviorOptions extends ListBehaviorProps {
   ref?: Ref<DirectHandle> | undefined;
   /** The item geometry when rows are not all mounted (a windowed list); default measured from the mounted items. */
   itemLayout?: ItemLayout | undefined;
+  /** Shared with a windowed list's own reveal; default the list's alone. */
+  pointedKey?: PointedKey | undefined;
+}
+
+/** The focused key the pointer set, until the commit that carries it has passed: nothing scrolls to it. */
+export interface PointedKey {
+  set: (key: Key | null) => void;
+  is: (key: Key | null) => boolean;
+}
+
+export function usePointedKey(): PointedKey {
+  const [pointed] = useState((): PointedKey => {
+    let held: Key | null = null;
+    return {
+      set: (key) => {
+        held = key;
+      },
+      is: (key) => key !== null && held === key,
+    };
+  });
+  return pointed;
 }
 
 export interface ListBehavior {
@@ -125,6 +147,8 @@ export interface ListBehavior {
   itemRef(key: Key): Ref<DirectHandle>;
   /** `onLayoutChange` of the focused item: it reveals the row once the frame that placed it is accepted. */
   onFocusedLayout: () => void;
+  /** An item's `onPointerFocus`: a focused key the pointer set is not revealed. */
+  onPointerFocus: (key: Key) => void;
 }
 
 export function useListBehavior<Item>(
@@ -180,6 +204,8 @@ export function useListBehavior<Item>(
   // Arrow keys (also with virtual focus, where nothing scrolls natively) keep the focused row inside the scrolled box.
   const { focusedKey } = state.selectionManager;
   const pendingReveal = useRef(false);
+  const ownPointedKey = usePointedKey();
+  const pointed = options.pointedKey ?? ownPointedKey;
   const unplaced = useRef(false);
   const shownCollection = useRef(state.collection);
   const reveal = useEvent((): void => {
@@ -201,14 +227,18 @@ export function useListBehavior<Item>(
     if (top < offset || row.height > box.height) root.current?.scrollTo(top);
     else if (bottom > offset + box.height) root.current?.scrollTo(bottom - box.height);
   });
+  // Only a move of the focused key owes a reveal: rows rendered again stay where they were scrolled.
   useLayoutEffect(() => {
-    pendingReveal.current = focusedKey !== null;
-  }, [focusedKey]);
+    pendingReveal.current = focusedKey !== null && !pointed.is(focusedKey);
+  }, [focusedKey, pointed]);
+  // Past every layout effect of the commit that moved the key, a windowed list's included.
+  useEffect(() => {
+    pointed.set(null);
+  });
   useLayoutEffect(() => {
     if (shownCollection.current !== state.collection) {
       shownCollection.current = state.collection;
       unplaced.current = true;
-      pendingReveal.current = focusedKey !== null;
     }
     // Changed items (a filter) are still where the last accepted frame placed them, maybe for a
     // few commits: the focused row's layout change once it is placed reveals it instead.
@@ -226,6 +256,7 @@ export function useListBehavior<Item>(
     items: handles,
     itemRef,
     onFocusedLayout,
+    onPointerFocus: pointed.set,
   };
 }
 
@@ -268,6 +299,7 @@ export interface ListItemInput {
   focusOnHover?: boolean | undefined;
   ref?: Ref<DirectHandle> | undefined;
   onFocusedLayout?: (() => void) | undefined;
+  onPointerFocus?: ((key: Key) => void) | undefined;
   /** Moves native focus to the item; rows with focusable content override it. */
   focus?: (() => void) | undefined;
   dnd?:
@@ -308,14 +340,14 @@ export function useListItem(input: ListItemInput): ListItem {
           },
     focus: input.focus,
     ref: input.ref,
+    onPointerFocus: input.onPointerFocus,
   });
   const { hoverProps, isHovered } = useHover(
     omitUndefined({
       isDisabled: selectable.isDisabled,
       onHoverStart: (event: StateEvent) => {
         if (input.focusOnHover === true && event.keyboardScroll !== true) {
-          manager.setFocused(true);
-          manager.setFocusedKey(node.key);
+          selectable.focusByPointer();
         }
         props.onHoverStart?.(event);
       },
@@ -402,6 +434,8 @@ export function useWindowedList<Item>(
   state: ListState<Item>,
   /** The layout when the rows are not the collection's top-level nodes (a tree's visible rows); default the enclosing `Virtualizer`'s. */
   layout?: VirtualizerLayoutClass,
+  /** A row the pointer focused is under the pointer already, so nothing scrolls to it. */
+  pointed?: PointedKey,
 ): VirtualCollection<Item> {
   const { collection, selectionManager: manager } = state;
   const { focusedKey } = manager;
@@ -412,8 +446,8 @@ export function useWindowedList<Item>(
   });
   const { scrollToKey } = virtual;
   useLayoutEffect(() => {
-    if (focusedKey !== null) scrollToKey(focusedKey);
-  }, [focusedKey, scrollToKey]);
+    if (focusedKey !== null && pointed?.is(focusedKey) !== true) scrollToKey(focusedKey);
+  }, [focusedKey, scrollToKey, pointed]);
   return virtual;
 }
 

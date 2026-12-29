@@ -82,6 +82,7 @@ export type {
 } from "./direct-event-types.ts";
 export type { InputModifier } from "./host/input-types.ts";
 export type {
+  DirectFocusOptions,
   DirectHandle,
   DirectLayoutEvent,
   DirectRect,

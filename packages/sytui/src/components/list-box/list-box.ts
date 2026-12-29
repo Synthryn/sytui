@@ -23,6 +23,8 @@ import {
   useListCollectionState,
   useListItem,
   useLiveManager,
+  usePointedKey,
+  type PointedKey,
   useWindowedList,
   type ListBehaviorProps,
   type ListCollectionProps,
@@ -113,6 +115,7 @@ const ListBoxOption = memo(function ListBoxOption(props: {
   focusOnHover: boolean;
   itemRef: Ref<DirectHandle>;
   onFocusedLayout: () => void;
+  onPointerFocus: (key: Key) => void;
   dnd: CollectionDnd;
   /** Rows of a windowed item; null in a list that renders every item. */
   height: number | null;
@@ -128,6 +131,7 @@ const ListBoxOption = memo(function ListBoxOption(props: {
     focusOnHover: props.focusOnHover,
     ref: props.itemRef,
     onFocusedLayout: props.onFocusedLayout,
+    onPointerFocus: props.onPointerFocus,
     defaultClassName: LIST_BOX_ITEM_CLASS_NAME,
     dnd: dnd.enabled
       ? {
@@ -211,9 +215,12 @@ interface ListBoxViewProps<T> {
   forwardedRef: Ref<DirectHandle> | undefined;
 }
 
-function ListBoxBody<T>(
-  props: ListBoxViewProps<T> & { virtual?: VirtualCollection<T> },
-): ReactElement {
+type ListBoxBodyProps<T> = ListBoxViewProps<T> & {
+  virtual?: VirtualCollection<T>;
+  pointedKey?: PointedKey;
+};
+
+function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
   const { props: merged, state, virtual } = props;
   const { direction } = useLocale();
   const orientation = merged.orientation ?? "vertical";
@@ -229,6 +236,7 @@ function ListBoxBody<T>(
       disabledBehavior: merged.disabledBehavior,
       ref: props.forwardedRef,
       itemLayout: virtual?.itemLayout,
+      pointedKey: props.pointedKey,
     }),
   );
   const manager = useLiveManager(state.selectionManager);
@@ -266,6 +274,7 @@ function ListBoxBody<T>(
       focusOnHover: merged.shouldFocusOnHover === true,
       itemRef: behavior.itemRef(node.key),
       onFocusedLayout: behavior.onFocusedLayout,
+      onPointerFocus: behavior.onPointerFocus,
       height,
       dnd,
     });
@@ -332,11 +341,12 @@ function ListBoxBody<T>(
 
 /** A list below a `Virtualizer`: it scrolls and mounts only the rows near its viewport. */
 function WindowedListBox<T>(props: ListBoxViewProps<T>): ReactElement {
-  const virtual = useWindowedList(props.state);
+  const pointedKey = usePointedKey();
+  const virtual = useWindowedList(props.state, undefined, pointedKey);
   const { forwardedRef } = props;
   const { ref } = virtual.scrollProps;
   const merged = useMergedRefs<DirectHandle>(forwardedRef, ref);
-  return createElement(ListBoxBody<T>, { ...props, forwardedRef: merged, virtual });
+  return createElement(ListBoxBody<T>, { ...props, forwardedRef: merged, virtual, pointedKey });
 }
 
 function ListBoxView<T>(props: ListBoxViewProps<T>): ReactElement {

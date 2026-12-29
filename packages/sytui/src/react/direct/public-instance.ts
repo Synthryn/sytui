@@ -93,10 +93,17 @@ export interface DirectScrollIntoViewOptions extends DirectScrollToOptions {
   readonly scrollPadding?: DirectScrollInsets;
 }
 
+export interface DirectFocusOptions {
+  readonly preventScroll?: boolean;
+}
+
 /** What `ref.current` holds for a direct host element. */
 export interface DirectHandle extends ReactPrimitiveHandle {
-  /** Asks the host to move native focus to this element. */
-  focus(): void;
+  /**
+   * Asks the host to move native focus to this element. As in HTML, the containers it is in scroll
+   * it into view unless `preventScroll` is set.
+   */
+  focus(options?: DirectFocusOptions): void;
   /** Releases native focus when this element holds it. */
   blur(): void;
   /**
@@ -183,7 +190,7 @@ export interface DirectFocusHost {
 
 /** The focus and geometry paths of one instance; the interaction graph binds them when the instance mounts. */
 export interface DirectFocusTarget {
-  focus(): void;
+  focus(options?: DirectFocusOptions): void;
   blur(): void;
   rect(): DirectRect | null;
   scroll(): DirectScrollInfo | null;
@@ -247,7 +254,7 @@ export function publicInstanceOf(instance: DirectInstance): DirectHandle {
     kind: kind as ReactPrimitiveType | "text",
     // Read once, when the handle is made.
     id: idKey(instance.props.id),
-    focus: (): void => focusTargets.get(instance)?.focus(),
+    focus: (options?: DirectFocusOptions): void => focusTargets.get(instance)?.focus(options),
     blur: (): void => focusTargets.get(instance)?.blur(),
     getRect: (): DirectRect | null => focusTargets.get(instance)?.rect() ?? null,
     getScroll: (): DirectScrollInfo | null => focusTargets.get(instance)?.scroll() ?? null,
