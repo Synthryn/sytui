@@ -287,7 +287,9 @@ fn encode_replacement(
         if !style.conceal && terminals_disagree_on_width(&patch.text, patch.width) {
             // A terminal that draws it narrower would keep old cells beside it: blank them first.
             push_blanks(context.output.output, patch.width);
-            context.output.output.push_str(&format!("\x1b[{}D", patch.width));
+            for part in ["\x1b[", &patch.width.to_string(), "D"] {
+                context.output.output.push_str(part);
+            }
         }
         let byte_start = context.output.output.len();
         push_patch_text(context.output.output, patch, style);
@@ -555,11 +557,12 @@ fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
 /// Kitty text sizing with the width of every cluster stated, so the terminal does not have to
 /// agree with this library about how wide an emoji or a joined script is. `w=` is at most 7.
 fn push_sized_text(output: &mut String, text: &str) {
-    use std::fmt::Write as _;
     let profile = sytui_engine_text::default_unicode_profile();
     for cluster in sytui_engine_text::segment_utf8(text.as_bytes(), profile).clusters() {
         let width = cluster.width.clamp(1, 7);
-        let _ = write!(output, "\x1b]66;s=2:w={width};{}\x1b\\", cluster.text);
+        for part in ["\x1b]66;s=2:w=", &width.to_string(), ";", &cluster.text, "\x1b\\"] {
+            output.push_str(part);
+        }
     }
 }
 

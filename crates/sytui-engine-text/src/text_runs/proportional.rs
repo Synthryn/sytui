@@ -159,7 +159,9 @@ impl Row {
             // right-to-left text has to show.
             let end = positions.iter().copied().fold(0.0_f32, f32::max);
             let total = usize::saturating_from(f64::from(end - 1e-3).ceil().max(1.0)).min(columns);
-            positions.iter_mut().for_each(|position| *position += lead.unwrap_or(0.0));
+            for position in &mut positions {
+                *position += lead.unwrap_or(0.0);
+            }
             return Some(Self { total, groups: vec![(0, 0..spans.len())], positions });
         }
         let end = positions.last().copied().unwrap_or(0.0);

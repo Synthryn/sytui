@@ -472,7 +472,9 @@ fn file_covers(db: &Database, id: ID, chars: &[char], color: bool) -> bool {
     .unwrap_or(false)
 }
 
-/// Whether pixels can draw the letter `ch`: a bundled face has it, or it belongs to a script
+/// Whether pixels can draw the letter `ch`.
+///
+/// A bundled face has it, or it belongs to a script
 /// (symbols and marks such as ticks and spinners stay with the terminal's font) that an
 /// installed face has. Installed fonts are read once, on the first letter no bundled face has.
 #[must_use]

@@ -682,7 +682,11 @@ fn a_right_to_left_row_keeps_every_letter_in_a_box_narrower_than_its_cells() {
     };
     let seated_frame =
         frame.proportional(3, 1, super::TextAlign::Start, None, false, &mut positions);
-    let text: String =
-        seated_frame.expect("proportional").spans().iter().map(|span| span.text()).collect();
+    let text: String = seated_frame
+        .expect("proportional")
+        .spans()
+        .iter()
+        .map(super::model::CellSpan::text)
+        .collect();
     assert_eq!(text, "\u{645}\u{631}\u{62d}\u{628}\u{627}");
 }
