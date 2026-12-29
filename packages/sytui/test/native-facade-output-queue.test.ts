@@ -1,0 +1,71 @@
+import { describe, expect, it, vi } from "vitest";
+import type {
+  NativeAppliedCommit,
+  NativeOutputWatermark,
+  NativeSessionHandle,
+} from "../src/host/index.ts";
+import { NativeFacadeOutputQueue } from "../src/native-facade-output-queue.ts";
+import type { NativeOutputHandler } from "../src/native-output-boundary.ts";
+import { FakeNativeSession } from "./native-facade-fake-session.ts";
+import { nativeOutputReceipt } from "./native-facade-fixtures.ts";
+
+const FRAME = Uint8Array.of(7, 8);
+const WATERMARK: NativeOutputWatermark = { transaction: "1", frame: "frame-1", rootEpoch: "1" };
+
+function applied(presented: boolean): NativeAppliedCommit {
+  return {
+    transaction: "1",
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    rootEpoch: "1",
+    columns: 4,
+    rows: 1,
+    presented,
+  };
+}
+
+function queueOver(session: NativeSessionHandle, written: Uint8Array[]): NativeFacadeOutputQueue {
+  const onOutput: NativeOutputHandler = (bytes) => {
+    written.push(new Uint8Array(bytes));
+    return Promise.resolve(nativeOutputReceipt(bytes, written.length));
+  };
+  return new NativeFacadeOutputQueue({
+    nativeOutputAuthority: false,
+    onComplete: undefined,
+    onOutput,
+    recordError: (error) => {
+      throw error;
+    },
+    session: () => session,
+  });
+}
+
+describe("native facade output queue", () => {
+  it("delivers a frame native wrote unasked, also when its commit is discarded", async () => {
+    const session = new FakeNativeSession();
+    const asked = vi.spyOn(session, "presentCommit");
+    const written: Uint8Array[] = [];
+    const queue = queueOver(session, written);
+    session.output.push(FRAME);
+
+    queue.prepare(applied(true));
+    await queue.queue(WATERMARK, true);
+
+    expect(written).toEqual([FRAME]);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("answers for a frame that waits, and drops what a discarded one wrote", async () => {
+    const session = new FakeNativeSession();
+    const asked = vi.spyOn(session, "presentCommit").mockResolvedValue();
+    const written: Uint8Array[] = [];
+    const queue = queueOver(session, written);
+    session.output.push(FRAME);
+
+    queue.prepare(applied(false));
+    await queue.queue(WATERMARK, true);
+
+    expect(written).toEqual([]);
+    expect(asked).toHaveBeenCalledExactlyOnceWith("1", true);
+  });
+});

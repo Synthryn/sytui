@@ -31,15 +31,15 @@ export function nativeAppliedCommit(
   const ansiSpansValue = value.ansiSpans;
   const motionWake = value.motionWakeDelayMicros;
   const contentRows = value.contentRows;
+  const presented = value.presented;
   if (
     typeof transaction !== "string" ||
     typeof sessionGeneration !== "string" ||
     typeof sceneRevision !== "string" ||
     typeof rootEpoch !== "string" ||
-    !isSafeCount(columns) ||
-    !isSafeCount(rows) ||
-    columns === 0 ||
-    rows === 0 ||
+    !isPositiveCount(columns) ||
+    !isPositiveCount(rows) ||
+    (presented !== undefined && typeof presented !== "boolean") ||
     (contentRows !== undefined && (!isSafeCount(contentRows) || contentRows > rows)) ||
     (motionWake !== undefined &&
       motionWake !== null &&
@@ -67,12 +67,17 @@ export function nativeAppliedCommit(
     columns,
     rows,
     ...(contentRows === undefined ? {} : { contentRows }),
+    ...(presented === undefined ? {} : { presented }),
     ...(typeof frame === "string" && frame.length > 0 ? { frame } : {}),
     ...(ansiSpans === undefined ? {} : { ansiSpans }),
     ...(typeof motionWake === "string" ? { motionWakeDelayMicros: motionWake } : {}),
     ...(geometry === null ? {} : { geometry }),
     ...(nativeFrame === null ? {} : { nativeFrame }),
   });
+}
+
+function isPositiveCount(value: unknown): value is number {
+  return isSafeCount(value) && value !== 0;
 }
 
 function nativeAnsiSpans(

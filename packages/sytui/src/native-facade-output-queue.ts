@@ -1,4 +1,8 @@
-import type { NativeOutputWatermark, NativeSessionHandle } from "./host/index.ts";
+import type {
+  NativeAppliedCommit,
+  NativeOutputWatermark,
+  NativeSessionHandle,
+} from "./host/index.ts";
 import {
   drainNativeFacadeOutput,
   type NativeOutputDrainResult,
@@ -22,6 +26,7 @@ export class NativeFacadeOutputQueue {
   readonly #session: () => NativeSessionHandle | null;
   readonly #completions = new NativeOutputCompletionQueue();
   readonly #prepared = new Set<string>();
+  readonly #presented = new Set<string>();
   #tail: Promise<void> = Promise.resolve();
   #failure: unknown = null;
   #sequence = 0;
@@ -42,8 +47,10 @@ export class NativeFacadeOutputQueue {
     return this.#failure;
   }
 
-  prepare(transaction: string): void {
-    if (this.#session()?.presentCommit !== undefined) this.#prepared.add(transaction);
+  /** Notes who decides about the frame of a commit: the caller of `queue`, or no one once native wrote it. */
+  prepare({ transaction, presented }: NativeAppliedCommit): void {
+    if (this.#session()?.presentCommit === undefined) return;
+    (presented === true ? this.#presented : this.#prepared).add(transaction);
   }
 
   async discardPrepared(transaction: string): Promise<void> {
@@ -51,13 +58,15 @@ export class NativeFacadeOutputQueue {
       await this.#session()?.presentCommit?.(transaction, true);
   }
 
+  /** Lets a commit write its frame and delivers the bytes, or discards both. A frame native already wrote is always delivered: the next one is a change to it. */
   queue(watermark?: NativeOutputWatermark, discard = false): Promise<NativeOutputDrainResult> {
+    const presented = watermark !== undefined && this.#presented.delete(watermark.transaction);
     const operation = this.#tail.then(async () => {
       if (watermark !== undefined && this.#prepared.delete(watermark.transaction)) {
         await this.#session()?.presentCommit?.(watermark.transaction, discard);
       }
       return await drainNativeFacadeOutput({
-        onOutput: discard ? undefined : this.#onOutput,
+        onOutput: discard && !presented ? undefined : this.#onOutput,
         outputSequence: this.#sequence,
         session: this.#session(),
         setOutputSequence: (sequence) => {
@@ -97,6 +106,7 @@ export class NativeFacadeOutputQueue {
   }
 
   clear(): void {
+    this.#presented.clear();
     this.#completions.clear();
   }
 }

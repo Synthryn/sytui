@@ -12,8 +12,7 @@ pub(super) struct PresentationDecision {
     pub(super) completion: std::sync::mpsc::Sender<crate::BindingResult<()>>,
 }
 
-/// Hand the laid-out frame to the host for its decision. `false` when presentation is not
-/// deferred and the frame is written at once.
+/// Hand the laid-out frame to the host for its decision.
 pub(super) fn publish_prepared_presentation(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -22,12 +21,9 @@ pub(super) fn publish_prepared_presentation(
     transaction: u64,
     event_bytes: usize,
     applied_bytes: usize,
-) -> Result<bool, ()> {
+) -> Result<(), ()> {
     let dispatch = notifier.dispatch.lock().map_err(|_| ())?;
     let mut guard = state.lock().map_err(|_| ())?;
-    if !guard.deferred_presentation {
-        return Ok(false);
-    }
     if guard.disposed {
         return Err(());
     }
@@ -50,7 +46,7 @@ pub(super) fn publish_prepared_presentation(
         let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
     }
     drop(dispatch);
-    Ok(true)
+    Ok(())
 }
 
 /// Whether the frame awaiting its decision will not be written, read without waiting for the
