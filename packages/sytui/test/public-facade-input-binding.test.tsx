@@ -68,8 +68,8 @@ async function bound(controllers: readonly TextInputController[], around: Around
       controllers.length +
       (around.lead === undefined ? 0 : 1) +
       (around.trail === undefined ? 0 : 1);
-    // The first Tab only shows where focus already is.
-    await probe.interaction.dispatchAsync(key("tab"));
+    // On a control that is no text field, the first Tab only shows where focus already is.
+    if (around.lead !== undefined) await probe.interaction.dispatchAsync(key("tab"));
     for (let index = 0; index < count; index += 1) {
       const focused = probe.interaction.snapshot.focusedNodeId;
       if (focused === null) throw new Error("the probe lost focus");
