@@ -38,9 +38,16 @@ export function configError(path: string, expected: string, cause?: unknown): Sy
   return new SytuiAppError({
     code: "SYTUI_CONFIG_INVALID",
     message: `${path}: ${expected}`,
-    remedy: "correct this setting in sytui.config.* or in the options passed to run()",
+    remedy: path.startsWith("SYTUI_")
+      ? `correct or unset the ${path === "SYTUI_*" ? "SYTUI_ environment variable" : `${path} environment variable`}`
+      : "correct this setting in sytui.config.* or in the options passed to run()",
     cause,
   });
+}
+
+/** A value that still has to be awaited; its own keys say nothing about the config. */
+export function isPromise(value: unknown): boolean {
+  return isRecord(value) && typeof value.then === "function";
 }
 
 // Full theme validation happens when the theme is resolved for a frame.
@@ -53,6 +60,7 @@ function object(
   path: string,
   keys: readonly string[],
 ): Readonly<Record<string, unknown>> {
+  if (isPromise(value)) throw configError(path, "got a promise; await it first");
   if (!isRecord(value)) throw configError(path, "expected an object");
   for (const key of Object.keys(value)) {
     if (!keys.includes(key)) {
@@ -107,6 +115,7 @@ export function validateConfig(value: unknown, root = "config"): SytuiConfig {
   const input = object(value, root, CONFIG_KEYS);
   const out: { -readonly [K in keyof SytuiConfig]: SytuiConfig[K] } = {};
   if (input.theme !== undefined) {
+    if (isPromise(input.theme)) throw configError(`${root}.theme`, "got a promise; await it first");
     if (!isTheme(input.theme)) throw configError(`${root}.theme`, "expected a theme object");
     out.theme = input.theme;
   }

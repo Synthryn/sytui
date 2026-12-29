@@ -9,7 +9,12 @@ import type { RunOptions } from "./react-app.ts";
 
 import { observedHeadlessNativeSession } from "./native-public-bridge.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
-import type { ScreenMode, SytuiApp, SytuiTerminalDimensions } from "./facade-types.ts";
+import type {
+  ScreenMode,
+  SytuiApp,
+  SytuiFrameAccessibility,
+  SytuiTerminalDimensions,
+} from "./facade-types.ts";
 import { createSourceApp } from "./host-app.ts";
 import { releaseSessionHolds, startEngineTimer } from "./runtime/timers.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
@@ -19,6 +24,8 @@ import type { StyleEnvironment } from "./public-types-style.ts";
 import { createScreen, frameText, type Screen } from "./testing-screen.ts";
 import { TestInputStream, TestOutputStream } from "./testing-streams.ts";
 import { createUser, type User } from "./testing-user.ts";
+import { screenAnsi, screenHtml } from "./testing-export.ts";
+import { registerUsableProbe } from "./testing-usable.ts";
 
 export type {
   PointerAction,
@@ -28,6 +35,7 @@ export type {
   User,
 } from "./testing-user.ts";
 export type { ScrollFeel } from "./direct-scroll.ts";
+export { expectUsable } from "./testing-usable.ts";
 export { waitFor, type WaitForOptions } from "./testing-wait.ts";
 export type { VirtualCell as TerminalCell } from "./testing-virtual-screen.ts";
 export type {
@@ -48,7 +56,11 @@ export interface RenderOptions {
   readonly strictUtilities?: boolean;
   /** The application's own Tailwind `@theme` and `@custom-variant` entries. */
   readonly tailwind?: TailwindCompilerOptions;
-  /** Terminal preferences and capabilities feeding `dark:`, `motion-*:`, `pointer-*:`, `forced-colors:` and similar variants. */
+  /**
+   * Terminal preferences and capabilities feeding `dark:`, `motion-*:`, `pointer-*:`,
+   * `forced-colors:` and similar variants. The harness draws 256 colours unless `colorDepth` asks
+   * for another depth.
+   */
   readonly styleEnvironment?: StyleEnvironment;
   /**
    * Wheel acceleration and gliding, with the clock they run on. The harness defaults to one row per
@@ -84,6 +96,12 @@ export interface RenderResult {
   readonly getAllByRole: Screen["getAllByRole"];
   readonly queryAllByRole: Screen["queryAllByRole"];
   readonly findAllByRole: Screen["findAllByRole"];
+  readonly getByTestId: Screen["getByTestId"];
+  readonly queryByTestId: Screen["queryByTestId"];
+  readonly findByTestId: Screen["findByTestId"];
+  readonly getAllByTestId: Screen["getAllByTestId"];
+  readonly queryAllByTestId: Screen["queryAllByTestId"];
+  readonly findAllByTestId: Screen["findAllByTestId"];
   readonly focused: Screen["focused"];
   readonly cellAt: Screen["cellAt"];
   /** Replace the rendered tree; state of components that stay mounted is kept. */
@@ -96,6 +114,10 @@ export interface RenderResult {
   footerRows: () => number;
   /** The visible text of the current frame, one line per row, trailing blanks removed. */
   frame: () => string;
+  /** What the terminal shows, with colours and attributes, as ANSI text. */
+  ansi: () => string;
+  /** What the terminal shows, with colours and attributes, as a `<pre>` element. */
+  html: () => string;
 }
 
 const DEFAULT_SIZE: SytuiTerminalDimensions = { columns: 80, rows: 24 };
@@ -176,6 +198,7 @@ function recordedScreen(written: string[], setFooterRows: (rows: number) => void
       return Promise.resolve();
     },
     disturbances: () => 0,
+    placeFooter: () => undefined,
     report: () => Promise.resolve(),
     rewriteAbove: () => Promise.resolve(),
     clearScrollback: () => {
@@ -183,6 +206,27 @@ function recordedScreen(written: string[], setFooterRows: (rows: number) => void
       return Promise.resolve();
     },
   };
+}
+
+/** The terminal the harness pretends to be: 256 colours unless the test asks for more. */
+function terminalEnvironment(options: RenderOptions) {
+  return {
+    inputIsTTY: true,
+    noColor: false,
+    outputIsTTY: true,
+    platform: "linux",
+    rawModeAvailable: true,
+    term: "xterm-256color",
+    ...(options.styleEnvironment?.colorDepth === "truecolor" ? { colorTerm: "truecolor" } : {}),
+  };
+}
+
+/** When the run itself failed, `cause` may only say that the app was closing: the reason. */
+function failureOf(running: Promise<unknown>, cause: unknown): Promise<unknown> {
+  return running.then(
+    () => cause,
+    (failure: unknown) => failure,
+  );
 }
 
 /**
@@ -206,6 +250,7 @@ export async function render(
   });
   let advanceClock: ((millis: number) => void) | undefined;
   const clock = createTestClock(() => advanceClock);
+  let committed: SytuiFrameAccessibility | null = null;
   const assembly = createDirectAppAssembly({
     ...(options.theme === undefined ? {} : { theme: options.theme }),
     app: createAppServices({
@@ -237,14 +282,7 @@ export async function render(
       nativeSession: observedHeadlessNativeSession((session) => {
         advanceClock = session.testAdvanceMotionClock?.bind(session);
       }),
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
+      environment: terminalEnvironment(options),
       input,
       output,
       resourceProfile: RESOURCE_PROFILE,
@@ -255,6 +293,9 @@ export async function render(
     ...(options.styleEnvironment === undefined
       ? {}
       : { render: { styleEnvironment: options.styleEnvironment } }),
+    onFrameAccessibility: (frame) => {
+      committed = frame;
+    },
     actions: assembly.actionRegistry,
     source: assembly.source,
   });
@@ -280,14 +321,15 @@ export async function render(
     advanceClock?.(0);
   } catch (cause: unknown) {
     await unmount().catch(() => undefined);
-    // When the run itself failed, `cause` may only say that the app was closing: report the reason.
-    throw await running.then(
-      () => cause,
-      (failure: unknown) => failure,
-    );
+    throw await failureOf(running, cause);
   }
-  const screen = createScreen(app, settled, (column, row) => output.cellAt(column, row));
-  return Object.freeze({
+  const screen = createScreen(
+    app,
+    settled,
+    (column, row) => output.cellAt(column, row),
+    () => committed,
+  );
+  const view: RenderResult = Object.freeze({
     user: createUser(input, output, settled, {
       ...clock,
       frame: () => holding(async () => void (await app.invalidate())),
@@ -303,5 +345,14 @@ export async function render(
     scrollback: () => [...written],
     footerRows: () => footerRows,
     frame: () => frameText(app),
+    ansi: () => screenAnsi(output.snapshot()),
+    html: () => screenHtml(output.snapshot()),
   });
+  registerUsableProbe(view, {
+    committed: () => committed,
+    screen: () => output.snapshot(),
+    leftOutOfTabOrder: assembly.leftOutOfTabOrder,
+    namedByAria: assembly.namedByAria,
+  });
+  return view;
 }

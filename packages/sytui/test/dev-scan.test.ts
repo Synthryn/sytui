@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -51,6 +51,18 @@ describe("dev source snapshots", () => {
           writeFileSync(join(directory, name, "f"), "x");
       }),
     ).toBe(false);
+  });
+
+  it("enters no linked directory, whether it leads back up or out of the project", async () => {
+    const directory = tree();
+    const outside = tree();
+    symlinkSync(directory, join(directory, "src", "parent"), "junction");
+    symlinkSync(outside, join(directory, "out"), "junction");
+    expect([...(await snapshotTree([directory])).keys()]).toEqual([join(directory, "src", "a.ts")]);
+    // A root that is itself a link is what the user named, so it is entered.
+    expect([...(await snapshotTree([join(directory, "out")])).keys()]).toEqual([
+      join(directory, "out", "src", "a.ts"),
+    ]);
   });
 
   it("watches a single file root", async () => {

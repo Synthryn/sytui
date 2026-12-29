@@ -1,10 +1,11 @@
-//! Holds descriptor 2 away from the terminal while an app owns it.
+//! Holds descriptor 2 away from the terminal while an app owns it, and watches for its death.
 //!
 //! The bytes go to an unlinked temporary file, so any number of child processes can share the
 //! descriptor and none is hurt when the hold ends. A small shell process waits for this process to
 //! die: it reads a pipe whose other end only this process has. If that closes without an orderly
 //! release (abort, segmentation fault, out of memory, kill), it gives the terminal back and prints
-//! the newest held bytes, so a crash message is not lost.
+//! the newest held bytes, so a crash message is not lost. When standard error goes elsewhere it
+//! stays there, and the process only gives the terminal back.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -25,22 +26,31 @@ const LIMIT: u64 = 1_048_576;
 const FILE_LIMIT: u64 = 8 * LIMIT;
 const TRIM_INTERVAL: Duration = Duration::from_secs(2);
 
-// It turns back on what raw mode turns off; `stty` from a background group needs `SIGTTOU`
-// ignored. Lines end in CR LF in case that fails.
-// shortcut: these are the usual line settings, not the user's saved ones, and nothing watches when
-// stderr is redirected; save the settings before raw mode if either matters.
+// The restore bytes go out first: the shell may already be drawing its next prompt. It turns back on
+// what raw mode turns off, and only while the terminal still has no `isig`, which every raw mode
+// clears and no shell prompt does, so a prompt's own settings are left alone. `stty` from a
+// background group needs `SIGTTOU` ignored. Lines end in CR LF in case that fails.
+// shortcut: these are the usual line settings, not the user's saved ones; save the settings before
+// raw mode if that matters.
 const WATCHER: &str = r#"
 read -r _
 trap '' TTOU
-stty brkint icrnl ixon opost isig icanon iexten echo <&1
 printf '%s' "$HELD_RESTORE"
-tail -c "$HELD_LIMIT" <&2 | sed "s/\$/$(printf '\r')/"
+case "$(stty -a <&1)" in
+  *-isig*) stty brkint icrnl ixon opost isig icanon iexten echo <&1 ;;
+esac
+tail -c "$HELD_LIMIT" <&2 2>/dev/null | sed "s/\$/$(printf '\r')/"
 "#;
 
 struct Held {
+    watcher: Child,
+    /// `None` when standard error goes elsewhere, so nothing was moved.
+    stderr: Option<Moved>,
+}
+
+struct Moved {
     terminal: OwnedFd,
     file: File,
-    watcher: Child,
     trimmer: JoinHandle<()>,
     /// Dropping it ends the trimmer.
     holding: Sender<()>,
@@ -48,9 +58,10 @@ struct Held {
 
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
 
-/// Points descriptor 2 at a file when it is the same terminal as descriptor 1.
+/// Watches for the process dying while its standard output is a terminal, and points descriptor 2
+/// at a file when it is that same terminal.
 ///
-/// `restore` is written to the terminal before the held bytes if the process dies while holding.
+/// `restore` is written to the terminal if the process dies while watched, before any held bytes.
 /// Returns whether descriptor 2 is held.
 ///
 /// # Errors
@@ -59,13 +70,18 @@ static HELD: Mutex<Option<Held>> = Mutex::new(None);
 /// descriptor moved.
 pub fn hold_stderr(restore: String) -> io::Result<bool> {
     let mut held = lock(&HELD);
-    if held.is_some() {
-        return Ok(true);
+    if let Some(held) = held.as_ref() {
+        return Ok(held.stderr.is_some());
     }
-    if !stderr_is_output_terminal()? {
+    if !rustix::termios::isatty(rustix::stdio::stdout()) {
         return Ok(false);
     }
-    let terminal = rustix::io::fcntl_dupfd_cloexec(rustix::stdio::stderr(), 3)?;
+    let terminal = rustix::io::fcntl_dupfd_cloexec(rustix::stdio::stdout(), 3)?;
+    if !stderr_is_output_terminal()? {
+        let watcher = watch(restore, terminal, Stdio::null())?;
+        *held = Some(Held { watcher, stderr: None });
+        return Ok(false);
+    }
     let (file, reader) = unlinked_file()?;
     let growing = file.try_clone()?;
     let (holding, released) = mpsc::channel();
@@ -75,40 +91,53 @@ pub fn hold_stderr(restore: String) -> io::Result<bool> {
             drop(trim(&growing));
         }
     })?;
-    let mut watcher = Command::new("/bin/sh")
+    let mut watcher = watch(restore, terminal.try_clone()?, reader.into())?;
+    if let Err(error) = rustix::stdio::dup2_stderr(&file) {
+        stop(&mut watcher);
+        return Err(error.into());
+    }
+    *held = Some(Held { watcher, stderr: Some(Moved { terminal, file, trimmer, holding }) });
+    Ok(true)
+}
+
+/// The shell process that gives `terminal` back once this process's end of its pipe closes.
+fn watch(restore: String, terminal: OwnedFd, held: Stdio) -> io::Result<Child> {
+    Command::new("/bin/sh")
         .args(["-c", WATCHER])
         .env("PATH", "/usr/bin:/bin")
         .env("LC_ALL", "C")
         .env("HELD_LIMIT", LIMIT.to_string())
         .env("HELD_RESTORE", restore)
         .stdin(Stdio::piped())
-        .stdout(terminal.try_clone()?)
-        .stderr(reader)
+        .stdout(terminal)
+        .stderr(held)
         // Signals sent to the app's process group must not take the held bytes with them.
         .process_group(0)
-        .spawn()?;
-    if let Err(error) = rustix::stdio::dup2_stderr(&file) {
-        drop(watcher.kill());
-        drop(watcher.wait());
-        return Err(error.into());
-    }
-    *held = Some(Held { terminal, file, watcher, trimmer, holding });
-    Ok(true)
+        .spawn()
 }
 
-/// Gives descriptor 2 back to the terminal and returns what was held, or `None` if nothing was.
+/// Killed before its pipe closes, so that it never takes an orderly release for a crash.
+fn stop(watcher: &mut Child) {
+    drop(watcher.kill());
+    drop(watcher.wait());
+}
+
+/// Ends the watch, gives descriptor 2 back to the terminal and returns what was held, or `None` if
+/// nothing was.
 ///
 /// # Errors
 ///
 /// Returns the operating-system error when the descriptor cannot be restored or the file read.
 pub fn release_stderr() -> io::Result<Option<String>> {
-    let Some(Held { terminal, file, mut watcher, trimmer, holding }) = lock(&HELD).take() else {
+    let Some(Held { mut watcher, stderr }) = lock(&HELD).take() else {
+        return Ok(None);
+    };
+    let Some(Moved { terminal, file, trimmer, holding }) = stderr else {
+        stop(&mut watcher);
         return Ok(None);
     };
     let restored = rustix::stdio::dup2_stderr(&terminal);
-    // Killed before its pipe closes, so that it never takes this for a crash.
-    drop(watcher.kill());
-    drop(watcher.wait());
+    stop(&mut watcher);
     drop(holding);
     drop(trimmer.join());
     restored?;

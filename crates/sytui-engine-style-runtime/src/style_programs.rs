@@ -394,6 +394,7 @@ impl ProgramStore {
 }
 
 mod eval;
+mod findings;
 mod limits;
 mod motion;
 mod project;
@@ -404,6 +405,7 @@ pub use eval::ProgramEval;
 pub use eval::cascade_rank;
 pub use eval::condition_evidence;
 pub use eval::{ContrastPreference, ProgramEnvironment, ProgramStyleStats, StyleDiagnostic};
+pub use findings::validate_programs;
 pub use limits::Limit;
 pub(crate) use motion::ProgramMotion;
 pub use project::SHADOW_KEYS;

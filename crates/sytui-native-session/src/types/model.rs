@@ -168,6 +168,21 @@ pub struct NativeStyleDiagnostic {
     pub remedy: String,
 }
 
+impl From<sytui_engine::StyleDiagnostic> for NativeStyleDiagnostic {
+    fn from(diagnostic: sytui_engine::StyleDiagnostic) -> Self {
+        Self {
+            handle: diagnostic.handle.node().get().to_string(),
+            program_id: diagnostic.program_id,
+            candidate: diagnostic.candidate,
+            property: diagnostic.property,
+            value: diagnostic.value,
+            code: diagnostic.code.to_owned(),
+            reason: diagnostic.reason,
+            remedy: diagnostic.remedy,
+        }
+    }
+}
+
 /// One bounded data-state value carried with node-local style evidence.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]

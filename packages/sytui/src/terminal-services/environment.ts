@@ -1,5 +1,6 @@
 import { terminalReplies } from "../capabilities.ts";
 import { processEnvironment, type Environment } from "../env/env.ts";
+import { runsUnderMoshServer } from "./mosh-server.ts";
 import type {
   SytuiCapabilityInspection,
   SytuiDetection,
@@ -191,7 +192,7 @@ function detectGraphics(
   if (environment["SYTUI_RENDERER"] === "cell") {
     route = declared("cell-override", "SYTUI_RENDERER=cell");
   } else if (mosh) {
-    route = declared("mosh", "MOSH_*");
+    route = declared("mosh", "MOSH_* or mosh-server");
   } else if (multiplexer === "tmux" && kittyOptIn) {
     route = declared("tmux-kitty", "TMUX with SYTUI_GRAPHICS or SYTUI_RENDERER=kitty");
   } else if (multiplexer === "rex" && kittyOptIn) {
@@ -307,9 +308,16 @@ function detectNotifications(
   return source.startsWith("fallback") ? undetermined(value, source) : inferred(value, source);
 }
 
+function detectMosh(environment: Environment, searchAncestors: boolean): SytuiDetection<boolean> {
+  const variable = firstSet(environment, MOSH_VARIABLES);
+  if (variable !== undefined) return declared(true, variable);
+  if (searchAncestors && runsUnderMoshServer()) return inferred(true, "parent process mosh-server");
+  return inferred(false, "no MOSH_* variable or mosh-server parent");
+}
+
 /**
  * Detect the terminal environment from variables and, when given, the probe evidence of the running
- * app. Pure: it reads only its arguments. `useEnvironment()` is this with the app's own evidence.
+ * app. Given `environment`, it reads only its arguments. `useEnvironment()` is this with the app's own evidence.
  */
 export function detectEnvironment(options: DetectEnvironmentOptions = {}): SytuiEnvironment {
   const environment = options.environment ?? processEnvironment();
@@ -321,11 +329,9 @@ export function detectEnvironment(options: DetectEnvironmentOptions = {}): Sytui
       : sshVariable === "SSH_TTY"
         ? declared(true, sshVariable)
         : inferred(true, sshVariable);
-  const moshVariable = firstSet(environment, MOSH_VARIABLES);
-  const mosh =
-    moshVariable === undefined
-      ? inferred(false, "no MOSH_* variable")
-      : declared(true, moshVariable);
+  // A mosh session is started over SSH and inherits its variables, so only then is the
+  // process tree searched, and only for the process's own environment.
+  const mosh = detectMosh(environment, ssh.value && options.environment === undefined);
   const multiplexer = detectMultiplexer(environment);
   const carried = ssh.value || multiplexer.value === "tmux" || multiplexer.value === "screen";
   const replies =

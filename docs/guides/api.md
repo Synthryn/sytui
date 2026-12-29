@@ -400,7 +400,8 @@ above itself, and the alternate screen keeps the last 1 MiB and prints it after
 leaving. An app that writes its own escape codes needs `"passthrough"`, which is
 also the main screen's only mode. Stderr that goes to the same terminal is held
 the same way. On Windows only writes through `process.stderr` are held, so native output still reaches the console. If the process crashes or is killed while holding it, a helper
-process restores the terminal and prints the held text.
+process restores the terminal and prints the held text. A child program's standard output is not held: pipe
+it, or run the program inside `useApp().withTerminal`.
 Custom streams can set `advanced.remote` to avoid inheriting local terminal
 environment hints and must call the returned app's resize path when their
 dimensions change.
@@ -546,9 +547,7 @@ function Card({ busy }: { readonly busy: boolean }) {
       <span className={cx("text-muted-foreground", busy && "underline")}>
         {busy ? "running" : "idle"}
       </span>
-      <Button className="px-2 bg-primary text-primary-foreground data-[hovered]:underline">
-        start
-      </Button>
+      <Button className="data-[hovered]:underline">start</Button>
     </div>
   );
 }
@@ -724,7 +723,9 @@ start, which saves reading the native binary; any file that changed in any way i
 before. The memo is used only when this user alone owns and can write the file and its directory
 (it is created with mode `0600`), and a file that fails verification is never remembered. The option
 applies to every load of the native binary in the process, including those made before the native
-session is created. Windows has no owner ids or modes to check: there, both this file and the
+session is created. An app that ships should set this and `tailwind.snapshotFile` to files in the
+user's cache folder; together they cut most of the work of a second start. A file that exists but is
+refused for its owner or mode is named in the log. Windows has no owner ids or modes to check: there, both this file and the
 snapshot file are trusted only inside `%USERPROFILE%\AppData\Local`.
 
 ### Container-relative styles
@@ -888,7 +889,7 @@ change, so a memoized child sees it. `subscribe` is the same signal for code out
 | Field               | Values                                                                                                                                 | Rules                                                                                                                                                                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ssh`               | `boolean`                                                                                                                              | `SSH_TTY` is declared; `SSH_CONNECTION` or `SSH_CLIENT` alone is inferred; no marker is inferred `false`.                                                                                                                                                   |
-| `mosh`              | `boolean`                                                                                                                              | Any of `MOSH_CONNECTION`, `MOSH_IP`, `MOSH_PORT`. Mosh drops clipboard and notification sequences.                                                                                                                                                          |
+| `mosh`              | `boolean`                                                                                                                              | Any of `MOSH_CONNECTION`, `MOSH_IP`, `MOSH_PORT`, or, over SSH on Linux and macOS, a `mosh-server` parent process. Mosh drops clipboard and notification sequences.                                                                                         |
 | `multiplexer`       | `tmux`, `screen`, `zellij`, `herdr`, `cmux`, `rex`, `null`                                                                             | `TMUX`, `STY`, `ZELLIJ`/`ZELLIJ_SESSION_NAME`, `HERDR_PANE_ID`/`HERDR_WORKSPACE_ID`, `CMUX_SURFACE_ID`/`CMUX_WORKSPACE_ID`, `REX_BLOCK`/`REX_SESSION`/`REX_SERVER`, in that precedence; `TERM`/`TERM_PROGRAM` is the inferred fallback for tmux and screen. |
 | `terminal`          | `kitty`, `ghostty`, `wezterm`, `iterm`, `apple`, `alacritty`, `foot`, `vte`, `konsole`, `windows-terminal`, `vscode`, `rex`, `unknown` | `TERM_PROGRAM`, then a terminal's own variables (`KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`, `WEZTERM_PANE`, `ITERM_SESSION_ID`, `REX_BLOCK`, ...), then `LC_TERMINAL`, then `TERM`. Declared only when nothing could have carried it over.                 |
 | `graphics.route`    | `direct`, `ssh`, `multiplexer`, `mosh`, `tmux-kitty`, `cell-override`                                                                  | The route the native session selects, from the same variables.                                                                                                                                                                                              |
@@ -1142,6 +1143,9 @@ likely to meet:
 | Width or height of one box    | 32,768 cells          |
 | Text held by one `Input`      | 16,384 bytes of UTF-8 |
 | Accessibility nodes           | 4,096                 |
+
+A `span` whose text is over its limit draws a notice naming the limit instead, and the notice is
+logged; the rest of the screen draws.
 
 Past 4,096 accessibility nodes the app keeps running: the nodes after the limit are left out of what
 assistive output reads (the focused element always stays in), and a warning is printed once.

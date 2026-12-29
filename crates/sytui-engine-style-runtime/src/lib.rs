@@ -75,6 +75,7 @@ pub use style_program::{
 pub use style_programs::{
     ContrastPreference, MAX_PROGRAM_ATTACHMENTS, MAX_PROGRAM_STORE_BYTES, MAX_REGISTERED_PROGRAMS,
     OwnedProgramRecord, ProgramEnvironment, ProgramStore, ProgramStyleStats, StyleDiagnostic,
+    validate_programs,
 };
 pub use style_relationship_variants::{
     ConditionAttributeNamespace, ConditionDiagnostic, ConditionDiagnosticCode, ConditionError,

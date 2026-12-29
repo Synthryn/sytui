@@ -32,7 +32,7 @@ interface HtmlSubmitEvent {
 interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIResponsiveProps {
   readonly children?: ReactNode;
   readonly key?: Key;
-  readonly ref?: Ref<DirectHandle>;
+  readonly ref?: Ref<DirectHandle> | undefined;
   /** Flat CSS declarations. */
   readonly style?:
     | UICommonProps["style"]

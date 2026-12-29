@@ -1,0 +1,57 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { parseTestArguments, runTests } from "../src/test-command.ts";
+
+async function run(directory: string): Promise<{ code: number; output: string }> {
+  let output = "";
+  const code = await runTests({
+    files: [],
+    nodeArguments: [],
+    cwd: directory,
+    onOutput: (chunk) => (output += chunk),
+  });
+  return { code, output };
+}
+
+describe("sytui test", () => {
+  const directories: string[] = [];
+  afterEach(() => {
+    for (const directory of directories.splice(0))
+      rmSync(directory, { recursive: true, force: true });
+  });
+
+  function project(test: string): string {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-test-"));
+    directories.push(directory);
+    writeFileSync(
+      join(directory, "math.test.ts"),
+      `import { test } from "node:test";\nimport assert from "node:assert/strict";\n${test}`,
+    );
+    return directory;
+  }
+
+  it("builds and runs the TypeScript test files it finds, then removes what it built", async () => {
+    const directory = project(`const two: number = 2;\ntest("adds", () => assert.equal(two, 2));`);
+    const { code, output } = await run(directory);
+    expect(output).toContain("adds");
+    expect(code).toBe(0);
+    expect(existsSync(join(directory, ".sytui-dev"))).toBe(false);
+  });
+
+  it("fails with the runner's exit code and points at the source line", async () => {
+    const directory = project(`test("breaks", () => assert.equal(1, 2));`);
+    const { code, output } = await run(directory);
+    expect(code).toBe(1);
+    expect(output).toMatch(/math\.test\.ts:3/u);
+  });
+
+  it("keeps node's flags apart and refuses unknown options", () => {
+    expect(parseTestArguments(["a.test.ts", "--", "--test-only"])).toEqual({
+      files: ["a.test.ts"],
+      nodeArguments: ["--test-only"],
+    });
+    expect(() => parseTestArguments(["--watch"])).toThrow(/unknown test option/u);
+  });
+});

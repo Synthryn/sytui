@@ -2,7 +2,7 @@ import { devRoot } from "./react/dev-root.ts";
 import { environmentValue } from "./env/env.ts";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { inspect } from "node:util";
-import { createElement, type ReactNode } from "react";
+import { createElement, isValidElement, type ReactNode, StrictMode } from "react";
 import { resolveTheme } from "./core/style-theme.ts";
 import type { StyleTheme } from "./core/style-types.ts";
 import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
@@ -27,7 +27,7 @@ import { createInputNotice } from "./input-notice.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 import { createDirectInteractionGraph } from "./direct-interaction-graph.ts";
-import { testIdOf } from "./direct-interaction-props.ts";
+import { leftOutOfTabOrder, namedByAria, testIdOf } from "./direct-interaction-props.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiActionHandlers } from "./input-binding.ts";
@@ -111,6 +111,10 @@ export interface DirectAppAssembly {
   readonly profiler: FrameProfiler | undefined;
   /** Takes what an author's handler threw; absent under `strictHandlers`. */
   readonly onHandlerError: HandlerErrorReporter | undefined;
+  /** Whether the element of this accessibility node was left out of the Tab order on purpose. */
+  readonly leftOutOfTabOrder: (nodeId: string) => boolean;
+  /** Whether that element carries `aria-label` or `aria-labelledby`. */
+  readonly namedByAria: (nodeId: string) => boolean;
   /** Settles once the application's Tailwind compiler exists; trees rendered before it wait for it. */
   readonly ready: Promise<void>;
   readonly render: (element: ReactNode) => void;
@@ -365,6 +369,22 @@ function assemblyEvents(
   return profiler === undefined ? events : profileEvents(events, profiler);
 }
 
+/**
+ * True when the element, or one reached through the first child of each, is `<StrictMode>`.
+ * React double-invokes effects on the first mount only when StrictMode is outermost, and the
+ * framework's providers surround the app.
+ */
+function asksStrict(element: ReactNode): boolean {
+  let node: unknown = element;
+  while (isValidElement<{ readonly children?: ReactNode }>(node)) {
+    if (node.type === StrictMode) return true;
+    const { children } = node.props;
+    const first: unknown = Array.isArray(children) ? children[0] : children;
+    node = first;
+  }
+  return false;
+}
+
 /** Renders trees once the compiler exists and the host's first frame has named the viewport. */
 function createDeferredRenderer({
   env,
@@ -393,7 +413,8 @@ function createDeferredRenderer({
           environmentValue("SYTUI_DEV") === "1" ? devRoot(element) : element,
         ),
       );
-      root.render(profiler === undefined ? tree : profiledTree(tree, profiler, root));
+      const shown = profiler === undefined ? tree : profiledTree(tree, profiler, root);
+      root.render(asksStrict(element) ? createElement(StrictMode, null, shown) : shown);
     });
   const renderHeld = (): void => {
     if (!viewportKnown || !compilers.isReady()) return;
@@ -523,6 +544,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     nodeAllocator,
     transactionAllocator,
     ascii,
+    onTextCut: (message) => logEvent("warn", "sytui.react.text-over-limit", { message }),
     ...(options.fitHeight === undefined ? {} : { fitHeight: options.fitHeight }),
     classPolicy: createDirectClassPolicy(
       compilers.compiler,
@@ -596,6 +618,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     actionRegistry: env.actionRegistry,
     source,
     renderRoot,
+    leftOutOfTabOrder: (nodeId) => leftOutOfTabOrder(graph.resolve(BigInt(nodeId))),
+    namedByAria: (nodeId) => namedByAria(graph.resolve(BigInt(nodeId))),
     ready: renderer.ready,
     render: (element) => renderer.render(notice.wrap(element)),
     unmount,

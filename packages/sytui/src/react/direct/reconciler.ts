@@ -120,6 +120,8 @@ export interface DirectRootOptions {
    * microtask scheduling.
    */
   readonly gate?: ReactHostFrameGate;
+  /** Told why a text over the byte limit was replaced by a notice. */
+  readonly onTextCut?: (message: string) => void;
   /** React's uncaught-error callback. Defaults to rethrowing on a microtask. */
   readonly onError?: (error: unknown) => void;
   /**
@@ -343,6 +345,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     interactionGraph: options.interactionGraph,
     fitHeight: options.fitHeight,
     ascii: options.ascii,
+    onTextCut: options.onTextCut ?? noop,
   });
   const listeners = new Set<() => void>();
   const deferred: Array<() => void> = [];

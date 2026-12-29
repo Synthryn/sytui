@@ -1,4 +1,4 @@
-import { readdir, stat } from "node:fs/promises";
+import { lstat, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 const IGNORED_NAMES: Record<string, true> = {
@@ -14,13 +14,23 @@ const IGNORED_NAMES: Record<string, true> = {
 /** Path to a change token (modification time, size and inode) for every file under the roots. */
 export type TreeSnapshot = ReadonlyMap<string, string>;
 
-async function walk(path: string, into: Map<string, string>): Promise<void> {
+/** A linked file is read through its link; a linked directory below a root is never entered. */
+async function entryStats(path: string, root: boolean) {
+  if (root) return await stat(path);
+  const own = await lstat(path);
+  if (!own.isSymbolicLink()) return own;
+  const target = await stat(path);
+  return target.isDirectory() ? null : target;
+}
+
+async function walk(path: string, into: Map<string, string>, root: boolean): Promise<void> {
   let info;
   try {
-    info = await stat(path);
+    info = await entryStats(path, root);
   } catch {
     return; // removed between listing and stat
   }
+  if (info === null) return;
   if (!info.isDirectory()) {
     into.set(path, `${String(info.mtimeMs)}:${String(info.size)}:${String(info.ino)}`);
     return;
@@ -34,7 +44,7 @@ async function walk(path: string, into: Map<string, string>): Promise<void> {
   await Promise.all(
     entries
       .filter((name) => !Object.hasOwn(IGNORED_NAMES, name))
-      .map((name) => walk(join(path, name), into)),
+      .map((name) => walk(join(path, name), into, false)),
   );
 }
 
@@ -45,7 +55,7 @@ async function walk(path: string, into: Map<string, string>): Promise<void> {
  */
 export async function snapshotTree(roots: readonly string[]): Promise<TreeSnapshot> {
   const into = new Map<string, string>();
-  await Promise.all(roots.map((root) => walk(root, into)));
+  await Promise.all(roots.map((root) => walk(root, into, true)));
   return into;
 }
 

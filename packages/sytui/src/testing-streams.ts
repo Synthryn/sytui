@@ -4,6 +4,7 @@ import {
   createVirtualScreen,
   type VirtualCell,
   type VirtualScreen,
+  type VirtualScreenSnapshot,
 } from "./testing-virtual-screen.ts";
 
 /** A scripted terminal input: `feed` plays bytes the application reads like keystrokes. */
@@ -55,6 +56,15 @@ export class TestOutputStream extends EventEmitter implements SytuiOutputStream 
   #size = "";
 
   cellAt(column: number, row: number): VirtualCell {
+    const cell = this.snapshot().cells[row]?.[column];
+    if (cell === undefined) {
+      throw new Error(`screen.cellAt: no cell at column ${String(column)}, row ${String(row)}`);
+    }
+    return cell;
+  }
+
+  /** The cells and cursor the terminal shows now. */
+  snapshot(): VirtualScreenSnapshot {
     const size = `${String(this.columns)}x${String(this.rows)}`;
     if (this.#screen === null || size !== this.#size) {
       this.#screen = createVirtualScreen(this.columns, this.rows);
@@ -63,11 +73,7 @@ export class TestOutputStream extends EventEmitter implements SytuiOutputStream 
     for (const chunk of this.#written.splice(0)) {
       this.#screen.apply(chunk instanceof Uint8Array ? chunk : Buffer.from(String(chunk)));
     }
-    const cell = this.#screen.snapshot().cells[row]?.[column];
-    if (cell === undefined) {
-      throw new Error(`screen.cellAt: no cell at column ${String(column)}, row ${String(row)}`);
-    }
-    return cell;
+    return this.#screen.snapshot();
   }
 
   write(...arguments_: unknown[]): boolean {

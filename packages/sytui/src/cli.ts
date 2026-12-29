@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 
 import { fireAndReport } from "./runtime/promise-observation.ts";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseDevArguments, runDev, SytuiDevError } from "./dev.ts";
+import { parseTestArguments, runTests } from "./test-command.ts";
 import { generateSytuiStarter, SytuiStarterError, type SytuiStarterOptions } from "./starter.ts";
 import { VERSION } from "./runtime/version.ts";
 
 const USAGE =
   "usage: sytui starter <directory> [--name <package-name>]\n" +
-  "       sytui dev <entry> [--watch <path>]... [-- <app arguments>]\n" +
+  "       sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [-- <app arguments>]\n" +
+  "       sytui test [<file>...] [-- <node --test options>]\n" +
+  "       sytui editor-css [--theme <file.css>]\n" +
   "       sytui --help\n" +
   "       sytui --version";
 
@@ -49,6 +52,28 @@ function parseStarterArguments(arguments_: readonly string[]): SytuiStarterOptio
   return name === undefined ? { directory } : { directory, name };
 }
 
+function reportTestFailure(cause: unknown): void {
+  process.stderr.write(`sytui test: ${cause instanceof Error ? cause.message : String(cause)}\n`);
+  process.exitCode = 1;
+}
+
+async function printEditorCss(arguments_: readonly string[]): Promise<void> {
+  const [flag, file, ...more] = arguments_;
+  if (flag !== undefined && (flag !== "--theme" || file === undefined || more.length > 0)) {
+    throw new Error(`unknown editor-css arguments: ${arguments_.join(" ")}\n${USAGE}`);
+  }
+  // Loaded here: it brings the class compiler and the native addon.
+  const { editorCss } = await import("./editor-css.ts");
+  process.stdout.write(
+    await editorCss(file === undefined ? {} : { theme: readFileSync(file, "utf8") }),
+  );
+}
+
+/** `path` as one shell argument. */
+function shellWord(path: string): string {
+  return /^[\w./:\\-]+$/u.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
+}
+
 function run(arguments_: readonly string[]): void {
   const [command, ...rest] = arguments_;
   if (command === "--help" || command === "-h") {
@@ -57,6 +82,15 @@ function run(arguments_: readonly string[]): void {
   }
   if (command === "--version" || command === "-v") {
     process.stdout.write(`${VERSION}\n`);
+    return;
+  }
+  // `sytui dev --help` and `sytui starter --help`; arguments after `--` belong to the app.
+  const own = rest.includes("--") ? rest.slice(0, rest.indexOf("--")) : rest;
+  if (
+    ["dev", "starter", "test", "editor-css"].includes(command ?? "") &&
+    own.some((a) => a === "--help" || a === "-h")
+  ) {
+    process.stdout.write(`${USAGE}\n`);
     return;
   }
   if (command === "dev") {
@@ -80,8 +114,32 @@ function run(arguments_: readonly string[]): void {
     }
     return;
   }
+  if (command === "test") {
+    try {
+      fireAndReport(
+        runTests(parseTestArguments(rest)).then((code) => {
+          process.exitCode = code;
+          return code;
+        }),
+        reportTestFailure,
+      );
+    } catch (cause: unknown) {
+      reportTestFailure(cause);
+    }
+    return;
+  }
+  if (command === "editor-css") {
+    fireAndReport(printEditorCss(rest), (cause) => {
+      process.stderr.write(
+        `sytui editor-css: ${cause instanceof Error ? cause.message : String(cause)}\n`,
+      );
+      process.exitCode = 1;
+    });
+    return;
+  }
   if (command !== "starter") {
-    process.stderr.write(`${USAGE}\n`);
+    const unknown = command === undefined ? "" : `sytui: unknown command: ${command}\n`;
+    process.stderr.write(`${unknown}${USAGE}\n`);
     process.exitCode = 1;
     return;
   }
@@ -89,7 +147,8 @@ function run(arguments_: readonly string[]): void {
     const result = generateSytuiStarter(parseStarterArguments(rest));
     process.stdout.write(
       `sytui starter: created ${result.packageName} in ${result.directory}\n` +
-        `sytui starter: ${String(result.files.length)} files written\n`,
+        `sytui starter: ${String(result.files.length)} files written\n` +
+        `\nNext:\n  cd ${shellWord(result.directory)}\n  npm install\n  npm run dev\n`,
     );
   } catch (cause: unknown) {
     const message = cause instanceof SytuiStarterError ? cause.message : String(cause);

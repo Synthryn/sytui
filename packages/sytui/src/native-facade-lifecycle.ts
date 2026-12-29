@@ -6,6 +6,7 @@ import { nativeClipboard } from "./terminal-services/clipboard.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { nativeNotify } from "./terminal-services/notify.ts";
 import { nativeProgramStatusSupport } from "./terminal-services/program-status.ts";
+import { nativeTerminalProgress } from "./terminal-services/progress.ts";
 import { nativeTerminalColors } from "./terminal-services/terminal-colors.ts";
 import { nativeTerminalTitle } from "./terminal-services/title.ts";
 import { nativeWriteSequence } from "./terminal-services/write-sequence.ts";
@@ -29,6 +30,28 @@ function terminalServices(
     programStatusSupport: nativeProgramStatusSupport(terminal, environment),
     terminalColors: nativeTerminalColors(terminal, environment),
     writeSequence: nativeWriteSequence(terminal, environment),
+  };
+}
+
+/** The window title and progress, which the app takes back off the terminal when it closes. */
+function terminalMarks(terminal: SequenceSessionSource, environment: () => SytuiEnvironment) {
+  const title = nativeTerminalTitle(terminal, environment);
+  const progress = nativeTerminalProgress(terminal, environment);
+  // The title the app gives its window is the name a clipboard permission prompt shows.
+  let windowTitle: string | undefined;
+  return {
+    members: {
+      terminalProgress: progress.terminalProgress,
+      terminalTitle: (text: string | null) => {
+        windowTitle = text ?? undefined;
+        return title.terminalTitle(text);
+      },
+    },
+    windowTitle: (): string | undefined => windowTitle,
+    restore: async (): Promise<void> => {
+      await progress.restore();
+      await title.restore();
+    },
   };
 }
 
@@ -88,10 +111,8 @@ export function attachNativeFacade<State>(
     closeWithBridge(app, bridge, kind, activeRuns > 0, runStart.pending(), reportedNativeFailure);
   const environment = (): SytuiEnvironment => detectEnvironment({ capabilities: app.capabilities });
   const terminal = gatedTerminal(app, bridge);
-  const title = nativeTerminalTitle(terminal, environment);
-  // The title the app gives its window is the name a clipboard permission prompt shows.
-  let windowTitle: string | undefined;
-  bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns, title.restore);
+  const marks = terminalMarks(terminal, environment);
+  bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns, marks.restore);
   const facade: SytuiApp<State> = Object.freeze({
     get snapshot() {
       return app.snapshot;
@@ -99,11 +120,8 @@ export function attachNativeFacade<State>(
     interaction: app.interaction,
     ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
     capabilities: app.capabilities,
-    terminalTitle: (text: string | null) => {
-      windowTitle = text ?? undefined;
-      return title.terminalTitle(text);
-    },
-    ...terminalServices(terminal, environment, () => windowTitle),
+    ...marks.members,
+    ...terminalServices(terminal, environment, marks.windowTitle),
     get keymap() {
       return app.keymap;
     },

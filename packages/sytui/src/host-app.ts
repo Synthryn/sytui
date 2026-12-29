@@ -191,6 +191,12 @@ function linkInline<State>(
       : 0,
     advanced?.shellIntegration,
   );
+  if (advanced?.screenMode === "split-footer") {
+    assembled.inline.placeFooter({
+      anchorCursor: advanced.footerAnchor === "cursor",
+      clearOnExit: advanced.exitFooter === "clear",
+    });
+  }
   options.inline?.link({ screen: assembled.inline, session });
 }
 

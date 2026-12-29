@@ -31,6 +31,7 @@ import { afterKey, consumedKeyResult } from "./direct-key-dispatch.ts";
 import { UNAVAILABLE_CLIPBOARD } from "./terminal-services/clipboard.ts";
 import { UNAVAILABLE_NOTIFY } from "./terminal-services/notify.ts";
 import { UNAVAILABLE_PROGRAM_STATUS_SUPPORT } from "./terminal-services/program-status.ts";
+import { UNAVAILABLE_TERMINAL_PROGRESS } from "./terminal-services/progress.ts";
 import { UNAVAILABLE_TERMINAL_COLORS } from "./terminal-services/terminal-colors.ts";
 import { UNAVAILABLE_TERMINAL_TITLE } from "./terminal-services/title.ts";
 import { UNAVAILABLE_WRITE_SEQUENCE } from "./terminal-services/write-sequence.ts";
@@ -475,6 +476,7 @@ function exposeLifecycle<State>(
     terminalTitle: UNAVAILABLE_TERMINAL_TITLE,
     writeSequence: UNAVAILABLE_WRITE_SEQUENCE,
     programStatusSupport: UNAVAILABLE_PROGRAM_STATUS_SUPPORT,
+    terminalProgress: UNAVAILABLE_TERMINAL_PROGRESS,
     terminalColors: UNAVAILABLE_TERMINAL_COLORS,
     get keymap(): SytuiCompiledKeymap | null {
       return keymap.current();

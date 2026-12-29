@@ -27,6 +27,7 @@ export type NativeKey = Readonly<{
   text: string | null;
   modifiers: readonly InputModifier[];
   phase: KeyPhase;
+  location?: "numpad";
 }>;
 
 export type NativePointer = Readonly<{
@@ -64,6 +65,7 @@ export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   readonly altKey: boolean;
   readonly metaKey: boolean;
   readonly repeat: boolean;
+  readonly location: number;
   readonly target: DirectHandle;
   defaultPrevented = false;
   propagationStopped = false;
@@ -82,6 +84,7 @@ export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
     this.altKey = keys.altKey;
     this.metaKey = keys.metaKey;
     this.repeat = input.phase === "repeat";
+    this.location = input.location === "numpad" ? 3 : 0;
     this.target = publicInstanceOf(target);
     this.#current = this.target;
   }
@@ -144,6 +147,7 @@ export function keyOfRecord(event: InputEvent): NativeKey | null {
     ...(event.baseLayoutKey === undefined ? {} : { baseLayoutKey: event.baseLayoutKey }),
     modifiers: event.modifiers,
     phase: event.eventType ?? "press",
+    ...(event.location === undefined ? {} : { location: event.location }),
   };
 }
 

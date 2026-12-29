@@ -13,7 +13,8 @@ import { isRecord } from "./runtime/guards.ts";
 /** What the child tells the dev command. */
 export type DevChildMessage =
   | { readonly type: "module"; readonly path: string }
-  | { readonly type: "restart"; readonly reason: string };
+  | { readonly type: "restart"; readonly reason: string }
+  | { readonly type: "failed"; readonly text: string };
 
 /** What the dev command tells the child. */
 export type DevParentMessage =
@@ -74,21 +75,50 @@ function transformFailure(path: string, source: string, error: TransformError): 
   return new SyntaxError(`${at}: ${error.message}\n${error.codeframe ?? ""}`);
 }
 
+const hasFunctions = (value: unknown, names: readonly string[]): boolean =>
+  isRecord(value) && names.every((name) => typeof value[name] === "function");
+
+const isRefreshRuntime = (value: unknown): value is RefreshRuntime =>
+  hasFunctions(value, [
+    "injectIntoGlobalHook",
+    "register",
+    "createSignatureFunctionForTransform",
+    "isLikelyComponentType",
+    "performReactRefresh",
+  ]);
+
+const isTransform = (value: unknown): value is Transform => hasFunctions(value, ["transformSync"]);
+
 /** Install the module hooks; returns what applies a set of changed files. */
 function startRefresh(entry: string): (paths: readonly string[]) => Promise<void> {
   const fromApp = nodeModule.createRequire(entry);
   const runtime: unknown = fromApp("react-refresh/runtime");
-  const transform: unknown = fromApp("oxc-transform");
-  if (!isRefreshRuntime(runtime) || !isTransform(transform)) {
-    throw new TypeError("sytui dev needs a react-refresh and an oxc-transform it can drive");
+  const transformer: unknown = fromApp("oxc-transform");
+  if (!isRefreshRuntime(runtime) || !isTransform(transformer)) {
+    throw new Error("react-refresh or oxc-transform has an unexpected shape");
   }
-  const { transformSync } = transform;
+  const { transformSync } = transformer;
   runtime.injectIntoGlobalHook(globalThis);
   Reflect.set(globalThis, Symbol.for("sytui.dev.refresh"), runtime);
 
   const versions = new Map<string, number>();
   const importers = new Map<string, Set<string>>();
   const loaded = new Set<string>();
+  const transform = (path: string) => {
+    const source = readFileSync(path, "utf8");
+    const result = transformSync(path, source, {
+      jsx: {
+        runtime: "automatic",
+        importSource: "@synthryn/sytui",
+        development: true,
+        refresh: {},
+      },
+      sourcemap: true,
+    });
+    const failure = result.errors[0];
+    if (failure !== undefined) throw transformFailure(path, source, failure);
+    return result;
+  };
   const urlFor = (path: string): string => {
     const version = versions.get(path);
     const url = pathToFileURL(path).href;
@@ -129,25 +159,14 @@ function startRefresh(entry: string): (paths: readonly string[]) => Promise<void
       // Before the transform, so a file with a syntax error is watched too.
       loaded.add(path);
       send({ type: "module", path });
-      const source = readFileSync(path, "utf8");
-      const result = transformSync(path, source, {
-        jsx: {
-          runtime: "automatic",
-          importSource: "@synthryn/sytui",
-          development: true,
-          refresh: {},
-        },
-        sourcemap: true,
-      });
-      const failure = result.errors[0];
-      if (failure !== undefined) throw transformFailure(path, source, failure);
+      const result = transform(path);
       // One line, so the source map is off by exactly the one line it is told about.
       const prelude =
         `const $RefreshReg$ = (type, name) => globalThis[Symbol.for("sytui.dev.refresh")].register(type, ${JSON.stringify(`${path} `)} + name); ` +
         `const $RefreshSig$ = () => globalThis[Symbol.for("sytui.dev.refresh")].createSignatureFunctionForTransform();\n`;
-      const { map } = result;
+      const map: unknown = result.map;
       const inline =
-        map === undefined
+        !isRecord(map) || typeof map.mappings !== "string"
           ? ""
           : `\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(
               JSON.stringify({ ...map, mappings: `;${map.mappings}` }),
@@ -157,10 +176,14 @@ function startRefresh(entry: string): (paths: readonly string[]) => Promise<void
   });
 
   let refreshes = 0;
+  // Files of an update that failed: the next one applies them along with its own.
+  const unapplied = new Set<string>();
   return async (paths) => {
-    const queue = [...paths];
+    const queue = [...new Set([...unapplied, ...paths])];
     const seen = new Set(queue);
     try {
+      // A broken file keeps the running app, also where the edit needs a restart.
+      for (const path of queue) if (loaded.has(path) && existsSync(path)) transform(path);
       // The array grows while it is walked: an importer of a non-component module is added.
       for (const path of queue) {
         if (path === entry || !loaded.has(path)) {
@@ -182,9 +205,13 @@ function startRefresh(entry: string): (paths: readonly string[]) => Promise<void
         }
       }
     } catch (error: unknown) {
-      setDevStatus(`update failed, the old version is running\n${String(error)}`);
+      for (const path of seen) unapplied.add(path);
+      const text = `update failed, the old version is running\n${String(error)}`;
+      setDevStatus(text);
+      send({ type: "failed", text });
       return;
     }
+    unapplied.clear();
     setDevStatus(null);
     runtime.performReactRefresh();
     refreshes += 1;

@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SytuiAppError } from "../errors.ts";
 import type { SytuiConfig } from "./types.ts";
-import { validateConfig } from "./validate.ts";
+import { isPromise, validateConfig } from "./validate.ts";
 
 /** Config file names in priority order; the first that exists wins. */
 const CONFIG_FILE_NAMES = [
@@ -13,9 +13,12 @@ const CONFIG_FILE_NAMES = [
   "sytui.config.mjs",
 ] as const;
 
-const TYPESCRIPT_LOAD_CODES = new Set([
+/** Names that look like a config and are not read. */
+const UNREAD_CONFIG_NAMES = ["sytui.config.json", "sytui.config.cjs", "sytui.config.cts"] as const;
+
+/** The runtime cannot run TypeScript at all, as opposed to a file it cannot strip. */
+const TYPESCRIPT_RUNTIME_CODES = new Set([
   "ERR_UNKNOWN_FILE_EXTENSION",
-  "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
   "ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING",
 ]);
 
@@ -58,6 +61,12 @@ export function discoverConfigFile(
     const candidate = join(root, name);
     if (existsSync(candidate)) return candidate;
   }
+  const unread = UNREAD_CONFIG_NAMES.find((name) => existsSync(join(root, name)));
+  if (unread !== undefined) {
+    process.emitWarning(
+      `${join(root, unread)} is not read; name the config one of ${CONFIG_FILE_NAMES.join(", ")}`,
+    );
+  }
   return null;
 }
 
@@ -68,7 +77,15 @@ export async function loadConfigFile(file: string): Promise<SytuiConfig> {
   } catch (cause: unknown) {
     const code: unknown =
       typeof cause === "object" && cause !== null ? Reflect.get(cause, "code") : undefined;
-    if (typeof code === "string" && TYPESCRIPT_LOAD_CODES.has(code)) {
+    if (code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX") {
+      throw new SytuiAppError({
+        code: "SYTUI_CONFIG_TYPESCRIPT_UNSUPPORTED",
+        message: `${file} could not be loaded: it uses TypeScript that Node cannot strip (enum, namespace, parameter properties)${cause instanceof Error ? `: ${cause.message}` : ""}`,
+        remedy: "use erasable TypeScript syntax only in the config file, or run under tsx or bun",
+        cause,
+      });
+    }
+    if (typeof code === "string" && TYPESCRIPT_RUNTIME_CODES.has(code)) {
       throw new SytuiAppError({
         code: "SYTUI_CONFIG_TYPESCRIPT_UNSUPPORTED",
         message: `${file} could not be loaded: this runtime cannot run TypeScript config files`,
@@ -93,6 +110,13 @@ export async function loadConfigFile(file: string): Promise<SytuiConfig> {
       code: "SYTUI_CONFIG_INVALID",
       message: `${file}: expected a default export (export default defineConfig({ ... }))`,
       remedy: "default-export the object returned by defineConfig()",
+    });
+  }
+  if (isPromise(exported)) {
+    throw new SytuiAppError({
+      code: "SYTUI_CONFIG_INVALID",
+      message: `${file}: the default export is a promise; await it first`,
+      remedy: "export default await ...",
     });
   }
   try {

@@ -43,6 +43,12 @@ export async function ptySupport(canonicalNode) {
   return { nodePty: null, skip: reason };
 }
 
+/** The skip reason for a missing tool; where PTY tests are required it is not skipped, so it fails. */
+export function toolSkip(installed, tool) {
+  if (installed || process.env.SYTUI_TEST_REQUIRE_PTY === "1") return false;
+  return `${tool} is not installed`;
+}
+
 async function loadNodePtyModule() {
   if (process.platform === "darwin" && process.arch === "arm64") {
     // Not installed is a skip, as on every other host; an installed copy that cannot be

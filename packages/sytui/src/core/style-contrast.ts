@@ -1,4 +1,5 @@
 import { parseTerminalColor, type Ansi16ColorName } from "./style-validation-primitives.ts";
+import { CSS_NAMED_COLORS } from "./css-named-colors.ts";
 import { oklchToTruecolor } from "./tailwind-colors.ts";
 
 type Rgb = Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>;
@@ -16,7 +17,8 @@ export interface StyleContrastResult {
 }
 
 /**
- * Takes `#rgb`, `#rrggbb` (with alpha), `rgb()`, `oklch()` and terminal color literals. A translucent
+ * Takes `#rgb`, `#rrggbb` (with alpha), named colors, `rgb()`, `hsl()`, `oklab()`, `oklch()` and
+ * terminal color literals. A translucent
  * foreground is mixed over the background. A translucent background, a terminal-default or semantic
  * color and any other value give `null`.
  */
@@ -142,33 +144,82 @@ function colorForContrast(value: string): Rgba | null {
   return { ...parsed, alpha: (parsed.alpha ?? 255) / 255 };
 }
 
-/** The CSS forms a terminal color literal does not cover: `#rgb(a)`, `rgb()` and `oklch()`. */
+/** The hue, saturation and lightness of CSS `hsl()` as byte channels. */
+function hslChannels(
+  hue: number,
+  saturation: number,
+  lightness: number,
+): readonly [number, number, number] {
+  const channel = (offset: number): number => {
+    const k = (offset + hue / 30) % 12;
+    const amount = saturation * Math.min(lightness, 1 - lightness);
+    return Math.round((lightness - amount * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255);
+  };
+  return [channel(0), channel(8), channel(4)];
+}
+
+/** `oklab()` as the `oklch()` literal of the same colour. */
+function oklabAsOklch(lightness: string, a: number, b: number): string {
+  const hue = ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
+  return `oklch(${lightness} ${Math.hypot(a, b).toFixed(6)} ${hue.toFixed(4)})`;
+}
+
+/** The CSS forms a terminal color literal does not cover. */
 function cssColor(value: string): ReturnType<typeof parseTerminalColor> {
   if (/^#[0-9a-f]{3,4}$/u.test(value)) {
     return parseTerminalColor(value.replace(/[0-9a-f]/gu, "$&$&"));
   }
-  const call = /^(rgba?|oklch)\(([^()]*)\)$/u.exec(value);
+  const named = CSS_NAMED_COLORS.get(value);
+  if (named !== undefined) return parseTerminalColor(named);
+  const call = /^(rgba?|hsla?|oklab|oklch)\(([^()]*)\)$/u.exec(value);
   if (call === null) return null;
   const parts = (call[2] ?? "").split(/[\s,/]+/u).filter(Boolean);
   if (parts.length !== 3 && parts.length !== 4) return null;
   const alpha = parts[3] === undefined ? 1 : cssNumber(parts[3], 1);
   if (alpha === null) return null;
-  let color: ReturnType<typeof parseTerminalColor>;
-  if (call[1] === "oklch") {
-    const [lightness = "", chroma = "", hue = ""] = parts;
-    const percent = lightness.endsWith("%") ? lightness : `${Number(lightness) * 100}%`;
-    const literal = oklchToTruecolor(`oklch(${percent} ${chroma} ${hue.replace(/deg$/u, "")})`);
-    color = literal === null ? null : parseTerminalColor(literal);
-  } else {
-    const [red = null, green = null, blue = null] = parts
-      .slice(0, 3)
-      .map((part) => cssNumber(part, 255));
-    if (red === null || green === null || blue === null) return null;
-    color = { kind: "truecolor", red, green, blue };
-  }
+  const color = opaqueColor(call[1] ?? "", parts);
   return color?.kind === "truecolor"
     ? { ...color, alpha: Math.min(1, Math.max(0, alpha)) * 255 }
     : null;
+}
+
+/** `a` or `b` of `oklab()`, where a percentage is of 0.4. */
+function oklabAxis(part: string): number {
+  return part.endsWith("%") ? (Number(part.slice(0, -1)) / 100) * 0.4 : Number(part);
+}
+
+/** The colour a CSS colour function names, without its alpha. */
+function opaqueColor(
+  name: string,
+  parts: readonly string[],
+): ReturnType<typeof parseTerminalColor> {
+  const [first = "", second = "", third = ""] = parts;
+  if (name === "oklch" || name === "oklab") {
+    const lightness = first.endsWith("%") ? first : `${Number(first) * 100}%`;
+    const literal = oklchToTruecolor(
+      name === "oklch"
+        ? `oklch(${lightness} ${second} ${third.replace(/deg$/u, "")})`
+        : oklabAsOklch(lightness, oklabAxis(second), oklabAxis(third)),
+    );
+    return literal === null ? null : parseTerminalColor(literal);
+  }
+  if (name.startsWith("hsl")) {
+    const hue = Number(first.replace(/deg$/u, ""));
+    const saturation = cssNumber(second.replace(/%$/u, ""), 100);
+    const lightness = cssNumber(third.replace(/%$/u, ""), 100);
+    if (!Number.isFinite(hue) || saturation === null || lightness === null) return null;
+    const [red, green, blue] = hslChannels(
+      ((hue % 360) + 360) % 360,
+      saturation / 100,
+      lightness / 100,
+    );
+    return { kind: "truecolor", red, green, blue };
+  }
+  const [red = null, green = null, blue = null] = parts
+    .slice(0, 3)
+    .map((part) => cssNumber(part, 255));
+  if (red === null || green === null || blue === null) return null;
+  return { kind: "truecolor", red, green, blue };
 }
 
 /** A number, or a percentage of `whole`. */

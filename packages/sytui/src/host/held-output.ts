@@ -104,12 +104,11 @@ export function holdStderr(alternateScreen: boolean): void {
     const held = loadNativeBinding().heldStderr;
     const modes = shiftClickSetting() ? `\u001b[>0s${RESTORE_MODES}` : RESTORE_MODES;
     const leave = alternate ? `${modes}\u001b[?1049l` : modes;
-    if (held?.hold(leave) !== true) {
-      holdStreamWrites();
-      return;
-    }
-    stderr = held;
-    redirectStreamWrites();
+    const moved = held?.hold(leave) === true;
+    // Kept even when nothing moved: the release also ends the watch for a crash.
+    stderr = held ?? null;
+    if (moved) redirectStreamWrites();
+    else holdStreamWrites();
   } catch (cause: unknown) {
     logEvent("warn", "terminal.stderr_not_held", { cause: String(cause) });
   }

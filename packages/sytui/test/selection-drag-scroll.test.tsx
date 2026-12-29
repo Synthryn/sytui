@@ -1,9 +1,10 @@
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { CodeBlock } from "../src/index.ts";
 import { TextSelectionController } from "../src/controllers/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
+import { eventually } from "./support/eventually.ts";
 
 /** SGR mouse report at a zero-based cell. */
 const mouse = (code: number, column: number, row: number, final = "M"): string =>
@@ -34,7 +35,7 @@ describe("dragging a selection past a scroll area", () => {
     input.emit("data", Buffer.from(mouse(32, 19, 3)));
     input.emit("data", Buffer.from(mouse(32, 19, 4)));
     // No further reports: the timer alone has to keep the area scrolling.
-    await vi.waitFor(() => expect(selection.copy()).toContain("const line11 = 11;"));
+    await eventually(() => expect(selection.copy()).toContain("const line11 = 11;"));
     expect(selection.copy()).toBe(lines.join("\n"));
     input.emit("data", Buffer.from(mouse(0, 19, 4, "m")));
     await app.whenIdle();

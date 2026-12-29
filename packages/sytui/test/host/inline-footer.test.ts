@@ -71,6 +71,17 @@ class ScrollingTerminal {
       const base = this.origin ? this.top : 0;
       this.row = Math.min(this.rows - 1, base + first - 1);
       this.column = (numbers[1] || 1) - 1;
+    } else if (final === "A") this.row = Math.max(0, this.row - first);
+    else if (final === "B") this.row = Math.min(this.rows - 1, this.row + first);
+    else if (final === "C") this.column = Math.min(this.columns - 1, this.column + first);
+    else if (final === "L") {
+      for (let line = 0; line < first; line += 1) {
+        this.screen.splice(this.bottom, 1);
+        this.screen.splice(this.row, 0, this.blank());
+      }
+    } else if (final === "J" && (body === "" || numbers[0] === 0)) {
+      at(this.screen, this.row).fill(" ", this.column);
+      for (let row = this.row + 1; row < this.rows; row += 1) this.screen[row] = this.blank();
     } else if (final === "K" && numbers[0] === 2) this.screen[this.row] = this.blank();
     else if (final === "J" && numbers[0] === 2) {
       for (let row = 0; row < this.rows; row += 1) this.screen[row] = this.blank();
@@ -277,5 +288,62 @@ describe("inline split-footer", () => {
     const regions = [...written.matchAll(SCROLL_REGION)];
     expect(regions.filter(([, top, bottom]) => top === bottom)).toEqual([]);
     expect(written).toContain("\u001b[10;1H\n");
+  });
+
+  /** A shell that has printed two lines and left the cursor on the third row. */
+  function underPrompt(exitFooter: "keep" | "clear") {
+    const inline = setup();
+    inline.terminal.handle.placeFooter({ anchorCursor: true, clearOnExit: exitFooter === "clear" });
+    inline.view.apply(textBytes("$ one\r\n$ two\r\n"));
+    return inline;
+  }
+
+  it("starts a cursor footer under the prompt and keeps rows above it in order", async () => {
+    const { terminal, view, flush, frame } = underPrompt("keep");
+    await frame("\u001b[2J\u001b[Hf1\u001b[2;1Hf2\u001b[3;1Hf3");
+    expect(view.lines().slice(0, 5)).toEqual(["$ one", "$ two", "f1", "f2", "f3"]);
+
+    await terminal.handle.writeAbove(["r1", "r2"]);
+    flush();
+    expect(view.lines().slice(0, 7)).toEqual(["$ one", "$ two", "r1", "r2", "f1", "f2", "f3"]);
+
+    await terminal.handle.writeAbove(["r3", "r4", "r5", "r6", "r7"]);
+    flush();
+    expect(committed(view)).toEqual([
+      ...["$ one", "$ two", "r1", "r2", "r3", "r4", "r5", "r6", "r7"],
+      ...["f1", "f2", "f3"],
+    ]);
+  });
+
+  it("erases a cursor footer on exit when asked, and goes on where it stood", async () => {
+    const { terminal, view, flush, frame } = underPrompt("clear");
+    await frame("\u001b[2J\u001b[Hf1");
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    flush();
+    expect(committed(view)).toEqual(["$ one", "$ two"]);
+    expect([view.row, view.column]).toEqual([2, 0]);
+  });
+
+  it("erases a bottom footer on exit when asked", async () => {
+    const { terminal, view, flush, frame } = setup();
+    terminal.handle.placeFooter({ anchorCursor: false, clearOnExit: true });
+    await terminal.handle.writeAbove(["r1"]);
+    await frame("f1", "f2", "f3");
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    flush();
+    expect(committed(view)).toEqual(["r1"]);
+    expect(view.row).toBe(7);
+  });
+
+  it("rewrites rows still on screen without erasing the scrollback", async () => {
+    const { output, terminal, view, flush, frame } = setup();
+    await terminal.handle.writeAbove(Array.from({ length: 9 }, (_, index) => `r${index}`));
+    await frame("f1", "f2", "f3");
+    const before = output.writes.length;
+    await terminal.handle.rewriteAbove(["r7", "r8"], ["new7", "new8"], 0);
+    flush();
+    const written = output.writes.slice(before).map((bytes) => new TextDecoder().decode(bytes));
+    expect(written.join("")).not.toContain("\u001b[3J");
+    expect(committed(view).slice(-4)).toEqual(["r5", "r6", "new7", "new8"]);
   });
 });

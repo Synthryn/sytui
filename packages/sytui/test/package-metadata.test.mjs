@@ -230,6 +230,7 @@ test("keeps the facade export map on its canonical public roots", () => {
     "./starter",
     "./testing",
     "./bundler",
+    "./lint",
     "./jsx-runtime",
     "./jsx-dev-runtime",
     "./package.json",

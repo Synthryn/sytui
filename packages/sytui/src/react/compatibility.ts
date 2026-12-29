@@ -35,7 +35,7 @@ export function assertReactCompatibility(
     {
       code: "SYTUI_REACT_INCOMPATIBLE_VERSION",
       remedy:
-        "Install react@19.3.0 and react-reconciler@0.34.0, remove incompatible overrides, and reinstall sytui.",
+        "Install react@19.3.0 and react-reconciler@0.34.0, remove incompatible overrides, and reinstall @synthryn/sytui.",
     },
   );
 }

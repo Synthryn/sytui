@@ -113,10 +113,10 @@ pub use sytui_engine_style_runtime::{
     ConditionAttributeNamespace, ConditionDiagnosticCode, ConditionError, ConditionNodeEvidence,
     ConditionState, ConditionTarget, ContrastPreference, MAX_CONDITION_TREE_DEPTH,
     MAX_STYLE_RELATIONSHIP_NODES, ProgramEnvironment, RelationshipNode, StyleCache,
-    StyleCacheContext, StyleCacheNodeIdentity, StyleConditionEngine, StyleParameterBatch,
-    StyleParameterErrorKind, StyleParameterUpdate, StyleProgram, StyleProgramError,
-    StyleRelationshipMutation, compile_style_program_source,
-    compile_style_program_source_with_extensions, condition_evidence,
+    StyleCacheContext, StyleCacheNodeIdentity, StyleConditionEngine, StyleDiagnostic,
+    StyleParameterBatch, StyleParameterErrorKind, StyleParameterUpdate, StyleProgram,
+    StyleProgramError, StyleRelationshipMutation, compile_style_program_source,
+    compile_style_program_source_with_extensions, condition_evidence, validate_programs,
 };
 pub use sytui_engine_text::{
     CJK_WIDE_UNICODE_PROFILE, CellRole, CursorLocation, CursorShape, DEFAULT_UNICODE_PROFILE,

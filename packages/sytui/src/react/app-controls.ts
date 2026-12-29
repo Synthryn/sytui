@@ -296,6 +296,33 @@ export type SytuiTerminalTitleReceipt =
  */
 export type SytuiTerminalTitle = (title: string | null) => Promise<SytuiTerminalTitleReceipt>;
 
+/**
+ * Progress as `<progress>` has it: `value` of `max` (default 1), indeterminate without a `value`.
+ * `state` colours a determinate bar.
+ */
+export interface SytuiProgress {
+  readonly value?: number;
+  readonly max?: number;
+  readonly state?: "error" | "normal" | "paused";
+}
+
+export type SytuiTerminalProgressReceipt =
+  | Readonly<{ readonly set: true }>
+  | Readonly<{
+      readonly set: false;
+      readonly reason: "failed" | "invalid" | "unavailable" | "unsupported";
+      readonly message: string;
+    }>;
+
+/**
+ * Shows progress on the terminal's tab or taskbar (`OSC 9 ; 4`); `null` removes it, as does closing
+ * the app. Only for terminals known to draw it (Ghostty, Windows Terminal, iTerm2 3.6 and newer),
+ * since others show a notification instead; anywhere else it is refused as `unsupported`.
+ */
+export type SytuiTerminalProgress = (
+  progress: SytuiProgress | null,
+) => Promise<SytuiTerminalProgressReceipt>;
+
 /** Outcome of one `writeSequence`. `written` means the bytes went out, not that the terminal acted on them. */
 export type SytuiSequenceReceipt =
   | Readonly<{ readonly written: true }>

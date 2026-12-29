@@ -47,38 +47,35 @@ interface StarterFile {
   readonly contents: string;
 }
 
+/** The skill the package ships, seen from the built module and from the source tree. */
+const SKILL_SOURCES = ["../skills/sytui/SKILL.md", "../../../skills/sytui/SKILL.md"] as const;
+const SKILL_PATH = ".claude/skills/sytui/SKILL.md";
+
 const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9-]{0,62}$/u;
 
 /** Generate a fresh TSX application without downloading packages or touching a non-empty directory. */
 export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarterResult {
   const directory = validateDirectory(options.directory);
-  const packageName = validateProjectName(options.name ?? basename(directory));
+  const packageName = validateProjectName(options.name ?? nameFromDirectory(basename(directory)));
   ensureEmptyDirectory(directory);
-  const files = starterFiles(packageName);
+  const files = [...starterFiles(packageName), ...skillFiles()];
+  // A repository may be a mount point, or sit where its parent cannot be written.
+  const repository = holdsRepository(directory);
   let stagingDirectory: string;
   try {
-    stagingDirectory = createStagingDirectory(directory);
+    stagingDirectory = createStagingDirectory(directory, repository);
   } catch (cause: unknown) {
-    throw new SytuiStarterError(
-      "starter-write-failed",
-      `could not prepare the starter in ${directory}`,
-      "choose an empty writable directory and run the starter again",
-      cause,
-    );
+    throw writeFailure(`could not prepare the starter in ${directory}`, cause);
   }
 
   try {
     for (const file of files) writeStarterFile(stagingDirectory, file);
-    commitStagedFiles(directory, stagingDirectory);
+    if (repository) publishBesideRepository(directory, stagingDirectory);
+    else commitStagedFiles(directory, stagingDirectory);
   } catch (cause: unknown) {
     cleanupStagingDirectory(stagingDirectory);
     if (cause instanceof SytuiStarterError) throw cause;
-    throw new SytuiStarterError(
-      "starter-write-failed",
-      `could not write the starter in ${directory}`,
-      "choose an empty writable directory and run the starter again",
-      cause,
-    );
+    throw writeFailure(`could not write the starter in ${directory}`, cause);
   }
 
   return Object.freeze({
@@ -86,6 +83,26 @@ export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarter
     packageName,
     files: Object.freeze(files.map((file) => file.path)),
   });
+}
+
+function writeFailure(message: string, cause: unknown): SytuiStarterError {
+  return new SytuiStarterError(
+    "starter-write-failed",
+    message,
+    "choose an empty writable directory and run the starter again",
+    cause,
+  );
+}
+
+/** A directory name as a package name: `My_App` is `my-app`. */
+function nameFromDirectory(directory: string): string {
+  const slug = directory
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^[^a-z]+/u, "")
+    .slice(0, 63)
+    .replace(/-$/u, "");
+  return slug === "" ? directory : slug;
 }
 
 /** Familiar short alias for callers embedding the starter generator. */
@@ -99,7 +116,6 @@ function validateDirectory(value: string): string {
       "pass one empty directory path to `sytui starter`",
     );
   }
-  rejectTraversal(value, "directory");
   const directory = resolve(value);
   if (dirname(directory) === directory) {
     throw new SytuiStarterError(
@@ -123,16 +139,7 @@ function validateProjectName(value: string): string {
   return value;
 }
 
-function rejectTraversal(value: string, subject: string): void {
-  const segments = value.replaceAll("\\", "/").split("/");
-  if (!segments.includes("..")) return;
-  throw new SytuiStarterError(
-    "starter-path-traversal",
-    `starter ${subject} cannot contain a parent-directory segment`,
-    "pass a resolved destination below the directory where the app should be created",
-  );
-}
-
+/** Refuse a destination that holds files; a fresh `git init` is not one. */
 function ensureEmptyDirectory(directory: string): void {
   try {
     if (!fs.existsSync(directory)) {
@@ -146,7 +153,7 @@ function ensureEmptyDirectory(directory: string): void {
         "choose a new directory path",
       );
     }
-    if (fs.readdirSync(directory).length > 0) {
+    if (fs.readdirSync(directory).some((name) => name !== ".git")) {
       throw new SytuiStarterError(
         "starter-directory-not-empty",
         `starter destination is not empty: ${directory}`,
@@ -164,8 +171,38 @@ function ensureEmptyDirectory(directory: string): void {
   }
 }
 
-function createStagingDirectory(directory: string): string {
-  return fs.mkdtempSync(join(dirname(directory), `.${basename(directory)}.sytui-starter-`));
+function holdsRepository(directory: string): boolean {
+  return fs.existsSync(join(directory, ".git"));
+}
+
+/**
+ * A folder that is already a repository keeps its `.git`: the files move in one by one, and a
+ * failure takes the ones already moved out again.
+ */
+function publishBesideRepository(directory: string, stagingDirectory: string): void {
+  const moved: string[] = [];
+  try {
+    for (const name of fs.readdirSync(stagingDirectory)) {
+      const target = join(directory, name);
+      if (fs.existsSync(target)) {
+        throw destinationConflictError(directory, "non-empty-directory", new Error(target));
+      }
+      fs.renameSync(join(stagingDirectory, name), target);
+      moved.push(target);
+    }
+    fs.rmdirSync(stagingDirectory);
+  } catch (cause: unknown) {
+    for (const path of moved) fs.rmSync(path, { force: true, recursive: true });
+    throw cause;
+  }
+}
+
+/** Beside the destination, so it can be renamed over it; inside a repository, which stays. */
+function createStagingDirectory(directory: string, repository: boolean): string {
+  const prefix = repository
+    ? join(directory, ".sytui-starter-")
+    : join(dirname(directory), `.${basename(directory)}.sytui-starter-`);
+  return fs.mkdtempSync(prefix);
 }
 
 function commitStagedFiles(directory: string, stagingDirectory: string): void {
@@ -310,23 +347,78 @@ function writeStarterFile(directory: string, file: StarterFile): void {
   fs.writeFileSync(output, file.contents, { encoding: "utf8", flag: "wx" });
 }
 
-const AGENT_NOTES = `# Notes for coding agents
+const AGENT_NOTES = `<!-- BEGIN:sytui -->
+# This is not the web and not Ink
 
-This app is built with SyTUI. Before writing UI code, read
-\`node_modules/@synthryn/sytui/skills/sytui/SKILL.md\`. The guides are in
-\`node_modules/@synthryn/sytui/docs/\`.
+React and Tailwind v4 classes, drawn by a native engine in a terminal. There is no DOM.
+Before you write UI, read the page you need in \`node_modules/@synthryn/sytui/docs/\`:
 
-Unlike a web page, the first focusable element has focus at start without showing it: the first Tab
-or Shift+Tab shows it there and moves nothing. Count that press in tests.
+- \`getting-started.md\`: setup, \`run()\`, testing, \`sytui dev\` and \`sytui test\`
+- \`guides/api.md\`: the public API
+- \`guides/product-guide.md\`: which component to use
+- \`guides/sizing.md\`: size, width and words
+- \`tailwind-support.md\` and \`limitations.md\`: what a class does on each route
+
+The skill in \`.claude/skills/sytui/SKILL.md\` has the same rules at length.
+
+- Use the package's component, never your own: Button, ToggleButton, TextField with Input or
+  TextArea, Checkbox, Switch, RadioGroup, Select, ComboBox, Slider, Tabs, Table, Dialog in Modal,
+  Menu, Toolbar, Chart, ProgressBar, VirtualFeed (long or streaming lists), Markdown.
+- Components come finished. A \`className\` string adds to the look; choose emphasis with
+  \`variant\` and height with \`size\` (\`small\`, \`default\`, \`large\`, \`icon\`). Do not give a control
+  padding or a height.
+- Colours are names, not values: \`bg-background bg-muted text-foreground text-muted-foreground
+  text-destructive border-border\`.
+- Sizes count terminal cells, not pixels. Breakpoints are measured in columns.
+- \`onChange\` gives the value, not an event. Key events have \`key\` and \`modifiers\` (\`["shift"]\`), no
+  \`shiftKey\`.
+- Give every control a name: \`aria-label\` or a \`Label\` child. Put \`autoFocus\` on the field the
+  user types in first.
+- Unlike a web page, the first focusable element has focus at start without showing it: the first Tab
+  or Shift+Tab shows it there and moves nothing. Count that press in tests.
+
+Done means: \`npm run check\` passes (types, lint, tests).
+<!-- END:sytui -->
 `;
+
+/** The agent skill, copied into the project from the installed package. */
+function skillFiles(): readonly StarterFile[] {
+  const source = SKILL_SOURCES.map((path) => new URL(path, import.meta.url)).find((url) =>
+    fs.existsSync(url),
+  );
+  return source === undefined
+    ? []
+    : [{ path: SKILL_PATH, contents: fs.readFileSync(source, "utf8") }];
+}
+
+/** `npm run lint`: the framework's own rules for classes and components a terminal cannot honour. */
+function lintConfig(): string {
+  const errors = ["known-class", "focus-lost", "keymap"];
+  const warnings = [
+    "inert-class",
+    "flex-needs-flex",
+    "text-in-one-line",
+    "no-inert-tag",
+    "use-component",
+    "no-control-height",
+    "one-size-per-row",
+    "name-controls",
+  ];
+  const rules: Record<string, "error" | "warn"> = {};
+  for (const name of errors) rules[`sytui/${name}`] = "error";
+  for (const name of warnings) rules[`sytui/${name}`] = "warn";
+  return `${JSON.stringify({ jsPlugins: ["@synthryn/sytui/lint"], rules }, null, 2)}\n`;
+}
 
 function starterFiles(packageName: string): readonly StarterFile[] {
   return Object.freeze([
     { path: "package.json", contents: packageManifest(packageName) },
     { path: "tsconfig.json", contents: projectTypeScriptConfig() },
+    { path: ".oxlintrc.json", contents: lintConfig() },
     { path: "README.md", contents: projectReadme(packageName) },
     { path: "AGENTS.md", contents: AGENT_NOTES },
-    { path: ".gitignore", contents: "dist/\nnode_modules/\n" },
+    { path: "CLAUDE.md", contents: "@AGENTS.md\n" },
+    { path: ".gitignore", contents: ".sytui-dev/\ndist/\nnode_modules/\n" },
     { path: "sytui.config.ts", contents: starterConfigSource() },
     { path: "src/app.tsx", contents: starterAppSource() },
     { path: "src/main.tsx", contents: starterMainSource() },
@@ -344,12 +436,14 @@ function packageManifest(packageName: string): string {
       type: "module",
       description: "SyTUI starter application",
       scripts: {
+        dev: "sytui dev src/main.tsx --watch sytui.config.ts",
         build: "tsc -p tsconfig.json",
         start: "npm run build && node dist/main.js",
         test: "npm run build && node --test dist/app.test.js",
         "start:bun": "npm run build && bun dist/main.js",
         "test:bun": "npm run build && bun test dist/bun-smoke.test.js",
-        check: "npm test",
+        lint: "oxlint src",
+        check: "npm run lint && npm test",
       },
       dependencies: {
         react: "19.3.1",
@@ -358,6 +452,12 @@ function packageManifest(packageName: string): string {
       devDependencies: {
         "@types/react": "19.3.0",
         "@types/node": "^22.0.0",
+        // `sytui dev` and `sytui test` bundle with esbuild; with the two transform packages a save
+        // keeps the app's state.
+        esbuild: "^0.28.0",
+        "oxc-transform": "^0.164.0",
+        oxlint: "^1.94.0",
+        "react-refresh": "^0.18.0",
         typescript: "^5.9.0",
       },
       engines: { node: ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27", bun: ">=1.3 <2" },
@@ -372,6 +472,8 @@ function projectTypeScriptConfig(): string {
     {
       compilerOptions: {
         target: "ES2022",
+        // No "dom": \`window\` and \`document\` do not exist in a terminal.
+        lib: ["ES2023"],
         module: "NodeNext",
         moduleResolution: "NodeNext",
         jsx: "react-jsx",
@@ -406,6 +508,11 @@ A SyTUI starter app. SyTUI is alpha software: APIs can change between releases.
 \`\`\`sh
 npm install
 \`\`\`
+
+## Develop
+
+\`npm run dev\` runs the app and follows your edits in \`src/\`. Types are not checked there:
+\`npm run check\` does that, then lints and tests.
 
 ## Start
 

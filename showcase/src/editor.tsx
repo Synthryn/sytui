@@ -281,8 +281,8 @@ export function EditorLayout(): ReactElement {
                     <Tab
                       key={path}
                       id={path}
-                      className={({ isSelected }) =>
-                        `px-3 rounded-t-lg ${isSelected ? "bg-background text-foreground font-bold" : "bg-card text-muted-foreground"}`
+                      className={({ isSelected, isFocusVisible }) =>
+                        `px-3 rounded-t-lg ${isFocusVisible ? "underline" : ""} ${isSelected ? "bg-background text-foreground font-bold" : "bg-card text-muted-foreground"}`
                       }
                     >
                       {baseName(path)}

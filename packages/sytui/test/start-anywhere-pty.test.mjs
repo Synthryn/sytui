@@ -4,7 +4,7 @@ import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ptySupport } from "./pty/node-pty-test-helper.mjs";
+import { ptySupport, toolSkip } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { until } from "./support/until.mjs";
 
@@ -107,7 +107,7 @@ for (const work of ["socket", "pbkdf2"]) {
 const hasBun = spawnSync("bun", ["--version"], { stdio: "ignore" }).status === 0;
 test(
   "a redirected run ends under Bun while a top-level await is pending",
-  { skip: skip || (hasBun ? false : "Bun is not installed") },
+  { skip: skip || toolSkip(hasBun, "Bun") },
   async (t) => {
     const screen = start(t, `${CHILD_COMMAND} </dev/null | cat; echo SYTUI_DONE`, {
       SYTUI_TEST_RUN_NODE: "bun",

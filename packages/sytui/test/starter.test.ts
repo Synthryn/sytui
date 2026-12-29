@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 
 import { describe, expect, it, vi } from "vitest";
 import { generateSytuiStarter, type SytuiStarterOptions } from "../src/starter.ts";
+import plugin from "../src/lint.ts";
 import { VERSION } from "../src/runtime/version.ts";
 
 interface FsHooks {
@@ -68,30 +69,43 @@ describe("sytui starter", () => {
       expect(firstResult.files).toEqual([
         "package.json",
         "tsconfig.json",
+        ".oxlintrc.json",
         "README.md",
         "AGENTS.md",
+        "CLAUDE.md",
         ".gitignore",
         "sytui.config.ts",
         "src/app.tsx",
         "src/main.tsx",
         "src/app.test.tsx",
         "src/bun-smoke.test.tsx",
+        ".claude/skills/sytui/SKILL.md",
       ]);
       expect(secondResult.files).toEqual(firstResult.files);
       expect(readGeneratedFiles(first, firstResult.files)).toEqual(
         readGeneratedFiles(second, secondResult.files),
       );
 
+      // Every configured rule exists in the plugin, and the two agree on what is an error.
+      expect(readRecord(join(first, ".oxlintrc.json")).rules).toEqual(
+        plugin.configs.recommended.rules,
+      );
+
       const manifest = readRecord(join(first, "package.json"));
       expect(manifest.dependencies).toEqual({ react: "19.3.1", "@synthryn/sytui": VERSION });
       expect(JSON.stringify(manifest.devDependencies)).not.toContain('"@sytui/');
+      // What `sytui dev`, `sytui test` and `npm run lint` resolve from the project.
+      for (const tool of ["esbuild", "oxc-transform", "react-refresh", "oxlint"])
+        expect(manifest.devDependencies).toHaveProperty(tool);
       expect(manifest.scripts).toEqual({
+        dev: "sytui dev src/main.tsx --watch sytui.config.ts",
         build: "tsc -p tsconfig.json",
         start: "npm run build && node dist/main.js",
         test: "npm run build && node --test dist/app.test.js",
         "start:bun": "npm run build && bun dist/main.js",
         "test:bun": "npm run build && bun test dist/bun-smoke.test.js",
-        check: "npm test",
+        lint: "oxlint src",
+        check: "npm run lint && npm test",
       });
       expect(manifest.engines).toEqual({
         node: ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27",
@@ -130,13 +144,65 @@ describe("sytui starter", () => {
     }
   });
 
+  it("fills a fresh repository, names the package after the folder and allows ..", () => {
+    const root = temporaryRoot();
+    try {
+      const repository = join(root, "My_App");
+      fs.mkdirSync(join(repository, ".git"), { recursive: true });
+      fs.writeFileSync(join(repository, ".git/HEAD"), "ref: refs/heads/main\n");
+      const result = generateSytuiStarter({ directory: `${repository}/../My_App` });
+      expect(result.packageName).toBe("my-app");
+      expect(fs.readFileSync(join(repository, ".git/HEAD"), "utf8")).toContain("main");
+      expect(fs.existsSync(join(repository, "src/app.tsx"))).toBe(true);
+    } finally {
+      cleanup(root);
+    }
+  });
+
+  it("fills a repository whose parent cannot be written", () => {
+    const root = temporaryRoot();
+    const repository = join(root, "mounted");
+    fs.mkdirSync(join(repository, ".git"), { recursive: true });
+    fs.chmodSync(root, 0o500);
+    try {
+      const result = generateSytuiStarter({ directory: repository });
+      expect(fs.readdirSync(repository).toSorted()).toEqual(
+        [
+          ...new Set([".git", ...result.files.map((file) => file.replace(/\/.*$/u, ""))]),
+        ].toSorted(),
+      );
+    } finally {
+      fs.chmodSync(root, 0o700);
+      cleanup(root);
+    }
+  });
+
+  it("leaves a repository as it was when a file cannot be moved in", () => {
+    const root = temporaryRoot();
+    const repository = join(root, "interrupted");
+    fs.mkdirSync(join(repository, ".git"), { recursive: true });
+    let renames = 0;
+    hooks.rename = () => {
+      renames += 1;
+      throwAtWrite(renames, 3);
+    };
+    try {
+      expect(() => generateSytuiStarter({ directory: repository })).toThrowError(
+        expect.objectContaining({ code: "starter-write-failed" }),
+      );
+      expect(fs.readdirSync(repository)).toEqual([".git"]);
+    } finally {
+      hooks.rename = undefined;
+      cleanup(root);
+    }
+  });
+
   it("rejects traversal, invalid names, and non-empty destinations", () => {
     const root = temporaryRoot();
     try {
       const cases: readonly [SytuiStarterOptions, string][] = [
-        [{ directory: `${root}/../escape` }, "starter-path-traversal"],
         [{ directory: join(root, "name-escape"), name: "../escape" }, "starter-path-traversal"],
-        [{ directory: join(root, "bad name") }, "starter-invalid-name"],
+        [{ directory: join(root, "123") }, "starter-invalid-name"],
       ];
       for (const [options, code] of cases) {
         expect(() => generateSytuiStarter(options)).toThrowError(expect.objectContaining({ code }));
@@ -145,7 +211,7 @@ describe("sytui starter", () => {
       const occupied = join(root, "occupied");
       const occupiedFile = join(occupied, "keep.txt");
       const result = generateSytuiStarter({ directory: occupied, name: "occupied" });
-      expect(result.files).toHaveLength(10);
+      expect(result.files).toHaveLength(13);
       fs.writeFileSync(occupiedFile, "keep\n");
       expect(() => generateSytuiStarter({ directory: occupied, name: "occupied" })).toThrowError(
         expect.objectContaining({ code: "starter-directory-not-empty" }),
@@ -218,7 +284,7 @@ describe("sytui starter", () => {
 
     try {
       const result = generateSytuiStarter({ directory: destination, name: "fallback" });
-      expect(result.files).toHaveLength(10);
+      expect(result.files).toHaveLength(13);
       expect(fs.existsSync(join(destination, "package.json"))).toBe(true);
     } finally {
       hooks.rename = undefined;

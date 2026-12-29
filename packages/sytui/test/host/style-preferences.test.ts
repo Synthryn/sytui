@@ -71,6 +71,14 @@ describe("desktop preferences", () => {
     });
   });
 
+  it("reads the Windows switches", async () => {
+    expect(await querySystemPreferences("win32", () => Promise.resolve("False True"))).toEqual({
+      reducedMotion: true,
+      contrast: "more",
+    });
+    expect(await querySystemPreferences("win32", () => Promise.resolve("True False"))).toEqual({});
+  });
+
   it("says nothing where the system has no answer", async () => {
     for (const platform of ["darwin", "linux", "win32"] as const)
       expect(await querySystemPreferences(platform, () => Promise.resolve(""))).toEqual({});

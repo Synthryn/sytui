@@ -88,6 +88,7 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly highlightCode?: (...args: readonly unknown[]) => unknown;
   readonly diffText?: (...args: readonly unknown[]) => unknown;
   readonly imageError?: (...args: readonly unknown[]) => unknown;
+  readonly validatePrograms?: (...args: readonly unknown[]) => unknown;
   readonly NativeChildPty?: NativeChildPtyConstructor;
   readonly nativeMessages?: (...args: readonly unknown[]) => unknown;
 }
@@ -168,6 +169,13 @@ export interface HeldStderr {
   release(): string | null;
 }
 
+/** What `validatePrograms` found wrong with one declaration of a class. */
+export interface NativeClassFinding {
+  readonly candidate: string;
+  readonly code: string;
+  readonly reason: string;
+}
+
 export interface NativeBinding {
   readonly artifactIdentity?: NativeArtifactIdentity;
   readonly NativeSession: new () => NativeSessionHandle;
@@ -183,6 +191,8 @@ export interface NativeBinding {
   readonly restoreConsole?: () => void;
   /** Rust-canonical Markdown parsing and highlighting, absent when the artifact predates them. */
   readonly markup?: MarkupProvider;
+  /** The declaration checks of program packets without a session, absent when the artifact predates them. */
+  readonly validatePrograms?: (packets: readonly Uint8Array[]) => readonly NativeClassFinding[];
   /** Child processes on their own PTY, absent when the artifact predates them or has no PTYs. */
   readonly childProcess?: ChildProcessProvider;
   /** Messages the Rust core owns and the host classifies native errors by. */

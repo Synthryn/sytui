@@ -87,14 +87,49 @@ describe("testing: waiting and input", () => {
     await expect(user.type("a{Enter}")).rejects.toThrow(/user\.keyboard\("\{Enter\}"\)/u);
     await expect(user.keyboard("Enter")).rejects.toThrow(/write \{Enter\}/u);
     await expect(user.pointer({ target, action: "drag" })).rejects.toThrow(/needs `to`/u);
-    // Not a literal, so the misspelt option reaches the runtime check.
-    const misspelt = { target, buton: "middle" };
-    await expect(user.pointer(misspelt)).rejects.toThrow(/buton/u);
+    await expect(user.pointer(Object.assign({ target }, { buton: "middle" }))).rejects.toThrow(
+      /buton/u,
+    );
+  });
+
+  it("delivers Alt+Enter, taps, and refuses an end point outside a drag", async () => {
+    view = await render(<Keys />, { columns: 100 });
+    const { user } = view;
+    const target = view.getByRole("button");
+    await user.keyboard("{Alt+Enter}");
+    expect(view.frame()).toContain("keys Enter");
+    await user.pointer({ target, action: "tap" });
+    await expect(user.pointer({ target, to: { column: 0, row: 0 } })).rejects.toThrow(/drag/u);
+  });
+
+  it("finds an element by test id with the box it covers", async () => {
+    view = await render(
+      <div className="p-1">
+        <div data-testid="box" className="h-8 w-12">
+          <span>inside</span>
+        </div>
+      </div>,
+    );
+    expect(view.getByTestId("box")).toMatchObject({
+      text: "inside",
+      bounds: { column: 1, row: 1, width: 6, height: 2 },
+    });
+    expect(view.queryByTestId("missing")).toBeNull();
+  });
+
+  it("writes the screen with its colours as ANSI and HTML, at the asked colour depth", async () => {
+    view = await render(<span className="font-bold text-[#123456]">a&lt;b</span>, {
+      styleEnvironment: { colorDepth: "truecolor" },
+    });
+    expect(view.cellAt(0, 0).foreground).toBe("rgb(18,52,86)");
+    expect(view.ansi()).toContain("1;38;2;18;52;86");
+    expect(view.html()).toContain('color:rgb(18,52,86);font-weight:bold">a&lt;b</span>');
   });
 
   it("does not keep the process alive for an app that was never unmounted", async () => {
     const before = held();
     view = await render(<span>left mounted</span>);
-    expect(held()).toBe(before);
+    // Other timers may end meanwhile; none may be added.
+    expect(held()).toBeLessThanOrEqual(before);
   });
 });

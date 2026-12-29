@@ -145,6 +145,17 @@ pub fn diff_text(request: NativeDiffRequest) -> napi::Result<String> {
     core::native_diff_text(request).map_err(Into::into)
 }
 
+/// Runs the declaration checks of program packets without a session, conditions ignored.
+///
+/// # Errors
+///
+/// Returns a binding error when a packet is malformed.
+#[napi(catch_unwind)]
+#[allow(clippy::needless_pass_by_value, reason = "napi hands the buffers over by value")]
+pub fn validate_programs(packets: Vec<Buffer>) -> napi::Result<Vec<NativeStyleDiagnostic>> {
+    core::native_validate_programs(packets.iter().map(|packet| &**packet)).map_err(Into::into)
+}
+
 /// Decodes one image the way a frame does and returns why it cannot be drawn, or null.
 #[napi(catch_unwind)]
 #[allow(clippy::needless_pass_by_value, reason = "napi hands the buffer over by value")]

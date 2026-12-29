@@ -73,7 +73,7 @@ export function parseKeySequence(source: string): InteractionResult<readonly Key
     const parts = token.split("+");
     const sourceKey = parts.pop();
     if (sourceKey === undefined || sourceKey.length === 0) {
-      return invalidKeymap("a key after any modifiers", token);
+      return invalidKeymap("a key after any modifiers (write plus for the + key)", token);
     }
     const modifiers: KeyModifier[] = [];
     for (const part of parts) {

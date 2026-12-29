@@ -209,11 +209,15 @@ jobs:
         if: matrix.shard == 'unit' || matrix.shard == 'pty' || matrix.shard == 'memcheck'
         run: echo "SYTUI_NATIVE_PREBUILT=1" >> "$GITHUB_ENV"
       - name: Install Bun
-        if: matrix.shard == 'runtime-bun'
+        if: matrix.shard == 'runtime-bun' || matrix.shard == 'pty'
         run: npm install --global bun@1.3.14
       - name: Install Deno
         if: matrix.shard == 'runtime-deno'
         run: npm install --global deno@2.9.10
+      # The PTY tests require it: without it they fail where they would otherwise be skipped.
+      - name: Install tmux
+        if: matrix.shard == 'pty'
+        run: sudo apt-get update && sudo apt-get install --yes tmux
       - name: Install the sanitizer toolchain
         if: startsWith(matrix.shard, 'asan-') || matrix.shard == 'tsan' || matrix.shard == 'miri'
         run: rustup toolchain install nightly-2026-09-21 --profile minimal --component rust-src,miri

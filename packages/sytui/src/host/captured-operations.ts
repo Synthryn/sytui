@@ -1,7 +1,7 @@
 import type { TerminalScreenGeometry } from "./screen.ts";
 
-export type OutputWrite = (bytes: Uint8Array, callback?: WriteCallback) => boolean;
-export type CapturedWrite = (...arguments_: unknown[]) => boolean;
+/** One queued write of the captured stream, and the helpers that settle it. */
+
 export type WriteCallback = (error?: Error) => void;
 
 export interface OutputOperation {
@@ -21,24 +21,6 @@ export interface OutputOperation {
   error: Error | undefined;
   resolve: (() => void) | undefined;
   reject: ((error: Error) => void) | undefined;
-}
-
-type OutputWriteMethod = (...arguments_: unknown[]) => unknown;
-
-export function createOutputWriter(output: object): OutputWrite {
-  const value = Reflect.get(output, "write") as unknown;
-  if (!isOutputWriteMethod(value)) throw new TypeError("stdio output must be writable");
-  return (bytes: Uint8Array, callback?: WriteCallback): boolean => {
-    const result = Reflect.apply(
-      value,
-      output,
-      callback === undefined ? [bytes] : [bytes, callback],
-    );
-    if (typeof result !== "boolean") {
-      throw new TypeError("stdio output write must return boolean");
-    }
-    return result;
-  };
 }
 
 export function createOperation(
@@ -94,10 +76,6 @@ export function inheritedWrite(output: object): unknown {
     prototype = Reflect.getPrototypeOf(prototype);
   }
   return undefined;
-}
-
-export function isOutputWriteMethod(value: unknown): value is OutputWriteMethod {
-  return typeof value === "function";
 }
 
 export function asOutputError(cause: unknown, fallback: string): Error {

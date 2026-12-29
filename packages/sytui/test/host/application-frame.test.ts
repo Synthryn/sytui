@@ -25,4 +25,13 @@ describe("application frame remedy", () => {
       "see 100%.mjs:2",
     );
   });
+
+  it("reads Windows frames, skipping dependencies spelled with backslashes", () => {
+    const error = failed(
+      "x",
+      "    at dep (C:\\app\\node_modules\\dep\\index.js:1:1)",
+      "    at send (C:\\app\\chat.tsx:81:5)",
+    );
+    expect(applicationFrameRemedy(error)).toBe("see chat.tsx:81");
+  });
 });

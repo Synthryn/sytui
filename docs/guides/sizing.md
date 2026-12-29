@@ -92,6 +92,30 @@ between stacked tall controls so that their rings do not run into each other.
 A button is as wide as its words. `className="w-full"` makes it fill its parent; `w-[20ch]` makes
 it twenty columns. The label stays in the middle.
 
+## Density
+
+A cell is coarse, so padding, margin and gap often come to a part of one. `density` says how such a
+length is rounded. Sizes and borders are not affected.
+
+| `density`   | Rounding                                                                         |
+| ----------- | -------------------------------------------------------------------------------- |
+| `"up"`      | To the nearest cell, and any length above zero keeps at least one (the default). |
+| `"nearest"` | To the nearest cell, so less than half a cell is none.                           |
+| `"floor"`   | Whole cells only: the most compact.                                              |
+
+Set it for the app with `run(<App />, { density: "floor" })`, or for one part of it with the
+`--density` variable of a `ThemeProvider`:
+
+```tsx
+import { Button, ThemeProvider } from "@synthryn/sytui";
+
+export const compact = (
+  <ThemeProvider theme={{ "--density": "floor" }}>
+    <Button>Save</Button>
+  </ThemeProvider>
+);
+```
+
 ## Classes add
 
 A `className` adds to the component's own styles, and wins only where both set the same thing.

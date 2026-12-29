@@ -280,20 +280,7 @@ fn image_diagnostic(node: sytui_protocol::NodeId) -> crate::NativeStyleDiagnosti
 }
 
 fn take_style_diagnostics(candidate: &mut Engine) -> Vec<crate::NativeStyleDiagnostic> {
-    candidate
-        .take_style_diagnostics()
-        .into_iter()
-        .map(|diagnostic| crate::NativeStyleDiagnostic {
-            handle: diagnostic.handle.node().get().to_string(),
-            program_id: diagnostic.program_id,
-            candidate: diagnostic.candidate,
-            property: diagnostic.property,
-            value: diagnostic.value,
-            code: diagnostic.code.to_owned(),
-            reason: diagnostic.reason,
-            remedy: diagnostic.remedy,
-        })
-        .collect()
+    candidate.take_style_diagnostics().into_iter().map(crate::NativeStyleDiagnostic::from).collect()
 }
 
 /// Rebuild the interaction geometry and hit regions for a layout that cannot share the

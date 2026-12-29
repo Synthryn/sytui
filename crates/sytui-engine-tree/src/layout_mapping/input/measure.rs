@@ -7,6 +7,9 @@ use super::{
     lowered, measurement_token, proportional_request, text_cells, text_of,
 };
 
+/// The content width of a text area nothing else sizes: the width an empty field's text has.
+const TEXT_AREA_COLUMNS: u32 = 8;
+
 impl LayoutMapper {
     /// Cells a text cell spans in layout: the display size on the pixel route, always 1 on the
     /// cell route, which cannot draw larger glyphs and must not clip a layout sized for them.
@@ -175,6 +178,9 @@ impl LayoutMapper {
         node: &RetainedNode,
     ) -> Result<Option<MeasuredIntrinsic>, LayoutMappingError> {
         let Some(text) = Self::node_text(node) else { return Ok(None) };
+        // A wrapping input (a text area) has a default width of its own, as in a browser: its
+        // value never widens it.
+        let area = matches!(node.properties.get("inputWrap"), Some(PropertyValue::Bool(true)));
         if text.is_empty() {
             // Input leaves still need one terminal row for their caret and padding.
             // A controlled input carries `value`; an uncontrolled one only the focus marker every input has.
@@ -184,7 +190,7 @@ impl LayoutMapper {
                 matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
             return Ok(Some(MeasuredIntrinsic {
                 size: LayoutSize {
-                    width: u32::from(is_input && focused),
+                    width: if area { TEXT_AREA_COLUMNS } else { u32::from(is_input && focused) },
                     height: u32::from(is_input),
                 },
                 baseline: is_input.then_some(1),
@@ -198,7 +204,11 @@ impl LayoutMapper {
             LayoutMappingError::limit("text measurement height exceeds native bounds")
         })?;
         let size = self.text_size(node);
-        let width = self.display_width(node, text).unwrap_or_else(|| width.saturating_mul(size));
+        let width = if area {
+            TEXT_AREA_COLUMNS
+        } else {
+            self.display_width(node, text).unwrap_or_else(|| width.saturating_mul(size))
+        };
         Ok(Some(MeasuredIntrinsic {
             size: LayoutSize { width, height: height.saturating_mul(size) },
             // Text is measured in rows of its display size. The baseline is

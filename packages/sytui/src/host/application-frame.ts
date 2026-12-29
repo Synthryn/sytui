@@ -31,7 +31,10 @@ export function applicationFrameRemedy(cause: unknown): string | undefined {
     const frame = /^\s+at (?:.*\()?(file:\/\/)?([^()]+?):(\d+):\d+\)?$/u.exec(line);
     const file = frame?.[2];
     if (file === undefined || file.startsWith("node:")) continue;
-    if (file.includes("/node_modules/") || file.startsWith(OWN_DIRECTORY)) continue;
+    // Windows frames spell paths with backslashes and no leading slash.
+    const path = file.replaceAll("\\", "/");
+    const rooted = path.startsWith("/") ? path : `/${path}`;
+    if (rooted.includes("/node_modules/") || rooted.startsWith(OWN_DIRECTORY)) continue;
     const name = file.slice(Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")) + 1);
     return `see ${frame?.[1] === undefined ? name : decoded(name)}:${frame?.[3]}`;
   }

@@ -87,9 +87,11 @@ export interface SytuiDevSession {
   readonly done: Promise<number>;
 }
 
-const OUT_DIRECTORY = ".sytui-dev";
+export const OUT_DIRECTORY = ".sytui-dev";
 // SIGHUP: a closed terminal must still remove the output directory and stop the app.
 const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+// Comparable with file modification times.
+const wallClock = (): number => performance.timeOrigin + performance.now();
 const POLL_MS = 200;
 const KILL_GRACE_MS = 3000;
 const BUNDLED_EXTENSIONS = new Set([".ts", ".tsx", ".jsx", ".mts", ".cts"]);
@@ -204,12 +206,6 @@ function refreshAvailable(entry: string): boolean {
     resolveOptional(base, "react-refresh/runtime") !== null &&
     resolveOptional(base, "oxc-transform") !== null
   );
-}
-
-/** The default clock: what file modification times are compared with. */
-function wallClock(): number {
-  const instant = new Date();
-  return instant.getTime();
 }
 
 class DevRunner {
@@ -471,6 +467,9 @@ class DevRunner {
     if (message.type === "restart") {
       this.#log(`sytui dev: ${relative(this.#cwd, message.reason)}`);
       this.#queue = this.#queue.then(() => this.#restart());
+    } else if (message.type === "failed") {
+      // The app shows it; the terminal is its screen.
+      this.#options.log?.(`sytui dev: ${message.text}`);
     } else if (!this.#sources.has(message.path)) {
       this.#sources.add(message.path);
       const since = this.#now();
@@ -481,10 +480,10 @@ class DevRunner {
 
   #onExit(spawned: ChildProcess, code: number | null, signal: NodeJS.Signals | null): void {
     if (this.#child !== spawned || this.#stopping) return;
-    // A clean exit or signal (e.g. Ctrl+C handled by the app) ends the session; a crash keeps
-    // the watcher alive so the next edit restarts the app.
-    if (code === 0 || signal !== null) {
-      this.#shutdown(code ?? 0);
+    // A clean exit, or a signal someone sends to stop it, ends the session. A crash, native ones
+    // included, keeps the watcher alive so the next edit restarts the app.
+    if (code === 0 || STOP_SIGNALS.some((stop) => stop === signal)) {
+      this.#shutdown(0);
       return;
     }
     this.#child = null;
@@ -494,7 +493,8 @@ class DevRunner {
         this.#rebase([dirname(this.#entry), ...this.#watch, ...this.#sources], this.#now()),
       );
     }
-    this.#log(`sytui dev: app exited with code ${String(code)}; waiting for changes`);
+    const how = signal === null ? `exited with code ${String(code)}` : `was killed by ${signal}`;
+    this.#log(`sytui dev: app ${how}; waiting for changes`);
   }
 }
 
