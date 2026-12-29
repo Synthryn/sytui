@@ -149,6 +149,7 @@ impl NativeSession {
         event_limit: usize,
         terminal_mode: NativeTerminalMode,
     ) -> Self {
+        sytui_engine::set_file_links(crate::config::file_links_opt_in());
         Self::with_event_limit_and_hook(
             terminal_mode,
             event_limit,

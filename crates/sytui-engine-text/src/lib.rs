@@ -18,7 +18,7 @@ pub use line_layout::{
     WrapWindowRequest, WrapWindowRow, WrappedLine, break_segments, hard_bound, truncate_text,
     truncate_to_cells, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
-pub use links::{MAX_LINK_BYTES, MAX_LINK_TARGETS, intern_link, link_target};
+pub use links::{MAX_LINK_BYTES, MAX_LINK_TARGETS, intern_link, link_target, set_file_links};
 pub use text_raster::{
     FontError, FontFamily, FontFeature, FontRequest, FontSystem, GlyphAtlas, LoadedFace,
     RasterText, SearchMatch, ShapeError, ShapedGlyph, ShapedText, bundled_covers, pixels_draw,
