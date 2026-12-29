@@ -1,4 +1,4 @@
-import type { SytuiApp } from "./facade-types.ts";
+import type { SytuiApp, SytuiFrameAccessibility, SytuiFrameNode } from "./facade-types.ts";
 import type { SytuiAccessibilityNode } from "./public-types-frame.ts";
 import type { VirtualCell as TerminalCell } from "./testing-virtual-screen.ts";
 import { waitFor, type WaitForOptions } from "./testing-wait.ts";
@@ -128,6 +128,13 @@ export interface Screen {
     options?: RoleQueryOptions,
     waitOptions?: WaitForOptions,
   ) => Promise<TestHandle[]>;
+  /** Elements by their `data-testid`; `bounds` is the box of cells they show. */
+  getByTestId: (testId: TextMatcher) => TestHandle;
+  queryByTestId: (testId: TextMatcher) => TestHandle | null;
+  findByTestId: (testId: TextMatcher, waitOptions?: WaitForOptions) => Promise<TestHandle>;
+  getAllByTestId: (testId: TextMatcher) => TestHandle[];
+  queryAllByTestId: (testId: TextMatcher) => TestHandle[];
+  findAllByTestId: (testId: TextMatcher, waitOptions?: WaitForOptions) => Promise<TestHandle[]>;
   /** The node that holds keyboard focus, or null. */
   focused: () => TestHandle | null;
   /** What the terminal shows in one cell: its text, colours and attributes. */
@@ -291,6 +298,24 @@ function queryAllRole(
   return found.map((node) => nodeHandle(app, node, runs));
 }
 
+function testIdHandle(app: SytuiApp<null>, node: SytuiFrameNode): TestHandle {
+  const rect = node.bounds;
+  const text = runsOf(app)
+    .filter((span) => rect !== null && within(rect, span))
+    .map((span) => span.text.trim())
+    .join(" ");
+  const at = rect === null ? null : center({ ...rect, text });
+  return Object.freeze({
+    nodeId: node.id,
+    role: node.role,
+    name: node.name,
+    text,
+    column: at?.column ?? null,
+    row: rect === null ? null : rect.row + Math.floor(rect.height / 2),
+    bounds: rect === null ? null : Object.freeze({ ...rect }),
+  });
+}
+
 function focusedHandle(app: SytuiApp<null>): TestHandle | null {
   const accessibility = app.interaction.artifacts?.accessibility;
   const node = accessibility?.nodes.find(({ id }) => id === accessibility.focusedNodeId);
@@ -348,6 +373,7 @@ export function createScreen(
   app: SytuiApp<null>,
   settle: () => Promise<void>,
   cellAt: Screen["cellAt"],
+  committed: () => SytuiFrameAccessibility | null,
 ): Screen {
   const allText = (matcher: TextMatcher, options?: TextQueryOptions) =>
     queryAllText(app, matcher, options);
@@ -355,6 +381,11 @@ export function createScreen(
     queryAllRole(app, name, options);
   const text = queries(allText, (matcher) => `text ${describe(matcher)}`, settle);
   const role = queries(allRole, roleLabel, settle);
+  const allTestId = (testId: TextMatcher) =>
+    (committed()?.nodes ?? [])
+      .filter((node) => matches(node.testId, testId, true))
+      .map((node) => testIdHandle(app, node));
+  const byTestId = queries(allTestId, (testId) => `test id ${describe(testId)}`, settle);
   return Object.freeze({
     queryByText: text.queryBy,
     getByText: text.getBy,
@@ -368,6 +399,14 @@ export function createScreen(
     queryAllByRole: allRole,
     getAllByRole: role.getAllBy,
     findAllByRole: role.findAllBy,
+    queryByTestId: byTestId.queryBy,
+    getByTestId: byTestId.getBy,
+    findByTestId: (testId: TextMatcher, waitOptions?: WaitForOptions) =>
+      byTestId.findBy(testId, undefined, waitOptions),
+    queryAllByTestId: allTestId,
+    getAllByTestId: byTestId.getAllBy,
+    findAllByTestId: (testId: TextMatcher, waitOptions?: WaitForOptions) =>
+      byTestId.findAllBy(testId, undefined, waitOptions),
     focused: () => focusedHandle(app),
     cellAt,
   });

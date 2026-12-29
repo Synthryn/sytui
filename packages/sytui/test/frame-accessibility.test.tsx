@@ -184,7 +184,16 @@ describe("frame accessibility observation", () => {
         "offscreen",
       ).bounds,
     ).toBeNull();
-    expect(frame.accessibility).toBe(fixture.snapshots.at(-1)?.accessibility);
+    // The published snapshot, with the cells of each node the commit shows.
+    const published = defined(fixture.snapshots.at(-1), "snapshot").accessibility;
+    expect(frame.accessibility.revision).toBe(published.revision);
+    expect(frame.accessibility.nodes.find((node) => node.name === "Send")?.bounds).toEqual({
+      column: 70,
+      row: 22,
+      width: 6,
+      height: 1,
+      coordinateSpace: "surface-cells",
+    });
   });
 
   it("marks the hovered element and its ancestors, and names the hovered node", async () => {

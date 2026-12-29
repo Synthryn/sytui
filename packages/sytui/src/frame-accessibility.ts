@@ -20,7 +20,13 @@ function frameAccessibility(
   const hover = hoverChain(hovered, artifacts);
   const focusedNodeId = accessibility.focusedNodeId;
   const nodes: SytuiFrameNode[] = [];
+  const rects = new Map<string, NonNullable<SytuiFrameNode["bounds"]>>();
   for (const placement of commit.geometry?.placements ?? []) {
+    const visible =
+      placement.visible && placement.clippedRect !== null
+        ? Object.freeze({ ...placement.clippedRect })
+        : null;
+    if (visible !== null && published.has(placement.node)) rects.set(placement.node, visible);
     const testId = testIdOf(BigInt(placement.node));
     if (testId === undefined) continue;
     const node = published.get(placement.node);
@@ -31,10 +37,7 @@ function frameAccessibility(
         role: node?.role ?? null,
         name: node?.name ?? null,
         state: node?.state ?? null,
-        bounds:
-          placement.visible && placement.clippedRect !== null
-            ? Object.freeze({ ...placement.clippedRect })
-            : null,
+        bounds: visible,
         focused: focusedNodeId === placement.node,
         hovered: hover.has(placement.node),
       }),
@@ -46,8 +49,27 @@ function frameAccessibility(
     rows: commit.rows,
     focusedNodeId,
     hoveredNodeId: hovered?.toString(10) ?? null,
-    accessibility,
+    accessibility: withBounds(accessibility, rects),
     nodes: Object.freeze(nodes),
+  });
+}
+
+/** `snapshot` with the visible cells of every node the commit placed; itself when none was. */
+function withBounds(
+  snapshot: InputInteractionArtifactSnapshot["accessibility"],
+  rects: ReadonlyMap<string, NonNullable<SytuiFrameNode["bounds"]>>,
+): InputInteractionArtifactSnapshot["accessibility"] {
+  if (rects.size === 0) return snapshot;
+  return Object.freeze({
+    ...snapshot,
+    nodes: Object.freeze(
+      snapshot.nodes.map((node) => {
+        const rect = rects.get(node.id);
+        if (rect === undefined) return node;
+        const bounds = Object.freeze({ ...rect, coordinateSpace: "surface-cells" as const });
+        return Object.freeze({ ...node, bounds });
+      }),
+    ),
   });
 }
 

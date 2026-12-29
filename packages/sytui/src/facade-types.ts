@@ -573,7 +573,10 @@ export interface SytuiFrameAccessibility {
   readonly focusedNodeId: string | null;
   /** The node the pointer is over, null when it is outside the surface or over nothing targetable. */
   readonly hoveredNodeId: string | null;
-  /** The frame's whole accessibility snapshot, as `app.interaction.artifacts.accessibility`. */
+  /**
+   * The frame's whole accessibility snapshot, as `app.interaction.artifacts.accessibility`, with
+   * the `bounds` of every node that is visible.
+   */
   readonly accessibility: PublicTypes.SytuiAccessibilitySnapshot;
   /** Every placed element with a `data-testid`, in scene order. */
   readonly nodes: readonly SytuiFrameNode[];

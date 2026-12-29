@@ -64,6 +64,14 @@ export function isTabStop(instance: DirectInstance): boolean {
   );
 }
 
+/** An author kept Tab away from this element, so it has its own way to the keyboard or none needed. */
+export function leftOutOfTabOrder(instance: DirectInstance | undefined): boolean {
+  const props = instance?.props;
+  return (
+    props?.excludeFromTabOrder === true || props?.tabIndex === -1 || props?.focusable === false
+  );
+}
+
 export function hasHandler(instance: DirectInstance, names: readonly string[]): boolean {
   return names.some((name) => propFunction(instance, name) !== null);
 }

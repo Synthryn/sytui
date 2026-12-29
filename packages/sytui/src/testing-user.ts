@@ -4,8 +4,11 @@ import type { TestHandle } from "./testing-screen.ts";
 const TYPE_BURST = 128;
 const MAX_U32 = 4_294_967_295;
 
-/** `drag` presses at the target, moves with the button held to `to` and releases there. */
-export type PointerAction = "move" | "down" | "up" | "click" | "drag";
+/**
+ * `tap` presses and releases without moving there first, as a touch does; `drag` presses at the
+ * target, moves with the button held to `to` and releases there.
+ */
+export type PointerAction = "move" | "down" | "up" | "click" | "tap" | "drag";
 
 export type PointerModifier = "shift" | "alt" | "ctrl";
 
@@ -134,7 +137,6 @@ function keyBytes(name: string, held: readonly string[]): string {
   const named = KEYS[key];
   if (named !== undefined) {
     if (bits === 0) return named.bytes;
-    if (bits === ALT) return `\u001b${named.bytes}`;
     return `\u001b[${String(named.code)};${String(1 + bits)}u`;
   }
   if (name.length !== 1) throw new Error(`user.keyboard: unknown key {${name}}`);
@@ -275,7 +277,7 @@ function checkPointer(event: PointerInput): void {
   const unknown = Object.keys(event).find((key) => !Object.hasOwn(POINTER_FIELDS, key));
   if (unknown !== undefined) throw new Error(`user.pointer: unknown field "${unknown}"`);
   const { action = "click", clickCount = 1, modifiers = [] } = event;
-  if (!["move", "down", "up", "click", "drag"].includes(action)) {
+  if (!["move", "down", "up", "click", "tap", "drag"].includes(action)) {
     throw new Error(`user.pointer: unknown action "${action}"`);
   }
   if (!Number.isSafeInteger(clickCount) || clickCount < 1) {
@@ -285,6 +287,9 @@ function checkPointer(event: PointerInput): void {
   if (modifier !== undefined) throw new Error(`user.pointer: unknown modifier "${modifier}"`);
   if (action === "drag" && event.to === undefined) {
     throw new Error("user.pointer: a drag needs `to`");
+  }
+  if (action !== "drag" && event.to !== undefined) {
+    throw new Error('user.pointer: `to` only goes with action "drag"');
   }
 }
 
@@ -320,6 +325,10 @@ export function createUser(
       return send(bytes);
     };
     if (action !== "up") clock.nextGesture();
+    if (action === "tap") {
+      await report("down");
+      return report("up");
+    }
     if (action !== "click" && action !== "drag") return report(action);
     // Hover first so the press lands on the node the pointer is actually over.
     await report("move");
