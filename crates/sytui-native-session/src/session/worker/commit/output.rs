@@ -90,6 +90,14 @@ pub(crate) fn write_commit_output(
 ) -> Result<Vec<u8>, BindingError> {
     let route = runtime.terminal.graphics_route();
     let (write_result, expected_bytes) = submit_frame(runtime, frame, cancel, context);
+    // A failed margin write is cleaned up like a failed frame write, so it is reported as one.
+    let write_result = write_result.and_then(|receipt| {
+        runtime
+            .terminal
+            .follow_margin_colour(frame.screen(), cancel)
+            .map_err(CommittedFrameError::Output)?;
+        Ok(receipt)
+    });
     refresh_native_graphics_evidence(state, runtime);
     let receipt = match write_result {
         Ok(receipt) => receipt,
@@ -142,10 +150,6 @@ pub(crate) fn write_commit_output(
             context.resident_bytes,
         );
         return Err(error);
-    }
-    if let Err(error) = runtime.terminal.follow_margin_colour(frame.screen(), cancel) {
-        // The next frame tries again; the page itself is written.
-        tracing::debug!(event = "sytui.terminal.margin-colour", reason = error.message());
     }
     match runtime.terminal.take_output(usize::MAX) {
         Ok(output) => {

@@ -185,6 +185,7 @@ impl NativeTerminal {
         );
         terminal.dcs_passes_through = crate::config::is_present("STY");
         terminal.draws_own_screen = split_footer.is_none();
+        terminal.inside_pane = terminal.dcs_passes_through || crate::config::is_present("ZELLIJ");
         if let Err(error) = terminal.start_real_graphics_probes() {
             terminal.disable_graphics_probes_after(&error);
         }
@@ -268,6 +269,7 @@ impl NativeTerminal {
             prints_apc: false,
             margin_colour: None,
             draws_own_screen: false,
+            inside_pane: false,
             dcs_passes_through: false,
             kitty_opt_in: false,
             kitty_probe: None,

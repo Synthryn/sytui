@@ -8,10 +8,16 @@ import type { HeldStderr } from "./native-session-types.ts";
 /**
  * Off: synchronized output, every mouse mode, focus and colour-scheme reports, alternate scroll,
  * bracketed paste, the pointer shape,
- * the kitty keyboard flags and styles. On: the cursor.
+ * the kitty keyboard flags and styles. Reset: cursor shape and colour, and the background. On: the cursor.
  */
 export const RESTORE_MODES =
-  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1016l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?2031l\u001b]22;\u001b\\\u001b[0 q\u001b]112\u001b\\\u001b[<u\u001b[=0;1u\u001b[>4m\u001b[0m\u001b[?25h";
+  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1016l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?2031l\u001b]22;\u001b\\\u001b[0 q\u001b]112\u001b\\\u001b]111\u001b\\\u001b[<u\u001b[=0;1u\u001b[>4m\u001b[0m\u001b[?25h";
+
+/**
+ * Free a scroll region a cut frame left, then show the normal screen. Freeing the region homes the
+ * cursor, so an app that owns no screen of its own does not write it.
+ */
+export const LEAVE_ALTERNATE_SCREEN = "\u001b[r\u001b[?1049l";
 
 /** The newest held bytes an app prints after it gives the terminal back. */
 export const MAX_HELD_BYTES = 1_048_576;
@@ -103,7 +109,7 @@ export function holdStderr(alternateScreen: boolean): void {
   try {
     const held = loadNativeBinding().heldStderr;
     const modes = shiftClickSetting() ? `\u001b[>0s${RESTORE_MODES}` : RESTORE_MODES;
-    const leave = alternate ? `${modes}\u001b[?1049l` : modes;
+    const leave = alternate ? `${modes}${LEAVE_ALTERNATE_SCREEN}` : modes;
     if (held?.hold(leave) !== true) {
       holdStreamWrites();
       return;

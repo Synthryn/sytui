@@ -32,6 +32,7 @@ impl NativeTerminal {
     fn paints_margin(&self) -> bool {
         self.draws_own_screen
             && !self.behind_tmux
+            && !self.inside_pane
             && !self.released
             && matches!(
                 self.graphics_route,
@@ -89,6 +90,11 @@ fn shared_by_corners(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicBool;
+
+    use sytui_terminal::TerminalIoError;
+
+    use super::super::NativeTerminalBackend;
     use super::{NativeTerminal, shared_by_corners};
 
     #[test]
@@ -98,6 +104,36 @@ mod tests {
         let sidebar = |_, column: usize| if column == 0 { Some([1, 2, 3]) } else { dark };
         assert_eq!(shared_by_corners(24, 80, sidebar), None);
         assert_eq!(shared_by_corners(0, 80, |_, _| dark), None);
+    }
+
+    #[test]
+    fn the_apps_own_colour_question_reaches_the_terminals_background() {
+        let mut terminal = NativeTerminal::new_probing_for_test();
+        terminal.take_output(1 << 20).expect("startup questions");
+        terminal.margin_colour = Some([16, 20, 24]);
+        let cancel = AtomicBool::new(false);
+        terminal.write_control_sequence(b"\x1b]11;?\x1b\\", &cancel).expect("question");
+        assert_eq!(
+            terminal.take_output(1 << 20).expect("output"),
+            b"\x1b]111\x1b\\\x1b]11;?\x1b\\\x1b]11;#101418\x1b\\"
+        );
+    }
+
+    #[test]
+    fn a_failed_write_and_a_mode_replay_forget_the_margin_colour() {
+        let cancel = AtomicBool::new(false);
+        let mut terminal = NativeTerminal::new_probing_for_test();
+        terminal.margin_colour = Some([16, 20, 24]);
+        terminal.replay_modes(&cancel).expect("replay");
+        assert_eq!(terminal.margin_colour, None);
+
+        terminal.margin_colour = Some([16, 20, 24]);
+        let NativeTerminalBackend::Injected { io, .. } = &terminal.backend else {
+            panic!("an injected terminal");
+        };
+        io.queue_write_result(Err(TerminalIoError::Failed));
+        terminal.write_control_sequence(b"\x07", &cancel).expect_err("refused write");
+        assert_eq!(terminal.margin_colour, None);
     }
 
     #[test]
