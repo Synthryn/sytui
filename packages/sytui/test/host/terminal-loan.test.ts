@@ -207,6 +207,36 @@ describe("lending the terminal", () => {
     }
   });
 
+  it("prints inline lines still waiting for a frame when the process exits", async () => {
+    const stdout = vi
+      .spyOn(Object.getPrototypeOf(process.stdout) as typeof process.stdout, "write")
+      .mockImplementation((...args: unknown[]) => {
+        const done = args.at(-1);
+        if (typeof done === "function") queueMicrotask(() => done());
+        return true;
+      });
+    const restoreTTY = pretendStdoutIsTTY();
+    try {
+      const terminal = createStdioTerminal({
+        input: new FakeInput(),
+        output: process.stdout,
+        outputIsTTY: true,
+        modes: {},
+        screenMode: "split-footer",
+        footerHeight: 3,
+      });
+      terminal.handle.open(OPEN_PLAN);
+      process.stdout.write("before the first frame\n");
+      exitProcess();
+      expect(fs.written.map(({ text }) => text).join("")).toContain("before the first frame");
+      await terminal.handle.close(CLOSE_PLAN);
+    } finally {
+      releaseStderr();
+      stdout.mockRestore();
+      restoreTTY();
+    }
+  });
+
   it("ignores Ctrl+C and Ctrl+\\ and then restores the earlier listeners in order", async () => {
     const first = vi.fn<() => void>();
     const second = vi.fn<() => void>();

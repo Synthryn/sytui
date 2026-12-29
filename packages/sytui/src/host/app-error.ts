@@ -19,8 +19,14 @@ export class TerminalAppError extends Error {
   readonly received: string;
   readonly remedy: string;
 
-  constructor(code: TerminalAppErrorCode, expected: string, received: string, remedy: string) {
-    super(`${code}: ${received}`);
+  constructor(
+    code: TerminalAppErrorCode,
+    expected: string,
+    received: string,
+    remedy: string,
+    options?: ErrorOptions,
+  ) {
+    super(`${code}: ${received}`, options);
     this.name = "TerminalAppError";
     this.code = code;
     this.expected = expected;

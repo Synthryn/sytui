@@ -218,6 +218,11 @@ export class CapturedOutput {
       // Rows sent but not settled may be lost with the process: print them, at worst twice.
       for (const rows of this.#unsettled) writeToStdout(encode(rows.text));
       this.#unsettled.clear();
+      // Lines still waiting for a frame would end with the process.
+      for (const operation of this.#queue) {
+        if (operation.kind === "captured") this.#held.add(operation.bytes);
+      }
+      for (const chunk of this.#chunks) this.#held.add(chunk);
       this.#printHeld(writeToStdout);
     });
   }

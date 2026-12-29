@@ -17,6 +17,8 @@ interface Entry {
  * its box breaks: a terminal cannot scroll sideways to the rest of it.
  */
 const FLOW = "flex flex-row flex-wrap break-words";
+/** In a browser `nowrap` keeps inline content on one line, so it also stops a flow box from wrapping. */
+const NOWRAP = /(?:^|\s)(?:truncate|whitespace-nowrap|text-nowrap)(?:\s|$)/u;
 const flow = (className = "", props?: Props): Entry => ({
   host: "view",
   className: className === "" ? FLOW : `${FLOW} ${className}`,
@@ -214,7 +216,9 @@ function lower(type: string, props: Props, entry: Entry): HostElement {
   delete out.hidden;
   const author = typeof props.className === "string" ? props.className : "";
   // The tag's defaults never beat the author's class, as in a browser.
-  const className = [entry.className, author, hidden ? "hidden" : ""]
+  const unwrapped = entry.className.startsWith(FLOW) && NOWRAP.test(author);
+  const defaults = unwrapped ? `${entry.className} flex-nowrap` : entry.className;
+  const className = [defaults, author, hidden ? "hidden" : ""]
     .filter(Boolean)
     .join(` ${OVERRIDES} `);
   if (className === "") delete out.className;

@@ -320,6 +320,7 @@ impl NativeTerminal {
             {
                 self.restart_graphics_probes()
             } else {
+                self.retry_lost_graphics_after_resize();
                 Ok(())
             };
             if let Err(error) = asked {

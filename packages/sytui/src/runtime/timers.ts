@@ -56,6 +56,11 @@ export function holdProcess(): () => void {
   };
 }
 
+/** Whether a redirected run is waiting to end: animation frames would hold it open for ever. */
+export function awaitingProcessIdle(): boolean {
+  return draining > 0;
+}
+
 /** A native session woke: it may still change the screen. */
 export function noteNativeWake(): void {
   wakes += 1;

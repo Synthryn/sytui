@@ -83,6 +83,19 @@ impl NativeTerminal {
         Some(due.saturating_sub(self.runtime_kitty_clock.now_ms()))
     }
 
+    /// A resize is a sign the terminal is being attended to again: a route lost after every
+    /// pause ran out gets one more pair of questions.
+    pub(super) fn retry_lost_graphics_after_resize(&mut self) {
+        let loss = &mut self.graphics_loss;
+        if loss.reason.is_none() || loss.retry_at_ms.is_some() {
+            return;
+        }
+        // Not zero: the route stays reported as settled on cells while the question waits.
+        loss.retries = 1;
+        loss.retry_at_ms =
+            Some(self.runtime_kitty_clock.now_ms().saturating_add(GRAPHICS_RETRY_PAUSES_MS[0]));
+    }
+
     /// Something else is probing the terminal afresh: the pending question is moot.
     pub(super) fn cancel_graphics_retry(&mut self) {
         self.graphics_loss.retry_at_ms = None;
