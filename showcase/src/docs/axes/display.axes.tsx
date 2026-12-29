@@ -25,18 +25,14 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   VirtualFeed,
+  type FieldSize,
 } from "@synthryn/sytui";
 import type { ReactElement } from "react";
 import { PHOTO_JPEG } from "../image/photo.ts";
 import terminalSurfaceDoc from "../terminal-surface/terminal-surface.doc.tsx";
 import { axesOf, every } from "../shared/axes.ts";
 
-const groupSizes = every<"small" | "default" | "large" | "icon">()({
-  small: "Small",
-  default: "Default",
-  large: "Large",
-  icon: "Icon",
-});
+const groupSizes = every<FieldSize>()({ small: "Small", default: "Default", large: "Large" });
 
 export const groupAxes = axesOf({
   rowName: "Orientation",
@@ -46,11 +42,11 @@ export const groupAxes = axesOf({
   draw: (row, size) => (
     <Group
       aria-label="Format"
-      size={size === "small" || size === "large" || size === "icon" ? size : "default"}
+      size={size === "small" || size === "large" ? size : "default"}
       className={row === "vertical" ? "flex flex-col" : "flex gap-1"}
     >
-      <Button>{size === "icon" ? "B" : "Bold"}</Button>
-      <Button>{size === "icon" ? "I" : "Italic"}</Button>
+      <Button>Bold</Button>
+      <Button>Italic</Button>
     </Group>
   ),
   code: (_row, size) => `<Group size="${size}">…</Group>`,
@@ -347,7 +343,7 @@ export const terminalSurfaceAxes = axesOf({
     { id: "shown", label: "Drawn" },
     { id: "loading", label: "Loading" },
   ],
-  cell: 48,
+  cell: 62,
   across: "rows",
   draw: (row) =>
     row === "loading" ? (

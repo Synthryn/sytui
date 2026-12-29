@@ -36,6 +36,7 @@ import {
   TextArea,
   TextField,
   TimeField,
+  type FieldSize,
 } from "@synthryn/sytui";
 import { CalendarDate, Time } from "@internationalized/date";
 import { axesOf, every, flagsOf, REST, type StateValue, PRESS_TO_OPEN } from "../shared/axes.ts";
@@ -51,14 +52,8 @@ const INVALID = prop("isInvalid", "Invalid");
 const READ_ONLY = prop("isReadOnly", "Read-only");
 const EDITABLE: readonly StateValue[] = [REST, DISABLED, INVALID, READ_ONLY];
 
-const sizes = every<"small" | "default" | "large" | "icon">()({
-  small: "Small",
-  default: "Default",
-  large: "Large",
-  icon: "Icon",
-});
-const sizeOf = (id: string): "small" | "default" | "large" | "icon" =>
-  id === "small" || id === "large" || id === "icon" ? id : "default";
+const sizes = every<FieldSize>()({ small: "Small", default: "Default", large: "Large" });
+const sizeOf = (id: string): FieldSize => (id === "small" || id === "large" ? id : "default");
 
 const day = new CalendarDate(2026, 6, 10);
 const weekend = (date: { day: number }): boolean => date.day % 7 < 2;
@@ -81,7 +76,7 @@ const month = (
 
 export const calendarAxes = axesOf({
   states: [...EDITABLE, UNAVAILABLE],
-  cell: 30,
+  cell: 37,
   draw: (_row, _size, props) => (
     <Calendar aria-label="Day" defaultValue={day} className="flex flex-col w-fit" {...props}>
       <Heading />
@@ -95,7 +90,7 @@ export const calendarAxes = axesOf({
 
 export const rangeCalendarAxes = axesOf({
   states: EDITABLE,
-  cell: 30,
+  cell: 37,
   draw: (_row, _size, props) => (
     <RangeCalendar
       aria-label="Stay"
