@@ -125,15 +125,22 @@ export class Model {
         .filter((p) => p.includes("="))
         .map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)]),
     );
-    if (this.pending && c.i === undefined && c.a === undefined) {
+    if (this.pending && continues(this.pending.c, c)) {
       this.pending.payload += payload;
       if (c.m === "1") return;
       c = this.pending.c;
       payload = this.pending.payload;
       this.pending = null;
-    } else if (c.m === "1") {
-      this.pending = { c, payload };
-      return;
+    } else {
+      // Kitty allows no other graphics command until the last chunk of a transfer.
+      if (this.pending) {
+        this.errors.push(`command inside a chunked transfer: ${ct}`);
+        this.pending = null;
+      }
+      if (c.m === "1") {
+        this.pending = { c, payload };
+        return;
+      }
     }
     const a = c.a ?? "t";
     if (a === "q") return;
@@ -305,6 +312,18 @@ export class Model {
       b.getLine(b.baseY + y).translateToString(true),
     );
   }
+}
+// A later chunk has `m` and may have `q`. One of a frame edit also has `a=f`; Kitty takes the
+// image and frame it names again, which its releases before 0.49 need.
+function continues(start, chunk) {
+  const repeated = start.a === "f" ? ["a", "i", "r"] : [];
+  return (
+    chunk.m !== undefined &&
+    Object.entries(chunk).every(
+      ([key, value]) =>
+        key === "m" || key === "q" || (repeated.includes(key) && value === start[key]),
+    )
+  );
 }
 function over(D, d, S, s) {
   const a = S[s + 3] / 255;
