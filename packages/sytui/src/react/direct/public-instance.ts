@@ -87,9 +87,9 @@ export interface DirectScrollIntoViewOptions extends DirectScrollToOptions {
   readonly block?: "start" | "center" | "end" | "nearest";
   /** The same sideways, in a container that scrolls columns; default `"nearest"`, as on the web. */
   readonly inline?: "start" | "center" | "end" | "nearest";
-  /** Like `scroll-margin`: cells around the element that must show with it, added to its `scroll-m*` classes. */
+  /** Like `scroll-margin`: cells around the element that must show with it; a side given here replaces its `scroll-m*` class. */
   readonly scrollMargin?: DirectScrollInsets;
-  /** Like the container's `scroll-padding`: cells at its edges nothing is aligned into, added to its `scroll-p*` classes. */
+  /** Like the container's `scroll-padding`: cells at its edges nothing is aligned into; a side given here replaces its `scroll-p*` class. */
   readonly scrollPadding?: DirectScrollInsets;
 }
 

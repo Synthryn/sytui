@@ -493,14 +493,14 @@ function revealColumns(
   });
 }
 
-/** The cells on each side: the caller's plus those of the element's own classes. */
+/** The cells on each side: the caller's, and the element's own classes on the sides it leaves out. */
 function insets(
   value: DirectScrollInsets | undefined,
   own: Exclude<DirectScrollInsets, number> | undefined,
 ): { top: number; right: number; bottom: number; left: number } {
   const side = (name: "top" | "right" | "bottom" | "left"): number => {
-    const given = typeof value === "object" ? (value[name] ?? 0) : (value ?? 0);
-    return Math.max(0, Math.round(given)) + (own?.[name] ?? 0);
+    const given = typeof value === "object" ? value[name] : value;
+    return given === undefined ? (own?.[name] ?? 0) : Math.max(0, Math.round(given));
   };
   return { top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left") };
 }
