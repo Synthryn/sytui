@@ -2,21 +2,21 @@
 
 use super::{PaintNode, PaintRect, PropertyValue, StackingMetadata, StyleIR};
 
-/// Device-pixel corner radii; like CSS, radii that would overlap on a side
-/// shrink proportionally, and no corner exceeds half the box's short side.
+/// Device-pixel corner radii; no corner exceeds half the box's short side, the largest a rounded
+/// clip or surface admits.
 pub(super) fn device_radii(
     style: &StyleIR,
     bounds: PaintRect,
     scale: super::super::model::LengthScale,
 ) -> crate::CornerRadii {
     let radii = style.paint().radii();
+    let limit = bounds.width.min(bounds.height) / 2;
     crate::CornerRadii {
-        top_left: scale.px(radii.top_left),
-        top_right: scale.px(radii.top_right),
-        bottom_right: scale.px(radii.bottom_right),
-        bottom_left: scale.px(radii.bottom_left),
+        top_left: scale.px(radii.top_left).min(limit),
+        top_right: scale.px(radii.top_right).min(limit),
+        bottom_right: scale.px(radii.bottom_right).min(limit),
+        bottom_left: scale.px(radii.bottom_left).min(limit),
     }
-    .fitted(bounds.width, bounds.height)
 }
 
 pub(super) fn border_nodes(
