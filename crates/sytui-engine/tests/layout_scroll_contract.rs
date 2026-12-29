@@ -141,6 +141,15 @@ impl Page {
         }
     }
 
+    /// What the first row of the screen shows on cells.
+    fn first_row(&mut self) -> String {
+        let columns = u16::try_from(self.viewport.columns).expect("columns");
+        let frame = self.engine.commit_frame(columns).expect("frame");
+        let row: String =
+            (0..columns).map(|at| frame.screen().text_at(0, at.into()).unwrap_or(" ")).collect();
+        row.trim_end().to_owned()
+    }
+
     fn column(&self, id: u64) -> u32 {
         self.placement(id).scroll_offset.columns
     }
@@ -574,8 +583,12 @@ fn a_fixed_box_with_insets_stays_when_its_parent_moves() {
 
 /// A line of 20 columns with `css` in a view of 10, inside as many boxes as `wrappers` has.
 fn long_line(wrappers: &[Css<'_>], css: Css<'_>) -> (Page, u64, u64) {
+    line_in("auto", wrappers, css)
+}
+
+fn line_in(overflow: &str, wrappers: &[Css<'_>], css: Css<'_>) -> (Page, u64, u64) {
     let mut scene = Scene::default();
-    let view = [("display", "block"), ("width", "80px"), ("overflow-x", "auto")];
+    let view = [("display", "block"), ("width", "80px"), ("overflow", overflow)];
     let port = scene.add(1, &[&view[..], &[("white-space", "nowrap")]].concat());
     let parent = wrappers.iter().fold(port, |parent, css| scene.add(parent, css));
     let line = 500;
@@ -710,4 +723,25 @@ fn an_absolute_box_that_a_scroller_does_not_move_follows_its_containing_block() 
     assert_eq!((page.rect(frame).1, page.rect(badge).1), (2, 2));
     page.set(port, ScrollAxis::Rows, 5);
     assert_eq!(page.rect(badge).1, 2);
+}
+
+#[test]
+fn a_box_that_hides_its_overflow_cuts_a_long_line_at_its_edge() {
+    let nested: Css<'_> = &[("display", "block")];
+    let bold: Css<'_> = &[("font-weight", "700")];
+    let (direct, inside): (&[Css<'_>], &[Css<'_>]) = (&[], &[nested]);
+    let scenes = [("hidden", direct), ("hidden", inside), ("auto", direct), ("auto", inside)];
+    for (overflow, wrappers) in scenes {
+        for css in [&[] as Css<'_>, bold] {
+            let (mut page, port, line) = line_in(overflow, wrappers, css);
+            let label = format!("{overflow} {wrappers:?} {css:?}");
+            assert_eq!(page.clipped(line), Some((0, 0, 10, 1)), "{label}");
+            assert_eq!(page.first_row(), "0123456789", "{label}");
+            // The second frame takes the line from the first.
+            page.resize(VIEWPORT.columns);
+            assert_eq!(page.first_row(), "0123456789", "{label}, again");
+            page.set(port, ScrollAxis::Columns, 10);
+            assert_eq!(page.first_row(), "abcdefghij", "{label}, scrolled");
+        }
+    }
 }

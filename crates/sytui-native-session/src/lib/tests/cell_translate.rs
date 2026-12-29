@@ -134,3 +134,30 @@ fn a_popup_opens_at_its_anchor_where_that_is_drawn() {
     assert_eq!((popup.rect.column, popup.rect.row), (5, 2));
     session.dispose_handle().assert_value("dispose");
 }
+
+#[test]
+fn a_moved_line_shows_past_the_edge_of_the_box_it_is_in() {
+    let session = NativeSession::with_event_limit(4);
+    let nowrap = |node| style(node, "white-space", PropertyValue::Text(text("nowrap")));
+    let applied = commit(
+        &session,
+        &scene(
+            &[(2, 1, 6, 1), (3, 2, 6, 1)],
+            vec![
+                scroll(2),
+                translate(3, "-64 0 0 0 0 0"),
+                Mutation::CreateText {
+                    handle: handle(4),
+                    parent: handle(3),
+                    text: text("0123456789ab"),
+                },
+                nowrap(4),
+            ],
+        ),
+        context(None, None),
+    );
+    // Twelve letters from column -8 leave four in a window of six; the box itself is out of it.
+    assert_eq!(shown(&applied, 3), None);
+    assert_eq!(shown(&applied, 4), Some((0, 0, 4, 1)));
+    session.dispose_handle().assert_value("dispose");
+}

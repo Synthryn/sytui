@@ -136,7 +136,7 @@ pub(crate) fn cell_offsets(state: &EngineState, result: &LayoutResult) -> Vec<Ce
             let hidden = !placement.visible
                 && placement
                     .inherited_clip
-                    .is_some_and(|clip| intersection(clip, placement.rect).is_some());
+                    .is_some_and(|clip| intersection(clip, placement.shown_rect()).is_some());
             offsets.push(CellOffset { index, own: by, clip, hidden });
         }
     }
@@ -156,7 +156,7 @@ pub(crate) fn moved(mut result: LayoutResult, offsets: &[CellOffset]) -> LayoutR
         placement.clipped_rect = offset
             .clip
             .filter(|_| !offset.hidden)
-            .and_then(|clip| intersection(clip, placement.rect));
+            .and_then(|clip| intersection(clip, placement.shown_rect()));
         placement.visible = placement.clipped_rect.is_some();
     }
     result

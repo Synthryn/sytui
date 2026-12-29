@@ -298,11 +298,12 @@ fn invalid_style(key: &str, expected: &str) -> FramePipelineError {
     )))
 }
 
-/// The clip to paint a node under: none when the body, its shadow and any outline (which paints
-/// beyond the border box) all fit inside the inherited clip.
+/// The clip to paint a node under: none when the body, its content (text may run past the border
+/// box), its shadow and any outline (which paints beyond the border box) all fit inside the inherited clip.
 pub(super) fn style_clip(
     style: &StyleIR,
     bounds: PaintRect,
+    content: PaintRect,
     clip: PaintRect,
     scale: super::model::LengthScale,
     has_outline: bool,
@@ -317,13 +318,10 @@ pub(super) fn style_clip(
     } else {
         bounds
     };
-    // Both the body and its shadow must fit for the inherited clip to be dropped;
-    // an inward shadow can fit while the body does not.
-    if !has_outline && contains_rect(clip, bounds) && contains_rect(clip, output_bounds) {
-        Ok(None)
-    } else {
-        Ok(Some(clip))
-    }
+    // Each must fit for the inherited clip to be dropped; an inward shadow can fit while the
+    // body does not.
+    let fits = [bounds, content, output_bounds].iter().all(|rect| contains_rect(clip, *rect));
+    if !has_outline && fits { Ok(None) } else { Ok(Some(clip)) }
 }
 
 /// The authored colour of one border side; `None` when the side takes the box's border colour.
