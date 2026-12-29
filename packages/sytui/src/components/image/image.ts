@@ -2,6 +2,7 @@ import {
   createElement,
   useEffect,
   useEffectEvent,
+  useMemo,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -135,7 +136,7 @@ export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "childre
   errorLabel?: string;
   /**
    * Called when `source` cannot be drawn, with the reason: refused bytes, or bytes the native
-   * decoder rejects. Giving it decodes each new source once more.
+   * decoder rejects.
    */
   onError?: (message: string) => void;
   /** What a terminal without graphics shows in place of the pixels. Default: a block picture. */
@@ -157,20 +158,32 @@ const RAW_PROPS = [
 
 /** Tells `onError` once per source why its picture cannot be drawn. */
 function useDecodeReport(
-  source: MediaSource | undefined,
+  data: string | undefined,
   rejected: string | undefined,
   onError: ImageProps["onError"],
 ): void {
-  const markup = useRenderContext().markup;
   const report = useEffectEvent((reason: string) => onError?.(reason));
   const wanted = onError !== undefined;
-  const data = source?.data;
   useEffect(() => {
-    if (!wanted) return;
-    const reason =
-      rejected ?? (data === undefined ? undefined : markup?.imageError?.(sourceBytes(data)));
-    if (reason !== undefined) report(reason);
-  }, [wanted, data, rejected, markup]);
+    if (wanted && rejected !== undefined) report(rejected);
+  }, [wanted, data, rejected]);
+}
+
+/**
+ * The bytes of an admitted source, and why the native decoder rejects them: the engine draws only
+ * the alt text for a file it cannot decode. Each new source is read once.
+ */
+function useSourceBytes(data: string | undefined): {
+  readonly bytes?: Uint8Array;
+  readonly undecodable?: string;
+} {
+  const markup = useRenderContext().markup;
+  return useMemo(() => {
+    if (data === undefined) return {};
+    const bytes = sourceBytes(data);
+    const undecodable = markup?.imageError?.(bytes);
+    return undecodable === undefined ? { bytes } : { bytes, undecodable };
+  }, [data, markup]);
 }
 
 function sourceBytes(data: string): Uint8Array {
@@ -234,26 +247,31 @@ function admittedSource(source: ImageProps["source"]): {
 export function Image(props: ImageProps): ReactElement {
   const { loading = false, fit = "contain" } = props;
   const bounds = checkedBounds(props.bounds);
-  const { source, rejected } = admittedSource(props.source);
+  const admitted = admittedSource(props.source);
+  const { source } = admitted;
   // `includes` compares identity; a key lookup would coerce `["cover"]` to "cover".
   if (!Object.keys(IMAGE_FITS).includes(fit)) {
     throw new TypeError("Image fit must be contain, cover, fill, none, or scale-down");
   }
   const crop = props.crop === undefined ? undefined : checkedCrop(props.crop, source);
+  const { bytes, undecodable } = useSourceBytes(source?.data);
+  const rejected = admitted.rejected ?? undecodable;
   const { locale } = useLocale();
   // Empty alt text marks a decorative picture: a terminal without graphics prints nothing for it.
   const printed = safeText(props.alt, "", MAX_MEDIA_ALT_LENGTH);
   const alt = printed === "" ? imageString(locale, "name") : printed;
-  useDecodeReport(source, rejected, props.onError);
+  useDecodeReport(props.source?.data, rejected, props.onError);
   const error = props.error ?? rejected;
   const failed = typeof error === "string" && error.trim().length > 0;
   // Without one of these the engine draws the decoded picture itself.
   const replaced = failed || loading || source === undefined || props.cellFallback !== undefined;
+  // The default label says what failed and keeps the alt text beside it.
+  const label = (): string => {
+    const reason = imageString(locale, "error").replace("{error}", () => safeText(error, ""));
+    return printed === "" ? reason : `${reason} (${printed})`;
+  };
   const placeholder = failed
-    ? safeText(
-        props.errorLabel,
-        imageString(locale, "error").replace("{error}", () => safeText(error, "")),
-      )
+    ? safeText(props.errorLabel, label())
     : loading
       ? safeText(
           props.loadingLabel,
@@ -292,8 +310,7 @@ export function Image(props: ImageProps): ReactElement {
       "image.alt": printed,
       "image.fit": fit,
       "image.rendering": props.rendering === "pixelated" ? "pixelated" : undefined,
-      "image.source":
-        source === undefined || loading || failed ? undefined : sourceBytes(source.data),
+      "image.source": loading || failed ? undefined : bytes,
       "image.crop": crop === undefined ? undefined : cropBytes(crop),
     },
     replaced ? cellFallback(placeholder) : undefined,
