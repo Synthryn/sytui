@@ -287,13 +287,21 @@ impl KittyStaticProbe {
     }
 
     /// The queries of every stage in the order [`Self::next_request`] prepares them, so that they
-    /// can be written at once; each stage is still judged on its own reply. Empty when the proof
-    /// draws, or when a query cannot be encoded.
+    /// can be written at once; each stage is still judged on its own reply. Empty once a stage
+    /// was asked, or when a query cannot be encoded.
     pub fn queries_ahead(&mut self) -> Vec<Vec<u8>> {
-        if !self.upload_only || self.stage != Some(KittyStaticStage::FrameEdit) {
+        let first = if self.upload_only {
+            KittyStaticStage::FrameEdit
+        } else {
+            KittyStaticStage::Display
+        };
+        if self.stage != Some(first) || self.is_pending() {
             return Vec::new();
         }
         let mut stages = vec![KittyStaticStage::FrameEdit, KittyStaticStage::Cleanup];
+        if !self.upload_only {
+            stages.insert(0, KittyStaticStage::Display);
+        }
         if self.temp_file_enabled
             && let Ok(object) = KittyTempFile::create(&[0; 4])
         {

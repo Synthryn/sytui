@@ -12,6 +12,7 @@ mod prepared_uploads;
 mod probes;
 mod recorded_terminals;
 mod split_footer_graphics;
+mod start_batch;
 mod static_probe_retry;
 mod status_queries;
 mod support;

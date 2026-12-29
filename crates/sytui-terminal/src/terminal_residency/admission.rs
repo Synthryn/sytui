@@ -1,6 +1,6 @@
 //! Construction and admission of the terminal image residency ledger.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use crate::{GraphicsResourceKey, KittyFormat};
 
@@ -62,7 +62,7 @@ impl TerminalImageResidencyLedger {
             limits,
             entries: BTreeMap::new(),
             by_id: BTreeMap::new(),
-            active_resources: BTreeMap::new(),
+            active_resources: Arc::default(),
             session_generation,
             id_exhausted: false,
         }
@@ -130,7 +130,7 @@ impl TerminalImageResidencyLedger {
         if replaces_lost {
             self.remove_entry(key);
         }
-        self.active_resources.insert(resource.id(), resource);
+        self.record_generation(resource);
         let entry = ResidencyEntry { image_id, state: TerminalImageResidencyState::Unknown };
         self.entries.insert(key, entry);
         self.by_id.insert(image_id, key);
@@ -178,8 +178,14 @@ impl TerminalImageResidencyLedger {
         self.entries.remove(&old.key);
         self.entries.insert(key, entry);
         self.by_id.insert(entry.image_id, key);
-        self.active_resources.insert(resource.id(), resource);
+        self.record_generation(resource);
         Ok(self.snapshot(key, entry))
+    }
+
+    fn record_generation(&mut self, resource: GraphicsResourceKey) {
+        if self.active_resources.get(&resource.id()) != Some(&resource) {
+            Arc::make_mut(&mut self.active_resources).insert(resource.id(), resource);
+        }
     }
 
     fn check_upload_generation(

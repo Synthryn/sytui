@@ -434,7 +434,7 @@ impl NativeTerminal {
     /// and the startup chain can move on without waiting out its deadline. A terminal known to
     /// answer every question gets the query alone.
     pub(crate) fn write_probe_query_with_da1(&mut self, start: &ProbeStart) -> BindingResult<()> {
-        if self.asked_ahead.holds(&start.query) {
+        if self.was_asked_ahead(&start.query, Some(start.token)) {
             return Ok(());
         }
         let mut query = start.query.clone();
@@ -481,6 +481,7 @@ impl NativeTerminal {
             let _ = self.take_da1();
         }
         self.unanswered_da1_probes.push_back(settles);
+        self.da1_requests_sent += 1;
     }
 
     /// A DA1 reply arrived: it answers the oldest DA1-tracked query. When that query's
@@ -507,7 +508,7 @@ impl NativeTerminal {
         start: &ProbeStart,
         da1_ends_it: bool,
     ) -> BindingResult<()> {
-        if self.asked_ahead.holds(&start.query) {
+        if self.was_asked_ahead(&start.query, da1_ends_it.then_some(start.token)) {
             return Ok(());
         }
         let mut query = start.query.clone();
@@ -643,7 +644,11 @@ impl NativeTerminal {
                 | sytui_terminal::ProbeEvent::Closed { .. }
         ) {
             self.probe_due_ms = None;
-            if !matches!(event, sytui_terminal::ProbeEvent::Completed { .. }) {
+            // A DA1 request cancels exactly the question in front of it.
+            let passed = matches!(event, sytui_terminal::ProbeEvent::Completed { .. })
+                || (self.asked_ahead.is_fenced()
+                    && matches!(event, sytui_terminal::ProbeEvent::Cancelled { .. }));
+            if !passed {
                 self.asked_ahead.ask_again();
             }
         }

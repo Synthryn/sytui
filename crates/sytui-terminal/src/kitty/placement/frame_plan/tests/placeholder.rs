@@ -316,3 +316,20 @@ fn a_tinted_text_cell_gets_its_own_background_back_before_the_cells_of_the_frame
     let (_, idle) = bridge.prepare(b"BARE", &row_plan(0), None, None).expect("idle");
     assert!(idle.as_bytes().is_empty(), "{:?}", idle.as_bytes());
 }
+
+#[test]
+fn a_clipped_picture_keeps_its_whole_virtual_placement_and_shows_the_cells_in_view() {
+    let (text, graphics) = proof();
+    // Two cells wide, the left one clipped away.
+    let plan = bridge_plan(ClipRect::new(0, 0, 16, 16), Some(ClipRect::new(8, 0, 8, 16)));
+    let (_, frame) = placeholder_bridge(false)
+        .prepare(b"", &plan, Some(&text), Some(&graphics))
+        .expect("clipped frame");
+    let frame = String::from_utf8(frame.as_bytes().to_vec()).expect("utf8");
+    let mark = |index: usize| char::from_u32(KITTY_PLACEHOLDER_DIACRITICS[index]).expect("mark");
+    assert!(frame.contains("x=0,y=0,w=1,h=1,c=2,r=1,C=1,U=1"), "{frame:?}");
+    assert!(
+        frame.contains(&format!("\x1b[1;2H\x1b[49m{KITTY_PLACEHOLDER}{}{}", mark(0), mark(1))),
+        "{frame:?}"
+    );
+}

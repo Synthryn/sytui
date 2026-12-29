@@ -1,5 +1,7 @@
 //! Confirmation, loss and release of terminal-resident images.
 
+use std::sync::Arc;
+
 use crate::GraphicsResourceKey;
 use crate::kitty_probe::{release_kitty_runtime_image_id, retain_kitty_runtime_image_id};
 
@@ -164,7 +166,7 @@ impl TerminalImageResidencyLedger {
         }
         self.entries.clear();
         self.by_id.clear();
-        self.active_resources.clear();
+        self.active_resources = Arc::default();
         if let Some(next_generation) = self.session_generation.checked_add(1) {
             self.session_generation = next_generation;
             self.next_id = self.limits.first_id;

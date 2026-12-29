@@ -41,34 +41,28 @@ fn build_stacking_plan(
     Ok(KittyStackingPlan { entries, promotions, cell_background_promotions })
 }
 
+/// Number each image by the images it covers or is covered by only, so a picture entering or
+/// leaving elsewhere on the screen does not renumber, and so re-place, the others.
 fn remap_image_only_below_text_z(ordered: &mut [KittyStackingEntry]) {
-    let below_text_count = ordered
-        .iter()
-        .filter(|entry| entry.kind.is_image() && entry.text_layer == PlacementTextLayer::BelowText)
-        .count();
-    let mut below_text_rank = 0;
-    let mut above_text_prev: Option<i32> = None;
-    for entry in ordered.iter_mut() {
-        if !entry.kind.is_image() {
-            continue;
+    let below = PlacementTextLayer::BelowText;
+    let mut placed = Vec::<(KittyStackingBounds, i32)>::new();
+    for entry in ordered.iter_mut().rev() {
+        if entry.kind.is_image() && entry.text_layer == below {
+            let over = placed.iter().filter(|(bounds, _)| entry.bounds.overlaps(*bounds));
+            let z = over.map(|(_, z)| *z).min().unwrap_or(0).saturating_sub(1);
+            placed.push((entry.bounds, z));
+            *entry = entry.with_effective_z_index(z);
         }
-        match entry.text_layer {
-            PlacementTextLayer::BelowText => {
-                let slot = below_text_count.saturating_sub(below_text_rank);
-                let slot = i32::try_from(slot).unwrap_or(i32::MAX);
-                *entry = entry.with_effective_z_index(slot.saturating_neg());
-                below_text_rank = below_text_rank.saturating_add(1);
-            }
-            PlacementTextLayer::AboveText => {
-                let base = entry.z_index.max(0);
-                let effective = match above_text_prev {
-                    Some(previous) => base.max(previous.saturating_add(1)),
-                    None => base,
-                };
-                if effective != entry.z_index {
-                    *entry = entry.with_effective_z_index(effective);
-                }
-                above_text_prev = Some(effective);
+    }
+    placed.clear();
+    for entry in ordered.iter_mut() {
+        if entry.kind.is_image() && entry.text_layer != below {
+            let under = placed.iter().filter(|(bounds, _)| entry.bounds.overlaps(*bounds));
+            let floor = under.map(|(_, z)| z.saturating_add(1)).max().unwrap_or(0);
+            let z = entry.z_index.max(floor).max(0);
+            placed.push((entry.bounds, z));
+            if z != entry.z_index {
+                *entry = entry.with_effective_z_index(z);
             }
         }
     }
