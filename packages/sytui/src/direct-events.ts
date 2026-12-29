@@ -39,7 +39,9 @@ import { hasArea, reachable, tabStep } from "./direct-focus.ts";
 import {
   KeyEvent,
   keyOf,
+  attachKeyRun,
   focusReveals,
+  type KeyRun,
   scopeDismissals,
   keyOfRecord,
   pointerOf,
@@ -297,7 +299,7 @@ class Events implements DirectInputHooks {
     return this.#preRoute(keyOf(event), true);
   }
 
-  preRouteRecord(record: NativeInputRecord): boolean {
+  preRouteRecord(record: NativeInputRecord, run?: KeyRun): boolean {
     const event = record.event;
     if (event.type === "mouse" && event.action === "press") this.#setKeyboardFocus(false);
     if (event.type === "text" || event.type === "paste") this.revealByText();
@@ -305,7 +307,7 @@ class Events implements DirectInputHooks {
     if (event.type === "reply") return this.#onReply?.(event) ?? false;
     if (event.type === "paste") return this.#paste(event);
     if (event.type === "error") return this.#pasteTooLarge(event);
-    return this.#preRoute(keyOfRecord(event), false);
+    return this.#preRoute(keyOfRecord(event), false, run);
   }
 
   preRouteKey(event: InputKeyEvent): boolean {
@@ -537,17 +539,17 @@ class Events implements DirectInputHooks {
    */
   readonly #commitPending = (): void => this.#batch(() => undefined);
 
-  #preRoute(input: NativeKey | null, insertText: boolean): boolean {
+  #preRoute(input: NativeKey | null, insertText: boolean, run?: KeyRun): boolean {
     if (input !== null) {
       this.#follow.afterKey = true;
       this.#commitPending();
     }
-    const consumed = this.#routeKey(input, insertText);
+    const consumed = this.#routeKey(input, insertText, run);
     this.#announceKeyboardFocus();
     return consumed;
   }
 
-  #routeKey(input: NativeKey | null, insertText: boolean): boolean {
+  #routeKey(input: NativeKey | null, insertText: boolean, run?: KeyRun): boolean {
     if (input === null) return false;
     // The first Tab on a control that never showed the keyboard shows it there and moves nothing.
     const reveals = this.#hidesKeyboard(input);
@@ -562,6 +564,7 @@ class Events implements DirectInputHooks {
     if (target === undefined) return false;
     const event = new KeyEvent(input, target);
     if (reveals) focusReveals.add(event);
+    if (run !== undefined) attachKeyRun(event, run);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
     // A child that stopped Escape keeps it: popping the scope here would leave React drawing a dialog the host thinks is closed.

@@ -11,6 +11,9 @@ import {
   type InputEvent,
   type NativeInputRecord,
 } from "../../src/host/index.ts";
+import type { InputModifier } from "../../src/host/input-types.ts";
+import type { KeyRun } from "../../src/direct-event-records.ts";
+import type { DirectInputHooks } from "../../src/direct-event-types.ts";
 import { routeNativeInputRecords } from "../../src/native-facade-input.ts";
 import {
   attachNativeRecordRouteCancellation,
@@ -80,11 +83,15 @@ function wheel(sequence: number, { delta = 1, deltaColumn, column = 2 }: Wheel =
   return nativeInputRecord(sequence, event, { ...nativeHitTest(2n, sequence), column });
 }
 
-function key(sequence: number): NativeInputRecord {
+function key(
+  sequence: number,
+  name = "q",
+  modifiers: readonly InputModifier[] = [],
+): NativeInputRecord {
   return nativeInputRecord(sequence, {
     type: "key",
-    key: "q",
-    modifiers: [],
+    key: name,
+    modifiers,
     routeGeneration: "native-source",
   });
 }
@@ -100,6 +107,105 @@ async function route(
   expect(results).toHaveLength(records.length);
   expect(results.every((result) => result.ok)).toBe(true);
 }
+
+/** Routes `records` the way the facade does, with `hooks` as the direct tree's event seams. */
+function routeWithHooks(
+  bridge: NativeInteractionRouteBridge,
+  records: readonly NativeInputRecord[],
+  hooks: Partial<DirectInputHooks>,
+): Promise<void> {
+  return routeNativeInputRecords(
+    {
+      routeBridge: bridge,
+      pending: null,
+      inputAdmissions: [],
+      consumeInterrupts: false,
+      suppressNativeResize: undefined,
+      setPending: () => undefined,
+      directEvents: {
+        acceptCommit: () => undefined,
+        preRouteEvent: () => false,
+        preRouteRecord: () => false,
+        capturesInterrupt: () => false,
+        preRouteKey: () => false,
+        revealByText: () => undefined,
+        keyboardContext: (published) => published,
+        focusedNode: (published) => published,
+        postRouteKey: () => undefined,
+        postRouteEvent: () => undefined,
+        postRouteRecord: () => undefined,
+        syncFocus: () => undefined,
+        cancelPointers: () => undefined,
+        releasePointers: () => undefined,
+        focusAhead: () => undefined,
+        blurCovered: () => undefined,
+        takeScroll: () => undefined,
+        scrollMoved: () => false,
+        pointerHeld: () => false,
+        pointerFocus: () => null,
+        styleNodes: () => ({ hovered: null, active: null }),
+        ...hooks,
+      },
+    },
+    records,
+    records.map((record) => nativeInputAdmission(Number(record.sequence))),
+  );
+}
+
+/** The key and the strokes behind it that each delivery offered. */
+async function deliveries(
+  records: readonly NativeInputRecord[],
+  take: (run: KeyRun) => void,
+): Promise<unknown[]> {
+  const seen: unknown[] = [];
+  await routeWithHooks(fixture().bridge, records, {
+    preRouteRecord: (record, run = { count: 1, taken: false }) => {
+      take(run);
+      seen.push([record.sequence, run.count]);
+      return true;
+    },
+  });
+  return seen;
+}
+
+const takeAll = (run: KeyRun): void => {
+  run.taken = true;
+};
+
+describe("held keys that waited together", () => {
+  it("are delivered once to a handler that takes them all", async () => {
+    const down = [1, 2, 3, 4].map((sequence) => key(sequence, "down"));
+    expect(await deliveries([...down, key(5, "up"), key(6, "enter")], takeAll)).toEqual([
+      ["1", 4],
+      ["5", 1],
+      ["6", 1],
+    ]);
+  });
+
+  it("are delivered one by one when no handler takes them", async () => {
+    const down = [1, 2, 3].map((sequence) => key(sequence, "down"));
+    expect(await deliveries(down, () => undefined)).toEqual([
+      ["1", 3],
+      ["2", 2],
+      ["3", 1],
+    ]);
+  });
+
+  it.each(["q", "enter", "tab", "escape", "backspace"])("never hold back %s", async (name) => {
+    expect(await deliveries([key(1, name), key(2, name)], takeAll)).toEqual([
+      ["1", 1],
+      ["2", 1],
+    ]);
+  });
+
+  it("never hold back a shortcut", async () => {
+    const shortcut = [1, 2].map((sequence) => key(sequence, "down", ["ctrl"]));
+    expect(await deliveries(shortcut, takeAll)).toEqual([
+      ["1", 1],
+      ["2", 1],
+    ]);
+  });
+});
 
 describe("native wheel record bursts", () => {
   it("dispatches a queued same-direction burst once with the summed delta", async () => {
@@ -154,43 +260,11 @@ describe("native wheel record bursts", () => {
     const { bridge, trace } = fixture();
     const posted: unknown[] = [];
     const records = [wheel(1), wheel(2), wheel(3), key(4), wheel(5), wheel(6)];
-    await routeNativeInputRecords(
-      {
-        routeBridge: bridge,
-        pending: null,
-        inputAdmissions: [],
-        consumeInterrupts: false,
-        suppressNativeResize: undefined,
-        setPending: () => undefined,
-        directEvents: {
-          acceptCommit: () => undefined,
-          preRouteEvent: () => false,
-          preRouteRecord: () => false,
-          capturesInterrupt: () => false,
-          preRouteKey: () => false,
-          revealByText: () => undefined,
-          keyboardContext: (published) => published,
-          focusedNode: (published) => published,
-          postRouteKey: () => undefined,
-          postRouteEvent: () => undefined,
-          postRouteRecord: (record, receipt) => {
-            posted.push([record.sequence, receipt?.event.type]);
-          },
-          syncFocus: () => undefined,
-          cancelPointers: () => undefined,
-          releasePointers: () => undefined,
-          focusAhead: () => undefined,
-          blurCovered: () => undefined,
-          takeScroll: () => undefined,
-          scrollMoved: () => false,
-          pointerHeld: () => false,
-          pointerFocus: () => null,
-          styleNodes: () => ({ hovered: null, active: null }),
-        },
+    await routeWithHooks(bridge, records, {
+      postRouteRecord: (record, receipt) => {
+        posted.push([record.sequence, receipt?.event.type]);
       },
-      records,
-      records.map((record) => nativeInputAdmission(Number(record.sequence))),
-    );
+    });
     expect(trace).toEqual(["wheel:3/0", "key", "wheel:2/0"]);
     expect(posted).toEqual([
       ["1", "mouse"],

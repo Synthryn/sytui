@@ -9,6 +9,7 @@ import type {
   PendingNativeInputEntry,
 } from "./native-facade-input.ts";
 
+import { keyRunLength } from "./direct-event-records.ts";
 import type { InteractionError } from "./core/interaction-shared.ts";
 import { interactionFailureOf } from "./host/interaction-handlers.ts";
 import { logEvent } from "./core/logging.ts";
@@ -56,12 +57,15 @@ export async function routeNativeInputRecordsInOrder(
     routableBelongsToRead.length = 0;
   };
   const route = async (): Promise<void> => {
+    // The records behind the current one that a handler took together with it.
+    let taken = 0;
     for (const [index, record] of records.entries()) {
       const consumed = work.consumed[index];
       const admission = admissions[index];
       if (consumed === undefined || admission === undefined)
         throw new Error("native input record route work is incomplete");
-      if (consumed) {
+      if (consumed || taken > 0) {
+        taken = Math.max(0, taken - 1);
         await routeRoutable();
         consumeNativeRecord(routeBridge, record, admission);
         continue;
@@ -71,7 +75,9 @@ export async function routeNativeInputRecordsInOrder(
       const flushes =
         hooks !== null && !(record.event.type === "mouse" && record.event.action === "wheel");
       if (flushes) await routeRoutable();
-      if (hooks !== null && hooks.preRouteRecord(record)) {
+      const run = { count: hooks === null ? 1 : keyRunLength(records, index), taken: false };
+      if (hooks !== null && hooks.preRouteRecord(record, run)) {
+        if (run.taken) taken = run.count - 1;
         await routeRoutable();
         consumeNativeRecord(routeBridge, record, admission);
         continue;

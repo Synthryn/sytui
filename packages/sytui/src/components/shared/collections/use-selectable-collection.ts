@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import type { Key, ListState } from "react-stately";
+import { takeKeyRun } from "../../../direct-event-records.ts";
 import type { DirectKeyEvent } from "../../../direct-event-types.ts";
 import type { KeyboardEvent, StateEvent } from "../events.ts";
 import { useKeyboard } from "../keyboard.ts";
@@ -122,7 +123,19 @@ function handleArrow(context: KeyContext, arrow: Arrow, event: KeyboardEvent): b
   const { manager, delegate } = context;
   if (!arrow.supported || (arrow.vertical ? !context.vertical : !context.horizontal)) return false;
   event.preventDefault();
-  const from = manager.focusedKey;
+  let next: Key | null = null;
+  for (let steps = takeKeyRun(event); steps > 0; steps -= 1) {
+    const reached = arrowStep(context, arrow, next ?? manager.focusedKey);
+    if (reached === null) break;
+    next = reached;
+  }
+  navigateTo(context, next, event);
+  return true;
+}
+
+/** The item one press of `arrow` moves to from `from`; null where it stays. */
+function arrowStep(context: KeyContext, arrow: Arrow, from: Key | null): Key | null {
+  const { delegate } = context;
   // Nothing focused (only so with virtual focus): Down starts at the first item, Up at the last.
   const fromEnd = arrow.vertical && arrow.wrapTo === "last";
   let next =
@@ -135,8 +148,7 @@ function handleArrow(context: KeyContext, arrow: Arrow, event: KeyboardEvent): b
         ? (delegate.getFirstKey?.(from) ?? null)
         : (delegate.getLastKey?.(from) ?? null);
   }
-  navigateTo(context, next, event);
-  return true;
+  return next;
 }
 
 function handleEdgeOrPage(context: KeyContext, key: string, event: KeyboardEvent): boolean {
@@ -152,10 +164,15 @@ function handleEdgeOrPage(context: KeyContext, key: string, event: KeyboardEvent
         ? delegate.getFirstKey?.(focused, global)
         : delegate.getLastKey?.(focused, global);
   } else if (focused !== null) {
-    target =
-      key === "pagedown"
-        ? delegate.getKeyPageBelow?.(focused)
-        : delegate.getKeyPageAbove?.(focused);
+    const page = (from: Key): Key | null | undefined =>
+      key === "pagedown" ? delegate.getKeyPageBelow?.(from) : delegate.getKeyPageAbove?.(from);
+    target = page(focused);
+    if (target === undefined) return false;
+    for (let steps = takeKeyRun(event); steps > 1 && target !== null; steps -= 1) {
+      const next = page(target) ?? null;
+      if (next === null) break;
+      target = next;
+    }
   }
   if (target === undefined) return false;
   event.preventDefault();

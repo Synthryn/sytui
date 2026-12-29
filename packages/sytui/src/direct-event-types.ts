@@ -16,6 +16,7 @@ import type {
 } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import type { CommandContext } from "./core/interaction-shared.ts";
+import type { KeyRun } from "./direct-event-records.ts";
 import type { InputCaretQuery } from "./direct-input.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 
@@ -33,7 +34,8 @@ export interface DirectInputHooks {
   capturesInterrupt(): boolean;
   /** Runs raw key handlers before command routing; true when one called `preventDefault()` and host routing must skip the event. */
   preRouteEvent(event: SemanticEvent): boolean;
-  preRouteRecord(record: NativeInputRecord): boolean;
+  /** `run` holds the equal key strokes that wait behind `record`; a handler may take them all. */
+  preRouteRecord(record: NativeInputRecord, run?: KeyRun): boolean;
   /** `preRouteRecord` for a key stroke that `interaction.dispatch*` delivers instead of the terminal. */
   preRouteKey(event: InputKeyEvent): boolean;
   /** Before text or a paste that `interaction.dispatch*` delivers to the focused control. */
