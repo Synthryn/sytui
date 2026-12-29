@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import process from "node:process";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { ptySupport } from "./pty/node-pty-test-helper.mjs";
+import { ptySupport, toolSkip } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { until } from "./support/until.mjs";
 
@@ -110,6 +112,57 @@ test("a killed app leaves no mode on and the line mode as it was", { skip }, asy
     assert.match(restored, new RegExp(`(^|\\s)${flag}(\\s|$)`, "m"), `${flag} is off`);
   }
 });
+
+// An interactive shell's line editor has the terminal once the job is gone, and the watcher must
+// leave its line mode alone. zsh keeps the modes the killed app left (`isig` and `opost` off) with
+// or without the watcher, so Ctrl-C is checked in bash, which restores them itself.
+for (const { shell, args, interrupts } of [
+  { shell: "zsh", args: ["-f", "-i"], interrupts: false },
+  { shell: "bash", args: ["--norc", "--noprofile", "-i"], interrupts: true },
+]) {
+  test(
+    `the ${shell} prompt after a killed app edits the line`,
+    { skip: skip || toolSkip(spawnSync(shell, ["-c", ""]).status === 0, shell) },
+    async (t) => {
+      assert.ok(nodePty, "node-pty is required");
+      const terminal = nodePty.spawn(shell, args, {
+        cols: 100,
+        rows: 24,
+        cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+        env: { ...process.env, TERM: "xterm-256color", SYTUI_TEST_HELD: "kill" },
+        name: "xterm-256color",
+      });
+      const run = { output: "", exited: false };
+      terminal.onData((chunk) => {
+        run.output += chunk;
+      });
+      t.after(() => terminal.kill("SIGKILL"));
+      // zsh writes bare line feeds while `opost` is off.
+      const printed = async (line) =>
+        until(
+          t.signal,
+          () => run.output.replaceAll("\r", "").includes(line),
+          () => "never printed: " + JSON.stringify(run.output.slice(-600)),
+        );
+      // The quotes keep the typed line from matching what the command prints.
+      terminal.write("bindkey -e 2>/dev/null; PS1='rea''dy> '\r");
+      await seen(t, run, "ready> ");
+      terminal.write(`'${process.execPath}' '${CHILD}'\r`);
+      await seen(t, run, "held-42-child");
+      // Longer than the watcher waits before it looks at the line mode.
+      await delay(1500);
+      const prompt = run.output.length;
+      terminal.write("echo x''ac\u001b[Db\r");
+      await printed("xabc\n");
+      if (interrupts) terminal.write("echo never''run\u0003");
+      terminal.write("echo af''ter\r");
+      await printed("after\n");
+      const typed = run.output.slice(prompt);
+      assert.ok(!typed.includes("^[[D"), `the line mode was changed: ${JSON.stringify(typed)}`);
+      assert.ok(!typed.includes("neverrun"), `Ctrl-C did nothing: ${JSON.stringify(typed)}`);
+    },
+  );
+}
 
 test("the report of a JavaScript heap exhaustion reaches the screen", { skip }, async (t) => {
   const run = await start(t, "oom", ["--max-old-space-size=32"]);
