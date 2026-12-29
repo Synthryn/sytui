@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { createElement as h, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../src/components/button/button.ts";
 import { frameSpeaker } from "../src/linear-output.ts";
 import { run } from "../src/react-app.ts";
@@ -122,5 +122,117 @@ describe("linear mode run", () => {
     expect(frames).toEqual(frames.map(() => ({ fullResync: false, live: 0 })));
     handle.exit();
     await handle.waitUntilExit();
+  });
+});
+
+function Prompt({ reply = "" }: { readonly reply?: string }) {
+  const [value, setValue] = useState("");
+  const [said, setSaid] = useState(reply);
+  const onKeyDown = (event: { key: string }): void => {
+    if (event.key === "ArrowUp") setValue("earlier\u001b]0;x\u0007\nprompt");
+    if (event.key === "ArrowDown") setSaid("working");
+    if (event.key === "Enter") setValue("");
+  };
+  return h(
+    "div",
+    null,
+    h("div", { role: "log", "aria-label": "Reply" }, said),
+    h("input", {
+      "aria-label": "Prompt",
+      autoFocus: true,
+      value,
+      onKeyDown,
+      onChange: setValue,
+    }),
+    h("input", { "aria-label": "Token", type: "password" }),
+  );
+}
+
+describe("linear mode echo", () => {
+  const exits: (() => Promise<unknown>)[] = [];
+  beforeEach(() => vi.stubEnv("TERM", "xterm-256color"));
+  afterEach(async () => {
+    await Promise.all(exits.splice(0).map((exit) => exit()));
+    vi.unstubAllEnvs();
+  });
+
+  async function start(tty = true) {
+    const input = new TestInputStream(80, 24);
+    const output = new RecordingOutput(80, 24);
+    if (!tty) Object.defineProperty(output, "isTTY", { value: false });
+    const handle = run(h(Prompt), { linear: true, advanced: { input, output } });
+    exits.push(async () => {
+      handle.exit();
+      await handle.waitUntilExit();
+    });
+    await handle.whenIdle();
+    /** What the terminal is written once `keys` are typed and `done` is part of it. */
+    const typed = async (keys: string, done: string): Promise<string> => {
+      output.text = "";
+      input.feed(keys);
+      await vi.waitFor(() => expect(output.text).toContain(done));
+      await handle.whenIdle();
+      return output.text;
+    };
+    return { output, typed, handle };
+  }
+
+  it("shows the focused field's name and then each character as typed", async () => {
+    const { output, typed } = await start();
+    expect(output.text).toContain("Prompt, textbox\r\nPrompt: ");
+    expect(await typed("h", "h")).toBe("h");
+    expect(await typed("i", "i")).toBe("i");
+    expect(await typed("\u007f", "\b")).toBe("\b \b");
+  });
+
+  it("rewrites the line for any other change and filters controls", async () => {
+    const { typed } = await start();
+    await typed("ab", "ab");
+    expect(await typed("\u001b[H\u001b[3~", "b")).toBe("\r\u001b[KPrompt: b");
+    expect(await typed("\u001b[A", "prompt")).toBe("\r\u001b[KPrompt: earlier ]0;x  prompt");
+  });
+
+  it("starts a new line where the terminal cannot rewrite one", async () => {
+    vi.stubEnv("TERM", "dumb");
+    const { typed } = await start();
+    await typed("ab", "ab");
+    expect(await typed("\u001b[H\u001b[3~", "b")).toBe("\r\nPrompt: b");
+  });
+
+  it("shows the open line again after a spoken line", async () => {
+    const { typed } = await start();
+    await typed("ab", "ab");
+    expect(await typed("\u001b[B", "working")).toBe("\r\nworking\r\nPrompt: ab");
+  });
+
+  it("ends the line on Enter", async () => {
+    const { typed } = await start();
+    await typed("ab", "ab");
+    expect(await typed("\r", "Prompt: ")).toBe("\r\nPrompt: ");
+  });
+
+  it("keeps a password out of the accessibility tree", async () => {
+    const view = await mount(
+      h("input", { "aria-label": "Token", type: "password", value: "secret", onChange: () => {} }),
+    );
+    const field = view.accessibility().nodes.find((node) => node.role === "textbox");
+    expect(field).toMatchObject({ redacted: true, value: null });
+    await unmountAll();
+  });
+
+  it("says once that a password is hidden and never shows it or its length", async () => {
+    const { typed } = await start();
+    expect(await typed("\t", "hidden")).toBe("\r\nToken, textbox\r\nToken: hidden\r\n");
+    const frames = await typed("secret\r\u001b[Z", "Prompt: ");
+    expect(frames).toBe("Prompt, textbox\r\nPrompt: ");
+  });
+
+  it("gives a pipe whole lines, on Enter and when focus leaves", async () => {
+    const { output, typed } = await start(false);
+    output.text = "";
+    expect(await typed("one\r", "one")).toBe("Prompt: one\r\n");
+    expect(await typed("two\t", "hidden")).toBe(
+      "Prompt: two\r\nToken, textbox\r\nToken: hidden\r\n",
+    );
   });
 });

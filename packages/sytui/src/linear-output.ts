@@ -1,4 +1,5 @@
 import { environmentValue } from "./env/env.ts";
+import { fieldEcho, type LinearFieldSource } from "./linear-echo.ts";
 import type { SytuiFrameAccessibility, SytuiOutputStream } from "./facade-types.ts";
 import type { RunOptions } from "./react-app.ts";
 
@@ -21,21 +22,34 @@ function describeNode(node: FrameNode): string {
     .join(", ");
 }
 
+/** Echoes the focused text field between the spoken lines. */
+type FieldEcho = Pick<ReturnType<typeof fieldEcho>, "focus" | "say" | "draw">;
+
 /**
  * Turns committed frames into plain lines: the focused control when focus or its state changes, and
- * each live region's new text. A live text that only grew is spoken from where it was left.
+ * each live region's new text. A live text that only grew is spoken from where it was left. With an
+ * `echo`, the focused text field stays on the last line, shown once per frame.
  */
-export function frameSpeaker(emit: (line: string) => void): FrameObserver {
+export function frameSpeaker(
+  emit: (line: string) => void,
+  echo?: FieldEcho,
+  fields?: () => LinearFieldSource | undefined,
+): FrameObserver {
   const spoken = new Map<string, string>();
   let focus = "";
   const say = (text: string): void => {
     // Application text never reaches the terminal as control sequences.
     const line = text.replace(/[\p{Cc}\s]+/gu, " ").trim();
-    if (line !== "") emit(line);
+    if (line === "") return;
+    if (echo === undefined) emit(line);
+    else echo.say(line);
   };
   return ({ accessibility }) => {
     const focused = accessibility.nodes.find((node) => node.id === accessibility.focusedNodeId);
     const described = focused === undefined ? "" : describeNode(focused);
+    const node = focused === undefined ? null : BigInt(focused.id);
+    const field = node === null ? null : (fields?.()?.field(node) ?? null);
+    echo?.focus(node, focused?.name.replace(/[\p{Cc}\s]+/gu, " ").trim() ?? "", field);
     if (described !== focus) {
       focus = described;
       say(described);
@@ -48,6 +62,7 @@ export function frameSpeaker(emit: (line: string) => void): FrameObserver {
       if (fresh.trim() === "") continue;
       say(update.politeness === "assertive" ? `Alert: ${fresh}` : fresh);
     }
+    echo?.draw();
   };
 }
 
@@ -58,14 +73,19 @@ const PASTE_MODE_OFF = "\u001b[?2004l";
  * Passes on the one mode that changes what the app reads: without bracketed paste every pasted
  * newline is Enter. Everything else written to the replaced stream only draws.
  */
-function pasteModeFollower(terminal: SytuiOutputStream): (bytes: Uint8Array | string) => void {
+function pasteModeFollower(
+  terminal: SytuiOutputStream,
+  released: () => void,
+): (bytes: Uint8Array | string) => void {
   const off = (): void => void terminal.write(PASTE_MODE_OFF);
   return (bytes) => {
-    if (terminal.isTTY !== true) return;
     const written =
       typeof bytes === "string"
         ? bytes
         : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // The app hands the terminal back: an open line ends.
+    if (written.includes(PASTE_MODE_OFF)) released();
+    if (terminal.isTTY !== true) return;
     if (written.includes(PASTE_MODE_ON)) {
       terminal.write(PASTE_MODE_ON);
       process.on("exit", off);
@@ -77,11 +97,24 @@ function pasteModeFollower(terminal: SytuiOutputStream): (bytes: Uint8Array | st
   };
 }
 
+const fieldListeners = new WeakMap<FrameObserver, (source: LinearFieldSource) => void>();
+
+/** Gives the observer that linear mode installed the app's text fields; other observers get none. */
+export function attachLinearFields(
+  observer: FrameObserver | undefined,
+  source: LinearFieldSource | undefined,
+): void {
+  if (observer !== undefined && source !== undefined) fieldListeners.get(observer)?.(source);
+}
+
+function usableTerm(term: string | undefined): boolean {
+  return term !== undefined && term !== "" && !/^(?:dumb|unknown)$/iu.test(term);
+}
+
 /** A terminal name that admits raw input: lines are written whatever the terminal can draw. */
 function lineTerm(): string {
   const term = environmentValue("TERM")?.trim();
-  const unusable = term === undefined || term === "" || /^(?:dumb|unknown)$/iu.test(term);
-  return unusable ? "vt100" : term;
+  return term !== undefined && usableTerm(term) ? term : "vt100";
 }
 
 /**
@@ -90,9 +123,29 @@ function lineTerm(): string {
  * The input alone decides whether the app is interactive, and it then holds raw mode as usual.
  */
 export function linearOptions(options: RunOptions, terminal: SytuiOutputStream): RunOptions {
-  const speak = frameSpeaker((line) => terminal.write(`${line}\r\n`));
-  const followPasteMode = pasteModeFollower(terminal);
   const { advanced } = options;
+  const echo = fieldEcho({
+    write: (text) => void terminal.write(text),
+    terminal: terminal.isTTY === true,
+    rewrites: usableTerm(advanced?.environment?.term ?? environmentValue("TERM")?.trim()),
+    columns: () => terminal.columns ?? 80,
+    field: (node) => fields?.field(node) ?? null,
+  });
+  const followPasteMode = pasteModeFollower(terminal, echo.close);
+  let fields: LinearFieldSource | undefined;
+  const speak = frameSpeaker(
+    (line) => void terminal.write(`${line}\r\n`),
+    echo,
+    () => fields,
+  );
+  const onFrameAccessibility: FrameObserver = (frame) => {
+    speak(frame);
+    options.onFrameAccessibility?.(frame);
+  };
+  fieldListeners.set(onFrameAccessibility, (source) => {
+    fields = source;
+    source.observeSubmit(echo.submit);
+  });
   const ownStreams =
     (advanced?.input ?? process.stdin) !== process.stdin || terminal !== process.stdout;
   const output: SytuiOutputStream = {
@@ -123,9 +176,6 @@ export function linearOptions(options: RunOptions, terminal: SytuiOutputStream):
       remote: advanced?.remote ?? advanced?.environment?.remote ?? ownStreams,
       environment: { term: lineTerm(), ...advanced?.environment },
     },
-    onFrameAccessibility: (frame) => {
-      speak(frame);
-      options.onFrameAccessibility?.(frame);
-    },
+    onFrameAccessibility,
   };
 }

@@ -21,6 +21,7 @@ function recordTrigger(record: NativeInputRecord): FrameTrigger | null {
  */
 export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler): DirectInputHooks {
   return {
+    ...(events.fields === undefined ? {} : { fields: events.fields }),
     acceptCommit: (commit) => events.acceptCommit(commit),
     preRouteEvent: (event) => {
       const trigger = semanticTrigger(event);

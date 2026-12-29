@@ -2,6 +2,7 @@ import { announcedAlready } from "./core/accessibility.ts";
 import { hoverChain } from "./direct-style-states.ts";
 import type { InputInteractionArtifactSnapshot, NativeAppliedCommit } from "./host/index.ts";
 import { observeAcceptedRenderPublication } from "./host/render-publication-control.ts";
+import { attachLinearFields } from "./linear-output.ts";
 import type { DirectFrameHost } from "./host-source.ts";
 import type { SytuiAppOptions, SytuiFrameAccessibility, SytuiFrameNode } from "./facade-types.ts";
 
@@ -88,12 +89,14 @@ function withBounds(
  */
 export function frameObservation(
   observer: SytuiAppOptions["onFrameAccessibility"],
-  direct: Pick<DirectFrameHost, "styleNodes" | "testIdOf">,
+  direct: Pick<DirectFrameHost, "styleNodes" | "testIdOf"> &
+    Partial<Pick<DirectFrameHost, "events">>,
   artifacts: () => InputInteractionArtifactSnapshot | null | undefined,
   accepted: (commit: NativeAppliedCommit | null) => void,
   interaction?: object,
 ): { readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void } {
   if (observer === undefined) return {};
+  attachLinearFields(observer, direct.events?.fields);
   let last: NativeAppliedCommit | null = null;
   let delivered: InputInteractionArtifactSnapshot["accessibility"] | undefined;
   const deliver = (commit: NativeAppliedCommit, onlyIfNew: boolean): void => {

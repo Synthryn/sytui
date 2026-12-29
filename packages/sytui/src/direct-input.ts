@@ -1,3 +1,5 @@
+import type { LinearField, LinearFieldSource } from "./linear-echo.ts";
+import { inputValue } from "./react/direct/props.ts";
 import { TextInputController } from "./controllers/index.ts";
 import {
   cursorBoundary,
@@ -74,7 +76,9 @@ export interface DirectInputOptions {
  * value goes to `onChange` and the controller is then put back on whatever
  * `value` the re-render settled on.
  */
-export interface DirectInput {
+export interface DirectInput extends LinearFieldSource {
+  /** Every key the focused element is given, before its handlers: an Enter submits its field. */
+  noteKey(input: DirectInputKey, target: DirectInstance): void;
   /** True when the key edited the focused input and host routing must skip it. */
   key(input: DirectInputKey, insertText: boolean): boolean;
   /** True when the text (or IME composition) event edited the focused input, or `into` when focus has left it since. */
@@ -153,6 +157,7 @@ class Input implements DirectInput {
   readonly #caretAt: InputCaretQuery | undefined;
   readonly #requestFrame: (() => void) | undefined;
   #repeat: Timer | undefined;
+  #submitted: ((node: bigint, field: LinearField) => void) | undefined;
   /** The input the primary button went down in, until its release, and the last cell reported. */
   #dragging: { readonly instance: DirectInstance; readonly pointer: number; cell: string } | null =
     null;
@@ -172,6 +177,27 @@ class Input implements DirectInput {
     options.graph.bindSelection((instance, start, end) => {
       this.#select(instance, start, end);
     });
+  }
+
+  field(node: bigint): LinearField | null {
+    const instance = this.#graph.resolve(node);
+    return instance?.kind === "input" ? this.#field(instance) : null;
+  }
+
+  observeSubmit(listener: (node: bigint, field: LinearField) => void): void {
+    this.#submitted = listener;
+  }
+
+  noteKey(input: DirectInputKey, target: DirectInstance): void {
+    if (this.#submitted === undefined || input.phase === "release") return;
+    if (target.kind !== "input" || input.key.toLowerCase() !== "enter") return;
+    if (input.modifiers.length === 0) this.#submitted(target.handle.node, this.#field(target));
+  }
+
+  #field(instance: DirectInstance): LinearField {
+    const masked = instance.props.inputMask === true;
+    const edited = controlled(instance) ?? this.#controllers.get(instance)?.snapshot.value;
+    return { masked, value: masked ? "" : (edited ?? inputValue(instance.props)) };
   }
 
   #select(instance: DirectInstance, start: number, end: number): void {
