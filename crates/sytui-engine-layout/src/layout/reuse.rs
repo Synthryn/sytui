@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use super::context::SolveContext;
-use super::helpers::{intersect, is_visible};
+use super::helpers::{intersect, is_visible, shown_rect};
 use super::limits::LayoutError;
 use super::model::{LayoutNode, LayoutPlacement, LayoutRect};
 use super::paths::node_at_path;
@@ -24,7 +24,7 @@ fn translated(rect: LayoutRect, shift: (i64, i64)) -> Option<LayoutRect> {
     })
 }
 
-const fn translated_box(node_box: NodeBox, shift: (i64, i64)) -> NodeBox {
+pub(super) const fn translated_box(node_box: NodeBox, shift: (i64, i64)) -> NodeBox {
     NodeBox { x: node_box.x + shift.0, y: node_box.y + shift.1, ..node_box }
 }
 
@@ -103,7 +103,7 @@ impl SolveContext<'_, '_> {
             else {
                 continue;
             };
-            let clipped_rect = intersect(clip, rect);
+            let clipped_rect = intersect(clip, shown_rect(rect, content_rect));
             let mut copied = *old;
             copied.rect = rect;
             copied.content_rect = content_rect;
@@ -135,6 +135,11 @@ impl SolveContext<'_, '_> {
         clip: Option<LayoutRect>,
         shift: (i64, i64),
     ) -> bool {
+        if !previous.unscrolled.is_empty()
+            && previous_placements.iter().any(|old| previous.unscrolled.contains(&old.id))
+        {
+            return false;
+        }
         if shift != (0, 0) {
             return self.copy_translated(previous, previous_placements, clip, shift);
         }
@@ -206,7 +211,7 @@ impl SolveContext<'_, '_> {
                 return Ok(false);
             }
         }
-        let geometry = Self::node_geometry(node, node_box, placement.inherited_clip)?;
+        let geometry = self.node_geometry(node, node_box, placement.inherited_clip)?;
         let Some((start, end)) = previous.placement_ranges.get(&node.id).copied() else {
             return Ok(false);
         };
@@ -291,7 +296,7 @@ impl SolveContext<'_, '_> {
             return Ok(0);
         }
         let placed = NodeBox { x: planned.x - run.shift.0, y: planned.y - run.shift.1, ..planned };
-        let geometry = Self::node_geometry(first, placed, run.clip)?;
+        let geometry = self.node_geometry(first, placed, run.clip)?;
         let ranges = &previous.placement_ranges;
         let to = match children.get(end) {
             Some(next) => ranges.get(&next.id).map(|range| range.0),
