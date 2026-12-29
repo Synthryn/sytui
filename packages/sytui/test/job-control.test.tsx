@@ -85,6 +85,10 @@ function appOptions(
   };
 }
 
+const withStop = (stop: () => void): { readonly jobControlStop: () => void } => ({
+  jobControlStop: stop,
+});
+
 function visibleText(bytes: readonly number[]): string {
   return stripAnsiCsi(new TextDecoder().decode(Uint8Array.from(bytes)));
 }
@@ -211,6 +215,22 @@ describe("sytui job-control lifecycle", () => {
     await app.close();
   });
 
+  it("refuses suspend when nothing can stop the process", async () => {
+    const input = new TestInput();
+    const processHooks = new TestProcessHooks();
+    const app = createSourceApp(
+      appOptions(input, new TestOutput(), {
+        jobControl: true,
+        jobControlSource: processHooks,
+        process: processHooks,
+      }),
+    );
+    await app.start();
+    expect(() => app.suspend()).toThrow(/stop the process/u);
+    expect(input.rawCalls).toEqual([true]);
+    await app.close();
+  });
+
   it("refuses suspend without a job-control boundary", async () => {
     const app = createSourceApp(appOptions(new TestInput(), new TestOutput(), { enabled: false }));
     await app.start();
@@ -219,11 +239,17 @@ describe("sytui job-control lifecycle", () => {
   });
 
   it.each([
-    ["suspends on Ctrl+Z that no handler takes", createElement(Text, null, "idle"), 1],
+    [
+      "suspends on Ctrl+Z that no handler takes",
+      createElement(Text, null, "idle"),
+      withStop,
+      [true, false, true],
+    ],
     [
       "leaves Ctrl+Z to a focused text field for undo",
       createElement(Input, { "aria-label": "name", autoFocus: true }),
-      0,
+      withStop,
+      [true],
     ],
     [
       "leaves Ctrl+Z to a key handler that prevents the default",
@@ -232,14 +258,22 @@ describe("sytui job-control lifecycle", () => {
         { autoFocus: true, onKeyDown: (event: KeyboardEvent) => event.preventDefault() },
         "own",
       ),
-      0,
+      withStop,
+      [true],
     ],
     [
       "suspends when a key handler only watches",
       createElement("button", { autoFocus: true, onKeyDown: () => undefined }, "watch"),
-      1,
+      withStop,
+      [true, false, true],
     ],
-  ])("%s", async (_name, element, stops) => {
+    [
+      "keeps running on Ctrl+Z when nothing can stop the process",
+      createElement(Text, null, "idle"),
+      () => ({}),
+      [true],
+    ],
+  ])("%s", async (_name, element, stopOption, rawCalls) => {
     const input = new TestInput();
     const processHooks = new TestProcessHooks();
     // A continued process takes the terminal back before anything else runs.
@@ -251,7 +285,7 @@ describe("sytui job-control lifecycle", () => {
           enabled: false,
           jobControl: true,
           jobControlSource: processHooks,
-          jobControlStop: stop,
+          ...stopOption(stop),
           process: processHooks,
         }).advanced,
         onRead: read,
@@ -261,7 +295,8 @@ describe("sytui job-control lifecycle", () => {
     await waitForInput(input);
     input.emit("data", Buffer.from("\u001a"));
     await eventually(() => expect(read).toHaveBeenCalled());
-    expect(stop).toHaveBeenCalledTimes(stops);
+    // A stop leaves raw mode and takes it again; a key left to the app does neither.
+    expect(input.rawCalls).toEqual(rawCalls);
     await handle.whenIdle();
     handle.exit();
     await handle.waitUntilExit();
