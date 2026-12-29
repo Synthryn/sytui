@@ -1,6 +1,7 @@
 use super::{
-    Fields, Length, LengthExpr, LengthSum, LoweredValue, RADIUS, Res, SIGNED_AUTO, Tok, UNSIGNED,
-    UNSIGNED_NO_PERCENT, invalid, keyword, parse_color, parse_length, unsupported,
+    Fields, Length, LengthExpr, LengthSum, LoweredValue, RADIUS, Res, SIGNED_AUTO,
+    SIGNED_NO_PERCENT, Tok, UNSIGNED, UNSIGNED_NO_PERCENT, invalid, keyword, parse_color,
+    parse_length, unsupported, zero_length,
 };
 
 #[derive(Clone, Copy)]
@@ -8,6 +9,8 @@ pub(super) enum Family {
     Margin,
     Padding,
     Inset,
+    ScrollMargin,
+    ScrollPadding,
     BorderWidth,
     BorderStyle,
     BorderColor,
@@ -19,6 +22,18 @@ const fn side_keys(family: Family) -> [&'static str; 4] {
         Family::Margin => ["margin-top", "margin-right", "margin-bottom", "margin-left"],
         Family::Padding => ["padding-top", "padding-right", "padding-bottom", "padding-left"],
         Family::Inset => ["top", "right", "bottom", "left"],
+        Family::ScrollMargin => [
+            "scroll-margin-top",
+            "scroll-margin-right",
+            "scroll-margin-bottom",
+            "scroll-margin-left",
+        ],
+        Family::ScrollPadding => [
+            "scroll-padding-top",
+            "scroll-padding-right",
+            "scroll-padding-bottom",
+            "scroll-padding-left",
+        ],
         Family::BorderWidth => {
             ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"]
         }
@@ -46,7 +61,12 @@ fn sides_of(rest: &str) -> Option<&'static [usize]> {
 }
 
 pub(super) fn box_property(property: &str) -> Option<(Family, &'static [usize])> {
-    for (name, family) in [("margin", Family::Margin), ("padding", Family::Padding)] {
+    for (name, family) in [
+        ("margin", Family::Margin),
+        ("padding", Family::Padding),
+        ("scroll-margin", Family::ScrollMargin),
+        ("scroll-padding", Family::ScrollPadding),
+    ] {
         if let Some(rest) = property.strip_prefix(name) {
             let rest = if rest.is_empty() { "" } else { rest.strip_prefix('-')? };
             return sides_of(rest).map(|sides| (family, sides));
@@ -103,6 +123,11 @@ fn side_value(family: Family, tokens: &[Tok]) -> Res<LoweredValue> {
     Ok(match family {
         Family::Margin | Family::Inset => LoweredValue::Length(parse_length(tokens, SIGNED_AUTO)?),
         Family::Padding => LoweredValue::Length(parse_length(tokens, UNSIGNED)?),
+        Family::ScrollMargin => LoweredValue::Length(parse_length(tokens, SIGNED_NO_PERCENT)?),
+        Family::ScrollPadding => match tokens {
+            [Tok::Ident(auto)] if auto == "auto" => LoweredValue::Length(zero_length()),
+            _ => LoweredValue::Length(parse_length(tokens, UNSIGNED_NO_PERCENT)?),
+        },
         Family::BorderWidth => LoweredValue::Length(border_width_value(tokens)?),
         Family::BorderStyle => LoweredValue::Keyword(keyword(tokens, BORDER_STYLES)?),
         Family::BorderColor => LoweredValue::Color(parse_color(tokens)?),

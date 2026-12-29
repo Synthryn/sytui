@@ -116,9 +116,11 @@ fn pack<'a>(
         removed_placements: Vec::with_capacity(removed_placements.len().saturating_mul(2)),
         removed_hit_regions: Vec::with_capacity(removed_hit_regions.len().saturating_mul(4)),
         shifts: pack_shifts(shifts),
+        scroll_styles: Vec::new(),
     };
-    for placement in placements {
+    for (index, placement) in placements.enumerate() {
         pack_placement(&mut packed.placements, placement);
+        pack_scroll_style(&mut packed.scroll_styles, index, placement);
     }
     for region in hit_regions {
         pack_hit_region(&mut packed.hit_regions, &mut packed.masks, region)?;
@@ -167,6 +169,20 @@ fn pack_placement(words: &mut Vec<u32>, placement: &NativeGeometryPlacement) {
         anchor.map_or(0, |anchor| anchor.intra_child_row),
         anchor.map_or(0, |anchor| anchor.viewport_row),
     ]);
+}
+
+fn pack_scroll_style(words: &mut Vec<u32>, index: usize, placement: &NativeGeometryPlacement) {
+    let NativeGeometryPlacement { scroll_margin, scroll_padding, scroll_locked, .. } = placement;
+    if scroll_margin.is_none() && scroll_padding.is_none() && scroll_locked.is_none() {
+        return;
+    }
+    let locked = scroll_locked.unwrap_or_default();
+    words.push(u32::try_from(index).unwrap_or(u32::MAX));
+    words.push(flag(0, locked.columns) | flag(1, locked.rows));
+    for sides in [scroll_margin, scroll_padding] {
+        let sides = sides.unwrap_or_default();
+        words.extend([sides.top, sides.right, sides.bottom, sides.left].map(signed_word));
+    }
 }
 
 fn pack_hit_region(
@@ -311,8 +327,8 @@ fn keyed_delta<'a, T: PartialEq, K: Eq + Hash + Ord>(
 #[cfg(test)]
 mod tests {
     use super::super::super::{
-        NativeGeometryMask, NativeGeometryScroll, NativeGeometrySize,
-        NativeGeometryVisibleChildAnchor, NativeGeometryWitness,
+        NativeGeometryAxes, NativeGeometryMask, NativeGeometryScroll, NativeGeometrySides,
+        NativeGeometrySize, NativeGeometryVisibleChildAnchor, NativeGeometryWitness,
     };
     use super::*;
 
@@ -389,6 +405,9 @@ mod tests {
             backdrop: false,
             modal_scope: None,
             visible_child_anchor: None,
+            scroll_margin: None,
+            scroll_padding: None,
+            scroll_locked: None,
         }
     }
 
@@ -452,11 +471,15 @@ mod tests {
                 intra_child_row: 16,
                 viewport_row: 17,
             }),
+            scroll_margin: Some(NativeGeometrySides { top: 1, right: 2, bottom: 3, left: -4 }),
+            scroll_padding: None,
+            scroll_locked: Some(NativeGeometryAxes { columns: false, rows: true }),
             ..placement(7, 20)
         };
         let packed = geometry(vec![placement(1, 0), full], Vec::new())
             .packed_snapshot()
             .expect("packed snapshot");
+        assert_eq!(packed.scroll_styles, [1, 2, 1, 2, 3, u32::MAX - 3, 0, 0, 0, 0]);
         assert!(!packed.delta);
         #[rustfmt::skip]
         let expected = [

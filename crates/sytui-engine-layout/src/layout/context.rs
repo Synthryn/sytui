@@ -424,6 +424,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_u64(&mut hash, u64::from(node.scrollbar_width));
         fingerprint_u64(&mut hash, u64::from(node.scroll.columns));
         fingerprint_u64(&mut hash, u64::from(node.scroll.rows));
+        fingerprint_hashed(&mut hash, &node.scroll_style);
         match node.intrinsic {
             Some(size) => {
                 fingerprint_u64(&mut hash, 1);

@@ -39,11 +39,12 @@ pub use layout::{
 pub use responsive_variant::{MAX_RESPONSIVE_VARIANT_NAME_BYTES, ResponsiveRange};
 pub use scroll_feel::{
     DEFAULT_NOTCH_ROWS, GLIDE_FRAME_MICROS, MAX_SCROLL_COMMANDS, MIN_GLIDE_ROWS, NOTCH_GAP_MICROS,
-    ScrollCommand, ScrollFeel, ScrollFeelConfig, ScrollIntent, ScrollRevealMove, ScrollRowRequest,
-    ease_out_cubic, glide_duration_micros,
+    ScrollAxis, ScrollCommand, ScrollFeel, ScrollFeelConfig, ScrollIntent, ScrollOffsetRequest,
+    ScrollRevealMove, ease_out_cubic, glide_duration_micros,
 };
 
 pub use layout::{
-    LayoutInline, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_TOTAL_NODES, MappingBase, paint_text,
+    LayoutInline, LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap, LayoutScrollStyle,
+    LayoutSnapAlign, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_TOTAL_NODES, MappingBase, paint_text,
     single_line_advance,
 };

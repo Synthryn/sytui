@@ -3,7 +3,7 @@
 use super::context::{InlineLine, SolveContext};
 use super::helpers::{
     clip_for_axes, intersect, is_visible, overflow_axes, padding_clip_rect, scroll_axes,
-    scrollbar_gutters,
+    scrollbar_gutters, user_scroll_axes,
 };
 use super::limits::LayoutError;
 use super::model::{
@@ -113,6 +113,8 @@ impl SolveContext<'_, '_> {
             scroll_extent: LayoutSize::default(),
             scroll_offset: LayoutScroll::default(),
             scroll_axes: scroll_axes(node),
+            user_scroll_axes: user_scroll_axes(node),
+            scroll_style: node.scroll_style,
             visible: is_visible(geometry.clipped_rect),
             is_overlay: false,
             cell_fallback: node.cell_fallback,

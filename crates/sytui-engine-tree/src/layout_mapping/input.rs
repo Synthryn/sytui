@@ -40,6 +40,7 @@ use text_row::{is_input, keep_a_text_row};
 mod inline;
 mod keys;
 mod measure;
+mod scroll;
 mod style_lowering;
 mod text;
 mod text_row;
@@ -513,7 +514,8 @@ impl LayoutMapper {
                 || self.lower_size_key(key, value, node, &mut low)?
                 || self.lower_box_key(key, value, node, &mut low)?
                 || Self::lower_grid_key(key, value, node, &mut low)?
-                || Self::lower_alignment_key(key, value, node, &low)?;
+                || Self::lower_alignment_key(key, value, node, &low)?
+                || self.lower_scroll_key(key, value, node, &low)?;
             if !handled {
                 return Err(LayoutMappingError::invalid(format!(
                     "unknown retained layout style key {key:?}"

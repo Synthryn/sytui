@@ -366,6 +366,9 @@ fn witness_placement() -> NativeGeometryPlacement {
         backdrop: false,
         modal_scope: None,
         visible_child_anchor: None,
+        scroll_margin: None,
+        scroll_padding: None,
+        scroll_locked: None,
     }
 }
 

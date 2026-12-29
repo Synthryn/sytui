@@ -12,7 +12,7 @@ use super::super::{
     BindingError, BindingResult, CommitContext, PendingCommit, collect_scene_handles,
 };
 
-const OFFSET_COLUMN: &str = "offsetColumn";
+pub(super) const OFFSET_COLUMN: &str = "offsetColumn";
 pub(super) const OFFSET_ROW: &str = "offsetRow";
 
 pub(in crate::session) fn solve_layout(

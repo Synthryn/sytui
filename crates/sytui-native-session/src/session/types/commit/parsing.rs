@@ -373,7 +373,14 @@ pub(crate) fn parse_scroll(input: Option<NativeScrollInput>) -> BindingResult<Pa
 fn parse_scroll_command(
     command: &NativeScrollCommand,
 ) -> BindingResult<sytui_engine::ScrollCommand> {
-    use sytui_engine::ScrollIntent;
+    use sytui_engine::{ScrollAxis, ScrollIntent};
+    let axis = match command.axis.as_deref() {
+        None => ScrollAxis::Rows,
+        Some("x") => ScrollAxis::Columns,
+        Some(_) => {
+            return Err(BindingError::invalid_input("commit context scroll axis must be x"));
+        }
+    };
     let amount = command.amount.unwrap_or(0);
     let intent = match command.kind.as_str() {
         "wheel" => ScrollIntent::Wheel(amount),
@@ -382,9 +389,7 @@ fn parse_scroll_command(
         "home" => ScrollIntent::Edge { end: false },
         "end" => ScrollIntent::Edge { end: true },
         "to" => ScrollIntent::To {
-            row: u32::try_from(amount).map_err(|_| {
-                BindingError::invalid_input("commit context scroll target row must not be negative")
-            })?,
+            offset: amount.max(0).unsigned_abs(),
             smooth: command.smooth.unwrap_or(false),
         },
         _ => {
@@ -403,6 +408,7 @@ fn parse_scroll_command(
         })?;
     Ok(sytui_engine::ScrollCommand {
         node: parse_binding_id(&command.node, "scroll command node", false)?,
+        axis,
         intent,
         at_micros,
         scope: command

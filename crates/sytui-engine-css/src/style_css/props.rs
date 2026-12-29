@@ -19,12 +19,14 @@ use super::{
 mod boxes;
 mod flex;
 mod motion;
+mod scroll;
 use boxes::{BORDER_STYLES, border_width_value, box_lower, box_property, radius};
 use flex::{
     DISPLAY, align_content, align_items, aligned, flex_shorthand, flex_weight, gap, gap_value,
     justify_content, justify_item, overflow_value, place,
 };
 use motion::{animation, time_ms, timing_text, transition_property};
+use scroll::scrolling;
 
 pub(super) type Fields = Vec<(&'static str, LoweredValue)>;
 
@@ -235,7 +237,7 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
     if let Some((family, targets)) = box_property(property) {
         return box_lower(family, targets, tokens);
     }
-    if let Some(fields) = radius(property, tokens) {
+    if let Some(fields) = radius(property, tokens).or_else(|| scrolling(property, tokens)) {
         return fields;
     }
     lower_flex_grid(property, tokens)

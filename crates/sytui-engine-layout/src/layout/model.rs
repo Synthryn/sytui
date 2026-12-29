@@ -3,6 +3,7 @@
 use super::helpers::fingerprint_u64;
 use super::overlay_model::LayoutOverlay;
 use super::placements::LayoutPlacements;
+use super::scroll_style::LayoutScrollStyle;
 use super::style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutCalc, LayoutContentSizes, LayoutDisplay, LayoutGrid,
     LayoutGridArea, LayoutInline, LayoutMargin, LayoutPercentBounds, LayoutText,
@@ -454,6 +455,8 @@ pub struct LayoutNode {
     pub scrollbar_width: u32,
     /// Integer scroll offset applied to child geometry.
     pub scroll: LayoutScroll,
+    /// How the box scrolls and is scrolled to.
+    pub scroll_style: LayoutScrollStyle,
     /// Whether a scroll owner left at its end keeps following the end as
     /// content grows. Defaults to `false`: an owner holds its authored offset
     /// unless it opts in.
@@ -554,6 +557,7 @@ impl LayoutNode {
             overflow_y: None,
             scrollbar_width: 0,
             scroll: LayoutScroll::default(),
+            scroll_style: LayoutScrollStyle::default(),
             follow_end: false,
             fit_height: false,
             intrinsic: None,
@@ -671,6 +675,10 @@ pub struct LayoutPlacement {
     pub scroll_offset: LayoutScroll,
     /// Axes whose scroll ranges are enabled by the solved overflow policy.
     pub scroll_axes: LayoutScrollAxes,
+    /// The scroll axes the wheel and the keys move; `overflow: hidden` moves only when told to.
+    pub user_scroll_axes: LayoutScrollAxes,
+    /// How the box scrolls and is scrolled to.
+    pub scroll_style: LayoutScrollStyle,
     /// Whether the clipped rectangle contains at least one cell.
     pub visible: bool,
     /// Whether this placement came from the explicit overlay list.

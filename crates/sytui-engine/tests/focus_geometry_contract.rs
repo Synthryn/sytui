@@ -24,6 +24,8 @@ fn placement(
         scroll_extent: LayoutSize { width, height },
         scroll_offset: LayoutScroll::default(),
         scroll_axes: LayoutScrollAxes { columns: true, rows: true },
+        user_scroll_axes: LayoutScrollAxes { columns: true, rows: true },
+        scroll_style: sytui_engine::LayoutScrollStyle::default(),
         visible: true,
         is_overlay: false,
         cell_fallback: false,

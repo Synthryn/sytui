@@ -42,10 +42,11 @@ pub use sytui_engine_layout::{
     LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutNode,
     LayoutOverflow, LayoutOverlay, LayoutPlacement, LayoutPlacements, LayoutPosition,
     LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes,
-    LayoutScrollIntent, LayoutSize, LayoutText, LayoutTextPolicy, LayoutViewport,
+    LayoutScrollIntent, LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap,
+    LayoutScrollStyle, LayoutSize, LayoutSnapAlign, LayoutText, LayoutTextPolicy, LayoutViewport,
     LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWorkStats, MAX_FOCUS_DEPTH,
-    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_SCROLL_COMMANDS, PixelDimensions, ScrollCommand,
-    ScrollFeelConfig, ScrollIntent, ScrollRevealMove, ScrollRowRequest,
+    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_SCROLL_COMMANDS, PixelDimensions, ScrollAxis,
+    ScrollCommand, ScrollFeelConfig, ScrollIntent, ScrollOffsetRequest, ScrollRevealMove,
 };
 pub use sytui_engine_paint::{
     CURRENT_CUSTOM_PAINT_REVISION, CellSurface, Clip, CornerRadii, CustomPaintCapability,

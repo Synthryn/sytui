@@ -177,7 +177,7 @@ pub(crate) struct LayoutTree {
 }
 
 fn parent_context(node: &LayoutNode) -> ParentContext {
-    let (horizontal, vertical) = super::helpers::overflow_axes(node);
+    let (horizontal, vertical) = super::helpers::authored_overflow(node);
     ParentContext {
         flex: node.display == LayoutDisplay::Flex,
         block: node.display == LayoutDisplay::Block,

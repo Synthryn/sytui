@@ -10,8 +10,10 @@ use taffy::{
     RepetitionCount,
 };
 
+use super::super::helpers::{authored_overflow, overflow_axes};
 use super::super::model::{
-    LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutPosition, LayoutViewport,
+    LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow, LayoutPosition,
+    LayoutViewport,
 };
 use super::super::style::LayoutDisplay;
 use super::super::{LayoutGridAreas, LayoutGridTemplate, LayoutGridTrack};
@@ -35,8 +37,14 @@ pub(super) fn lower_style(
     };
     let mut style = Style { display, ..Style::default() };
     style.box_sizing = if node.content_box { BoxSizing::ContentBox } else { BoxSizing::BorderBox };
-    let (overflow_x, overflow_y) = super::super::helpers::overflow_axes(node);
-    style.overflow = Point { x: overflow(overflow_x), y: overflow(overflow_y) };
+    let (computed_x, computed_y) = overflow_axes(node);
+    let (authored_x, authored_y) = authored_overflow(node);
+    // Only an axis authored to scroll keeps room for its scrollbar.
+    let runtime = |computed: LayoutOverflow, authored| {
+        overflow(if computed == authored { computed } else { LayoutOverflow::Hidden })
+    };
+    style.overflow =
+        Point { x: runtime(computed_x, authored_x), y: runtime(computed_y, authored_y) };
     style.scrollbar_width = float(node.scrollbar_width);
     style.position = match node.position {
         LayoutPosition::Static => Position::Static,
@@ -265,7 +273,7 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
         style.flex_shrink = 0.0;
         return;
     }
-    let (child_x, child_y) = super::super::helpers::overflow_axes(node);
+    let (child_x, child_y) = overflow_axes(node);
     let child_scrolls_main = match parent.axis {
         LayoutAxis::Row => child_x,
         LayoutAxis::Column => child_y,

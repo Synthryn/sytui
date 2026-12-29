@@ -12,6 +12,7 @@ mod paths;
 mod pixel_dimensions;
 mod placements;
 mod reuse;
+mod scroll_style;
 mod solver;
 mod style;
 mod text_flow;
@@ -36,6 +37,9 @@ pub use model::{
 pub use overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 pub use pixel_dimensions::PixelDimensions;
 pub use placements::LayoutPlacements;
+pub use scroll_style::{
+    LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap, LayoutScrollStyle, LayoutSnapAlign,
+};
 pub use style::MAX_LAYOUT_GRID_TRACKS;
 pub use style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutCalc, LayoutCalcLength, LayoutCalcProperty,

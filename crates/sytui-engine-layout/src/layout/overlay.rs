@@ -8,11 +8,118 @@ use super::helpers::{
 };
 use super::limits::LayoutError;
 use super::model::{
-    LayoutNode, LayoutPlacement, LayoutRect, LayoutResult, LayoutScroll, LayoutScrollAxes,
-    LayoutSize,
+    LayoutAlign, LayoutAxis, LayoutInset, LayoutJustify, LayoutNode, LayoutPlacement, LayoutRect,
+    LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutSize,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
+use super::scroll_style::LayoutScrollStyle;
+use super::style::LayoutDisplay;
 use super::types::{NodeBox, NodePlacement};
+
+/// Where a box out of flow would sit in its parent if it had no insets (CSS Positioned Layout,
+/// static position): alone in a flex container or its grid area, below what precedes it in a block.
+#[derive(Clone, Copy)]
+pub(crate) struct StaticPosition<'node> {
+    pub(crate) parent: &'node LayoutNode,
+    pub(crate) content: NodeBox,
+    /// The bottom edge of the box that precedes it in flow.
+    pub(crate) below: Option<i64>,
+}
+
+impl<'a> StaticPosition<'a> {
+    /// Where the flow of `parent` puts its child at `index`, given the boxes before it.
+    pub(super) fn after(
+        parent: &'a LayoutNode,
+        index: usize,
+        boxes: &[Option<NodeBox>],
+        content: NodeBox,
+    ) -> Self {
+        let below = parent.children[..index].iter().zip(boxes).rev().find_map(|(child, at)| {
+            let at = (*at).filter(|_| child.is_in_flow())?;
+            Some(at.y + at.height + i64::from(child.margin.bottom))
+        });
+        Self { parent, content, below }
+    }
+}
+
+impl StaticPosition<'_> {
+    fn x(self, node: &LayoutNode, width: i64) -> i64 {
+        let parent = self.parent;
+        let place = match parent.display {
+            LayoutDisplay::Flex if parent.direction == LayoutAxis::Row => {
+                Place::of_line(parent.justify, parent.reverse)
+            }
+            LayoutDisplay::Flex => Place::of(node.align_self.unwrap_or(parent.align)),
+            LayoutDisplay::Grid => Place::of(node.justify_self.unwrap_or(parent.justify_items)),
+            LayoutDisplay::Block | LayoutDisplay::None => Place::Start,
+        };
+        let sides = (i64::from(node.margin.left), i64::from(node.margin.right));
+        place.start((self.content.x, self.content.width), width, sides)
+    }
+
+    fn y(self, node: &LayoutNode, height: i64) -> i64 {
+        let parent = self.parent;
+        let sides = (i64::from(node.margin.top), i64::from(node.margin.bottom));
+        let place = match parent.display {
+            LayoutDisplay::Flex if parent.direction == LayoutAxis::Column => {
+                Place::of_line(parent.justify, parent.reverse)
+            }
+            LayoutDisplay::Flex | LayoutDisplay::Grid => {
+                Place::of(node.align_self.unwrap_or(parent.align))
+            }
+            LayoutDisplay::Block | LayoutDisplay::None => {
+                return self.below.unwrap_or(self.content.y) + sides.0;
+            }
+        };
+        place.start((self.content.y, self.content.height), height, sides)
+    }
+}
+
+/// Where a lone item stands in its line.
+#[derive(Clone, Copy)]
+enum Place {
+    Start,
+    Center,
+    End,
+}
+
+impl Place {
+    const fn of(align: LayoutAlign) -> Self {
+        match align {
+            LayoutAlign::Center | LayoutAlign::SafeCenter => Self::Center,
+            LayoutAlign::End | LayoutAlign::SafeEnd => Self::End,
+            _ => Self::Start,
+        }
+    }
+
+    const fn of_line(justify: LayoutJustify, reverse: bool) -> Self {
+        let place = match justify {
+            LayoutJustify::Center
+            | LayoutJustify::SafeCenter
+            | LayoutJustify::SpaceAround
+            | LayoutJustify::SpaceEvenly => Self::Center,
+            LayoutJustify::End | LayoutJustify::SafeEnd => Self::End,
+            LayoutJustify::Stretch | LayoutJustify::Start | LayoutJustify::SpaceBetween => {
+                Self::Start
+            }
+        };
+        match place {
+            Self::Start if reverse => Self::End,
+            Self::End if reverse => Self::Start,
+            place => place,
+        }
+    }
+
+    fn start(self, (from, room): (i64, i64), size: i64, (before, after): (i64, i64)) -> i64 {
+        let free = room - size - before - after;
+        from + before
+            + match self {
+                Self::Start => 0,
+                Self::Center => free.div_euclid(2),
+                Self::End => free,
+            }
+    }
+}
 
 struct RetainedOwner<'node> {
     node: &'node LayoutNode,
@@ -20,14 +127,27 @@ struct RetainedOwner<'node> {
 }
 
 impl SolveContext<'_, '_> {
+    /// Place a box laid out in the viewport. `flow` says where its parent would put it.
     pub(crate) fn place_overlay_root(
         &mut self,
         node: &LayoutNode,
         owner_id: u64,
+        flow: StaticPosition<'_>,
     ) -> Result<(), LayoutError> {
         let solved = self.tree.solved(node.id)?;
-        let node_box =
+        let mut node_box =
             NodeBox { x: solved.x, y: solved.y, width: solved.width, height: solved.height };
+        // An overlay root is placed by its host; a fixed box without insets on an axis stays
+        // where it would have been in flow.
+        if !node.overlay {
+            let free = |inset| matches!(inset, LayoutInset::Unset | LayoutInset::Auto);
+            if free(node.inset.left) && free(node.inset.right) {
+                node_box.x = flow.x(node, node_box.width);
+            }
+            if free(node.inset.top) && free(node.inset.bottom) {
+                node_box.y = flow.y(node, node_box.height);
+            }
+        }
         self.place_or_reuse(
             node,
             node_box,
@@ -113,6 +233,8 @@ impl SolveContext<'_, '_> {
                         scroll_extent: LayoutSize { width: rect.width, height: rect.height },
                         scroll_offset: LayoutScroll::default(),
                         scroll_axes: LayoutScrollAxes::default(),
+                        user_scroll_axes: LayoutScrollAxes::default(),
+                        scroll_style: LayoutScrollStyle::default(),
                         visible: is_visible(clipped_rect),
                         is_overlay: true,
                         cell_fallback: false,

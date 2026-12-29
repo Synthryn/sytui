@@ -171,7 +171,7 @@ fn overflow_clips_at_the_padding_box_so_negative_margins_bleed_into_padding() {
 }
 
 #[test]
-fn padding_box_clip_still_hides_content_beyond_it_and_other_axis_stays_open() {
+fn padding_box_clip_hides_content_beyond_it_on_both_axes() {
     let mut wide = LayoutNode::new(2);
     wide.margin.left = -4;
     wide.width = LayoutLength::fixed(40);
@@ -180,10 +180,10 @@ fn padding_box_clip_still_hides_content_beyond_it_and_other_axis_stays_open() {
     let mut port = padded_port(wide, LayoutAxis::Column);
     port.overflow_x = Some(LayoutOverflow::Hidden);
     let result = solve_port(port);
-    // Right edge at the padding box (col 20), not beyond; vertical axis unclipped.
+    // Edges at the padding box (column 20, row 8); a hidden axis closes the open one.
     assert_eq!(
         placement(&result, 2).clipped_rect,
-        Some(LayoutRect { x: 2, y: 2, width: 18, height: 12 })
+        Some(LayoutRect { x: 2, y: 2, width: 18, height: 6 })
     );
     // Scroll extent is still measured from the content box.
     assert_eq!(placement(&result, 1).content_rect, LayoutRect { x: 6, y: 2, width: 8, height: 4 });
@@ -209,7 +209,7 @@ fn axis_overflow_clips_only_the_selected_axis() {
 }
 
 #[test]
-fn explicit_axis_policy_contains_only_scrollable_ranges() {
+fn an_open_axis_beside_a_hidden_one_scrolls_too() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::fixed(8);
     child.height = LayoutLength::fixed(6);
@@ -225,10 +225,10 @@ fn explicit_axis_policy_contains_only_scrollable_ranges() {
         .expect("explicit axis containment should solve");
 
     let root_placement = placement(&result, 1);
-    assert!(!root_placement.scroll_axes.columns);
-    assert!(root_placement.scroll_axes.rows);
-    assert_eq!(root_placement.scroll_offset, LayoutScroll { columns: 0, rows: 2 });
-    assert_eq!(placement(&result, 2).rect, LayoutRect { x: 0, y: -2, width: 8, height: 6 });
+    // `overflow-x: visible` computes to `auto` beside `overflow-y: hidden`.
+    assert_eq!(root_placement.scroll_offset, LayoutScroll { columns: 4, rows: 2 });
+    assert!(root_placement.user_scroll_axes.columns && !root_placement.user_scroll_axes.rows);
+    assert_eq!(placement(&result, 2).rect, LayoutRect { x: -4, y: -2, width: 8, height: 6 });
     assert_eq!(
         placement(&result, 2).clipped_rect,
         Some(LayoutRect { x: 0, y: 0, width: 4, height: 4 })
@@ -356,8 +356,9 @@ fn scroll_extent_includes_reverse_leading_overflow() {
 
 #[test]
 fn horizontal_leading_overflow_is_normalized_for_reverse_justify_modes() {
+    // A reversed box opens at its main start, the far edge.
     for justify in [LayoutJustify::Start, LayoutJustify::Center, LayoutJustify::End] {
-        for (offset, expected_x) in [(0, 0), (3, -3)] {
+        for (offset, expected_x) in [(0, -3), (3, -3)] {
             let mut child = LayoutNode::new(2);
             child.width = LayoutLength::fixed(8);
             child.height = LayoutLength::fixed(1);
@@ -385,8 +386,9 @@ fn horizontal_leading_overflow_is_normalized_for_reverse_justify_modes() {
 
 #[test]
 fn vertical_leading_overflow_is_normalized_for_reverse_justify_modes() {
+    // A reversed box opens at its main start, the far edge.
     for justify in [LayoutJustify::Start, LayoutJustify::Center, LayoutJustify::End] {
-        for (offset, expected_y) in [(0, 0), (3, -3)] {
+        for (offset, expected_y) in [(0, -3), (3, -3)] {
             let mut child = LayoutNode::new(2);
             child.width = LayoutLength::fixed(1);
             child.height = LayoutLength::fixed(8);

@@ -5,19 +5,19 @@ use crate::{LayoutCalc, LayoutCalcProperty, LayoutContentSize, LayoutContentSize
 use super::{
     Arc, BTreeMap, KnownAxes, LayoutAxis, LayoutInset, LayoutLength, LayoutMapper,
     LayoutMappingError, LayoutNode, LayoutOverflow, LayoutPositionInsets, LayoutText,
-    LayoutTextPolicy, PropertyValue, STYLE_ALIGN, STYLE_ALIGN_CONTENT, STYLE_ALIGN_ITEMS,
-    STYLE_ALIGN_SELF, STYLE_BORDER_BOTTOM_WIDTH, STYLE_BORDER_BOTTOM_WIDTH_CLASS,
-    STYLE_BORDER_LEFT_WIDTH, STYLE_BORDER_LEFT_WIDTH_CLASS, STYLE_BORDER_RIGHT_WIDTH,
-    STYLE_BORDER_RIGHT_WIDTH_CLASS, STYLE_BORDER_TOP_WIDTH, STYLE_BORDER_TOP_WIDTH_CLASS,
-    STYLE_BORDER_WIDTH, STYLE_BORDER_WIDTH_CLASS, STYLE_BOTTOM, STYLE_COLUMN_GAP, STYLE_DIRECTION,
-    STYLE_FLEX_BASIS, STYLE_FLEX_DIRECTION, STYLE_FLEX_GROW, STYLE_FLEX_SHRINK, STYLE_FLEX_WRAP,
-    STYLE_GAP, STYLE_HEIGHT, STYLE_INSET, STYLE_INSET_BLOCK, STYLE_INSET_INLINE, STYLE_JUSTIFY,
-    STYLE_JUSTIFY_CONTENT, STYLE_LEFT, STYLE_MARGIN, STYLE_MAX_HEIGHT, STYLE_MAX_WIDTH,
-    STYLE_MIN_HEIGHT, STYLE_MIN_WIDTH, STYLE_OVERFLOW, STYLE_OVERFLOW_X, STYLE_OVERFLOW_Y,
-    STYLE_PADDING, STYLE_PADDING_BLOCK, STYLE_PADDING_BOTTOM, STYLE_PADDING_INLINE,
-    STYLE_PADDING_LEFT, STYLE_PADDING_RIGHT, STYLE_PADDING_TOP, STYLE_POSITION, STYLE_REVERSE,
-    STYLE_RIGHT, STYLE_ROW_GAP, STYLE_SCROLLBAR_WIDTH, STYLE_TOP, STYLE_WIDTH,
-    StyleResolutionContext, StyleUnitAxis, apply_text_policy, lowered, parse_align,
+    LayoutTextPolicy, MarginSide, PropertyValue, STYLE_ALIGN, STYLE_ALIGN_CONTENT,
+    STYLE_ALIGN_ITEMS, STYLE_ALIGN_SELF, STYLE_BORDER_BOTTOM_WIDTH,
+    STYLE_BORDER_BOTTOM_WIDTH_CLASS, STYLE_BORDER_LEFT_WIDTH, STYLE_BORDER_LEFT_WIDTH_CLASS,
+    STYLE_BORDER_RIGHT_WIDTH, STYLE_BORDER_RIGHT_WIDTH_CLASS, STYLE_BORDER_TOP_WIDTH,
+    STYLE_BORDER_TOP_WIDTH_CLASS, STYLE_BORDER_WIDTH, STYLE_BORDER_WIDTH_CLASS, STYLE_BOTTOM,
+    STYLE_COLUMN_GAP, STYLE_DIRECTION, STYLE_FLEX_BASIS, STYLE_FLEX_DIRECTION, STYLE_FLEX_GROW,
+    STYLE_FLEX_SHRINK, STYLE_FLEX_WRAP, STYLE_GAP, STYLE_HEIGHT, STYLE_INSET, STYLE_INSET_BLOCK,
+    STYLE_INSET_INLINE, STYLE_JUSTIFY, STYLE_JUSTIFY_CONTENT, STYLE_LEFT, STYLE_MARGIN,
+    STYLE_MAX_HEIGHT, STYLE_MAX_WIDTH, STYLE_MIN_HEIGHT, STYLE_MIN_WIDTH, STYLE_OVERFLOW,
+    STYLE_OVERFLOW_X, STYLE_OVERFLOW_Y, STYLE_PADDING, STYLE_PADDING_BLOCK, STYLE_PADDING_BOTTOM,
+    STYLE_PADDING_INLINE, STYLE_PADDING_LEFT, STYLE_PADDING_RIGHT, STYLE_PADDING_TOP,
+    STYLE_POSITION, STYLE_REVERSE, STYLE_RIGHT, STYLE_ROW_GAP, STYLE_SCROLLBAR_WIDTH, STYLE_TOP,
+    STYLE_WIDTH, StyleResolutionContext, StyleUnitAxis, apply_text_policy, lowered, parse_align,
     parse_align_content, parse_align_self, parse_bool, parse_box_sizing, parse_direction,
     parse_display, parse_flex_direction, parse_flex_wrap, parse_justify, parse_overflow,
     parse_position, parse_text_align, set_margin, text_of, uniform_insets,
@@ -128,6 +128,16 @@ impl LayoutMapper {
         axis: StyleUnitAxis,
     ) -> Result<u32, LayoutMappingError> {
         self.cells(value, key, low.context, axis, low.containing_available)
+    }
+
+    pub(super) fn margin_on(
+        &self,
+        value: &PropertyValue,
+        key: &str,
+        low: &StyleLowering<'_>,
+        axis: StyleUnitAxis,
+    ) -> Result<MarginSide, LayoutMappingError> {
+        self.margin_side(value, key, low.context, axis, low.containing_available)
     }
 
     /// Record every length the solver has to finish, in the order the values themselves apply.
@@ -430,8 +440,7 @@ impl LayoutMapper {
                     "margin-left" => (Width, &[3]),
                     _ => (Width, &[0, 1, 2, 3]),
                 };
-                let side =
-                    self.margin_side(value, key, low.context, axis, low.containing_available)?;
+                let side = self.margin_on(value, key, low, axis)?;
                 for index in sides {
                     set_margin(node, *index, side);
                 }

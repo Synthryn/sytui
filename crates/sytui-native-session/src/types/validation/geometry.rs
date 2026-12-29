@@ -6,17 +6,18 @@ use std::{
 };
 
 use sytui_engine::{
-    LayoutOverlay, LayoutPlacement, LayoutRect, LayoutResult, LayoutVisibleChildAnchor,
+    LayoutOverlay, LayoutPlacement, LayoutRect, LayoutResult, LayoutScrollMargin,
+    LayoutScrollPadding, LayoutVisibleChildAnchor,
 };
 
 use crate::error::{BindingError, BindingResult};
 
 use super::super::id_map::{IdMap, IdSet};
 use super::super::{
-    ChunkedList, NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryRect,
-    NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget,
-    NativeGeometryVisibleChildAnchor, NativeGeometryWitness, NativeId, NativeInteractionGeometry,
-    NativePointerEvents, TargetBinding,
+    ChunkedList, NativeGeometryAxes, NativeGeometryHitRegion, NativeGeometryPlacement,
+    NativeGeometryRect, NativeGeometryScroll, NativeGeometrySides, NativeGeometrySize,
+    NativeGeometryTarget, NativeGeometryVisibleChildAnchor, NativeGeometryWitness, NativeId,
+    NativeInteractionGeometry, NativePointerEvents, TargetBinding,
 };
 
 impl NativeInteractionGeometry {
@@ -454,7 +455,42 @@ fn native_geometry_placement(
         backdrop: !backdrop_ids.is_empty() && backdrop_ids.contains(&placement.id),
         modal_scope,
         visible_child_anchor,
+        scroll_margin: native_scroll_margin(placement),
+        scroll_padding: native_scroll_padding(placement),
+        scroll_locked: native_scroll_locked(placement),
     })
+}
+
+pub(super) fn native_scroll_margin(placement: &LayoutPlacement) -> Option<NativeGeometrySides> {
+    let margin = placement.scroll_style.margin;
+    (margin != LayoutScrollMargin::default()).then(|| NativeGeometrySides {
+        top: margin.top.into(),
+        right: margin.right.into(),
+        bottom: margin.bottom.into(),
+        left: margin.left.into(),
+    })
+}
+
+pub(super) fn native_scroll_padding(placement: &LayoutPlacement) -> Option<NativeGeometrySides> {
+    let padding = placement.scroll_style.padding;
+    (padding != LayoutScrollPadding::default()).then(|| NativeGeometrySides {
+        top: padding.top.into(),
+        right: padding.right.into(),
+        bottom: padding.bottom.into(),
+        left: padding.left.into(),
+    })
+}
+
+pub(super) const fn native_scroll_locked(
+    placement: &LayoutPlacement,
+) -> Option<NativeGeometryAxes> {
+    let (axes, user) = (placement.scroll_axes, placement.user_scroll_axes);
+    let (extent, port) = (placement.scroll_extent, placement.content_rect);
+    let locked = NativeGeometryAxes {
+        columns: axes.columns && !user.columns && extent.width > port.width,
+        rows: axes.rows && !user.rows && extent.height > port.height,
+    };
+    if locked.columns || locked.rows { Some(locked) } else { None }
 }
 
 fn derive_modal_scopes(

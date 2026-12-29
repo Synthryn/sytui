@@ -327,6 +327,14 @@ const fn length_key(key: &str) -> Option<&'static str> {
         b"right" => "right",
         b"bottom" => "bottom",
         b"left" => "left",
+        b"scroll-margin-top" => "scroll-margin-top",
+        b"scroll-margin-right" => "scroll-margin-right",
+        b"scroll-margin-bottom" => "scroll-margin-bottom",
+        b"scroll-margin-left" => "scroll-margin-left",
+        b"scroll-padding-top" => "scroll-padding-top",
+        b"scroll-padding-right" => "scroll-padding-right",
+        b"scroll-padding-bottom" => "scroll-padding-bottom",
+        b"scroll-padding-left" => "scroll-padding-left",
         b"border-top-width" => "border-top-width",
         b"border-right-width" => "border-right-width",
         b"border-bottom-width" => "border-bottom-width",
@@ -351,6 +359,9 @@ const fn keyword_key(key: &str) -> Option<&'static str> {
         b"position" => "position",
         b"overflow-x" => "overflow-x",
         b"overflow-y" => "overflow-y",
+        b"overflow-anchor" => "overflow-anchor",
+        b"overscroll-behavior-x" => "overscroll-behavior-x",
+        b"overscroll-behavior-y" => "overscroll-behavior-y",
         b"visibility" => "visibility",
         b"pointer-events" => "pointer-events",
         b"cursor" => "cursor",
@@ -541,6 +552,8 @@ impl<'a> Projector<'a> {
                 | "grid-column-end"
                 | "grid-row-start"
                 | "grid-row-end"
+                | "scroll-snap-type"
+                | "scroll-snap-align"
                 // Moved and scaled by the pixel route only; cells ignore them.
                 | "translate"
                 | "scale" => text(value).map(|retained| (key, retained)),
