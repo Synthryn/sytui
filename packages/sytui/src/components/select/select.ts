@@ -346,6 +346,8 @@ export function Select(props: SelectProps): ReactElement {
     style: popoverStyle,
   };
   const listBoxProps: ListBoxProps<never> = {
+    // A popup with a minimum width does not stretch its list by itself.
+    className: "w-full",
     autoFocus: state.focusStrategy ?? true,
     shouldFocusWrap: true,
     escapeKeyBehavior: "none",

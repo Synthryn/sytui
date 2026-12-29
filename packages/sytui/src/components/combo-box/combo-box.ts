@@ -454,6 +454,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     isRequired: merged.isRequired === true,
   });
   const listBoxProps: ListBoxProps<never> = omitUndefined({
+    className: "w-full",
     id: listId,
     autoFocus: state.focusStrategy ?? false,
     escapeKeyBehavior: "none",
