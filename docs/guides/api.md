@@ -573,7 +573,7 @@ The component tokens are shadcn/ui's: `background`, `foreground`, `card`,
 `card-foreground`, `popover`, `popover-foreground`, `primary`,
 `primary-foreground`, `secondary`, `secondary-foreground`, `muted`,
 `muted-foreground`, `accent`, `accent-foreground`, `border`, `input`, `ring`,
-`destructive`, `destructive-foreground`, `chart-1` to `chart-5` and the
+`destructive`, `destructive-foreground`, `warning`, `chart-1` to `chart-5` and the
 `sidebar` family (`sidebar`, `sidebar-foreground`, `sidebar-primary`,
 `sidebar-primary-foreground`, `sidebar-accent`, `sidebar-accent-foreground`,
 `sidebar-border`, `sidebar-ring`). SyTUI adds `hover` (the row under the
