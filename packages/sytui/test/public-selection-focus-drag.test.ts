@@ -122,4 +122,35 @@ describe("public selection marking", () => {
       extent: { column: 4, row: 0 },
     });
   });
+
+  it("leaves the copy key alone after a plain click", () => {
+    const controller = new TextSelectionController();
+    frameCallback(controller, { current: "state-1" })(rowFrame("alpha-one"));
+    controller.dispatchPointer(press);
+    controller.dispatchPointer({ ...press, action: "release" });
+
+    const copyKey = { key: "c", modifiers: ["control"] };
+    expect(controller.dispatchKeyboard(copyKey).handled).toBe(false);
+  });
+
+  it.each([
+    ["a double click", [press, { ...press, action: "release" }, press], { from: 0, to: 4 }],
+    [
+      "a shift-click",
+      [press, { ...press, action: "release" }, { ...press, column: 4, modifiers: ["shift"] }],
+      { from: 1, to: 4 },
+    ],
+  ] as const)("marks the text of %s", (_name, gesture, { from, to }) => {
+    const controller = new TextSelectionController();
+    const source = { current: "state-1" };
+    const options = publicSelectionOptions(controller, { getSnapshot: () => source.current });
+    frameCallback(controller, source)(rowFrame("alpha-one"));
+
+    for (const event of gesture) controller.dispatchPointer(event);
+
+    expect(options.selection?.()).toEqual({
+      anchor: { column: from, row: 0 },
+      extent: { column: to, row: 0 },
+    });
+  });
 });
