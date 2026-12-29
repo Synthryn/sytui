@@ -57,6 +57,7 @@ For a terminal nobody has recorded, ask a user to run
    Tag only a commit whose `green gate` ran the heavy tier and passed.
 4. After publishing, install the release by name on a clean Linux machine and a clean Mac
    (`npm install @synthryn/sytui react`) and run the README example: it must start and quit cleanly.
+   Do the same on a clean Windows machine in Windows Terminal.
 
 A v* tag must be on `master`, or the release fails before building. After publishing, the release
 workflow creates the GitHub release with git-cliff notes.
@@ -64,7 +65,7 @@ workflow creates the GitHub release with git-cliff notes.
 A rerun of a failed release skips what is already published.
 
 To rehearse a release without publishing, run the workflow by hand:
-`gh workflow run release.yml --ref <branch>`. It builds all four native packages, stages and
+`gh workflow run release.yml --ref <branch>`. It builds all six native packages, stages and
 verifies them and stops at `npm publish --dry-run`.
 
 The nightly job publishes even without changes, because SyPi pins the version of the same date. It

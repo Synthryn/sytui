@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { failedTests, failureTable } from "../ci/nightly-loop.mjs";
+import { PUBLISHED_CELLS } from "../release/npm-stage.mjs";
 import { SHARDS, TIER_NAMES, runTier, shardSteps, tierSteps } from "./check-tiers.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -316,6 +317,19 @@ void test("runs both runtimes' packed consumers in the declared CI job", () => {
   for (const runtime of ["node", "bun"]) {
     for (const consumer of ["host", "slice", "showcase"]) {
       assert.ok(heavy.includes(`runtime-${consumer}-${runtime}`), `${consumer} ${runtime}`);
+    }
+  }
+});
+
+// Publishing requires a tarball for every published cell, so a cell nothing builds blocks a release.
+void test("every publish workflow builds each published cell", () => {
+  for (const path of PUBLISH_WORKFLOWS) {
+    const workflow = readFileSync(path, "utf8");
+    for (const cell of PUBLISHED_CELLS) {
+      assert.ok(
+        workflow.includes(`- { cell: ${cell}, `) || workflow.includes(`name: npm-${cell}\n`),
+        `${path}: ${cell}`,
+      );
     }
   }
 });

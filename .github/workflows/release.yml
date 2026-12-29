@@ -40,6 +40,7 @@ jobs:
           - { cell: darwin-x64, runner: macos-15-intel }
           - { cell: linux-x64-gnu, runner: ubuntu-24.04 }
           - { cell: linux-arm64-gnu, runner: ubuntu-24.04-arm }
+          - { cell: linux-x64-musl, runner: ubuntu-24.04 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -53,13 +54,23 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: "false"
+          gnu-closure: ${{ matrix.cell != 'linux-x64-musl' }}
+          musl-closure: ${{ matrix.cell == 'linux-x64-musl' }}
       - name: Build
         env:
+          # A musl module is cross-built from the glibc runner; every other cell is the host's own.
+          SYTUI_NATIVE_CELL: ${{ matrix.cell }}
           # Hosted runners are not shared. Three cold builds at one job each took 41 min on Intel.
           SYTUI_NATIVE_CARGO_JOBS: "4"
           SOURCE_DATE_EPOCH: "0"
           SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
         run: bash scripts/ci/hermetic.sh pnpm run build
+      - name: Draw a frame on Alpine
+        if: matrix.cell == 'linux-x64-musl'
+        run: bash scripts/release/container-frame.sh musl
+      - name: Draw a frame on the oldest glibc
+        if: endsWith(matrix.cell, '-gnu')
+        run: bash scripts/release/container-frame.sh glibc-floor
       - run: node scripts/release/npm-stage.mjs natives --out=dist/npm --source="$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -67,9 +78,46 @@ jobs:
           path: dist/npm/*.tgz
           if-no-files-found: error
 
+  # Windows builds outside scripts/ci/hermetic.sh, which would drop the variables MSVC needs.
+  windows:
+    name: Native package (win32-x64)
+    needs: guard
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node scripts/version.mjs check $TAG
+        shell: bash
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+      - uses: ./.github/actions/setup
+        with:
+          cache: "false"
+      - run: pnpm run build:typescript
+      # The native build hashes the package's copies of the legal files, which are not tracked.
+      - run: node scripts/build/native-packages.mjs notices
+      - name: Build
+        env:
+          SYTUI_NATIVE_CARGO_JOBS: "4"
+          SOURCE_DATE_EPOCH: "0"
+          SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
+        run: pnpm --filter=@synthryn/sytui run build:native
+      - run: node scripts/build/native-packages.mjs
+      - run: node packages/sytui/test/host/windows-native-smoke.mjs
+      - name: Draw a frame from the packed packages
+        run: node scripts/release/dry-run.mjs
+      - run: node scripts/release/npm-stage.mjs natives --out=dist/npm --source="${{ github.sha }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-win32-x64
+          path: dist/npm/*.tgz
+          if-no-files-found: error
+
   publish:
     name: Publish to npm
-    needs: native
+    needs: [native, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

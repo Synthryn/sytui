@@ -11,8 +11,8 @@ This page covers install, a first app and tests; every component has its own pag
 
 - Node.js 22.22.1+ (22.x), 24.15+ (24.x) or 26
 - React 19.3 or newer
-- macOS or Linux (glibc), arm64 or x64. No Windows package is released yet; Windows users
-  [build from source](development.md#building-on-windows).
+- macOS or Linux with glibc 2.28 or newer (arm64 or x64), Linux with musl such as Alpine (x64),
+  or Windows (x64).
 - A terminal. Kitty graphics terminals (such as Kitty and Ghostty) get the
   graphical route; any other terminal gets the cell route with the same layout.
 
