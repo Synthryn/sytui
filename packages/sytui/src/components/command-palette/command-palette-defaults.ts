@@ -60,7 +60,7 @@ export const COMMAND_PALETTE_CLASSES: CommandPaletteClasses = Object.freeze({
   list: "flex flex-col max-h-48 overflow-y-auto",
   item: `flex flex-row gap-1 px-2 rounded-md ${ROW_STATES}`,
   header: "text-muted-foreground px-2 pt-1",
-  label: "flex flex-row flex-1",
+  label: "flex-1 min-w-0 truncate",
   match: "font-bold underline",
   description: "text-muted-foreground",
   owner: "text-muted-foreground italic",

@@ -24,10 +24,8 @@ export interface CodeBlockClasses {
   readonly token: string;
   /** Added to `code` when `wrap` is off: the line is clipped, not folded. */
   readonly codeClipped: string;
-  /** Added to `code` when `wrap` is on: the runs of a line flow onto further rows. */
+  /** Added to `code` when `wrap` is on: the line folds onto further rows, inside a word wider than one. */
   readonly codeWrapped: string;
-  /** Added to every token run when `wrap` is on: a run wider than the line breaks inside itself instead of being clipped. */
-  readonly tokenWrapped: string;
   /** The note under a capped block that says how many lines are hidden. */
   readonly more: string;
   /** Token classes by highlight class; theme tokens by default. */
@@ -97,11 +95,10 @@ export const CODE_BLOCK_CLASSES: CodeBlockClasses = Object.freeze({
   line: "flex flex-row",
   lineHighlighted: "bg-accent forced-colors:underline",
   gutter: "shrink-0 font-mono text-muted-foreground text-right",
-  code: "grow min-w-0 flex flex-row",
+  code: "grow min-w-0",
   token: "font-mono",
-  codeClipped: "flex-nowrap overflow-hidden text-ellipsis",
-  codeWrapped: "flex-wrap min-w-0",
-  tokenWrapped: "min-w-0 break-words",
+  codeClipped: "whitespace-pre overflow-hidden text-ellipsis",
+  codeWrapped: "whitespace-pre-wrap break-words",
   more: "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground",
   tokens: TOKEN_CLASSES,
 });

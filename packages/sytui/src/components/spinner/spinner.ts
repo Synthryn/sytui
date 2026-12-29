@@ -49,7 +49,7 @@ export function Spinner(props: SpinnerProps): ReactElement {
   const resolved = useRenderProps({
     className: props.className,
     values: {},
-    defaultClassName: "flex flex-row shrink-0 text-foreground",
+    defaultClassName: "inline-flex flex-row shrink-0 text-foreground",
   });
   return createElement(
     "div",

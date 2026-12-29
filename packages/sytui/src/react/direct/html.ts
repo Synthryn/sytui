@@ -12,21 +12,18 @@ interface Entry {
   readonly props?: Props;
 }
 
-/**
- * Inline content flows left to right and wraps, like text runs in a browser. A word too long for
- * its box breaks: a terminal cannot scroll sideways to the rest of it.
- */
-const FLOW = "flex flex-row flex-wrap break-words";
-/** In a browser `nowrap` keeps inline content on one line, so it also stops a flow box from wrapping. */
-const NOWRAP = /(?:^|\s)(?:truncate|whitespace-nowrap|text-nowrap)(?:\s|$)/u;
-const flow = (className = "", props?: Props): Entry => ({
+/** An inline element: its text flows with the text around it and breaks between its words. */
+const inline = (className = "", props?: Props): Entry => ({
   host: "view",
-  className: className === "" ? FLOW : `${FLOW} ${className}`,
+  className: className === "" ? "inline" : `inline ${className}`,
   ...(props === undefined ? {} : { props }),
 });
-/** Flowing text that may shrink below its longest word, which then breaks. */
+/**
+ * A block of text. As a flex item it may shrink below its longest word, which then breaks: a
+ * terminal cannot scroll sideways to the rest of it.
+ */
 const prose = (className = "", props?: Props): Entry =>
-  flow(className === "" ? "min-w-0" : `min-w-0 ${className}`, props);
+  block(`min-w-0 break-words${className === "" ? "" : ` ${className}`}`, props);
 const block = (className = "", props?: Props): Entry => ({
   host: "view",
   className,
@@ -45,7 +42,7 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["aside", block("", { role: "complementary" })],
   ["form", block("", { role: "form" })],
   ["fieldset", block("border", { role: "group" })],
-  ["legend", flow("font-bold")],
+  ["legend", prose("font-bold")],
   ["ul", block("", { role: "list" })],
   ["ol", block("", { role: "list" })],
   ["li", prose("pl-2", { role: "listitem" })],
@@ -60,31 +57,31 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["summary", prose("font-bold")],
   ["dialog", block("", { role: "dialog" })],
   ["select", block("", { role: "listbox" })],
-  ["option", flow("", { role: "option", ...focusable })],
+  ["option", prose("", { role: "option", ...focusable })],
   ["p", prose()],
   ["span", { host: "text", className: "" }],
-  ["label", prose()],
+  ["label", inline()],
   ["h1", prose("font-bold", { role: "heading", "aria-level": 1 })],
   ["h2", prose("font-bold", { role: "heading", "aria-level": 2 })],
   ["h3", prose("font-bold", { role: "heading", "aria-level": 3 })],
   ["h4", prose("font-bold", { role: "heading", "aria-level": 4 })],
   ["h5", prose("font-bold", { role: "heading", "aria-level": 5 })],
   ["h6", prose("font-bold", { role: "heading", "aria-level": 6 })],
-  ["a", prose("underline", { role: "link" })],
-  ["button", flow("", { role: "button", ...focusable })],
-  ["strong", flow("font-bold")],
-  ["b", flow("font-bold")],
-  ["em", flow("italic")],
-  ["i", flow("italic")],
-  ["u", flow("underline")],
-  ["s", flow("line-through")],
-  ["small", flow("text-muted-foreground")],
-  ["mark", flow("bg-accent text-accent-foreground")],
-  ["code", flow("bg-muted px-1")],
-  ["pre", block("bg-muted px-1")],
-  ["kbd", flow("border px-1")],
+  ["a", inline("underline", { role: "link" })],
+  ["button", block("inline-block", { role: "button", ...focusable })],
+  ["strong", inline("font-bold")],
+  ["b", inline("font-bold")],
+  ["em", inline("italic")],
+  ["i", inline("italic")],
+  ["u", inline("underline")],
+  ["s", inline("line-through")],
+  ["small", inline("text-muted-foreground")],
+  ["mark", inline("bg-accent text-accent-foreground")],
+  ["code", inline("bg-muted px-1")],
+  ["pre", prose("whitespace-pre-wrap bg-muted px-1")],
+  ["kbd", block("inline-block border px-1")],
   ["hr", block("w-full border-t", { role: "separator" })],
-  ["br", block("w-full")],
+  ["br", { host: "text", className: "whitespace-pre", props: { children: "\n" } }],
   ["img", { host: "text", className: "", props: { role: "img" } }],
   ["progress", { host: "text", className: "", props: { role: "progressbar" } }],
   ["meter", { host: "text", className: "", props: { role: "meter" } }],
@@ -180,8 +177,8 @@ export function hostElementOf(type: string, props: Props): HostElement {
   return element;
 }
 
-/** A span holding elements is an inline flow box: a text host takes text only. */
-const NESTING_SPAN = flow();
+/** A span holding elements: a text host takes text only. */
+const NESTING_SPAN = inline();
 
 function holdsElement(children: unknown): boolean {
   if (Array.isArray(children)) return children.some(holdsElement);
@@ -216,13 +213,13 @@ function lower(type: string, props: Props, entry: Entry): HostElement {
   delete out.hidden;
   const author = typeof props.className === "string" ? props.className : "";
   // The tag's defaults never beat the author's class, as in a browser.
-  const unwrapped = entry.className.startsWith(FLOW) && NOWRAP.test(author);
-  const defaults = unwrapped ? `${entry.className} flex-nowrap` : entry.className;
-  const className = [defaults, author, hidden ? "hidden" : ""]
+  const className = [entry.className, author, hidden ? "hidden" : ""]
     .filter(Boolean)
     .join(` ${OVERRIDES} `);
-  if (className === "") delete out.className;
-  else out.className = className;
+  if (className !== "") out.className = className;
+  // A block lays its text and inline elements out as lines; a box with any other class is one already.
+  else if (entry.host === "view") out.className = "block";
+  else delete out.className;
 
   return { type: entry.host, props: out };
 }

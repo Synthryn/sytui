@@ -15,6 +15,7 @@ import {
 } from "./react/index.ts";
 import { createComponentScheme } from "./component-scheme.ts";
 import { createClassPolicy } from "./react/direct/classes.ts";
+import type { DirectInstance } from "./react/direct/contract.ts";
 import {
   createDirectEnvironment,
   type DirectEnvironmentOptions,
@@ -495,6 +496,29 @@ function readThemeSource(theme: string): { sheet: WebStylesheet | null; css: str
   }
 }
 
+/** Adds the text of the leaves of `from` to `blanks`; false at the first that is more than blanks. */
+function gatherBlanks(from: DirectInstance, blanks: Map<string, string>): boolean {
+  if (from.text === null) return from.children.every((child) => gatherBlanks(child, blanks));
+  if (/\S/u.test(from.text)) return false;
+  blanks.set(from.handle.node.toString(10), from.text);
+  return true;
+}
+
+/** The leaves of blanks between `leaf` and the next text of the line it is in. */
+function blanksAfter(leaf: DirectInstance): ReadonlyMap<string, string> {
+  const blanks = new Map<string, string>();
+  let at = leaf;
+  while (at.parent !== null && at.props["data-text-line"] === undefined) {
+    const { children } = at.parent;
+    for (let index = children.indexOf(at) + 1; index < children.length; index += 1) {
+      const next = children[index];
+      if (next !== undefined && !gatherBlanks(next, blanks)) return blanks;
+    }
+    at = at.parent;
+  }
+  return blanks;
+}
+
 /** The source text a painted node came from, with the line and the box that hold it. */
 function sourceTextOf(graph: ReturnType<typeof createHostLink>["graph"], node: string) {
   const instance = graph.resolve(BigInt(node));
@@ -508,7 +532,7 @@ function sourceTextOf(graph: ReturnType<typeof createHostLink>["graph"], node: s
     const name: unknown = up.props["data-selection-box"];
     if (typeof name === "string") box ??= name;
   }
-  return { text: instance.text, line, box, cell };
+  return { text: instance.text, line, blanksAfter: () => blanksAfter(instance), box, cell };
 }
 
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {

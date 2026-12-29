@@ -44,6 +44,9 @@ const TEXTS: Readonly<Record<string, readonly [text: string, line: string | null
   blank: [" ", "line3"],
   c: ["\treturn ", "line4"],
   d: ["'long text here'", "line4"],
+  bold: ["bold", "line5"],
+  space: [" ", "line5"],
+  italic: ["italic", "line5"],
   g1: ["1 ", "row1"],
   g2: ["2 ", "row2"],
   p: ["one two\nthree four", null],
@@ -60,7 +63,13 @@ function controller(value: TextSelectionFrame): TextSelectionController {
     const entry = TEXTS[node];
     return entry === undefined
       ? undefined
-      : { text: entry[0], line: entry[1], box: null, cell: cells[node] ?? null };
+      : {
+          text: entry[0],
+          line: entry[1],
+          blanksAfter: () => new Map(node === "bold" ? [["space", " "]] : []),
+          box: null,
+          cell: cells[node] ?? null,
+        };
   });
   return selection;
 }
@@ -116,6 +125,20 @@ function doubleClick(selection: TextSelectionController, column: number): string
 }
 
 describe("a double click where letters share a cell", () => {
+  it("copies the blank between two elements once, drawn or swallowed by a line break", () => {
+    const together = frame(20, 1, [
+      { node: "bold", row: 0, column: 0, text: "bold" },
+      { node: "space", row: 0, column: 4, text: " " },
+      { node: "italic", row: 0, column: 5, text: "italic" },
+    ]);
+    const broken = frame(6, 2, [
+      { node: "bold", row: 0, column: 0, text: "bold" },
+      { node: "italic", row: 1, column: 0, text: "italic" },
+    ]);
+    expect(drag(controller(together), [0, 0], [10, 0])).toBe("bold italic");
+    expect(drag(controller(broken), [0, 0], [5, 1])).toBe("bold italic");
+  });
+
   it("copies two table cells of a row with a tab, not their padding", () => {
     const table = frame(20, 1, [
       { node: "name", row: 0, column: 0, text: "name" },
@@ -232,6 +255,7 @@ describe("selection boxes", () => {
     selection.setSource((node) => ({
       text: { old1: "one", new1: "uno", old2: "two", new2: "dos" }[node] ?? "",
       line: node,
+      blanksAfter: () => new Map(),
       box: node.startsWith("old") ? "old" : "new",
       cell: null,
     }));

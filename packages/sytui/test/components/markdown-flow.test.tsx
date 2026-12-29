@@ -59,6 +59,46 @@ describe("Markdown inline flow", () => {
   });
 });
 
+describe("a Markdown link on two lines", () => {
+  afterEach(unmountAll);
+
+  const source =
+    "Read the [very long guide to it](https://example.com/g) now, or [this](https://example.com/t).";
+  const SIZE = { painted: true, columns: 20, rows: 8 } as const;
+
+  it("breaks between its words and stays one element with one tab stop", async () => {
+    const view = await mount(h(Markdown, { source, copyable: false, onOpenLink: () => {} }), SIZE);
+    // "Read the very long guide" is 24 columns; "guide to it now, or this" is 24.
+    expect(
+      view
+        .frame()
+        .split("\n")
+        .slice(0, 3)
+        .map((row) => row.trimEnd()),
+    ).toEqual(["Read the very long", "guide to it now, or", "this."]);
+    await view.user.keyboard("{Tab}");
+    expect(view.focused()?.name).toBe("very long guide to it");
+    await view.user.keyboard("{Tab}");
+    expect(view.focused()?.name).toBe("this");
+  });
+
+  it("opens from either line, and not from the words beside it", async () => {
+    const opened: string[] = [];
+    const onOpenLink = (uri: string): void => void opened.push(uri);
+    const view = await mount(h(Markdown, { source, copyable: false, onOpenLink }), SIZE);
+    const press = async (column: number, row: number): Promise<void> => {
+      await view.user.pointer({ column, row, action: "down" });
+      await view.user.pointer({ column, row, action: "up" });
+    };
+    await press(2, 0); // "Read"
+    await press(13, 1); // "now"
+    expect(opened).toEqual([]);
+    await press(10, 0); // "very"
+    await press(1, 1); // "guide"
+    expect(opened).toEqual(["https://example.com/g", "https://example.com/g"]);
+  });
+});
+
 describe("Markdown code span longer than the line", () => {
   afterEach(unmountAll);
 

@@ -11,7 +11,7 @@ import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
 import { graphemeMetrics } from "../../controllers/text-input-graphemes.ts";
 import { TaskMark } from "../shared/selection-marks.ts";
-import { BREAKABLE, inline, plainText } from "./markdown-inline.ts";
+import { inline, plainText } from "./markdown-inline.ts";
 import type { MarkdownClasses, MarkdownDefaults, MarkdownMarkers } from "./markdown-defaults.ts";
 
 /** What the renderer needs besides the tree. */
@@ -68,10 +68,6 @@ const alertClass = (classes: MarkdownClasses, kind: string): string | undefined 
     caution: classes.alertCaution,
   })[kind];
 
-/** Marks a block whose runs a copy joins into one line; one with a hard break keeps its rows. */
-const textLine = (nodes: readonly MarkdownNode[]): { "data-text-line"?: "" } =>
-  nodes.some((node) => node.kind === "hardBreak") ? {} : { "data-text-line": "" };
-
 const alignClass = (classes: MarkdownClasses, align: string | undefined): string =>
   align === "center"
     ? classes.alignCenter
@@ -112,9 +108,9 @@ function stackedRow(
       "td",
       {
         key: column,
-        className: joined(classes.paragraph, BREAKABLE),
+        className: classes.paragraph,
         "data-markdown": "tableCell",
-        ...textLine(cell.children),
+        "data-text-line": "",
       },
       ...inline([{ ...text, kind: "strong", children: [text] }, ...cell.children], options),
     );
@@ -152,10 +148,9 @@ function Table({
             header ? classes.tableHeaderCell : classes.tableCell,
             `grow-${String(shares[column] ?? MIN_SHARE)}`,
             alignClass(classes, aligns[column]),
-            BREAKABLE,
           ),
           "data-markdown": "tableCell",
-          ...textLine(cell.children),
+          "data-text-line": "",
           ...(aligns[column] === undefined ? {} : { "data-align": aligns[column] }),
         },
         ...inline(cell.children, options),
@@ -266,7 +261,7 @@ function flatList(
     const text = `${marker(node, item, index, depth, options.markers)} `;
     const line = createElement(
       "p",
-      { key: `${String(index)}-line`, className: joined(options.classes.paragraph, BREAKABLE) },
+      { key: `${String(index)}-line`, className: options.classes.paragraph },
       ...inline(
         [{ ...node, kind: "text", text, children: [] }, ...(lead?.children ?? [])],
         options,
@@ -389,9 +384,9 @@ function block(
         `h${String(Math.min(6, Math.max(1, node.level)))}`,
         {
           key,
-          className: joined(headingClass(classes, node.level), BREAKABLE),
+          className: headingClass(classes, node.level),
           "data-markdown": "heading",
-          ...textLine(node.children),
+          "data-text-line": "",
           ...(node.level <= (options.scaleHeadings ?? 0) ? { textScale: 2 } : {}),
         },
         ...inline(node.children, options),
@@ -447,9 +442,9 @@ function block(
     "p",
     {
       key,
-      className: joined(classes.paragraph, BREAKABLE),
+      className: classes.paragraph,
       "data-markdown": "paragraph",
-      ...textLine(node.kind === "paragraph" ? node.children : [node]),
+      "data-text-line": "",
     },
     ...(node.kind === "paragraph" ? inline(node.children, options) : inline([node], options)),
   );
