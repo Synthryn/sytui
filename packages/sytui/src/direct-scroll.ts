@@ -18,18 +18,8 @@ import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 
 /** What scrolling reads of an accepted commit. */
 interface ScrollGeometry {
-  readonly geometry?: { readonly placements: readonly ScrollPlacement[] } | undefined;
+  readonly geometry?: { readonly placements: readonly NativeGeometryPlacement[] } | undefined;
 }
-
-/** A placement with what the commit says about scrolling it. */
-type ScrollPlacement = NativeGeometryPlacement & {
-  /** The element's `scroll-m*` classes, in cells. */
-  readonly scrollMargin?: Exclude<DirectScrollInsets, number> | undefined;
-  /** The container's `scroll-p*` classes, in cells. */
-  readonly scrollPadding?: Exclude<DirectScrollInsets, number> | undefined;
-  /** Axes that `overflow: hidden` overflows: only a move to an offset scrolls them. */
-  readonly scrollLocked?: { readonly columns: boolean; readonly rows: boolean } | undefined;
-};
 
 /** A move that shows an element: where one container goes on each axis it has to move. */
 interface RevealMove {
@@ -128,9 +118,9 @@ class Scroll implements DirectScroll {
   readonly #feel: ScrollFeel | undefined;
   readonly #now: () => number;
   readonly #gestureClock: (() => number) | undefined;
-  #placements: readonly ScrollPlacement[] = [];
+  #placements: readonly NativeGeometryPlacement[] = [];
   /** Built on the first read of a commit: reads are rare next to commits. */
-  #index: ReadonlyMap<string, ScrollPlacement> | null = null;
+  #index: ReadonlyMap<string, NativeGeometryPlacement> | null = null;
   #commands: NativeScrollCommand[] = [];
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
   #wheeled: { readonly at: number; readonly idle: number } | undefined;
@@ -383,7 +373,7 @@ class Scroll implements DirectScroll {
     return this.#readAt;
   }
 
-  #lookup(): ReadonlyMap<string, ScrollPlacement> {
+  #lookup(): ReadonlyMap<string, NativeGeometryPlacement> {
     this.#index ??= new Map(this.#placements.map((placement) => [placement.nativeNode, placement]));
     return this.#index;
   }
@@ -394,8 +384,8 @@ class Scroll implements DirectScroll {
  * few placements of the last one is compared at those positions alone.
  */
 function scrolledNodes(
-  before: readonly ScrollPlacement[],
-  after: readonly ScrollPlacement[],
+  before: readonly NativeGeometryPlacement[],
+  after: readonly NativeGeometryPlacement[],
 ): readonly string[] {
   const moved: string[] = [];
   const compare = (known: NativeGeometryPlacement | undefined, next: NativeGeometryPlacement) => {
@@ -458,9 +448,9 @@ function revealOffset(span: Span): number | null {
 }
 
 function revealRows(
-  port: ScrollPlacement,
+  port: NativeGeometryPlacement,
   at: number,
-  target: ScrollPlacement,
+  target: NativeGeometryPlacement,
   options: DirectScrollIntoViewOptions,
 ): number | null {
   const max = maxRow(port);
@@ -481,9 +471,9 @@ function revealRows(
 }
 
 function revealColumns(
-  port: ScrollPlacement,
+  port: NativeGeometryPlacement,
   at: number,
-  target: ScrollPlacement,
+  target: NativeGeometryPlacement,
   options: DirectScrollIntoViewOptions,
 ): number | null {
   const max = reach(port, "x");
@@ -522,7 +512,7 @@ function reach(placement: NativeGeometryPlacement, axis: "x" | undefined): numbe
     : maxRow(placement);
 }
 
-function maxRow(placement: ScrollPlacement): number {
+function maxRow(placement: NativeGeometryPlacement): number {
   return Math.max(0, placement.scrollExtent.height - placement.contentRect.height);
 }
 
