@@ -26,6 +26,8 @@ export interface FooterLayout {
   clear(geometry: TerminalScreenGeometry, canvas: string): string;
   /** Leave the cursor where the shell goes on, below a kept footer or on an erased one. */
   leave(geometry: TerminalScreenGeometry, clear: boolean): string;
+  /** Others wrote to the terminal; a footer that follows the cursor has to take rows again. */
+  displaced?(): void;
 }
 
 const ESCAPES = new RegExp(
@@ -127,7 +129,9 @@ export class BottomFooter implements FooterLayout {
     const columns = Math.max(1, geometry.terminalWidth);
     const erase = replaced.reduce((sum, line) => sum + screenRows(line, columns), 0);
     const top = geometry.renderOffset - erase + 1;
-    return `\u001b[0m\u001b[r\u001b[${top};1H${canvas}\u001b[J${printed(rows, canvas)}\u001b[0m`;
+    // Taller rows end inside the footer: scroll them up to leave the footer its own.
+    const reserve = "\n".repeat(Math.max(0, geometry.effectiveFooterHeight - 1));
+    return `\u001b[0m\u001b[r\u001b[${top};1H${canvas}\u001b[J${printed(rows, canvas)}${reserve}\u001b[0m`;
   }
 
   clear(_geometry: TerminalScreenGeometry, canvas: string): string {
@@ -135,6 +139,8 @@ export class BottomFooter implements FooterLayout {
   }
 
   leave(geometry: TerminalScreenGeometry, clear: boolean): string {
+    // Nothing drawn yet: the rows at the foot are still the shell's.
+    if (!this.#placed) return "\u001b[0m\u001b[?6l\u001b[r";
     return clear
       ? `\u001b[0m\u001b[?6l\u001b[r\u001b[${geometry.renderOffset + 1};1H\u001b[J`
       : `\u001b[0m\u001b[?6l\u001b[r\u001b[${geometry.terminalHeight};1H\r\n`;
@@ -151,6 +157,10 @@ const CURSOR_MOVES = new RegExp(String.raw`\u001b\[([0-9;]*)([ABH])`, "gu");
 export class CursorFooter implements FooterLayout {
   /** Terminal columns and rows of the last operation; `null` until the footer is on screen. */
   #size: { readonly columns: number; readonly rows: number } | null = null;
+
+  displaced(): void {
+    this.#size = null;
+  }
 
   place(geometry: TerminalScreenGeometry): string {
     const { terminalWidth: columns, terminalHeight: rows, effectiveFooterHeight } = geometry;
@@ -195,14 +205,24 @@ export class CursorFooter implements FooterLayout {
     let out = this.place(geometry);
     const height = geometry.effectiveFooterHeight;
     const room = geometry.terminalHeight - height;
-    if (room <= 0) {
+    const columns = Math.max(1, geometry.terminalWidth);
+    // A long line wraps: rows are counted as the screen takes them.
+    const heights = rows.map((row) => screenRows(row, columns));
+    if (heights.some((taken) => taken > room)) {
       return `${out}\u001b[0m\u001b[J${printed(rows, canvas)}${this.#reserve(height)}`;
     }
-    for (let start = 0; start < rows.length; start += room) {
-      const chunk = rows.slice(start, start + room);
+    for (let start = 0; start < rows.length;) {
+      let end = start;
+      let count = 0;
+      for (const taken of heights.slice(start)) {
+        if (count + taken > room) break;
+        count += taken;
+        end += 1;
+      }
       // Make room under the footer first, so the inserted lines push no footer row off the screen.
-      out += `${move(height - 1, "B")}${"\n".repeat(chunk.length)}${move(height - 1 + chunk.length, "A")}`;
-      out += `\u001b[0m${canvas}\u001b[${chunk.length}L${printed(chunk, canvas)}`;
+      out += `${move(height - 1, "B")}${"\n".repeat(count)}${move(height - 1 + count, "A")}`;
+      out += `\u001b[0m${canvas}\u001b[${count}L${printed(rows.slice(start, end), canvas)}`;
+      start = end;
     }
     return `${out}\u001b[0m`;
   }

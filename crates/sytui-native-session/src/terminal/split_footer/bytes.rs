@@ -71,14 +71,15 @@ pub(super) fn erase(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
 pub(super) fn insert_above(
     out: &mut Vec<u8>,
     lines: &[String],
+    screen_rows: usize,
     footer_rows: u16,
     background: &[u8],
 ) {
-    let count = u32::try_from(lines.len()).unwrap_or(u32::MAX);
+    let count = u32::try_from(screen_rows).unwrap_or(u32::MAX);
     let below = u32::from(footer_rows.saturating_sub(1));
     // Make room under the footer first, so the inserted lines push no footer row off the screen.
     csi(out, below, 'B');
-    out.extend(std::iter::repeat_n(b'\n', lines.len()));
+    out.extend(std::iter::repeat_n(b'\n', screen_rows));
     csi(out, below.saturating_add(count), 'A');
     out.extend_from_slice(b"\x1b[0m");
     out.extend_from_slice(background);

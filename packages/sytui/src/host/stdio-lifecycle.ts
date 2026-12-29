@@ -211,6 +211,7 @@ export class StdioLifecycle {
   #takeBack(resumeOwner: (() => void) | null): string | null {
     const report = this.#outputIo.modes.resumeSync();
     if (report.errors.length > 0) return describeModeReport("stdio resume failed", report);
+    this.#outputIo.displaceFooter();
     resumeOwner?.();
     this.#holdStderr();
     this.#input.resume();

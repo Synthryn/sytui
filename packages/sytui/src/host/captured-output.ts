@@ -181,7 +181,7 @@ export class CapturedOutput {
     processCapture.current = this;
     if (this.#screen.screenMode === "split-footer") {
       this.#releaseStderr = captureStderr(this.#write);
-      this.#route = processCapture.route ?? null;
+      this.#route = processCapture.route ?? this.#route;
     }
     this.#forgetExit = onHeldOutputExit(() => {
       // Rows sent but not settled may be lost with the process: print them, at worst twice.
@@ -233,15 +233,16 @@ export class CapturedOutput {
     this.#clearOnExit = options.clearOnExit;
     if (!options.anchorCursor) return;
     this.#footer = new CursorFooter();
-    // Nothing tells which row the cursor is on, so every captured line is appended as a row.
+    // The cursor's row is unknown, so every captured line is appended as a row.
     this.#route ??= (rows) => this.writeAbove(rows);
   }
 
-  /**
-   * The footer changed from `previous` requested rows to the current screen's. Growing scrolls the region above
-   * up first so its bottom rows enter scrollback instead of being overwritten; shrinking clears
-   * the rows the footer gave up. The new height is the current screen's; the next frame is the caller's.
-   */
+  /** The terminal was someone else's (a stop, a loan), so the footer has moved. */
+  displaceFooter(): void {
+    this.#footer.displaced?.();
+  }
+
+  /** The footer changed from `previous` requested rows; the next frame is the caller's. */
   resizeFooter(previous: number): Promise<void> {
     return this.#queueComposed("footer", (geometry) =>
       encode(this.#footer.resize(previous, geometry, this.#canvas)),
@@ -261,8 +262,8 @@ export class CapturedOutput {
   }
 
   /**
-   * Lay rows written above out again: `replaced`, right above the footer, become `rows` from `kept`
-   * on. Rows no longer on screen cannot be reached, so then all is erased and `rows` written again.
+   * `replaced`, right above the footer, become `rows` from `kept` on. Rows no longer on screen
+   * cannot be reached, so then all is erased and `rows` written again.
    */
   rewriteAbove(replaced: readonly string[], rows: readonly string[], kept: number): Promise<void> {
     const size = encode(rows.join("\r\n")).byteLength;
@@ -280,7 +281,6 @@ export class CapturedOutput {
     );
   }
 
-  /** Clear the screen and the terminal's scrollback. */
   clearScrollback(): Promise<void> {
     return this.#queueComposed("clear", (geometry) =>
       encode(this.#footer.clear(geometry, this.#canvas)),
