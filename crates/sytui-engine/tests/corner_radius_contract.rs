@@ -13,7 +13,7 @@ use sytui_engine::{
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
-    TransactionId,
+    StyleGradientStop, StyleGradientValue, StylePaintColor, TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
@@ -210,4 +210,29 @@ fn a_clipped_background_stops_at_the_inner_edge_of_the_border() {
     assert_eq!([alpha(&inside, 3, 16), alpha(&inside, 4, 16)], [0, 255]);
     assert_eq!([alpha(&inside, 16, 3), alpha(&inside, 16, 4)], [0, 255]);
     assert_eq!([alpha(&inside, 27, 16), alpha(&inside, 28, 16)], [255, 0]);
+}
+
+#[test]
+fn an_explicit_radial_size_ends_the_stops_at_that_radius() {
+    let color = |red, blue| StylePaintColor::Rgba { red, green: 0, blue, alpha: 255 };
+    let stops = [(0, color(255, 0)), (10_000, color(255, 0)), (10_000, color(0, 255))];
+    let stops = stops
+        .map(|(position, color)| StyleGradientStop::new(position, color).expect("stop"))
+        .to_vec();
+    let disc = render_box(
+        ROWS,
+        &[
+            (
+                "gradient",
+                PropertyValue::Gradient(Some(StyleGradientValue::new(stops).expect("gradient"))),
+            ),
+            ("gradientShape", text("radial")),
+            ("gradientRadius", text("8px 8px")),
+        ],
+    );
+    // A circle of 8 pixels about (16, 16) is red; past it the box takes the last colour.
+    assert_eq!(pixel(&disc, 16, 16), [255, 0, 0, 255]);
+    assert_eq!(pixel(&disc, 22, 16), [255, 0, 0, 255]);
+    assert_eq!(pixel(&disc, 26, 16), [0, 0, 255, 255]);
+    assert_eq!(pixel(&disc, 16, 5), [0, 0, 255, 255]);
 }

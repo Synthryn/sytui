@@ -1,12 +1,12 @@
 //! `background-image` gradients and `box-shadow` lists.
 use super::{
     color::{angle_degrees, gradient_sample, is_color_start, parse_color},
-    length::parse_px,
+    length::{RADIUS, parse_length, parse_px},
     tokens::{Tok, split_commas},
     value::{
-        Color, ConicShape, Gradient, GradientKind, GradientStop, InterpolationSpace,
-        LinearDirection, MAX_GRADIENT_STOPS, MAX_SHADOWS, RadialShape, Reason, Res, Shadow, fail,
-        invalid, unsupported,
+        Color, ConicShape, Gradient, GradientKind, GradientStop, InterpolationSpace, Length,
+        LengthExpr, LinearDirection, MAX_GRADIENT_STOPS, MAX_SHADOWS, RadialRadius, RadialShape,
+        Reason, Res, Shadow, fail, invalid, unsupported,
     },
 };
 
@@ -30,6 +30,8 @@ pub(super) fn parse_gradient(tokens: &[Tok]) -> Res<Option<Gradient>> {
         Some((head, rest)) => (*head, rest),
         None => return invalid("empty gradient"),
     };
+    let (name, repeating) =
+        name.strip_prefix("repeating-").map_or((name, false), |name| (name, true));
     let shape = match name {
         "linear-gradient" => Shape::Linear,
         "radial-gradient" => Shape::Radial,
@@ -46,7 +48,12 @@ pub(super) fn parse_gradient(tokens: &[Tok]) -> Res<Option<Gradient>> {
                 || word.starts_with("closest-")
                 || word.starts_with("farthest-")
         }
-        Some(first) => shape == Shape::Linear && angle_degrees(first).is_some(),
+        Some(first) => match shape {
+            Shape::Linear => angle_degrees(first).is_some(),
+            // A colour never starts with a length.
+            Shape::Radial => matches!(first, Tok::Dim(..) | Tok::Pct(_)),
+            Shape::Conic => false,
+        },
         None => return invalid("empty gradient argument"),
     };
     let (kind, space, stops) = if starts_prelude {
@@ -62,6 +69,7 @@ pub(super) fn parse_gradient(tokens: &[Tok]) -> Res<Option<Gradient>> {
             Shape::Radial => GradientKind::Radial(RadialShape {
                 circle: false,
                 extent: "farthest-corner",
+                size: None,
                 at: (50.0, 50.0),
             }),
             Shape::Conic => GradientKind::Conic(ConicShape { from: 0.0, at: (50.0, 50.0) }),
@@ -77,7 +85,11 @@ pub(super) fn parse_gradient(tokens: &[Tok]) -> Res<Option<Gradient>> {
             _ => None,
         })
         .unwrap_or("shorter");
-    let stops = bake(&resolve_stops(stops, shape == Shape::Conic)?, space, hue);
+    let mut stops = resolve_stops(stops, shape == Shape::Conic)?;
+    if repeating {
+        stops = tile(&stops)?;
+    }
+    let stops = bake(&stops, space, hue);
     Ok(Some(Gradient { kind, space, stops }))
 }
 
@@ -147,6 +159,39 @@ fn bake(stops: &[GradientStop], space: InterpolationSpace, hue: &str) -> Vec<Gra
         out.extend([0.0, 100.0].map(|position| GradientStop { color: edge.color, position }));
     }
     out
+}
+
+/// Lay the stops of a `repeating-*` gradient end to end over the whole line: one period is the
+/// span from the first to the last stop.
+fn tile(stops: &[GradientStop]) -> Res<Vec<GradientStop>> {
+    let (Some(first), Some(last)) = (stops.first().copied(), stops.last().copied()) else {
+        return Ok(Vec::new());
+    };
+    let period = last.position - first.position;
+    // A period of nothing shows the last colour, as browsers do.
+    if period <= 0.0 {
+        return Ok([0.0, 100.0]
+            .map(|position| GradientStop { color: last.color, position })
+            .to_vec());
+    }
+    let before = (first.position / period).ceil().max(0.0);
+    let after = ((100.0 - last.position) / period).ceil().max(0.0);
+    #[expect(clippy::cast_precision_loss, reason = "stop counts are bounded by 256")]
+    let room = (MAX_GRADIENT_STOPS / stops.len()) as f64;
+    if before + after + 1.0 > room {
+        return fail(Reason::LimitExceeded, "repeating gradient has too many repetitions");
+    }
+    #[expect(clippy::cast_possible_truncation, reason = "bounded by the stop limit above")]
+    let repeats = -(before as i32)..=(after as i32);
+    Ok(repeats
+        .flat_map(|repeat| {
+            let shift = f64::from(repeat) * period;
+            stops.iter().map(move |stop| GradientStop {
+                color: stop.color,
+                position: stop.position + shift,
+            })
+        })
+        .collect())
 }
 
 fn interpolation(tokens: &[Tok]) -> Res<InterpolationSpace> {
@@ -221,12 +266,13 @@ fn radial_prelude(prelude: &[Tok]) -> Res<(GradientKind, InterpolationSpace)> {
         Some(at) => (&geometry[..at], Some(&geometry[at + 1..])),
         None => (geometry, None),
     };
-    let mut circle = false;
+    let (mut circle, mut ellipse) = (false, false);
     let mut extent = "farthest-corner";
+    let mut radii = Vec::new();
     for tok in shape_tokens {
         match tok {
             Tok::Ident(word) if word == "circle" => circle = true,
-            Tok::Ident(word) if word == "ellipse" => circle = false,
+            Tok::Ident(word) if word == "ellipse" => ellipse = true,
             Tok::Ident(word) => {
                 extent = match word.as_str() {
                     "closest-side" => "closest-side",
@@ -236,15 +282,37 @@ fn radial_prelude(prelude: &[Tok]) -> Res<(GradientKind, InterpolationSpace)> {
                     _ => return invalid("unrecognized radial-gradient shape keyword"),
                 };
             }
-            _ => {
-                return unsupported(
-                    "explicit radial-gradient sizes are not lowered; use an extent keyword",
-                );
-            }
+            other => radii.push(radial_radius(other)?),
         }
     }
+    let size = match radii.as_slice() {
+        [] => None,
+        // One length is a circle; CSS has no percentage circle.
+        [radius @ RadialRadius::Px(_)] if !ellipse => {
+            circle = true;
+            Some([*radius; 2])
+        }
+        [across, down] if !circle => Some([*across, *down]),
+        _ => return invalid("a radial-gradient size is one length or two lengths or percentages"),
+    };
     let at = at_tokens.map_or(Ok((50.0, 50.0)), position)?;
-    Ok((GradientKind::Radial(RadialShape { circle, extent, at }), space))
+    Ok((GradientKind::Radial(RadialShape { circle, extent, size, at }), space))
+}
+
+fn radial_radius(token: &Tok) -> Res<RadialRadius> {
+    match parse_length(std::slice::from_ref(token), RADIUS)? {
+        Length::Expr(LengthExpr::Sum(sum)) if sum.vw == 0.0 && sum.vh == 0.0 && sum.ch == 0.0 => {
+            let px = sum.px + sum.em * 16.0;
+            if sum.percent == 0.0 {
+                Ok(RadialRadius::Px(px))
+            } else if px == 0.0 {
+                Ok(RadialRadius::Percent(sum.percent))
+            } else {
+                unsupported("a radial-gradient radius is a length or a percentage, not a sum")
+            }
+        }
+        _ => unsupported("radial-gradient radii accept px, rem and % lengths"),
+    }
 }
 
 /// `[from <angle>]? [at <position>]? [in <space>]?` of a conic gradient.

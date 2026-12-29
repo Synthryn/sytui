@@ -135,7 +135,12 @@ fn gradients_project_stops_direction_and_shape() {
     assert_eq!(text(&projection, "gradientShape").as_deref(), Some("linear"));
 
     let radial = |at| Gradient {
-        kind: GradientKind::Radial(RadialShape { circle: false, extent: "farthest-corner", at }),
+        kind: GradientKind::Radial(RadialShape {
+            circle: false,
+            extent: "farthest-corner",
+            size: None,
+            at,
+        }),
         space: InterpolationSpace::Srgb,
         stops: stops.clone(),
     };

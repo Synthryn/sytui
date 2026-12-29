@@ -153,6 +153,34 @@ impl NodePaint<'_> {
         (inside, self.radii.inset([top, right, bottom, left]))
     }
 
+    /// The shape of the node's gradient over `bounds`; an explicit radial size is resolved on it
+    /// in device pixels, or in cells.
+    fn gradient_shape(&self, bounds: PaintRect) -> crate::GradientShape {
+        let shape = self.record.style.paint().gradient_shape();
+        let Some(PropertyValue::Text(size)) = self.node.styles.get("gradientRadius") else {
+            return shape;
+        };
+        let radius = |text: &str, length: u32, cell: u32| -> Option<u32> {
+            if let Some(percent) = text.strip_suffix('%') {
+                let fraction = percent.parse::<f64>().ok()? / 100.0;
+                return Some(super::share(fraction, length));
+            }
+            let px: u32 = text.strip_suffix("px")?.parse::<f64>().ok().map(round_px)?;
+            Some(if self.record.pixel {
+                self.record.scale.px(px)
+            } else {
+                cells_of(i64::from(px), cell).unsigned_abs()
+            })
+        };
+        let parsed = size.as_str().split_once(' ').and_then(|(across, down)| {
+            Some(crate::GradientShape::Ellipse {
+                radius_x: radius(across, bounds.width, self.cell.0)?,
+                radius_y: radius(down, bounds.height, self.cell.1)?,
+            })
+        });
+        parsed.unwrap_or(shape)
+    }
+
     pub(super) fn push_fill(
         &self,
         body: &mut RichPaintNodes,
@@ -197,7 +225,7 @@ impl NodePaint<'_> {
                         })
                         .collect(),
                 )
-                .with_shape(style.paint().gradient_shape())
+                .with_shape(self.gradient_shape(bounds))
                 .with_cell_blocks(self.cell_blocks()),
             )
             .with_stacking(stacking);
@@ -512,6 +540,17 @@ impl NodePaint<'_> {
             Ok(body)
         }
     }
+}
+
+/// A non-negative authored length in whole pixels.
+fn round_px(px: f64) -> u32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to the pixel range before the cast"
+    )]
+    let whole = px.clamp(0.0, 32_768.0).round() as u32;
+    whole
 }
 
 /// A shadow spread in rows. Growing never rounds to nothing, like any shadow length; shrinking

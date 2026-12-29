@@ -32,7 +32,7 @@ pub(super) fn corner_radii(
 }
 
 /// `fraction` of `length` pixels.
-fn share(fraction: f64, length: u32) -> u32 {
+pub(super) fn share(fraction: f64, length: u32) -> u32 {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,

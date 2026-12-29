@@ -5,7 +5,8 @@ use sytui_protocol::{
 
 use super::{Projection, Projector, Retention, SHADOW_KEYS, limits, paint_color, rgba_text, text};
 use crate::style_css::{
-    Color, Gradient, GradientKind, LinearDirection, LoweredDeclaration, LoweredValue, Rgba, Shadow,
+    Color, Gradient, GradientKind, LinearDirection, LoweredDeclaration, LoweredValue, RadialRadius,
+    RadialShape, Rgba, Shadow,
 };
 
 /// Whether a radial or conic gradient is placed away from the centre of its box.
@@ -112,6 +113,17 @@ impl<'a> Projector<'a> {
                             &limits::GRADIENT_CENTER,
                         ));
                     }
+                    if let GradientKind::Radial(RadialShape { size: Some(size), .. }) = lowered.kind
+                    {
+                        let [across, down] = size.map(|radius| match radius {
+                            RadialRadius::Px(px) => format!("{px}px"),
+                            RadialRadius::Percent(percent) => format!("{percent}%"),
+                        });
+                        out.styles.extend(
+                            text(format!("{across} {down}"))
+                                .map(|v| ("gradientRadius".to_owned(), v)),
+                        );
+                    }
                     out.styles.insert("gradient".to_owned(), PropertyValue::Gradient(Some(value)));
                     out.styles.extend(text(shape).map(|v| ("gradientShape".to_owned(), v)));
                     if let Some(direction) = direction {
@@ -193,6 +205,7 @@ impl<'a> Projector<'a> {
         if gradient.is_some() {
             out.styles.remove("gradientShape");
             out.styles.remove("gradientDirection");
+            out.styles.remove("gradientRadius");
         }
         let background = out.styles.remove("background");
         if gradient.is_none() && background.is_none() {

@@ -293,7 +293,14 @@ impl RasterCanvas {
         };
         let conic;
         let shader = match gradient.shape {
-            crate::GradientShape::Radial => radial_gradient_shader(local, &gradient.stops),
+            crate::GradientShape::Radial => radial_gradient_shader(
+                local,
+                (local.2 / core::f32::consts::SQRT_2, local.3 / core::f32::consts::SQRT_2),
+                &gradient.stops,
+            ),
+            crate::GradientShape::Ellipse { radius_x, radius_y } => {
+                radial_gradient_shader(local, (coord(radius_x), coord(radius_y)), &gradient.stops)
+            }
             crate::GradientShape::Conic { from } => {
                 conic = conic_pixmap(local, from, &gradient.stops);
                 conic.as_ref().map(|pixmap| {
@@ -716,10 +723,11 @@ fn gradient_shader(start: Point, end: Point, stops: &[GradientStop]) -> Option<S
     }
 }
 
-/// CSS `radial-gradient(ellipse farthest-corner at center)` over a box: a unit
-/// circle scaled to radii `width / sqrt 2` and `height / sqrt 2`.
+/// A radial gradient centred on a box: a unit circle scaled to `radii`. CSS
+/// `ellipse farthest-corner` has radii `width / sqrt 2` and `height / sqrt 2`.
 fn radial_gradient_shader(
     (x, y, width, height): (f32, f32, f32, f32),
+    (radius_x, radius_y): (f32, f32),
     stops: &[GradientStop],
 ) -> Option<Shader<'static>> {
     match stops {
@@ -732,14 +740,7 @@ fn radial_gradient_shader(
             1.0,
             gradient_stops(stops),
             SpreadMode::Pad,
-            Transform::from_row(
-                width / core::f32::consts::SQRT_2,
-                0.0,
-                0.0,
-                height / core::f32::consts::SQRT_2,
-                x + width / 2.0,
-                y + height / 2.0,
-            ),
+            Transform::from_row(radius_x, 0.0, 0.0, radius_y, x + width / 2.0, y + height / 2.0),
         ),
     }
 }

@@ -377,6 +377,14 @@ pub enum GradientShape {
     /// A CSS radial gradient: an ellipse centered in `bounds` that reaches its farthest
     /// corners.
     Radial,
+    /// A radial gradient centred in `bounds` whose stops run out to an ellipse of these radii,
+    /// in the units of `bounds`.
+    Ellipse {
+        /// Horizontal radius.
+        radius_x: u32,
+        /// Vertical radius.
+        radius_y: u32,
+    },
     /// A CSS conic gradient centered in `bounds`: stops run clockwise through one full turn,
     /// starting `from` whole degrees clockwise from straight up.
     Conic {
