@@ -169,6 +169,7 @@ describe("native slice manifest packed geometry layout", () => {
   it("states the host record limits", () => {
     expect(at(contract, "maximumRecords")).toEqual({
       placements: MAX_NATIVE_GEOMETRY_PLACEMENTS,
+      scrollStyles: MAX_NATIVE_GEOMETRY_PLACEMENTS,
       hitRegions: MAX_NATIVE_GEOMETRY_HIT_REGIONS,
       removedPlacements: MAX_NATIVE_GEOMETRY_PLACEMENTS,
       removedHitRegions: MAX_NATIVE_GEOMETRY_HIT_REGIONS,

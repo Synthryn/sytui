@@ -171,6 +171,44 @@ describe("packed native geometry", () => {
     expect(Object.isFrozen(decoded?.placements[1]?.visibleChildAnchor?.child)).toBe(true);
   });
 
+  it("adds scroll styles to the placements that have them", () => {
+    const decoded = decode({
+      ...packed(),
+      scrollStyles: Uint32Array.of(
+        1,
+        2,
+        4,
+        0,
+        0,
+        -1 >>> 0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        0,
+        1,
+        0,
+      ),
+    });
+    expect(decoded?.placements[1]).toMatchObject({
+      scrollMargin: { top: 4, right: 0, bottom: 0, left: -1 },
+      scrollLocked: { columns: false, rows: true },
+    });
+    expect(decoded?.placements[1]).not.toHaveProperty("scrollPadding");
+    expect(decoded?.placements[2]?.scrollPadding).toEqual({ top: 3, right: 0, bottom: 1, left: 0 });
+    expect(decoded?.placements[0]).toEqual(decode({ ...packed() })?.placements[0]);
+    expect(() =>
+      decode({ ...packed(), scrollStyles: Uint32Array.of(9, 0, 0, 0, 0, 0, 0, 0, 0, 0) }),
+    ).toThrow(/unknown placement/u);
+  });
+
   it("rejects record tables that are not whole typed-array records", () => {
     const wire = packed();
     expect(() => decode({ ...wire, placements: [...wire.placements] })).toThrow(

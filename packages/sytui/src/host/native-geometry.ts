@@ -30,6 +30,20 @@ export interface NativeGeometryTarget {
   readonly nativeNode: string;
 }
 
+/** Cells on each side of a box. */
+export interface NativeGeometrySides {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+/** One flag for each axis. */
+export interface NativeGeometryAxes {
+  readonly columns: boolean;
+  readonly rows: boolean;
+}
+
 /** Generation-bound direct child and row offsets for one visible scroll anchor. */
 export interface NativeGeometryVisibleChildAnchor {
   readonly child: NativeGeometryTarget;
@@ -67,6 +81,12 @@ export interface NativeGeometryPlacement {
   readonly modalScope?: NativeGeometryTarget | null;
   /** Measured visible direct-child anchor for a vertically scrollable placement. */
   readonly visibleChildAnchor?: NativeGeometryVisibleChildAnchor | null;
+  /** The placement's `scroll-margin` in cells, when it has one. */
+  readonly scrollMargin?: NativeGeometrySides;
+  /** The container's `scroll-padding` in cells, when it has one. */
+  readonly scrollPadding?: NativeGeometrySides;
+  /** Axes that overflow but that the wheel and the keys leave alone (`overflow: hidden`). */
+  readonly scrollLocked?: NativeGeometryAxes;
 }
 
 /**
