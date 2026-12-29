@@ -137,17 +137,18 @@ describe("cell route fidelity of the twenty most used classes", () => {
     ]);
   });
 
-  it("blends opacity against a known backdrop exactly, and shifts a shadow by one cell row", async () => {
+  it("blends opacity against a known backdrop exactly, and ends a shadow in half a cell row", async () => {
     const opaque = await backgrounds(backdrop(box("bg-blue-600 w-[48px] h-[48px]")));
     const half = await backgrounds(backdrop(box("bg-blue-600 opacity-50 w-[48px] h-[48px]")));
     expect([opaque[0]?.[0], half[0]?.[0], half[3]?.[0]]).toEqual([27, 24, 235]);
     const flat = await backgrounds(card(""));
     const shadowed = await backgrounds(card("shadow-lg"));
-    // The row under the box is darker than the backdrop; nothing else changes.
-    expect(flat[4]?.slice(1, 7)).toEqual(Array<number | string | null>(6).fill(235));
-    expect(shadowed[4]?.slice(1, 7)).toEqual(Array<number | string | null>(6).fill(233));
-    expect(shadowed.filter((_row, index) => index !== 4)).toEqual(
-      flat.filter((_row, index) => index !== 4),
+    // The upper half of the row under the box is darker than the backdrop; nothing else changes.
+    expect(shadowed).toEqual(flat);
+    const view = await mount(card("shadow-lg"), { columns: 20, rows: 8, painted: true });
+    const under = Array.from({ length: 6 }, (_, column) => view.cellAt(4, column + 1));
+    expect(under.map((cell) => [cell.text, cell.foreground, cell.background])).toEqual(
+      Array.from({ length: 6 }, () => ["▀", 233, 235]),
     );
   });
 });

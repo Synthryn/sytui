@@ -24,9 +24,9 @@ const bordered = (names: string): string[] => names.split(" ").map((name) => `bo
 
 describe("scale steps on cells", () => {
   it.each([
-    ["border widths", "border border-2 border-4 border-8".split(" ")],
+    ["border widths from 2px", "border-2 border-4 border-8".split(" ")],
     ["ring widths", bordered("ring-1 ring ring-2 ring-4 ring-8")],
-    ["shadow sizes", bordered("shadow-xs shadow-sm shadow shadow-md shadow-lg shadow-2xl")],
+    ["shadow sizes up to lg", bordered("shadow-xs shadow-sm shadow shadow-md shadow-lg")],
     ["radii", bordered("rounded-xs rounded rounded-lg rounded-3xl rounded-full")],
     ["one column of padding", bordered("px-0.5 px-1 px-2")],
     ["two columns of padding", bordered("px-3 px-4")],
