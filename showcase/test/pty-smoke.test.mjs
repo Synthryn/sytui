@@ -194,7 +194,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       await app.wrote(drewImage);
       await app.settled();
       // Pixel text cannot be read: the typed name is drawn and quiet before Enter is pressed.
-      await app.keys([..."button"]);
+      await app.keys(["b", "u", "t", "t", "o", "n"]);
       await app.settled();
       await app.keys(["\r"]);
       await app.settled();
