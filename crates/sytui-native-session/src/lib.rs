@@ -5,6 +5,8 @@
 #![deny(missing_docs)]
 
 #[cfg(feature = "napi")]
+pub mod class_check;
+#[cfg(feature = "napi")]
 pub mod custom_surface;
 pub mod error;
 #[cfg(unix)]
@@ -29,6 +31,8 @@ mod lock;
 pub mod logging;
 pub mod messages;
 
+#[cfg(feature = "napi")]
+pub use class_check::native_validate_programs;
 #[cfg(feature = "napi")]
 pub use custom_surface::{
     NativeCustomSurfaceCell, NativeCustomSurfaceCellOutput, NativeCustomSurfaceLimits,

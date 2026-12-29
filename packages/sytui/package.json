@@ -68,6 +68,12 @@
       "require": "./dist/bundler.body.js",
       "import": "./dist/bundler.bundle.js"
     },
+    "./lint": {
+      "types": "./dist/lint.d.ts",
+      "module": "./dist/lint.js",
+      "require": "./dist/lint.body.js",
+      "import": "./dist/lint.bundle.js"
+    },
     "./jsx-runtime": {
       "types": "./dist/jsx-runtime.d.ts",
       "module": "./dist/jsx-runtime.js",

@@ -382,6 +382,26 @@ function heldStderrProvider(candidate: {
   };
 }
 
+function classCheckProvider(candidate: {
+  readonly validatePrograms?: unknown;
+}): Pick<NativeBinding, "validatePrograms"> {
+  const { validatePrograms } = candidate;
+  if (typeof validatePrograms !== "function") return {};
+  return {
+    validatePrograms: (packets) => {
+      const buffers = packets.map((bytes) =>
+        Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+      );
+      const found: unknown = Reflect.apply(validatePrograms, undefined, [buffers]);
+      return (Array.isArray(found) ? found : []).map((entry: object) => ({
+        candidate: String(Reflect.get(entry, "candidate")),
+        code: String(Reflect.get(entry, "code")),
+        reason: String(Reflect.get(entry, "reason")),
+      }));
+    },
+  };
+}
+
 function markupProvider(
   candidate: {
     readonly markdownParse?: unknown;
@@ -483,6 +503,7 @@ export function asNativeBinding(
         }
       : {}),
     ...markupProvider(candidate, artifactPath),
+    ...classCheckProvider(candidate),
     ...(typeof nativeChildPty === "function"
       ? {
           childProcess: nativeChildProcessProvider(nativeChildPty, artifactPath),

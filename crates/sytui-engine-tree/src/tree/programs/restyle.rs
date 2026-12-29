@@ -165,37 +165,13 @@ impl EngineState {
         set: &LoweredSet,
         projection: &mut sytui_engine_style_runtime::Projection,
     ) {
-        for diagnostic in &set.diagnostics {
-            self.program_eval.report_lowering(
-                handle,
-                candidate_of(parsed, inherited, diagnostic.program_id),
-                diagnostic.clone(),
-            );
-        }
-        let pixel_route = self.cell_pixel_metrics.is_some();
-        for (program_id, key, limit) in &projection.limits {
-            if !limit.reported_on(pixel_route) {
-                continue;
-            }
-            let candidate = candidate_of(parsed, inherited, *program_id);
-            // `leading-*` is the line-height limit; the line height a `text-*` size sets with its
-            // font size is not the user's to remove.
-            if *key == "line-height"
-                && !candidate.rsplit(':').next().is_some_and(|name| name.starts_with("leading-"))
-            {
-                continue;
-            }
-            self.program_eval.report_limit(handle, candidate, *program_id, key, limit);
-        }
-        for (program_id, key, value) in std::mem::take(&mut projection.unretained) {
-            self.program_eval.report_unretained(
-                handle,
-                candidate_of(parsed, inherited, program_id),
-                program_id,
-                key,
-                value,
-            );
-        }
+        self.program_eval.report_findings(
+            handle,
+            |program_id| candidate_of(parsed, inherited, program_id),
+            set,
+            projection,
+            self.cell_pixel_metrics.is_some(),
+        );
     }
 
     /// A refusal behind a condition that does not hold yet is reported when the program is first

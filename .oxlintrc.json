@@ -4,6 +4,7 @@
     "correctness": "error",
     "suspicious": "error"
   },
+  "jsPlugins": ["./packages/sytui/src/lint.ts"],
   "plugins": ["unicorn", "typescript", "oxc", "promise", "import", "node", "vitest", "react"],
   "rules": {
     "vitest/valid-expect": ["error", { "maxArgs": 2 }],
@@ -96,6 +97,24 @@
   },
   "overrides": [
     {
+      // The plugin's own class and misuse rules, on the apps the repository ships. Tests hold
+      // refused classes on purpose.
+      "files": ["**/showcase/src/**", "**/examples/**"],
+      "rules": {
+        "sytui/known-class": "error",
+        "sytui/inert-class": "warn",
+        "sytui/flex-needs-flex": "warn",
+        "sytui/focus-lost": "error",
+        "sytui/no-control-height": "warn",
+        "sytui/one-size-per-row": "warn",
+        "sytui/name-controls": "warn",
+        "sytui/text-in-one-line": "warn",
+        "sytui/no-inert-tag": "warn",
+        "sytui/use-component": "warn",
+        "sytui/keymap": "error"
+      }
+    },
+    {
       // Tests observe renders by mutating probes during render, set state in a layout effect on
       // purpose (unmount within one commit), and busy-wait to make a render slow.
       "files": ["**/test/**"],
@@ -130,7 +149,13 @@
       "rules": { "unicorn/no-thenable": "off" }
     },
     {
-      "files": ["**/src/runtime/timers.ts", "**/test/**", "**/scripts/**", "**/showcase/**"],
+      "files": [
+        "**/src/runtime/timers.ts",
+        "**/test/**",
+        "**/scripts/**",
+        "**/showcase/**",
+        "**/examples/**"
+      ],
       "rules": { "no-restricted-globals": "off" }
     },
     {
@@ -304,7 +329,7 @@
       "rules": { "oxc/no-barrel-file": "off" }
     },
     {
-      "files": ["**/*.config.ts", "**/*.doc.tsx"],
+      "files": ["**/*.config.ts", "**/*.doc.tsx", "**/src/lint.ts"],
       "rules": { "import/no-default-export": "off" }
     },
     {
