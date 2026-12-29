@@ -97,8 +97,9 @@ describe("host keyboard input", () => {
     await user.keyboard("{Tab}");
     seen.length = 0;
     // Keypad 1 and the main row's 1, in the Kitty keyboard protocol.
-    const input = feed.mock.contexts[0];
-    input?.feed("\x1b[57400u\x1b[49u");
+    const [input] = feed.mock.contexts;
+    expect(input).toBeInstanceOf(TestInputStream);
+    Reflect.apply(TestInputStream.prototype.feed, input, ["\x1b[57400u\x1b[49u"]);
     await vi.waitFor(() => expect(seen).toEqual([3, 0]));
   });
 
