@@ -142,7 +142,7 @@ export interface DirectRoot extends DirectCommitSource {
   /** Publishes the caret of a host-edited `input` as the native `input*` properties and asks for the frame that shows it. */
   setInputCaret(instance: DirectInstance, caret: DirectInputCaret): void;
   /** Moves a `view` or `scroll-area` to an absolute scroll row; the layout clamps it to the content. */
-  scrollTo(instance: DirectInstance, row: number): void;
+  scrollTo(instance: DirectInstance, offset: number, axis?: "x"): void;
 
   /** Overlay instances currently emitted; the host plans their placement after each natural commit. */
   readonly overlays: ReadonlySet<DirectInstance>;
@@ -430,8 +430,8 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       sink.setInputCaret(instance, caret);
       if (sink.pending) for (const listener of listeners) listener();
     },
-    scrollTo(instance: DirectInstance, row: number): void {
-      sink.scrollTo(instance, row);
+    scrollTo(instance: DirectInstance, offset: number, axis?: "x"): void {
+      sink.scrollTo(instance, offset, axis);
     },
     unmount(): void {
       reconciler.updateContainerSync(null, root, null);

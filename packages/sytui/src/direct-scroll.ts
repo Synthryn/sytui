@@ -1,5 +1,4 @@
 import type {
-  NativeAppliedCommit,
   NativeGeometryPlacement,
   NativeScrollCommand,
   NativeScrollInput,
@@ -17,8 +16,13 @@ import type {
 } from "./controllers/text-selection-scroll.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 
+/** What scrolling reads of an accepted commit. */
+export interface ScrollGeometry {
+  readonly geometry?: { readonly placements: readonly NativeGeometryPlacement[] } | undefined;
+}
+
 export interface DirectScrollOptions {
-  readonly graph: DirectInteractionGraph;
+  readonly graph: Pick<DirectInteractionGraph, "topModal">;
   /** Asks for the frame that carries queued gestures to Rust, which owns container choice, rows and glides. */
   readonly requestFrame?: () => void;
   readonly feel?: ScrollFeel;
@@ -43,15 +47,15 @@ const NOTCH_REPORTS = 3;
 
 export interface DirectScroll {
   /** Records the accepted commit's geometry, the only source of scroll extents and offsets. */
-  accept(commit: NativeAppliedCommit | null): void;
-  /** The containers whose scroll row the last accepted commit moved: what was planned from their rows is stale. */
+  accept(commit: ScrollGeometry | null): void;
+  /** The containers whose scroll offset the last accepted commit moved: what was planned from their rows is stale. */
   scrolled(): readonly string[];
-  /** Queues a wheel report of `delta` rows over `node`; Rust picks the container, the notch and the glide. */
-  wheel(node: bigint, delta: number, at?: number): void;
+  /** Queues a wheel report of `delta` rows (columns on `axis: "x"`) over `node`; Rust picks the container, the notch and the glide. */
+  wheel(node: bigint, delta: number, at?: number, axis?: "x"): void;
   /** Queues the scroll a plain navigation key performs from `node`; false when the key is no scroll key or no container at or above `node` can move that way, so it stays free. */
   key(node: bigint, key: string): boolean;
-  /** Queues a move of exactly the container `node` to `row`, gliding when `smooth`; false when `node` is not a placed container that can move there. */
-  scrollContainer(node: bigint, row: number, smooth: boolean): boolean;
+  /** Queues a move of exactly the container `node` to the row (the column on `axis: "x"`) `offset`, gliding when `smooth`; false when `node` is not a placed container that can move there. */
+  scrollContainer(node: bigint, offset: number, smooth: boolean, axis?: "x"): boolean;
   /**
    * Where `node` shows in the nearest container that can scroll, from the last accepted commit:
    * that container and the row to move it to, null when nothing needs to move (or no container can),
@@ -61,8 +65,8 @@ export interface DirectScroll {
     node: bigint,
     options: DirectScrollIntoViewOptions,
   ): { readonly scroller: bigint; readonly row: number } | null | "unplaced";
-  /** Drops the queued moves of exactly the container `node`: a plain `scrollTo` supersedes them. */
-  cancel(node: bigint): void;
+  /** Drops the queued moves of exactly the container `node` along `axis`: a plain `scrollTo` supersedes them. */
+  cancel(node: bigint, axis?: "x"): void;
   /** Hands the queued gestures (and the configured feel) to the next commit context; undefined when there is nothing to say. */
   take(): NativeScrollInput | undefined;
   /** The border box of a node in the last accepted commit, or null when that commit did not place it. */
@@ -78,14 +82,20 @@ export interface DirectScroll {
 }
 
 /** What a plain navigation key asks of a container; semantic events say `ArrowDown`, parser records `down`. */
-function keyCommand(
-  key: string,
-): { readonly kind: "line" | "page" | "home" | "end"; readonly amount: number } | null {
+function keyCommand(key: string): {
+  readonly kind: "line" | "page" | "home" | "end";
+  readonly amount: number;
+  readonly axis?: "x";
+} | null {
   switch (key.toLowerCase().replace(/^arrow/u, "")) {
     case "up":
       return { kind: "line", amount: -1 };
     case "down":
       return { kind: "line", amount: 1 };
+    case "left":
+      return { kind: "line", amount: -1, axis: "x" };
+    case "right":
+      return { kind: "line", amount: 1, axis: "x" };
     case "pageup":
       return { kind: "page", amount: -1 };
     case "pagedown":
@@ -100,7 +110,7 @@ function keyCommand(
 }
 
 class Scroll implements DirectScroll {
-  readonly #graph: DirectInteractionGraph;
+  readonly #graph: Pick<DirectInteractionGraph, "topModal">;
   readonly #requestFrame: (() => void) | undefined;
   readonly #feel: ScrollFeel | undefined;
   readonly #now: () => number;
@@ -148,7 +158,7 @@ class Scroll implements DirectScroll {
     this.#gestureClock = options.feel?.now;
   }
 
-  accept(commit: NativeAppliedCommit | null): void {
+  accept(commit: ScrollGeometry | null): void {
     const placements = commit?.geometry?.placements ?? [];
     this.#scrolled = scrolledNodes(this.#placements, placements);
     this.#placements = placements;
@@ -159,9 +169,9 @@ class Scroll implements DirectScroll {
     return this.#scrolled;
   }
 
-  cancel(node: bigint): void {
+  cancel(node: bigint, axis?: "x"): void {
     this.#commands = this.#commands.filter(
-      (command) => command.kind !== "to" || command.node !== String(node),
+      (command) => command.kind !== "to" || command.node !== String(node) || command.axis !== axis,
     );
   }
 
@@ -241,27 +251,43 @@ class Scroll implements DirectScroll {
   }
 
   /** `at` is when the report arrived; a clock the host supplies counts alone. */
-  wheel(node: bigint, delta: number, at?: number): void {
-    this.#queue({ kind: "wheel", node: String(node), amount: delta }, at);
+  wheel(node: bigint, delta: number, at?: number, axis?: "x"): void {
+    this.#queue(
+      { kind: "wheel", node: String(node), amount: delta, ...(axis === undefined ? {} : { axis }) },
+      at,
+    );
   }
 
   key(node: bigint, key: string): boolean {
     const command = keyCommand(key);
     if (command === null) return false;
     const heading = command.kind === "home" ? -1 : command.kind === "end" ? 1 : command.amount;
-    if (!this.#canMove(String(node), heading)) return false;
+    let { axis } = command;
+    if (!this.#canMove(String(node), heading, axis)) {
+      // Home and End cross a container that only scrolls sideways.
+      const ends = command.kind === "home" || command.kind === "end";
+      if (!ends || !this.#canMove(String(node), heading, "x")) return false;
+      axis = "x";
+    }
     this.#queue({
       kind: command.kind,
       node: String(node),
       ...(command.kind === "home" || command.kind === "end" ? {} : { amount: command.amount }),
+      ...(axis === undefined ? {} : { axis }),
     });
     return true;
   }
 
-  scrollContainer(node: bigint, row: number, smooth: boolean): boolean {
+  scrollContainer(node: bigint, offset: number, smooth: boolean, axis?: "x"): boolean {
     const placement = this.#lookup().get(String(node));
-    if (placement === undefined || maxRow(placement) === 0) return false;
-    this.#queue({ kind: "to", node: String(node), amount: Math.max(0, row), smooth });
+    if (placement === undefined || reach(placement, axis) === 0) return false;
+    this.#queue({
+      kind: "to",
+      node: String(node),
+      amount: Math.max(0, offset),
+      smooth,
+      ...(axis === undefined ? {} : { axis }),
+    });
     return true;
   }
 
@@ -305,7 +331,7 @@ class Scroll implements DirectScroll {
   }
 
   /** Whether a container at or above `node`, inside the open modal, has room to move toward `heading`. */
-  #canMove(node: string, heading: number): boolean {
+  #canMove(node: string, heading: number, axis: "x" | undefined): boolean {
     const index = this.#lookup();
     const modal = this.#graph.topModal()?.handle.node;
     const seen = new Set<string>();
@@ -315,8 +341,9 @@ class Scroll implements DirectScroll {
       at = at.nativeOwner === null ? undefined : index.get(at.nativeOwner)
     ) {
       seen.add(at.nativeNode);
-      const max = maxRow(at);
-      if (max > 0 && (heading < 0 ? at.scrollOffset.rows > 0 : at.scrollOffset.rows < max)) {
+      const max = reach(at, axis);
+      const offset = axis === "x" ? at.scrollOffset.columns : at.scrollOffset.rows;
+      if (max > 0 && (heading < 0 ? offset > 0 : offset < max)) {
         return true;
       }
       if (modal !== undefined && at.nativeNode === String(modal)) return false;
@@ -357,7 +384,7 @@ class Scroll implements DirectScroll {
 }
 
 /**
- * The nodes of placements present in both commits whose scroll row changed. A commit that replaced a
+ * The nodes of placements present in both commits whose scroll offset changed. A commit that replaced a
  * few placements of the last one is compared at those positions alone.
  */
 function scrolledNodes(
@@ -366,7 +393,11 @@ function scrolledNodes(
 ): readonly string[] {
   const moved: string[] = [];
   const compare = (known: NativeGeometryPlacement | undefined, next: NativeGeometryPlacement) => {
-    if (known !== undefined && known.scrollOffset.rows !== next.scrollOffset.rows) {
+    if (
+      known !== undefined &&
+      (known.scrollOffset.rows !== next.scrollOffset.rows ||
+        known.scrollOffset.columns !== next.scrollOffset.columns)
+    ) {
       moved.push(next.nativeNode);
     }
   };
@@ -387,6 +418,13 @@ function insets(value: DirectScrollInsets | undefined): { top: number; bottom: n
   const [top, bottom] =
     typeof value === "object" ? [value.top ?? 0, value.bottom ?? 0] : [value ?? 0, value ?? 0];
   return { top: Math.max(0, Math.round(top)), bottom: Math.max(0, Math.round(bottom)) };
+}
+
+/** The furthest a container can be scrolled along `axis`. */
+function reach(placement: NativeGeometryPlacement, axis: "x" | undefined): number {
+  return axis === "x"
+    ? Math.max(0, placement.scrollExtent.width - placement.contentRect.width)
+    : maxRow(placement);
 }
 
 function maxRow(placement: NativeGeometryPlacement): number {

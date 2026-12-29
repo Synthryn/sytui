@@ -48,6 +48,7 @@ export type {
   DirectScrollInfo,
   DirectScrollInsets,
   DirectScrollIntoViewOptions,
+  DirectScrollPosition,
 } from "./direct/public-instance.ts";
 export { createClassPolicy } from "./direct/classes.ts";
 export type { ProgramCompiler } from "./direct/classes.ts";

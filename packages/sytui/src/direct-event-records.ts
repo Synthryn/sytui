@@ -40,6 +40,8 @@ export type NativePointer = Readonly<{
   target: bigint | null;
   /** Wheel rows, positive downward; zero for every other phase. */
   deltaRow: number;
+  /** Wheel columns, positive rightward; zero for every other phase. */
+  deltaColumn: number;
   modifiers: readonly InputModifier[];
   /** When a mouse report arrived from the terminal. */
   at?: number;
@@ -193,6 +195,7 @@ export function pointerOf(
     row: event.row,
     target,
     deltaRow: event.deltaRow,
+    deltaColumn: event.deltaColumn,
     modifiers: Object.freeze(event.modifiers.map(modifierName)),
   };
 }
@@ -219,6 +222,7 @@ export function pointerOfRecord(
     ...cellFractions(event),
     target,
     deltaRow: event.delta,
+    deltaColumn: event.deltaColumn ?? 0,
     modifiers: event.modifiers,
     ...(record.arrivedAtMs === undefined ? {} : { at: record.arrivedAtMs }),
   };

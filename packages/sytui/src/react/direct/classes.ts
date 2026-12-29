@@ -84,8 +84,19 @@ const STATE_WORDS: Readonly<Record<string, string>> = {
   disabled: "disabled",
 };
 
+const scopes = new WeakMap<ProgramIdentity, string>();
+
 /** Where a program applies: only programs of the same scope compete. `@supports` and `(hover: hover)` guard a rule, they do not aim it. */
-const scopeOf = (record: ProgramIdentity): string =>
+function scopeOf(record: ProgramIdentity): string {
+  let scope = scopes.get(record);
+  if (scope === undefined) {
+    scope = scopeText(record);
+    scopes.set(record, scope);
+  }
+  return scope;
+}
+
+const scopeText = (record: ProgramIdentity): string =>
   JSON.stringify([record.conditions, record.subject, record.filter], (_key, value: unknown) => {
     if (Array.isArray(value)) {
       const entries: readonly unknown[] = value;
@@ -148,20 +159,28 @@ function classLists(source: string): { readonly plain: string; readonly lists: r
 function readingLists<Program extends ProgramIdentity>(
   sheet: ProgramCompiler<Program>,
 ): ProgramCompiler<Program> {
+  // The winners of a `cn` string, until the sheet changes: every admission asks again.
+  const merged = new Map<string, { generation: number; records: readonly Program[] }>();
   return {
     compileClasses: (source) => {
       const { plain, lists } = classLists(source);
       const result = sheet.compileClasses(plain);
       if (lists.length < 2) return result;
-      return {
-        ...result,
-        records: withoutOverridden(lists.map((list) => sheet.compileClasses(list).records)),
-      };
+      let known = merged.get(source);
+      if (known?.generation !== result.generation) {
+        const records = withoutOverridden(lists.map((list) => sheet.compileClasses(list).records));
+        known = { generation: result.generation, records };
+        merged.set(source, known);
+      }
+      return { ...result, records: known.records };
     },
     prime: (sources) => sheet.prime(sources.map((source) => classLists(source).plain)),
     compileInline: (source) => sheet.compileInline(source),
     retain: (source) => sheet.retain(classLists(source).plain),
-    release: (source) => sheet.release(classLists(source).plain),
+    release: (source) => {
+      merged.delete(source);
+      sheet.release(classLists(source).plain);
+    },
     takeRetired: () => sheet.takeRetired(),
     onChange: (listener) => sheet.onChange?.(listener),
   };

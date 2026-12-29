@@ -44,16 +44,24 @@ export interface DirectScrollEvent {
 
 /**
  * What `onWheel` receives: a wheel report over the element. The element claims the report, so it
- * scrolls nothing unless the handler forwards it. `deltaRow` is the report's rows (negative is up).
+ * scrolls nothing unless the handler forwards it. `deltaRow` is the report's rows (negative is up),
+ * `deltaColumn` its columns (negative is left); Shift turns a vertical wheel into columns.
  */
 export interface DirectWheelEvent {
   readonly type: "wheel";
   readonly deltaRow: number;
+  readonly deltaColumn: number;
   /** Held modifiers, named as in pointer events. */
   readonly modifiers: readonly string[];
   readonly target: DirectHandle;
   /** Scrolls `scroller` (or the container above it) as the wheel would have scrolled it, with the same acceleration. */
   scroll(scroller: DirectHandle): void;
+}
+
+/** A place or a distance in a scroll container, in cells; an axis left out does not move. */
+export interface DirectScrollPosition {
+  readonly row?: number;
+  readonly column?: number;
 }
 
 /** How `DirectHandle.scrollTo` gets there. */
@@ -88,12 +96,14 @@ export interface DirectHandle extends ReactPrimitiveHandle {
   /** The scroll offset and extent as of the last accepted commit; null while the element has no placement. */
   getScroll(): DirectScrollInfo | null;
   /**
-   * Moves a `view`/`scroll-area` to an absolute row (the layout clamps it) and asks for the frame that
-   * shows it. `getScroll()` reports it after that frame is accepted. `smooth` glides there over about a
+   * Moves a `view`/`scroll-area` to an absolute row, or `{ row, column }`, (the layout clamps it) and
+   * asks for the frame that shows it. `getScroll()` reports it after that frame is accepted. `smooth` glides there over about a
    * tenth of a second, row by row, when the move is more than a row or two and the user did not ask
    * for reduced motion; any other scroll of the element ends the glide where it stands.
    */
-  scrollTo(row: number, options?: DirectScrollToOptions): void;
+  scrollTo(to: number | DirectScrollPosition, options?: DirectScrollToOptions): void;
+  /** `scrollTo` by a distance from where the last accepted commit left the element. */
+  scrollBy(by: DirectScrollPosition, options?: DirectScrollToOptions): void;
   /**
    * Scrolls the nearest scrollable ancestor (`overflow-y-auto`, `scroll-area`) so this element shows,
    * as `Element.scrollIntoView` does, from the geometry of the last accepted commit. An element the
@@ -159,7 +169,7 @@ export interface DirectFocusTarget {
   blur(): void;
   rect(): DirectRect | null;
   scroll(): DirectScrollInfo | null;
-  scrollTo(row: number, smooth: boolean): void;
+  scrollTo(to: DirectScrollPosition, smooth: boolean): void;
   scrollIntoView(options: DirectScrollIntoViewOptions): void;
   setSelection(start: number, end: number): void;
   readonly host: DirectFocusHost;
@@ -223,8 +233,20 @@ export function publicInstanceOf(instance: DirectInstance): DirectHandle {
     blur: (): void => focusTargets.get(instance)?.blur(),
     getRect: (): DirectRect | null => focusTargets.get(instance)?.rect() ?? null,
     getScroll: (): DirectScrollInfo | null => focusTargets.get(instance)?.scroll() ?? null,
-    scrollTo: (row: number, options?: DirectScrollToOptions): void =>
-      focusTargets.get(instance)?.scrollTo(row, options?.smooth === true),
+    scrollTo: (to: number | DirectScrollPosition, options?: DirectScrollToOptions): void =>
+      focusTargets
+        .get(instance)
+        ?.scrollTo(typeof to === "number" ? { row: to } : to, options?.smooth === true),
+    scrollBy: (by: DirectScrollPosition, options?: DirectScrollToOptions): void => {
+      const target = focusTargets.get(instance);
+      const from = target?.scroll()?.offset;
+      if (target === undefined || from === undefined) return;
+      const to = {
+        ...(by.row === undefined ? {} : { row: Math.max(0, from.row + by.row) }),
+        ...(by.column === undefined ? {} : { column: Math.max(0, from.column + by.column) }),
+      };
+      target.scrollTo(to, options?.smooth === true);
+    },
     scrollIntoView: (options?: DirectScrollIntoViewOptions): void =>
       focusTargets.get(instance)?.scrollIntoView(options ?? {}),
     select: (): void => focusTargets.get(instance)?.setSelection(0, Number.POSITIVE_INFINITY),

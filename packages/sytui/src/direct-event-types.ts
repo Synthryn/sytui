@@ -92,8 +92,8 @@ export interface DirectEventsOptions {
   readonly subscribeCommits?: (listener: () => void) => () => void;
   /** Called when the hover owner or the pressed node changed, so the host renders a frame that restyles from it. */
   readonly onStyleNodes?: () => void;
-  /** Moves a scroll container to an absolute row and asks for the frame that shows it; without it nothing scrolls. */
-  readonly scrollTo?: (instance: DirectInstance, row: number) => void;
+  /** Moves a scroll container to an absolute row (column on `axis: "x"`) and asks for the frame that shows it; without it nothing scrolls. */
+  readonly scrollTo?: (instance: DirectInstance, offset: number, axis?: "x") => void;
   /** Asks for a frame, so queued scroll gestures reach Rust. */
   readonly requestFrame?: () => void;
   /** The clock and constants of wheel acceleration and gliding; the defaults suit a terminal. */
@@ -158,6 +158,8 @@ export interface DirectInputCutEvent {
   readonly droppedBytes: number;
   /** The bound that cut them: of the field, or of one paste. */
   readonly limitBytes: number;
+  /** Set when the field's own `maxLength` refused the text; no notice is shown for it. */
+  readonly maxLength?: number;
   readonly target: DirectHandle;
   preventDefault(): void;
 }

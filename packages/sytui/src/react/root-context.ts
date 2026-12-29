@@ -236,6 +236,8 @@ const AppContext = React.createContext<AppServices | null>(null);
 
 const NoColorContext = React.createContext<() => boolean>(() => false);
 
+const AsciiContext = React.createContext<() => boolean>(() => false);
+
 const noSubscribe = (): (() => void) => () => undefined;
 
 /** Whether the application draws on the Kitty (pixel) route; false on the cell route and where no `run()` application hosts the root. */
@@ -261,17 +263,24 @@ export function useNoColor(): boolean {
   return React.useContext(NoColorContext)();
 }
 
+/** Whether the root draws ASCII only (`styleEnvironment.ascii`); components then draw ASCII symbols. */
+export function useAsciiOnly(): boolean {
+  return React.useContext(AsciiContext)();
+}
+
 export function RenderContextProvider({
   store,
   actions,
   app,
   noColor,
+  ascii,
   children,
 }: {
   readonly store: RenderContextStore;
   readonly actions: ReactActionScope;
   readonly app: AppServices | null;
   readonly noColor: () => boolean;
+  readonly ascii: () => boolean;
   readonly children?: ReactNode;
 }): ReactElement {
   return React.createElement(
@@ -283,7 +292,11 @@ export function RenderContextProvider({
       React.createElement(
         AppContext.Provider,
         { value: app },
-        React.createElement(NoColorContext.Provider, { value: noColor }, children),
+        React.createElement(
+          NoColorContext.Provider,
+          { value: noColor },
+          React.createElement(AsciiContext.Provider, { value: ascii }, children),
+        ),
       ),
     ),
   );
