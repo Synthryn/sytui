@@ -47,7 +47,9 @@ export const COLUMN_CLASS_NAME =
 /** The text of a header, also one that has a resizer beside it. */
 function textOf(rendered: unknown): string | undefined {
   const parts = Array.isArray(rendered) ? rendered : [rendered];
-  const text = parts.filter((part) => typeof part === "string").join("");
+  const text = parts
+    .filter((part) => typeof part === "string" || typeof part === "number")
+    .join("");
   return text === "" ? undefined : text;
 }
 

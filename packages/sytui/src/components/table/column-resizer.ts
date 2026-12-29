@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Key } from "react-stately";
+import type { DirectHandle } from "../../react/index.ts";
 import { useAsciiOnly } from "../../react/root-context.ts";
 import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
 import { useHover } from "../shared/hover.ts";
@@ -39,6 +40,8 @@ export interface ColumnResize {
   /** The column's width in cells now; null before it is laid out. */
   readonly width: () => number | null;
   readonly resize: (cells: number) => void;
+  /** Widens (or narrows) the column by `cells`, from the width last asked of it. */
+  readonly step: (cells: number) => void;
 }
 
 export const ColumnResizeContext = createContext<ColumnResize | null>(null);
@@ -79,7 +82,7 @@ export function ColumnResizer(props: ColumnResizerProps): ReactElement {
   });
   const resolved = useRenderProps({
     ...props,
-    children: props.children ?? (ascii ? "|" : "│"),
+    children: props.children ?? createElement("span", { "aria-hidden": true }, ascii ? "|" : "│"),
     values: { isHovered, isResizing },
     defaultClassName: COLUMN_RESIZER_CLASS_NAME,
   });
@@ -88,6 +91,8 @@ export function ColumnResizer(props: ColumnResizerProps): ReactElement {
     toIntrinsicProps({
       ...hoverProps,
       ...pressProps,
+      // The table is one Tab stop; the keys resize from the focused header.
+      focusable: false,
       ...resolved,
       role: "separator",
       "aria-orientation": "vertical",
@@ -103,20 +108,37 @@ export function ColumnResizer(props: ColumnResizerProps): ReactElement {
 /** Cells a resized column keeps at the least, unless its `minWidth` says more or less. */
 const MINIMUM_CELLS = 3;
 
+/** The width limit in cells; a percentage is a share of a header row `row` cells wide. */
+function limitCells(limit: unknown, row: number | null): number {
+  if (typeof limit === "string" && limit.endsWith("%")) {
+    return row === null ? Number.NaN : Math.round((Number.parseFloat(limit) / 100) * row);
+  }
+  return limit === undefined ? Number.NaN : Number(limit);
+}
+
+/** What holds a resized column: its `minWidth`, `maxWidth` and the header row's width. */
+export interface ColumnLimits {
+  readonly min: unknown;
+  readonly max: unknown;
+  readonly row: number | null;
+}
+
 /** The widths users gave columns, and the way to give one. */
 export function useColumnWidths(
   onResize: ((widths: ReadonlyMap<Key, number>) => void) | undefined,
 ): {
   readonly widths: ReadonlyMap<Key, number>;
-  readonly resize: (column: Key, cells: number, min: unknown, max: unknown) => void;
+  /** The width last asked of `column`, also before the frame that shows it. */
+  readonly widthOf: (column: Key) => number | undefined;
+  readonly resize: (column: Key, cells: number, limits: ColumnLimits) => void;
 } {
   const [widths, setWidths] = useState<ReadonlyMap<Key, number>>(() => new Map());
   // Two moves can arrive before a render.
   const latest = useRef(widths);
-  const resize = useEvent((column: Key, cells: number, min: unknown, max: unknown): void => {
-    // A percentage is not known in cells here; the layout holds the column to it.
-    const least = Number(min ?? MINIMUM_CELLS);
-    const most = Number(max ?? Number.POSITIVE_INFINITY);
+  const widthOf = useEvent((column: Key) => latest.current.get(column));
+  const resize = useEvent((column: Key, cells: number, limits: ColumnLimits): void => {
+    const least = limitCells(limits.min, limits.row);
+    const most = limitCells(limits.max, limits.row);
     let next = Math.max(Number.isNaN(least) ? MINIMUM_CELLS : least, Math.round(cells));
     if (!Number.isNaN(most)) next = Math.min(next, most);
     if (latest.current.get(column) === next) return;
@@ -124,10 +146,40 @@ export function useColumnWidths(
     setWidths(latest.current);
     onResize?.(latest.current);
   });
-  return { widths, resize };
+  return { widths, widthOf, resize };
 }
 
+const isResizer = (part: ReactNode): boolean => isValidElement(part) && part.type === ColumnResizer;
+
 const RESIZE_STEPS: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 };
+
+/** How the header of one column is resized. */
+export function columnResize(options: {
+  readonly label: string;
+  readonly handle: () => DirectHandle | null;
+  readonly row: { readonly current: DirectHandle | null };
+  /** The column has a `width` of its own, which it stays at. */
+  readonly fixed: boolean;
+  readonly asked: () => number | undefined;
+  readonly min: unknown;
+  readonly max: unknown;
+  readonly resize: (cells: number, limits: ColumnLimits) => void;
+}): ColumnResize {
+  const width = (): number | null => options.handle()?.getRect()?.width ?? null;
+  const resize = (cells: number): void => {
+    const row = options.row.current?.getRect()?.width ?? null;
+    options.resize(cells, { min: options.min, max: options.max, row });
+  };
+  return {
+    label: options.label,
+    width,
+    resize,
+    step: (cells) => {
+      const from = (options.fixed ? undefined : options.asked()) ?? width();
+      if (from !== null) resize(from + cells);
+    },
+  };
+}
 
 /** The resizers among a header's children, and the keys that resize from the focused header. */
 export function headerResizing(
@@ -136,21 +188,22 @@ export function headerResizing(
   direction: "ltr" | "rtl",
 ): {
   readonly resizers: readonly ReactNode[];
+  /** The other children: what the header draws. */
+  readonly label: readonly ReactNode[];
   readonly onKeyDown: (event: KeyboardEvent) => void;
 } {
-  const resizers = Children.toArray(children).filter(
-    (part) => isValidElement(part) && part.type === ColumnResizer,
-  );
+  const parts = Children.toArray(children);
+  const resizers = parts.filter(isResizer);
+  const label = parts.filter((part) => !isResizer(part));
   const onKeyDown = (event: KeyboardEvent): void => {
     const step = RESIZE_STEPS[event.key];
-    const width = column.width();
     const resizes = step !== undefined && event.modifiers.includes("shift") && resizers.length > 0;
-    if (!resizes || width === null) {
+    if (!resizes) {
       event.continuePropagation();
       return;
     }
     event.preventDefault();
-    column.resize(width + (direction === "rtl" ? -step : step));
+    column.step(direction === "rtl" ? -step : step);
   };
-  return { resizers, onKeyDown };
+  return { resizers, label, onKeyDown };
 }

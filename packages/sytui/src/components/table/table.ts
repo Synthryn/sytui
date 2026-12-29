@@ -251,6 +251,7 @@ function TableContent(
       sizings,
       sortDescriptor: state.sortDescriptor,
       sort,
+      widthOf: columns.widthOf,
       resize: columns.resize,
       height,
       top: index * (height ?? 1),

@@ -22,6 +22,7 @@ import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import type { CollectionDnd } from "../shared/dnd/index.ts";
 import { content, isWithin, propsOf, useListItem } from "../shared/list-collection.ts";
 import { usePress } from "../shared/press.ts";
+import { useHandleRef } from "../shared/utils.ts";
 import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
@@ -33,7 +34,12 @@ import {
   type CellRenderProps,
 } from "./cell.ts";
 import { COLUMN_CLASS_NAME, type ColumnProps, type ColumnRenderProps } from "./column.ts";
-import { ColumnResizeContext, headerResizing, type ColumnResize } from "./column-resizer.ts";
+import {
+  ColumnResizeContext,
+  columnResize,
+  headerResizing,
+  type ColumnLimits,
+} from "./column-resizer.ts";
 import { ROW_CLASS_NAME, type RowProps } from "./row.ts";
 import type { TableSize } from "./table.ts";
 import { TABLE_HEADER_CLASS_NAME } from "./table-header.ts";
@@ -246,7 +252,10 @@ interface HeaderCellProps {
   sizings: readonly Sizing[];
   sortDescriptor: SortDescriptor | null;
   sort: (column: Key) => void;
-  resize: (column: Key, cells: number, min: unknown, max: unknown) => void;
+  widthOf: (column: Key) => number | undefined;
+  resize: (column: Key, cells: number, limits: ColumnLimits) => void;
+  /** The header row, which percentage width limits are shares of. */
+  row: { readonly current: DirectHandle | null };
 }
 
 const SORT_ARROWS = { ascending: "▲", descending: "▼" } as const;
@@ -263,15 +272,18 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
   const direction =
     props.sortDescriptor?.column === node.key ? props.sortDescriptor.direction : undefined;
   const select = selection && manager.selectionMode === "multiple";
-  const column: ColumnResize = {
+  const column = columnResize({
     label: node.textValue,
-    width: () => focusable.handle.current?.getRect()?.width ?? null,
-    resize: (cells) => {
-      props.resize(node.key, cells, columnProps.minWidth, columnProps.maxWidth);
-    },
-  };
+    handle: () => focusable.handle.current,
+    row: props.row,
+    fixed: columnProps.width !== undefined,
+    asked: () => props.widthOf(node.key),
+    min: columnProps.minWidth,
+    max: columnProps.maxWidth,
+    resize: (cells, limits) => props.resize(node.key, cells, limits),
+  });
   // A header with a `ColumnResizer` beside its text.
-  const { resizers, onKeyDown } = headerResizing(
+  const { resizers, label, onKeyDown } = headerResizing(
     typeof columnProps.children === "function" ? null : columnProps.children,
     column,
     writing,
@@ -322,7 +334,9 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
   });
   const { className, style, children, ...data } = resolved;
   // A sorted text header shows its direction; a render-function header draws its own from `sortDirection`.
-  const text = resizers.length > 0 ? node.textValue : children;
+  // With a resizer beside them, the other children are drawn without it; plain words stay one text.
+  const words = label.every((part) => typeof part === "string" || typeof part === "number");
+  const text = resizers.length === 0 ? children : words ? label.join("") : label;
   const marked =
     direction !== undefined &&
     typeof columnProps.children !== "function" &&
@@ -371,7 +385,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
   );
 }
 
-export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabStop"> {
+export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabStop" | "row"> {
   className: string | undefined;
   size: TableSize;
   node: Node<unknown>;
@@ -385,9 +399,11 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
 export function HeaderRow(props: HeaderRowProps): ReactElement {
   const { direction } = useLocale();
   const { node, height, top, tabStopKey, className, size, ...rest } = props;
+  const handle = useHandleRef();
   return createElement(
     "div",
     toIntrinsicProps({
+      ref: handle,
       role: "row",
       // A windowed header stays over rows that scroll under it, so only it needs a fill: elsewhere the
       // table shows what it lies on.
@@ -412,6 +428,7 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
         key: cell.key,
         node: cell,
         isTabStop: tabStopKey === cell.key,
+        row: handle,
         ...rest,
       }),
     ),

@@ -172,16 +172,18 @@ function useChildHandlers(
     if (phase === "up") held.current = undefined;
   });
   const onWheel = useEvent((event: DirectWheelEvent): void => {
-    if (session === undefined || screen === undefined || event.deltaRow === 0) return;
+    // Shift turns the report sideways; the child and the history read it as rows.
+    const rows = event.deltaRow || (event.modifiers.includes("shift") ? event.deltaColumn : 0);
+    if (session === undefined || screen === undefined || rows === 0) return;
     if (screen.mouse === 0) {
-      session.scrollBy(event.deltaRow);
+      session.scrollBy(rows);
       return;
     }
     send(session, screen, {
       phase: "wheel",
       ...cell.current,
       button: "primary",
-      wheelRows: event.deltaRow,
+      wheelRows: rows,
       pressed: false,
       modifiers: event.modifiers,
     });

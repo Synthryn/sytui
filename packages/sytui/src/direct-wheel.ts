@@ -56,6 +56,7 @@ export class DirectWheel {
         type: "wheel",
         deltaRow,
         deltaColumn,
+        timeStamp: report.at ?? performance.now(),
         modifiers: report.modifiers,
         target: publicInstanceOf(receiver),
         scroll: (scroller: DirectHandle): void => {
