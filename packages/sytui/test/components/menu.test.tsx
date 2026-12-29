@@ -1,5 +1,5 @@
 import { createElement as h, useState, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import {
   Menu,
@@ -450,6 +450,28 @@ describe("Menu taller than its box", () => {
         ...rows.map((name) => h(MenuItem, { id: name, key: name }, name)),
       ),
     );
+
+  it("is used with the pointer alone: submenus open on hover, a press acts and a press outside closes", async () => {
+    const log: string[] = [];
+    const view = await mount(page({ log }), SIZE);
+    const trigger = view.getByText("Actions");
+    await view.user.press(trigger);
+    await view.user.press(view.getByText("Copy"));
+    expect(log).toEqual(["copy"]);
+    expect(view.queryByText("Cut")).toBeNull();
+    await view.user.press(trigger);
+    await view.user.press(view.getByText("Paste"));
+    await view.user.hover(view.getByText("Share"));
+    await vi.waitFor(() => view.getByText("More"));
+    await view.user.hover(view.getByText("More"));
+    await vi.waitFor(() => view.getByText("Deep"));
+    await view.user.press(view.getByText("Deep"));
+    expect(view.queryByText("Cut")).toBeNull();
+    await view.user.press(trigger);
+    await view.user.press(view.getByText("beside"));
+    expect(view.queryByText("Cut")).toBeNull();
+    expect(log).toEqual(["copy"]);
+  });
 
   it("arrow keys walk every item while the pointer rests on the menu", async () => {
     const view = await mount(tall(), { rows: 12 });
