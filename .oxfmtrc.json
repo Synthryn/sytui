@@ -18,6 +18,7 @@
     "spec/sytui/styleir-layout-catalog.json",
     "spec/tailwind-compat-tailwind-utilities.ts",
     "packages/sytui/test/fixtures/tailwind/theme.css",
-    "spec/tailwind-property-order.json"
+    "spec/tailwind-property-order.json",
+    "packages/sytui/test/chrome/data/*.json"
   ]
 }
