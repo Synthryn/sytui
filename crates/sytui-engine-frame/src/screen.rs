@@ -177,10 +177,10 @@ impl ScreenBuffer {
             let source = row
                 .checked_add_signed(shift.lines)
                 .filter(|source| (shift.top..shift.bottom).contains(source));
-            let target = &mut shown.storage.cells[row * columns..(row + 1) * columns];
+            let block = |row: usize| row * columns + shift.left..row * columns + shift.right;
+            let target = &mut shown.storage.cells[block(row)];
             match source {
-                Some(source) => target
-                    .copy_from_slice(&self.storage.cells[source * columns..(source + 1) * columns]),
+                Some(source) => target.copy_from_slice(&self.storage.cells[block(source)]),
                 None => target.fill(ScreenCell::empty()),
             }
         }

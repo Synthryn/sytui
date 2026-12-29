@@ -256,9 +256,21 @@ pub struct AnsiEncodeOptions {
     /// The size of the terminal's screen when the frame owns all of it, on the alternate screen
     /// and with no picture on it: a frame of exactly this size lets the terminal move rows that
     /// only changed place instead of writing them again. `None` never scrolls.
-    pub scroll_grid: Option<(u16, u16)>,
+    pub scroll_grid: Option<ScrollGrid>,
     /// Maximum encoded bytes admitted for this operation.
     pub maximum_bytes: usize,
+}
+
+/// A screen whose rows the terminal can move itself.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ScrollGrid {
+    /// Columns of the terminal's screen.
+    pub columns: u16,
+    /// Rows of the terminal's screen.
+    pub rows: u16,
+    /// Whether the terminal has left and right margins (DEC private mode 69), so that a pane moves
+    /// without what stands beside it.
+    pub side_margins: bool,
 }
 
 /// The background and text colors selected cells take.

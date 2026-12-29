@@ -26,6 +26,7 @@ struct FeatureQuestion {
 
 const COLOR_SCHEME_REPORTS: u8 = 1;
 const PIXEL_MOUSE: u8 = 2;
+const SIDE_MARGINS: u8 = 4;
 
 /// Which of the optional identity questions one session may write.
 #[derive(Clone, Copy, Debug, Default)]
@@ -102,6 +103,8 @@ const TEXT_SIZING_QUERY: &[u8] = b"\x1b7\x1b[H\x1b]66;s=2; \x07\x1b[?6n\x1b8";
 const POINTER_SHAPE_QUERY: &[u8] = b"\x1b]22;?__current__\x1b\\";
 /// Ask whether the terminal can report the mouse in pixels (DECRQM 1016).
 const PIXEL_MOUSE_QUERY: &[u8] = b"\x1b[?1016$p";
+/// Ask whether the terminal has left and right margins (DECRQM 69).
+const SIDE_MARGINS_QUERY: &[u8] = b"\x1b[?69$p";
 
 impl TerminalIdentity {
     /// The version, secondary-attributes, keyboard and default-colour questions, plus the
@@ -114,6 +117,7 @@ impl TerminalIdentity {
         query.extend_from_slice(COLOR_SCHEME_REPORTS_QUERY);
         query.extend_from_slice(POINTER_SHAPE_QUERY);
         query.extend_from_slice(PIXEL_MOUSE_QUERY);
+        query.extend_from_slice(SIDE_MARGINS_QUERY);
         if questions.settings {
             query.extend_from_slice(TRUE_COLOR_QUERY);
             query.extend_from_slice(WAVY_UNDERLINE_QUERY);
@@ -194,6 +198,7 @@ impl TerminalIdentity {
                 let mode = match mode {
                     "1016" => PIXEL_MOUSE,
                     "2031" => COLOR_SCHEME_REPORTS,
+                    "69" => SIDE_MARGINS,
                     _ => return false,
                 };
                 // Set or reset: the mode exists and can be switched.
@@ -384,6 +389,12 @@ impl TerminalIdentity {
     #[must_use]
     pub const fn pixel_mouse(&self) -> bool {
         self.switchable_modes & PIXEL_MOUSE != 0
+    }
+
+    /// Whether the terminal can scroll a block between a left and a right margin.
+    #[must_use]
+    pub const fn side_margins(&self) -> bool {
+        self.switchable_modes & SIDE_MARGINS != 0
     }
 
     /// The names this terminal takes for pointer shapes; `None` when it takes none.
@@ -636,6 +647,22 @@ mod identity_tests {
             observe(&mut identity, replies);
             let shown = String::from_utf8_lossy(replies);
             assert_eq!(identity.draws_styled_underlines(), drawn, "{shown:?}");
+        }
+    }
+
+    #[test]
+    fn side_margins_are_used_only_where_the_terminal_can_switch_them() {
+        for (reply, switched) in [
+            (&b"\x1b[?69;2$y"[..], true),
+            (b"\x1b[?69;1$y", true),
+            (b"\x1b[?69;0$y", false),
+            (b"\x1b[?69;4$y", false),
+            (b"\x1b[?1016;2$y", false),
+            (b"", false),
+        ] {
+            let mut identity = TerminalIdentity::default();
+            observe(&mut identity, reply);
+            assert_eq!(identity.side_margins(), switched, "{}", String::from_utf8_lossy(reply));
         }
     }
 

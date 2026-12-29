@@ -38,7 +38,7 @@ impl InputParser {
                     && parsed
                         .parameters
                         .first()
-                        .is_some_and(|parameter| matches!(parameter, Some(1016 | 2026 | 2031 | 5522)))
+                        .is_some_and(|parameter| matches!(parameter, Some(69 | 1016 | 2026 | 2031 | 5522)))
                     && parsed.subparameters.iter().all(|field| field.len() == 1)
         );
         self.abort_pending();

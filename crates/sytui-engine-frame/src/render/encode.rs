@@ -77,7 +77,7 @@ pub fn encode_frame_diff_with_options(
             replacement_context.output.output.push_str(CLEAR_AND_HOME);
         }
         if let Some(shift) = diff.scroll().filter(|_| !options.plain_output) {
-            push_scroll(&mut replacement_context.output, shift, rows);
+            push_scroll(&mut replacement_context.output, shift, (columns, rows));
         }
         for operation in diff.operations() {
             match operation {
@@ -508,17 +508,30 @@ fn reset_pen(output: &mut String, pen: &mut Option<AnsiStyle>) {
 }
 
 /// Move a block of rows with delete or insert line at its top row, which leaves the rows below
-/// the block alone inside a scroll region. The rows left behind take the default background.
-fn push_scroll(context: &mut ReplacementOutput<'_>, shift: ScrollShift, rows: usize) {
+/// the block alone inside a scroll region. The rows left behind take the default background. A
+/// block between side margins scrolls as a whole (SU and SD).
+fn push_scroll(
+    context: &mut ReplacementOutput<'_>,
+    shift: ScrollShift,
+    (columns, rows): (usize, usize),
+) {
     reset_pen(context.output, &mut context.carry.pen);
-    let margins = shift.bottom < rows;
+    let block = shift.right - shift.left < columns;
+    // Delete and insert line start at the cursor, so only a whole block needs its upper margin.
+    let margins = shift.bottom < rows || (block && shift.top > 0);
     if margins {
         let region = format!("\x1b[{};{}r", shift.top + 1, shift.bottom);
         context.output.push_str(&region);
     }
-    context.output.push_str(&cursor_position(shift.top, 0));
-    let final_byte = if shift.lines > 0 { 'M' } else { 'L' };
-    let moved = format!("\x1b[{}{final_byte}", shift.lines.unsigned_abs());
+    let (up, lines) = (shift.lines > 0, shift.lines.unsigned_abs());
+    let moved = if block {
+        let final_byte = if up { 'S' } else { 'T' };
+        let (left, right) = (shift.left + 1, shift.right);
+        format!("\x1b[?69h\x1b[{left};{right}s\x1b[{lines}{final_byte}\x1b[?69l")
+    } else {
+        let final_byte = if up { 'M' } else { 'L' };
+        format!("{}\x1b[{lines}{final_byte}", cursor_position(shift.top, 0))
+    };
     context.output.push_str(&moved);
     if margins {
         context.output.push_str("\x1b[r");

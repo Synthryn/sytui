@@ -3,7 +3,7 @@
 use super::{CompactColor, compact_style_from_parts};
 use crate::{
     AnsiColorDepth, AnsiEncodeOptions, CompositeFrame, FrameDiagnostics, FramePaintSnapshot,
-    FramePipelineOptions, PaintIR, PaintSurface, TextStyle, VisualLayer, compose,
+    FramePipelineOptions, PaintIR, PaintSurface, ScrollGrid, TextStyle, VisualLayer, compose,
     default_unicode_profile, finish_frame,
 };
 use sytui_engine_text::{TextLayoutOptions, TextRun, TextRunBuffer};
@@ -32,16 +32,20 @@ fn wire(
     frame.ansi().as_str().to_owned()
 }
 
-fn scrolling(grid: (u16, u16)) -> AnsiEncodeOptions {
-    AnsiEncodeOptions { scroll_grid: Some(grid), ..AnsiEncodeOptions::default() }
+fn scrolling((columns, rows): (u16, u16), side_margins: bool) -> AnsiEncodeOptions {
+    AnsiEncodeOptions {
+        scroll_grid: Some(ScrollGrid { columns, rows, side_margins }),
+        ..AnsiEncodeOptions::default()
+    }
 }
 
-/// The characters of a terminal that obeys cursor addressing, scroll regions and delete and
-/// insert line.
+/// The characters of a terminal that obeys cursor addressing, scroll regions, side margins,
+/// delete and insert line, and scrolling up and down.
 struct Terminal {
     rows: Vec<Vec<char>>,
     cursor: (usize, usize),
     region: (usize, usize),
+    sides: (usize, usize),
 }
 
 impl Terminal {
@@ -55,7 +59,7 @@ impl Terminal {
             })
             .collect::<Vec<_>>();
         let region = (0, rows.len());
-        Self { rows, cursor: (0, 0), region }
+        Self { rows, cursor: (0, 0), region, sides: (0, columns) }
     }
 
     fn write(&mut self, ansi: &str) {
@@ -105,7 +109,33 @@ impl Terminal {
                     self.rows.insert(opened, vec![' '; width]);
                 }
             }
+            'l' if body == "?69" => self.sides = (0, width),
+            's' => self.sides = (first - 1, numbers.next().expect("right margin")),
+            'S' | 'T' => {
+                for _ in 0..first {
+                    self.scroll_block(last == 'S');
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// Move the block between all four margins one row.
+    fn scroll_block(&mut self, up: bool) {
+        let width = self.sides.1 - self.sides.0;
+        let mut block: Vec<Vec<char>> = self.rows[self.region.0..self.region.1]
+            .iter()
+            .map(|row| row[self.sides.0..self.sides.1].to_vec())
+            .collect();
+        if up {
+            block.remove(0);
+            block.push(vec![' '; width]);
+        } else {
+            block.pop();
+            block.insert(0, vec![' '; width]);
+        }
+        for (row, cells) in self.rows[self.region.0..].iter_mut().zip(block) {
+            row[self.sides.0..self.sides.1].copy_from_slice(&cells);
         }
     }
 
@@ -140,7 +170,7 @@ fn a_scrolled_list_is_moved_by_the_terminal_in_a_few_bytes() {
     let style = TextStyle::default();
     for (from, to) in [(0, 3), (3, 0), (10, 11)] {
         let previous = screen(&page(from), 40, style);
-        let moved = wire(Some(&previous), screen(&page(to), 40, style), scrolling((40, 20)));
+        let moved = wire(Some(&previous), screen(&page(to), 40, style), scrolling((40, 20), false));
         let written =
             wire(Some(&previous), screen(&page(to), 40, style), AnsiEncodeOptions::default());
         let mut terminal = Terminal::showing(&page(from), 40);
@@ -162,22 +192,29 @@ fn strip_modes(ansi: &str) -> String {
 fn a_terminal_of_another_size_than_the_frame_is_never_scrolled() {
     let previous = screen(&page(0), 40, TextStyle::default());
     for grid in [(40, 19), (40, 21), (39, 20)] {
-        let ansi =
-            wire(Some(&previous), screen(&page(3), 40, TextStyle::default()), scrolling(grid));
+        let ansi = wire(
+            Some(&previous),
+            screen(&page(3), 40, TextStyle::default()),
+            scrolling(grid, true),
+        );
         assert!(!ansi.contains("\x1b[3M"), "{ansi:?}");
+    }
+}
+
+/// Numbers below a bound, the same ones in every run.
+fn generator(mut state: u64) -> impl FnMut(usize) -> usize {
+    move |below| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        usize::try_from(state % u64::try_from(below).expect("bound")).expect("value")
     }
 }
 
 /// Whatever moves and changes between two frames, the terminal ends up showing the new one.
 #[test]
 fn a_terminal_shows_every_scrolled_and_edited_frame() {
-    let mut state = 0x2545_f491_u64;
-    let mut random = move |below: usize| {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        usize::try_from(state % u64::try_from(below).expect("bound")).expect("value")
-    };
+    let mut random = generator(0x2545_f491);
     let mut lines: Vec<String> = (0..14).map(entry).collect();
     let mut previous = screen(&lines, 36, TextStyle::default());
     let mut terminal = Terminal::showing(&lines, 36);
@@ -195,14 +232,106 @@ fn a_terminal_shows_every_scrolled_and_edited_frame() {
             let row = random(14);
             lines[row] = if random(4) == 0 { String::new() } else { entry(100 + round + row) };
         }
-        let ansi =
-            wire(Some(&previous), screen(&lines, 36, TextStyle::default()), scrolling((36, 14)));
+        let ansi = wire(
+            Some(&previous),
+            screen(&lines, 36, TextStyle::default()),
+            scrolling((36, 14), false),
+        );
         scrolled += usize::from(ansi.contains("M\x1b") || ansi.contains("L\x1b"));
         terminal.write(&strip_modes(&ansi));
         assert_eq!(terminal.lines(), padded(&lines, 36), "round {round}: {ansi:?}");
         previous = screen(&lines, 36, TextStyle::default());
     }
     assert!(scrolled > 50, "only {scrolled} rounds scrolled");
+}
+
+/// A list between a side pane and a border, showing the entries from `first`.
+fn beside(first: usize) -> Vec<String> {
+    (0..20).map(|row| format!("{:<30}|{:<40}|", entry(300 + row), entry(first + row))).collect()
+}
+
+#[test]
+fn a_list_beside_a_pane_is_moved_alone_where_the_terminal_has_side_margins() {
+    for (from, to) in [(0, 3), (3, 0), (10, 11)] {
+        let previous = screen(&beside(from), 72, TextStyle::default());
+        let written = |options| {
+            let ansi =
+                wire(Some(&previous), screen(&beside(to), 72, TextStyle::default()), options);
+            let mut terminal = Terminal::showing(&beside(from), 72);
+            terminal.write(&strip_modes(&ansi));
+            assert_eq!(terminal.lines(), padded(&beside(to), 72), "{ansi:?}");
+            ansi
+        };
+        let block = written(scrolling((72, 20), true));
+        let rows = written(scrolling((72, 20), false));
+        assert!(!rows.contains("?69"), "{rows:?}");
+        assert!(block.len() < 180, "{} bytes: {block:?}", block.len());
+        assert!(rows.len() > 3 * block.len(), "{} against {}", rows.len(), block.len());
+    }
+}
+
+#[test]
+fn a_side_margin_never_cuts_a_wide_glyph() {
+    // The list starts in column 20. On one row a wide glyph covers its first cell.
+    let page = |first: usize, wide: bool| -> Vec<String> {
+        (0..12)
+            .map(|row| {
+                let list = &entry(first + row)[4..];
+                match (row, wide) {
+                    (5, true) => format!("abcdefghijklmnopqrs\u{4e16}{}", &list[1..]),
+                    _ => format!("abcdefghijklmnopqrs|{list}"),
+                }
+            })
+            .collect()
+    };
+    let moved = |wide: bool| {
+        let previous = screen(&page(0, wide), 50, TextStyle::default());
+        let next = screen(&page(2, wide), 50, TextStyle::default());
+        wire(Some(&previous), next, scrolling((50, 12), true))
+    };
+    assert!(moved(false).contains("\x1b[21;"), "{:?}", moved(false));
+    assert!(!moved(true).contains("\x1b[21;"), "{:?}", moved(true));
+}
+
+/// Whatever moves in a pane while the text beside it changes, the terminal shows the new frame.
+#[test]
+fn a_terminal_with_side_margins_shows_every_scrolled_and_edited_frame() {
+    let mut random = generator(0x9e37_79b9);
+    let side = |row: usize, seed: usize| entry(500 + row + seed);
+    let compose = |sides: &[String], list: &[String]| -> Vec<String> {
+        sides.iter().zip(list).map(|(side, line)| format!("{side:<24}{line:<24}")).collect()
+    };
+    let mut sides: Vec<String> = (0..14).map(|row| side(row, 0)).collect();
+    let mut list: Vec<String> = (0..14).map(entry).collect();
+    let mut shown = compose(&sides, &list);
+    let mut terminal = Terminal::showing(&shown, 48);
+    let mut blocks = 0;
+    for round in 0..400 {
+        let top = random(6);
+        let bottom = top + 4 + random(11 - top);
+        let count = 1 + random(3);
+        if random(2) == 0 {
+            list[top..bottom].rotate_left(count);
+        } else {
+            list[top..bottom].rotate_right(count);
+        }
+        for _ in 0..random(3) {
+            list[random(14)] = entry(100 + round);
+            sides[random(14)] = side(round, 100);
+        }
+        let next = compose(&sides, &list);
+        let previous = screen(&shown, 48, TextStyle::default());
+        let ansi = wire(
+            Some(&previous),
+            screen(&next, 48, TextStyle::default()),
+            scrolling((48, 14), true),
+        );
+        blocks += usize::from(ansi.contains("\x1b[?69h"));
+        terminal.write(&strip_modes(&ansi));
+        assert_eq!(terminal.lines(), padded(&next, 48), "round {round}: {ansi:?}");
+        shown = next;
+    }
+    assert!(blocks > 50, "only {blocks} rounds moved a block");
 }
 
 #[test]

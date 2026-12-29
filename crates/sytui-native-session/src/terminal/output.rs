@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use sytui_engine::ScrollGrid;
 use sytui_terminal::{
     KittyFrameEnvelope, SessionError, TerminalIoError, TerminalSize, WritePolicy, WriteReceipt,
 };
@@ -297,7 +298,7 @@ impl NativeTerminal {
     /// The screen's size when the next cell frame may move rows with the terminal's own commands:
     /// it owns the whole alternate screen and no picture lies on it. A split footer shares the
     /// screen with the shell's history.
-    pub(crate) fn scroll_grid(&self) -> Option<(u16, u16)> {
+    pub(crate) fn scroll_grid(&self) -> Option<ScrollGrid> {
         let intent = match &self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.restore_intent(),
             NativeTerminalBackend::Injected { session, .. } => session.restore_intent(),
@@ -309,7 +310,11 @@ impl NativeTerminal {
             && !self.static_probe_image_resident();
         owned.then(|| {
             let size = self.session_size();
-            (size.columns, size.rows)
+            ScrollGrid {
+                columns: size.columns,
+                rows: size.rows,
+                side_margins: self.identity.side_margins(),
+            }
         })
     }
 

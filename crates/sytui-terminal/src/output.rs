@@ -17,6 +17,8 @@ pub(crate) const RESET_CURSOR_COLOR: &[u8] = b"\x1b]112\x1b\\";
 pub(crate) const RESET_CURSOR_SHAPE: [u8; 5] = *b"\x1b[0 q";
 /// DECSTBM without parameters: the scroll region is the whole screen again.
 pub(crate) const RESET_SCROLL_REGION: &[u8] = b"\x1b[r";
+/// DEC private mode 69 off: no left and right margins.
+pub(crate) const RESET_SIDE_MARGINS: &[u8] = b"\x1b[?69l";
 pub(crate) const STRING_TERMINATOR: &[u8] = b"\x1b\\";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -92,6 +94,8 @@ pub(crate) struct OutputState {
     cursor_reshaped: bool,
     /// A DECSTBM set a scroll region and no `CSI r` has reset it.
     scroll_region: bool,
+    /// Left and right margins were switched on (DEC private mode 69) and not off again.
+    side_margins: bool,
     /// An OSC 11 set the terminal's background and no OSC 111 has reset it.
     background_colored: bool,
     /// The first bytes of the OSC string being read: enough for `12;#rrggbb` and to see that more
@@ -186,6 +190,10 @@ impl OutputState {
         self.scroll_region
     }
 
+    pub(crate) const fn side_margins(self) -> bool {
+        self.side_margins
+    }
+
     pub(crate) const fn style_dirty(self) -> bool {
         self.style_dirty
     }
@@ -202,6 +210,7 @@ impl OutputState {
             || self.cursor_shaped
             || self.background_colored
             || self.scroll_region
+            || self.side_margins
             || self.style_dirty
             || self.cleanup_required
     }
@@ -214,6 +223,7 @@ impl OutputState {
             && !self.cursor_shaped
             && !self.background_colored
             && !self.scroll_region
+            && !self.side_margins
             && !self.style_dirty
         {
             self.cleanup_required = false;
@@ -297,6 +307,8 @@ impl OutputState {
             self.synchronized_output = final_byte == b'h';
         } else if csi.is(b"?25") && matches!(final_byte, b'h' | b'l') {
             self.cursor_hidden = final_byte == b'l';
+        } else if csi.is(b"?69") && matches!(final_byte, b'h' | b'l') {
+            self.side_margins = final_byte == b'h';
         }
 
         // `CSI > 4 ; 1 m` and its kin set keyboard modes, not colors.
