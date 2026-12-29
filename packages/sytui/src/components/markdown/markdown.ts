@@ -3,6 +3,8 @@ import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../..
 import { MarkupUnavailableError, type MarkdownNode } from "../../jsx/index.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { cn } from "../../jsx/class-names.ts";
+import { useDrawing } from "../../react/root-context.ts";
+import { HEADING_CELL_CLASS } from "../heading/heading.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import type { CodeBlockProps } from "../code-block/index.ts";
 import {
@@ -194,6 +196,16 @@ function settled(source: string): string {
   return UNDECIDED.test(source.slice(start)) ? source.slice(0, start) : source;
 }
 
+const CELL_CLASSES: MarkdownClasses = {
+  ...MARKDOWN_CLASSES,
+  ...Object.fromEntries(
+    HEADING_CELL_CLASS.map((cell, index) => {
+      const key = `heading${index + 1}` as keyof MarkdownClasses;
+      return [key, cn(MARKDOWN_CLASSES[key], cell)];
+    }),
+  ),
+};
+
 /**
  * Markdown drawn as SyTUI elements. The block tree comes from the native parser; headings,
  * lists, quotes, tables and the rest are HTML-vocabulary elements whose Tailwind classes all come
@@ -228,7 +240,11 @@ export function Markdown(props: MarkdownProps): ReactElement {
     onBlockCount?.(blockCount);
   }, [onBlockCount, blockCount]);
   const markers: MarkdownMarkers = { ...MARKDOWN_DEFAULTS.markers, ...merged.markers };
-  const classes: MarkdownClasses = { ...MARKDOWN_CLASSES, ...merged.classes };
+  const cells = useDrawing() === "cells";
+  const classes: MarkdownClasses = {
+    ...(cells ? CELL_CLASSES : MARKDOWN_CLASSES),
+    ...merged.classes,
+  };
   const shown = range === undefined ? 0 : Math.max(0, range.first);
   const drawn =
     range === undefined

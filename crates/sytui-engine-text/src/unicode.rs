@@ -81,6 +81,12 @@ fn is_supported_profile(profile: UnicodeProfile) -> bool {
         && (profile == DEFAULT_UNICODE_PROFILE || profile == CJK_WIDE_UNICODE_PROFILE)
 }
 
+/// Extended grapheme clusters in `text`.
+#[must_use]
+pub fn grapheme_count(text: &str) -> usize {
+    text.graphemes(true).count()
+}
+
 /// # Errors
 ///
 /// Returns [`UnicodeInputError`] when `profile` is not one of the canonical profiles.

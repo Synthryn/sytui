@@ -146,8 +146,8 @@ document:
   focus. Use `Select`, `Disclosure` and the field components for those
   behaviours; the tags are the primitives.
 - `dialog` is hidden unless `open`; use `Dialog` and `Modal` for a real dialog.
-- `input` has no `type` variants (checkbox, password); use `Checkbox` and
-  `TextField`.
+- `input type="password"` draws bullets and keeps the value out of copies and the
+  accessibility tree. `input` has no `checkbox` type; use `Checkbox`.
 
 These elements need a browser engine and throw an error that names the tag and
 the component to use: `script`, `style`, `iframe`, `video`, `audio`, `canvas`

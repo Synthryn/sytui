@@ -22,9 +22,9 @@ const flow = (className = "", props?: Props): Entry => ({
   className: className === "" ? FLOW : `${FLOW} ${className}`,
   ...(props === undefined ? {} : { props }),
 });
-/** Flowing text whose long words and addresses break instead of running out of the box. */
+/** Flowing text that may shrink below its longest word, which then breaks. */
 const prose = (className = "", props?: Props): Entry =>
-  flow(className === "" ? "min-w-0 break-words" : `min-w-0 break-words ${className}`, props);
+  flow(className === "" ? "min-w-0" : `min-w-0 ${className}`, props);
 const block = (className = "", props?: Props): Entry => ({
   host: "view",
   className,
@@ -86,6 +86,7 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["img", { host: "text", className: "", props: { role: "img" } }],
   ["progress", { host: "text", className: "", props: { role: "progressbar" } }],
   ["meter", { host: "text", className: "", props: { role: "meter" } }],
+  ["input", { host: "input", className: "" }],
   ["textarea", { host: "input", className: "", props: { multiline: true } }],
 ]);
 
@@ -166,11 +167,6 @@ export function hostElementOf(type: string, props: Props): HostElement {
   if (rejected !== undefined) {
     throw new ReactHostError(`<${type}> needs a browser engine and is not supported: ${rejected}.`);
   }
-  if (type === "input" && props.type === "password") {
-    throw new ReactHostError(
-      'type="password" is not supported: the value would be drawn in clear text',
-    );
-  }
   const entry = type === "span" && holdsElement(props.children) ? NESTING_SPAN : TABLE.get(type);
   if (entry === undefined) return { type, props };
   // React never mutates a props object, and the host config asks about the same one several times
@@ -203,6 +199,9 @@ function lower(type: string, props: Props, entry: Entry): HostElement {
     } else out[name] = value;
   }
   if (bar) Object.assign(out, barOf(props, type === "meter"));
+  if (type === "input" && props.type === "password") out.inputMask = true;
+  // `optional:` and `required:` both match on an explicit value, as a browser's controls do.
+  if (entry.host === "input") out["aria-required"] ??= props.required === true;
   if (type === "img") out.children = typeof props.alt === "string" ? props.alt : "";
   if (type === "a" && props.href === undefined) delete out.role;
   if (type === "a" && props.href !== undefined) out.tabIndex ??= 0;

@@ -39,4 +39,4 @@ pub use unicode::{
 
 // Used by sibling crates; the `sytui-engine` facade does not re-export these.
 pub use text_runs::{SourceMapRange, TextAlign};
-pub use unicode::validate_unicode_profile;
+pub use unicode::{grapheme_count, validate_unicode_profile};

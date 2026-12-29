@@ -58,7 +58,7 @@ impl NodeSnapshot {
         &self.children
     }
 
-    /// Returns the optional text property.
+    /// Returns the text the node shows.
     #[must_use]
     pub fn text(&self) -> Option<&str> {
         self.text.as_deref()
@@ -126,7 +126,7 @@ impl<'a> NodeSnapshotRef<'a> {
             children: &node.children,
             callback: node.callback,
             styles: &node.styles,
-            text: node.text.as_deref(),
+            text: node.shown_text(),
             properties: &node.properties,
             class_source: &node.class_source,
         }
@@ -207,6 +207,8 @@ pub(crate) struct RetainedNode {
     pub(crate) parent: Option<NodeId>,
     pub(crate) children: Vec<NodeId>,
     pub(crate) text: Option<String>,
+    /// What a masked field shows in place of `text`, which stays the clear text.
+    pub(crate) mask: Option<String>,
     pub(crate) callback: Option<CallbackToken>,
     pub(crate) properties: BTreeMap<String, PropertyValue>,
     pub(crate) styles: BTreeMap<String, PropertyValue>,
@@ -258,6 +260,7 @@ impl RetainedNode {
             parent: None,
             children: Vec::new(),
             text,
+            mask: None,
             callback: None,
             properties: BTreeMap::new(),
             styles: BTreeMap::new(),
@@ -278,4 +281,43 @@ impl RetainedNode {
             dirty: DirtyState::default(),
         }
     }
+}
+
+/// The character a masked field draws for each grapheme of its value.
+pub(crate) const MASK_GLYPH: &str = "\u{2022}";
+
+impl RetainedNode {
+    /// The text this node displays: its own, or bullets for a masked field.
+    pub(crate) fn shown_text(&self) -> Option<&str> {
+        self.mask.as_deref().or(self.text.as_deref())
+    }
+
+    /// Rebuild the mask after the text or the properties changed.
+    pub(crate) fn remask(&mut self) {
+        let masked = self.masked_value().is_some();
+        self.mask = self.text.as_deref().filter(|_| masked).map(masked_text);
+    }
+
+    /// The clear value of a field with `inputMask` set. An empty field is not masked: it shows
+    /// its placeholder.
+    pub(crate) fn masked_value(&self) -> Option<&str> {
+        match (self.properties.get("inputMask"), self.properties.get("value")) {
+            (Some(PropertyValue::Bool(true)), Some(PropertyValue::Text(value)))
+                if !value.as_str().is_empty() =>
+            {
+                Some(value.as_str())
+            }
+            _ => None,
+        }
+    }
+
+    /// Where byte `offset` of the masked value falls in the text shown.
+    pub(crate) fn masked_offset(value: &str, offset: usize) -> usize {
+        let clear = &value[..value.floor_char_boundary(offset)];
+        sytui_engine_text::grapheme_count(clear) * MASK_GLYPH.len()
+    }
+}
+
+fn masked_text(text: &str) -> String {
+    MASK_GLYPH.repeat(sytui_engine_text::grapheme_count(text))
 }

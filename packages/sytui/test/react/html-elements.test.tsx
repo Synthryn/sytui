@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { createHarness, scriptedPolicy } from "./direct-helpers.ts";
+import { hostElementOf } from "../../src/react/direct/html.ts";
+import { styleEvidenceOf } from "../../src/react/direct/style-evidence.ts";
 
 const REJECTED = {
   script: "no component for it",
@@ -63,6 +65,7 @@ describe("HTML element vocabulary", () => {
       'create-text n14 in n13 "Go"',
       'create-text n15 in n2 "x"',
       "prop n15 value=x",
+      "prop n15 aria-required=false",
       "prop n15 inputFocused=false",
       "prop n15 semanticRole=textbox",
       "create-view n16 in n2",
@@ -91,7 +94,7 @@ describe("HTML element vocabulary", () => {
     );
     h.take();
     expect(primed.flat().toSorted()).toEqual([
-      "flex flex-row flex-wrap min-w-0 break-words font-bold p-1",
+      "flex flex-row flex-wrap break-words min-w-0 font-bold p-1",
       "hidden",
     ]);
   });
@@ -107,4 +110,22 @@ describe("HTML element vocabulary", () => {
       expect(message).toContain(hint);
     },
   );
+});
+
+describe("evidence for required:, optional: and open:", () => {
+  const evidence = (type: string, props: Record<string, unknown>) =>
+    styleEvidenceOf(hostElementOf(type, props).props);
+
+  it("says whether an input or textarea is required", () => {
+    expect(evidence("input", { required: true })?.aria).toContainEqual({
+      key: "required",
+      value: "true",
+    });
+    expect(evidence("textarea", {})?.aria).toContainEqual({ key: "required", value: "false" });
+  });
+
+  it("reads an empty data attribute and a boolean open as set", () => {
+    expect(evidence("div", { "data-open": "" })?.data).toEqual([{ key: "open", value: "true" }]);
+    expect(evidence("details", { open: true })?.expanded).toBe(true);
+  });
 });

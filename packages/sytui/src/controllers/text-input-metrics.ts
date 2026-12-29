@@ -14,14 +14,17 @@ import { ControllerInputError } from "./shared.ts";
 
 export class TextInputMetricsCache {
   readonly #profile: UnicodeProfileId;
+  /** A masked field draws one bullet cell per grapheme, whatever the value holds. */
+  readonly #masked: boolean;
   #value: string | undefined;
   #metrics: TextInputCachedMetrics | undefined;
 
-  constructor(profile: UnicodeProfileId = DEFAULT_UNICODE_PROFILE) {
+  constructor(profile: UnicodeProfileId = DEFAULT_UNICODE_PROFILE, masked = false) {
     if (!isUnicodeProfileId(profile)) {
       throw new ControllerInputError("unicodeProfile must be a supported Unicode profile");
     }
     this.#profile = profile;
+    this.#masked = masked;
   }
 
   get(value: string): TextInputCachedMetrics {
@@ -61,10 +64,18 @@ export class TextInputMetricsCache {
             this.#profile,
           );
     this.set(nextValue, next);
-    return next;
+    return this.#masked ? this.get(nextValue) : next;
   }
   private cache(value: string, metrics: GraphemeMetrics): TextInputCachedMetrics {
-    const cached = cacheMetrics(metrics, value);
+    const cached = cacheMetrics(
+      this.#masked
+        ? {
+            boundaries: metrics.boundaries,
+            widths: Object.freeze(Array<number>(metrics.widths.length).fill(1)),
+          }
+        : metrics,
+      value,
+    );
     this.#value = value;
     this.#metrics = cached;
     return cached;

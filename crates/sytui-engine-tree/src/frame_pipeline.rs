@@ -174,8 +174,8 @@ fn note_capped_shadows(frame: CompositeFrame, pixel_paint: &crate::PaintIR) -> C
 
 pub(crate) fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {
     match node.kind {
-        NodeKind::Text => Some(node.text.as_deref().unwrap_or_default()),
-        NodeKind::Root => node.text.as_deref(),
+        NodeKind::Text => Some(node.shown_text().unwrap_or_default()),
+        NodeKind::Root => node.shown_text(),
         NodeKind::View => node.properties.get("text").and_then(|value| match value {
             PropertyValue::Text(value) => Some(value.as_str()),
             _ => None,

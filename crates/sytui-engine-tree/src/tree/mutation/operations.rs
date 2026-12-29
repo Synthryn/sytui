@@ -225,6 +225,7 @@ impl EngineState {
             return Ok(false);
         }
         node.text = Some(text.to_owned());
+        node.remask();
         Ok(true)
     }
 
@@ -258,6 +259,7 @@ impl EngineState {
             return Ok(false);
         }
         node.properties.insert(name.to_owned(), value.clone());
+        node.remask();
         Ok(true)
     }
 
@@ -270,7 +272,9 @@ impl EngineState {
         self.ensure_text_limit(name)?;
         let node =
             self.node_mut(id).ok_or_else(|| EngineError::internal("validated node disappeared"))?;
-        Ok(node.properties.remove(name).is_some())
+        let removed = node.properties.remove(name).is_some();
+        node.remask();
+        Ok(removed)
     }
 
     pub(in super::super) fn set_style(

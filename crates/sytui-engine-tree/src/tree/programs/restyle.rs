@@ -3,7 +3,7 @@
 use super::{
     Arc, BTreeMap, BTreeSet, ConditionTarget, DirtyFlags, EngineError, EngineResult, EngineState,
     FLEX_ONLY_PROPERTIES, InheritedPrograms, LoweredDeclaration, LoweredSet, NodeGeneration,
-    NodeId, OwnedProgramRecord, ProgramRecord, RefCell, RelationshipNode, RichStyleBudget,
+    NodeId, OwnedProgramRecord, ProgramRecord, Reason, RefCell, RelationshipNode, RichStyleBudget,
     RichStyleMeasure, STYLE_CLASS_DIRTY_FLAGS, Subject, cascade_rank, declared_custom_properties,
     lower_programs, project_winners, rebuild_styles, release_rich, reserve_rich, rich_map_bytes,
 };
@@ -198,6 +198,31 @@ impl EngineState {
         }
     }
 
+    /// A refusal behind a condition that does not hold yet is reported when the program is first
+    /// seen, so strict mode fails at render instead of on the first hover. Only property-level
+    /// refusals count: a value may depend on what else applies.
+    fn report_inactive(
+        &mut self,
+        handle: sytui_protocol::HostHandle,
+        parsed: &[ProgramRecord<'_>],
+        active: &[bool],
+    ) {
+        for (record, on) in parsed.iter().zip(active) {
+            if (*on && record.subject == Subject::Own)
+                || !self.program_eval.refusals_checked.insert(record.program_id)
+            {
+                continue;
+            }
+            let mut set = lower_programs(&[record], None);
+            set.diagnostics.retain(|diagnostic| {
+                matches!(diagnostic.reason, Reason::UnsupportedProperty | Reason::RouteLimited)
+            });
+            let mut projection = project_winners(set.declarations.iter());
+            projection.unretained.clear();
+            self.report_findings(handle, parsed, &[], &set, &mut projection);
+        }
+    }
+
     /// A flex-only property on a block container does nothing, which reads as a broken layout.
     /// A node whose display is declared anywhere, even under an inactive variant, is left alone.
     fn report_flex_only<R>(
@@ -347,6 +372,7 @@ impl EngineState {
         }
         let mut projection = project_winners(winners.values().map(|(_, declaration)| *declaration));
         self.report_findings(handle, &parsed, &inherited, &set, &mut projection);
+        self.report_inactive(handle, &parsed, &active);
 
         let mut styles = projection.styles;
         self.apply_css_initial_flow(node_id, &mut styles);

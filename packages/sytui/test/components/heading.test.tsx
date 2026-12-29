@@ -32,8 +32,20 @@ describe("Heading", () => {
     );
     const classes = mountedInstances()
       .filter((instance) => instance.props["aria-level"] !== undefined)
-      .map((instance) => String(instance.props.className).split(" ").at(-1));
-    expect(classes).toEqual(["text-3xl", "text-2xl", "text-xl", "text-lg", "text-base", "text-sm"]);
+      .map((instance) => String(instance.props.className).split(" "));
+    const size = /^text-(3xl|2xl|xl|lg|base|sm)$/u;
+    expect(classes.map((names) => names.find((name) => size.test(name)))).toEqual([
+      "text-3xl",
+      "text-2xl",
+      "text-xl",
+      "text-lg",
+      "text-base",
+      "text-sm",
+    ]);
+    // Cells draw one text size, so each level must still differ without it.
+    expect(
+      new Set(classes.map((names) => names.filter((name) => !size.test(name)).join(" "))).size,
+    ).toBe(6);
   });
 
   it("keeps every level on one readable row at 20 columns on the cell route", async () => {
