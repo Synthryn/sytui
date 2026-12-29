@@ -14,17 +14,19 @@ import { useSliderState, type SliderState } from "../shared/lazy-stately.ts";
 import { FieldContext, useField, type FieldResult } from "../shared/field.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
-import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
+import type { LayoutEvent } from "../shared/events.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { ThumbTravelContext, useThumbPlacement } from "./cell-thumb.ts";
+import { thumbKeys, useTrackPointer } from "./slider-input.ts";
 import { createSlotContext, provide, Provider, useContextProps } from "../shared/slots.ts";
 import { percent } from "../shared/color.ts";
 import { useLocale } from "../shared/i18n.ts";
-import { useMergedRefProp, useEvent, useContentStable } from "../shared/utils.ts";
+import { useMergedRefProp, useContentStable } from "../shared/utils.ts";
 import { LABEL_IN_ROW_CLASS_NAME, LabelContext } from "../label/label.ts";
 import { usePixelRoute } from "../shared/route.ts";
 
@@ -81,12 +83,8 @@ const PIXEL_THUMB_CLASS_NAME =
   "w-[16px] h-[16px] rounded-full bg-foreground scale-75 data-[hovered]:bg-ring data-[dragging]:bg-primary data-[focus-visible]:ring-4 data-[focus-visible]:ring-ring data-[disabled]:bg-muted-foreground";
 
 const THUMB_GLYPH = "█";
-// Focus on cells takes a hollower glyph: the cell around it changes from the thumb's colour to the background.
-const FOCUS_THUMB_GLYPH = "◆";
-const thumbGlyph = (horizontal: boolean, isFocusVisible: boolean): string => {
-  const glyph = isFocusVisible ? FOCUS_THUMB_GLYPH : THUMB_GLYPH;
-  return horizontal ? glyph : glyph.repeat(2);
-};
+const thumbGlyph = (horizontal: boolean): string =>
+  horizontal ? THUMB_GLYPH : THUMB_GLYPH.repeat(2);
 
 interface SliderParts {
   state: SliderState;
@@ -243,77 +241,25 @@ export interface SliderTrackProps extends RenderProps<SliderTrackRenderProps> {
 /** A press moves the nearest thumb, which then follows the pointer until release, wherever it is. */
 export function SliderTrack(props: SliderTrackProps): ReactElement {
   const { state, orientation, isDisabled, mirrored, thumbs, paint } = useParts("SliderTrack");
-  const pixel = usePixelRoute() && paint === undefined;
+  const pixelRoute = usePixelRoute();
+  const pixel = pixelRoute && paint === undefined;
   const horizontal = orientation === "horizontal";
   const handle = useRef<DirectHandle | null>(null);
   const ref = useMergedRefProp<DirectHandle>(handle, props);
-  const dragging = useRef<number | null>(null);
-  /** The position along the track last acted on. */
-  const reached = useRef(0);
+  // Only a plain cell track draws its thumb between columns: the sides of it are known colours.
+  const fine = !pixelRoute && horizontal && paint === undefined && props.className === undefined;
+  const [travel, setTravel] = useState<number | null>(null);
   const { hoverProps, isHovered } = useHover({ isDisabled });
 
-  /** Where along the track the pointer is, 0 to 1 from the minimum, by cell index and the fraction of the cell where the terminal reports one; null before the track is placed. */
-  const locate = (
-    event: PointerEvent,
-  ): { fraction: number; cell: number; length: number } | null => {
-    const rect = handle.current?.getRect();
-    if (rect === null || rect === undefined) return null;
-    const length = horizontal ? rect.width : rect.height;
-    const cell = horizontal ? event.column - rect.column : event.row - rect.row;
-    const within = (horizontal ? event.columnFraction : event.rowFraction) ?? 0.5;
-    const along = length > 1 ? Math.min(1, Math.max(0, (cell + within - 0.5) / (length - 1))) : 0;
-    return { fraction: horizontal !== mirrored ? along : 1 - along, cell, length };
-  };
-  const onPointerDown = useEvent((event: PointerEvent): void => {
-    if (isDisabled || event.button !== "primary") return;
-    const at = locate(event);
-    if (at === null) return;
-    let index = -1;
-    let best = Infinity;
-    state.values.forEach((_, thumb) => {
-      if (!state.isThumbEditable(thumb)) return;
-      const here = state.getThumbPercent(thumb);
-      const distance = Math.abs(here - at.fraction);
-      // Thumbs at the same value: the one on the side of the pointer moves.
-      if (distance < best || (distance === best && at.fraction > here)) {
-        index = thumb;
-        best = distance;
-      }
-    });
-    if (index === -1) return;
-    dragging.current = index;
-    reached.current = at.fraction;
-    state.setThumbDragging(index, true);
-    thumbs.get(index)?.focus();
-    // A press on the thumb's own cell grabs it where it is rather than snapping it to the cell centre.
-    const percentOf = state.getThumbPercent(index);
-    const along = horizontal !== mirrored ? percentOf : 1 - percentOf;
-    if (Math.round(along * (at.length - 1)) !== at.cell) state.setThumbPercent(index, at.fraction);
+  const pointerProps = useTrackPointer({
+    state,
+    thumbs,
+    track: handle,
+    isDisabled,
+    horizontal,
+    mirrored,
+    fine,
   });
-  const onPointerMove = useEvent((event: PointerEvent): void => {
-    const index = dragging.current;
-    if (index === null) return;
-    const at = locate(event);
-    if (at === null) return;
-    reached.current = at.fraction;
-    state.setThumbPercent(index, at.fraction);
-  });
-  const release = useEvent((): void => {
-    const index = dragging.current;
-    if (index === null) return;
-    dragging.current = null;
-    state.setThumbDragging(index, false);
-  });
-  // The release says where the drag ended: Kitty reports no motion outside its window.
-  const onPointerUp = useEvent((event: PointerEvent): void => {
-    // A release where the last move was must not report the same value twice.
-    if (locate(event)?.fraction !== reached.current) onPointerMove(event);
-    release();
-  });
-  useLayoutEffect(() => {
-    if (isDisabled) release();
-  }, [isDisabled, release]);
-
   const anyDragging = state.values.some((_, index) => state.isThumbDragging(index));
   const resolved = useRenderProps({
     ...props,
@@ -325,13 +271,13 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const end = Math.max(...percents);
   const span = percent(end - start);
   const fill = createElement("div", {
-    className: `${horizontal ? "absolute top-0 h-full" : "absolute left-0 w-full"} ${pixel ? "rounded-full " : ""}${isDisabled ? "bg-muted-foreground" : "bg-primary"}`,
+    className: `${horizontal ? "absolute top-0 h-full" : "absolute left-0 w-full"} ${pixel ? "rounded-full " : ""}${isDisabled ? "bg-border" : "bg-primary"}`,
     style: horizontal
       ? { [mirrored ? "right" : "left"]: percent(start), width: span }
       : { bottom: percent(start), height: span },
   });
   // Thumbs sit in a box one thumb shorter than the track: 100% is the last position, not past it.
-  const inset = horizontal && !pixel ? 8 : 16;
+  const inset = horizontal && !pixelRoute ? 8 : 16;
   const thumbsBox = createElement(
     "div",
     {
@@ -340,8 +286,11 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
           ? `absolute top-0 left-[${String(inset)}px] bottom-0 right-0`
           : `absolute top-0 left-0 bottom-0 right-[${String(inset)}px]`
         : `absolute top-0 left-0 right-0 bottom-[${String(inset)}px]`,
+      onLayoutChange: fine
+        ? (event: LayoutEvent): void => setTravel(Math.round(event.contentRect.width))
+        : undefined,
     },
-    resolved.children,
+    createElement(ThumbTravelContext.Provider, { value: fine ? travel : null }, resolved.children),
   );
   // On the pixel route the bar and its fill squash together into one thin rounded rail.
   const rail = pixel
@@ -360,11 +309,10 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
       ...props,
       ...resolved,
       ...hoverProps,
-      className: `relative ${resolved.className ?? ""}${paint === undefined ? "" : ` ${paint}`}`,
-      onPointerDown,
-      onPointerMove,
-      onPointerUp,
-      onPointerCancel: release,
+      // A painted track keeps its gradient while disabled, so it fades instead.
+      ...(paint !== undefined && isDisabled ? { isDisabled: true } : {}),
+      className: `relative ${resolved.className ?? ""}${paint === undefined ? "" : ` ${paint} data-[disabled]:[opacity:0.4]`}`,
+      ...pointerProps,
       ref,
     }),
     ...(pixel ? [rail] : paint === undefined ? [fill] : []),
@@ -391,6 +339,9 @@ export interface SliderThumbProps extends RenderProps<SliderThumbRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
+const thumbTone = (values: SliderThumbRenderProps): "ring" | "foreground" =>
+  values.isHovered || values.isDragging || values.isFocusVisible ? "ring" : "foreground";
+
 export function SliderThumb(props: SliderThumbProps): ReactElement {
   const {
     state,
@@ -405,33 +356,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
   const { index = 0 } = props;
   const isDisabled = sliderDisabled || props.isDisabled === true;
   const horizontal = orientation === "horizontal";
-  const onKeyDown = (event: KeyboardEvent): void => {
-    const plain = !event.modifiers.some((key) => ["ctrl", "alt", "meta", "super"].includes(key));
-    const move = (run: () => void): void => {
-      event.preventDefault();
-      // Dragging brackets the change so `onChangeEnd` fires once per key.
-      state.setThumbDragging(index, true);
-      run();
-      state.setThumbDragging(index, false);
-    };
-    if (plain && !isDisabled) {
-      const increase = mirrored ? "ArrowLeft" : "ArrowRight";
-      const decrease = mirrored ? "ArrowRight" : "ArrowLeft";
-      // Shift makes an arrow key as large as a Page key.
-      const by = event.modifiers.includes("shift") ? state.pageSize : state.step;
-      if (event.key === increase || event.key === "ArrowUp")
-        move(() => state.incrementThumb(index, by));
-      else if (event.key === decrease || event.key === "ArrowDown")
-        move(() => state.decrementThumb(index, by));
-      else if (event.key === "PageUp") move(() => state.incrementThumb(index, state.pageSize));
-      else if (event.key === "PageDown") move(() => state.decrementThumb(index, state.pageSize));
-      else if (event.key === "Home")
-        move(() => state.setThumbValue(index, state.getThumbMinValue(index)));
-      else if (event.key === "End")
-        move(() => state.setThumbValue(index, state.getThumbMaxValue(index)));
-    }
-    event.continuePropagation();
-  };
+  const onKeyDown = thumbKeys(state, index, { isDisabled, mirrored });
   const external = useMergedRefProp<DirectHandle>(index === 0 ? fieldProps.ref : undefined, props);
   const { focusableProps, ref, handle, isFocused, isFocusVisible } = useFocusable({
     isDisabled,
@@ -463,12 +388,18 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     ...props,
     values,
     defaultClassName: pixel ? PIXEL_THUMB_CLASS_NAME : SLIDER_THUMB_CLASS_NAME,
-    defaultChildren: pixel ? null : thumbGlyph(horizontal, values.isFocusVisible),
+    defaultChildren: pixel ? null : thumbGlyph(horizontal),
   });
-  const along = state.getThumbPercent(index);
-  const position = horizontal
-    ? { [mirrored ? "right" : "left"]: percent(along) }
-    : { top: percent(1 - along) };
+  const { position, split } = useThumbPlacement({
+    state,
+    index,
+    horizontal,
+    mirrored,
+    isSliderDisabled: sliderDisabled,
+    tone: isDisabled ? "disabled" : thumbTone(values),
+    // The default look only: an author's class or content keeps to whole cells.
+    plain: props.className === undefined && props.children === undefined,
+  });
   const own = props["aria-label"];
   const naming =
     own === undefined
@@ -490,7 +421,8 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
         : { "aria-describedby": fieldProps["aria-describedby"] }),
       ...props,
       ...resolved,
-      className: `absolute ${resolved.className ?? ""}`,
+      ...(split === null ? {} : { children: split }),
+      className: `absolute ${split === null ? "" : "flex flex-row "}${resolved.className ?? ""}`,
       style: { ...resolved.style, ...position },
       ...focusableProps,
       ...hoverProps,

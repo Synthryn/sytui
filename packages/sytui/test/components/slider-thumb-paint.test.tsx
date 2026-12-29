@@ -17,7 +17,8 @@ describe("Slider thumb paint", () => {
     const view = await mount(
       h(
         Slider,
-        { "aria-label": "Volume", defaultValue: 100 },
+        // One value per column of travel, so the thumb always stands on a whole column.
+        { "aria-label": "Volume", defaultValue: 29, maxValue: 29 },
         h(SliderTrack, null, h(SliderThumb)),
       ),
       { columns: 30, rows: 6, painted: true },

@@ -30,6 +30,6 @@ describe("Slider on the pixel route", () => {
 
   it("keeps the block-glyph thumb on the cell route", async () => {
     const view = await mount(slider(false), { columns: 30, rows: 6 });
-    expect(view.frame()).toContain("█");
+    expect(view.frame()).toMatch(/[█▏▎▍▌▋▊▉]/u);
   });
 });
