@@ -144,11 +144,12 @@ fn gradients_project_stops_direction_and_shape() {
     let projection = project_winners([&centred].into_iter());
     assert_eq!(text(&projection, "gradientShape").as_deref(), Some("radial"));
     assert!(!projection.styles.contains_key("gradientDirection"));
-    // An off-centre radial gradient has no retained centre.
+    // Off centre draws around the centre and says so, instead of drawing nothing.
     let off = declaration("background-image", LoweredValue::Gradient(Some(radial((0.0, 0.0)))));
     let projection = project_winners([&off].into_iter());
-    assert!(projection.styles.is_empty());
-    assert_eq!(projection.unretained.len(), 1);
+    assert_eq!(text(&projection, "gradientShape").as_deref(), Some("radial"));
+    assert!(projection.unretained.is_empty());
+    assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_GRADIENT_CENTER");
 
     let none = declaration("background-image", LoweredValue::Gradient(None));
     let projection = project_winners([&none].into_iter());
@@ -456,4 +457,25 @@ fn a_decoration_line_the_terminal_cannot_draw_is_reported() {
     for words in ["none", "underline", "underline line-through"] {
         assert_eq!(line(words).unretained.len(), 0, "{words}");
     }
+}
+
+#[test]
+fn clip_text_keeps_gradient_headings_readable() {
+    let gradient = Gradient {
+        kind: GradientKind::Linear(LinearDirection::Angle(90.0)),
+        space: InterpolationSpace::Srgb,
+        stops: vec![
+            GradientStop { color: rgba(255, 0, 0, 255), position: 0.0 },
+            GradientStop { color: rgba(0, 0, 255, 255), position: 100.0 },
+        ],
+    };
+    let winners = [
+        declaration("background-image", LoweredValue::Gradient(Some(gradient))),
+        declaration("background-clip", LoweredValue::Keyword("text")),
+        declaration("color", LoweredValue::Color(rgba(0, 0, 0, 0))),
+    ];
+    let projection = project_winners(winners.iter());
+    assert!(!projection.styles.contains_key("gradient"), "no block behind the words");
+    assert_eq!(text(&projection, "foreground").as_deref(), Some("truecolor:ff0000"));
+    assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_CLIP_TEXT");
 }

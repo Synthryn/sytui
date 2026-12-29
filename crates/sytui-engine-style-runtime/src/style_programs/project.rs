@@ -4,17 +4,14 @@
 //! with no retained representation is reported, never dropped silently.
 use std::collections::BTreeMap;
 
-use sytui_protocol::{
-    BoundedText, PropertyValue, StyleGradientStop, StyleGradientValue, StylePaintColor,
-    StyleShadowValue,
-};
+use sytui_protocol::{BoundedText, PropertyValue, StylePaintColor};
 
 use super::limits::{self, Limit};
 use crate::MAX_STYLE_RADIUS;
-use crate::style_css::{
-    Color, Gradient, GradientKind, Length, LengthExpr, LinearDirection, LoweredDeclaration,
-    LoweredValue, Rgba, Shadow,
-};
+use crate::style_css::{Color, Length, LengthExpr, LoweredDeclaration, LoweredValue, Rgba, Shadow};
+
+mod painted;
+use painted::append_drop_shadows;
 
 const MAX_RETAINED_TEXT_BYTES: u32 = 4096;
 
@@ -224,85 +221,6 @@ const fn paint_color(color: Color) -> Option<StylePaintColor> {
     }
 }
 
-/// Typed gradient plus its retained shape and direction text (a linear gradient's direction, a
-/// conic gradient's `from` angle, none for a radial one).
-fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, &'static str, Option<String>)> {
-    let (shape, direction) = match gradient.kind {
-        GradientKind::Linear(LinearDirection::Angle(degrees)) =>
-        {
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "an angle normalized to [0, 360) rounds to a small integer"
-            )]
-            ("linear", Some(format!("{}deg", (degrees.round() as i64).rem_euclid(360))))
-        }
-        GradientKind::Linear(LinearDirection::Corner(corner)) => {
-            ("linear", Some(format!("to {}", corner.replace('-', " "))))
-        }
-        // Only a centred radial gradient has a retained shape.
-        GradientKind::Radial(shape) if shape.at == (50.0, 50.0) => ("radial", None),
-        GradientKind::Conic(shape) if shape.at == (50.0, 50.0) =>
-        {
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "an angle normalized to [0, 360) rounds to a small integer"
-            )]
-            ("conic", Some(format!("{}deg", (shape.from.round() as i64).rem_euclid(360))))
-        }
-        GradientKind::Radial(_) | GradientKind::Conic(_) => return None,
-    };
-    // Exact capacity: spare backing would be resident in a node but absent from a clone's reservation.
-    let mut stops = Vec::with_capacity(gradient.stops.len());
-    for stop in &gradient.stops {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "stop positions are clamped to the retained 0..=10000 range"
-        )]
-        let position = (stop.position * 100.0).round().clamp(0.0, 10_000.0) as u16;
-        stops.push(StyleGradientStop::new(position, paint_color(stop.color)?).ok()?);
-    }
-    Some((StyleGradientValue::new(stops).ok()?, shape, direction))
-}
-
-/// One retained shadow layer. `currentcolor` is the terminal default colour, which the paint lowering
-/// resolves to the node's own text colour.
-fn retained_shadow(shadow: &Shadow) -> Option<(StyleShadowValue, bool)> {
-    let color = match shadow.color {
-        Color::CurrentColor { alpha: u8::MAX } => StylePaintColor::TerminalDefault,
-        color @ (Color::Rgba(_) | Color::CurrentColor { .. }) => paint_color(color)?,
-    };
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "lowered shadow lengths are bounded finite CSS pixels"
-    )]
-    let value = StyleShadowValue::new(
-        shadow.x.round() as i32,
-        shadow.y.round() as i32,
-        shadow.blur.max(0.0).round() as u32,
-        shadow.spread.round() as i32,
-        color,
-    )
-    .ok()?;
-    Some((value, shadow.inset))
-}
-
-/// Appends `drop-shadow()` layers after the `box-shadow` layers: both are one blurred, offset
-/// copy under the box, so a drop shadow takes the next free layer. A layer past the last slot
-/// is not retained.
-fn append_drop_shadows(out: &mut Projection, drop_shadows: &[&Shadow]) {
-    let free: Vec<_> = SHADOW_KEYS
-        .iter()
-        .filter(|(key, _)| !matches!(out.styles.get(*key), Some(PropertyValue::Shadow(Some(_)))))
-        .collect();
-    for (shadow, (key, inset_key)) in drop_shadows.iter().zip(free) {
-        let Some((value, inset)) = retained_shadow(shadow) else { continue };
-        out.styles.insert((*key).to_owned(), PropertyValue::Shadow(Some(value)));
-        out.styles.insert((*inset_key).to_owned(), PropertyValue::Bool(inset));
-    }
-}
-
 /// Retained key of a lowered key whose value is retained as lowered length text.
 const fn length_key(key: &str) -> Option<&'static str> {
     Some(match key.as_bytes() {
@@ -397,6 +315,8 @@ struct Projector<'a> {
     border_colors: [Option<(u32, &'static str, String)>; 4],
     hidden_sides: [bool; 4],
     line_styles: [Option<&'static str>; 4],
+    /// The declaration that asked for `background-clip: text`.
+    clip_text: Option<(u32, &'static str)>,
 }
 
 impl<'a> Projector<'a> {
@@ -432,6 +352,10 @@ impl<'a> Projector<'a> {
     /// Returns whether the declaration was consumed.
     fn add_grouped(&mut self, declaration: &LoweredDeclaration) -> bool {
         let key = declaration.key;
+        if key == "background-clip" {
+            self.clip_text = Some((declaration.program_id, key));
+            return true;
+        }
         if key.starts_with("transition-") || key == "animation" {
             if let LoweredValue::Text(animation) = &declaration.value
                 && !super::motion::plays_from_a_class(animation)
@@ -638,85 +562,8 @@ impl<'a> Projector<'a> {
         Retention::Pair(pair)
     }
 
-    /// Gradients, filters and shadows write their own styles.
-    fn retain_painted(&mut self, declaration: &'a LoweredDeclaration) -> Retention {
-        let out = &mut self.out;
-        match &declaration.value {
-            LoweredValue::Gradient(None) => {
-                out.styles.insert("gradient".to_owned(), PropertyValue::Gradient(None));
-                Retention::Handled
-            }
-            LoweredValue::Gradient(Some(lowered)) => match gradient(lowered) {
-                Some((value, shape, direction)) => {
-                    out.styles.insert("gradient".to_owned(), PropertyValue::Gradient(Some(value)));
-                    out.styles.extend(text(shape).map(|v| ("gradientShape".to_owned(), v)));
-                    if let Some(direction) = direction {
-                        out.styles
-                            .extend(text(direction).map(|v| ("gradientDirection".to_owned(), v)));
-                    }
-                    Retention::Handled
-                }
-                None => Retention::Pair(None),
-            },
-            LoweredValue::Filter(list) => {
-                if !list.drop_shadows.is_empty() {
-                    out.limits.push((
-                        declaration.program_id,
-                        declaration.key,
-                        &limits::SHADOW_DROP,
-                    ));
-                }
-                self.drop_shadows.extend(&list.drop_shadows);
-                if !list.functions.is_empty() {
-                    out.styles.extend(text(list.to_text()).map(|v| ("filter".to_owned(), v)));
-                }
-                Retention::Handled
-            }
-            // A glyph shadow keeps its first drawable layer; the pixel route draws it, cells do not.
-            LoweredValue::Shadows(shadows) if declaration.key == "text-shadow" => {
-                if !shadows.is_empty() {
-                    out.limits.push((
-                        declaration.program_id,
-                        declaration.key,
-                        &limits::SHADOW_TEXT,
-                    ));
-                }
-                let layer = shadows.iter().filter(|shadow| !shadow.inset).find_map(retained_shadow);
-                let value = layer.map(|(value, _)| value);
-                out.styles.insert("textShadow".to_owned(), PropertyValue::Shadow(value));
-                if value.is_none() && !shadows.is_empty() {
-                    self.unretained(declaration);
-                }
-                Retention::Handled
-            }
-            LoweredValue::Shadows(shadows) if shadows.is_empty() => {
-                out.styles.insert("shadow".to_owned(), PropertyValue::Shadow(None));
-                Retention::Handled
-            }
-            LoweredValue::Shadows(shadows) => {
-                // CSS paints the first layer on top; every visible layer is retained in order.
-                let mut slots = SHADOW_KEYS.iter();
-                let mut lost = shadows.len() > SHADOW_KEYS.len();
-                for shadow in shadows {
-                    let (Some((value, inset)), Some((shadow_key, inset_key))) =
-                        (retained_shadow(shadow), slots.next())
-                    else {
-                        lost = true;
-                        continue;
-                    };
-                    out.styles.insert((*shadow_key).to_owned(), PropertyValue::Shadow(Some(value)));
-                    out.styles.insert((*inset_key).to_owned(), PropertyValue::Bool(inset));
-                }
-                if lost {
-                    self.unretained(declaration);
-                }
-                Retention::Handled
-            }
-            _ => Retention::Pair(None),
-        }
-    }
-
     fn finish(mut self) -> Projection {
+        self.clip_to_text();
         append_drop_shadows(&mut self.out, &self.drop_shadows);
         let out = &mut self.out;
         let corners = self.corners;

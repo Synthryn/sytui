@@ -64,6 +64,16 @@ pub(crate) const TEXT_METRICS: Limit = limit(
     "DESIGN",
     "line height and letter spacing are fixed by the terminal's cell grid and change nothing",
 );
+pub(crate) const GRADIENT_CENTER: Limit = limit(
+    "SYTUI_LIMIT_ENGINE_GRADIENT_CENTER",
+    "ENGINE",
+    "radial and conic gradients are drawn around the centre of the box; the position after `at` changes nothing",
+);
+pub(crate) const CLIP_TEXT: Limit = limit(
+    "SYTUI_LIMIT_ENGINE_CLIP_TEXT",
+    "ENGINE",
+    "a background cannot be cut to the shape of text; the gradient is dropped and transparent text takes its first colour",
+);
 pub(crate) const COLOR_UTILITY: Limit = limit(
     "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES",
     "UNKNOWN",
@@ -171,7 +181,7 @@ pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
 mod tests {
     use super::*;
 
-    const ALL: [&Limit; 16] = [
+    const ALL: [&Limit; 18] = [
         &FONT_SIZE_UNIT,
         &SHADOW_DROP,
         &SHADOW_TEXT,
@@ -188,6 +198,8 @@ mod tests {
         &NO_TERMINAL_FEATURE,
         &CELL_TRANSFORM,
         &CUSTOM_KEYFRAMES,
+        &GRADIENT_CENTER,
+        &CLIP_TEXT,
     ];
 
     #[test]

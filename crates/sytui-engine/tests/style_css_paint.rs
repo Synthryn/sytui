@@ -656,5 +656,8 @@ fn gradient_mixes_like_a_browser_and_is_cut_at_the_ends_of_its_line() -> TestRes
     assert!(long.iter().any(|s| s.0 == 0 && s.1 == 255), "{long:?}");
     let cut = stops("linear-gradient(black -100%, white 100%)")?;
     assert_eq!((cut[0].0, cut[0].4), (128, 0.0));
+    // Tailwind writes negative angles as `calc(45deg * -1)`.
+    let set = lower(&[("background-image", "linear-gradient(calc(45deg * -1), red, blue)")]);
+    assert_eq!(grad(&set)?.kind, GradientKind::Linear(LinearDirection::Angle(315.0)));
     Ok(())
 }

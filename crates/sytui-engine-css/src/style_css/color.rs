@@ -219,6 +219,13 @@ pub(super) fn angle_degrees(token: &Tok) -> Option<f64> {
     match token {
         Tok::Num(v) if *v == 0.0 => Some(0.0),
         Tok::Dim(..) => hue_degrees(token),
+        // `calc(<angle> * <number>)`, which Tailwind writes for a negative angle.
+        Tok::Func(name, args) if name == "calc" => match args.as_slice() {
+            [angle, Tok::Star, Tok::Num(k)] | [Tok::Num(k), Tok::Star, angle] => {
+                angle_degrees(angle).map(|degrees| degrees * k)
+            }
+            _ => None,
+        },
         _ => None,
     }
 }
