@@ -258,6 +258,13 @@ describe("native terminal observation adapter", () => {
     expect(Object.isFrozen(observation)).toBe(true);
   });
 
+  it.each(["holding", "pending"] as const)("reads a proof that is %s", (graphicsProof) => {
+    const observation = { ...terminalObservation, renderBackend: "cell", graphicsProof };
+    const session = loadedSession({ terminalObservation: () => observation });
+
+    expect(session.terminalObservation?.()).toMatchObject({ graphicsProof });
+  });
+
   it("preserves unknown headless observations", () => {
     const observation = Object.freeze({
       route: "headless",

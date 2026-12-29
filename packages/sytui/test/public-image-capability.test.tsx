@@ -29,6 +29,8 @@ type NativeVectorGraphicsProof = NativeVectorGraphicsWitness &
     readonly resizeGeneration: string;
   }>;
 
+type DrawnProof = "holding" | "pending" | "open" | "cells";
+
 const cleanups: Array<() => Promise<void>> = [];
 
 describe("public image capability", () => {
@@ -373,22 +375,23 @@ describe("public image capability", () => {
     app.capabilities.subscribe(() => states.push(app.capabilities.get("images").state));
     const witness = requireWitness(native.witness());
 
-    // A drop the engine is still asking about keeps the last answer.
+    // A proof the engine is still asking about again keeps the answer while it draws pixels.
     native.setProof(null);
     await app.invalidate();
     expect(renderer()).toBe("kitty");
 
-    native.setUnavailable(true);
+    native.setDrawn("cell", "cells");
     await app.invalidate();
     await app.invalidate();
     expect(renderer()).toBe("cell");
 
     // A new proof is running: cells stay until it answers.
-    native.setUnavailable(false);
+    native.setDrawn("cell", "open");
     await app.invalidate();
     expect(renderer()).toBe("cell");
 
     native.setProof(nativeGraphicsProof(witness));
+    native.setDrawn("kitty", "open");
     await app.invalidate();
     expect(renderer()).toBe("kitty");
     expect(states).toEqual(["unknown", "unsupported", "observed"]);
@@ -437,7 +440,7 @@ describe("public image capability", () => {
     await vi.waitFor(() => expect(atAnnouncement.at(-1)).toBe(true));
   });
 
-  it("fails closed for missing proof, SSH, and NO_COLOR", async () => {
+  it("fails closed for missing proof and NO_COLOR", async () => {
     const unknown = new FramedFakeNativeSession();
     registerLoadedNativeSession(unknown);
     const unknownApp = createSourceApp({
@@ -458,36 +461,36 @@ describe("public image capability", () => {
       source: "probe",
     });
 
-    for (const { state, environment } of [
-      {
-        state: "unknown",
-        environment: {
-          inputIsTTY: true,
-          noColor: false,
-          outputIsTTY: true,
-          platform: process.platform,
-          rawModeAvailable: true,
-          route: "ssh" as const,
-          term: "xterm-256color",
-        },
-      },
-      {
-        // Without colour the app is drawn in cells: that is an answer, not an open question.
-        state: "unsupported",
-        environment: {
-          inputIsTTY: true,
-          noColor: true,
-          outputIsTTY: true,
-          platform: process.platform,
-          rawModeAvailable: true,
-          term: "xterm-256color",
-        },
-      },
-    ]) {
+    const native = nativeVectorGraphicsSession();
+    const colourless = createSourceApp({
+      ...nativeAppOptions(new TestInput(), new TestOutput(), {
+        environment: { noColor: true },
+        nativeSession: native.session,
+      }),
+    });
+    cleanups.push(async () => {
+      try {
+        await colourless.close();
+      } finally {
+        native.session.dispose();
+      }
+    });
+    await colourless.start();
+    // Without colour the app is drawn in cells: that is an answer, not an open question.
+    expect(colourless.capabilities.get("images")).toMatchObject({
+      state: "unsupported",
+      source: "probe",
+    });
+  });
+
+  it.each(["direct", "ssh"] as const)(
+    "says what the engine draws on a %s route before, without and after the proof",
+    async (route) => {
       const native = nativeVectorGraphicsSession();
+      native.setDrawn("cell", "holding");
       const app = createSourceApp({
         ...nativeAppOptions(new TestInput(), new TestOutput(), {
-          environment,
+          environment: { route },
           nativeSession: native.session,
         }),
       });
@@ -498,13 +501,44 @@ describe("public image capability", () => {
           native.session.dispose();
         }
       });
+      const renderer = (terminal: string) =>
+        detectEnvironment({ environment: { TERM: terminal }, capabilities: app.capabilities })
+          .graphics.renderer;
       await app.start();
-      expect(app.capabilities.supports("images")).toBe(false);
-      expect(app.capabilities.get("images")).toMatchObject({
-        state,
-        source: "probe",
-      });
-    }
+      const witness = requireWitness(native.witness());
+      native.setProof(null);
+      await app.invalidate();
+      // Nothing is painted yet: only a terminal that speaks the protocol is laid out for pixels.
+      expect(renderer("xterm-kitty")).toMatchObject({ value: "kitty", confidence: "inferred" });
+      expect(renderer("xterm-256color")).toMatchObject({ value: "cell" });
+
+      // No answer: the frames are cells, whatever the terminal is called.
+      native.setDrawn("cell", "open");
+      await app.invalidate();
+      expect(renderer("xterm-kitty")).toMatchObject({ value: "cell", confidence: "inferred" });
+
+      // The window after the first frame lays out for pixels ahead of the proof.
+      native.setDrawn("cell", "pending");
+      await app.invalidate();
+      expect(renderer("xterm-256color")).toMatchObject({ value: "kitty" });
+
+      // A late proof.
+      native.setProof(nativeGraphicsProof(witness));
+      native.setDrawn("kitty", "open");
+      await app.invalidate();
+      expect(app.capabilities.get("images").state).toBe("observed");
+      expect(renderer("xterm-kitty")).toMatchObject({ value: "kitty", confidence: "observed" });
+    },
+  );
+
+  it("says cells for an app whose frames the host writes, whatever the terminal is", async () => {
+    const app = createSourceApp(appOptions(new TestInput(), new TestOutput()));
+    cleanups.push(() => app.close().then(() => undefined));
+    await app.start();
+    expect(
+      detectEnvironment({ environment: { TERM: "xterm-kitty" }, capabilities: app.capabilities })
+        .graphics.renderer.value,
+    ).toBe("cell");
   });
 });
 
@@ -513,13 +547,16 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
   readonly witness: () => NativeVectorGraphicsWitness | null;
   readonly setProof: (proof: unknown) => void;
   readonly invalidateOnResize: () => void;
-  readonly setUnavailable: (unavailable: boolean) => void;
+  readonly setDrawn: (backend: "cell" | "kitty", proof: DrawnProof) => void;
   readonly mouseLeaseOperations: () => readonly ("acquire" | "release")[];
 }> {
   const session = new FramedFakeNativeSession();
   let witness: NativeVectorGraphicsWitness | null = null;
   let proof: unknown = null;
-  let unavailable = false;
+  let drawn: { readonly backend: "cell" | "kitty"; readonly proof: DrawnProof } = {
+    backend: "kitty",
+    proof: "open",
+  };
   let invalidateOnResize = false;
   let resizeGeneration = 0;
   const mouseLeases: ("acquire" | "release")[] = [];
@@ -541,7 +578,8 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
         nativeSessionGeneration: "1",
         nativeRouteGeneration: witness === null ? "direct" : "native-graphics-1",
         resizeGeneration: String(resizeGeneration),
-        graphicsProof: unavailable ? "cells" : "open",
+        renderBackend: drawn.backend,
+        graphicsProof: drawn.proof,
       }),
     },
     bindHostRouteWitness: {
@@ -584,8 +622,8 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
     invalidateOnResize: (): void => {
       invalidateOnResize = true;
     },
-    setUnavailable: (next: boolean): void => {
-      unavailable = next;
+    setDrawn: (backend: "cell" | "kitty", state: DrawnProof): void => {
+      drawn = { backend, proof: state };
     },
     mouseLeaseOperations: () => Object.freeze([...mouseLeases]),
   });

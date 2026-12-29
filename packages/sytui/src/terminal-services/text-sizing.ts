@@ -5,6 +5,7 @@ import type { SytuiTerminalEnvironment } from "../facade-types.ts";
  * Whether `textScale` text is drawn through Kitty's text sizing protocol (OSC 66). It needs the
  * opt-in and Kitty itself, directly or over SSH (the sequence travels in the byte stream). A
  * multiplexer or Mosh sits between the app and the terminal and does not pass the sequence on.
+ * A terminal the engine owns is also asked its version: Kitty before 0.40 gets unscaled text.
  */
 export function textSizingEnabled(
   setting: boolean | undefined,

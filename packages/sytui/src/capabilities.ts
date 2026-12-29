@@ -111,22 +111,46 @@ type NativeGraphicsEvidenceSession = Pick<
 >;
 type ImageState = "observed" | "unsupported" | "unknown";
 
+/**
+ * How the engine lays out the next frame: for `pixels`, for `cells`, or still `expected` from what
+ * the terminal is, before the first frame while the start questions are out.
+ */
+export type DrawnRoute = "pixels" | "cells" | "expected";
+
 const replyReaders = new WeakMap<object, () => SytuiTerminalReplies | null>();
+const drawnReaders = new WeakMap<object, () => DrawnRoute | null>();
 
 /** The terminal's answers to the start-up questions of the app that owns `capabilities`. */
 export function terminalReplies(capabilities: object): SytuiTerminalReplies | null {
   return replyReaders.get(capabilities)?.() ?? null;
 }
 
-function readReplies(session: NativeGraphicsEvidenceSession | null): SytuiTerminalReplies | null {
-  let observation: ReturnType<NonNullable<NativeSessionHandle["terminalObservation"]>> | undefined;
+/** The route the app that owns `capabilities` draws on; null while no terminal session says. */
+export function drawnRoute(capabilities: object): DrawnRoute | null {
+  return drawnReaders.get(capabilities)?.() ?? null;
+}
+
+type Observation = ReturnType<NonNullable<NativeSessionHandle["terminalObservation"]>>;
+
+function readObservation(session: NativeGraphicsEvidenceSession | null): Observation | null {
   try {
-    observation = session?.terminalObservation?.();
+    return session?.terminalObservation?.() ?? null;
   } catch {
     // A session disposed by an earlier failure has no answers; that failure is the one to report.
     return null;
   }
-  if (!observation) return null;
+}
+
+function drawnBy(observation: Observation | null): DrawnRoute | null {
+  if (observation === null) return null;
+  if (observation.renderBackend === "kitty" || observation.graphicsProof === "pending") {
+    return "pixels";
+  }
+  return observation.graphicsProof === "holding" ? "expected" : "cells";
+}
+
+function readReplies(observation: Observation | null): SytuiTerminalReplies | null {
+  if (observation === null) return null;
   const replies = {
     version: observation.terminalVersion ?? null,
     keyboardProtocol: observation.keyboardProtocol === true,
@@ -147,7 +171,9 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
   readonly syncRoute: () => boolean;
   /** The terminal's answers as of the last `bindSession` or `refresh`. */
   readonly replies: () => SytuiTerminalReplies | null;
-  /** Notify subscribers when the image state or the terminal's answers changed. */
+  /** The drawn route as of the last `bindSession` or `refresh`. */
+  readonly drawn: () => DrawnRoute | null;
+  /** Notify subscribers when the image state, the drawn route or the terminal's answers changed. */
   readonly refresh: () => void;
   /** Call `listener` when the bound session changes, which changes the image proof. */
   readonly subscribe: (listener: () => void) => () => void;
@@ -232,12 +258,16 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
   let lastState: SytuiCapabilityRecord["state"] = "unknown";
   let replies: SytuiTerminalReplies | null = null;
   let repliesKey = "null";
+  let drawn: DrawnRoute | null = null;
   const refresh = (): void => {
     const { state } = currentRecord(ledger.snapshot, true);
-    const answers = readReplies(session);
+    const observation = readObservation(session);
+    const answers = readReplies(observation);
     const answersKey = JSON.stringify(answers);
-    if (state === lastState && answersKey === repliesKey) return;
+    const route = drawnBy(observation);
+    if (state === lastState && answersKey === repliesKey && route === drawn) return;
     lastState = state;
+    drawn = route;
     replies = answers;
     repliesKey = answersKey;
     for (const listener of listeners) listener();
@@ -250,13 +280,16 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
       boundWitness = null;
       onCells = null;
       lastState = "unknown";
-      replies = readReplies(session);
+      const observation = readObservation(session);
+      replies = readReplies(observation);
       repliesKey = JSON.stringify(replies);
+      drawn = drawnBy(observation);
       if (session !== null) syncRoute();
       for (const listener of listeners) listener();
     },
     syncRoute,
     replies: () => replies,
+    drawn: () => drawn,
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -333,6 +366,7 @@ export function createCapabilityInspection(
     imageCapabilityRecord(hostRouteWitness(snapshot), "unknown"),
   subscribeImages: (listener: () => void) => () => void = () => () => undefined,
   readTerminalReplies?: () => SytuiTerminalReplies | null,
+  readDrawnRoute?: () => DrawnRoute | null,
 ): SytuiCapabilityInspection {
   const readSnapshot = (): SytuiCapabilitySnapshot => {
     const snapshot = ledger.snapshot;
@@ -389,6 +423,7 @@ export function createCapabilityInspection(
     },
   });
   if (readTerminalReplies !== undefined) replyReaders.set(inspection, readTerminalReplies);
+  if (readDrawnRoute !== undefined) drawnReaders.set(inspection, readDrawnRoute);
   return inspection;
 }
 
