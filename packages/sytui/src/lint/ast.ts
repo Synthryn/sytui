@@ -24,9 +24,20 @@ export interface Rule {
   create(context: RuleContext): Visitors;
 }
 
+/** Messages quote the source being linted, whose strings may hold terminal escape sequences. */
+const printable = (text: string): string =>
+  text.replace(
+    /[\p{Cc}\p{Cf}]/gu,
+    (character) => `\\u{${(character.codePointAt(0) ?? 0).toString(16)}}`,
+  );
+
 export const rule = (description: string, create: Rule["create"]): Rule => ({
   meta: { type: "problem", docs: { description }, schema: [] },
-  create,
+  create: (context) =>
+    create({
+      sourceCode: context.sourceCode,
+      report: ({ node, message }) => context.report({ node, message: printable(message) }),
+    }),
 });
 
 export function isNode(value: unknown): value is Node {

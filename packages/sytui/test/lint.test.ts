@@ -73,6 +73,17 @@ describe("lint plugin", () => {
     ]);
   });
 
+  it("quotes control characters of the linted source as escapes", () => {
+    const { findings } = lint(
+      "control",
+      'export const a = <div className={"flex \\u001b]52;c;aGk=\\u0007"} />;',
+    );
+    expect(findings.map((finding) => finding.message)).toEqual([
+      expect.stringContaining("\\u{1b}]52;c;aGk=\\u{7}"),
+    ]);
+    expect(findings.map((finding) => finding.message).join("")).not.toMatch(/\p{Cc}/u);
+  });
+
   it("reports the habits that do not work in a terminal", () => {
     const { findings } = lint(
       "habits",
