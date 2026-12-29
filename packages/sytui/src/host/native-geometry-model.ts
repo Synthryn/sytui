@@ -32,7 +32,7 @@ export interface NativeGeometrySides {
 }
 
 /** One flag for each axis. */
-export interface NativeGeometryAxes {
+interface NativeGeometryAxes {
   readonly columns: boolean;
   readonly rows: boolean;
 }
