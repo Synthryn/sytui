@@ -506,6 +506,19 @@ pub(crate) fn compact_style_class(style: TextStyle) -> CompactStyleClass {
     }
 }
 
+/// The compact style with the palette entry `index` as its foreground.
+pub(super) fn with_foreground(style: TextStyle, index: u8) -> TextStyle {
+    let id = style.id();
+    let Some((background, _)) = compact_background(id) else { return style };
+    let attributes = id & ((1 << COMPACT_FOREGROUND_SHIFT) - 1);
+    style.with_id(
+        COMPACT_STYLE_MARKER
+            | attributes
+            | (compact_color_field(CompactColor::Ansi16(index)) << COMPACT_FOREGROUND_SHIFT)
+            | (compact_color_field(background) << COMPACT_BACKGROUND_SHIFT),
+    )
+}
+
 /// What a cell of `style` shows when it prints a blank: its background and whether its glyph is
 /// concealed. `None` when a blank shows more than that, or the style is defined by a host table.
 pub(crate) fn blank_look(style: TextStyle) -> Option<(AnsiColor, bool)> {

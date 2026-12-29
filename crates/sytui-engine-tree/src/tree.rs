@@ -94,6 +94,14 @@ pub(crate) enum TextSizing {
     On,
 }
 
+/// Whether graphics or cells draw the terminal's frames; see `Engine::set_pixel_route`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum FrameRoute {
+    #[default]
+    Graphics,
+    Cells,
+}
+
 /// Retained engine state: the node tree, handles and derived indexes.
 #[derive(Clone, Debug)]
 pub struct EngineState {
@@ -115,6 +123,8 @@ pub struct EngineState {
     pub(crate) cell_pixel_metrics: Option<crate::PixelDimensions>,
     /// The cell size the terminal's window size gives, for layout where frames draw cells only.
     pub(crate) reported_cell: Option<crate::PixelDimensions>,
+    /// What draws this terminal's frames; a measured cell alone does not say.
+    pub(crate) frame_route: FrameRoute,
     /// The terminal's own default foreground and background; `None` where it reported none.
     pub(crate) default_colors: [Option<[u8; 3]>; 2],
     /// Whether frames draw display typography as pixels, so layout reserves its shaped widths.

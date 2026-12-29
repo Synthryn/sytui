@@ -508,8 +508,19 @@ impl ScreenBuffer {
         background: TextStyle,
     ) -> Result<(), ScreenBufferError> {
         let index = self.checked_index(row, column)?;
+        let style = self.storage.cells[index].style;
+        self.set_style_at(row, column, crate::render::inherit_compact_background(style, background))
+    }
+
+    /// Restyle a cell, keeping its glyph.
+    pub(crate) fn set_style_at(
+        &mut self,
+        row: usize,
+        column: usize,
+        style: TextStyle,
+    ) -> Result<(), ScreenBufferError> {
+        let index = self.checked_index(row, column)?;
         let cell = &mut self.storage.cells[index];
-        let style = crate::render::inherit_compact_background(cell.style, background);
         if style == cell.style {
             return Ok(());
         }

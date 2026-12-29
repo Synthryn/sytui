@@ -1,5 +1,6 @@
 //! Cell shading: paints clipped rectangles and shadows with color composited over the backdrop.
 
+use super::Backdrop;
 use super::{
     AnsiColorDepth, CellSidecar, Edges, FramePipelineError, Lowering, MIN_SHADOW_ALPHA, PaintColor,
     PaintRect, PaintSurface, PaletteColor, Rgb, Scope, TextExtent, TextLayoutOptions, TextRun,
@@ -7,6 +8,48 @@ use super::{
     note_unfaded, paint_rect, palette_style, rgb_background, rgb_foreground, sample_gradient,
     sample_gradient_at, shade, surround,
 };
+use crate::{CompositeFrame, FrameWarning, compose};
+
+/// What the finished surfaces compose onto.
+pub(super) struct Canvas {
+    pub(super) columns: usize,
+    pub(super) rows: usize,
+    pub(super) depth: AnsiColorDepth,
+    /// The authored colour behind each cell.
+    pub(super) backdrop: Backdrop,
+}
+
+impl Canvas {
+    /// Compose the screen; in sixteen colours, keep its text readable on the authored colours.
+    pub(super) fn finish(
+        &self,
+        surfaces: &[PaintSurface],
+        warnings: Vec<FrameWarning>,
+    ) -> Result<CompositeFrame, FramePipelineError> {
+        let mut frame = compose(self.columns, self.rows, surfaces)?.with_warnings(warnings);
+        if self.depth == AnsiColorDepth::Ansi16 {
+            frame.keep_text_readable(|row, column| {
+                let cell =
+                    PaintRect::new(i32::try_from(column).ok()?, i32::try_from(row).ok()?, 1, 1);
+                self.backdrop.at(cell)
+            });
+        }
+        Ok(frame)
+    }
+}
+
+/// Draw the cells coloured by halves; text painted at or above them keeps its cell whole.
+pub(super) fn push_halves(
+    surfaces: &mut Vec<PaintSurface>,
+    halves: Vec<Half>,
+    texts: &[TextExtent],
+    (sidecar, profile, depth): (&CellSidecar, UnicodeProfile, AnsiColorDepth),
+) -> Result<(), FramePipelineError> {
+    for half in halves {
+        half.surfaces(sidecar, profile, depth, half.below(texts), surfaces)?;
+    }
+    Ok(())
+}
 
 /// A cell coloured in two parts by a block glyph.
 pub(super) struct Half {
@@ -23,16 +66,16 @@ pub(super) struct Half {
 }
 
 impl Half {
-    /// Append what draws this cell; `covered` says text sits there.
-    /// Whether text is drawn above this cell: it keeps the cell whole, and so do the blanks
-    /// between its words.
+    /// Whether text is drawn in this cell, at this paint order or above it: it keeps the cell
+    /// whole, and so do the blanks between its words.
     pub(super) fn below(&self, texts: &[TextExtent]) -> bool {
         texts.iter().any(|text| {
-            (text.z_index, text.order) > (self.z_index, self.order)
+            (text.z_index, text.order) >= (self.z_index, self.order)
                 && intersect(text.cells, self.cell) == Some(self.cell)
         })
     }
 
+    /// Append what draws this cell; `covered` says text sits there.
     pub(super) fn surfaces(
         &self,
         sidecar: &CellSidecar,
@@ -414,6 +457,8 @@ impl Lowering<'_> {
                     visible = None;
                 } else if let Some(color) = visible {
                     self.backdrop.paint(cell, color);
+                    // A whole cell of a layer above hides the rim of one below.
+                    self.halves.retain(|half| half.order != order || half.cell != cell);
                 }
                 run = match (run, visible) {
                     (Some((cells, color)), Some(next)) if color == next => {

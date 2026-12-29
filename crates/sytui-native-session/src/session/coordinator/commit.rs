@@ -188,6 +188,8 @@ fn prepare_candidate(
     candidate.set_default_colors(foreground, background);
     candidate.set_pixel_text(terminal.draws_pixel_text());
     candidate
+        .set_pixel_route(terminal.renders_kitty_graphics() || terminal.graphics_pending_window());
+    candidate
         .set_text_sizing(terminal.draws_scaled_text() && text_sizing_enabled(&pending.context));
     candidate.set_program_environment(sytui_engine::ProgramEnvironment {
         dark: pending.context.dark,

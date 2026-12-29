@@ -198,7 +198,9 @@ impl Lowering<'_> {
             .collect::<Result<Vec<_>, _>>()?;
         let frame = TextRunBuffer::new(&runs, self.profile)?
             .layout(usize::try_from(width).unwrap_or(usize::MAX), TextLayoutOptions::default())?;
-        self.push_text(order, z_index, scope, PaintRect::new(x, y, width, 1), frame);
+        // The colours are composited already: the surface must not fade with its group again.
+        let settled = Scope { alpha: u8::MAX, base: None, ..*scope };
+        self.push_text(order, z_index, &settled, PaintRect::new(x, y, width, 1), frame);
         Ok(())
     }
 }

@@ -248,6 +248,7 @@ impl EngineState {
             reported_cell: None,
             default_colors: [None; 2],
             pixel_text: true,
+            frame_route: super::FrameRoute::Graphics,
             text_sizing: super::TextSizing::Off,
             render_cache: RenderCache::default(),
             last_composite: None,

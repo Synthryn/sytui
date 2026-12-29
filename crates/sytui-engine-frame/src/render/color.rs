@@ -53,7 +53,7 @@ pub(super) fn sgr(codes: &[String]) -> String {
     sequences
 }
 
-fn draws_shapes(text: &str) -> bool {
+pub(super) fn draws_shapes(text: &str) -> bool {
     text.chars().next().is_some_and(|first| {
         matches!(first, '\u{2500}'..='\u{259f}' | '\u{2800}'..='\u{28ff}' | '\u{1fb00}'..='\u{1fbff}')
     })
@@ -102,25 +102,30 @@ pub(super) fn readable_pair(mut style: AnsiStyle, text: &str, depth: AnsiColorDe
     else {
         return style;
     };
-    let AnsiColor::Ansi16(background) = lower_color(style.background, depth) else { return style };
-    let behind_drawn = ansi16_rgb(background % 16);
+    if let Some(entry) = readable_entry(authored, behind) {
+        style.foreground = AnsiColor::Ansi16(entry);
+    }
+    style
+}
+
+/// The palette entry `text` needs to stay readable on `behind` in sixteen colors; `None` when its
+/// nearest entry reads, or the pair was authored faint.
+pub(super) fn readable_entry(text: (u8, u8, u8), behind: (u8, u8, u8)) -> Option<u8> {
+    let behind_drawn = ansi16_rgb(nearest_ansi16(behind));
     let contrast_drawn = |index| contrast(ansi16_rgb(index), behind_drawn);
-    let drawn = nearest_ansi16(authored);
+    let drawn = nearest_ansi16(text);
     // A pair authored faint stays faint.
-    if contrast_drawn(drawn) >= MIN_PAIR_CONTRAST || contrast(authored, behind) < MIN_PAIR_CONTRAST
-    {
-        return style;
+    if contrast_drawn(drawn) >= MIN_PAIR_CONTRAST || contrast(text, behind) < MIN_PAIR_CONTRAST {
+        return None;
     }
     let sibling = drawn ^ 8;
-    let readable = if contrast_drawn(sibling) >= MIN_PAIR_CONTRAST {
+    Some(if contrast_drawn(sibling) >= MIN_PAIR_CONTRAST {
         sibling
     } else if contrast_drawn(0) > contrast_drawn(15) {
         0
     } else {
         15
-    };
-    style.foreground = AnsiColor::Ansi16(readable);
-    style
+    })
 }
 
 /// The WCAG contrast ratio of two colors.

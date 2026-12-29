@@ -354,7 +354,7 @@ impl PaintSurface {
 /// The composed screen and the top-most visible cursor.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompositeFrame {
-    screen: ScreenBuffer,
+    pub(crate) screen: ScreenBuffer,
     cursor: Option<CursorLocation>,
     warnings: Vec<crate::FrameWarning>,
     selection_colors: crate::SelectionColors,

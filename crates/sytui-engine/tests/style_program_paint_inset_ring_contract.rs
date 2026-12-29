@@ -170,7 +170,18 @@ fn composed_gradient_utilities_resolve_the_stops_variable_across_candidates() {
     scene.push(style(2, "background", word("default")));
     let (packets, ids) = composed(&[11, 12, 13]);
     let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
-    assert_red_to_blue(&mut engine);
+    let frame = commit(&mut engine, 20);
+    // The utilities mix in oklab. The theme's red-500 and blue-500 are cut into CSS samples at
+    // every eighth and mixed straight between them; these are the values at the cell centres,
+    // each within 3 of the exact mix.
+    for (column, (red, green, blue)) in
+        [(236, 68, 83), (205, 97, 127), (171, 114, 166), (132, 122, 202), (81, 127, 237)]
+            .into_iter()
+            .enumerate()
+    {
+        let expected = AnsiColor::TrueColor { red, green, blue };
+        assert_eq!(background(&frame, 0, column), expected, "cell {column}");
+    }
 }
 
 #[test]
