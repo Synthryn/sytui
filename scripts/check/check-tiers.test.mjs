@@ -313,7 +313,12 @@ void test("runs both runtimes' packed consumers in the declared CI job", () => {
     /if: matrix\.shard == 'runtime-bun'\n +run: npm install --global bun@1\.3\.\d+\n/u,
   );
   assert.match(full, /- \{ tier: heavy, shard: runtime-bun, /u);
+  assert.match(
+    full,
+    /if: matrix\.shard == 'runtime-deno'\n +run: npm install --global deno@\d+\.\d+\.\d+\n/u,
+  );
   const heavy = tierSteps("heavy").map(({ id }) => id);
+  assert.ok(heavy.includes("runtime-host-deno"));
   for (const runtime of ["node", "bun"]) {
     for (const consumer of ["host", "slice", "showcase"]) {
       assert.ok(heavy.includes(`runtime-${consumer}-${runtime}`), `${consumer} ${runtime}`);

@@ -128,6 +128,7 @@ const OWN_STEPS = {
         `pack:install:${runtime}`,
       ]),
     ]),
+    step("runtime-host-deno", ["pnpm", "--dir", "packages/sytui", "run", "runtime:smoke:deno"]),
     step("rust-sanitizer", sanitizerArgv(ASAN_WORKSPACE), {
       env: {
         ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1:abort_on_error=1",
@@ -233,6 +234,7 @@ export const SHARDS = Object.freeze({
   },
   "runtime-node": runtimeShard("node"),
   "runtime-bun": runtimeShard("bun"),
+  "runtime-deno": { needs: ["build"], steps: ["runtime-host-deno"] },
   "docs-audit": { steps: ["docs-build", "audit-npm", "audit-cargo"] },
 });
 

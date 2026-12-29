@@ -146,6 +146,8 @@ jobs:
       - run: pnpm run build:typescript
       - run: node scripts/release/npm-stage.mjs main --out=dist/npm --require-all --source="$GITHUB_SHA"
       - run: node scripts/release/npm-stage.mjs verify --out=dist/npm
+      - name: Check pnpm, Yarn Plug'n'Play and an unsupported Node
+        run: node scripts/release/package-managers.mjs dist/npm
       - if: github.event_name != 'push'
         run: node scripts/release/npm-stage.mjs publish --out=dist/npm --tag=latest --provenance --dry-run
       - if: github.event_name == 'push'

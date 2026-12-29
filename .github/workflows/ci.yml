@@ -211,6 +211,9 @@ jobs:
       - name: Install Bun
         if: matrix.shard == 'runtime-bun'
         run: npm install --global bun@1.3.14
+      - name: Install Deno
+        if: matrix.shard == 'runtime-deno'
+        run: npm install --global deno@2.9.10
       - name: Install the sanitizer toolchain
         if: startsWith(matrix.shard, 'asan-') || matrix.shard == 'tsan' || matrix.shard == 'miri'
         run: rustup toolchain install nightly-2026-09-21 --profile minimal --component rust-src,miri
@@ -261,6 +264,7 @@ jobs:
           - { tier: heavy, shard: artifact, timeout: 40 }
           - { tier: heavy, shard: runtime-node, timeout: 45 }
           - { tier: heavy, shard: runtime-bun, timeout: 45 }
+          - { tier: heavy, shard: runtime-deno, timeout: 45 }
           - { tier: heavy, shard: docs-audit, timeout: 20 }
     env: *tier-env
     steps: *tier-steps
