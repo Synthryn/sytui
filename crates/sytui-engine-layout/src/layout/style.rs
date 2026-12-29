@@ -64,26 +64,80 @@ pub struct LayoutAutoMargin {
     pub left: bool,
 }
 
-/// `calc()` of a percentage and an offset, as `width` and `height`.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
-pub struct LayoutCalc {
-    /// The width, when it needs the containing width.
-    pub width: Option<LayoutCalcLength>,
-    /// The height, when it needs the containing height.
-    pub height: Option<LayoutCalcLength>,
+/// The property a [`LayoutCalc`] finishes.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutCalcProperty {
+    /// `width`.
+    Width,
+    /// `height`.
+    Height,
+    /// `min-width`.
+    MinWidth,
+    /// `min-height`.
+    MinHeight,
+    /// `max-width`.
+    MaxWidth,
+    /// `max-height`.
+    MaxHeight,
+    /// `flex-basis`.
+    FlexBasis,
+    /// `margin-top`.
+    MarginTop,
+    /// `margin-right`.
+    MarginRight,
+    /// `margin-bottom`.
+    MarginBottom,
+    /// `margin-left`.
+    MarginLeft,
+    /// `padding-top`.
+    PaddingTop,
+    /// `padding-right`.
+    PaddingRight,
+    /// `padding-bottom`.
+    PaddingBottom,
+    /// `padding-left`.
+    PaddingLeft,
+    /// `top`.
+    Top,
+    /// `right`.
+    Right,
+    /// `bottom`.
+    Bottom,
+    /// `left`.
+    Left,
+    /// `row-gap`, a share of the node's own content box.
+    RowGap,
+    /// `column-gap`, a share of the node's own content box.
+    ColumnGap,
 }
 
-/// A share of the containing size, plus cells.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
-pub struct LayoutCalcLength {
-    /// Signed basis points of the containing size.
-    pub basis_points: i32,
-    /// Signed cells in units of [`Self::OFFSET_SCALE`].
-    pub offset: i64,
+/// A length with a percentage whose basis is known only after the solve.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutCalc {
+    /// What the length sizes.
+    pub property: LayoutCalcProperty,
+    /// The length.
+    pub length: LayoutCalcLength,
+}
+
+/// `calc()`, `min()` or `max()` over shares of the containing size.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutCalcLength {
+    /// A share of the containing size, plus cells.
+    Sum {
+        /// Signed basis points of the containing size.
+        basis_points: i32,
+        /// Signed cells in units of [`Self::OFFSET_SCALE`].
+        offset: i64,
+    },
+    /// The smallest of the parts.
+    Min(Arc<[Self]>),
+    /// The largest of the parts.
+    Max(Arc<[Self]>),
 }
 
 impl LayoutCalcLength {
-    /// Units of [`Self::offset`] in one cell.
+    /// Units of a [`Self::Sum`] offset in one cell.
     pub const OFFSET_SCALE: i64 = 100_000;
 }
 

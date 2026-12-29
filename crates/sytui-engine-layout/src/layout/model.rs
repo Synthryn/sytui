@@ -380,8 +380,8 @@ pub struct LayoutNode {
     pub max_height: Option<u32>,
     /// Percentage bounds that take the place of the fixed bounds above.
     pub percent_bounds: LayoutPercentBounds,
-    /// `calc()` sizes whose percentage basis is known only after the solve.
-    pub calc: LayoutCalc,
+    /// Lengths whose percentage basis is known only after the solve.
+    pub calc: Vec<LayoutCalc>,
     /// Outer insets in signed cells; negative values overlap neighbours.
     pub margin: LayoutMargin,
     /// Sides whose margin is `auto` and absorbs free space.
@@ -510,7 +510,7 @@ impl LayoutNode {
             min_height: None,
             max_height: None,
             percent_bounds: LayoutPercentBounds::default(),
-            calc: LayoutCalc::default(),
+            calc: Vec::new(),
             margin: LayoutMargin::default(),
             margin_auto: LayoutAutoMargin::default(),
             display: LayoutDisplay::default(),

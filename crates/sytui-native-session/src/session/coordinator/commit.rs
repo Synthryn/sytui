@@ -436,6 +436,7 @@ pub(in crate::session) fn apply_pending_commit(
         frame.ansi().spans(),
         layout.viewport.rows,
     )?;
+    candidate.set_motion_cell_frames(!terminal.renders_kitty_graphics());
     applied.motion_wake_delay_micros = candidate
         .motion_wake_delay_micros(|node| {
             layout

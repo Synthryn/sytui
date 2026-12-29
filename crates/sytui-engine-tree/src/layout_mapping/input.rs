@@ -351,6 +351,13 @@ impl LayoutMapper {
             &style_context,
             containing.axes(),
         )?;
+        Self::map_calc(
+            &retained.styles,
+            &mut node,
+            &style_context,
+            containing.axes(),
+            context.parent_axis,
+        );
         if context.auto_width == AutoWidth::Grid {
             Self::defer_grid_calc(&retained.styles, &mut node, &style_context);
         }
@@ -435,10 +442,14 @@ impl LayoutMapper {
         node: &mut LayoutNode,
         context: &StyleResolutionContext,
     ) {
-        let calc =
-            |key: &str, axis| Self::calc_on(styles.get(key)?, context, axis, KnownAxes::default());
-        node.calc.width = calc(STYLE_WIDTH, StyleUnitAxis::Width);
-        node.calc.height = calc(STYLE_HEIGHT, StyleUnitAxis::Height);
+        for (key, property, axis) in [
+            (STYLE_WIDTH, crate::LayoutCalcProperty::Width, StyleUnitAxis::Width),
+            (STYLE_HEIGHT, crate::LayoutCalcProperty::Height, StyleUnitAxis::Height),
+        ] {
+            if let Some(value) = styles.get(key) {
+                Self::calc_of(node, property, value, context, axis, KnownAxes::default());
+            }
+        }
     }
 
     /// The engine places a scrollbar thumb from its container's scroll state (`scroll_thumb`).

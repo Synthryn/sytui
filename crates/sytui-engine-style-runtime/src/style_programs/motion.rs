@@ -96,6 +96,10 @@ struct NodeMotion {
     overlaid: bool,
 }
 
+/// Frame spacing on cells: of a transition, and of a looping animation.
+const CELL_TRANSITION_MICROS: u64 = 33_000;
+const CELL_LOOP_MICROS: u64 = 100_000;
+
 /// Motion state of every node that declares a transition or animation.
 #[derive(Clone, Debug)]
 pub struct ProgramMotion {
@@ -103,12 +107,18 @@ pub struct ProgramMotion {
     pub now_micros: u64,
     /// Delay between the frames of a playing transition or animation.
     frame_micros: u64,
+    cell_frames: bool,
     nodes: BTreeMap<NodeId, NodeMotion>,
 }
 
 impl Default for ProgramMotion {
     fn default() -> Self {
-        Self { now_micros: 0, frame_micros: FRAME_MICROS, nodes: BTreeMap::new() }
+        Self {
+            now_micros: 0,
+            frame_micros: FRAME_MICROS,
+            cell_frames: false,
+            nodes: BTreeMap::new(),
+        }
     }
 }
 
@@ -509,6 +519,12 @@ impl ProgramMotion {
         self.nodes.is_empty()
     }
 
+    /// Say whether frames are drawn as cells. A fade moves in coarse steps there, so it wakes
+    /// less often than a pixel frame would.
+    pub fn set_cell_frames(&mut self, cells: bool) {
+        self.cell_frames = cells;
+    }
+
     /// Pace the frames of playing transitions and animations at `micros` instead of the native
     /// frame clock, for a route that cannot carry every frame.
     pub fn set_frame_micros(&mut self, micros: u64) {
@@ -568,6 +584,10 @@ impl ProgramMotion {
         }
     }
 
+    fn pace(&self, cell_micros: u64) -> u64 {
+        if self.cell_frames { self.frame_micros.max(cell_micros) } else { self.frame_micros }
+    }
+
     /// Delay until the next frame while anything visible plays; `None` when the session is idle.
     /// A node `visible` rejects (scrolled out, clipped, hidden) schedules nothing: its state
     /// follows the clock, so the next commit that shows it samples it where it stands.
@@ -577,11 +597,11 @@ impl ProgramMotion {
             .filter(|(node, _)| visible(**node))
             .filter_map(|(_, motion)| {
                 if !motion.tracks.is_empty() {
-                    return Some(self.frame_micros);
+                    return Some(self.pace(CELL_TRANSITION_MICROS));
                 }
                 motion
                     .animation_live(self.now_micros)
-                    .then(|| motion.animation_wake(self.now_micros, self.frame_micros))
+                    .then(|| motion.animation_wake(self.now_micros, self.pace(CELL_LOOP_MICROS)))
             })
             .min()
     }

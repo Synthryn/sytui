@@ -1,5 +1,7 @@
 //! Lowers a node's style map into layout properties, one key group at a time.
 
+use crate::{LayoutCalc, LayoutCalcProperty};
+
 use super::{
     Arc, BTreeMap, KnownAxes, LayoutAlign, LayoutAxis, LayoutInset, LayoutLength, LayoutMapper,
     LayoutMappingError, LayoutNode, LayoutOverflow, LayoutPositionInsets, LayoutText,
@@ -107,20 +109,130 @@ impl LayoutMapper {
         self.cells(value, key, low.context, axis, low.containing_available)
     }
 
-    /// The `calc()` of a size the solver has to finish.
-    pub(super) fn calc_on(
+    /// Record every length the solver has to finish, in the order the values themselves apply.
+    pub(super) fn map_calc(
+        styles: &BTreeMap<String, PropertyValue>,
+        node: &mut LayoutNode,
+        context: &StyleResolutionContext,
+        available: KnownAxes,
+        parent_axis: LayoutAxis,
+    ) {
+        use LayoutCalcProperty as P;
+        use StyleUnitAxis::{Height, Width};
+        // Shorthands first: a longhand replaces what they recorded.
+        for (key, value) in styles {
+            let (properties, axis): (&[P], _) = match key.as_str() {
+                STYLE_INSET => (&[P::Top, P::Right, P::Bottom, P::Left], Width),
+                STYLE_MARGIN => {
+                    (&[P::MarginTop, P::MarginRight, P::MarginBottom, P::MarginLeft], Width)
+                }
+                STYLE_PADDING => {
+                    (&[P::PaddingTop, P::PaddingRight, P::PaddingBottom, P::PaddingLeft], Width)
+                }
+                STYLE_GAP => (&[P::RowGap, P::ColumnGap], Width),
+                _ => continue,
+            };
+            for property in properties {
+                Self::calc_of(node, *property, value, context, axis, available);
+            }
+        }
+        for (key, value) in styles {
+            let (properties, axis): (&[P], _) = match key.as_str() {
+                STYLE_INSET_INLINE | "insetInline" => (&[P::Right, P::Left], Width),
+                STYLE_INSET_BLOCK | "insetBlock" => (&[P::Top, P::Bottom], Height),
+                STYLE_PADDING_INLINE | "paddingInline" => {
+                    (&[P::PaddingRight, P::PaddingLeft], Width)
+                }
+                STYLE_PADDING_BLOCK | "paddingBlock" => {
+                    (&[P::PaddingTop, P::PaddingBottom], Height)
+                }
+                _ => continue,
+            };
+            for property in properties {
+                Self::calc_of(node, *property, value, context, axis, available);
+            }
+        }
+        for (key, value) in styles {
+            let (property, axis) = match key.as_str() {
+                STYLE_WIDTH => (P::Width, Width),
+                STYLE_HEIGHT => (P::Height, Height),
+                STYLE_MIN_WIDTH | "min-width" => (P::MinWidth, Width),
+                STYLE_MIN_HEIGHT | "min-height" => (P::MinHeight, Height),
+                STYLE_MAX_WIDTH | "max-width" => (P::MaxWidth, Width),
+                STYLE_MAX_HEIGHT | "max-height" => (P::MaxHeight, Height),
+                STYLE_FLEX_BASIS | "flexBasis" => {
+                    (P::FlexBasis, if parent_axis == LayoutAxis::Row { Width } else { Height })
+                }
+                "margin-top" => (P::MarginTop, Height),
+                "margin-right" => (P::MarginRight, Width),
+                "margin-bottom" => (P::MarginBottom, Height),
+                "margin-left" => (P::MarginLeft, Width),
+                STYLE_PADDING_TOP | "paddingTop" => (P::PaddingTop, Height),
+                STYLE_PADDING_RIGHT | "paddingRight" => (P::PaddingRight, Width),
+                STYLE_PADDING_BOTTOM | "paddingBottom" => (P::PaddingBottom, Height),
+                STYLE_PADDING_LEFT | "paddingLeft" => (P::PaddingLeft, Width),
+                STYLE_TOP => (P::Top, Height),
+                STYLE_RIGHT => (P::Right, Width),
+                STYLE_BOTTOM => (P::Bottom, Height),
+                STYLE_LEFT => (P::Left, Width),
+                STYLE_ROW_GAP | "rowGap" => (P::RowGap, Height),
+                STYLE_COLUMN_GAP | "columnGap" => (P::ColumnGap, Width),
+                _ => continue,
+            };
+            Self::calc_of(node, property, value, context, axis, available);
+        }
+    }
+
+    /// Set or clear the solver's part of one property.
+    pub(super) fn calc_of(
+        node: &mut LayoutNode,
+        property: LayoutCalcProperty,
         value: &PropertyValue,
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
         available: KnownAxes,
-    ) -> Option<crate::LayoutCalcLength> {
-        let PropertyValue::Text(value) = value else { return None };
+    ) {
+        use LayoutCalcProperty as P;
+        node.calc.retain(|calc| calc.property != property);
+        let PropertyValue::Text(value) = value else { return };
         let value = value.as_str();
         if !lowered::is_lowered(value) {
-            return None;
+            return;
         }
+        // A gap is a share of the node's own box, and CSS measures vertical margins and padding
+        // against the containing width: mapping knows neither, so the solver does both.
+        let vertical =
+            matches!(property, P::MarginTop | P::MarginBottom | P::PaddingTop | P::PaddingBottom);
+        let gap = matches!(property, P::RowGap | P::ColumnGap);
+        let margin =
+            matches!(property, P::MarginTop | P::MarginRight | P::MarginBottom | P::MarginLeft);
+        let padding =
+            matches!(property, P::PaddingTop | P::PaddingRight | P::PaddingBottom | P::PaddingLeft);
         let basis = lowered::Basis::new(context, axis, available);
-        lowered::calc(&lowered::parse(value)?, &basis)
+        // Columns of the containing width in cells of this axis.
+        let scale = if vertical {
+            let metric = |axis: StyleUnitAxis| {
+                i128::from(
+                    context
+                        .pixel_metrics
+                        .map_or_else(
+                            || axis.fallback_pixel_metric(),
+                            |metrics| axis.pixel_metric(metrics),
+                        )
+                        .max(1),
+                )
+            };
+            (metric(StyleUnitAxis::Width), metric(StyleUnitAxis::Height))
+        } else {
+            (1, 1)
+        };
+        // Margins, padding and gaps only hold cells, so a plain percentage is the solver's too.
+        let always = vertical || gap || ((margin || padding) && !available.on(axis));
+        if let Some(length) =
+            lowered::parse(value).and_then(|parsed| lowered::calc(&parsed, &basis, always, scale))
+        {
+            node.calc.push(LayoutCalc { property, length });
+        }
     }
 
     fn bound_on(
@@ -207,11 +319,7 @@ impl LayoutMapper {
     ) -> Result<bool, LayoutMappingError> {
         use StyleUnitAxis::{Height, Width};
         match key {
-            STYLE_HEIGHT => {
-                node.height = self.length_on(value, key, low, Height)?;
-                node.calc.height =
-                    Self::calc_on(value, low.context, Height, low.containing_available);
-            }
+            STYLE_HEIGHT => node.height = self.length_on(value, key, low, Height)?,
             STYLE_MIN_HEIGHT | "min-height" => {
                 (node.min_height, node.percent_bounds.min_height) =
                     self.bound_on(value, key, low, Height)?;
@@ -295,11 +403,13 @@ impl LayoutMapper {
                         PropertyValue::Text(text)
                             if matches!(text.as_str(), "fit-content" | "max-content" | "min-content")
                     );
-                node.shrink_to_fit |=
-                    matches!(value, PropertyValue::Text(text) if text.as_str() == "fit-content");
+                // Outside a flex column the same three keywords shrink a block box to its content.
+                node.shrink_to_fit |= matches!(
+                    value,
+                    PropertyValue::Text(text)
+                        if matches!(text.as_str(), "fit-content" | "max-content" | "min-content")
+                );
                 node.width = self.length_on(value, key, low, Width)?;
-                node.calc.width =
-                    Self::calc_on(value, low.context, Width, low.containing_available);
             }
             STYLE_MARGIN | "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {
                 let (axis, sides): (_, &[usize]) = match key {

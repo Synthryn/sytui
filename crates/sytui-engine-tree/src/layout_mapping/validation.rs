@@ -201,7 +201,11 @@ impl LayoutMapper {
         match value {
             PropertyValue::Integer(_) => Ok((Some(self.dimension(value, key)?), None)),
             PropertyValue::Text(text) if lowered::is_lowered(text.as_str()) => {
-                match Self::lowered(text.as_str(), key, context, axis, containing_available)? {
+                let mut basis = Basis::new(context, axis, containing_available);
+                if key.starts_with("max") {
+                    basis = basis.lenient();
+                }
+                match Self::lowered_on(text.as_str(), key, &basis)? {
                     Resolved::Percent(points) if points <= 100_000 => {
                         Ok((None, Some(points.max(0).unsigned_abs())))
                     }

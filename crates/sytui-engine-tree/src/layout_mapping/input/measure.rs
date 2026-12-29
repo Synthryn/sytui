@@ -161,7 +161,7 @@ impl LayoutMapper {
         let text = text_of(value, key)?;
         let tracks = lowered::parse_tracks(
             text,
-            &Basis::new(context, axis, containing_available),
+            &Basis::new(context, axis, containing_available).lenient(),
             crate::MAX_LAYOUT_GRID_TRACKS,
         )?;
         if implicit && text == "none" {

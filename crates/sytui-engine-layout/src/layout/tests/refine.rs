@@ -2,6 +2,13 @@
 
 use super::*;
 
+fn width_calc(basis_points: i32, offset: i64) -> LayoutCalc {
+    LayoutCalc {
+        property: LayoutCalcProperty::Width,
+        length: LayoutCalcLength::Sum { basis_points, offset },
+    }
+}
+
 fn grow_from_zero(id: u64) -> LayoutNode {
     let mut node = LayoutNode::new(id);
     node.flex_grow = 1;
@@ -19,10 +26,7 @@ fn calc_in_a_flexed_parent_follows_the_solved_width() {
         // `w-[calc(100%-4ch)]`
         let mut child = LayoutNode::new(3);
         child.height = LayoutLength::fixed(1);
-        child.calc.width = Some(LayoutCalcLength {
-            basis_points: 10_000,
-            offset: -4 * LayoutCalcLength::OFFSET_SCALE,
-        });
+        child.calc = vec![width_calc(10_000, -4 * LayoutCalcLength::OFFSET_SCALE)];
         pane.push_child(child);
         root.push_child(pane);
         let mut side = LayoutNode::new(4);
@@ -102,10 +106,7 @@ fn calc_in_a_content_sized_parent_resolves_once_against_the_content_width() {
                 card.position = position;
                 card.border = LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 };
                 let mut child = label(3, "8 cells.");
-                child.calc.width = Some(LayoutCalcLength {
-                    basis_points: 10_000,
-                    offset: offset * LayoutCalcLength::OFFSET_SCALE,
-                });
+                child.calc = vec![width_calc(10_000, offset * LayoutCalcLength::OFFSET_SCALE)];
                 card.push_child(child);
                 root.push_child(card);
             });
@@ -117,16 +118,13 @@ fn calc_in_a_content_sized_parent_resolves_once_against_the_content_width() {
 
 #[test]
 fn calc_inside_calc_in_a_content_sized_parent_uses_the_outer_result() {
-    let less_two = Some(LayoutCalcLength {
-        basis_points: 10_000,
-        offset: -2 * LayoutCalcLength::OFFSET_SCALE,
-    });
+    let less_two = vec![width_calc(10_000, -2 * LayoutCalcLength::OFFSET_SCALE)];
     let result = solve_in(40, |root| {
         let mut card = LayoutNode::new(2);
         let mut outer = LayoutNode::new(3);
-        outer.calc.width = less_two;
+        outer.calc = less_two.clone();
         let mut inner = label(4, "ten cells.");
-        inner.calc.width = less_two;
+        inner.calc = less_two.clone();
         outer.push_child(inner);
         card.push_child(outer);
         root.push_child(card);
@@ -137,18 +135,15 @@ fn calc_inside_calc_in_a_content_sized_parent_uses_the_outer_result() {
 
 #[test]
 fn calc_in_a_content_sized_parent_keeps_a_column_for_short_content() {
-    let less_two = Some(LayoutCalcLength {
-        basis_points: 10_000,
-        offset: -2 * LayoutCalcLength::OFFSET_SCALE,
-    });
+    let less_two = vec![width_calc(10_000, -2 * LayoutCalcLength::OFFSET_SCALE)];
     let widths = |parent_width: LayoutLength| {
         let result = solve_in(40, |root| {
             let mut card = LayoutNode::new(2);
             card.width = parent_width;
             let mut outer = LayoutNode::new(3);
-            outer.calc.width = less_two;
+            outer.calc = less_two.clone();
             let mut inner = label(4, "a");
-            inner.calc.width = less_two;
+            inner.calc = less_two.clone();
             outer.push_child(inner);
             card.push_child(outer);
             root.push_child(card);

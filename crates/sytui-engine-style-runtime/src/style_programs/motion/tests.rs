@@ -237,3 +237,18 @@ fn a_transition_turned_back_half_way_takes_half_the_time() {
     let frames = motion.frames();
     assert_eq!(shown(&frames[0].1, "opacity"), Some(PropertyValue::Integer(255)));
 }
+
+#[test]
+fn a_fade_on_cells_wakes_less_often_than_on_pixels() {
+    let mut motion = ProgramMotion::default();
+    motion.restyle(
+        node(),
+        &animation("pulse|2000|linear|0|0"),
+        false,
+        &mut BTreeMap::new(),
+        &BTreeMap::new(),
+    );
+    assert_eq!(motion.wake_delay(|_| true), Some(FRAME_MICROS));
+    motion.set_cell_frames(true);
+    assert_eq!(motion.wake_delay(|_| true), Some(100_000));
+}
