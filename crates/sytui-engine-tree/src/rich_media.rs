@@ -23,6 +23,8 @@ pub const IMAGE_RENDERING: &str = "image.rendering";
 pub const CANVAS_PATHS: &str = "canvas.paths";
 /// Property holding the canvas alternative text.
 pub const CANVAS_ALT: &str = "canvas.alt";
+/// Property holding the canvas fit mode: `fill` (default) or `contain`.
+pub const CANVAS_FIT: &str = "canvas.fit";
 /// Property holding the icon name.
 pub const ICON_NAME: &str = "icon.name";
 /// Property holding the icon glyph.

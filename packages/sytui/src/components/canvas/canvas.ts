@@ -25,17 +25,22 @@ export interface CanvasProps extends Omit<RenderProps<RenderValues>, "children">
   /** Accessible name, and the cell-route text when there is no `cellFallback`. */
   alt: string;
   /**
-   * Vector shapes in logical pixels (16 per cell height) from the canvas' top-left corner. A graphics
-   * terminal rasterizes them with anti-aliasing; nothing is scaled to the box.
+   * Vector shapes from the canvas' top-left corner, on a grid of 8 units per cell across and 16 per
+   * cell down. A graphics terminal rasterizes them with anti-aliasing, scaled by `fit`.
    */
   shapes: readonly CanvasShape[];
+  /**
+   * How the grid meets the box, as CSS `object-fit`: `fill` (default) spans it, so a circle takes
+   * the cell's shape; `contain` scales both axes alike and centres the drawing.
+   */
+  fit?: "fill" | "contain";
   /** What the cell route shows in place of the pixels. Default: `alt`. */
   cellFallback?: ReactNode;
   "aria-describedby"?: string;
   ref?: Ref<DirectHandle>;
 }
 
-const RAW_PROPS = ["canvas.paths", "canvas.alt"] as const;
+const RAW_PROPS = ["canvas.paths", "canvas.alt", "canvas.fit"] as const;
 
 /** Declarative vector canvas: a graphics terminal draws the shapes, every other route draws `cellFallback`. */
 export function Canvas(props: CanvasProps): ReactElement {
@@ -68,6 +73,7 @@ export function Canvas(props: CanvasProps): ReactElement {
       "aria-valuetext": "canvas",
       "canvas.alt": alt,
       "canvas.paths": encodeCanvasShapes(props.shapes),
+      "canvas.fit": props.fit,
     },
     cellFallback(props.cellFallback === undefined ? safeText(alt, "canvas") : props.cellFallback),
   );

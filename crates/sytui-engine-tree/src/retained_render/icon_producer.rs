@@ -40,7 +40,7 @@ pub(super) fn append(
         let scaled = (i64::from(value) * i64::from(side) + ICON_GRID / 2) / ICON_GRID;
         i32::try_from(scaled).unwrap_or(i32::MAX)
     };
-    scale_path(&mut path, scale, scale);
+    scale_path(&mut path, scale, scale, scale);
     // Cell summaries use the whole reserved box, not the fitted square.
     if !state.has_cell_fallback(record.node_id) {
         path.alt = Some(label(node, name.as_str()));

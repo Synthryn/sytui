@@ -288,6 +288,28 @@ fn canvas_spans_its_cell_box_on_cells_that_are_not_one_by_two() {
     assert_eq!(drawn(8, 16).commands, authored);
 }
 #[test]
+fn a_contained_canvas_scales_both_axes_alike_and_centres_the_drawing() {
+    let mut shape = Path::new(
+        PaintRect::new(0, 0, 1, 1),
+        vec![C::MoveTo(0, 0), C::LineTo(64 * 256, 32 * 256), C::LineTo(0, 32 * 256), C::Close],
+    );
+    shape.fill = Some(PathFill { color: PaintColor::rgb(255, 0, 0), rule: PathFillRule::NonZero });
+    let bytes = sytui_engine::canvas_path::encode(&[shape]).expect("encode");
+    let mut properties = canvas(&bytes);
+    properties.push(property("canvas.fit", PropertyValue::Text(text("contain"))));
+    let frame = pixels_at(&mut scene(properties, false), 10, 22);
+    let path = frame
+        .graphics()
+        .paint()
+        .expect("paint")
+        .iter()
+        .find_map(|n| if let PaintNode::Path(p) = n { Some(p) } else { None })
+        .expect("path");
+    // The box is 80x44 px for 64x32 units: 1.25 fits across, leaving 4 px above and below.
+    assert_eq!(path.commands[0], C::MoveTo(0, 2 * 256));
+    assert_eq!(path.commands[1], C::LineTo(80 * 256, 42 * 256));
+}
+#[test]
 fn pinned_cross_language_canvas_bytes_are_encoded_and_decoded() {
     // M(-1,.5), unstyled: the identical literal lives in canvas-codec.test.ts.
     let hex = "0101000001000000ffffff80000000";

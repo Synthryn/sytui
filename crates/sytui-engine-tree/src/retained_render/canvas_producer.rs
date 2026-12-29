@@ -31,15 +31,41 @@ pub(super) fn append(
         if !record.pixel || columns <= 0 {
             return down(value);
         }
-        let logical = columns * 8;
-        let scaled = (i64::from(value.unsigned_abs()) * i64::from(record.content_bounds.width)
-            + logical / 2)
-            / logical;
-        let magnitude = i32::try_from(scaled).unwrap_or(i32::MAX);
-        if value < 0 { -magnitude } else { magnitude }
+        scaled(value, record.content_bounds.width, columns * 8)
     };
+    // `contain` scales both axes by the smaller factor and centres the drawing, so that
+    // circles stay round on any cell shape.
+    let rows = i64::from(record.placement.content_rect.height);
+    let contain = record.pixel
+        && columns > 0
+        && rows > 0
+        && matches!(
+            node.properties.get(crate::rich_media::CANVAS_FIT),
+            Some(PropertyValue::Text(fit)) if fit.as_str() == "contain"
+        );
+    let (extent, logical) = {
+        let (width, height) = (record.content_bounds.width, record.content_bounds.height);
+        let (logical_width, logical_height) = (columns * 8, rows * 16);
+        if i64::from(width) * logical_height <= i64::from(height) * logical_width {
+            (width, logical_width)
+        } else {
+            (height, logical_height)
+        }
+    };
+    let even = |value| scaled(value, extent, logical);
+    // Path coordinates are 1/256 of a pixel.
+    let margin = |room: u32, units: i64| {
+        let fixed = |length: i64| i32::try_from(length.saturating_mul(256)).unwrap_or(i32::MAX);
+        (fixed(i64::from(room)) - even(fixed(units))) / 2
+    };
+    let left = margin(record.content_bounds.width, columns * 8);
+    let top = margin(record.content_bounds.height, rows * 16);
     if paths.iter_mut().any(|path| {
-        scale_path(path, across, down);
+        if contain {
+            scale_path(path, |x| even(x) + left, |y| even(y) + top, even);
+        } else {
+            scale_path(path, across, down, down);
+        }
         path.validate().is_err()
     }) {
         paths.clear();
@@ -59,8 +85,21 @@ pub(super) fn append(
     Ok(())
 }
 
-/// Scale x coordinates by `across`, y coordinates and the stroke width by `down`.
-pub(super) fn scale_path(path: &mut Path, across: impl Fn(i32) -> i32, down: impl Fn(i32) -> i32) {
+/// `value` times `extent / logical`, rounded half away from zero.
+fn scaled(value: i32, extent: u32, logical: i64) -> i32 {
+    let magnitude =
+        (i64::from(value.unsigned_abs()) * i64::from(extent) + logical / 2) / logical.max(1);
+    let magnitude = i32::try_from(magnitude).unwrap_or(i32::MAX);
+    if value < 0 { -magnitude } else { magnitude }
+}
+
+/// Map x coordinates by `across`, y coordinates by `down` and the stroke width by `stroke_width`.
+pub(super) fn scale_path(
+    path: &mut Path,
+    across: impl Fn(i32) -> i32,
+    down: impl Fn(i32) -> i32,
+    stroke_width: impl Fn(i32) -> i32,
+) {
     for command in &mut path.commands {
         *command = match *command {
             PathCommand::MoveTo(x, y) => PathCommand::MoveTo(across(x), down(y)),
@@ -80,6 +119,6 @@ pub(super) fn scale_path(path: &mut Path, across: impl Fn(i32) -> i32, down: imp
         };
     }
     if let Some(stroke) = &mut path.stroke {
-        stroke.width = down(stroke.width);
+        stroke.width = stroke_width(stroke.width);
     }
 }
