@@ -79,7 +79,7 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
     .frame()
     .split("\n")
     .map((line) => withoutCaps(line).replaceAll("│", " ").trim())
-    .find((line) => line !== "" && !/^[╭╮╰╯─\s]+$/u.test(line));
+    .find((line) => line !== "" && !/^[╭╮╰╯├┤┬┴┼─\s]+$/u.test(line));
   // Controls laid out in a row share a line: then the text of the first one is the target.
   const target = first === undefined ? null : (textOnce(view, first) ?? firstInRow(view, first));
   if (target === null) return;

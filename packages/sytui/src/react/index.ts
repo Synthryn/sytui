@@ -40,6 +40,7 @@ export type {
   DirectFocusHost,
   DirectKeyObservation,
   DirectPointerObservation,
+  DirectFocusOptions,
   DirectHandle,
   DirectLayoutEvent,
   DirectRect,

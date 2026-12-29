@@ -57,6 +57,10 @@ export interface DirectInteractionGraph
   /** The React-visible instance for a native node. */
   resolve(node: bigint): DirectInstance | undefined;
   focusedNode(): bigint | null;
+  /** The node `ref.focus({ preventScroll: true })` last moved focus to: that move scrolls nothing. */
+  preventedScroll(): bigint | null;
+  /** Focus left `node`: coming back to it scrolls it into view again. */
+  focusLeft(node: bigint | null): void;
   /** Where `ref.getRect()` reads an element's placement; the geometry of accepted commits. Without it every rect is null. */
   bindGeometry(rectOf: (node: bigint) => DirectRect | null): void;
   /** Where `ref.getScroll()` and `ref.scrollTo(row)` go: the accepted commits' scroll state and the root's scroll operation. */
@@ -130,6 +134,7 @@ class Graph implements DirectInteractionGraph {
   #active: Active | null = null;
   /** The previous build: untouched subtrees are copied from it, unchanged records reused by identity. */
   #memo: SnapshotMemo | undefined;
+  #preventedScroll: bigint | null = null;
   #pendingFocus: bigint | null = null;
   #focusFlushes = 0;
   /** The focused node when the pending request was refused. */
@@ -172,6 +177,14 @@ class Graph implements DirectInteractionGraph {
       return undefined;
     };
     return first(this.#top());
+  }
+
+  preventedScroll(): bigint | null {
+    return this.#preventedScroll;
+  }
+
+  focusLeft(node: bigint | null): void {
+    if (node === this.#preventedScroll) this.#preventedScroll = null;
   }
 
   pendingFocusTarget(): bigint | null {
@@ -384,9 +397,13 @@ class Graph implements DirectInteractionGraph {
     this.#mounted.set(node, instance);
     const { requestFocus, releaseFocus, onFocusRequest } = this.#options;
     bindInstanceFocus(instance, {
-      focus: (): void => {
+      focus: (options): void => {
         if (requestFocus === undefined) {
           throw new TypeError("this host does not accept focus requests");
+        }
+        // A repeat call for the node that has focus moves nothing, so it does not take back the first's wish.
+        if (this.focusedNode() !== node) {
+          this.#preventedScroll = options?.preventScroll === true ? node : null;
         }
         try {
           requestFocus(node);

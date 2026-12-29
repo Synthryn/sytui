@@ -1,4 +1,4 @@
-import { createElement as h } from "react";
+import { createElement as h, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { TextArea } from "../../src/index.ts";
 import { render } from "../../src/testing.ts";
@@ -32,6 +32,29 @@ describe("the width of a TextArea", () => {
       expect(await topBorder(container)).toHaveLength(TWENTY_COLUMNS_AND_FRAME);
     },
   );
+
+  it.each([
+    ["a long value", "word ".repeat(40)],
+    ["no value", ""],
+  ])("is the same for every one of several with %s", async (_name, value) => {
+    const area = (key: number): ReactElement =>
+      h(TextArea, { key, "aria-label": `n${String(key)}`, defaultValue: value });
+    const view = await render(
+      h("div", { className: "flex flex-col items-start w-[60ch]" }, area(0), area(1), area(2)),
+      { columns: 80, rows: 30 },
+    );
+    const tops = view
+      .frame()
+      .split("\n")
+      .filter((line) => line.startsWith("╭"))
+      .map((line) => line.trimEnd().length);
+    expect(tops).toEqual([
+      TWENTY_COLUMNS_AND_FRAME,
+      TWENTY_COLUMNS_AND_FRAME,
+      TWENTY_COLUMNS_AND_FRAME,
+    ]);
+    await view.unmount();
+  });
 
   it("is the container's where the container stretches it, or w-full asks", async () => {
     expect(await topBorder("flex flex-col")).toHaveLength(30);

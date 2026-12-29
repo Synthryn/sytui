@@ -69,6 +69,8 @@ export interface UseSelectableItemProps {
   /** Moves native focus to the item. Default: `ref.focus()`; rows with focusable cells override. */
   focus?: (() => void) | undefined;
   ref?: Ref<DirectHandle> | undefined;
+  /** The pointer is about to move the collection's focused key to this item. */
+  onPointerFocus?: ((key: Key) => void) | undefined;
 }
 
 export interface SelectableItemResult {
@@ -76,6 +78,11 @@ export interface SelectableItemResult {
   itemProps: Record<string, unknown>;
   /** Attach to the host element: it fills the caller's ref as well. */
   ref: Ref<DirectHandle> | undefined;
+  /**
+   * Focuses the item because the pointer is over it, as the arrow keys would, except that nothing
+   * scrolls to it: the pointer is already there.
+   */
+  focusByPointer(): void;
   isPressed: boolean;
   isSelected: boolean;
   /** The collection's focused item, while the collection has focus. */
@@ -110,6 +117,20 @@ function useFocusKeyedItem(
     if (!wanted || !manager.isFocused) return;
     focusItem(manager.childFocusStrategy);
   }, [wanted, manager.isFocused, manager.childFocusStrategy]);
+}
+
+function focusFromPointer(
+  props: UseSelectableItemProps,
+  handle: { readonly current: DirectHandle | null },
+  virtual: object | null,
+  isDisabled: boolean,
+): void {
+  const { selectionManager: manager, key, shouldUseVirtualFocus = virtual !== null } = props;
+  if (manager.focusedKey !== key) props.onPointerFocus?.(key);
+  manager.setFocused(true);
+  manager.setFocusedKey(key);
+  // Native focus moves here, so the effect that follows the focused key finds it done.
+  if (!shouldUseVirtualFocus && !isDisabled) handle.current?.focus({ preventScroll: true });
 }
 
 /** What Enter does to the focused item when the input that holds focus forwards it. */
@@ -261,6 +282,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
         : {}),
     },
     ref: focusable.ref,
+    focusByPointer: () => focusFromPointer(props, focusable.handle, virtual, isDisabled),
     isPressed,
     isSelected: manager.isSelected(selectionKey),
     isFocused,

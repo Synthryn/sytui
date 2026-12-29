@@ -305,6 +305,10 @@ export function emitCreateProperties(
     operations.push({ kind: "set-property", handle, name: "overlay", value: TRUE });
   if (kind === "input") {
     operations.push({ kind: "set-property", handle, name: "inputFocused", value: FALSE });
+    // Layout sizes a text area by its own default width from the first frame, bound or not.
+    if (props.multiline === true) {
+      operations.push({ kind: "set-property", handle, name: "inputWrap", value: TRUE });
+    }
     diffMaps(handle, new Map(), semanticProperties(props.semantics, props.inputMask), operations);
     emitMaskedValue(handle, props, typed, operations);
   }

@@ -96,6 +96,7 @@ interface OptionProps {
   onClose: (() => void) | undefined;
   itemRef: Ref<DirectHandle> | undefined;
   onFocusedLayout: () => void;
+  onPointerFocus: (key: Key) => void;
 }
 
 /** How long a pointer rests on an item before its submenu opens, and may stray off it after. */
@@ -189,14 +190,14 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
         }
       : undefined,
     ref: props.itemRef,
+    onPointerFocus: props.onPointerFocus,
   });
   const { hoverProps, isHovered } = useItemHover(
     itemProps,
     selectable.isDisabled,
     () => {
       holdParent?.();
-      manager.setFocused(true);
-      manager.setFocusedKey(node.key);
+      selectable.focusByPointer();
     },
     submenu === undefined ? undefined : () => submenu.state.open(null),
   );
@@ -430,6 +431,7 @@ function OwnedMenu<T>(props: {
       onClose: merged.onClose,
       itemRef: behavior.itemRef(node.key),
       onFocusedLayout: behavior.onFocusedLayout,
+      onPointerFocus: behavior.onPointerFocus,
     });
   const nodes: ReactElement[] = [];
   for (const node of state.collection) {
