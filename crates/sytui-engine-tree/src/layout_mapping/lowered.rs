@@ -155,15 +155,17 @@ impl Reader<'_> {
 
 /// Axis resolution inputs.
 pub(super) struct Basis {
-    /// Logical pixels per cell on the property's axis.
+    /// Units per cell on the property's axis.
     metric: i128,
     /// Containing content size on the property's axis, in cells.
     percent_of: Option<i128>,
     /// Viewport size in cells.
     columns: i128,
     rows: i128,
-    /// Logical pixels per column and per row.
+    /// Units per column and per row.
     cell: (i128, i128),
+    /// Units per logical pixel.
+    per_pixel: i128,
     rounding: SpacingRounding,
     /// Whether `min()` and `max()` skip a part whose percentage basis is unknown.
     lenient: bool,
@@ -175,15 +177,12 @@ impl Basis {
         axis: StyleUnitAxis,
         containing_available: KnownAxes,
     ) -> Self {
-        let metric = |axis: StyleUnitAxis| {
-            let metric = context
-                .pixel_metrics
-                .map_or_else(|| axis.fallback_pixel_metric(), |metrics| axis.pixel_metric(metrics));
-            i128::from(metric.max(1))
-        };
+        let cell = context.cell_metrics();
+        let metric = |axis| i128::from(cell.along(axis).max(1));
         Self {
             metric: metric(axis),
             cell: (metric(StyleUnitAxis::Width), metric(StyleUnitAxis::Height)),
+            per_pixel: i128::from(cell.per_pixel()),
             percent_of: containing_available
                 .on(axis)
                 .then(|| i128::from(axis.select(context.containing))),
@@ -222,8 +221,8 @@ fn evaluate(expr: &Expr, basis: &Basis) -> Option<i128> {
         Expr::Sum([px, percent, vw, vh, em, ch]) => {
             let columns = ch + vw * basis.columns / 100;
             let rows = vh * basis.rows / 100;
-            let pixels = px + em * 16 + columns * basis.cell.0 + rows * basis.cell.1;
-            let mut total = pixels / basis.metric;
+            let pixels = (px + em * 16) * basis.per_pixel;
+            let mut total = (pixels + columns * basis.cell.0 + rows * basis.cell.1) / basis.metric;
             if *percent != 0 {
                 total += percent * basis.percent_of? / 100;
             }
@@ -352,14 +351,8 @@ pub(super) fn aspect_ratio(
     let (width, height) = text.split_once('/').ok_or_else(invalid)?;
     let (width, height): (u64, u64) =
         (width.parse().map_err(|_| invalid())?, height.parse().map_err(|_| invalid())?);
-    let metric = |axis: StyleUnitAxis| {
-        u64::from(
-            context
-                .pixel_metrics
-                .map_or_else(|| axis.fallback_pixel_metric(), |metrics| axis.pixel_metric(metrics))
-                .max(1),
-        )
-    };
+    let cell = context.cell_metrics();
+    let metric = |axis| u64::from(cell.along(axis).max(1));
     let width = width.checked_mul(metric(StyleUnitAxis::Height)).ok_or_else(invalid)?;
     let height = height.checked_mul(metric(StyleUnitAxis::Width)).ok_or_else(invalid)?;
     if width == 0 || height == 0 {
@@ -379,6 +372,7 @@ mod tests {
             columns: 80,
             rows: 24,
             cell: (metric, 16),
+            per_pixel: 1,
             rounding: SpacingRounding::Up,
             lenient: false,
         }

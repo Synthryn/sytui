@@ -763,7 +763,8 @@ impl PaintLengths {
             return self.cells(value, key, axis);
         }
         let mut context = self.context;
-        context.pixel_metrics = crate::PixelDimensions::try_new(1, 1).ok();
+        context.pixel_metrics =
+            crate::PixelDimensions::try_new(1, 1).ok().map(crate::CellMetrics::whole);
         self.mapper.cells(value, key, &context, axis, self.containing_available)
     }
 

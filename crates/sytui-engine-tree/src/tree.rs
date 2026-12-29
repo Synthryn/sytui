@@ -109,8 +109,10 @@ pub struct EngineState {
     layout_cache: LayoutCache,
     pending_scroll_intents: BTreeSet<LayoutScrollIntent>,
     layout_revision: InvalidationRevision,
-    /// Measured terminal cell size; `None` keeps the 8x16 fallback.
+    /// Measured terminal cell size where frames draw pixels; `None` where they draw cells only.
     pub(crate) cell_pixel_metrics: Option<crate::PixelDimensions>,
+    /// The cell size the terminal's window size gives, for layout where frames draw cells only.
+    pub(crate) reported_cell: Option<crate::PixelDimensions>,
     /// The terminal's own default foreground and background; `None` where it reported none.
     pub(crate) default_colors: [Option<[u8; 3]>; 2],
     /// Whether frames draw display typography as pixels, so layout reserves its shaped widths.

@@ -335,7 +335,7 @@ impl LayoutMapper {
             StyleResolutionContext::with_sizes(containing.size(), context.viewport);
         style_context.spacing = state.spacing_rounding(id);
         if let Some(metrics) = self.pixel_metrics {
-            style_context = style_context.with_pixel_metrics(metrics);
+            style_context = style_context.with_cell_metrics(metrics);
         }
         if let Some(intrinsic) = node.intrinsic {
             style_context = style_context.with_intrinsic(intrinsic);

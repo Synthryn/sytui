@@ -189,7 +189,7 @@ fn placement_lengths(
             height: layout.viewport.rows,
         });
     PaintLengths::new(
-        LayoutMapper::new(state.layout_limits()).with_pixel_metrics(state.cell_pixel_metrics),
+        LayoutMapper::new(state.layout_limits()).with_pixel_metrics(state.layout_cell()),
         layout.viewport,
         Some(containing),
         geometry.is_some(),

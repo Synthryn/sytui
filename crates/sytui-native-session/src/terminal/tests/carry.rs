@@ -41,6 +41,15 @@ fn a_resize_that_keeps_the_cell_size_keeps_pixels_without_asking_again() {
 }
 
 #[test]
+fn the_window_size_gives_the_cell_size_whatever_padding_it_counts() {
+    let (terminal, _) = resized_with_report(907, 615);
+    let cell = terminal.reported_cell_pixels().expect("cell size");
+    assert_eq!((cell.width(), cell.height()), (9, 20));
+    let (silent, _) = resized_with_report(0, 0);
+    assert!(silent.reported_cell_pixels().is_none());
+}
+
+#[test]
 fn a_resize_that_changed_the_cell_size_asks_the_terminal_again() {
     let (terminal, _) = resized_with_report(900, 540);
     assert!(!terminal.renders_kitty_graphics());

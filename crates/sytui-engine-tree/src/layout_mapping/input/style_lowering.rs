@@ -242,17 +242,8 @@ impl LayoutMapper {
         let basis = lowered::Basis::new(context, axis, available);
         // Columns of the containing width in cells of this axis.
         let scale = if vertical {
-            let metric = |axis: StyleUnitAxis| {
-                i128::from(
-                    context
-                        .pixel_metrics
-                        .map_or_else(
-                            || axis.fallback_pixel_metric(),
-                            |metrics| axis.pixel_metric(metrics),
-                        )
-                        .max(1),
-                )
-            };
+            let cell = context.cell_metrics();
+            let metric = |axis| i128::from(cell.along(axis).max(1));
             (metric(StyleUnitAxis::Width), metric(StyleUnitAxis::Height))
         } else {
             (1, 1)

@@ -226,6 +226,7 @@ fn prepare_candidate(
     candidate.set_phase_trace(completion.take());
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_cell_pixel_metrics(terminal.observed_cell_pixels());
+    candidate.set_reported_cell_size(terminal.reported_cell_pixels());
     let (foreground, background) = terminal.default_colors();
     candidate.set_default_colors(foreground, background);
     candidate.set_pixel_text(terminal.draws_pixel_text());

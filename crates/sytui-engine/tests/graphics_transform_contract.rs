@@ -70,8 +70,8 @@ fn translate_moves_the_surface_by_pixels_percent_and_cells() {
     assert_eq!(card_destination(&[("translate", "24 0 0 0 0 0")]), (CARD_LEFT + 24, 0, 64, 64));
     // 100% of the box width.
     assert_eq!(card_destination(&[("translate", "0 100 0 0 0 0")]), (CARD_LEFT + 64, 0, 64, 64));
-    // Two cells right and one down.
-    assert_eq!(card_destination(&[("translate", "0 0 2 0 0 1")]), (CARD_LEFT + 16, 16, 64, 64));
+    // Two cells right and one down: a `ch` is a column wide on either axis.
+    assert_eq!(card_destination(&[("translate", "0 0 2 0 0 2")]), (CARD_LEFT + 16, 16, 64, 64));
     // Negative moves left, back over the spacer.
     assert_eq!(card_destination(&[("translate", "-16 0 0 0 0 0")]), (CARD_LEFT - 16, 0, 64, 64));
 }
@@ -350,7 +350,7 @@ fn a_flat_box_moved_over_a_label_does_not_join_the_card_around_them() {
     // The child one row up, over the label: rows 0 and 1 of columns 11 and 12.
     let moved = (CARD_LEFT + 8, 0, 16, 32);
     let frame =
-        kitty_frame_deferring(&mut build(&[("translate", "0 0 0 0 0 -1")]), &ShowsOnly(moved));
+        kitty_frame_deferring(&mut build(&[("translate", "0 0 0 0 0 -2")]), &ShowsOnly(moved));
     assert!(
         surfaces(&frame).contains(&moved) && !surfaces(&frame).contains(&(CARD_LEFT, 0, 64, 64)),
         "the moved box is a surface of its own bounds, not part of the card's: {:?}",

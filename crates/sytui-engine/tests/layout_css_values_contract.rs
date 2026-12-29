@@ -287,3 +287,36 @@ fn a_flexible_pane_bounds_its_content_and_keeps_its_neighbour() {
     assert_eq!(boxes(&[("margin-left", "calc(50% - 8px)"), ("width", "32px")])[2].0, 19);
     assert_eq!(boxes(&[("padding-left", "calc(10% + 8px)"), ("width", "160px")])[2].2, 20);
 }
+
+/// Boxes of `px` pixels wide in a cell of 9 by 20 device pixels, where a column is 7.2 of the 16
+/// pixels a row has.
+#[test]
+fn fixed_widths_keep_the_fraction_of_a_column_on_both_routes() {
+    let widths = [("256px", 36), ("448px", 62), ("320px", 44), ("16px", 2), ("72px", 10)];
+    let mut scene = vec![Mutation::CreateRoot { handle: handle(1) }];
+    let (mut packets, mut attached) = (Vec::new(), Vec::new());
+    for (id, (width, _)) in (2_u64..).zip(widths) {
+        scene.push(Mutation::CreateView { handle: handle(id), parent: handle(1) });
+        scene.push(Mutation::Append { parent: handle(1), child: handle(id) });
+        let program = u32::try_from(id).expect("program") + 1000;
+        packets.push(record(
+            program,
+            &format!("node-{id}"),
+            &[("width", width), ("height", "16px"), ("flex-shrink", "0")],
+        ));
+        attached.push((id, [program]));
+    }
+    let attached: Vec<(u64, &[u32])> =
+        attached.iter().map(|(id, programs)| (*id, programs.as_slice())).collect();
+    let mut engine = engine_for(packets, scene, &attached, 120, 44);
+    let cell = sytui_engine::PixelDimensions::try_new(9, 20).ok();
+    for (cells_only, pixels) in [(cell, None), (None, cell)] {
+        engine.set_reported_cell_size(cells_only);
+        engine.set_cell_pixel_metrics(pixels);
+        let layout = engine.layout(LayoutViewport { columns: 120, rows: 44 }).expect("layout");
+        for (id, (width, columns)) in (2_u64..).zip(widths) {
+            let placed = layout.placements.iter().find(|entry| entry.id == id).expect("box").rect;
+            assert_eq!(placed.width, columns, "{width}, pixels: {}", pixels.is_some());
+        }
+    }
+}

@@ -213,6 +213,12 @@ impl Engine {
 }
 
 impl EngineState {
+    /// The cell size that resolves lengths, the same on both routes; `None` keeps the 8x16
+    /// fallback.
+    pub(crate) fn layout_cell(&self) -> Option<crate::PixelDimensions> {
+        self.cell_pixel_metrics.or(self.reported_cell)
+    }
+
     /// The device cell the display fonts lay text out on; `None` where cells draw all text.
     pub(crate) fn display_font_cell(&self) -> Option<crate::PixelDimensions> {
         self.cell_pixel_metrics.filter(|_| self.pixel_text)
@@ -236,6 +242,7 @@ impl EngineState {
             pending_scroll_intents: BTreeSet::new(),
             layout_revision: 0,
             cell_pixel_metrics: None,
+            reported_cell: None,
             default_colors: [None; 2],
             pixel_text: true,
             text_sizing: super::TextSizing::Off,

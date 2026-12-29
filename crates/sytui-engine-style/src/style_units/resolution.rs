@@ -81,10 +81,11 @@ pub(super) fn resolve_basis(
                 return Ok(ResolvedStyleLength::Unresolved(StyleUnresolved::MissingPixelMetrics));
             };
             let pixels = cells
-                .checked_mul(u128::from(basis_axis.pixel_metric(metrics)))
+                .checked_mul(u128::from(metrics.along(basis_axis)))
                 .and_then(|value| value.checked_mul(u128::from(basis_points)))
                 .ok_or_else(|| StyleUnitError::overflow("resolved pixel length overflowed"))?;
-            let pixels = round_half_even(pixels, u128::from(PERCENT_BASIS_POINTS_PER_HUNDRED))?;
+            let per_hundred = u128::from(PERCENT_BASIS_POINTS_PER_HUNDRED);
+            let pixels = round_half_even(pixels, per_hundred * u128::from(metrics.per_pixel()))?;
             let pixels = u32::try_from(pixels)
                 .map_err(|_| StyleUnitError::overflow("resolved pixel length exceeds u32"))?;
             Ok(ResolvedStyleLength::Pixels(pixels))
@@ -105,8 +106,9 @@ pub(super) fn resolve_cells(
                 return Ok(ResolvedStyleLength::Unresolved(StyleUnresolved::MissingPixelMetrics));
             };
             let pixels = u128::from(cells)
-                .checked_mul(u128::from(axis.pixel_metric(metrics)))
+                .checked_mul(u128::from(metrics.along(axis)))
                 .ok_or_else(|| StyleUnitError::overflow("resolved pixel length overflowed"))?;
+            let pixels = round_half_even(pixels, u128::from(metrics.per_pixel()))?;
             let pixels = u32::try_from(pixels)
                 .map_err(|_| StyleUnitError::overflow("resolved pixel length exceeds u32"))?;
             Ok(ResolvedStyleLength::Pixels(pixels))
@@ -123,10 +125,9 @@ pub(super) fn resolve_pixel_logical(
     match target {
         StyleResolutionTarget::Native => Ok(ResolvedStyleLength::Pixels(pixels)),
         StyleResolutionTarget::Cell => {
-            let metric = context
-                .pixel_metrics
-                .map_or_else(|| axis.fallback_pixel_metric(), |metrics| axis.pixel_metric(metrics));
-            let cells = quantize_logical_pixels(i64::from(pixels), metric);
+            let cell = context.cell_metrics();
+            let units = i64::from(pixels) * i64::from(cell.per_pixel());
+            let cells = quantize_logical_pixels(units, cell.along(axis));
             let cells = u32::try_from(cells)
                 .map_err(|_| StyleUnitError::overflow("resolved cell length exceeds u32"))?;
             Ok(ResolvedStyleLength::Cells(cells))
