@@ -28,7 +28,7 @@ pub(crate) fn rect_of(node_box: NodeBox) -> Result<LayoutRect, LayoutError> {
 
 impl SolveContext<'_, '_> {
     /// The boxes of `node`, placed at `node_box`. The content box of text is as wide as its longest
-    /// line where scrolling can show the end of that; the border box keeps its size.
+    /// line where that shows past the box; the border box keeps its size.
     pub(crate) fn node_geometry(
         &self,
         node: &LayoutNode,
@@ -59,10 +59,11 @@ impl SolveContext<'_, '_> {
         Ok(NodeGeometry { rect, content_rect, clipped_rect, content })
     }
 
-    /// The columns the longest line of `node` takes in a box that scrolls sideways; zero for
-    /// anything but text that may leave its box.
+    /// The columns the longest line of `node` takes when it is the text of a block, or is in a box
+    /// that scrolls sideways; zero for anything but text that may leave its box.
     fn line_width(&self, node: &LayoutNode) -> Result<i64, LayoutError> {
-        if !self.scrolls_columns || node.text.is_none() || !overflow_escapes(node).0 {
+        let of_block = node.text.as_ref().is_some_and(|text| text.policy.inline);
+        if !(self.scrolls_columns || of_block) || node.text.is_none() || !overflow_escapes(node).0 {
             return Ok(0);
         }
         self.tree.line_width(node.id)

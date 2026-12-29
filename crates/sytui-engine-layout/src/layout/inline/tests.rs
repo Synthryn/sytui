@@ -446,6 +446,25 @@ fn a_line_that_does_not_wrap_is_as_wide_as_its_text_in_a_box_that_scrolls_sidewa
 }
 
 #[test]
+fn a_word_no_line_holds_shows_past_the_block_it_is_in() {
+    let content = |wrap: LayoutOverflowWrap, truncate: bool| {
+        let only = with_policy(text(2, "abcdefgh ok"), |policy| {
+            policy.overflow_wrap = wrap;
+            policy.truncate = truncate;
+        });
+        let result = solve(block(vec![only]), 5);
+        let placed = result.placements.iter().find(|placement| placement.id == 2).expect("text");
+        assert_eq!(placed.rect.width, 5);
+        placed.content_rect.width
+    };
+    // `overflow-wrap: normal` leaves the word whole, 8 columns in a block of 5.
+    assert_eq!(content(LayoutOverflowWrap::Normal, false), 8);
+    assert_eq!(content(LayoutOverflowWrap::BreakWord, false), 5);
+    // `truncate` cuts the line inside the block.
+    assert_eq!(content(LayoutOverflowWrap::Normal, true), 5);
+}
+
+#[test]
 fn words_added_to_one_paragraph_solve_that_paragraph_alone() {
     let paragraph = |id: u64, words: usize| {
         let mut node = LayoutNode::new(id);
