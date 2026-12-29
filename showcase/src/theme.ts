@@ -88,7 +88,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-background": "#fafafb",
       "--color-foreground": "#18181b",
       "--color-card": "#ffffff",
-      "--color-primary": "#4f46e5",
+      "--color-primary": "#4338ca",
       "--color-primary-foreground": "#ffffff",
       "--color-accent": "#e4e7ff",
       "--color-accent-foreground": "#18181b",
