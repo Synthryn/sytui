@@ -1,4 +1,10 @@
-import { createElement as h, type CSSProperties, type ReactElement } from "react";
+import {
+  createElement as h,
+  createRef,
+  type CSSProperties,
+  type ReactElement,
+  type Ref,
+} from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DirectHandle, DirectRect } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/index.ts";
@@ -119,6 +125,7 @@ describe("Sheet", () => {
     expect(view.queryByText("Close")).toBeNull();
     expect(getFocused()?.id).toBe("open");
     await view.user.keyboard("{Enter}");
+    await elapse(view);
     await view.user.press(view.getByText("Close"));
     await elapse(view);
     expect(view.queryByText("Close")).toBeNull();
@@ -203,14 +210,16 @@ describe("Sheet", () => {
   });
 
   it("stays mounted until a longer way out than the theme's default has ended", async () => {
-    const view = await mount(slowExit(), SIZE);
+    const panel = createRef<DirectHandle>();
+    const view = await mount(slowExit(panel), SIZE);
     await view.user.press(view.getByText("open"));
     await elapse(view);
     await view.user.press(view.getByText("Close"));
     await view.user.advanceTime(450);
-    expect(view.queryByText("Close")).not.toBeNull();
+    // Nearly out of sight by now, so ask for the panel rather than its text.
+    expect(panel.current?.getRect()?.column).toBeGreaterThan(SIZE.columns / 2);
     await view.user.advanceTime(300);
-    expect(view.queryByText("Close")).toBeNull();
+    expect(panel.current).toBeNull();
   });
 
   it("is removed at once with reduced motion", async () => {
@@ -223,7 +232,7 @@ describe("Sheet", () => {
   });
 });
 
-function slowExit(): ReactElement {
+function slowExit(ref?: Ref<DirectHandle>): ReactElement {
   return h(
     DialogTrigger,
     null,
@@ -231,6 +240,7 @@ function slowExit(): ReactElement {
     h(
       Sheet,
       {
+        ...(ref === undefined ? {} : { ref }),
         style: ({ isExiting, defaultStyle }) => ({
           ...defaultStyle,
           ...(isExiting ? { transitionDuration: "600ms" } : {}),
