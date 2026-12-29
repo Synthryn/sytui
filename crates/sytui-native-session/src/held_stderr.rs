@@ -26,32 +26,43 @@ const LIMIT: u64 = 1_048_576;
 const FILE_LIMIT: u64 = 8 * LIMIT;
 const TRIM_INTERVAL: Duration = Duration::from_secs(2);
 
-// The restore bytes go out first: the shell may already be drawing its next prompt. Then the held
-// bytes, their lines ending in CR LF in case the line mode stays as it is.
+// The restore bytes go out first: the shell may already be drawing its next prompt. Then, at once,
+// the line mode, and last the held bytes, their lines ending in CR LF in case the mode stays.
 //
 // The line mode is touched only where no shell's line editor can be waiting for input: the app
 // shared its process group with its parent (a script or a package runner, not a job-control shell's
-// own job) and that group still has the terminal after the parent had time to end too. A shell
-// owns the modes of its prompt, and zsh's runs with `isig` off, like raw mode. Then what raw mode
-// turns off comes back, if the terminal still has no `isig`. `stty` from a background group needs
-// `SIGTTOU` ignored.
+// own job) and that group still has the terminal. It is looked at without waiting, so that an app
+// the script starts again has not yet taken the terminal over. A job-control shell owns the modes
+// of its prompt, and zsh's runs with `isig` off, like raw mode. What raw mode turns off comes back,
+// if the terminal still has no `isig`. `stty` from a background group needs `SIGTTOU` ignored.
 // shortcut: these are the usual line settings, not the user's saved ones; save the settings before
 // raw mode if that matters.
+// shortcut: `dash -i` does not put back the modes of its own killed job, and nothing here does;
+// tell it from shells with a line editor if that matters.
 const WATCHER: &str = r#"
 read -r _
 trap '' TTOU
 printf '%s' "$HELD_RESTORE"
-tail -c "$HELD_LIMIT" <&2 2>/dev/null | sed "s/\$/$(printf '\r')/"
-[ -n "$HELD_GROUP" ] || exit 0
-sleep 0.5
 # The pipe is done with. `stty` asks its standard input, and inside `$(…)` standard output is no
 # longer the terminal.
 exec <&1
-foreground=$(ps -o tpgid= -p $$)
-[ "${foreground##* }" = "$HELD_GROUP" ] || exit 0
-case "$(stty -a)" in
-  *-isig*) stty brkint icrnl ixon opost isig icanon iexten echo ;;
-esac
+if [ -n "$HELD_GROUP" ]; then
+  # Linux reads it from the kernel: BusyBox `ps` has no such column.
+  if [ -r /proc/$$/stat ]; then
+    read -r stat </proc/$$/stat
+    # After the name in parentheses: state, parent, group, session, terminal, foreground group.
+    set -- ${stat##*') '}
+    foreground=$6
+  else
+    foreground=$(ps -o tpgid= -p $$)
+  fi
+  if [ "${foreground##* }" = "$HELD_GROUP" ]; then
+    case "$(stty -a)" in
+      *-isig*) stty brkint icrnl ixon opost isig icanon iexten echo ;;
+    esac
+  fi
+fi
+tail -c "$HELD_LIMIT" <&2 2>/dev/null | sed "s/\$/$(printf '\r')/"
 "#;
 
 struct Held {
