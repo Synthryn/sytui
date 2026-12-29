@@ -118,12 +118,14 @@ fn validity(aria: &[(&str, &str)]) -> StyleConditionEngine {
 fn form_validity_is_published_from_aria_invalid_and_aria_required() {
     type Case = (&'static [(&'static str, &'static str)], &'static [&'static str]);
     let names = ["invalid", "valid", "required", "optional", "user-invalid", "user-valid"];
-    let cases: [Case; 5] = [
+    let cases: [Case; 7] = [
         (&[], &[]),
         (&[("invalid", "true")], &["invalid", "user-invalid"]),
         (&[("invalid", "grammar")], &["invalid", "user-invalid"]),
         (&[("invalid", "false"), ("required", "true")], &["valid", "user-valid", "required"]),
         (&[("required", "false")], &["optional"]),
+        (&[("html-required", "true")], &["required"]),
+        (&[("html-required", "false")], &["optional"]),
     ];
     for (aria, expected) in cases {
         let mut engine = validity(aria);
@@ -187,6 +189,16 @@ fn unknown_is_absorbed_only_by_a_decisive_sibling() {
         .evaluate(target(node(1)), &Condition::And(vec![unknown(), known_false()]))
         .expect("evaluate");
     assert!(!outcome.unknown, "a false conjunct decides the conjunction");
+}
+
+#[test]
+fn loose_text_is_not_a_sibling_of_an_element() {
+    let mut engine = family();
+    engine.mark_text(node(2).id());
+    engine.mark_text(node(4).id());
+    for name in ["first", "last", "odd"] {
+        assert!(active(&mut engine, 3, &state(name)), "{name}");
+    }
 }
 
 #[test]

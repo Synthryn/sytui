@@ -180,6 +180,8 @@ pub struct ProgramEval {
     pub container_columns: BTreeMap<NodeId, u32>,
     /// Container width last fed for each container node.
     pub container_fed: BTreeMap<NodeId, u32>,
+    /// Nodes whose resolved `container-type` makes them containers, with their names.
+    pub css_containers: BTreeMap<NodeId, String>,
     /// Condition outcomes by target.
     pub outcomes: ConditionOutcomes,
     /// Programs evaluated for each node.
@@ -216,6 +218,7 @@ impl Default for ProgramEval {
             environment_fed: None,
             container_columns: BTreeMap::new(),
             container_fed: BTreeMap::new(),
+            css_containers: BTreeMap::new(),
             outcomes: ConditionOutcomes::default(),
             evaluated: sytui_engine_core::ChunkedMap::default(),
             targeting: BTreeMap::new(),
@@ -255,6 +258,7 @@ impl ProgramEval {
         self.outcomes.remove_node(node);
         self.container_fed.remove(&node);
         self.container_columns.remove(&node);
+        self.css_containers.remove(&node);
     }
 
     pub(crate) fn report(&mut self, diagnostic: StyleDiagnostic) {
@@ -424,8 +428,8 @@ fn validity_states(name: &str, value: &str) -> &'static [ConditionState] {
     match (name, value) {
         ("invalid", "false") => &[ConditionState::Valid, ConditionState::UserValid],
         ("invalid", _) => &[ConditionState::Invalid, ConditionState::UserInvalid],
-        ("required", "true") => &[ConditionState::Required],
-        ("required", "false") => &[ConditionState::Optional],
+        ("required" | "html-required", "true") => &[ConditionState::Required],
+        ("required" | "html-required", "false") => &[ConditionState::Optional],
         _ => &[],
     }
 }

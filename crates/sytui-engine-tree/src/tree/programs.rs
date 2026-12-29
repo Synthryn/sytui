@@ -243,6 +243,7 @@ impl EngineState {
             .iter()
             .filter(|(_, (_, context))| context.container().is_some())
             .map(|(id, _)| id.get())
+            .chain(self.program_eval.css_containers.keys().map(|id| id.get()))
             .collect();
         let mut measured = BTreeMap::new();
         for placement in &result.placements {

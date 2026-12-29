@@ -28,6 +28,7 @@ import {
   layeredSpecificity,
   indexOfSheet,
   derive,
+  unmatchedRules,
 } from "./rule-index.ts";
 import { wireOf, type TreeNode } from "./rule-tree.ts";
 
@@ -160,8 +161,15 @@ interface CachedString {
  * the compiled source (there is no preflight). Other files and modules cannot be loaded.
  */
 function appTheme(theme: string): string {
-  const own = theme
-    .replaceAll(/\/\*[\s\S]*?\*\//g, "")
+  const bare = theme.replaceAll(/\/\*[\s\S]*?\*\//g, "");
+  // Both take away the class names the library's components are written with.
+  const breaking = /@(?:import|theme)\b[^;{]*\bprefix\([^)]*\)|(?<![\w-])--\*\s*:\s*initial/.exec(bare);
+  if (breaking !== null) {
+    throw new RangeError(
+      `tailwind.theme cannot use "${breaking[0]}": the classes of SyTUI's components would stop resolving`,
+    );
+  }
+  const own = bare
     .replaceAll(/@import\s+(?:url\()?["']tailwindcss(?:\/[\w.-]+)?["']\)?[^;]*;/g, "");
   const unsupported = /@(?:import|plugin|config)\s[^;{]*/.exec(own);
   if (unsupported !== null) {
@@ -696,6 +704,13 @@ export async function createTailwindCompiler(
 ): Promise<TailwindCompiler> {
   const maxCandidates = options.maxCandidates ?? DEFAULT_MAX_CANDIDATES;
   const maxStrings = options.maxStrings ?? DEFAULT_MAX_STRINGS;
+  for (const { selector, line } of unmatchedRules(options.theme ?? "")) {
+    logEvent("warn", "sytui.tailwind.rule-never-applies", {
+      selector,
+      line,
+      reason: "styles come from class names, and this selector has none",
+    });
+  }
   if (
     !Number.isInteger(maxCandidates) ||
     maxCandidates < 1 ||
