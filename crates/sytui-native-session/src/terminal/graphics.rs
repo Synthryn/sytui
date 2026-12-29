@@ -98,6 +98,11 @@ impl NativeTerminal {
         Some(evidence)
     }
 
+    /// Whether frames are drawn with pictures: graphics are proven and the screen admits them.
+    fn draws_pictures(&self) -> bool {
+        self.places_pictures() && self.renders_kitty_graphics()
+    }
+
     /// Whether committed frames can currently lower rich paint to Kitty graphics.
     ///
     /// Mirrors the frame bridge's minimum static proof so the reported backend
@@ -129,7 +134,7 @@ impl NativeTerminal {
 
     pub(crate) fn graphics_route(&self) -> GraphicsRoute {
         GraphicsRoute {
-            renders_kitty: self.renders_kitty_graphics(),
+            renders_kitty: self.draws_pictures(),
             reuploads: self.graphics_reupload_generation,
         }
     }
@@ -181,6 +186,10 @@ impl NativeTerminal {
     /// `pending` while frames are laid out for graphics ahead of it, `holding` before the first
     /// frame while the graphics questions are out, `cells` once it settled on cells, else `open`.
     pub(crate) fn graphics_proof(&self) -> &'static str {
+        // Where no picture can be placed, frames are cells whatever a proof says.
+        if !self.places_pictures() {
+            return "cells";
+        }
         if !self.renders_kitty_graphics() {
             match self.pending_frame.get() {
                 PendingFrame::Open { .. } => return "pending",
@@ -294,7 +303,7 @@ impl NativeTerminal {
         }
 
         // A terminal that draws cells gives the host no pixel geometry to lay out for.
-        if !self.renders_kitty_graphics() {
+        if !self.draws_pictures() {
             return None;
         }
 

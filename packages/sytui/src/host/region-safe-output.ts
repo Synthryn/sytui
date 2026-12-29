@@ -3,11 +3,16 @@ const MAX_TRANSFORMED_BYTES = 4_194_304;
 const ESC = 0x1b;
 const CSI = 0x9b;
 const ST = 0x9c;
+const LINE_FEED = 0x0a;
 const UTF8_REPLACEMENT = Object.freeze([0xef, 0xbf, 0xbd]);
 
 type ParserState = "csi" | "escape" | "ground" | "string" | "string-escape";
 
-/** Incrementally admits only controls that cannot escape the active scroll region. */
+/**
+ * Incrementally admits only controls that cannot escape the active scroll region. What an app
+ * writes never makes it throw: a sequence past its limit is dropped, and a newline ends any
+ * sequence or string still open, so a stray opener costs at most the rest of its line.
+ */
 export class RegionSafeOutput {
   readonly #sequence: number[] = [];
   readonly #utf8: number[] = [];
@@ -15,7 +20,9 @@ export class RegionSafeOutput {
   #malformedUtf8Run = false;
   #expectedUtf8Bytes = 0;
   #state: ParserState = "ground";
-  #stringBytes = 0;
+  // Inside a string: the continuation bytes its current character still has, which are no controls.
+  #stringContinuations = 0;
+  #stringLead = 0;
 
   get settled(): boolean {
     return this.#state === "ground" && this.#utf8.length === 0;
@@ -58,12 +65,13 @@ export class RegionSafeOutput {
   ): void {
     if (this.#state === "ground" && this.#consumeMalformedUtf8Run(byte)) return;
     if (this.#state === "ground" && this.#consumeUtf8(byte, append)) return;
+    if (byte === LINE_FEED) this.#finishControl();
     switch (this.#state) {
       case "ground":
         this.#consumeGround(byte, append);
         return;
       case "escape":
-        this.#consumeEscape(byte);
+        this.#consumeEscape(byte, append);
         return;
       case "csi":
         this.#consumeCsi(byte, renderHeight, append);
@@ -133,7 +141,6 @@ export class RegionSafeOutput {
     }
     if (isC1StringStart(byte)) {
       this.#state = "string";
-      this.#stringBytes = 1;
       return;
     }
     if (byte === ST || (byte >= 0x80 && byte <= 0x9f) || byte === 0x7f) return;
@@ -142,9 +149,14 @@ export class RegionSafeOutput {
     }
   }
 
-  #consumeEscape(byte: number): void {
-    this.#sequence.push(byte);
-    this.#assertSequenceBound();
+  #consumeEscape(byte: number, append: (values: readonly number[]) => void): void {
+    if (byte >= 0x80) {
+      // No escape sequence holds such a byte; it is read as the text or control it is.
+      this.#finishControl();
+      this.#consume(byte, null, append);
+      return;
+    }
+    this.#keep(byte);
     if (byte === 0x5b) {
       this.#state = "csi";
       return;
@@ -152,7 +164,6 @@ export class RegionSafeOutput {
     if (byte === 0x5d || byte === 0x50 || byte === 0x58 || byte === 0x5e || byte === 0x5f) {
       this.#sequence.length = 0;
       this.#state = "string";
-      this.#stringBytes = 2;
       return;
     }
     if (byte === ESC) {
@@ -167,21 +178,34 @@ export class RegionSafeOutput {
     renderHeight: number | null,
     append: (values: readonly number[]) => void,
   ): void {
-    this.#sequence.push(byte);
-    this.#assertSequenceBound();
+    this.#keep(byte);
     if (byte < 0x40 || byte > 0x7e) return;
-    let safe: readonly number[];
+    let safe: readonly number[] = [];
     try {
-      safe = safeCsi(this.#sequence, renderHeight);
+      if (this.#sequence.length <= ANSI_SEQUENCE_LIMIT) {
+        safe = safeCsi(this.#sequence, renderHeight);
+      }
     } finally {
       this.#finishControl();
     }
     if (safe.length > 0) append(safe);
   }
 
+  /** Holds the sequence up to one byte past its limit, which marks it as one to drop. */
+  #keep(byte: number): void {
+    if (this.#sequence.length <= ANSI_SEQUENCE_LIMIT) this.#sequence.push(byte);
+  }
+
+  /** Nothing of a string is kept, so it may be any length. */
   #consumeString(byte: number): void {
-    this.#stringBytes += 1;
-    this.#assertStringBound();
+    if (this.#stringContinuations > 0 && byte >= 0x80 && byte <= 0xbf) {
+      this.#stringContinuations -= 1;
+      // The terminator written as text ends the string like its one byte.
+      if (this.#stringLead === 0xc2 && byte === ST) this.#finishControl();
+      return;
+    }
+    this.#stringContinuations = Math.max(0, utf8SequenceLength(byte) - 1);
+    this.#stringLead = byte;
     if (byte === 0x07 || byte === ST) {
       this.#finishControl();
       return;
@@ -190,31 +214,18 @@ export class RegionSafeOutput {
   }
 
   #consumeStringEscape(byte: number): void {
-    this.#stringBytes += 1;
-    this.#assertStringBound();
-    if (byte === 0x5c || byte === 0x07 || byte === ST) {
+    if (byte === 0x5c) {
       this.#finishControl();
       return;
     }
-    this.#state = byte === ESC ? "string-escape" : "string";
-  }
-
-  #assertSequenceBound(): void {
-    if (this.#sequence.length <= ANSI_SEQUENCE_LIMIT) return;
-    this.#reset();
-    throw new RangeError("stdio ANSI control sequence exceeds its byte limit");
-  }
-
-  #assertStringBound(): void {
-    if (this.#stringBytes <= ANSI_SEQUENCE_LIMIT) return;
-    this.#reset();
-    throw new RangeError("stdio ANSI string control exceeds its byte limit");
+    this.#state = "string";
+    this.#consumeString(byte);
   }
 
   #finishControl(): void {
     this.#sequence.length = 0;
     this.#state = "ground";
-    this.#stringBytes = 0;
+    this.#stringContinuations = 0;
   }
 
   #reset(): void {

@@ -98,3 +98,18 @@ fn full_screen_placement_and_layout_geometry_are_untouched() {
     let footer = terminal.layout_graphics_geometry().expect("geometry");
     assert_eq!((footer.rows, footer.window_height), (3, 48));
 }
+
+#[test]
+fn a_footer_under_the_cursor_reports_the_cells_it_is_drawn_in() {
+    let mut terminal = footer_terminal(5);
+    assert_eq!(terminal.observation().render_backend, "kitty");
+
+    terminal.enable_split_footer(SplitFooterSettings {
+        rows: 5,
+        anchor_cursor: true,
+        ..SplitFooterSettings::default()
+    });
+    let observed = terminal.observation();
+    assert_eq!(observed.render_backend, "cell");
+    assert_eq!(observed.graphics_proof, "cells");
+}

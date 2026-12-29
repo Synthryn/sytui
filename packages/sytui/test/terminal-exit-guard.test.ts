@@ -41,10 +41,11 @@ describe("the exit guard", () => {
   });
 
   // Freeing the scroll region homes the cursor, which would move an inline app's.
-  it("gives back the background, and the scroll region only on the alternate screen", () => {
+  it("gives back the background, and the margins and scroll region only on the alternate screen", () => {
     const inline = restored(false);
     expect(inline).toContain("\u001b]111\u001b\\");
     expect(inline).not.toContain("\u001b[r");
-    expect(restored(true)).toContain("\u001b[r\u001b[?1049l");
+    // A pane scroll cut short leaves side margins; they go before the region that homes the cursor.
+    expect(restored(true)).toContain("\u001b[?69l\u001b[r\u001b[?1049l");
   });
 });
