@@ -10,8 +10,9 @@ mod style_program_paint_common;
 use style_program_paint_common::{engine_for, handle, record, text};
 
 use sytui_engine::{
-    Engine, FocusGeometry, LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport, ScrollAxis,
-    ScrollCommand, ScrollFeelConfig, ScrollIntent,
+    Engine, FocusGeometry, FramePipelineOptions, LayoutPlacement, LayoutRect, LayoutResult,
+    LayoutViewport, ScreenPoint, ScreenSelection, ScrollAxis, ScrollCommand, ScrollFeelConfig,
+    ScrollIntent,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
@@ -571,8 +572,8 @@ fn a_fixed_box_with_insets_stays_when_its_parent_moves() {
     assert_eq!((page.rect(parent).1, page.rect(fixed)), (3, (10, 10, 8, 1)));
 }
 
-/// A line of 20 columns in a view of 10, below as many boxes as `wrappers` has.
-fn long_line(wrappers: &[Css<'_>]) -> (Page, u64, u64) {
+/// A line of 20 columns with `css` in a view of 10, inside as many boxes as `wrappers` has.
+fn long_line(wrappers: &[Css<'_>], css: Css<'_>) -> (Page, u64, u64) {
     let mut scene = Scene::default();
     let view = [("display", "block"), ("width", "80px"), ("overflow-x", "auto")];
     let port = scene.add(1, &[&view[..], &[("white-space", "nowrap")]].concat());
@@ -584,20 +585,44 @@ fn long_line(wrappers: &[Css<'_>]) -> (Page, u64, u64) {
         text: text("0123456789abcdefghij"),
     });
     scene.operations.push(Mutation::Append { parent: handle(parent), child: handle(line) });
+    scene.operations.push(Mutation::SetProperty {
+        handle: handle(line),
+        name: text("selectable"),
+        value: PropertyValue::Bool(true),
+    });
+    if !css.is_empty() {
+        scene.packets.push(record(1500, "line", css));
+        scene.attached.push((line, [1500]));
+    }
     (scene.build(), port, line)
 }
 
 #[test]
-fn a_line_longer_than_its_box_can_be_scrolled_to_its_end() {
+fn a_line_longer_than_its_box_shows_and_is_selected_to_its_end() {
     let block: Css<'_> = &[("display", "block")];
     let column: Css<'_> = &[("display", "flex"), ("flex-direction", "column")];
+    let bare: Css<'_> = &[];
+    let styled: Css<'_> = &[("flex-shrink", "0"), ("color", "#ff0000")];
     for wrappers in [&[] as &[Css<'_>], &[&[]], &[block], &[column, block]] {
-        let (mut page, port, line) = long_line(wrappers);
-        assert_eq!(page.placement(port).scroll_extent.width, 20, "{wrappers:?}");
-        page.set(port, ScrollAxis::Columns, 99);
-        assert_eq!(page.column(port), 10, "{wrappers:?}");
-        let rect = page.rect(line);
-        assert_eq!((rect.0, rect.2), (-10, 20), "{wrappers:?}");
+        for css in [bare, styled] {
+            let (mut page, port, line) = long_line(wrappers, css);
+            assert_eq!(page.placement(port).scroll_extent.width, 20, "{wrappers:?}");
+            for (offset, shown) in [(4, "456789abcd"), (10, "abcdefghij")] {
+                page.set(port, ScrollAxis::Columns, offset);
+                let x = -i32::try_from(offset).expect("offset");
+                assert_eq!(cells(page.placement(line).content_rect), (x, 0, 20, 1));
+                assert_eq!(page.rect(line), (x, 0, 10, 1), "the box keeps its width");
+                assert_eq!(page.clipped(line), Some((0, 0, 10, 1)), "{wrappers:?}");
+                let row = ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(0, 39));
+                let columns = u16::try_from(VIEWPORT.columns).expect("columns");
+                let options = FramePipelineOptions::new(columns).with_selection(Some(row));
+                let frame = page.engine.commit_frame_with_options(options).expect("frame");
+                let seen: String =
+                    (0..40).map(|at| frame.screen().text_at(0, at).unwrap_or(" ")).collect();
+                assert_eq!(seen.trim_end(), shown, "{wrappers:?} {css:?}");
+                assert_eq!(frame.screen().copy_selection(row).trim_end(), shown);
+            }
+        }
     }
 }
 
@@ -608,7 +633,7 @@ fn what_a_box_hides_or_cuts_adds_nothing_to_the_scroller_around_it() {
     let cut: Css<'_> =
         &[("display", "block"), ("overflow", "hidden"), ("text-overflow", "ellipsis")];
     for wrapper in [hidden, clipped, cut] {
-        let (page, port, _) = long_line(&[wrapper]);
+        let (page, port, _) = long_line(&[wrapper], &[]);
         assert_eq!(page.placement(port).scroll_extent.width, 10, "{wrapper:?}");
     }
 }

@@ -399,7 +399,7 @@ fn bound_hit_regions(
             Some(NativeGeometryHitRegion {
                 target,
                 owner,
-                rect: placement.rect,
+                rect: placement.hit_rect(),
                 clip_rect: placement.clipped_rect,
                 owner_span: owner_placement.and_then(|owner| owner.clipped_rect),
                 // Layout placements already include every scroll translation; applying this

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::context::SolveContext;
-use super::helpers::{IdMap, fills_its_box, overflow_escapes, reversed_axes, scroll_axes};
+use super::helpers::{IdMap, overflow_escapes, reversed_axes, scroll_axes};
 use super::limits::LayoutError;
 use super::model::{
     LayoutAxis, LayoutInset, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutScroll,
@@ -79,15 +79,7 @@ fn shift_of(shifts: &[(usize, i32)], index: usize) -> i32 {
     shifts.binary_search_by_key(&index, |shift| shift.0).map_or(0, |found| shifts[found].1)
 }
 
-/// Whether `child` is text of its parent's own, which has no box to keep: it is as wide as its
-/// lines.
-fn is_bare_text(child: &LayoutNode) -> bool {
-    child.text.as_ref().is_some_and(|text| text.policy.inline) && !fills_its_box(child)
-}
-
 impl ChildPlans {
-    /// Note where `child` sits. In a box that scrolls sideways, `whole_lines` makes text as wide
-    /// as its longest line, so that scrolling shows the end of it.
     fn plan(
         &mut self,
         index: usize,
@@ -95,17 +87,11 @@ impl ChildPlans {
         solved: SolvedBox,
         node_box: NodeBox,
         content: NodeBox,
-        whole_lines: bool,
     ) {
-        let [top, mut right, bottom, left] = solved.reach;
-        let mut width = solved.width;
-        if whole_lines && right > 0 && is_bare_text(child) {
-            width += std::mem::take(&mut right);
-        }
         let child_box = NodeBox {
             x: node_box.x + solved.x,
             y: node_box.y + solved.y,
-            width,
+            width: solved.width,
             height: solved.height,
         };
         let relative =
@@ -121,6 +107,7 @@ impl ChildPlans {
         if child.text.is_some() && solved.column_error != 0.0 {
             self.column_shifts.push((index, if solved.column_error > 0.0 { -32 } else { 32 }));
         }
+        let [top, right, bottom, left] = solved.reach;
         let (columns, rows) = overflow_escapes(child);
         let (top, bottom) = if rows { (top, bottom) } else { (0, 0) };
         let (right, left) = if columns { (right, left) } else { (0, 0) };
@@ -281,7 +268,7 @@ impl SolveContext<'_, '_> {
             let frame = self.tree.layout_by_id(node.id)?;
             for (index, (child, layout)) in node.children.iter().zip(view.layouts).enumerate() {
                 let solved = LayoutTree::box_of(layout, origin, Some(frame));
-                plans.plan(index, child, solved, node_box, content, self.scrolls_columns);
+                plans.plan(index, child, solved, node_box, content);
             }
             let whole = origin.x.fract() == 0.0 && origin.y.fract() == 0.0;
             plans.stacked = Some(StackedChildren {
@@ -305,7 +292,7 @@ impl SolveContext<'_, '_> {
             } else {
                 self.tree.solved_below(child.id, origin)?
             };
-            plans.plan(index, child, solved, node_box, content, self.scrolls_columns);
+            plans.plan(index, child, solved, node_box, content);
         }
         Ok(plans)
     }

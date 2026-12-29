@@ -6,6 +6,17 @@ use super::model::{
 };
 use super::style::LayoutDisplay;
 
+/// The cells a box shows in where nothing clips it: its border box, and its text past the right
+/// edge of that.
+pub(crate) fn shown_rect(rect: LayoutRect, content: LayoutRect) -> LayoutRect {
+    let past =
+        i64::from(content.x) + i64::from(content.width) - i64::from(rect.x) - i64::from(rect.width);
+    if content.width == 0 || past <= 0 {
+        return rect;
+    }
+    LayoutRect { width: rect.width.saturating_add(u32::try_from(past).unwrap_or(u32::MAX)), ..rect }
+}
+
 pub(crate) fn intersect(left: Option<LayoutRect>, right: LayoutRect) -> Option<LayoutRect> {
     let left = left?;
     let right_edge = i64::from(right.x) + i64::from(right.width);

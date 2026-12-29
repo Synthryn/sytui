@@ -79,6 +79,20 @@ pub enum NativePointerEvents {
     None,
 }
 
+impl NativeGeometryPlacement {
+    /// The cells a pointer finds the node in before clipping: its box, and its text past the right
+    /// edge of that.
+    pub(crate) fn hit_rect(&self) -> NativeGeometryRect {
+        let end = |rect: &NativeGeometryRect| i64::from(rect.column) + i64::from(rect.width);
+        let past = end(&self.content_rect) - end(&self.rect);
+        if self.content_rect.width == 0 || past <= 0 {
+            return self.rect;
+        }
+        let past = u32::try_from(past).unwrap_or(u32::MAX);
+        NativeGeometryRect { width: self.rect.width.saturating_add(past), ..self.rect }
+    }
+}
+
 impl NativePointerEvents {
     /// The CSS keyword.
     #[must_use]

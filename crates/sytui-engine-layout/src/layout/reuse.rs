@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use super::context::SolveContext;
-use super::helpers::{intersect, is_visible};
+use super::helpers::{intersect, is_visible, shown_rect};
 use super::limits::LayoutError;
 use super::model::{LayoutNode, LayoutPlacement, LayoutRect};
 use super::paths::node_at_path;
@@ -103,7 +103,7 @@ impl SolveContext<'_, '_> {
             else {
                 continue;
             };
-            let clipped_rect = intersect(clip, rect);
+            let clipped_rect = intersect(clip, shown_rect(rect, content_rect));
             let mut copied = *old;
             copied.rect = rect;
             copied.content_rect = content_rect;
@@ -206,7 +206,7 @@ impl SolveContext<'_, '_> {
                 return Ok(false);
             }
         }
-        let geometry = Self::node_geometry(node, node_box, placement.inherited_clip)?;
+        let geometry = self.node_geometry(node, node_box, placement.inherited_clip)?;
         let Some((start, end)) = previous.placement_ranges.get(&node.id).copied() else {
             return Ok(false);
         };
@@ -291,7 +291,7 @@ impl SolveContext<'_, '_> {
             return Ok(0);
         }
         let placed = NodeBox { x: planned.x - run.shift.0, y: planned.y - run.shift.1, ..planned };
-        let geometry = Self::node_geometry(first, placed, run.clip)?;
+        let geometry = self.node_geometry(first, placed, run.clip)?;
         let ranges = &previous.placement_ranges;
         let to = match children.get(end) {
             Some(next) => ranges.get(&next.id).map(|range| range.0),
