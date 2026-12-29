@@ -24,6 +24,25 @@ const Above = () => (
 );
 // #endregion
 
+// #region variant: Controlled and disabled
+const Held = () => (
+  <>
+    <HoverCardTrigger isOpen={false}>
+      <Link>@grace</Link>
+      <HoverCard aria-label="Grace Hopper">
+        <Text>Held closed by the app.</Text>
+      </HoverCard>
+    </HoverCardTrigger>
+    <HoverCardTrigger isDisabled>
+      <Link>@alan</Link>
+      <HoverCard aria-label="Alan Turing">
+        <Text>Never shown.</Text>
+      </HoverCard>
+    </HoverCardTrigger>
+  </>
+);
+// #endregion
+
 const doc: ComponentDoc = {
   name: "HoverCardTrigger",
   slug: "hover-card-trigger",
@@ -32,6 +51,26 @@ const doc: ComponentDoc = {
     "Shows a HoverCard while its Link, Button or ToggleButton is pointed at or has keyboard focus. The card stays while pointed at or focused, and Escape closes it.",
   Demo,
   variants: [
+    {
+      title: "Controlled and disabled",
+      Demo: Held,
+      source: `const Held = () => (
+  <>
+    <HoverCardTrigger isOpen={false}>
+      <Link>@grace</Link>
+      <HoverCard aria-label="Grace Hopper">
+        <Text>Held closed by the app.</Text>
+      </HoverCard>
+    </HoverCardTrigger>
+    <HoverCardTrigger isDisabled>
+      <Link>@alan</Link>
+      <HoverCard aria-label="Alan Turing">
+        <Text>Never shown.</Text>
+      </HoverCard>
+    </HoverCardTrigger>
+  </>
+);`,
+    },
     {
       title: "Above, with a link in the card",
       Demo: Above,

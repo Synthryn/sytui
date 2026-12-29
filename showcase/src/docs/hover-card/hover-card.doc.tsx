@@ -5,7 +5,7 @@ import { HoverCard, HoverCardTrigger, Link, Text } from "@synthryn/sytui";
 const Demo = () => (
   <HoverCardTrigger defaultOpen>
     <Link>@ada</Link>
-    <HoverCard aria-label="Ada Lovelace">
+    <HoverCard aria-label="Ada Lovelace" placement="bottom start">
       <Text>Ada Lovelace wrote the first published program.</Text>
     </HoverCard>
   </HoverCardTrigger>
@@ -61,7 +61,7 @@ const doc: ComponentDoc = {
   source: `const Demo = () => (
   <HoverCardTrigger defaultOpen>
     <Link>@ada</Link>
-    <HoverCard aria-label="Ada Lovelace">
+    <HoverCard aria-label="Ada Lovelace" placement="bottom start">
       <Text>Ada Lovelace wrote the first published program.</Text>
     </HoverCard>
   </HoverCardTrigger>

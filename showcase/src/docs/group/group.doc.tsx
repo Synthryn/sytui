@@ -82,7 +82,7 @@ const doc: ComponentDoc = {
     },
     {
       name: "size",
-      type: '"small" | "default" | "large" | "icon"',
+      type: '"small" | "default" | "large"',
       default: '"default"',
       description:
         "Height of a field's box: small is one row, default two rows as pixels and three as characters, large three. The input and buttons inside match.",

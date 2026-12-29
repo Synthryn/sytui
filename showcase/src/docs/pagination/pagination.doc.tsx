@@ -1,14 +1,16 @@
 import type { ComponentDoc } from "../shared/doc.ts";
+import { axesOf, REST } from "../shared/axes.ts";
 import { Pagination } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => <Pagination pageCount={20} defaultPage={6} />;
 // #endregion
 
-// #region variant: Short, small and disabled
+// #region variant: Short, small, large and disabled
 const Short = () => (
   <>
     <Pagination aria-label="Results" pageCount={5} size="small" />
+    <Pagination aria-label="Library" pageCount={5} size="large" />
     <Pagination aria-label="Archive" pageCount={5} size="small" isDisabled />
   </>
 );
@@ -22,13 +24,34 @@ const doc: ComponentDoc = {
     "Previous, page and next links for a list split into pages, with an ellipsis for the pages left out. The current page's link carries aria-current.",
   Demo,
   stage: "fill",
+  axes: axesOf({
+    states: [
+      REST,
+      { id: "isDisabled", label: "Disabled", kind: "prop", props: { isDisabled: true } },
+    ],
+    sizes: [
+      { id: "small", label: "Small" },
+      { id: "default", label: "Default" },
+      { id: "large", label: "Large" },
+    ],
+    cell: 40,
+    draw: (_row, size, props) => (
+      <Pagination
+        {...props}
+        size={size === "small" ? "small" : size === "large" ? "large" : "default"}
+        pageCount={3}
+      />
+    ),
+    code: (_row, size) => `<Pagination size="${size}" pageCount={3} />`,
+  }),
   variants: [
     {
-      title: "Short, small and disabled",
+      title: "Short, small, large and disabled",
       Demo: Short,
       source: `const Short = () => (
   <>
     <Pagination aria-label="Results" pageCount={5} size="small" />
+    <Pagination aria-label="Library" pageCount={5} size="large" />
     <Pagination aria-label="Archive" pageCount={5} size="small" isDisabled />
   </>
 );`,
@@ -53,7 +76,7 @@ const doc: ComponentDoc = {
     { name: "isDisabled", type: "boolean", default: "false", description: "Disables every link." },
     {
       name: "size",
-      type: '"small" | "default" | "large" | "icon"',
+      type: '"small" | "default" | "large"',
       default: '"default"',
       description: "The height of the links.",
     },

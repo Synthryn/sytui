@@ -9,6 +9,19 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Small and large
+const Sizes = () => (
+  <>
+    <TokenField aria-label="Labels">
+      <TokenInput size="small" placeholder="Add a label" />
+    </TokenField>
+    <TokenField aria-label="Reviewers">
+      <TokenInput size="large" placeholder="Add a reviewer" />
+    </TokenField>
+  </>
+);
+// #endregion
+
 const doc: ComponentDoc = {
   name: "TokenInput",
   slug: "token-input",
@@ -16,12 +29,28 @@ const doc: ComponentDoc = {
   description: "The box of a TokenField: its tokens, then the text input, wrapping as needed.",
   Demo,
   stage: "wide",
+  variants: [
+    {
+      title: "Small and large",
+      Demo: Sizes,
+      source: `const Sizes = () => (
+  <>
+    <TokenField aria-label="Labels">
+      <TokenInput size="small" placeholder="Add a label" />
+    </TokenField>
+    <TokenField aria-label="Reviewers">
+      <TokenInput size="large" placeholder="Add a reviewer" />
+    </TokenField>
+  </>
+);`,
+    },
+  ],
   props: [
     { name: "id", type: "string", description: "Element id." },
     { name: "placeholder", type: "string", description: "Shown while the input is empty." },
     {
       name: "size",
-      type: '"small" | "default" | "large" | "icon"',
+      type: '"small" | "default" | "large"',
       default: '"default"',
       description: "The height of the box while its tokens fit one line.",
     },

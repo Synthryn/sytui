@@ -3,7 +3,7 @@ import { createElement, type ReactElement, type Ref } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle } from "../../react/index.ts";
 import { Link } from "../link/link.ts";
-import { CENTRED, focusRing, useControl, type ControlSize } from "../shared/control.ts";
+import { CENTRED, focusRing, useControl, type TextSize } from "../shared/control.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import {
   forwardedAttributes,
@@ -32,7 +32,7 @@ export interface PaginationProps {
   siblingCount?: number;
   isDisabled?: boolean;
   /** The height and side padding of the links. */
-  size?: ControlSize;
+  size?: TextSize;
   className?: ClassNameProp<PaginationRenderProps>;
   style?: StyleProp<PaginationRenderProps>;
   /** Default "Pagination", in the locale's language. */
