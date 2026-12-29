@@ -115,10 +115,14 @@ describe("cell route fidelity of the twenty most used classes", () => {
     expect((await backgrounds(h("view", {}, text("bg-blue-600"))))[0]?.[0]).toBe(27);
   });
 
-  it("draws a border as one-cell line glyphs, whatever its width, and a radius as corner glyphs", async () => {
+  it("draws a border as one-cell line glyphs, heavy from 2px, and a radius as corner glyphs", async () => {
     const square = ["┌────┐", "│ab  │", "└────┘"];
     expect(await lines(bordered(""))).toEqual(square);
-    expect(await lines(box("border-2 border-white w-[48px] h-[48px]"))).toEqual(square);
+    expect(await lines(box("border-2 border-white w-[48px] h-[48px]"))).toEqual([
+      "┏━━━━┓",
+      "┃ab  ┃",
+      "┗━━━━┛",
+    ]);
     expect(await lines(bordered("rounded"))).toEqual(ROUNDED);
     expect(await lines(bordered("rounded-full"))).toEqual(ROUNDED);
   });
