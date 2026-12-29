@@ -39,8 +39,12 @@ export function createDirectHostMethods(sink: DirectSink) {
     appendInitialChild(parent: DirectInstance, child: DirectInstance): void {
       sink.appendInitial(parent, child);
     },
-    finalizeInitialChildren(): boolean {
-      return false;
+    /** True asks React for `commitMount`, once the element is part of the screen. */
+    finalizeInitialChildren(_instance: DirectInstance, _type: string, props: Props): boolean {
+      return props.autoFocus === true;
+    },
+    commitMount(instance: DirectInstance): void {
+      publicInstanceOf(instance).focus();
     },
     shouldSetTextContent(type: string, props: Props): boolean {
       const host = hostElementOf(type, props);
