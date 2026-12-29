@@ -337,3 +337,14 @@ fn a_dashed_side_leaves_gaps_and_a_double_ring_keeps_its_middle_clear() {
     let column: Vec<u8> = (0..4).map(|x| pixel(&surface, x, 8)[3]).collect();
     assert_eq!(column, [255, 0, 255, 0]);
 }
+
+#[test]
+fn an_uneven_rounded_border_curves_along_its_inner_edge_too() {
+    let bounds = PaintRect::new(0, 0, 20, 20);
+    let ring = RoundedRect::new(bounds, 8, WHITE).with_side_widths([1, 1, 1, 4]);
+    let surface = render(bounds, &PaintNode::RoundedRect(ring), &[]);
+    assert_eq!(pixel(&surface, 2, 10)[3], 255, "the wide side");
+    assert_eq!(pixel(&surface, 10, 10)[3], 0, "the middle");
+    // Inside the wide side's inner edge, but beyond the square corner the sides would leave.
+    assert_eq!(pixel(&surface, 4, 2)[3], 255);
+}

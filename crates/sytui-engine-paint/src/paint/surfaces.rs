@@ -252,6 +252,9 @@ pub struct RoundedRect {
     pub fill: PaintColor,
     /// Ring width painted inside the bounds; zero fills the whole shape.
     pub stroke: u32,
+    /// The ring's top, right, bottom and left widths where they differ; `stroke` is then the
+    /// widest of them.
+    pub side_widths: Option<[u32; 4]>,
     /// Whether a cell renderer draws a stroked ring's lines from ASCII only.
     pub ascii_lines: bool,
     /// The line style a cell renderer draws the ring with.
@@ -274,6 +277,7 @@ impl RoundedRect {
             radii: CornerRadii::uniform(radius),
             fill,
             stroke: 0,
+            side_widths: None,
             ascii_lines: false,
             line_style: BorderLineStyle::Solid,
             outline: false,
@@ -300,6 +304,26 @@ impl RoundedRect {
     #[must_use]
     pub const fn with_stroke(mut self, stroke: u32) -> Self {
         self.stroke = stroke;
+        self
+    }
+
+    /// Paint a ring of unequal top, right, bottom and left widths, whose inner corners are
+    /// elliptical as CSS draws them.
+    #[must_use]
+    pub const fn with_side_widths(mut self, widths: [u32; 4]) -> Self {
+        let [top, right, bottom, left] = widths;
+        let mut widest = top;
+        if right > widest {
+            widest = right;
+        }
+        if bottom > widest {
+            widest = bottom;
+        }
+        if left > widest {
+            widest = left;
+        }
+        self.stroke = widest;
+        self.side_widths = Some(widths);
         self
     }
 

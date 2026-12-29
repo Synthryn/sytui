@@ -3,12 +3,53 @@
 use tiny_skia::{FillRule, Mask, Paint, PathBuilder, Stroke, StrokeDash, Transform};
 
 use super::{
-    FramePipelineError, RasterCanvas, coord, corner_coords, rounded_rect_path, rounded_ring_path,
-    sk_color,
+    FramePipelineError, RasterCanvas, coord, corner_coords, push_elliptic_rect, push_rounded_rect,
+    rounded_rect_path, rounded_ring_path, sk_color,
 };
 use sytui_engine_paint::{BorderLineStyle, RoundedRect};
 
 impl RasterCanvas {
+    /// Fill a ring whose sides differ in width: the inner corner radii are the outer ones less
+    /// the widths of the two sides that meet there.
+    pub(super) fn fill_uneven_ring(
+        &mut self,
+        rect: &RoundedRect,
+        widths: [u32; 4],
+        mask: Option<&Mask>,
+    ) -> Result<(), FramePipelineError> {
+        if rect.fill.alpha == 0 {
+            return Ok(());
+        }
+        let (x, y, width, height) = self.local(rect.bounds)?;
+        let [top, right, bottom, left] = widths.map(coord);
+        let radii = corner_coords(rect.radii)
+            .map(|radius| radius.min(width / 2.0).min(height / 2.0).max(0.0));
+        let mut builder = PathBuilder::new();
+        if push_rounded_rect(&mut builder, (x, y, width, height), radii).is_none() {
+            return Ok(());
+        }
+        let inner = (x + left, y + top, width - left - right, height - top - bottom);
+        if inner.2 > 0.0 && inner.3 > 0.0 {
+            let [tl, tr, br, bl] = radii;
+            let corners = [
+                (tl - left, tl - top),
+                (tr - right, tr - top),
+                (br - right, br - bottom),
+                (bl - left, bl - bottom),
+            ];
+            if push_elliptic_rect(&mut builder, inner, corners).is_none() {
+                return Ok(());
+            }
+        }
+        let mut paint = Paint::default();
+        paint.set_color(sk_color(rect.fill));
+        paint.anti_alias = true;
+        if let Some(path) = builder.finish() {
+            self.pixmap.fill_path(&path, &paint, FillRule::EvenOdd, Transform::identity(), mask);
+        }
+        Ok(())
+    }
+
     /// Draw a border that is not one solid fill. `stroke` of zero means `rect` is one side of a
     /// border, whose short edge is the line's width.
     pub(super) fn draw_line_style(

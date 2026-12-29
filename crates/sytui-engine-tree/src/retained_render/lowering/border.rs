@@ -46,6 +46,14 @@ pub(super) fn border_nodes(
                 .with_line_style(line_styles[0]);
             return vec![PaintNode::RoundedRect(ring).with_stacking(stacking)];
         }
+        let solid = line_styles.iter().all(|line| *line == crate::BorderLineStyle::Solid);
+        if one && solid && !radii.is_zero() {
+            let sides = [widths.top, widths.right, widths.bottom, widths.left];
+            let ring = crate::RoundedRect::new(bounds, 0, colors[0])
+                .with_radii(radii)
+                .with_side_widths(sides.map(|width| scale.px(width)));
+            return vec![PaintNode::RoundedRect(ring).with_stacking(stacking)];
+        }
         let edges: Vec<PaintNode> = border_rects(style, bounds, scale)
             .into_iter()
             .map(|(side, edge)| {
@@ -60,8 +68,8 @@ pub(super) fn border_nodes(
         if radii.is_zero() || edges.is_empty() {
             return edges;
         }
-        // shortcut: the outer curve is exact and the inner one stays square; draw an elliptical
-        // inner path when per-side borders on rounded boxes get their own step (S183).
+        // shortcut: sides of different colours or styles keep a square inner edge; the curve would
+        // need each side cut along the corner's diagonal.
         if let Ok(clip) =
             crate::PaintClipChain::from_clip(crate::PaintClip::rounded_rect_corners(bounds, radii))
         {
