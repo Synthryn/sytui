@@ -254,7 +254,7 @@ function useComboBoxValidation(
   state: ComboBoxState<unknown>,
   takeDirty: () => boolean,
   focus: () => void,
-  element: () => DirectHandle | null,
+  control: { readonly current: DirectHandle | null },
 ): FormValidationState {
   const form = useContext(FormStateContext);
   const behavior = merged.validationBehavior ?? form?.validationBehavior ?? "native";
@@ -300,7 +300,7 @@ function useComboBoxValidation(
       validation.resetValidation();
     },
     focus,
-    element,
+    element: () => control.current,
   });
   return validation;
 }
@@ -422,17 +422,17 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     }),
   );
   const field = useField({ ...merged, ref: undefined });
+  const inputRef = useHandleRef();
   const validation = useComboBoxValidation(
     merged,
     state,
     takeDirty,
     field.context.focusControl,
-    () => inputRef.current,
+    inputRef,
   );
   const inputId = useId();
   const listId = useId();
   const virtual = useMemo(() => createVirtualFocus(listId), [listId]);
-  const inputRef = useHandleRef();
   const { ref: fieldRef, ...naming } = field.fieldProps;
   const controlRef = useMergedRefs<DirectHandle>(inputRef, fieldRef);
   const inputProps = useComboBoxInputProps({

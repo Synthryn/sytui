@@ -136,7 +136,7 @@ function useSegmentFocus(root: { readonly current: DirectHandle | null }): Focus
 function usePickerForm(
   input: PickerFrameInput,
   segments: FocusManager,
-  element: () => DirectHandle | null,
+  group: { readonly current: DirectHandle | null },
 ): void {
   const { state } = input;
   const form = useContext(FormStateContext);
@@ -153,7 +153,7 @@ function usePickerForm(
     },
     reset: input.reset,
     focus: () => void segments.focusFirst(),
-    element,
+    element: () => group.current,
   });
   // The start judges validity for both values.
   useFormField(form, {
@@ -163,7 +163,7 @@ function usePickerForm(
     commit: () => VALID,
     reset: () => undefined,
     focus: () => void segments.focusFirst(),
-    element,
+    element: () => group.current,
   });
 }
 
@@ -216,7 +216,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
   // Focus on mount only; a later change of the prop does not steal focus.
   useLayoutEffect(() => autoFocus(), []);
 
-  usePickerForm(input, segments, () => groupRef.current);
+  usePickerForm(input, segments, groupRef);
 
   const { fieldProps } = field;
   const labelledby = fieldProps["aria-labelledby"];
