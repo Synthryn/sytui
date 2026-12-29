@@ -57,14 +57,13 @@ export interface DirectScroll {
   /** Queues a move of exactly the container `node` to the row (the column on `axis: "x"`) `offset`, gliding when `smooth`; false when `node` is not a placed container that can move there. */
   scrollContainer(node: bigint, offset: number, smooth: boolean, axis?: "x"): boolean;
   /**
-   * Where `node` shows in the nearest container that can scroll, from the last accepted commit:
-   * that container and the row to move it to, null when nothing needs to move (or no container can),
-   * "unplaced" when the commit did not place `node`.
+   * The moves that show `node`, from the last accepted commit: each scrolling container around it,
+   * innermost first, with the row to move it to; "unplaced" when the commit did not place `node`.
    */
   reveal(
     node: bigint,
     options: DirectScrollIntoViewOptions,
-  ): { readonly scroller: bigint; readonly row: number } | null | "unplaced";
+  ): readonly { readonly scroller: bigint; readonly row: number }[] | "unplaced";
   /** Drops the queued moves of exactly the container `node` along `axis`: a plain `scrollTo` supersedes them. */
   cancel(node: bigint, axis?: "x"): void;
   /** Hands the queued gestures (and the configured feel) to the next commit context; undefined when there is nothing to say. */
@@ -294,40 +293,27 @@ class Scroll implements DirectScroll {
   reveal(
     node: bigint,
     options: DirectScrollIntoViewOptions,
-  ): { readonly scroller: bigint; readonly row: number } | null | "unplaced" {
+  ): readonly { readonly scroller: bigint; readonly row: number }[] | "unplaced" {
     const index = this.#lookup();
     const target = index.get(String(node));
     if (target === undefined) return "unplaced";
     const seen = new Set<string>([target.nativeNode]);
-    let port = target.nativeOwner === null ? undefined : index.get(target.nativeOwner);
-    while (port !== undefined && !seen.has(port.nativeNode) && maxRow(port) === 0) {
+    const moves: { scroller: bigint; row: number }[] = [];
+    // Where the target will stand once the inner containers have moved.
+    let { row: at } = target.rect;
+    for (
+      let port = target.nativeOwner === null ? undefined : index.get(target.nativeOwner);
+      port !== undefined && !seen.has(port.nativeNode);
+      port = port.nativeOwner === null ? undefined : index.get(port.nativeOwner)
+    ) {
       seen.add(port.nativeNode);
-      port = port.nativeOwner === null ? undefined : index.get(port.nativeOwner);
+      if (maxRow(port) === 0) continue;
+      const row = revealRow(port, at, target.rect.height, options);
+      if (row === null) continue;
+      moves.push({ scroller: BigInt(port.nativeNode), row });
+      at -= row - port.scrollOffset.rows;
     }
-    if (port === undefined || seen.has(port.nativeNode)) return null;
-    const offset = port.scrollOffset.rows;
-    const height = port.contentRect.height;
-    const margin = insets(options.scrollMargin);
-    const padding = insets(options.scrollPadding);
-    // Rows inside the scrolled content; the rect of a placed element already carries the offset.
-    const top = target.rect.row - port.contentRect.row + offset - margin.top;
-    const bottom = top + margin.top + target.rect.height + margin.bottom;
-    const start = top - padding.top;
-    const end = bottom - height + padding.bottom;
-    const block = options.block ?? "start";
-    let row: number;
-    if (block === "start") row = start;
-    else if (block === "end") row = end;
-    else if (block === "center") row = Math.floor((top + bottom - height) / 2);
-    else if (bottom - top > height - padding.top - padding.bottom) {
-      // Taller than the port: untouched while it covers the port, else its start comes into view.
-      if (top <= offset + padding.top && bottom >= offset + height - padding.bottom) return null;
-      row = start;
-    } else if (top < offset + padding.top) row = start;
-    else if (bottom > offset + height - padding.bottom) row = end;
-    else return null;
-    row = Math.min(Math.max(0, row), maxRow(port));
-    return row === offset ? null : { scroller: BigInt(port.nativeNode), row };
+    return moves;
   }
 
   /** Whether a container at or above `node`, inside the open modal, has room to move toward `heading`. */
@@ -412,6 +398,38 @@ function scrolledNodes(
     for (const placement of after) compare(earlier.get(placement.nativeNode), placement);
   }
   return moved;
+}
+
+/** The row `port` moves to so that `height` rows at `top` on screen show; null when it need not move. */
+function revealRow(
+  port: NativeGeometryPlacement,
+  at: number,
+  targetHeight: number,
+  options: DirectScrollIntoViewOptions,
+): number | null {
+  const offset = port.scrollOffset.rows;
+  const height = port.contentRect.height;
+  const margin = insets(options.scrollMargin);
+  const padding = insets(options.scrollPadding);
+  // Rows inside the scrolled content; the rect of a placed element already carries the offset.
+  const top = at - port.contentRect.row + offset - margin.top;
+  const bottom = top + margin.top + targetHeight + margin.bottom;
+  const start = top - padding.top;
+  const end = bottom - height + padding.bottom;
+  const block = options.block ?? "start";
+  let row: number;
+  if (block === "start") row = start;
+  else if (block === "end") row = end;
+  else if (block === "center") row = Math.floor((top + bottom - height) / 2);
+  else if (bottom - top > height - padding.top - padding.bottom) {
+    // Taller than the port: untouched while it covers the port, else its start comes into view.
+    if (top <= offset + padding.top && bottom >= offset + height - padding.bottom) return null;
+    row = start;
+  } else if (top < offset + padding.top) row = start;
+  else if (bottom > offset + height - padding.bottom) row = end;
+  else return null;
+  row = Math.min(Math.max(0, row), maxRow(port));
+  return row === offset ? null : row;
 }
 
 function insets(value: DirectScrollInsets | undefined): { top: number; bottom: number } {

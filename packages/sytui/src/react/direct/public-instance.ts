@@ -105,10 +105,10 @@ export interface DirectHandle extends ReactPrimitiveHandle {
   /** `scrollTo` by a distance from where the last accepted commit left the element. */
   scrollBy(by: DirectScrollPosition, options?: DirectScrollToOptions): void;
   /**
-   * Scrolls the nearest scrollable ancestor (`overflow-y-auto`, `scroll-area`) so this element shows,
+   * Scrolls the scrollable ancestors (`overflow-y-auto`, `scroll-area`) so this element shows,
    * as `Element.scrollIntoView` does, from the geometry of the last accepted commit. An element the
-   * last commit did not place yet is revealed after the commit that places it. Only that one container
-   * moves; its own ancestors are left where they are.
+   * last commit did not place yet is revealed after the commit that places it. Every scrolling
+   * ancestor moves as far as it needs to.
    */
   scrollIntoView(options?: DirectScrollIntoViewOptions): void;
   /** Selects all text of an `input`, as `HTMLInputElement.select` does. Does not move focus. */

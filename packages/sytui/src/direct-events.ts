@@ -1,3 +1,4 @@
+import { KeyScroll } from "./direct-key-scroll.ts";
 import { DirectWheel } from "./direct-wheel.ts";
 import type {
   InputInteractionReceipt,
@@ -108,6 +109,7 @@ class Events implements DirectInputHooks {
   /** The offset each `onScroll` watcher last saw. */
   readonly #seenOffsets = new Map<bigint, string>();
   readonly #wheel: DirectWheel;
+  readonly #keyScroll: KeyScroll;
   #keyboardFocus = false;
   /** Elements that have had the focus while keyboard focus showed. */
   readonly #revealed = new WeakSet<DirectInstance>();
@@ -155,6 +157,7 @@ class Events implements DirectInputHooks {
         this.#setStyleNodes(node, this.#styleActive);
       },
     });
+    this.#keyScroll = new KeyScroll(this.#scroll, () => this.#graph.focusedNode());
     this.#wheel = new DirectWheel({
       scroll: this.#scroll,
       input: this.#input,
@@ -197,13 +200,15 @@ class Events implements DirectInputHooks {
     );
   }
 
-  /** Moves the container `instance` is in; false while the last accepted commit has not placed it. */
+  /** Moves the containers `instance` is in; false while the last accepted commit has not placed it. */
   #reveal(instance: DirectInstance, options: DirectScrollIntoViewOptions): boolean {
-    const found = this.#scroll.reveal(instance.handle.node, options);
-    if (found === "unplaced") return false;
-    const scroller = found === null ? undefined : this.#graph.resolve(found.scroller);
-    if (found !== null && scroller !== undefined) {
-      this.#scrollTo(scroller, { row: found.row }, options.smooth === true);
+    const moves = this.#scroll.reveal(instance.handle.node, options);
+    if (moves === "unplaced") return false;
+    for (const move of moves) {
+      const scroller = this.#graph.resolve(move.scroller);
+      if (scroller !== undefined) {
+        this.#scrollTo(scroller, { row: move.row }, options.smooth === true);
+      }
     }
     return true;
   }
@@ -593,7 +598,7 @@ class Events implements DirectInputHooks {
         this.#input.key(input, insertText)) ||
       reveals ||
       this.#tab(input) ||
-      this.#scrollByKey(input, target);
+      this.#keyScroll.key(input, target);
     // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.
     if (consumed) this.syncFocus();
     return consumed;
@@ -683,7 +688,12 @@ class Events implements DirectInputHooks {
     }
     if (kept === event.text && this.#chordPending()) return false;
     const inserted = kept.length > 0 && this.#input.text({ ...event, text: kept });
-    const consumed = kept !== event.text || inserted;
+    // The space bar arrives as text; outside a field it pages the focused scroller.
+    const paged =
+      !inserted &&
+      kept === " " &&
+      this.#keyScroll.key({ key: " ", modifiers: [], phase: "press" }, target);
+    const consumed = kept !== event.text || inserted || paged;
     if (consumed) this.syncFocus();
     return consumed;
   }
@@ -702,14 +712,6 @@ class Events implements DirectInputHooks {
   #tab(input: NativeKey): boolean {
     const direction = tabDirection(input);
     return direction !== null && tabStep(this.#graph, direction === "forward");
-  }
-
-  /** Navigation keys scroll the container around the focused node, unless the node edits text with them. */
-  #scrollByKey(input: NativeKey, target: DirectInstance): boolean {
-    if (input.phase === "release" || input.modifiers.length > 0 || target.kind === "input") {
-      return false;
-    }
-    return this.#scroll.key(target.handle.node, input.key);
   }
 
   #hover(node: bigint | null): void {
@@ -846,7 +848,10 @@ class Events implements DirectInputHooks {
     this.#follow.afterKey = false;
     // A button added to or lifted from a held one changes nothing but the set of held buttons.
     if (this.#held.chorded(input)) return;
-    if (input.phase === "press") this.#pointerFocus = this.#graph.focusedNode();
+    if (input.phase === "press") {
+      this.#pointerFocus = this.#graph.focusedNode();
+      this.#keyScroll.press(input.target);
+    }
     // A move that names no held button after a press: the terminal lost the release.
     if (input.phase === "move" && input.button === "none") this.#cancelPointer(input.pointer);
     const swallowed = this.#observe(input);
