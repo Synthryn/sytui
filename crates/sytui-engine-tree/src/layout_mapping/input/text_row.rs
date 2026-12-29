@@ -12,6 +12,11 @@ pub(super) fn is_input(node: &RetainedNode) -> bool {
             || matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(_))))
 }
 
+/// A wrapping input: a text area.
+pub(super) fn wraps(node: &RetainedNode) -> bool {
+    matches!(node.properties.get("inputWrap"), Some(PropertyValue::Bool(true)))
+}
+
 /// An input too low for its border, padding and one line of text gives up padding first and then
 /// height, so the text never disappears.
 pub(super) fn keep_a_text_row(node: &mut LayoutNode) {

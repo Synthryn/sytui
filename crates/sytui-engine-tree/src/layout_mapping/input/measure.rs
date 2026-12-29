@@ -7,8 +7,8 @@ use super::{
     lowered, measurement_token, proportional_request, text_cells, text_of,
 };
 
-/// The content width of a text area nothing else sizes: the width an empty field's text has.
-const TEXT_AREA_COLUMNS: u32 = 8;
+/// The content width of a text area nothing else sizes: HTML's default `cols`.
+const TEXT_AREA_COLUMNS: u32 = 20;
 
 impl LayoutMapper {
     /// Cells a text cell spans in layout: the display size on the pixel route, always 1 on the
@@ -180,7 +180,7 @@ impl LayoutMapper {
         let Some(text) = Self::node_text(node) else { return Ok(None) };
         // A wrapping input (a text area) has a default width of its own, as in a browser: its
         // value never widens it.
-        let area = matches!(node.properties.get("inputWrap"), Some(PropertyValue::Bool(true)));
+        let area = super::wraps(node);
         if text.is_empty() {
             // Input leaves still need one terminal row for their caret and padding.
             // A controlled input carries `value`; an uncontrolled one only the focus marker every input has.

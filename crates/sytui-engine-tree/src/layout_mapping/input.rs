@@ -35,7 +35,7 @@ use super::validation::{
 };
 use super::{LayoutMappingError, SYNTHETIC_LAYOUT_ROOT_ID};
 use crate::MappingBase;
-use text_row::{is_input, keep_a_text_row};
+use text_row::{is_input, keep_a_text_row, wraps};
 
 mod inline;
 mod keys;
@@ -363,6 +363,10 @@ impl LayoutMapper {
         }
         if is_input(retained) {
             keep_a_text_row(&mut node);
+        }
+        // A text area's default width still fits its container.
+        if wraps(retained) && node.max_width.is_none() {
+            node.percent_bounds.max_width.get_or_insert(PERCENT_BASIS_POINTS_PER_HUNDRED);
         }
         if context.depth == 0
             && !is_overlay
