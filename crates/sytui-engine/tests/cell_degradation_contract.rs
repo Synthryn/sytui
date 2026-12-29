@@ -270,10 +270,27 @@ fn an_offset_shadow_covers_the_cells_its_offset_uncovers() {
     };
     let black = AnsiColor::TrueColor { red: 0, green: 0, blue: 0 };
     assert_eq!(background(1, 3), AnsiColor::Ansi16(4), "the box itself keeps its fill");
-    // One pixel is one cell, so the shadow is columns 1..=4, rows 1..=2 minus the box.
-    assert_eq!(background(1, 4), black);
-    for column in 1..=4 {
-        assert_eq!(background(2, column), black, "row 2, column {column}");
+    // One pixel is one cell, so the shadow is columns 1..=4, rows 1..=2 minus the box. It is
+    // one cell wide all round, so every cell of it is half a cell towards the box.
+    let rim = |row: usize, column: usize| {
+        let cell = frame.screen().cell(row, column).expect("cell");
+        (frame.screen().text_at(row, column), table.get(cell.style()).foreground)
+    };
+    assert_eq!(rim(1, 4), (Some("\u{258c}"), black));
+    for column in 1..=3 {
+        assert_eq!(rim(2, column), (Some("\u{2580}"), black), "row 2, column {column}");
+    }
+    assert_eq!(rim(2, 4), (Some("\u{2598}"), black));
+    // Half and quarter blocks are in every terminal font; the octants of Unicode 16 are not.
+    let octants = '\u{1cd00}'..='\u{1cde5}';
+    for row in 0..4 {
+        for column in 0..6 {
+            let text = frame.screen().text_at(row, column).unwrap_or(" ");
+            assert!(
+                !text.chars().any(|drawn| octants.contains(&drawn)),
+                "{row},{column}: {text:?}"
+            );
+        }
     }
     for (row, column) in [(0, 4), (2, 0), (3, 3), (1, 5)] {
         assert_eq!(background(row, column), AnsiColor::Default, "outside {row},{column}");

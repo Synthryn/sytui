@@ -235,12 +235,8 @@ fn a_wide_cluster_a_terminal_may_draw_narrow_is_written_over_its_background() {
     assert!(!ideograph.contains("  "), "{ideograph:?}");
 }
 
-fn sixteen(text: &str, foreground: u8, background: u8) -> String {
-    let style = compact_style_from_parts(
-        None,
-        CompactColor::Ansi16(foreground),
-        CompactColor::Ansi16(background),
-    );
+fn sixteen(text: &str, foreground: CompactColor, background: CompactColor) -> String {
+    let style = compact_style_from_parts(None, foreground, background);
     let mut options = AnsiEncodeOptions::default();
     options.capabilities.color_depth = AnsiColorDepth::Ansi16;
     wire(None, screen(&[text.to_owned()], 1, style), options)
@@ -248,11 +244,14 @@ fn sixteen(text: &str, foreground: u8, background: u8) -> String {
 
 #[test]
 fn text_that_sixteen_colours_make_unreadable_takes_a_colour_that_reads() {
-    // Red on black takes bright red, white on bright white takes black.
-    assert!(sixteen("a", 1, 0).contains("\x1b[0;91;40ma"));
-    assert!(sixteen("a", 7, 15).contains("\x1b[0;30;107ma"));
-    assert!(sixteen("a", 15, 4).contains("\x1b[0;97;44ma"), "a pair that reads stays");
-    assert!(sixteen("\u{2580}", 1, 0).contains("\x1b[0;31;40m"), "half blocks are picture cells");
+    let grey = |level| CompactColor::TrueColor { red: level, green: level, blue: level };
+    // Dark grey and silver round to two greys that are hard to tell apart.
+    assert!(sixteen("a", grey(75), grey(195)).contains("\x1b[0;30;47ma"));
+    assert!(sixteen("a", grey(195), grey(75)).contains("\x1b[0;97;100ma"));
+    let blocks = sixteen("\u{2580}", grey(75), grey(195));
+    assert!(blocks.contains("\x1b[0;90;47m"), "half blocks are picture cells: {blocks:?}");
+    let (red, black) = (CompactColor::Ansi16(1), CompactColor::Ansi16(0));
+    assert!(sixteen("a", red, black).contains("\x1b[0;31;40ma"), "a named pair stays");
 }
 
 #[test]

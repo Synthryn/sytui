@@ -6,8 +6,8 @@ use super::super::model::{Moved, PlacementPaint, contains_rect};
 use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
-    border_line_styles, border_nodes, cells_of, native_text_source, outline_nodes,
-    pixel_border_colors, pixel_outline_node, ring_nodes, text_for_node,
+    border_line_styles, border_nodes, cell_line_styles, cells_of, native_text_source,
+    outline_nodes, pixel_border_colors, pixel_outline_node, ring_nodes, text_for_node,
 };
 use crate::style_color::resolved_paint_color;
 use crate::{
@@ -112,8 +112,14 @@ impl NodePaint<'_> {
             crate::Shadow::new(record.bounds, offset, blur, spread, color)
                 .with_radii(self.radii)
                 .with_inset(inset)
+                .with_cell_blocks(self.cell_blocks())
                 .with_stacking(self.stacking),
         ))
+    }
+
+    /// Whether this node is drawn in cells that have block glyphs.
+    fn cell_blocks(&self) -> bool {
+        !self.record.pixel && !self.node.resolved_ascii
     }
 
     pub(super) fn push_fill(
@@ -156,7 +162,8 @@ impl NodePaint<'_> {
                         })
                         .collect(),
                 )
-                .with_shape(style.paint().gradient_shape()),
+                .with_shape(style.paint().gradient_shape())
+                .with_cell_blocks(self.cell_blocks()),
             )
             .with_stacking(stacking);
             body.push(gradient, rich_budget)?;
@@ -244,7 +251,10 @@ impl NodePaint<'_> {
                 bounds,
                 stacking,
                 record.scale,
-                (ascii_lines, border_line_styles(node)),
+                (
+                    ascii_lines,
+                    if record.pixel { border_line_styles(node) } else { cell_line_styles(node) },
+                ),
                 record.moved.is_surface(),
                 record.pixel.then(|| pixel_border_colors(node, &record.style)).flatten(),
             ) {

@@ -311,6 +311,8 @@ struct Projector<'a> {
     drop_shadows: Vec<&'a Shadow>,
     emphasis: [bool; 6],
     has_emphasis: bool,
+    /// `font-style: normal` was authored, which switches an inherited italic off.
+    upright: bool,
     corners: [Option<i64>; 4],
     border_colors: [Option<(u32, &'static str, String)>; 4],
     hidden_sides: [bool; 4],
@@ -533,6 +535,7 @@ impl<'a> Projector<'a> {
             "font-style" => {
                 self.has_emphasis = true;
                 self.emphasis[1] = matches!(word, "italic" | "oblique");
+                self.upright = !self.emphasis[1];
                 return Retention::Handled;
             }
             "text-intensity" => {
@@ -609,6 +612,7 @@ impl<'a> Projector<'a> {
                     .into_iter()
                     .zip(self.emphasis)
                     .filter_map(|(w, on)| on.then_some(w))
+                    .chain(self.upright.then_some("not-italic"))
                     .collect();
             if !words.is_empty()
                 && let Some(value) = text(words.join(" "))

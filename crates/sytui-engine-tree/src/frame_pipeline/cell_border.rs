@@ -4,9 +4,12 @@
 use super::{FramePipelineError, cell_text::empty_surface_frame};
 use crate::{
     BorderEdge, BorderLineStyle, CornerRadii, EngineError, LayoutRect, PaintColor, PaintRect,
-    PaintSurface, PaletteColor, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
-    UnicodeProfile, VisualLayer,
+    PaintSurface, PaletteColor, TextStyle, UnicodeProfile, VisualLayer,
 };
+
+mod lines;
+use lines::joined;
+pub(super) use lines::{Joins, Line, join_touching};
 
 /// Line glyphs for one border: corners in top-left, top-right, bottom-left,
 /// bottom-right order, then the horizontal and vertical runs.
@@ -27,6 +30,14 @@ const UNICODE: Glyphs = Glyphs {
 const DASHED: Glyphs = Glyphs { horizontal: '┄', vertical: '┆', ..UNICODE };
 
 const DOTTED: Glyphs = Glyphs { horizontal: '┈', vertical: '┊', ..UNICODE };
+
+/// Heavy lines have no curved corners either.
+const HEAVY: Glyphs = Glyphs {
+    square: ['┏', '┓', '┗', '┛'],
+    rounded: ['┏', '┓', '┗', '┛'],
+    horizontal: '━',
+    vertical: '┃',
+};
 
 /// Double lines have no curved corners: a rounded double border keeps square double corners.
 const DOUBLE: Glyphs = Glyphs {
@@ -63,71 +74,11 @@ const fn glyphs(style: BorderLineStyle, ascii: bool) -> &'static Glyphs {
         (BorderLineStyle::Dashed, false) => &DASHED,
         (BorderLineStyle::Dotted, false) => &DOTTED,
         (BorderLineStyle::Double, false) => &DOUBLE,
-        (BorderLineStyle::Solid, true) => &ASCII,
+        (BorderLineStyle::Heavy, false) => &HEAVY,
+        (BorderLineStyle::Solid | BorderLineStyle::Heavy, true) => &ASCII,
         (BorderLineStyle::Dashed, true) => &ASCII_DASHED,
         (BorderLineStyle::Dotted, true) => &ASCII_DOTTED,
         (BorderLineStyle::Double, true) => &ASCII_DOUBLE,
-    }
-}
-
-/// The line glyph each cell holds from the rings drawn so far, so a later ring joins it.
-pub(super) type Joins = std::collections::BTreeMap<(i32, i32), char>;
-
-/// Arms of a light line glyph as bits: up 1, right 2, down 4, left 8.
-const fn arms(glyph: char) -> Option<u8> {
-    Some(match glyph {
-        '─' | '┄' | '┈' => 10,
-        '│' | '┆' | '┊' => 5,
-        '╭' | '┌' => 6,
-        '╮' | '┐' => 12,
-        '╰' | '└' => 3,
-        '╯' | '┘' => 9,
-        '├' => 7,
-        '┤' => 13,
-        '┬' => 14,
-        '┴' => 11,
-        '┼' => 15,
-        _ => return None,
-    })
-}
-
-/// The glyph a ring draws where `held` is already drawn: both glyphs' arms as one light
-/// junction. ASCII has no junctions: any vertical arm reads `|`, else `-`. Glyphs of other
-/// styles (double) are not joined; the later one stays.
-fn joined(held: char, glyph: char, ascii: bool) -> char {
-    if held == glyph {
-        return glyph;
-    }
-    if ascii {
-        let vertical = |c| match c {
-            '-' => Some(false),
-            '|' | '.' | '\'' | '!' | ':' => Some(true),
-            _ => None,
-        };
-        return match (vertical(held), vertical(glyph)) {
-            (Some(a), Some(b)) => {
-                if a || b {
-                    '|'
-                } else {
-                    '-'
-                }
-            }
-            _ => glyph,
-        };
-    }
-    let (Some(a), Some(b)) = (arms(held), arms(glyph)) else { return glyph };
-    match a | b {
-        10 => '─',
-        5 => '│',
-        6 => '╭',
-        12 => '╮',
-        3 => '╰',
-        9 => '╯',
-        7 => '├',
-        13 => '┤',
-        14 => '┬',
-        11 => '┴',
-        _ => '┼',
     }
 }
 
@@ -254,12 +205,14 @@ impl BorderBox {
         Some(inside)
     }
 
-    /// Append the surfaces drawing this border; a side `blocked` returns true for is left out.
+    /// Append the lines and fill surfaces drawing this border; a side `blocked` returns true for
+    /// is left out.
     #[expect(clippy::too_many_lines, reason = "one border is cut into sides, corners and fills")]
     #[expect(clippy::too_many_arguments, reason = "one border needs its whole paint context")]
     pub(super) fn append(
         &self,
         surfaces: &mut Vec<PaintSurface>,
+        lines: &mut Vec<Line>,
         order: u64,
         layer: VisualLayer,
         profile: UnicodeProfile,
@@ -321,7 +274,7 @@ impl BorderBox {
             && drawn.iter().any(|drawn| !drawn)
             && let Some(inside) = self.drawn_inside()
         {
-            return inside.append(surfaces, order, layer, profile, depth, blocked, joins);
+            return inside.append(surfaces, lines, order, layer, profile, depth, blocked, joins);
         }
         // With both its top and bottom lost to content, only two bars would remain.
         if self.yields && !drawn[0] && !drawn[1] {
@@ -356,42 +309,51 @@ impl BorderBox {
                     column if column + 1 == bounds.width && right == 1 => right_corner,
                     _ => set.horizontal,
                 })
-                .collect::<String>()
+                .collect::<Vec<_>>()
         };
-        let vertical = |set: &Glyphs, rows: u32| {
-            vec![set.vertical.to_string(); usize::try_from(rows).unwrap_or(0)].join("\n")
-        };
-        let texts = [
+        let vertical =
+            |set: &Glyphs, rows: u32| vec![set.vertical; usize::try_from(rows).unwrap_or(0)];
+        let sides = [
             horizontal(top_set, corner(top_set, 0), corner(top_set, 1)),
             horizontal(bottom_set, corner(bottom_set, 2), corner(bottom_set, 3)),
             vertical(left_set, edges[2].height),
             vertical(right_set, edges[3].height),
         ];
-        for (index, ((edge, mut text), &drawn)) in
-            edges.into_iter().zip(texts).zip(&drawn).enumerate()
+        for (index, ((edge, mut glyphs), &drawn)) in
+            edges.into_iter().zip(sides).zip(&drawn).enumerate()
         {
             if drawn && edge.width > 0 && edge.height > 0 {
+                let across = index < 2;
                 if self.yields {
-                    let across = index < 2;
-                    let mut joined_text = String::new();
-                    for (step, glyph) in text.chars().filter(|glyph| *glyph != '\n').enumerate() {
+                    for (step, glyph) in glyphs.iter_mut().enumerate() {
                         let step = u32::try_from(step).unwrap_or(u32::MAX);
                         let cell = if across {
                             (offset(edge.x, step)?, edge.y)
                         } else {
                             (edge.x, offset(edge.y, step)?)
                         };
-                        let glyph =
-                            joins.get(&cell).map_or(glyph, |held| joined(*held, glyph, self.ascii));
-                        joins.insert(cell, glyph);
-                        if !across && !joined_text.is_empty() {
-                            joined_text.push('\n');
+                        if let Some(held) = joins.get(&cell) {
+                            *glyph = joined(*held, *glyph, self.ascii);
                         }
-                        joined_text.push(glyph);
+                        joins.insert(cell, *glyph);
                     }
-                    text = joined_text;
                 }
-                surfaces.push(self.line_surface(&text, line, edge, clip, order, layer, profile)?);
+                lines.push(Line {
+                    glyphs,
+                    across,
+                    edge,
+                    bounds: LayoutRect {
+                        x: bounds.x,
+                        y: bounds.y,
+                        width: bounds.width,
+                        height: bounds.height,
+                    },
+                    clip,
+                    style: line,
+                    order,
+                    layer,
+                    z_index: self.z_index,
+                });
             }
         }
         let fill = if self.terminal_default {
@@ -413,32 +375,6 @@ impl BorderBox {
             );
         }
         Ok(())
-    }
-
-    #[expect(clippy::too_many_arguments, reason = "one border line needs its whole paint context")]
-    fn line_surface(
-        &self,
-        text: &str,
-        style: TextStyle,
-        edge: LayoutRect,
-        clip: LayoutRect,
-        order: u64,
-        layer: VisualLayer,
-        profile: UnicodeProfile,
-    ) -> Result<PaintSurface, FramePipelineError> {
-        // A drawn line is not the app's text: a drag neither marks nor copies it.
-        let run = TextRun::new(text, style)?.with_selectable(false);
-        let width = usize::try_from(edge.width).map_err(|_| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "cell border width cannot be represented by the frame pipeline",
-            ))
-        })?;
-        let frame =
-            TextRunBuffer::new(&[run], profile)?.layout(width, TextLayoutOptions::default())?;
-        Ok(PaintSurface::new(frame, layer, order)
-            .with_z_index(self.z_index)
-            .with_origin(edge.x, edge.y)
-            .with_clip(clip.into()))
     }
 
     fn bounds(&self) -> Option<PaintRect> {

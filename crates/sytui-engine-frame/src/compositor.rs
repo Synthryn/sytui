@@ -357,6 +357,7 @@ pub struct CompositeFrame {
     screen: ScreenBuffer,
     cursor: Option<CursorLocation>,
     warnings: Vec<crate::FrameWarning>,
+    selection_colors: crate::SelectionColors,
 }
 
 impl CompositeFrame {
@@ -365,6 +366,16 @@ impl CompositeFrame {
     pub fn with_warnings(mut self, warnings: Vec<crate::FrameWarning>) -> Self {
         self.warnings = warnings;
         self
+    }
+
+    /// Records the selection colours; true when `previous` wrote selected cells in others.
+    pub(crate) fn restyles_selection(
+        &mut self,
+        colors: crate::SelectionColors,
+        previous: Option<&Self>,
+    ) -> bool {
+        self.selection_colors = colors;
+        previous.is_some_and(|previous| previous.selection_colors != colors)
     }
 
     /// Return the non-fatal warnings raised while lowering this frame.
@@ -524,7 +535,8 @@ pub fn compose(
             cursor = Some(translated);
         }
     }
-    Ok(CompositeFrame { screen, cursor, warnings: Vec::new() })
+    let selection_colors = crate::SelectionColors::default();
+    Ok(CompositeFrame { screen, cursor, warnings: Vec::new(), selection_colors })
 }
 
 fn composite_surface_spans(

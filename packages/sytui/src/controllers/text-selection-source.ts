@@ -6,7 +6,7 @@ interface TextSelectionSource {
   readonly line: string | null;
   /** The `data-selection-box` it is in: a drag within one box copies that box only. */
   readonly box: string | null;
-  /** The table cell it is in: two cells of one row are copied with a tab between them. */
+  /** The table cell it is in: cells of one row are copied tab-separated, rows line-separated. */
   readonly cell: string | null;
 }
 
@@ -63,8 +63,9 @@ export class SelectionSourceReader {
     const after = this.#ranges.get(right);
     if (before === undefined || after === undefined) return undefined;
     const { cell } = before.source;
+    // Cells on different rows are a line apart, whatever rule or padding is drawn between them.
     if (cell !== null && after.source.cell !== null && cell !== after.source.cell)
-      return left.row === right.row ? "\t" : undefined;
+      return left.row === right.row ? "\t" : "\n";
     let gap: string;
     if (before.source === after.source) {
       if (after.start < before.end) return undefined;

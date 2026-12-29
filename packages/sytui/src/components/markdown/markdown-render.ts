@@ -313,7 +313,13 @@ function listElement(
           },
           createElement(
             taskBox(item, options.markers) ? "div" : "span",
-            { key: "marker", className: markerClass, "data-markdown": "itemMarker" },
+            // A drag over a list copies the markers with the items.
+            {
+              key: "marker",
+              className: markerClass,
+              "data-markdown": "itemMarker",
+              ...(taskBox(item, options.markers) ? {} : { selectable: true }),
+            },
             drawnMarker(node, item, index, depth, options.markers),
           ),
           createElement(

@@ -271,7 +271,7 @@ fn redrawn(before: crate::TextFrame, after: crate::TextFrame, columns: u16) -> S
 fn an_emoji_some_terminals_draw_narrow_leaves_no_old_cell_beside_it() {
     let row = redrawn(frame("abcd", 4), frame("\u{2764}\u{fe0f}cd", 4), 4);
 
-    assert_eq!(row, "\u{2764} cd");
+    assert_eq!(row, "\u{2764} xx");
 }
 
 #[test]
@@ -383,4 +383,56 @@ fn reduced_colors_never_use_the_entries_a_terminal_theme_replaces() {
     {
         assert_eq!(nearest_ansi256(color), index, "{color:?}");
     }
+}
+
+#[test]
+fn a_new_selection_colour_writes_the_selected_cells_again() {
+    use crate::{AnsiEncodeOptions, ScreenPoint, ScreenSelection, SelectionColors};
+    let composite = || {
+        let run = TextRun::new("ab", crate::TextStyle::default()).expect("run");
+        let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("buffer")
+            .layout(2, TextLayoutOptions::default())
+            .expect("frame");
+        let mut frame =
+            compose(2, 1, &[PaintSurface::new(frame, VisualLayer::Content, 0)]).expect("composite");
+        let first = ScreenPoint::new(0, 0);
+        frame.apply_selection(Some(ScreenSelection::new(first, first)));
+        frame
+    };
+    let mut before = composite();
+    let mut after = composite();
+    let options = AnsiEncodeOptions {
+        selection_colors: SelectionColors {
+            background: crate::AnsiColor::TrueColor { red: 1, green: 2, blue: 3 },
+            ..SelectionColors::default()
+        },
+        ..AnsiEncodeOptions::default()
+    };
+    assert!(!before.restyles_selection(SelectionColors::default(), None));
+    let recolored = after.restyles_selection(options.selection_colors, Some(&before));
+    let diff = crate::frame_diff::diff_screens(Some(before.screen()), after.screen(), recolored)
+        .expect("diff");
+    let ansi = crate::encode_frame_diff_with_options(&diff, &options).expect("ansi");
+    assert!(ansi.as_str().contains("48;2;1;2;3"), "{:?}", ansi.as_str());
+    assert!(!ansi.as_str().contains('b'), "the cell outside the selection stays");
+}
+
+#[test]
+fn sixteen_colors_keep_a_readable_pair_readable() {
+    use super::{AnsiColor, AnsiColorDepth, AnsiStyle, readable_pair, style_sequence};
+    let drawn = |style| {
+        style_sequence(readable_pair(style, "a", AnsiColorDepth::Ansi16), AnsiColorDepth::Ansi16)
+    };
+    let rgb = |red, green, blue| AnsiColor::TrueColor { red, green, blue };
+    // Grey text on white: both halves round to silver and white, which no one can read apart.
+    let mut style = AnsiStyle::plain();
+    style.foreground = rgb(170, 170, 170);
+    style.background = rgb(250, 250, 250);
+    let authored_faint = drawn(style);
+    assert!(authored_faint.contains(";37;"), "a faint pair stays: {authored_faint:?}");
+    style.foreground = rgb(115, 115, 115);
+    style.background = rgb(229, 229, 229);
+    let sequence = drawn(style);
+    assert!(sequence.contains(";90;"), "dark grey text on the pale fill: {sequence:?}");
 }

@@ -31,31 +31,45 @@ pub(super) fn border_nodes(
     let color = style.paint().border().color();
     let widths = style.paint().border().widths();
     let radii = device_radii(style, bounds, scale);
-    // Pixels: a solid border is paint at its CSS width, flush with the box edge, each side in its
-    // own colour.
+    // Pixels: a border is paint at its CSS width, flush with the box edge, each side in its own
+    // colour and line style.
     if let Some(colors) = pixel_colors {
         let one = colors.iter().all(|side| *side == colors[0]);
-        let same =
-            widths.top == widths.right && widths.top == widths.bottom && widths.top == widths.left;
+        let same = widths.top == widths.right
+            && widths.top == widths.bottom
+            && widths.top == widths.left
+            && line_styles.iter().all(|line| *line == line_styles[0]);
         if one && same {
             let ring = crate::RoundedRect::new(bounds, 0, colors[0])
                 .with_radii(radii)
-                .with_stroke(scale.px(widths.top));
+                .with_stroke(scale.px(widths.top))
+                .with_line_style(line_styles[0]);
+            return vec![PaintNode::RoundedRect(ring).with_stacking(stacking)];
+        }
+        let solid = line_styles.iter().all(|line| *line == crate::BorderLineStyle::Solid);
+        if one && solid && !radii.is_zero() {
+            let sides = [widths.top, widths.right, widths.bottom, widths.left];
+            let ring = crate::RoundedRect::new(bounds, 0, colors[0])
+                .with_radii(radii)
+                .with_side_widths(sides.map(|width| scale.px(width)));
             return vec![PaintNode::RoundedRect(ring).with_stacking(stacking)];
         }
         let edges: Vec<PaintNode> = border_rects(style, bounds, scale)
             .into_iter()
             .map(|(side, edge)| {
                 let color = colors[edge_index(side)];
-                PaintNode::RoundedRect(crate::RoundedRect::new(edge, 0, color))
-                    .with_stacking(stacking)
+                let line = line_styles[edge_index(side)];
+                PaintNode::RoundedRect(
+                    crate::RoundedRect::new(edge, 0, color).with_line_style(line),
+                )
+                .with_stacking(stacking)
             })
             .collect();
         if radii.is_zero() || edges.is_empty() {
             return edges;
         }
-        // shortcut: the outer curve is exact and the inner one stays square; draw an elliptical
-        // inner path when per-side borders on rounded boxes get their own step (S183).
+        // shortcut: sides of different colours or styles keep a square inner edge; the curve would
+        // need each side cut along the corner's diagonal.
         if let Ok(clip) =
             crate::PaintClipChain::from_clip(crate::PaintClip::rounded_rect_corners(bounds, radii))
         {
@@ -102,16 +116,13 @@ pub(super) fn border_nodes(
         .collect()
 }
 
-/// The side colours of a border the pixel route paints itself: every line solid, at least one side
-/// visible. Dashed, dotted and double lines stay cell glyphs.
+/// The side colours of a border the pixel route paints itself: at least one side visible.
 pub(super) fn pixel_border_colors(
     node: &crate::node::RetainedNode,
     style: &StyleIR,
 ) -> Option<[crate::PaintColor; 4]> {
     let widths = style.paint().border().widths();
-    if [widths.top, widths.right, widths.bottom, widths.left] == [0; 4]
-        || border_line_styles(node).iter().any(|line| *line != crate::BorderLineStyle::Solid)
-    {
+    if [widths.top, widths.right, widths.bottom, widths.left] == [0; 4] {
         return None;
     }
     let colors = ["top", "right", "bottom", "left"].map(|side| {
@@ -156,6 +167,28 @@ pub(super) fn border_line_styles(node: &crate::node::RetainedNode) -> [crate::Bo
         match node.styles.get(format!("border-{side}-style").as_str()) {
             Some(PropertyValue::Text(word)) => line_style_of(word.as_str()),
             _ => crate::BorderLineStyle::Solid,
+        }
+    })
+}
+
+/// The line styles cells draw: a solid side authored 2 pixels wide or more is a heavy line,
+/// since every width takes one cell.
+pub(super) fn cell_line_styles(node: &crate::node::RetainedNode) -> [crate::BorderLineStyle; 4] {
+    let styles = border_line_styles(node);
+    let width = |key: &str| match node.styles.get(key) {
+        Some(PropertyValue::Integer(value)) => Some(*value),
+        _ => None,
+    };
+    std::array::from_fn(|index| {
+        let side = ["Top", "Right", "Bottom", "Left"][index];
+        let lower = ["top", "right", "bottom", "left"][index];
+        let authored = width(&format!("border{side}Width"))
+            .or_else(|| width(&format!("border-{lower}-width")))
+            .or_else(|| width("borderWidth"))
+            .or_else(|| width("border-width"));
+        match (styles[index], authored) {
+            (crate::BorderLineStyle::Solid, Some(2..)) => crate::BorderLineStyle::Heavy,
+            (style, _) => style,
         }
     })
 }

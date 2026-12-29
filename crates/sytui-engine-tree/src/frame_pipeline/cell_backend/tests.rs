@@ -511,3 +511,88 @@ fn a_picture_of_one_colour_is_a_filled_cell() {
     assert_eq!(style_of(&frame, 1, 1).background, fill);
     assert_eq!(style_of(&frame, 1, 2).background, AnsiColor::Default);
 }
+
+/// The four one-cell edges of a bordered box.
+fn frame_edges(order: u64, bounds: PaintRect) -> Vec<PaintNode> {
+    let right = bounds.x + i32::saturating_from(bounds.width) - 1;
+    let bottom = bounds.y + i32::saturating_from(bounds.height) - 1;
+    [
+        (BorderEdge::Top, PaintRect::new(bounds.x, bounds.y, bounds.width, 1)),
+        (BorderEdge::Bottom, PaintRect::new(bounds.x, bottom, bounds.width, 1)),
+        (BorderEdge::Left, PaintRect::new(bounds.x, bounds.y, 1, bounds.height)),
+        (BorderEdge::Right, PaintRect::new(right, bounds.y, 1, bounds.height)),
+    ]
+    .into_iter()
+    .map(|(edge, rect)| rule(order, edge, rect, BORDER))
+    .collect()
+}
+
+/// A rule of its own box, as a separator inside a frame is.
+fn rule(order: u64, edge: BorderEdge, rect: PaintRect, color: PaintColor) -> PaintNode {
+    PaintNode::Rect(Rect::new(rect, color).with_border_edge(edge))
+        .with_stacking(StackingMetadata::new(0, order, false))
+}
+
+#[test]
+fn rules_inside_a_frame_join_it_in_tees_and_a_cross() {
+    let mut nodes = frame_edges(1, PaintRect::new(0, 0, 9, 5));
+    nodes.push(rule(2, BorderEdge::Top, PaintRect::new(1, 2, 7, 1), BORDER));
+    nodes.push(rule(3, BorderEdge::Left, PaintRect::new(4, 1, 1, 1), BORDER));
+    nodes.push(rule(4, BorderEdge::Left, PaintRect::new(4, 3, 1, 1), BORDER));
+    assert_eq!(
+        rows(&lower(nodes))[..5],
+        ["┌───┬───┐ ", "│   │   │ ", "├───┼───┤ ", "│   │   │ ", "└───┴───┘ "]
+    );
+}
+
+#[test]
+fn a_rule_of_another_colour_or_under_another_box_stays_apart() {
+    let mut nodes = frame_edges(1, PaintRect::new(0, 0, 9, 3));
+    nodes.push(rule(2, BorderEdge::Top, PaintRect::new(1, 1, 7, 1), FILL));
+    // A rule of the page that runs into a dialog's side.
+    nodes.push(rule(3, BorderEdge::Top, PaintRect::new(0, 4, 4, 1), BORDER));
+    nodes.extend(frame_edges(4, PaintRect::new(3, 3, 5, 3)));
+    let drawn = rows(&lower(nodes));
+    assert_eq!(drawn[1], "│───────│ ");
+    assert!(drawn[4].starts_with("───│"), "{}", drawn[4]);
+}
+
+#[test]
+fn a_heavy_side_is_a_heavy_line_and_takes_a_rule_in_a_tee() {
+    let mut nodes: Vec<PaintNode> = frame_edges(1, PaintRect::new(0, 0, 6, 3))
+        .into_iter()
+        .map(|node| match node {
+            PaintNode::Rect(edge) => {
+                PaintNode::Rect(edge.with_line_style(crate::BorderLineStyle::Heavy))
+            }
+            other => other,
+        })
+        .collect();
+    nodes.push(rule(2, BorderEdge::Top, PaintRect::new(1, 1, 4, 1), BORDER));
+    assert_eq!(rows(&lower(nodes))[..3], ["┏━━━━┓    ", "┣────┫    ", "┗━━━━┛    "]);
+}
+
+#[test]
+fn a_shadow_ends_in_half_cells_towards_its_box() {
+    let shadow =
+        crate::Shadow::new(PaintRect::new(1, 1, 4, 2), crate::PaintPoint::new(1, 1), 0, 0, BORDER)
+            .with_cell_blocks(true);
+    let frame = lower(vec![PaintNode::Shadow(shadow).with_stacking(stacking())]);
+    assert_eq!(row(&frame, 2), "     \u{258c}    ");
+    assert_eq!(row(&frame, 3), "  \u{2580}\u{2580}\u{2580}\u{2598}    ");
+}
+
+#[test]
+fn a_gradient_down_a_box_shows_two_colours_in_a_cell() {
+    let bounds = PaintRect::new(0, 0, 4, 2);
+    let gradient = crate::Gradient::new(
+        bounds,
+        crate::PaintPoint::new(0, 0),
+        crate::PaintPoint::new(0, 2),
+        vec![GradientStop::new(0, BORDER), GradientStop::new(10_000, FILL)],
+    )
+    .with_cell_blocks(true);
+    let frame = lower(vec![PaintNode::Gradient(gradient).with_stacking(stacking())]);
+    assert_eq!(row(&frame, 0), "\u{2580}\u{2580}\u{2580}\u{2580}      ");
+    assert_eq!(row(&frame, 1), "\u{2580}\u{2580}\u{2580}\u{2580}      ");
+}

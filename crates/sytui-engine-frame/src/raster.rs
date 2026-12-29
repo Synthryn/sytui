@@ -15,10 +15,13 @@ use crate::{
     PaintClipSpace, PaintColor, PaintNode, PaintPoint, PaintRect, PaintTransform, RgbaSurface,
 };
 
+use sytui_engine_paint::BorderLineStyle;
+
 mod image;
 mod path;
 mod resample;
 mod shadow;
+mod strokes;
 use shadow::{finish_shadow_mask, padded_shadow_mask};
 
 #[cfg(test)]
@@ -58,9 +61,15 @@ impl RasterCanvas {
             PaintNode::Rect(rect) => {
                 self.fill_shape(rect.bounds, CornerRadii::default(), 0, rect.fill, mask)
             }
-            PaintNode::RoundedRect(rect) => {
-                self.fill_shape(rect.bounds, rect.radii, rect.stroke, rect.fill, mask)
-            }
+            PaintNode::RoundedRect(rect) => match rect.line_style {
+                BorderLineStyle::Solid | BorderLineStyle::Heavy => match rect.side_widths {
+                    Some(widths) => self.fill_uneven_ring(rect, widths, mask),
+                    None => self.fill_shape(rect.bounds, rect.radii, rect.stroke, rect.fill, mask),
+                },
+                BorderLineStyle::Dashed | BorderLineStyle::Dotted | BorderLineStyle::Double => {
+                    self.draw_line_style(rect, mask)
+                }
+            },
             PaintNode::Gradient(gradient) => self.fill_gradient(gradient, mask),
             PaintNode::Path(path) => self.draw_path(path, mask),
             PaintNode::Image(image) => self.draw_image(image, mask),
@@ -556,52 +565,47 @@ const K: f32 = 0.552_284_8;
 
 fn push_rounded_rect(
     builder: &mut PathBuilder,
-    (x, y, width, height): (f32, f32, f32, f32),
+    rect: (f32, f32, f32, f32),
     radii: [f32; 4],
+) -> Option<()> {
+    let (width, height) = (rect.2, rect.3);
+    let radii = radii.map(|radius| radius.min(width / 2.0).min(height / 2.0).max(0.0));
+    push_elliptic_rect(builder, rect, radii.map(|radius| (radius, radius)))
+}
+
+/// A rectangle whose corners are quarter ellipses of the `(x, y)` radii, clockwise from the
+/// top left.
+fn push_elliptic_rect(
+    builder: &mut PathBuilder,
+    (x, y, width, height): (f32, f32, f32, f32),
+    radii: [(f32, f32); 4],
 ) -> Option<()> {
     let rect = Rect::from_xywh(x, y, width, height)?;
     let [top_left, top_right, bottom_right, bottom_left] =
-        radii.map(|radius| radius.min(width / 2.0).min(height / 2.0).max(0.0));
-    if top_left <= 0.0 && top_right <= 0.0 && bottom_right <= 0.0 && bottom_left <= 0.0 {
+        radii.map(
+            |(across, down)| {
+                if across <= 0.0 || down <= 0.0 { (0.0, 0.0) } else { (across, down) }
+            },
+        );
+    if [top_left, top_right, bottom_right, bottom_left].iter().all(|corner| corner.0 <= 0.0) {
         builder.push_rect(rect);
         return Some(());
     }
     // A zero radius degenerates to a square corner.
     let (left, top, right, bottom) = (x, y, x + width, y + height);
-    builder.move_to(left + top_left, top);
-    builder.line_to(right - top_right, top);
-    let k = top_right * K;
-    builder.cubic_to(
-        right - top_right + k,
-        top,
-        right,
-        top + top_right - k,
-        right,
-        top + top_right,
-    );
-    builder.line_to(right, bottom - bottom_right);
-    let k = bottom_right * K;
-    builder.cubic_to(
-        right,
-        bottom - bottom_right + k,
-        right - bottom_right + k,
-        bottom,
-        right - bottom_right,
-        bottom,
-    );
-    builder.line_to(left + bottom_left, bottom);
-    let k = bottom_left * K;
-    builder.cubic_to(
-        left + bottom_left - k,
-        bottom,
-        left,
-        bottom - bottom_left + k,
-        left,
-        bottom - bottom_left,
-    );
-    builder.line_to(left, top + top_left);
-    let k = top_left * K;
-    builder.cubic_to(left, top + top_left - k, left + top_left - k, top, left + top_left, top);
+    builder.move_to(left + top_left.0, top);
+    builder.line_to(right - top_right.0, top);
+    let (a, b) = top_right;
+    builder.cubic_to(right - a + a * K, top, right, top + b - b * K, right, top + b);
+    let (a, b) = bottom_right;
+    builder.line_to(right, bottom - b);
+    builder.cubic_to(right, bottom - b + b * K, right - a + a * K, bottom, right - a, bottom);
+    let (a, b) = bottom_left;
+    builder.line_to(left + a, bottom);
+    builder.cubic_to(left + a - a * K, bottom, left, bottom - b + b * K, left, bottom - b);
+    let (a, b) = top_left;
+    builder.line_to(left, top + b);
+    builder.cubic_to(left, top + b - b * K, left + a - a * K, top, left + a, top);
     builder.close();
     Some(())
 }

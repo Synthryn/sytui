@@ -207,12 +207,25 @@ impl NativeTerminal {
 
     /// Measured cell size from the XTWINOPS geometry probe, independent of Kitty
     /// admission; `None` until a valid observation exists for this route.
+    /// The cell size the terminal answered, else the one its window size report implies, so
+    /// layout without graphics has the same proportions as layout with them.
     pub(crate) fn observed_cell_pixels(&self) -> Option<sytui_engine::PixelDimensions> {
-        let cell = match self.geometry_probe.as_ref() {
-            Some(probe) => probe.cell_dimensions()?,
-            None => self.trusted_graphics_evidence()?.geometry.observed.cell_dimensions?,
+        let answered = match self.geometry_probe.as_ref() {
+            Some(probe) => probe.cell_dimensions(),
+            None => self
+                .trusted_graphics_evidence()
+                .and_then(|evidence| evidence.geometry.observed.cell_dimensions),
         };
-        sytui_engine::PixelDimensions::try_new(cell.width, cell.height).ok()
+        let (width, height) = if let Some(cell) = answered {
+            (cell.width, cell.height)
+        } else {
+            let report = self.window_report()?;
+            (
+                u32::from(report.width.checked_div(report.columns)?),
+                u32::from(report.height.checked_div(report.rows)?),
+            )
+        };
+        sytui_engine::PixelDimensions::try_new(width, height).ok()
     }
 
     pub(crate) fn trusted_graphics_geometry(&self) -> Option<KittyFrameGeometry> {

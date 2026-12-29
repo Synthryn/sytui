@@ -53,55 +53,10 @@ pub(super) fn sgr(codes: &[String]) -> String {
     sequences
 }
 
-/// The contrast ratio text needs against its background to be readable.
-const READABLE_CONTRAST: f32 = 4.5;
-
-/// In sixteen colours the two halves of a pair are each rounded to the nearest entry, which can
-/// land text on a background it cannot be read on. Such text takes the bright or normal form of
-/// its colour if that reads, otherwise black or white. Borders, blocks and braille draw with
-/// their two colours as picture cells and keep them.
-pub(super) fn readable_pair(mut style: AnsiStyle, text: &str, depth: AnsiColorDepth) -> AnsiStyle {
-    if depth != AnsiColorDepth::Ansi16 || style.conceal || draws_shapes(text) {
-        return style;
-    }
-    let (AnsiColor::Ansi16(foreground), AnsiColor::Ansi16(background)) =
-        (lower_color(style.foreground, depth), lower_color(style.background, depth))
-    else {
-        return style;
-    };
-    let contrast = |index| contrast(ansi16_rgb(index), ansi16_rgb(background));
-    if contrast(foreground) >= READABLE_CONTRAST {
-        return style;
-    }
-    let sibling = (foreground % 16) ^ 8;
-    let readable = if contrast(sibling) >= READABLE_CONTRAST {
-        sibling
-    } else if contrast(0) > contrast(15) {
-        0
-    } else {
-        15
-    };
-    style.foreground = AnsiColor::Ansi16(readable);
-    style
-}
-
 fn draws_shapes(text: &str) -> bool {
     text.chars().next().is_some_and(|first| {
         matches!(first, '\u{2500}'..='\u{259f}' | '\u{2800}'..='\u{28ff}' | '\u{1fb00}'..='\u{1fbff}')
     })
-}
-
-/// The WCAG contrast ratio of two colours.
-fn contrast(left: (u8, u8, u8), right: (u8, u8, u8)) -> f32 {
-    let luminance = |(red, green, blue): (u8, u8, u8)| {
-        let linear = |channel: u8| {
-            let value = f32::from(channel) / 255.0;
-            if value <= 0.040_45 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
-        };
-        0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
-    };
-    let (left, right) = (luminance(left), luminance(right));
-    (left.max(right) + 0.05) / (left.min(right) + 0.05)
 }
 
 /// A selected cell takes the selection pair and keeps bold and italic; without colors it is shown
@@ -131,6 +86,54 @@ pub(super) fn ansi_patch_style(
     style.background = background;
     style.foreground = foreground;
     style
+}
+
+/// The least contrast a text and background pair keeps in sixteen colors.
+const MIN_PAIR_CONTRAST: f32 = 3.0;
+
+/// Sixteen colors round text and background each on its own, which can bring a readable pair
+/// together. Such text takes the bright or normal form of its color if that reads, otherwise black
+/// or white. Borders, blocks and braille draw with their two colors as picture cells and keep them.
+pub(super) fn readable_pair(mut style: AnsiStyle, text: &str, depth: AnsiColorDepth) -> AnsiStyle {
+    if depth != AnsiColorDepth::Ansi16 || style.conceal || draws_shapes(text) {
+        return style;
+    }
+    let (Some(authored), Some(behind)) = (ansi_rgb(style.foreground), ansi_rgb(style.background))
+    else {
+        return style;
+    };
+    let AnsiColor::Ansi16(background) = lower_color(style.background, depth) else { return style };
+    let behind_drawn = ansi16_rgb(background % 16);
+    let contrast_drawn = |index| contrast(ansi16_rgb(index), behind_drawn);
+    let drawn = nearest_ansi16(authored);
+    // A pair authored faint stays faint.
+    if contrast_drawn(drawn) >= MIN_PAIR_CONTRAST || contrast(authored, behind) < MIN_PAIR_CONTRAST
+    {
+        return style;
+    }
+    let sibling = drawn ^ 8;
+    let readable = if contrast_drawn(sibling) >= MIN_PAIR_CONTRAST {
+        sibling
+    } else if contrast_drawn(0) > contrast_drawn(15) {
+        0
+    } else {
+        15
+    };
+    style.foreground = AnsiColor::Ansi16(readable);
+    style
+}
+
+/// The WCAG contrast ratio of two colors.
+fn contrast(left: (u8, u8, u8), right: (u8, u8, u8)) -> f32 {
+    let luminance = |(red, green, blue): (u8, u8, u8)| {
+        let linear = |channel: u8| {
+            let value = f32::from(channel) / 255.0;
+            if value <= 0.040_45 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    };
+    let (left, right) = (luminance(left), luminance(right));
+    (left.max(right) + 0.05) / (left.min(right) + 0.05)
 }
 
 /// The RGB a color is drawn in by pixels; `None` for the terminal's default.

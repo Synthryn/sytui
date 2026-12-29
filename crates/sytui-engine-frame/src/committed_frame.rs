@@ -296,6 +296,7 @@ pub fn finish_frame(
     if options.selection.is_some() {
         composite.apply_selection(options.selection);
     }
+    let recolored = composite.restyles_selection(options.ansi.selection_colors, previous);
     let previous_screen = previous.map(crate::CompositeFrame::screen);
     let screen = composite.screen();
     // Control-free output cannot seek back to a changed cell. Rebuild the
@@ -306,14 +307,14 @@ pub fn finish_frame(
         if options.ansi.full_frame || options.ansi.plain_output || !options.ansi.capabilities.cursor
         {
             diff_frames(None, screen)?
-        } else if previous.is_some_and(|frame| frame.shares_screen_with(&composite)) {
+        } else if !recolored && previous.is_some_and(|frame| frame.shares_screen_with(&composite)) {
             crate::FrameDiff::no_op(screen.columns(), screen.rows())
         } else if options.ansi.scroll_grid.is_some_and(|(columns, rows)| {
             (usize::from(columns), usize::from(rows)) == (screen.columns(), screen.rows())
         }) {
             crate::frame_diff::diff_frames_scrolling(previous_screen, screen)?
         } else {
-            diff_frames(previous_screen, screen)?
+            crate::frame_diff::diff_screens(previous_screen, screen, recolored)?
         }
     };
     let caret_of = |frame: &crate::CompositeFrame| {

@@ -46,3 +46,13 @@ fn a_resize_that_changed_the_cell_size_asks_the_terminal_again() {
     assert!(!terminal.renders_kitty_graphics());
     assert!(terminal.geometry_probe.is_some() && terminal.graphics_probe_in_flight());
 }
+
+#[test]
+fn without_an_answer_the_cell_size_comes_from_the_window_report() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.geometry_probe = None;
+    terminal.test_window_report =
+        Some(WindowReport { columns: 80, rows: 24, width: 720, height: 456 });
+    let cell = terminal.observed_cell_pixels().expect("cell size");
+    assert_eq!((cell.width(), cell.height()), (9, 19));
+}

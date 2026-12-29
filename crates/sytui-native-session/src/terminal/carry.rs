@@ -58,7 +58,7 @@ impl NativeTerminal {
         })
     }
 
-    fn window_report(&self) -> Option<WindowReport> {
+    pub(super) fn window_report(&self) -> Option<WindowReport> {
         match &self.backend {
             #[cfg(unix)]
             NativeTerminalBackend::Physical { .. } => {

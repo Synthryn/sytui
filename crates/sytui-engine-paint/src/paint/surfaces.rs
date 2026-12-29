@@ -163,6 +163,8 @@ pub enum BorderLineStyle {
     Dotted,
     /// Two parallel lines.
     Double,
+    /// A continuous line of 2 CSS pixels or more.
+    Heavy,
 }
 
 /// A solid rectangle paint node.
@@ -250,6 +252,9 @@ pub struct RoundedRect {
     pub fill: PaintColor,
     /// Ring width painted inside the bounds; zero fills the whole shape.
     pub stroke: u32,
+    /// The ring's top, right, bottom and left widths where they differ; `stroke` is then the
+    /// widest of them.
+    pub side_widths: Option<[u32; 4]>,
     /// Whether a cell renderer draws a stroked ring's lines from ASCII only.
     pub ascii_lines: bool,
     /// The line style a cell renderer draws the ring with.
@@ -272,6 +277,7 @@ impl RoundedRect {
             radii: CornerRadii::uniform(radius),
             fill,
             stroke: 0,
+            side_widths: None,
             ascii_lines: false,
             line_style: BorderLineStyle::Solid,
             outline: false,
@@ -298,6 +304,26 @@ impl RoundedRect {
     #[must_use]
     pub const fn with_stroke(mut self, stroke: u32) -> Self {
         self.stroke = stroke;
+        self
+    }
+
+    /// Paint a ring of unequal top, right, bottom and left widths, whose inner corners are
+    /// elliptical as CSS draws them.
+    #[must_use]
+    pub const fn with_side_widths(mut self, widths: [u32; 4]) -> Self {
+        let [top, right, bottom, left] = widths;
+        let mut widest = top;
+        if right > widest {
+            widest = right;
+        }
+        if bottom > widest {
+            widest = bottom;
+        }
+        if left > widest {
+            widest = left;
+        }
+        self.stroke = widest;
+        self.side_widths = Some(widths);
         self
     }
 
@@ -360,6 +386,8 @@ pub struct Gradient {
     pub stops: Vec<GradientStop>,
     /// How the box maps to the stops.
     pub shape: GradientShape,
+    /// Whether a cell renderer may halve cells with block glyphs, at twice the rows.
+    pub cell_blocks: bool,
     /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
@@ -379,8 +407,16 @@ impl Gradient {
             end,
             stops,
             shape: GradientShape::Line,
+            cell_blocks: false,
             stacking: StackingMetadata::default(),
         }
+    }
+
+    /// Let a cell renderer halve cells with block glyphs.
+    #[must_use]
+    pub const fn with_cell_blocks(mut self, cell_blocks: bool) -> Self {
+        self.cell_blocks = cell_blocks;
+        self
     }
 
     /// Replace the gradient shape.
@@ -426,6 +462,8 @@ pub struct Shadow {
     pub radii: CornerRadii,
     /// Paint inside the shape (CSS `inset`) instead of outside it.
     pub inset: bool,
+    /// Whether a cell renderer may halve cells with block glyphs, at twice the rows.
+    pub cell_blocks: bool,
     /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
@@ -448,8 +486,16 @@ impl Shadow {
             color,
             radii: CornerRadii::uniform(0),
             inset: false,
+            cell_blocks: false,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
+    }
+
+    /// Let a cell renderer halve cells with block glyphs.
+    #[must_use]
+    pub const fn with_cell_blocks(mut self, cell_blocks: bool) -> Self {
+        self.cell_blocks = cell_blocks;
+        self
     }
 
     /// Follow a rounded source shape.

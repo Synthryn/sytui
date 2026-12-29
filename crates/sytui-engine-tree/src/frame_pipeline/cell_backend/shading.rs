@@ -1,10 +1,105 @@
 //! Cell shading: paints clipped rectangles and shadows with color composited over the backdrop.
 
 use super::{
-    Edges, Lowering, MIN_SHADOW_ALPHA, PaintColor, PaintRect, PaletteColor, Rgb, Scope, TextStyle,
-    adopt, edges, intersect, note_unfaded, paint_rect, palette_style, rgb_background,
-    sample_gradient, sample_gradient_at, shade, surround,
+    AnsiColorDepth, CellSidecar, Edges, FramePipelineError, Lowering, MIN_SHADOW_ALPHA, PaintColor,
+    PaintRect, PaintSurface, PaletteColor, Rgb, Scope, TextExtent, TextLayoutOptions, TextRun,
+    TextRunBuffer, TextStyle, UnicodeProfile, adopt, composite_clip, edges, intersect, layer_of,
+    note_unfaded, paint_rect, palette_style, rgb_background, rgb_foreground, sample_gradient,
+    sample_gradient_at, shade, surround,
 };
+
+/// A cell coloured in two parts by a block glyph.
+pub(super) struct Half {
+    pub(super) cell: PaintRect,
+    glyph: char,
+    /// The colour of the glyph's part of the cell.
+    ink: Rgb,
+    /// The colour of the rest; `None` leaves what is behind.
+    rest: Option<Rgb>,
+    /// The whole cell's background where text keeps the glyph out.
+    covered: Option<Rgb>,
+    pub(super) order: u64,
+    pub(super) z_index: i32,
+}
+
+impl Half {
+    /// Append what draws this cell; `covered` says text sits there.
+    /// Whether text is drawn above this cell: it keeps the cell whole, and so do the blanks
+    /// between its words.
+    pub(super) fn below(&self, texts: &[TextExtent]) -> bool {
+        texts.iter().any(|text| {
+            (text.z_index, text.order) > (self.z_index, self.order)
+                && intersect(text.cells, self.cell) == Some(self.cell)
+        })
+    }
+
+    pub(super) fn surfaces(
+        &self,
+        sidecar: &CellSidecar,
+        profile: UnicodeProfile,
+        depth: AnsiColorDepth,
+        covered: bool,
+        surfaces: &mut Vec<PaintSurface>,
+    ) -> Result<(), FramePipelineError> {
+        let clip = composite_clip(self.cell);
+        let background = |color: Rgb, frame| {
+            PaintSurface::new(frame, layer_of(sidecar, self.order), self.order)
+                .with_z_index(self.z_index)
+                .with_origin(self.cell.x, self.cell.y)
+                .with_clip(clip)
+                .with_background(super::layout_rect(self.cell), rgb_background(color, depth))
+                .with_background_clip(clip)
+        };
+        if covered {
+            if let Some(color) = self.covered {
+                surfaces.push(background(color, super::empty_surface_frame(profile)?));
+            }
+            return Ok(());
+        }
+        if let Some(color) = self.rest {
+            surfaces.push(background(color, super::empty_surface_frame(profile)?));
+        }
+        // Decoration, so a selection never copies it.
+        let run = TextRun::new(self.glyph.to_string(), rgb_foreground(self.ink, depth))?
+            .with_selectable(false);
+        let frame = TextRunBuffer::new(&[run], profile)?.layout(1, TextLayoutOptions::default())?;
+        surfaces.push(
+            PaintSurface::new(frame, layer_of(sidecar, self.order), self.order)
+                .with_z_index(self.z_index)
+                .with_origin(self.cell.x, self.cell.y)
+                .with_clip(clip),
+        );
+        Ok(())
+    }
+}
+
+/// The block that fills the part of a rim cell of a shadow nearest the shadowed box: `across`
+/// and `down` say on which side of the box's columns and rows the cell lies, when it is in the
+/// shadow's outermost column or row there.
+const fn rim(across: i8, down: i8) -> Option<char> {
+    Some(match (across, down) {
+        (0, 1) => '\u{2580}',
+        (0, -1) => '\u{2584}',
+        (-1, 0) => '\u{2590}',
+        (1, 0) => '\u{258c}',
+        (1, 1) => '\u{2598}',
+        (-1, 1) => '\u{259d}',
+        (1, -1) => '\u{2596}',
+        (-1, -1) => '\u{2597}',
+        _ => return None,
+    })
+}
+
+/// Which side of `inner` the cell at `at` lies on, if it is also the outermost of `outer`.
+fn rim_side(at: i64, inner: (i64, i64), outer: (i64, i64)) -> i8 {
+    if at >= inner.1 && at == outer.1 - 1 {
+        1
+    } else if at < inner.0 && at == outer.0 {
+        -1
+    } else {
+        0
+    }
+}
 
 impl Lowering<'_> {
     pub(super) fn fill(
@@ -158,6 +253,9 @@ impl Lowering<'_> {
                 let shaded = shaded.map(|shaded| shaded.visible);
                 if let Some(color) = shaded {
                     self.backdrop.paint(PaintRect::new(x, y, 1, 1), color);
+                    if gradient.cell_blocks && gradient.shape == crate::GradientShape::Line {
+                        self.halve_gradient(order, z_index, scope, gradient, (x, y), behind);
+                    }
                 }
                 run = match (run, shaded) {
                     (Some((cells, color)), Some(next)) if color == next && cells.y == y => {
@@ -186,6 +284,41 @@ impl Lowering<'_> {
             if let Some(shaded) = shade(scope, None, (middle[0], middle[1], middle[2]), middle[3]) {
                 adopt(scope, shaded);
             }
+        }
+    }
+
+    /// Show the two halves of a gradient cell in their own colours.
+    fn halve_gradient(
+        &mut self,
+        order: u64,
+        z_index: i32,
+        scope: &Scope,
+        gradient: &crate::Gradient,
+        (x, y): (i32, i32),
+        behind: Option<Rgb>,
+    ) {
+        if self.depth == AnsiColorDepth::Monochrome {
+            return;
+        }
+        let bounds = gradient.bounds;
+        let across = (f64::from(x - bounds.x) + 0.5) / f64::from(bounds.width.max(1));
+        let [top, bottom] = [0.25, 0.75].map(|part| {
+            let down = (f64::from(y - bounds.y) + part) / f64::from(bounds.height.max(1));
+            let [red, green, blue, alpha] = sample_gradient_at(gradient, across, down);
+            shade(scope, behind, (red, green, blue), alpha).map(|shaded| shaded.visible)
+        });
+        let (Some(top), Some(bottom)) = (top, bottom) else { return };
+        // Halves that quantize to one colour are the plain background.
+        if rgb_background(top, self.depth) != rgb_background(bottom, self.depth) {
+            self.halves.push(Half {
+                cell: PaintRect::new(x, y, 1, 1),
+                glyph: '\u{2580}',
+                ink: top,
+                rest: Some(bottom),
+                covered: None,
+                order,
+                z_index,
+            });
         }
     }
 
@@ -228,11 +361,15 @@ impl Lowering<'_> {
         } else {
             surround(moved(grown(source, spread)), source)
         };
+        // The rim of an outer shadow is half a cell wide, so the shadow reads as an edge.
+        let halved =
+            (shadow.cell_blocks && !shadow.inset && self.depth != AnsiColorDepth::Monochrome)
+                .then(|| (source, moved(grown(source, spread))));
         for region in regions {
             let Some(rect) = paint_rect(region).and_then(|rect| intersect(scope.clip, rect)) else {
                 continue;
             };
-            self.shade_cells(order, z_index, scope, rect, rgb, alpha);
+            self.shade_cells(order, z_index, scope, rect, (rgb, alpha), halved);
         }
     }
 
@@ -243,8 +380,8 @@ impl Lowering<'_> {
         z_index: i32,
         scope: &Scope,
         rect: PaintRect,
-        rgb: Rgb,
-        alpha: u8,
+        (rgb, alpha): (Rgb, u8),
+        halved: Option<(Edges, Edges)>,
     ) {
         for row in 0..rect.height {
             let y = rect.y.saturating_add(i32::try_from(row).unwrap_or(i32::MAX));
@@ -256,8 +393,26 @@ impl Lowering<'_> {
                 if shaded.is_some_and(|shaded| shaded.unfaded) {
                     note_unfaded(&mut self.warnings, order);
                 }
-                let visible = shaded.map(|shaded| shaded.visible);
-                if let Some(color) = visible {
+                let mut visible = shaded.map(|shaded| shaded.visible);
+                let glyph = halved.and_then(|(source, shadow)| {
+                    let across = rim_side(i64::from(x), (source.0, source.2), (shadow.0, shadow.2));
+                    let down = rim_side(i64::from(y), (source.1, source.3), (shadow.1, shadow.3));
+                    rim(across, down)
+                });
+                if let (Some(glyph), Some(color)) = (glyph, visible) {
+                    self.halves.push(Half {
+                        cell,
+                        glyph,
+                        ink: color,
+                        rest: None,
+                        covered: Some(color),
+                        order,
+                        z_index,
+                    });
+                    // A second layer composites over the first all the same.
+                    self.backdrop.paint(cell, color);
+                    visible = None;
+                } else if let Some(color) = visible {
                     self.backdrop.paint(cell, color);
                 }
                 run = match (run, visible) {

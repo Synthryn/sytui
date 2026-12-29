@@ -14,7 +14,7 @@ use crate::CellInterior;
 
 use super::{
     FramePipelineError, FrameWarning,
-    cell_border::{BorderBox, Joins, palette_style},
+    cell_border::{BorderBox, Joins, Line, join_touching, palette_style},
     cell_text::{CellSidecar, empty_surface_frame},
 };
 use crate::{
@@ -34,6 +34,7 @@ use sample::{
     Edges, composite_clip, edges, intersect, layer_of, layout_rect, mul255, paint_rect,
     rgb_background, rgb_foreground, sample_gradient, sample_gradient_at, surround, within,
 };
+use shading::Half;
 
 type Rgb = (u8, u8, u8);
 
@@ -197,6 +198,7 @@ pub(super) fn lower_to_composite(
         defaults,
         surfaces: Vec::new(),
         caps_drawn: Vec::new(),
+        halves: Vec::new(),
         text_extents: Vec::new(),
         cap_cells: BTreeMap::new(),
         placements: BTreeMap::new(),
@@ -207,30 +209,12 @@ pub(super) fn lower_to_composite(
         warnings: Vec::new(),
     };
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
-    let Lowering { mut surfaces, borders, caps_drawn, text_extents, depth, warnings, .. } =
-        lowering;
-    let (mut outlines, mut borders): (Vec<_>, Vec<_>) =
-        borders.into_iter().partition(|(_, border)| border.yields_to_content());
-    // A ring or outline around a bordered box merges into the border: one frame, ring-coloured.
-    outlines.retain(|((order, _), ring)| {
-        let framed = borders.iter_mut().find(|((at, _), border)| at == order && border.is_frame());
-        framed.is_none_or(|(_, border)| {
-            border.absorb(ring);
-            false
-        })
-    });
-    for ((order, _), border) in borders {
-        border.append(
-            &mut surfaces,
-            order,
-            layer_of(sidecar, order),
-            profile,
-            depth,
-            &|_| false,
-            &mut Joins::new(),
-        )?;
-    }
-    if outlines.is_empty() && caps_drawn.is_empty() {
+    let Lowering {
+        mut surfaces, borders, caps_drawn, halves, text_extents, depth, warnings, ..
+    } = lowering;
+    let mut lines = Vec::new();
+    let outlines = push_borders(borders, &mut surfaces, &mut lines, (sidecar, profile, depth))?;
+    if outlines.is_empty() && caps_drawn.is_empty() && halves.is_empty() {
         return Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings));
     }
     // Rings, outlines and caps are decoration: CSS never draws them over content text. The
@@ -257,6 +241,7 @@ pub(super) fn lower_to_composite(
     for ((order, _), border) in outlines {
         border.append(
             &mut surfaces,
+            &mut lines,
             order,
             layer_of(sidecar, order),
             profile,
@@ -265,6 +250,7 @@ pub(super) fn lower_to_composite(
             &mut joins,
         )?;
     }
+    push_lines(&mut surfaces, &mut lines, profile)?;
     for DrawnCap { cell, bounds, order, z_index, at_box, raised } in caps_drawn {
         match content_text(cell.x, cell.y) {
             None => surfaces.extend(at_box),
@@ -283,7 +269,60 @@ pub(super) fn lower_to_composite(
             Some(_) => {}
         }
     }
+    for half in halves {
+        let covered = half.below(&text_extents) || holds_glyph(half.cell.x, half.cell.y);
+        half.surfaces(sidecar, profile, depth, covered, &mut surfaces)?;
+    }
     Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings))
+}
+
+/// A box's border by paint order, and whether it is a ring around the box.
+type BorderEntry = ((u64, bool), BorderBox);
+
+/// Draw the boxes' own borders, touching ones joined, and hand back the rings and outlines.
+fn push_borders(
+    borders: BTreeMap<(u64, bool), BorderBox>,
+    surfaces: &mut Vec<PaintSurface>,
+    lines: &mut Vec<Line>,
+    (sidecar, profile, depth): (&CellSidecar, UnicodeProfile, AnsiColorDepth),
+) -> Result<Vec<BorderEntry>, FramePipelineError> {
+    let (mut outlines, mut borders): (Vec<_>, Vec<_>) =
+        borders.into_iter().partition(|(_, border)| border.yields_to_content());
+    // A ring or outline around a bordered box merges into the border: one frame, ring-coloured.
+    outlines.retain(|((order, _), ring)| {
+        let framed = borders.iter_mut().find(|((at, _), border)| at == order && border.is_frame());
+        framed.is_none_or(|(_, border)| {
+            border.absorb(ring);
+            false
+        })
+    });
+    for ((order, _), border) in borders {
+        border.append(
+            surfaces,
+            lines,
+            order,
+            layer_of(sidecar, order),
+            profile,
+            depth,
+            &|_| false,
+            &mut Joins::new(),
+        )?;
+    }
+    join_touching(lines);
+    push_lines(surfaces, lines, profile)?;
+    Ok(outlines)
+}
+
+/// Turn the gathered border lines into surfaces.
+fn push_lines(
+    surfaces: &mut Vec<PaintSurface>,
+    lines: &mut Vec<Line>,
+    profile: UnicodeProfile,
+) -> Result<(), FramePipelineError> {
+    for line in lines.drain(..) {
+        surfaces.push(line.surface(profile)?);
+    }
+    Ok(())
 }
 
 /// The surfaces of a cap cell and the box that owns it.
@@ -480,6 +519,8 @@ struct Lowering<'a> {
     /// The surfaces of each cap cell, composed only where no glyph sits: at the box's paint order,
     /// and raised above a blank of the box's own text.
     caps_drawn: Vec<DrawnCap>,
+    /// Cells a shadow or a gradient colours by halves where no text sits.
+    halves: Vec<Half>,
     /// The cells each text placement covers, to tell a blank of the box's own text from one
     /// painted above the box.
     text_extents: Vec<TextExtent>,
