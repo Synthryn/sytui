@@ -269,15 +269,12 @@ impl EngineState {
         if eval.fed.get(&node) == evidence.as_ref() {
             return Ok(());
         }
-        let invalidation = match evidence {
-            Some(evidence) => {
-                eval.fed.insert(node, evidence.clone());
-                eval.conditions.set_evidence(relation, evidence)
-            }
-            None => {
-                eval.fed.remove(&node);
-                eval.conditions.clear_evidence(relation)
-            }
+        let invalidation = if let Some(evidence) = evidence {
+            eval.fed.insert(node, evidence.clone());
+            eval.conditions.set_evidence(relation, evidence)
+        } else {
+            eval.fed.remove(&node);
+            eval.conditions.clear_evidence(relation)
         };
         dirty.extend(invalidation.map_err(condition_error)?.dirty);
         Ok(())

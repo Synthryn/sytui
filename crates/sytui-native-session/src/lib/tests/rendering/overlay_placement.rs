@@ -3,16 +3,17 @@ use super::*;
 /// The batch of `operations` as commit `transaction`.
 fn page(transaction: u64, operations: Vec<Mutation>) -> Vec<u8> {
     let mut operations = operations;
-    operations
-        .push(Mutation::Commit { transaction: TransactionId::new(transaction).expect("commit") });
+    operations.push(Mutation::Commit {
+        transaction: TransactionId::new(transaction).assert_value("commit"),
+    });
     MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-        .expect("overlay batch")
+        .assert_value("overlay batch")
         .encode()
-        .expect("encoded overlay batch")
+        .assert_value("encoded overlay batch")
 }
 
 fn text(value: &str) -> BoundedText {
-    BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
+    BoundedText::try_from_str(value, MAX_TEXT_BYTES).assert_value("text")
 }
 
 fn rows(node: u64, rows: i64) -> Mutation {
@@ -60,7 +61,7 @@ fn menu_context(revision: &str) -> crate::NativeCommitContext {
 }
 
 fn menu_row(session: &NativeSession) -> i32 {
-    let applied = drain_ready_events(session, 1).remove(0).applied.expect("applied");
+    let applied = drain_ready_events(session, 1).remove(0).applied.assert_value("applied");
     let overlays: Vec<_> = applied
         .geometry
         .placements
@@ -68,9 +69,9 @@ fn menu_row(session: &NativeSession) -> i32 {
         .filter(|placement| placement.is_overlay)
         .map(|placement| (placement.native_node.to_string(), placement.rect.row))
         .collect();
-    let [(node, row)] = overlays.as_slice() else { panic!("one overlay, got {overlays:?}") };
-    assert_eq!(node, "90");
-    *row
+    assert_eq!(overlays.len(), 1, "{overlays:?}");
+    assert_eq!(overlays[0].0, "90");
+    overlays[0].1
 }
 
 #[test]
@@ -93,10 +94,12 @@ fn an_open_menu_follows_its_button_in_the_commit_that_moves_it() {
         name: text("overlay"),
         value: PropertyValue::Bool(true),
     });
-    session.commit_with_context_handle(&page(1, operations), menu_context("1")).expect("open");
+    session
+        .commit_with_context_handle(&page(1, operations), menu_context("1"))
+        .assert_value("open");
     assert_eq!(menu_row(&session), 2);
     session
         .commit_with_context_handle(&page(2, vec![rows(2, 4)]), menu_context("2"))
-        .expect("moved");
+        .assert_value("moved");
     assert_eq!(menu_row(&session), 5);
 }

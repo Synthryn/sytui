@@ -203,7 +203,7 @@ impl Presented {
             dispatcher: Some(&self.dispatcher),
             geometry: Some((&self.context, &self.geometry)),
         };
-        let _ = take_visits();
+        let _earlier = take_visits();
         let applied = apply_pending_commit(
             &mut candidate,
             &mut pending,

@@ -450,8 +450,9 @@ fn notify_commit_published(
         {
             let mut guard = crate::lock::lock(state);
             let recorded = guard.worker_completion_receipts.get(&reporter.transaction);
-            let receipt =
-                recorded.map(|state| state.receipt).unwrap_or_default().with_phases(trace.finish());
+            let receipt = recorded
+                .map_or_else(Default::default, |state| state.receipt)
+                .with_phases(trace.finish());
             log_frame_commit(reporter.transaction, &receipt);
             if let Some(state) = guard.worker_completion_receipts.get_mut(&reporter.transaction) {
                 state.receipt = receipt;

@@ -86,8 +86,9 @@ fn undecided(session: &NativeSession, transaction: u64, root_epoch: u64) -> (boo
         .commit_with_context_handle(&wire(transaction, Vec::new()), context)
         .assert_value("admit");
     let event = drain_ready_events(session, 1).remove(0);
-    let presented = event.applied.expect("applied").presented;
-    (presented, session.drain_output_handle(u32::MAX).assert_value("output").to_vec())
+    let presented = event.applied.assert_value("applied").presented;
+    let output = session.drain_output_handle(u32::MAX).assert_value("output");
+    (presented, Vec::clone(&output))
 }
 
 #[test]

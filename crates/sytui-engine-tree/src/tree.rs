@@ -109,8 +109,8 @@ pub struct EngineState {
     layout_cache: LayoutCache,
     pending_scroll_intents: BTreeSet<LayoutScrollIntent>,
     layout_revision: InvalidationRevision,
-    /// Whether any node was ever given a callback token.
-    callbacks_registered: bool,
+    /// The callback token given last; `None` while no node ever got one.
+    last_callback: Option<sytui_protocol::CallbackToken>,
     /// Measured terminal cell size; `None` keeps the 8x16 fallback.
     pub(crate) cell_pixel_metrics: Option<crate::PixelDimensions>,
     /// The terminal's own default foreground and background; `None` where it reported none.

@@ -557,12 +557,8 @@ pub(super) fn place_semantics(
         })
         .collect::<HashMap<_, _>>();
     for node in &mut snapshot.nodes {
-        node.bounds = node
-            .id
-            .parse::<u64>()
-            .ok()
-            .and_then(|id| shown.get(&id))
-            .map(|bounds| (*bounds).clone());
+        node.bounds =
+            node.id.parse::<u64>().ok().and_then(|id| shown.get(&id)).map(|bounds| **bounds);
     }
 }
 

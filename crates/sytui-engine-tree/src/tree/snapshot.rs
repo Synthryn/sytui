@@ -208,7 +208,7 @@ impl Engine {
     /// Whether a node may hold a callback token: `false` once means no walk can find one.
     #[must_use]
     pub const fn callbacks_registered(&self) -> bool {
-        self.state.callbacks_registered
+        self.state.last_callback.is_some()
     }
 
     /// Hits, misses and evictions of the shaped-line memo, the glyph atlas and the raster cache

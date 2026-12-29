@@ -226,7 +226,7 @@ impl EngineState {
             layout_cache: LayoutCache::new(),
             pending_scroll_intents: BTreeSet::new(),
             layout_revision: 0,
-            callbacks_registered: false,
+            last_callback: None,
             cell_pixel_metrics: None,
             default_colors: [None; 2],
             pixel_text: true,

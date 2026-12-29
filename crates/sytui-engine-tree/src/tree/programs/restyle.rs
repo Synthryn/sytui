@@ -325,7 +325,7 @@ impl EngineState {
             groups.iter().flat_map(|(_, members)| members.iter().copied()).collect();
         let custom_changed = self.store_custom_properties(node_id, &members);
         let records = member_records(&members, &shared, &inherited_shared);
-        let (resolved, reads) = self.resolve_members(node_id, scope, &groups, records, mode_reads);
+        let (resolved, reads) = self.resolve_members(node_id, scope, &groups, records, &mode_reads);
         self.programs.rewatch(node_id, &reads)?;
         self.program_eval.scope_seen.insert(node_id, scope);
 
@@ -363,7 +363,7 @@ impl EngineState {
         scope: ThemeScopeId,
         groups: &[(&str, Vec<&ProgramRecord<'_>>)],
         records: Vec<Arc<OwnedProgramRecord>>,
-        mode_reads: Vec<ThemeRead>,
+        mode_reads: &[ThemeRead],
     ) -> (Rc<ResolvedStyles>, Vec<ThemeRead>) {
         // One variable environment per node: Tailwind composes `--tw-*` across candidates.
         let members: Vec<&ProgramRecord<'_>> =
@@ -372,7 +372,7 @@ impl EngineState {
         let isolated = isolated_properties(&members);
         let scopes = self.programs.scopes();
         // Every variable is read again on a hit, so a node watches what it depends on either way.
-        let reads = RefCell::new(mode_reads.clone());
+        let reads = RefCell::new(mode_reads.to_vec());
         // Precedence: the node's own declarations (the evaluator's environment), the
         // nearest ancestor's, the theme scope, then the `@property` initial value.
         let lookup = |name: &str| -> Option<String> {
@@ -385,7 +385,7 @@ impl EngineState {
             reads.borrow_mut().extend(resolution.reads);
             resolution.value
         };
-        let restart = || reads.borrow_mut().clone_from(&mode_reads);
+        let restart = || mode_reads.clone_into(&mut reads.borrow_mut());
         let held = self.resolved_styles.borrow().get(&records, restart, lookup);
         if let Some(styles) = held {
             return (styles, reads.into_inner());
