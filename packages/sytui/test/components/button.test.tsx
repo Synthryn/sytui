@@ -159,7 +159,7 @@ describe("Button", () => {
     const view = await mount(
       h(
         "view",
-        { className: "flex-col" },
+        { className: "flex flex-col" },
         h(Button, null, "Large"),
         h("text", null, "between"),
         h(Button, { size: "small" }, "Small"),

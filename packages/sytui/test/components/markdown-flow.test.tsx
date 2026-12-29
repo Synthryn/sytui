@@ -146,9 +146,11 @@ describe("Markdown code span longer than the line", () => {
       const chip = view.cell("/Users").background;
       expect(chip).not.toBeNull();
       const lines = rows.slice(first, last + 1);
-      const backgrounds = lines.map(
-        (line, at) => view.cellAt(first + at, line.search(/\S/u) + 1).background,
-      );
+      // The path starts on the row of the "a" before it.
+      const backgrounds = lines.map((line, at) => {
+        const start = Math.max(line.search(/\S/u), line.indexOf("/Users"));
+        return view.cellAt(first + at, start + 1).background;
+      });
       expect(backgrounds).toEqual(lines.map(() => chip));
       expect(rows.filter((row) => row.includes("short"))).toHaveLength(1);
       expect(rows.some((row) => /sh\s*$/u.test(row))).toBe(false);
