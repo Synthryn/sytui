@@ -85,7 +85,18 @@ function stagedManifest(manifest, { registry, source, natives = [] }) {
   return withNativeOptionalDependencies(staged, natives, manifest.version);
 }
 
-// `extras` are repository directories that ship in the package under the same name; `generate`
+/**
+ * Copies the files git tracks under the directories `names` of `root` to the same paths in
+ * `destination`: a working tree also holds build caches, secrets and unfinished files.
+ */
+export function copyTracked(root, names, destination) {
+  const listed = run("git", ["-C", root, "ls-files", "-z", "--", ...names]);
+  for (const file of listed.split("\0").filter(Boolean)) {
+    cpSync(join(root, file), join(destination, file));
+  }
+}
+
+// `extras` are repository directories whose tracked files ship under the same name; `generate`
 // writes further files into the staged copy and names them.
 function pack(directory, out, options, { exclude, extras = [], generate } = {}) {
   const work = mkdtempSync(join(tmpdir(), "sytui-npm-stage-"));
@@ -94,7 +105,7 @@ function pack(directory, out, options, { exclude, extras = [], generate } = {}) 
       recursive: true,
       filter: (path) => !path.endsWith(`${sep}node_modules`) && path !== exclude,
     });
-    for (const name of extras) cpSync(join(ROOT, name), join(work, name), { recursive: true });
+    if (extras.length > 0) copyTracked(ROOT, extras, work);
     const added = [...extras, ...(generate?.(work) ?? [])];
     const manifestPath = join(work, "package.json");
     const staged = stagedManifest(readJson(manifestPath), options);

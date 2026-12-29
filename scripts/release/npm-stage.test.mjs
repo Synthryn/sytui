@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { publish, stageNatives } from "./npm-stage.mjs";
+import { copyTracked, publish, stageNatives } from "./npm-stage.mjs";
 
 const BINARY = "native bytes";
 const SHA256 = createHash("sha256").update(BINARY).digest("hex");
@@ -55,4 +55,25 @@ void test("publish refuses a tarball holding a development build before publishi
   execFileSync("cp", ["-R", cell, join(work, "package")]);
   execFileSync("tar", ["-czf", join(out, "dev.tgz"), "-C", work, "package"]);
   assert.throws(() => publish(out, { tag: "next", dryRun: true }), /development: true/u);
+});
+
+void test("a shipped directory holds only what git tracks", (context) => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-npm-stage-test-"));
+  context.after(() => rmSync(root, { force: true, recursive: true }));
+  const tree = join(root, "tree");
+  const put = (path, text) => {
+    mkdirSync(join(tree, path, ".."), { recursive: true });
+    writeFileSync(join(tree, path), text);
+  };
+  put(".gitignore", ".env\n.sytui-dev/\n");
+  put("examples/chat/app.tsx", "tracked");
+  execFileSync("git", ["init", "-q"], { cwd: tree });
+  execFileSync("git", ["add", "."], { cwd: tree });
+  put("examples/chat/.env", "SECRET=1");
+  put("examples/chat/.sytui-dev/main.js", "cache");
+  put("examples/chat/draft.tsx", "untracked");
+  const out = join(root, "out");
+  copyTracked(tree, ["examples"], out);
+  assert.deepEqual(readdirSync(join(out, "examples/chat")), ["app.tsx"]);
+  assert.ok(!existsSync(join(out, ".gitignore")));
 });
