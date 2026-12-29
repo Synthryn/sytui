@@ -1,6 +1,6 @@
 import * as dates from "@internationalized/date";
 import * as sytui from "@synthryn/sytui";
-import * as fs from "node:fs";
+import { readFileSync } from "node:fs";
 import * as react from "react";
 import * as stately from "react-stately";
 import type { ComponentDoc } from "./doc.ts";
@@ -11,7 +11,8 @@ const PACKAGES = [
   ["react", react],
   ["@internationalized/date", dates],
   ["react-stately", stately],
-  ["node:fs", fs],
+  // Only what samples call: `node:fs` also has names such as `open` that samples use for their own.
+  ["node:fs", { readFileSync }],
 ] as const;
 
 /** The types samples name; a type leaves nothing in a module to look up. */

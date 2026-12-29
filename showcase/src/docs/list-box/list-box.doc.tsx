@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { ListBox, ListBoxItem } from "@synthryn/sytui";
+import { ListBox, ListBoxItem, ListLayout, Virtualizer } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
@@ -39,6 +39,21 @@ const Empty = () => (
   <ListBox aria-label="Results" renderEmptyState={() => "No results"}>
     {[]}
   </ListBox>
+);
+// #endregion
+
+// #region variant: Many rows
+const ManyRows = () => (
+  <Virtualizer layout={ListLayout}>
+    <ListBox
+      aria-label="Lines"
+      selectionMode="single"
+      className="h-[8lh]"
+      items={Array.from({ length: 10_000 }, (_, id) => ({ id }))}
+    >
+      {(item) => <ListBoxItem id={item.id}>{`Line ${item.id + 1}`}</ListBoxItem>}
+    </ListBox>
+  </Virtualizer>
 );
 // #endregion
 
@@ -82,6 +97,22 @@ const doc: ComponentDoc = {
   <ListBox aria-label="Results" renderEmptyState={() => "No results"}>
     {[]}
   </ListBox>
+);`,
+    },
+    {
+      title: "Many rows",
+      Demo: ManyRows,
+      source: `const ManyRows = () => (
+  <Virtualizer layout={ListLayout}>
+    <ListBox
+      aria-label="Lines"
+      selectionMode="single"
+      className="h-[8lh]"
+      items={Array.from({ length: 10_000 }, (_, id) => ({ id }))}
+    >
+      {(item) => <ListBoxItem id={item.id}>{\`Line \${item.id + 1}\`}</ListBoxItem>}
+    </ListBox>
+  </Virtualizer>
 );`,
     },
   ],

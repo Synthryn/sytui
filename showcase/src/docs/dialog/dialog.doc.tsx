@@ -1,5 +1,14 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Dialog, DialogTrigger, Heading, Modal } from "@synthryn/sytui";
+import {
+  Button,
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTrigger,
+  Heading,
+  Modal,
+} from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
@@ -9,14 +18,16 @@ const Demo = () => (
     </div>
     <Modal>
       <Dialog>
-        <Heading slot="title">Discard draft</Heading>
-        <span>Unsaved changes will be lost.</span>
-        <div className="flex flex-row justify-end gap-[8px]">
+        <DialogHeader>
+          <Heading slot="title">Discard draft</Heading>
+          <DialogDescription>Unsaved changes will be lost.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
           <Button slot="close">Keep editing</Button>
           <Button slot="close" variant="destructive">
             Discard
           </Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </Modal>
   </DialogTrigger>
@@ -80,14 +91,16 @@ const doc: ComponentDoc = {
     </div>
     <Modal>
       <Dialog>
-        <Heading slot="title">Discard draft</Heading>
-        <span>Unsaved changes will be lost.</span>
-        <div className="flex flex-row justify-end gap-[8px]">
+        <DialogHeader>
+          <Heading slot="title">Discard draft</Heading>
+          <DialogDescription>Unsaved changes will be lost.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
           <Button slot="close">Keep editing</Button>
           <Button slot="close" variant="destructive">
             Discard
           </Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </Modal>
   </DialogTrigger>

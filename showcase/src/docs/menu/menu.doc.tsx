@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Menu, MenuItem, MenuTrigger, Popover } from "@synthryn/sytui";
+import { Button, ContextMenuTrigger, Menu, MenuItem, MenuTrigger, Popover } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
@@ -38,6 +38,20 @@ const Empty = () => (
 );
 // #endregion
 
+// #region variant: Context menu
+const ContextMenu = () => (
+  <ContextMenuTrigger>
+    <Button>notes.txt</Button>
+    <Popover>
+      <Menu aria-label="File">
+        <MenuItem id="rename">Rename</MenuItem>
+        <MenuItem id="delete">Delete</MenuItem>
+      </Menu>
+    </Popover>
+  </ContextMenuTrigger>
+);
+// #endregion
+
 const doc: ComponentDoc = {
   name: "Menu",
   stage: "center",
@@ -67,6 +81,21 @@ const doc: ComponentDoc = {
   <Menu aria-label="Results" renderEmptyState={() => "Nothing to do"}>
     {[]}
   </Menu>
+);`,
+    },
+    {
+      title: "Context menu",
+      Demo: ContextMenu,
+      source: `const ContextMenu = () => (
+  <ContextMenuTrigger>
+    <Button>notes.txt</Button>
+    <Popover>
+      <Menu aria-label="File">
+        <MenuItem id="rename">Rename</MenuItem>
+        <MenuItem id="delete">Delete</MenuItem>
+      </Menu>
+    </Popover>
+  </ContextMenuTrigger>
 );`,
     },
   ],
