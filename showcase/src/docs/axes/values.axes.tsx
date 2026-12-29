@@ -51,14 +51,13 @@ const INVALID = prop("isInvalid", "Invalid");
 const READ_ONLY = prop("isReadOnly", "Read-only");
 const EDITABLE: readonly StateValue[] = [REST, DISABLED, INVALID, READ_ONLY];
 
-const sizes = every<"small" | "default" | "large" | "icon">()({
+const sizes = every<"small" | "default" | "large">()({
   small: "Small",
   default: "Default",
   large: "Large",
-  icon: "Icon",
 });
-const sizeOf = (id: string): "small" | "default" | "large" | "icon" =>
-  id === "small" || id === "large" || id === "icon" ? id : "default";
+const sizeOf = (id: string): "small" | "default" | "large" =>
+  id === "small" || id === "large" ? id : "default";
 
 const day = new CalendarDate(2026, 6, 10);
 const weekend = (date: { day: number }): boolean => date.day % 7 < 2;
