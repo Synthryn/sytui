@@ -123,17 +123,20 @@ fn a_veil_leaves_the_text_it_covers_in_the_cells() {
 }
 
 /// The cells a terminal holds after `ansi` is written over a row of `x`: cursor addressing and
-/// printable text only, one column per character as every terminal advances.
+/// printable text only, one column per character and none for a variation selector, as a terminal
+/// that draws emoji narrow. As in xterm, the cursor stays on the last column with a wrap pending.
 fn terminal_row(ansi: &str, columns: usize) -> String {
     let mut row = vec!['x'; columns];
-    let mut cursor = 0;
+    let (mut cursor, mut wrap_pending) = (0_usize, false);
     let mut chars = ansi.chars().peekable();
     while let Some(ch) = chars.next() {
         if ch != '\x1b' {
-            if let Some(cell) = row.get_mut(cursor) {
-                *cell = ch;
+            // What follows a pending wrap goes to the next row.
+            if ch != '\u{fe0f}' && !wrap_pending {
+                row[cursor] = ch;
+                wrap_pending = cursor + 1 == columns;
+                cursor = (cursor + 1).min(columns - 1);
             }
-            cursor += 1;
             continue;
         }
         let mut sequence = String::new();
@@ -141,10 +144,14 @@ fn terminal_row(ansi: &str, columns: usize) -> String {
             sequence.push(next);
         }
         let Some(last) = chars.next() else { break };
-        if last == 'H' {
-            cursor =
-                sequence.rsplit(';').next().and_then(|c| c.parse::<usize>().ok()).unwrap_or(1) - 1;
+        let number = sequence.rsplit([';', '[']).next().and_then(|n| n.parse::<usize>().ok());
+        match last {
+            'H' => cursor = number.unwrap_or(1) - 1,
+            'C' => cursor = (cursor + number.unwrap_or(1)).min(columns - 1),
+            'D' => cursor = cursor.saturating_sub(number.unwrap_or(1)),
+            _ => continue,
         }
+        wrap_pending = false;
     }
     row.into_iter().collect()
 }
@@ -161,6 +168,7 @@ fn proportional(text: &str, columns: usize) -> crate::TextFrame {
             at += match ch {
                 'i' => 0.4,
                 'W' => 2.0,
+                'M' => 3.0,
                 _ => 1.0,
             };
         }
@@ -247,21 +255,37 @@ fn text_scale_bit_shares_no_bits_with_attributes_or_colors() {
     }
 }
 
+/// What the terminal row holds after the screen `before` is redrawn as `after`.
+fn redrawn(before: crate::TextFrame, after: crate::TextFrame, columns: u16) -> String {
+    let screen = |frame| {
+        compose(columns.into(), 1, &[PaintSurface::new(frame, VisualLayer::Content, 0)])
+            .expect("composite")
+    };
+    let (before, after) = (screen(before), screen(after));
+    let diff = crate::diff_frames(Some(before.screen()), after.screen()).expect("diff");
+    let ansi = crate::encode_frame_diff(&diff).expect("encode");
+    terminal_row(ansi.as_str(), columns.into())
+}
+
 #[test]
 fn an_emoji_some_terminals_draw_narrow_leaves_no_old_cell_beside_it() {
-    let before = compose(4, 1, &[PaintSurface::new(frame("abcd", 4), VisualLayer::Content, 0)])
-        .expect("before");
-    let after = compose(
-        4,
-        1,
-        &[PaintSurface::new(frame("\u{2764}\u{fe0f}cd", 4), VisualLayer::Content, 0)],
-    )
-    .expect("after");
-    let diff = crate::diff_frames(Some(before.screen()), after.screen()).expect("diff");
+    let row = redrawn(frame("abcd", 4), frame("\u{2764}\u{fe0f}cd", 4), 4);
 
-    let ansi = crate::encode_frame_diff(&diff).expect("encode");
+    assert_eq!(row, "\u{2764} cd");
+}
 
-    assert!(ansi.as_str().contains("  \x1b[2D\u{2764}\u{fe0f}"), "{:?}", ansi.as_str());
+#[test]
+fn a_narrow_drawn_emoji_in_the_last_columns_stays_in_them() {
+    let row = redrawn(frame("abcdefgh", 8), frame("abcdef\u{2764}\u{fe0f}", 8), 8);
+
+    assert_eq!(row, "xxxxxx\u{2764} ");
+}
+
+#[test]
+fn a_narrow_drawn_emoji_over_a_wider_cluster_blanks_all_of_it() {
+    let row = redrawn(proportional("Mb", 4), proportional("\u{2764}\u{fe0f}", 4), 4);
+
+    assert_eq!(row, "\u{2764}   ");
 }
 
 #[test]

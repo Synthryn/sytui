@@ -283,14 +283,21 @@ fn encode_replacement(
         write_cursor(context.output.output, cursor, row, column);
         let style = ansi_patch_style(options.styles.get(patch.style), patch.selected, options);
         write_style(context.output.output, &mut carry.pen, style, depth);
-        write_link(context.output.output, &mut carry.link, patch_link(options, patch, style));
-        if !style.conceal && terminals_disagree_on_width(&patch.text, patch.width) {
-            // A terminal that draws it narrower would keep old cells beside it: blank them first.
+        // A terminal that draws it narrower would keep old cells beside it: blank them first.
+        let blanked = !style.conceal && terminals_disagree_on_width(&patch.text, patch.width);
+        if blanked {
+            close_link(context.output.output, &mut carry.link);
             push_blanks(context.output.output, patch.width);
-            for part in ["\x1b[", &patch.width.to_string(), "D"] {
-                context.output.output.push_str(part);
+            if old_width > patch.width {
+                context.output.output.push_str(RESET_STYLE);
+                carry.pen = Some(AnsiStyle::plain());
+                push_blanks(context.output.output, old_width - patch.width);
             }
+            // Absolute: blanks that reach the last column leave the cursor on it, not past it.
+            context.output.output.push_str(&cursor_position(row, column));
+            write_style(context.output.output, &mut carry.pen, style, depth);
         }
+        write_link(context.output.output, &mut carry.link, patch_link(options, patch, style));
         let byte_start = context.output.output.len();
         push_patch_text(context.output.output, patch, style);
         let byte_end = context.output.output.len();
@@ -303,7 +310,7 @@ fn encode_replacement(
                 byte_end,
             });
         }
-        let clears_tail = old_width > patch.width;
+        let clears_tail = !blanked && old_width > patch.width;
         if clears_tail {
             close_link(context.output.output, &mut carry.link);
             context.output.output.push_str(RESET_STYLE);
