@@ -99,8 +99,9 @@ fn source_units_for_decoded_run(
     run: &TextRun,
 ) -> Result<Vec<SourceUnit>, TextRunError> {
     let source_owner = run.source_owner();
-    let mut breaks = run.soft_breaks().iter().peekable();
-    let mut source_utf16_cursor = 0usize;
+    let (skipped, blanks) = run.source_blanks();
+    let mut breaks = blanks.iter().peekable();
+    let mut source_utf16_cursor = skipped;
     let mut units = Vec::with_capacity(decoded.units.len());
     for unit in &decoded.units {
         let character = decoded

@@ -157,7 +157,6 @@ fn compose_flow(
         transform: pick(styles, "text-transform", own.transform, parent.transform),
         truncate: if bare { parent.truncate } else { own.truncate },
         line_clamp: if bare { parent.line_clamp } else { own.line_clamp },
-        keep_edge_spaces: false,
         inline: false,
     }
 }
@@ -235,7 +234,9 @@ impl EngineState {
             }
             let key = (node.handle.node(), node.handle.generation());
             // A different flow policy re-wraps the text it reaches, so layout runs again too.
+            // The marker of a cut line takes part in its layout.
             let flags = if node.resolved_flow == flow
+                && node.resolved_ascii == ascii
                 && node.resolved_text_scale == text_scale
                 && node.resolved_type == resolved_type
             {

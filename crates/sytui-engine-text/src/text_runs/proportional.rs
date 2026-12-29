@@ -18,6 +18,17 @@ use super::validation::{TextRunError, validate_dimensions};
 /// [`TextFrame::proportional`].
 type Positions<'a> = &'a mut dyn FnMut(&str, &[usize]) -> Option<Vec<f32>>;
 
+/// Where a row of text goes in the frame of a text that shares its lines.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowSeat {
+    /// The row of the new frame.
+    pub row: usize,
+    /// The first cell of the row's text.
+    pub column: usize,
+    /// How many cells right of that cell shaped text starts (negative: before it).
+    pub lead: f32,
+}
+
 impl TextFrame {
     /// Re-seat every row's graphemes by their shaped positions.
     ///
@@ -25,11 +36,6 @@ impl TextFrame {
     /// cells from the line start, the position of each byte offset in `offsets` (ascending,
     /// the first 0 and the last `text.len()`). `None`, or positions that run backwards (a
     /// reordered line), keep the row's cells as they were.
-    ///
-    /// `lead` is `Some` for one run of a longer line laid out as one: its rows start that many
-    /// cells from the left edge (negative: before it) and may run past the right edge by what
-    /// the line's rounding left over instead of being scaled down to fit, so graphemes seat at
-    /// the cells the whole line puts them on.
     ///
     /// A grapheme owns the cells from where its start rounds to up to where the next one's does;
     /// graphemes that start in the same cell share one span, so every cell of a row belongs to
@@ -48,7 +54,6 @@ impl TextFrame {
         columns: usize,
         row_scale: usize,
         alignment: TextAlign,
-        lead: Option<f32>,
         clip: bool,
         positions: Positions<'_>,
     ) -> Result<Self, TextRunError> {
@@ -67,7 +72,7 @@ impl TextFrame {
                 let at = cursor.filter(|cursor| cursor.row == row).map(|cursor| cursor.column);
                 clip_row(row_spans, columns, at, positions);
             }
-            let placed = Row::new(row_spans, columns, lead, positions);
+            let placed = Row::new(row_spans, columns, None, positions);
             let offset =
                 placed.as_ref().map_or(0, |placed| alignment.offset(columns, placed.total));
             if let Some(placed) = placed {
@@ -93,6 +98,69 @@ impl TextFrame {
         let mut grid = CellGrid::new(columns, rows)?;
         for span in &mut spans {
             span.rows = u8::try_from(row_scale).unwrap_or(u8::MAX);
+            grid.write_span(span)?;
+        }
+        Ok(Self { columns, rows, spans: Arc::new(spans), grid: Arc::new(grid), cursor })
+    }
+
+    /// Put each row of this frame, laid out on its own from the first column, where `seats` has it:
+    /// text that shares its lines with other text shows a part of itself on each. A row of
+    /// `row_scale` cells takes one seat.
+    ///
+    /// `positions` shapes a row as for [`Self::proportional`]. Such a row may run past the right
+    /// edge by what rounding its line left over, instead of being scaled down to fit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TextRunError`] when the new frame exceeds the cell bounds.
+    pub fn seated(
+        &self,
+        (columns, rows): (usize, usize),
+        row_scale: usize,
+        seats: &[RowSeat],
+        mut positions: Option<Positions<'_>>,
+    ) -> Result<Self, TextRunError> {
+        validate_dimensions(columns, rows)?;
+        let row_scale = row_scale.max(1);
+        let mut by_row: Vec<Vec<&CellSpan>> = vec![Vec::new(); self.rows];
+        for span in self.spans.iter() {
+            by_row[span.row].push(span);
+        }
+        let mut spans = Vec::with_capacity(self.spans.len());
+        let mut cursor = None;
+        for (row, row_spans) in by_row.iter_mut().enumerate() {
+            let Some(seat) = seats
+                .get(row / row_scale)
+                .filter(|seat| seat.row + row % row_scale < rows && seat.column < columns)
+            else {
+                continue;
+            };
+            let at = seat.row + row % row_scale;
+            let room = columns - seat.column;
+            row_spans.sort_by_key(|span| span.column);
+            let placed = positions
+                .as_deref_mut()
+                .and_then(|positions| Row::new(row_spans, room, Some(seat.lead), positions));
+            if let Some(location) = self.cursor.filter(|cursor| cursor.row == row) {
+                let column = placed.as_ref().map_or(location.column, |placed| {
+                    placed.cursor_column(row_spans, location.column)
+                });
+                cursor = Some(location.translated(at, (seat.column + column).min(columns - 1)));
+            }
+            if let Some(placed) = placed {
+                placed.append(row_spans, at, seat.column, &mut spans);
+                continue;
+            }
+            for span in row_spans.iter().filter(|span| span.column < room) {
+                let mut moved = (*span).clone();
+                moved.row = at;
+                moved.width = moved.width.min(room - moved.column);
+                moved.column += seat.column;
+                spans.push(moved);
+            }
+        }
+        let mut grid = CellGrid::new(columns, rows)?;
+        for span in &spans {
             grid.write_span(span)?;
         }
         Ok(Self { columns, rows, spans: Arc::new(spans), grid: Arc::new(grid), cursor })

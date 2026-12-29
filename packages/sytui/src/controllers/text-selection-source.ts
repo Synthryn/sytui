@@ -4,6 +4,11 @@ import type { TextSelectionFrame } from "./text-selection-frame.ts";
 interface TextSelectionSource {
   readonly text: string;
   readonly line: string | null;
+  /**
+   * The leaves of nothing but blanks that follow it in that line, by node id. A line break swallows
+   * the blanks it is made at, so a frame can show none of them.
+   */
+  readonly blanksAfter: () => ReadonlyMap<string, string>;
   /** The `data-selection-box` it is in: a drag within one box copies that box only. */
   readonly box: string | null;
   /** The table cell it is in: cells of one row are copied tab-separated, rows line-separated. */
@@ -16,6 +21,7 @@ export type TextSelectionSourceLookup = (node: string) => TextSelectionSource | 
 type Span = TextSelectionFrame["spans"][number];
 
 interface SourceRange {
+  readonly node: string;
   readonly source: TextSelectionSource;
   readonly start: number;
   readonly end: number;
@@ -46,7 +52,7 @@ export class SelectionSourceReader {
         const end = offsetOf(span.sourceEnd);
         // Offsets miss the text that changed since the frame, or was collapsed or transformed.
         if (!isDrawnAs(source.text.slice(start, end), span)) continue;
-        this.#ranges.set(span, { source, start, end });
+        this.#ranges.set(span, { node, source, start, end });
       }
     }
   }
@@ -72,7 +78,12 @@ export class SelectionSourceReader {
       gap = before.source.text.slice(before.end, after.start);
     } else {
       if (before.source.line === null || before.source.line !== after.source.line) return undefined;
-      gap = before.source.text.slice(before.end) + after.source.text.slice(0, after.start);
+      gap = before.source.text.slice(before.end);
+      for (const [node, blanks] of before.source.blanksAfter()) {
+        if (node === after.node) break;
+        gap += blanks;
+      }
+      gap += after.source.text.slice(0, after.start);
     }
     // Only blanks may go missing between two drawn graphemes; anything else is not ours to add.
     return /\S/u.test(gap) ? undefined : gap;

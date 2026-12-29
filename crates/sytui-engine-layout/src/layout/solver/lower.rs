@@ -31,7 +31,7 @@ pub(super) fn lower_style(
 ) -> Style {
     let display = match node.display {
         LayoutDisplay::Flex => Display::Flex,
-        LayoutDisplay::Block => Display::Block,
+        LayoutDisplay::Block | LayoutDisplay::Inline => Display::Block,
         LayoutDisplay::Grid => Display::Grid,
         LayoutDisplay::None => Display::None,
     };

@@ -12,27 +12,33 @@ use sytui_protocol::{NodeId, PropertyValue};
 use tiny_skia::Mask;
 
 use crate::RasterCanvas;
-use crate::frame_pipeline::{CellSidecar, TextFrameCache, build_cell_sidecar, text_frame_for_node};
+use crate::frame_pipeline::{
+    CellSidecar, TextFrameCache, build_cell_sidecar, shared_rows, text_for_node,
+    text_frame_for_node,
+};
 use crate::layout_mapping::{
     display_size, glyph_scale, line_glyph, paint_policy, proportional_request,
 };
 use crate::retained_render::transform::inherited_scale;
 use crate::{
     AnsiColor, AnsiStyle, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest,
-    FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement,
-    LayoutResult, NativeTextAnchor, PaintNode, PaintOrder, PaintOrderEntry, PaintRect,
-    PixelDimensions, RasterPromotionReason, ScreenSelection, SelectionColors, ShapeError,
-    ShapedText, TextFrame, pixels_draw, rasterize,
+    FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas, InlineFragment,
+    LayoutPlacement, LayoutResult, NativeTextAnchor, PaintNode, PaintOrder, PaintOrderEntry,
+    PaintRect, PixelDimensions, RasterPromotionReason, ScreenSelection, SelectionColors,
+    ShapeError, ShapedText, TextFrame, pixels_draw, rasterize,
 };
 mod cut;
 mod fonts;
 mod rules;
+mod seat;
 mod selection;
 
 pub(super) use cut::needs_pixels;
 use fonts::fitted_size;
 pub(crate) use fonts::{LineStyle, ProportionalText, ShapedLine, TextFonts};
 use rules::{Rules, draw_rules};
+pub(super) use seat::run_overhang;
+use seat::{Face, RunGrid, RunSeat, align_share};
 
 /// Logical pixels of one cell's height; shaped text is fitted to it and
 /// scaled by the device's pixels per cell height.
@@ -317,8 +323,8 @@ impl<'a> TextRaster<'a> {
     }
 
     /// What the pixels of this anchor's text depend on besides its source: its paint, type size,
-    /// alignment and flow policy, the cells, the scale, and where in its box a run of a longer line
-    /// starts its glyphs.
+    /// alignment and flow policy, the cells, the scale, and where its lines put
+    /// its parts.
     pub(super) fn fingerprint(&self, anchor: &NativeTextAnchor) -> String {
         if !self.can_draw(anchor) {
             return String::new();
@@ -332,7 +338,7 @@ impl<'a> TextRaster<'a> {
                 paint_policy(node),
                 self.cell,
                 inherited_scale(self.state, node),
-                placement.text_lead,
+                self.parts(placement),
                 self.selection_across(anchor),
                 self.input_selection(node),
                 input_scroll(node),
@@ -354,6 +360,11 @@ impl<'a> TextRaster<'a> {
             .then_some((selection, self.options.ansi.selection_colors))
     }
 
+    /// The parts of a text on the lines it shares.
+    fn parts(&self, placement: &LayoutPlacement) -> Option<&'a [InlineFragment]> {
+        self.layout.placements.fragments(placement.id).map(|parts| &**parts)
+    }
+
     fn frame_for(
         &mut self,
         node: &crate::node::RetainedNode,
@@ -373,11 +384,18 @@ impl<'a> TextRaster<'a> {
             }
             return Ok(self.sidecar.as_ref().and_then(|sidecar| sidecar.text(order)).cloned());
         }
-        // A display size lays out as if each cell were `size` cells wide and tall.
+        // A display size lays out as if each cell were `size` cells wide and tall. Text on shared
+        // lines keeps one row a part, which `draw` puts in its place.
+        if let Some(parts) = self.parts(placement) {
+            return text_for_node(node)
+                .filter(|_| !parts.is_empty())
+                .map(|text| shared_rows(node, text, parts, self.options.profile))
+                .transpose();
+        }
         let mut scaled = *placement;
         scaled.content_rect.width = (scaled.content_rect.width / paint.size).max(1);
         scaled.content_rect.height = (scaled.content_rect.height / paint.size).max(1);
-        text_frame_for_node(node, &scaled, true, self.options.profile, None)
+        text_frame_for_node(node, (&scaled, None), true, self.options.profile, None)
     }
 
     pub(super) fn draw(
@@ -397,7 +415,7 @@ impl<'a> TextRaster<'a> {
         // A proportional frame counts layout cells and rows; any other counts glyph cells,
         // each `size` layout cells wide and tall.
         let unit = if proportional { 1 } else { size };
-        let overhang = i64::from(run_overhang(self.state, node, placement, self.cell.width()));
+        let parts = self.parts(placement);
         let cell_width = i64::from(self.cell.width()) * unit;
         let cell_height = i64::from(self.cell.height()) * unit;
         let box_height = i64::from(self.cell.height()) * size;
@@ -407,12 +425,7 @@ impl<'a> TextRaster<'a> {
         // shortcut: glyphs scale by the geometric mean of the axes, so a non-uniform scale
         // stretches the cells but not the glyphs; draw through a transformed pixmap to stretch them.
         let (scale_x, scale_y) = inherited_scale(self.state, node);
-        let across_x =
-            |value: i64| i64::saturating_from((f32::saturating_from(value) * scale_x).round());
-        let across_y =
-            |value: i64| i64::saturating_from((f32::saturating_from(value) * scale_y).round());
         let ink_scale = device_scale * (scale_x * scale_y).sqrt();
-        let box_height = across_y(box_height);
         let glyph = glyph_scale(node);
         // The glyph's height as a fraction of the cells layout reserved for it: below one for
         // `text-xs`, `text-sm` and the sizes whose glyph is smaller than their whole rows.
@@ -429,6 +442,23 @@ impl<'a> TextRaster<'a> {
         // centered in its own cells, instead of a run squeezed back to its cells' width.
         // Proportional text reserved its shaped width, so its run stays whole.
         let per_cell = !proportional && !is_unit_scale(ratio);
+        let grid = RunGrid {
+            node,
+            anchor,
+            placement,
+            frame: &frame,
+            parts,
+            overhang: i64::from(run_overhang(self.state, node, parts, self.cell.width())),
+            layout_cell: (i64::from(self.cell.width()), i64::from(self.cell.height())),
+            cell: (cell_width, cell_height),
+            scale: (scale_x, scale_y),
+            face: match (proportional, per_cell) {
+                (true, _) => Face::Shaped,
+                (false, true) => Face::PerCell,
+                (false, false) => Face::Cells,
+            },
+        };
+        let box_height = grid.down(box_height);
         for run in if per_cell { cell_runs(&frame) } else { runs(&frame) } {
             // A monospace face is sized so its advance is the cell width, so
             // columns land on cell boundaries; other faces fit their line
@@ -448,34 +478,14 @@ impl<'a> TextRaster<'a> {
             // wider than the cells that hold (and conceal) its text, so its
             // glyphs stay over their own cells.
             let wide = line.shaped.advance() * ink_scale;
-            let column = i64::try_from(run.column).unwrap_or(0);
-            let left = i64::from(anchor.bounds.x) + overhang + across_x(column * cell_width);
-            let mut room =
-                f32::saturating_from(run.width) * f32::saturating_from(cell_width) * scale_x;
-            let mut inset =
-                across_x(lead_pixels(placement.text_lead.filter(|_| proportional), cell_width));
-            if per_cell {
-                inset = i64::saturating_from(((room - wide) / 2.0).round());
-                room = wide;
-            }
-            if proportional {
-                // Its box is its shaped width, not a cell per character; a run of a longer line
-                // is drawn whole where the line puts it, past its box by what rounding left.
-                let free = i64::from(anchor.bounds.x) + i64::from(anchor.bounds.width) - left;
-                room =
-                    if placement.text_lead.is_some() { wide } else { f32::saturating_from(free) };
-                inset = aligned_inset(node, anchor, wide, (&frame, &run, placement))
-                    .map_or(inset, |px| px - across_x(column * cell_width));
-            }
+            let RunSeat { left, top, inset, room } = grid.seat(&run, wide);
             if wide > room && room > 0.0 {
                 let fitted = line.fitted * room / wide;
                 let (system, _) = fonts.parts();
                 line = shape_line(system, &run.text, &paint.request, fitted)?;
             }
-            let top = i64::from(anchor.bounds.y)
-                + across_y(i64::try_from(run.row).unwrap_or(0) * cell_height);
             if let Some(fill) = paint.fill {
-                let width = across_x(i64::try_from(run.width).unwrap_or(0) * cell_width);
+                let width = grid.across(i64::try_from(run.width).unwrap_or(0) * cell_width);
                 fill_run_cells(canvas, fill, (left, top, width, box_height), mask)?;
             }
             let (_, atlas) = fonts.parts();
@@ -619,62 +629,6 @@ fn mono_font_size(
         .then(|| fonts.parts().0.size_for_advance(request, advance))
         .transpose()
         .map_err(|error| shape_error(&error))
-}
-
-/// Pixels a line of `wide` sits in from the start of its anchor's box when the node centres or
-/// end-aligns it. The box holds whole cells, so layout seats an aligned line to the cell; the
-/// line's own width is not whole cells, and the slack is what alignment splits. Only the sole run
-/// of a row that no other line shares is aligned: any other run is drawn where layout seated it.
-fn aligned_inset(
-    node: &crate::node::RetainedNode,
-    anchor: &NativeTextAnchor,
-    wide: f32,
-    (frame, run, placement): (&TextFrame, &Run, &LayoutPlacement),
-) -> Option<i64> {
-    // `runs` joins the touching spans of a row, so the row holds one run when its spans touch.
-    let mut row: Vec<_> = frame.spans().iter().filter(|span| span.row() == run.row).collect();
-    row.sort_by_key(|span| span.column());
-    let lone = row.windows(2).all(|pair| pair[0].column() + pair[0].width() == pair[1].column());
-    let slack = f32::saturating_from(anchor.bounds.width) - wide;
-    (lone && placement.text_lead.is_none() && slack > 0.0).then_some(())?;
-    Some(i64::saturating_from((slack * align_share(node)?).round()))
-}
-
-/// The share of its slack a line sits in from the box's start: half for `text-center`, all of
-/// it for `text-end`; `None` for start-aligned text, which keeps the cell grid.
-fn align_share(node: &crate::node::RetainedNode) -> Option<f32> {
-    match node.resolved_type.align.as_deref() {
-        Some("center") => Some(0.5),
-        Some("end") => Some(1.0),
-        _ => None,
-    }
-}
-
-/// Device pixels the anchor of a run of a longer line reaches past each side of its box: where its
-/// line rounded the box's edges the ink runs up to a cell outside them. Zero for any other text.
-pub(super) fn run_overhang(
-    state: &EngineState,
-    node: &crate::node::RetainedNode,
-    placement: &LayoutPlacement,
-    cell_width: u32,
-) -> i32 {
-    if placement.text_lead.is_none()
-        || proportional_request(node, state.foreground_known()).is_none()
-    {
-        return 0;
-    }
-    let (scale_x, _) = inherited_scale(state, node);
-    i32::saturating_from((f32::saturating_from(cell_width) * scale_x).round())
-}
-
-/// Device pixels from its box's left edge that a run of a longer line starts, given its lead in
-/// 64ths of a cell; zero for any other run.
-fn lead_pixels(lead: Option<i32>, cell_width: i64) -> i64 {
-    lead.map_or(0, |lead| {
-        i64::saturating_from(
-            (f32::saturating_from(lead) / 64.0 * f32::saturating_from(cell_width)).round(),
-        )
-    })
 }
 
 fn fill_run_cells(

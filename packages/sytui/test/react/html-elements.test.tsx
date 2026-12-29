@@ -101,8 +101,9 @@ describe("HTML element vocabulary", () => {
     );
     h.take();
     expect(primed.flat().toSorted()).toEqual([
-      "flex flex-row flex-wrap break-words min-w-0 font-bold p-1",
+      "block",
       "hidden",
+      "min-w-0 break-words font-bold p-1",
     ]);
   });
 

@@ -5,6 +5,7 @@ import type {
   DateSegment as DateSegmentData,
   DateSegmentType,
 } from "react-stately/useDateFieldState";
+import { cn } from "../../jsx/class-names.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
 import { useLocale } from "../shared/i18n.ts";
@@ -135,7 +136,7 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
     isReadOnly,
     isInvalid: state.isInvalid,
   };
-  const resolved = useRenderProps({
+  const rendered = useRenderProps({
     ...props,
     values,
     defaultClassName:
@@ -146,6 +147,8 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
           : `${FILLED_SEGMENT_CLASS_NAME} data-[placeholder]:text-muted-foreground data-[hovered]:bg-hover`,
     defaultChildren: shownText,
   });
+  // On the line of the others whatever class the caller puts in place of the default.
+  const resolved = { ...rendered, className: cn("inline", rendered.className) };
   const valueText = spokenValue(segment, state.dateValue, locale, state.dateFormatter);
   if (!segment.isEditable) {
     return createElement(
@@ -156,7 +159,11 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   // The caret sits after the text of the focused segment, on its own text node.
   const children =
     typeof resolved.children === "string" && resolved.children !== ""
-      ? createElement("span", { inputFocused: isFocused && !isDisabled }, resolved.children)
+      ? createElement(
+          "span",
+          { className: "inline", inputFocused: isFocused && !isDisabled },
+          resolved.children,
+        )
       : resolved.children;
   return createElement(
     "div",

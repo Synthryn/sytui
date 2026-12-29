@@ -9,8 +9,8 @@ use sytui_protocol::PropertyValue;
 use crate::{CompositeFrame, EngineError, EngineState, GraphicsFramePlan, NodeKind};
 use crate::{FramePipelineError, FramePipelineOptions, FrameWarning};
 pub(crate) use cell_text::{
-    CellSidecar, TextFrameCache, build_cell_sidecar, has_source_text, text_frame_for_node,
-    text_run_for_node,
+    CellSidecar, TextFrameCache, build_cell_sidecar, has_source_text, shared_rows,
+    text_frame_for_node, text_run_for_node,
 };
 
 const STYLE_UNSUPPORTED_PROPERTY_CODE: &str = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";

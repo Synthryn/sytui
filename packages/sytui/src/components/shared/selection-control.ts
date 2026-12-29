@@ -154,15 +154,15 @@ export interface UseSelectionRootInput<Values extends RenderValues> {
 
 /** `marker` is decoration after the label, outside the text that names the control. */
 function labelContent(children: ReactNode, id: string, marker: string | undefined): ReactElement {
-  const label =
-    typeof children === "string" || typeof children === "number"
-      ? createElement("span", { key: "label", id }, String(children))
-      : createElement("div", { key: "label", id }, children);
+  const isText = typeof children === "string" || typeof children === "number";
+  const label = isText
+    ? createElement("span", { key: "label", id }, String(children))
+    : createElement("div", { key: "label", id }, children);
   return marker === undefined
     ? label
     : createElement(
         "div",
-        { key: "label", className: "flex flex-row" },
+        { key: "label", ...(isText ? {} : { className: "flex flex-row" }) },
         label,
         createElement("span", { "aria-hidden": true }, marker),
       );

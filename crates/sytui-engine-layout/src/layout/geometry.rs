@@ -1,6 +1,8 @@
 //! Rectangle helpers and scroll bounds for the layout solver.
 
-use super::context::{InlineLine, SolveContext};
+use std::sync::Arc;
+
+use super::context::SolveContext;
 use super::helpers::{
     clip_for_axes, intersect, is_visible, overflow_axes, overflow_escapes, padding_clip_rect,
     scroll_axes, scrollbar_gutters, shown_rect, user_scroll_axes,
@@ -26,7 +28,7 @@ pub(crate) fn rect_of(node_box: NodeBox) -> Result<LayoutRect, LayoutError> {
 
 impl SolveContext<'_, '_> {
     /// The boxes of `node`, placed at `node_box`. The content box of text is as wide as its longest
-    /// line where scrolling can show the end of that; the border box keeps its size.
+    /// line where that shows past the box; the border box keeps its size.
     pub(crate) fn node_geometry(
         &self,
         node: &LayoutNode,
@@ -57,35 +59,14 @@ impl SolveContext<'_, '_> {
         Ok(NodeGeometry { rect, content_rect, clipped_rect, content })
     }
 
-    /// The columns the longest line of `node` takes in a box that scrolls sideways; zero for
-    /// anything but text that may leave its box.
+    /// The columns the longest line of `node` takes when it is the text of a block, or is in a box
+    /// that scrolls sideways; zero for anything but text that may leave its box.
     fn line_width(&self, node: &LayoutNode) -> Result<i64, LayoutError> {
-        if !self.scrolls_columns
-            || node.text.is_none()
-            || node.inline.is_some()
-            || !overflow_escapes(node).0
-        {
+        let of_block = node.text.as_ref().is_some_and(|text| text.policy.inline);
+        if !(self.scrolls_columns || of_block) || node.text.is_none() || !overflow_escapes(node).0 {
             return Ok(0);
         }
         self.tree.line_width(node.id)
-    }
-
-    /// Where `node`'s text starts from its box's left edge, in 64ths of a cell: the exact offset of
-    /// its run in the line its group is on, less the cells its box sits from the line's first run.
-    fn inline_lead(&mut self, node: &LayoutNode, rect: LayoutRect) -> Option<i32> {
-        let inline = node.inline.filter(|inline| rect.width == inline.columns)?;
-        let (top, left) = (i64::from(rect.y), i64::from(rect.x));
-        let line = self
-            .inline_lines
-            .entry(inline.group)
-            .and_modify(|line| {
-                if line.top != top {
-                    *line = InlineLine { top, left, before: inline.before };
-                }
-            })
-            .or_insert(InlineLine { top, left, before: inline.before });
-        let exact = i64::from(inline.before) - i64::from(line.before);
-        i32::try_from(exact - (left - line.left) * 64).ok()
     }
 
     /// A box whose only child fills its content box's rows surrounds what that child centres, so it
@@ -118,7 +99,9 @@ impl SolveContext<'_, '_> {
         self.containing_blocks.insert(node.id, containing_block);
         let geometry = self.node_geometry(node, node_box, inherited_clip)?;
         let source_order = self.placements.len();
-        let text_lead = self.inline_lead(node, geometry.rect);
+        if self.fragments.contains_key(&node.id) {
+            Arc::make_mut(&mut self.fragments).remove(&node.id);
+        }
         self.placements.push(LayoutPlacement {
             id: node.id,
             generation: node.generation,
@@ -136,7 +119,6 @@ impl SolveContext<'_, '_> {
             visible: is_visible(geometry.clipped_rect),
             is_overlay: false,
             cell_fallback: node.cell_fallback,
-            text_lead,
             paint_lift: 0,
             column_shift: 0,
             row_shift: 0,

@@ -252,6 +252,9 @@ pub struct NativeGeometryHitRegion {
     pub owner_span: Option<NativeGeometryRect>,
     /// Scroll offset applied to the region.
     pub scroll_offset: NativeGeometryScroll,
+    /// The rectangles an inline element on several lines covers, relative to `rect`, which spans
+    /// them all; only those in the rows of `clip_rect`. A point between them is outside the region.
+    pub parts: Option<Vec<NativeGeometryRect>>,
     /// Whether the region is visible.
     pub visible: bool,
     /// Paint order used to resolve overlapping regions.
@@ -423,4 +426,8 @@ pub struct NativeGeometryPacked {
     /// among the records above, flags (bit 0 columns locked, 1 rows locked), then scroll margin
     /// and scroll padding (top, right, bottom, left as `i32` bits each).
     pub scroll_styles: Vec<u32>,
+    /// Parts of hit regions in this message, five words each: the position of the region among the
+    /// records above, then one rectangle relative to the region's. The parts of one region follow
+    /// each other.
+    pub hit_region_parts: Vec<u32>,
 }

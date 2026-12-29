@@ -23,7 +23,6 @@ use super::super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutJustify, LayoutLength, LayoutNode, LayoutPosition,
     LayoutSize,
 };
-use super::super::reuse::holds_inline_run;
 use super::super::style::{LayoutContentSizes, LayoutDisplay};
 use super::convert::columns;
 use super::solved::overhang;
@@ -241,7 +240,6 @@ pub(super) fn item_fits(child: &LayoutNode, parent: &LayoutNode) -> bool {
         && !overflow_axes(child).1.contains()
         && child.aspect_ratio.is_none()
         && child.align_self.unwrap_or(parent.align) != LayoutAlign::Baseline
-        && !holds_inline_run(child)
 }
 
 impl LayoutTree {

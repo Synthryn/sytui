@@ -117,13 +117,18 @@ fn pack<'a>(
         removed_hit_regions: Vec::with_capacity(removed_hit_regions.len().saturating_mul(4)),
         shifts: pack_shifts(shifts),
         scroll_styles: Vec::new(),
+        hit_region_parts: Vec::new(),
     };
     for (index, placement) in placements.enumerate() {
         pack_placement(&mut packed.placements, placement);
         pack_scroll_style(&mut packed.scroll_styles, index, placement);
     }
-    for region in hit_regions {
+    for (index, region) in hit_regions.enumerate() {
         pack_hit_region(&mut packed.hit_regions, &mut packed.masks, region)?;
+        for part in region.parts.iter().flatten() {
+            packed.hit_region_parts.push(u32::try_from(index).unwrap_or(u32::MAX));
+            push_rect(&mut packed.hit_region_parts, Some(part));
+        }
     }
     for native_node in removed_placements {
         packed.removed_placements.extend(id_words(*native_node));
@@ -418,6 +423,7 @@ mod tests {
             rect: rect(1, 1),
             clip_rect: None,
             owner_span: None,
+            parts: None,
             scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
             visible: false,
             paint_order: 0,
@@ -507,6 +513,7 @@ mod tests {
         let masked = |native: u64, data: Vec<u8>| NativeGeometryHitRegion {
             clip_rect: Some(rect(3, 4)),
             owner_span: Some(rect(-5, 6)),
+            parts: None,
             scroll_offset: NativeGeometryScroll { columns: 10, rows: 11 },
             visible: true,
             paint_order: 12,

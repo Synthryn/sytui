@@ -39,10 +39,12 @@ function element(tree: readonly unknown[], css: string, key: number): ReactNode 
   const children = kids.map((kid, index) =>
     Array.isArray(kid) ? element(kid, css, index) : typeof kid === "string" ? kid : null,
   );
+  // On a line of its own: a focused child after it would scroll it, in a browser as well.
+  const ruler = createElement("div", { key: "ruler" }, RULER);
   return createElement(
     tag,
     { key, ...rest, ...(className ? { className } : {}), ...probed },
-    ...(p && !bare ? [RULER] : []),
+    ...(p && !bare ? [kids.some(Array.isArray) ? ruler : RULER] : []),
     ...children,
   );
 }

@@ -61,7 +61,7 @@ impl StaticPosition<'_> {
             }
             LayoutDisplay::Flex => Place::of(node.align_self.unwrap_or(parent.align)),
             LayoutDisplay::Grid => Place::of(node.justify_self.unwrap_or(parent.justify_items)),
-            LayoutDisplay::Block | LayoutDisplay::None => Place::Start,
+            LayoutDisplay::Block | LayoutDisplay::Inline | LayoutDisplay::None => Place::Start,
         };
         let sides = (i64::from(node.margin.left), i64::from(node.margin.right));
         place.start((self.content.x, self.content.width), width, sides)
@@ -77,7 +77,7 @@ impl StaticPosition<'_> {
             LayoutDisplay::Flex | LayoutDisplay::Grid => {
                 Place::of(node.align_self.unwrap_or(parent.align))
             }
-            LayoutDisplay::Block | LayoutDisplay::None => {
+            LayoutDisplay::Block | LayoutDisplay::Inline | LayoutDisplay::None => {
                 return self.below.unwrap_or(self.content.y) + sides.0;
             }
         };
@@ -267,7 +267,6 @@ impl SolveContext<'_, '_> {
                         visible: is_visible(clipped_rect),
                         is_overlay: true,
                         cell_fallback: false,
-                        text_lead: None,
                         paint_lift: 0,
                         column_shift: 0,
                         row_shift: 0,

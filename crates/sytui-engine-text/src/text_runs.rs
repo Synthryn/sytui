@@ -22,5 +22,6 @@ pub use model::{
     CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, SourceMapRange, TextCell,
     TextCursor, TextFrame, TextLayoutOptions, TextRun, TextSelection, TextStyle,
 };
+pub use proportional::RowSeat;
 pub use shaping::{InputWrap, TextRunBuffer};
 pub use validation::TextRunError;

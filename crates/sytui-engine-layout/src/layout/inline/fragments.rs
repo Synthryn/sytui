@@ -1,0 +1,231 @@
+//! Seats the pieces of each line on cells and collects the parts of every node.
+
+use std::sync::Arc;
+
+use sytui_engine_core::SaturatingFrom;
+
+use super::super::types::NodeBox;
+use super::InlineFragment;
+use super::content::{InlineContent, Token};
+use super::lines::{Line, without_tabs};
+
+/// Fractions of a cell [`InlineFragment::lead`] counts in.
+const FRACTION: f32 = 64.0;
+
+/// Where one node of the content is, relative to the content's top left corner.
+#[derive(Clone, Debug)]
+pub(crate) struct InlinePlaced {
+    pub(crate) id: u64,
+    /// The rectangle around all its parts; empty for a node on no line.
+    pub(crate) rect: NodeBox,
+    /// Its parts; none for an atomic box, which is laid out as a box of its own.
+    pub(crate) parts: Arc<[InlineFragment]>,
+}
+
+/// A part before the rectangle it is relative to is known.
+struct Part {
+    left: i64,
+    top: i64,
+    right: i64,
+    height: u32,
+    text_left: i64,
+    lead: i32,
+    text: Arc<str>,
+}
+
+/// The parts of every item, filled line by line.
+struct Seats<'a> {
+    content: &'a InlineContent,
+    parts: Vec<Vec<Part>>,
+    /// The elements open at this point, outermost first: the item, the column its part on this line
+    /// starts at, and the rows of the tallest text in it so far.
+    open: Vec<(usize, i64, u32)>,
+    /// The first column no piece of this line covers yet.
+    free: i64,
+    top: i64,
+}
+
+fn nearest(cells: f32) -> i64 {
+    i64::saturating_from((cells + 0.5).floor())
+}
+
+impl InlineContent {
+    /// Every node of the content on the lines it takes at `columns`, in document order.
+    pub(crate) fn place(&self, columns: usize) -> Vec<InlinePlaced> {
+        let mut seats = Seats {
+            content: self,
+            parts: self.items.iter().map(|_| Vec::new()).collect(),
+            open: Vec::new(),
+            free: 0,
+            top: 0,
+        };
+        let mut end = (0, 0);
+        for line in self.lines(columns).iter() {
+            seats.line(line);
+            end = (seats.free, seats.top);
+            seats.top += i64::from(line.height());
+        }
+        let parts = seats.parts;
+        self.items
+            .iter()
+            .zip(parts)
+            .map(|(item, parts)| placed(item.id, item.atom.is_some(), parts, end))
+            .collect()
+    }
+}
+
+/// A node with its parts relative to the rectangle around them.
+fn placed(id: u64, atomic: bool, parts: Vec<Part>, end: (i64, i64)) -> InlinePlaced {
+    let left = parts.iter().map(|part| part.left).min().unwrap_or(end.0);
+    let top = parts.iter().map(|part| part.top).min().unwrap_or(end.1);
+    let right = parts.iter().map(|part| part.right).max().unwrap_or(left);
+    let bottom = parts.iter().map(|part| part.top + i64::from(part.height)).max().unwrap_or(top);
+    let from = |start: i64, at: i64| u32::try_from(at - start).unwrap_or(0);
+    let relative = |part: Part| InlineFragment {
+        x: from(left, part.left),
+        y: from(top, part.top),
+        width: from(part.left, part.right),
+        height: part.height,
+        inset: from(part.left, part.text_left),
+        lead: part.lead,
+        text: part.text,
+    };
+    InlinePlaced {
+        id,
+        rect: NodeBox { x: left, y: top, width: right - left, height: bottom - top },
+        parts: if atomic { Arc::default() } else { parts.into_iter().map(relative).collect() },
+    }
+}
+
+impl Seats<'_> {
+    fn line(&mut self, line: &Line) {
+        // The last piece with a width ends on the cell the line ends in.
+        let last = line
+            .pieces
+            .iter()
+            .rposition(|piece| matches!(piece.token, Token::Text { .. } | Token::Atom(_)));
+        let start = line.pieces.first().map_or(0, |piece| nearest(piece.start));
+        self.free = start;
+        for open in &mut self.open {
+            (open.1, open.2) = (start, 0);
+        }
+        for (index, piece) in line.pieces.iter().enumerate() {
+            match piece.token {
+                Token::Open(item) => {
+                    let held = &self.content.items[item];
+                    let (margin, edge) =
+                        if piece.cut.is_some() { (0, 0) } else { (held.margin.0, held.edge.0) };
+                    let left = nearest(piece.start) + i64::from(margin);
+                    let left = if margin < 0 { left } else { left.max(self.free) };
+                    self.free = left + i64::from(edge);
+                    self.open.push((item, left, 0));
+                }
+                Token::Text { item, .. } => {
+                    // Up to what is next to it on the line, past edges that take no room.
+                    let end = line.pieces[index + 1..]
+                        .iter()
+                        .find(|next| !self.is_bare_edge(next.token))
+                        .map_or(line.end, |next| next.start);
+                    let ends = if last == Some(index) {
+                        nearest((end - 1e-3).ceil())
+                    } else {
+                        nearest(end)
+                    };
+                    self.text(line, item, piece, ends);
+                }
+                Token::Atom(item) => self.atom(line, item, piece.start),
+                Token::Close(item) => {
+                    let Some((_, left, rows)) = self.open.pop() else { continue };
+                    let held = &self.content.items[item];
+                    let (edge, margin) =
+                        if piece.cut.is_some() { (0, 0) } else { (held.edge.1, held.margin.1) };
+                    let right = (self.free + i64::from(edge)).max(left);
+                    self.part(line, item, (left, right, rows));
+                    self.free = right + i64::from(margin);
+                }
+            }
+        }
+        for index in 0..self.open.len() {
+            let (item, left, rows) = self.open[index];
+            self.part(line, item, (left, self.free, rows));
+        }
+    }
+
+    /// Whether `token` is an edge of an element without margin, border or padding there.
+    fn is_bare_edge(&self, token: Token) -> bool {
+        let items = &self.content.items;
+        match token {
+            Token::Open(item) => items[item].margin.0 == 0 && items[item].edge.0 == 0,
+            Token::Close(item) => items[item].margin.1 == 0 && items[item].edge.1 == 0,
+            Token::Atom(_) | Token::Text { .. } => false,
+        }
+    }
+
+    /// Note the part of `item` on this line. The text of a leaf has already noted its own.
+    fn part(&mut self, line: &Line, item: usize, (left, right, rows): (i64, i64, u32)) {
+        let rows = rows.max(1);
+        let top = self.top + i64::from(line.above - rows.min(line.above));
+        if let Some(held) = self.parts[item].last_mut().filter(|part| part.top == top) {
+            held.right = right;
+        } else if right > left {
+            self.parts[item].push(Part {
+                left,
+                top,
+                right,
+                height: rows,
+                text_left: left,
+                lead: 0,
+                text: Arc::default(),
+            });
+        }
+    }
+
+    fn text(&mut self, line: &Line, item: usize, piece: &super::lines::Piece, ends: i64) {
+        let rows = self.content.items[item].size;
+        for open in &mut self.open {
+            open.2 = open.2.max(rows);
+        }
+        let text_left = nearest(piece.start).max(self.free);
+        // Text narrower than a cell still has one to be drawn and hit in.
+        let right = ends.max(text_left + 1);
+        let left = self.open.last().map_or(text_left, |open| open.1);
+        self.free = right;
+        let shown = match (&piece.cut, piece.token) {
+            (Some(cut), _) => &**cut,
+            (None, Token::Text { start, end, .. }) => &self.content.text[start..end],
+            _ => "",
+        };
+        let lead = (piece.start - f32::saturating_from(text_left)) * FRACTION;
+        self.parts[item].push(Part {
+            left,
+            top: self.top + i64::from(line.above - rows),
+            right,
+            height: rows,
+            text_left,
+            lead: i32::saturating_from(lead.round()),
+            text: if self.content.items[item].measure.is_none() {
+                without_tabs(shown, piece.start).into()
+            } else {
+                shown.into()
+            },
+        });
+    }
+
+    fn atom(&mut self, line: &Line, item: usize, start: f32) {
+        let held = &self.content.items[item];
+        let atom = held.atom.unwrap_or_default();
+        let left = nearest(start).max(self.free) + i64::from(held.margin.0);
+        let right = left + i64::from(atom.size.width);
+        self.parts[item].push(Part {
+            left,
+            top: self.top + i64::from(line.above) - i64::from(atom.size.height)
+                + i64::from(atom.below),
+            right,
+            height: atom.size.height,
+            text_left: left,
+            lead: 0,
+            text: Arc::default(),
+        });
+        self.free = right + i64::from(held.margin.1);
+    }
+}

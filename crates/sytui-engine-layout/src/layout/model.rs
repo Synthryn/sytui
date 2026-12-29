@@ -1,12 +1,13 @@
 //! Layout input and output model: nodes, style enums, placements, overlays and bounds.
 
 use super::helpers::fingerprint_u64;
+use super::inline::LayoutInlineFlow;
 use super::overlay_model::LayoutOverlay;
 use super::placements::LayoutPlacements;
 use super::scroll_style::LayoutScrollStyle;
 use super::style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutCalc, LayoutContentSizes, LayoutDisplay, LayoutGrid,
-    LayoutGridArea, LayoutInline, LayoutMargin, LayoutPercentBounds, LayoutText,
+    LayoutGridArea, LayoutMargin, LayoutPercentBounds, LayoutText,
 };
 use crate::ScrollAxis;
 use sytui_protocol::MAX_NESTING_DEPTH;
@@ -415,8 +416,8 @@ pub struct LayoutNode {
     pub justify_self: Option<LayoutAlign>,
     /// Text whose measured height depends on the available width.
     pub text: Option<LayoutText>,
-    /// This text's place in a line of consecutive runs laid out as one.
-    pub inline: Option<LayoutInline>,
+    /// How a block container lays out the lines of its inline content.
+    pub inline_flow: LayoutInlineFlow,
     /// Inner content insets.
     pub padding: LayoutInsets,
     /// Border insets included in the content-box calculation.
@@ -439,7 +440,8 @@ pub struct LayoutNode {
     pub align_content: LayoutAlign,
     /// Optional per-node cross-axis alignment override.
     pub align_self: Option<LayoutAlign>,
-    /// An inline box: in a block parent its automatic width follows its content.
+    /// An inline block, flex or grid box: in a block container it is one unbreakable piece of a
+    /// line, as wide as its content unless it has a width.
     pub shrink_to_fit: bool,
     /// Whether this retained node is admitted as an intrinsically sized overlay source.
     pub overlay: bool,
@@ -542,7 +544,7 @@ impl LayoutNode {
             justify_items: LayoutAlign::default(),
             justify_self: None,
             text: None,
-            inline: None,
+            inline_flow: LayoutInlineFlow::default(),
             padding: LayoutInsets::default(),
             border: LayoutInsets::default(),
             gap: 0,
@@ -690,9 +692,6 @@ pub struct LayoutPlacement {
     pub is_overlay: bool,
     /// Display-only cell fallback root; descendants inherit its input exclusion.
     pub cell_fallback: bool,
-    /// For a run of a line laid out as one, where its text starts from its box's left edge, in
-    /// 64ths of a cell (negative: before it); `None` for any other text.
-    pub text_lead: Option<i32>,
     /// How far the cell grid left this box from where its content sits in CSS, in 64ths of a row
     /// (negative: up). Only the pixel route paints it, as a shift of the box's own decorations.
     pub paint_lift: i32,

@@ -694,10 +694,10 @@ fn a_pixel_icon_is_redrawn_when_the_surrounding_text_color_changes() {
 }
 
 #[test]
-fn a_clipped_row_of_runs_ends_in_an_ellipsis() {
+fn a_truncated_line_of_runs_ends_in_an_ellipsis() {
     let mut mutations = root();
     mutations.extend(view(2, 1));
-    mutations.push(word(2, "flex-direction", "row"));
+    mutations.push(word(2, "display", "block"));
     mutations.push(word(2, "overflow", "hidden"));
     mutations.push(style(2, "truncate", PropertyValue::Bool(true)));
     for (id, value) in [(3, "abcd"), (4, "efgh")] {
@@ -707,7 +707,6 @@ fn a_clipped_row_of_runs_ends_in_an_ellipsis() {
             text: text(value),
         });
         mutations.push(Mutation::Append { parent: handle(2), child: handle(id) });
-        mutations.push(style(id, "flex-shrink", PropertyValue::Integer(0)));
     }
     let frame = cells(&mut engine(mutations));
     let row: String = (0..COLUMNS)

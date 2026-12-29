@@ -17,14 +17,15 @@ use super::{FramePipelineError, FramePipelineOptions, text_for_node};
 use crate::layout_mapping::{display_size, line_glyph, proportional_request};
 use crate::retained_render::{LineStyle, ProportionalText};
 use crate::{
-    EngineError, EngineState, LayoutRect, LayoutResult, NodeKind, TextAlign, TextFrame,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer,
+    EngineError, EngineState, InlineFragment, LayoutRect, LayoutResult, NodeKind, RowSeat,
+    TextAlign, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile,
+    VisualLayer,
 };
 
-mod ellipsis;
 mod input;
 mod memo;
 mod overlay_budget;
+mod run;
 mod source_map;
 
 use input::{input_layout_options, input_viewport};
@@ -32,11 +33,8 @@ pub(crate) use memo::TextFrameCache;
 use overlay_budget::{
     estimate_overlay_frame_bytes, overlay_memory_limit_error, overlay_metadata_bytes,
 };
-use source_map::parse_source_map;
-
-const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
-const NATIVE_SOURCE_MAP: &str = "nativeSourceMap";
-const NATIVE_SOURCE_TRACKED: &str = "nativeSourceTracked";
+pub(crate) use run::{has_source_text, text_run_for_node};
+use run::{painted_flow_text, painted_run, shared_line_text, text_alignment};
 
 /// Shaped text and overlay membership for every visible placement of one frame.
 #[derive(Debug, Default)]
@@ -107,7 +105,6 @@ pub(crate) fn build_cell_sidecar(
     let mut materialized_frame_bytes = 0_usize;
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     let mut sidecar = CellSidecar::default();
-    let ellipses = ellipsis::Ellipses::find(state, layout)?;
     let mut memo = text_frames.borrow_mut().begin();
     for (placement, visibility) in layout.placements.iter().zip(&visibilities) {
         if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
@@ -152,11 +149,8 @@ pub(crate) fn build_cell_sidecar(
         // An edited input needs its caret, selection and scroll offset, which the shared overlay
         // frames leave out.
         let is_shared = placement.is_overlay && !node.properties.contains_key("inputFocused");
-        let frame = if visibility.is_some()
-            && let Some(cut) = ellipses.frame(state, placement, options.profile)?
-        {
-            Some(cut)
-        } else if is_shared {
+        let parts = layout.placements.fragments(placement.id);
+        let frame = if is_shared {
             let text = visibility.and_then(|_| {
                 text_for_node(node).filter(|text| {
                     !text.is_empty()
@@ -180,12 +174,12 @@ pub(crate) fn build_cell_sidecar(
         } else {
             memo.frame(
                 node,
-                placement,
+                (placement, parts),
                 (visibility.is_some(), options.profile, proportional),
                 || {
                     text_frame_for_node(
                         node,
-                        placement,
+                        (placement, parts.map(|parts| &**parts)),
                         visibility.is_some(),
                         options.profile,
                         proportional,
@@ -203,7 +197,7 @@ pub(crate) fn build_cell_sidecar(
 
 pub(crate) fn text_frame_for_node(
     node: &crate::node::RetainedNode,
-    placement: &crate::LayoutPlacement,
+    (placement, parts): (&crate::LayoutPlacement, Option<&[InlineFragment]>),
     visible: bool,
     profile: UnicodeProfile,
     proportional: Option<&ProportionalText>,
@@ -237,17 +231,14 @@ pub(crate) fn text_frame_for_node(
             "layout placement height cannot be represented by the frame pipeline",
         ))
     })?;
-    if let Some(proportional) = proportional
-        && !node.resolved_text_scale
-        && let Some(request) = proportional_request(node, proportional.foreground_known())
-    {
-        let shape = ProportionalShape {
-            proportional,
-            style: LineStyle::new(request, line_glyph(node, proportional.cell())),
-        };
-        return shape
-            .frame(node, text, (width, height), placement.text_lead, profile, None)
-            .map(Some);
+    let shape = proportional
+        .filter(|_| !node.resolved_text_scale)
+        .and_then(|proportional| ProportionalShape::of(node, proportional));
+    if let Some(parts) = parts {
+        return shared_lines_frame(node, text, (placement, parts), (width, height), profile, shape);
+    }
+    if let Some(shape) = shape {
+        return shape.frame(node, text, (width, height), profile, None).map(Some);
     }
     let viewport = input_viewport(node)?;
     if node.resolved_text_scale && viewport.is_none() {
@@ -266,6 +257,62 @@ pub(crate) fn text_frame_for_node(
     lay_out_cells(node, text, width, profile, viewport.map(|viewport| (height, viewport)))
 }
 
+/// The text of a node that shares its lines, one row for each part.
+pub(crate) fn shared_rows(
+    node: &crate::node::RetainedNode,
+    text: &str,
+    parts: &[InlineFragment],
+    profile: UnicodeProfile,
+) -> Result<TextFrame, FramePipelineError> {
+    let shown = shared_line_text(parts);
+    let widest = crate::layout_mapping::text_cells(&shown).map_or(1, |(widest, _)| widest);
+    let run = painted_run(node, text, Some(&shown))?;
+    let buffer = TextRunBuffer::new(&[run], profile)?;
+    let options = input_layout_options(node, text, buffer.source_length())?;
+    let width = widest.clamp(1, crate::MAX_LINE_COLUMNS);
+    Ok(buffer.layout_with_alignment(width, options, TextAlign::Start)?)
+}
+
+/// The text of a node that shares its lines, each part on the cells its line gave it.
+fn shared_lines_frame(
+    node: &crate::node::RetainedNode,
+    text: &str,
+    (placement, parts): (&crate::LayoutPlacement, &[InlineFragment]),
+    (width, height): (usize, usize),
+    profile: UnicodeProfile,
+    shape: Option<ProportionalShape<'_>>,
+) -> Result<Option<TextFrame>, FramePipelineError> {
+    if parts.is_empty() {
+        return Ok(None);
+    }
+    let rows = shared_rows(node, text, parts, profile)?;
+    let edge = placement.content_rect.x.abs_diff(placement.rect.x);
+    let seats: Vec<RowSeat> = parts
+        .iter()
+        .map(|part| RowSeat {
+            row: usize::try_from(part.y).unwrap_or(usize::MAX),
+            column: usize::try_from((part.x + part.inset).saturating_sub(edge))
+                .unwrap_or(usize::MAX),
+            lead: f32::saturating_from(part.lead) / 64.0,
+        })
+        .collect();
+    let size = (width, height);
+    if node.resolved_text_scale {
+        // The terminal draws each grapheme as a 2x2 block.
+        let rows = rows.scaled(2, rows.columns().saturating_mul(2), |style| style)?;
+        return Ok(Some(rows.seated(size, 2, &seats, None)?));
+    }
+    Ok(Some(match shape.filter(|shape| !shape.proportional.is_one_per_cell()) {
+        Some(shape) => rows.seated(
+            size,
+            1,
+            &seats,
+            Some(&mut |row, offsets| shape.proportional.boundary_cells(row, offsets, &shape.style)),
+        )?,
+        None => rows.seated(size, 1, &seats, None)?,
+    }))
+}
+
 /// One node's text in one cell per column, wrapped at `width`; `input` adds a scrolled input
 /// viewport of `height` rows.
 fn lay_out_cells(
@@ -278,7 +325,7 @@ fn lay_out_cells(
     if width == 0 {
         return Ok(None);
     }
-    let painted = painted_flow_text(node, text, (width, false), None)?;
+    let painted = painted_flow_text(node, text, width, None)?;
     let run = painted_run(node, text, painted.as_deref())?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     let alignment = text_alignment(node)?;
@@ -298,20 +345,20 @@ fn lay_out_cells(
     Ok(Some(frame))
 }
 
-/// Whether the node displays text other than its source, so the display text cannot be
-/// rewritten or re-seated without detaching its source offsets.
-pub(crate) fn has_source_text(node: &crate::node::RetainedNode) -> bool {
-    node.properties.contains_key(NATIVE_SOURCE_TEXT)
-        || node.properties.contains_key(NATIVE_SOURCE_MAP)
-}
-
 /// One node's proportional text: its shaped face and the fonts that shape it.
 struct ProportionalShape<'a> {
     proportional: &'a ProportionalText,
     style: LineStyle,
 }
 
-impl ProportionalShape<'_> {
+impl<'a> ProportionalShape<'a> {
+    /// The shape of `node`'s text, unless cells draw it.
+    fn of(node: &crate::node::RetainedNode, proportional: &'a ProportionalText) -> Option<Self> {
+        let request = proportional_request(node, proportional.foreground_known())?;
+        let style = LineStyle::new(request, line_glyph(node, proportional.cell()));
+        Some(Self { proportional, style })
+    }
+
     /// Lay `text` out on the pixel route: lines break where shaped widths run out, each line is
     /// laid one grapheme per cell, then re-seated on the cells its glyphs cover.
     /// `(width, height)` is the box in cells; `row_limit` bounds an overlay's rows.
@@ -320,19 +367,15 @@ impl ProportionalShape<'_> {
         node: &crate::node::RetainedNode,
         text: &str,
         (width, height): (usize, usize),
-        lead: Option<i32>,
         profile: UnicodeProfile,
         row_limit: Option<usize>,
     ) -> Result<TextFrame, FramePipelineError> {
         let measure = self.proportional.measure(&self.style);
-        // A run of a longer line shows up to a cell past its box, which its text must not clip at.
-        let flow_width = if lead.is_some() { width + 1 } else { width };
-        let painted = painted_flow_text(node, text, (flow_width, lead.is_some()), Some(&measure))?;
+        let painted = painted_flow_text(node, text, width, Some(&measure))?;
         let shown = painted.as_deref().unwrap_or(text);
         let run = painted_run(node, text, painted.as_deref())?;
         let buffer = TextRunBuffer::new(&[run], profile)?;
-        // Layout has seated a run of a longer line, so an inherited alignment does not move it again.
-        let alignment = if lead.is_some() { TextAlign::Start } else { text_alignment(node)? };
+        let alignment = text_alignment(node)?;
         let options = if row_limit.is_some() {
             TextLayoutOptions::default()
         } else {
@@ -365,67 +408,17 @@ impl ProportionalShape<'_> {
             return Ok(unit);
         }
         let rows_per_line = usize::try_from(display_size(node)).unwrap_or(1);
-        let lead = lead.map(|lead| f32::saturating_from(lead) / 64.0);
-        // A field's value keeps its glyph size and scrolls under its box. A run of a longer line has
-        // a lead: the line sizes its box, which its text may pass by a fraction of a cell.
-        let clip = lead.is_none() && node.properties.contains_key("inputFocused");
-        Ok(unit.proportional(
-            width,
-            rows_per_line,
-            alignment,
-            lead,
-            clip,
-            &mut |row, offsets| self.proportional.boundary_cells(row, offsets, &self.style),
-        )?)
+        // A field's value keeps its glyph size and scrolls under its box.
+        let clip = node.properties.contains_key("inputFocused");
+        Ok(unit.proportional(width, rows_per_line, alignment, clip, &mut |row, offsets| {
+            self.proportional.boundary_cells(row, offsets, &self.style)
+        })?)
     }
 
     /// What a frame laid out here depends on besides the node and its width.
     fn key(&self) -> u64 {
         self.proportional.key(&self.style)
     }
-}
-
-/// The run of a node that draws `painted` in place of its `text`; its source offsets stay those
-/// of `text` across the line breaks wrapping added.
-fn painted_run(
-    node: &crate::node::RetainedNode,
-    text: &str,
-    painted: Option<&str>,
-) -> Result<TextRun, FramePipelineError> {
-    let Some(painted) = painted else {
-        return text_run_for_node(node, text);
-    };
-    Ok(text_run_for_node(node, painted)?.with_soft_breaks(source_map::soft_breaks(text, painted)))
-}
-
-/// Text rewritten by the flow policy layout measured (clip, ellipsis, line-clamp, and for
-/// proportional text the line breaks too); `None` keeps the node text. Source-mapped text and
-/// inputs paint unchanged because rewriting would detach their source offsets.
-fn painted_flow_text(
-    node: &crate::node::RetainedNode,
-    text: &str,
-    (width, keep_edge_spaces): (usize, bool),
-    proportional: Option<&crate::TextMeasure>,
-) -> Result<Option<String>, FramePipelineError> {
-    if has_source_text(node)
-        || node.properties.contains_key("value")
-        || input_viewport(node)?.is_some()
-    {
-        return Ok(None);
-    }
-    let (mut policy, flows) = crate::layout_mapping::paint_policy(node).map_err(|_| {
-        FramePipelineError::Engine(EngineError::invalid_input("text flow style is invalid"))
-    })?;
-    policy.keep_edge_spaces = keep_edge_spaces;
-    let ascii = node.resolved_ascii;
-    // Element text draws as written while every line fits; proportional text always comes from
-    // the flow, which breaks lines like a page.
-    let fits = flows
-        && !policy.is_authored()
-        && proportional.is_none()
-        && crate::layout_mapping::text_cells(text).is_ok_and(|(widest, _)| widest <= width);
-    Ok((!fits && (flows || policy.is_authored() || proportional.is_some()))
-        .then(|| crate::paint_text(text, &policy, width, ascii, proportional)))
 }
 
 /// Lay out one overlay's text, reusing an identical overlay's frame and
@@ -441,14 +434,7 @@ fn overlay_text_frame(
     materialized_frame_bytes: &mut usize,
     (metadata_bytes, proportional): (usize, Option<&ProportionalText>),
 ) -> Result<TextFrame, FramePipelineError> {
-    let shape = proportional.and_then(|proportional| {
-        proportional_request(node, proportional.foreground_known()).map(|request| {
-            ProportionalShape {
-                proportional,
-                style: LineStyle::new(request, line_glyph(node, proportional.cell())),
-            }
-        })
-    });
+    let shape = proportional.and_then(|proportional| ProportionalShape::of(node, proportional));
     let plan_key = overlay_paint_key(node, placement, profile)?;
     let key = OverlayPaintKey {
         proportional: shape.as_ref().map_or(0, ProportionalShape::key),
@@ -464,9 +450,9 @@ fn overlay_text_frame(
     } else {
         let frame = if let Some(shape) = &shape {
             let height = usize::try_from(placement.content_rect.height).unwrap_or(usize::MAX);
-            shape.frame(node, text, (plan.width, height), key.lead, profile, Some(plan.max_rows))?
+            shape.frame(node, text, (plan.width, height), profile, Some(plan.max_rows))?
         } else {
-            let painted = painted_flow_text(node, text, (plan.width, false), None)?;
+            let painted = painted_flow_text(node, text, plan.width, None)?;
             let run = painted_run(node, text, painted.as_deref())?;
             let buffer = TextRunBuffer::new(&[run], profile)?;
             buffer.layout_with_row_limit_and_alignment(
@@ -509,7 +495,6 @@ struct OverlayPaintKey {
     width: usize,
     profile_id: &'static str,
     alignment: TextAlign,
-    lead: Option<i32>,
     /// The face and cell proportional text was laid out in; 0 for unit text.
     proportional: u64,
 }
@@ -566,7 +551,6 @@ fn plan_overlay_paint(
             width,
             profile_id: profile.id,
             alignment: text_alignment(node)?,
-            lead: placement.text_lead,
             proportional: 0,
         };
         let entry = plans.entry(key).or_insert(OverlayPaintPlan {
@@ -663,7 +647,6 @@ fn overlay_paint_key(
         width,
         profile_id: profile.id,
         alignment: text_alignment(node)?,
-        lead: placement.text_lead,
         proportional: 0,
     })
 }
@@ -701,99 +684,6 @@ pub(super) fn empty_surface_frame(
     let run = TextRun::new(String::new(), TextStyle::default())?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     Ok(buffer.layout(1, TextLayoutOptions::default())?)
-}
-
-fn text_alignment(node: &crate::node::RetainedNode) -> Result<TextAlign, FramePipelineError> {
-    if let Some(align) = &node.resolved_type.align {
-        match align.as_str() {
-            "center" => return Ok(TextAlign::Center),
-            "end" => return Ok(TextAlign::End),
-            "start" => return Ok(TextAlign::Start),
-            _ => {}
-        }
-    }
-    match node.styles.get("text-align").or_else(|| node.styles.get("textAlign")) {
-        None => Ok(TextAlign::Start),
-        Some(PropertyValue::Text(value)) => match value.as_str() {
-            "start" => Ok(TextAlign::Start),
-            "center" => Ok(TextAlign::Center),
-            "end" => Ok(TextAlign::End),
-            _ => Err(FramePipelineError::Engine(EngineError::invalid_input(
-                "textAlign must be start, center, or end",
-            ))),
-        },
-        Some(_) => {
-            Err(FramePipelineError::Engine(EngineError::invalid_input("textAlign must be text")))
-        }
-    }
-}
-
-pub(crate) fn text_run_for_node(
-    node: &crate::node::RetainedNode,
-    text: &str,
-) -> Result<TextRun, FramePipelineError> {
-    let style = crate::node_compact::compact_style_for_node(node);
-    let tracked = match node.properties.get(NATIVE_SOURCE_TRACKED) {
-        None => true,
-        Some(PropertyValue::Bool(value)) => *value,
-        Some(_) => {
-            return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                "native source tracking metadata must be boolean",
-            )));
-        }
-    };
-    let source_text = match node.properties.get(NATIVE_SOURCE_TEXT) {
-        None => None,
-        Some(PropertyValue::Text(value)) => Some(value.as_str()),
-        Some(_) => {
-            return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                "native source text metadata must be text",
-            )));
-        }
-    };
-    let source_map = match node.properties.get(NATIVE_SOURCE_MAP) {
-        None => None,
-        Some(PropertyValue::Text(value)) => Some(parse_source_map(value.as_str())?),
-        Some(_) => {
-            return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                "native source mapping metadata must be text",
-            )));
-        }
-    };
-    let selectable = match node.properties.get("selectable") {
-        None => false,
-        Some(PropertyValue::Bool(value)) => *value,
-        Some(_) => {
-            return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                "text selectable metadata must be boolean",
-            )));
-        }
-    };
-    if let Some(source_map) = source_map {
-        let source_text = source_text.ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "native source mapping metadata requires source text",
-            ))
-        })?;
-        if !tracked {
-            return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                "native source mappings must remain tracked",
-            )));
-        }
-        return Ok(TextRun::new_with_source_map(text, source_text, source_map, style)?
-            .with_selectable(selectable)
-            .with_source_owner(node.handle.node().get()));
-    }
-    if let Some(source_text) = source_text
-        && source_text != text
-    {
-        return Err(FramePipelineError::Engine(EngineError::invalid_input(
-            "native source text metadata differs without a source mapping",
-        )));
-    }
-    let run =
-        if tracked { TextRun::new(text, style)? } else { TextRun::new_untracked(text, style)? };
-    Ok(run.with_selectable(selectable).with_source_owner(node.handle.node().get()))
 }
 
 /// The visual plane an overlay at `z_index` paints in. Overlays at or below the popover

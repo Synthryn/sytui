@@ -345,6 +345,14 @@ impl StyleIR {
         &self.paint
     }
 
+    /// The style of the part of an inline box that is on one line; see [`StylePaint::on_line`].
+    #[must_use]
+    pub fn on_line(&self, first: bool, last: bool) -> Self {
+        let mut part = self.clone();
+        part.paint = part.paint.on_line(first, last);
+        part
+    }
+
     /// Return overflow policy.
     #[must_use]
     pub const fn overflow(&self) -> LayoutOverflow {

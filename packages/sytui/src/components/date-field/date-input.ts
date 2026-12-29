@@ -111,12 +111,11 @@ function orderedParts(
   const parts = segments.map((segment, index) =>
     createElement(Fragment, { key: `${segment.type}-${index}` }, render(segment)),
   );
-  if (direction === "ltr") return parts;
-  return leftToRightRuns(segments).map(([start, end]) =>
-    end - start === 1
-      ? createElement(Fragment, { key: start }, parts[start])
-      : createElement("div", { key: start, className: "flex flex-row" }, parts.slice(start, end)),
-  );
+  // The segments of a run are the words of one line of text, so no gap opens between them.
+  const line = (start: number, end: number): ReactElement =>
+    createElement("div", { key: start, className: "whitespace-pre" }, parts.slice(start, end));
+  if (direction === "ltr") return [line(0, parts.length)];
+  return leftToRightRuns(segments).map(([start, end]) => line(start, end));
 }
 
 function DateInputRow(props: DateInputRowProps): ReactElement {

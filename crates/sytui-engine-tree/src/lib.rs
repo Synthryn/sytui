@@ -50,21 +50,22 @@ use sytui_engine_inspection::{
     inspect_token_variants, plan_canonical_projection,
 };
 use sytui_engine_layout::{
-    IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
-    LayoutAdapter, LayoutAlign, LayoutAspectRatio, LayoutAutoMargin, LayoutAxis, LayoutCache,
-    LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutContentSize, LayoutContentSizes,
-    LayoutDisplay, LayoutError, LayoutErrorKind, LayoutGridArea, LayoutGridAreas, LayoutGridBound,
-    LayoutGridFlow, LayoutGridLine, LayoutGridNamedArea, LayoutGridRepeat, LayoutGridTemplate,
-    LayoutGridTrack, LayoutInline, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength,
-    LayoutLimits, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutOverlay,
-    LayoutOverlayGeometry, LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect,
-    LayoutRequest, LayoutResult, LayoutScrollAxes, LayoutScrollIntent, LayoutScrollSnap,
-    LayoutShift, LayoutSize, LayoutSnapAlign, LayoutText, LayoutTextPolicy, LayoutTextTransform,
+    InlineFragment, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
+    IntrinsicMeasurementStats, LayoutAdapter, LayoutAlign, LayoutAspectRatio, LayoutAutoMargin,
+    LayoutAxis, LayoutCache, LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutContentSize,
+    LayoutContentSizes, LayoutDisplay, LayoutError, LayoutErrorKind, LayoutGridArea,
+    LayoutGridAreas, LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridNamedArea,
+    LayoutGridRepeat, LayoutGridTemplate, LayoutGridTrack, LayoutInlineFlow, LayoutInset,
+    LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutMargin, LayoutNode,
+    LayoutOverflow, LayoutOverflowWrap, LayoutOverlay, LayoutOverlayGeometry, LayoutPlacement,
+    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult,
+    LayoutScrollAxes, LayoutScrollIntent, LayoutScrollSnap, LayoutShift, LayoutSize,
+    LayoutSnapAlign, LayoutText, LayoutTextAlign, LayoutTextPolicy, LayoutTextTransform,
     LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak,
     LayoutWorkStats, LineMeasure, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
     MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES, MappingBase,
     PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, ScrollAxis, ScrollCommand, ScrollFeel,
-    ScrollOffsetRequest, ScrollRevealMove, TextMeasure, paint_text, single_line_advance,
+    ScrollOffsetRequest, ScrollRevealMove, TextMeasure, paint_text,
 };
 #[cfg(test)]
 use sytui_engine_paint::*;
@@ -111,10 +112,10 @@ use sytui_engine_style_runtime::{
 use sytui_engine_text::{
     CellGrid, CellSpan, CursorShape, DecodedImage, FontFamily, FontRequest, FontSystem, GlyphAtlas,
     ImageDecodeError, ImageDecodeLimits, MAX_LINE_COLUMNS, MAX_TEXT_CELLS, MAX_TEXT_ROWS,
-    MAX_UNICODE_INPUT_BYTES, RasterText, ShapeError, ShapedText, SourceMapRange, TextAlign,
-    TextCell, TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError,
-    TextSelection, TextStyle, UnicodeClusterKind, UnicodeProfile, decode_image,
-    default_unicode_profile, pixels_draw, rasterize, segment_utf8, try_segment_utf8,
+    MAX_UNICODE_INPUT_BYTES, RasterText, RowSeat, ShapeError, ShapedText, SourceMapRange,
+    TextAlign, TextCell, TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer,
+    TextRunError, TextSelection, TextStyle, UnicodeClusterKind, UnicodeProfile, decode_image,
+    default_unicode_profile, is_line_break, pixels_draw, rasterize, segment_utf8, try_segment_utf8,
     validate_unicode_profile,
 };
 

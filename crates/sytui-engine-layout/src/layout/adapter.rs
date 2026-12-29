@@ -20,6 +20,7 @@ use super::model::{
 };
 use super::overlay::presentation_result;
 use super::paths::{build_node_paths, build_placement_ranges};
+use super::placements::LayoutPlacements;
 use super::solver::LayoutTree;
 use super::types::{ContainingBlock, NodeBox, NodePlacement, SolveOutput, SolveWork};
 use super::work::{LayoutCache, LayoutSnapshot};
@@ -508,8 +509,9 @@ impl LayoutAdapter {
             .filter(|condition| condition.matches(request.viewport))
             .map(|condition| condition.name.clone())
             .collect();
-        let result =
-            LayoutResult { viewport, placements: context.placements.into(), active_conditions };
+        let placements =
+            LayoutPlacements::from(context.placements).with_fragments(context.fragments);
+        let result = LayoutResult { viewport, placements, active_conditions };
         scratch.dirty = context.subtree_dirty;
         scratch.seen = context.seen;
         Ok(SolveOutput {

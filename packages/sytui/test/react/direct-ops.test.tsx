@@ -175,7 +175,7 @@ describe("direct renderer operation streams", () => {
     const { policy, compiled, released, retired } = scriptedPolicy();
     const h = createHarness({ classPolicy: policy });
     const render = (className: string | undefined): void =>
-      h.root.render(<div {...(className === undefined ? {} : { className })} />);
+      h.root.render(createElement("view", className === undefined ? {} : { className }));
     render("p-1 bogus");
     expect(h.lines(h.take())).toEqual([
       "register p-1",
@@ -389,7 +389,8 @@ describe("direct renderer operation streams", () => {
       );
     render();
     const ops = h.lines(h.take());
-    expect(ops.filter((line) => line.startsWith("attach "))).toHaveLength(2);
+    // The two styles, and the block display of the element around them.
+    expect(ops.filter((line) => line.startsWith("attach "))).toHaveLength(3);
     expect(warn).not.toHaveBeenCalled();
   });
 });

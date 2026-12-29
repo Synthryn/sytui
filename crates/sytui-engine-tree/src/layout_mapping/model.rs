@@ -146,7 +146,7 @@ pub(super) enum AutoWidth {
 impl AutoWidth {
     pub(super) fn of(node: &LayoutNode) -> Self {
         match (node.display, node.direction) {
-            (LayoutDisplay::Block, _) => Self::Block,
+            (LayoutDisplay::Block | LayoutDisplay::Inline, _) => Self::Block,
             (LayoutDisplay::Grid, _) => Self::Grid,
             (LayoutDisplay::Flex, LayoutAxis::Column) if !node.wrap => Self::Column(node.align),
             _ => Self::Content,

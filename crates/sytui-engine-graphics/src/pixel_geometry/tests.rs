@@ -24,7 +24,6 @@ fn placement(id: u64, rect: LayoutRect) -> LayoutPlacement {
         visible: rect.width > 0 && rect.height > 0,
         is_overlay: false,
         cell_fallback: false,
-        text_lead: None,
         paint_lift: 0,
         column_shift: 0,
         row_shift: 0,

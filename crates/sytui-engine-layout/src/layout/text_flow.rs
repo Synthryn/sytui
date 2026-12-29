@@ -80,14 +80,14 @@ fn fitting_advance(
     low + clusters[low..high.min(clusters.len())].partition_point(|c| fits(c.source_end))
 }
 
-fn wraps(policy: &LayoutTextPolicy) -> bool {
+pub(crate) fn wraps(policy: &LayoutTextPolicy) -> bool {
     !policy.truncate
         && policy.wrap != LayoutTextWrap::NoWrap
         && !matches!(policy.white_space, LayoutWhiteSpace::NoWrap | LayoutWhiteSpace::Pre)
 }
 
 /// The characters CSS collapses. A no-break or ideographic space is part of its word.
-const fn collapsible(character: char) -> bool {
+pub(crate) const fn collapsible(character: char) -> bool {
     matches!(character, ' ' | '\t' | '\n' | '\r' | '\u{c}')
 }
 
@@ -151,18 +151,13 @@ fn logical_lines(text: &str, policy: &LayoutTextPolicy) -> Vec<String> {
         LayoutWhiteSpace::PreLine => pre_lines(text),
         LayoutWhiteSpace::Normal | LayoutWhiteSpace::NoWrap => {
             let collapsed = collapse_spaces(&text.replace("\r\n", " ").replace(is_line_break, " "));
-            let trimmed = if policy.keep_edge_spaces {
-                collapsed
-            } else {
-                collapsed.trim_matches(' ').to_owned()
-            };
-            vec![trimmed]
+            vec![collapsed.trim_matches(' ').to_owned()]
         }
     }
 }
 
 /// Characters a word too long for its line prefers to break after, such as in a path or identifier.
-const WORD_BREAK_AFTER: [char; 4] = ['/', '-', '_', '.'];
+pub(crate) const WORD_BREAK_AFTER: [char; 4] = ['/', '-', '_', '.'];
 
 /// Cut `line` into pieces of at most `columns` cells: after the last of `break_after` that fits
 /// each piece, at a grapheme boundary when none does.
@@ -172,17 +167,41 @@ fn chunk(
     break_after: &[char],
     measure: Option<&TextMeasure>,
 ) -> Vec<String> {
+    let mut start = 0;
+    chunk_ends(line, columns.max(1), columns, break_after, measure)
+        .into_iter()
+        .map(|end| line[std::mem::replace(&mut start, end)..end].to_owned())
+        .collect()
+}
+
+/// Where the pieces of [`chunk`] end when the first has `first` cells and the others `columns`.
+/// The first piece is empty when nothing fits it.
+pub(crate) fn chunk_ends(
+    line: &str,
+    first: usize,
+    columns: usize,
+    break_after: &[char],
+    measure: Option<&TextMeasure>,
+) -> Vec<usize> {
     // Segmented once: a long run without spaces costs its length, not its square.
     let segmented = segment_utf8(line.as_bytes(), default_unicode_profile());
     let clusters = segmented.clusters();
-    let (mut first, mut start) = (0_usize, 0_usize);
+    let (mut done, mut start) = (0_usize, 0_usize);
+    let mut room = first;
     let mut out = Vec::new();
-    while first < clusters.len() {
-        let rest = &clusters[first..];
-        let fitting = match measure {
-            Some(measure) => fitting_advance(line, start, rest, columns, measure),
-            None => fitting_cells(rest, columns),
+    while done < clusters.len() {
+        let rest = &clusters[done..];
+        let fitting = match (room, measure) {
+            (0, _) => 0,
+            (_, Some(measure)) => fitting_advance(line, start, rest, room, measure),
+            (_, None) => fitting_cells(rest, room),
         };
+        if fitting == 0 && out.is_empty() && room < columns {
+            out.push(0);
+            room = columns;
+            continue;
+        }
+        room = columns;
         // A glyph wider than the box still advances one cluster.
         let mut count = fitting.max(1);
         let mut end = rest[count - 1].source_end;
@@ -193,8 +212,8 @@ fn chunk(
             count = rest.partition_point(|cluster| cluster.source_end <= start + at + 1).max(1);
             end = rest[count - 1].source_end;
         }
-        out.push(line[start..end].to_owned());
-        first += count;
+        out.push(end);
+        done += count;
         start = end;
     }
     out
@@ -290,35 +309,35 @@ fn longest_word(text: &str, policy: &LayoutTextPolicy, measure: Option<&TextMeas
 /// The most lines `text-wrap: balance` evens out, as in browsers.
 const BALANCED_LINES: usize = 6;
 
-/// `wrap_line` at the narrowest width that takes no more rows than `columns` does.
-fn balance_line(
-    line: &str,
+/// `lines`, made for `columns`, made again by `wrap` at the narrowest width from `longest` on that
+/// takes no more rows.
+pub(crate) fn fewest_columns<T>(
+    longest: usize,
     columns: usize,
-    policy: &LayoutTextPolicy,
-    measure: Option<&TextMeasure>,
-) -> Vec<String> {
-    let mut best = wrap_line(line, columns, policy, measure);
-    let rows = best.len();
+    mut lines: Vec<T>,
+    wrap: impl Fn(usize) -> Vec<T>,
+) -> Vec<T> {
+    let rows = lines.len();
     if !(2..=BALANCED_LINES).contains(&rows) {
-        return best;
+        return lines;
     }
-    let mut low = longest_word(line, policy, measure).clamp(1, columns);
+    let mut low = longest.clamp(1, columns);
     let mut high = columns;
     while low < high {
         let middle = low + (high - low) / 2;
-        let wrapped = wrap_line(line, middle, policy, measure);
+        let wrapped = wrap(middle);
         if wrapped.len() > rows {
             low = middle + 1;
         } else {
-            best = wrapped;
+            lines = wrapped;
             high = middle;
         }
     }
-    best
+    lines
 }
 
 /// `text` after `text-transform`; borrowed when the policy leaves it unchanged.
-fn transformed<'a>(text: &'a str, policy: &LayoutTextPolicy) -> Cow<'a, str> {
+pub(crate) fn transformed<'a>(text: &'a str, policy: &LayoutTextPolicy) -> Cow<'a, str> {
     match policy.transform {
         LayoutTextTransform::None => Cow::Borrowed(text),
         LayoutTextTransform::Uppercase => Cow::Owned(text.to_uppercase()),
@@ -366,7 +385,12 @@ pub(crate) fn flow_lines(
     let mut lines = Vec::new();
     for line in &logical {
         lines.extend(if policy.wrap == LayoutTextWrap::Balance {
-            balance_line(line, columns, policy, measure)
+            fewest_columns(
+                longest_word(line, policy, measure),
+                columns,
+                wrap_line(line, columns, policy, measure),
+                |narrower| wrap_line(line, narrower, policy, measure),
+            )
         } else {
             wrap_line(line, columns, policy, measure)
         });
@@ -390,24 +414,6 @@ pub(crate) fn measure(
     (width, height)
 }
 
-/// The exact advance of `text` in cells when it shows as one whole line: not broken, clipped
-/// or clamped by its flow policy at any width.
-#[must_use]
-pub fn single_line_advance(
-    text: &str,
-    policy: &LayoutTextPolicy,
-    text_measure: &TextMeasure,
-) -> Option<f32> {
-    if policy.truncate || policy.line_clamp.is_some() {
-        return None;
-    }
-    let lines = flow_lines(text, policy, usize::MAX, Some(text_measure));
-    match lines.as_slice() {
-        [line] if !line.is_empty() => Some(text_measure.0.advance(line)),
-        _ => None,
-    }
-}
-
 fn clip(line: &str, columns: usize, measure: Option<&TextMeasure>) -> String {
     if width(line, measure) <= columns {
         return line.to_owned();
@@ -425,7 +431,7 @@ fn clip(line: &str, columns: usize, measure: Option<&TextMeasure>) -> String {
 
 /// Cut `line` to `columns` cells and end it with `marker`; `force` appends the
 /// marker even when the line already fits (a clamped line with hidden rows below).
-fn ellipsize(
+pub(crate) fn ellipsize(
     line: &str,
     columns: usize,
     marker: &str,

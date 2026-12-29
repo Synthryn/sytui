@@ -19,6 +19,7 @@ const PLACEMENT_WORDS = 43;
 const HIT_REGION_WORDS = 42;
 const SHIFT_WORDS = 4;
 const SCROLL_STYLE_WORDS = 10;
+const HIT_REGION_PART_WORDS = 5;
 
 /** The entries of one drained geometry, decoded from their packed records. */
 export interface NativeGeometryPackedEntries {
@@ -282,6 +283,21 @@ function hitRegions(
   return regions;
 }
 
+/** Adds the parts to the few hit regions that have any; those of one region follow each other. */
+function applyHitRegionParts(records: PackedRecords, regions: NativeGeometryHitRegion[]): void {
+  for (let at = 0; at < records.words.length;) {
+    const index = records.word(at);
+    const region = regions[index];
+    if (region === undefined) throw records.invalid("name an unknown hit region");
+    const parts: NativeGeometryRect[] = [];
+    while (at < records.words.length && records.word(at) === index) {
+      parts.push(records.rect(at + 1));
+      at += HIT_REGION_PART_WORDS;
+    }
+    regions[index] = Object.freeze({ ...region, parts: Object.freeze(parts) });
+  }
+}
+
 /** Decodes the `packed` entries the native event drain sends instead of one object per entry. */
 export function unpackNativeGeometry(
   value: unknown,
@@ -319,6 +335,17 @@ export function unpackNativeGeometry(
     MAX_NATIVE_GEOMETRY_HIT_REGIONS,
     "native geometry hit regions",
   );
+  const regions = hitRegions(regionRecords, value.masks, artifactPath, fail);
+  // Absent when every hit region of the message covers its whole rectangle.
+  if (value.hitRegionParts !== undefined) {
+    const parts = table(
+      value.hitRegionParts,
+      HIT_REGION_PART_WORDS,
+      MAX_NATIVE_GEOMETRY_HIT_REGIONS,
+      "native geometry hit region parts",
+    );
+    applyHitRegionParts(parts, regions);
+  }
   const removedPlacementRecords = table(
     value.removedPlacements,
     2,
@@ -348,7 +375,7 @@ export function unpackNativeGeometry(
   return {
     delta: value.delta,
     placements,
-    hitRegions: hitRegions(regionRecords, value.masks, artifactPath, fail),
+    hitRegions: regions,
     removedPlacements,
     removedHitRegions,
     shifts: unpackShifts(shifts, value.delta),

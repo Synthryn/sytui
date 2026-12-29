@@ -29,6 +29,8 @@ export interface NativeInteractionHitRegion {
   readonly rect: InteractionRect;
   readonly clipRect?: InteractionRect | null;
   readonly ownerSpan?: InteractionRect | null;
+  /** The rectangles the target covers, relative to `rect`; without them it covers all of it. */
+  readonly parts?: readonly InteractionRect[];
   readonly scrollOffset?: Readonly<{ readonly column: number; readonly row: number }>;
   readonly layer?: VisualLayer;
   readonly paintOrder?: number;
@@ -401,6 +403,7 @@ function validateHitRegionShape(region: NativeInteractionHitRegion): void {
     nativeRect(region.clipRect, "evidence.hit-region.clipRect");
   if (region.ownerSpan !== undefined && region.ownerSpan !== null)
     nativeRect(region.ownerSpan, "evidence.hit-region.ownerSpan");
+  for (const part of region.parts ?? []) nativeRect(part, "evidence.hit-region.parts");
   if (region.scrollOffset !== undefined) {
     safeInteger(region.scrollOffset.column, "evidence.hit-region.scrollOffset.column");
     safeInteger(region.scrollOffset.row, "evidence.hit-region.scrollOffset.row");

@@ -325,6 +325,10 @@ fn dirty_text_fits(snapshot: &LayoutSnapshot, root: &LayoutNode, dirty_ids: &[u6
     dirty_ids.iter().all(|id| {
         let Some((start, _)) = snapshot.placement_ranges.get(id).copied() else { return false };
         let Some(placement) = snapshot.result.placements.get(start) else { return false };
+        // The words of a line move with any of them.
+        if snapshot.result.placements.fragments(*id).is_some() {
+            return false;
+        }
         let Some(path) = snapshot.node_paths.get(&(placement.id, placement.generation)) else {
             return false;
         };

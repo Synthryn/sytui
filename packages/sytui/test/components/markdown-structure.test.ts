@@ -114,17 +114,11 @@ function markedClasses(): MarkdownClasses {
   return marked;
 }
 
-/** The inline elements of a paragraph in order, looking through the word rows and bare words text is flowed in. */
+/** The inline elements of a paragraph in order, without the runs of bare text. */
 function inlineElementsOf(element: ReactElement | undefined): ReactElement[] {
-  return elementsOf(element).flatMap((child) => {
-    if (child.type === "div" && propsOf(child).className === "flex flex-row min-w-0") {
-      return inlineElementsOf(child);
-    }
-    return child.type === "span" &&
-      propsOf(child).className === "whitespace-pre-wrap min-w-0 break-words"
-      ? []
-      : [child];
-  });
+  return elementsOf(element).filter(
+    (child) => child.type !== "span" || propsOf(child).className !== undefined,
+  );
 }
 
 function firstMarkerText(list: ReactElement | undefined): string {
@@ -140,8 +134,8 @@ describe("Markdown element structure", () => {
   it("draws a heading as the h tag of its level with the heading class", () => {
     const [h2, h6] = build("## Two\n\n###### Six");
     expect([h2?.type, h6?.type]).toEqual(["h2", "h6"]);
-    expect(propsOf(h2).className).toBe(`${MARKDOWN_CLASSES.heading2} min-w-0 break-words`);
-    expect(propsOf(h6).className).toBe(`${MARKDOWN_CLASSES.heading6} min-w-0 break-words`);
+    expect(propsOf(h2).className).toBe(MARKDOWN_CLASSES.heading2);
+    expect(propsOf(h6).className).toBe(MARKDOWN_CLASSES.heading6);
     expect(textOf(h2)).toBe("Two");
   });
 
@@ -162,10 +156,10 @@ describe("Markdown element structure", () => {
     const inline = inlineElementsOf(paragraph);
     expect(inline.map((el) => el.type)).toEqual(["em", "strong", "s", "span"]);
     expect(inline.map((el) => propsOf(el).className)).toEqual([
-      `${MARKDOWN_CLASSES.emphasis} min-w-0`,
-      `${MARKDOWN_CLASSES.strong} min-w-0`,
-      `${MARKDOWN_CLASSES.strikethrough} min-w-0`,
-      `${MARKDOWN_CLASSES.inlineCode} min-w-0 break-words`,
+      MARKDOWN_CLASSES.emphasis,
+      MARKDOWN_CLASSES.strong,
+      MARKDOWN_CLASSES.strikethrough,
+      MARKDOWN_CLASSES.inlineCode,
     ]);
     expect(textOf(paragraph)).toBe("a b c d e f");
   });
@@ -177,11 +171,11 @@ describe("Markdown element structure", () => {
       href: "https://example.com/a",
       title: "T",
       kind: "link",
-      className: `${MARKDOWN_CLASSES.link} min-w-0`,
+      className: MARKDOWN_CLASSES.link,
     });
     const [unsafe] = build("[bad](javascript:alert(1))");
     const [stand] = inlineElementsOf(unsafe);
-    expect(stand?.type).toBe("div");
+    expect(stand?.type).toBe("span");
     expect(propsOf(stand).href).toBeUndefined();
     expect(textOf(unsafe)).toBe("bad");
   });

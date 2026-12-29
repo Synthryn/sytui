@@ -52,6 +52,11 @@ export interface HitRegion {
   readonly rect: InteractionRect;
   readonly clipRect?: InteractionRect | null;
   readonly ownerSpan?: InteractionRect | null;
+  /**
+   * The rectangles an inline element on several lines covers, relative to `rect`, which spans them
+   * all. A point between them is outside the region.
+   */
+  readonly parts?: readonly InteractionRect[];
   readonly scrollOffset?: Readonly<{ readonly column: number; readonly row: number }>;
   readonly layer: VisualLayer;
   readonly paintOrder: number;
@@ -197,6 +202,27 @@ function visibleRegionRect(region: HitRegion): InteractionRect {
   return rect;
 }
 
+/** Whether a point in the rectangle of `region` is on one of its parts, when it has any. */
+function onParts(region: HitRegion, column: number, row: number): boolean {
+  if (region.parts === undefined) return true;
+  const { rect, scrollOffset } = region;
+  const left = column - rect.column + (scrollOffset?.column ?? 0);
+  const top = row - rect.row + (scrollOffset?.row ?? 0);
+  return region.parts.some((part) => contains(part, left, top));
+}
+
+function quantizeParts(
+  parts: readonly InteractionRect[],
+): InteractionResult<readonly InteractionRect[]> {
+  const checked: InteractionRect[] = [];
+  for (const part of parts) {
+    const rect = quantizeInteractionRect(part);
+    if (!rect.ok) return rect;
+    checked.push(rect.value);
+  }
+  return success(Object.freeze(checked));
+}
+
 function isHigherHit(
   candidate: { readonly region: HitRegion; readonly visibleRect: InteractionRect },
   current: { readonly region: HitRegion; readonly visibleRect: InteractionRect },
@@ -238,6 +264,8 @@ function checkHitRegion(region: HitRegion): InteractionResult<HitRegion> {
       ? null
       : quantizeInteractionRect(region.ownerSpan);
   if (ownerSpan !== null && !ownerSpan.ok) return ownerSpan;
+  const parts = region.parts === undefined ? undefined : quantizeParts(region.parts);
+  if (parts !== undefined && !parts.ok) return parts;
   const roundedMask =
     region.roundedMask === undefined || region.roundedMask === null
       ? null
@@ -274,6 +302,7 @@ function checkHitRegion(region: HitRegion): InteractionResult<HitRegion> {
       rect: rect.value,
       clipRect: clip === null ? null : clip.value,
       ownerSpan: ownerSpan === null ? null : ownerSpan.value,
+      ...(parts === undefined ? {} : { parts: parts.value }),
       roundedMask: roundedMask === null ? null : roundedMask.value,
       ...(region.scrollOffset === undefined
         ? {}
@@ -353,6 +382,7 @@ export class HitTester {
       if (!region.visible || region.pointerEvents === "none" || region.disabled === true) continue;
       const visibleRect = visibleRegionRect(region);
       if (visibleRect.width > 0 && visibleRect.height > 0 && contains(visibleRect, column, row)) {
+        if (!onParts(region, column, row)) continue;
         if (
           region.roundedMask !== null &&
           region.roundedMask !== undefined &&

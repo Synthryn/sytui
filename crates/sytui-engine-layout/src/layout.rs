@@ -3,6 +3,7 @@ mod context;
 mod flow;
 mod geometry;
 mod helpers;
+mod inline;
 mod limits;
 mod measurement;
 mod model;
@@ -22,6 +23,7 @@ mod work;
 
 pub use adapter::LayoutAdapter;
 pub(crate) use helpers::intersect;
+pub use inline::{InlineFragment, LayoutInlineFlow, LayoutTextAlign};
 pub use limits::{
     IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutErrorKind,
     LayoutLimits, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS,
@@ -49,11 +51,11 @@ pub use style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutCalc, LayoutCalcLength, LayoutCalcProperty,
     LayoutContentSize, LayoutContentSizes, LayoutDisplay, LayoutGrid, LayoutGridArea,
     LayoutGridAreas, LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridNamedArea,
-    LayoutGridRepeat, LayoutGridTemplate, LayoutGridTrack, LayoutInline, LayoutMargin,
-    LayoutOverflowWrap, LayoutPercentBounds, LayoutText, LayoutTextPolicy, LayoutTextTransform,
-    LayoutTextWrap, LayoutWhiteSpace, LayoutWordBreak, LineMeasure, TextMeasure,
+    LayoutGridRepeat, LayoutGridTemplate, LayoutGridTrack, LayoutMargin, LayoutOverflowWrap,
+    LayoutPercentBounds, LayoutText, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap,
+    LayoutWhiteSpace, LayoutWordBreak, LineMeasure, TextMeasure,
 };
-pub use text_flow::{paint_text, single_line_advance};
+pub use text_flow::paint_text;
 pub use work::MappingBase;
 pub use work::{LayoutCache, LayoutShift, LayoutWorkStats};
 

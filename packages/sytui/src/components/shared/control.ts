@@ -60,7 +60,7 @@ export const focusRing = ({ drawing, size }: Control): string =>
       }`;
 
 /** A control whose label stands in the middle, whatever height or width the author gives it. */
-export const CENTRED = "flex shrink-0 flex-row items-center justify-center text-center";
+export const CENTRED = "inline-flex shrink-0 flex-row items-center justify-center text-center";
 /** A control whose content starts at the left and stands in the middle from top to bottom. */
 export const LEADING = "flex flex-row items-center justify-start text-start";
 

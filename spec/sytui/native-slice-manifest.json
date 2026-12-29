@@ -157,7 +157,7 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "917663a92d70abbb2cb603390fef0e739267a0554a46cb4ce84f73a6499464a6",
+  "manifestDigest": "26a4fadf24b6620651f57cb753248ef50f5fd3f7cdd6026266bbe688d1a96093",
   "richStyleContract": {
     "minimumProtocolRevision": {
       "major": 0,
@@ -309,7 +309,8 @@
           "removedPlacements": 65536,
           "removedHitRegions": 65536,
           "shifts": 65536,
-          "scrollStyles": 65536
+          "scrollStyles": 65536,
+          "hitRegionParts": 65536
         },
         "placement": {
           "words": 43,
@@ -405,6 +406,10 @@
             "scrollPadding.bottom:i32",
             "scrollPadding.left:i32"
           ]
+        },
+        "hitRegionPart": {
+          "words": 5,
+          "layout": ["hitRegionIndex:u32", "part:rect"]
         }
       }
     }

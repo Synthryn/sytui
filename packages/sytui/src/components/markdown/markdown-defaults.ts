@@ -123,9 +123,9 @@ export const MARKDOWN_CLASSES: MarkdownClasses = Object.freeze({
   tableStackedRow: "flex flex-col pb-1",
   tableHeaderCell: "basis-0 font-bold",
   tableCell: "basis-0",
-  alignLeft: "justify-start",
-  alignCenter: "justify-center",
-  alignRight: "justify-end",
+  alignLeft: "text-left",
+  alignCenter: "text-center",
+  alignRight: "text-right",
   codeBlock: "",
 });
 

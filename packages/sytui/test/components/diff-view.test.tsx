@@ -64,6 +64,28 @@ describe("DiffView", () => {
     ]);
   });
 
+  it("breaks a wrapped line between words, not where a changed run starts", async () => {
+    const name =
+      "const veryLongIdentifierName = someFunction(argumentOne, argumentTwo, argumentThree);";
+    const props = { oldText: `${name}\n`, newText: `${name}2\n`, language: "plain" } as const;
+    const view = await mount(h(DiffView, { ...props, wrap: true, lineNumbers: false }), {
+      ...SIZE,
+      columns: 46,
+    });
+    // Four of the 46 columns hold the padding and the marker. "= someFunction(argumentOne," would
+    // end at 56 and "argumentThree);" at 54, so each starts a row; the changed "2" is part of the
+    // last word.
+    const drawn = rows(view).map((row) => row.trim());
+    expect(drawn.filter((row) => row !== "").slice(-6)).toEqual([
+      "- const veryLongIdentifierName =",
+      "someFunction(argumentOne, argumentTwo,",
+      "argumentThree);",
+      "+ const veryLongIdentifierName =",
+      "someFunction(argumentOne, argumentTwo,",
+      "argumentThree);2",
+    ]);
+  });
+
   it("tints added and removed rows and colours their markers", async () => {
     const view = await mount(h(DiffView, { patch: PATCH }), SIZE);
     const added = view.cell("const b = 3;");

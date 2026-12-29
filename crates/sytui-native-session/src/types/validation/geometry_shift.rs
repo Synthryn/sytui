@@ -68,6 +68,7 @@ pub(super) fn is_unseen_move(old: &NativeGeometryHitRegion, new: &NativeGeometry
         rect: _,
         clip_rect: _,
         owner_span: _,
+        parts: _,
         scroll_offset,
         visible,
         paint_order,

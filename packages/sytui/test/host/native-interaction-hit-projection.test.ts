@@ -49,6 +49,17 @@ describe("projected hit regions", () => {
     expect(DEEP_FROZEN.has(projected)).toBe(true);
   });
 
+  it("carries the parts of a broken region and drops them when it is whole again", () => {
+    const parts = [
+      { column: 4, row: 0, width: 4, height: 1 },
+      { column: 0, row: 1, width: 3, height: 1 },
+    ];
+    const broken = project({ ...nativeRegion(7), parts });
+    expect(broken.parts).toEqual(parts);
+    expect(project({ ...nativeRegion(7), parts }, broken)).toBe(broken);
+    expect(project(nativeRegion(7), broken)).not.toHaveProperty("parts");
+  });
+
   it("moves a vouched published region without losing the vouch, and vouches nothing built on an unvouched one", () => {
     const published = project(nativeRegion(7));
     const moved = project(nativeRegion(6), published);

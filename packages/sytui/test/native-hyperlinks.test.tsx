@@ -12,6 +12,8 @@ import { createHarness } from "./react/direct-helpers.ts";
 
 const OPEN = (url: string): string => `\u001b]8;;${url}\u001b\\`;
 const CLOSE = "\u001b]8;;\u001b\\";
+/** `output` with the ids the engine numbers its links by left out. */
+const withoutLinkIds = (output: string): string => output.replaceAll(/\]8;id=\d+;/gu, "]8;;");
 const URL = "https://example.test/docs";
 const UNSAFE = ["javascript", "alert(1)"].join(":");
 
@@ -92,7 +94,7 @@ async function outputs(elements: readonly ReactElement[], osc8 = true): Promise<
       expect(receipt.accepted).toBe(true);
       // Every drained byte since the last commit: flush() alone returns only the last drain's output.
       const { output } = await native.capture();
-      out.push(decoder.decode(output.subarray(seen)));
+      out.push(withoutLinkIds(decoder.decode(output.subarray(seen))));
       seen = output.length;
     }
     expect(h.errors).toEqual([]);

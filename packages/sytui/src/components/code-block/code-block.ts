@@ -139,7 +139,7 @@ function codeLine(
         "span",
         {
           key: index,
-          className: `${classes.token} ${classes.tokens[token.class]}${clipped ? "" : ` ${classes.tokenWrapped}`}`,
+          className: `${classes.token} ${classes.tokens[token.class]}`,
           selectable: true,
           "data-token": token.class,
         },

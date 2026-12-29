@@ -209,6 +209,11 @@ export interface SytuiHitRegion {
   readonly rect: SytuiInteractionRect;
   readonly clipRect?: SytuiInteractionRect | null;
   readonly ownerSpan?: SytuiInteractionRect | null;
+  /**
+   * The rectangles an inline element on several lines covers, relative to `rect`, which spans them
+   * all. A point between them is outside the region.
+   */
+  readonly parts?: readonly SytuiInteractionRect[];
   readonly scrollOffset?: Readonly<{ readonly column: number; readonly row: number }>;
   readonly layer: SytuiVisualLayer;
   readonly paintOrder: number;

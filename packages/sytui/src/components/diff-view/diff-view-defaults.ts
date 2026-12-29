@@ -37,8 +37,6 @@ export interface DiffViewClasses {
   readonly codeClipped: string;
   /** Added to `code` with `wrap`. */
   readonly codeWrapped: string;
-  /** Added to every token run with `wrap`, so a run wider than the line breaks. */
-  readonly tokenWrapped: string;
   /** Added to every token run: code stays in the monospace face wherever `tokens` are replaced. */
   readonly token: string;
   /** The button standing for a folded run of unchanged lines. */
@@ -121,10 +119,9 @@ export const DIFF_VIEW_CLASSES: DiffViewClasses = Object.freeze({
   wordAdded: "bg-success/20",
   wordRemoved: "bg-destructive/20",
   noNewline: "text-muted-foreground italic",
-  code: "flex-1 flex flex-row",
-  codeClipped: "flex-nowrap overflow-hidden",
-  codeWrapped: "flex-wrap min-w-0",
-  tokenWrapped: "min-w-0 break-words",
+  code: "flex-1 min-w-0",
+  codeClipped: "whitespace-pre overflow-hidden",
+  codeWrapped: "whitespace-pre-wrap break-words",
   token: "font-mono",
   collapsed:
     "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",

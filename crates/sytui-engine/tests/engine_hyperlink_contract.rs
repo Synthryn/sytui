@@ -8,7 +8,9 @@ mod frame_pipeline_common;
 mod handle_fixture;
 use frame_pipeline_common::*;
 
-use sytui_engine::{AnsiCapabilities, AnsiEncodeOptions, Engine, FramePipelineOptions};
+use sytui_engine::{
+    AnsiCapabilities, AnsiEncodeOptions, Engine, FramePipelineOptions, intern_link,
+};
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
 };
@@ -41,7 +43,9 @@ fn frame_ansi(href: Option<&str>, osc8: bool) -> String {
 #[test]
 fn href_wraps_the_text_beneath_the_node() {
     let output = frame_ansi(Some("https://a.test/x"), true);
-    assert!(output.contains("\x1b]8;;https://a.test/x\x1b\\docs\x1b]8;;\x1b\\"), "{output:?}");
+    let id = intern_link("https://a.test/x").expect("safe link");
+    let linked = format!("\x1b]8;id={id};https://a.test/x\x1b\\docs\x1b]8;;\x1b\\");
+    assert!(output.contains(&linked), "{output:?}");
     assert!(output.contains("\x1b]8;;\x1b\\\x1b[2;1Htail"), "{output:?}");
 }
 

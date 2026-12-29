@@ -71,7 +71,7 @@ export function Icon(props: IconProps): ReactElement {
     ...props,
     children: undefined,
     values: {},
-    defaultClassName: "shrink-0",
+    defaultClassName: "inline-block shrink-0",
   });
   return createElement("div", {
     ...toIntrinsicProps(

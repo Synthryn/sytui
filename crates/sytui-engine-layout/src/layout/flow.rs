@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use super::context::SolveContext;
 use super::helpers::{IdMap, overflow_escapes, reversed_axes, scroll_axes};
+use super::inline::{LineFrame, LinePlans};
 use super::limits::LayoutError;
 use super::model::{
     LayoutAxis, LayoutInset, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutScroll,
@@ -24,12 +25,14 @@ enum ScrollAnchor {
 }
 
 /// The unscrolled absolute boxes of a node's children, in source order, with their extent.
-struct ChildPlans {
-    boxes: Vec<Option<NodeBox>>,
-    bounds: ScrollBounds,
+pub(crate) struct ChildPlans {
+    pub(crate) boxes: Vec<Option<NodeBox>>,
+    pub(crate) bounds: ScrollBounds,
+    /// Where the nodes on the lines the children share go.
+    pub(crate) lines: LinePlans,
     stacked: Option<StackedChildren>,
     /// What the cell grid moved the in-flow children by, when they all moved alike.
-    row_error: RowError,
+    pub(crate) row_error: RowError,
     /// The `column_shift` of each text child that has one, by ascending child index.
     column_shifts: Vec<(usize, i32)>,
     /// The `row_shift` of each in-flow child centred on a half row, by ascending child index.
@@ -38,14 +41,14 @@ struct ChildPlans {
 }
 
 #[derive(Clone, Copy)]
-enum RowError {
+pub(crate) enum RowError {
     None,
     Alike(f32),
     Mixed,
 }
 
 impl RowError {
-    fn note(&mut self, error: f32) {
+    pub(crate) fn note(&mut self, error: f32) {
         *self = match *self {
             Self::None => Self::Alike(error),
             Self::Alike(first) if (first - error).abs() < 1.0 / 128.0 => Self::Alike(first),
@@ -159,8 +162,15 @@ impl SolveContext<'_, '_> {
         if node.children.is_empty() {
             return Ok((ScrollGeometry::new(content.width, content.height, node.scroll, axes)?, 0));
         }
-        let ChildPlans { boxes: plans, bounds, stacked, row_error, column_shifts, mut row_shifts } =
-            self.plan_children(node, node_box, content)?;
+        let ChildPlans {
+            boxes: plans,
+            bounds,
+            lines,
+            stacked,
+            row_error,
+            column_shifts,
+            mut row_shifts,
+        } = self.plan_children(node, node_box, content)?;
         if !matches!(row_error, RowError::Mixed) {
             row_shifts.clear();
         }
@@ -181,17 +191,16 @@ impl SolveContext<'_, '_> {
                 && self.allow_reuse
                 && !self.subtree_sticky.contains(&(node.id, node.generation))
         });
+        let lines_frame = LineFrame {
+            lines: &lines,
+            shift: (shift_x, shift_y),
+            clip: child_clip,
+            block: child_containing_block,
+        };
         let mut index = 0;
         while index < node.children.len() {
             let child = &node.children[index];
-            if child.cell_fallback {
-                self.place_fallback_root(child, node.id, content, child_clip)?;
-                index += 1;
-                continue;
-            }
-            if child.is_viewport_rooted() {
-                let flow = StaticPosition::after(node, index, &plans, content).moved(scrolled);
-                self.place_overlay_root(child, node.id, flow)?;
+            if self.place_apart(node, index, (&plans, content, scrolled), lines_frame)? {
                 index += 1;
                 continue;
             }
@@ -211,12 +220,8 @@ impl SolveContext<'_, '_> {
                     continue;
                 }
             }
-            let planned = plans.get(index).copied().flatten().unwrap_or(NodeBox {
-                x: node_box.x,
-                y: node_box.y,
-                width: 0,
-                height: 0,
-            });
+            let empty = NodeBox { width: 0, height: 0, ..node_box };
+            let planned = plans.get(index).copied().flatten().unwrap_or(empty);
             let mut placed = NodeBox { x: planned.x - shift_x, y: planned.y - shift_y, ..planned };
             if child.position == LayoutPosition::Sticky {
                 placed = self.stick(child, placed, sticky_block(content, axes, &scroll_geometry));
@@ -253,6 +258,29 @@ impl SolveContext<'_, '_> {
         Ok((scroll_geometry, row_error.paint_lift()))
     }
 
+    /// Place the child of `node` at `index` when it is no box in its flow: a display fallback, a
+    /// box in the viewport, or a node on the lines of `frame`. Returns whether it was one.
+    fn place_apart(
+        &mut self,
+        node: &LayoutNode,
+        index: usize,
+        (plans, content, scrolled): (&[Option<NodeBox>], NodeBox, (i64, i64)),
+        frame: LineFrame<'_>,
+    ) -> Result<bool, LayoutError> {
+        let child = &node.children[index];
+        if child.cell_fallback {
+            self.place_fallback_root(child, node.id, content, frame.clip)?;
+        } else if child.is_viewport_rooted() {
+            let flow = StaticPosition::after(node, index, plans, content).moved(scrolled);
+            self.place_overlay_root(child, node.id, flow)?;
+        } else if frame.lines.contains_key(&child.id) {
+            self.place_inline(child, node.id, frame)?;
+        } else {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
     /// `placed` and its containing block without the scrolling around `child` that its containing
     /// block is outside of; both as they are for anything but such an absolute box.
     fn unscroll(
@@ -280,6 +308,7 @@ impl SolveContext<'_, '_> {
         let mut plans = ChildPlans {
             boxes: vec![None; node.children.len()],
             bounds: ScrollBounds::new(content.width, content.height),
+            lines: LinePlans::default(),
             stacked: None,
             row_error: RowError::None,
             column_shifts: Vec::new(),
@@ -302,8 +331,10 @@ impl SolveContext<'_, '_> {
             });
             return Ok(plans);
         }
+        self.plan_lines(node, node_box, content, &mut plans)?;
         for (index, child) in node.children.iter().enumerate() {
-            if child.cell_fallback
+            if plans.lines.contains_key(&child.id)
+                || child.cell_fallback
                 || child.is_viewport_rooted()
                 || child.display == super::style::LayoutDisplay::None
             {

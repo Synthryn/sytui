@@ -1,5 +1,6 @@
 //! Border and outline lowering: device radii, edge rectangles and line styles.
 
+use super::super::model::PlacementPaint;
 use super::{PaintNode, PaintRect, PropertyValue, StackingMetadata, StyleIR};
 
 /// The corner radii of a box: lengths, and percentages of its own width and height, scaled down
@@ -7,17 +8,16 @@ use super::{PaintNode, PaintRect, PropertyValue, StackingMetadata, StyleIR};
 /// corner there only says it is one, within half the box's short side.
 pub(super) fn corner_radii(
     node: &crate::node::RetainedNode,
-    style: &StyleIR,
-    bounds: PaintRect,
-    scale: super::super::model::LengthScale,
-    pixel: bool,
+    record: &PlacementPaint,
 ) -> crate::CornerRadii {
+    let PlacementPaint { style, bounds, scale, pixel, cut_corners, .. } = record;
+    let pixel = *pixel;
     let limit = bounds.width.min(bounds.height) / 2;
     let fractions = super::super::radii::corner_fractions(node);
     let lengths = style.paint().radii().to_array();
     let [top_left, top_right, bottom_right, bottom_left] = std::array::from_fn(|corner| {
         let px = scale.px(lengths[corner].x);
-        match fractions[corner] {
+        match fractions[corner].filter(|_| !cut_corners[corner]) {
             Some(fraction) if pixel => crate::CornerRadius {
                 x: share(fraction, bounds.width),
                 y: share(fraction, bounds.height),
@@ -43,11 +43,16 @@ pub(super) fn share(fraction: f64, length: u32) -> u32 {
 }
 
 /// Which corners the node rounds, clockwise from the top-left, whatever the box fits them to.
-pub(super) fn rounded_corners(node: &crate::node::RetainedNode, style: &StyleIR) -> [bool; 4] {
+pub(super) fn rounded_corners(
+    node: &crate::node::RetainedNode,
+    record: &PlacementPaint,
+) -> [bool; 4] {
     let fractions = super::super::radii::corner_fractions(node);
-    let lengths = style.paint().radii().to_array();
+    let lengths = record.style.paint().radii().to_array();
     std::array::from_fn(|corner| {
-        fractions[corner].map_or(lengths[corner].x > 0, |fraction| fraction > 0.0)
+        fractions[corner]
+            .filter(|_| !record.cut_corners[corner])
+            .map_or(lengths[corner].x > 0, |fraction| fraction > 0.0)
     })
 }
 

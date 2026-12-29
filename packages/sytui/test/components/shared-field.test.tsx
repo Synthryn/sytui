@@ -176,7 +176,7 @@ describe("slot contexts", () => {
         { value: { slots: { a: { tag: "from-a" }, b: { tag: "from-b" } } } },
         h(
           "view",
-          { className: "flex-col" },
+          { className: "flex flex-col" },
           h(Box, { slot: "a" }),
           h(Box, { slot: "b", tag: "own" }),
         ),
@@ -199,7 +199,7 @@ describe("slot contexts", () => {
       h(
         BoxContext.Provider,
         { value: { tag: "plain" } },
-        h("view", { className: "flex-col" }, h(Box, null), h(Box, { slot: null })),
+        h("view", { className: "flex flex-col" }, h(Box, null), h(Box, { slot: null })),
       ),
     );
     expect(view.getByText("plain")).toMatchObject({ text: "plain" });

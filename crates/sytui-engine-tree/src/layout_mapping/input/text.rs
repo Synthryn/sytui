@@ -119,11 +119,12 @@ pub(super) fn parse_display(
         "block" => Ok((LayoutDisplay::Block, false)),
         "grid" => Ok((LayoutDisplay::Grid, false)),
         "none" => Ok((LayoutDisplay::None, false)),
+        "inline" => Ok((LayoutDisplay::Inline, false)),
         "inline-flex" => Ok((LayoutDisplay::Flex, true)),
         "inline-block" => Ok((LayoutDisplay::Block, true)),
         "inline-grid" => Ok((LayoutDisplay::Grid, true)),
         other => Err(LayoutMappingError::invalid(format!(
-            "display must be block, flex, grid, or none, not {other:?}"
+            "display must be block, inline, flex, grid, or none, not {other:?}"
         ))),
     }
 }
@@ -174,13 +175,17 @@ pub(crate) fn text_policy(
 }
 
 /// Whether the text of `node` wraps and clips by the flow policy it inherits though it authors
-/// none: the text of an element. An input's text, source-mapped text and text a host measured
-/// keep their own sizing.
+/// none: the text of an element. An input's text, unless it is styled `inline`, source-mapped text
+/// and text a host measured keep their own sizing.
 pub(crate) fn flows_by_default(node: &RetainedNode) -> bool {
     node.kind == NodeKind::Text
         && !crate::frame_pipeline::has_source_text(node)
         && !node.properties.contains_key("value")
-        && !node.properties.contains_key("inputFocused")
+        && (!node.properties.contains_key("inputFocused")
+            || matches!(
+                node.styles.get("display"),
+                Some(PropertyValue::Text(display)) if display.as_str() == "inline"
+            ))
         && measurement_token(&node.properties, &MEASURE_WIDTH).is_none()
         && measurement_token(&node.properties, &MEASURE_HEIGHT).is_none()
 }
