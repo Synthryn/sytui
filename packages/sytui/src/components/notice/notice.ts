@@ -1,6 +1,7 @@
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { part } from "../card/card.ts";
 import { Icon, type IconName } from "../icon/icon.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { variants, type VariantProps } from "../shared/variants.ts";
 
@@ -38,11 +39,12 @@ export interface NoticeProps extends VariantProps<typeof notice> {
 
 /** A message that stays in the page. `warning` and `destructive` are announced as alerts, the rest as status. */
 export function Notice({ tone = "neutral", icon, className, children }: NoticeProps): ReactElement {
+  const { direction } = useLocale();
   const resolved = useRenderProps({
     className,
     children,
     values: {},
-    defaultClassName: notice({ tone }),
+    defaultClassName: mirrorRow(notice({ tone }), direction),
   });
   const mark = MARKS[tone];
   const name = icon === undefined ? mark.icon : icon;
