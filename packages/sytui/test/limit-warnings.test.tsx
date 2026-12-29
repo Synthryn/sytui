@@ -81,7 +81,6 @@ const EXPECTED: Readonly<Record<string, string>> = {
   "object-cover": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
   "list-disc": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
   "table-fixed": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
-  "snap-x": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
   "sr-only": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
   "decoration-2": "SYTUI_LIMIT_ENGINE_TEXT_DECORATION",
   "select-none": "SYTUI_LIMIT_DESIGN_WEB_HINT",
@@ -130,7 +129,6 @@ const QUIET: Readonly<Record<string, string>> = {
   "text-sm": "sizes and families are the look of library components; the Kitty route draws them",
   "font-mono": "the same: warning on every use would drown the log",
   isolate: "kept: it forms a stacking context; only its blending part is lost",
-  "snap-mandatory": "declares a variable only; snap-x and snap-y, which read it, warn",
   "supports-[display:grid]:flex": "a condition the engine evaluates; nothing is dropped",
 };
 

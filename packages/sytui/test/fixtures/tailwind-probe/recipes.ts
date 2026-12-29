@@ -292,9 +292,25 @@ const click: NonNullable<Variant["act"]> = async (mounted) => {
   await mounted.user.pointer({ column: 1, row: 1, action: "up" });
 };
 
+// A key scrolls one column, which a snapping box turns into its own resting place.
+const stepped = async (mounted: Actor): Promise<void> => {
+  await mounted.user.keyboard("{ArrowRight}");
+};
+
+/** A box two children and a bit wide, each child a snap point. */
+const snapScene = (strictness: string): Scene =>
+  probeScene({
+    probe: cx("flex w-[160px] h-[64px] overflow-x-auto bg-blue-600", strictness),
+    kid: "shrink-0 w-[96px] h-[16px] snap-start font-mono",
+  });
+
 /** Scenes that need more than a probe with three children. */
 function customScene(row: Row): { scene: Scene; control?: string } | null {
   switch (row.className) {
+    case "snap-x":
+      return { scene: snapScene("") };
+    case "snap-mandatory":
+      return { scene: snapScene("snap-x") };
     case "min-w-0":
       return {
         scene: probeScene({
@@ -561,6 +577,8 @@ export function recipe(row: Row): Recipe {
   }
   // `sticky` needs the scrolled state; it is static otherwise.
   if (row.className === "sticky") variant = { act: scrolled };
+  // Snapping only shows after a scroll, and a near snap goes back to where it started.
+  if (name.startsWith("snap-")) variant = { activeOnly: true, act: stepped };
   if (row.className === "pointer-coarse:p-4") variant = { activeOnly: true };
   if (row.className === "pointer-events-none") variant = { activeOnly: true, act: click };
   const unrooted = scene;

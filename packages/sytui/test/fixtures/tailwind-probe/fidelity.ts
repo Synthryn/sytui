@@ -45,7 +45,7 @@ export const fidelity: readonly FidelityRow[] = [
     className: "shadow-lg",
     cell: "approximate",
     kitty: "exact",
-    note: "The cell route shifts the box by whole cells at no less than 25% alpha.",
+    note: "The cell route draws the shadow as a half row under the box, in a quantised shade.",
   },
   { className: "opacity-50", cell: "exact", kitty: "exact", note: "" },
   {
