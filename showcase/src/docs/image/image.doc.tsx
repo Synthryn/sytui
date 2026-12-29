@@ -9,7 +9,6 @@ const Demo = () => (
     alt="A lake at dusk under mountain ridges"
     bounds={{ columns: 48, rows: 16 }}
     source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
-    cellFallback="[a lake at dusk under mountain ridges]"
   />
 );
 // #endregion
@@ -25,7 +24,6 @@ const FitExample = () => (
           bounds={{ columns: 20, rows: 4 }}
           fit={fit}
           source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
-          cellFallback={`[${fit}]`}
         />
       </div>
     ))}
@@ -40,13 +38,11 @@ const SizesExample = () => (
       alt="Lake at dusk, small"
       bounds={{ columns: 16, rows: 5 }}
       source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
-      cellFallback="[small]"
     />
     <Image
       alt="Lake at dusk, large"
       bounds={{ columns: 60, rows: 20 }}
       source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
-      cellFallback="[large]"
     />
   </div>
 );
@@ -65,7 +61,7 @@ const doc: ComponentDoc = {
   slug: "image",
   group: "Media",
   description:
-    "A PNG or JPEG in a box of terminal cells: pixels on a Kitty graphics terminal, author text everywhere else.",
+    "A PNG or JPEG in a box of terminal cells: pixels on a Kitty graphics terminal, block glyphs everywhere else.",
   Demo,
   given: {
     PHOTO_JPEG: `const PHOTO_JPEG = readFileSync("photo.jpg").toString("base64"); // a JPEG of your own`,
@@ -84,7 +80,6 @@ const doc: ComponentDoc = {
           bounds={{ columns: 20, rows: 4 }}
           fit={fit}
           source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
-          cellFallback={\`[\${fit}]\`}
         />
       </div>
     ))}
@@ -100,13 +95,11 @@ const doc: ComponentDoc = {
       alt="Lake at dusk, small"
       bounds={{ columns: 16, rows: 5 }}
       source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
-      cellFallback="[small]"
     />
     <Image
       alt="Lake at dusk, large"
       bounds={{ columns: 60, rows: 20 }}
       source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
-      cellFallback="[large]"
     />
   </div>
 );`,
@@ -127,7 +120,7 @@ const doc: ComponentDoc = {
     {
       name: "alt",
       type: "string",
-      description: "Accessible name; the cell text without `cellFallback`.",
+      description: "Accessible name; printed where the picture cannot be drawn.",
     },
     {
       name: "bounds",
@@ -162,8 +155,8 @@ const doc: ComponentDoc = {
     {
       name: "cellFallback",
       type: "ReactNode",
-      default: "alt",
-      description: "What the cell route shows in place of the pixels.",
+      default: "a block picture",
+      description: "What a terminal without graphics shows in place of the pixels.",
     },
     {
       name: "className",
@@ -202,7 +195,6 @@ const Demo = () => (
     alt="A lake at dusk under mountain ridges"
     bounds={{ columns: 48, rows: 16 }}
     source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
-    cellFallback="[a lake at dusk under mountain ridges]"
   />
 );`,
 };

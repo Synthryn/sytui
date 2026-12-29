@@ -11,6 +11,8 @@ use sytui_protocol::{NodeId, PropertyValue};
 const CACHE_BYTES: usize = 32 * 1024 * 1024;
 const CACHE_ENTRIES: usize = 128;
 const FAILURES_KEPT: usize = 1024;
+/// Block pictures kept between frames; each is four samples per cell of its box.
+const BLOCK_ENTRIES: usize = 64;
 const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0100_0000_01b3;
 type Entry = Result<Arc<DecodedImage>, ImageDecodeError>;
@@ -27,6 +29,7 @@ struct Cached {
     /// Each node and source that did not decode, so it is reported once.
     failed: BTreeSet<(NodeId, GraphicsResourceContentHash)>,
     unreported: Vec<NodeId>,
+    blocks: BTreeMap<GraphicsResourceContentHash, Arc<DecodedImage>>,
 }
 
 fn decoded_bytes(entry: &Entry) -> usize {
@@ -47,6 +50,24 @@ impl ImageCache {
 
     pub(crate) fn take_failures(&self) -> Vec<NodeId> {
         std::mem::take(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner).unreported)
+    }
+
+    /// The block picture `key` names, built once.
+    pub(super) fn blocks(
+        &self,
+        key: GraphicsResourceContentHash,
+        build: impl FnOnce(GraphicsResourceContentHash) -> Option<DecodedImage>,
+    ) -> Option<Arc<DecodedImage>> {
+        let mut cache = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(blocks) = cache.blocks.get(&key) {
+            return Some(Arc::clone(blocks));
+        }
+        let blocks = Arc::new(build(key)?);
+        if cache.blocks.len() >= BLOCK_ENTRIES {
+            cache.blocks.clear();
+        }
+        cache.blocks.insert(key, Arc::clone(&blocks));
+        Some(blocks)
     }
 
     pub(super) fn next_frame(&self) {
@@ -110,14 +131,52 @@ pub(super) fn produce(
         image.alt.clone_from(&alt);
         Some(PaintNode::Image(image))
     };
-    // Cell paint only reserves the box; pixels are decoded for graphics paint.
-    if !record.pixel {
+    // Cell paint draws a block picture unless the author's fallback or an ASCII terminal does.
+    if !record.pixel && (alt.is_none() || node.resolved_ascii) {
         return placeholder(bounds);
     }
     let Ok(decoded) = state.decoded_images.get(bytes.as_slice()) else {
         state.decoded_images.fail(record.node_id, bytes.as_slice());
         return placeholder(bounds);
     };
+    let pixelated = matches!(
+        node.properties.get(crate::rich_media::IMAGE_RENDERING),
+        Some(PropertyValue::Text(mode)) if mode.as_str() == "pixelated"
+    );
+    if !record.pixel {
+        let placed = placement(node, &decoded, super::block_picture::logical_box(bounds));
+        let mut image =
+            crate::Image::new(PaintResourceRef::image(1, 1).ok()?, bounds).with_stacking(stacking);
+        image.alt = alt;
+        image.decoded = super::block_picture::of_picture(
+            &state.decoded_images,
+            &decoded,
+            placed,
+            bounds,
+            pixelated,
+        );
+        return Some(PaintNode::Image(image));
+    }
+    let (destination, source) = placement(node, &decoded, bounds);
+    let mut id = FNV_OFFSET_BASIS;
+    for byte in decoded.content_hash.as_bytes() {
+        id = (id ^ u64::from(byte)).wrapping_mul(FNV_PRIME);
+    }
+    let resource = PaintResourceRef::image(id.max(1), id.max(1)).ok()?;
+    let mut image =
+        crate::Image::new(resource, destination).with_source(source).with_stacking(stacking);
+    image.alt = alt;
+    image.decoded = Some(decoded);
+    image.pixelated = pixelated;
+    Some(PaintNode::Image(image))
+}
+
+/// Where the fitted picture goes inside `bounds`, and the source pixels it shows.
+fn placement(
+    node: &crate::node::RetainedNode,
+    decoded: &DecodedImage,
+    bounds: PaintRect,
+) -> (PaintRect, PaintRect) {
     let fit = match node.properties.get(crate::rich_media::IMAGE_FIT) {
         Some(PropertyValue::Text(fit)) => fit.as_str(),
         _ => "contain",
@@ -145,20 +204,7 @@ pub(super) fn produce(
     let (destination, mut source) = fit_rect(bounds, crop_width, crop_height, fit);
     source.x += i32::try_from(crop_x).unwrap_or(0);
     source.y += i32::try_from(crop_y).unwrap_or(0);
-    let mut id = FNV_OFFSET_BASIS;
-    for byte in decoded.content_hash.as_bytes() {
-        id = (id ^ u64::from(byte)).wrapping_mul(FNV_PRIME);
-    }
-    let resource = PaintResourceRef::image(id.max(1), id.max(1)).ok()?;
-    let mut image =
-        crate::Image::new(resource, destination).with_source(source).with_stacking(stacking);
-    image.alt = alt;
-    image.decoded = Some(decoded);
-    image.pixelated = matches!(
-        node.properties.get(crate::rich_media::IMAGE_RENDERING),
-        Some(PropertyValue::Text(mode)) if mode.as_str() == "pixelated"
-    );
-    Some(PaintNode::Image(image))
+    (destination, source)
 }
 
 fn fit_rect(bounds: PaintRect, width: u32, height: u32, fit: &str) -> (PaintRect, PaintRect) {

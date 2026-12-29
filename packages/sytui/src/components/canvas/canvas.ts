@@ -1,7 +1,7 @@
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { encodeCanvasShapes, type CanvasShape } from "../shared/canvas-codec.ts";
-import { boundedCells, cellFallback, cells, safeText } from "../shared/cell-fallback.ts";
+import { boundedCells, cellFallback, cells } from "../shared/cell-fallback.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -22,14 +22,17 @@ export interface CanvasProps extends Omit<RenderProps<RenderValues>, "children">
   width: number;
   /** Reserved height in terminal cells, 1 to 512. */
   height: number;
-  /** Accessible name, and the cell-route text when there is no `cellFallback`. */
+  /**
+   * Accessible name. A terminal without graphics or colour prints it where it cannot draw the
+   * shapes as blocks.
+   */
   alt: string;
   /**
    * Vector shapes in logical pixels (16 per cell height) from the canvas' top-left corner. A graphics
    * terminal rasterizes them with anti-aliasing; nothing is scaled to the box.
    */
   shapes: readonly CanvasShape[];
-  /** What the cell route shows in place of the pixels. Default: `alt`. */
+  /** What a terminal without graphics shows in place of the pixels. Default: the shapes as blocks. */
   cellFallback?: ReactNode;
   "aria-describedby"?: string;
   ref?: Ref<DirectHandle>;
@@ -37,7 +40,10 @@ export interface CanvasProps extends Omit<RenderProps<RenderValues>, "children">
 
 const RAW_PROPS = ["canvas.paths", "canvas.alt"] as const;
 
-/** Declarative vector canvas: a graphics terminal draws the shapes, every other route draws `cellFallback`. */
+/**
+ * Declarative vector canvas: a graphics terminal draws the shapes, every other route draws
+ * `cellFallback`, or without one the shapes in block glyphs.
+ */
 export function Canvas(props: CanvasProps): ReactElement {
   const alt = props.alt;
   if (typeof alt !== "string" || alt.trim().length === 0 || alt.length > MAX_CANVAS_ALT_LENGTH) {
@@ -69,6 +75,6 @@ export function Canvas(props: CanvasProps): ReactElement {
       "canvas.alt": alt,
       "canvas.paths": encodeCanvasShapes(props.shapes),
     },
-    cellFallback(props.cellFallback === undefined ? safeText(alt, "canvas") : props.cellFallback),
+    props.cellFallback === undefined ? undefined : cellFallback(props.cellFallback),
   );
 }

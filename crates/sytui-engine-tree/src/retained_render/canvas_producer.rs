@@ -1,5 +1,5 @@
 use super::{model::PlacementPaint, rich_nodes::RichPaintNodes};
-use crate::{FramePipelineError, Path, PathCommand, StackingMetadata};
+use crate::{FramePipelineError, PaintNode, Path, PathCommand, StackingMetadata};
 use sytui_protocol::PropertyValue;
 
 pub(super) fn append(
@@ -50,7 +50,26 @@ pub(super) fn append(
     if !state.has_cell_fallback(record.node_id)
         && let Some(PropertyValue::Text(alt)) = node.properties.get(crate::rich_media::CANVAS_ALT)
     {
-        paths[0].alt = Some(alt.as_str().chars().take(4096).collect());
+        let alt: String = alt.as_str().chars().take(4096).collect();
+        // Without graphics and without an author's fallback the drawing is a block picture.
+        if !record.pixel
+            && !node.resolved_ascii
+            && let PropertyValue::Bytes(bytes) = value
+            && let Some(blocks) = super::block_picture::of_paths(
+                &state.decoded_images,
+                bytes.as_bytes(),
+                &paths,
+                record.content_bounds,
+            )
+            && let Ok(resource) = crate::PaintResourceRef::image(1, 1)
+        {
+            let mut image =
+                crate::Image::new(resource, record.content_bounds).with_stacking(stacking);
+            image.alt = Some(alt);
+            image.decoded = Some(blocks);
+            return body.push(PaintNode::Image(image), budget);
+        }
+        paths[0].alt = Some(alt);
     }
     for mut path in paths {
         path.stacking = stacking;

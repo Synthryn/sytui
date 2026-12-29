@@ -1,5 +1,6 @@
 //! Retained-scene paint construction and renderer-neutral graphics lowering.
 
+pub(crate) mod block_picture;
 mod canvas_producer;
 mod corner_split;
 mod damage;
@@ -20,6 +21,9 @@ mod validation;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod block_picture_tests;
 
 #[cfg(test)]
 mod icon_tests;

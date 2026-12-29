@@ -471,3 +471,43 @@ fn a_bordered_box_taller_than_one_text_run_holds_draws_the_rows_on_screen() {
         }
     }
 }
+
+/// A 2x1 cell picture from its eight samples, row by row.
+fn picture(samples: [Option<PaintColor>; 8], alt: &str) -> PaintNode {
+    let rgba = samples
+        .iter()
+        .flat_map(|sample| sample.map_or([0; 4], |color| [color.red, color.green, color.blue, 255]))
+        .collect();
+    let resource = crate::PaintResourceRef::image(1, 1).expect("resource");
+    let mut image = crate::Image::new(resource, PaintRect::new(1, 1, 2, 1));
+    image.alt = Some(alt.to_owned());
+    image.decoded = Some(std::sync::Arc::new(crate::DecodedImage {
+        width: 4,
+        height: 2,
+        rgba,
+        content_hash: crate::GraphicsResourceContentHash::from_bytes(b"picture"),
+    }));
+    PaintNode::Image(image).with_stacking(stacking())
+}
+
+#[test]
+fn a_picture_on_cells_is_quadrant_blocks_over_what_is_behind_it() {
+    let (dark, light) = (Some(BORDER), Some(FILL));
+    // The first cell is light above dark; the second inks only its left half.
+    let node = picture([light, light, light, None, dark, dark, light, None], "a lake");
+    let under = PaintNode::rect(PaintRect::new(0, 0, 10, 6), PaintColor::rgb(1, 2, 3))
+        .with_stacking(StackingMetadata::new(0, 0, false));
+    let frame = lower(vec![under, node]);
+    assert_eq!(row(&frame, 1), " ▀▌       ");
+}
+
+#[test]
+fn a_picture_of_one_colour_is_a_filled_cell() {
+    let solid = Some(FILL);
+    let node = picture([solid, solid, None, None, solid, solid, None, None], "a square");
+    let frame = lower(vec![node]);
+    assert_eq!(row(&frame, 1), "          ");
+    let fill = AnsiColor::TrueColor { red: FILL.red, green: FILL.green, blue: FILL.blue };
+    assert_eq!(style_of(&frame, 1, 1).background, fill);
+    assert_eq!(style_of(&frame, 1, 2).background, AnsiColor::Default);
+}

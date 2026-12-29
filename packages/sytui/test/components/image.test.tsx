@@ -43,7 +43,7 @@ describe("Image", () => {
     expect(withProp("image.source").props["image.rendering"]).toBe("pixelated");
   });
 
-  it("draws the author fallback on the cell route and falls back to alt", async () => {
+  it("draws the author fallback on the cell route, and the picture as blocks without one", async () => {
     const authored = await mount(
       h(Image, { alt: "Swatch", bounds, source, cellFallback: "FALLIMG" }),
     );
@@ -52,7 +52,7 @@ describe("Image", () => {
     expect(authored.frame()).not.toContain("Image");
     await authored.unmount();
     const plain = await mount(h(Image, { alt: "Swatch", bounds, source }));
-    expect(plain.frame()).toContain("Swatch");
+    expect(plain.frame()).not.toContain("Swatch");
   });
 
   it("publishes a named region and shows loading and error text without pixels", async () => {

@@ -28,7 +28,7 @@ describe("Canvas", () => {
     expect(canvas.props.style).toMatchObject({ width: "16ch", height: "3ch" });
   });
 
-  it("draws the author fallback, or alt, on the cell route", async () => {
+  it("draws the author fallback on the cell route, or the shapes as blocks", async () => {
     const authored = await mount(
       h(Canvas, {
         width: 16,
@@ -42,7 +42,8 @@ describe("Canvas", () => {
     authored.getByRole("region", { name: "Box" });
     await authored.unmount();
     const plain = await mount(h(Canvas, { width: 16, height: 3, alt: "Box", shapes }));
-    expect(plain.frame()).toContain("Box");
+    // The square starts half a cell in, so its left edge inks the right half of a cell.
+    expect(plain.frame()).toContain("▐");
   });
 
   it("rejects an empty name and a box outside 1 to 512 cells", () => {

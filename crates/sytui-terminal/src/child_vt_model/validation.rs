@@ -68,10 +68,8 @@ impl ChildVtModel {
                 maximum: self.limits.max_cells,
             });
         }
-        let actual = self
-            .retained_bytes
-            .saturating_add(state.additional_bytes)
-            .saturating_add(state.potential_scroll_bytes);
+        // A scroll moves a row into history, so only the batch's own text can add bytes.
+        let actual = self.retained_bytes.saturating_add(state.additional_bytes);
         if actual > self.limits.max_bytes {
             return Err(ChildVtModelError::ByteLimitExceeded {
                 actual,
@@ -106,14 +104,14 @@ impl ChildVtModel {
             }
             ChildVtOperation::Cursor(cursor) => {
                 let index = screen_index(state.active);
-                let (cells, bytes) = self.potential_cursor(
-                    *cursor,
-                    &mut state.cursors[index],
-                    &mut state.saved_cursors[index],
-                    state.active,
-                    &mut state.scroll,
-                );
-                state.add_potential(cells, bytes);
+                state.potential_cells =
+                    state.potential_cells.saturating_add(self.potential_cursor(
+                        *cursor,
+                        &mut state.cursors[index],
+                        &mut state.saved_cursors[index],
+                        state.active,
+                        &mut state.scroll,
+                    ));
             }
             ChildVtOperation::Tab(tab) => {
                 let cursor = &mut state.cursors[screen_index(state.active)];
@@ -148,26 +146,24 @@ impl ChildVtModel {
             }
         }
         state.additional_bytes = state.additional_bytes.saturating_add(text_payload_bytes(text));
-        let (cells, bytes) = self.potential_text(
+        state.potential_cells = state.potential_cells.saturating_add(self.potential_text(
             text,
             state.active,
             &mut state.cursors[screen_index(state.active)],
             &mut state.scroll,
             &state.line,
-        );
-        state.add_potential(cells, bytes);
+        ));
         Ok(())
     }
 
     fn admit_control(&self, state: &mut Admission, control: ChildVtControl) {
-        let (cells, bytes) = self.potential_control(
+        state.potential_cells = state.potential_cells.saturating_add(self.potential_control(
             control,
             state.active,
             &mut state.cursors[screen_index(state.active)],
             &mut state.scroll,
             &state.line,
-        );
-        state.add_potential(cells, bytes);
+        ));
     }
 
     fn admit_style(
@@ -207,6 +203,7 @@ impl ChildVtModel {
             LineRules { newline: false, autowrap: true, tabs: TabStops::new(self.columns()) };
     }
 
+    /// The cells `text` may add, moving `cursor` as writing it would.
     fn potential_text(
         &self,
         text: &str,
@@ -214,18 +211,20 @@ impl ChildVtModel {
         cursor: &mut AdmissionCursor,
         scroll: &mut Scroll,
         line: &LineRules,
-    ) -> (usize, usize) {
+    ) -> usize {
         let mut printable = String::new();
         let mut cells: usize = 0;
-        let mut bytes: usize = 0;
         for character in text.chars() {
             if character.is_control() {
-                let (added_cells, added_bytes) =
-                    self.potential_graphemes(&printable, active, cursor, scroll, line.autowrap);
-                cells = cells.saturating_add(added_cells);
-                bytes = bytes.saturating_add(added_bytes);
+                cells = cells.saturating_add(self.potential_graphemes(
+                    &printable,
+                    active,
+                    cursor,
+                    scroll,
+                    line.autowrap,
+                ));
                 printable.clear();
-                let (added_cells, added_bytes) = self.potential_control(
+                cells = cells.saturating_add(self.potential_control(
                     match character {
                         '\n' => ChildVtControl::LineFeed,
                         '\r' => ChildVtControl::CarriageReturn,
@@ -237,16 +236,18 @@ impl ChildVtModel {
                     cursor,
                     scroll,
                     line,
-                );
-                cells = cells.saturating_add(added_cells);
-                bytes = bytes.saturating_add(added_bytes);
+                ));
             } else {
                 printable.push(character);
             }
         }
-        let (added_cells, added_bytes) =
-            self.potential_graphemes(&printable, active, cursor, scroll, line.autowrap);
-        (cells.saturating_add(added_cells), bytes.saturating_add(added_bytes))
+        cells.saturating_add(self.potential_graphemes(
+            &printable,
+            active,
+            cursor,
+            scroll,
+            line.autowrap,
+        ))
     }
 
     fn potential_graphemes(
@@ -256,9 +257,8 @@ impl ChildVtModel {
         cursor: &mut AdmissionCursor,
         scroll: &mut Scroll,
         autowrap: bool,
-    ) -> (usize, usize) {
+    ) -> usize {
         let mut cells: usize = 0;
-        let mut bytes: usize = 0;
         for grapheme in text.graphemes(true) {
             let width = grapheme.width();
             if width == 0 || width > self.columns() {
@@ -269,10 +269,8 @@ impl ChildVtModel {
                 continue;
             }
             if cursor.wrap_pending || cursor.column.saturating_add(width) > self.columns() {
-                let (added_cells, added_bytes) =
-                    self.potential_line_feed(active, cursor, scroll, true);
-                cells = cells.saturating_add(added_cells);
-                bytes = bytes.saturating_add(added_bytes);
+                cells =
+                    cells.saturating_add(self.potential_line_feed(active, cursor, scroll, true));
             }
             cursor.column = if cursor.column + width == self.columns() {
                 self.columns() - 1
@@ -281,7 +279,7 @@ impl ChildVtModel {
             };
             cursor.wrap_pending = cursor.column + 1 == self.columns();
         }
-        (cells, bytes)
+        cells
     }
 
     fn potential_control(
@@ -291,7 +289,7 @@ impl ChildVtModel {
         cursor: &mut AdmissionCursor,
         scroll: &mut Scroll,
         line: &LineRules,
-    ) -> (usize, usize) {
+    ) -> usize {
         match control {
             ChildVtControl::LineFeed | ChildVtControl::VerticalTab | ChildVtControl::FormFeed => {
                 let result = self.potential_line_feed(active, cursor, scroll, false);
@@ -303,19 +301,19 @@ impl ChildVtModel {
             ChildVtControl::CarriageReturn => {
                 cursor.column = 0;
                 cursor.wrap_pending = false;
-                (0, 0)
+                0
             }
             ChildVtControl::Backspace => {
                 cursor.column = cursor.column.saturating_sub(1);
                 cursor.wrap_pending = false;
-                (0, 0)
+                0
             }
             ChildVtControl::HorizontalTab => {
                 cursor.column = line.tabs.forward(cursor.column, 1);
                 cursor.wrap_pending = false;
-                (0, 0)
+                0
             }
-            ChildVtControl::Bell => (0, 0),
+            ChildVtControl::Bell => 0,
         }
     }
 
@@ -326,8 +324,8 @@ impl ChildVtModel {
         saved: &mut Option<(usize, usize)>,
         active: ChildVtScreenKind,
         scroll: &mut Scroll,
-    ) -> (usize, usize) {
-        let mut result = (0, 0);
+    ) -> usize {
+        let mut result = 0;
         match cursor_operation {
             ChildVtCursor::Up(amount) => {
                 cursor.row = cursor.row.saturating_sub(as_usize(amount));
@@ -378,14 +376,14 @@ impl ChildVtModel {
         cursor: &mut AdmissionCursor,
         scroll: &mut Scroll,
         wrapped: bool,
-    ) -> (usize, usize) {
+    ) -> usize {
         if cursor.row + 1 < self.rows() {
             cursor.row += 1;
             if wrapped {
                 cursor.column = 0;
             }
             cursor.wrap_pending = false;
-            return (0, 0);
+            return 0;
         }
         if wrapped {
             cursor.column = 0;
@@ -394,16 +392,16 @@ impl ChildVtModel {
         self.potential_scroll(scroll, active)
     }
 
-    fn potential_scroll(&self, scroll: &mut Scroll, active: ChildVtScreenKind) -> (usize, usize) {
+    fn potential_scroll(&self, scroll: &mut Scroll, active: ChildVtScreenKind) -> usize {
         if self.limits.max_scrollback == 0 {
-            return (0, 0);
+            return 0;
         }
         let index = screen_index(active);
         let maximum = self.scrollback_rows(self.columns(), self.rows());
         let available = maximum.saturating_sub(scroll.rows[index]);
         let added = available.min(1).saturating_mul(self.columns());
         scroll.rows[index] = scroll.rows[index].saturating_add(1).min(maximum);
-        (added, scroll.row_bytes[index])
+        added
     }
 }
 
@@ -444,10 +442,6 @@ pub(super) fn one_based(value: u32, bound: usize) -> usize {
     as_usize(value).saturating_sub(1).min(bound - 1)
 }
 
-fn widest_row_bytes(screen: &ChildVtScreen) -> usize {
-    screen.cells.chunks(screen.columns).map(cells_bytes).max().unwrap_or_default()
-}
-
 fn cells_bytes(cells: &[ChildVtCell]) -> usize {
     cells.iter().filter_map(ChildVtCell::text).map(str::len).fold(0, usize::saturating_add)
 }
@@ -484,10 +478,9 @@ fn validate_mode(mode: ChildVtMode) -> Result<(), ChildVtModelError> {
     }
 }
 
-/// Scrollback the batch may add: rows per screen, each costed at the widest row on it beforehand.
+/// Scrollback rows per screen as the batch fills them.
 struct Scroll {
     rows: [usize; 2],
-    row_bytes: [usize; 2],
 }
 
 /// What decides where a control or a full row moves the cursor.
@@ -508,7 +501,6 @@ struct Admission {
     additional_bytes: usize,
     scroll: Scroll,
     potential_cells: usize,
-    potential_scroll_bytes: usize,
     line: LineRules,
 }
 
@@ -538,21 +530,14 @@ impl Admission {
             additional_bytes: 0,
             scroll: Scroll {
                 rows: [model.primary.scrollback.len(), model.alternate.scrollback.len()],
-                row_bytes: [widest_row_bytes(&model.primary), widest_row_bytes(&model.alternate)],
             },
             potential_cells: model.retained_cells,
-            potential_scroll_bytes: 0,
             line: LineRules {
                 newline: model.mode(false, 20),
                 autowrap: model.autowrap(),
                 tabs: model.tabs.clone(),
             },
         }
-    }
-
-    fn add_potential(&mut self, cells: usize, bytes: usize) {
-        self.potential_cells = self.potential_cells.saturating_add(cells);
-        self.potential_scroll_bytes = self.potential_scroll_bytes.saturating_add(bytes);
     }
 }
 

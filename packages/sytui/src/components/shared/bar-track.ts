@@ -2,6 +2,7 @@ import { createContext, createElement, useContext, type ReactElement } from "rea
 import { useLocale } from "./i18n.ts";
 import { percent } from "./color.ts";
 import { usePixelRoute } from "./route.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { useMotionFrame } from "./motion.ts";
 
 /** The glyphs of 1/8 to 7/8 of a cell, filling from the left. */
@@ -52,7 +53,7 @@ export const BarContext = createContext<BarValue>({
 
 export interface BarTrackProps {
   id?: string;
-  /** Replaces the track colour classes. */
+  /** Adds to the track colour classes. */
   className?: string;
   /** Replaces the fill colour classes. */
   fillClassName?: string;
@@ -144,7 +145,7 @@ export function BarTrack(props: BarTrackProps): ReactElement {
         "div",
         { className: PIXEL_RAIL_CLASS_NAME },
         createElement("div", {
-          className: `absolute top-0 left-0 right-0 bottom-0 rounded-full ${props.className ?? BAR_TRACK_CLASS_NAME}`,
+          className: `absolute top-0 left-0 right-0 bottom-0 rounded-full ${cn(BAR_TRACK_CLASS_NAME, props.className)}`,
         }),
         createElement("div", {
           className: `absolute top-0 h-full rounded-full ${props.fillClassName ?? PIXEL_FILL_CLASS_NAME}`,
@@ -168,7 +169,7 @@ export function BarTrack(props: BarTrackProps): ReactElement {
         ? wholeCells(percentage / 100, barWidth)
         : trackGlyphs(percentage / 100, barWidth, glyphs);
   const lead = percentage === undefined ? (ascii ? "-" : " ").repeat(before) : "";
-  const trackClass = props.className ?? BAR_TRACK_CLASS_NAME;
+  const trackClass = cn(BAR_TRACK_CLASS_NAME, props.className);
   const restClass = ascii ? ASCII_REST_CLASS_NAME : trackClass;
   const parts = [
     createElement("span", { key: "lead", className: restClass }, lead),
