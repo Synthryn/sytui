@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import xterm from "@xterm/headless";
@@ -12,6 +13,8 @@ import { until } from "./support/until.mjs";
 const CHILD = fileURLToPath(new URL("./native-split-footer-pty-child.mjs", import.meta.url));
 const COLUMNS = 60;
 const ROWS = 10;
+/** How long the reader stays away. */
+const STALL_MS = 1500;
 const SHELL = Array.from({ length: 14 }, (_, line) => `shell line ${line + 1}`);
 // A shell that prints its lines, runs the app, and after a stop prints a line and continues it.
 const SCRIPT = `for i in $(seq 1 ${SHELL.length}); do echo "shell line $i"; done
@@ -23,10 +26,11 @@ echo AFTER
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 /** A terminal's scrollback and screen, without the blank lines at the end. */
-function createScreen() {
-  const terminal = new xterm.Terminal({ cols: COLUMNS, rows: ROWS, allowProposedApi: true });
+function createScreen(rows) {
+  const terminal = new xterm.Terminal({ cols: COLUMNS, rows, allowProposedApi: true });
   return {
     write: (chunk) => terminal.write(chunk),
+    wraps: () => terminal.modes.wraparoundMode,
     lines() {
       const buffer = terminal.buffer.active;
       const lines = Array.from({ length: buffer.length }, (_, row) =>
@@ -39,20 +43,20 @@ function createScreen() {
 }
 
 /** Run the app under a shell and hand its screen to `drive`. */
-async function inShell(t, environment, drive) {
+async function inShell(t, environment, drive, rows = ROWS) {
   assert.ok(nodePty, "node-pty is required");
   const terminal = nodePty.spawn(
     "bash",
     ["--norc", "--noprofile", "-i", "-c", `exec 2>&1; ${SCRIPT}`, process.execPath, CHILD],
     {
       cols: COLUMNS,
-      rows: ROWS,
+      rows,
       cwd: fileURLToPath(new URL("..", import.meta.url)),
       env: { ...process.env, ...environment, TERM: "xterm-256color" },
       name: "xterm-256color",
     },
   );
-  const screen = createScreen();
+  const screen = createScreen(rows);
   let exited = false;
   terminal.onExit(() => {
     exited = true;
@@ -186,3 +190,28 @@ for (const settings of CASES) {
     },
   );
 }
+
+async function stallAndSignal({ terminal, screen, shows, pid }) {
+  terminal.pause();
+  // lint-tests-allow no-real-sleep: the app has to run into a terminal that is not reading
+  await sleep(STALL_MS);
+  process.kill(pid, "SIGTERM");
+  // lint-tests-allow no-real-sleep: the app closes while the frame is still cut
+  await sleep(STALL_MS);
+  terminal.resume();
+  await shows("AFTER");
+  assert.equal(screen.wraps(), true, "the shell is left without autowrap");
+}
+
+// A frame of thirty changing rows is longer than the terminal's buffer, so one is cut while the
+// reader is away.
+void test("a signal that cuts a frame leaves autowrap on", { skip, timeout: 20_000 }, async (t) => {
+  const environment = {
+    ANCHOR: "bottom",
+    FOOTER_ROWS: "30",
+    EXIT_FOOTER: "keep",
+    ENDING: "exit",
+    REPAINT: "1",
+  };
+  await inShell(t, environment, stallAndSignal, 40);
+});
