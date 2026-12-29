@@ -15,7 +15,6 @@ type Verdict = DateFieldState["displayValidation"];
 
 /** The slice of a React Stately date, time or picker state that judges its value. */
 interface ValidatedState {
-  readonly isInvalid: boolean;
   readonly displayValidation: Verdict;
   readonly realtimeValidation: Verdict;
   commitValidation(): void;

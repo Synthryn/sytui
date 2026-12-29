@@ -75,6 +75,7 @@ export interface ChartProps extends Omit<RenderProps<ChartRenderProps>, "childre
   /** Glyph set of the cell plot. */
   unicodeProfile?: ChartUnicodeProfile;
   maxRows?: number;
+  /** Draws the axes with their ticks, grid lines and labels. Default true. */
   showAxes?: boolean;
   showLegend?: boolean;
   "aria-describedby"?: string;
@@ -295,6 +296,17 @@ export function Chart(props: ChartProps): ReactElement {
     label,
     1024,
   );
+  const notice =
+    status === undefined
+      ? undefined
+      : createElement(
+          "div",
+          {
+            className: "flex flex-row items-center justify-center text-muted-foreground",
+            style: { height: cells(height) },
+          },
+          createElement("span", null, status),
+        );
   const resolved = useRenderProps({
     ...props,
     children: undefined,
@@ -324,6 +336,6 @@ export function Chart(props: ChartProps): ReactElement {
     }),
     painted
       ? paintedPlot(model, props, { label, width, height, marginTop }, fallback, labelled)
-      : (props.cellFallback ?? spans),
+      : (props.cellFallback ?? notice ?? spans),
   );
 }

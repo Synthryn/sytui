@@ -6,7 +6,7 @@ export interface SytuiStringTables {
   comboBox: "showSuggestions";
   datePicker: "calendar";
   dateRangePicker: "startDate" | "endDate";
-  dateSegment: DateSegmentType | "empty";
+  dateSegment: DateSegmentType | "empty" | "increase" | "decrease";
   dragAndDrop:
     | "start"
     | "startKeyboard"

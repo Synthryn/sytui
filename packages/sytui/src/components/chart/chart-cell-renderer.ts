@@ -207,8 +207,10 @@ function renderBlocks(
   const owners = ownerGrid(width, height);
   const plot = geometry.plot;
   const axes = ascii ? ASCII_AXES : LINE_AXES;
-  if (showAxes) drawGridAxes(grid, plot, axes);
-  drawGridTicks(grid, geometry, axes, showAxes);
+  if (showAxes) {
+    drawGridAxes(grid, plot, axes);
+    drawGridTicks(grid, geometry, axes);
+  }
   const fill = ascii ? "." : "░";
   for (const [index, series] of model.series.entries()) {
     const sequence = chartPointSequence(series, model, geometry);
@@ -278,8 +280,10 @@ function renderBraille(
     width: geometry.plot.width * 2,
     height: geometry.plot.height * 4,
   };
-  if (showAxes) drawPixelAxes(pixels, plot);
-  drawPixelTicks(pixels, geometry, plot);
+  if (showAxes) {
+    drawPixelAxes(pixels, plot);
+    drawPixelTicks(pixels, geometry, plot);
+  }
   for (const [index, series] of model.series.entries()) {
     const points = chartPointSequence(series, model, geometry).map((point) =>
       point === null ? null : { value: point.value, x: point.x * 2, y: point.y * 4 },
@@ -370,23 +374,18 @@ function drawGridAxes(grid: string[][], plot: ChartGeometry["plot"], axes: typeo
   paintCell(grid, bottom, left, axes.corner);
 }
 
-function drawGridTicks(
-  grid: string[][],
-  geometry: ChartGeometry,
-  axes: typeof LINE_AXES,
-  showAxes: boolean,
-): void {
+function drawGridTicks(grid: string[][], geometry: ChartGeometry, axes: typeof LINE_AXES): void {
   const plot = geometry.plot;
   const bottom = Math.min(grid.length - 1, plot.bottom);
   for (const tick of geometry.xAxis.ticks) {
     const x = plot.left + tick.position;
-    if (tick.visible && !(showAxes && x === plot.left)) {
+    if (tick.visible && x !== plot.left) {
       paintCell(grid, bottom, x, axes.bottomTick);
     }
   }
   for (const tick of geometry.yAxis.ticks) {
     const y = plot.top + tick.position;
-    if (tick.visible && !(showAxes && y === bottom)) {
+    if (tick.visible && y !== bottom) {
       paintCell(grid, y, plot.left, axes.leftTick);
     }
   }

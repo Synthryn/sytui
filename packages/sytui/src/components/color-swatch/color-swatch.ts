@@ -1,6 +1,14 @@
-import { createElement, type ReactElement, type Ref } from "react";
+import { createElement, useMemo, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { contrastOf, hexOf, toColor, type Color, type ColorValue } from "../shared/color.ts";
+import {
+  contrastOf,
+  hexOf,
+  overGrey,
+  toColor,
+  type Color,
+  type ColorValue,
+} from "../shared/color.ts";
+import { encodePng } from "../shared/png.ts";
 import { useLocale } from "../shared/i18n.ts";
 import {
   useRenderProps,
@@ -33,6 +41,59 @@ export const ColorSwatchContext = createSlotContext<ColorSwatchProps, DirectHand
 /** Two cells wide and one tall: square on a terminal's cell shape. */
 const COLOR_SWATCH_CLASS_NAME = "w-[16px] h-[16px] flex items-center justify-center";
 
+/** The two greys of the checkerboard a translucent colour is shown over. */
+const CHECKERS = [204, 102] as const;
+/** Image pixels per check, and checks across and down: square checks on a 16px swatch. */
+const CHECK_PIXELS = 8;
+const CHECKS = 4;
+/** Cell stripes drawn before clipping: wider than any swatch is made. */
+const CELL_STRIPES = 64;
+
+function checkerImage(color: Color): Uint8Array {
+  const size = CHECK_PIXELS * CHECKS;
+  const rgb = new Uint8Array(size * size * 3);
+  const [light, dark] = CHECKERS.map((grey) => overGrey(color, grey));
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const odd = (Math.floor(x / CHECK_PIXELS) + Math.floor(y / CHECK_PIXELS)) % 2 === 1;
+      rgb.set((odd ? dark : light) ?? [0, 0, 0], (y * size + x) * 3);
+    }
+  }
+  return encodePng(size, size, rgb);
+}
+
+const hexByte = (value: number): string => value.toString(16).padStart(2, "0").toUpperCase();
+
+/**
+ * What shows through a translucent colour: a checkerboard on a graphics terminal and columns of
+ * two shades on cells. It lies under the swatch's children.
+ */
+function Checkers({ color }: { color: Color }): ReactElement {
+  const picture = useMemo(() => checkerImage(color), [color]);
+  const shades = CHECKERS.map((grey) => `#${overGrey(color, grey).map(hexByte).join("")}`);
+  return createElement(
+    "div",
+    {
+      className: "absolute inset-0 overflow-hidden",
+      "aria-hidden": true,
+      "image.source": picture,
+      "image.fit": "fill",
+      "image.alt": "",
+    },
+    createElement(
+      "div",
+      { cellFallback: true, className: "flex flex-row w-full h-full overflow-hidden" },
+      Array.from({ length: CELL_STRIPES }, (_, index) =>
+        createElement("div", {
+          key: index,
+          className: "w-[1ch] h-full shrink-0",
+          style: { backgroundColor: shades[index % 2] },
+        }),
+      ),
+    ),
+  );
+}
+
 /** A block of one colour. It is an `img` named by the colour, so a screen reader hears `"vibrant red"`. */
 export function ColorSwatch(props: ColorSwatchProps): ReactElement {
   const [merged, ref] = useContextProps(props, ColorSwatchContext);
@@ -46,11 +107,21 @@ export function ColorSwatch(props: ColorSwatchProps): ReactElement {
     defaultClassName: COLOR_SWATCH_CLASS_NAME,
   });
   const own = merged["aria-label"];
+  const translucent = color.getChannelValue("alpha") < 1;
   return createElement(
     "div",
     toIntrinsicProps({
       ...merged,
       ...resolved,
+      ...(translucent
+        ? {
+            className: `relative ${resolved.className ?? ""}`,
+            children: [
+              createElement(Checkers, { key: "checkers", color }),
+              createElement("span", { key: "content", className: "relative" }, resolved.children),
+            ],
+          }
+        : {}),
       // The colour is the point of a swatch: a style that sets another background replaces it knowingly.
       style: { backgroundColor: hexOf(color), color: contrastOf(color), ...resolved.style },
       role: "img",

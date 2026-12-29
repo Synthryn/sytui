@@ -6,6 +6,7 @@ import {
 } from "../shared/canvas-codec.ts";
 import { at } from "../../runtime/indexed.ts";
 import {
+  chartLabelColumn,
   createChartGeometry,
   type ChartGeometry,
   type ChartGeometryOptions,
@@ -115,11 +116,12 @@ export function chartCanvas(
   const geometry = createChartGeometry(model, { ...options, height, width });
   const plot = plotPixels(geometry);
   const shapes: CanvasShape[] = [];
-  const grid = gridCommands(geometry, plot);
+  const axes = options.showAxes !== false;
+  const grid = axes ? gridCommands(geometry, plot) : [];
   if (grid.length > 0) {
     shapes.push({ path: grid, stroke: translucent(TICK_COLOR, GRID_ALPHA), strokeWidth: 1 });
   }
-  if (options.showAxes !== false) {
+  if (axes) {
     shapes.push({
       path: [
         ["M", plot.left, plot.bottom],
@@ -131,15 +133,14 @@ export function chartCanvas(
       strokeWidth: 1,
     });
   }
-  const ticks = tickCommands(geometry, plot);
+  const ticks = axes ? tickCommands(geometry, plot) : [];
   if (ticks.length > 0) shapes.push({ path: ticks, stroke: TICK_COLOR, strokeWidth: 1 });
   for (const [index, series] of model.series.entries()) {
     shapes.push(...seriesShapes(series, index, model, geometry, plot));
   }
   const labels = [
     ...(options.showLegend === true ? legendLabels(model, geometry) : []),
-    ...valueLabels(geometry),
-    ...categoryLabels(model, geometry),
+    ...(axes ? [...valueLabels(geometry), ...categoryLabels(geometry)] : []),
   ];
   return Object.freeze({ geometry, labels: Object.freeze(labels), shapes: Object.freeze(shapes) });
 }
@@ -185,36 +186,16 @@ function valueLabels(geometry: ChartGeometry): ChartCanvasLabel[] {
   return labels;
 }
 
-/**
- * The authored point labels of the longest series on the row under the plot, each centred on its
- * sample; a label that would touch the one before it is left out.
- */
-function categoryLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvasLabel[] {
-  const { plot } = geometry;
-  const labels: ChartCanvasLabel[] = [];
-  const series = model.series.reduce<ChartSeries | undefined>(
-    (longest, next) =>
-      longest === undefined || next.points.length > longest.points.length ? next : longest,
-    undefined,
-  );
-  if (series === undefined || geometry.margins.bottom < 1) return labels;
-  let free = 0;
-  for (const point of series.points) {
-    const ratio = scaleChartValue(point.x, model.scales.x);
-    // A point without an authored label carries its generated id, the series id and an index.
-    const generated =
-      point.label === point.id &&
-      point.id.startsWith(`${series.id}-`) &&
-      /^\d+$/u.test(point.id.slice(series.id.length + 1));
-    if (ratio === null || generated) continue;
-    const width = textWidth(point.label);
-    const centre = plot.left + Math.round(ratio * Math.max(0, plot.width - 1));
-    const column = Math.max(0, Math.min(geometry.width - width, centre - Math.floor(width / 2)));
-    if (column < free) continue;
-    labels.push({ align: "center", column, row: plot.top + plot.height, text: point.label });
-    free = column + width + 1;
-  }
-  return labels;
+/** The point labels on the row under the plot, each centred on its tick. */
+function categoryLabels(geometry: ChartGeometry): ChartCanvasLabel[] {
+  const { plot, xAxis } = geometry;
+  if (xAxis.labelled !== true || geometry.margins.bottom < 1) return [];
+  return xAxis.ticks.map((tick) => ({
+    align: "center",
+    column: chartLabelColumn(plot.left + tick.position, textWidth(tick.label), geometry.width),
+    row: plot.top + plot.height,
+    text: tick.label,
+  }));
 }
 
 /** Keep the command total inside the canvas budget regardless of series count. */
@@ -275,7 +256,9 @@ function tickCommands(geometry: ChartGeometry, plot: Plot): CanvasCommand[] {
   const commands: CanvasCommand[] = [];
   for (const tick of geometry.xAxis.ticks) {
     if (!tick.visible) continue;
-    const x = plot.left + (tick.position + 0.5) * CHART_CELL_WIDTH_PX;
+    // Where `samplePoint` draws the point itself, not the middle of its cell.
+    const x =
+      plot.left + (tick.ratio * Math.max(0, geometry.plot.width - 1) + 0.5) * CHART_CELL_WIDTH_PX;
     commands.push(["M", x, plot.bottom], ["L", x, plot.bottom - CHART_CELL_HEIGHT_PX / 2]);
   }
   for (const tick of geometry.yAxis.ticks) {

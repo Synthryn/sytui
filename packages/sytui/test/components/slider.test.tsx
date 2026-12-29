@@ -45,7 +45,7 @@ const thumbColumns = (view: Mounted): number[] =>
   view
     .frame()
     .split("\n")
-    .flatMap((line) => [...line.matchAll(/[█◆]/gu)].map((match) => match.index));
+    .flatMap((line) => [...line.matchAll(/[█▏▎▍▌▋▊▉]/gu)].map((match) => match.index));
 
 function placed(track: Track): { column: number; row: number; width: number; height: number } {
   const rect = track.handle?.getRect();
@@ -76,12 +76,12 @@ describe("Slider", () => {
     doc,
     docFile: new URL("../../../../showcase/src/docs/slider/slider.doc.tsx", import.meta.url)
       .pathname,
-    element: slider({ defaultValue: 30 }),
+    element: slider({ defaultValue: 0 }),
     text: "█",
     token: "foreground",
     long: h(
       Slider,
-      { defaultValue: 30 },
+      { defaultValue: 0 },
       h(Label, null, "v".repeat(500)),
       h(SliderOutput),
       h(SliderTrack, null, h(SliderThumb)),
@@ -212,8 +212,9 @@ describe("Slider", () => {
       await view.user.pointer({ column: middle, row, action: "down" });
       await view.user.pointer({ column: middle, row, action: "up" });
       expect(Number(value(view))).toBe(Math.round((middle / (width - 1)) * 100));
-      // A hundred values over 150 cells: the thumb lands within a cell of the press.
-      expect(thumbColumns(view)).toHaveLength(1);
+      // A hundred values over 150 cells: the thumb lands within a cell of the press,
+      // and between two columns it takes both.
+      expect(thumbColumns(view).length).toBeLessThanOrEqual(2);
       expect(Math.abs(at(thumbColumns(view), 0) - middle)).toBeLessThanOrEqual(1);
       expect(changes).toEqual([100, 0, Math.round((middle / (width - 1)) * 100)]);
     });
@@ -371,6 +372,15 @@ describe("Slider", () => {
         .map((line) => line.length),
     );
     expect(widest).toBeLessThanOrEqual(10);
-    expect(thumbColumns(view)).toHaveLength(1);
+    expect(thumbColumns(view).length).toBeGreaterThan(0);
+    expect(thumbColumns(view).length).toBeLessThanOrEqual(2);
+  });
+
+  it("moves the thumb by an eighth of a cell for a step smaller than a column", async () => {
+    const { view } = await open({ defaultValue: 0 }, 21);
+    await view.user.keyboard("{Tab}{ArrowRight}");
+    expect(value(view)).toBe("1");
+    // 1% of twenty columns of travel is a fifth of a cell: two eighths, over two cells.
+    expect(view.frame()).toContain("▎▎");
   });
 });

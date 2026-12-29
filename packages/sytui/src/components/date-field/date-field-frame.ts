@@ -1,8 +1,19 @@
 import * as React from "react";
+import { ButtonContext, type ButtonProps } from "../button/button.ts";
+import { useLocale } from "../shared/i18n.ts";
+import { useStepperRepeat, type StepperRepeat } from "../shared/stepper-repeat.ts";
+import { dateString } from "./date-strings.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
-import { createElement, useContext, useLayoutEffect, type ReactElement, type Ref } from "react";
+import {
+  createElement,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  type ReactElement,
+  type Ref,
+} from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import type { DateFieldState } from "react-stately/useDateFieldState";
+import type { DateFieldState, DateSegmentType } from "react-stately/useDateFieldState";
 import { focusFirst } from "../../direct-focus.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
 import { FormStateContext, useFormField, type ValidationBehavior } from "../form/form-context.ts";
@@ -13,8 +24,8 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { provide, Provider, type ProvidedValue } from "../shared/slots.ts";
-import { DateFieldStateContext } from "./date-field-shared.ts";
+import { DEFAULT_SLOT, provide, Provider, type ProvidedValue } from "../shared/slots.ts";
+import { DateFieldStateContext, DateStepTargetContext } from "./date-field-shared.ts";
 
 export interface DateFieldRenderProps extends RenderValues {
   isFocusWithin: boolean;
@@ -48,6 +59,50 @@ export function useValidationBehavior(prop: ValidationBehavior | undefined): Val
 
 const DATE_FIELD_CLASS_NAME = FIELD_STACK;
 
+/**
+ * The `Button slot="increment"` and `slot="decrement"` of a field: they step the part that held
+ * focus last (at first the first editable one) and give it the focus back.
+ */
+function useDateSteppers(state: DateFieldState, root: { readonly current: DirectHandle | null }) {
+  const { locale } = useLocale();
+  const target = useRef<{ type: DateSegmentType; handle: DirectHandle } | null>(null);
+  const keep = React.useCallback((type: DateSegmentType, handle: DirectHandle) => {
+    target.current = { type, handle };
+  }, []);
+  const isDisabled = state.isDisabled || state.isReadOnly;
+  const step = (up: boolean): void => {
+    const held = target.current;
+    const type = held?.type ?? state.segments.find((segment) => segment.isEditable)?.type;
+    if (type === undefined) return;
+    if (up) state.increment(type);
+    else state.decrement(type);
+    if (held !== null) held.handle.focus();
+    else if (root.current !== null) focusFirst(root.current);
+  };
+  const increase = useStepperRepeat({ step: () => step(true), isDisabled });
+  const decrease = useStepperRepeat({ step: () => step(false), isDisabled });
+  const button = (repeat: StepperRepeat, label: string, glyph: string): ButtonProps => ({
+    ...repeat,
+    variant: "quiet",
+    className: "text-inherit",
+    size: "small",
+    "aria-label": label,
+    children: glyph,
+    isDisabled,
+    excludeFromTabOrder: true,
+  });
+  return {
+    keep,
+    buttons: {
+      slots: {
+        [DEFAULT_SLOT]: {},
+        increment: button(increase, dateString(locale, "increase"), "+"),
+        decrement: button(decrease, dateString(locale, "decrease"), "-"),
+      },
+    },
+  };
+}
+
 export interface DateFieldFrameInput {
   props: DateFieldFrameProps;
   frameRef: Ref<DirectHandle> | undefined;
@@ -60,7 +115,8 @@ export interface DateFieldFrameInput {
 
 /**
  * The element of a date or time field: a named `group` around its `Label`, `DateInput`, description
- * and `FieldError`, which give the segments the state. A `Label` press focuses the first segment.
+ * and `FieldError`, which give the segments the state. Optional `Button`s with `slot="increment"`
+ * and `slot="decrement"` step the focused segment. A `Label` press focuses the first segment.
  */
 export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
   const { props, frameRef, state, formValue, provided = [] } = input;
@@ -72,6 +128,7 @@ export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
   });
   // Focus on mount only; a later change of the prop does not steal focus.
   useLayoutEffect(() => autoFocus(), []);
+  const steppers = useDateSteppers(state, group.root);
   useFormField(useContext(FormStateContext), {
     name: props.name,
     isDisabled,
@@ -106,6 +163,8 @@ export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
         validationErrors: state.displayValidation.validationErrors,
       }),
       provide(DateFieldStateContext, state),
+      provide(DateStepTargetContext, steppers.keep),
+      provide(ButtonContext, steppers.buttons),
       ...provided,
     ],
     children: createElement(

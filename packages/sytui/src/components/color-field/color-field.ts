@@ -1,7 +1,10 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "../../react/index.ts";
+import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
+import { getFocused } from "../../direct-focus.ts";
+import { useValidationBehavior } from "../date-field/date-field-frame.ts";
+import { useRequired } from "../date-field/required-validation.ts";
 import { useColorChannelFieldState, useColorFieldState } from "../shared/lazy-stately.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
 import { GroupContext } from "../group/group.ts";
@@ -100,8 +103,8 @@ interface Mode {
 
 /**
  * A text field for a colour: `ColorField` > `Label` + `Input` + `Text slot="description"` +
- * `FieldError`. By default the `Input` is a hex field (`#ff8800`, partial entries allowed, Arrow
- * keys step the colour); with `channel` it is a `spinbutton` for one channel of the colour.
+ * `FieldError`. By default the `Input` is a hex field (`#ff8800`, partial entries allowed; Arrow and
+ * Page keys and the wheel step the colour, Home and End go to black and white); with `channel` it is a `spinbutton` for one channel of the colour.
  */
 export function ColorField(props: ColorFieldProps): ReactElement {
   const [merged, ref] = useContextProps(props, ColorFieldContext);
@@ -125,7 +128,14 @@ function HexField(options: {
 }): ReactElement {
   const { merged, frameRef } = options;
   const { isDisabled = false, isReadOnly = false } = merged;
-  const state = useColorFieldState(omitUndefined(sharedOptions(merged)));
+  const field = useColorFieldState(omitUndefined(sharedOptions(merged)));
+  const state = useRequired(field, {
+    isRequired: merged.isRequired,
+    validationBehavior: useValidationBehavior(undefined),
+    isEmpty: field.inputValue === "",
+  });
+  // As in a browser, only a field whose text was edited judges itself on blur.
+  const [edited, setEdited] = useState(false);
   // A colour name is not a hex entry: it is held here until it is whole, then becomes its hex.
   const [name, setName] = useState<string | null>(null);
   const validation = state.displayValidation;
@@ -137,6 +147,8 @@ function HexField(options: {
     else if (name !== null)
       state.setInputValue(state.colorValue === null ? "" : hexOf(state.colorValue));
     else state.commit();
+    if (edited) state.commitValidation();
+    setEdited(false);
   };
   const mode: Mode = {
     isEmpty: state.inputValue === "" && name === null,
@@ -147,24 +159,37 @@ function HexField(options: {
       value: name ?? state.inputValue,
       onChange: (next) => {
         if (isReadOnly) return;
+        setEdited(true);
         if (state.validate(next)) {
           setName(null);
           state.setInputValue(next);
         } else if (isNamePrefix(next)) setName(next);
       },
       onBlur: commit,
+      // As React Aria: the wheel steps a focused field, and otherwise scrolls as it would have.
+      onWheel: (event: DirectWheelEvent) => {
+        if (getFocused() !== event.target || isReadOnly || isDisabled) event.scroll(event.target);
+        else if (event.deltaRow > 0) state.increment();
+        else if (event.deltaRow < 0) state.decrement();
+      },
       onKeyDown: (event: KeyboardEvent) => {
         const plain = !event.modifiers.some((key) =>
           ["ctrl", "alt", "meta", "super"].includes(key),
         );
         const edit = plain && !isReadOnly && !isDisabled;
+        const steps: Record<string, () => void> = {
+          ArrowUp: () => state.increment(),
+          PageUp: () => state.increment(),
+          ArrowDown: () => state.decrement(),
+          PageDown: () => state.decrement(),
+          Home: () => state.decrementToMin(),
+          End: () => state.incrementToMax(),
+        };
+        const step = edit && Object.hasOwn(steps, event.key) ? steps[event.key] : undefined;
         if (event.key === "Enter") commit();
-        else if (edit && event.key === "ArrowUp") {
+        else if (step !== undefined) {
           event.preventDefault();
-          state.increment();
-        } else if (edit && event.key === "ArrowDown") {
-          event.preventDefault();
-          state.decrement();
+          step();
         }
         event.continuePropagation();
       },

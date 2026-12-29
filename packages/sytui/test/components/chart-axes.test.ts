@@ -17,6 +17,26 @@ describe("chart axes and geometry", () => {
     expect(ticks.map(({ label }) => label)).toEqual(["0", "1", "2", "3", "4"]);
   });
 
+  it("puts an X tick under every point label it shows, and none without axes", () => {
+    const model = normalizeChart([
+      {
+        id: "visits",
+        points: ["Mon", "Tue", "Wed"].map((label, index) => ({ label, value: index + 1 })),
+      },
+    ]);
+    const shown = createChartGeometry(model, { width: 30, height: 8 });
+    expect(shown.xAxis.ticks.map(({ label }) => label)).toEqual(["Mon", "Tue", "Wed"]);
+    // Bar series stand in slots, so the outer points sit half a slot in.
+    expect(shown.xAxis.ticks.map(({ ratio }) => ratio.toFixed(2))).toEqual([
+      "0.17",
+      "0.50",
+      "0.83",
+    ]);
+
+    const bare = createChartGeometry(model, { width: 30, height: 8, showAxes: false });
+    expect(bare.margins).toEqual({ left: 0, top: 0, bottom: 0 });
+  });
+
   it("formats fractional and extreme labels without locale drift", () => {
     expect(formatChartValue(0.25, { step: 0.25 })).toBe("0.25");
     expect(formatChartValue(2.5, { step: 2.5 })).toBe("2.5");

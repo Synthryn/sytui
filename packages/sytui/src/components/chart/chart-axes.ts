@@ -28,6 +28,8 @@ export interface ChartAxis {
   readonly length: number;
   readonly labelWidth: number;
   readonly ticks: readonly ChartTick[];
+  /** The ticks stand at points and carry their labels. */
+  readonly labelled?: boolean;
 }
 
 export interface ChartRect {
@@ -49,6 +51,8 @@ export interface ChartGeometryOptions {
   readonly width?: number;
   readonly height?: number;
   readonly marginTop?: number;
+  /** Default true. Without axes there are no margins for their labels. */
+  readonly showAxes?: boolean;
 }
 
 export interface ChartGeometry {
@@ -64,4 +68,4 @@ export { DEFAULT_CHART_HEIGHT, DEFAULT_CHART_WIDTH, createChartTicks } from "./c
 
 export { formatChartValue } from "./chart-axes-labels.ts";
 
-export { createChartGeometry } from "./chart-axes-geometry.ts";
+export { chartLabelColumn, createChartGeometry } from "./chart-axes-geometry.ts";

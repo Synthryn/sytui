@@ -57,12 +57,18 @@ describe("indeterminate ProgressBar", () => {
 
   const bar = h(ProgressBar, { "aria-label": "Wait", isIndeterminate: true, barWidth: 8 });
 
-  it("moves its segment to both ends and back", async () => {
+  it("moves its segment to both ends and back, half a cell at a time", async () => {
     fakeIntervals();
     const view = await mount(bar);
-    const starts = [(await run(view, 0)).indexOf("█")];
-    for (let tick = 0; tick < 12; tick += 1) starts.push((await run(view, 80)).indexOf("█"));
-    expect(starts).toEqual([3, 4, 5, 6, 5, 4, 3, 2, 1, 0, 1, 2, 3]);
+    const looks = [(await run(view, 0)).trimEnd()];
+    for (let tick = 0; tick < 18; tick += 1) looks.push((await run(view, 80)).trimEnd());
+    // Centred, half a cell on, the far end, then the near end.
+    expect([looks[0], looks[1], looks[6], looks[18]]).toEqual([
+      "   ██",
+      "   ▌█▌",
+      "      ██",
+      "██",
+    ]);
   });
 
   it("is still and starts no timer under reduced motion", async () => {

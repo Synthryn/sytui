@@ -1,6 +1,13 @@
 import { createContext, useContext } from "react";
-import type { DateFieldState } from "react-stately/useDateFieldState";
+import type { DateFieldState, DateSegmentType } from "react-stately/useDateFieldState";
 import type { FocusManager } from "../shared/focus-scope.ts";
+
+import type { DirectHandle } from "../../react/index.ts";
+
+/** Keeps the part of a `DateField` or `TimeField` that held focus last: what its steppers act on. */
+export const DateStepTargetContext = createContext<
+  ((type: DateSegmentType, handle: DirectHandle) => void) | null
+>(null);
 
 /** The state of the nearest `DateField` or `TimeField`: what `DateInput` and `DateSegment` read. */
 export const DateFieldStateContext = createContext<DateFieldState | null>(null);

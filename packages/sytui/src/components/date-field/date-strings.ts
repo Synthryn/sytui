@@ -14,6 +14,8 @@ export const dateString = defineStrings("dateSegment", {
     timeZoneName: "Time zone",
     literal: "",
     empty: "Empty",
+    increase: "Increase",
+    decrease: "Decrease",
   },
   de: {
     era: "Epoche",
@@ -27,6 +29,8 @@ export const dateString = defineStrings("dateSegment", {
     timeZoneName: "Zeitzone",
     literal: "",
     empty: "Leer",
+    increase: "Erhöhen",
+    decrease: "Verringern",
   },
   ja: {
     era: "時代",
@@ -40,6 +44,8 @@ export const dateString = defineStrings("dateSegment", {
     timeZoneName: "タイムゾーン",
     literal: "",
     empty: "空",
+    increase: "増やす",
+    decrease: "減らす",
   },
   he: {
     era: "עידן",
@@ -53,5 +59,7 @@ export const dateString = defineStrings("dateSegment", {
     timeZoneName: "אזור זמן",
     literal: "",
     empty: "ריק",
+    increase: "הגדלה",
+    decrease: "הקטנה",
   },
 });
