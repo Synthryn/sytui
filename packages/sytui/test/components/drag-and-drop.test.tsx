@@ -170,7 +170,7 @@ describe("drag and drop", () => {
     expect(spoken(view)).toBe("Started dragging Apple.");
     // The insertion mark is one thin line between Cherry and Date, not a block with a label.
     const lines = view.frame().split("\n");
-    const mark = lines.findIndex((line) => /^─+$/.test(line.trim()));
+    const mark = lines.findIndex((line) => /^━+$/.test(line.trim()));
     expect(lines[mark - 1]).toContain("Cherry");
     expect(lines[mark + 1]).toContain("Da"); // the drag preview overlays the rest of the row
     await view.user.pointer({ column: 2, row: 3, action: "up" });

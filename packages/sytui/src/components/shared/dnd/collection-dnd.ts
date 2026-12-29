@@ -417,10 +417,16 @@ export class CollectionDnd {
       list.find((t) => t.type === "item" && t.key === key && t.dropPosition === dropPosition) ??
       null;
     const keys = this.adapter.keys();
-    // The shown indicator pushes the rows after it down: measure as if it were not there, so the target does not flicker.
+    const items = keys.map((key) => this.adapter.handleOf(key)?.getRect() ?? null);
+    // The shown indicator pushes the items after it on, by its own size and a gap: measure as if
+    // it were not there, so the target does not flicker.
     const shown = this.indicatorRef.current?.getRect() ?? null;
-    const shift = shown === null ? 0 : vertical ? shown.height : shown.width;
     const shownAt = shown === null ? Infinity : vertical ? shown.row : shown.column;
+    const starts = items.map((item) => (item === null ? null : vertical ? item.row : item.column));
+    const pushed = Math.min(
+      ...starts.filter((begin): begin is number => begin !== null && begin > shownAt),
+    );
+    const shift = Number.isFinite(pushed) ? pushed - shownAt : 0;
     const after = (index: number): DropTarget | null => {
       const next = keys[index + 1];
       const key = at(keys, index);
@@ -430,12 +436,14 @@ export class CollectionDnd {
       );
     };
     for (const [index, key] of keys.entries()) {
-      const item = this.adapter.handleOf(key)?.getRect() ?? null;
-      if (item === null) continue;
-      const begin = vertical ? item.row : item.column;
+      const item = items[index] ?? null;
+      const begin = starts[index] ?? null;
+      if (item === null || begin === null) continue;
       const extent = vertical ? item.height : item.width;
-      const start = begin >= shownAt ? begin - shift : begin;
-      if (point < start || point >= start + extent) continue;
+      const start = begin > shownAt ? begin - shift : begin;
+      if (point >= start + extent) continue;
+      // In the gap before this item.
+      if (point < start) return find(key, "before") ?? list.find((t) => t.type === "root") ?? null;
       const hit = { key, inner: point - start, extent, column: column - item.column, vertical };
       return dropWithin(hit, find, () => after(index));
     }
