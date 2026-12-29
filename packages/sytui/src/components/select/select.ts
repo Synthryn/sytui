@@ -417,7 +417,7 @@ export function Select(props: SelectProps): ReactElement {
 function invalidLook({ drawing, size }: ReturnType<typeof useControl>): string {
   if (drawing !== "cells") return "inset-ring-destructive";
   return size === "small"
-    ? "bg-destructive text-destructive-foreground data-[focus-visible]:underline"
+    ? "bg-destructive text-destructive-foreground data-[focus-visible]:bg-destructive data-[focus-visible]:text-destructive-foreground data-[hovered]:data-[focus-visible]:bg-destructive data-[hovered]:data-[focus-visible]:text-destructive-foreground data-[focus-visible]:underline"
     : "border-destructive data-[focus-visible]:border-ring data-[focus-visible]:bg-destructive/25";
 }
 

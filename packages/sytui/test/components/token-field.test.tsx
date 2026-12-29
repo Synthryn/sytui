@@ -110,4 +110,30 @@ describe("TokenField", () => {
     await view.user.press(view.getByText("Topics"));
     expect(getFocused()).not.toBeNull();
   });
+
+  it("draws its remove buttons in ASCII", async () => {
+    const view = await mount(field({ defaultValue: ["ada"] }), {
+      styleEnvironment: { ascii: true },
+    });
+    expect(view.frame()).not.toContain("×");
+  });
+
+  it("fills a one-row box for focus only while its text has it", async () => {
+    const view = await mount(
+      h(
+        TokenField,
+        { "aria-label": "Topics", defaultValue: ["ada"] },
+        h(TokenInput, { size: "small" }),
+      ),
+      { columns: 40, rows: 6, painted: true },
+    );
+    // Beyond the tokens and the text, where only the box paints.
+    const box = () => view.cellAt(0, 37).background;
+    const resting = box();
+    // The first Tab shows the focus on the token.
+    await view.user.keyboard("{Tab}");
+    expect(box()).toEqual(resting);
+    await view.user.keyboard("{Tab}");
+    expect(box()).not.toEqual(resting);
+  });
 });

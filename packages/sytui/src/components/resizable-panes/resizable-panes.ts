@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import {
   Children,
   createContext,
@@ -13,11 +14,13 @@ import {
   type Ref,
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
+import { useAscii } from "../../react/root-context.ts";
 import { Separator } from "../separator/separator.ts";
 import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
-import { useLocale } from "../shared/i18n.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { defineStrings } from "../shared/strings.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -117,7 +120,27 @@ function initialSizes(panels: readonly ResizablePanelProps[]): number[] {
   const share = open === 0 ? 0 : Math.max(0, 100 - given) / open;
   const sizes = panels.map((panel) => panel.defaultSize ?? share);
   const total = sizes.reduce((sum, size) => sum + size, 0);
-  return total === 0 ? sizes : sizes.map((size) => (size * 100) / total);
+  return total === 0
+    ? sizes
+    : withinLimits(
+        panels,
+        sizes.map((size) => (size * 100) / total),
+      );
+}
+
+/** Holds every panel to its limits and hands what that moved to the panels that still have room. */
+function withinLimits(panels: readonly ResizablePanelProps[], sizes: number[]): number[] {
+  const least = panels.map((panel) => panel.minSize ?? 0);
+  const most = panels.map((panel, at) => Math.max(panel.maxSize ?? 100, least[at] ?? 0));
+  const held = sizes.map((size, at) => Math.min(Math.max(size, least[at] ?? 0), most[at] ?? 100));
+  let spare = 100 - held.reduce((sum, size) => sum + size, 0);
+  for (const [at, size] of held.entries()) {
+    const room = (spare > 0 ? (most[at] ?? 100) : (least[at] ?? 0)) - size;
+    const take = spare > 0 ? Math.min(spare, room) : Math.max(spare, room);
+    held[at] = size + take;
+    spare -= take;
+  }
+  return held;
 }
 
 const GROUP_CLASS_NAMES = {
@@ -130,7 +153,8 @@ const GROUP_CLASS_NAMES = {
  * edge by pointer or keys. The panels and handles are its direct children.
  */
 export function ResizablePanelGroup(props: ResizablePanelGroupProps): ReactElement {
-  const { orientation = "horizontal", keyboardResizeBy = 10, onLayout } = props;
+  const { orientation = "horizontal", keyboardResizeBy = 10, onLayout } = watchHandlerProps(props);
+  const { direction } = useLocale();
   const base = useId();
   const { handles, refOf } = useKeyedHandles();
   const panels: ResizablePanelProps[] = [];
@@ -186,7 +210,7 @@ export function ResizablePanelGroup(props: ResizablePanelGroupProps): ReactEleme
   const resolved = useRenderProps({
     ...props,
     values: { orientation },
-    defaultClassName: GROUP_CLASS_NAMES[orientation],
+    defaultClassName: mirrorRow(GROUP_CLASS_NAMES[orientation], direction),
     children: placed,
   });
   const refProp = useRefProp(props);
@@ -228,17 +252,37 @@ export function ResizablePanel(props: ResizablePanelProps): ReactElement {
   );
 }
 
+const resizeString = defineStrings("resizablePanes", {
+  en: { handle: "Resize panels" },
+  de: { handle: "Bereiche anpassen" },
+  ja: { handle: "パネルのサイズを変更" },
+  he: { handle: "שינוי גודל החלוניות" },
+});
+
 /** By the direction of the line: the handle runs along it. */
 const HANDLE_CLASS_NAMES = {
   horizontal: "flex flex-row shrink-0 items-center self-stretch",
   vertical: "flex flex-col shrink-0 items-center self-stretch",
 } as const;
 
+/** The mark at the middle of a handle. It also shows keyboard focus where no colour can. */
+function gripGlyph(
+  ascii: boolean,
+  horizontal: boolean,
+  isFocusVisible: boolean,
+  withHandle: boolean,
+): string | null {
+  if (isFocusVisible) return ascii ? "*" : "◆";
+  if (!withHandle) return null;
+  if (horizontal) return ascii ? "|" : "┃";
+  return ascii ? "=" : "━";
+}
+
 /** The line between two panels: a `separator` that moves with the pointer and the arrow keys. */
 export function ResizableHandle(props: ResizableHandleProps): ReactElement {
   const group = useGroup("ResizableHandle");
   const index = useContext(PlaceContext);
-  const { direction } = useLocale();
+  const { direction, locale } = useLocale();
   const [low, high] = group.range(index);
   const size = group.sizes[index] ?? 0;
   // A handle without a panel on each side moves nothing.
@@ -320,8 +364,7 @@ export function ResizableHandle(props: ResizableHandleProps): ReactElement {
   });
   // Half of the line, stretched so the `Separator` inside fills it.
   const half = horizontal ? "flex flex-row flex-1 min-h-0" : "flex flex-col flex-1 min-w-0";
-  // The grip also marks keyboard focus where there is no colour to show it.
-  const glyph = isFocusVisible ? "◆" : props.withHandle === true ? (horizontal ? "┃" : "━") : null;
+  const glyph = gripGlyph(useAscii(), horizontal, isFocusVisible, props.withHandle === true);
   const grip =
     glyph === null
       ? null
@@ -342,7 +385,7 @@ export function ResizableHandle(props: ResizableHandleProps): ReactElement {
       id: props.id,
       "aria-labelledby": props["aria-labelledby"],
       "aria-describedby": props["aria-describedby"],
-      "aria-label": props["aria-label"] ?? "Resize panels",
+      "aria-label": props["aria-label"] ?? resizeString(locale, "handle"),
       hitSlop: HIT_SLOP,
       ...resolved,
       ...focusableProps,

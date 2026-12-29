@@ -105,4 +105,31 @@ describe("HoverCard", () => {
     expect(card(view)).toBeNull();
     expect(changes).toEqual([true, false]);
   });
+
+  it("does not ask to reopen when the app closes it while focus is in the card", async () => {
+    const changes: boolean[] = [];
+    const onOpenChange = (isOpen: boolean) => changes.push(isOpen);
+    const element = page({ onOpenChange });
+    const view = await start(element);
+    await view.user.keyboard("{Tab}{Tab}");
+    await tick(view, element, 800);
+    await view.user.keyboard("{Tab}");
+    const closed = page({ isOpen: false, onOpenChange });
+    await view.rerender(closed);
+    changes.length = 0;
+    await tick(view, closed, 1500);
+    expect(card(view)).toBeNull();
+    expect(changes).toEqual([]);
+  });
+
+  it("closes once the pointer leaves after a press inside it", async () => {
+    const element = page({ delay: 0 });
+    const view = await start(element);
+    await view.user.hover(view.getByText("@ada"));
+    await tick(view, element, 10);
+    await view.user.press(view.getByText("site"));
+    await view.user.pointer({ ...away, action: "move" });
+    await tick(view, element, 1000);
+    expect(card(view)).toBeNull();
+  });
 });

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chip } from "../../src/components/chip/index.ts";
 import { PixelRouteContext } from "../../src/components/shared/route.ts";
 import { find } from "./centering-support.ts";
-import { mount, unmountAll } from "./support.ts";
+import { mount, unmountAll, withoutCaps } from "./support.ts";
 
 describe("Chip", () => {
   afterEach(unmountAll);
@@ -44,5 +44,23 @@ describe("Chip", () => {
     expect(view.queryByRole("button", { name: "plain" })).toBeNull();
     await view.user.press(view.getByRole("button", { name: "Remove locked" }));
     expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["label", "{Tab}", (frame: string) => frame.indexOf("label")],
+    // The remove button is the last glyph inside the rounded end.
+    ["Remove label", "{Tab}{Tab}", (frame: string) => withoutCaps(frame).trimEnd().length - 1],
+  ])("keeps the focus fill on %s under the pointer", async (name, keys, columnOf) => {
+    const view = await mount(h(Chip, { onPress: () => {}, onRemove: () => {} }, "label"), {
+      columns: 30,
+      rows: 4,
+      painted: true,
+    });
+    // The first Tab shows the focus on the label.
+    await view.user.keyboard(keys);
+    const column = columnOf(view.frame().split("\n", 1).join(""));
+    const focused = view.cellAt(0, column).background;
+    await view.user.hover(view.getByRole("button", { name }));
+    expect(view.cellAt(0, column).background).toEqual(focused);
   });
 });

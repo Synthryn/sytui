@@ -1,4 +1,4 @@
-import { createElement as h, type ReactElement } from "react";
+import { createElement as h, useState, type ReactElement } from "react";
 import { useTreeState, type Key, type Selection } from "react-stately";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
@@ -97,6 +97,16 @@ const afterKeys = async (view: Mounted, keys: string): Promise<string> => {
   return focusedLabel();
 };
 
+/** Enter on a row makes the app collapse every branch. */
+function Collapsing(): ReactElement {
+  const [expanded, setExpanded] = useState<Iterable<Key>>(["docs"]);
+  return tree({
+    expandedKeys: expanded,
+    onExpandedChange: setExpanded,
+    onAction: () => setExpanded([]),
+  });
+}
+
 describe("Tree", () => {
   afterEach(unmountAll);
   defineLeafCells({
@@ -179,6 +189,15 @@ describe("Tree", () => {
     expect(await afterKeys(view, "{ArrowLeft}")).toBe("Docs");
     expect(await afterKeys(view, "{ArrowLeft}")).toBe("Docs");
     expect(await afterKeys(view, "{ArrowLeft}")).toBe("Docs");
+  });
+
+  it("moves the focus to a branch the app collapses around the focused row", async () => {
+    const view = await mountList(h(Collapsing));
+    await view.user.keyboard("{Tab}{Tab}{ArrowDown}");
+    expect(focusedLabel()).toBe("Notes");
+    await view.user.keyboard("{Enter}");
+    expect(labels(view)).toEqual(["Docs", "Media", "Readme"]);
+    expect(focusedLabel()).toBe("Docs");
   });
 
   it("is mirrored in a right-to-left locale", async () => {

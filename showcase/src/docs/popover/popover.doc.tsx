@@ -108,6 +108,26 @@ const doc: ComponentDoc = {
       default: "false",
       description: "Escape no longer closes the popover.",
     },
+    {
+      name: "onHoverStart",
+      type: "(event: StateEvent) => void",
+      description: "Called when the pointer enters the popover.",
+    },
+    {
+      name: "onHoverEnd",
+      type: "(event: StateEvent) => void",
+      description: "Called when the pointer leaves the popover.",
+    },
+    {
+      name: "onFocusWithin",
+      type: "(event: StateEvent) => void",
+      description: "Called when focus enters the popover.",
+    },
+    {
+      name: "onBlurWithin",
+      type: "(event: StateEvent) => void",
+      description: "Called when focus leaves the popover.",
+    },
     { name: "aria-label", type: "string", description: "The popover's name." },
     { name: "aria-labelledby", type: "string", description: "Id of the element that names it." },
     { name: "slot", type: "string | null", description: "Slot name in PopoverContext." },

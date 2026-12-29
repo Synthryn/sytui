@@ -204,14 +204,11 @@ describe("Sheet", () => {
     const view = await mount(sheet(), SIZE);
     await view.user.press(view.getByText("open"));
     await elapse(view, sheet());
-    expect(seen.at(-1)?.style?.transitionDuration).toBe("var(--motion-dialog-in)");
+    expect(seen.at(-1)?.style?.translate).toBe("0px 0px");
     expect(seen.some((entry) => entry.exiting)).toBe(false);
     await view.user.press(view.getByText("Close"));
     const exit = seen.find((entry) => entry.exiting);
-    expect(exit?.style).toMatchObject({
-      translate: to,
-      transitionDuration: "var(--motion-dialog-out)",
-    });
+    expect(exit?.style).toMatchObject({ translate: to, transitionProperty: "translate" });
     await elapse(view, sheet());
     expect(view.queryByText("Close")).toBeNull();
   });

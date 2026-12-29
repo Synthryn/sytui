@@ -1,7 +1,9 @@
 import { watchHandlerProps } from "../../handler-errors.ts";
-import { createElement, type ReactElement, type Ref } from "react";
+import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle } from "../../react/index.ts";
+import { useAscii } from "../../react/root-context.ts";
+import { Icon } from "../icon/icon.ts";
 import { Link } from "../link/link.ts";
 import { CENTRED, focusRing, useControl, type TextSize } from "../shared/control.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
@@ -51,7 +53,7 @@ const paginationString = defineStrings("pagination", {
   he: { label: "עימוד", previous: "הקודם", next: "הבא", page: "עמוד" },
 });
 
-const LINK_CLASS_NAME = `${CENTRED} w-fit min-w-[5ch] text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[current]:bg-primary data-[current]:text-primary-foreground data-[current]:font-bold forced-colors:data-[current]:underline data-[disabled]:text-muted-foreground`;
+const LINK_CLASS_NAME = `${CENTRED} w-fit min-w-[5ch] text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[current]:bg-primary data-[current]:text-primary-foreground data-[current]:data-[hovered]:bg-primary/80 data-[current]:data-[pressed]:bg-primary/90 data-[current]:data-[pressed]:text-primary-foreground data-[current]:font-bold forced-colors:data-[current]:underline data-[disabled]:text-muted-foreground`;
 
 /**
  * Previous, page and next links, as a `navigation` region; the current page's link carries
@@ -77,11 +79,15 @@ export function Pagination(given: PaginationProps): ReactElement {
       : control.size === "small"
         ? " data-[current]:data-[focus-visible]:bg-ring data-[current]:data-[focus-visible]:text-ring-foreground"
         : " data-[current]:data-[focus-visible]:ring-primary-foreground";
-  const linkClassName = `${LINK_CLASS_NAME} ${focusRing(control)}${currentRing} ${control.box}`;
+  const linkClassName = mirrorRow(
+    `${LINK_CLASS_NAME} ${focusRing(control)}${currentRing} ${control.box}`,
+    direction,
+  );
+  const ascii = useAscii();
   const link = (options: {
     key: string;
     target: number;
-    label: string;
+    label: ReactNode;
     name?: string;
     isCurrent?: boolean;
     padding: string;
@@ -96,6 +102,9 @@ export function Pagination(given: PaginationProps): ReactElement {
       ...(options.isCurrent ? { "aria-current": "page" } : {}),
     });
   const rtl = direction === "rtl";
+  const back = createElement(Icon, { key: "mark", name: rtl ? "chevron-right" : "chevron-left" });
+  const on = createElement(Icon, { key: "mark", name: rtl ? "chevron-left" : "chevron-right" });
+  const arrow = `${control.padding} gap-1`;
   const pages = pageItems(page, pageCount, props.siblingCount ?? 1).map((item) =>
     typeof item === "number"
       ? link({
@@ -109,7 +118,7 @@ export function Pagination(given: PaginationProps): ReactElement {
       : createElement(
           "span",
           { key: item, "aria-hidden": "true", className: "px-1 text-muted-foreground" },
-          "…",
+          ascii ? "..." : "…",
         ),
   );
   const resolved = useRenderProps({
@@ -136,17 +145,17 @@ export function Pagination(given: PaginationProps): ReactElement {
     link({
       key: "previous",
       target: page - 1,
-      label: `${rtl ? "›" : "‹"} ${paginationString(locale, "previous")}`,
+      label: [back, paginationString(locale, "previous")],
       name: paginationString(locale, "previous"),
-      padding: control.padding,
+      padding: arrow,
     }),
     ...pages,
     link({
       key: "next",
       target: page + 1,
-      label: `${paginationString(locale, "next")} ${rtl ? "‹" : "›"}`,
+      label: [paginationString(locale, "next"), on],
       name: paginationString(locale, "next"),
-      padding: control.padding,
+      padding: arrow,
     }),
   );
 }

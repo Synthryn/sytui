@@ -95,6 +95,7 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   "aria-describedby"?: string;
   /** Set by a trigger (menu, select) while its popup is open. */
   "aria-expanded"?: boolean;
+  "aria-controls"?: string;
   /** Set by a read-only select's trigger. */
   "aria-readonly"?: boolean;
   "aria-haspopup"?: "menu" | "listbox" | "dialog" | boolean;
@@ -203,6 +204,7 @@ export function Button(props: ButtonProps): ReactElement {
       "aria-labelledby": merged["aria-labelledby"],
       "aria-describedby": merged["aria-describedby"],
       "aria-expanded": merged["aria-expanded"],
+      "aria-controls": merged["aria-controls"],
       "aria-readonly": merged["aria-readonly"],
       "aria-haspopup": merged["aria-haspopup"],
       hitSlop: HIT_SLOP,

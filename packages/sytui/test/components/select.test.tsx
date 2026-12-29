@@ -103,6 +103,21 @@ describe("Select", () => {
     expect((await checkDoc(valueDoc, docPath("select-value"))).size).toBeGreaterThanOrEqual(0);
   });
 
+  it("keeps the error fill on a focused invalid one-row trigger", async () => {
+    const view = await mount(
+      h(
+        Select,
+        { "aria-label": "Fruit", isInvalid: true, size: "small" },
+        h(Button, { size: "small" }, "pick"),
+        h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "a" }, "Apple"))),
+      ),
+      { columns: 40, rows: 6, painted: true },
+    );
+    const resting = view.cell("pick").background;
+    await view.user.keyboard("{Tab}");
+    expect(view.cell("pick").background).toEqual(resting);
+  });
+
   it("publishes a combobox named by its value and label, then a listbox when open", async () => {
     const view = await mount(page(), SIZE);
     expect(nodeOf(view, "combobox", "Select an item Fruit")).toMatchObject({

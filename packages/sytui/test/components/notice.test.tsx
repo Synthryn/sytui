@@ -1,10 +1,21 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Notice, NoticeDescription, NoticeTitle } from "../../src/components/notice/index.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
 import { find } from "./centering-support.ts";
 import { boxOf } from "./layout-support.ts";
 import { mount, unmountAll } from "./support.ts";
+
+async function startOfTitle(locale: string): Promise<number> {
+  const view = await mount(
+    h(I18nProvider, { locale }, h(Notice, { tone: "success" }, h(NoticeTitle, null, "Saved"))),
+    { columns: 40, rows: 6 },
+  );
+  const { column } = find(view, "Saved");
+  await unmountAll();
+  return column;
+}
 
 describe("Notice", () => {
   afterEach(unmountAll);
@@ -37,5 +48,9 @@ describe("Notice", () => {
     );
     expect(boxOf("status").width).toBe(40);
     expect(view.frame().split("\n")[find(view, "Saved").row]).toMatch(/│ Saved/u);
+  });
+
+  it("is mirrored in a right-to-left locale", async () => {
+    expect(await startOfTitle("he-IL")).toBeLessThan(await startOfTitle("en-US"));
   });
 });
