@@ -164,6 +164,11 @@ fn follow_up_frame(
             let guard = lock_state(state).ok()?;
             Some((frame, rich_budget.prepare_candidate(&guard, &candidate).ok()?))
         });
+    // The screen shows pictures that such a frame would take away.
+    if runtime.terminal.composed_without_pictures() {
+        runtime.engine.reclaim_layout(candidate);
+        return Step::End;
+    }
     let Some((frame, charge)) = composed else {
         runtime.engine.reclaim_layout(candidate);
         return Step::Retry;

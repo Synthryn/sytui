@@ -638,6 +638,8 @@ fn recovery_deletes_travel_in_the_synchronized_update_that_replaces_the_images()
 #[test]
 fn moving_images_do_not_exhaust_the_reply_budget_of_a_late_terminal() {
     let mut terminal = trusted_terminal();
+    track(&mut terminal, "\x1b[5n");
+    terminal.observe_probe_record(&sign_of_life(7, "kitty")).expect("an answer in time");
     let frame_commands = (1..=36)
         .map(|id| format!("\x1b_Ga=p,q=1,i={id},p=1\x1b\\"))
         .chain(std::iter::once("\x1b[5n".to_owned()))

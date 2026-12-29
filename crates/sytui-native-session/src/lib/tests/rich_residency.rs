@@ -210,6 +210,17 @@ fn card_output_refusing(refused: Option<usize>) -> (usize, String) {
     session.drain_events_handle(1).assert_value("a refused graphics frame is shed, not failed");
     let output = session.drain_output_handle(u32::MAX).assert_value("output");
     settled(&session);
+    let observed =
+        session.terminal_observation_handle().assert_value("observation").assert_value("terminal");
+    let told = (observed.render_backend.as_str(), observed.graphics_loss_reason.as_deref());
+    match refused {
+        None => assert_eq!(told, ("kitty", None)),
+        Some(_) => assert_eq!(
+            told,
+            ("cell", Some("native picture planning exceeded the resident limit")),
+            "the host lays the page out again for cells"
+        ),
+    }
     let state = session.state.lock().assert_value("state");
     assert!(state.worker_failure.is_none());
     let calls = state.rich_reserve_calls;
@@ -228,6 +239,34 @@ fn resident_limit_refusal_sheds_graphics_to_cells_instead_of_failing_the_frame()
     assert!(shed_calls > calls, "the cell retry must have run after the refusal");
     assert!(!shed.contains("\x1b_G"), "the shed frame still uploaded graphics: {shed:?}");
     assert!(!shed.is_empty(), "the shed frame must still paint its cells");
+}
+
+/// The card fills a window of more pixels than one frame's images may have, and the page has no
+/// other picture.
+#[test]
+fn a_frame_whose_only_picture_is_over_the_limits_tells_the_host() {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    session.resize_handle(500, 300).assert_value("resize");
+    session.commit_handle(&rounded_gradient_card()).assert_value("admit");
+    wait_for_ready_events(&session);
+    session.drain_events_handle(1).assert_value("first frame");
+    let observed =
+        session.terminal_observation_handle().assert_value("observation").assert_value("terminal");
+    assert_eq!(observed.render_backend, "kitty");
+    let fill = [("width", 500), ("height", 300)]
+        .map(|(name, cells)| style(handle(2), name, PropertyValue::Integer(cells)));
+    session.commit_handle(&wire(2, fill.to_vec())).assert_value("fill the window");
+    wait_for_ready_events(&session);
+    session.drain_events_handle(1).assert_value("the frame is drawn with cells");
+    settled(&session);
+    let observed =
+        session.terminal_observation_handle().assert_value("observation").assert_value("terminal");
+    assert_eq!(observed.render_backend, "cell");
+    assert_eq!(
+        observed.graphics_loss_reason.as_deref(),
+        Some("native pictures exceeded the graphics limits")
+    );
+    session.dispose_handle().assert_value("dispose");
 }
 
 /// Commits the card, then widens it (a fresh graphics frame), refusing rich reservation

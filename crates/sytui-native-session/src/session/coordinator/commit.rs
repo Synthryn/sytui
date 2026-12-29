@@ -395,6 +395,7 @@ pub(in crate::session) fn commit_frame_for(
     options.ansi.caret_color = pixel_geometry.is_some() || cells_color_caret;
     // Graphics degrade, never crash: a frame whose graphics planning does not fit the
     // resident limit is shed to cells, which need none of that planning storage.
+    terminal.note_frame_without_pictures(None);
     let frame = match candidate.commit_frame_with_rich_budget(
         options.clone(),
         pixel_geometry.as_ref(),
@@ -404,6 +405,9 @@ pub(in crate::session) fn commit_frame_for(
         Err(error)
             if pixel_geometry.is_some() && error.to_string().contains(RESIDENT_LIMIT_REFUSAL) =>
         {
+            terminal.note_frame_without_pictures(Some(
+                "native picture planning exceeded the resident limit",
+            ));
             options.ansi.caret_color = cells_color_caret;
             candidate.commit_frame_with_rich_budget(options, None, rich_budget, terminal)
         }
@@ -412,6 +416,9 @@ pub(in crate::session) fn commit_frame_for(
     .map_err(|error| {
         BindingError::invalid_input(format!("native frame assembly failed: {error}"))
     })?;
+    if frame.graphics().is_cell_only_fallback() {
+        terminal.note_frame_without_pictures(Some("native pictures exceeded the graphics limits"));
+    }
     Ok((frame, cursor_requires_physical_proof))
 }
 

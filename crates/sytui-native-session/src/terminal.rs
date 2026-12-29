@@ -407,6 +407,8 @@ pub(super) struct NativeTerminal {
     pending_frame: std::cell::Cell<PendingFrame>,
     /// A frame of the window did leave fallbacks blank, so the host owes a repaint.
     pending_hid_fallbacks: std::cell::Cell<bool>,
+    /// The frame last composed left every picture out (see `loss.rs`).
+    frame_without_pictures: std::cell::Cell<Option<&'static str>>,
     graphics_evidence_closed: bool,
     #[cfg(test)]
     test_graphics: bool,

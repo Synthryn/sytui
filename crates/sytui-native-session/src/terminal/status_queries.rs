@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use sytui_terminal::ProbeGeneration;
 
+use super::runtime::RuntimeKittyFrame;
 use super::{NativeTerminal, RUNTIME_KITTY_GIVE_UP_MS};
 
 /// How much later than the quickest answer seen an answer may be before animation frames wait.
@@ -52,7 +53,9 @@ pub(super) struct StatusQueries {
     /// Queries given up on whose answers may still come. Until as many answers were left over,
     /// each answer may belong to an earlier query than the one it settles, so none is timed.
     given_up: usize,
-    /// No answer ever came within the give-up time: cell frames stop asking for good.
+    /// An answer came at some time, so this terminal knows the query.
+    answered_before: bool,
+    /// No answer ever came: cell frames stop asking for good, and pixel frames expect none.
     silent: bool,
 }
 
@@ -75,6 +78,7 @@ impl StatusQueries {
         current: &ProbeGeneration,
         now_ms: u64,
     ) -> Option<StatusQueryOwner> {
+        self.answered_before = true;
         let settles = self
             .open
             .front()
@@ -121,7 +125,7 @@ impl StatusQueries {
         });
         let expired = before.saturating_sub(self.open.len());
         self.given_up = self.given_up.saturating_add(expired);
-        if expired > 0 && self.quickest_answer_ms.is_none() {
+        if expired > 0 && !self.answered_before {
             self.silent = true;
         }
     }
@@ -136,6 +140,28 @@ impl StatusQueries {
 }
 
 impl NativeTerminal {
+    /// Whether pixel frames wait for the answer to their status query.
+    pub(super) const fn expects_status_answers(&self) -> bool {
+        !self.status_queries.silent
+    }
+
+    /// Stops waiting for status queries when they are all that is overdue and this terminal never
+    /// answered one. It has answered every upload, so it draws pictures and only leaves this
+    /// question out: that is no reason to give the pictures up. A terminal that stops working
+    /// leaves the next upload unanswered. Returns whether the wait ended.
+    pub(super) fn stop_waiting_for_status_answers(&mut self) -> bool {
+        if self.status_queries.answered_before
+            || self.runtime_kitty_frames.iter().any(RuntimeKittyFrame::awaits_upload)
+        {
+            return false;
+        }
+        self.status_queries.give_up();
+        self.status_queries.silent = true;
+        self.clear_runtime_kitty_frames();
+        tracing::info!(event = "sytui.terminal.status-queries-unanswered");
+        true
+    }
+
     /// Whether an animation frame drawn with cells ends in a status query. Graphics frames bring
     /// their own.
     pub(crate) fn asks_after_cell_frames(&mut self) -> bool {
