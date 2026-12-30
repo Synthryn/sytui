@@ -6,7 +6,7 @@
 
 mod bytes;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::sync::atomic::AtomicBool;
 
@@ -77,6 +77,8 @@ pub(crate) struct SplitFooter {
     freed_rows: FreedRows,
     /// Something else wrote to the terminal, so the rows above the footer may not be ours.
     interrupted: bool,
+    /// The footer is being drawn for the shell, where its pictures do not stay.
+    without_pictures: bool,
 }
 
 impl SplitFooter {
@@ -539,7 +541,16 @@ impl NativeTerminal {
     /// Whether pictures can be placed: they are addressed absolutely, which a footer that starts
     /// under the cursor does not allow, so it is drawn with cells.
     pub(crate) fn places_pictures(&self) -> bool {
-        self.split_footer.as_ref().is_none_or(|footer| !footer.settings.anchor_cursor)
+        self.split_footer
+            .as_ref()
+            .is_none_or(|footer| !footer.settings.anchor_cursor && !footer.without_pictures)
+    }
+
+    /// Whether the frames composed from now on draw the footer with cells alone.
+    pub(crate) fn draw_footer_without_pictures(&mut self, without: bool) {
+        if let Some(footer) = &mut self.split_footer {
+            footer.without_pictures = without;
+        }
     }
 
     /// The screen rows above what is being drawn, for pointer reports: zero outside split-footer
@@ -555,12 +566,29 @@ impl NativeTerminal {
 
     /// Retire the footer's Kitty placements before an operation that scrolls or clears the
     /// screen under them, so none reaches scrollback or lingers at a stale row.
-    fn retire_footer_graphics(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+    pub(super) fn retire_footer_graphics(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         if !self.has_graphics_state() {
             return Ok(());
         }
+        self.replace_footer_graphics(&[], cancel)
+    }
+
+    /// Retire the footer's Kitty placements before a frame that puts the footer in a new place,
+    /// which scrolls the screen: the terminal moves a placement along, and one whose row is the
+    /// same as before would not be sent again.
+    pub(crate) fn retire_moved_footer_graphics(&mut self, cancel: &AtomicBool) {
+        if self.split_footer_needs_repaint()
+            && let Err(error) = self.retire_footer_graphics(cancel)
+        {
+            // The deletes are kept, and the next write starts with them.
+            tracing::debug!(event = "sytui.terminal.images-kept", reason = error.message());
+        }
+    }
+
+    /// Take every placement off the screen and write `cells` in the same update.
+    fn replace_footer_graphics(&mut self, cells: &[u8], cancel: &AtomicBool) -> BindingResult<()> {
         let maximum_output = self.maximum_output()?;
-        self.write_graphics_cleanup_frame(&[], maximum_output, maximum_output.max(1), cancel)
+        self.write_graphics_cleanup_frame(cells, maximum_output, maximum_output.max(1), cancel)
             .map(|_| ())
             .map_err(|error| match error {
                 super::CommittedFrameError::Output(error)
@@ -599,24 +627,30 @@ impl NativeTerminal {
         Some([&frame[..synchronized], b"\x1b[H", CLEAR_BELOW, rest].concat())
     }
 
-    /// Whether a footer that is to stay on screen was erased and no frame has drawn it since.
-    pub(crate) fn kept_footer_is_erased(&self, suspending: bool) -> bool {
+    /// Whether a footer that is to stay on screen has to be drawn again to be readable there: it
+    /// was erased and no frame has drawn it since, or it has pictures, which leave with the app.
+    pub(crate) fn kept_footer_needs_redraw(&self, suspending: bool) -> bool {
         !self.released
             && self.split_footer.as_ref().is_some_and(|footer| {
-                footer.repaint
+                (footer.repaint || self.has_graphics_state())
                     && footer.placed.is_some()
                     && (suspending || !footer.settings.clear_on_exit)
             })
     }
 
-    /// Draw `frame` on the footer's rows now, ahead of leaving the terminal.
+    /// Draw `frame`, which holds no pictures, on the footer's rows now, ahead of leaving the
+    /// terminal.
     pub(crate) fn redraw_split_footer(
         &mut self,
         frame: &[u8],
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
         let bytes = self.split_footer_frame(frame).unwrap_or_default();
-        self.write_split_bytes(bytes, cancel)
+        if !self.has_graphics_state() {
+            return self.write_split_bytes(bytes, cancel);
+        }
+        self.graphics.invalidate_cell_cache();
+        self.replace_footer_graphics(&bytes, cancel)
     }
 
     /// Whether the footer rows hold something other than the last frame, so a sparse diff would
@@ -675,9 +709,11 @@ impl NativeTerminal {
     ) -> BindingResult<()> {
         let size = self.live_dimensions();
         let room = self.footer_region().map_or(0, |(_, offset)| usize::from(offset));
-        // Rows that leave no room beside the footer are printed over it, and a terminal of
-        // another size than the images were placed for shows them on other rows.
-        let guard = if size != self.terminal_dimensions()
+        // Rows that leave no room beside the footer are printed over it. A footer that takes a new
+        // place, and a terminal of another size than the images were placed for, show them on
+        // other rows.
+        let guard = if self.split_footer_needs_repaint()
+            || size != self.terminal_dimensions()
             || room == 0
             || rows.iter().any(|row| bytes::screen_rows(row, size.0) > room)
         {

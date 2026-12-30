@@ -16,7 +16,7 @@ mod output;
 mod restoration;
 mod runtime;
 mod runtime_protocol;
-mod split_footer;
+pub(crate) mod split_footer;
 pub use split_footer::SplitFooterSettings;
 mod status_queries;
 mod synchronized;

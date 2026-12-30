@@ -1,5 +1,6 @@
 use std::sync::atomic::AtomicBool;
 
+use super::super::split_footer::tests::screen::Screen;
 use super::super::{NativeTerminal, SplitFooterSettings};
 use super::support::*;
 
@@ -127,4 +128,90 @@ fn a_footer_under_the_cursor_reports_the_cells_it_is_drawn_in() {
     let observed = terminal.observation();
     assert_eq!(observed.render_backend, "cell");
     assert_eq!(observed.graphics_proof, "cells");
+}
+
+/// A footer of three rows with a picture on its second one, under a shell that filled the screen.
+struct Shown {
+    terminal: NativeTerminal,
+    screen: Screen,
+}
+
+/// The screen row of the picture: the footer covers rows 5 to 7 of 8.
+const PICTURE_ROW: isize = 6;
+
+impl Shown {
+    fn new() -> Self {
+        let mut shown = Self { terminal: footer_terminal(3), screen: Screen::new(10, 8) };
+        for line in 0..12 {
+            shown.screen.apply(format!("line {line}\r\n").as_bytes());
+        }
+        shown.draw();
+        assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW]);
+        shown
+    }
+
+    /// The worker's order for a commit: pictures of a footer that moves go first.
+    fn draw(&mut self) {
+        self.terminal.retire_moved_footer_graphics(&AtomicBool::new(false));
+        let rect = sytui_engine::PaintRect::new(0, 16, 8, 16);
+        self.terminal
+            .write_committed_graphics_frame(
+                b"\x1b[2J\x1b[1;1H~one\x1b[3;1H~three",
+                Some(&committed_graphics_fixture_rows(0, 3, rect, Some(rect))),
+                8,
+                &AtomicBool::new(false),
+            )
+            .expect("footer frame");
+        self.drain();
+    }
+
+    fn drain(&mut self) {
+        let output = self.terminal.take_output(usize::MAX).expect("output");
+        self.screen.apply(&output);
+    }
+
+    fn write(&mut self, lines: &[&str]) {
+        let lines: Vec<String> = lines.iter().map(|line| (*line).to_owned()).collect();
+        self.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+        self.drain();
+    }
+}
+
+#[test]
+fn rows_written_above_leave_the_footers_picture_on_its_row() {
+    let mut shown = Shown::new();
+    for item in ["a", "b", "c"] {
+        shown.write(&[item]);
+        assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "after {item}");
+    }
+    shown.write(&["d", "e", "f", "g", "h", "i", "j"]);
+    assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "after a burst");
+}
+
+#[test]
+fn a_footer_that_is_placed_again_does_not_leave_its_picture_where_the_screen_scrolled_it() {
+    let mut shown = Shown::new();
+    // Something else used the terminal, so the footer is put at the foot below what it wrote.
+    shown.terminal.replay_modes(&AtomicBool::new(false)).expect("replay");
+    shown.draw();
+    assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "drawn again");
+
+    shown.terminal.replay_modes(&AtomicBool::new(false)).expect("replay");
+    shown.write(&["item"]);
+    assert_eq!(shown.screen.picture_rows(), [0_isize; 0], "gone until the next frame");
+    shown.draw();
+    assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "drawn after the item");
+}
+
+#[test]
+fn a_suspended_footer_leaves_no_picture_for_the_shell_to_scroll_under() {
+    let mut shown = Shown::new();
+    shown.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+    shown.drain();
+    assert_eq!(shown.screen.picture_rows(), [0_isize; 0]);
+
+    shown.screen.apply(b"$ fg\r\n");
+    shown.terminal.resume().expect("resume");
+    shown.draw();
+    assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "only the new footer's");
 }
