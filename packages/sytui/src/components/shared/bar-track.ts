@@ -142,6 +142,7 @@ export function BarTrack(props: BarTrackProps): ReactElement {
   const { before, between } = slideAt(frame, barWidth - segment, smooth);
   if (pixel) {
     // Layout rounds widths to whole cells, so a value is painted by scaling a full-width fill.
+    // The engine scales about the centre only: the translation puts the start edge back.
     const extent =
       percentage === undefined
         ? {
@@ -152,7 +153,7 @@ export function BarTrack(props: BarTrackProps): ReactElement {
             left: "0%",
             width: "100%",
             scale: `${String(percentage / 100)} 1`,
-            transformOrigin: rtl ? "100% 50%" : "0% 50%",
+            translate: `${String((rtl ? 100 - percentage : percentage - 100) / 2)}% 0`,
           };
     return createElement(
       "div",
@@ -171,14 +172,17 @@ export function BarTrack(props: BarTrackProps): ReactElement {
             props.className,
           ),
         }),
-        createElement("div", {
-          className: cn(
-            "absolute top-0 h-full rounded-full",
-            PIXEL_FILL_CLASS_NAME,
-            props.fillClassName,
-          ),
-          style: extent,
-        }),
+        // A fill scaled to nothing still leaves marks, so an empty bar has none.
+        percentage === 0
+          ? null
+          : createElement("div", {
+              className: cn(
+                "absolute top-0 h-full rounded-full",
+                PIXEL_FILL_CLASS_NAME,
+                props.fillClassName,
+              ),
+              style: extent,
+            }),
       ),
       probe,
     );

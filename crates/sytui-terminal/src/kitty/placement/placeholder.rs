@@ -294,9 +294,11 @@ pub(crate) fn encode_vacated_cells(
 /// Each run of cells is positioned absolutely, so the caller brackets the result with
 /// cursor save/restore. Columns past the diacritic table carry no marks and
 /// continue from the cell to their left, as Kitty specifies. Every cell is
-/// written over the background `backdrop` holds for it; without a backdrop the
-/// cells take the terminal's own background. A cell whose own glyph `backdrop`
-/// records is skipped, so text under an image stays readable.
+/// written over the colour `beneath` names for it, that of the picture under this one, and
+/// else over the background `backdrop` holds for it; without either the cells take the
+/// terminal's own background. A cell holds one placeholder, so the background is all that shows
+/// through a transparent picture. A cell whose own glyph `backdrop` records is skipped, so text
+/// under an image stays readable.
 ///
 /// # Errors
 ///
@@ -308,6 +310,7 @@ pub(crate) fn encode_placeholder_cells(
     rect: PlaceholderRect,
     origin: (u32, u32),
     backdrop: Option<&KittyPlaceholderBackdrop>,
+    beneath: impl Fn(u32, u32) -> Option<KittyPlaceholderBackground>,
     touched: &TouchedCells,
 ) -> Result<Vec<u8>, &'static str> {
     let table = &KITTY_PLACEHOLDER_DIACRITICS;
@@ -357,8 +360,10 @@ pub(crate) fn encode_placeholder_cells(
                 let _ = write!(cells, "\x1b[{};{}H", rect.row + 1 + row, rect.column + 1 + column);
                 positioned = true;
             }
-            let background = backdrop
-                .map_or(KittyPlaceholderBackground::Default, |backdrop| backdrop.at(at.0, at.1));
+            let background = beneath(at.0, at.1).unwrap_or_else(|| {
+                backdrop
+                    .map_or(KittyPlaceholderBackground::Default, |backdrop| backdrop.at(at.0, at.1))
+            });
             if current != Some(background) {
                 push_background(&mut cells, background);
                 current = Some(background);
