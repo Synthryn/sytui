@@ -123,6 +123,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `@synthryn/sytui/testing/pixels`: `capture` runs an app behind a scripted Kitty terminal, `pixelGolden` and `diffPixels` compare its pictures, `renderToSvg` writes them. It needs the optional peer `node-pty` and does not run on Windows.
 - `SYTUI_SETTLED_FD=N`: the app writes `settled` to that file descriptor once its first screen is final.
 - `SYTUI_HIDDEN_TEXT=1` puts the words of text drawn as pictures into the cells under them, unseen, so Kitty's own selection and copy find them. Off by default, needs Kitty 0.40 or newer, never inside tmux.
+- `render()` of `@synthryn/sytui/testing` takes `renderer: "kitty"` to test `pixel:` classes and code for the pixel route without a terminal.
 
 ### Changed
 
@@ -439,6 +440,9 @@ All notable changes to SyTUI are documented here. The format follows
 - With `SYTUI_GRAPHICS=kitty` or `SYTUI_RENDERER=kitty`, a window that only inherited `TMUX` no longer gets sequences meant for tmux.
 - `useEnvironment()` reports tmux over SSH, and no longer reports it for a window that only inherited `TMUX`.
 - Text printed above an inline footer has the page's background, like the rest of its row. Text with a background of its own keeps it.
+- A terminal pane no longer ends its program when output repeatedly clears the history and then sets or scrolls a region, or repeats the alignment pattern.
+- Malformed UTF-8 in the output of a terminal pane no longer hides everything after it, and text after many unreadable bytes in one read is kept.
+- With `text: "terminal"` on a Kitty terminal, `pixel:` classes apply to the pixel surfaces and `cell:` classes no longer do.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
