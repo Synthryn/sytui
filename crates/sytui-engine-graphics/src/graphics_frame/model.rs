@@ -372,6 +372,16 @@ pub struct GraphicsFramePlan {
     pub(super) damage_plan: Option<crate::CrossPlaneDamagePlan>,
     /// Source orders of the placements shown above the text of the cells.
     pub(super) above_text: BTreeSet<usize>,
+    pub(super) caret: Option<PictureCaret>,
+}
+
+/// The caret of the focused field, where the text of that field is a picture.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PictureCaret {
+    /// The placement with this source order draws it.
+    Drawn(usize),
+    /// It is out of sight: something covers it, or a clip cuts it off.
+    Unseen,
 }
 
 /// A terminal's verdict on which planned placements it cannot show this frame.
@@ -570,6 +580,17 @@ impl GraphicsFramePlan {
                 .keys()
                 .filter(|order| owned(&self.raster_coverage, order))
                 .all(|order| owned(&self.text_raster_coverage, order))
+    }
+
+    /// Record who draws the caret of the focused field.
+    pub fn record_caret(&mut self, caret: PictureCaret) {
+        self.caret = Some(caret);
+    }
+
+    /// The caret of the focused field; `None` when the terminal's cursor is the caret.
+    #[must_use]
+    pub const fn caret(&self) -> Option<PictureCaret> {
+        self.caret
     }
 
     /// Show the placements at `source_orders` above the text of the cells, not below it.

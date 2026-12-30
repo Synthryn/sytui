@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::{CompositeFrame, GraphicsFramePlacement, GraphicsFramePlan, PaintRect};
+use crate::{CompositeFrame, GraphicsFramePlacement, GraphicsFramePlan, PaintRect, PictureCaret};
 use sytui_engine_frame::WordCells;
 
 /// Hides the words `graphics` draws in the cells of `composite`, and shows those pictures above
@@ -37,10 +37,13 @@ pub(crate) fn hide_words(
     for index in (0..pictures.len()).rev() {
         let (below, above) = pictures.split_at_mut(index + 1);
         let picture = &mut below[index];
-        picture.raised = graphics.draws_only_text(picture.placement.source_order())
+        let source_order = picture.placement.source_order();
+        // The caret goes along with the text it stands in.
+        picture.raised = (graphics.draws_only_text(source_order)
+            || graphics.caret() == Some(PictureCaret::Drawn(source_order)))
             && above.iter().all(|over| {
                 // Above the text pictures cover one another in the order of their source.
-                let in_order = over.placement.source_order() > picture.placement.source_order();
+                let in_order = over.placement.source_order() > source_order;
                 (over.raised && in_order) || !overlap(over.shown, picture.shown)
             });
     }

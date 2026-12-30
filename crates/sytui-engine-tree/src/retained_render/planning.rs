@@ -101,14 +101,19 @@ pub(crate) fn derive_graphics_plan_with_budget(
         Vec::new()
     };
     let outputs = resolve(&candidates, &order, budget, resources)?;
-    let items = rasterized_contexts(
+    let mut items = rasterized_contexts(
         &candidates,
         outputs,
         &order,
         &promotion,
         (geometry, &*resources.text),
     )?;
-    let base = with_rich_scratch(rich_budget, scratch, || {
+    let caret = if profile.raster.is_supported() {
+        super::caret::place(&mut items, &order, &promotion, (grid, budget), resources)?
+    } else {
+        None
+    };
+    let mut base = with_rich_scratch(rich_budget, scratch, || {
         GraphicsFramePlan::for_geometry_with_budget(geometry, budget)
             .and_then(|plan| {
                 plan.with_shared_paint_promotion(
@@ -120,6 +125,9 @@ pub(crate) fn derive_graphics_plan_with_budget(
             .map_err(FramePipelineError::Graphics)
     })?
     .with_revision(revision);
+    if let Some(caret) = caret {
+        base.record_caret(caret);
+    }
 
     Ok(PlannedRasters { base, items, interiors: cell_interiors })
 }
@@ -222,12 +230,10 @@ fn undeclared_foreground(state: &EngineState, pixels: bool) -> crate::PaintColor
 }
 
 /// The box, content box and clip a placement paints in, in pixels where it has a `pixel` placement
-/// and in cells elsewhere; `None` when it paints nothing. With `on_cells` its content keeps to the
-/// cells of that geometry: the caret stands on whole cells, and so does the text around it.
+/// and in cells elsewhere; `None` when it paints nothing.
 fn placement_boxes(
     placement: &crate::LayoutPlacement,
     pixel: Option<&crate::PixelPlacement>,
-    on_cells: Option<&crate::PixelGeometry>,
 ) -> Option<[PaintRect; 3]> {
     let cells = |rect: crate::LayoutRect| PaintRect::new(rect.x, rect.y, rect.width, rect.height);
     // Shadows extend past the node and are clipped only by the viewport
@@ -244,10 +250,6 @@ fn placement_boxes(
             placement.inherited_clip.map(cells),
         ),
     };
-    let content = on_cells.map_or(content, |geometry| {
-        let cell = geometry.identity().cell_dimensions();
-        super::off_grid::cells_in_pixels(placement.content_rect, cell)
-    });
     if bounds.width == 0 || bounds.height == 0 {
         return None;
     }
@@ -306,10 +308,7 @@ fn push_record(
     let moved = solved.map_or(super::model::Moved::No, |solved| {
         solved.moved(|| super::text::mono_leaves_cells(state, node))
     });
-    let on_cells = geometry.filter(|_| solved.is_some() && super::off_grid::is_input(node));
-    let Some([bounds, content_bounds, clip]) =
-        placement_boxes(placement, pixel_placement, on_cells)
-    else {
+    let Some([bounds, content_bounds, clip]) = placement_boxes(placement, pixel_placement) else {
         return Ok(());
     };
     // Without a pixel witness one authored length unit is one cell, and a

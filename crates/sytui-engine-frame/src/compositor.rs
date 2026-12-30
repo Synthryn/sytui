@@ -399,7 +399,7 @@ impl CompositeFrame {
         self
     }
 
-    /// Return the composed cursor, if one is visible.
+    /// Return the composed cursor, if the frame has one.
     #[must_use]
     pub const fn cursor(&self) -> Option<CursorLocation> {
         self.cursor

@@ -34,6 +34,7 @@ impl GraphicsFramePlan {
             damage: Vec::new(),
             damage_plan: None,
             above_text: std::collections::BTreeSet::new(),
+            caret: None,
         }
     }
 

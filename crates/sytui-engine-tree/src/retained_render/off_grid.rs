@@ -2,8 +2,7 @@
 
 use super::model::Moved;
 use crate::{
-    InlineFragment, LayoutPlacement, LayoutRect, LayoutResult, LayoutUnits, PaintRect,
-    PixelDimensions,
+    InlineFragment, LayoutPlacement, LayoutRect, LayoutResult, LayoutUnits, PixelDimensions,
 };
 
 /// A placement as it was solved, in units finer than a cell.
@@ -88,25 +87,8 @@ impl<'a> OffGrid<'a> {
     }
 }
 
-/// The pixels of a box of whole cells.
-pub(super) fn cells_in_pixels(rect: LayoutRect, cell: PixelDimensions) -> PaintRect {
-    let start = |at: i32, size: u32| at.saturating_mul(i32::try_from(size).unwrap_or(i32::MAX));
-    PaintRect::new(
-        start(rect.x, cell.width()),
-        start(rect.y, cell.height()),
-        rect.width.saturating_mul(cell.width()),
-        rect.height.saturating_mul(cell.height()),
-    )
-}
-
 /// The device pixel nearest to `edge`, where `units` make a cell of `cell` pixels.
 fn pixel(edge: i64, units: u32, cell: i64) -> i64 {
     let units = i64::from(units.max(1));
     (2 * edge * cell + units).div_euclid(2 * units)
-}
-
-/// Whether the caret can stand in this box: it only stands on whole cells, and so does the text.
-pub(super) fn is_input(node: &crate::node::RetainedNode) -> bool {
-    // An uncontrolled input has no `value`, only the focus marker.
-    node.properties.contains_key("value") || node.properties.contains_key("inputFocused")
 }

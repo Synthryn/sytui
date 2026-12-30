@@ -135,9 +135,11 @@ fn a_resized_box_drops_the_half_column() {
     assert_eq!(seat(&mut engine, 4), (4, -32));
 }
 
-/// The caret stands on a cell, so what is typed must not move half a column away from it.
+/// The caret is drawn between the letters, so what is typed stands in the middle like any text.
 #[test]
-fn a_centred_input_stays_on_its_caret_column() {
+fn a_centred_input_stands_in_the_middle_like_a_label() {
+    let label = surfaces(&kitty_frame(&mut row(8, "center", &["M"])));
+    assert_eq!(label.len(), 1);
     // Controlled inputs carry `value`, uncontrolled ones only the focus marker.
     for (name, value) in [("value", text("M")), ("inputFocused", PropertyValue::Bool(false))] {
         let mut engine = row(8, "center", &["M"]);
@@ -154,6 +156,6 @@ fn a_centred_input_stays_on_its_caret_column() {
             ],
         );
         assert_eq!(seat(&mut engine, 4).1, -32, "{name}");
-        assert_eq!(surfaces(&kitty_frame(&mut engine)), vec![], "{name}");
+        assert_eq!(surfaces(&kitty_frame(&mut engine)), label, "{name}");
     }
 }

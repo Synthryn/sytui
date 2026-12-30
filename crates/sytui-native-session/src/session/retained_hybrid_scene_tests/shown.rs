@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use sytui_engine::{GraphicsFramePlan, GraphicsFrameResource, PaintResourceRef};
+use sytui_engine::{GraphicsFramePlan, GraphicsFrameResource, PaintRect, PaintResourceRef};
 
 use super::{
     KittyQueryId, KittyTransferFrame, KittyTransferPayload, TransferLimits, TransferMedia,
@@ -77,7 +77,8 @@ impl ShownPictures {
         }
     }
 
-    /// The screen shows the pictures of `plan` in its order, and no other image is held.
+    /// The screen shows the pictures of `plan`, those that overlap in its order, and no other image
+    /// is held.
     pub(super) fn assert_shows(&self, plan: &GraphicsFramePlan) {
         let mut planned: Vec<_> = plan
             .placements()
@@ -90,7 +91,7 @@ impl ShownPictures {
             .map(|(placement, visible)| {
                 let whole = placement.destination();
                 let size = |length: u32| i32::try_from(length).expect("length");
-                Shown {
+                let shown = Shown {
                     resource: placement.resource(),
                     cursor: (visible.y / CELL.1 + 1, visible.x / CELL.0 + 1),
                     source: (
@@ -99,12 +100,23 @@ impl ShownPictures {
                         size(visible.width),
                         size(visible.height),
                     ),
-                }
+                };
+                (shown, visible)
             })
             .collect();
-        let mut shown: Vec<_> = self.placements.values().copied().collect();
-        shown.sort_by_key(|(z, _)| *z);
-        assert_eq!(shown.into_iter().map(|(_, shown)| shown).collect::<Vec<_>>(), planned);
+        assert_eq!(self.placements.len(), planned.len(), "{:?} for {planned:?}", self.placements);
+        let level = |picture: &Shown| {
+            let mut placed = self.placements.values();
+            let (z, _) = placed.find(|(_, shown)| shown == picture).expect("a planned picture");
+            *z
+        };
+        for (index, (over, bounds)) in planned.iter().enumerate() {
+            let top = level(over);
+            for (under, _) in planned[..index].iter().filter(|(_, below)| overlap(*bounds, *below))
+            {
+                assert!(level(under) < top, "{over:?} over {under:?}");
+            }
+        }
         let mut held: Vec<_> = self.images.values().copied().collect();
         let mut resources: Vec<_> =
             plan.resources().iter().map(GraphicsFrameResource::resource).collect();
@@ -112,6 +124,14 @@ impl ShownPictures {
         resources.sort();
         assert_eq!(held, resources, "the terminal holds the images of the plan alone");
     }
+}
+
+fn overlap(a: PaintRect, b: PaintRect) -> bool {
+    let apart = |(start, length): (i32, u32), (other, other_length): (i32, u32)| {
+        start.saturating_add_unsigned(length) <= other
+            || other.saturating_add_unsigned(other_length) <= start
+    };
+    !apart((a.x, a.width), (b.x, b.width)) && !apart((a.y, a.height), (b.y, b.height))
 }
 
 /// The commands that send `resource` as `image`.

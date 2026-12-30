@@ -42,6 +42,14 @@ impl CompositeFrame {
         self.words = self.screen.with_words(ink);
     }
 
+    /// Keep the cursor where it is but do not show it: a picture draws the caret.
+    pub fn hide_cursor(&mut self) {
+        if let Some(cursor) = self.cursor.take() {
+            self.screen.unmark_cursor(cursor.row());
+            self.cursor = Some(cursor.hidden());
+        }
+    }
+
     pub(crate) fn with_words(&self) -> Option<Self> {
         let screen = self.words.clone()?;
         let mut shown = self.clone();
@@ -62,6 +70,14 @@ fn brings_its_own_colours(text: &str) -> bool {
 }
 
 impl ScreenBuffer {
+    /// Take the cursor marker off the cells of `row`.
+    fn unmark_cursor(&mut self, row: usize) {
+        let start = row.saturating_mul(self.columns);
+        for cell in self.storage.cells.iter_mut().skip(start).take(self.columns) {
+            cell.cursor = false;
+        }
+    }
+
     /// The screen with each word as one glyph: a terminal blanks all of a block when one of its
     /// cells is overwritten, as it does with a wide character, so a change rewrites whole words.
     fn with_words(&self, mut ink: impl FnMut(WordCells) -> Option<[u8; 3]>) -> Option<Self> {

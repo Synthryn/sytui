@@ -75,6 +75,7 @@ pub struct FrameDiff {
     rows: usize,
     operations: Vec<DiffOperation>,
     cursor: Option<(usize, usize)>,
+    hidden_cursor: Option<(usize, usize)>,
     cursor_was_visible: bool,
     caret_changed: bool,
     cursor_color: Option<[u8; 3]>,
@@ -89,6 +90,7 @@ impl FrameDiff {
             rows,
             operations: Vec::new(),
             cursor: None,
+            hidden_cursor: None,
             cursor_was_visible: false,
             caret_changed: false,
             cursor_color: None,
@@ -106,6 +108,13 @@ impl FrameDiff {
     #[must_use]
     pub const fn cursor(&self) -> Option<(usize, usize)> {
         self.cursor
+    }
+
+    /// Where the terminal cursor waits unseen while a picture draws the caret: input methods open
+    /// their window there.
+    #[must_use]
+    pub const fn hidden_cursor(&self) -> Option<(usize, usize)> {
+        self.hidden_cursor
     }
 
     /// Whether the previous frame left the terminal cursor shown.
@@ -145,6 +154,18 @@ impl FrameDiff {
         self.cursor = caret;
         self.cursor_was_visible |= previous.is_some();
         self.caret_changed = caret != previous;
+        self
+    }
+
+    /// Places the terminal cursor unseen at `caret`; `previous` is where the previous frame had it.
+    #[must_use]
+    pub fn with_hidden_caret(
+        mut self,
+        caret: Option<(usize, usize)>,
+        previous: Option<(usize, usize)>,
+    ) -> Self {
+        self.hidden_cursor = caret;
+        self.caret_changed |= caret != previous;
         self
     }
 
@@ -349,6 +370,7 @@ pub(crate) fn diff_screens(
         rows,
         operations,
         cursor: next_cursor,
+        hidden_cursor: None,
         cursor_was_visible,
         caret_changed: false,
         cursor_color: None,
