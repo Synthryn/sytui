@@ -16,6 +16,10 @@ function alive(pid: number): boolean {
   }
 }
 
+const failingHandler = (): never => {
+  throw new Error("from the handler");
+};
+
 describe("TerminalSurface running a child process", () => {
   afterEach(unmountAll);
 
@@ -136,13 +140,17 @@ describe("TerminalSurface running a child process", () => {
 
   it("hands what a handler throws to the app's onError and keeps running", async () => {
     const onError = vi.fn<(error: unknown) => void>();
-    const fail = (): never => {
-      throw new Error("from the handler");
-    };
     const script = "printf '\\033]2;build\\007'; printf '\\007'; echo READY; exit 0";
-    const view = await mount(surface(script, { onTitle: fail, onBell: fail, onExit: fail }), {
-      onError,
-    });
+    const view = await mount(
+      surface(script, {
+        onTitle: failingHandler,
+        onBell: failingHandler,
+        onExit: failingHandler,
+      }),
+      {
+        onError,
+      },
+    );
     await eventually(() => expect(onError).toHaveBeenCalledTimes(3));
     expect(view.frame()).toContain("READY");
   });

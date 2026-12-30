@@ -63,10 +63,10 @@ describe("Notice", () => {
     const handles: unknown[] = [];
     const attributes: object = { "data-testid": "mark", "aria-label": "Draft mark" };
     const view = await mount(
-      h(Notice, { ...attributes, ref: (handle: unknown) => handles.push(handle) }, "draft"),
+      h(Notice, { ...attributes, ref: (handle: unknown) => void handles.push(handle) }, "draft"),
       { columns: 30, rows: 6 },
     );
-    view.getByTestId("mark");
+    expect(view.getAllByTestId("mark")).toHaveLength(1);
     expect(handles.length).toBeGreaterThan(0);
   });
 });

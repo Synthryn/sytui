@@ -100,19 +100,15 @@ function fitting(
   return most;
 }
 
-/** The measured rows of the drawn toasts: what `fitting` decides from. */
-function useToastHeights(
-  region: RefObject<DirectHandle | null>,
-  shown: RefObject<readonly { readonly key: string }[]>,
-) {
+/** The measured rows of the toasts on screen, by key; `drawn` lists their keys top down. */
+function useToastHeights(region: RefObject<DirectHandle | null>) {
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
-  const measure = useEvent((): void => {
+  const measure = useEvent((drawn: readonly { readonly key: string }[]): void => {
     const own = region.current;
     if (own === null) return;
-    const drawn = toastsIn(own);
     let next: Map<string, number> | null = null;
-    for (const [at, toast] of drawn.entries()) {
-      const key = shown.current?.[at]?.key;
+    for (const [at, toast] of toastsIn(own).entries()) {
+      const key = drawn[at]?.key;
       const height = publicInstanceOf(toast).getRect()?.height;
       if (key === undefined || height === undefined || height === heights.get(key)) continue;
       next ??= new Map(heights);
@@ -248,11 +244,9 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   const [hovered, setHovered] = useState(false);
   const [within, setWithin] = useState(false);
   const { visibleToasts } = state;
-  const shownToasts = useRef<readonly QueuedToast<Content>[]>([]);
-  const { heights, measure } = useToastHeights(region, shownToasts);
+  const { heights, measure } = useToastHeights(region);
   const fits = fitting(visibleToasts, heights, useRenderContext().viewport.rows);
   const toastsOnScreen = visibleToasts.slice(0, fits);
-  shownToasts.current = toastsOnScreen;
   const held = hovered || within;
   useToastTimers(toastsOnScreen, held, (key) => state.close(key));
   const { track, forget } = useToastFocus(region, visibleToasts, fits);
@@ -302,7 +296,7 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
         ...attributes,
         ...(centred ? {} : pointerProps),
         layer: "system",
-        onLayoutChange: measure,
+        onLayoutChange: () => measure(toastsOnScreen),
         ...(vertical === "top" ? { placementRow: 1 } : { placementBottom: 1 }),
         ...(centred ? {} : trailing ? { placementRight: 1 } : { placementColumn: 1 }),
         role: "region",

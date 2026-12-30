@@ -12,6 +12,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useAscii } from "../../react/root-context.ts";
@@ -209,7 +210,7 @@ export function ResizablePanelGroup(props: ResizablePanelGroupProps): ReactEleme
   if (stored.signature !== signature) setStored({ signature, sizes: kept });
   const sizes = controlled ?? kept;
   /** What a folded panel had, by its place, so that unfolding gives it back. */
-  const folded = useRef(new Map<number, number>());
+  const [folded] = useState(() => new Map<number, number>());
   const commit = (next: number[]): void => {
     if (next.every((size, at) => Math.abs(size - (sizes[at] ?? 0)) < 0.001)) return;
     if (controlled === undefined) setStored({ signature, sizes: next });
@@ -257,10 +258,10 @@ export function ResizablePanelGroup(props: ResizablePanelGroupProps): ReactEleme
     const other = sizes[at === index ? index + 1 : index];
     if (panel?.collapsible !== true || own === undefined || other === undefined) return false;
     let size = 0;
-    if (own > 0) folded.current.set(at, own);
+    if (own > 0) folded.set(at, own);
     else {
       size = Math.min(
-        folded.current.get(at) ?? Math.max(panel.defaultSize ?? 0, panel.minSize ?? 0),
+        folded.get(at) ?? Math.max(panel.defaultSize ?? 0, panel.minSize ?? 0),
         own + other,
       );
     }
@@ -350,47 +351,44 @@ function gripGlyph(
   return ascii ? "=" : "━";
 }
 
-/** The line between two panels: a `separator` that moves with the pointer and the arrow keys. */
-export function ResizableHandle(props: ResizableHandleProps): ReactElement {
-  const group = useGroup("ResizableHandle");
-  const index = useContext(PlaceContext);
-  const { direction, locale } = useLocale();
-  const [low, high] = group.range(index);
-  const size = group.sizes[index] ?? 0;
-  // A handle without a panel on each side moves nothing.
-  const isDisabled = props.isDisabled === true || index < 0 || group.sizes[index + 1] === undefined;
-  const horizontal = group.orientation === "horizontal";
-  const line: Orientation = horizontal ? "vertical" : "horizontal";
-  const sign = horizontal && direction === "rtl" ? -1 : 1;
+/** The size a key asks of the panel before a handle; null for a key that moves nothing. */
+function keyTarget(
+  key: string,
+  [grow, shrink]: readonly [string, string],
+  size: number,
+  step: number,
+  [low, high]: readonly [number, number],
+): number | null {
+  if (key === grow) return size + step;
+  if (key === shrink) return size - step;
+  if (key === "Home") return low;
+  return key === "End" ? high : null;
+}
 
-  const onKeyDown = (event: KeyboardEvent): void => {
-    const modified = event.modifiers.some((key) => ["ctrl", "alt", "meta", "super"].includes(key));
-    const grow = horizontal ? (sign === 1 ? "ArrowRight" : "ArrowLeft") : "ArrowDown";
-    const shrink = horizontal ? (sign === 1 ? "ArrowLeft" : "ArrowRight") : "ArrowUp";
-    let target: number | null = null;
-    if (event.key === grow) target = size + group.keyboardResizeBy;
-    else if (event.key === shrink) target = size - group.keyboardResizeBy;
-    else if (event.key === "Home") target = low;
-    else if (event.key === "End") target = high;
-    if (!modified && !isDisabled && event.key === "Enter" && group.toggle(index)) {
-      event.preventDefault();
-      return;
-    }
-    if (modified || isDisabled || target === null) {
-      event.continuePropagation();
-      return;
-    }
-    event.preventDefault();
-    group.resize(index, target, "key");
-  };
-  const { ref: outer } = useRefProp(props);
-  const { focusableProps, ref, handle, isFocused, isFocusVisible } = useFocusable({
-    isDisabled,
-    onKeyDown,
-    ref: outer,
-  });
-  const { hoverProps, isHovered } = useHover({ isDisabled });
+/** The arrow keys that grow and shrink the panel before a handle. */
+function resizeKeys(horizontal: boolean, sign: number): readonly [string, string] {
+  if (!horizontal) return ["ArrowDown", "ArrowUp"];
+  return sign === 1 ? ["ArrowRight", "ArrowLeft"] : ["ArrowLeft", "ArrowRight"];
+}
 
+/** A handle's drag, and the double click that resets the sizes. */
+function useHandleDrag({
+  group,
+  index,
+  size,
+  sign,
+  horizontal,
+  isDisabled,
+  handle,
+}: {
+  readonly group: GroupValue;
+  readonly index: number;
+  readonly size: number;
+  readonly sign: number;
+  readonly horizontal: boolean;
+  readonly isDisabled: boolean;
+  readonly handle: RefObject<DirectHandle | null>;
+}) {
   /** Where the drag began: the pointer's cell, the size before it, and percent per cell. */
   const grab = useRef<{ cell: number; size: number; perCell: number } | null>(null);
   const [isDragging, setDragging] = useState(false);
@@ -416,8 +414,8 @@ export function ResizableHandle(props: ResizableHandleProps): ReactElement {
   const onPointerMove = useEvent((event: PointerEvent): void => {
     const from = grab.current;
     if (from === null) return;
-    const size = from.size + (cellOf(event) - from.cell) * sign * from.perCell;
-    group.resize(index, size, "pointer");
+    const dragged = from.size + (cellOf(event) - from.cell) * sign * from.perCell;
+    group.resize(index, dragged, "pointer");
   });
   const release = useEvent((): void => {
     grab.current = null;
@@ -430,16 +428,60 @@ export function ResizableHandle(props: ResizableHandleProps): ReactElement {
   useLayoutEffect(() => {
     if (isDisabled) release();
   }, [isDisabled, release]);
+  return { isDragging, onPointerDown, onPointerMove, onPointerUp, onPointerCancel: release };
+}
 
+/** The line between two panels: a `separator` that moves with the pointer and the arrow keys. */
+export function ResizableHandle(props: ResizableHandleProps): ReactElement {
+  const group = useGroup("ResizableHandle");
+  const index = useContext(PlaceContext);
+  const { direction, locale } = useLocale();
+  const [low, high] = group.range(index);
+  const size = group.sizes[index] ?? 0;
+  // A handle without a panel on each side moves nothing.
+  const isDisabled = props.isDisabled === true || index < 0 || group.sizes[index + 1] === undefined;
+  const horizontal = group.orientation === "horizontal";
+  const line: Orientation = horizontal ? "vertical" : "horizontal";
+  const sign = horizontal && direction === "rtl" ? -1 : 1;
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const modified = event.modifiers.some((key) => ["ctrl", "alt", "meta", "super"].includes(key));
+    const target = keyTarget(
+      event.key,
+      resizeKeys(horizontal, sign),
+      size,
+      group.keyboardResizeBy,
+      [low, high],
+    );
+    if (!modified && !isDisabled && event.key === "Enter" && group.toggle(index)) {
+      event.preventDefault();
+      return;
+    }
+    if (modified || isDisabled || target === null) {
+      event.continuePropagation();
+      return;
+    }
+    event.preventDefault();
+    group.resize(index, target, "key");
+  };
+  const { ref: outer } = useRefProp(props);
+  const { focusableProps, ref, handle, isFocused, isFocusVisible } = useFocusable({
+    isDisabled,
+    onKeyDown,
+    ref: outer,
+  });
+  const { hoverProps, isHovered } = useHover({ isDisabled });
+
+  const drag = useHandleDrag({ group, index, size, sign, horizontal, isDisabled, handle });
   const values: ResizableHandleRenderProps = {
     orientation: line,
     isHovered,
-    isDragging,
+    isDragging: drag.isDragging,
     isFocused,
     isFocusVisible,
     isDisabled,
   };
-  const lit = isFocusVisible || isHovered || isDragging;
+  const lit = isFocusVisible || isHovered || drag.isDragging;
   const rule = createElement(Separator, {
     orientation: line,
     ...(lit ? { className: "border-ring" } : {}),
@@ -472,10 +514,10 @@ export function ResizableHandle(props: ResizableHandleProps): ReactElement {
       ...resolved,
       ...focusableProps,
       ...hoverProps,
-      onPointerDown,
-      onPointerMove,
-      onPointerUp,
-      onPointerCancel: release,
+      onPointerDown: drag.onPointerDown,
+      onPointerMove: drag.onPointerMove,
+      onPointerUp: drag.onPointerUp,
+      onPointerCancel: drag.onPointerCancel,
       role: "separator",
       "aria-orientation": line,
       "aria-valuenow": Math.round(size),

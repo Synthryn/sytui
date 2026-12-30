@@ -316,10 +316,16 @@ describe("CommandPalette", () => {
 
   it("keeps the input on its line while the number of results changes", async () => {
     const view = await mount(palette(), SIZE);
-    const before = view.frame().split("\n").findIndex((line) => line.includes("Type a command"));
+    const before = view
+      .frame()
+      .split("\n")
+      .findIndex((line) => line.includes("Type a command"));
     await view.user.keyboard("zzz");
     await eventually(() => expect(view.frame()).toContain("No matching commands"));
-    const after = view.frame().split("\n").findIndex((line) => line.includes("zzz"));
+    const after = view
+      .frame()
+      .split("\n")
+      .findIndex((line) => line.includes("zzz"));
     expect(after).toBe(before);
   });
 

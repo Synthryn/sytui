@@ -258,9 +258,13 @@ describe("Sidebar", () => {
   it("keeps the id and data attributes of SidebarContent", async () => {
     const attributes: object = { id: "middle", "data-testid": "content" };
     const view = await mount(
-      h(SidebarProvider, null, h(Sidebar, null, h(SidebarContent, attributes, h("span", null, "x")))),
+      h(
+        SidebarProvider,
+        null,
+        h(Sidebar, null, h(SidebarContent, attributes, h("span", null, "x"))),
+      ),
     );
-    view.getByTestId("content");
+    expect(view.getAllByTestId("content")).toHaveLength(1);
   });
 
   it("names a group by its label only when it has one, and lets the caller's name win", async () => {
@@ -285,8 +289,8 @@ describe("Sidebar", () => {
     );
     const groups = view
       .accessibility()
-      .nodes.filter((node) => node.role === "group")
-      .map((node) => node.name);
+      .nodes.filter((entry) => entry.role === "group")
+      .map((entry) => entry.name);
     expect(groups).toEqual(["Heading", "Bare", "Theirs"]);
   });
 });

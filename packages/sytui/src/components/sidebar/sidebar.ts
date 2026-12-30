@@ -243,15 +243,15 @@ export function SidebarContent(props: SidebarSectionProps): ReactElement {
 }
 
 /** Items that belong together, named by their `SidebarGroupLabel`. */
-export function SidebarGroup(props: SidebarSectionProps): ReactElement {
+export function SidebarGroup(
+  props: SidebarSectionProps & { "aria-label"?: string; "aria-labelledby"?: string },
+): ReactElement {
   const id = useId();
   const [hasLabel, setHasLabel] = useState(false);
   const label = useMemo(() => ({ id, setMounted: setHasLabel }), [id]);
   // A caller's own name wins, and without a label there is nothing to point at.
-  const own: { readonly "aria-label"?: string; readonly "aria-labelledby"?: string } = props;
   const labelledBy =
-    own["aria-labelledby"] ??
-    (hasLabel && own["aria-label"] === undefined ? id : undefined);
+    props["aria-labelledby"] ?? (hasLabel && props["aria-label"] === undefined ? id : undefined);
   return createElement(
     GroupLabelContext.Provider,
     { value: label },
