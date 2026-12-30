@@ -416,6 +416,7 @@ All notable changes to SyTUI are documented here. The format follows
 - With a split footer, items printed while the window is resized, or more than 2 MiB at once, are no longer lost, and the app no longer stands still for seconds.
 - With pixel graphics, a filled child meets the border of its rounded parent, and a very tall box keeps its border and corners.
 - With a split footer, a window that gets narrower no longer erases printed lines in Kitty, WezTerm, tmux and terminals that cut lines, and the footer is drawn again after a line taller than the room above it.
+- Scrolling a translucent panel sends only the parts at the edges of the view again, not the whole panel.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
