@@ -361,9 +361,10 @@ pub(crate) struct DecodedText {
 }
 
 pub(crate) fn decode_utf8(input: &[u8]) -> DecodedText {
-    // Every unit takes at least one input byte, so neither grows as it is filled.
+    // The exact sizes of well-formed text: a unit for each byte that does not continue a character.
+    let starts = input.iter().filter(|&&byte| byte & 0xc0 != 0x80).count();
     let mut text = String::with_capacity(input.len());
-    let mut units = Vec::with_capacity(input.len());
+    let mut units = Vec::with_capacity(starts);
     let mut malformed_count = 0;
     let mut source_start = 0;
     let mut push = |character: char, length: usize, replacement: bool| {
