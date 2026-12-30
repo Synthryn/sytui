@@ -37,6 +37,10 @@ npx sytui test                                  # every *.test.* file
 npx sytui test src/app.test.tsx -- --test-reporter=spec
 ```
 
+Without file names it runs every `*.test.*` file below the folder you start it in, except those in
+`node_modules` and in the `dist`, `build`, `target` and `coverage` folders of that folder or of a
+package in it (one with a `package.json`).
+
 ## Five rules
 
 1. Do not sleep. Use `findByRole`, `waitFor`, or `user.advanceTime` for motion.

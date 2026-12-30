@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -38,6 +38,28 @@ describe("sytui test", () => {
     expect(output).toContain("adds");
     expect(code).toBe(0);
     expect(existsSync(join(directory, ".sytui-dev"))).toBe(false);
+  });
+
+  it("leaves out only the output folders of the project and its packages", async () => {
+    const directory = project(`test("top", () => {});`);
+    const add = (path: string, name: string): void => {
+      mkdirSync(join(directory, path), { recursive: true });
+      writeFileSync(
+        join(directory, path, `${name}.test.mjs`),
+        `import { test } from "node:test";\ntest("${name}", () => {});`,
+      );
+    };
+    add("src/build", "in-source-build");
+    add("src/coverage", "in-source-coverage");
+    add("dist", "built-root");
+    add("packages/a/dist", "built-package");
+    writeFileSync(join(directory, "packages/a/package.json"), "{}");
+    const { code, output } = await run(directory);
+    expect(code).toBe(0);
+    expect(output).toContain("in-source-build");
+    expect(output).toContain("in-source-coverage");
+    expect(output).not.toContain("built-root");
+    expect(output).not.toContain("built-package");
   });
 
   it("fails with the runner's exit code and points at the source line", async () => {

@@ -1,10 +1,15 @@
 import { lstat, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
+/** Never a source, wherever they are. */
 const IGNORED_NAMES: Record<string, true> = {
   node_modules: true,
   ".git": true,
   ".sytui-dev": true,
+};
+
+/** Output directories of a build where it writes them; deeper down, `src/build/` is source. */
+const OUTPUT_NAMES: Record<string, true> = {
   dist: true,
   build: true,
   target: true,
@@ -41,9 +46,13 @@ async function walk(path: string, into: Map<string, string>, root: boolean): Pro
   } catch {
     return;
   }
+  const output = root || entries.includes("package.json");
   await Promise.all(
     entries
-      .filter((name) => !Object.hasOwn(IGNORED_NAMES, name))
+      .filter(
+        (name) =>
+          !Object.hasOwn(IGNORED_NAMES, name) && !(output && Object.hasOwn(OUTPUT_NAMES, name)),
+      )
       .map((name) => walk(join(path, name), into, false)),
   );
 }
