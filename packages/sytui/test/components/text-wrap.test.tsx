@@ -61,6 +61,21 @@ describe("flow text wrapping", () => {
     },
   );
 
+  it.each(["p", "h2", "summary", "td"])("keeps the words of a %s whole in a row", async (tag) => {
+    const long = "Send a message when a build ends or fails today";
+    const rows = await rowsOf(
+      h(
+        "div",
+        { className: "flex" },
+        h(tag, null, "Notifications"),
+        h("div", { className: "flex-1" }, h("p", null, "Yesterday")),
+        h("div", null, long),
+      ),
+    );
+    expect(rows[0]).toContain("Notifications");
+    expect(rows[0]).toContain("Yesterday");
+  });
+
   it("breaks a token longer than the box at the box edge, and lets it overflow under break-normal", async () => {
     const token = "abcdefghijklmnopqrstuvwxyz ok";
     const whole = await rowsOf(
