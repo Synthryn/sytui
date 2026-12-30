@@ -323,6 +323,12 @@ fn a_box_centred_on_half_a_row_is_hit_where_it_is_drawn() {
 
     let (event, _, authority, dispatcher, ..) = applied;
     let geometry = Arc::new(event.applied.expect("applied").geometry);
+    // By these the host tells whether a held button is still under the pointer.
+    let top = |node: u64| {
+        let held = geometry.placements.iter().find(|held| held.native_node.get() == node);
+        held.expect("box").pixel_box.map(|pixels| pixels.top)
+    };
+    assert_eq!([2, 3, 4].map(top), [None, Some(11), Some(11)]);
     let previous = PreviousReceipt {
         authority: Some(&authority),
         dispatcher: dispatcher.as_ref(),

@@ -58,18 +58,31 @@ struct Moved {
 /// How far each box of a layout is painted off its cells.
 #[derive(Debug)]
 pub struct HalfRows {
-    cell_height: u32,
+    cell: crate::PixelDimensions,
     moved: Vec<Moved>,
 }
 
 impl HalfRows {
+    /// The pixels of a cell.
+    #[must_use]
+    pub const fn cell(&self) -> crate::PixelDimensions {
+        self.cell
+    }
+
+    /// How many pixels below its cells the box at `index` is painted (negative: above); `None` for
+    /// one painted on them.
+    #[must_use]
+    pub fn below(&self, index: usize) -> Option<i32> {
+        self.moved.get(index).map(|moved| moved.rows).filter(|rows| *rows != 0)
+    }
+
     /// The first row of pixels `placement`, the one at `index`, is visible on, and the first past
     /// it. `None` for a box painted on its cells, and for one its clip hides.
     #[must_use]
     pub fn visible_rows(&self, index: usize, placement: &LayoutPlacement) -> Option<(i64, i64)> {
         let moved = self.moved.get(index).filter(|moved| moved.rows != 0 || moved.clip != 0)?;
         let edges = |rect: LayoutRect, by: i32| {
-            let edge = |row: i64| row * i64::from(self.cell_height) + i64::from(by);
+            let edge = |row: i64| row * i64::from(self.cell.height()) + i64::from(by);
             (edge(rect.y.into()), edge(i64::from(rect.y) + i64::from(rect.height)))
         };
         let (top, bottom) = edges(placement.shown_rect(), moved.rows);
@@ -155,11 +168,11 @@ pub(crate) fn half_rows(state: &EngineState, layout: &LayoutResult) -> Option<Ha
     if !state.pixel_text || !placements.iter().any(shifts) {
         return None;
     }
-    let cell_height = state.cell_pixel_metrics?.height();
+    let cell = state.cell_pixel_metrics?;
     let mut boxes = Boxes {
         state,
         placements,
-        scale: LengthScale::new(cell_height),
+        scale: LengthScale::new(cell.height()),
         by_id: BTreeMap::new(),
         overlays: BTreeMap::new(),
         inside: BTreeMap::new(),
@@ -190,5 +203,5 @@ pub(crate) fn half_rows(state: &EngineState, layout: &LayoutResult) -> Option<Ha
             moved[index] = Some(boxes.moved(index, around[index].and_then(|outer| moved[outer])));
         }
     }
-    Some(HalfRows { cell_height, moved: moved.into_iter().flatten().collect() })
+    Some(HalfRows { cell, moved: moved.into_iter().flatten().collect() })
 }

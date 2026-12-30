@@ -16,7 +16,7 @@ use sytui_protocol::PropertyValue;
 pub(in crate::session) fn native_hit_regions(
     engine: &Engine,
     geometry: &NativeInteractionGeometry,
-    (layout, overlays): (&LayoutResult, &[LayoutOverlay]),
+    (layout, overlays, half_rows): (&LayoutResult, &[LayoutOverlay], Option<&HalfRows>),
     bind_modal_scopes: bool,
 ) -> BindingResult<Vec<HitRegion>> {
     let mut facts = HitNodeFacts::of(engine);
@@ -29,7 +29,7 @@ pub(in crate::session) fn native_hit_regions(
         }
         regions.push(hit);
     }
-    if let Some(areas) = ExactAreas::of(engine, layout, overlays) {
+    if let Some(areas) = ExactAreas::of(layout, overlays, half_rows) {
         for region in &mut regions {
             region.exact = areas.of_region(region);
         }
@@ -42,7 +42,7 @@ enum Drawn<'a> {
     /// They were solved in pixels.
     Solved(LayoutUnits, &'a LayoutPlacements),
     /// They are half a row off their cells.
-    HalfRows(HalfRows, u32),
+    HalfRows(&'a HalfRows),
 }
 
 /// Where the boxes of a layout are drawn, for pointers that report pixels; absent where all of
@@ -54,14 +54,15 @@ struct ExactAreas<'a> {
 }
 
 impl<'a> ExactAreas<'a> {
-    fn of(engine: &Engine, layout: &'a LayoutResult, overlays: &[LayoutOverlay]) -> Option<Self> {
+    fn of(
+        layout: &'a LayoutResult,
+        overlays: &[LayoutOverlay],
+        half_rows: Option<&'a HalfRows>,
+    ) -> Option<Self> {
         let cells = &layout.placements;
         let drawn = match cells.exact() {
             Some((units, solved)) => Drawn::Solved(units, solved),
-            None => {
-                let cell_height = engine.cell_pixel_metrics()?.height();
-                Drawn::HalfRows(engine.half_rows(layout)?, cell_height)
-            }
+            None => Drawn::HalfRows(half_rows?),
         };
         let boxes = cells.iter().enumerate().filter(|(_, placement)| !placement.is_overlay);
         let boxes = boxes.map(|(index, placement)| (placement.id, index));
@@ -89,10 +90,11 @@ impl<'a> ExactAreas<'a> {
                 let (width, height) = units.cell_pixels();
                 (part(pixels.x, pixels.width, width), part(pixels.y, pixels.height, height))
             }
-            Drawn::HalfRows(half_rows, cell_height) => {
+            Drawn::HalfRows(half_rows) => {
+                let height = half_rows.cell().height();
                 let (top, bottom) = half_rows.visible_rows(index, placement)?;
                 let columns = (clip.column * 256, (clip.column + i64::from(clip.width)) * 256);
-                (columns, (edge(top, *cell_height), edge(bottom, *cell_height)))
+                (columns, (edge(top, height), edge(bottom, height)))
             }
         };
         Some(ExactArea { left, top, right, bottom })
@@ -114,9 +116,10 @@ pub(in crate::session) fn patch_hit_geometry(
     if retained.region_count() != base.hit_regions.len() || retained.has_slop() {
         return None;
     }
-    let patch = base.patched(layout, scroll_anchors, witness)?;
+    let half_rows = engine.half_rows(layout);
+    let patch = base.patched((layout, half_rows.as_ref()), scroll_anchors, witness)?;
     // No overlay is shown over a patched geometry.
-    let areas = ExactAreas::of(engine, layout, &[]);
+    let areas = ExactAreas::of(layout, &[], half_rows.as_ref());
     let mut updates = Vec::with_capacity(patch.moved_regions.len());
     for index in &patch.moved_regions {
         let (Some(held), Some(moved)) =

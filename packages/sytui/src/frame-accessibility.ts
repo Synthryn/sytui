@@ -10,7 +10,7 @@ import { attachLinearFields } from "./linear-output.ts";
 import type { DirectFrameHost } from "./host-source.ts";
 import type { SytuiAppOptions, SytuiFrameAccessibility, SytuiFrameNode } from "./facade-types.ts";
 
-/** The border box in device pixels from the top left of the surface; null in cell layout. */
+/** The border box in device pixels from the top left of the surface. */
 function pixelRect({ rect, pixelBox }: NativeGeometryPlacement): SytuiFrameNode["pixelRect"] {
   if (pixelBox === undefined) return null;
   const { left, top, width, height, cellWidth, cellHeight } = pixelBox;
@@ -29,6 +29,7 @@ function frameAccessibility(
   commit: NativeAppliedCommit,
   hovered: bigint | null,
   testIdOf: (node: bigint) => string | undefined,
+  pixelLayout: boolean,
 ): SytuiFrameAccessibility {
   const { accessibility } = artifacts;
   const published = new Map(accessibility.nodes.map((node) => [node.id, node]));
@@ -55,7 +56,8 @@ function frameAccessibility(
         bounds: visible,
         rect: Object.freeze({ ...placement.rect }),
         contentRect: Object.freeze({ ...placement.contentRect }),
-        pixelRect: pixelRect(placement),
+        // In cell layout the pixels of a box only say where the pointer meets it.
+        pixelRect: pixelLayout ? pixelRect(placement) : null,
         focused: focusedNodeId === placement.node,
         hovered: hover.has(placement.node),
       }),
@@ -108,6 +110,7 @@ export function frameObservation(
   artifacts: () => InputInteractionArtifactSnapshot | null | undefined,
   accepted: (commit: NativeAppliedCommit | null) => void,
   interaction?: object,
+  pixelLayout = false,
 ): { readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void } {
   if (observer === undefined) return {};
   attachLinearFields(observer, direct.events?.fields);
@@ -124,7 +127,8 @@ export function frameObservation(
       ? { ...current, accessibility: announcedAlready(current.accessibility) }
       : current;
     try {
-      observer(frameAccessibility(told, commit, direct.styleNodes().hovered, direct.testIdOf));
+      const { hovered } = direct.styleNodes();
+      observer(frameAccessibility(told, commit, hovered, direct.testIdOf, pixelLayout));
     } catch {
       // An observer's exception must not take the application down.
     }

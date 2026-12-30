@@ -239,6 +239,32 @@ describe("frame accessibility observation", () => {
     expect(frames).toHaveLength(1);
   });
 
+  it.each([
+    [false, null],
+    [true, { x: 20, y: 70, width: 40, height: 20 }],
+  ])("reports the pixels of a box only in pixel layout (%s)", async (pixelLayout, expected) => {
+    const { fixture } = setup();
+    const frames: SytuiFrameAccessibility[] = [];
+    const hook = frameObservation(
+      (frame) => frames.push(frame),
+      { ...idleEvents, testIdOf: (node) => testIdIn(fixture, node) },
+      () => fixture.snapshots.at(-1),
+      () => undefined,
+      undefined,
+      pixelLayout,
+    );
+    const commit = commitFor(fixture, { send: { column: 2, row: 3, width: 4, height: 1 } });
+    const pixelBox = { left: 0, top: 10, width: 40, height: 20, cellWidth: 10, cellHeight: 20 };
+    const geometry = defined(commit.geometry, "geometry");
+    const placements = geometry.placements.map((placement) => ({ ...placement, pixelBox }));
+    defined(
+      hook.onAcceptedAppliedCommit,
+      "hook",
+    )({ ...commit, geometry: { ...geometry, placements } });
+    await Promise.resolve();
+    expect(frames.at(-1)?.nodes[0]?.pixelRect).toEqual(expected);
+  });
+
   it("does no work without an observer, and ignores a null reset commit", () => {
     const accepted = vi.fn<(commit: NativeAppliedCommit | null) => void>();
     const artifacts = vi.fn<() => undefined>(() => undefined);

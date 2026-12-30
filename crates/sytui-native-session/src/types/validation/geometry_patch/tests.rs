@@ -84,7 +84,7 @@ fn bindings() -> Vec<TargetBinding> {
 
 /// The full assembly of `layout`, the geometry a patch must reproduce.
 fn assembled(layout: &LayoutResult) -> NativeInteractionGeometry {
-    NativeInteractionGeometry::from_layout(layout, &[], 1, 1, 1, 1, (&BTreeSet::new(), &[]))
+    NativeInteractionGeometry::from_layout((layout, None), &[], 1, 1, 1, 1, (&BTreeSet::new(), &[]))
         .expect("layout geometry")
         .bind_targets(&bindings(), &[])
         .expect("bound geometry")
@@ -94,7 +94,7 @@ fn patched(
     base: &NativeInteractionGeometry,
     layout: &LayoutResult,
 ) -> Option<super::GeometryPatch> {
-    base.patched(layout, &[], base.witness.clone())
+    base.patched((layout, None), &[], base.witness.clone())
 }
 
 fn assert_reproduces(base: &NativeInteractionGeometry, layout: &LayoutResult) -> Vec<usize> {
