@@ -44,8 +44,11 @@ fn apply(engine: &mut Engine, transaction: u64, mut mutations: Vec<Mutation>) {
 }
 
 fn frame(engine: &mut Engine) -> CommittedFrame {
+    frame_with(engine, FramePipelineOptions::new(COLUMNS))
+}
+
+fn frame_with(engine: &mut Engine, mut options: FramePipelineOptions) -> CommittedFrame {
     // Pixel graphics come with direct colour, which the blend under a translucent box reads.
-    let mut options = FramePipelineOptions::new(COLUMNS);
     options.ansi.capabilities.color_depth = AnsiColorDepth::TrueColor;
     let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
     let layout = engine.layout(viewport).expect("layout");
@@ -152,6 +155,58 @@ fn cells_fill_the_box_and_corner_cells_keep_the_color_behind_it() {
             "corner cell ({row}, {column}) shows the root behind the arc"
         );
     }
+}
+
+/// A frame for a terminal that continues the first and last column into its window margin.
+fn frame_with_filled_margin(mutations: Vec<Mutation>) -> CommittedFrame {
+    let options =
+        FramePipelineOptions { edge_cells_fill_margin: true, ..FramePipelineOptions::new(COLUMNS) };
+    frame_with(&mut engine(mutations), options)
+}
+
+#[test]
+fn a_rounded_box_at_the_window_edge_leaves_its_outermost_column_the_color_behind_it() {
+    let left = frame_with_filled_margin(card_scene());
+    let mut at_right = card_scene();
+    at_right.push(style(ROOT, "align-items", text("end")));
+    let right = frame_with_filled_margin(at_right);
+    for (frame, column, inner, far) in [(&left, 0_u8, 1, 11), (&right, 19, 18, 8)] {
+        let edge = usize::from(column);
+        let (root, card) = (background(frame, 7, edge), background(frame, 3, inner));
+        assert_ne!(card, root);
+        assert!((0..6).all(|row| background(frame, row, edge) == root), "column {edge}");
+        assert_eq!(background(frame, 3, far), card, "the side inside the window stays cells");
+        let column = PaintRect::new(i32::from(column) * 8, 0, CELL.0, 6 * CELL.1);
+        let shown = destinations(frame);
+        assert_eq!(shown.len(), 3, "{shown:?}");
+        assert!(shown.contains(&column), "{shown:?}");
+    }
+}
+
+#[test]
+fn a_fill_across_the_outermost_column_of_a_rounded_box_shows_over_its_picture() {
+    let mut scene = card_scene();
+    scene.extend(pill());
+    scene.push(style(CARD, "padding-left", PropertyValue::Integer(0)));
+    scene.push(style(PILL, "radius", PropertyValue::Integer(0)));
+    let frame = frame_with_filled_margin(scene);
+    let graphics = frame.graphics();
+    let top = graphics
+        .placements()
+        .iter()
+        .rfind(|placement| {
+            let rect = placement.destination();
+            rect.x == 0 && rect.y <= 32 && i64::from(rect.y) + i64::from(rect.height) > 32
+        })
+        .expect("a picture covers the fill's first cell");
+    let resource = graphics
+        .resources()
+        .iter()
+        .find(|resource| resource.resource() == top.resource())
+        .expect("its pixels");
+    let row = usize::try_from(32 - top.destination().y).expect("row");
+    let at = (row * resource.width() as usize) * 4;
+    assert_eq!(resource.rgba()[at..at + 4], [0x15, 0x80, 0x3d, 0xff]);
 }
 
 #[test]

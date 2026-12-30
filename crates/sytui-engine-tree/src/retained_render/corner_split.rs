@@ -9,6 +9,10 @@
 //! the box and the arc's transparent pixels show it. For the same reason a box
 //! with an image beneath it (a shadow, a gradient, a translucent scrim) stays
 //! whole pixels: its cells would be hidden under that image.
+//!
+//! A terminal that continues the first and last column into its window margin would show the
+//! fill beside such an arc, outside the box. There the box's whole outermost column joins its
+//! corner blocks.
 
 use super::lowering::{effective_context_opacity, opacity_path, scope_shapes};
 use super::model::{DirectRasterGroup, intersect_rect, paint_rect, union_rect};
@@ -19,7 +23,7 @@ use crate::CellInterior;
 use crate::RasterClipShape;
 use crate::{
     CornerRadii, FramePipelineError, PaintClipShape, PaintContextId, PaintNode, PaintOrder,
-    PaintOrderEntry, PaintRect, PaintStackingContextKind, PaintTransform, PixelGeometry,
+    PaintOrderEntry, PaintRect, PaintStackingContextKind, PaintTransform,
 };
 use crate::{arcs_clear_of, corner_squares};
 
@@ -118,8 +122,11 @@ pub(super) fn cell_filled_boxes<'a>(
         }
         let Some(bounds) = graphics_node_bounds(entry.node)? else { continue };
         let covered = |window: &PaintRect| intersect_rect(*window, bounds).is_some();
-        match corner_blocks(entry, order, grid.geometry).filter(|_| split) {
+        match corner_blocks(entry, order, grid).filter(|_| split) {
             Some((blocks, interior)) if !beneath.iter().any(covered) => {
+                // A later fill may cross an outermost column, and would not show over its picture.
+                let columns = blocks.iter().filter(|block| grid.reaches_margin(**block));
+                filled.extend(columns.filter_map(|block| visible(order, entry.context, *block)));
                 beneath.extend(blocks.iter().copied());
                 cell_boxes.push((entry.context, bounds));
                 boxes.insert(entry.source_order, (blocks, interior));
@@ -178,6 +185,21 @@ fn clip_is_cell_exact(shape: &RasterClipShape<'_>, bounds: PaintRect, radii: Cor
     }
 }
 
+/// Join the blocks in each outermost column of the window into one as tall as the box, where the
+/// terminal continues that column into its margin. A side without a rounded corner has none: its
+/// fill runs on to the window's edge.
+fn join_edge_columns(blocks: &mut Vec<PaintRect>, bounds: PaintRect, grid: SurfaceGrid<'_>) {
+    let (at_edge, inside): (Vec<_>, Vec<_>) =
+        blocks.iter().copied().partition(|block| grid.reaches_margin(*block));
+    *blocks = inside;
+    for block in at_edge {
+        let column = PaintRect::new(block.x, bounds.y, block.width, bounds.height);
+        if !blocks.contains(&column) {
+            blocks.push(column);
+        }
+    }
+}
+
 /// The corner blocks of a box cells can fill, in pixels, and the box in cells.
 ///
 /// Cells can stand in for the inside of a box only when they cover exactly its
@@ -186,9 +208,10 @@ fn clip_is_cell_exact(shape: &RasterClipShape<'_>, bounds: PaintRect, radii: Cor
 fn corner_blocks(
     entry: &PaintOrderEntry<'_>,
     order: &PaintOrder<'_>,
-    geometry: &PixelGeometry,
+    grid: SurfaceGrid<'_>,
 ) -> Option<(Vec<PaintRect>, CellInterior)> {
     let PaintNode::RoundedRect(rect) = entry.node else { return None };
+    let geometry = grid.geometry;
     let cell = geometry.identity().cell_dimensions();
     let bounds = rect.bounds;
     let layout_box = usize::try_from(rect.stacking.order)
@@ -227,6 +250,7 @@ fn corner_blocks(
     for square in corner_squares(bounds, rect.radii) {
         blocks.push(intersect_rect(align_to_cells(square, cell).ok()?, bounds)?);
     }
+    join_edge_columns(&mut blocks, bounds, grid);
     let cells = |rect: PaintRect| {
         PaintRect::new(
             rect.x / step_x,

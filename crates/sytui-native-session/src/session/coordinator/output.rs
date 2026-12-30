@@ -106,6 +106,7 @@ pub(in crate::session) fn frame_options(
     options.profile = context.unicode_profile;
     options.selection = context.selection;
     options.one_image_per_cell = terminal.shows_one_image_per_cell();
+    options.edge_cells_fill_margin = terminal.fills_margin_from_edge_cells();
     options.sent_text = terminal.sent_text();
     options.ansi.full_frame = context.full_frame;
     options.ansi.capabilities = AnsiCapabilities {
