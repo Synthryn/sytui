@@ -336,6 +336,25 @@ impl NativeTerminal {
         terminal
     }
 
+    /// A terminal whose whole screen the app draws, after it sent `answers`.
+    #[cfg(test)]
+    pub(crate) fn owning_screen_for_test(answers: &[u8]) -> Self {
+        let mut terminal = Self::new_probing_for_test();
+        terminal.draws_own_screen = true;
+        terminal.receive_for_test(answers);
+        terminal
+    }
+
+    #[cfg(test)]
+    pub(crate) fn receive_for_test(&mut self, bytes: &[u8]) {
+        let generation = self.probe_generation();
+        for mut record in sytui_terminal::InputParser::new().feed(bytes, 1).events {
+            record.session_generation = generation.session();
+            generation.route().clone_into(&mut record.route_generation);
+            self.observe_probe_record(&record).expect("reply");
+        }
+    }
+
     pub(crate) fn restoration_owner(&self) -> Arc<NativeTerminalRestorationOwner> {
         Arc::clone(&self.restoration_owner)
     }

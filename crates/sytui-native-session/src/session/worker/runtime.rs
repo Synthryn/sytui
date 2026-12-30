@@ -47,10 +47,8 @@ pub(crate) struct WorkerRuntime {
     pub(crate) pointer: Option<super::pointer_shape::PointerPosition>,
     /// Follow-up frames still owed to image uploads the last commit deferred.
     pub(crate) deferred_uploads: Option<DeferredUploads>,
-    /// The color depth of the last frame written to the terminal. A frame encoded at another
-    /// depth repaints every cell: its diff against the earlier frame would be empty where only
-    /// the colors the encoder could write changed.
-    pub(crate) encoded_color_depth: Option<sytui_engine::AnsiColorDepth>,
+    /// How the last frame written to the terminal was encoded.
+    pub(crate) encoded_as: Option<crate::session::coordinator::FrameEncoding>,
     pub(crate) ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
     #[cfg(test)]
     pub(crate) render_delay_hook: Option<Arc<RenderDelayHook>>,
@@ -153,7 +151,7 @@ impl WorkerRuntime {
             focused_node: None,
             pointer: None,
             deferred_uploads: None,
-            encoded_color_depth: None,
+            encoded_as: None,
             ready_publication_clock,
             #[cfg(test)]
             render_delay_hook,

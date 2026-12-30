@@ -169,6 +169,8 @@ fn encode_style_replacement(
         });
     }
     let depth = context.options.capabilities.color_depth;
+    let fill =
+        ansi_patch_style(context.options.styles.get(replacement.style), false, context.options);
     if context.options.plain_output {
         plain_position(
             context.output.output,
@@ -179,12 +181,7 @@ fn encode_style_replacement(
     } else if context.options.capabilities.cursor {
         let cursor = context.output.carry.cursor.take();
         write_cursor(context.output.output, cursor, replacement.row, replacement.column);
-        write_style(
-            context.output.output,
-            &mut context.output.carry.pen,
-            context.options.styles.get(replacement.style),
-            depth,
-        );
+        write_style(context.output.output, &mut context.output.carry.pen, fill, depth);
     } else {
         if carried.style.is_some() {
             context.output.output.push_str(RESET_STYLE);
@@ -195,10 +192,7 @@ fn encode_style_replacement(
             replacement.row,
             replacement.column,
         );
-        context
-            .output
-            .output
-            .push_str(&style_sequence(context.options.styles.get(replacement.style), depth));
+        context.output.output.push_str(&style_sequence(fill, depth));
     }
     push_blanks(context.output.output, replacement.width);
     context.output.plain_cursor.column = replacement.column.saturating_add(replacement.width);

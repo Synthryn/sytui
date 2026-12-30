@@ -280,7 +280,9 @@ impl NativeTerminal {
                 .with_placement_route(placement_mode, self.behind_tmux);
         }
         self.graphics.set_placeholder_backdrop(
-            screen.filter(|_| placement_mode.is_placeholder()).map(placeholder_backdrop),
+            screen
+                .filter(|_| placement_mode.is_placeholder())
+                .map(|screen| placeholder_backdrop(screen, self.own_background_to_avoid())),
         );
     }
 
@@ -559,6 +561,7 @@ fn push_glyph_write(
 // placeholder route ever runs at a lower depth.
 fn placeholder_backdrop(
     screen: &sytui_engine::ScreenBuffer,
+    avoided: Option<[u8; 3]>,
 ) -> sytui_terminal::KittyPlaceholderBackdrop {
     let mut cells = Vec::with_capacity(screen.rows().saturating_mul(screen.columns()));
     let mut glyphs = Vec::with_capacity(cells.capacity());
@@ -593,6 +596,12 @@ fn placeholder_backdrop(
                     sytui_terminal::KittyPlaceholderBackground::Indexed(index)
                 }
                 sytui_engine::CellBackground::Rgb(red, green, blue) => {
+                    let color = [red, green, blue];
+                    let [red, green, blue] = if avoided == Some(color) {
+                        sytui_engine::one_level_off(color)
+                    } else {
+                        color
+                    };
                     sytui_terminal::KittyPlaceholderBackground::Rgb(red, green, blue)
                 }
             });

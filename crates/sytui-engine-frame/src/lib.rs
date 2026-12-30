@@ -56,7 +56,7 @@ pub use render::{
     CompactColor, ScrollGrid, SelectionColors, UnderlineStyle, UnderlineSupport, ansi_rgb,
     ansi_text_color, cell_background, compact_color, compact_palette_style, compact_reverse_style,
     compact_rgb_style, compact_style_from_parts, encode_frame_diff, encode_frame_diff_with_options,
-    property_text, text_scale, truecolor_rgba, with_text_scale2, without_text_scale,
+    one_level_off, property_text, text_scale, truecolor_rgba, with_text_scale2, without_text_scale,
 };
 pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,

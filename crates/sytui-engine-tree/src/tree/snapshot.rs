@@ -285,6 +285,12 @@ impl Engine {
         self.state.last_composite = None;
     }
 
+    /// The cells the next frame is compared with; `None` before the first and after a reset.
+    #[must_use]
+    pub fn shown_screen(&self) -> Option<&sytui_engine_frame::ScreenBuffer> {
+        self.state.last_composite.as_ref().map(crate::CompositeFrame::screen)
+    }
+
     /// The record of the last presented frame that the next frame diffs against.
     #[must_use]
     pub fn frame_baseline(&self) -> FrameBaseline {

@@ -22,9 +22,10 @@ pub(super) use commit::{apply_pending_commit, commit_frame_for};
 pub(super) use geometry::PreviousReceipt;
 #[cfg(any(feature = "napi", test))]
 pub(super) use orchestration::{WakeHandlerReleaseError, release_wake_handler};
+pub(crate) use output::FrameEncoding;
 #[cfg(all(test, feature = "napi"))]
 pub(super) use output::{ansi_color_depth, effective_color_depth};
-pub(super) use output::{cursor_admission_waits_for_proof, frame_color_depth, frame_options};
+pub(super) use output::{cursor_admission_waits_for_proof, frame_options};
 pub(super) use reveal::solve_layout;
 pub(super) use validation::{
     ensure_hit_witness, native_geometry_handle, native_rounded_mask, same_geometry_target,

@@ -18,6 +18,38 @@ pub(in crate::session) fn frame_color_depth(
         .unwrap_or(AnsiColorDepth::Monochrome)
 }
 
+/// What the terminal said about itself that the bytes of a frame depend on. The cells of two
+/// frames do not differ in it, so a frame written another way repaints.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct FrameEncoding {
+    depth: AnsiColorDepth,
+    own_background: Option<[u8; 3]>,
+}
+
+impl FrameEncoding {
+    pub(in crate::session) fn of(terminal: &NativeTerminal, context: &CommitContext) -> Self {
+        Self {
+            depth: frame_color_depth(terminal, context),
+            own_background: terminal.own_background_to_avoid(),
+        }
+    }
+
+    /// Whether `shown`, the cells written as `earlier`, must be written again. A drop to
+    /// monochrome does not ask for it: a momentary failed color proof would blank the screen.
+    pub(in crate::session) fn repaints(
+        self,
+        earlier: Self,
+        shown: Option<&sytui_engine::ScreenBuffer>,
+    ) -> bool {
+        let sees_through = self.own_background != earlier.own_background
+            && self
+                .own_background
+                .zip(shown)
+                .is_some_and(|(color, screen)| screen.shows_background(color));
+        self.depth != AnsiColorDepth::Monochrome && (self.depth != earlier.depth || sees_through)
+    }
+}
+
 pub(in crate::session) fn frame_options(
     terminal: &NativeTerminal,
     columns: u16,
@@ -81,6 +113,7 @@ pub(in crate::session) fn frame_options(
     };
     options.ansi.plain_output = plain_output;
     options.ansi.scroll_grid = terminal.scroll_grid();
+    options.ansi.own_background = terminal.own_background_to_avoid();
     options.ansi.maximum_bytes = terminal.maximum_output()?;
     Ok(options)
 }
@@ -271,7 +304,9 @@ pub(in crate::session) fn pixel_geometry_from_trusted(
 
 #[cfg(test)]
 mod tests {
-    use super::{cursor_capability, snapshot_cursor_for_current_route};
+    use super::{
+        FrameEncoding, cursor_capability, frame_options, snapshot_cursor_for_current_route,
+    };
     use crate::session::capability_value;
     use crate::session::types::parse_capability_snapshot;
     use crate::types::{NativeCapabilityEvidence, NativeCapabilitySnapshot};
@@ -424,5 +459,57 @@ mod tests {
         };
         assert_eq!(snapshot_cursor_for_current_route(&unbound, &disabled), Some(false));
         cursor_capability(false, false, false, false, Some(true), None).unwrap_err();
+    }
+
+    /// A screen of one cell filled with `color`.
+    fn filled(color: &str) -> sytui_engine::ScreenBuffer {
+        use sytui_protocol::{
+            BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, NodeGeneration, NodeId,
+            PropertyValue, SessionId, TransactionId,
+        };
+        let text = |value: &str| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text");
+        let handle = HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(1).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        );
+        let style = |name: &str, value| Mutation::SetStyle { handle, name: text(name), value };
+        let batch = sytui_protocol::MutationBatch::new(
+            sytui_protocol::CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle },
+                style("width", PropertyValue::Integer(1)),
+                style("height", PropertyValue::Integer(1)),
+                style("background", PropertyValue::Text(text(color))),
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("batch");
+        let mut engine = sytui_engine::Engine::new();
+        engine.apply_batch(&batch).expect("applied");
+        let viewport = sytui_engine::LayoutViewport { columns: 1, rows: 1 };
+        engine.layout(viewport).expect("layout");
+        let frame = engine
+            .commit_frame_with_options(sytui_engine::FramePipelineOptions::new(1))
+            .expect("frame");
+        frame.composite().screen().clone()
+    }
+
+    #[test]
+    fn learning_the_terminals_background_repaints_only_a_page_that_uses_it() {
+        let context = crate::session::CommitContext {
+            color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
+            ..crate::session::CommitContext::default()
+        };
+        let mut terminal = NativeTerminal::owning_screen_for_test(b"");
+        terminal.receive_for_test(b"\x1bP1$r0;38:2:1:2:3m\x1b\\\x1b[?62;22c");
+        let before = FrameEncoding::of(&terminal, &context);
+        terminal.receive_for_test(b"\x1b]11;rgb:1010/1414/1818\x07\x1b[?62;22c");
+        let after = FrameEncoding::of(&terminal, &context);
+        assert!(after.repaints(before, Some(&filled("truecolor:101418"))));
+        assert!(!after.repaints(before, Some(&filled("truecolor:000000"))));
+        assert!(!after.repaints(after, Some(&filled("truecolor:101418"))));
+        let options = frame_options(&terminal, 80, &context).expect("options");
+        assert_eq!(options.ansi.own_background, Some([16, 20, 24]));
     }
 }

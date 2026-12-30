@@ -417,3 +417,30 @@ fn an_underline_style_reaches_only_a_terminal_that_draws_it() {
         assert!(!straight.contains("4:"), "{words}: {straight:?}");
     }
 }
+
+#[test]
+fn a_cell_in_the_terminals_own_background_is_sent_one_level_off() {
+    let fill = |blue| CompactColor::TrueColor { red: 9, green: 9, blue };
+    let page = |blue, inverse| {
+        let style = if inverse {
+            compact_style_from_parts(Some("inverse"), fill(blue), fill(200))
+        } else {
+            compact_style_from_parts(None, CompactColor::Default, fill(blue))
+        };
+        screen(&["word".to_owned()], 6, style)
+    };
+    let sent = |frame, own_background| {
+        wire(None, frame, AnsiEncodeOptions { own_background, ..AnsiEncodeOptions::default() })
+    };
+    let own = Some([9, 9, 11]);
+    let shifted = sent(page(11, false), own);
+    assert!(shifted.contains("48;2;9;9;12") && !shifted.contains("48;2;9;9;11"), "{shifted:?}");
+    // In reverse video the text colour is the one that fills the cell.
+    let reversed = sent(page(11, true), own);
+    assert!(reversed.contains("38;2;9;9;12"), "{reversed:?}");
+    for (blue, own) in [(13, own), (11, None)] {
+        let kept = sent(page(blue, false), own);
+        assert!(kept.contains(&format!("48;2;9;9;{blue}")), "{kept:?}");
+    }
+    assert_eq!(super::one_level_off([255; 3]), [255, 255, 254]);
+}

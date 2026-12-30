@@ -474,6 +474,15 @@ pub fn cell_background(style: TextStyle) -> CellBackground {
     }
 }
 
+impl crate::ScreenBuffer {
+    /// Whether a cell of the screen is filled with `color`.
+    #[must_use]
+    pub fn shows_background(&self, [red, green, blue]: [u8; 3]) -> bool {
+        let wanted = CellBackground::Rgb(red, green, blue);
+        self.cells().iter().any(|cell| cell_background(cell.style()) == wanted)
+    }
+}
+
 fn compact_background(id: u64) -> Option<(CompactColor, bool)> {
     if id & COMPACT_STYLE_MARKER == 0 {
         return None;

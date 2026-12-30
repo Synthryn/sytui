@@ -19,7 +19,7 @@ pub use sytui_engine_frame::{
     RenderCacheKey, RenderCacheStats, ScreenBuffer, ScreenBufferError, ScreenCell, ScreenGlyph,
     ScreenPoint, ScreenSelection, ScrollGrid, ScrollOffset, SelectionColors, UnderlineStyle,
     UnderlineSupport, VisualLayer, cell_background, compose, diff_frames, encode_frame_diff,
-    encode_frame_diff_with_options,
+    encode_frame_diff_with_options, one_level_off,
 };
 pub use sytui_engine_graphics::{
     CrossPlaneClipChain, CrossPlaneClipMask, CrossPlaneClipVisibility, GraphicsBudget,
