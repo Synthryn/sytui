@@ -4,8 +4,8 @@
 )]
 
 use sytui_engine::{
-    CrossPlaneClipMask, Engine, HitRegion, HitTestIndex, InteractionRect, PaintRect, PointerEvents,
-    ScrollOffset, VisualLayer,
+    CrossPlaneClipMask, Engine, ExactArea, HitRegion, HitTestIndex, InteractionRect, PaintRect,
+    PointerEvents, ScrollOffset, VisualLayer,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration, NodeId,
@@ -562,4 +562,21 @@ fn a_region_with_parts_is_hit_on_them_and_not_between() {
     };
     assert_eq!([target(10, 2), target(11, 2), target(14, 2)], [Some(3), Some(2), Some(2)]);
     assert_eq!([target(5, 3), target(7, 3), target(8, 3)], [Some(2), Some(2), Some(3)]);
+}
+
+#[test]
+fn a_region_drawn_between_cells_is_hit_on_its_own_area_when_the_point_is_known() {
+    let mut index = HitTestIndex::new();
+    let mut square = region(handle(2, 1), InteractionRect::new(1, 0, 2, 1));
+    square.exact = Some(ExactArea { left: 200, top: 0, right: 700, bottom: 200 });
+    index.replace(&[square]).expect("index");
+    let hit = |column, offset| index.hit_test_within(column, 0, offset).expect("hit").is_some();
+    // Past the cells the square rounds to, and short of their end.
+    assert!(hit(0, (200, 1)));
+    assert!(!hit(0, (199, 1)));
+    assert!(hit(2, (187, 1)));
+    assert!(!hit(2, (188, 1)));
+    assert!(!hit(1, (128, 200)));
+    // Known only to the cell: the cells decide.
+    assert!(hit(2, (0, 0)) && !hit(0, (0, 0)));
 }

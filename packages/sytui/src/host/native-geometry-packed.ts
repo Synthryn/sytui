@@ -20,6 +20,7 @@ const HIT_REGION_WORDS = 42;
 const SHIFT_WORDS = 4;
 const SCROLL_STYLE_WORDS = 10;
 const HIT_REGION_PART_WORDS = 5;
+const PIXEL_BOX_WORDS = 7;
 
 /** The entries of one drained geometry, decoded from their packed records. */
 export interface NativeGeometryPackedEntries {
@@ -205,6 +206,26 @@ function applyScrollStyles(records: PackedRecords, placements: NativeGeometryPla
   }
 }
 
+/** Adds the pixel box to the placements of a layout solved in pixels. */
+function applyPixelBoxes(records: PackedRecords, placements: NativeGeometryPlacement[]): void {
+  for (let at = 0; at < records.words.length; at += PIXEL_BOX_WORDS) {
+    const index = records.word(at);
+    const placement = placements[index];
+    if (placement === undefined) throw records.invalid("name an unknown placement");
+    placements[index] = Object.freeze({
+      ...placement,
+      pixelBox: Object.freeze({
+        left: records.word(at + 1) | 0,
+        top: records.word(at + 2) | 0,
+        width: records.word(at + 3),
+        height: records.word(at + 4),
+        cellWidth: records.word(at + 5),
+        cellHeight: records.word(at + 6),
+      }),
+    });
+  }
+}
+
 function hitRegionAt(
   records: PackedRecords,
   at: number,
@@ -328,6 +349,16 @@ export function unpackNativeGeometry(
       "native geometry scroll styles",
     );
     applyScrollStyles(styles, placements);
+  }
+  // Absent when layout is in cells.
+  if (value.pixelBoxes !== undefined) {
+    const boxes = table(
+      value.pixelBoxes,
+      PIXEL_BOX_WORDS,
+      MAX_NATIVE_GEOMETRY_PLACEMENTS,
+      "native geometry pixel boxes",
+    );
+    applyPixelBoxes(boxes, placements);
   }
   const regionRecords = table(
     value.hitRegions,

@@ -50,6 +50,14 @@ describe("shiftPlacement", () => {
         scrollMargin: Object.freeze({ top: 1, right: 0, bottom: -1, left: 0 }),
         scrollPadding: Object.freeze({ top: 2, right: 0, bottom: 0, left: 0 }),
         scrollLocked: Object.freeze({ columns: false, rows: true }),
+        pixelBox: Object.freeze({
+          left: 2,
+          top: -3,
+          width: 58,
+          height: 47,
+          cellWidth: 10,
+          cellHeight: 22,
+        }),
       },
       { rect: outer, contentRect: inner, clippedRect: clip },
     );

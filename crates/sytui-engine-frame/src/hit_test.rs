@@ -73,6 +73,27 @@ pub enum PointerEvents {
     None,
 }
 
+/// Where a region is visible, in 256ths of a cell from the top left corner of the viewport.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExactArea {
+    /// The left edge.
+    pub left: i64,
+    /// The top edge.
+    pub top: i64,
+    /// The first point past the right edge.
+    pub right: i64,
+    /// The first point past the bottom edge.
+    pub bottom: i64,
+}
+
+impl ExactArea {
+    /// Whether the area holds a point: a column and a row, each with the 256ths past its start.
+    fn contains(self, column: (i64, u8), row: (i64, u8)) -> bool {
+        let at = |(cell, offset): (i64, u8)| cell.saturating_mul(256) + i64::from(offset);
+        (self.left..self.right).contains(&at(column)) && (self.top..self.bottom).contains(&at(row))
+    }
+}
+
 /// One retained region admitted to the native hit map.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[expect(
@@ -120,6 +141,8 @@ pub struct HitRegion {
     /// inside it and outside the region hits this region only when no region whose visible
     /// bounds contain the point outranks it.
     pub slop: Option<InteractionRect>,
+    /// The visible part of a box that does not start and end at cell edges.
+    pub exact: Option<ExactArea>,
 }
 
 impl HitRegion {
@@ -145,6 +168,7 @@ impl HitRegion {
             surface: None,
             rounded_mask: None,
             slop: None,
+            exact: None,
         }
     }
 
@@ -539,7 +563,8 @@ impl HitTestIndex {
     }
 
     /// [`Self::hit_test`] for a pointer whose position inside the cell is known, in 256ths from
-    /// its left and top edges, zero meaning unknown. It decides between equally near slop areas.
+    /// its left and top edges, zero meaning unknown. It decides between equally near slop areas,
+    /// and whether the point is on a region with an [`ExactArea`].
     ///
     /// # Errors
     ///
@@ -558,6 +583,7 @@ impl HitTestIndex {
         let mut selected: Option<HitTestResult> = None;
         let mut selected_actionable: Option<HitTestResult> = None;
         let mut slop: Option<((i64, i64), HitTestResult)> = None;
+        let in_cell = (offset_column, offset_row) != (0, 0);
         for region in self.regions.iter() {
             if !self.region_allowed(region) {
                 continue;
@@ -566,7 +592,12 @@ impl HitTestIndex {
             if !has_area(visible_rect) {
                 continue;
             }
-            if !contains(visible_rect, column, row) {
+            // A box that ends inside a cell is hit where it is drawn, when the pointer says so.
+            let inside = match region.exact.filter(|_| in_cell) {
+                Some(exact) => exact.contains((column, offset_column), (row, offset_row)),
+                None => contains(visible_rect, column, row),
+            };
+            if !inside {
                 if let Some(area) = region.slop
                     && contains(area, column, row)
                 {

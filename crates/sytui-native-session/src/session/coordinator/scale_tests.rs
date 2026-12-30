@@ -29,7 +29,7 @@ const LABEL: u64 = 3;
 const BG_RED: u32 = 10;
 const HOVER_BG_RED: u32 = 18;
 
-struct Unlimited;
+pub(super) struct Unlimited;
 
 impl RichStyleBudget for Unlimited {
     fn reserve(&mut self, _additional: usize) -> EngineResult<()> {
@@ -41,11 +41,11 @@ impl RichStyleBudget for Unlimited {
     }
 }
 
-fn text(value: &str) -> BoundedText {
+pub(super) fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
 }
 
-fn handle(node: u64) -> HostHandle {
+pub(super) fn handle(node: u64) -> HostHandle {
     HostHandle::new(
         SessionId::new(1).expect("session"),
         NodeId::new(node).expect("node"),
@@ -53,11 +53,11 @@ fn handle(node: u64) -> HostHandle {
     )
 }
 
-fn property(node: u64, name: &str, value: PropertyValue) -> Mutation {
+pub(super) fn property(node: u64, name: &str, value: PropertyValue) -> Mutation {
     Mutation::SetProperty { handle: handle(node), name: text(name), value }
 }
 
-fn style(node: u64, name: &str, value: PropertyValue) -> Mutation {
+pub(super) fn style(node: u64, name: &str, value: PropertyValue) -> Mutation {
     Mutation::SetStyle { handle: handle(node), name: text(name), value }
 }
 
@@ -96,7 +96,7 @@ struct Presented {
     focused: Option<HostHandle>,
 }
 
-fn pending(
+pub(super) fn pending(
     transaction: u64,
     context: CommitContext,
     mut operations: Vec<Mutation>,

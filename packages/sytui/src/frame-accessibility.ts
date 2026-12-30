@@ -1,10 +1,23 @@
 import { announcedAlready } from "./core/accessibility.ts";
 import { hoverChain } from "./direct-style-states.ts";
-import type { InputInteractionArtifactSnapshot, NativeAppliedCommit } from "./host/index.ts";
+import type {
+  InputInteractionArtifactSnapshot,
+  NativeAppliedCommit,
+  NativeGeometryPlacement,
+} from "./host/index.ts";
 import { observeAcceptedRenderPublication } from "./host/render-publication-control.ts";
 import { attachLinearFields } from "./linear-output.ts";
 import type { DirectFrameHost } from "./host-source.ts";
 import type { SytuiAppOptions, SytuiFrameAccessibility, SytuiFrameNode } from "./facade-types.ts";
+
+/** The border box in device pixels from the top left of the surface; null in cell layout. */
+function pixelRect({ rect, pixelBox }: NativeGeometryPlacement): SytuiFrameNode["pixelRect"] {
+  if (pixelBox === undefined) return null;
+  const { left, top, width, height, cellWidth, cellHeight } = pixelBox;
+  const x = rect.column * cellWidth + left;
+  const y = rect.row * cellHeight + top;
+  return Object.freeze({ x, y, width, height });
+}
 
 /**
  * The frame an `onFrameAccessibility` observer receives: the committed artifacts' accessibility
@@ -42,6 +55,7 @@ function frameAccessibility(
         bounds: visible,
         rect: Object.freeze({ ...placement.rect }),
         contentRect: Object.freeze({ ...placement.contentRect }),
+        pixelRect: pixelRect(placement),
         focused: focusedNodeId === placement.node,
         hovered: hover.has(placement.node),
       }),

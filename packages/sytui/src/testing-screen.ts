@@ -99,6 +99,8 @@ export interface TestIdHandle extends TestHandle {
   readonly rect: SytuiFrameNode["rect"];
   /** The box inside the border and padding. */
   readonly contentRect: SytuiFrameNode["contentRect"];
+  /** The border box in device pixels where layout is in pixels, else null. */
+  readonly pixelRect: SytuiFrameNode["pixelRect"];
 }
 
 export interface Screen {
@@ -349,6 +351,7 @@ function testIdHandle(app: SytuiApp<null>, node: SytuiFrameNode): TestIdHandle {
     bounds: rect === null ? null : Object.freeze({ ...rect }),
     rect: node.rect,
     contentRect: node.contentRect,
+    pixelRect: node.pixelRect,
   });
 }
 
