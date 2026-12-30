@@ -122,7 +122,11 @@ export function TokenInput(props: TokenInputProps): ReactElement {
     if (!isPointerOver(tags.current, event)) field.context.focusControl();
   });
   const onFocusWithin = useEvent(() => setWithin(true));
-  const onBlurWithin = useEvent(() => setWithin(false));
+  // Leaving the field makes a token of what was typed, so a submit button does not lose it.
+  const onBlurWithin = useEvent(() => {
+    setWithin(false);
+    state.commit();
+  });
   const onTextFocus = useEvent(() => setTyping(true));
   const onTextBlur = useEvent(() => setTyping(false));
   return createElement(
