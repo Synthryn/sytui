@@ -52,4 +52,34 @@ describe("job control under host terminal ownership", () => {
     await running;
     expect(created[0]?.terminalControl).toEqual([]);
   });
+
+  it("reads the size again on resume, for a resize made while the process was stopped", async () => {
+    const input = new TestInput();
+    const output = new TestOutput();
+    // A terminal stream learns of a new size from a signal or when asked to read it.
+    const resized = Object.assign(output, {
+      _refreshSize: (): void => {
+        output.columns = 30;
+        output.rows = 6;
+        output.emit("resize");
+      },
+    });
+    const signals = new EventEmitter();
+    const app = createSourceApp({
+      ...appOptions(input, resized, {
+        interrupts: { jobControl: true, jobControlSource: signals, jobControlStop: () => {} },
+      }),
+      source: ready(),
+    });
+    const running = app.run();
+    await waitForInput(input);
+    await app.whenIdle();
+
+    app.suspend();
+    signals.emit("SIGCONT");
+
+    await vi.waitFor(() => expect(created.at(-1)?.resizes).toContainEqual([30, 6]));
+    await app.close();
+    await running;
+  });
 });

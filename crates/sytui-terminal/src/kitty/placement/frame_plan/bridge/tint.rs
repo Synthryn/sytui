@@ -26,6 +26,35 @@ pub(super) struct PlaceholderTint {
     restore: Box<str>,
 }
 
+/// The placeholder pictures of a frame in paint order, and what they show.
+pub(super) type PaintedPictures<'a> = (
+    &'a [(KittyStackingKey, KittyCropResult, KittyFramePlacement)],
+    &'a BTreeMap<(u64, u64), &'a KittyFrameResource>,
+);
+
+/// The colour of the picture under paint order `key` at a screen cell: the highest of the
+/// `placements` below it, given in paint order, that shows one opaque colour there.
+pub(super) fn color_beneath(
+    placements: &[(KittyStackingKey, KittyCropResult, KittyFramePlacement)],
+    resources: &BTreeMap<(u64, u64), &KittyFrameResource>,
+    key: KittyStackingKey,
+    column: u32,
+    row: u32,
+) -> Option<KittyPlaceholderBackground> {
+    let below = placements.partition_point(|(other, _, _)| *other < key);
+    placements.get(..below)?.iter().rev().find_map(|(_, result, placement)| {
+        let rect = PlaceholderRect::of(result.footprint).ok()?;
+        let (column, row) = (column.checked_sub(rect.column)?, row.checked_sub(rect.row)?);
+        if column >= rect.columns || row >= rect.rows {
+            return None;
+        }
+        let resource = resources.get(&(placement.resource_id, placement.resource_generation))?;
+        let own = KittyPlaceholderBackground::Default;
+        let (red, green, blue) = cell_color(resource, result, column, row, own)?;
+        Some(KittyPlaceholderBackground::Rgb(red, green, blue))
+    })
+}
+
 /// Bracket cell writes so the cursor the cell stream relies on survives them.
 fn bracketed(cells: &str) -> Vec<u8> {
     if cells.is_empty() {
@@ -36,7 +65,8 @@ fn bracketed(cells: &str) -> Vec<u8> {
 
 impl KittyFrameBridge {
     /// Bring the tinted text cells in line with the placeholder placements of this frame, each
-    /// given with its paint order and lowered geometry; `resources` holds what they show.
+    /// given with its paint order and lowered geometry in paint order; `resources` holds what
+    /// they show.
     ///
     /// Returns the bytes that put back every cell whose tint was removed, bracketed for
     /// writing before the frame's cell bytes, and the bytes that tint cells, for writing
@@ -44,7 +74,7 @@ impl KittyFrameBridge {
     /// (`cells_changed`) is tinted again. An erased screen holds no tint to put back.
     pub(super) fn retint(
         &mut self,
-        mut placements: Vec<(KittyStackingKey, KittyCropResult, KittyFramePlacement)>,
+        placements: &[(KittyStackingKey, KittyCropResult, KittyFramePlacement)],
         resources: &BTreeMap<(u64, u64), &KittyFrameResource>,
         cells_changed: bool,
         screen_erased: bool,
@@ -55,7 +85,6 @@ impl KittyFrameBridge {
             return (restore, Vec::new());
         };
         let mut tints = BTreeMap::new();
-        placements.sort_by_key(|(key, _, _)| *key);
         for (_, result, placement) in placements {
             let resource = resources.get(&(placement.resource_id, placement.resource_generation));
             let Some(resource) = resource else { continue };
@@ -67,7 +96,7 @@ impl KittyFrameBridge {
                     let own = backdrop.at(cell.1, cell.0);
                     // The topmost placement decides: its placeholder is the one the cells
                     // beside this one hold.
-                    match cell_color(resource, &result, column, row, own) {
+                    match cell_color(resource, result, column, row, own) {
                         Some(color) => {
                             let mut restore = String::new();
                             encode_glyph_cell(&mut restore, cell.1, cell.0, own, glyph);
