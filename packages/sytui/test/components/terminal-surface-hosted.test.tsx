@@ -134,6 +134,19 @@ describe("TerminalSurface running a child process", () => {
     });
   });
 
+  it("hands what a handler throws to the app's onError and keeps running", async () => {
+    const onError = vi.fn<(error: unknown) => void>();
+    const fail = (): never => {
+      throw new Error("from the handler");
+    };
+    const script = "printf '\\033]2;build\\007'; printf '\\007'; echo READY; exit 0";
+    const view = await mount(surface(script, { onTitle: fail, onBell: fail, onExit: fail }), {
+      onError,
+    });
+    await eventually(() => expect(onError).toHaveBeenCalledTimes(3));
+    expect(view.frame()).toContain("READY");
+  });
+
   it("scrolls the history with the wheel and returns to the prompt on typing", async () => {
     const script = "for n in 1 2 3 4 5 6 7 8 9; do echo row$n; done; cat";
     const view = await mount(surface(script, { rows: 4 }));

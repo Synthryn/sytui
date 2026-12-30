@@ -14,6 +14,7 @@ import {
   type ReactActionScope,
 } from "../root-context.ts";
 import type { DirectRoot } from "./reconciler.ts";
+import type { HandlerErrorReporter } from "../../handler-errors.ts";
 
 export interface DirectEnvironmentOptions {
   /** Commands the application registers up front, beside the ones its components own. */
@@ -26,6 +27,8 @@ export interface DirectEnvironmentOptions {
   readonly ascii?: () => boolean;
   /** Whether the host draws in 16 colours or none; read like `noColor`. */
   readonly fewColors?: () => boolean;
+  /** Where a handler called outside an event delivery reports what it threw. */
+  readonly handlerError?: HandlerErrorReporter;
 }
 
 /**
@@ -51,6 +54,7 @@ interface Owned {
 }
 
 export function createDirectEnvironment(options: DirectEnvironmentOptions = {}): DirectEnvironment {
+  const handlerError = options.handlerError ?? null;
   const store = new RenderContextStore();
   const actionRegistry = options.actionRegistry ?? createActionRegistry();
   const owned = new Map<string, Owned>();
@@ -144,14 +148,14 @@ export function createDirectEnvironment(options: DirectEnvironmentOptions = {}):
           null,
           React.createElement(
             RenderContextProvider,
-            { store, actions: scope, app, noColor, ascii, fewColors },
+            { store, actions: scope, app, noColor, ascii, fewColors, handlerError },
             element.props.children,
           ),
         );
       }
       return React.createElement(
         RenderContextProvider,
-        { store, actions: scope, app, noColor, ascii, fewColors },
+        { store, actions: scope, app, noColor, ascii, fewColors, handlerError },
         element,
       );
     },

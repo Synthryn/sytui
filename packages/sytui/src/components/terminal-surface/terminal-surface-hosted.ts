@@ -14,6 +14,8 @@ import type {
   DirectPointerEvent,
 } from "../../direct-event-types.ts";
 import { useRenderContext, type DirectWheelEvent } from "../../react/index.ts";
+import { useHandlerErrorReporter } from "../../react/root-context.ts";
+import { containCallbacks, type HandlerErrorReporter } from "../../handler-errors.ts";
 import { columnsWide, IN_CELLS, rowsHigh } from "../shared/cell-fallback.ts";
 import { useContentStable, useEvent } from "../shared/utils.ts";
 import {
@@ -25,7 +27,7 @@ import {
   type ChildPointer,
   type ChildPointerPhase,
 } from "./terminal-surface-keys.ts";
-import { ChildSession } from "./terminal-surface-session.ts";
+import { ChildSession, type ChildSessionOptions } from "./terminal-surface-session.ts";
 import type { TerminalSurfaceState } from "./terminal-surface-types.ts";
 
 const DEFAULT_ESCAPE_CHORD = "ctrl+\\";
@@ -83,6 +85,8 @@ export function useHostedChild(
   const onBell = useEvent(props.onBell);
   const onClipboardWrite = useEvent(props.onClipboardWrite);
   const size = useEvent(() => ({ columns, rows }));
+  // The child is read on a timer, where no event delivery guards what a handler throws.
+  const report = useHandlerErrorReporter();
   const { command, cwd } = props;
   const session = useMemo(
     () =>
@@ -93,13 +97,15 @@ export function useHostedChild(
             executable: command,
             args,
             cwd,
-            onExit: (exit) => onExit?.(exit),
-            onError: (message) => onError?.(message),
-            onTitle: (title) => onTitle?.(title),
-            onBell: () => onBell?.(),
-            onClipboardWrite: (text) => onClipboardWrite?.(text),
+            ...guarded(report, {
+              onExit: (exit) => onExit?.(exit),
+              onError: (message) => onError?.(message),
+              onTitle: (title) => onTitle?.(title),
+              onBell: () => onBell?.(),
+              onClipboardWrite: (text) => onClipboardWrite?.(text),
+            }),
           }),
-    [provider, command, args, cwd, onExit, onError, onTitle, onBell, onClipboardWrite],
+    [provider, command, args, cwd, onExit, onError, onTitle, onBell, onClipboardWrite, report],
   );
   // A namespace read: React 17 lacks the hook, and a named import would fail before the version guard.
   const snapshot = React.useSyncExternalStore(
@@ -120,6 +126,16 @@ export function useHostedChild(
   const handlers = useChildHandlers(props, session, snapshot.screen, snapshot.state === "running");
   if (session === undefined) return null;
   return { state: snapshot.state, screen: snapshot.screen, error: snapshot.error, handlers };
+}
+
+type ChildCallbacks = Pick<
+  ChildSessionOptions,
+  "onExit" | "onError" | "onTitle" | "onBell" | "onClipboardWrite"
+>;
+
+/** Under `strictHandlers` there is no reporter, and a throw stays a throw. */
+function guarded(report: HandlerErrorReporter | null, callbacks: ChildCallbacks): ChildCallbacks {
+  return report === null ? callbacks : containCallbacks(callbacks, report);
 }
 
 function useChildHandlers(

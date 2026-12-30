@@ -584,6 +584,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
     ascii,
     fewColors: () => hasFewColors(style().styleEnvironment?.colorDepth),
+    ...(onHandlerError === undefined ? {} : { handlerError: onHandlerError }),
   });
 
   const profiler = options.profile === undefined ? undefined : new FrameProfiler(options.profile);
