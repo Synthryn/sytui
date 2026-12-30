@@ -629,8 +629,14 @@ A `ring` color set anywhere without `ring-foreground` gets black or white text,
 whichever reads better on it.
 
 Styles come from class names. A rule in `tailwind.theme` whose selector has none is logged at
-start as `sytui.tailwind.rule-never-applies`, with its selector and line. `prefix(...)` and
-`--*: initial` are refused, because the built-in components would lose their classes.
+start as `sytui.tailwind.rule-never-applies`, with its selector and line.
+
+The built-in components keep their classes whatever the app's theme does to its own.
+Under `prefix(tw)` you may write `tw:flex`; unprefixed classes still work, as they
+would beside a second stylesheet. After a reset such as `--*: initial` or
+`--color-*: initial`, the component tokens and Tailwind's spacing, type, radius and
+other scales stay as defaults that your own values override. A colour reset keeps
+Tailwind's palette removed.
 
 ### A web stylesheet
 
