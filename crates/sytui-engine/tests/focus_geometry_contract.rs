@@ -277,13 +277,16 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
     let mut target = LayoutNode::new(3);
     target.width = LayoutLength::fixed(4);
     target.height = LayoutLength::fixed(1);
+    target.flex_shrink = 0;
     let mut trailing = LayoutNode::new(4);
     trailing.width = LayoutLength::fixed(4);
     trailing.height = LayoutLength::fixed(1);
+    trailing.flex_shrink = 0;
 
     let mut inner = LayoutNode::new(2);
     inner.width = LayoutLength::fixed(4);
     inner.height = LayoutLength::fixed(1);
+    inner.flex_shrink = 0;
     inner.margin.left = 8;
     inner.direction = LayoutAxis::Row;
     inner.overflow = LayoutOverflow::Scroll;

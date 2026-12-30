@@ -27,9 +27,11 @@ pub(crate) fn column(id: u64, children: Vec<LayoutNode>, height: u32) -> LayoutN
     node
 }
 
+/// An empty row that keeps its height in a column with too little room.
 pub(crate) fn row(id: u64) -> LayoutNode {
     let mut node = LayoutNode::new(id);
     node.width = LayoutLength::fixed(6);
     node.height = LayoutLength::fixed(1);
+    node.flex_shrink = 0;
     node
 }

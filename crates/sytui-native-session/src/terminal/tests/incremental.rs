@@ -32,9 +32,18 @@ fn apply(engine: &mut Engine, transaction: u64, mut mutations: Vec<Mutation>) {
     engine.apply_batch(&batch).expect("batch applies");
 }
 
+/// What keeps a card `CARD_ROWS` tall in a list with too little room.
+#[derive(Clone, Copy)]
+enum Card {
+    /// A given height that does not shrink.
+    Rigid,
+    /// Its own rows of text, as in an app.
+    Filled,
+}
+
 /// The cards are translucent so each is one whole surface: an opaque rounded box is pixels
 /// only at its corners.
-fn scene() -> Engine {
+fn scene(kind: Card) -> Engine {
     let mut operations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(LIST), parent: handle(1) },
@@ -52,11 +61,30 @@ fn scene() -> Engine {
         operations.extend([
             Mutation::CreateView { handle: handle(node), parent: handle(LIST) },
             style(node, "width", integer(i64::from(COLUMNS))),
-            style(node, "height", integer(CARD_ROWS)),
             style(node, "radius", integer(4 + 3 * index)),
             style(node, "background", PropertyValue::Text(text("#0000ffcc"))),
             Mutation::Append { parent: handle(LIST), child: handle(node) },
         ]);
+        match kind {
+            Card::Rigid => operations.extend([
+                style(node, "height", integer(CARD_ROWS)),
+                style(node, "flex-shrink", integer(0)),
+            ]),
+            Card::Filled => {
+                operations.push(style(node, "direction", PropertyValue::Text(text("column"))));
+                for line in 0..u64::try_from(CARD_ROWS).expect("rows") {
+                    let label = handle(10 * node + line);
+                    operations.extend([
+                        Mutation::CreateText {
+                            handle: label,
+                            parent: handle(node),
+                            text: text("row"),
+                        },
+                        Mutation::Append { parent: handle(node), child: label },
+                    ]);
+                }
+            }
+        }
     }
     let mut engine = Engine::new();
     apply(&mut engine, 1, operations);
@@ -100,7 +128,12 @@ fn uploads(terminal: &mut NativeTerminal, frame: &CommittedFrame) -> usize {
 
 #[test]
 fn moves_and_scrolls_upload_nothing_and_one_changed_card_uploads_once() {
-    let mut engine = scene();
+    uploads_only_what_changed(Card::Rigid);
+    uploads_only_what_changed(Card::Filled);
+}
+
+fn uploads_only_what_changed(kind: Card) {
+    let mut engine = scene(kind);
     let mut terminal =
         NativeTerminal::new_injected(COLUMNS, ROWS, 4 * 1024 * 1024).expect("terminal");
     terminal

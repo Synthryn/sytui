@@ -15,6 +15,12 @@ pub(super) fn size(node: u64, width: i64, height: i64) -> [Mutation; 2] {
     ]
 }
 
+/// An empty box that keeps its size in a scroll area with too little room for it.
+fn rigid(node: u64, width: i64, height: i64) -> [Mutation; 3] {
+    let [width, height] = size(node, width, height);
+    [width, height, style(node, "flex-shrink", PropertyValue::Integer(0))]
+}
+
 pub(super) fn column(node: u64) -> Mutation {
     style(node, "direction", PropertyValue::Text(text("column")))
 }
@@ -36,7 +42,7 @@ fn single_owner_scene() -> Vec<u8> {
     operations.extend(size(2, 10, 3));
     for row in 3..=12 {
         operations.push(Mutation::CreateView { handle: handle(row), parent: handle(2) });
-        operations.extend(size(row, 10, 1));
+        operations.extend(rigid(row, 10, 1));
     }
     wire(1, operations)
 }
@@ -55,14 +61,14 @@ fn nested_owner_scene() -> Vec<u8> {
     operations.extend(size(2, 10, 3));
     for row in 3..=5 {
         operations.push(Mutation::CreateView { handle: handle(row), parent: handle(2) });
-        operations.extend(size(row, 10, 1));
+        operations.extend(rigid(row, 10, 1));
     }
     operations.push(Mutation::CreateView { handle: handle(6), parent: handle(2) });
     operations.extend([column(6), scroll(6)]);
-    operations.extend(size(6, 10, 2));
+    operations.extend(rigid(6, 10, 2));
     for row in 7..=12 {
         operations.push(Mutation::CreateView { handle: handle(row), parent: handle(6) });
-        operations.extend(size(row, 10, 1));
+        operations.extend(rigid(row, 10, 1));
     }
     wire(1, operations)
 }
@@ -236,7 +242,7 @@ fn overlay_owner_scene() -> Vec<u8> {
     operations.extend(size(4, 10, 3));
     for row in 5..=14 {
         operations.push(Mutation::CreateView { handle: handle(row), parent: handle(4) });
-        operations.extend(size(row, 10, 1));
+        operations.extend(rigid(row, 10, 1));
     }
     wire(1, operations)
 }
@@ -377,7 +383,7 @@ fn thumb_scene(track_first: bool, thumb_for: &str) -> Vec<u8> {
     area.extend(size(2, 8, 3));
     for row in 3..=12 {
         area.push(Mutation::CreateView { handle: handle(row), parent: handle(2) });
-        area.extend(size(row, 8, 1));
+        area.extend(rigid(row, 8, 1));
     }
     if track_first {
         operations.extend(track);
@@ -559,7 +565,7 @@ fn translate_scroll_area(transaction: u64, translate: &str) -> Vec<u8> {
     operations.extend(size(2, 10, 3));
     for row in 3..=12 {
         operations.push(Mutation::CreateView { handle: handle(row), parent: handle(2) });
-        operations.extend(size(row, 10, 1));
+        operations.extend(rigid(row, 10, 1));
     }
     wire(transaction, operations)
 }

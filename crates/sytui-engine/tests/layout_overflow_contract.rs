@@ -48,6 +48,7 @@ fn sticky(id: u64, top: LayoutInset, bottom: LayoutInset) -> LayoutNode {
     node.position = LayoutPosition::Sticky;
     node.width = LayoutLength::fixed(6);
     node.height = LayoutLength::fixed(1);
+    node.flex_shrink = 0;
     node.inset = LayoutPositionInsets { top, bottom, ..LayoutPositionInsets::default() };
     node
 }
@@ -102,6 +103,7 @@ fn hidden_overflow_clips_without_reserving_or_exposing_content() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::fixed(6);
     child.height = LayoutLength::fixed(4);
+    child.flex_shrink = 0;
 
     let mut root = root(vec![child], 4, 2);
     root.overflow = LayoutOverflow::Hidden;
@@ -259,6 +261,7 @@ fn scrollbars_reserve_transposed_cell_gutters_in_the_effective_viewport() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::fixed(8);
     child.height = LayoutLength::fixed(6);
+    child.flex_shrink = 0;
 
     let mut root = root(vec![child], 6, 4);
     root.overflow = LayoutOverflow::Scroll;
@@ -314,6 +317,7 @@ fn scroll_extent_clamps_both_axes_before_translating_children() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::fixed(10);
     child.height = LayoutLength::fixed(5);
+    child.flex_shrink = 0;
 
     let mut scroll_root = root(vec![child], 4, 2);
     scroll_root.overflow = LayoutOverflow::Scroll;
@@ -340,6 +344,7 @@ fn scroll_extent_includes_reverse_leading_overflow() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::fixed(8);
     child.height = LayoutLength::fixed(1);
+    child.flex_shrink = 0;
 
     let mut scroll_root = root(vec![child], 5, 1);
     scroll_root.reverse = true;
@@ -365,6 +370,7 @@ fn horizontal_overflow_of_a_reversed_box_is_reachable_up_to_its_main_start() {
             let mut child = LayoutNode::new(2);
             child.width = LayoutLength::fixed(9);
             child.height = LayoutLength::fixed(1);
+            child.flex_shrink = 0;
 
             let mut scroll_root = root(vec![child], 5, 1);
             scroll_root.justify = justify;
@@ -398,6 +404,7 @@ fn vertical_overflow_of_a_reversed_box_is_reachable_up_to_its_main_start() {
             let mut child = LayoutNode::new(2);
             child.width = LayoutLength::fixed(1);
             child.height = LayoutLength::fixed(9);
+            child.flex_shrink = 0;
 
             let mut scroll_root = LayoutNode::new(1);
             scroll_root.direction = LayoutAxis::Column;
@@ -429,6 +436,7 @@ fn scroll_range_uses_quantized_fractional_edges() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::percent(11_200);
     child.height = LayoutLength::fixed(1);
+    child.flex_shrink = 0;
 
     let mut scroll_root = root(vec![child], 5, 1);
     scroll_root.overflow = LayoutOverflow::Scroll;
