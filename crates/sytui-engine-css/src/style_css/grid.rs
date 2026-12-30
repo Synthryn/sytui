@@ -1,3 +1,5 @@
+//! Lowers CSS grid track lists, areas and placements to their text forms.
+
 use super::{
     length::{UNSIGNED, parse_length},
     tokens::{Tok, split_commas},

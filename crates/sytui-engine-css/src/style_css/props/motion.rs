@@ -1,3 +1,5 @@
+//! Lowers the transition and animation properties, their times and timing functions.
+
 use super::{
     Fields, LoweredValue, Res, Tok, invalid, is_none, number, one, split_commas, unsupported,
 };

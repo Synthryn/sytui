@@ -1,3 +1,5 @@
+//! Decodes image sources, keeps their pixels between frames and fits them into their boxes.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use sytui_engine_core::SaturatingFrom;

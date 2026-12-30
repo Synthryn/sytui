@@ -394,7 +394,7 @@ fn transform_forest(
 
 /// Overlay boxes paint one by one, except inside a translucent box of a retained overlay: its
 /// opacity composites them as one group, so they join `children`. Returns the joined records, which
-/// no longer paint alone. Rectangle overlays have authored geometry and stay independent layers,
+/// do not paint alone. Rectangle overlays have authored geometry and stay independent layers,
 /// whatever their owners' places in the tree.
 fn nest_faded_overlay_boxes(
     state: &EngineState,
