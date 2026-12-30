@@ -92,7 +92,7 @@ function assertInstalledCompatibilityError(directory, environment) {
       await assert.rejects(import("@synthryn/sytui"), (error) => {
         assert.equal(error.code, "SYTUI_REACT_INCOMPATIBLE_VERSION");
         assert.equal(error.message, "SyTUI needs react-reconciler 0.34.0, found 0.33.0.");
-        assert.equal(error.remedy, "Install react@19.3.0 and react-reconciler@0.34.0, remove incompatible overrides, and reinstall sytui.");
+        assert.equal(error.remedy, "Install react-reconciler@0.34.0, remove incompatible overrides, and reinstall @synthryn/sytui.");
         return true;
       });
     `,

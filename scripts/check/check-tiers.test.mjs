@@ -130,6 +130,22 @@ const matrix = (name) =>
     ([, tier, shard]) => ({ tier, shard }),
   );
 
+// The class rules ask the native module what a class can do, and neither job builds one.
+void test("every CI job that lints downloads the native build", () => {
+  const download =
+    /uses: actions\/download-artifact@[^\n]*\n        with:\n          name: native-/u;
+  const light = job("light");
+  assert.match(light, /^    needs: native$/mu);
+  assert.match(light, download);
+  const step = job("full")
+    .split(/^      - /mu)
+    .find((entry) => download.test(entry));
+  const shards = JSON.parse(step.match(/fromJSON\('(.+?)'\)/u)[1]);
+  const linting = matrix("full").filter(({ shard }) => SHARDS[shard].steps.includes("lint"));
+  assert.equal(linting.length, 1);
+  for (const { shard } of linting) assert.ok(shards.includes(shard), shard);
+});
+
 const byName = (left, right) => left.localeCompare(right);
 const sanitizerStepArgv = (shard) =>
   shardSteps("heavy", shard).find(({ id }) => id === "rust-sanitizer").argv;
