@@ -174,8 +174,8 @@ fn half_row_of(
     (0, if follows { 0 } else { -lift })
 }
 
-/// `bounds` of the box at `index` moved by `lift`. A box that rises gives up at its top what
-/// something above it in the page already takes: it does not paint over the text of a label.
+/// `bounds` of the box at `index` moved by `lift`. A box that rises stops at what something above
+/// it in the page already takes: it does not paint over the text of a label. Its height stays.
 fn lifted(
     state: &crate::EngineState,
     records: &[PlacementPaint],
@@ -188,6 +188,15 @@ fn lifted(
     let own = record.placement.rect;
     let right = |rect: PaintRect| i64::from(rect.x) + i64::from(rect.width);
     let bottom = |rect: PaintRect| rect.y.saturating_add_unsigned(rect.height);
+    // Text on cells has blank pixels under its letters, which a box may cover.
+    let taken = |other: &PlacementPaint| {
+        let blank = if is_bare(other) {
+            super::text::ink_margin(other.placement.rect, other.bounds)
+        } else {
+            0
+        };
+        bottom(other.bounds).saturating_sub(blank)
+    };
     let top = records
         .iter()
         .filter(|other| {
@@ -198,21 +207,26 @@ fn lifted(
                 && i64::from(risen.x) < right(other.bounds)
                 && shows(state, other)
         })
-        .map(|other| bottom(other.bounds))
+        .map(taken)
         .filter(|&taken| taken <= bounds.y)
         .max()
         .map_or(risen.y, |taken| taken.max(risen.y));
-    PaintRect::new(risen.x, top, risen.width, extent(bottom(risen), top))
+    PaintRect::new(risen.x, top, risen.width, risen.height)
+}
+
+/// Whether the box paints no fill and no edge.
+fn is_bare(record: &PlacementPaint) -> bool {
+    let paint = record.style.paint();
+    paint.background().alpha == 0
+        && paint.border() == crate::StyleBorder::none()
+        && paint.shadow().is_none()
+        && paint.gradient().is_none()
 }
 
 /// Whether the box paints something of its own: words, a fill or an edge.
 fn shows(state: &crate::EngineState, record: &PlacementPaint) -> bool {
-    let paint = record.style.paint();
     !record.hidden
-        && (paint.background().alpha != 0
-            || paint.border() != crate::StyleBorder::none()
-            || paint.shadow().is_some()
-            || paint.gradient().is_some()
+        && (!is_bare(record)
             || state.nodes.get(&record.node_id).is_some_and(|node| {
                 crate::layout_mapping::LayoutMapper::node_text(node)
                     .is_some_and(|text| !text.trim().is_empty())

@@ -37,7 +37,7 @@ mod seat;
 mod selection;
 
 pub(super) use caret::Caret;
-pub(super) use cut::needs_pixels;
+pub(super) use cut::{ink_margin, needs_pixels};
 use fonts::fitted_size;
 pub(crate) use fonts::{LineStyle, ProportionalText, ShapedLine, TextFonts};
 pub(super) use lines::{DrawnText, Outset};
@@ -470,9 +470,7 @@ impl<'a> TextRaster<'a> {
             );
             let mut areas = self.selected_areas(&frame, run, (*left, *top, *off), cell, box_height);
             let across = i64::saturating_from((shaped.advance() * ink_scale).round());
-            if !self.state.layout_units().is_cell() {
-                reach_glyph_ends(&mut areas, (*left, *width), (i64::from(*x), across));
-            }
+            reach_glyph_ends(&mut areas, (*left, *width), (i64::from(*x), across));
             self.draw_selected(canvas, atlas, (shaped, ink_scale, *x, *y), &areas, mask)?;
             // Glyph pixels carry no decoration the cells would have drawn.
             let span = (i64::from(*x), i64::from(*y), across);
