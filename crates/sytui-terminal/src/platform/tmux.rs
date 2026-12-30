@@ -1,5 +1,50 @@
 //! Whether tmux carries Kitty graphics to every client that shows this pane.
 
+/// One client of a tmux server.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TmuxClientDiscards {
+    /// When it attached and its name, which another client may take over later.
+    pub client: String,
+    /// How many bytes tmux has thrown away since then because the terminal was behind.
+    pub bytes: u64,
+}
+
+/// Ask the tmux server named by a `TMUX` value how much it threw away for each client that shows
+/// this pane. `None` when it does not answer.
+#[cfg(unix)]
+#[must_use]
+pub fn tmux_discards(tmux: &str, pane: Option<&str>) -> Option<Vec<TmuxClientDiscards>> {
+    let mut arguments = vec!["list-clients"];
+    arguments.extend(pane.iter().flat_map(|pane| ["-t", pane]));
+    arguments.extend(["-F", "#{client_discarded} #{client_created} #{client_name}"]);
+    Some(discards(&ask_tmux(tmux_socket(tmux)?, &arguments)?))
+}
+
+/// `None`: tmux does not run on this platform.
+#[cfg(not(unix))]
+#[must_use]
+pub const fn tmux_discards(_tmux: &str, _pane: Option<&str>) -> Option<Vec<TmuxClientDiscards>> {
+    None
+}
+
+/// A tmux that does not count what it throws away leaves the number out.
+#[cfg(unix)]
+fn discards(answer: &str) -> Vec<TmuxClientDiscards> {
+    answer
+        .lines()
+        .filter_map(|line| {
+            let (bytes, client) = line.split_once(' ')?;
+            Some(TmuxClientDiscards { client: client.to_owned(), bytes: bytes.parse().ok()? })
+        })
+        .collect()
+}
+
+/// `<socket>,<server pid>,<session>`; the socket path may hold commas.
+#[cfg(unix)]
+fn tmux_socket(tmux: &str) -> Option<&str> {
+    tmux.rsplitn(3, ',').nth(2).filter(|socket| !socket.is_empty())
+}
+
 /// Ask the tmux server named by a `TMUX` value whether images reach the clients that show this
 /// pane: `Err` holds what stands in the way.
 ///
@@ -10,8 +55,7 @@
 #[cfg(unix)]
 #[must_use]
 pub fn tmux_graphics(tmux: &str, pane: Option<&str>) -> Option<Result<(), &'static str>> {
-    // `<socket>,<server pid>,<session>`; the socket path may hold commas.
-    let socket = tmux.rsplitn(3, ',').nth(2).filter(|socket| !socket.is_empty())?;
+    let socket = tmux_socket(tmux)?;
     let target: &[&str] = match &pane {
         Some(pane) => &["-t", pane],
         None => &[],
@@ -202,7 +246,7 @@ fn lacks_true_colour(capabilities: &str, client: &str) -> bool {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{carries_graphics, tmux_graphics};
+    use super::{TmuxClientDiscards, carries_graphics, discards, tmux_graphics};
 
     /// Recorded from tmux 3.8, shortened to the capabilities that concern colour.
     const CAPABILITIES: &str = "Terminal 0: xterm-256color for /dev/ttys054, flags=0x20:
@@ -282,6 +326,16 @@ Terminal 1: xterm-kitty for /dev/ttys053, flags=0x30:
             );
             assert_eq!(carries_graphics(&answer, || None), expected, "{answer:?}");
         }
+    }
+
+    #[test]
+    fn the_discards_of_each_client_are_read_where_tmux_counts_them() {
+        let client = |client: &str, bytes| TmuxClientDiscards { client: client.to_owned(), bytes };
+        assert_eq!(
+            discards("24782 1798574000 /dev/ttys053\n0 1798574001 /dev/ttys054\n"),
+            [client("1798574000 /dev/ttys053", 24_782), client("1798574001 /dev/ttys054", 0)]
+        );
+        assert_eq!(discards(" 1798574000 /dev/ttys053\n"), []);
     }
 
     #[test]

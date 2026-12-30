@@ -222,11 +222,11 @@ pub use motion::{
 pub use passthrough::wrap_tmux_passthrough;
 #[cfg(windows)]
 pub use platform::restore_console;
-pub use platform::tmux_graphics;
 pub use platform::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,
     TerminalObservation, TerminalRoute,
 };
+pub use platform::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 
 /// Put back the console modes and code page. Only the Windows console has any to put back here.
 ///

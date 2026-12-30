@@ -73,6 +73,12 @@ pub(crate) fn tmux_graphics() -> Option<Result<(), &'static str>> {
     sytui_terminal::tmux_graphics(&std::env::var("TMUX").ok()?, pane.as_deref())
 }
 
+/// What the tmux server around this process threw away for each terminal that shows this pane.
+pub(crate) fn tmux_discards() -> Option<Vec<sytui_terminal::TmuxClientDiscards>> {
+    let pane = std::env::var("TMUX_PANE").ok();
+    sytui_terminal::tmux_discards(&std::env::var("TMUX").ok()?, pane.as_deref())
+}
+
 /// `SYTUI_IMAGE_COLOR_SPACE`: `srgb` or `display-p3`.
 pub(crate) fn image_color_space_setting() -> Option<String> {
     std::env::var("SYTUI_IMAGE_COLOR_SPACE").ok()
