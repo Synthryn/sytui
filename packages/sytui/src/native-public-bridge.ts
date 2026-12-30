@@ -495,15 +495,16 @@ function createPublicNativeBridge<State>({
   return bridge;
 }
 
+/** The size the app is laid out at: an auto footer keeps its cap, not the rows it uses now. */
 function currentRenderDimensions<State>(
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   initial: TerminalDimensions,
 ): TerminalDimensions {
-  return (
+  const { columns } =
     sessionRenderDimensions(assembled.session.snapshot) ??
     assembled.interaction.snapshot.viewport ??
-    initial
-  );
+    initial;
+  return { columns, rows: assembled.app.layout.rows() };
 }
 
 // The native side owns the terminal, so captured rows go above the footer through it.

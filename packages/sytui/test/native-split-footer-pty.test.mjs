@@ -32,6 +32,7 @@ function createScreen(rows) {
   const terminal = new xterm.Terminal({ cols: COLUMNS, rows, allowProposedApi: true });
   return {
     write: (chunk) => terminal.write(chunk),
+    resize: (columns, newRows) => terminal.resize(columns, newRows),
     wraps: () => terminal.modes.wraparoundMode,
     lines() {
       const buffer = terminal.buffer.active;
@@ -297,6 +298,23 @@ void test(
           .map((rest) => rest.slice(0, rest.indexOf("\u001b"))),
         ["A;redraw=0", "D", "D", "D;0"],
       );
+    });
+  },
+);
+
+void test(
+  "after a resize an auto footer is given the terminal's rows again",
+  // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+  { skip, timeout: HANG_MS },
+  async (t) => {
+    const environment = { FOOTER_ROWS: "3", SHOW_ROWS: "1" };
+    await inShell(t, environment, async ({ terminal, screen, shows }) => {
+      await shows(`rows=${ROWS}`);
+      for (const rows of [24, 16, 20]) {
+        screen.resize(COLUMNS, rows);
+        terminal.resize(COLUMNS, rows);
+        await shows(`footer 2 rows=${rows}`);
+      }
     });
   },
 );

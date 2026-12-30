@@ -1,20 +1,21 @@
 import process from "node:process";
 import { createElement as h, useEffect, useState } from "react";
 
-import { run, Scrollback, useApp } from "../dist/index.js";
+import { run, Scrollback, useApp, useRenderContext } from "../dist/index.js";
 
 // A split-footer app with two finished rows above a footer of FOOTER_ROWS rows. SIGUSR2 makes it
 // leave the terminal the way ENDING names, after adding LATE more finished rows in the same turn.
 // With REPAINT, every footer row changes all the time. MARKS gives the finished rows shell marks,
-// two of them with no usable exit code.
+// two of them with no usable exit code. With SHOW_ROWS, the first footer row says how many rows the
+// app is given.
 const rows = Number(process.env.FOOTER_ROWS);
-function footer(tick) {
+function footer(tick, given) {
   const fill = process.env.REPAINT ? ` ${String(tick % 10).repeat(40)}` : "";
   return Array.from({ length: rows }, (_, row) =>
     h(
       "span",
       { key: row },
-      `${row === 0 ? `footer 0 pid ${process.pid}` : `footer ${row}`}${fill}`,
+      `${row === 0 ? `footer 0 pid ${process.pid}` : `footer ${row}`}${given}${fill}`,
     ),
   );
 }
@@ -26,6 +27,8 @@ const mark = (_item, index) => MARKS[index];
 function App() {
   const app = useApp();
   suspend = () => app.suspend();
+  const viewport = useRenderContext().viewport;
+  const given = process.env.SHOW_ROWS ? ` rows=${viewport.rows}` : "";
   const [items, setItems] = useState(
     process.env.MARKS
       ? ["item one", "item two", "item three", "item four"]
@@ -44,7 +47,7 @@ function App() {
     h(Scrollback, { items, ...(process.env.MARKS ? { mark } : {}) }, (item) =>
       h("div", { key: item }, item),
     ),
-    h("div", { className: "flex flex-col" }, footer(tick)),
+    h("div", { className: "flex flex-col" }, footer(tick, given)),
   );
 }
 const app = run(h(App), {
