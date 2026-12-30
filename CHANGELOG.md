@@ -493,6 +493,7 @@ All notable changes to SyTUI are documented here. The format follows
 - The logs template's filter also matches the level (`warn`, `error`).
 - A local bundle includes the templates, the coding-agent files and the docs, and can be made with npm 10 (Node 22).
 - The GitHub release shows the written changelog.
+- In inline mode in tmux, changing the height of the window while a reply is written leaves no copies of it in the scrollback.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
