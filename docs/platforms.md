@@ -20,6 +20,23 @@ has been run. "Read" means worked out from source code or documentation, not run
 
 An untested platform may work or may not.
 
+## Installed size
+
+What `npm install @synthryn/sytui react` puts on disk, measured on `darwin-arm64` with
+`node scripts/check/installed-size.mjs`, which fails above 50 MB. Another platform's native module
+differs by a few MB.
+
+| Part                                    |        MB |
+| --------------------------------------- | --------: |
+| Native module                           |     21.65 |
+| `@synthryn/sytui` without the module    |     13.00 |
+| `react-stately`                         |      5.91 |
+| `react-reconciler`                      |      1.85 |
+| `@internationalized/date`               |      1.22 |
+| `tailwindcss`                           |      0.79 |
+| `react`, `postcss` and the smaller rest |      1.38 |
+| **Total**                               | **45.80** |
+
 ## The Windows console
 
 The app puts back the console's input mode, output mode and output code page when it ends:

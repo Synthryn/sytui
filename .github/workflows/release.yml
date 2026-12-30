@@ -66,6 +66,7 @@ jobs:
           SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
         run: bash scripts/ci/hermetic.sh pnpm run build
       - run: node scripts/check/native-size.mjs
+      - run: node scripts/check/installed-size.mjs
       - name: Draw a frame on Alpine
         if: matrix.cell == 'linux-x64-musl'
         run: bash scripts/release/container-frame.sh musl
