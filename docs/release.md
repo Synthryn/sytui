@@ -73,7 +73,8 @@ To rehearse a release without publishing, run the workflow by hand:
 verifies them and stops at `npm publish --dry-run`.
 
 The nightly job publishes even without changes, because SyPi pins the version of the same date. It
-does nothing only when that version is already on npm.
+starts twice, in case GitHub had no runner for it the first time, and does nothing when that version
+is already on npm.
 
 After a dependency change, regenerate the inventory with
 `node packages/sytui/scripts/native-provenance.mjs --write`.
