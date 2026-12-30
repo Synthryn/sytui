@@ -152,16 +152,19 @@ pub fn diff_text(request: NativeDiffRequest) -> napi::Result<String> {
 ///
 /// Returns a binding error when a packet is malformed.
 #[napi(catch_unwind)]
-#[allow(clippy::needless_pass_by_value, reason = "napi hands the buffers over by value")]
 pub fn validate_programs(packets: Vec<Buffer>) -> napi::Result<Vec<NativeStyleDiagnostic>> {
-    core::native_validate_programs(packets.iter().map(|packet| &**packet)).map_err(Into::into)
+    let found = core::native_validate_programs(packets.iter().map(|packet| &**packet));
+    drop(packets);
+    found.map_err(Into::into)
 }
 
 /// Decodes one image the way a frame does and returns why it cannot be drawn, or null.
 #[napi(catch_unwind)]
-#[allow(clippy::needless_pass_by_value, reason = "napi hands the buffer over by value")]
+#[must_use]
 pub fn image_error(data: Buffer) -> Option<String> {
-    core::native_image_error(&data)
+    let error = core::native_image_error(&data);
+    drop(data);
+    error
 }
 
 /// Highlights one window of code lines into token classes.

@@ -280,7 +280,7 @@ mod tests {
         cache.fail(node, b"broken");
         assert_eq!(cache.take_failures(), [node]);
         cache.fail(node, b"broken");
-        assert!(cache.take_failures().is_empty());
+        assert_eq!(cache.take_failures(), [] as [NodeId; 0]);
     }
 
     #[test]
