@@ -463,12 +463,13 @@ All notable changes to SyTUI are documented here. The format follows
 - A pressed, selected `ToggleButton` darkens its own colour instead of turning grey.
 - `Keyboard` centres its words.
 - `color: inherit` (`text-inherit`) no longer warns, and library classes no longer raise style warnings.
-- Closing an app while the terminal has taken only part of a write no longer erases printed lines, leaves rows of a cleared footer or puts the prompt inside a kept one; the rest of a print is still written.
+- Closing an app while the terminal has taken only part of a write no longer erases printed lines, leaves rows of a cleared footer or puts the prompt inside a kept one; the rest of a print is still written if the terminal takes it within half a second.
 - An inline footer is whole again after another program wrote a line over it while the caret was above its last row (not in tmux).
 - Printed rows take the background of a translucent page on terminal cells, and styles such as `ESC[00m` go back to the page's background.
 - A terminal without a version that was opened from a tmux shell is no longer taken for tmux.
 - Copy on select works in a Kitty opened from a tmux or Rex shell.
-- Closing an app during a large print on a slow terminal takes no longer than before and always restores the terminal's modes.
+- Closing or suspending an inline app during a large print on a slow terminal no longer hangs or leaves terminal modes on; rows the terminal does not take in time are dropped.
+- `useEnvironment()` no longer reports tmux for a terminal without a version that was opened from a tmux shell, if it answers the secondary attributes request.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

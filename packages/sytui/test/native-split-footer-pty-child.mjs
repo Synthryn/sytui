@@ -5,7 +5,7 @@ import { run, Scrollback, useApp } from "../dist/index.js";
 
 // A split-footer app with two finished rows above a footer of FOOTER_ROWS rows. SIGUSR2 makes it
 // leave the terminal the way ENDING names, after adding LATE more finished rows in the same turn.
-// With the ending "print" it only adds them. With REPAINT, every footer row changes all the time.
+// With REPAINT, every footer row changes all the time.
 const rows = Number(process.env.FOOTER_ROWS);
 function footer(tick) {
   const fill = process.env.REPAINT ? ` ${String(tick % 10).repeat(40)}` : "";
@@ -53,8 +53,6 @@ process.on("SIGUSR2", () => {
     process.removeAllListeners("SIGUSR2");
     process.on("SIGUSR2", () => app.exit());
     suspend();
-  } else if (process.env.ENDING === "print") {
-    // A signal ends the app.
   } else if (process.env.ENDING === "error") {
     setImmediate(() => {
       throw new Error("app failed");
