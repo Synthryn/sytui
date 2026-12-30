@@ -14,6 +14,7 @@ import {
 import type { Key, Node, SortDescriptor } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import { focusFirst, getFocused } from "../../direct-focus.ts";
+import { CONTENT_OUT_OF_TAB_ORDER } from "../../direct-interaction-props.ts";
 import { ButtonContext } from "../button/button.ts";
 import { Checkbox, CheckboxContext } from "../checkbox/checkbox.ts";
 import { useSelectableItem, type CollectionSelectionManager } from "../shared/collections/index.ts";
@@ -127,7 +128,6 @@ function TableCell(props: CellViewProps): ReactElement {
         selection: {
           isSelected: item.isSelected,
           isDisabled: item.isDisabled || !item.allowsSelection,
-          excludeFromTabOrder: true,
           "aria-label": `${tableString(locale, "select")} ${props.rowText}`.trim(),
           onChange: () => manager.toggleSelection(row.key),
         },
@@ -136,13 +136,10 @@ function TableCell(props: CellViewProps): ReactElement {
     // A button in a cell is as tall as the cell's text (one row); the cell centres it.
     provide(ButtonContext, {
       slots: {
-        // The table is one Tab stop: a cell's controls are reached with the arrow keys.
-        [DEFAULT_SLOT]: { size: "small", excludeFromTabOrder: true },
+        [DEFAULT_SLOT]: { size: "small" },
         ...(props.drag === undefined
           ? {}
-          : {
-              drag: { ...props.drag, variant: "quiet", size: "small", excludeFromTabOrder: true },
-            }),
+          : { drag: { ...props.drag, variant: "quiet", size: "small" } }),
       },
     }),
   ];
@@ -160,6 +157,8 @@ function TableCell(props: CellViewProps): ReactElement {
       },
       role: "gridcell",
       ref: item.ref,
+      // The table is one Tab stop: a cell's controls are reached with the arrow keys.
+      [CONTENT_OUT_OF_TAB_ORDER]: true,
     }),
     createElement(
       Provider,

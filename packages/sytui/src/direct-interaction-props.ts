@@ -55,12 +55,29 @@ export function isFocusable(instance: DirectInstance): boolean {
   );
 }
 
-/** Focusable, and reached by Tab: `excludeFromTabOrder` and `tabIndex={-1}` leave only `ref.focus()`. */
+/**
+ * A widget that is one Tab stop sets this on a part, such as a table on a cell: what is inside is
+ * reached with the widget's own keys and Tab passes it. An overlay opened from there is not inside.
+ */
+export const CONTENT_OUT_OF_TAB_ORDER = "data-content-out-of-tab-order";
+
+function insideOneTabStop(instance: DirectInstance): boolean {
+  for (let at = instance; at.kind !== "overlay" && at.parent !== null; at = at.parent) {
+    if (at.parent.props[CONTENT_OUT_OF_TAB_ORDER] === true) return true;
+  }
+  return false;
+}
+
+/**
+ * Focusable, and reached by Tab: `excludeFromTabOrder`, `tabIndex={-1}` and a place inside a widget
+ * that is one Tab stop leave only `ref.focus()`.
+ */
 export function isTabStop(instance: DirectInstance): boolean {
   return (
     isFocusable(instance) &&
     instance.props.excludeFromTabOrder !== true &&
-    instance.props.tabIndex !== -1
+    instance.props.tabIndex !== -1 &&
+    !insideOneTabStop(instance)
   );
 }
 
