@@ -5,6 +5,7 @@ use std::sync::atomic::AtomicBool;
 
 use sytui_terminal::{TerminalIoError, TerminalSize};
 
+use super::super::bytes::PaintedRow;
 use super::screen::{Emulated, Screen};
 use super::{SplitFooterSettings, answer, footer_of};
 use crate::terminal::{NativeTerminal, NativeTerminalBackend};
@@ -668,12 +669,12 @@ fn a_footer_of_sized_text_keeps_every_line_when_the_terminal_narrows() {
         ("\x1b]66;s=1;~word\x1b\\", 5),
     ] {
         for shell in STARTS {
-            let mut inline = Inline::new(false, shell, true);
-            inline.screen.cursor_on_resize = CursorOnResize::KeepsRow;
+            let mut inline = Inline::new(false, shell, Emulated::Kitty);
             inline.write(4);
             let frame = format!("\x1b[2J\x1b[H\x1b[1;1H{row}\x1b[2;1H{row}\x1b[3;1H{row}\x1b[?25l");
             inline.paint_changes(&frame);
-            let widths = inline.terminal.split_footer.as_ref().expect("footer").painted.clone();
+            let painted = &inline.terminal.split_footer.as_ref().expect("footer").painted;
+            let widths: Vec<u16> = painted.iter().map(PaintedRow::written).collect();
             assert_eq!(widths, [columns; 3], "{row:?}");
             inline.check();
             inline.resize(30, ROWS);
