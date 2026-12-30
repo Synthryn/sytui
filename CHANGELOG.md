@@ -488,6 +488,11 @@ All notable changes to SyTUI are documented here. The format follows
 - A Markdown table in a box as wide as its content no longer redraws for ever, and shows as a table when there is room.
 - Rows no longer show through the header of a `Table` that scrolls by its own classes; the header has the page's background there.
 - On pixels, table rows without a bottom line stand on their hover and selection band.
+- A new starter passes its own `npm test`, and its tabs wrap in a narrow terminal instead of sliding the page sideways.
+- Saving a file under `sytui dev` keeps typed text in the default starter and the logs template.
+- The logs template's filter also matches the level (`warn`, `error`).
+- A local bundle includes the templates, the coding-agent files and the docs, and can be made with npm 10 (Node 22).
+- The GitHub release shows the written changelog.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
