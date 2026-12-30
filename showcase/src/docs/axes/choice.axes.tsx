@@ -88,6 +88,7 @@ export const switchAxes = axesOf({
     ...held,
     isDisabled: "Disabled",
     isReadOnly: "Read-only",
+    isInvalid: "Invalid",
     isSelected: { omit: "A row of the grid." },
   }),
   cell: 14,

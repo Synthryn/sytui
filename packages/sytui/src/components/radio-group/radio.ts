@@ -13,6 +13,7 @@ import {
   SELECTION_GLYPHS,
   useSelectionControl,
   useSelectionRoot,
+  focusCue,
   useStateMarker,
   type SelectionGlyphSet,
   type SelectionInteractionProps,
@@ -148,9 +149,7 @@ export function Radio(props: RadioProps): ReactElement {
     role: "radio",
     props: merged,
     values,
-    // On pixels the mark wears a ring; an underline there would run through its dot.
-    defaultClassName:
-      drawing === "cells" ? `${RADIO_CLASS_NAME} data-[focus-visible]:underline` : RADIO_CLASS_NAME,
+    defaultClassName: focusCue(RADIO_CLASS_NAME, drawing, glyphSet),
     indicator:
       glyphSet === "ascii"
         ? createElement(
@@ -162,7 +161,7 @@ export function Radio(props: RadioProps): ReactElement {
     control,
     marker: useStateMarker(false, state.isInvalid),
     isSelected,
-    indicatorRadius: "rounded-md",
+    indicatorRadius: "rounded-full",
     state: {
       "aria-checked": isSelected,
       ...(state.isReadOnly ? { "aria-readonly": true } : {}),

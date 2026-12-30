@@ -138,13 +138,19 @@ function thumbColor(state: MarkState, drawing: Drawing): string {
   if (state.isFocusVisible === true && drawing === "cells") return "bg-ring-foreground";
   if (state.isReadOnly === true) return "bg-muted-foreground";
   // With pixels the track shows all round the knob, so a white one stands out even on a white card.
-  if (state.isSelected && drawing === "pixels") return "bg-primary-foreground";
+  if (state.isSelected && drawing === "pixels") {
+    return state.isInvalid ? "bg-destructive-foreground" : "bg-primary-foreground";
+  }
   // Elsewhere the knob's end reaches past the track: the text colour is told from both the track and the card.
   return "bg-foreground";
 }
 
 export function switchMark(state: MarkState, drawing: Drawing): ReactElement {
   const inset = drawing === "pixels" ? " scale-75" : "";
+  // Focused on cells, the track is the focus fill and the knob its text colour, which can be the
+  // page's: a cell of track stands on both sides of it, or it would be a gap in the page.
+  const enclosed = drawing === "cells" && state.isFocusVisible === true;
+  const shape = enclosed ? "w-[1ch] mx-[1ch]" : `w-[2ch] rounded-full${inset}`;
   return createElement(
     "div",
     {
@@ -152,10 +158,6 @@ export function switchMark(state: MarkState, drawing: Drawing): ReactElement {
       "aria-hidden": true,
       className: `flex shrink-0 w-[4ch] rounded-full ${state.isSelected ? "justify-end" : "justify-start"} ${surface(state, drawing, "bg-border")}`,
     },
-    createElement(
-      "div",
-      { className: `w-[2ch] rounded-full${inset} ${thumbColor(state, drawing)}` },
-      " ",
-    ),
+    createElement("div", { className: `${shape} ${thumbColor(state, drawing)}` }, " "),
   );
 }
