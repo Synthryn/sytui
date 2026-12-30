@@ -119,6 +119,14 @@ fn overlays() -> Vec<LayoutOverlay> {
 }
 
 fn frame(engine: &mut Engine, overlays: Vec<LayoutOverlay>) -> CommittedFrame {
+    frame_with(engine, overlays, FramePipelineOptions::new(COLUMNS))
+}
+
+fn frame_with(
+    engine: &mut Engine,
+    overlays: Vec<LayoutOverlay>,
+    options: FramePipelineOptions,
+) -> CommittedFrame {
     let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
     let layout = engine.layout_with_overlays(viewport, overlays).expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
@@ -140,7 +148,7 @@ fn frame(engine: &mut Engine, overlays: Vec<LayoutOverlay>) -> CommittedFrame {
         .expect("observed geometry");
     engine
         .commit_frame_with_pixel_geometry_profile(
-            FramePipelineOptions::new(COLUMNS),
+            options,
             geometry,
             RasterPromotionProfile::conservative(),
         )
@@ -268,6 +276,54 @@ fn card_surfaces_stack_below_the_scrim_and_the_scrim_below_the_dialog() {
         assert!(card.z_index() < scrim.z_index(), "{card:?} below {scrim:?}");
     }
     assert!(scrim.z_index() < overlay.z_index(), "{scrim:?} below {overlay:?}");
+}
+
+/// Behind tmux the topmost image is all a cell shows, so a scrim over the cards would hide them.
+#[test]
+fn with_one_image_per_cell_the_cards_stand_above_the_scrim_and_are_dimmed_by_it() {
+    let options =
+        || FramePipelineOptions { one_image_per_cell: true, ..FramePipelineOptions::new(COLUMNS) };
+    let mut engine = scene();
+    let closed = frame_with(&mut engine, Vec::new(), options());
+    let open = frame_with(&mut engine, overlays(), options());
+    let placements = open.graphics().placements();
+    let scrim = placements
+        .iter()
+        .find(|placement| placement.destination().width == 480)
+        .expect("scrim surface");
+    // The middle pixel of the first card, over its opaque fill.
+    let middle = |frame: &CommittedFrame| {
+        let card = *frame
+            .graphics()
+            .placements()
+            .iter()
+            .filter(|placement| placement.destination().width == CARD_PX)
+            .min_by_key(|placement| placement.destination().x)
+            .expect("card surface");
+        let resource = frame
+            .graphics()
+            .resources()
+            .iter()
+            .find(|resource| resource.resource() == card.resource())
+            .expect("card pixels");
+        let width = resource.width() as usize;
+        let at = (resource.height() as usize * 3 / 4 * width + width / 2) * 4;
+        (card.z_index(), resource.rgba()[at..at + 4].to_vec())
+    };
+    let ((_, bright), (z_index, dimmed)) = (middle(&closed), middle(&open));
+    assert!(z_index > scrim.z_index(), "the card is not under the scrim");
+    assert_eq!((bright[3], dimmed[3]), (255, 255));
+    for (bright, dimmed) in bright.iter().zip(&dimmed).take(3) {
+        let half = (u32::from(*bright) * 127 + 127) / 255;
+        assert_eq!(u32::from(*dimmed), half, "{bright} under half black");
+    }
+    // A change on the page still uploads the changed card alone.
+    let card = style(handle(2), "background", text("yellow"));
+    let commit = Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") };
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, vec![card, commit]).expect("batch");
+    engine.apply_batch(&batch).expect("card change");
+    let changed = frame_with(&mut engine, overlays(), options());
+    assert_eq!(uploads(&open, &changed), (1, 104 * 64 * 4));
 }
 
 /// Unlike the cards above, page text has no raster surface of its own.

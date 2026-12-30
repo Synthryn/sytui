@@ -250,13 +250,13 @@ fn a_text_cell_over_a_uniform_image_is_written_again_over_the_image_colour() {
 }
 
 #[test]
-fn a_text_cell_keeps_its_background_where_the_image_is_not_one_other_opaque_colour() {
+fn a_text_cell_keeps_its_background_where_the_image_is_not_one_other_colour() {
     let (text, graphics) = proof();
     // Per case: the two pixels the middle cell shows, and the background the screen gives it.
-    let translucent = [255, 255, 255, 128, 255, 255, 255, 128];
+    let transparent = [255, 255, 255, 0, 255, 255, 255, 0];
     let two_coloured = [255, 255, 255, 255, 0, 0, 0, 255];
     let same_as_cell = [1, 2, 3, 255, 1, 2, 3, 255];
-    for pixels in [translucent, two_coloured, same_as_cell] {
+    for pixels in [transparent, two_coloured, same_as_cell] {
         let mut plan = row_plan(0);
         plan.resources[0].width = 6;
         plan.resources[0].rgba =
@@ -270,6 +270,27 @@ fn a_text_cell_keeps_its_background_where_the_image_is_not_one_other_opaque_colo
         let placeholders = row_cells(0, 1, "\x1b[48;2;1;2;3m");
         assert_eq!(cells, format!("\x1b7{placeholders}\x1b8\x1b[5n"), "{pixels:?}");
     }
+}
+
+#[test]
+fn a_text_cell_under_a_scrim_is_written_again_over_its_dimmed_background() {
+    let (text, graphics) = proof();
+    let mut plan = row_plan(0);
+    plan.resources[0].rgba = vec![0, 0, 0, 128];
+    let mut bridge = placeholder_bridge(false);
+    let own = crate::KittyPlaceholderBackground::Rgb(200, 100, 50);
+    bridge.set_placeholder_backdrop(Some(
+        crate::KittyPlaceholderBackdrop::new(3, vec![own; 3])
+            .with_glyphs(vec![false, true, false])
+            .with_glyph_writes(GLYPH.to_owned(), {
+                let end = u32::try_from(GLYPH.len()).expect("offset");
+                vec![0, end, end]
+            }),
+    ));
+    let (_, frame) = bridge.prepare(b"TEXT", &plan, Some(&text), Some(&graphics)).expect("frame");
+    let frame = utf8(&frame);
+    let dimmed = format!("\x1b[1;2H\x1b[0m\x1b[48;2;100;50;25m{GLYPH}\x1b[0m");
+    assert!(frame.contains(&dimmed), "{frame:?}");
 }
 
 #[test]
@@ -377,28 +398,4 @@ fn a_picture_that_leaves_shows_the_one_under_it_again() {
     let (_, frame) = bridge.prepare(b"", &under, Some(&text), Some(&graphics)).expect("one left");
     let frame = utf8(&frame);
     assert!(frame.contains(&format!("58;2;0;0;1m\x1b[1;1H\x1b[49m{}", cell(0, 0))), "{frame:?}");
-}
-
-#[test]
-fn a_see_through_picture_takes_the_colour_of_the_one_under_it_as_its_background() {
-    // One cell holds one placeholder, so only the background can show the picture below.
-    let (text, graphics) = proof();
-    let mut plan = row_plan(0);
-    plan.resources[0].rgba = vec![200, 30, 40, 255];
-    plan.resources.push(KittyFrameResource {
-        id: 2,
-        rgba: vec![0; 4],
-        ..plan.resources[0].clone()
-    });
-    plan.placements.push(KittyFramePlacement {
-        id: 2,
-        resource_id: 2,
-        source_order: 1,
-        ..plan.placements[0]
-    });
-    let (_, frame) =
-        placeholder_bridge(false).prepare(b"", &plan, Some(&text), Some(&graphics)).expect("both");
-    let frame = utf8(&frame);
-    let upper = format!("58;2;0;0;2m\x1b[1;1H\x1b[48;2;200;30;40m{}", cell(0, 0));
-    assert!(frame.contains(&upper), "{frame:?}");
 }

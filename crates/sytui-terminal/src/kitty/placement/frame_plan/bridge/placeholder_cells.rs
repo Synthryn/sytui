@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 
 use super::super::validation::{KittyFramePlanError, KittyFramePlanErrorKind};
 use super::KittyFrameBridge;
-use super::tint::{PaintedPictures, color_beneath};
 use crate::kitty_placeholder::{PlaceholderRect, TouchedCells, encode_placeholder_cells};
 use crate::{KittyStackingKey, TerminalPlacement};
 
@@ -38,7 +37,6 @@ impl KittyFrameBridge {
         &self,
         placements: &[PlaceholderPlacement],
         before: &[(u32, PlaceholderRect)],
-        (pictures, resources): PaintedPictures<'_>,
         mut touched: TouchedCells,
     ) -> Result<Vec<(KittyStackingKey, Vec<u8>)>, KittyFramePlanError> {
         let kept =
@@ -58,7 +56,6 @@ impl KittyFrameBridge {
                 placement.rect,
                 placement.origin,
                 self.placeholder_backdrop.as_deref(),
-                |column, row| color_beneath(pictures, resources, placement.key, column, row),
                 &touched,
             )
             .map_err(|reason| {

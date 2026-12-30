@@ -412,7 +412,7 @@ impl Engine {
             )?;
             let finished = rasters.finish(
                 graphics,
-                (cells.screen(), &options.ansi.styles),
+                (cells.screen(), options),
                 &mut self.raster_cache.borrow_mut(),
                 self.state.last_graphics.as_ref(),
                 geometry,
