@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use super::super::corner_split::{holes, inside_orders};
 use super::super::damage::{coalesce_damage, damage_regions, placement_damage_bounds};
-use super::super::lowering::context_visible_bounds;
+use super::super::lowering::{context_clip_until, context_visible_bounds};
 use super::super::model::{
-    DirectRasterGroup, RasterizedContext, Shared, intersect_rect, paint_rect,
+    DirectRasterGroup, RasterizedContext, Shared, intersect_rect, paint_rect, union_rect,
 };
 use super::super::raster_cache::RasterOutput;
 use super::super::raster_key::raster_key;
@@ -19,6 +19,7 @@ use super::direct_groups::{
 };
 use super::{
     SurfaceGrid, context_entries, context_surface, drawn_text_orders, first_painter_position,
+    graphics_node_bounds,
 };
 use crate::{
     EngineError, FramePipelineError, GraphicsBudget, GraphicsFramePlacement, GraphicsFramePlan,
@@ -45,65 +46,105 @@ pub(super) fn direct_groups_within_budget<'a>(
 
 /// The screen a frame shows, and the parts it takes of surfaces much larger than itself.
 ///
-/// A surface up to [`Screen::WHOLE`] screens long, or short in itself, is one image, which scrolls without being drawn
-/// again. A longer one, like the border of a long list, is a grid of parts from its own corner, of
-/// which only those on screen are drawn: its images take as much as the screen does, however long
-/// the box is, and scrolling draws one more part at a time.
+/// A surface up to [`Screen::WHOLE`] screens long, or short in itself, is one image, which scrolls
+/// without being drawn again. A longer one, like the border of a long list, is a grid of parts
+/// from its own corner, of which only those on screen are drawn: its images take as much as the
+/// screen does, however long the box is, and scrolling draws one more part at a time.
 struct Screen<'a, 'o> {
     order: &'a PaintOrder<'o>,
     device: PaintRect,
-    /// The size of a part: a quarter of the screen, in whole cells.
-    part: (u32, u32),
+    cell: crate::PixelDimensions,
 }
 
 impl<'a, 'o> Screen<'a, 'o> {
     const WHOLE: u32 = 2;
     /// The length in pixels below which cutting a surface saves nothing worth its parts.
     const SHORT: u32 = 2_048;
-    const PARTS_PER_SCREEN: u32 = 4;
+    /// Parts to a screen of a surface that stays as it is while it scrolls.
+    const PARTS: u32 = 4;
+    /// Parts to a screen of one that changes at the edges of its view.
+    const CHANGING_PARTS: u32 = 16;
     /// Parts along an axis that have identities of their own; more than are ever on screen.
-    const IDENTITIES: usize = 8;
+    const IDENTITIES: usize = 32;
 
     fn new(order: &'a PaintOrder<'o>, grid: SurfaceGrid<'_>) -> Self {
-        let device = paint_rect(grid.geometry.device_bounds());
-        let part = |length: u32, cell: u32| {
-            length.div_ceil(cell.max(1)).div_ceil(Self::PARTS_PER_SCREEN).max(1) * cell.max(1)
-        };
-        let cell = grid.cell();
-        Self {
-            order,
-            device,
-            part: (part(device.width, cell.width()), part(device.height, cell.height())),
-        }
+        Self { order, device: paint_rect(grid.geometry.device_bounds()), cell: grid.cell() }
     }
 
-    /// The images that show `surface`, each with the identity of its placement. `source_order`
-    /// identifies the surface as a whole, and `context` is the one it is drawn in.
+    /// The width and height of a part, of which `parts` cover the screen, in whole cells.
+    fn part(&self, parts: u32) -> (u32, u32) {
+        let part = |length: u32, cell: u32| length.div_ceil(cell).div_ceil(parts).max(1) * cell;
+        let (width, height) = (self.cell.width().max(1), self.cell.height().max(1));
+        (part(self.device.width, width), part(self.device.height, height))
+    }
+
+    /// The images that show `surface`, each with the identity of its placement. `owner` is the
+    /// identity of the surface as a whole and the context it is drawn in.
     fn parts(
         &self,
         surface: PaintRect,
-        (source_order, context): (usize, crate::PaintContextId),
+        owner: (usize, crate::PaintContextId),
     ) -> Result<Vec<(usize, PaintRect)>, FramePipelineError> {
         let long =
             |length: u32, screen: u32| length > screen.saturating_mul(Self::WHOLE).max(Self::SHORT);
-        let across = long(surface.width, self.device.width);
-        let down = long(surface.height, self.device.height);
-        if !across && !down {
-            return Ok(vec![(source_order, surface)]);
+        let (width, height) = self.part(Self::PARTS);
+        let across = long(surface.width, self.device.width).then_some(width);
+        let down = long(surface.height, self.device.height).then_some(height);
+        if across.is_none() && down.is_none() {
+            return Ok(vec![(owner.0, surface)]);
         }
+        self.cut(surface, (across, down), owner)
+    }
+
+    /// The images that show a promoted context. What scrolls into its view or out of it changes
+    /// the pixels near the edge of that view, so a context that runs past it is cut along the way
+    /// it scrolls even when it is short: the parts between the edges stay the images they were.
+    /// One text alone has nothing between its edges that could stay.
+    fn context_parts(
+        &self,
+        context: &crate::RasterPromotionContext,
+        text: &TextRaster<'_>,
+        grid: SurfaceGrid<'_>,
+    ) -> Result<Vec<(usize, PaintRect)>, FramePipelineError> {
+        let owner = (context.source_order(), context.context());
+        let shown = context_surface(context, self.order, text, grid)?;
+        let texts =
+            context_entries(context, self.order).filter(|entry| text.drawn(entry).is_some());
+        if texts.take(2).count() < 2 {
+            return self.parts(shown, owner);
+        }
+        let whole = grid.surface(whole_context(context, self.order, shown)?)?;
+        let (width, height) = self.part(Self::CHANGING_PARTS);
+        // One way only: a grid of small parts would be too many images.
+        if whole.height > shown.height {
+            let surface = PaintRect::new(shown.x, whole.y, shown.width, whole.height);
+            self.cut(surface, (None, Some(height)), owner)
+        } else if whole.width > shown.width {
+            let surface = PaintRect::new(whole.x, shown.y, whole.width, shown.height);
+            self.cut(surface, (Some(width), None), owner)
+        } else {
+            self.parts(shown, owner)
+        }
+    }
+
+    /// The parts of `surface` on screen, cut at multiples of the lengths of `(across, down)`.
+    fn cut(
+        &self,
+        surface: PaintRect,
+        (across, down): (Option<u32>, Option<u32>),
+        (source_order, context): (usize, crate::PaintContextId),
+    ) -> Result<Vec<(usize, PaintRect)>, FramePipelineError> {
         let Some(shown) = context_visible_bounds(self.order, context, surface, self.device)? else {
             return Ok(Vec::new());
         };
-        let columns = if across {
-            spans((surface.x, surface.width), (shown.x, shown.width), self.part.0)
-        } else {
-            vec![(0, surface.x, surface.width)]
-        };
-        let rows = if down {
-            spans((surface.y, surface.height), (shown.y, shown.height), self.part.1)
-        } else {
-            vec![(0, surface.y, surface.height)]
-        };
+        let columns = across.map_or_else(
+            || vec![(0, surface.x, surface.width)],
+            |part| spans((surface.x, surface.width), (shown.x, shown.width), part),
+        );
+        let rows = down.map_or_else(
+            || vec![(0, surface.y, surface.height)],
+            |part| spans((surface.y, surface.height), (shown.y, shown.height), part),
+        );
         // Past every paint node and every surface `corner_split` made from one.
         let nodes = self.order.entries().iter().map(|entry| entry.source_order).max();
         let base = nodes.unwrap_or(0).saturating_add(2).saturating_mul(8);
@@ -121,6 +162,32 @@ impl<'a, 'o> Screen<'a, 'o> {
             })
             .collect())
     }
+}
+
+/// `shown`, the part of a promoted context inside its view, and all that the context paints past
+/// that view. What a clip within the context cuts off is not part of it.
+fn whole_context(
+    context: &crate::RasterPromotionContext,
+    order: &PaintOrder<'_>,
+    shown: PaintRect,
+) -> Result<PaintRect, FramePipelineError> {
+    let mut whole = Some(shown);
+    for entry in context_entries(context, order) {
+        let own = match entry.node {
+            crate::PaintNode::NativeTextAnchor(anchor) => Some(anchor.bounds),
+            node => graphics_node_bounds(node)?,
+        };
+        let Some(mut own) = own else { continue };
+        if let Some(clip) = context_clip_until(order, entry.context, Some(context.context()))? {
+            let kept = clip.resolve(own).map_err(|error| {
+                FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+            })?;
+            let Some(kept) = kept.visible_bounds() else { continue };
+            own = kept;
+        }
+        whole = union_rect(whole, Some(own));
+    }
+    Ok(whole.unwrap_or(shown))
 }
 
 /// The parts of `size` a length is cut into, from its `start`, that reach into `shown`: the index,
@@ -164,10 +231,7 @@ pub(super) fn raster_candidates<'p, 'o>(
         if !super::super::lowering::context_has_raster_output(context, order, text) {
             continue;
         }
-        let surface = context_surface(context, order, text, grid)?;
-        for (source_order, bounds) in
-            screen.parts(surface, (context.source_order(), context.context()))?
-        {
+        for (source_order, bounds) in screen.context_parts(context, text, grid)? {
             let holes = holes(direct_graphics, order, context.context(), bounds);
             let key = raster_key(
                 context_entries(context, order),
