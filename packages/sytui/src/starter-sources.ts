@@ -115,7 +115,7 @@ export function StarterApp(): ReactElement {
       </div>
       <div className="flex flex-col flex-1 min-h-0 gap-1 overflow-y-auto px-1">
         <Tabs selectedKey={state.activeTab} onSelectionChange={select}>
-          <TabList aria-label="workspace views" className="flex flex-row gap-1">
+          <TabList aria-label="workspace views" className="flex flex-row flex-wrap gap-1">
             <Tab id={OVERVIEW_TAB_ID}>overview</Tab>
             <Tab id={ACTIVITY_TAB_ID}>activity</Tab>
           </TabList>

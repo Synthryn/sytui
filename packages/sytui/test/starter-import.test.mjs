@@ -62,6 +62,9 @@ await runPackedPhase(setupDiagnostics, "package build setup", () =>
   buildLocalRuntimePackagesOnce(setupDiagnostics),
 );
 
+// A `node --test` started from inside a test would report to this run and exit 0 whatever fails.
+delete process.env.NODE_TEST_CONTEXT;
+
 async function assertStarterRenderAtColumns(app, columns) {
   const { createElement } = await import("react");
   const { render } = await import("@synthryn/sytui/testing");
