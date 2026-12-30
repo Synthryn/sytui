@@ -8,25 +8,10 @@ import {
   Tabs,
   TextArea,
   TextField,
-  componentThemeCss,
 } from "@synthryn/sytui";
 
-/** Semantic color tokens of the starter; every class below (bg-muted, text-primary, ...) reads them. */
-export const STARTER_THEME = componentThemeCss({
-  "--color-background": "#090b10",
-  "--color-foreground": "#f4f7fb",
-  "--color-primary": "#56d6c9",
-  "--color-primary-foreground": "#090b10",
-  "--color-muted": "#121722",
-  "--color-muted-foreground": "#9ca8bb",
-  "--color-border": "#4b5b75",
-  "--color-ring": "#56d6c9",
-  "--color-destructive": "#ff6b7a",
-  "--color-success": "#57d88a",
-});
-
-export const OVERVIEW_TAB_ID = "overview" as const;
-export const ACTIVITY_TAB_ID = "activity" as const;
+const OVERVIEW_TAB_ID = "overview" as const;
+const ACTIVITY_TAB_ID = "activity" as const;
 
 export type StarterTabId = typeof OVERVIEW_TAB_ID | typeof ACTIVITY_TAB_ID;
 
@@ -207,9 +192,30 @@ export function starterAppSource(): string {
   return STARTER_APP_SOURCE;
 }
 
+export function starterThemeSource(): string {
+  // Its own file: a save keeps state only in files that export nothing but components.
+  return String.raw`import { componentThemeCss } from "@synthryn/sytui";
+
+/** Semantic color tokens of the starter; every class below (bg-muted, text-primary, ...) reads them. */
+export const STARTER_THEME = componentThemeCss({
+  "--color-background": "#090b10",
+  "--color-foreground": "#f4f7fb",
+  "--color-primary": "#56d6c9",
+  "--color-primary-foreground": "#090b10",
+  "--color-muted": "#121722",
+  "--color-muted-foreground": "#9ca8bb",
+  "--color-border": "#4b5b75",
+  "--color-ring": "#56d6c9",
+  "--color-destructive": "#ff6b7a",
+  "--color-success": "#57d88a",
+});
+`;
+}
+
 export function starterMainSource(): string {
   return String.raw`import { run } from "@synthryn/sytui";
-import { STARTER_THEME, StarterApp } from "./app.js";
+import { StarterApp } from "./app.js";
+import { STARTER_THEME } from "./theme.js";
 
 await run(<StarterApp />, { tailwind: { theme: STARTER_THEME } }).waitUntilExit();
 `;
@@ -238,7 +244,8 @@ export function starterTestSource(): string {
   return String.raw`import assert from "node:assert/strict";
 import test from "node:test";
 import { expectUsable, render } from "@synthryn/sytui/testing";
-import { STARTER_THEME, StarterApp } from "./app.js";
+import { StarterApp } from "./app.js";
+import { STARTER_THEME } from "./theme.js";
 
 test("starter stays polished and interactive at wide and narrow viewports", async () => {
   const app = await render(<StarterApp />, {
@@ -307,7 +314,8 @@ export function starterBunSmokeSource(): string {
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { run } from "@synthryn/sytui";
-import { STARTER_THEME, StarterApp } from "./app.js";
+import { StarterApp } from "./app.js";
+import { STARTER_THEME } from "./theme.js";
 
 test("starter renders and exits through run() under Bun", async () => {
   const input = new PassThrough();

@@ -5,6 +5,7 @@ import {
   starterConfigSource,
   starterMainSource,
   starterTestSource,
+  starterThemeSource,
 } from "./starter-sources.ts";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { VERSION } from "./runtime/version.ts";
@@ -31,6 +32,14 @@ export class SytuiStarterError extends Error {
 }
 
 const TEMPLATES = ["chat", "logs", "settings"] as const;
+
+/** What a template holds besides `app.tsx`, `main.tsx` and `app.test.tsx`. */
+const TEMPLATE_MODULES: Readonly<Record<(typeof TEMPLATES)[number], readonly string[]>> = {
+  chat: [],
+  // Sample data of its own, so that a save of the app keeps its state.
+  logs: ["lines.ts"],
+  settings: [],
+};
 
 /** An app to start from instead of the tabbed starter: a chat, a log viewer or a settings form. */
 export type SytuiStarterTemplate = (typeof TEMPLATES)[number];
@@ -388,7 +397,7 @@ function agentFiles(): readonly StarterFile[] {
 
 /** The app of a template: the tested example of that name, with imports as `tsc` emits them. */
 function templateSources(template: SytuiStarterTemplate): readonly StarterFile[] {
-  return ["app.tsx", "main.tsx", "app.test.tsx"].map((name) => {
+  return ["app.tsx", "main.tsx", "app.test.tsx", ...TEMPLATE_MODULES[template]].map((name) => {
     const source = shipped(`examples/${template}/${name}`);
     if (source === undefined) {
       throw new SytuiStarterError(
@@ -400,7 +409,7 @@ function templateSources(template: SytuiStarterTemplate): readonly StarterFile[]
     // The example's first line says how to run it inside the repository.
     const contents = source
       .replace(/^\/\/ `npx sytui dev .*\n/u, "")
-      .replaceAll('./app.tsx"', './app.js"');
+      .replace(/(from "\.\/[\w-]+)\.tsx?"/gu, '$1.js"');
     return { path: `src/${name}`, contents };
   });
 }
@@ -438,6 +447,7 @@ function starterFiles(
     ...(template === undefined
       ? [
           { path: "src/app.tsx", contents: starterAppSource() },
+          { path: "src/theme.ts", contents: starterThemeSource() },
           { path: "src/main.tsx", contents: starterMainSource() },
           { path: "src/app.test.tsx", contents: starterTestSource() },
           { path: "src/bun-smoke.test.tsx", contents: starterBunSmokeSource() },

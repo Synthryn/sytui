@@ -217,8 +217,13 @@ test("generated app builds and imports in a clean temporary directory", async ()
       cwd: destination,
       maxBuffer: 1_000_000,
     });
-    const app = await import(pathToFileURL(join(destination, "dist", "app.js")).href);
-    assert.equal(typeof app.StarterApp, "function");
+    const components = await import(pathToFileURL(join(destination, "dist", "app.js")).href);
+    // `sytui dev` keeps state over a save only of a file that exports nothing but components.
+    assert.deepEqual(Object.keys(components), ["StarterApp"]);
+    const app = {
+      ...components,
+      ...(await import(pathToFileURL(join(destination, "dist", "theme.js")).href)),
+    };
     await assertStarterRenderAtColumns(app, 20);
     await assertStarterRenderAtColumns(app, 120);
     await assertStarterRuns(app);

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { render } from "@synthryn/sytui/testing";
-import { LogViewer, sampleLines } from "./app.js";
+import { LogViewer } from "./app.js";
+import { sampleLines } from "./lines.js";
 
 void test("log viewer filters ten thousand lines", async () => {
   const app = await render(<LogViewer lines={sampleLines(10_000)} />, {

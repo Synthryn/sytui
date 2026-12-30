@@ -2,35 +2,13 @@
 // filter, and switches for errors only and following. Lines are a prop, so tests pass a fixed set.
 import { type ReactElement, useState } from "react";
 import { Input, Switch, TextField, VirtualFeed } from "@synthryn/sytui";
+import type { LogLine } from "./lines.js";
 
-type Level = "info" | "warn" | "error";
-export interface LogLine {
-  readonly id: number;
-  readonly level: Level;
-  readonly text: string;
-}
-
-const TONE: Readonly<Record<Level, string>> = {
+const TONE: Readonly<Record<LogLine["level"], string>> = {
   info: "text-muted-foreground",
   warn: "text-primary",
   error: "text-destructive font-bold",
 };
-
-const EVENTS = [
-  "GET /api/items 200",
-  "cache miss for key user:42",
-  "retry 2 of 5 after timeout",
-  "connection reset by peer",
-];
-
-/** Deterministic sample data: no clock and no random numbers, so every run draws the same rows. */
-export function sampleLines(count: number): LogLine[] {
-  return Array.from({ length: count }, (_, id) => ({
-    id,
-    level: id % 17 === 0 ? "error" : id % 5 === 0 ? "warn" : "info",
-    text: `${EVENTS[id % EVENTS.length] ?? ""} #${String(id)}`,
-  }));
-}
 
 export function LogViewer({ lines }: { readonly lines: readonly LogLine[] }): ReactElement {
   const [filter, setFilter] = useState("");
