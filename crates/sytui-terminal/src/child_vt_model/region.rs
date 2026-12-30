@@ -12,7 +12,10 @@ impl ChildVtModel {
         let (row, column) = screen.cursor_position();
         let in_region = (screen.scroll_top..=screen.scroll_bottom).contains(&row);
         match edit {
-            ChildVtEdit::ScrollUp(amount) => self.shift_region_rows(true, as_usize(amount)),
+            ChildVtEdit::ScrollUp(amount) => {
+                self.keep_history(as_usize(amount));
+                self.shift_region_rows(true, as_usize(amount));
+            }
             ChildVtEdit::ScrollDown(amount) => self.shift_region_rows(false, as_usize(amount)),
             ChildVtEdit::InsertLines(amount) if in_region => {
                 self.shift_rows(row, false, as_usize(amount));

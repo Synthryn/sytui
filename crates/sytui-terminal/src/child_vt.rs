@@ -11,14 +11,15 @@
 
 /// Default maximum number of bytes admitted by one child-output feed.
 pub const DEFAULT_CHILD_VT_MAX_INPUT_BYTES: usize = 64 * 1024;
-/// Default maximum number of typed operations returned by one feed.
-pub const DEFAULT_CHILD_VT_MAX_OPERATIONS: usize = 4_096;
+/// Default maximum number of typed operations returned by one feed: one for every byte a feed
+/// accepts, so no line of a burst of output is dropped.
+pub const DEFAULT_CHILD_VT_MAX_OPERATIONS: usize = DEFAULT_CHILD_VT_MAX_INPUT_BYTES;
 /// Default maximum bytes retained for one escape sequence or string control.
 pub const DEFAULT_CHILD_VT_MAX_ESCAPE_BYTES: usize = 256;
 /// Default maximum UTF-8 text bytes returned by one feed.
 pub const DEFAULT_CHILD_VT_MAX_TEXT_BYTES: usize = 32 * 1024;
 /// Default maximum numeric parameters in one CSI sequence.
-pub const DEFAULT_CHILD_VT_MAX_PARAMS: usize = 16;
+pub const DEFAULT_CHILD_VT_MAX_PARAMS: usize = 32;
 /// Default maximum value of one numeric parameter.
 pub const DEFAULT_CHILD_VT_MAX_PARAM_VALUE: u32 = 1_000_000;
 

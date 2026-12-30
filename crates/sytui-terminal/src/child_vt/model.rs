@@ -291,6 +291,10 @@ pub enum ChildVtOperation {
     Report(ChildVtReport),
     /// Reset child cursor, modes, and style state.
     Reset,
+    /// Reset modes, margins, style and the saved cursor, keeping the screen (`CSI ! p`).
+    SoftReset,
+    /// Fill the screen with `E`, reset the margins and home the cursor (`ESC # 8`).
+    AlignmentTest,
 }
 
 /// What a child told its terminal without drawing. Only the newest title and clipboard text are
@@ -425,4 +429,6 @@ pub struct ChildVtParser {
     pub(super) line_drawing: [bool; 2],
     /// SO selected G1.
     pub(super) shifted: bool,
+    /// The character sets the last cursor save kept.
+    pub(super) saved_charset: ([bool; 2], bool),
 }

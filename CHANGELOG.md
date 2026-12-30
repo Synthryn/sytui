@@ -171,6 +171,7 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- `TerminalSurface` draws more as Kitty and xterm do: the lines of a shorter pane and of a region that starts at the top go to the scrollback, the alternate screen keeps none, unreadable bytes show as `�`, soft reset and the alignment pattern work, controls inside an escape sequence are carried out, an unknown style code no longer discards the others, and a large burst of short lines is no longer cut.
 - Long text without spaces no longer freezes the app; lines break where a browser breaks them, and
   every line-break character ends a line.
 - In hand-written CSS, layer order, selector lists, `:root`, `:host` and `html` variables and

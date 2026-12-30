@@ -19,8 +19,7 @@ use super::{
     model::{AUTOWRAP_MODE, ORIGIN_MODE, SavedCursor},
     parsing::merge_style,
     tabs::TabStops,
-    totals::screens_totals,
-    validation::{as_usize, checked_dimensions, one_based},
+    validation::{as_usize, one_based},
 };
 
 impl ChildVtScreen {
@@ -39,42 +38,6 @@ impl ChildVtScreen {
         self.scroll_bottom = self.rows.saturating_sub(1);
         if clear_scrollback {
             Arc::make_mut(&mut self.scrollback).clear();
-        }
-    }
-
-    fn resized(&self, columns: usize, rows: usize) -> Self {
-        let mut next = Self::new(columns, rows);
-        next.style = self.style;
-        next.cursor_row = self.cursor_row.min(rows.saturating_sub(1));
-        next.cursor_column = self.cursor_column.min(columns.saturating_sub(1));
-        next.wrap_pending = self.wrap_pending && next.cursor_column.saturating_add(1) == columns;
-        next.saved_cursor = self.saved_cursor.clone().map(|mut saved| {
-            saved.row = saved.row.min(rows.saturating_sub(1));
-            saved.column = saved.column.min(columns.saturating_sub(1));
-            saved
-        });
-        for row in 0..self.rows.min(rows) {
-            for column in 0..self.columns.min(columns) {
-                let source = &self.cells[cell_index(row, self.columns, column)];
-                Arc::make_mut(&mut next.cells)[cell_index(row, columns, column)] = source.clone();
-            }
-        }
-        for row in self.scrollback.iter() {
-            let mut resized = row.iter().take(columns).cloned().collect::<Vec<_>>();
-            resized.resize(columns, ChildVtCell::empty());
-            Arc::make_mut(&mut next.scrollback).push_back(resized);
-        }
-        next.normalize_all_rows();
-        next
-    }
-
-    fn normalize_all_rows(&mut self) {
-        let cells = Arc::make_mut(&mut self.cells);
-        for row in 0..self.rows {
-            normalize_row(&mut cells[row_range(row, self.columns)]);
-        }
-        for row in Arc::make_mut(&mut self.scrollback) {
-            normalize_row(row);
         }
     }
 }
@@ -141,43 +104,6 @@ impl ChildVtModel {
         Ok(())
     }
 
-    /// Resize both isolated screens, preserving their top-left contents.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the requested dimensions exceed configured
-    /// dimension, cell, or byte bounds.
-    pub fn resize(&mut self, columns: usize, rows: usize) -> Result<(), ChildVtModelError> {
-        checked_dimensions(columns, rows, self.limits)?;
-        let mut primary = self.primary.resized(columns, rows);
-        let mut alternate = self.alternate.resized(columns, rows);
-        let keep = self.scrollback_rows(columns, rows);
-        for screen in [&mut primary, &mut alternate] {
-            let scrollback = Arc::make_mut(&mut screen.scrollback);
-            let excess = scrollback.len().saturating_sub(keep);
-            scrollback.drain(..excess);
-        }
-        let (retained_cells, retained_bytes) = screens_totals(&primary, &alternate);
-        if retained_cells > self.limits.max_cells {
-            return Err(ChildVtModelError::CellLimitExceeded {
-                actual: retained_cells,
-                maximum: self.limits.max_cells,
-            });
-        }
-        if retained_bytes > self.limits.max_bytes {
-            return Err(ChildVtModelError::ByteLimitExceeded {
-                actual: retained_bytes,
-                maximum: self.limits.max_bytes,
-            });
-        }
-        self.primary = primary;
-        self.alternate = alternate;
-        self.tabs.resize(columns);
-        self.retained_cells = retained_cells;
-        self.retained_bytes = retained_bytes;
-        Ok(())
-    }
-
     /// Reset both screens, styles, modes, cursors, and scrollback.
     pub fn reset(&mut self) {
         self.primary.clear(ChildVtStyleId(0), true);
@@ -222,7 +148,38 @@ impl ChildVtModel {
             ChildVtOperation::Edit(edit) => self.apply_edit(*edit),
             ChildVtOperation::ScrollRegion { top, bottom } => self.set_scroll_region(*top, *bottom),
             ChildVtOperation::Reset => self.reset(),
+            ChildVtOperation::SoftReset => self.soft_reset(),
+            ChildVtOperation::AlignmentTest => self.alignment_test(),
         }
+    }
+
+    fn soft_reset(&mut self) {
+        self.modes.retain(|mode| {
+            !matches!(
+                (mode.private, mode.mode),
+                (false, 4) | (true, 1 | ORIGIN_MODE | AUTOWRAP_MODE | 25)
+            )
+        });
+        self.cursor_visible = true;
+        let screen = self.active_mut();
+        screen.style = ChildVtStyleId(0);
+        screen.saved_cursor = None;
+        screen.wrap_pending = false;
+        screen.scroll_top = 0;
+        screen.scroll_bottom = screen.rows.saturating_sub(1);
+    }
+
+    fn alignment_test(&mut self) {
+        let cell = ChildVtCell {
+            text: Some(String::from("E")),
+            style: ChildVtStyleId(0),
+            role: ChildVtCellRole::Head { width: 1 },
+        };
+        let screen = self.active_mut();
+        Arc::make_mut(&mut screen.cells).fill(cell);
+        screen.scroll_top = 0;
+        screen.scroll_bottom = screen.rows.saturating_sub(1);
+        self.home_cursor();
     }
 
     pub(super) fn active_mut(&mut self) -> &mut ChildVtScreen {
@@ -366,6 +323,8 @@ impl ChildVtModel {
                 screen.cursor_column = screen.cursor_column.saturating_sub(1);
                 screen.wrap_pending = false;
             }
+            // A tab at the last column leaves the waiting wrap, as in Kitty and Alacritty.
+            ChildVtControl::HorizontalTab if self.active_screen().wrap_pending => {}
             ChildVtControl::HorizontalTab => {
                 let column = self.tabs.forward(self.active_screen().cursor_column, 1);
                 let screen = self.active_mut();
@@ -411,22 +370,30 @@ impl ChildVtModel {
         }
     }
 
-    /// Scrolls the region up one row; a full-screen region keeps the outgoing row as scrollback.
-    fn scroll_up(&mut self) {
+    /// Keeps the `amount` rows about to leave the top of the primary screen. As in xterm and
+    /// Kitty, a region that starts at the first row feeds history; the alternate screen has none.
+    pub(super) fn keep_history(&mut self, amount: usize) {
         let screen = self.active_screen();
-        let full = screen.scroll_top == 0 && screen.scroll_bottom.saturating_add(1) == screen.rows;
-        if full {
-            let columns = self.columns();
-            let outgoing = self.active_screen().cells[..columns].to_vec();
-            let max_scrollback = self.scrollback_rows(self.columns(), self.rows());
-            let screen = self.active_mut();
-            if max_scrollback != 0 {
-                let scrollback = Arc::make_mut(&mut screen.scrollback);
-                let excess = (scrollback.len().saturating_add(1)).saturating_sub(max_scrollback);
-                scrollback.drain(..excess);
-                scrollback.push_back(outgoing);
-            }
+        if self.active != ChildVtScreenKind::Primary || screen.scroll_top != 0 {
+            return;
         }
+        let amount = amount.min(screen.scroll_bottom.saturating_add(1));
+        let max_scrollback = self.scrollback_rows(self.columns(), self.rows());
+        if max_scrollback == 0 {
+            return;
+        }
+        let screen = &mut self.primary;
+        let scrollback = Arc::make_mut(&mut screen.scrollback);
+        for row in screen.cells.chunks(screen.columns).take(amount) {
+            let excess = (scrollback.len().saturating_add(1)).saturating_sub(max_scrollback);
+            scrollback.drain(..excess);
+            scrollback.push_back(row.to_vec());
+        }
+    }
+
+    /// Scrolls the region up one row.
+    fn scroll_up(&mut self) {
+        self.keep_history(1);
         self.shift_region_rows(true, 1);
         let screen = self.active_mut();
         screen.cursor_row = screen.scroll_bottom;
@@ -494,19 +461,22 @@ impl ChildVtModel {
                 screen.wrap_pending = false;
             }
             ChildVtCursor::Restore => {
-                let saved = self.active_screen().saved_cursor.clone();
-                if let Some(saved) = &saved
-                    && let Some(mode) =
-                        self.modes.iter_mut().find(|mode| mode.private && mode.mode == ORIGIN_MODE)
+                // With nothing saved, a restore homes the cursor and resets style and origin.
+                let saved = self.active_screen().saved_cursor.clone().unwrap_or(SavedCursor {
+                    row: 0,
+                    column: 0,
+                    style: ChildVtStyleId(0),
+                    origin: false,
+                });
+                if let Some(mode) =
+                    self.modes.iter_mut().find(|mode| mode.private && mode.mode == ORIGIN_MODE)
                 {
                     mode.enabled = saved.origin;
                 }
                 let screen = self.active_mut();
-                if let Some(saved) = saved {
-                    screen.cursor_row = saved.row.min(screen.rows.saturating_sub(1));
-                    screen.cursor_column = saved.column.min(screen.columns.saturating_sub(1));
-                    screen.style = saved.style;
-                }
+                screen.cursor_row = saved.row.min(screen.rows.saturating_sub(1));
+                screen.cursor_column = saved.column.min(screen.columns.saturating_sub(1));
+                screen.style = saved.style;
                 screen.wrap_pending = false;
             }
             ChildVtCursor::Index => self.line_feed(false),
@@ -744,10 +714,10 @@ fn shifted_cell(cell: &ChildVtCell, offset: usize) -> ChildVtCell {
     shifted
 }
 
-fn cell_index(row: usize, columns: usize, column: usize) -> usize {
+pub(super) fn cell_index(row: usize, columns: usize, column: usize) -> usize {
     row.saturating_mul(columns).saturating_add(column)
 }
 
-fn row_range(row: usize, columns: usize) -> std::ops::Range<usize> {
+pub(super) fn row_range(row: usize, columns: usize) -> std::ops::Range<usize> {
     cell_index(row, columns, 0)..cell_index(row, columns, columns)
 }

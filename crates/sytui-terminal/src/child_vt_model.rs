@@ -19,6 +19,7 @@ mod projection;
 mod region;
 #[cfg(test)]
 mod region_tests;
+mod resize;
 mod state;
 mod styles;
 mod tabs;

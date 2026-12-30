@@ -58,6 +58,7 @@ impl ChildVtParser {
             last_character: None,
             line_drawing: [false; 2],
             shifted: false,
+            saved_charset: ([false; 2], false),
         }
     }
 

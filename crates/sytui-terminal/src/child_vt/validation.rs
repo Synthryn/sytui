@@ -56,24 +56,32 @@ pub(super) fn one_param(params: &[u32], default: u32) -> Option<u32> {
     }
 }
 
-pub(super) fn sgr_supported(params: &[u32]) -> bool {
+/// The parameters of an SGR the style grammar reads. As Kitty and xterm do, an unknown code is
+/// skipped and the rest still applies; a colour that is cut short or out of range ends the list.
+pub(super) fn supported_sgr(params: &[u32]) -> Vec<u32> {
+    let mut supported = Vec::with_capacity(params.len());
     let mut index = 0;
     while index < params.len() {
-        match params[index] {
+        let length = match params[index] {
             38 | 48 | 58 => match params.get(index + 1..) {
-                Some([5, color, ..]) if *color <= 255 => index += 3,
+                Some([5, color, ..]) if *color <= 255 => 3,
                 Some([2, red, green, blue, ..])
                     if [red, green, blue].iter().all(|c| **c <= 255) =>
                 {
-                    index += 5;
+                    5
                 }
-                _ => return false,
+                _ => break,
             },
-            0..=37 | 39..=47 | 49 | 53..=55 | 59 | 90..=97 | 100..=107 => index += 1,
-            _ => return false,
-        }
+            0..=9 | 21..=37 | 39..=47 | 49 | 51..=55 | 59 | 90..=97 | 100..=107 => 1,
+            _ => {
+                index += 1;
+                continue;
+            }
+        };
+        supported.extend_from_slice(&params[index..index + length]);
+        index += length;
     }
-    true
+    supported
 }
 
 /// Rewrites colon-joined SGR parameters as the separate parameters the style grammar reads.
