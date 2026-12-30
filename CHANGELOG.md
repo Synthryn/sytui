@@ -135,6 +135,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Linear mode says the highlighted row, with its state and place ("Banana, 2 of 7"), while a field or list keeps the focus. For rows of your own, set `aria-activedescendant` on the focused element and `role="option"`, `aria-posinset` and `aria-setsize` on the rows.
 - Linear mode says slider values, mixed, required, read-only, current, level and place, and an invalid field with its error.
 - Items of `ListBox`, `Menu`, `Tabs`, `GridList` and `TagGroup` publish their place in the set.
+- `Image` and `Canvas` can take their size from the layout: `bounds`, `width` and `height` are optional, and `Canvas` has `onLayoutChange`. A chart series may leave out its `id`.
 
 ### Changed
 
@@ -196,6 +197,9 @@ All notable changes to SyTUI are documented here. The format follows
 - Charts take their default colours from the theme's `--color-chart-1` to `-5`.
 - Text fields, selects and token inputs on cells keep their whole filled block when focused, invalid or disabled; a disabled one has the muted fill of a disabled button. A field that is focused and invalid shows both.
 - The knob of a switched-on `Switch` lies inside its track on pixels, and stands out in light themes.
+- Table rows on cells fill one row and there is no empty row at the bottom. A windowed table has a line under its header, and an empty table pads its message.
+- `GridList` rows have no gap with pixels.
+- On cells the x axis of a chart has a row of its own, and with pixels axis labels use the page font.
 
 ### Fixed
 
@@ -524,6 +528,12 @@ All notable changes to SyTUI are documented here. The format follows
 - Rows filled right under a line of text keep their full height, and text cut at the edge of a scroll area no longer shows letters of the terminal's font.
 - A box on a text line with a maximum width shows all its rows.
 - Paragraphs, headings, list items, table cells and summaries in a flex row no longer break inside words.
+- A keyboard drag scrolls every target into view, also in windowed lists and tables, and Page Up and Page Down move by a page of rows. In right-to-left lists the columns that insert before a row are on the right.
+- An item of two rows can be dropped onto with the pointer.
+- A table beside other content is as wide as its values need, and sorted or wide-letter headers are no longer cut.
+- A table with grouped headers logs no key warning.
+- Area charts fill from zero, braille areas are filled, and axes are no longer painted over.
+- Removing a focused row with its own button keeps the focus on the neighbouring row.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
