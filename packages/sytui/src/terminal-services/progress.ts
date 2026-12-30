@@ -81,9 +81,12 @@ export function nativeTerminalProgress(
       return refused("unsupported", `the ${terminal.value} terminal is not known to show progress`);
     }
     if (progress === null && !shown) return SET;
+    const before = shown;
     setShown(progress !== null);
     const outcome = await writeSequence(bridge, bytes(sequence));
     if (outcome.written) return SET;
+    // Nothing to remove from a terminal that never showed it.
+    if (progress !== null) setShown(before);
     return refused(outcome.available ? "failed" : "unavailable", outcome.message);
   };
   const restore = async (): Promise<void> => {
