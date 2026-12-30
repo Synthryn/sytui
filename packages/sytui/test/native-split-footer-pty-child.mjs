@@ -51,6 +51,10 @@ process.on("SIGUSR2", () => {
     setImmediate(() => {
       throw new Error("app failed");
     });
-  } else app.exit();
+  } else {
+    // A row printed as the app ends erases a footer that fills the screen.
+    if (process.env.ENDING === "log") process.stdout.write("late row\n");
+    app.exit();
+  }
 });
 await app.waitUntilExit();

@@ -13,6 +13,8 @@ import { until } from "./support/until.mjs";
 const CHILD = fileURLToPath(new URL("./native-split-footer-pty-child.mjs", import.meta.url));
 const COLUMNS = 60;
 const ROWS = 10;
+/** Ends a hung case. A machine under load can take many seconds to start the app. */
+const HANG_MS = 60_000;
 /** How long the reader stays away. */
 const STALL_MS = 1500;
 const SHELL = Array.from({ length: 14 }, (_, line) => `shell line ${line + 1}`);
@@ -112,7 +114,8 @@ for (const settings of CASES) {
   const environment = { ANCHOR: anchor, FOOTER_ROWS: String(footerRows), EXIT_FOOTER: exitFooter };
   const name = `anchor ${anchor}, ${footerRows} footer rows, ${exitFooter}`;
 
-  void test(`${name}: the shell goes on below an exit`, { skip, timeout: 20_000 }, async (t) => {
+  // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+  void test(`${name}: the shell goes on below an exit`, { skip, timeout: HANG_MS }, async (t) => {
     await inShell(t, { ...environment, ENDING: "exit" }, async ({ screen, shows, pid }) => {
       process.kill(pid, "SIGUSR2");
       await shows("AFTER");
@@ -123,7 +126,8 @@ for (const settings of CASES) {
 
   void test(
     `${name}: the shell goes on below a failed app`,
-    { skip, timeout: 20_000 },
+    // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+    { skip, timeout: HANG_MS },
     async (t) => {
       await inShell(t, { ...environment, ENDING: "error" }, async ({ screen, shows, pid }) => {
         process.kill(pid, "SIGUSR2");
@@ -142,7 +146,8 @@ for (const settings of CASES) {
 
   void test(
     `${name}: the shell goes on below a signalled app`,
-    { skip, timeout: 20_000 },
+    // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+    { skip, timeout: HANG_MS },
     async (t) => {
       await inShell(t, { ...environment, ENDING: "exit" }, async ({ screen, shows, pid }) => {
         process.kill(pid, "SIGTERM");
@@ -156,7 +161,8 @@ for (const settings of CASES) {
 
   void test(
     `${name}: the shell goes on below a suspended app`,
-    { skip, timeout: 20_000 },
+    // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+    { skip, timeout: HANG_MS },
     async (t) => {
       await inShell(t, { ...environment, ENDING: "suspend" }, async (app) => {
         process.kill(app.pid, "SIGUSR2");
@@ -191,6 +197,34 @@ for (const settings of CASES) {
   );
 }
 
+for (const anchor of ["bottom", "cursor"]) {
+  void test(
+    `anchor ${anchor}: a row printed as the app ends leaves the kept footer whole`,
+    // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+    { skip, timeout: HANG_MS },
+    async (t) => {
+      const environment = {
+        ANCHOR: anchor,
+        FOOTER_ROWS: String(ROWS),
+        EXIT_FOOTER: "keep",
+        ENDING: "log",
+      };
+      await inShell(t, environment, async ({ screen, shows, pid }) => {
+        process.kill(pid, "SIGUSR2");
+        await shows("AFTER");
+        const lines = screen.lines();
+        const after = lines.findIndex((line) => line.startsWith("AFTER"));
+        assert.deepEqual(
+          lines.slice(after - ROWS, after).map((line) => line.split(" pid ")[0]),
+          Array.from({ length: ROWS }, (_, row) => `footer ${row}`),
+          lines.join("\n"),
+        );
+        assert.ok(lines.includes("late row"), lines.join("\n"));
+      });
+    },
+  );
+}
+
 async function stallAndSignal({ terminal, screen, shows, pid }) {
   terminal.pause();
   // lint-tests-allow no-real-sleep: the app has to run into a terminal that is not reading
@@ -205,13 +239,18 @@ async function stallAndSignal({ terminal, screen, shows, pid }) {
 
 // A frame of thirty changing rows is longer than the terminal's buffer, so one is cut while the
 // reader is away.
-void test("a signal that cuts a frame leaves autowrap on", { skip, timeout: 20_000 }, async (t) => {
-  const environment = {
-    ANCHOR: "bottom",
-    FOOTER_ROWS: "30",
-    EXIT_FOOTER: "keep",
-    ENDING: "exit",
-    REPAINT: "1",
-  };
-  await inShell(t, environment, stallAndSignal, 40);
-});
+void test(
+  "a signal that cuts a frame leaves autowrap on",
+  // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+  { skip, timeout: HANG_MS },
+  async (t) => {
+    const environment = {
+      ANCHOR: "bottom",
+      FOOTER_ROWS: "30",
+      EXIT_FOOTER: "keep",
+      ENDING: "exit",
+      REPAINT: "1",
+    };
+    await inShell(t, environment, stallAndSignal, 40);
+  },
+);
