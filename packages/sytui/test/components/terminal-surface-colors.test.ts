@@ -37,8 +37,11 @@ describe("the ANSI colours of a terminal pane", () => {
     const lines = app.frame().split("\n");
     const colorsOf = (label: number, count: number): unknown[] => {
       const row = lines.findIndex((line) => line.includes("X".repeat(count))) + label;
-      const start = lines[row]!.indexOf("X");
-      return Array.from({ length: count }, (_, column) => app.cellAt(start + column, row).foreground);
+      const start = String(lines[row]).indexOf("X");
+      return Array.from(
+        { length: count },
+        (_, column) => app.cellAt(start + column, row).foreground,
+      );
     };
     const plain = colorsOf(0, 8);
     const bright = colorsOf(1, 8);
@@ -46,7 +49,7 @@ describe("the ANSI colours of a terminal pane", () => {
     expect(new Set(sixteen.map((color) => JSON.stringify(color))).size).toBe(16);
     expect(sixteen).not.toContain(null);
     const byCode = lines.findIndex((line) => line.includes("X".repeat(16)));
-    const first = lines[byCode]!.indexOf("X");
+    const first = String(lines[byCode]).indexOf("X");
     expect(sixteen).toEqual(
       Array.from({ length: 16 }, (_, column) => app.cellAt(first + column, byCode).foreground),
     );

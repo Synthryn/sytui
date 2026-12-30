@@ -182,7 +182,12 @@ function legendLabels(
     const end = column + 2 + textWidth(series.label);
     if (end > geometry.width) break;
     labels.push(
-      { color: chartSeriesColor(colors, index), column, row, text: chartSeriesMarker(model, index) ?? "■" },
+      {
+        color: chartSeriesColor(colors, index),
+        column,
+        row,
+        text: chartSeriesMarker(model, index) ?? "■",
+      },
       { column: column + 2, row, text: series.label },
     );
     column = end + 2;

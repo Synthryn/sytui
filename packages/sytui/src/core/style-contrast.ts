@@ -258,12 +258,12 @@ function opaqueColor(
     const white = cssNumber(second, 1);
     const black = cssNumber(third, 1);
     if (hue === null || white === null || black === null) return null;
-    const channels = hslChannels(hue, 1, 0.5).map((channel) =>
+    const mixed = hslChannels(hue, 1, 0.5).map((channel) =>
       white + black >= 1
         ? Math.round((white / (white + black)) * 255)
         : Math.round(channel * (1 - white - black) + white * 255),
     );
-    const [red = 0, green = 0, blue = 0] = channels;
+    const [red = 0, green = 0, blue = 0] = mixed;
     return { kind: "truecolor", red, green, blue };
   }
   if (name.startsWith("hsl")) {
@@ -297,6 +297,16 @@ function hueDegrees(part: string): number | null {
   return number === "" || !Number.isFinite(degrees) ? null : ((degrees % 360) + 360) % 360;
 }
 
+/** An axis of `lab()` or `lch()`, where a percentage is of `whole`. */
+function cieAxis(part: string, whole: number): number {
+  return part.endsWith("%") ? (Number(part.slice(0, -1)) / 100) * whole : Number(part);
+}
+
+/** The inverse of CIE Lab's compression of one axis. */
+function unfoldCie(value: number): number {
+  return value ** 3 > 216 / 24389 ? value ** 3 : (116 * value - 16) / (24389 / 27);
+}
+
 /** CIE `lab()` or `lch()`, relative to D50, as sRGB (CSS Color 4). */
 function cieColor(
   name: "lab" | "lch",
@@ -304,28 +314,24 @@ function cieColor(
   second: string,
   third: string,
 ): ReturnType<typeof parseTerminalColor> {
-  const signed = (part: string, whole: number): number =>
-    part.endsWith("%") ? (Number(part.slice(0, -1)) / 100) * whole : Number(part);
   const lightness = cssNumber(first, 100);
   let a: number;
   let b: number;
   if (name === "lab") {
-    a = signed(second, 125);
-    b = signed(third, 125);
+    a = cieAxis(second, 125);
+    b = cieAxis(third, 125);
   } else {
     const hue = hueDegrees(third);
     if (hue === null) return null;
-    const chroma = Math.max(0, signed(second, 150));
+    const chroma = Math.max(0, cieAxis(second, 150));
     a = chroma * Math.cos((hue * Math.PI) / 180);
     b = chroma * Math.sin((hue * Math.PI) / 180);
   }
   if (lightness === null || !Number.isFinite(a) || !Number.isFinite(b)) return null;
   const middle = (lightness + 16) / 116;
-  const unfold = (value: number): number =>
-    value ** 3 > 216 / 24389 ? value ** 3 : (116 * value - 16) / (24389 / 27);
-  const x50 = unfold(middle + a / 500) * (0.3457 / 0.3585);
-  const y50 = unfold(middle);
-  const z50 = unfold(middle - b / 200) * ((1 - 0.3457 - 0.3585) / 0.3585);
+  const x50 = unfoldCie(middle + a / 500) * (0.3457 / 0.3585);
+  const y50 = unfoldCie(middle);
+  const z50 = unfoldCie(middle - b / 200) * ((1 - 0.3457 - 0.3585) / 0.3585);
   // Bradford adaptation from D50 to the D65 white of sRGB.
   const x = 0.9554734 * x50 - 0.0230985 * y50 + 0.0632593 * z50;
   const y = -0.0283697 * x50 + 1.009995 * y50 + 0.0210414 * z50;

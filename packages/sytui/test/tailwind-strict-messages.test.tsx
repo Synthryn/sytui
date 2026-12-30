@@ -6,12 +6,15 @@ let mounted: RenderResult | null = null;
 
 async function strict(className: string, theme = ""): Promise<RenderResult> {
   mounted = await render(
-    createElement("view", { className: "flex flex-row" }, createElement("view", { className }, "a")),
+    createElement(
+      "view",
+      { className: "flex flex-row" },
+      createElement("view", { className }, "a"),
+    ),
     { columns: 40, rows: 3, strictUtilities: true, tailwind: { theme } },
   );
   return mounted;
 }
-
 
 describe("strict utilities", () => {
   afterEach(async () => {

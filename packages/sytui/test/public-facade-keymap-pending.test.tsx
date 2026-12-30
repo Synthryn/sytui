@@ -10,15 +10,17 @@ const press = (key: string) => ({ type: "key", key, modifiers: [], routeGenerati
 describe("a waiting key sequence", () => {
   it("survives a command appearing and disappearing", async () => {
     const calls: string[] = [];
-    let toggle = (): void => undefined;
+    const page = { toggle: (): void => undefined };
     function Page(): ReactElement {
       const [busy, setBusy] = useState(false);
-      toggle = () => setBusy((value) => !value);
+      page.toggle = () => setBusy((value) => !value);
       return createElement(
         "view",
         null,
         createElement(Button, { onPress: () => undefined }, "Catalogue"),
-        busy ? createElement(Button, { onPress: () => undefined }, "Stop") : null,
+        Array.from({ length: Number(busy) }, (_, key) =>
+          createElement(Button, { key, onPress: () => undefined }, "Stop"),
+        ),
       );
     }
     const app = createHostedApp({
@@ -32,12 +34,15 @@ describe("a waiting key sequence", () => {
     try {
       await app.start();
       await app.whenIdle();
-      for (let turn = 0; turn < 2; turn += 1) {
+      const pressAcrossAChange = async (): Promise<void> => {
         await app.interaction.dispatchAsync(press("f9"));
-        toggle();
+        page.toggle();
         await app.whenIdle();
         await app.interaction.dispatchAsync(press("f7"));
-      }
+      };
+      // Once as the command appears, once as it goes.
+      await pressAcrossAChange();
+      await pressAcrossAChange();
       expect(calls).toEqual(["Catalogue", "Catalogue"]);
     } finally {
       await app.close();

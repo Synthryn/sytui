@@ -37,12 +37,11 @@ describe("a web stylesheet with :root", () => {
   });
 
   it.each([
-    "@media (min-width: 1px)",
-    "@supports (display: flex)",
-    "@layer base { @media (min-width: 1px)",
-  ])("keeps class rules inside %s", async (header) => {
-    const end = header.startsWith("@layer") ? "} }" : "}";
-    expect(await widthOf(`${header} { .q { width: 20ch } ${end}`)).toBe(20);
+    "@media (min-width: 1px) { .q { width: 20ch } }",
+    "@supports (display: flex) { .q { width: 20ch } }",
+    "@layer base { @media (min-width: 1px) { .q { width: 20ch } } }",
+  ])("keeps the class rule of %s", async (theme) => {
+    expect(await widthOf(theme)).toBe(20);
   });
 });
 

@@ -233,10 +233,50 @@ export function createComponentScheme(
     if (themed.refresh()) target.set(ROOT_SCOPE, ROOT_SCOPE, rootOf(rootScheme));
   };
 
-  const listeners = new Set<() => void>();
-  const changed = (): void => {
-    for (const listener of listeners) listener();
+  const colors = colorReads(scopes, () => rootScheme, { declaredBy, source, tokens, themeValues });
+  return {
+    ...colors.source,
+    follow: (scheme) => {
+      if (scheme === rootScheme) return;
+      rootScheme = scheme;
+      target.set(ROOT_SCOPE, ROOT_SCOPE, rootOf(scheme));
+      for (const scope of scopes.values()) send(scope, false);
+      refreshThemed();
+      colors.changed();
+    },
+    apply: (update) => {
+      const scope: Scope = { update, sent: "", values: {} };
+      scopes.set(update.scopeId, scope);
+      send(scope, true);
+      // A provider that starts or stops declaring a token changes what its descendants may default.
+      for (const other of scopes.values()) if (other !== scope) send(other, false);
+      refreshThemed();
+      colors.changed();
+    },
+    release: (scopeId) => {
+      scopes.delete(scopeId);
+      target.remove(scopeId);
+      colors.changed();
+    },
+    declare: (names) => {
+      if (themed.add(names)) refreshThemed();
+    },
   };
+}
+
+/** The theme values as a component reads them, and the telling of those who did that they changed. */
+function colorReads(
+  scopes: ReadonlyMap<number, Scope>,
+  rootScheme: () => ColorScheme,
+  root: {
+    readonly declaredBy: (scheme: ColorScheme) => Variables;
+    /** What the application's `@theme` source declares. */
+    readonly source: ReadonlyMap<string, string>;
+    readonly tokens: (scheme: ColorScheme) => readonly [string, string][];
+    readonly themeValues: (names: readonly string[]) => Variables;
+  },
+): { readonly source: ThemeColorSource; readonly changed: () => void } {
+  const listeners = new Set<() => void>();
   // The root's declarations of each scheme, kept for reads.
   const roots = new Map<ColorScheme, Variables>();
   const lookup = (scopeId: number, name: string): string | undefined => {
@@ -244,15 +284,16 @@ export function createComponentScheme(
       const value = at.values[name];
       if (value !== undefined) return value;
     }
-    let root = roots.get(rootScheme);
-    if (root === undefined) {
+    const scheme = rootScheme();
+    let declared = roots.get(scheme);
+    if (declared === undefined) {
       // The compiled defaults are the dark set, which the root does not declare again.
-      const defaults = Object.fromEntries(tokens(rootScheme));
-      root = { ...defaults, ...Object.fromEntries(source), ...declaredBy(rootScheme) };
-      roots.set(rootScheme, root);
+      const defaults = Object.fromEntries(root.tokens(scheme));
+      declared = { ...defaults, ...Object.fromEntries(root.source), ...root.declaredBy(scheme) };
+      roots.set(scheme, declared);
     }
     // Tailwind's palette and the like are only in the compiled sheet.
-    return root[name] ?? themeValues([name])[name];
+    return declared[name] ?? root.themeValues([name])[name];
   };
   const read = (scopeId: number, name: string, depth = 0): string | undefined => {
     // The bound ends a cycle.
@@ -263,37 +304,16 @@ export function createComponentScheme(
         read(scopeId, inner, depth + 1) ?? fallback?.trim() ?? "",
     );
   };
-
   return {
-    read,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+    source: {
+      read,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
     },
-    follow: (scheme) => {
-      if (scheme === rootScheme) return;
-      rootScheme = scheme;
-      target.set(ROOT_SCOPE, ROOT_SCOPE, rootOf(scheme));
-      for (const scope of scopes.values()) send(scope, false);
-      refreshThemed();
-      changed();
-    },
-    apply: (update) => {
-      const scope: Scope = { update, sent: "", values: {} };
-      scopes.set(update.scopeId, scope);
-      send(scope, true);
-      // A provider that starts or stops declaring a token changes what its descendants may default.
-      for (const other of scopes.values()) if (other !== scope) send(other, false);
-      refreshThemed();
-      changed();
-    },
-    release: (scopeId) => {
-      scopes.delete(scopeId);
-      target.remove(scopeId);
-      changed();
-    },
-    declare: (names) => {
-      if (themed.add(names)) refreshThemed();
+    changed: () => {
+      for (const listener of listeners) listener();
     },
   };
 }

@@ -14,7 +14,7 @@ import {
   type ReactRootCommittedObserver,
 } from "./react/index.ts";
 import { createComponentScheme } from "./component-scheme.ts";
-import { ThemeColorContext, type ThemeColorSource } from "./theme-provider/theme-colors.ts";
+import { ThemeColorContext } from "./theme-provider/theme-colors.ts";
 import { createClassPolicy } from "./react/direct/classes.ts";
 import type { DirectInstance } from "./react/direct/contract.ts";
 import { isInlineTag } from "./react/direct/html.ts";
@@ -397,15 +397,13 @@ function asksStrict(element: ReactNode): boolean {
 function createDeferredRenderer({
   env,
   root,
-  themeHost,
-  themeColors,
+  theme,
   profiler,
   compilers,
 }: {
   readonly env: ReturnType<typeof createDirectEnvironment>;
   readonly root: ReturnType<typeof createDirectRoot>;
-  readonly themeHost: ReturnType<typeof createThemeScopeHost>;
-  readonly themeColors: ThemeColorSource;
+  readonly theme: ReturnType<typeof themeScopesOn>;
   readonly profiler: FrameProfiler | undefined;
   readonly compilers: ReturnType<typeof createCompilerSlot>;
 }) {
@@ -420,8 +418,8 @@ function createDeferredRenderer({
       const tree = env.wrap(
         createElement(
           ThemeScopeHostContext.Provider,
-          { value: themeHost },
-          createElement(ThemeColorContext.Provider, { value: themeColors }, shownElement),
+          { value: theme.host },
+          createElement(ThemeColorContext.Provider, { value: theme.scheme }, shownElement),
         ),
       );
       const shown = profiler === undefined ? tree : profiledTree(tree, profiler, root);
@@ -450,6 +448,12 @@ function createDeferredRenderer({
       stopped = true;
     },
   };
+}
+
+/** The app's theme scopes: the scheme that fills them and the host `ThemeProvider` declares on. */
+function themeScopesOn(...parts: Parameters<typeof componentSchemeOn>) {
+  const scheme = componentSchemeOn(...parts);
+  return { scheme, host: createThemeScopeHost(scheme) };
 }
 
 function componentSchemeOn(
@@ -597,7 +601,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
       compilers.compiler,
       options.strictUtilities,
       signals.requestFrame,
-      (names) => componentScheme.declare(names),
+      (names) => theme.scheme.declare(names),
     ),
     interactionGraph: graph,
     gate: {
@@ -606,8 +610,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
   });
   env.attach(root);
-  const componentScheme = componentSchemeOn(root, options, themed, compilers.compiler);
-  const themeHost = createThemeScopeHost(componentScheme);
+  const theme = themeScopesOn(root, options, themed, compilers.compiler);
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);
   const notice = createInputNotice();
@@ -633,14 +636,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     assertStyleTheme(style());
     return publisher.publish(context);
   };
-  const renderer = createDeferredRenderer({
-    env,
-    root,
-    themeHost,
-    themeColors: componentScheme,
-    profiler,
-    compilers,
-  });
+  const renderer = createDeferredRenderer({ env, root, theme, profiler, compilers });
   const unmount = createUnmount({ renderer, signals, root, env });
   const source = createDirectFrameSource({
     focusTarget: (target) => graph.focusTarget(target),
@@ -662,7 +658,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     profiler,
     prepare: () => renderer.ready,
     onContext: () => {
-      componentScheme.follow(style().styleEnvironment?.colorScheme ?? "dark");
+      theme.scheme.follow(style().styleEnvironment?.colorScheme ?? "dark");
       renderer.onContext();
     },
     dispose: unmount,

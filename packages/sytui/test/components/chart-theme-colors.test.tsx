@@ -18,7 +18,9 @@ function swatches(app: RenderResult): unknown[] {
     .frame()
     .split("\n")
     .flatMap((line, row) =>
-      [...line.matchAll(/[■●◆▲](?= [ab])/gu)].map((found) => app.cellAt(found.index, row).foreground),
+      [...line.matchAll(/[■●◆▲](?= [ab])/gu)].map(
+        (found) => app.cellAt(found.index, row).foreground,
+      ),
     );
 }
 
@@ -45,9 +47,16 @@ describe("chart colours", () => {
         rows: 20,
         renderer,
         styleEnvironment: { colorDepth: "truecolor" },
-        tailwind: { theme: "@theme { --color-chart-1: #ff0000; --color-chart-2: hsl(240 100% 50%); }" },
+        tailwind: {
+          theme: "@theme { --color-chart-1: #ff0000; --color-chart-2: hsl(240 100% 50%); }",
+        },
       },
     );
-    expect(swatches(mounted)).toEqual(["rgb(255,0,0)", "rgb(0,0,255)", "rgb(0,255,0)", "rgb(0,0,255)"]);
+    expect(swatches(mounted)).toEqual([
+      "rgb(255,0,0)",
+      "rgb(0,0,255)",
+      "rgb(0,255,0)",
+      "rgb(0,0,255)",
+    ]);
   });
 });

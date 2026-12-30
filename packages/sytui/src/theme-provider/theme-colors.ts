@@ -4,9 +4,9 @@ import { useThemeScope } from "./theme-provider.ts";
 
 export interface ThemeColorSource {
   /** The CSS value of `name` in the theme scope `scopeId`, with its `var()`s followed. */
-  read(scopeId: number, name: string): string | undefined;
+  readonly read: (scopeId: number, name: string) => string | undefined;
   /** Calls `listener` after a scope or the colour scheme changed; returns an unsubscribe. */
-  subscribe(listener: () => void): () => void;
+  readonly subscribe: (listener: () => void) => () => void;
 }
 
 export const ThemeColorContext = createContext<ThemeColorSource | null>(null);

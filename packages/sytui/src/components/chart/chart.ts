@@ -1,6 +1,13 @@
 import { useAscii, useSextantGlyphs } from "../../react/root-context.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
-import { createElement, useMemo, useState, type ReactElement, type ReactNode, type Ref } from "react";
+import {
+  createElement,
+  useMemo,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
 import type { LayoutEvent } from "../shared/events.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import {

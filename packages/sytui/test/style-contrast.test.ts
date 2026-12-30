@@ -42,6 +42,8 @@ describe("public style contrast helpers", () => {
   });
 });
 
+const onWhite = (color: string): number | null => styleContrastRatio(color, "#ffffff");
+
 describe("CSS colour forms", () => {
   it("reads named colours, hsl() and oklab() as the same colour in hex", () => {
     const ratio = styleContrastRatio("#000000", "#663399");
@@ -66,16 +68,9 @@ describe("CSS colour forms", () => {
   });
 
   it("reads a bare name as the CSS colour the engine draws, and ansi16: as the terminal's", () => {
-    for (const [name, value] of [
-      ["red", "#ff0000"],
-      ["yellow", "#ffff00"],
-      ["blue", "#0000ff"],
-      ["cyan", "#00ffff"],
-      ["magenta", "#ff00ff"],
-      ["white", "#ffffff"],
-    ]) {
-      expect(styleContrastRatio(name!, "#ffffff")).toBe(styleContrastRatio(value!, "#ffffff"));
-    }
+    expect(["red", "yellow", "blue", "cyan", "magenta", "white"].map(onWhite)).toEqual(
+      ["#ff0000", "#ffff00", "#0000ff", "#00ffff", "#ff00ff", "#ffffff"].map(onWhite),
+    );
     expect(styleContrastRatio("ansi16:red", "#ffffff")).toBe(styleContrastRatio("#800000", "#fff"));
   });
 
