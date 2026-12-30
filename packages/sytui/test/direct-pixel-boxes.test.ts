@@ -219,6 +219,9 @@ describe("a drag over items drawn between cells", () => {
       label: "Letters",
       hasAction: () => false,
       locale: "en",
+      direction: "ltr",
+      scrollToKey: undefined,
+      coveredRows: () => 0,
     });
     const item = ({ id }: Entry): ReactElement =>
       h("view", {

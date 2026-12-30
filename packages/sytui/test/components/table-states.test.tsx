@@ -31,10 +31,11 @@ describe("Table", () => {
   afterEach(unmountAll);
 
   it("keeps a selected row's fill off the lines around it", async () => {
-    const view = await mount(
-      fruit({ selectionMode: "single", defaultSelectedKeys: ["Banana"] }),
-      { columns: 30, rows: 12, painted: true },
-    );
+    const view = await mount(fruit({ selectionMode: "single", defaultSelectedKeys: ["Banana"] }), {
+      columns: 30,
+      rows: 12,
+      painted: true,
+    });
     const row = find(view, "Banana").row;
     const fill = view.cellAt(row, 20).background;
     expect(view.cellAt(row - 1, 20).background).not.toEqual(fill);

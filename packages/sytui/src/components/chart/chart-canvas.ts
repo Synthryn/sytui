@@ -79,10 +79,7 @@ const DOT_LENGTH_PX = 0.01;
 const MAX_SERIES_MARKERS = 12;
 const COMMANDS_PER_MARKER = 9;
 
-export interface ChartCanvasOptions extends Pick<
-  ChartGeometryOptions,
-  "marginTop" | "axisCells"
-> {
+export interface ChartCanvasOptions extends Pick<ChartGeometryOptions, "marginTop" | "axisCells"> {
   readonly showAxes?: boolean;
   /** One swatch and label per series on the row above the plot; needs a top margin of one row. */
   readonly showLegend?: boolean;
@@ -213,8 +210,7 @@ function valueLabels(geometry: ChartGeometry, cells: boolean): ChartCanvasLabel[
     labels.push({
       align: "end",
       column: plot.left - gutter - textWidth(text),
-      row:
-        plot.top + (cells ? tick.position : (1 - tick.ratio) * Math.max(0, plot.height - 1)),
+      row: plot.top + (cells ? tick.position : (1 - tick.ratio) * Math.max(0, plot.height - 1)),
       text,
     });
   }

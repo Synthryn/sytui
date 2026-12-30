@@ -38,11 +38,11 @@ describe("removing the focused row with its own button", () => {
     const view = await mount(h(Rows), { columns: 30, rows: 12 });
     await view.user.press(view.getByRole("button", { name: "del b" }));
     await view.user.keyboard("{Enter}");
-    view.getByText("pressed c");
+    expect(view.frame()).toContain("pressed c");
     // "d" is last: the focus goes back to "a".
     await view.user.keyboard("{Enter}");
-    view.getByText("pressed d");
+    expect(view.frame()).toContain("pressed d");
     await view.user.keyboard("{Enter}");
-    view.getByText("pressed a");
+    expect(view.frame()).toContain("pressed a");
   });
 });

@@ -761,7 +761,8 @@ function stepPage(s: Session, direction: 1 | -1): void {
   const dnd = over?.dnd ?? s.source;
   const list = dnd.targets(s);
   const keys = dnd.adapter.keys();
-  const indexOf = (t: DropTarget): number => (t.type === "item" ? keys.indexOf(t.key) : keys.length);
+  const indexOf = (t: DropTarget): number =>
+    t.type === "item" ? keys.indexOf(t.key) : keys.length;
   const from = over === null ? 0 : indexOf(over.target);
   const goal = from + direction * dnd.pageSize(keys[Math.min(from, keys.length - 1)]);
   const reaches = (t: DropTarget): boolean => (indexOf(t) - goal) * direction >= 0;

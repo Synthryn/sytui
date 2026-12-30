@@ -215,7 +215,6 @@ function renderBlocks(
 ): ChartCellRun[][] {
   const grid = blankGrid(width, height);
   const owners = ownerGrid(width, height);
-  const plot = geometry.plot;
   const axes = ascii ? ASCII_AXES : LINE_AXES;
   if (showAxes) {
     drawGridAxes(grid, geometry, axes);
@@ -232,8 +231,7 @@ function renderBlocks(
       if (series.kind === "area") {
         drawLines(layer, sequence, point);
         shadeTo(layer, areaRow(model, geometry), fill, point);
-      }
-      else drawLines(layer, sequence, point);
+      } else drawLines(layer, sequence, point);
       const marker = chartSeriesMarker(model, index);
       if (marker !== undefined) {
         const mark = ascii ? (ASCII_MARKERS[index % ASCII_MARKERS.length] ?? point) : marker;

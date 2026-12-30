@@ -25,11 +25,7 @@ function Demo(props: { kind: Kind; windowed: boolean; log: string[] }): ReactEle
   const shared = { "aria-label": "Rows", dragAndDropHooks, ...(className ? { className } : {}) };
   let list: ReactNode;
   if (props.kind === "ListBox") {
-    list = h(
-      ListBox,
-      shared,
-      ...ROWS.map(({ id }) => h(ListBoxItem, { id, key: id }, id)),
-    );
+    list = h(ListBox, shared, ...ROWS.map(({ id }) => h(ListBoxItem, { id, key: id }, id)));
   } else if (props.kind === "Tree") {
     list = h(
       Tree,
@@ -69,26 +65,27 @@ function expectLineAt(view: Mounted, row: string): void {
 describe("a keyboard drag scrolls to its target", () => {
   afterEach(unmountAll);
 
-  for (const kind of ["ListBox", "Tree", "Table"] as const) {
-    for (const windowed of [false, true]) {
-      it(`${windowed ? "windowed" : "plain"} ${kind}: End, Home and the arrows`, async () => {
-        const log: string[] = [];
-        const view = await mount(h(Demo, { kind, windowed, log }), { columns: 24, rows: 12 });
-        await view.user.keyboard(kind === "Table" ? "{Tab}{Tab}" : "{Tab}{Tab}");
-        await view.user.keyboard("{Alt+Enter}");
-        await view.user.keyboard("{End}");
-        expectLineAt(view, "n59");
-        await view.user.keyboard("{Home}");
-        expectLineAt(view, "n1");
-        for (let step = 0; step < 20; step += 1) await view.user.keyboard("{ArrowDown}");
-        expectLineAt(view, "n21");
-        for (let step = 0; step < 12; step += 1) await view.user.keyboard("{ArrowUp}");
-        expectLineAt(view, "n9");
-        await view.user.keyboard("{End}{Enter}");
-        expect(log).toEqual(["after n59"]);
-      });
-    }
-  }
+  it.each([
+    ["ListBox", false],
+    ["ListBox", true],
+    ["Tree", false],
+    ["Tree", true],
+    ["Table", false],
+    ["Table", true],
+  ] as const)("in a %s (windowed: %s): End, Home and the arrows", async (kind, windowed) => {
+    const log: string[] = [];
+    const view = await mount(h(Demo, { kind, windowed, log }), { columns: 24, rows: 12 });
+    await view.user.keyboard("{Tab}{Tab}{Alt+Enter}{End}");
+    expectLineAt(view, "n59");
+    await view.user.keyboard("{Home}");
+    expectLineAt(view, "n1");
+    await view.user.keyboard("{ArrowDown}".repeat(20));
+    expectLineAt(view, "n21");
+    await view.user.keyboard("{ArrowUp}".repeat(12));
+    expectLineAt(view, "n9");
+    await view.user.keyboard("{End}{Enter}");
+    expect(log).toEqual(["after n59"]);
+  });
 
   it("enters another list at the rows it shows, without scrolling it back to the top", async () => {
     const log: string[] = [];

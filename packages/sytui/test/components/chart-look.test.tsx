@@ -42,17 +42,29 @@ describe("area charts", () => {
         ],
       },
     ]);
-    const line = normalizeChart([{ id: "a", kind: "line", points: flat.series[0]?.points ?? [] }]);
+    const line = normalizeChart([
+      {
+        id: "a",
+        kind: "line",
+        points: [
+          { x: 0, value: 4 },
+          { x: 1, value: 4 },
+        ],
+      },
+    ]);
     const options = { width: 12, height: 4, mode: "braille", showAxes: false } as const;
     expect(renderChartCells(flat, options)).not.toEqual(renderChartCells(line, options));
   });
 
   it("close at the line of zero on the canvas", () => {
     const { shapes, geometry } = chartCanvas(mixed, 24, 11);
-    const fill = shapes.find((shape) => shape.fill !== undefined && shape.path.length === 6);
-    const lows = fill?.path.flatMap((command) => (command[0] === "L" ? [command[2]] : [])) ?? [];
+    // Three samples, then down to the line of zero and back.
+    const fill = shapes.find((shape) => shape.fill !== undefined);
     const zero = (geometry.plot.top + (geometry.plot.height - 1) / 2 + 0.5) * 16;
-    expect(lows.slice(-2)).toEqual([zero, zero]);
+    expect(fill?.path.slice(3, 5)).toMatchObject([
+      { 0: "L", 2: zero },
+      { 0: "L", 2: zero },
+    ]);
   });
 });
 

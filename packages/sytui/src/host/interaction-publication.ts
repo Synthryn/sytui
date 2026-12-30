@@ -196,7 +196,10 @@ function reconcileFocus(
   if (
     near === undefined &&
     (intent.defaultTarget === null || !eligible(intent.defaultTarget)) &&
-    !artifacts.targets.some((target) => target.nodeId === previousFocusedNodeId)
+    before.parentId !== null &&
+    !artifacts.targets.some(
+      (target) => target.nodeId === previousFocusedNodeId || target.nodeId === before.parentId,
+    )
   ) {
     near = neighbour(
       before.order,

@@ -210,6 +210,47 @@ function behaviorOptions(props: TableViewProps & { virtual?: VirtualCollection<o
   });
 }
 
+/** A flex item's width comes from its content, and cells that share the free space give none. */
+function widthKeeper(cells: number): ReactElement {
+  return createElement("div", {
+    key: "natural-width",
+    "aria-hidden": true,
+    style: { width: `${String(cells)}ch`, maxWidth: "100%", height: 0, flexShrink: 0 },
+  });
+}
+
+/** The empty state stands where a cell's text would. */
+function emptyState(state: ReactNode): ReactElement {
+  return createElement(
+    "div",
+    { key: "empty", className: "px-2 text-muted-foreground" },
+    content(state),
+  );
+}
+
+/** A windowed table is not measured: that would read every row, and its box gives it its size. */
+function useNaturalCells(
+  measured: boolean,
+  collection: TableCollectionOf<object>,
+  sizings: readonly Sizing[],
+): number {
+  return useMemo(
+    () => (measured ? naturalCells(collection, sizings) : 0),
+    [measured, collection, sizings],
+  );
+}
+
+/** A row with the places a drag can drop before and after it. */
+function betweenDropTargets(dnd: CollectionDnd, key: Key, row: ReactElement): ReactElement {
+  return createElement(
+    Fragment,
+    { key },
+    dnd.indicator(key, "before"),
+    row,
+    dnd.indicator(key, "after"),
+  );
+}
+
 function TableContent(
   props: TableViewProps & { virtual?: VirtualCollection<object> },
 ): ReactElement {
@@ -227,11 +268,7 @@ function TableContent(
     () => sizingsOf(collection, columns.widths),
     [collection, columns.widths],
   );
-  // A windowed table is not measured: that would read every row, and it gets its size from its box.
-  const natural = useMemo(
-    () => (virtual === undefined ? naturalCells(collection, sizings) : 0),
-    [virtual, collection, sizings],
-  );
+  const natural = useNaturalCells(virtual === undefined, collection, sizings);
   const body = propsOf<TableBodyProps>(collection.body);
   const isEmpty = collection.size === 0;
   const values: TableRenderProps = {
@@ -294,14 +331,7 @@ function TableContent(
       height,
       dnd,
     });
-    if (!dnd.enabled) return element;
-    return createElement(
-      Fragment,
-      { key: node.key },
-      dnd.indicator(node.key, "before"),
-      element,
-      dnd.indicator(node.key, "after"),
-    );
+    return dnd.enabled ? betweenDropTargets(dnd, node.key, element) : element;
   };
   const nodes: ReactNode[] =
     virtual === undefined
@@ -319,24 +349,9 @@ function TableContent(
           }),
         ];
   if (isEmpty && body.renderEmptyState !== undefined) {
-    nodes.push(
-      createElement(
-        "div",
-        { key: "empty", className: "px-2 text-muted-foreground" },
-        content(body.renderEmptyState(values)),
-      ),
-    );
+    nodes.push(emptyState(body.renderEmptyState(values)));
   }
-  // A flex item's width comes from its content, and cells that share the free space give none.
-  if (natural > 0) {
-    nodes.unshift(
-      createElement("div", {
-        key: "natural-width",
-        "aria-hidden": true,
-        style: { width: `${String(natural)}ch`, maxWidth: "100%", height: 0, flexShrink: 0 },
-      }),
-    );
-  }
+  if (natural > 0) nodes.unshift(widthKeeper(natural));
   return createElement(
     "div",
     toIntrinsicProps({

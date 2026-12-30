@@ -237,6 +237,13 @@ function checkedBounds(bounds: ImageBounds): ImageBounds {
   return bounds;
 }
 
+/** The size `bounds` asks for; without them the layout gives it. */
+function boxStyle(bounds: ImageBounds | undefined): { width?: string; height?: string } {
+  return bounds === undefined
+    ? {}
+    : { width: columnsWide(bounds.columns), height: rowsHigh(bounds.rows) };
+}
+
 /** Whether the file stops before its end marker: the engine could only draw the alt text for it. */
 function cutShort({ data, mimeType }: MediaSource): boolean {
   // Some writers append bytes after the marker, so the last few kilobytes are searched.
@@ -325,14 +332,7 @@ export function Image(props: ImageProps): ReactElement {
           role: "region",
           "aria-label": alt,
           children: undefined,
-          style:
-            bounds === undefined
-              ? resolved.style
-              : {
-                  ...resolved.style,
-                  width: columnsWide(bounds.columns),
-                  height: rowsHigh(bounds.rows),
-                },
+          style: { ...resolved.style, ...boxStyle(bounds) },
         },
         RAW_PROPS,
       ),

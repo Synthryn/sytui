@@ -173,7 +173,12 @@ export function normalizeChart(
     const points = sourcePoints
       .slice(0, accepted)
       .map((point, pointIndex) =>
-        normalizePoint(point, pointIndex, sourceSeries.id ?? `series-${String(seriesIndex)}`, limits),
+        normalizePoint(
+          point,
+          pointIndex,
+          sourceSeries.id ?? `series-${String(seriesIndex)}`,
+          limits,
+        ),
       );
     droppedPoints += sourcePoints.length - accepted;
     remainingPoints -= accepted;
