@@ -422,7 +422,7 @@ All notable changes to SyTUI are documented here. The format follows
 - With a split footer, a window that gets narrower no longer erases printed lines in Kitty, WezTerm, tmux and terminals that cut lines, and the footer is drawn again after a line taller than the room above it.
 - Scrolling a translucent panel sends only the parts at the edges of the view again, not the whole panel.
 - A box in the terminal's own background colour stays opaque where the terminal makes its own background translucent: the colour is sent one level off.
-- Right-to-left text on terminal cells reads correctly in xterm and Alacritty, which do not reorder it, and the pointer follows the order shown.
+- Right-to-left text on terminal cells reads correctly in xterm and Alacritty, which do not reorder it; the caret, clicks and text selection follow the order shown.
 - A split footer keeps its place when the terminal refuses or cuts short a write: a refused print or height is asked again, and a very large print no longer blocks the ones after it.
 - `TMUX` in the environment alone is no longer taken for tmux, which could erase printed lines when the window was made narrower.
 

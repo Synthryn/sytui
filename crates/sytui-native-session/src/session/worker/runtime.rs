@@ -5,7 +5,8 @@ use std::sync::atomic::AtomicBool;
 #[cfg(test)]
 use std::sync::atomic::Ordering;
 
-use super::super::types::NATIVE_ENGINE_MAX_RECORDS;
+use super::super::coordinator::FrameEncoding;
+use super::super::types::{CommitContext, NATIVE_ENGINE_MAX_RECORDS};
 use super::super::{
     AuthoritySnapshot, HostHandle, Limits, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES,
     MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_TEXT_BYTES,
@@ -167,6 +168,14 @@ impl WorkerRuntime {
         if let Some(pending) = self.pending_engine.as_mut() {
             pending.reset_frame_baseline();
         }
+    }
+
+    /// Whether the terminal takes the cells of the last frame in another way than they were
+    /// written, because it answered in the meantime.
+    pub(crate) fn last_frame_needs_rewriting(&self, context: &CommitContext) -> bool {
+        self.encoded_as.is_some_and(|earlier| {
+            FrameEncoding::of(&self.terminal, context).repaints(earlier, self.engine.shown_screen())
+        })
     }
 
     #[cfg(test)]

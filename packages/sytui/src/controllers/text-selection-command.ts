@@ -227,7 +227,7 @@ export function dispatchTextSelectionPointer(
   }
   const after = pointerTextSelection(state, input);
   const action = input.action ?? "release";
-  const point = checkedPoint({ column: input.column, row: input.row }, state.frame);
+  const point = checkedPoint(textPoint(input), state.frame);
   const selectablePoint =
     point !== null &&
     state.frame !== null &&
@@ -244,6 +244,13 @@ export function dispatchTextSelectionPointer(
     changed: after.revision !== before.revision,
     snapshot: after,
   });
+}
+
+function textPoint({ column, textColumn, row }: TextSelectionPointerInput): {
+  readonly column: number;
+  readonly row: number;
+} {
+  return { column: textColumn ?? column, row };
 }
 
 function pressSelection(
@@ -299,7 +306,7 @@ export function pointerTextSelection(
   if (input.button !== undefined && input.button !== "none" && input.button !== "primary") {
     return createTextSelectionSnapshot(state);
   }
-  const point = checkedPoint({ column: input.column, row: input.row }, state.frame);
+  const point = checkedPoint(textPoint(input), state.frame);
   if (point === null) return createTextSelectionSnapshot(state);
   if (action === "press") return pressSelection(state, state.frame, input, point);
   if (action === "move") {

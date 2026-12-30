@@ -535,6 +535,10 @@ function parserMouseEvent(
   );
   const column = requiredNumber(raw, "column", artifactPath, invalid);
   const row = requiredNumber(raw, "row", artifactPath, invalid);
+  const textColumn =
+    raw.textColumn === undefined || raw.textColumn === null
+      ? undefined
+      : requiredNumber(raw, "textColumn", artifactPath, invalid);
   const pointerIdRaw = optionalString(raw, "pointerId", artifactPath, invalid);
   const pointerId =
     pointerIdRaw === undefined
@@ -552,6 +556,7 @@ function parserMouseEvent(
     action,
     button,
     column,
+    ...(textColumn === undefined ? {} : { textColumn }),
     row,
     offsetColumn,
     offsetRow,

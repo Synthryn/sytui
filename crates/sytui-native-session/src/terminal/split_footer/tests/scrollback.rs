@@ -656,3 +656,29 @@ fn a_frame_on_its_way_while_the_terminal_narrows_scrolls_nothing() {
         inline.check();
     });
 }
+
+/// Words hidden under pictures take the cells their `w=` states, text at twice the size those of
+/// both, and a block that states none those of its text.
+#[test]
+fn a_footer_of_sized_text_keeps_every_line_when_the_terminal_narrows() {
+    for (row, columns) in [
+        ("~words ", 7),
+        ("\x1b]66;w=7;~words\x1b\\", 7),
+        ("\x1b]66;s=2:w=2;~w\x1b\\", 4),
+        ("\x1b]66;s=1;~word\x1b\\", 5),
+    ] {
+        for shell in STARTS {
+            let mut inline = Inline::new(false, shell, true);
+            inline.screen.cursor_on_resize = CursorOnResize::KeepsRow;
+            inline.write(4);
+            let frame = format!("\x1b[2J\x1b[H\x1b[1;1H{row}\x1b[2;1H{row}\x1b[3;1H{row}\x1b[?25l");
+            inline.paint_changes(&frame);
+            let widths = inline.terminal.split_footer.as_ref().expect("footer").painted.clone();
+            assert_eq!(widths, [columns; 3], "{row:?}");
+            inline.check();
+            inline.resize(30, ROWS);
+            inline.paint(3, None);
+            inline.check();
+        }
+    }
+}

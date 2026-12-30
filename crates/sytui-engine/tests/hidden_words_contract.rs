@@ -152,3 +152,27 @@ fn words_that_would_show_are_left_out() {
     let sent = words(&frame(&mut page("go \u{1f680} up", &[]), SentText::UnderPictures)).concat();
     assert_eq!(sent.replace(' ', ""), "goup");
 }
+
+#[test]
+fn a_page_in_a_named_colour_is_not_sent_in_the_terminals_own_background() {
+    let mut engine = Engine::new();
+    let root = handle(1);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(root, "background", text("black")),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    engine.apply_batch(&batch).expect("batch applies");
+    engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let mut options = FramePipelineOptions::new(4);
+    options.ansi.own_background = Some([0, 0, 0]);
+    let sent = engine.commit_frame_with_options(options).expect("frame");
+    let sent = sent.ansi().as_str().to_owned();
+    assert!(!sent.contains("48;2;0;0;0"), "{sent:?}");
+}

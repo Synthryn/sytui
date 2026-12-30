@@ -29,25 +29,19 @@ fn localize_pointer(rows_above: Option<u16>, pending: &mut PendingInput) {
     }
 }
 
-/// Turn the column of a pointer report into that of the text shown there, where right-to-left text
-/// is sent in the order it is seen.
-fn follow_shown_order(runtime: &WorkerRuntime, pending: &mut PendingInput) {
-    let Some(screen) =
-        runtime.engine.shown_screen().filter(|_| runtime.terminal.shows_text_as_written())
-    else {
-        return;
-    };
-    let shown = |row: usize, column: usize| screen.logical_column(row, column);
-    if let InputEvent::Mouse(mouse) = &mut pending.record.event {
-        let column = shown(usize::from(mouse.row), usize::from(mouse.column));
-        mouse.column = u16::try_from(column).unwrap_or(mouse.column);
+/// Has the page painted again when an answer of the terminal shows that the last frame was written
+/// in a way it does not take. Returns whether it asked.
+fn repaint_after_late_answer(runtime: &mut WorkerRuntime, event: &InputEvent) -> bool {
+    let late = matches!(event, InputEvent::Reply { .. })
+        && !runtime.terminal.route_needs_repaint()
+        && runtime
+            .detached_context
+            .as_ref()
+            .is_some_and(|context| runtime.last_frame_needs_rewriting(context));
+    if late {
+        runtime.terminal.ask_for_repaint();
     }
-    if let Some(ProtocolSemanticEvent::Pointer { column, row, .. }) =
-        pending.protocol_event.as_mut()
-        && let (Ok(from_left), Ok(from_top)) = (usize::try_from(*column), usize::try_from(*row))
-    {
-        *column = i32::try_from(shown(from_top, from_left)).unwrap_or(*column);
-    }
+    late
 }
 
 /// Keep the focused node in step with a focus report, and publish it with the last commit.
@@ -87,9 +81,11 @@ pub(crate) fn execute_input(
         guard.input_parser.set_mouse_pixels(runtime.terminal.mouse_pixels());
     }
     let settled = runtime.terminal.settle_pending_frame();
+    let rewrites = repaint_after_late_answer(runtime, &pending.record.event);
     // The device-attributes reply closes the identity questions, whose answers the host reads even
     // when the route stays as it was.
     if settled
+        || rewrites
         || runtime.terminal.drawn_route() != route
         || runtime.terminal.capabilities().color_depth != color_depth
         || is_device_attributes(&pending.record)
@@ -102,7 +98,6 @@ pub(crate) fn execute_input(
         _ => None,
     });
     localize_pointer(runtime.terminal.pointer_row_offset(), &mut pending);
-    follow_shown_order(runtime, &mut pending);
     let offset = pending.cell_offset();
     if let Some(event) = pending.protocol_event.as_mut() {
         match resolve_input_target(
@@ -288,8 +283,8 @@ pub(crate) fn resolve_input_target(
         }));
     }
     if let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = event {
-        let resolved = engine
-            .resolve_pointer_hit_within(pointer.get(), i64::from(*column), i64::from(*row), offset)
+        let place = ((*column).into(), (*row).into());
+        let resolved = hit_shown_at(engine, pointer.get(), place, offset)
             .map_err(|error| {
                 BindingError::invalid_input(format!("pointer targeting failed: {error}"))
             })?
@@ -306,6 +301,19 @@ pub(crate) fn resolve_input_target(
     Ok(None)
 }
 
+/// What the pointer is on: the hit test of the text shown at `column`, whose place in the layout
+/// is another one where right-to-left text was sent turned. The hit names the column asked for.
+pub(super) fn hit_shown_at(
+    engine: &Engine,
+    pointer: u64,
+    (column, row): (i64, i64),
+    offset: (u8, u8),
+) -> sytui_engine::EngineResult<Option<HitTestResult>> {
+    let text_column = engine.text_column(column, row);
+    let hit = engine.resolve_pointer_hit_within(pointer, text_column, row, offset)?;
+    Ok(hit.map(|hit| hit.shown_at(column)))
+}
+
 /// A press may start a selection only on selectable text. The committed screen answers that
 /// without the host reading the whole frame; an input racing a commit keeps the permissive default.
 fn with_press_selectability(
@@ -319,7 +327,7 @@ fn with_press_selectability(
     }
     let guard = crate::lock::lock(state);
     let Some(applied) = guard.last_applied_commit.as_ref() else { return Some(hit) };
-    let selectable = match (u32::try_from(hit.column()), u32::try_from(hit.row())) {
+    let selectable = match (u32::try_from(hit.text_column()), u32::try_from(hit.row())) {
         (Ok(column), Ok(row)) => applied.applied.native_frame.selectable_at(column, row),
         _ => false,
     };
@@ -332,11 +340,13 @@ pub(crate) fn resolve_hit_test(
     offset: (u8, u8),
 ) -> BindingResult<Option<HitTestResult>> {
     match event {
-        ProtocolSemanticEvent::Pointer { pointer, column, row, .. } => engine
-            .resolve_pointer_hit_within(pointer.get(), i64::from(*column), i64::from(*row), offset)
-            .map_err(|error| {
-                BindingError::invalid_input(format!("pointer receipt query failed: {error}"))
-            }),
+        ProtocolSemanticEvent::Pointer { pointer, column, row, .. } => {
+            hit_shown_at(engine, pointer.get(), ((*column).into(), (*row).into()), offset).map_err(
+                |error| {
+                    BindingError::invalid_input(format!("pointer receipt query failed: {error}"))
+                },
+            )
+        }
         _ => Ok(None),
     }
 }
@@ -388,78 +398,196 @@ pub(crate) fn refresh_input_target(
 mod tests {
     use std::sync::atomic::AtomicBool;
 
-    use sytui_engine::LayoutViewport;
-    use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, Mutation, SessionId, TransactionId};
+    use sytui_engine::{HitRegion, InteractionRect, LayoutViewport};
+    use sytui_protocol::{
+        BoundedText, EventSequence, MAX_TEXT_BYTES, Modifiers, Mutation, PointerButton, PointerId,
+        SessionId, TransactionId,
+    };
+    use sytui_terminal::MouseAction;
 
     use super::*;
+    use crate::session::coordinator::{FrameEncoding, frame_options};
+    use crate::session::types::{CommitContext, CompletedInput, ParsedTerminalModes};
     use crate::terminal::{NativeTerminal, NativeTerminalMode};
 
-    /// The column a click on the first column of `text` counts for, in a terminal that sent
-    /// `answers`.
-    fn clicked_column(text: &str, answers: &[u8]) -> u16 {
-        let handle = |node| {
-            HostHandle::new(
-                SessionId::new(1).expect("session"),
-                NodeId::new(node).expect("node"),
-                NodeGeneration::new(1).expect("generation"),
+    const HEBREW: &str = "\u{5d0}\u{5d1}\u{5d2}";
+    const XTERM: &[u8] = b"\x1bP>|XTerm(390)\x1b\\\x1b[?64;1;2c";
+    const VTE: &[u8] = b"\x1bP>|VTE(7600)\x1b\\\x1b[?61;1;21;22c";
+
+    /// A worker whose terminal shows a page of one line. Its node 2 is a link around the third
+    /// letter.
+    struct Shown {
+        state: Arc<Mutex<SessionState>>,
+        runtime: WorkerRuntime,
+        context: CommitContext,
+    }
+
+    impl Shown {
+        fn new(text: &str, answers: &[u8]) -> Self {
+            let handle = |node| {
+                HostHandle::new(
+                    SessionId::new(1).expect("session"),
+                    NodeId::new(node).expect("node"),
+                    NodeGeneration::new(1).expect("generation"),
+                )
+            };
+            let mut runtime = WorkerRuntime::new(
+                NativeTerminalMode::Headless,
+                Arc::new(Mutex::new(None)),
+                &Arc::new(AtomicBool::new(false)),
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
             )
-        };
-        let mut runtime = WorkerRuntime::new(
-            NativeTerminalMode::Headless,
-            Arc::new(Mutex::new(None)),
-            &Arc::new(AtomicBool::new(false)),
-            None,
-            None,
-            None,
-            None,
-            None,
-            false,
-        )
-        .expect("runtime");
-        runtime.terminal = NativeTerminal::owning_screen_for_test(answers);
-        let batch = sytui_protocol::MutationBatch::new(
-            sytui_protocol::CURRENT_PROTOCOL_REVISION,
-            vec![
-                Mutation::CreateRoot { handle: handle(1) },
-                Mutation::CreateText {
-                    handle: handle(2),
-                    parent: handle(1),
-                    text: BoundedText::try_from_str(text, MAX_TEXT_BYTES).expect("text"),
-                },
-                Mutation::Append { parent: handle(1), child: handle(2) },
-                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
-            ],
-        )
-        .expect("batch");
-        runtime.engine.apply_batch(&batch).expect("applied");
-        runtime.engine.layout(LayoutViewport { columns: 10, rows: 1 }).expect("layout");
-        runtime.engine.commit_frame(10).expect("frame");
-        let click = sytui_terminal::InputParser::new().feed(b"\x1b[<0;1;1M", 1);
-        let mut pending = PendingInput {
-            protocol_event: None,
-            record: click.events.into_iter().next().expect("click"),
-            arrived_at_ms: None,
-            input_offset: None,
-            sequence: 1,
-            target: None,
-            hit_test: None,
-            admission_id: 1,
-            transaction: 1,
-            context: Arc::default(),
-            context_bytes: 0,
-            resident_bytes: 0,
-        };
-        follow_shown_order(&runtime, &mut pending);
-        let InputEvent::Mouse(mouse) = pending.record.event else { panic!("a mouse report") };
-        mouse.column
+            .expect("runtime");
+            runtime.terminal = NativeTerminal::owning_screen_for_test(answers);
+            let batch = sytui_protocol::MutationBatch::new(
+                sytui_protocol::CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::CreateRoot { handle: handle(1) },
+                    Mutation::CreateText {
+                        handle: handle(2),
+                        parent: handle(1),
+                        text: BoundedText::try_from_str(text, MAX_TEXT_BYTES).expect("text"),
+                    },
+                    Mutation::Append { parent: handle(1), child: handle(2) },
+                    Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+                ],
+            )
+            .expect("batch");
+            runtime.engine.apply_batch(&batch).expect("applied");
+            runtime.engine.layout(LayoutViewport { columns: 10, rows: 1 }).expect("layout");
+            let area = |node, column, width| {
+                let rect = InteractionRect { column, row: 0, width, height: 1 };
+                HitRegion::new(handle(node), handle(node), rect)
+            };
+            let link = HitRegion { paint_order: 1, ..area(2, 2, 1) };
+            runtime.engine.replace_hit_regions(&[area(1, 0, 10), link]).expect("regions");
+            let context = CommitContext {
+                modes: Some(ParsedTerminalModes { cursor: true, mouse: false }),
+                target_bindings: Arc::new(
+                    [1, 2]
+                        .map(|node| TargetBinding {
+                            public_node: node,
+                            native_node: node,
+                            generation: 1,
+                        })
+                        .to_vec(),
+                ),
+                ..CommitContext::default()
+            };
+            let state = Arc::new(Mutex::new(SessionState::default()));
+            let mut shown = Self { state, runtime, context };
+            shown.paint();
+            shown
+        }
+
+        /// Paints the page as a commit does.
+        fn paint(&mut self) {
+            let Self { runtime, context, .. } = self;
+            let options = frame_options(&runtime.terminal, 10, context).expect("options");
+            runtime.engine.commit_frame_with_options(options).expect("frame");
+            runtime.encoded_as = Some(FrameEncoding::of(&runtime.terminal, context));
+            runtime.detached_context = Some(context.clone());
+            let route = runtime.terminal.graphics_route();
+            runtime.terminal.note_painted_frame(route, true);
+        }
+
+        /// Handles `bytes` of the terminal as input; the last of its events as the host gets it.
+        fn receive(&mut self, bytes: &[u8]) -> crate::NativeInputEvent {
+            let generation = self.runtime.terminal.probe_generation();
+            for mut record in sytui_terminal::InputParser::new().feed(bytes, 1).events {
+                record.session_generation = generation.session();
+                generation.route().clone_into(&mut record.route_generation);
+                let protocol_event = match &record.event {
+                    InputEvent::Mouse(mouse) => Some(ProtocolSemanticEvent::Pointer {
+                        sequence: EventSequence::new(1).expect("sequence"),
+                        target: None,
+                        pointer: PointerId::new(1).expect("pointer"),
+                        phase: match mouse.action {
+                            MouseAction::Press => PointerPhase::Press,
+                            _ => PointerPhase::Move,
+                        },
+                        button: PointerButton::Primary,
+                        column: mouse.column.into(),
+                        row: mouse.row.into(),
+                        delta_column: 0,
+                        delta_row: 0,
+                        modifiers: Modifiers::new(0).expect("modifiers"),
+                    }),
+                    _ => None,
+                };
+                let pending = PendingInput {
+                    protocol_event,
+                    record,
+                    arrived_at_ms: None,
+                    input_offset: None,
+                    sequence: 1,
+                    target: None,
+                    hit_test: None,
+                    admission_id: 1,
+                    transaction: 1,
+                    context: Arc::new(self.context.clone()),
+                    context_bytes: 0,
+                    resident_bytes: 0,
+                };
+                let notifier =
+                    WakeNotifier { handler: Arc::default(), dispatch: Arc::default(), hook: None };
+                execute_input(&self.state, &Arc::default(), &notifier, &mut self.runtime, pending);
+            }
+            let published = crate::lock::lock(&self.state).completed_input.pop_back();
+            let Some(CompletedInput::Event(pending)) = published else { panic!("an event") };
+            crate::session::input::native_input_event(&pending).expect("event")
+        }
+
+        /// The column a report of the first column has, that of the text there where it is another
+        /// one, and the node hit.
+        fn report(&mut self, bytes: &[u8]) -> (Option<u32>, Option<u32>, String) {
+            let event = self.receive(bytes);
+            let hit = event.hit_test.expect("a hit");
+            assert_eq!(Some(hit.column), event.column, "the receipt is of the event");
+            assert_eq!(event.target.expect("a target").node, hit.target.node);
+            (event.column, event.text_column, hit.target.node)
+        }
+    }
+
+    fn page(text_column: Option<u32>, node: &str) -> (Option<u32>, Option<u32>, String) {
+        (Some(0), text_column, node.to_owned())
+    }
+
+    const CLICK: &[u8] = b"\x1b[<0;1;1M";
+    const DRAG: &[u8] = b"\x1b[<32;1;1M";
+
+    #[test]
+    fn a_pointer_on_turned_text_keeps_its_place_and_names_the_letter_shown_there() {
+        for report in [CLICK, DRAG] {
+            assert_eq!(Shown::new(HEBREW, XTERM).report(report), page(Some(2), "2"));
+            assert_eq!(Shown::new("abc", XTERM).report(report), page(None, "1"));
+            assert_eq!(Shown::new(HEBREW, VTE).report(report), page(None, "1"));
+        }
     }
 
     #[test]
-    fn a_click_on_text_sent_as_it_is_seen_is_on_the_letter_shown_there() {
-        let xterm = b"\x1bP>|XTerm(390)\x1b\\\x1b[?64;1;2c";
-        assert_eq!(clicked_column("\u{5d0}\u{5d1}\u{5d2}", xterm), 2);
-        assert_eq!(clicked_column("abc", xterm), 0);
-        let vte = b"\x1bP>|VTE(7600)\x1b\\\x1b[?61;1;21;22c";
-        assert_eq!(clicked_column("\u{5d0}\u{5d1}\u{5d2}", vte), 0);
+    fn an_answer_after_the_frame_paints_it_again_and_turns_no_click_before_that() {
+        let mut shown = Shown::new(HEBREW, b"");
+        let generation =
+            |shown: &Shown| shown.runtime.terminal.observation().graphics_reupload_generation;
+        assert_eq!(generation(&shown), "0");
+        shown.receive(XTERM);
+        assert_eq!(generation(&shown), "1");
+        let published = crate::lock::lock(&shown.state).terminal_observation.clone();
+        assert_eq!(published.expect("observation").graphics_reupload_generation, "1");
+        // The screen still shows what the first frame sent.
+        assert_eq!(shown.report(CLICK), page(None, "1"));
+        shown.paint();
+        assert_eq!(shown.report(CLICK), page(Some(2), "2"));
+        assert_eq!(generation(&shown), "1");
+
+        let mut plain = Shown::new("abc", b"");
+        plain.receive(XTERM);
+        assert_eq!(generation(&plain), "0");
     }
 }

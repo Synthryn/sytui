@@ -210,6 +210,8 @@ pub struct NativeInputEvent {
     pub button: Option<String>,
     /// Mouse column, for mouse events.
     pub column: Option<u32>,
+    /// Column of the text shown at `column`, for a mouse event where it is another one.
+    pub text_column: Option<u32>,
     /// Mouse row, for mouse events.
     pub row: Option<u32>,
     /// Position inside the cell from its left edge, in 256ths; zero when only the cell is known.

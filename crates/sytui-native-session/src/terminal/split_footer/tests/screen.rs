@@ -129,9 +129,30 @@ impl Screen {
                     Some('8') => (self.row, self.column) = self.saved,
                     // A command string ends at BEL or `ESC \`.
                     Some(']' | 'P' | '^') => {
-                        let end = characters.find(|next| matches!(next, '\x07' | '\x1b'));
+                        let mut body = String::new();
+                        let mut end = None;
+                        for next in characters.by_ref() {
+                            if matches!(next, '\x07' | '\x1b') {
+                                end = Some(next);
+                                break;
+                            }
+                            body.push(next);
+                        }
                         if end == Some('\x1b') {
                             characters.next();
+                        }
+                        // A block of text sizing takes the cells its `w=` states.
+                        if let Some((keys, words)) =
+                            body.strip_prefix("66;w=").and_then(|rest| rest.split_once(';'))
+                        {
+                            let cells: usize = keys
+                                .split(':')
+                                .next()
+                                .and_then(|width| width.parse().ok())
+                                .expect("width");
+                            for character in format!("{words:<cells$}").chars().take(cells) {
+                                self.print(character);
+                            }
                         }
                     }
                     _ => {}

@@ -520,6 +520,10 @@ mod tests {
         assert!(!after.repaints(after, Some(&filled("truecolor:101418"))));
         let options = frame_options(&terminal, 80, &context).expect("options");
         assert_eq!(options.ansi.own_background, Some([16, 20, 24]));
+        // A colour of the palette is one of those the page can use.
+        terminal.receive_for_test(b"\x1b]11;rgb:0000/0000/0000\x07\x1b[?62;22c");
+        let black = FrameEncoding::of(&terminal, &context);
+        assert!(black.repaints(before, Some(&filled("black"))));
     }
 
     #[test]

@@ -317,18 +317,10 @@ pub fn finish_frame(
         composite.apply_selection(options.selection);
     }
     let recolored = composite.restyles_selection(options.ansi.selection_colors, previous);
-    let turned = |frame: &CompositeFrame| match options.sent_text {
-        SentText::AsRead => None,
-        SentText::AsSeen => frame.in_visual_order(),
-        SentText::UnderPictures => frame.with_words(),
-    };
+    composite.arrange_for(options.sent_text, previous);
     let same_screen = previous.is_some_and(|frame| frame.sends_the_cells_of(&composite));
-    let turned_previous = previous.and_then(turned);
-    let turned_next = turned(&composite);
-    let previous = turned_previous.as_ref().or(previous);
-    let shown = turned_next.as_ref().unwrap_or(&composite);
-    let previous_screen = previous.map(crate::CompositeFrame::screen);
-    let screen = shown.screen();
+    let previous_screen = previous.map(CompositeFrame::sent_screen);
+    let screen = composite.sent_screen();
     // Control-free output cannot seek back to a changed cell. Rebuild the
     // complete screen for plain or cursor-less routes so the stream remains a
     // usable snapshot instead of a sparse patch.
@@ -347,13 +339,8 @@ pub fn finish_frame(
             crate::frame_diff::diff_screens(previous_screen, screen, recolored)?
         }
     };
-    let caret_of = |frame: &crate::CompositeFrame| {
-        frame
-            .cursor()
-            .filter(|cursor| cursor.visible())
-            .map(|cursor| (cursor.row(), cursor.column()))
-    };
-    let diff = diff.with_caret(caret_of(shown), previous.and_then(caret_of));
+    let diff =
+        diff.with_caret(composite.sent_caret(), previous.and_then(CompositeFrame::sent_caret));
     let repaints_blind =
         previous.is_none() && !options.ansi.plain_output && options.ansi.capabilities.cursor;
     let diff =
@@ -365,7 +352,7 @@ pub fn finish_frame(
             .filter(|cursor| cursor.visible())
             .and_then(sytui_engine_text::CursorLocation::color)
     };
-    let diff = diff.with_cursor_colors(color_of(shown), previous.and_then(color_of));
+    let diff = diff.with_cursor_colors(color_of(&composite), previous.and_then(color_of));
     diagnostics.enter(crate::FramePhase::Output);
     let _ansi_span = crate::Span::start(crate::Stage::Ansi);
     // A blank frame clears too: after a resize the terminal still shows the rows it kept.

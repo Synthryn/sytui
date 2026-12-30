@@ -17,11 +17,10 @@ impl NativeTerminal {
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
         let own = self.identity.default_background();
-        let wanted = self
-            .paints_margin()
-            .then(|| corner_background(screen))
-            .flatten()
-            .and_then(|corners| margin_beside(corners, own));
+        let wanted =
+            self.paints_margin().then(|| corner_background(screen)).flatten().and_then(|corners| {
+                margin_beside(corners, own, |color| screen.shows_background(color))
+            });
         if wanted == self.margin_colour {
             return Ok(());
         }
@@ -67,11 +66,30 @@ impl NativeTerminal {
     }
 }
 
-/// The margin's colour beside cells sent for `corners`: one level off, because the cells in the
-/// terminal's background colour are the ones a translucent window shows the desktop through. A
-/// terminal whose `own` background is that of the page has the right margin already.
-fn margin_beside(corners: [u8; 3], own: Option<[u8; 3]>) -> Option<[u8; 3]> {
-    (own != Some(corners)).then(|| sytui_engine::one_level_off(corners))
+/// The margin's colour beside cells sent for `corners`: the nearest that no cell is sent in,
+/// because the cells in the terminal's background colour are the ones a translucent window shows
+/// the desktop through. `None` where the page has the terminal's `own` background, which is the
+/// right margin already, or where the cells use every colour that looks the same.
+fn margin_beside(
+    corners: [u8; 3],
+    own: Option<[u8; 3]>,
+    shown: impl Fn([u8; 3]) -> bool,
+) -> Option<[u8; 3]> {
+    if own == Some(corners) {
+        return None;
+    }
+    let [red, green, blue] = corners;
+    // Cells in the terminal's own background are sent one level off it.
+    let sent_for_own = own.map(sytui_engine::one_level_off);
+    let beside = |channel: u8| {
+        (1..=4)
+            .flat_map(move |step| [channel.checked_add(step), channel.checked_sub(step)])
+            .flatten()
+    };
+    beside(blue)
+        .map(|blue| [red, green, blue])
+        .chain(beside(green).map(|green| [red, green, blue]))
+        .find(|&color| own != Some(color) && sent_for_own != Some(color) && !shown(color))
 }
 
 fn set_background([red, green, blue]: [u8; 3]) -> Vec<u8> {
@@ -128,9 +146,18 @@ mod tests {
     fn no_cell_of_the_page_has_the_background_colour_set_around_it() {
         // Kitty shows the desktop through cells in its background colour when its window is
         // translucent, and the page would be made of such cells.
-        assert_eq!(margin_beside([16, 20, 24], Some([0, 0, 0])), Some([16, 20, 25]));
+        let page = |shown: &'static [[u8; 3]]| move |color: [u8; 3]| shown.contains(&color);
+        let dark = [16, 20, 24];
+        assert_eq!(margin_beside(dark, Some([0, 0, 0]), page(&[])), Some([16, 20, 25]));
+        // A box on the page may be one level beside it.
+        assert_eq!(margin_beside(dark, Some([0, 0, 0]), page(&[[16, 20, 25]])), Some([16, 20, 23]));
+        // White cells of a white terminal are sent as #fffffe.
+        assert_eq!(
+            margin_beside([255, 255, 253], Some([255; 3]), page(&[[255; 3]])),
+            Some([255, 255, 252])
+        );
         // The cells of a black page in a black terminal are sent one level off already.
-        assert_eq!(margin_beside([0, 0, 0], Some([0, 0, 0])), None);
+        assert_eq!(margin_beside([0, 0, 0], Some([0, 0, 0]), page(&[])), None);
     }
 
     #[test]

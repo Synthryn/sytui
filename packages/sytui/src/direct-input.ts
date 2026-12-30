@@ -362,7 +362,9 @@ class Input implements DirectInput {
     const node = instance.handle.node;
     const box = this.#contentRect?.(node);
     if (box === null || box === undefined) return { column: 0, row: 0 };
-    let column = input.column - box.column;
+    // Past the edges only the place on the screen says how far the drag went.
+    const textColumn = this.#outside(instance, input) ? undefined : input.textColumn;
+    let column = (textColumn ?? input.column) - box.column;
     let row = input.row - box.row;
     // A press in the padding belongs to the nearest text; only a drag reaches past the edges.
     if (input.phase === "press") {

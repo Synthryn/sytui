@@ -35,6 +35,8 @@ export type NativePointer = Readonly<{
   button: string;
   pointer: number;
   column: number;
+  /** The column in the layout of the text shown at `column`, where it is another one. */
+  textColumn?: number;
   row: number;
   columnFraction?: number;
   rowFraction?: number;
@@ -284,6 +286,7 @@ export function pointerOfRecord(
     button: event.button ?? "none",
     pointer: event.pointerId ?? 0,
     column: event.column,
+    ...(event.textColumn === undefined ? {} : { textColumn: event.textColumn }),
     row: event.row,
     ...cellFractions(event),
     target,

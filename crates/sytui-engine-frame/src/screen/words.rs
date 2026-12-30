@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use super::sent::SentCells;
 use super::{CellRole, ScreenBuffer, ScreenCell, ScreenGlyph};
 use crate::render::{
     CellBackground, WORD_CELLS, WORD_CODEPOINTS, cell_background, hidden_word, is_concealed,
@@ -29,24 +30,10 @@ struct Word {
 }
 
 impl CompositeFrame {
-    /// Whether the cells sent for both frames are known to be the same without comparing them.
-    pub(crate) fn sends_the_cells_of(&self, other: &Self) -> bool {
-        self.screen().shares_storage_with(other.screen())
-            && self.words.is_none()
-            && other.words.is_none()
-    }
-
     /// Puts each word that a picture draws into the cells under it, in the colour `ink` gives for
     /// them. Where it gives none the cells stay blank.
     pub fn hide_words(&mut self, ink: impl FnMut(WordCells) -> Option<[u8; 3]>) {
-        self.words = self.screen.with_words(ink);
-    }
-
-    pub(crate) fn with_words(&self) -> Option<Self> {
-        let screen = self.words.clone()?;
-        let mut shown = self.clone();
-        shown.screen = screen;
-        Some(shown)
+        self.sent = self.screen.with_words(ink).map_or(SentCells::AsRead, SentCells::WithWords);
     }
 }
 

@@ -9,7 +9,6 @@ use std::sync::Arc;
 use sytui_engine_layout::{holds_right_to_left, mirrored_mark, turned_row};
 
 use super::{CellRole, ScreenBuffer, ScreenCell, ScreenGlyph};
-use crate::CompositeFrame;
 
 /// Text without a gap: its glyphs with the bytes, the first column and the columns of each.
 #[derive(Default)]
@@ -38,37 +37,43 @@ impl Stretch {
     }
 }
 
-impl CompositeFrame {
-    /// The frame in visual order; `None` when that is the order of its text.
-    pub(crate) fn in_visual_order(&self) -> Option<Self> {
-        let screen = self.screen.in_visual_order()?;
-        let cursor = self.cursor.map(|cursor| {
-            let column = self.screen.visual_column(cursor.row(), cursor.column());
-            cursor.translated(cursor.row(), column)
-        });
-        let mut shown = self.clone();
-        shown.screen = screen;
-        shown.cursor = cursor;
-        Some(shown)
-    }
-}
-
 impl ScreenBuffer {
     /// The column whose text is shown at `column` of a screen sent in visual order.
-    #[must_use]
-    pub fn logical_column(&self, row: usize, column: usize) -> usize {
-        if row >= self.rows || !self.holds_right_to_left() {
+    pub(crate) fn logical_column(&self, row: usize, column: usize) -> usize {
+        if row >= self.rows {
             return column;
         }
         self.visual_row(row).get(column).map_or(column, |(source, _)| *source)
     }
 
-    /// The column that shows the text of `column` on a screen sent in visual order.
-    pub(crate) fn visual_column(&self, row: usize, column: usize) -> usize {
+    /// The column whose left edge is where the caret before the text of `column` stands on a
+    /// screen sent in visual order: at the far side of the letter before it, as that letter is
+    /// read, which is where the next one goes.
+    pub(super) fn caret_column(&self, row: usize, column: usize) -> usize {
         if row >= self.rows {
             return column;
         }
-        self.visual_row(row).iter().position(|(source, _)| *source == column).unwrap_or(column)
+        let order = self.visual_row(row);
+        let shown_at = |column: usize| {
+            let at = order.iter().position(|(source, _)| *source == column)?;
+            Some((at, order[at].1))
+        };
+        let glyph = |column: usize| self.glyph(self.cell(row, column)?.glyph?);
+        let width = |column: usize| glyph(column).map_or(1, |glyph| glyph.width.max(1));
+        let before = column
+            .checked_sub(1)
+            .filter(|column| {
+                glyph(*column).is_some_and(|glyph| !crate::render::draws_shapes(&glyph.text))
+            })
+            .and_then(|column| Some((shown_at(column)?, width(column))));
+        let caret = match (before, shown_at(column)) {
+            (Some(((end, true), width)), _) => (end + 1).saturating_sub(width),
+            (_, Some((start, true))) => start + width(column),
+            (Some(((end, false), _)), _) => end + 1,
+            (None, Some((start, false))) => start,
+            (None, None) => column,
+        };
+        caret.min(self.columns.saturating_sub(1))
     }
 
     /// The screen in visual order; `None` when that is the order of its text.

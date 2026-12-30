@@ -10,9 +10,11 @@ use std::{
 use crate::{CellRole, CellSpan, GlyphId, TextFrame, TextStyle};
 
 mod cell;
+mod sent;
 mod visual;
 mod words;
 pub use cell::*;
+pub(crate) use sent::SentCells;
 pub use words::WordCells;
 
 /// Maximum number of terminal cells in one screen.
