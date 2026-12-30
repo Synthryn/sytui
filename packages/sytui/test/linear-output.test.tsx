@@ -111,6 +111,27 @@ describe("linear mode run", () => {
     );
   });
 
+  it.each(["1", "true"])("is on with SYTUI_LINEAR=%s", async (value) => {
+    vi.stubEnv("SYTUI_LINEAR", value);
+    vi.stubEnv("TERM", "xterm-256color");
+    const output = new RecordingOutput(80, 24);
+    const handle = run(h(Button, { autoFocus: true }, "Go"), {
+      advanced: { input: new TestInputStream(80, 24), output },
+    });
+    await handle.whenIdle();
+    expect(output.text).toContain("Go, button\r\n");
+    handle.exit();
+    await handle.waitUntilExit();
+  });
+
+  it("refuses a value of SYTUI_LINEAR it cannot read", async () => {
+    vi.stubEnv("SYTUI_LINEAR", "yes");
+    const handle = run(h(Button, null, "Go"), {
+      advanced: { input: new TestInputStream(80, 24), output: new TestOutputStream(80, 24) },
+    });
+    await expect(handle.waitUntilExit()).rejects.toThrow(/SYTUI_LINEAR/u);
+  });
+
   it("lists no live text again for a frame that only repaints", async () => {
     const frames: { fullResync: boolean; live: number }[] = [];
     const handle = run(statusScreen("text-red-500"), {

@@ -11,7 +11,7 @@
       "effect": "Turns the developer profiling overlay on."
     },
     "SYTUI_LINEAR": {
-      "values": "`1`",
+      "values": "`1`, `0`, `true`, `false`",
       "default": "off",
       "effect": "Linear mode for terminal screen readers: nothing is drawn, and focus changes, live region text and the name and description or text of a dialog that opens are written as plain lines. `run({ linear })` overrides it."
     },

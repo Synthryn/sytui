@@ -19,6 +19,7 @@ import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
 import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config/resolve.ts";
 import { configError, validateConfigArgument } from "./config/validate.ts";
 import { publishAppLog, processEnvironment, profileSetting, logSetting } from "./env/env.ts";
+import { environmentSwitch } from "./env/preferences.ts";
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
@@ -53,7 +54,7 @@ export interface RunOptions extends SytuiAppOptions, SytuiConfig {
   /**
    * For terminal screen readers: draw nothing, and write one plain line when focus moves or a
    * control's state changes, and one for each new text of a live region. Keys work as usual.
-   * `SYTUI_LINEAR=1` turns it on when the option is absent.
+   * `SYTUI_LINEAR=1` (or `true`) turns it on when the option is absent.
    */
   readonly linear?: boolean;
   /**
@@ -372,12 +373,14 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   // Once the run is over nothing may mount again: its effects would never be cleaned up.
   let ended = false;
   let stopCopyOnSelect: (() => void) | null = null;
-  const linear = options.linear ?? processEnvironment().SYTUI_LINEAR === "1";
-  const shown = linear ? linearOptions(options, output) : options;
   const start = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     const config = mergeConfig(options, loaded, systemLocale());
     rememberDigestsIn(options.nativeTrustCache);
     const settings = nativeSettings(config);
+    const linear =
+      options.linear ??
+      environmentSwitch(processEnvironment(), "SYTUI_LINEAR", configError) === true;
+    const shown = linear ? linearOptions(options, output) : options;
     notifications = config.notifications;
     bell = config.bell;
     pixels = config;
