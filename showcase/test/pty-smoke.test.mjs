@@ -14,6 +14,7 @@ import {
   ROWS,
   skip,
   START_HEADING,
+  WAIT_MS,
 } from "./pty-app.mjs";
 
 const { COMPONENT_DOCS, completeTheme, THEMES } = await import("sytui-showcase");
@@ -178,7 +179,8 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       await plain.until(START_HEADING);
       // Cancel is on the Button page, which is not the start page.
       await plain.open("button", "Button");
-      await plain.until("Components  /  Actions");
+      // The heading is on screen a frame before the page's body.
+      await plain.until("<Button>Save</Button>");
       const rows = plain.screen().split("\n");
       // The live example's button, above the code that shows its name again.
       const row = rows.findIndex((line) => line.includes("Save"));
@@ -324,7 +326,12 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       const app = launch(t.signal, { COLORTERM: "truecolor", NO_COLOR: "" });
       // The colour depth is settled as the first frame is drawn. A resize every millisecond,
       // each to a size not used just before, leaves the terminal changing right at that moment.
-      for (let i = 0; !app.screen().includes(START_HEADING) && !t.signal.aborted; i += 1) {
+      const deadline = performance.now() + WAIT_MS;
+      for (
+        let i = 0;
+        !app.screen().includes(START_HEADING) && performance.now() < deadline;
+        i += 1
+      ) {
         app.terminal.resize(COLUMNS + (i % 40), ROWS + (i % 10));
         await app.pace(1);
       }

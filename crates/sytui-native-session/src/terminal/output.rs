@@ -208,8 +208,9 @@ impl NativeTerminal {
             ));
         }
 
-        // A synchronized frame carries a begin and an end control around the envelope.
-        let controls = if capability.is_some() { 16 } else { 0 };
+        // A synchronized frame carries controls around the envelope.
+        let controls =
+            if capability.is_some() { sytui_terminal::SYNCHRONIZED_OUTPUT_CONTROLS } else { 0 };
         let policy = WritePolicy::new(maximum_bytes.saturating_add(controls), maximum_writes);
         let policy = if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
             // A closing session waits no longer than the restore does.

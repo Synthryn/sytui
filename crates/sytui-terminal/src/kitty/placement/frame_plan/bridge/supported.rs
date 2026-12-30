@@ -168,8 +168,9 @@ impl KittyFrameBridge {
         envelope =
             self.upload_transfers(&frame, &staged, uploads, maximum_encoded_bytes, envelope)?;
 
+        placed.tint_sources.sort_by_key(|(key, _, _)| *key);
         let (untint, tint) =
-            self.retint(placed.tint_sources, &staged.desired, cells_changed, clears_screen);
+            self.retint(&placed.tint_sources, &staged.desired, cells_changed, clears_screen);
         envelope.push_cells_after_graphics(untint);
         if cells_changed && !clears_screen {
             envelope.push_cells_after_graphics(cell_bytes);

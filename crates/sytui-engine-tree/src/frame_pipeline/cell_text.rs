@@ -146,10 +146,12 @@ pub(crate) fn build_cell_sidecar(
         if placement.is_overlay {
             sidecar.overlay_layers.insert(order, overlay_visual_layer(placement.z_index));
         }
-        // An edited input needs its caret, selection and scroll offset, which the shared overlay
-        // frames leave out.
-        let is_shared = placement.is_overlay && !node.properties.contains_key("inputFocused");
         let parts = layout.placements.fragments(placement.id);
+        // An edited input needs its caret, selection and scroll offset, and text on shared lines
+        // its parts, which the shared overlay frames leave out.
+        let is_shared = placement.is_overlay
+            && parts.is_none()
+            && !node.properties.contains_key("inputFocused");
         let frame = if is_shared {
             let text = visibility.and_then(|_| {
                 text_for_node(node).filter(|text| {

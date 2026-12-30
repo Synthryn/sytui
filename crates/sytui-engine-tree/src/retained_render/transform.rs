@@ -152,6 +152,78 @@ fn lift_pixels(record: &PlacementPaint) -> i32 {
     device(record.scale.device(f64::from(record.placement.paint_lift) / 4.0))
 }
 
+/// What a cell-grid remainder (`paint_lift`) moves at `index`, in device pixels: the box, and its
+/// content. A transform moves both along, so a box in motion looks as it does at rest.
+///
+/// The box alone follows the remainder where its content stays on its cells. Text drawn as pixels
+/// can stand on a half row itself: the box keeps the rows layout gave it and its content moves the
+/// other way. A box that only follows its one filling child leaves that to the child
+/// (`filling_child_lift`), and a field's text stays on its cells, where the terminal's caret
+/// stands.
+fn half_row_of(
+    state: &crate::EngineState,
+    records: &[PlacementPaint],
+    children: &BTreeMap<u64, Vec<usize>>,
+    index: usize,
+) -> (i32, i32) {
+    let Some(record) = records.get(index) else { return (0, 0) };
+    let lift = lift_pixels(record);
+    if lift == 0 || !state.pixel_text || holds_input(state, records, children, index) {
+        return (lift, 0);
+    }
+    let inside = children.get(&record.placement.id).map_or(&[][..], Vec::as_slice);
+    let follows = matches!(inside, [only] if records.get(*only).is_some_and(|child| {
+        child.placement.paint_lift == record.placement.paint_lift
+            && child.placement.rect.height == record.placement.content_rect.height
+    }));
+    (0, if follows { 0 } else { -lift })
+}
+
+/// `bounds` of the box at `index` moved by `lift`. A box that rises gives up at its top what
+/// something above it in the page already takes: it does not paint over the text of a label.
+fn lifted(
+    state: &crate::EngineState,
+    records: &[PlacementPaint],
+    index: usize,
+    bounds: PaintRect,
+    lift: i32,
+) -> PaintRect {
+    let risen = shifted(bounds, lift);
+    let Some(record) = records.get(index).filter(|_| lift < 0) else { return risen };
+    let own = record.placement.rect;
+    let right = |rect: PaintRect| i64::from(rect.x) + i64::from(rect.width);
+    let bottom = |rect: PaintRect| rect.y.saturating_add_unsigned(rect.height);
+    let top = records
+        .iter()
+        .filter(|other| {
+            let above = other.placement.rect;
+            i64::from(above.y) + i64::from(above.height) <= i64::from(own.y)
+                && other.placement.is_overlay == record.placement.is_overlay
+                && i64::from(other.bounds.x) < right(risen)
+                && i64::from(risen.x) < right(other.bounds)
+                && shows(state, other)
+        })
+        .map(|other| bottom(other.bounds))
+        .filter(|&taken| taken <= bounds.y)
+        .max()
+        .map_or(risen.y, |taken| taken.max(risen.y));
+    PaintRect::new(risen.x, top, risen.width, extent(bottom(risen), top))
+}
+
+/// Whether the box paints something of its own: words, a fill or an edge.
+fn shows(state: &crate::EngineState, record: &PlacementPaint) -> bool {
+    let paint = record.style.paint();
+    !record.hidden
+        && (paint.background().alpha != 0
+            || paint.border() != crate::StyleBorder::none()
+            || paint.shadow().is_some()
+            || paint.gradient().is_some()
+            || state.nodes.get(&record.node_id).is_some_and(|node| {
+                crate::layout_mapping::LayoutMapper::node_text(node)
+                    .is_some_and(|text| !text.trim().is_empty())
+            }))
+}
+
 /// The placement's `column_shift` in device pixels; zero where text is drawn as cells
 /// and in an input.
 fn column_pixels(state: &crate::EngineState, record: &PlacementPaint, cell_width: u32) -> f64 {
@@ -239,28 +311,13 @@ pub(super) fn apply(
     let moved = inherited.is_some_and(|inherited| inherited.moved)
         || bounds != original
         || content_bounds != record.content_bounds;
-    // The box alone follows a cell-grid remainder; its content stays on its cells. A box a
-    // transform already moved keeps the transform: lifting it too would double-count. Half rows
-    // add up: a button in a centred card still centres its own label.
+    // Half rows add up: a button in a centred card still centres its own label.
     let half_rows = inherited.is_none_or(|inherited| inherited.half_rows)
         && outer.rect(original) == bounds
         && outer.rect(record.content_bounds) == content_bounds;
-    let mut lift = if half_rows { lift_pixels(record) } else { 0 };
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
-    // Text drawn as pixels can stand on a half row itself: the box keeps the rows layout gave it
-    // and its content moves the other way. A box that only follows its one filling child leaves
-    // that to the child (`filling_child_lift`).
-    let mut drop = 0;
-    // A field's text stays on its cells, where the terminal's caret stands.
-    if lift != 0 && state.pixel_text && !holds_input(state, records, children, index) {
-        let follows = matches!(child_indices[..], [only] if records.get(only).is_some_and(|child| {
-            child.placement.paint_lift == record.placement.paint_lift
-                && child.placement.rect.height == record.placement.content_rect.height
-        }));
-        drop = if follows { 0 } else { -lift };
-        lift = 0;
-    }
-    let bounds = if lift == 0 { bounds } else { shifted(bounds, lift) };
+    let (lift, drop) = half_row_of(state, records, children, index);
+    let bounds = lifted(state, records, index, bounds, device(total.sy * f64::from(lift)));
     let at_rest = (total != Affine::IDENTITY).then(|| Inherited {
         affine: total,
         owner: if transformed {
@@ -272,8 +329,9 @@ pub(super) fn apply(
         half_rows,
     });
     let dropped = (drop != 0).then(|| Inherited {
-        affine: Affine { ty: total.ty + f64::from(drop), ..total },
-        owner: original,
+        affine: Affine { ty: total.ty + total.sy * f64::from(drop), ..total },
+        // The overflow clip of a box a transform moves goes with everything inside it.
+        owner: at_rest.filter(|_| !half_rows).map_or(original, |moving| moving.owner),
         moved: true,
         half_rows,
     });

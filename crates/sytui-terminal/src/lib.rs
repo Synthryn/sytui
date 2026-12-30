@@ -165,7 +165,10 @@ pub use kitty_command::{
     KittyReplyPolicy, KittyTransmission, MAX_KITTY_COMMAND_FIELDS, MAX_KITTY_CONTROL_BYTES,
     MAX_KITTY_ENVELOPE_BYTES, MAX_KITTY_FIELD_BYTES, MAX_KITTY_PAYLOAD_BYTES,
 };
-pub use kitty_frame::{KittyFrameEnvelope, SYNCHRONIZED_OUTPUT_END, SYNCHRONIZED_OUTPUT_START};
+pub use kitty_frame::{
+    KittyFrameEnvelope, SYNCHRONIZED_OUTPUT_CONTROLS, SYNCHRONIZED_OUTPUT_END,
+    SYNCHRONIZED_OUTPUT_START,
+};
 pub use kitty_frame_plan::{
     DEFAULT_KITTY_NEAR_VISIBLE_CELLS, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
     KittyFramePlan, KittyFramePlanError, KittyFramePlanErrorKind, KittyFrameResource,
@@ -222,11 +225,11 @@ pub use motion::{
 pub use passthrough::wrap_tmux_passthrough;
 #[cfg(windows)]
 pub use platform::restore_console;
-pub use platform::tmux_graphics;
 pub use platform::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,
     TerminalObservation, TerminalRoute,
 };
+pub use platform::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 
 /// Put back the console modes and code page. Only the Windows console has any to put back here.
 ///

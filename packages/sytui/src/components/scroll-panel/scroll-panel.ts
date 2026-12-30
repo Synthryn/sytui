@@ -82,6 +82,11 @@ export interface ScrollPanelProps {
   contentKey?: string;
   /** Like `contentKey`, for showing the same content again. */
   visit?: number;
+  /**
+   * Focuses the panel when it appears and makes it a tab stop: the arrows, PageUp, PageDown,
+   * Home, End and Space then scroll it.
+   */
+  autoFocus?: boolean;
   /** The scrolling element. */
   ref?: Ref<DirectHandle>;
   children?: ReactNode;
@@ -92,7 +97,7 @@ export interface ScrollPanelProps {
  * engine places the thumb in the frame that moves the content, so scrolling renders nothing here.
  */
 export function ScrollPanel(props: ScrollPanelProps): ReactElement {
-  const { ref: outer, className, contentKey, visit, children } = props;
+  const { ref: outer, className, contentKey, visit, autoFocus, children } = props;
   const scrollId = useId();
   /** Rows from the thumb's top to the pointer while it is dragged, `null` otherwise. */
   const [grab, setGrab] = useState<number | null>(null);
@@ -161,6 +166,7 @@ export function ScrollPanel(props: ScrollPanelProps): ReactElement {
         key: "scroller",
         className: cn("flex flex-col flex-1 min-w-0 min-h-0 overflow-y-auto", className),
         scrollId,
+        ...(autoFocus === true ? { autoFocus, tabIndex: 0 } : {}),
         ref: attach,
         onLayoutChange: measure,
       },

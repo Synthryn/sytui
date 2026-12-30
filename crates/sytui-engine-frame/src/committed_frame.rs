@@ -59,6 +59,9 @@ pub struct FramePipelineOptions {
     /// fallbacks blank instead of drawing them, so the proof does not swap the layout under
     /// the first frame.
     pub graphics_pending: bool,
+    /// A screen cell shows one image, not a stack of them (Kitty's placeholder cells, behind
+    /// tmux): every image then holds what the images beneath it show.
+    pub one_image_per_cell: bool,
 }
 
 impl FramePipelineOptions {
@@ -71,6 +74,7 @@ impl FramePipelineOptions {
             ansi: AnsiEncodeOptions::default(),
             selection: None,
             graphics_pending: false,
+            one_image_per_cell: false,
         }
     }
 

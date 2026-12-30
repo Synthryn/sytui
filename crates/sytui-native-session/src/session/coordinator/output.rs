@@ -66,6 +66,7 @@ pub(in crate::session) fn frame_options(
     let mut options = FramePipelineOptions::new(columns);
     options.profile = context.unicode_profile;
     options.selection = context.selection;
+    options.one_image_per_cell = terminal.shows_one_image_per_cell();
     options.ansi.full_frame = context.full_frame;
     options.ansi.capabilities = AnsiCapabilities {
         color_depth,

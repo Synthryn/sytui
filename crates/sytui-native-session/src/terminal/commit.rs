@@ -261,6 +261,11 @@ impl NativeTerminal {
         self.graphics_cleanup = Some(cleanup);
     }
 
+    /// Whether a screen cell shows one image, as [`Self::select_placement_route`] places them.
+    pub(crate) const fn shows_one_image_per_cell(&self) -> bool {
+        self.behind_tmux
+    }
+
     /// Choose how this frame's images are placed and align the encoder with it.
     fn select_placement_route(&mut self, screen: Option<&sytui_engine::ScreenBuffer>) {
         let placement_mode = if self.behind_tmux {

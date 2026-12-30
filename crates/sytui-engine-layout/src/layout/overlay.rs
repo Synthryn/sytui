@@ -3,6 +3,7 @@
 use super::helpers::IdMap;
 use super::work::LayoutShift;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::context::SolveContext;
 use super::helpers::{
@@ -185,6 +186,19 @@ impl SolveContext<'_, '_> {
         Ok(())
     }
 
+    /// The copy `to` of the node `from` shows the lines `from` shares, under its own id.
+    fn share_fragments(&mut self, from: u64, to: u64) {
+        match self.fragments.get(&from).map(Arc::clone) {
+            Some(parts) => {
+                Arc::make_mut(&mut self.fragments).insert(to, parts);
+            }
+            None if self.fragments.contains_key(&to) => {
+                Arc::make_mut(&mut self.fragments).remove(&to);
+            }
+            None => {}
+        }
+    }
+
     pub(crate) fn place_overlays(
         &mut self,
         overlays: &[LayoutOverlay],
@@ -240,7 +254,7 @@ impl SolveContext<'_, '_> {
                     let root = owners.get(&root_id).filter(|entry| entry.node.overlay).ok_or_else(
                         || LayoutError::invalid("retained overlay root must be an overlay node"),
                     )?;
-                    project_retained(
+                    let copy = project_retained(
                         overlay,
                         owner,
                         root,
@@ -248,7 +262,9 @@ impl SolveContext<'_, '_> {
                         &owners,
                         &self.placements,
                         viewport_clip,
-                    )?
+                    )?;
+                    self.share_fragments(overlay.owner_id, overlay.id);
+                    copy
                 }
                 LayoutOverlayGeometry::Rectangle { rect, clip_to_owner } => {
                     let owner_clip = if clip_to_owner {

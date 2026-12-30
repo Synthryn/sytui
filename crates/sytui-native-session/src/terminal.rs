@@ -23,6 +23,7 @@ mod synchronized;
 #[cfg(test)]
 mod tests;
 mod tmux;
+mod tmux_losses;
 
 use std::collections::VecDeque;
 use std::sync::atomic::AtomicBool;
@@ -341,6 +342,7 @@ pub(super) struct NativeTerminal {
     /// When the record being observed reached the session; `None` outside an observation.
     observed_at_ms: Option<u64>,
     declared_tmux: tmux::DeclaredTmux,
+    tmux_losses: tmux_losses::TmuxLosses,
     /// Bytes that waited on the terminal when it was last opened or taken back.
     input_before_questions: u64,
     /// The latest instant given to the probe coordinator, which refuses time that moves back.

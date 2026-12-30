@@ -143,17 +143,26 @@ impl PlannedRasters {
     pub(crate) fn finish(
         mut self,
         placed: GraphicsFramePlan,
-        (screen, styles): (&sytui_engine_frame::ScreenBuffer, &crate::AnsiStyleTable),
+        (screen, options): (&sytui_engine_frame::ScreenBuffer, &crate::FramePipelineOptions),
         cache: &mut super::RasterCache,
         previous: Option<&GraphicsFramePlan>,
         geometry: &PixelGeometry,
         (rich_budget, scratch): (&mut Option<&mut dyn crate::RichStyleBudget>, usize),
     ) -> Result<GraphicsFramePlan, FramePipelineError> {
         let cell = geometry.identity().cell_dimensions();
-        let cells =
-            super::flatten::CellBackgrounds::new(screen, styles, (cell.width(), cell.height()));
+        let cells = super::flatten::CellBackgrounds::new(
+            screen,
+            &options.ansi.styles,
+            (cell.width(), cell.height()),
+        );
         let window = paint_rect(geometry.device_bounds());
-        let blended = super::flatten::over_own_paint(&mut self.items, window, Some(&cells), cache)?;
+        let blended = super::flatten::over_own_paint(
+            &mut self.items,
+            window,
+            Some(&cells),
+            options.one_image_per_cell.then(|| (cell.width(), cell.height())),
+            cache,
+        )?;
         let plan = if blended {
             let mut plan = self.base;
             place_rasters(&mut plan, &self.items, &self.interiors)?;
@@ -383,8 +392,10 @@ fn transform_forest(
     (roots, linked)
 }
 
-/// Overlay boxes paint one by one, except inside a translucent one: its opacity composites them as
-/// one group, so they join `children`. Returns the joined records, which no longer paint alone.
+/// Overlay boxes paint one by one, except inside a translucent box of a retained overlay: its
+/// opacity composites them as one group, so they join `children`. Returns the joined records, which
+/// no longer paint alone. Rectangle overlays have authored geometry and stay independent layers,
+/// whatever their owners' places in the tree.
 fn nest_faded_overlay_boxes(
     state: &EngineState,
     records: &[PlacementPaint],
@@ -400,13 +411,18 @@ fn nest_faded_overlay_boxes(
         .filter(|record| record.placement.is_overlay)
         .map(|record| (record.node_id, record))
         .collect::<BTreeMap<_, _>>();
+    let is_root = |node_id: NodeId| {
+        state
+            .nodes
+            .get(&node_id)
+            .is_some_and(|node| node.properties.get("overlay") == Some(&PropertyValue::Bool(true)))
+    };
+    // A nested overlay is its own layer, so no box is looked up past a retained overlay's root.
     let parent_of = |node_id: NodeId| {
-        let node = state.nodes.get(&node_id)?;
-        // A nested overlay is its own layer.
-        if node.properties.get("overlay") == Some(&PropertyValue::Bool(true)) {
+        if is_root(node_id) {
             return None;
         }
-        overlays.get(&node.parent?).copied()
+        overlays.get(&state.nodes.get(&node_id)?.parent?).copied()
     };
     for (index, record) in records.iter().enumerate() {
         if !record.placement.is_overlay {
@@ -415,7 +431,11 @@ fn nest_faded_overlay_boxes(
         let Some(parent) = parent_of(record.node_id) else {
             continue;
         };
-        if std::iter::successors(Some(parent), |ancestor| parent_of(ancestor.node_id)).any(faded) {
+        let mut fades = false;
+        let top = std::iter::successors(Some(parent), |ancestor| parent_of(ancestor.node_id))
+            .inspect(|ancestor| fades |= faded(ancestor))
+            .last();
+        if fades && top.is_some_and(|top| is_root(top.node_id)) {
             children.entry(parent.placement.id).or_default().push(index);
             nested.insert(index);
         }

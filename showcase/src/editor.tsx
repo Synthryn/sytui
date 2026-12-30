@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import {
   Button,
   Menu,
@@ -18,7 +18,7 @@ import {
   type TreeItemRenderProps,
 } from "@synthryn/sytui";
 import { pageWidth, screenRows } from "./app-page.ts";
-import { cellWidth, clipCells, highlightLine } from "./highlight.ts";
+import { highlightLine } from "./highlight.ts";
 import { CODE_COLOR, ROLE } from "./page.tsx";
 
 const FILES: Readonly<Record<string, string>> = {
@@ -84,7 +84,7 @@ function folder(id: string, children: readonly string[]): ReactElement {
   );
 }
 
-/** The key and the wheel steps of the code pane, in columns. */
+/** The key step of the code pane, in columns. */
 const KEY_STEP = 4;
 
 interface PaneKey {
@@ -93,13 +93,22 @@ interface PaneKey {
   preventDefault(): void;
 }
 
-function HorizontalBar(props: {
-  readonly room: number;
-  readonly total: number;
+/** Where the code stands sideways: its offset, its longest line and the columns that show. */
+interface Across {
   readonly left: number;
-  readonly moveTo: (left: number) => void;
-}): ReactElement {
-  const { room, total, left, moveTo } = props;
+  readonly total: number;
+  readonly room: number;
+}
+
+/** A layout or scroll report of the code column. */
+interface CodeReport {
+  readonly scrollOffset: { readonly column: number };
+  readonly scrollExtent: { readonly width: number };
+  readonly contentRect: { readonly width: number };
+}
+
+function HorizontalBar(props: Across & { readonly code: DirectHandle | null }): ReactElement {
+  const { room, total, left, code } = props;
   const hidden = total - room;
   const size = Math.max(1, Math.round((room * room) / total));
   const start = Math.round(((room - size) * left) / hidden);
@@ -109,10 +118,14 @@ function HorizontalBar(props: {
       aria-hidden
       {...{
         onPointerDown: (event: { readonly button: string; readonly localColumn: number }) => {
-          if (event.button === "primary") moveTo(Math.round((event.localColumn / room) * hidden));
+          if (event.button === "primary") {
+            code?.scrollTo({ column: Math.round((event.localColumn / room) * hidden) });
+          }
         },
-        onWheel: (event: DirectWheelEvent) =>
-          moveTo(left + Math.sign(event.deltaColumn || event.deltaRow) * KEY_STEP),
+        // A vertical wheel finds nothing to scroll up or down in the code and goes to the page.
+        onWheel: (event: DirectWheelEvent) => {
+          if (code !== null) event.scroll(code);
+        },
       }}
     >
       {`${"─".repeat(start)}${"━".repeat(size)}${"─".repeat(room - size - start)}`}
@@ -120,26 +133,19 @@ function HorizontalBar(props: {
   );
 }
 
-/** Lines never wrap; the pane scrolls sideways instead. */
+/** Lines never wrap; the code scrolls sideways beside its line numbers instead. */
 function CodePane(props: { source: string }): ReactElement {
   const lines = props.source.split("\n");
   const gutter = String(lines.length).length;
-  const pane = useRef<DirectHandle | null>(null);
-  const [width, setWidth] = useState(0);
-  const [offset, setOffset] = useState(0);
-  const longest = Math.max(...lines.map(cellWidth));
-  // Padding takes one column on each side and the gutter its digits and a two column gap.
-  // Before the first layout the width is unknown: draw whole lines (the pane clips them), not one column.
-  const room = width === 0 ? Math.max(1, longest) : Math.max(1, width - 2 - gutter - 2);
-  const hidden = Math.max(0, longest - room);
-  const left = Math.min(offset, hidden);
-  const moveTo = (to: number): void => setOffset(Math.max(0, Math.min(hidden, to)));
-  const measure = (): void => {
-    const rect = pane.current?.getRect() ?? null;
-    if (rect !== null && rect.width !== width) setWidth(rect.width);
+  const [code, setCode] = useState<DirectHandle | null>(null);
+  const [across, setAcross] = useState<Across>({ left: 0, total: 0, room: 0 });
+  const { left, total, room } = across;
+  const track = ({ scrollOffset, scrollExtent, contentRect }: CodeReport): void => {
+    const next = { left: scrollOffset.column, total: scrollExtent.width, room: contentRect.width };
+    if (next.left !== left || next.total !== total || next.room !== room) setAcross(next);
   };
   const onKeyDown = (event: PaneKey): void => {
-    const to =
+    const column =
       event.key === "ArrowLeft"
         ? left - KEY_STEP
         : event.key === "ArrowRight"
@@ -147,11 +153,11 @@ function CodePane(props: { source: string }): ReactElement {
           : event.key === "Home"
             ? 0
             : event.key === "End"
-              ? hidden
+              ? total - room
               : null;
-    if (to === null || event.modifiers.length > 0) return;
+    if (column === null || event.modifiers.length > 0) return;
     event.preventDefault();
-    moveTo(to);
+    code?.scrollTo({ column: Math.max(0, column) });
   };
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -160,27 +166,36 @@ function CodePane(props: { source: string }): ReactElement {
         aria-label="Code"
         className="flex flex-col flex-1 min-h-0 overflow-y-auto px-1 py-1"
         tabIndex={0}
-        {...{ ref: pane, onLayoutChange: measure, onKeyDown }}
+        {...{ onKeyDown }}
       >
-        {lines.map((line, index) => (
-          <div key={index} className="flex flex-row gap-2">
-            <span className="font-mono whitespace-pre text-muted-foreground">
-              {String(index + 1).padStart(gutter)}
-            </span>
-            <div className="flex flex-row">
-              {clipCells(highlightLine(line), left, left + room).map((token, at) => (
-                <span key={at} className={`font-mono whitespace-pre ${CODE_COLOR[token.kind]}`}>
-                  {token.text}
-                </span>
-              ))}
-            </div>
+        <div className="flex flex-row gap-2 shrink-0">
+          <div className="flex flex-col shrink-0">
+            {lines.map((_, index) => (
+              <span key={index} className="font-mono whitespace-pre text-muted-foreground">
+                {String(index + 1).padStart(gutter)}
+              </span>
+            ))}
           </div>
-        ))}
+          <div
+            className="flex flex-col flex-1 min-w-0 items-start overflow-x-auto"
+            {...{ ref: setCode, onLayoutChange: track, onScroll: track }}
+          >
+            {lines.map((line, index) => (
+              <div key={index} className="flex flex-row h-4 shrink-0">
+                {highlightLine(line).map((token, at) => (
+                  <span key={at} className={`font-mono whitespace-pre ${CODE_COLOR[token.kind]}`}>
+                    {token.text}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
-      {hidden > 0 ? (
+      {total > room ? (
         <div className="flex flex-row px-1">
           <span className="font-mono whitespace-pre">{" ".repeat(gutter + 2)}</span>
-          <HorizontalBar room={room} total={longest} left={left} moveTo={moveTo} />
+          <HorizontalBar {...across} code={code} />
         </div>
       ) : null}
     </div>

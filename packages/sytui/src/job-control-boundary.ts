@@ -7,7 +7,7 @@ import { hasJobControlShell } from "./job-control-shell.ts";
 type JobControlSignal = "SIGCONT" | "SIGTSTP";
 
 /** What the app has asked for, so that Ctrl+Z does not suspend a second time for one press. */
-export interface SuspendRequests {
+interface SuspendRequests {
   /** How often `SytuiApp.suspend` was called. */
   made: number;
   /** `made` as the latest Ctrl+Z arrived, before any handler saw the key. */

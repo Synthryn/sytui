@@ -274,9 +274,12 @@ function nodeHandle(
   node: SytuiAccessibilityNode,
   runs: readonly Span[],
 ): TestHandle {
-  const rect = app.interaction.artifacts?.hitRegions.find(
-    (region) => region.visible && String(region.targetId) === node.id,
-  )?.rect;
+  const region = app.interaction.artifacts?.hitRegions.find(
+    (candidate) => candidate.visible && String(candidate.targetId) === node.id,
+  );
+  const rect = region?.rect;
+  // The rectangle around an element on several lines covers words before and after it.
+  const [part] = region?.parts ?? [];
   // Search only inside the node's rectangle: another element may show the same words.
   const span = runs.find(
     (candidate) =>
@@ -288,7 +291,12 @@ function nodeHandle(
       ? center(span)
       : rect === undefined
         ? null
-        : center({ ...rect, text: node.name });
+        : center({
+            row: rect.row + (part?.row ?? 0),
+            column: rect.column + (part?.column ?? 0),
+            width: part?.width ?? rect.width,
+            text: node.name,
+          });
   return Object.freeze({
     nodeId: node.id,
     role: node.role,

@@ -1,8 +1,8 @@
 //! Text cells over a placeholder image, written again over the image's colour.
 //!
 //! A cell that holds a glyph shows no placeholder, so its own background would cut a hole into
-//! the image under it. Where one opaque colour covers most of the cell, the bridge
-//! writes the glyph again over that colour. The engine still believes the cell has its own
+//! the image under it. Where one colour covers most of the cell, the bridge writes the glyph
+//! again over that colour. The engine still believes the cell has its own
 //! background, so the bridge keeps the bytes that put it back and writes them before the cell
 //! bytes of the frame in which the cell stops being tinted.
 
@@ -36,7 +36,8 @@ fn bracketed(cells: &str) -> Vec<u8> {
 
 impl KittyFrameBridge {
     /// Bring the tinted text cells in line with the placeholder placements of this frame, each
-    /// given with its paint order and lowered geometry; `resources` holds what they show.
+    /// given with its paint order and lowered geometry in paint order; `resources` holds what
+    /// they show.
     ///
     /// Returns the bytes that put back every cell whose tint was removed, bracketed for
     /// writing before the frame's cell bytes, and the bytes that tint cells, for writing
@@ -44,7 +45,7 @@ impl KittyFrameBridge {
     /// (`cells_changed`) is tinted again. An erased screen holds no tint to put back.
     pub(super) fn retint(
         &mut self,
-        mut placements: Vec<(KittyStackingKey, KittyCropResult, KittyFramePlacement)>,
+        placements: &[(KittyStackingKey, KittyCropResult, KittyFramePlacement)],
         resources: &BTreeMap<(u64, u64), &KittyFrameResource>,
         cells_changed: bool,
         screen_erased: bool,
@@ -55,7 +56,6 @@ impl KittyFrameBridge {
             return (restore, Vec::new());
         };
         let mut tints = BTreeMap::new();
-        placements.sort_by_key(|(key, _, _)| *key);
         for (_, result, placement) in placements {
             let resource = resources.get(&(placement.resource_id, placement.resource_generation));
             let Some(resource) = resource else { continue };
@@ -67,7 +67,7 @@ impl KittyFrameBridge {
                     let own = backdrop.at(cell.1, cell.0);
                     // The topmost placement decides: its placeholder is the one the cells
                     // beside this one hold.
-                    match cell_color(resource, &result, column, row, own) {
+                    match cell_color(resource, result, column, row, own) {
                         Some(color) => {
                             let mut restore = String::new();
                             encode_glyph_cell(&mut restore, cell.1, cell.0, own, glyph);
@@ -152,8 +152,9 @@ fn restore_all(tints: &BTreeMap<(u32, u32), PlaceholderTint>) -> Vec<u8> {
 }
 
 /// The colour most of `resource` shows over one cell of the footprint of `result`, when it is
-/// opaque and not the cell's `own` background. A cell without one colour, such as the edge of a
-/// border or button, takes the colour that covers more than half of it.
+/// known and not the cell's `own` background: a translucent one is seen over that. A cell without
+/// one colour, such as the edge of a border or button, takes the colour that covers more than half
+/// of it.
 fn cell_color(
     resource: &KittyFrameResource,
     result: &KittyCropResult,
@@ -203,6 +204,21 @@ fn cell_color(
         return None;
     }
     let [red, green, blue, alpha] = main;
-    (alpha == u8::MAX && own != KittyPlaceholderBackground::Rgb(red, green, blue))
-        .then_some((red, green, blue))
+    let shown = match (alpha, own) {
+        (0, _) => return None,
+        (u8::MAX, _) => (red, green, blue),
+        // A scrim dims the cells it covers.
+        (_, KittyPlaceholderBackground::Rgb(own_red, own_green, own_blue)) => {
+            let (alpha, rest) = (u32::from(alpha), u32::from(u8::MAX - alpha));
+            let blend = |sample: u8, own: u8| {
+                let mixed = u32::from(sample) * alpha + u32::from(own) * rest;
+                u8::try_from((mixed + 127) / 255).unwrap_or(u8::MAX)
+            };
+            (blend(red, own_red), blend(green, own_green), blend(blue, own_blue))
+        }
+        // The colour of the terminal itself is not known here.
+        _ => return None,
+    };
+    let (red, green, blue) = shown;
+    (own != KittyPlaceholderBackground::Rgb(red, green, blue)).then_some(shown)
 }

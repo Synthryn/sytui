@@ -43,6 +43,11 @@ All notable changes to SyTUI are documented here. The format follows
 - Ctrl+Z suspends a full app when no handler takes the key; a focused text field keeps it for undo.
   Handle the key and call `preventDefault()` to keep the app in the foreground.
 - `app.suspend()` throws when a custom `jobControlSource` is given without `jobControlStop`. Pass both.
+- Text and inline elements of a block share its lines, as in a browser. Two or more `span`, `text`, `a`, `Label`, `Button`, `Badge`, `Checkbox` or `Switch` directly in a plain `div` no longer stand on rows of their own. Stack them with `flex flex-col` or `block`.
+- Leading, repeated and trailing spaces collapse in text beside inline elements. Keep them with `whitespace-pre`.
+- Width, height and `text-center` have no effect on an inline `span` or `text`. Add `block` or `inline-block`.
+- `input` and `textarea` stay on the line of the text around them and are 20 columns wide unless a class sizes them. Use `w-full` to fill the row.
+- The class maps of `CodeBlock` and `DiffView` have no `tokenWrapped`. Use `codeWrapped`.
 
 ### Added
 
@@ -106,6 +111,8 @@ All notable changes to SyTUI are documented here. The format follows
 - The terminal window's focus is followed: `onFocus` receives its reports, `notify` stays quiet while the window has the focus (`always: true` sends anyway), animations slow down in a background window, and hover ends when it loses the focus.
 - On Windows the mouse and bracketed paste are requested by default, and an app follows a window resize in Windows Terminal and WezTerm.
 - A guide with three complete apps: a to-do list, a chat and a dashboard.
+- `display: inline`, `inline-block` and `inline-flex` place an element in the line of text around it.
+- `ScrollPanel` takes `autoFocus`; the focused panel scrolls with the keys.
 
 ### Changed
 
@@ -143,6 +150,7 @@ All notable changes to SyTUI are documented here. The format follows
 - The external editor has no time limit unless one is set.
 - A slider thumb shows on its track in the showcase Nord, Gruvbox and High contrast themes, which have new border colours.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native module, and the CJK font licence opens with its copyright line.
+- Links, code, bold and italic text wrap together with the text around them, word by word. A link on two lines stays one link.
 
 ### Fixed
 
@@ -351,6 +359,19 @@ All notable changes to SyTUI are documented here. The format follows
 - `autoFocus` in a `Sheet` that is open at mount takes the focus.
 - Program output without line breaks no longer grows memory while a split footer is shown.
 - Many screen clears from a program no longer stop a split footer from drawing.
+- Wrapped code and diff lines break between words, not where the colour changes.
+- Copying text over a line break keeps the space between two styled words.
+- A page that changes is laid out exactly like one drawn from scratch when inline elements are added, removed or hidden.
+- `whitespace-nowrap` on an inline element holds its children together, and `break-all` breaks only its own text.
+- A truncated or clamped line keeps the inline boxes that fit.
+- Pictures no longer disappear on a terminal that does not answer status queries.
+- Controls keep their size at start on a terminal that shows no pictures.
+- `user.press` in tests presses the words of an element that spans several lines.
+- In tmux, see-through text and dialogs over pictures no longer cut holes or turn the page black.
+- A terminal resized while the app is suspended is followed when it resumes.
+- With pixel graphics, `ProgressBar` and `Meter` fill from the start of the track, and an empty bar shows no fill.
+- In tmux, pictures no longer go missing when a sheet or palette opens.
+- An app in tmux no longer ends when the `tmux` program is missing or a copy to it fails.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

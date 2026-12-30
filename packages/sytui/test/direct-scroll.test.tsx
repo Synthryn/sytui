@@ -20,6 +20,14 @@ const lines = (count: number, prefix = "row"): ReactElement[] =>
 /** The text lines currently shown. */
 const shown = (result: RenderResult): string[] => result.frame().split("\n");
 
+/** A line wider than its box, which scrolls only sideways. */
+const wide = (name: string): ReactElement =>
+  createElement(
+    "view",
+    { key: name, className: "block overflow-x-auto w-[80px] shrink-0" },
+    createElement("text", { className: "block whitespace-nowrap" }, `${name}0123456789abcdefghij`),
+  );
+
 const Remounting = (): ReactElement => {
   const [epoch, setEpoch] = useState(0);
   return createElement(
@@ -261,5 +269,39 @@ describe("direct scrolling", () => {
     const result = await mount(createElement(Remounting));
     await result.user.scroll(result.getByText("row01"), 150);
     await eventually(() => expect(shown(result)[0]).toBe("row150"));
+  });
+
+  it("sends a vertical wheel past sideways containers and a sideways one past upright ones", async () => {
+    const result = await mount(
+      createElement(
+        "view",
+        { className: "h-[64px] overflow-y-auto" },
+        createElement(
+          "view",
+          { className: "flex flex-col h-[48px] overflow-y-auto shrink-0" },
+          wide("top"),
+          lines(3, "in"),
+        ),
+        wide("low"),
+        lines(6, "out"),
+      ),
+    );
+    const { user, getByText } = result;
+    expect(shown(result)).toEqual(["top0123456", "in00", "in01", "low0123456"]);
+    // Over the line that scrolls only sideways, the list around it takes the vertical wheel.
+    await user.scroll(getByText("top0", { exact: false }), 1);
+    expect(shown(result)).toEqual(["in00", "in01", "in02", "low0123456"]);
+    // That list is at its end, so the next one goes to the page.
+    await user.scroll(getByText("in01"), 1);
+    expect(shown(result)).toEqual(["in01", "in02", "low0123456", "out00"]);
+    // A horizontal wheel and Shift with a vertical one move the line, not the page.
+    await user.scroll(getByText("low0", { exact: false }), 0, 1);
+    expect(shown(result)[2]).toBe("ow01234567");
+    await user.feed("\u001b[<69;1;3M");
+    expect(shown(result)).toEqual(["in01", "in02", "w012345678", "out00"]);
+    // At the end of the line nothing around it scrolls sideways.
+    await user.scroll(getByText("w012345678"), 0, 40);
+    await user.scroll(getByText("abcdefghij"), 0, 1);
+    expect(shown(result)).toEqual(["in01", "in02", "abcdefghij", "out00"]);
   });
 });

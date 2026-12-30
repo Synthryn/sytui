@@ -380,6 +380,7 @@ impl KittyFrameBridge {
         if let Some(stale_cleanup) = stale_cleanup {
             envelope.prepend_graphics(stale_cleanup.as_bytes());
         }
+        envelope.keep_queued_by_tmux();
         if envelope.len() > maximum_output {
             return Err(KittyFramePlanError::new(
                 KittyFramePlanErrorKind::LimitExceeded,
