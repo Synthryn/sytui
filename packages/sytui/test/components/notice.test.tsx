@@ -14,11 +14,8 @@ async function titleAfterIcon(locale: string): Promise<number> {
     { columns: 40, rows: 6 },
   );
   const { row, column } = find(view, "Saved");
-  const icon =
-    view
-      .frame()
-      .split("\n")
-      [row]?.search(/[^\sSaved│]/u) ?? -1;
+  const line = view.frame().split("\n")[row] ?? "";
+  const icon = line.search(/[^\sSaved│]/u);
   await unmountAll();
   expect(icon).toBeGreaterThanOrEqual(0);
   return column - icon;
