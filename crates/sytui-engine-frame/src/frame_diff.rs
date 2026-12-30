@@ -117,7 +117,8 @@ impl FrameDiff {
         self.hidden_cursor
     }
 
-    /// Whether the previous frame left the terminal cursor shown.
+    /// Whether a frame without a caret says that the cursor is hidden: the previous one left it shown,
+    /// or had it unseen on a caret.
     #[must_use]
     pub const fn cursor_was_visible(&self) -> bool {
         self.cursor_was_visible
@@ -165,6 +166,8 @@ impl FrameDiff {
         previous: Option<(usize, usize)>,
     ) -> Self {
         self.hidden_cursor = caret;
+        // Nothing else in the frame tells whoever places the cursor that this caret has gone.
+        self.cursor_was_visible |= previous.is_some() && caret.is_none();
         self.caret_changed |= caret != previous;
         self
     }

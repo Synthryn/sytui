@@ -125,8 +125,8 @@ pub(crate) fn derive_graphics_plan_with_budget(
             .map_err(FramePipelineError::Graphics)
     })?
     .with_revision(revision);
-    if let Some(caret) = caret {
-        base.record_caret(caret);
+    if let Some((caret, text)) = caret {
+        base.record_caret(caret, text);
     }
 
     Ok(PlannedRasters { base, items, interiors: cell_interiors })

@@ -1,3 +1,5 @@
+//! What a paint context and the ones around it do to what they hold: opacity, clips and bounds.
+
 use super::{
     EngineError, FramePipelineError, GraphicsBudget, PaintOrder, PaintRect, RasterClipShape,
     RasterPromotionContext, RgbaSurface, Shared, TextRaster, intersect_rect, raster_group,
@@ -42,6 +44,22 @@ pub(in super::super) fn effective_context_opacity(
         alpha = alpha.saturating_mul(u16::from(context.opacity())).saturating_add(127) / 255;
         current = context.parent();
     }
+    u8::try_from(alpha).unwrap_or(u8::MAX)
+}
+
+/// The opacity `context` adds to that of the contexts it shares with `other`.
+pub(in super::super) fn opacity_beside(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+    other: crate::PaintContextId,
+) -> u8 {
+    let parent = |id: &crate::PaintContextId| order.context(*id)?.parent();
+    let shared: Vec<_> = std::iter::successors(Some(other), parent).collect();
+    let own = std::iter::successors(Some(context), parent).take_while(|id| !shared.contains(id));
+    let alpha =
+        own.filter_map(|id| order.context(id)).fold(u16::from(u8::MAX), |alpha, context| {
+            alpha.saturating_mul(u16::from(context.opacity())).saturating_add(127) / 255
+        });
     u8::try_from(alpha).unwrap_or(u8::MAX)
 }
 

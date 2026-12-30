@@ -372,7 +372,8 @@ pub struct GraphicsFramePlan {
     pub(super) damage_plan: Option<crate::CrossPlaneDamagePlan>,
     /// Source orders of the placements shown above the text of the cells.
     pub(super) above_text: BTreeSet<usize>,
-    pub(super) caret: Option<PictureCaret>,
+    /// The caret, with the placement order of the text it stands in.
+    pub(super) caret: Option<(PictureCaret, u64)>,
 }
 
 /// The caret of the focused field, where the text of that field is a picture.
@@ -582,15 +583,31 @@ impl GraphicsFramePlan {
                 .all(|order| owned(&self.text_raster_coverage, order))
     }
 
-    /// Record who draws the caret of the focused field.
-    pub fn record_caret(&mut self, caret: PictureCaret) {
-        self.caret = Some(caret);
+    /// Record who draws the caret of the focused field, whose text has the placement order `text`.
+    pub fn record_caret(&mut self, caret: PictureCaret, text: u64) {
+        self.caret = Some((caret, text));
+    }
+
+    /// Leave the caret to the terminal's cursor where the text it stands in is `deferred`, and so in
+    /// cells: the letters are not where its picture is. Returns its placement, which then has no
+    /// visible destination.
+    pub fn release_caret(&mut self, deferred: &BTreeSet<usize>) -> Option<usize> {
+        let (caret, text) = self.caret?;
+        let PictureCaret::Drawn(picture) = caret else { return None };
+        if !self.text_raster_coverage_deferred(text, deferred) {
+            return None;
+        }
+        self.caret = None;
+        let mut placements = self.placements.iter_mut();
+        let placement = placements.find(|placement| placement.source_order() == picture)?;
+        *placement = placement.with_visible_destination(None);
+        Some(picture)
     }
 
     /// The caret of the focused field; `None` when the terminal's cursor is the caret.
     #[must_use]
-    pub const fn caret(&self) -> Option<PictureCaret> {
-        self.caret
+    pub fn caret(&self) -> Option<PictureCaret> {
+        self.caret.map(|(caret, _)| caret)
     }
 
     /// Show the placements at `source_orders` above the text of the cells, not below it.

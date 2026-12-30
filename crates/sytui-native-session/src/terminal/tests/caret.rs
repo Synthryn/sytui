@@ -1,8 +1,9 @@
 use std::sync::atomic::AtomicBool;
 
 use sytui_engine::{
-    CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
-    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+    CommittedFrame, Engine, EngineResult, FramePipelineOptions, LayoutResult, LayoutViewport,
+    PictureCaret, PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness, RichStyleBudget,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
@@ -71,10 +72,14 @@ fn frame(engine: &mut Engine, pixels: bool) -> CommittedFrame {
     let layout = engine
         .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
         .expect("layout");
-    let options = FramePipelineOptions::new(COLUMNS);
     if !pixels {
         return engine.commit_frame(COLUMNS).expect("cell frame");
     }
+    let options = FramePipelineOptions::new(COLUMNS);
+    engine.commit_frame_with_pixel_geometry(options, geometry(&layout)).expect("pixel frame")
+}
+
+fn geometry(layout: &LayoutResult) -> PixelGeometry {
     let generation = PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
     let witness = PixelGeometryWitness::try_new(
         layout.viewport,
@@ -89,10 +94,9 @@ fn frame(engine: &mut Engine, pixels: bool) -> CommittedFrame {
         ),
     )
     .expect("witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+    PixelGeometry::from_observed(layout, Some(&witness), &generation)
         .expect("projection")
-        .expect("geometry");
-    engine.commit_frame_with_pixel_geometry(options, geometry).expect("pixel frame")
+        .expect("geometry")
 }
 
 /// `bytes` without each stretch from `open` through the next `close`.
@@ -205,4 +209,68 @@ fn a_caret_colour_is_said_again_when_the_terminal_may_have_replaced_it() {
         let case = format!("{:?} after {:?}", String::from_utf8_lossy(input), frame);
         assert_eq!(written.contains(CARET), restated, "{case}: {written:?}");
     }
+}
+
+struct Unlimited;
+
+impl RichStyleBudget for Unlimited {
+    fn reserve(&mut self, _additional: usize) -> EngineResult<()> {
+        Ok(())
+    }
+
+    fn release_after_drop(&mut self, _bytes: usize) -> EngineResult<()> {
+        Ok(())
+    }
+}
+
+/// While the terminal is late with its replies no image is sent, and what is typed goes to the
+/// cells. The image of the caret is there already, but not where those letters are.
+#[test]
+fn a_field_that_waits_for_its_upload_has_the_terminal_cursor() {
+    let mut engine = scene();
+    let white = PropertyValue::Text(text("truecolor:ffffff"));
+    apply(&mut engine, 2, vec![style(INPUT, "foreground", white)]);
+    let mut terminal =
+        NativeTerminal::new_injected(COLUMNS, ROWS, 4 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", COLUMNS, ROWS, 8, 16, 160, 96)
+        .expect("graphics evidence");
+    let mut show = |engine: &mut Engine, held: bool| {
+        terminal.graphics.hold_uploads(held);
+        let layout = engine
+            .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
+            .expect("layout");
+        let frame = engine
+            .commit_frame_with_rich_budget(
+                FramePipelineOptions::new(COLUMNS),
+                Some(&geometry(&layout)),
+                &mut Unlimited,
+                &terminal,
+            )
+            .expect("pixel frame");
+        let stop = AtomicBool::new(false);
+        terminal
+            .write_committed_graphics_frame(frame.ansi().bytes(), Some(frame.graphics()), 8, &stop)
+            .expect("output");
+        let output = terminal.take_output(usize::MAX).expect("output");
+        (frame, String::from_utf8(output).expect("ascii frame"))
+    };
+    let (first, _) = show(&mut engine, false);
+    assert!(matches!(first.graphics().caret(), Some(PictureCaret::Drawn(_))));
+
+    let typed = vec![
+        property("value", PropertyValue::Text(text("heXllo"))),
+        property("inputCursor", integer(3)),
+        Mutation::SetText { handle: handle(INPUT), text: text("heXllo") },
+    ];
+    apply(&mut engine, 3, typed);
+    let (waiting, output) = show(&mut engine, true);
+    assert_eq!(waiting.graphics().caret(), None);
+    assert_eq!(waiting.screen().text_at(0, 2), Some("X"), "cells draw the text");
+    assert!(output.contains("\x1b[1;4H\x1b[?25h"), "{output:?}");
+    assert!(!output.contains("a=p"), "no caret image: {output:?}");
+
+    let (settled, output) = show(&mut engine, false);
+    assert!(matches!(settled.graphics().caret(), Some(PictureCaret::Drawn(_))));
+    assert!(output.contains("\x1b[?25l") && output.contains("a=p"), "{output:?}");
 }

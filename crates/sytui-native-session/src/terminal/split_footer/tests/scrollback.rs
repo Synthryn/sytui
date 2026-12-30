@@ -711,3 +711,21 @@ fn a_footer_of_sized_text_keeps_every_line_when_the_terminal_narrows() {
         }
     }
 }
+
+/// A field whose caret was a picture loses the focus: the frame hides the cursor once more, though
+/// it was hidden all along. The footer then has no caret, and a resize finds the rows above it as
+/// it does after a caret of the terminal.
+#[test]
+fn a_footer_whose_picture_caret_left_still_knows_the_rows_above_it() {
+    let mut inline = Inline::new(false, 5, Emulated::Kitty);
+    inline.write(3);
+    inline.paint(3, None);
+    inline.paint_changes("\x1b[?2026h\x1b[0m\x1b[1;3H\x1b[?2026l");
+    assert!(inline.terminal.split_footer.as_ref().expect("footer").caret.is_some());
+    inline.paint_changes("\x1b[?2026h\x1b[0m\x1b[?25l\x1b[0 q\x1b[?2026l");
+    inline.resize(60, 8);
+    inline.paint(3, None);
+    let footer = inline.terminal.split_footer.as_ref().expect("footer");
+    assert!(footer.caret.is_none());
+    assert!(!matches!(footer.above, super::super::Above::Unknown), "{:?}", footer.above);
+}
