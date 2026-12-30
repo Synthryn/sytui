@@ -156,6 +156,16 @@ fn monospace_text_goes_with_its_box_and_code_stays_in_the_terminals_cells() {
     let code = draw(&[("fontFamily", text("mono")), ("white-space", text("pre"))]);
     assert_eq!(boxes(&code), []);
     assert_eq!(code.screen().text_at(0, 1), Some("H"));
+
+    let mut marked = word(&[("fontFamily", text("mono"))]);
+    marked.push(Mutation::SetProperty {
+        handle: handle(2),
+        name: BoundedText::try_from_str("inCells", MAX_TEXT_BYTES).expect("name"),
+        value: PropertyValue::Bool(true),
+    });
+    let gutter = kitty_frame_on(&mut engine(marked, true), TALL, &NoGraphicsDeferral);
+    assert_eq!(boxes(&gutter), []);
+    assert_eq!(gutter.screen().text_at(0, 1), Some("H"));
 }
 
 #[test]

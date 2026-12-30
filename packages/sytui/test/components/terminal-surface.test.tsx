@@ -120,6 +120,17 @@ describe("TerminalSurface", () => {
     expect(view.frame().split("\n")).toContain("$ ls");
   });
 
+  it("clips rows wider than the surface where the text around it keeps its lines", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "whitespace-pre w-[8ch]" },
+        h(TerminalSurface, { frame: frame(["abcdef ghijk"], 12), label: "shell", columns: 8 }),
+      ),
+    );
+    expect(view.frame().split("\n")[0]).toBe("abcdef g");
+  });
+
   it("fades dim runs over the card behind them and swaps the colors of inverse runs", async () => {
     const mixed = restyled(frame(["", "ab cd ef gh"], 12), "11133144155", [
       { id: "3", foreground: "yellow", background: "default", attributes: ["dim"] },
