@@ -65,13 +65,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     this.props.onError?.(error, info.componentStack ?? "");
   }
 
-  override componentDidUpdate(previous: ErrorBoundaryProps): void {
+  override componentDidUpdate(
+    previous: ErrorBoundaryProps,
+    previousState: ErrorBoundaryState,
+  ): void {
     const { resetKeys = [] } = this.props;
     const before = previous.resetKeys ?? [];
     const changed =
       resetKeys.length !== before.length ||
       resetKeys.some((key, index) => !Object.is(key, before[index]));
-    if (changed && this.state.failure !== null) this.#retry();
+    // A failure that came with this very change is the new key's own: retrying would report it twice.
+    if (changed && previousState.failure !== null && this.state.failure !== null) this.#retry();
   }
 
   readonly #retry = (): void => this.setState({ failure: null });
