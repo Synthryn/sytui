@@ -267,6 +267,7 @@ impl NativeTerminal {
             runtime_kitty_frames: VecDeque::new(),
             last_kitty_answer_ms: 0,
             runtime_kitty_clock,
+            write_until_ms: None,
             reply_grace_until_ms: 0,
             observed_at_ms: None,
             declared_tmux: super::tmux::DeclaredTmux::default(),

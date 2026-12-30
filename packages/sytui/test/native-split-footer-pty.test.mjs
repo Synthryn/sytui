@@ -276,3 +276,57 @@ void test(
     await inShell(t, environment, stallAndSignal, 40);
   },
 );
+
+const SLOW_ROWS = 40_000;
+
+/** Let the terminal read a little at a time; it needs far longer than an exit may take. */
+function readSlowly(t, terminal) {
+  terminal.pause();
+  const timer = setInterval(() => {
+    terminal.resume();
+    setImmediate(() => terminal.pause());
+  }, 40);
+  t.after(() => clearInterval(timer));
+}
+
+for (const [ending, exitFooter] of [
+  ["exit", "clear"],
+  ["exit", "keep"],
+  ["print", "clear"],
+]) {
+  void test(
+    `an app ends in time on a slow terminal and restores it (${ending}, ${exitFooter})`,
+    // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+    { skip, timeout: HANG_MS },
+    async (t) => {
+      const environment = {
+        FOOTER_ROWS: "3",
+        EXIT_FOOTER: exitFooter,
+        ENDING: ending,
+        LATE: String(SLOW_ROWS),
+      };
+      await inShell(t, environment, async ({ terminal, pid }) => {
+        let output = "";
+        terminal.onData((chunk) => {
+          output += chunk;
+        });
+        const seen = (text) =>
+          until(
+            t.signal,
+            () => output.includes(text),
+            () => JSON.stringify(output.slice(-400)),
+          );
+        readSlowly(t, terminal);
+        process.kill(pid, "SIGUSR2");
+        await seen("late 1");
+        // Ends the app that only prints, and must not hold up one that is closing.
+        process.kill(pid, "SIGTERM");
+        await seen("AFTER");
+        assert.ok(!output.includes(`late ${SLOW_ROWS - 1}`), "the exit waited for the whole print");
+        for (const mode of ["?2004l", "?1004l", "?25h"]) {
+          assert.ok(output.includes(`\u001b[${mode}`), `${mode} is missing`);
+        }
+      });
+    },
+  );
+}

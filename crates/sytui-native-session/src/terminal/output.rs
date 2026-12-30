@@ -98,7 +98,7 @@ impl NativeTerminal {
         if self.split_footer.is_some() {
             self.retire_footer_graphics(cancel);
         }
-        self.write_split_footer_exit(true, cancel)?;
+        self.leave_split_footer(true, cancel)?;
         self.drop_open_probes_for_suspend();
         // The session resets the terminal's background; the repaint after resuming sets it again.
         self.margin_colour = None;
@@ -244,15 +244,16 @@ impl NativeTerminal {
         } else {
             policy
         };
+        let (clock, until) = (&self.runtime_kitty_clock, self.write_until_ms);
+        let ended =
+            || cancel.load(Ordering::Acquire) || until.is_some_and(|until| clock.now_ms() > until);
         let result: Result<WriteReceipt, SessionError> = match &mut self.backend {
-            NativeTerminalBackend::Physical { session, .. } => envelope
-                .write_to_with_policy_cancellable(session, capability, policy, || {
-                    cancel.load(Ordering::Acquire)
-                }),
-            NativeTerminalBackend::Injected { session, .. } => envelope
-                .write_to_with_policy_cancellable(session, capability, policy, || {
-                    cancel.load(Ordering::Acquire)
-                }),
+            NativeTerminalBackend::Physical { session, .. } => {
+                envelope.write_to_with_policy_cancellable(session, capability, policy, ended)
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                envelope.write_to_with_policy_cancellable(session, capability, policy, ended)
+            }
         };
         if result.is_err() {
             // Cleaning up after a failed write resets the background: the next frame sets it again.
@@ -476,7 +477,7 @@ impl NativeTerminal {
         // Hand raw/alternate restoration back to the shared owner if one retry failed.
         let mouse_release = self.set_mouse_mode_lease_with_confirmation(false, false);
         let exit_footer =
-            if self.released { Ok(()) } else { self.write_split_footer_exit(false, &cancel) };
+            if self.released { Ok(()) } else { self.leave_split_footer(false, &cancel) };
         let terminal_restore = if self.restoration_owner.mouse_restore_failed() {
             self.transfer_session_restoration_to_owner();
             Err(BindingError::invalid_state("native mouse mode restoration is unknown"))

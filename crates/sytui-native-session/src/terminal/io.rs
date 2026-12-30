@@ -22,6 +22,9 @@ pub(super) struct InjectedTerminalBuffer {
     output_delay_hook: Option<Arc<OutputDelayHook>>,
     #[cfg(test)]
     write_results: VecDeque<Result<usize, TerminalIoError>>,
+    /// The most bytes a write takes, and the clock on which it takes ten milliseconds.
+    #[cfg(test)]
+    pace: Option<(usize, super::runtime::RuntimeKittyClock)>,
 }
 
 #[derive(Clone, Debug)]
@@ -41,6 +44,8 @@ impl InjectedTerminalIo {
                 output_delay_hook: None,
                 #[cfg(test)]
                 write_results: VecDeque::new(),
+                #[cfg(test)]
+                pace: None,
             })),
         }
     }
@@ -62,6 +67,12 @@ impl InjectedTerminalIo {
     #[cfg(test)]
     pub(super) fn read_on(&self) {
         crate::lock::lock(&self.buffer).capacity = usize::MAX;
+    }
+
+    /// Take at most `bytes` with each write, which takes ten milliseconds on `clock`.
+    #[cfg(test)]
+    pub(super) fn read_slowly(&self, bytes: usize, clock: super::runtime::RuntimeKittyClock) {
+        crate::lock::lock(&self.buffer).pace = Some((bytes, clock));
     }
 
     #[cfg(test)]
@@ -125,6 +136,11 @@ impl TerminalIo for InjectedTerminalIo {
             buffer.output.extend(bytes.iter().take(count).copied());
             return Ok(count);
         }
+        #[cfg(test)]
+        let bytes = buffer.pace.as_ref().map_or(bytes, |(most, clock)| {
+            clock.set_for_test(clock.now_ms() + 10);
+            &bytes[..bytes.len().min(*most)]
+        });
         if bytes.len() > buffer.capacity.saturating_sub(buffer.output.len()) {
             return Err(TerminalIoError::WouldBlock);
         }
