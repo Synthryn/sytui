@@ -1,7 +1,10 @@
 // What the terminal says about itself at start-up. The answers only choose which proof runs; a
 // proof still decides the route.
 
+mod rex;
 mod text_sizing;
+
+pub use rex::rex_draws_pictures;
 
 use crate::PointerShapeNames;
 
@@ -469,26 +472,6 @@ impl TerminalIdentity {
     pub fn draws_no_text_beside_pictures(&self) -> bool {
         self.version().is_some_and(|version| version.starts_with("xterm.js("))
     }
-
-    /// Whether this is a Rex that is not known to draw pictures correctly.
-    #[must_use]
-    pub fn is_rex_before_pictures(&self) -> bool {
-        self.version()
-            .and_then(|version| version.strip_prefix("rex"))
-            .is_some_and(|version| !rex_draws_pictures(version))
-    }
-}
-
-/// Whether Rex `version`, such as `1.1.0-preview.1`, is one that draws text beside, over and under
-/// pictures: 1.0.1 is the oldest seen to.
-#[must_use]
-pub fn rex_draws_pictures(version: &str) -> bool {
-    let release = version.trim().split(['-', '+', ' ']).next().unwrap_or_default();
-    let mut parts = release.split('.').map(str::parse::<u32>);
-    match (parts.next(), parts.next(), parts.next()) {
-        (Some(Ok(major)), Some(Ok(minor)), Some(Ok(patch))) => (major, minor, patch) >= (1, 0, 1),
-        _ => false,
-    }
 }
 
 impl Drop for TerminalIdentity {
@@ -603,27 +586,6 @@ mod identity_tests {
         assert!(identity.keyboard_protocol());
         assert!(identity.draws_no_text_beside_pictures());
         assert!(!identity.is_rex_before_pictures());
-    }
-
-    #[test]
-    fn a_rex_draws_pictures_from_1_0_1_on() {
-        for (version, before) in [
-            ("rex 0.9.0", true),
-            ("rex 1.0.0", true),
-            ("rex 1.0", true),
-            ("rex dev", true),
-            ("rex", true),
-            ("rex 1.0.1", false),
-            ("rex 1.0.10", false),
-            ("rex 1.1.0-preview.1", false),
-            ("rex 2.0.0+abc", false),
-            ("kitty(0.32.2)", false),
-        ] {
-            let mut identity = TerminalIdentity::default();
-            observe(&mut identity, format!("\x1bP>|{version}\x1b\\").as_bytes());
-            assert_eq!(identity.is_rex_before_pictures(), before, "{version}");
-        }
-        assert!(!TerminalIdentity::default().is_rex_before_pictures());
     }
 
     #[test]
