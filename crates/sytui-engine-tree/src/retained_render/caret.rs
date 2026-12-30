@@ -7,15 +7,15 @@
 use std::hash::Hash;
 
 use super::flatten::repainted;
-use super::lowering::{context_visible_bounds, effective_context_opacity};
+use super::lowering::{context_visible_bounds, effective_context_opacity, opacity_beside};
 use super::model::{RasterizedContext, paint_rect};
 use super::planning::SurfaceGrid;
 use super::raster_key::RasterKey;
 use super::rasterize::RasterResources;
 use super::text::Caret;
 use crate::{
-    FramePipelineError, GraphicsBudget, PaintNode, PaintOrder, PaintRect, PictureCaret,
-    RasterPromotionPlan,
+    FramePipelineError, GraphicsBudget, PaintContextId, PaintNode, PaintOrder, PaintRect,
+    PictureCaret, RasterPromotionPlan,
 };
 
 /// Its place in the source order, past every node. The placement's id is one more, and tmux keeps
@@ -23,14 +23,14 @@ use crate::{
 const SOURCE_ORDER: usize = 0x00ff_fffe;
 
 /// Add the caret of the focused field to `items`, over the text it stands in and under whatever is
-/// over that. `None` leaves the caret to the terminal's cursor.
+/// over that. Returned with the order of that text; `None` leaves the caret to the terminal's cursor.
 pub(super) fn place(
     items: &mut Vec<RasterizedContext>,
     order: &PaintOrder<'_>,
     promotion: &RasterPromotionPlan,
     (grid, budget): (SurfaceGrid<'_>, GraphicsBudget),
     resources: &mut RasterResources<'_, '_>,
-) -> Result<Option<PictureCaret>, FramePipelineError> {
+) -> Result<Option<(PictureCaret, u64)>, FramePipelineError> {
     let focused = order.entries().iter().enumerate().rev().find_map(|(position, entry)| {
         let PaintNode::NativeTextAnchor(anchor) = entry.node else { return None };
         resources.text.is_focused(anchor).then_some((position, entry, anchor))
@@ -45,14 +45,15 @@ pub(super) fn place(
     let Some(Caret { bounds, color: [red, green, blue] }) = resources.text.caret(anchor)? else {
         return Ok(None);
     };
+    let text = entry.node.stacking().order;
     let device = paint_rect(grid.geometry.device_bounds());
     let opacity = effective_context_opacity(order, entry.context);
     let shown = context_visible_bounds(order, entry.context, bounds, device)?;
     let Some(shown) = shown.filter(|_| opacity != 0) else {
-        return Ok(Some(PictureCaret::Unseen));
+        return Ok(Some((PictureCaret::Unseen, text)));
     };
-    if is_covered(order, position, shown)? {
-        return Ok(Some(PictureCaret::Unseen));
+    if is_covered(order, (position, entry.context), shown)? {
+        return Ok(Some((PictureCaret::Unseen, text)));
     }
     let surface = grid.surface(bounds)?;
     let pixel = [red, green, blue, opacity];
@@ -89,24 +90,26 @@ pub(super) fn place(
     };
     let above = items.partition_point(|item| item.painter_position <= position);
     items.insert(above, caret);
-    Ok(Some(PictureCaret::Drawn(source_order)))
+    Ok(Some((PictureCaret::Drawn(source_order), text)))
 }
 
-/// Whether an opaque box painted after `position` lies over `caret`. Cells may draw that box, and
-/// every picture is above the cells.
+/// Whether an opaque box painted after the field, at `position` in `field`, lies over `caret`. Cells
+/// may draw that box, and every picture is above the cells. In a translucent parent of both, the box
+/// hides the field as it does in an opaque one.
 fn is_covered(
     order: &PaintOrder<'_>,
-    position: usize,
+    (position, field): (usize, PaintContextId),
     caret: PaintRect,
 ) -> Result<bool, FramePipelineError> {
     for entry in &order.entries()[position + 1..] {
         let (bounds, fill) = match entry.node {
-            PaintNode::Rect(rect) => (rect.bounds, rect.fill),
-            PaintNode::RoundedRect(rect) => (rect.bounds, rect.fill),
+            // Borders and outlines are lines around what they leave open.
+            PaintNode::Rect(rect) if rect.border_edge.is_none() => (rect.bounds, rect.fill),
+            PaintNode::RoundedRect(rect) if rect.stroke == 0 => (rect.bounds, rect.fill),
             _ => continue,
         };
         if fill.alpha == u8::MAX
-            && effective_context_opacity(order, entry.context) == u8::MAX
+            && opacity_beside(order, entry.context, field) == u8::MAX
             && context_visible_bounds(order, entry.context, bounds, caret)?.is_some()
         {
             return Ok(true);

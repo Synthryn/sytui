@@ -182,6 +182,16 @@ fn moving_the_caret_moves_one_picture_and_the_unseen_cursor() {
     }
 }
 
+/// The next frame then knows that its cells are the same without comparing them.
+#[test]
+fn a_picture_caret_does_not_copy_the_cells_of_an_unchanged_frame() {
+    let mut engine = field("HHH", vec![]);
+    let first = drawn(&mut engine);
+    let second = drawn(&mut engine);
+    caret(&second);
+    assert!(std::ptr::eq(first.screen().cells(), second.screen().cells()));
+}
+
 #[test]
 fn a_field_that_loses_the_focus_has_no_caret() {
     let mut engine = field("HHH", vec![]);
@@ -190,6 +200,10 @@ fn a_field_that_loses_the_focus_has_no_caret() {
     let frame = drawn(&mut engine);
     assert_eq!(frame.graphics().caret(), None);
     assert!(!shows_the_cursor(&frame));
+    // A split footer keeps the caret of a frame that does not mention it.
+    assert!(frame.ansi().as_str().contains("\x1b[?25l"), "{:?}", frame.ansi());
+    let still = drawn(&mut engine);
+    assert_eq!(still.ansi().as_str(), "", "said once");
 }
 
 #[test]
@@ -297,4 +311,114 @@ fn a_field_drawn_in_cells_keeps_the_terminal_cursor() {
     let frame = drawn(&mut field("HHH", mono));
     assert_eq!(frame.graphics().caret(), None);
     assert!(shows_the_cursor(&frame));
+}
+
+/// A focus ring drawn as an outline is painted after the field and has a hole in its middle.
+#[test]
+fn a_focus_outline_around_the_field_leaves_its_caret() {
+    for node in [3, FIELD] {
+        let frame = drawn(&mut field(
+            "HHH",
+            vec![
+                style(handle(node), "outline-style", text("solid")),
+                style(handle(node), "outline-width", integer(2)),
+                style(handle(node), "outline-color", text("truecolor:3388ff")),
+            ],
+        ));
+        assert!(
+            matches!(frame.graphics().caret(), Some(PictureCaret::Drawn(_)))
+                || shows_the_cursor(&frame),
+            "outline on {node}: {:?}, no caret at all",
+            frame.graphics().caret()
+        );
+    }
+}
+
+/// A frame whose border is a ring without a fill, over the field.
+#[test]
+fn a_border_without_a_fill_over_the_field_leaves_its_caret() {
+    let over = handle(9);
+    let frame = drawn(&mut field(
+        "HHH",
+        vec![
+            Mutation::CreateView { handle: over, parent: handle(1) },
+            style(over, "position", text("absolute")),
+            style(over, "left", integer(0)),
+            style(over, "top", integer(0)),
+            style(over, "width", integer(20)),
+            style(over, "height", integer(4)),
+            style(over, "radius", integer(8)),
+            style(over, "border", text("truecolor:3388ff")),
+            style(over, "borderWidth", integer(1)),
+            Mutation::Append { parent: handle(1), child: over },
+        ],
+    ));
+    assert!(
+        matches!(frame.graphics().caret(), Some(PictureCaret::Drawn(_)))
+            || shows_the_cursor(&frame),
+        "{:?}",
+        frame.graphics().caret()
+    );
+}
+
+/// The image of the text waits for the terminal, that of the caret is there already.
+struct DefersText;
+
+impl sytui_engine::GraphicsDeferral for DefersText {
+    fn deferred_source_orders(
+        &self,
+        plan: &sytui_engine::GraphicsFramePlan,
+    ) -> std::collections::BTreeSet<usize> {
+        let orders = plan.placements().iter().map(|at| at.source_order());
+        orders.filter(|order| plan.caret() != Some(PictureCaret::Drawn(*order))).collect()
+    }
+}
+
+#[test]
+fn a_field_whose_text_waits_in_cells_has_the_terminal_cursor() {
+    let mut engine = field("HHHiii", vec![caret_at(6)]);
+    drawn(&mut engine);
+    let value = BoundedText::try_from_str("HHHiiil", MAX_TEXT_BYTES).expect("text");
+    change(
+        &mut engine,
+        3,
+        vec![
+            Mutation::SetText { handle: handle(FIELD), text: value },
+            property(FIELD, "value", text("HHHiiil")),
+            caret_at(7),
+        ],
+    );
+    let frame = kitty_frame_on(&mut engine, LARGE, &DefersText);
+    let cursor = frame.composite().cursor().expect("cursor");
+    let letters: Vec<_> = (0..12)
+        .map(|column| frame.screen().text_at(cursor.row(), column).unwrap_or(".").to_owned())
+        .collect();
+    assert!(
+        shows_the_cursor(&frame),
+        "cells draw {letters:?} on row {} and the caret belongs at pixel {}, but it is drawn at {:?}",
+        cursor.row(),
+        cursor.column() * 20,
+        caret(&frame).destination()
+    );
+}
+
+/// A card at half opacity holds the field and an opaque list over it.
+#[test]
+fn an_opaque_box_in_the_same_translucent_card_covers_the_caret() {
+    let over = handle(9);
+    let frame = drawn(&mut field(
+        "HHH",
+        vec![
+            style(handle(3), "opacity", integer(128)),
+            Mutation::CreateView { handle: over, parent: handle(3) },
+            style(over, "position", text("absolute")),
+            style(over, "left", integer(0)),
+            style(over, "top", integer(0)),
+            style(over, "width", integer(8)),
+            style(over, "height", integer(2)),
+            style(over, "background", text("truecolor:204080")),
+            Mutation::Append { parent: handle(3), child: over },
+        ],
+    ));
+    assert_eq!(frame.graphics().caret(), Some(PictureCaret::Unseen));
 }
