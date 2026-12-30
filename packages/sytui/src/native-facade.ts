@@ -7,6 +7,7 @@ import type {
 } from "./host/index.ts";
 import type { StyleEnvironment } from "./core/style-types.ts";
 import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
+import type { SytuiTerminalReplies } from "./react/index.ts";
 import { NativeFacadeCapabilities } from "./native-facade-capabilities.ts";
 import { NativeFacadeOperations } from "./native-facade-operations.ts";
 import { NativeFacadeRuntime } from "./native-facade-construction.ts";
@@ -53,6 +54,10 @@ export class NativeFacadeBridge<State> {
 
   prepare(): void {
     this.#capabilities.prepare();
+  }
+
+  terminalAnswered(replies: SytuiTerminalReplies | null): void {
+    this.#capabilities.terminalAnswered(replies);
   }
 
   hostClosed(): void {

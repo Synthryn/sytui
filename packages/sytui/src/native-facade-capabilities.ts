@@ -1,4 +1,3 @@
-import { readObservation, readReplies } from "./capabilities.ts";
 import { signalOnTmuxAttach } from "./terminal-services/tmux-attach.ts";
 import { takeRootProjectionDelivery } from "./native-facade-publication.ts";
 import { takeSelectionPaintEvidence } from "./selection-paint-evidence.ts";
@@ -7,6 +6,7 @@ import type {
   NativeOutputProfile,
   NativeSessionHandle,
 } from "./host/index.ts";
+import type { SytuiTerminalReplies } from "./react/index.ts";
 import type { StyleEnvironment } from "./core/style-types.ts";
 import {
   nativeFacadeCommitAuthority,
@@ -68,11 +68,12 @@ export class NativeFacadeCapabilities<State> {
     runtime.session = session;
   }
 
-  /** The first frame waits for the terminal's answers, which tell whether this is tmux. */
-  #signalOnAttach(): void {
+  /** `replies` tell whether this is tmux once they name the terminal or what it can do. */
+  terminalAnswered(replies: SytuiTerminalReplies | null): void {
     const runtime = this.#runtime;
     if (runtime.nativeOutputOwnership !== "native" || runtime.disposing) return;
-    runtime.stopAttachSignal ??= signalOnTmuxAttach(readReplies(readObservation(runtime.session)));
+    if ((replies?.version ?? replies?.primaryAttributes ?? null) === null) return;
+    runtime.stopAttachSignal ??= signalOnTmuxAttach(replies);
   }
 
   hasSessionLease(): boolean {
@@ -110,7 +111,6 @@ export class NativeFacadeCapabilities<State> {
       runtime.lastNativeCommit = commit;
       runtime.nativeInputCallbacks.notifyNativeCommitPublished(commit);
       if (commit === null) runtime.onAcceptedAppliedCommit?.(null);
-      else this.#signalOnAttach();
       const frame = commit?.nativeFrame ?? null;
       if (frame !== runtime.publishedSelectionFrame) {
         runtime.publishedSelectionFrame = frame;
