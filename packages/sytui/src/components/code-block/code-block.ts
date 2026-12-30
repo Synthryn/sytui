@@ -13,6 +13,7 @@ import { startTimer } from "../../runtime/timers.ts";
 import { cn } from "../../jsx/class-names.ts";
 import { IN_CELLS } from "../shared/cell-fallback.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { forwardedAttributes } from "../shared/props-render.ts";
 import { useOpened } from "./use-opened.ts";
 import {
   HIGHLIGHT_MAX_WINDOW_LINES,
@@ -42,6 +43,7 @@ export interface CodeBlockRange {
 
 export interface CodeBlockProps {
   id?: string;
+  "aria-label"?: string;
   /** The code to show. */
   code: string;
   /** A language name or alias (`ts`, `python`, `sh`); empty or unknown draws plain text. */
@@ -269,7 +271,9 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   return createElement(
     "div",
     {
+      ...forwardedAttributes(merged),
       ...(merged.id === undefined ? {} : { id: merged.id }),
+      "aria-label": merged["aria-label"],
       ref,
       className: rootClass,
       "data-code-block": result.language === "" ? "plain" : result.language,
