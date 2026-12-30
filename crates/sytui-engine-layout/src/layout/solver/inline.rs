@@ -27,10 +27,6 @@ const MAX_FITS: usize = 3;
 #[derive(Clone, Debug)]
 struct AtomKid {
     id: u64,
-    /// Whether its width is a share of the line's.
-    share: bool,
-    /// The basis points of the line's width it may at most take.
-    limit: Option<u32>,
     shares: Shares,
     /// Its exact width when nothing bounds it, and what it then takes of its line.
     natural: Option<(f32, Atom)>,
@@ -46,9 +42,9 @@ struct AtomKid {
 /// The room an atomic box is solved in: without either, as much as its content asks for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Room {
-    /// The width of the line, for a box that takes a share of it or has to fit it.
+    /// The width of the line, for a box that has to fit it.
     width: Option<f32>,
-    /// What the other shares in its sizes refer to.
+    /// What the shares in its sizes refer to.
     basis: Option<Basis>,
 }
 
@@ -62,59 +58,64 @@ struct Basis {
 
 const NATURAL: Room = Room { width: None, basis: None };
 
-/// The sizes of an atomic box that are shares of its containing block.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// The sizes of an atomic box that are shares of its containing block, with percentages in basis
+/// points.
+#[derive(Clone, Debug)]
 struct Shares {
     calc: Option<Arc<[LayoutCalc]>>,
-    /// Basis points: the least width, then the height, the least and the largest.
-    percent: [Option<u32>; 4],
+    size: Size<Option<u32>>,
+    min: Size<Option<u32>>,
+    max: Size<Option<u32>>,
 }
 
 impl Shares {
     fn of(node: &LayoutNode) -> Self {
         let bounds = node.percent_bounds;
-        let height = match node.height {
+        let share = |length| match length {
             LayoutLength::Percent(points) => Some(points),
             _ => None,
         };
         Self {
             calc: (!node.calc.is_empty()).then(|| node.calc.clone().into()),
-            percent: [bounds.min_width, height, bounds.min_height, bounds.max_height],
+            size: Size { width: share(node.width), height: share(node.height) },
+            min: Size { width: bounds.min_width, height: bounds.min_height },
+            max: Size { width: bounds.max_width, height: bounds.max_height },
         }
     }
 
     fn any(&self) -> bool {
-        self.calc.is_some() || self.percent.iter().any(Option::is_some)
+        self.calc.is_some()
+            || [self.size, self.min, self.max]
+                .iter()
+                .any(|size| size.width.is_some() || size.height.is_some())
     }
 
-    /// Write what they come to into the style the box was lowered to.
+    /// Write what they come to, in whole cells, into the style the box was lowered to.
     fn write(&self, style: &mut Style, basis: &CalcBasis) {
-        let part = |points: u32, whole: f32| whole * float(points) / 10_000.0;
-        let [min_width, height, min_height, max_height] = self.percent;
-        if let Some(points) = min_width {
-            style.min_size.width =
-                LengthPercentageAuto::length(part(points, basis.containing.width));
+        let wide = |points| part(points, basis.containing.width).round();
+        // A share of a height that follows the content is `auto`.
+        let tall = |points| basis.definite.then(|| part(points, basis.containing.height).round());
+        if let Some(points) = self.size.width {
+            style.size.width = Dimension::length(wide(points));
         }
-        let tall = |points| {
-            basis
-                .definite
-                .then(|| LengthPercentageAuto::length(part(points, basis.containing.height)))
-        };
-        if let Some(points) = height {
-            style.size.height = if basis.definite {
-                Dimension::length(part(points, basis.containing.height))
-            } else {
-                Dimension::auto()
-            };
+        if let Some(points) = self.size.height {
+            style.size.height = tall(points).map_or(Dimension::auto(), Dimension::length);
         }
-        if let Some(points) = min_height {
-            style.min_size.height = tall(points).unwrap_or(LengthPercentageAuto::auto());
-        }
-        if let Some(points) = max_height {
-            style.max_size.height = tall(points).unwrap_or(LengthPercentageAuto::auto());
+        for (own, bound) in [(self.min, &mut style.min_size), (self.max, &mut style.max_size)] {
+            if let Some(points) = own.width {
+                bound.width = LengthPercentageAuto::length(wide(points));
+            }
+            if let Some(points) = own.height {
+                bound.height =
+                    tall(points).map_or(LengthPercentageAuto::auto(), LengthPercentageAuto::length);
+            }
         }
         basis.write(self.calc.as_deref().unwrap_or_default(), style);
     }
+}
+
+fn part(points: u32, whole: f32) -> f32 {
+    whole * float(points) / 10_000.0
 }
 
 /// The line of a box that has the baseline of the box.
@@ -164,15 +165,11 @@ impl AtomKid {
         let taken = |atom: Option<Atom>| Atom { margin, ..atom.unwrap_or_default() };
         Self {
             id: node.id,
-            share: matches!(node.width, LayoutLength::Percent(_)),
-            limit: node.percent_bounds.max_width,
             shares: Shares::of(node),
             natural: known
                 .and_then(|known| known.natural)
                 .map(|(width, atom)| (width, taken(Some(atom)))),
-            laid: known
-                .filter(|known| known.shares == Shares::of(node))
-                .and_then(|known| known.laid),
+            laid: known.and_then(|known| known.laid),
             sits_on: TextLine::of(node),
             atom: taken(known.map(|known| known.atom)),
         }
@@ -181,10 +178,10 @@ impl AtomKid {
     /// The room the box has to be solved in on a line of `basis.width`.
     fn room(&self, basis: Basis) -> Room {
         let room = basis.width;
-        let limit = self.limit.map_or(room, |points| room * float(points) / 10_000.0);
+        let limit = self.shares.max.width.map_or(room, |points| part(points, room));
         let natural = self.natural.map_or(0.0, |natural| natural.0);
         Room {
-            width: (self.share || natural > room.min(limit)).then_some(room),
+            width: (natural > room.min(limit)).then_some(room),
             basis: self.shares.any().then_some(basis),
         }
     }
@@ -469,19 +466,21 @@ impl LayoutTree {
         let mut fitted = Vec::new();
         // The container whose lines hold each box.
         let mut holder_of = IdMap::default();
+        let mut on_line = IdMap::default();
         for (_, id) in holders {
             for (index, group) in self.inline_groups(*id).iter().enumerate() {
                 for atom in &group.atoms {
                     let Some(entry) = self.entries.get(&atom.id) else { continue };
                     stale |= Self::runtime(self.tree.dirty(entry.node))?;
                     holder_of.insert(u64::from(entry.node), *id);
+                    on_line.insert(u64::from(entry.node), atom.id);
                 }
                 if group.atoms.iter().any(|atom| atom.laid != Some(NATURAL)) {
                     fitted.push((*id, index));
                 }
             }
         }
-        self.on_line = holder_of.keys().copied().collect();
+        self.on_line = on_line;
         if !stale {
             return Ok(());
         }

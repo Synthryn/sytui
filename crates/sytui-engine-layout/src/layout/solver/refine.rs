@@ -35,7 +35,7 @@ mod content_bounds;
 const MAX_PASSES: usize = 5;
 
 /// What the solver has to revisit about one node.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Refine {
     pub(super) calc: Option<Arc<[LayoutCalc]>>,
     row: bool,
@@ -275,7 +275,7 @@ impl LayoutTree {
         }
         let Some(parent) = self.parent_of(node) else {
             // A box on a line has its share of the block written as a length.
-            return Ok(!self.on_line.contains(&u64::from(node)));
+            return Ok(!self.on_line.contains_key(&u64::from(node)));
         };
         // A height named after the content is as unknown as an automatic one.
         if height.is_sizing_keyword() {
@@ -355,6 +355,20 @@ impl LayoutTree {
         }
         Self::runtime(self.tree.set_style(node, style))?;
         Ok(true)
+    }
+
+    /// Fix the width of `root` as [`Self::pin_width`] does when it is a box on a line, which is as
+    /// wide as its content.
+    fn pin_line_box(&mut self, root: NodeId) -> Result<(), LayoutError> {
+        let holds_calc = |id: u64| self.refined.get(&id).is_some_and(|refine| refine.holds_calc);
+        let holder = self.on_line.get(&u64::from(root)).copied().is_some_and(holds_calc);
+        if holder && self.style_of(root)?.size.width.is_auto() {
+            let edges = self.box_edges(root)?.width;
+            let mut style = self.style_of(root)?.clone();
+            style.size.width = Dimension::length(self.layout_of(root).size.width - edges);
+            Self::runtime(self.tree.set_style(root, style))?;
+        }
+        Ok(())
     }
 
     /// Whether `node` or a node above it is in `changed`, so that its layout is out of date.
@@ -643,6 +657,7 @@ impl LayoutTree {
         }
         let mut targets = self.reset_refined(root)?;
         self.solve_runtime(root, available, measure)?;
+        self.pin_line_box(root)?;
         self.read_areas(&mut targets)?;
         if self.bound_widths(root, &mut targets, measure)? {
             self.solve_runtime(root, available, measure)?;

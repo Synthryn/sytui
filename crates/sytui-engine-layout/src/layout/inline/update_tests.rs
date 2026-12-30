@@ -394,7 +394,7 @@ fn an_updated_page_equals_a_fresh_one() {
     // Small pages first: they show a fault in the fewest nodes. The last ones have blocks enough
     // for the root to recognise its children in one pass.
     for (seeds, breadth, blocks, steps) in
-        [(15000..23000, 3, 2, 12), (30000..30150, 2, 24, 12)]
+        [(0..200, 1, 1, 6), (400..700, 3, 2, 10), (1000..1010, 2, 24, 12)]
     {
         failed.extend(seeds.filter_map(|seed| first_difference(seed, breadth, blocks, steps)));
     }

@@ -15,6 +15,8 @@ mod fragments;
 mod lines;
 mod placing;
 #[cfg(test)]
+mod share_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod update_tests;
