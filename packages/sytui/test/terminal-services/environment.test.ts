@@ -165,33 +165,29 @@ describe("graphics", () => {
   });
 
   it.each([
-    ["1.0.1", undefined, "direct", "kitty"],
-    ["1.1.0-preview.1", undefined, "direct", "kitty"],
-    ["1.0.0", undefined, "multiplexer", "cell"],
-    ["0.12.3", undefined, "multiplexer", "cell"],
-    [undefined, undefined, "multiplexer", "cell"],
-    [undefined, "rex 1.0.1", "direct", "kitty"],
-    ["1.0.1", "rex 0.9.0", "multiplexer", "cell"],
-    ["1.0.1", "kitty(0.51.1)", "direct", "kitty"],
-  ])("reads Rex %s answering %s as the %s route and %s", (variable, reply, route, renderer) => {
+    [{ TERM_PROGRAM_VERSION: "1.0.1" }, null, "rex", "direct", "kitty"],
+    [{ TERM_PROGRAM_VERSION: "1.1.0-preview.1" }, null, "rex", "direct", "kitty"],
+    [{ TERM_PROGRAM_VERSION: "1.0.0" }, null, "rex", "multiplexer", "cell"],
+    [{ TERM_PROGRAM_VERSION: "0.12.3" }, null, "rex", "multiplexer", "cell"],
+    [{}, null, "rex", "multiplexer", "cell"],
+    [{}, "rex 1.0.1", "rex", "direct", "kitty"],
+    [{ TERM_PROGRAM_VERSION: "1.0.1" }, "rex 0.9.0", "rex", "multiplexer", "cell"],
+    [{ TERM_PROGRAM_VERSION: "1.0.1" }, "kitty(0.51.1)", null, "direct", "kitty"],
+  ])("reads Rex with %j answering %s", (variables, version, multiplexer, route, renderer) => {
     const rex = detectEnvironment({
-      environment: {
-        REX_BLOCK: "b1",
-        TERM_PROGRAM: "rex",
-        ...(variable === undefined ? {} : { TERM_PROGRAM_VERSION: variable }),
-      },
+      environment: { REX_BLOCK: "b1", TERM_PROGRAM: "rex", ...variables },
       replies: {
-        version: reply ?? null,
+        version,
         keyboardProtocol: true,
         primaryAttributes: null,
         secondaryAttributes: null,
         graphicsAttributes: null,
+        colorScheme: null,
       },
     });
     expect(rex.graphics.route.value).toBe(route);
     expect(rex.graphics.renderer.value).toBe(renderer);
-    const inRex = reply === undefined || reply.startsWith("rex");
-    expect(rex.multiplexer.value).toBe(inRex ? "rex" : null);
+    expect(rex.multiplexer.value).toBe(multiplexer);
   });
 
   it("keeps cells in Rex when they are asked for, and in a tmux inside it", () => {
