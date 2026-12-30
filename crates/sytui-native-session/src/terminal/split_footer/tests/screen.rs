@@ -15,23 +15,36 @@ impl Line {
         self.cells.iter().map(|cell| cell.unwrap_or(' ')).collect()
     }
 
-    fn is_blank(&self) -> bool {
-        self.cells.iter().all(Option::is_none)
+    fn is_blank(&self, terminal: Emulated) -> bool {
+        self.cells
+            .iter()
+            .all(|cell| cell.is_none() || (terminal == Emulated::WezTerm && *cell == Some(' ')))
     }
 }
 
-/// Where a resize leaves the cursor.
+/// The terminal whose resize the screen follows. Each rewraps its lines at a new width, drops blank
+/// lines below the cursor first where the screen gets smaller, and takes lines back from the
+/// scrollback where it gets taller, as far as nothing else is said.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum CursorOnResize {
-    /// On its character.
+pub(crate) enum Emulated {
+    /// The cursor stays on its cell, which counts as one of its line's.
     #[default]
-    Follows,
-    /// As Kitty does, a shorter screen of the same width keeps it on its screen row, as far as that
-    /// row exists, whatever moves up under it, and drops the blank rows at its foot first, the
-    /// cursor's own included.
-    KeepsRow,
-    /// As `WezTerm` does, a change of width moves it one row up from the first column.
-    LiftsFirstColumn,
+    Ghostty,
+    /// A shorter screen of the same width keeps the cursor on its screen row, as far as that row
+    /// exists, whatever moves up under it, and drops the blank rows at its foot first, the cursor's
+    /// own included. A taller one gets blank rows at its foot. A cursor past the text of its line
+    /// stays on that line's last row.
+    Kitty,
+    /// Blanks at the end of a line are dropped before it is wrapped, a cursor past them comes to
+    /// stand on what follows, and one that comes to the first column goes one row up.
+    WezTerm,
+    /// A shorter screen drops every line below the cursor first, blank or not. A cursor past the
+    /// text of its line stays on that line's last row.
+    Tmux,
+    /// The line the cursor is on is cut and not wrapped.
+    XtermJs,
+    /// Lines are cut at a new width, and none is wrapped.
+    Xterm,
 }
 
 pub(crate) struct Screen {
@@ -50,7 +63,7 @@ pub(crate) struct Screen {
     /// feed at the last row and not with inserted or deleted lines; one that scrolled off the
     /// screen has a negative row.
     pictures: BTreeMap<(u32, u32), isize>,
-    pub(crate) cursor_on_resize: CursorOnResize,
+    pub(crate) terminal: Emulated,
 }
 
 impl Screen {
@@ -65,7 +78,7 @@ impl Screen {
             concealed: false,
             saved: (0, 0),
             pictures: BTreeMap::new(),
-            cursor_on_resize: CursorOnResize::Follows,
+            terminal: Emulated::Ghostty,
         }
     }
 
@@ -268,29 +281,43 @@ impl Screen {
         }
     }
 
-    /// Rewrap everything at the new width. The cursor stays on its character, blank lines under
-    /// it go first when the screen gets shorter, and a taller screen takes lines back from the
-    /// scrollback.
+    /// Fit the lines to the new size as [`Emulated`] says.
     pub(crate) fn resize(&mut self, columns: u16, rows: u16) {
         let (columns, rows) = (usize::from(columns), usize::from(rows));
-        let lifted = self.cursor_on_resize == CursorOnResize::LiftsFirstColumn
-            && self.column == 0
-            && columns != self.columns;
-        let kept = (self.cursor_on_resize == CursorOnResize::KeepsRow
-            && columns == self.columns
-            && rows < self.lines.len())
-        .then(|| self.row.min(rows - 1));
-        let cursor = self.history.len() + self.row;
+        let (same_width, shorter) = (columns == self.columns, rows < self.lines.len());
+        let kitty = self.terminal == Emulated::Kitty && same_width;
+        if kitty && !shorter {
+            self.lines.resize(rows, Line::default());
+            return;
+        }
+        let scrolled = self.history.len();
+        let cursor = scrolled + self.row;
+        let row = self.row;
+        let height = self.lines.len();
         let mut old: Vec<Line> = self.history.drain(..).chain(self.lines.drain(..)).collect();
-        let held = if kept.is_some() { 1 } else { cursor + 1 };
-        while old.len() > held && old.last().is_some_and(Line::is_blank) {
-            old.pop();
+        if self.terminal == Emulated::Tmux {
+            let below = old.len() - cursor - 1;
+            old.truncate(old.len() - below.min(height.saturating_sub(rows)));
+        } else {
+            let held = if kitty { 1 } else { cursor + 1 };
+            while old.len() > held && old.last().is_some_and(|line| line.is_blank(self.terminal)) {
+                old.pop();
+            }
+        }
+        if self.terminal == Emulated::Xterm {
+            for line in &mut old {
+                line.cells.truncate(columns);
+                line.wrapped &= same_width;
+            }
+        }
+        if let Some(last) = old.last_mut() {
+            last.wrapped = false;
         }
         let mut new: Vec<Line> = Vec::new();
         let (mut logical, mut at) = (Vec::new(), None);
         for (index, mut line) in old.into_iter().enumerate() {
             if index == cursor {
-                at = Some(logical.len() + self.column.min(self.columns - 1));
+                at = Some(logical.len() + self.column);
             }
             if line.wrapped {
                 line.cells.resize(self.columns, None);
@@ -298,33 +325,67 @@ impl Screen {
                 continue;
             }
             logical.append(&mut line.cells);
-            let start = new.len();
-            let length = logical.len().max(at.map_or(0, |at| at + 1));
-            let count = length.div_ceil(columns).max(1);
-            for piece in 0..count {
-                let end = ((piece + 1) * columns).min(logical.len());
-                let cells = logical.get(piece * columns..end).unwrap_or_default().to_vec();
-                new.push(Line { cells, wrapped: piece + 1 < count });
-            }
-            if let Some(at) = at.take() {
-                self.row = start + at / columns;
-                self.column = at % columns;
-            }
+            self.wrap(&mut new, &mut logical, at.take(), columns);
             logical.clear();
         }
         // The end of the content stays on screen; a cursor whose line left it stops at the top.
-        let first = new.len().saturating_sub(rows);
+        let first = new.len().saturating_sub(rows).max(if kitty { scrolled } else { 0 });
         self.history = new.drain(..first).collect();
         new.resize(rows, Line::default());
         self.lines = new;
-        self.row = self.row.saturating_sub(first);
+        self.row = if kitty { row } else { self.row.saturating_sub(first) }.min(rows - 1);
         self.columns = columns;
-        if let Some(row) = kept {
-            self.row = row;
+    }
+
+    /// Append one line to `new`, wrapped at `columns`, and move a cursor that is `at` a cell of it.
+    fn wrap(
+        &mut self,
+        new: &mut Vec<Line>,
+        logical: &mut Vec<Option<char>>,
+        at: Option<usize>,
+        columns: usize,
+    ) {
+        let start = new.len();
+        if self.terminal == Emulated::WezTerm && logical.len() > columns {
+            let end = logical.iter().rposition(|cell| !matches!(cell, None | Some(' ')));
+            logical.truncate(end.map_or(0, |end| end + 1));
         }
-        if lifted && self.row > 0 {
-            self.row -= 1;
-            self.column = columns;
+        let mut count = logical.len().div_ceil(columns).max(1);
+        match (self.terminal, at) {
+            (_, None) => {}
+            (Emulated::XtermJs, Some(at)) => {
+                self.row = start + at / self.columns;
+                self.column = (at % self.columns).min(columns - 1);
+                for piece in logical.chunks(self.columns) {
+                    let cells = piece[..piece.len().min(columns)].to_vec();
+                    new.push(Line { cells, wrapped: false });
+                }
+                new.resize(new.len().max(self.row + 1), Line::default());
+                return;
+            }
+            (Emulated::WezTerm, Some(at)) if columns != self.columns => {
+                self.row = start + at / columns;
+                if at % columns != 0 || self.row == 0 {
+                    self.column = at % columns;
+                } else {
+                    self.row -= 1;
+                    self.column = if columns < self.columns { self.column } else { columns };
+                }
+            }
+            (Emulated::Kitty | Emulated::Tmux, Some(at)) if at >= logical.len() => {
+                self.row = start + count - 1;
+                self.column = at.min(columns - 1);
+            }
+            (_, Some(at)) => {
+                count = count.max(at / columns + 1);
+                self.row = start + at / columns;
+                self.column = at % columns;
+            }
+        }
+        for piece in 0..count {
+            let end = ((piece + 1) * columns).min(logical.len());
+            let cells = logical.get(piece * columns..end).unwrap_or_default().to_vec();
+            new.push(Line { cells, wrapped: piece + 1 < count });
         }
     }
 }

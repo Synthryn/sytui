@@ -18,6 +18,14 @@ fn footer_of(columns: u16, rows: u16, settings: SplitFooterSettings) -> NativeTe
     terminal
 }
 
+/// Give the terminal's answer to the version question.
+fn answer(terminal: &mut NativeTerminal, version: &str) {
+    let answer = format!("\x1bP>|{version}\x1b\\");
+    for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
+        assert!(terminal.identity.observe(&record), "a version answer");
+    }
+}
+
 fn text(output: Vec<u8>) -> String {
     String::from_utf8(output).expect("terminal bytes are text")
 }
@@ -85,6 +93,7 @@ mod split_footer {
     #[test]
     fn rows_that_still_fit_are_laid_out_again_without_clearing_anything() {
         let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+        answer(&mut terminal, "tmux 3.8a");
         first_write(&mut terminal);
         // Twelve columns of output on ten: the old row now takes two screen rows.
         let old = vec!["\x1b[1mabcdefghijkl".to_owned()];

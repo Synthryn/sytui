@@ -350,6 +350,7 @@ impl NativeTerminal {
             self.clear_runtime_kitty_frames();
             self.graphics.invalidate_cell_cache();
             self.resize_generation = self.resize_generation.saturating_add(1);
+            self.note_split_footer_resize();
             self.expect_tmux_clients();
             self.install_declared_graphics();
             #[cfg(test)]

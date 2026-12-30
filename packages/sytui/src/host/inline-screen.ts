@@ -1,4 +1,7 @@
+import { stripVTControlCharacters } from "node:util";
+
 import type { TerminalAppFacade } from "./facade.ts";
+import type { TerminalSessionSnapshot } from "./session-receipt.ts";
 import type { TerminalSession } from "./session.ts";
 import type { StdioTerminal } from "./stdio.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
@@ -54,9 +57,21 @@ function unsupported(name: string): never {
   throw new TypeError(`native session does not support ${name}`);
 }
 
-export function createInlineScreen<State, Root>(
-  app: TerminalAppFacade<State, Root>,
-  session: TerminalSession,
+/**
+ * Whether `row` can wrap to more than `room` screen rows. It is then printed over the footer, which
+ * has to be drawn again, as is one that fills the screen. A character takes two columns at most, and
+ * a wide one leaves the last column free where it does not fit.
+ */
+function canOutgrow(row: string, room: number, columns: number): boolean {
+  const characters = (room * (columns - 1)) / 2;
+  return row.length > characters && stripVTControlCharacters(row).length > characters;
+}
+
+export function createInlineScreen(
+  app: Pick<TerminalAppFacade<unknown, unknown>, "repaintInFull">,
+  session: Pick<TerminalSession, "setFooterHeight" | "invalidateBaseline"> & {
+    readonly snapshot: Pick<TerminalSessionSnapshot, "geometry" | "requestedFooterHeight">;
+  },
   stdio: StdioTerminal | null,
 ): InlineScreen {
   const handle = (): StdioTerminal["handle"] => {
@@ -93,9 +108,8 @@ export function createInlineScreen<State, Root>(
       await (native === null
         ? handle().writeAbove(rows)
         : (native.writeAbove?.(rows) ?? unsupported("writeAbove")));
-      // A footer filling the screen is printed over, so it has to be drawn again.
-      const { geometry } = session.snapshot;
-      if (geometry.renderOffset <= 1) {
+      const { renderOffset, terminalWidth } = session.snapshot.geometry;
+      if (renderOffset <= 1 || rows.some((row) => canOutgrow(row, renderOffset, terminalWidth))) {
         session.invalidateBaseline();
         app.repaintInFull();
       }

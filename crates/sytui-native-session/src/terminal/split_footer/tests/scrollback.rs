@@ -5,9 +5,12 @@ use std::sync::atomic::AtomicBool;
 
 use sytui_terminal::TerminalSize;
 
-use super::screen::{CursorOnResize, Screen};
-use super::{SplitFooterSettings, footer_of};
+use super::screen::{Emulated, Screen};
+use super::{SplitFooterSettings, answer, footer_of};
 use crate::terminal::{NativeTerminal, NativeTerminalBackend};
+
+mod random;
+mod resizes;
 
 const COLUMNS: u16 = 40;
 const ROWS: u16 = 12;
@@ -27,14 +30,15 @@ struct Inline {
     /// there stays blank above it: after how many written lines that happened.
     placements: Vec<usize>,
     anchor_cursor: bool,
-    kitty: bool,
+    /// Blank rows may stay between written lines.
+    gaps: bool,
     /// The screen column, from one, a shown caret is on.
     caret_column: u16,
 }
 
 impl Inline {
     /// A shell that printed `shell` lines, and then a footer of three rows.
-    fn new(anchor_cursor: bool, shell: u16, kitty: bool) -> Self {
+    fn new(anchor_cursor: bool, shell: u16, terminal: Emulated) -> Self {
         let settings = SplitFooterSettings { rows: 3, anchor_cursor, ..Default::default() };
         let mut inline = Self {
             terminal: footer_of(COLUMNS, ROWS, settings),
@@ -45,15 +49,19 @@ impl Inline {
             width: COLUMNS,
             placements: Vec::new(),
             anchor_cursor,
-            kitty,
+            gaps: false,
             caret_column: 3,
         };
-        if kitty {
-            let replies = sytui_terminal::InputParser::new().feed(b"\x1bP>|kitty(0.49.2)\x1b\\", 1);
-            for record in replies.events {
-                assert!(inline.terminal.identity.observe(&record), "a version answer");
-            }
-        }
+        inline.screen.terminal = terminal;
+        let version = match terminal {
+            Emulated::Ghostty => "ghostty 1.2.3",
+            Emulated::Kitty => "kitty(0.51.1)",
+            Emulated::WezTerm => "WezTerm 20240203-110809-5046fc22",
+            Emulated::Tmux => "tmux 3.8a",
+            Emulated::XtermJs => "xterm.js(5.6.0)",
+            Emulated::Xterm => "XTerm(390)",
+        };
+        answer(&mut inline.terminal, version);
         inline.shell("shell", shell);
         inline.place(3);
         inline
@@ -181,6 +189,10 @@ impl Inline {
 
     /// Every written line is there once, in order, with no blank line between two of them.
     fn check(&self) {
+        if self.gaps {
+            assert_eq!(names(&self.screen), self.written, "screen: {:#?}", self.screen.visible());
+            return;
+        }
         let mut kept: Vec<String> =
             self.screen.text().into_iter().filter(|line| !line.starts_with(FOOTER)).collect();
         for &after in &self.placements {
@@ -202,7 +214,7 @@ impl Inline {
     /// lines back no line at all does, unless the rewrap made the footer taller than the screen.
     fn assert_no_stale_footer(&self, overflowed: bool) {
         self.assert_one_footer();
-        if self.kitty && !overflowed {
+        if self.screen.terminal == Emulated::Kitty && !overflowed {
             let all = self.screen.text();
             let rows = all.iter().filter(|line| line.starts_with(FOOTER)).count();
             let height = self.terminal.footer_region().expect("split footer").0.min(self.painted);
@@ -222,6 +234,21 @@ impl Inline {
     }
 }
 
+/// The names of the written lines on the screen and in its scrollback. A line can follow a wrapped
+/// row of an old footer, so they are found wherever they are.
+fn names(screen: &Screen) -> Vec<String> {
+    let mut text = screen.text().join("\n");
+    for name in ["shell", "item", "after"] {
+        text = text.replace(name, &format!("\n{name}"));
+    }
+    let starts =
+        |line: &&str| ["shell ", "item ", "after "].iter().any(|name| line.starts_with(name));
+    text.lines()
+        .filter(starts)
+        .map(|line| line[..line.len().min(line.find(' ').unwrap_or(0) + 4)].to_owned())
+        .collect()
+}
+
 /// A footer row as wide as the screen, its first column left to the marker.
 fn footer_row(row: u16, rows: u16, columns: u16) -> String {
     let mut text = format!("row {row} of {rows} ");
@@ -235,23 +262,16 @@ fn footer_row(row: u16, rows: u16, columns: u16) -> String {
 const STARTS: [u16; 3] = [0, 5, 30];
 const ANCHORS: [bool; 2] = [false, true];
 
-/// Whether the terminal answers as Kitty, and where a resize leaves its cursor.
-const TERMINALS: [(bool, CursorOnResize); 3] = [
-    (false, CursorOnResize::Follows),
-    (true, CursorOnResize::KeepsRow),
-    (false, CursorOnResize::LiftsFirstColumn),
-];
+/// The terminals known to wrap every row, so that no footer row has to be left behind.
+const TERMINALS: [Emulated; 4] =
+    [Emulated::Ghostty, Emulated::Kitty, Emulated::WezTerm, Emulated::Tmux];
 
 fn each(test: impl Fn(&mut Inline)) {
-    for (kitty, cursor) in TERMINALS {
+    for terminal in TERMINALS {
         for anchor_cursor in ANCHORS {
             for shell in STARTS {
-                eprintln!(
-                    "kitty {kitty}, cursor {cursor:?}, anchor_cursor {anchor_cursor}, {shell} shell lines"
-                );
-                let mut inline = Inline::new(anchor_cursor, shell, kitty);
-                inline.screen.cursor_on_resize = cursor;
-                test(&mut inline);
+                eprintln!("{terminal:?}, anchor_cursor {anchor_cursor}, {shell} shell lines");
+                test(&mut Inline::new(anchor_cursor, shell, terminal));
             }
         }
     }
@@ -283,7 +303,7 @@ fn a_shorter_screen_leaves_no_footer_row_above_the_footer() {
             inline.paint(3, caret);
             inline.check();
             // A terminal that is not known to leave the cursor behind may keep a footer row.
-            if caret.is_none() || inline.kitty {
+            if caret.is_none() || inline.screen.terminal == Emulated::Kitty {
                 inline.assert_one_footer();
             }
         });
@@ -311,10 +331,10 @@ fn a_shorter_screen_keeps_every_line_above_a_footer_of_pictures() {
 
 #[test]
 fn output_a_screen_reads_after_it_became_shorter_keeps_every_line() {
-    for (kitty, cursor) in TERMINALS {
+    // tmux drops rows of the footer below a caret then, and what comes late misses its place.
+    for terminal in [Emulated::Ghostty, Emulated::Kitty, Emulated::WezTerm] {
         for caret in [None, Some(0), Some(1), Some(2)] {
-            let mut inline = Inline::new(false, 30, kitty);
-            inline.screen.cursor_on_resize = cursor;
+            let mut inline = Inline::new(false, 30, terminal);
             inline.write(6);
             inline.paint_blank(caret);
             let lines = [inline.line("item"), inline.line("item")];
@@ -445,6 +465,13 @@ fn resizing_a_tall_footer_keeps_every_line() {
             let overflowed = 8 * COLUMNS.div_ceil(columns) > rows;
             let overflowed_back = 8 * columns.div_ceil(COLUMNS) > ROWS;
             each(|inline| {
+                // How many rows below a caret tmux dropped is not known, so the blank ones may be
+                // more than are taken up again. Kitty adds blank ones where it gets taller.
+                inline.gaps = match inline.screen.terminal {
+                    Emulated::Tmux => caret.is_some(),
+                    Emulated::Kitty => rows != ROWS,
+                    _ => false,
+                };
                 inline.write(6);
                 inline.size(8);
                 inline.paint(8, caret);
@@ -454,7 +481,10 @@ fn resizing_a_tall_footer_keeps_every_line() {
                 // Kitty leaves a mid-footer caret behind on a shorter screen. Where a footer
                 // that started under the cursor stands is not known, so nothing above the row
                 // the cursor is on can be erased for it, and a footer row may stay.
-                let left = inline.kitty && caret.is_some() && inline.anchor_cursor && rows != ROWS;
+                let left = inline.screen.terminal == Emulated::Kitty
+                    && caret.is_some()
+                    && inline.anchor_cursor
+                    && rows != ROWS;
                 if !left {
                     inline.assert_no_stale_footer(overflowed);
                 }
