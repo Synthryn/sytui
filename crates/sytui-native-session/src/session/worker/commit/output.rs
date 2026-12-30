@@ -51,22 +51,24 @@ fn submit_frame(
             None,
         )
     } else if frame.graphics().is_empty() && !runtime.terminal.has_graphics_state() {
-        let mut bytes = runtime
-            .terminal
-            .frame_cells(frame.ansi().bytes())
-            .unwrap_or_else(|| frame.ansi().bytes().to_vec());
-        let asks =
-            context.animated && !bytes.is_empty() && runtime.terminal.asks_after_cell_frames();
-        if asks {
-            bytes.extend_from_slice(sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY);
-        }
-        let envelope = KittyFrameEnvelope::new(bytes);
-        let maximum_writes = envelope.len().max(1);
-        let written = runtime.terminal.write_envelope(&envelope, None, maximum_writes, cancel);
-        if asks && written.is_ok() {
-            runtime.terminal.note_cell_status_query();
-        }
-        (written.map_err(CommittedFrameError::Output), Some(envelope.len()))
+        let mut length = 0;
+        let written = runtime.terminal.write_footer_frame(|terminal| {
+            let mut bytes = terminal
+                .frame_cells(frame.ansi().bytes())
+                .unwrap_or_else(|| frame.ansi().bytes().to_vec());
+            let asks = context.animated && !bytes.is_empty() && terminal.asks_after_cell_frames();
+            if asks {
+                bytes.extend_from_slice(sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY);
+            }
+            let envelope = KittyFrameEnvelope::new(bytes);
+            length = envelope.len();
+            let written = terminal.write_envelope(&envelope, None, length.max(1), cancel);
+            if asks && written.is_ok() {
+                terminal.note_cell_status_query();
+            }
+            written.map_err(CommittedFrameError::Output)
+        });
+        (written, Some(length))
     } else {
         (
             runtime.terminal.write_committed_graphics_frame_checked(

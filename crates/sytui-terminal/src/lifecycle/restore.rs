@@ -498,6 +498,7 @@ where
     }
 
     pub(super) fn abort_interrupted_output(&mut self, made_progress: bool) {
+        self.output_cut = made_progress;
         if !made_progress && !self.output.needs_cleanup() {
             return;
         }

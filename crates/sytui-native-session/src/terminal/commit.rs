@@ -302,6 +302,27 @@ impl NativeTerminal {
         cancel: &AtomicBool,
         cursor_requires_physical_proof: bool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
+        self.write_footer_frame(|terminal| {
+            terminal.write_graphics_frame(
+                cell_bytes,
+                graphics,
+                screen,
+                maximum_writes,
+                cancel,
+                cursor_requires_physical_proof,
+            )
+        })
+    }
+
+    fn write_graphics_frame(
+        &mut self,
+        cell_bytes: &[u8],
+        graphics: Option<&sytui_engine::GraphicsFramePlan>,
+        screen: Option<&sytui_engine::ScreenBuffer>,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+        cursor_requires_physical_proof: bool,
+    ) -> Result<WriteReceipt, CommittedFrameError> {
         let uploads = self.prepared_uploads.take();
         // The footer's cells go out confined to its region; its images are placed absolutely.
         let rewritten_cells = self.frame_cells(cell_bytes);

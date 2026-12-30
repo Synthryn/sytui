@@ -102,14 +102,16 @@ impl Screen {
     }
 
     pub(crate) fn apply(&mut self, bytes: &[u8]) {
-        let text = std::str::from_utf8(bytes).expect("terminal bytes are text");
-        let mut characters = text.chars();
+        // What a stalled terminal took can end inside a character.
+        let text = String::from_utf8_lossy(bytes);
+        let mut characters = text.chars().peekable();
         while let Some(character) = characters.next() {
             match character {
-                '\x1b' => match characters.next() {
+                // A sequence cut short ends where the next one starts.
+                '\x1b' => match characters.next_if(|&next| next != '\x1b') {
                     Some('[') => {
                         let mut parameters = String::new();
-                        for next in characters.by_ref() {
+                        while let Some(next) = characters.next_if(|&next| next != '\x1b') {
                             if ('@'..='~').contains(&next) {
                                 self.control(&parameters, next);
                                 break;

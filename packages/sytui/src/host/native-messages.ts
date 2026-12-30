@@ -40,6 +40,15 @@ export function isNativeQueueFull(error: unknown): boolean {
   return loadedMessages.some(({ queueFull }) => text.includes(queueFull));
 }
 
+/** Whether `error` refuses the work for what it is: asked again, it would be refused again. */
+export function isNativePermanentRefusal(error: unknown): boolean {
+  const text = nativeFailureMessage(error, "");
+  return (
+    /^SYTUI_NAPI_(?:INVALID_INPUT|UNSUPPORTED):/u.test(text) ||
+    loadedMessages.some(({ residentLimit }) => text.includes(residentLimit))
+  );
+}
+
 /** Whether `error` is the retryable incomplete-shutdown report of a native session. */
 export function isNativeIncompleteDisposal(error: unknown): boolean {
   const text = nativeFailureMessage(error, "");

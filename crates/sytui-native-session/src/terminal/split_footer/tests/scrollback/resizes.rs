@@ -121,3 +121,59 @@ fn a_rewrite_leaves_alone_what_the_terminal_may_have_cut() {
     inline.paint(3, None);
     inline.check();
 }
+
+/// Each width moves a caret that stands past the text of its row somewhere else.
+#[test]
+fn a_caret_past_its_text_keeps_every_line_through_widths_without_a_frame() {
+    each(|inline| {
+        inline.write(12);
+        for widths in [[26, 32, 13], [30, 36, 12], [20, 38, 15]] {
+            let text = "-".repeat(31);
+            let frame =
+                format!("\x1b[2J\x1b[H{FOOTER}{text}\x1b[3;1H{FOOTER}{text}\x1b[3;36H\x1b[?25h");
+            inline.paint_changes(&frame);
+            for columns in widths {
+                inline.resize(columns, ROWS);
+            }
+            inline.paint(3, None);
+            assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
+            inline.resize(COLUMNS, ROWS);
+        }
+    });
+}
+
+/// A window dragged by its corner changes both its sizes, and each time the rows are laid out anew.
+#[test]
+fn rows_laid_out_again_after_both_sizes_changed_are_there_once() {
+    for (count, sizes) in
+        [(3, [(16, 11), (36, 20)]), (2, [(20, 9), (30, 14)]), (5, [(24, 8), (18, 13)])]
+    {
+        each(|inline| {
+            inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
+            inline.write(count);
+            for (columns, rows) in sizes.into_iter().cycle().take(6) {
+                inline.resize(columns, rows);
+                inline.paint(3, None);
+                let replaced = inline.written[inline.written.len() - usize::from(count)..].to_vec();
+                inline.rewrite(&replaced);
+                assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
+                inline.paint(3, None);
+            }
+        });
+    }
+}
+
+#[test]
+fn a_shell_starts_below_a_footer_that_was_wrapped_before_it_was_left() {
+    each(|inline| {
+        inline.write(3);
+        inline.paint(3, None);
+        inline.resize(16, ROWS);
+        inline.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+        inline.drain();
+        inline.shell("shell", 2);
+        let last = &inline.written[inline.written.len() - 2..];
+        let lines = inline.screen.text();
+        assert!(last.iter().all(|line| lines.contains(line)), "{lines:#?}");
+    });
+}

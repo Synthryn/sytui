@@ -3,13 +3,14 @@
 use std::fmt::Write as _;
 use std::sync::atomic::AtomicBool;
 
-use sytui_terminal::TerminalSize;
+use sytui_terminal::{TerminalIoError, TerminalSize};
 
 use super::screen::{Emulated, Screen};
 use super::{SplitFooterSettings, answer, footer_of};
 use crate::terminal::{NativeTerminal, NativeTerminalBackend};
 
 mod random;
+mod refusals;
 mod resizes;
 
 const COLUMNS: u16 = 40;

@@ -15,6 +15,8 @@ use crate::{BindingError, BindingResult};
 pub(super) struct InjectedTerminalBuffer {
     output: VecDeque<u8>,
     maximum_output: usize,
+    /// Bytes held until they are taken.
+    capacity: usize,
     closed: bool,
     #[cfg(test)]
     output_delay_hook: Option<Arc<OutputDelayHook>>,
@@ -33,6 +35,7 @@ impl InjectedTerminalIo {
             buffer: Arc::new(Mutex::new(InjectedTerminalBuffer {
                 output: VecDeque::new(),
                 maximum_output,
+                capacity: maximum_output,
                 closed: false,
                 #[cfg(test)]
                 output_delay_hook: None,
@@ -53,6 +56,17 @@ impl InjectedTerminalIo {
             .lock()
             .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
         Ok(buffer.maximum_output)
+    }
+
+    /// Take in any number of bytes, as a terminal does that reads on while it is written to.
+    #[cfg(test)]
+    pub(super) fn read_on(&self) {
+        crate::lock::lock(&self.buffer).capacity = usize::MAX;
+    }
+
+    #[cfg(test)]
+    pub(super) fn forget_write_results(&self) {
+        crate::lock::lock(&self.buffer).write_results.clear();
     }
 
     #[cfg(test)]
@@ -105,13 +119,13 @@ impl TerminalIo for InjectedTerminalIo {
                 buffer.output.extend(bytes.iter().copied());
                 return Ok(count);
             }
-            if count > buffer.maximum_output.saturating_sub(buffer.output.len()) {
+            if count > buffer.capacity.saturating_sub(buffer.output.len()) {
                 return Err(TerminalIoError::WouldBlock);
             }
             buffer.output.extend(bytes.iter().take(count).copied());
             return Ok(count);
         }
-        if bytes.len() > buffer.maximum_output.saturating_sub(buffer.output.len()) {
+        if bytes.len() > buffer.capacity.saturating_sub(buffer.output.len()) {
             return Err(TerminalIoError::WouldBlock);
         }
         buffer.output.extend(bytes.iter().copied());

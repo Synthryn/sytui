@@ -401,6 +401,12 @@ where
         self.output_fenced
     }
 
+    /// Whether the last frame write failed after the terminal had taken some of its bytes.
+    #[must_use]
+    pub const fn output_was_cut(&self) -> bool {
+        self.output_cut
+    }
+
     pub(super) fn ensure_control_ready(
         &mut self,
         operation: Operation,
