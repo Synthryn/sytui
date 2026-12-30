@@ -135,8 +135,8 @@ const doc: ComponentDoc = {
     },
     {
       name: "mode",
-      type: '"blocks" | "braille" | "text" | "table" | "rows"',
-      default: '"blocks"',
+      type: '"sextants" | "blocks" | "braille" | "text" | "table" | "rows"',
+      default: '"sextants" or "blocks"',
       description:
         "Cell plot style. `table` is a text table and `rows` one text row per point; both are text only.",
     },
