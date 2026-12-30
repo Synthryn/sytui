@@ -11,13 +11,6 @@ use crate::{
 const INK_MARGIN_X_DIVISOR: u32 = 8;
 const INK_MARGIN_Y_DIVISOR: u32 = 5;
 
-/// The rows of pixels under the last letters of a box of text on cells that hold no ink, for a box
-/// of `cells` drawn at `bounds`.
-pub(in super::super) fn ink_margin(cells: crate::LayoutRect, bounds: PaintRect) -> i32 {
-    let cell = bounds.height / cells.height.max(1);
-    i32::try_from(cell / INK_MARGIN_Y_DIVISOR).unwrap_or(0)
-}
-
 /// Whether terminal cells could not show this text exactly, so a surface that
 /// can draw it should: group opacity or a transform above it, a clip that cuts
 /// into its box (a rounded corner, or any clip it does not fit inside), or

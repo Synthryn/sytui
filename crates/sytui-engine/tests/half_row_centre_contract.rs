@@ -473,16 +473,16 @@ fn red_rows(frame: &sytui_engine::CommittedFrame) -> (i32, i32) {
 }
 
 /// Where text stays on cells a box rises half a row to stand around it. Right under other words it
-/// keeps its height, and rises over no more than the blank pixels cells leave below letters.
+/// stays on its rows: it covers no letter above it, and loses none of its height.
 #[test]
 fn a_filled_box_under_a_line_of_words_keeps_its_height() {
-    let under = |above: &str, fill: Option<&str>| {
+    let under = |above: &str| {
         let bounded = |value| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text");
         let (root, spacer, card, label, value) =
             (handle(1), handle(2), handle(3), handle(4), handle(5));
         let mut engine = flat_scene(&[]);
         engine.set_pixel_text(false);
-        let mut mutations = vec![
+        let mutations = vec![
             style(root, "direction", text("column")),
             style(spacer, "height", PropertyValue::Integer(1)),
             Mutation::CreateText { handle: label, parent: spacer, text: bounded(above) },
@@ -494,12 +494,10 @@ fn a_filled_box_under_a_line_of_words_keeps_its_height() {
             Mutation::CreateText { handle: value, parent: card, text: bounded("M") },
             Mutation::Append { parent: card, child: value },
         ];
-        mutations.extend(fill.map(|fill| style(spacer, "background", text(fill))));
         amend(&mut engine, mutations);
         red_rows(&kitty_frame(&mut engine))
     };
     // Rows 1..3 are 16..48; the words are on row 1, whose middle is 24.
-    assert_eq!(under(" ", None), (8, 40));
-    assert_eq!(under("Name", None), (13, 45));
-    assert_eq!(under("Name", Some("truecolor:102030")), (16, 48));
+    assert_eq!(under(" "), (8, 40));
+    assert_eq!(under("Name"), (16, 48));
 }
