@@ -390,6 +390,10 @@ All notable changes to SyTUI are documented here. The format follows
 - Linear mode says a dialog's name and its description or text when it opens, and where focus returns when it closes.
 - `caret-*` on `Input`, or any element around a field, colours the terminal cursor.
 - `onLayoutChange` under `run()` runs after the frame's focus is published, as in tests.
+- A column resize handle stays visible and draggable at any column width.
+- With pixel graphics, table rows are centred between their lines and a vertical tab panel is level with its first tab.
+- The error for a picture that is too large names the limit.
+- The cursor colour is no longer sent again on every frame.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
