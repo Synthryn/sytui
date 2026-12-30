@@ -148,10 +148,9 @@ impl SplitFooter {
         let Some((_, rows)) = self.placed else { return };
         self.hold_last_row(out, rows);
         if self.cursor == Cell::default() {
-            // In Kitty and tmux at the end of its text: a shorter screen leaves the cursor behind or
-            // drops the rows below it, and those the last row is wrapped to count as well.
-            let end =
-                self.painted.last().filter(|_| matches!(self.reflow, Reflow::Kitty | Reflow::Tmux));
+            // In tmux at the end of its text: a shorter screen drops the rows below the cursor, those
+            // the last row is wrapped to as well.
+            let end = self.painted.last().filter(|_| self.reflow == Reflow::Tmux);
             let column = end.map_or(1, |row| row.written().saturating_sub(1).max(1));
             let last = Cell { row: self.height(rows) - 1, column };
             // A footer that waits for a complete frame shows no field the caret could be in.
@@ -213,8 +212,8 @@ impl SplitFooter {
             .map_or(0, |row| self.reflow.rows_to_cursor(row, self.cursor.column, columns))
     }
 
-    /// Whether a shorter Kitty screen moved the footer up from under a cursor on a caret, and
-    /// nothing else tells where to (see `top_after_shrink`).
+    /// Whether a shorter Kitty screen moved the footer up from under a cursor with rows of the footer
+    /// below it, those its own row is wrapped to as well, and nothing else tells where to (see `top_after_shrink`).
     fn cursor_was_left_behind(&self, size: (u16, u16)) -> bool {
         let since = self.since.at(size);
         self.reflow == Reflow::Kitty
