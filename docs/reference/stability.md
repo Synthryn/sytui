@@ -58,7 +58,8 @@ features are capability-gated and fall back to classic input.
   failures.
 - Errors are typed. Host errors carry `code`, `expected`, `received` and `remedy`; a failure during
   cleanup is kept with the original in an `AggregateError`.
-- SyTUI needs no credentials, network access, install script or hidden state directory.
+- SyTUI needs no credentials, network access or install script. The files it writes are listed in the
+  [threat model](../threat-model.md#files-sytui-writes).
 
 ## Compatibility
 
@@ -74,4 +75,5 @@ features are capability-gated and fall back to classic input.
 
 - No stable version line.
 - No complete macOS and Linux matrix across PTYs, multiplexers and SSH.
-- Performance budgets and counts exist but are not a release gate.
+- The [performance counts](../performance.md) fail the medium check tier; the time budgets are not a
+  release gate.
