@@ -1,9 +1,9 @@
 {
   "components": {
     "ListBox multiple": {
-      "#7 {Shift+End}: log, on": "choice: Shift+End extends the selection; React Aria needs Ctrl+Shift+End",
-      "#8 @click:option:alpha: log, on": "choice: Shift+End extends the selection; React Aria needs Ctrl+Shift+End",
-      "#9 @click:option:alpha: log, on": "choice: Shift+End extends the selection; React Aria needs Ctrl+Shift+End"
+      "#7 {Shift+End}: log, on": "terminal: many terminals scroll the scrollback on Ctrl+Shift+Home and End, so Shift alone extends",
+      "#8 @click:option:alpha: log, on": "terminal: many terminals scroll the scrollback on Ctrl+Shift+Home and End, so Shift alone extends",
+      "#9 @click:option:alpha: log, on": "terminal: many terminals scroll the scrollback on Ctrl+Shift+Home and End, so Shift alone extends"
     },
     "Menu": {
       "#14 {Tab}: log, focus, exp": "choice: Tab closes a menu and moves on, as the ARIA pattern says; React Aria keeps it open",
@@ -14,8 +14,8 @@
       "#5 {Space}: log, focus": "choice: Tab closes a menu and moves on, as the ARIA pattern says; React Aria keeps it open"
     },
     "Menu: pointer": {
-      "#1 @click:button:Actions: focus": "choice: the first item or control takes focus, not the container",
-      "#3 @click:button:Actions: focus": "choice: the first item or control takes focus, not the container"
+      "#1 @click:button:Actions: focus": "terminal: focus must show on a row or control; a focused container draws nothing in cells",
+      "#3 @click:button:Actions: focus": "terminal: focus must show on a row or control; a focused container draws nothing in cells"
     },
     "Select: Tab while open": {
       "#4 {Tab}: log, focus, exp": "choice: Tab takes the focused option and closes the list, as the ARIA pattern says",
@@ -25,8 +25,8 @@
       "#9 de: log": "terminal: two letters that arrive in one read give one input change"
     },
     "Dialog": {
-      "#3 {Enter}: focus": "choice: the first control of a dialog takes focus, not the dialog",
-      "#13 {Space}: focus": "choice: the first control of a dialog takes focus, not the dialog"
+      "#3 {Enter}: focus": "terminal: focus must show on a row or control; a focused container draws nothing in cells",
+      "#13 {Space}: focus": "terminal: focus must show on a row or control; a focused container draws nothing in cells"
     },
     "Dialog: Escape from a TextField": {
       "#2 {Escape}: focus": "terminal: something always has focus: the trigger gets it back"
@@ -38,8 +38,8 @@
       "#1 {Escape}: focus": "terminal: something always has focus: the trigger gets it back"
     },
     "Select inside Dialog": {
-      "#2 {Enter}: focus": "choice: the first item or control takes focus, not the container",
-      "#7 {Enter}: focus": "choice: the first item or control takes focus, not the container"
+      "#2 {Enter}: focus": "terminal: focus must show on a row or control; a focused container draws nothing in cells",
+      "#7 {Enter}: focus": "terminal: focus must show on a row or control; a focused container draws nothing in cells"
     },
     "Tree": {
       "#3 {ArrowRight}: focus": "choice: Right on an open row enters it, as the ARIA pattern says",
@@ -48,19 +48,19 @@
       "#6 {Space}: log, focus, on": "choice: Right on an open row enters it, as the ARIA pattern says"
     },
     "NumberField": {
-      "#5 {PageUp}: log, val": "choice: PageUp steps by ten steps; React Aria by one"
+      "#5 {PageUp}: log, val": "terminal: cells have no drag to scrub, so PageUp is the coarse step (ten, as documented); React Aria steps once"
     },
     "ToggleButtonGroup": {
-      "#7 {ArrowRight}: focus": "choice: arrows wrap; React Aria stops at the ends",
-      "#8 {Space}: log, focus, on": "choice: arrows wrap; React Aria stops at the ends"
+      "#7 {ArrowRight}: focus": "choice: arrows wrap, as documented and as the ARIA toolbar pattern allows; React Aria stops at the ends",
+      "#8 {Space}: log, focus, on": "choice: arrows wrap, as documented and as the ARIA toolbar pattern allows; React Aria stops at the ends"
     },
     "Toolbar": {
-      "#6 {ArrowRight}: focus": "choice: arrows wrap; React Aria stops at the ends",
-      "#7 {Space}: log, focus": "choice: arrows wrap; React Aria stops at the ends",
-      "#9 {Space}: log, focus": "choice: arrows wrap; React Aria stops at the ends",
-      "#11 {Space}: log, focus": "choice: arrows wrap; React Aria stops at the ends",
-      "#14 {Shift+Tab}: focus": "choice: arrows wrap; React Aria stops at the ends",
-      "#15 {Space}: log, focus": "choice: arrows wrap; React Aria stops at the ends"
+      "#6 {ArrowRight}: focus": "choice: arrows wrap, as documented and as the ARIA toolbar pattern allows; React Aria stops at the ends",
+      "#7 {Space}: log, focus": "choice: arrows wrap, as documented and as the ARIA toolbar pattern allows; React Aria stops at the ends",
+      "#9 {Space}: log, focus": "choice: arrows wrap, as documented and as the ARIA toolbar pattern allows; React Aria stops at the ends",
+      "#11 {Space}: log, focus": "choice: arrows wrap, as documented and as the ARIA toolbar pattern allows; React Aria stops at the ends",
+      "#14 {Shift+Tab}: focus": "choice: arrows wrap, as documented and as the ARIA toolbar pattern allows; React Aria stops at the ends",
+      "#15 {Space}: log, focus": "choice: arrows wrap, as documented and as the ARIA toolbar pattern allows; React Aria stops at the ends"
     },
     "Tab order and disabled": {
       "#5 {Tab}: focus": "terminal: a focused element without a role has no accessibility node",
@@ -74,44 +74,44 @@
       "#3 {Space}: log, focus": "terminal: the first control has focus from the start"
     },
     "Edit: Ctrl+a then Backspace (select all)": {
-      "#1 {Ctrl+a}{Backspace}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+      "#1 {Ctrl+a}{Backspace}: log, val": "terminal: Ctrl+A, E, K, U and W are the shell's line keys; select all is Ctrl+Shift+A"
     },
     "Edit: Ctrl+a then caret": {
-      "#1 {Ctrl+a}|: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+      "#1 {Ctrl+a}|: log, val": "terminal: Ctrl+A, E, K, U and W are the shell's line keys; select all is Ctrl+Shift+A"
     },
     "Edit: Ctrl+e from start": {
-      "#1 {Home}{Ctrl+e}|: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+      "#1 {Home}{Ctrl+e}|: log, val": "terminal: Ctrl+A, E, K, U and W are the shell's line keys; select all is Ctrl+Shift+A"
     },
     "Edit: Ctrl+k from middle": {
-      "#1 {Ctrl+ArrowLeft}{Ctrl+k}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+      "#1 {Ctrl+ArrowLeft}{Ctrl+k}: log, val": "terminal: Ctrl+A, E, K, U and W are the shell's line keys; select all is Ctrl+Shift+A"
     },
     "Edit: Ctrl+u": {
-      "#1 {Ctrl+u}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+      "#1 {Ctrl+u}: log, val": "terminal: Ctrl+A, E, K, U and W are the shell's line keys; select all is Ctrl+Shift+A"
     },
     "Edit: Ctrl+w": {
-      "#1 {Ctrl+w}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+      "#1 {Ctrl+w}: log, val": "terminal: Ctrl+A, E, K, U and W are the shell's line keys; select all is Ctrl+Shift+A"
     },
     "Edit: TA caret after autofocus": {
-      "#1 |: log, val": "choice: the caret starts at the end of the text"
+      "#1 |: log, val": "terminal: a field is reopened to go on writing, as a shell line, so the caret starts at the end"
     },
     "Edit: TA Ctrl+a then Backspace": {
-      "#1 {Ctrl+End}{Ctrl+a}{Backspace}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+      "#1 {Ctrl+End}{Ctrl+a}{Backspace}: log, val": "terminal: Ctrl+A, E, K, U and W are the shell's line keys; select all is Ctrl+Shift+A"
     },
     "Edit: typed one key at a time, then Ctrl+z twice": {
-      "#5 {Ctrl+z}: log, val": "choice: undo takes back a word, not the whole run of typing",
-      "#6 {Ctrl+z}: log": "choice: undo takes back a word, not the whole run of typing"
+      "#5 {Ctrl+z}: log, val": "choice: undo takes back a word, so one Ctrl+Z never loses a whole prompt",
+      "#6 {Ctrl+z}: log": "choice: undo takes back a word, so one Ctrl+Z never loses a whole prompt"
     },
     "Select: pointer and outside press": {
-      "#1 @click:button:s: focus": "choice: the first item or control takes focus, not the container"
+      "#1 @click:button:s: focus": "terminal: focus must show on a row or control; a focused container draws nothing in cells"
     },
     "Dialog: outside press, not dismissable": {
-      "#1 @click:button:Open: focus": "choice: the first item or control takes focus, not the container"
+      "#1 @click:button:Open: focus": "terminal: focus must show on a row or control; a focused container draws nothing in cells"
     },
     "Dialog: outside press, isDismissable": {
-      "#1 @click:button:Open: focus": "choice: the first item or control takes focus, not the container"
+      "#1 @click:button:Open: focus": "terminal: focus must show on a row or control; a focused container draws nothing in cells"
     },
     "ListBox multiple: Shift+End and Ctrl+Shift+End": {
-      "#4 {Shift+End}: log, on": "choice: Shift+End extends the selection; React Aria needs Ctrl+Shift+End"
+      "#4 {Shift+End}: log, on": "terminal: many terminals scroll the scrollback on Ctrl+Shift+Home and End, so Shift alone extends"
     }
   },
   "forms": {
@@ -140,11 +140,8 @@
       "#2 d: focus": "choice: a tag list has type-ahead"
     },
     "GridList: Shift range": {
-      "#7 {Shift+End}: log, on": "choice: Shift+Home and Shift+End extend the selection; React Aria needs Ctrl+Shift",
-      "#8 {Shift+Home}: log, on": "choice: Shift+Home and Shift+End extend the selection; React Aria needs Ctrl+Shift"
-    },
-    "SearchField in a Form, with onSubmit": {
-      "#3 {Enter}: log": "choice: Enter both searches and submits the form"
+      "#7 {Shift+End}: log, on": "terminal: many terminals scroll the scrollback on Ctrl+Shift+Home and End, so Shift alone extends",
+      "#8 {Shift+Home}: log, on": "terminal: many terminals scroll the scrollback on Ctrl+Shift+Home and End, so Shift alone extends"
     }
   }
 }
