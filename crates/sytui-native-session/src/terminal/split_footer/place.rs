@@ -167,12 +167,15 @@ impl SplitFooter {
     /// No row is addressed outright: the terminal can have another height than it has told. tmux
     /// tells a pane of a resize a quarter of a second later, and not before the last of several.
     pub(super) fn home(&mut self, out: &mut Vec<u8>, terminal_rows: u16) {
-        bytes::to_top(out, self.cursor.row);
         let height = self.height(terminal_rows);
-        if matches!(self.reflow, Reflow::Unknown | Reflow::Tmux) {
-            // Rows below the cursor can be gone from a shorter screen.
-            bytes::reserve(out, height, false);
+        if self.drops_rows_below_the_cursor() {
+            // Line feeds from the cursor's own row bring back the rows a shorter screen dropped and
+            // scroll nothing otherwise, also where the footer is taller than the screen (see
+            // `hold_foot`). From its top they would scroll a part of that one away with each write.
+            out.extend(std::iter::repeat_n(b'\n', usize::from(self.rows_below(height))));
+            bytes::to_top(out, height - 1);
         } else {
+            bytes::to_top(out, self.cursor.row);
             // The footer's last row is still on the screen (see `hold_last_row`). Where the cursor
             // is further down than its own row, the foot of the screen stops it, and the way up from
             // there leads to the top: in Kitty the rows of a shorter screen move up from under it,
@@ -182,6 +185,36 @@ impl SplitFooter {
             csi(out, below, 'A');
         }
         self.cursor = Cell::default();
+    }
+
+    /// Whether a shorter screen drops the rows below the cursor before it scrolls.
+    fn drops_rows_below_the_cursor(&self) -> bool {
+        matches!(self.reflow, Reflow::Unknown | Reflow::Tmux)
+    }
+
+    /// Rows of a footer of `height` rows below the one the cursor rests on.
+    fn rows_below(&self, height: u16) -> u16 {
+        (height - 1).saturating_sub(self.cursor.row)
+    }
+
+    /// Leave the cursor as far above the footer's last row as its cell is. On a screen shorter than
+    /// the footer, which has not told so yet, the moves from the top stop at the foot.
+    pub(super) fn hold_foot(&self, out: &mut Vec<u8>, terminal_rows: u16) {
+        if self.drops_rows_below_the_cursor() {
+            let below = u32::from(self.rows_below(self.height(terminal_rows)));
+            csi(out, below, 'B');
+            csi(out, below, 'A');
+        }
+    }
+
+    /// Erase from the cursor's row, which it is at the start of, to the foot of the screen.
+    pub(super) fn clear_below(&self, out: &mut Vec<u8>) {
+        if self.reflow == Reflow::Tmux {
+            // tmux moves a screen that is erased from its first cell on into the scrollback.
+            bytes::delete_below(out);
+        } else {
+            out.extend_from_slice(CLEAR_BELOW);
+        }
     }
 
     /// Blank rows between the footer and the foot of the screen, when it is known to have been
@@ -222,6 +255,7 @@ impl SplitFooter {
             csi(out, u32::from(self.cursor.row), 'B');
             csi(out, u32::from(self.cursor.column) + 1, 'G');
         }
+        self.hold_foot(out, rows);
     }
 
     /// Write a space on the footer's last row where the frame left it blank, as one drawn with
@@ -417,6 +451,33 @@ impl SplitFooter {
         above.saturating_add(self.rows_to_cursor(columns)).saturating_add(1)
     }
 
+    /// Rows of the footer above its spare rows that a screen of `rows` shows again after a shorter one
+    /// did not. What this screen does not show of a footer drawn for `old_rows` is noted.
+    fn shown_again(&mut self, out: &mut Vec<u8>, old_rows: u16, rows: u16) -> u16 {
+        if self.reflow != Reflow::Tmux {
+            return 0;
+        }
+        let height = self.height(old_rows);
+        if height > rows && self.since.same_width() {
+            // A frame drawn before the terminal told its height has scrolled the rows below the
+            // cursor back onto the screen, and without one they are gone. This makes it the same.
+            out.extend(std::iter::repeat_n(b'\n', usize::from(self.rows_below(height))));
+            self.cursor.row = height - 1;
+        }
+        // The cursor is on the screen, so the footer's rows that do not fit above it are not.
+        let hidden = (self.cursor.row + 1).saturating_sub(rows);
+        if hidden > 0 {
+            // The spare rows are above the footer, so older rows of it are not next to these.
+            let older = if self.spare == 0 { self.stale } else { 0 };
+            self.stale = older.saturating_add(hidden);
+            return 0;
+        }
+        let above = rows.saturating_sub(height).saturating_sub(self.spare);
+        let shown = self.stale.min(above);
+        self.stale -= shown;
+        shown
+    }
+
     /// Leave no blank rows where a footer at the foot took `taken` rows and now takes `height`.
     /// The footer is erased and the cursor on its first row.
     pub(super) fn reclaim(&mut self, out: &mut Vec<u8>, taken: u16, rows: u16, height: u16) {
@@ -440,7 +501,8 @@ impl SplitFooter {
                 self.resized(size);
                 let was_at_bottom = self.at_bottom;
                 let found = !self.may_leave_rows(size);
-                let taken = self.taken(self.height(old_rows), columns);
+                let stale = self.shown_again(out, old_rows, rows);
+                let taken = self.taken(self.height(old_rows), columns).saturating_add(stale);
                 let most = taken.max(self.reflowed(self.height(old_rows), columns));
                 self.below = self
                     .foot_gap()
@@ -452,9 +514,16 @@ impl SplitFooter {
                     .saturating_add(most)
                     .saturating_sub(height);
                 self.home_after_resize(out, size);
-                out.extend_from_slice(b"\x1b[0m");
-                out.extend_from_slice(CLEAR_BELOW);
                 let bottom = !self.settings.anchor_cursor && !self.settings.rebuilds;
+                if stale > 0 {
+                    csi(out, u32::from(stale + self.spare), 'A');
+                    if !bottom {
+                        // The footer goes on from there.
+                        self.slack = self.slack.saturating_add(std::mem::take(&mut self.spare));
+                    }
+                }
+                out.extend_from_slice(b"\x1b[0m");
+                self.clear_below(out);
                 self.spare = self.spare.min(rows - height);
                 // Rows a taller Kitty screen added below stay blank: scrolled over, they would take
                 // written lines where the screen has changed again by the time it reads this.
@@ -482,6 +551,7 @@ impl SplitFooter {
                 self.cursor = Cell::default();
                 self.pushed = 0;
                 self.spare = 0;
+                self.stale = 0;
                 self.below = None;
                 self.slack = 0;
                 self.repaint = true;

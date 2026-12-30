@@ -266,6 +266,11 @@ impl Screen {
                 self.column = (values.next().unwrap_or(1).max(1) - 1).min(right);
             }
             'J' if first == 0 => {
+                if self.terminal == Emulated::Tmux && (self.row, self.column) == (0, 0) {
+                    let end = self.lines.iter().rposition(|line| !line.is_blank(self.terminal));
+                    let shown = self.lines.iter().take(end.map_or(0, |last| last + 1));
+                    self.history.extend(shown.cloned());
+                }
                 self.lines[self.row].cells.truncate(self.column);
                 self.lines[self.row].wrapped = false;
                 self.lines[self.row + 1..].fill(Line::default());
