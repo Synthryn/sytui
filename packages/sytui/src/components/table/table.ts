@@ -161,6 +161,7 @@ function useTableDnd(
   state: TableState<object>,
   behavior: ReturnType<typeof useTableBehavior>,
   props: TableProps,
+  virtual: VirtualCollection<object> | undefined,
 ): CollectionDnd {
   const { locale } = useLocale();
   const { collection } = state;
@@ -168,6 +169,12 @@ function useTableDnd(
     hooks: props.dragAndDropHooks,
     keys: () => [...collection.body.childNodes].map((node) => node.key),
     handleOf: (key) => behavior.rows.get(key),
+    scrollToKey: virtual?.scrollToKey,
+    coveredRows: () =>
+      collection.headerRows.reduce(
+        (rows, node) => rows + (behavior.rows.get(node.key)?.getRect()?.height ?? 0),
+        0,
+      ),
     root: () => behavior.root.current,
     textOf: (key) => collection.getTextValue?.(key) ?? String(key),
     isDisabled: (key) => state.selectionManager.isDisabled(key),
@@ -208,7 +215,7 @@ function TableContent(
   const behavior = useTableBehavior(state, behaviorOptions(props));
   const manager = useLiveManager(state.selectionManager);
   const onAction = useEvent(merged.onRowAction);
-  const dnd = useTableDnd(state, behavior, merged);
+  const dnd = useTableDnd(state, behavior, merged, virtual);
   const sort = useEvent((column: Key): void => {
     state.sort(column, undefined);
   });
@@ -258,6 +265,7 @@ function TableContent(
       height,
       top: index * (height ?? 1),
       isOverRows,
+      rowRef: behavior.rowRef(node.key),
     });
   const row = (node: (typeof collection.headerRows)[number], height: number | null): ReactNode => {
     const hasFocus = focusRow === node.key;

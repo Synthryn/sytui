@@ -264,6 +264,7 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
     orientation,
     label: merged["aria-label"],
     hasAction: merged.onAction !== undefined,
+    scrollToKey: virtual?.scrollToKey,
   });
   const onAction = useEvent(merged.onAction);
   // A windowed list takes its end spacing from the layout's `padding`, which its row offsets count.

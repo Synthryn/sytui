@@ -93,6 +93,10 @@ export interface DndAdapter {
   /** The keys of the rendered items in order. */
   keys(): readonly Key[];
   handleOf(key: Key): DirectHandle | undefined;
+  /** A windowed list: scrolls until the item `key`, which may not be mounted, is in view. */
+  scrollToKey: ((key: Key) => void) | undefined;
+  /** Rows at the top of the root that items scroll under: a table's sticky header. */
+  coveredRows(): number;
   root(): DirectHandle | null;
   textOf(key: Key): string;
   isDisabled(key: Key): boolean;
@@ -487,7 +491,10 @@ export class CollectionDnd {
     announce(this, text);
     if (mode === "keyboard") {
       const first = [this, ...droppables]
-        .map((dnd) => ({ dnd, target: dnd.firstTarget(started, key) }))
+        .map((dnd) => ({
+          dnd,
+          target: dnd === this ? dnd.firstTarget(started, key) : dnd.entryTarget(started),
+        }))
         .find((entry) => entry.target !== undefined);
       if (first?.target !== undefined) {
         setOver(first.dnd, first.target, false);
@@ -501,11 +508,31 @@ export class CollectionDnd {
   /** Where a keyboard drag of `from` starts: the first target after it, so that nothing jumps far. */
   firstTarget(s: Session, from: Key): DropTarget | undefined {
     const list = this.targets(s);
-    if (s.source !== this) return list[0];
     const keys = this.adapter.keys();
     const origin = keys.indexOf(from);
     const next = list.find((t) => t.type === "item" && keys.indexOf(t.key) > origin);
     return next ?? list.at(-1);
+  }
+
+  /** Where a keyboard drag enters this collection from another: the first target now in view. */
+  entryTarget(s: Session): DropTarget | undefined {
+    const list = this.targets(s);
+    const box = this.adapter.root()?.getRect();
+    if (box === null || box === undefined) return list[0];
+    const top = box.row + this.adapter.coveredRows();
+    const shown = list.find((t) => {
+      if (t.type !== "item") return false;
+      const item = this.adapter.handleOf(t.key)?.getRect();
+      return (
+        item !== null &&
+        item !== undefined &&
+        item.row >= top &&
+        item.row < box.row + box.height &&
+        item.column >= box.column &&
+        item.column < box.column + box.width
+      );
+    });
+    return shown ?? list[0];
   }
 
   /** Scrolls the item beyond the edge the pointer is on into view; false when it is on none. */
@@ -539,7 +566,23 @@ export class CollectionDnd {
     const target = s?.mode === "keyboard" ? this.target : null;
     if (target?.type !== "item") return;
     const shown = this.indicatorRef.current ?? this.adapter.handleOf(target.key);
-    shown?.scrollIntoView({ block: "nearest" });
+    if (shown === undefined) {
+      // Not mounted: the commit that mounts it comes back here for its indicator.
+      this.adapter.scrollToKey?.(target.key);
+      return;
+    }
+    // The item the drop line is at shows with it, clear of anything that covers the top.
+    const before = target.dropPosition === "before" ? 1 : 0;
+    const after = target.dropPosition === "after" ? 1 : 0;
+    shown.scrollIntoView({
+      block: "nearest",
+      scrollMargin: {
+        top: this.adapter.coveredRows() + after,
+        bottom: before,
+        left: 1,
+        right: 1,
+      },
+    });
   }
 
   #pointerMove(event: PointerEvent): void {
@@ -708,7 +751,7 @@ function stepCollection(s: Session, delta: number): void {
   const current = s.over?.dnd ?? s.source;
   const position = all.indexOf(current);
   const next = all[(Math.max(position, 0) + delta + all.length) % all.length];
-  const target = next?.targets(s)[0];
+  const target = next?.entryTarget(s);
   if (next !== undefined && target !== undefined) setOver(next, target, true);
 }
 

@@ -501,6 +501,8 @@ export function useListDnd<Item>(
     hasAction: boolean;
     /** The keys of the rendered items in order, when they are not the collection's items (a tree's visible rows). */
     keys?: () => readonly Key[];
+    /** A windowed list's own reveal, for rows that are not mounted. */
+    scrollToKey?: ((key: Key) => void) | undefined;
   },
 ): CollectionDnd {
   const { locale } = useLocale();
@@ -508,6 +510,8 @@ export function useListDnd<Item>(
     hooks: input.hooks,
     keys: input.keys ?? ((): readonly Key[] => itemKeys(state.collection)),
     handleOf: (key) => behavior.items.get(key),
+    scrollToKey: input.scrollToKey,
+    coveredRows: () => 0,
     root: () => behavior.root.current,
     textOf: (key) => state.collection.getItem(key)?.textValue ?? String(key),
     isDisabled: (key) => state.selectionManager.isDisabled(key),

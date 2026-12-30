@@ -24,7 +24,7 @@ import { useLocale } from "../shared/i18n.ts";
 import type { CollectionDnd } from "../shared/dnd/index.ts";
 import { content, isWithin, propsOf, useListItem } from "../shared/list-collection.ts";
 import { usePress } from "../shared/press.ts";
-import { useHandleRef } from "../shared/utils.ts";
+import { useHandleRef, useMergedRefs } from "../shared/utils.ts";
 import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
@@ -448,16 +448,19 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
   top: number;
   /** Rows pass under the header: the table scrolls, by its windowing or by its own classes. */
   isOverRows: boolean;
+  /** Holds the mounted header row, as the body rows are held. */
+  rowRef: Ref<DirectHandle>;
 }
 
 export function HeaderRow(props: HeaderRowProps): ReactElement {
-  const { node, height, top, tabStopKey, className, size, isOverRows, ...rest } = props;
+  const { node, height, top, tabStopKey, className, size, isOverRows, rowRef, ...rest } = props;
   const handle = useHandleRef();
+  const ref = useMergedRefs<DirectHandle>(handle, rowRef);
   const pixelLayout = usePixelLayout();
   return createElement(
     "div",
     toIntrinsicProps({
-      ref: handle,
+      ref,
       role: "row",
       // Only a header that rows scroll under needs a fill: elsewhere the table shows what it lies on.
       className: cn(
