@@ -6,7 +6,7 @@ import { SytuiAppError } from "./errors.ts";
 import { MAX_HELD_BYTES } from "./host/held-output.ts";
 import { isNativePermanentRefusal } from "./host/native-messages.ts";
 import { settlesWithin } from "./runtime/settle-within.ts";
-import type { InlineScreen } from "./host/inline-screen.ts";
+import type { InlineScreen, RowsUnderway } from "./host/inline-screen.ts";
 import type { NativeAppliedCommit, NativeSessionHandle } from "./host/native-public-types.ts";
 import type {
   InlineScrollback,
@@ -40,6 +40,7 @@ export interface InlineBridgeOptions {
 interface CapturedEntry {
   readonly rows: readonly string[];
   readonly bytes: number;
+  readonly underway: RowsUnderway;
   readonly done: PromiseWithResolvers<void>;
 }
 
@@ -145,14 +146,15 @@ export class InlineBridge implements InlineScrollback {
    * Write rows that did not come from `<Scrollback>`, such as captured console output, in turn with
    * those, and retried like those. Rows that wait go out in one write. At most `MAX_HELD_BYTES`
    * wait: beyond that the oldest give way to a line saying how many did. Rejects when the terminal
-   * will not take them, so that the caller can print them once it has the terminal back.
+   * will not take them, so that the caller can print them once it has the terminal back. `underway`
+   * learns how to ask whether they are there.
    */
-  writeRows(rows: readonly string[]): Promise<void> {
+  writeRows(rows: readonly string[], underway: RowsUnderway = {}): Promise<void> {
     const link = this.#link;
     if (link === null) return Promise.reject(new Error("the inline host is not linked"));
     let bytes = 0;
     for (const row of rows) bytes += Buffer.byteLength(row) + 2;
-    const entry = { rows, bytes, done: Promise.withResolvers<void>() };
+    const entry = { rows, bytes, underway, done: Promise.withResolvers<void>() };
     const open = this.#open;
     const batch = open ?? { entries: [], dropped: 0 };
     batch.entries.push(entry);
@@ -209,12 +211,16 @@ export class InlineBridge implements InlineScrollback {
     for (const entry of entries) this.#waitingBytes -= entry.bytes;
     const screen = this.#screen(link);
     let outcome: WriteOutcome = this.#abandoned ? "dropped" : "written";
-    for (const rows of rowBatches([...notice, ...entries.map((entry) => entry.rows)])) {
+    const writes = rowBatches([...notice, ...entries.map((entry) => entry.rows)]);
+    // They are all there once the last write is: each waits for the one before.
+    const last: RowsUnderway = {};
+    for (const { underway } of entries) underway.onTerminal = () => last.onTerminal?.() === true;
+    for (const rows of writes) {
       if (outcome !== "written") break;
       outcome = await this.#write(
         link,
         () => wanted() && !this.#abandoned,
-        () => screen.writeAbove(rows),
+        () => screen.writeAbove(rows, rows === writes.at(-1) ? last : undefined),
       );
     }
     // Rows the scrollback was cleared of since are not printed after all.

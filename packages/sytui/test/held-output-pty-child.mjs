@@ -45,7 +45,7 @@ function Screen() {
       spawnSync("sh", ["-c", "echo held-$((6 * 7))-child >&2"], { stdio: "inherit" });
       if (mode === "suspend") return suspendAndResume(app);
       if (mode === "abort") process.abort();
-      if (mode === "kill") process.kill(process.pid, "SIGKILL");
+      if (mode === "kill" || mode === "split-kill") process.kill(process.pid, "SIGKILL");
       if (mode === "exit") process.exit(0);
       setTimeout(() => {
         process.stdout.write("");
@@ -53,7 +53,7 @@ function Screen() {
       }, 500);
     }, 200);
   }, [app]);
-  return createElement("text", null, "page-up");
+  return createElement("div", { className: "h-full w-full bg-[#101418]" }, "page-up");
 }
 
 function suspendAndResume(app) {
@@ -72,6 +72,7 @@ function jobControlStop() {
 
 const options = {
   split: { advanced: { screenMode: "split-footer", footerHeight: 3 } },
+  "split-kill": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   "split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
   suspend: { advanced: { interrupts: { jobControl: true, jobControlStop } } },
 };

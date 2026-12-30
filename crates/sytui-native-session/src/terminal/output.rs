@@ -7,6 +7,7 @@ use sytui_terminal::{
     KittyFrameEnvelope, SessionError, TerminalIoError, TerminalSize, WritePolicy, WriteReceipt,
 };
 
+use super::margin::BackgroundOrigin;
 use super::{
     KittyGraphicsCleanup, NativeMouseModeRestoreStatus, NativeTerminal, NativeTerminalBackend,
 };
@@ -111,6 +112,7 @@ impl NativeTerminal {
             BindingError::invalid_state(format!("native terminal suspend failed: {error}"))
         })?;
         self.released = true;
+        self.note_changes();
         self.forget_discarded_answers()
     }
 
@@ -133,6 +135,11 @@ impl NativeTerminal {
         // when its bytes equal the last ones written.
         self.graphics.invalidate_cell_cache();
         self.ask_dropped_probes_after_resume();
+        if self.paints_margin() {
+            // The shell may have set another background meanwhile.
+            self.background_origin = BackgroundOrigin::Unknown;
+            self.ask_default_colors()?;
+        }
         Ok(())
     }
 
@@ -184,6 +191,7 @@ impl NativeTerminal {
         }
         // A question for the background colour must reach the terminal's own, not the margin's.
         let bytes = if bytes.windows(6).any(|window| window == b"\x1b]11;?") {
+            self.app_asked_background = true;
             self.around_own_background(bytes.to_vec())
         } else {
             bytes.to_vec()
@@ -267,6 +275,7 @@ impl NativeTerminal {
                 (session.output_is_fenced(), session.take_cut_output())
             }
         };
+        self.note_changes();
         let output_cut = cut.is_some();
         self.cut_output = cut.filter(|_| self.split_footer.is_some());
         if matches!(
@@ -503,6 +512,7 @@ impl NativeTerminal {
                 })(),
             }
         };
+        self.note_changes();
         let terminal_restore = exit_footer.and(terminal_restore);
         if terminal_restore.is_ok() {
             self.restoration_owner

@@ -378,6 +378,19 @@ fn keyboard_flags_wait_for_the_terminal_to_answer_the_keyboard_question() {
 }
 
 #[test]
+fn the_keyboard_flags_of_the_program_before_come_back() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+    session.acquire_input_lease().expect("input lease acquired");
+    session.set_outer_key_flags(9);
+    session.confirm_keyboard_protocol().expect("the flags are written");
+    assert_eq!(session.changed_settings().restore_bytes(), b"\x1b[=9;1u");
+    session.restore().expect("restore");
+    assert!(session.io().output().ends_with(b"\x1b[?2004l\x1b[=9;1u"));
+}
+
+#[test]
 fn paste_and_keyboard_modes_are_held_without_mouse_tracking() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())

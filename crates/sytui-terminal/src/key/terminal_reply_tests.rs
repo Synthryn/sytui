@@ -473,7 +473,7 @@ fn a_clipboard_data_chunk_is_one_reply_at_every_split() {
 #[test]
 fn a_clipboard_mode_report_is_a_reply_and_other_modes_stay_controls() {
     let mut parser = InputParser::new();
-    let events = feed(&mut parser, b"\x1b[?5522;2$y\x1b[?1049;2$y", 1);
+    let events = feed(&mut parser, b"\x1b[?5522;2$y\x1b[?1048;2$y", 1);
     assert_eq!(
         events[0],
         InputEvent::Reply {

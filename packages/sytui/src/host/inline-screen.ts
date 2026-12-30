@@ -8,7 +8,12 @@ import type { NativeSessionHandle } from "./native-public-types.ts";
 
 type NativeInlineSession = Pick<
   NativeSessionHandle,
-  "setFooterRows" | "writeAbove" | "rewriteAbove" | "clearScrollback" | "writeTerminalSequence"
+  | "setFooterRows"
+  | "writeAbove"
+  | "wroteAbove"
+  | "rewriteAbove"
+  | "clearScrollback"
+  | "writeTerminalSequence"
 >;
 
 /** Screens whose terminal is owned by a native session, which prints on their behalf. */
@@ -16,6 +21,12 @@ const nativeBindings = new WeakMap<InlineScreen, (session: NativeInlineSession) 
 
 export function bindNativeInlineScreen(inline: InlineScreen, session: NativeInlineSession): void {
   nativeBindings.get(inline)?.(session);
+}
+
+/** Rows on their way to the terminal. */
+export interface RowsUnderway {
+  /** Whether they are on the terminal, for a process that exits and hears no promise any more. */
+  onTerminal?: () => boolean;
 }
 
 /** Inline split-footer controls: a resizable live footer under rows committed to scrollback. */
@@ -37,8 +48,11 @@ export interface InlineScreen {
   disturbances(): number;
   /** Send a sequence that draws nothing, such as a working directory report. */
   report(sequence: string): Promise<void>;
-  /** Append rows at the bottom of the area above the footer, scrolling older rows into scrollback. */
-  writeAbove(rows: readonly string[]): Promise<void>;
+  /**
+   * Append rows at the bottom of the area above the footer, scrolling older rows into scrollback.
+   * `underway` learns how to ask for them.
+   */
+  writeAbove(rows: readonly string[], underway?: RowsUnderway): Promise<void>;
   /**
    * Lay rows written above out again after a width change: `replaced` (on screen) become `rows`
    * from `kept` on. A terminal that cannot reach them, or is given `null` for them, is cleared
@@ -80,6 +94,17 @@ export function createInlineScreen(
   };
   let native: NativeInlineSession | null = null;
   let disturbances = 0;
+  let tickets = 0;
+  const writeNative = (
+    terminal: NativeInlineSession,
+    rows: readonly string[],
+    underway: RowsUnderway | undefined,
+  ): Promise<void> => {
+    tickets += 1;
+    const ticket = tickets;
+    if (underway !== undefined) underway.onTerminal = () => terminal.wroteAbove?.(ticket) === true;
+    return terminal.writeAbove?.(rows, ticket) ?? unsupported("writeAbove");
+  };
   const inline: InlineScreen = Object.freeze({
     disturbances: (): number => disturbances,
     placeFooter(options: { readonly anchorCursor: boolean; readonly clearOnExit: boolean }): void {
@@ -103,11 +128,9 @@ export function createInlineScreen(
       if (native === null) handle().report(bytes);
       else await native.writeTerminalSequence?.(bytes);
     },
-    async writeAbove(rows: readonly string[]): Promise<void> {
+    async writeAbove(rows: readonly string[], underway?: RowsUnderway): Promise<void> {
       disturbances += 1;
-      await (native === null
-        ? handle().writeAbove(rows)
-        : (native.writeAbove?.(rows) ?? unsupported("writeAbove")));
+      await (native === null ? handle().writeAbove(rows) : writeNative(native, rows, underway));
       const { renderOffset, terminalWidth } = session.snapshot.geometry;
       if (renderOffset <= 1 || rows.some((row) => canOutgrow(row, renderOffset, terminalWidth))) {
         session.invalidateBaseline();

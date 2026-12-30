@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { detectEnvironment } from "../../src/terminal-services/environment.ts";
 import { nativeTerminalProgress } from "../../src/terminal-services/progress.ts";
 
-function progressOn(environment: Readonly<Record<string, string>>) {
+function progressOn(environment: Readonly<Record<string, string>>, refuses = false) {
   const written: string[] = [];
   const progress = nativeTerminalProgress(
     {
       session: {
         writeTerminalSequence: (sequence: Uint8Array): Promise<void> => {
+          if (refuses) return Promise.reject(new Error("requires a physical terminal"));
           written.push(Buffer.from(sequence).toString("utf8"));
           return Promise.resolve();
         },
@@ -41,6 +42,13 @@ describe("terminal progress", () => {
     await terminalProgress({ value: 0.5 });
     await restore();
     expect(written).toEqual(["\x1b]9;4;1;50\x07", "\x1b]9;4;0;\x07"]);
+  });
+
+  it("leaves nothing to remove at exit when the terminal refused it", async () => {
+    const listeners = process.listenerCount("exit");
+    const { terminalProgress } = progressOn(GHOSTTY, true);
+    expect(await terminalProgress({ value: 1 })).toMatchObject({ set: false });
+    expect(process.listenerCount("exit")).toBe(listeners);
   });
 
   it("writes nothing to a terminal that would show a notification instead", async () => {

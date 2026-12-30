@@ -2,10 +2,30 @@
 
 use std::sync::atomic::AtomicBool;
 
-use sytui_terminal::{KittyFrameEnvelope, TerminalColorDepth};
+use sytui_terminal::{
+    KittyFrameEnvelope, TerminalColorDepth, TerminalIdentity, TerminalInputEvent, set_background,
+};
 
-use super::{NativeGraphicsRoute, NativeTerminal};
+use super::{NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend};
 use crate::BindingResult;
+
+/// Where the background the terminal showed before the app comes from, which says how to give it
+/// back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum BackgroundOrigin {
+    #[default]
+    Unknown,
+    /// The terminal was asked for its configured background.
+    Asked,
+    /// Its settings, which it goes back to when told to (OSC 111). It may choose another colour
+    /// later, as at night, so the colour is not written.
+    Settings,
+    /// A program set it, such as a shell theme (OSC 11): the settings hold another one.
+    Program,
+}
+
+/// Ask for the configured background, behind which comes a device-attributes request.
+const CONFIGURED_BACKGROUND_QUERY: &[u8] = b"\x1b]111\x1b\\\x1b]11;?\x1b\\\x1b[c";
 
 impl NativeTerminal {
     /// Sets the terminal's background to the colour at the page's four corners, so that no frame
@@ -21,14 +41,70 @@ impl NativeTerminal {
             self.paints_margin().then(|| corner_background(screen)).flatten().and_then(|corners| {
                 margin_beside(corners, own, |color| screen.shows_background(color))
             });
-        if wanted == self.margin_colour {
+        let asks = wanted.is_some()
+            && self.background_origin == BackgroundOrigin::Unknown
+            // An answer to another question would be taken for this one's.
+            && self.unanswered_da1_probes.is_empty()
+            && !self.app_asked_background;
+        if wanted == self.margin_colour && !asks {
             return Ok(());
         }
-        let bytes = wanted.map_or_else(|| b"\x1b]111\x1b\\".to_vec(), set_background);
+        let mut bytes = if asks { CONFIGURED_BACKGROUND_QUERY.to_vec() } else { Vec::new() };
+        bytes.extend(wanted.map_or_else(|| self.own_background_bytes(), set_background));
         let envelope = KittyFrameEnvelope::new(bytes);
         self.write_envelope(&envelope, None, envelope.len().max(1), cancel)?;
         self.margin_colour = wanted;
+        if asks {
+            self.background_origin = BackgroundOrigin::Asked;
+            self.track_da1(None);
+        }
         Ok(())
+    }
+
+    /// The colour to write to show the terminal's own background again; `None` where it is the
+    /// configured one.
+    fn own_background_to_write(&self) -> Option<[u8; 3]> {
+        self.identity
+            .default_background()
+            .filter(|_| self.background_origin != BackgroundOrigin::Settings)
+    }
+
+    fn own_background_bytes(&self) -> Vec<u8> {
+        self.own_background_to_write().map_or_else(|| b"\x1b]111\x1b\\".to_vec(), set_background)
+    }
+
+    /// Tell the session which background to give back when it ends.
+    pub(super) fn follow_own_background(&mut self) {
+        let own = self.own_background_to_write();
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.set_outer_background(own),
+            NativeTerminalBackend::Injected { session, .. } => session.set_outer_background(own),
+        }
+        self.note_changes();
+    }
+
+    /// Take in the answer to the question for the configured background, which is not the colour the
+    /// terminal shows. Returns whether `record` is that answer.
+    pub(super) fn take_configured_background(&mut self, record: &TerminalInputEvent) -> bool {
+        let mut answers = TerminalIdentity::default();
+        answers.observe(record);
+        let answer = answers.default_background();
+        if self.background_origin != BackgroundOrigin::Asked {
+            self.app_asked_background &= answer.is_none();
+            return false;
+        }
+        if answer.is_none() && answers.device_attributes().is_none() {
+            return false;
+        }
+        // Without an answer the colour told at start is still the one to go back to.
+        self.background_origin = if answer.is_some() && answer == self.identity.default_background()
+        {
+            BackgroundOrigin::Settings
+        } else {
+            BackgroundOrigin::Program
+        };
+        self.follow_own_background();
+        answer.is_some()
     }
 
     /// The terminal's own background, which no cell of a screen the app owns may be sent in: a
@@ -39,7 +115,7 @@ impl NativeTerminal {
 
     /// Only a terminal that told its own background is known to take another, and only a screen
     /// the app owns has a margin of its own. A multiplexer would colour its pane, not the margin.
-    fn paints_margin(&self) -> bool {
+    pub(super) fn paints_margin(&self) -> bool {
         self.draws_own_screen
             && !self.behind_tmux
             && !self.inside_pane
@@ -55,11 +131,11 @@ impl NativeTerminal {
             && self.capabilities().color_depth == TerminalColorDepth::TrueColor
     }
 
-    /// `query` with the margin's colour taken back around it, so the terminal answers with its
-    /// own background and not with the one set here.
+    /// `query` with the terminal's own background shown around it, so the terminal answers with that
+    /// and not with the margin's colour. One that comes from its settings can have changed since.
     pub(super) fn around_own_background(&self, query: Vec<u8>) -> Vec<u8> {
         let Some(margin) = self.margin_colour else { return query };
-        let mut bytes = b"\x1b]111\x1b\\".to_vec();
+        let mut bytes = self.own_background_bytes();
         bytes.extend(query);
         bytes.extend(set_background(margin));
         bytes
@@ -90,10 +166,6 @@ fn margin_beside(
         .map(|blue| [red, green, blue])
         .chain(beside(green).map(|green| [red, green, blue]))
         .find(|&color| own != Some(color) && sent_for_own != Some(color) && !shown(color))
-}
-
-fn set_background([red, green, blue]: [u8; 3]) -> Vec<u8> {
-    format!("\x1b]11;#{red:02x}{green:02x}{blue:02x}\x1b\\").into_bytes()
 }
 
 /// The background all four corner cells are drawn in, when it is one 24-bit colour.
@@ -130,8 +202,9 @@ mod tests {
 
     use sytui_terminal::TerminalIoError;
 
-    use super::super::NativeTerminalBackend;
-    use super::{NativeTerminal, margin_beside, shared_by_corners};
+    use super::{
+        BackgroundOrigin, NativeTerminal, NativeTerminalBackend, margin_beside, shared_by_corners,
+    };
 
     #[test]
     fn the_margin_takes_a_colour_only_when_all_four_corners_share_it() {
@@ -188,6 +261,42 @@ mod tests {
         io.queue_write_result(Err(TerminalIoError::Failed));
         terminal.write_control_sequence(b"\x07", &cancel).expect_err("refused write");
         assert_eq!(terminal.margin_colour, None);
+    }
+
+    /// A terminal that showed `own` when the app started and has the margin's colour now, after it
+    /// answered the question for its configured background with `configured`.
+    fn asked_for_configured(own: &str, configured: &str) -> NativeTerminal {
+        let mut terminal = NativeTerminal::new_probing_for_test();
+        terminal.receive_for_test(format!("\x1b]11;{own}\x1b\\").as_bytes());
+        terminal.margin_colour = Some([16, 20, 24]);
+        terminal.background_origin = BackgroundOrigin::Asked;
+        terminal.receive_for_test(format!("\x1b]11;{configured}\x1b\\").as_bytes());
+        terminal
+    }
+
+    #[test]
+    fn a_background_a_program_had_set_comes_back_and_a_configured_one_is_left_to_the_settings() {
+        const SHELL: &str = "rgb:2020/3030/5050";
+        for (configured, back) in
+            [("rgb:0000/0000/0000", "\x1b]11;#203050\x1b\\"), (SHELL, "\x1b]111\x1b\\")]
+        {
+            let mut terminal = asked_for_configured(SHELL, configured);
+            assert_eq!(terminal.identity.default_background(), Some([0x20, 0x30, 0x50]));
+            assert_eq!(
+                terminal.around_own_background(b"?".to_vec()),
+                format!("{back}?\x1b]11;#101418\x1b\\").into_bytes()
+            );
+            terminal.take_output(usize::MAX).expect("startup questions");
+            terminal
+                .write_control_sequence(b"\x1b]11;#101418\x1b\\", &AtomicBool::new(false))
+                .expect("margin");
+            terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+            let output = terminal.take_output(usize::MAX).expect("output");
+            let output = String::from_utf8_lossy(&output);
+            let (_, restored) = output.split_once("#101418\x1b\\").expect("margin");
+            assert!(restored.contains(back), "{restored:?}");
+            assert_eq!(restored.matches("\x1b]11").count(), 1, "{restored:?}");
+        }
     }
 
     #[test]

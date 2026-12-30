@@ -7,10 +7,11 @@ use sytui_terminal::{TerminalIoError, TerminalSize};
 
 use super::super::bytes::PaintedRow;
 use super::screen::{Emulated, Screen};
-use super::{SplitFooterSettings, answer, footer_of};
+use super::{SplitFooterSettings, answer, answer_alternate_screen, footer_of};
 use crate::terminal::{NativeTerminal, NativeTerminalBackend};
 
 mod cuts;
+mod overlay;
 mod random;
 mod refusals;
 mod resizes;

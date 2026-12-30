@@ -375,6 +375,7 @@ fn take_terminal_back(
 }
 
 fn write_split_footer(
+    state: &Mutex<SessionState>,
     runtime: &mut WorkerRuntime,
     operation: &SplitFooterOp,
     cancel: &AtomicBool,
@@ -382,7 +383,14 @@ fn write_split_footer(
     let terminal = &mut runtime.terminal;
     match operation {
         SplitFooterOp::SetRows(rows) => terminal.set_footer_rows(*rows, cancel),
-        SplitFooterOp::WriteAbove(rows) => terminal.write_above(rows, cancel),
+        SplitFooterOp::WriteAbove { rows, ticket } => {
+            terminal.write_above(rows, cancel)?;
+            // Whatever becomes of the session now, the rows are on the terminal.
+            if let Some(ticket) = ticket {
+                crate::lock::lock(state).written_above.add(*ticket);
+            }
+            Ok(())
+        }
         SplitFooterOp::RewriteAbove { replaced: Some(replaced), rows, kept } => {
             terminal.rewrite_above(replaced, rows, *kept, cancel)
         }
@@ -462,7 +470,7 @@ fn execute_terminal_control(
                 }
                 NativeTerminalControl::ReplayModes { .. } => runtime.terminal.replay_modes(cancel),
                 NativeTerminalControl::SplitFooter { operation, .. } => {
-                    write_split_footer(runtime, operation, cancel)
+                    write_split_footer(state, runtime, operation, cancel)
                 }
             };
             match written {

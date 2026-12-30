@@ -6,6 +6,7 @@ import { followScreen } from "./settled.ts";
 import { logEvent, logSuppressedFailure } from "./core/logging.ts";
 import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
 import { routeCapturedOutput } from "./host/captured-output.ts";
+import type { CaptureRoute } from "./host/captured-rows.ts";
 import { bindNativeInlineScreen } from "./host/inline-screen.ts";
 import { footerHeightRows } from "./host/screen.ts";
 import { rejectUnsupportedNodeScreenMode } from "./host/terminal-assembly-validation.ts";
@@ -515,9 +516,7 @@ function routeSplitFooterOutput<State>(
   sink: CapturedRowsSink | undefined,
 ): (() => Promise<void>) | null {
   if (assembled.session.snapshot.screenMode !== "split-footer") return null;
-  const end = routeCapturedOutput(
-    sink === undefined ? (rows) => assembled.inline.writeAbove(rows) : (rows) => sink.write(rows),
-  );
+  const end = routeCapturedOutput(sink === undefined ? assembled.inline.writeAbove : sink.write);
   return sink === undefined ? end : () => sink.finish(end());
 }
 
@@ -562,7 +561,7 @@ function sessionRenderDimensions(
 
 /** Writes captured output above a split footer in turn with the app's other rows. */
 export interface CapturedRowsSink {
-  readonly write: (rows: readonly string[]) => Promise<void>;
+  readonly write: CaptureRoute;
   /** Waits for `ended`, the end of what was written, without holding a close up. */
   readonly finish: (ended: Promise<void>) => Promise<void>;
 }

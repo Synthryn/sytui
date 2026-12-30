@@ -74,7 +74,7 @@ impl NativeTerminal {
                 self.arm_colors_again();
             }
             self.settle_awaited_tmux_name();
-            return Ok(());
+            return self.ask_for_overlays();
         }
         let Some(route) = self.declared_tmux.route_outside.filter(|_| self.behind_tmux) else {
             return Ok(());

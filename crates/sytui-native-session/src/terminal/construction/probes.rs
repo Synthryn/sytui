@@ -485,7 +485,7 @@ impl NativeTerminal {
 
     /// Terminals answer DA1 requests in order, so every request is counted, also the one that ends a
     /// graphics query. An uncounted answer would settle the next probe before its own answer came.
-    pub(super) fn track_da1(&mut self, settles: Option<sytui_terminal::ProbeToken>) {
+    pub(in crate::terminal) fn track_da1(&mut self, settles: Option<sytui_terminal::ProbeToken>) {
         if self.unanswered_da1_probes.len() >= MAX_TRACKED_DA1_PROBES {
             let _ = self.take_da1();
         }
@@ -589,7 +589,7 @@ impl NativeTerminal {
             (identity.draws_scaled_text(), identity.draws_styled_underlines())
         };
         let before = drawn(&self.identity);
-        if self.identity.observe(record) {
+        if self.take_identity_answer(record) {
             // A host repaints on this count: the frames so far were written for the old answer.
             if before != drawn(&self.identity) {
                 self.graphics_reupload_generation += 1;

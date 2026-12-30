@@ -5,6 +5,7 @@
 
 mod backend;
 mod carry;
+mod changes;
 mod commit;
 mod construction;
 mod cursor;
@@ -391,6 +392,11 @@ pub(super) struct NativeTerminal {
     prints_apc: bool,
     /// The background set around the grid, `None` while the terminal shows its own.
     margin_colour: Option<[u8; 3]>,
+    background_origin: margin::BackgroundOrigin,
+    /// The app has asked for the background itself and has no answer yet.
+    app_asked_background: bool,
+    /// What was last left for the watcher to write should the process die.
+    noted_changes: Vec<u8>,
     /// Zellij or GNU screen is in between, where a background colours a pane and not the margin.
     inside_pane: bool,
     /// The user asked for the words of pictures of text in the cells under them.

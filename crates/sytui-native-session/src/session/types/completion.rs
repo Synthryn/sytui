@@ -62,7 +62,12 @@ pub enum SplitFooterOp {
     /// Set the footer height in rows.
     SetRows(u16),
     /// Append rows above the footer.
-    WriteAbove(Vec<String>),
+    WriteAbove {
+        /// The rows, each a line of its own.
+        rows: Vec<String>,
+        /// The caller's number for this write, higher than those before, to ask about it later.
+        ticket: Option<u32>,
+    },
     /// Lay rows written above the footer out again. `replaced` are those still right above it,
     /// to be swapped for `rows[kept..]`; when either set does not fit on screen, or `replaced`
     /// is `None`, the screen and scrollback are cleared and all of `rows` written again.
@@ -78,12 +83,29 @@ pub enum SplitFooterOp {
     ClearScrollback,
 }
 
+/// The numbered writes the terminal took, as runs without a gap: few are refused.
+#[derive(Debug, Default)]
+pub(crate) struct WrittenTickets(Vec<std::ops::RangeInclusive<u32>>);
+
+impl WrittenTickets {
+    pub(crate) fn add(&mut self, ticket: u32) {
+        match self.0.last_mut() {
+            Some(run) if run.end().checked_add(1) == Some(ticket) => *run = *run.start()..=ticket,
+            _ => self.0.push(ticket..=ticket),
+        }
+    }
+
+    pub(crate) fn contains(&self, ticket: u32) -> bool {
+        self.0.iter().rev().any(|run| run.contains(&ticket))
+    }
+}
+
 impl SplitFooterOp {
     pub(crate) fn len(&self) -> usize {
         match self {
             Self::SetRows(_) | Self::ClearScrollback => 1,
             // No rows are work too: the ones they replace go away.
-            Self::WriteAbove(rows) | Self::RewriteAbove { rows, .. } => {
+            Self::WriteAbove { rows, .. } | Self::RewriteAbove { rows, .. } => {
                 rows.iter().map(|row| row.len() + 2).sum::<usize>().max(1)
             }
         }
@@ -347,4 +369,21 @@ pub struct InputFeedAck {
     pub count: u32,
     /// Admission identifier assigned to the feed, when events were admitted.
     pub admission_id: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WrittenTickets;
+
+    #[test]
+    fn a_refused_write_is_told_from_the_ones_around_it() {
+        let mut written = WrittenTickets::default();
+        for ticket in [1, 2, 4, 5] {
+            written.add(ticket);
+        }
+        assert_eq!(
+            (1..=6).filter(|&ticket| written.contains(ticket)).collect::<Vec<_>>(),
+            [1, 2, 4, 5]
+        );
+    }
 }

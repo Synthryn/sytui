@@ -1,11 +1,12 @@
 //! Who the terminal is and which colours it draws with: the questions and what their answers change.
 
-use sytui_terminal::DEFAULT_COLORS_QUERY;
+use sytui_terminal::{ALTERNATE_SCREEN_QUERY, DEFAULT_COLORS_QUERY};
 
 use super::{
     Arc, BindingError, BindingResult, DEVICE_ATTRIBUTES_QUERY, KittyFrameEnvelope,
     NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend, TerminalInputEvent,
 };
+use crate::terminal::split_footer::SplitFooter;
 
 /// How long tmux may take to learn the colours of the terminal around it.
 const TMUX_COLORS_WAIT_MS: u64 = 2_000;
@@ -66,6 +67,20 @@ impl NativeTerminal {
         Ok(())
     }
 
+    /// Ask tmux whether it shows an alternate screen at all, which its configuration decides: a
+    /// split footer draws its menus there.
+    pub(in crate::terminal) fn ask_for_overlays(&mut self) -> BindingResult<()> {
+        if !self.split_footer.as_mut().is_some_and(SplitFooter::take_overlay_question) {
+            return Ok(());
+        }
+        let envelope =
+            KittyFrameEnvelope::new([ALTERNATE_SCREEN_QUERY, DEVICE_ATTRIBUTES_QUERY].concat());
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
+        self.track_da1(None);
+        Ok(())
+    }
+
     /// Says the caret's colour again. A theme change replaces it in the terminal without a word,
     /// and until the next frame the caret can have the page's own colour.
     pub(super) fn restate_cursor_color(&mut self) -> BindingResult<()> {
@@ -77,6 +92,11 @@ impl NativeTerminal {
         let envelope = KittyFrameEnvelope::new(color);
         let cancel = Arc::clone(&self.cancel);
         self.write_envelope(&envelope, None, envelope.len().max(1), &cancel).map(|_| ())
+    }
+
+    /// Take in an answer about the terminal itself; returns whether it was one.
+    pub(super) fn take_identity_answer(&mut self, record: &TerminalInputEvent) -> bool {
+        self.take_configured_background(record) || self.identity.observe(record)
     }
 
     /// Whether `record` says the terminal's colours may have changed: its own report, or the
@@ -127,12 +147,14 @@ impl NativeTerminal {
                 BindingError::invalid_state(format!("native bidi layout failed: {error}"))
             })?;
         }
-        if self.identity.keyboard_protocol() {
+        if let Some(flags) = self.identity.keyboard_flags() {
             match &mut self.backend {
                 NativeTerminalBackend::Physical { session, .. } => {
+                    session.set_outer_key_flags(flags);
                     session.confirm_keyboard_protocol()
                 }
                 NativeTerminalBackend::Injected { session, .. } => {
+                    session.set_outer_key_flags(flags);
                     session.confirm_keyboard_protocol()
                 }
             }
@@ -151,6 +173,7 @@ impl NativeTerminal {
         {
             session.set_reported_cursor_shape(shape);
         }
+        self.follow_own_background();
         self.follow_terminal_name()?;
         // Over SSH nothing but its answers tells Apple Terminal, so the first graphics question
         // is dropped here, before it is written.

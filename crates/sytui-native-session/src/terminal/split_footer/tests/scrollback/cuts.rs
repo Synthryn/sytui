@@ -17,11 +17,12 @@ const TERMINALS: [Emulated; 6] = [
 /// One write of the app, which may fail.
 type Write = fn(&mut Inline);
 
-const WRITES: [(&str, Write); 7] = [
+const WRITES: [(&str, Write); 8] = [
     ("print", |inline| print(inline, 2)),
     ("print over the footer", |inline| print(inline, 10)),
     ("shorter footer", |inline| resize_footer(inline, 2)),
     ("taller footer", |inline| resize_footer(inline, 7)),
+    ("menu", |inline| resize_footer(inline, 10)),
     ("frame", |inline| {
         let _cut =
             inline.send_frame("\x1b[2J\x1b[H\x1b[44m~a\x1b[2;1H~b\x1b[4;1H~d\x1b[2;2H\x1b[?25h");
@@ -48,6 +49,9 @@ fn resize_footer(inline: &mut Inline, rows: u16) {
 /// An app with a footer of four rows on a page with a colour, under some printed lines.
 fn app(terminal: Emulated, anchor_cursor: bool, clear_on_exit: bool, lines: u16) -> Inline {
     let mut inline = Inline::new(anchor_cursor, 1, terminal);
+    if terminal == Emulated::Tmux {
+        answer_alternate_screen(&mut inline.terminal);
+    }
     let footer = inline.terminal.split_footer.as_mut().expect("footer");
     footer.settings.clear_on_exit = clear_on_exit;
     inline.write(lines);

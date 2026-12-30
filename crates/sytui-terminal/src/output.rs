@@ -14,7 +14,6 @@ pub(crate) const SHOW_CURSOR: &[u8] = b"\x1b[?25h";
 pub(crate) const RESET_BACKGROUND_COLOR: &[u8] = b"\x1b]111\x1b\\";
 pub(crate) const RESET_CURSOR_COLOR: &[u8] = b"\x1b]112\x1b\\";
 /// DECSCUSR 0: return the cursor to the shape the terminal is configured with.
-pub(crate) const RESET_CURSOR_SHAPE: [u8; 5] = *b"\x1b[0 q";
 /// DECSTBM without parameters: the scroll region is the whole screen again.
 pub(crate) const RESET_SCROLL_REGION: &[u8] = b"\x1b[r";
 /// DEC private mode 69 off: no left and right margins.
@@ -91,8 +90,8 @@ pub(crate) struct OutputState {
     cursor_color: Option<[u8; 7]>,
     /// A DECSCUSR chose a cursor shape and no `CSI 0 SP q` has restored the default.
     cursor_shaped: bool,
-    /// A DECSCUSR chose a shape at some time and the one found at start is not written back yet:
-    /// `CSI 0 SP q` alone gives the configured shape, which may be another one.
+    /// A DECSCUSR was written and the shape found at start is not written back yet: `CSI 0 SP q`
+    /// gives the configured shape, which may be another one.
     cursor_reshaped: bool,
     /// A DECSTBM set a scroll region and no `CSI r` has reset it.
     scroll_region: bool,
@@ -184,6 +183,11 @@ impl OutputState {
     pub(crate) const fn cursor_shape_restored(&mut self) {
         self.cursor_shaped = false;
         self.cursor_reshaped = false;
+    }
+
+    /// The background the terminal showed before was written back.
+    pub(crate) const fn background_restored(&mut self) {
+        self.background_colored = false;
     }
 
     pub(crate) const fn background_colored(self) -> bool {
@@ -336,6 +340,7 @@ impl OutputState {
         if final_byte == b'q' {
             if csi.is(b" ") || csi.is(b"0 ") {
                 self.cursor_shaped = false;
+                self.cursor_reshaped = true;
             } else if (b'1'..=b'6').any(|digit| csi.is(&[digit, b' '])) {
                 self.cursor_shaped = true;
                 self.cursor_reshaped = true;

@@ -47,6 +47,16 @@ pub(crate) enum Emulated {
     Xterm,
 }
 
+/// What the main screen held when the alternate one was shown.
+#[derive(Clone)]
+struct Main {
+    columns: usize,
+    lines: Vec<Line>,
+    row: usize,
+    column: usize,
+}
+
+#[derive(Clone)]
 pub(crate) struct Screen {
     columns: usize,
     history: Vec<Line>,
@@ -63,6 +73,8 @@ pub(crate) struct Screen {
     /// feed at the last row and not with inserted or deleted lines; one that scrolled off the
     /// screen has a negative row.
     pictures: BTreeMap<(u32, u32), isize>,
+    /// While the alternate screen is shown.
+    main: Option<Main>,
     pub(crate) terminal: Emulated,
 }
 
@@ -78,13 +90,44 @@ impl Screen {
             concealed: false,
             saved: (0, 0),
             pictures: BTreeMap::new(),
+            main: None,
             terminal: Emulated::Ghostty,
         }
     }
 
-    /// Lines as written: wrapped rows joined, trailing blanks dropped.
+    /// Lines of the main screen as written: wrapped rows joined, trailing blanks dropped.
     pub(crate) fn text(&self) -> Vec<String> {
-        joined(self.history.iter().chain(&self.lines))
+        let mut screen = self.clone();
+        screen.leave_alternate();
+        joined(screen.history.iter().chain(&screen.lines))
+    }
+
+    pub(crate) fn shows_alternate(&self) -> bool {
+        self.main.is_some()
+    }
+
+    /// As tmux does: entering it twice does nothing.
+    fn enter_alternate(&mut self) {
+        if self.main.is_none() {
+            let lines = vec![Line::default(); self.lines.len()];
+            self.main = Some(Main {
+                columns: self.columns,
+                lines: std::mem::replace(&mut self.lines, lines),
+                row: self.row,
+                column: self.column,
+            });
+        }
+    }
+
+    /// As tmux does: the main screen comes back at its old size and is resized then.
+    fn leave_alternate(&mut self) {
+        let Some(main) = self.main.take() else { return };
+        let size = [self.columns, self.lines.len()].map(|side| u16::try_from(side).expect("size"));
+        (self.columns, self.lines) = (main.columns, main.lines);
+        (self.row, self.column) = (main.row, main.column);
+        if (usize::from(size[0]), usize::from(size[1])) != (self.columns, self.lines.len()) {
+            self.resize(size[0], size[1]);
+        }
     }
 
     /// Rows that have scrolled off the screen.
@@ -233,7 +276,10 @@ impl Screen {
 
     fn line_feed(&mut self) {
         if self.row + 1 == self.lines.len() {
-            self.history.push(self.lines.remove(0));
+            let first = self.lines.remove(0);
+            if self.main.is_none() {
+                self.history.push(first);
+            }
             self.lines.push(Line::default());
             self.scroll_pictures(-1);
         } else {
@@ -244,6 +290,11 @@ impl Screen {
     fn control(&mut self, parameters: &str, last: char) {
         if parameters == "?7" {
             self.autowrap = last == 'h';
+        }
+        match (parameters, last) {
+            ("?1049", 'h') => self.enter_alternate(),
+            ("?1049", 'l') => self.leave_alternate(),
+            _ => {}
         }
         if parameters.starts_with(['?', '>', '=']) || parameters.ends_with(' ') {
             return;
@@ -266,7 +317,10 @@ impl Screen {
                 self.column = (values.next().unwrap_or(1).max(1) - 1).min(right);
             }
             'J' if first == 0 => {
-                if self.terminal == Emulated::Tmux && (self.row, self.column) == (0, 0) {
+                if self.terminal == Emulated::Tmux
+                    && self.main.is_none()
+                    && (self.row, self.column) == (0, 0)
+                {
                     let end = self.lines.iter().rposition(|line| !line.is_blank(self.terminal));
                     let shown = self.lines.iter().take(end.map_or(0, |last| last + 1));
                     self.history.extend(shown.cloned());
@@ -312,6 +366,13 @@ impl Screen {
     /// Fit the lines to the new size as [`Emulated`] says.
     pub(crate) fn resize(&mut self, columns: u16, rows: u16) {
         let (columns, rows) = (usize::from(columns), usize::from(rows));
+        if self.main.is_some() {
+            self.lines.resize(rows, Line::default());
+            self.lines.iter_mut().for_each(|line| line.cells.truncate(columns));
+            self.columns = columns;
+            (self.row, self.column) = (self.row.min(rows - 1), self.column.min(columns - 1));
+            return;
+        }
         let (same_width, shorter) = (columns == self.columns, rows < self.lines.len());
         let kitty = self.terminal == Emulated::Kitty && same_width;
         if kitty && !shorter {

@@ -523,7 +523,7 @@ fn a_suspend_repeats_the_identity_question_only_while_it_is_unanswered() {
             let asked = written.windows(4).any(|bytes| bytes == b"\x1b[?u");
             assert_eq!(asked, !answered, "{route:?}");
             answer_with(&mut terminal, b"\x1b[?0u\x1b[?62;22c");
-            assert!(terminal.identity.keyboard_protocol());
+            assert!(terminal.identity.keyboard_flags().is_some());
         }
     }
 }

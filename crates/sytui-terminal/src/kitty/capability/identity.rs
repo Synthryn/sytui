@@ -67,7 +67,7 @@ pub struct TerminalIdentity {
     device_attributes: Option<String>,
     secondary_attributes: Option<String>,
     graphics_attributes: Option<String>,
-    keyboard_protocol: bool,
+    keyboard_flags: Option<u8>,
     /// Set by an answer to the pointer shape question.
     answered_shapes: Option<PointerShapeNames>,
     true_color: bool,
@@ -77,6 +77,8 @@ pub struct TerminalIdentity {
     text_sizing: TextSizing,
     default_foreground: Option<[u8; 3]>,
     default_background: Option<[u8; 3]>,
+    /// Whether the terminal said it shows its alternate screen, while it was asked to.
+    alternate_screen: bool,
     /// DEC private modes the terminal answered it can switch.
     switchable_modes: u8,
     // Unicode placeholders, then placement relative to a parent below text.
@@ -111,6 +113,10 @@ const TEXT_SIZING_QUERY: &[u8] = b"\x1b7\x1b[H\x1b]66;s=2; \x07\x1b[?6n\x1b8";
 
 /// Ask which pointer shape is shown; only a terminal that takes shapes answers (OSC 22).
 const POINTER_SHAPE_QUERY: &[u8] = b"\x1b]22;?__current__\x1b\\";
+/// Ask whether the alternate screen is shown (DECRQM 1049) between entering and leaving it: tmux can
+/// be configured to ignore both.
+pub const ALTERNATE_SCREEN_QUERY: &[u8] =
+    b"\x1b[?2026h\x1b[?1049h\x1b[?1049$p\x1b[?1049l\x1b[?2026l";
 /// Ask whether the terminal can report the mouse in pixels (DECRQM 1016).
 const PIXEL_MOUSE_QUERY: &[u8] = b"\x1b[?1016$p";
 /// Ask whether the terminal has left and right margins (DECRQM 69).
@@ -203,11 +209,15 @@ impl TerminalIdentity {
                 true
             }
             InputReplyKind::Csi if command == "u" => {
-                self.keyboard_protocol = true;
+                self.keyboard_flags = payload.trim_start_matches('?').parse().ok().or(Some(0));
                 true
             }
             InputReplyKind::Csi if command == "y" => {
                 let Some((mode, state)) = payload.split_once(';') else { return false };
+                if mode == "1049" {
+                    self.alternate_screen = state.trim_end_matches('$') == "1";
+                    return true;
+                }
                 let mode = match mode {
                     "1016" => PIXEL_MOUSE,
                     "2031" => COLOR_SCHEME_REPORTS,
@@ -358,10 +368,10 @@ impl TerminalIdentity {
         self.graphics_attributes.as_deref()
     }
 
-    /// Whether the terminal answered the keyboard-protocol question.
+    /// The Kitty keyboard flags that were set when asked; `None` without the protocol.
     #[must_use]
-    pub const fn keyboard_protocol(&self) -> bool {
-        self.keyboard_protocol
+    pub const fn keyboard_flags(&self) -> Option<u8> {
+        self.keyboard_flags
     }
 
     /// Whether the terminal kept a 24-bit colour it was given.
@@ -386,6 +396,12 @@ impl TerminalIdentity {
     #[must_use]
     pub const fn color_scheme_reports(&self) -> bool {
         self.switchable_modes & COLOR_SCHEME_REPORTS != 0
+    }
+
+    /// Whether the terminal showed its alternate screen when asked to.
+    #[must_use]
+    pub const fn has_alternate_screen(&self) -> bool {
+        self.alternate_screen
     }
 
     /// Whether the terminal can report the mouse in pixels.
@@ -583,7 +599,7 @@ mod identity_tests {
         let mut identity = TerminalIdentity::default();
         observe(&mut identity, b"\x1bP>|xterm.js(5.6.0-beta)\x1b\\\x1b[?0u");
         assert_eq!(identity.version(), Some("xterm.js(5.6.0-beta)"));
-        assert!(identity.keyboard_protocol());
+        assert_eq!(identity.keyboard_flags(), Some(0));
         assert!(identity.draws_no_text_beside_pictures());
         assert!(!identity.is_rex_before_pictures());
     }
@@ -595,7 +611,7 @@ mod identity_tests {
         assert_eq!(identity.secondary_attributes(), Some("1;115;0"));
         assert_eq!(identity.graphics_attributes(), Some("2;0;1000;1000"));
         assert_eq!(identity.device_attributes(), Some("62;1;4"));
-        assert!(!identity.keyboard_protocol());
+        assert_eq!(identity.keyboard_flags(), None);
     }
 
     #[test]

@@ -36,7 +36,7 @@ impl InputParser {
                     && self.csi_intermediates.as_slice() == *b"$"
                     && matches!(
                         (parsed.private_marker, parsed.parameters.first()),
-                        (Some('?'), Some(Some(69 | 1016 | 2026 | 2031 | 5522)))
+                        (Some('?'), Some(Some(69 | 1016 | 1049 | 2026 | 2031 | 5522)))
                             | (None, Some(Some(8)))
                     )
                     && parsed.subparameters.iter().all(|field| field.len() == 1)

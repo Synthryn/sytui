@@ -1,4 +1,5 @@
 mod bidi;
+mod changed;
 mod control;
 mod model;
 mod modes;
@@ -10,6 +11,7 @@ mod shutdown;
 mod tests;
 mod validation;
 
+pub use changed::{ChangedSettings, set_background};
 pub use model::{
     CutOutput, LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
     SessionError, TerminalSession, WritePolicy, WriteReceipt,
