@@ -355,8 +355,15 @@ fn address(parameters: &[u8]) -> Option<(u16, u16)> {
     Some((value(row)?.saturating_sub(1), value(column)?.saturating_sub(1)))
 }
 
-/// Whether `frame` leaves the caret shown or hidden, or `None` when it does not touch it.
-pub(super) fn shows_caret(frame: &[u8]) -> Option<bool> {
+/// Whether `frame` leaves the cursor on a caret, or `None` when it does not touch it. A caret drawn
+/// as a picture has the cursor on its cell unseen: that frame ends in a cursor address.
+pub(super) fn rests_on_caret(frame: &[u8]) -> Option<bool> {
+    let body = frame.strip_suffix(super::END_SYNCHRONIZED).unwrap_or(frame);
+    let last = body.iter().rposition(|&byte| byte == 0x1b).map(|start| &body[start..]);
+    let parameters = last.and_then(|last| last.strip_prefix(b"\x1b[")?.strip_suffix(b"H"));
+    if parameters.and_then(address).is_some() {
+        return Some(true);
+    }
     let last = |needle: &[u8]| frame.windows(needle.len()).rposition(|window| window == needle);
     let (show, hide) = (last(b"\x1b[?25h"), last(b"\x1b[?25l"));
     (show.is_some() || hide.is_some()).then_some(show > hide)

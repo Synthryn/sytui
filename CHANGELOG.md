@@ -429,6 +429,8 @@ All notable changes to SyTUI are documented here. The format follows
 - An app with a precompiled class snapshot no longer ends with "retired style program is still attached" when a new class appears while others are in use.
 - `@synthryn/sytui/testing/pixels`: `capture` no longer fails, or drops rows, on a redraw that edits more than one chunk of an image.
 - `SYTUI_SETTLED_FD` and `capture` report a settled screen after a picture that was sent late.
+- Fields line up with buttons, selects and labels in Kitty: they no longer stand half a row higher.
+- The caret of a field drawn in pixels stands exactly between two letters, in the caret colour. The terminal's cursor is hidden there and still follows for input methods.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

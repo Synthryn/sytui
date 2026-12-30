@@ -42,9 +42,9 @@ impl CompositeFrame {
         }
     }
 
-    /// The row and column of the visible caret among the cells that are sent.
-    pub(crate) fn sent_caret(&self) -> Option<(usize, usize)> {
-        let cursor = self.cursor.filter(|cursor| cursor.visible())?;
+    /// The row and column among the cells that are sent of the caret, when it is `visible` or not.
+    pub(crate) fn sent_caret(&self, visible: bool) -> Option<(usize, usize)> {
+        let cursor = self.cursor.filter(|cursor| cursor.visible() == visible)?;
         let (row, column) = (cursor.row(), cursor.column());
         Some(match self.sent {
             SentCells::Turned(_) => (row, self.screen.caret_column(row, column)),

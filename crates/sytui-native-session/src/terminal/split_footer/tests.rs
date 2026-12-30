@@ -70,6 +70,24 @@ mod split_footer {
         assert_eq!(terminal.pointer_row_offset(), Some(5), "pushed to the foot");
     }
 
+    /// A caret drawn as a picture has the cursor on its cell unseen: the frame ends in its address.
+    #[test]
+    fn the_unseen_cursor_rests_on_the_caret_of_the_footer() {
+        let cursor_after = |caret: &str| {
+            let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+            let mut shown = screen::Screen::new(10, 8);
+            shown.apply(first_write(&mut terminal).as_bytes());
+            for row in ["abc", "abcd"] {
+                let frame = format!("\x1b[?2026h\x1b[1;1H{row}\x1b[0m{caret}\x1b[?2026l");
+                shown.apply(&terminal.split_footer_frame(frame.as_bytes()).expect("footer"));
+            }
+            shown.cursor()
+        };
+        let shown = cursor_after("\x1b[2;4H\x1b[?25h");
+        assert_eq!(cursor_after("\x1b[2;4H"), shown);
+        assert_ne!(cursor_after("\x1b[?25l"), shown);
+    }
+
     #[test]
     fn exit_keeps_the_footer_by_default_and_erases_it_when_asked() {
         for (clear_on_exit, ending) in [(false, "\x1b[2B\r\n"), (true, "\x1b[J")] {

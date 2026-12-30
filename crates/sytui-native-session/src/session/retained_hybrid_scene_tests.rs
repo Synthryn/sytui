@@ -571,8 +571,9 @@ fn assert_hybrid_scene_modal_dismissal(session: &NativeSession, pictures: &mut S
         .expect("dismissed graphics plan")
         .expect("dismissed plan");
     // The panel and the modal are separate translucent groups. The edge of the modal's
-    // shadow only grazes the panel's text, so the two are not merged into one screen surface.
-    assert_eq!(dismissed_plan.resources().len(), 2);
+    // shadow only grazes the panel's text, so the two are not merged into one screen surface. The
+    // third picture is the caret of the focused label.
+    assert_eq!(dismissed_plan.resources().len(), 3);
     assert_eq!(dismissed_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
     pictures.draw(&dismissed_graphics, &dismissed_plan);
     pictures.assert_shows(&dismissed_plan);

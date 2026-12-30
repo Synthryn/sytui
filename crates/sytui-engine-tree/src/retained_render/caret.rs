@@ -1,0 +1,116 @@
+//! The caret of the focused field as a picture of its own, where its text is one.
+//!
+//! The text stands between two rows and its letters between two columns, where the terminal's
+//! cursor cannot go. A small image does: moving the caret moves the image, and nothing is sent
+//! but its new place. The terminal's cursor follows it unseen, for the window of an input method.
+
+use std::hash::Hash;
+
+use super::flatten::repainted;
+use super::lowering::{context_visible_bounds, effective_context_opacity};
+use super::model::{RasterizedContext, paint_rect};
+use super::planning::SurfaceGrid;
+use super::raster_key::RasterKey;
+use super::rasterize::RasterResources;
+use super::text::Caret;
+use crate::{
+    FramePipelineError, GraphicsBudget, PaintNode, PaintOrder, PaintRect, PictureCaret,
+    RasterPromotionPlan,
+};
+
+/// Its place in the source order, past every node. The placement's id is one more, and tmux keeps
+/// 24 bits of that.
+const SOURCE_ORDER: usize = 0x00ff_fffe;
+
+/// Add the caret of the focused field to `items`, over the text it stands in and under whatever is
+/// over that. `None` leaves the caret to the terminal's cursor.
+pub(super) fn place(
+    items: &mut Vec<RasterizedContext>,
+    order: &PaintOrder<'_>,
+    promotion: &RasterPromotionPlan,
+    (grid, budget): (SurfaceGrid<'_>, GraphicsBudget),
+    resources: &mut RasterResources<'_, '_>,
+) -> Result<Option<PictureCaret>, FramePipelineError> {
+    let focused = order.entries().iter().enumerate().rev().find_map(|(position, entry)| {
+        let PaintNode::NativeTextAnchor(anchor) = entry.node else { return None };
+        resources.text.is_focused(anchor).then_some((position, entry, anchor))
+    });
+    let Some((position, entry, anchor)) = focused else { return Ok(None) };
+    let on_cells = !resources.text.will_draw(order, entry)
+        || promotion.fallbacks().iter().any(|text| text.source_order() == entry.source_order);
+    let room = budget.max_placements.min(budget.max_resources).min(budget.max_surfaces);
+    if on_cells || items.len() >= room {
+        return Ok(None);
+    }
+    let Some(Caret { bounds, color: [red, green, blue] }) = resources.text.caret(anchor)? else {
+        return Ok(None);
+    };
+    let device = paint_rect(grid.geometry.device_bounds());
+    let opacity = effective_context_opacity(order, entry.context);
+    let shown = context_visible_bounds(order, entry.context, bounds, device)?;
+    let Some(shown) = shown.filter(|_| opacity != 0) else {
+        return Ok(Some(PictureCaret::Unseen));
+    };
+    if is_covered(order, position, shown)? {
+        return Ok(Some(PictureCaret::Unseen));
+    }
+    let surface = grid.surface(bounds)?;
+    let pixel = [red, green, blue, opacity];
+    let inset = (bounds.x.abs_diff(surface.x), bounds.y.abs_diff(surface.y));
+    let key = RasterKey::derived(|hasher| {
+        "caret".hash(hasher);
+        pixel.hash(hasher);
+        inset.hash(hasher);
+        (bounds.width, bounds.height, surface.width, surface.height).hash(hasher);
+    });
+    let resource = repainted(surface, key, resources.cache, || {
+        let inside = |at: u32, start: u32, length: u32| (start..start + length).contains(&at);
+        let rows = (0..surface.height).flat_map(|y| (0..surface.width).map(move |x| (x, y)));
+        let pixels = rows.map(|(x, y)| {
+            let caret = inside(x, inset.0, bounds.width) && inside(y, inset.1, bounds.height);
+            if caret { pixel } else { [0; 4] }
+        });
+        Some(pixels.flatten().collect())
+    })?;
+    let Some(resource) = resource else { return Ok(None) };
+    // The parts of a cut surface are numbered past the nodes too.
+    let is_free = |id: &usize| items.iter().all(|item| item.source_order != *id);
+    let source_order = (0..=SOURCE_ORDER).rev().find(is_free).unwrap_or(SOURCE_ORDER);
+    let caret = RasterizedContext {
+        source_order,
+        painter_position: position,
+        visible: context_visible_bounds(order, entry.context, surface, device)?,
+        opacity_orders: Vec::new(),
+        text_orders: Vec::new(),
+        placement_orders: Vec::new(),
+        bounds: surface,
+        resource,
+        inside: [Vec::new(), Vec::new(), Vec::new()],
+    };
+    let above = items.partition_point(|item| item.painter_position <= position);
+    items.insert(above, caret);
+    Ok(Some(PictureCaret::Drawn(source_order)))
+}
+
+/// Whether an opaque box painted after `position` lies over `caret`. Cells may draw that box, and
+/// every picture is above the cells.
+fn is_covered(
+    order: &PaintOrder<'_>,
+    position: usize,
+    caret: PaintRect,
+) -> Result<bool, FramePipelineError> {
+    for entry in &order.entries()[position + 1..] {
+        let (bounds, fill) = match entry.node {
+            PaintNode::Rect(rect) => (rect.bounds, rect.fill),
+            PaintNode::RoundedRect(rect) => (rect.bounds, rect.fill),
+            _ => continue,
+        };
+        if fill.alpha == u8::MAX
+            && effective_context_opacity(order, entry.context) == u8::MAX
+            && context_visible_bounds(order, entry.context, bounds, caret)?.is_some()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}

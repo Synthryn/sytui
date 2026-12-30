@@ -3,6 +3,7 @@
 pub(crate) mod block_picture;
 mod border_gap;
 mod canvas_producer;
+mod caret;
 mod corner_split;
 mod damage;
 mod flatten;

@@ -334,8 +334,8 @@ Where the terminal reports window focus, `onFocus` is told of each change.
 An input method composes in the terminal, not in the application. The terminal draws the pre-edit
 text in its own font over the field, at the terminal cursor, which every frame leaves on the caret
 cell of the focused field; the candidate window follows it. The application receives only the
-committed text. On the pixel route the caret is a cell edge, so it can stand apart from
-proportional text.
+committed text. On the pixel route the caret is an image and the terminal cursor is hidden on the
+cell nearest to it, so the pre-edit text can start up to half a cell and half a row beside it.
 
 Composition events (`start`, `update`, `end`, `cancel`) exist only for hosts that embed SyTUI and
 send them. A pre-edit is limited to 16,384 UTF-16 units.

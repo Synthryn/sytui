@@ -194,7 +194,7 @@ fn fill_cells(
 
 /// A surface at `bounds` with the pixels `paint` gives it, or `None` when it gives none.
 /// `key` names everything those pixels depend on.
-fn repainted(
+pub(super) fn repainted(
     bounds: PaintRect,
     key: RasterKey,
     cache: &mut RasterCache,

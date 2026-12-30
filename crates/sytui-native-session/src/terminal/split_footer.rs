@@ -84,7 +84,7 @@ pub(crate) struct SplitFooter {
     pushed: usize,
     /// The footer cell the terminal cursor rests on.
     cursor: Cell,
-    /// Where the last frame shows a caret.
+    /// Where the last frame has its caret, drawn by the terminal or as a picture.
     caret: Option<Cell>,
     background: Vec<u8>,
     repaint: bool,
@@ -141,7 +141,7 @@ impl SplitFooter {
         }
         out.extend_from_slice(AUTOWRAP);
         out.extend_from_slice(b"\x1b[0m");
-        let caret = bytes::shows_caret(frame);
+        let caret = bytes::rests_on_caret(frame);
         if caret == Some(true) && drawn.clipped {
             // Its cell is below the footer; the frame that follows the resize shows it.
             out.extend_from_slice(b"\x1b[?25l");

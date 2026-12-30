@@ -27,11 +27,6 @@ const BURST_GAP_MS = 50;
 const KEY_QUIET_S = 0.2;
 const FRAME_SPLIT_MS = 5;
 const ESC = String.fromCodePoint(27);
-/** The whole write of one caret blink edge: hide the cursor, or park and show it. */
-const CARET_BLINK_EDGE = new RegExp(
-  `^(?:${ESC}\\[\\?25l|${ESC}\\[\\d+;\\d+H${ESC}\\[\\?25h)$`,
-  "u",
-);
 const clickAt = (column, row) => `\x1b[<0;${column};${row}M\x1b[<0;${column};${row}m`;
 // The showcase title is shaped pixel text on the Kitty route, so its first frame is also marked by
 // its first picture. The capability query, which is a graphics command too, must not count.
@@ -434,8 +429,6 @@ async function runSteps({
     screen.feed(data, () => {});
     notePages(screen, geometry.cols, pages, drawn);
     pictured ||= PICTURE.test(seen.slice(-64) + data);
-    // A focused text caret blinks on its own twice a second; that is not an answer to input.
-    if (CARET_BLINK_EDGE.test(data)) return;
     lastOutput = now();
     nodePtyChunks.push({ ms: lastOutput, bytes: Buffer.byteLength(data) });
     seen = (seen + data).slice(-4096);

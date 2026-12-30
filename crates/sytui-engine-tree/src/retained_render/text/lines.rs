@@ -27,6 +27,8 @@ pub(super) struct SeatedText {
     pub(super) cell: (i64, i64),
     pub(super) box_height: i64,
     pub(super) ink_scale: f32,
+    /// How much a transform stretches the columns.
+    pub(super) across: f32,
     pub(super) lines: Vec<SeatedLine>,
 }
 
@@ -137,6 +139,15 @@ impl TextRaster<'_> {
         &mut self,
         anchor: &NativeTextAnchor,
     ) -> Result<Option<SeatedText>, FramePipelineError> {
+        self.seat_rows(anchor, |_, runs| runs)
+    }
+
+    /// [`Self::seated`] with only the runs that `pick` makes of the text's own.
+    pub(super) fn seat_rows(
+        &mut self,
+        anchor: &NativeTextAnchor,
+        pick: impl FnOnce(&TextFrame, Vec<Run>) -> Vec<Run>,
+    ) -> Result<Option<SeatedText>, FramePipelineError> {
         if !self.can_draw(anchor) {
             return Ok(None);
         }
@@ -182,13 +193,14 @@ impl TextRaster<'_> {
                 (false, true) => Face::PerCell,
                 (false, false) => Face::Cells,
             },
-            solved: self.solved(node, placement),
+            solved: self.solved(placement),
         };
         let mono_advance = f32::saturating_from(cell.0) * ratio / device_scale;
         let sizes = (mono_advance, LOGICAL_CELL_HEIGHT * glyph);
         let box_height = grid.down(layout_cell.1 * size);
-        let lines = self.seat_runs(grid.runs(), &grid, &paint, sizes, (box_height, ink_scale))?;
-        Ok(Some(SeatedText { paint, frame, cell, box_height, ink_scale, lines }))
+        let runs = pick(&frame, grid.runs());
+        let lines = self.seat_runs(runs, &grid, &paint, sizes, (box_height, ink_scale))?;
+        Ok(Some(SeatedText { paint, frame, cell, box_height, ink_scale, across: scale_x, lines }))
     }
 
     /// Shape each of `runs` and put it on `grid`. A monospace face is drawn at the size whose

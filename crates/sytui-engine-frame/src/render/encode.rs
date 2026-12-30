@@ -105,30 +105,12 @@ pub fn encode_frame_diff_with_options(
             );
             replacement_context.output.output.push_str(RESET_STYLE);
         }
-        // The terminal cursor is the text caret: park it after every frame because the
-        // patches above leave it wherever the last write ended.
         if options.capabilities.cursor && !options.plain_output {
-            match diff.cursor() {
-                Some((row, column)) => {
-                    replacement_context.output.output.push_str(CARET_SHAPE_BAR);
-                    replacement_context.output.output.push_str(&cursor_position(row, column));
-                    replacement_context.output.output.push_str(SHOW_CURSOR);
-                    // Said when it changes and with a complete repaint. The terminal session says
-                    // it again when the terminal reports that it may have replaced it.
-                    let repainted = full_frame && diff.cursor_color().is_some();
-                    if options.caret_color && (recolors_caret || repainted) {
-                        push_cursor_color(replacement_context.output.output, diff.cursor_color());
-                    }
-                }
-                None if diff.cursor_was_visible() => {
-                    replacement_context.output.output.push_str(HIDE_CURSOR);
-                    replacement_context.output.output.push_str(CARET_SHAPE_DEFAULT);
-                    if options.caret_color && diff.previous_cursor_color().is_some() {
-                        push_cursor_color(replacement_context.output.output, None);
-                    }
-                }
-                None => {}
-            }
+            // Said when it changes and with a complete repaint. The terminal session says it again
+            // when the terminal reports that it may have replaced it.
+            let repainted = full_frame && diff.cursor_color().is_some();
+            let says_color = options.caret_color && (recolors_caret || repainted);
+            park_cursor(replacement_context.output.output, diff, options, says_color);
         }
         if options.capabilities.synchronized_output && !options.plain_output {
             replacement_context.output.output.push_str(END_SYNCHRONIZED_OUTPUT);
@@ -142,6 +124,35 @@ pub fn encode_frame_diff_with_options(
         spans,
         clears_screen: cleared,
     })
+}
+
+/// Put the terminal cursor on the text caret after every frame, because the patches leave it wherever
+/// the last write ended. A caret drawn as a picture has it there unseen.
+fn park_cursor(
+    output: &mut String,
+    diff: &FrameDiff,
+    options: &AnsiEncodeOptions,
+    says_color: bool,
+) {
+    if let Some((row, column)) = diff.cursor() {
+        output.push_str(CARET_SHAPE_BAR);
+        output.push_str(&cursor_position(row, column));
+        output.push_str(SHOW_CURSOR);
+        if says_color {
+            push_cursor_color(output, diff.cursor_color());
+        }
+        return;
+    }
+    if diff.cursor_was_visible() {
+        output.push_str(HIDE_CURSOR);
+        output.push_str(CARET_SHAPE_DEFAULT);
+        if options.caret_color && diff.previous_cursor_color().is_some() {
+            push_cursor_color(output, None);
+        }
+    }
+    if let Some((row, column)) = diff.hidden_cursor() {
+        output.push_str(&cursor_position(row, column));
+    }
 }
 
 /// Whether a cleared screen already shows what writing `patch` would.

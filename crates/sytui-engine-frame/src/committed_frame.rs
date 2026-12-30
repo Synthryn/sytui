@@ -339,8 +339,10 @@ pub fn finish_frame(
             crate::frame_diff::diff_screens(previous_screen, screen, recolored)?
         }
     };
-    let diff =
-        diff.with_caret(composite.sent_caret(), previous.and_then(CompositeFrame::sent_caret));
+    let was = |visible| previous.and_then(|frame| frame.sent_caret(visible));
+    let diff = diff
+        .with_caret(composite.sent_caret(true), was(true))
+        .with_hidden_caret(composite.sent_caret(false), was(false));
     let repaints_blind =
         previous.is_none() && !options.ansi.plain_output && options.ansi.capabilities.cursor;
     let diff =

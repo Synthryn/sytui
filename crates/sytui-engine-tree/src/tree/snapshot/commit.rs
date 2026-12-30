@@ -7,7 +7,7 @@ use super::{
 };
 use sytui_engine_css::style_css::{Rgba, css_color};
 
-use crate::{ROOT_THEME_SCOPE, SelectionColors, ansi_text_color};
+use crate::{PictureCaret, ROOT_THEME_SCOPE, SelectionColors, ansi_text_color};
 
 /// Rasterized surfaces (`None` for a cell fallback) with the plan that places them.
 type PlannedFrame = (
@@ -449,6 +449,13 @@ impl Engine {
                 sidecar,
             )?,
         };
+        // The picture of the caret takes over from the terminal's cursor, unless the terminal does
+        // not show it yet.
+        if graphics.caret().is_some_and(
+            |caret| !matches!(caret, PictureCaret::Drawn(order) if deferred.contains(&order)),
+        ) {
+            composite.hide_cursor();
+        }
         if under_graphics && options.sent_text == crate::SentText::UnderPictures {
             crate::frame_pipeline::hide_words(&mut composite, &mut graphics, &deferred);
         }
