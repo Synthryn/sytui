@@ -35,6 +35,7 @@ const doc: ComponentDoc = {
       default: '"right"',
       description: "The edge the panel is docked to.",
     },
+    { name: "initialFocus", type: "RefObject<DirectHandle | null>", description: "The element focused when it opens; a descendant with autoFocus wins, and without either the first focusable element." },
     {
       name: "className",
       type: "string | function",

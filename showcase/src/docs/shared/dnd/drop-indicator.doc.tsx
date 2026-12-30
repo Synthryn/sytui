@@ -64,7 +64,7 @@ const doc: ComponentDoc = {
       type: "string | (values) => string",
       default:
         '"h-0 border-t-2 border-primary" | "w-0 h-full border-l-2 border-primary" | "px-2 text-ring"',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

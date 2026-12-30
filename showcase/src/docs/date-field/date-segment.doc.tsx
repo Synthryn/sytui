@@ -117,7 +117,7 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | (values) => string",
       default: "placeholder, focus and invalid tinted",
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

@@ -141,7 +141,7 @@ const doc: ComponentDoc = {
       name: "onRemove",
       type: "(keys: Set<Key>) => void",
       description:
-        "Enables Backspace, Delete and the remove button. Removing a selected tag removes every selected one.",
+        "Enables Backspace, Delete and the remove button. Backspace or Delete on a selected tag removes every selected one; the remove button removes its own tag.",
     },
     {
       name: "autoFocus",
@@ -182,7 +182,7 @@ const doc: ComponentDoc = {
     {
       name: "className",
       type: "string | (values) => string",
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",
@@ -207,7 +207,7 @@ const doc: ComponentDoc = {
     { key: "ArrowDown / ArrowUp", action: "Moves to a tag on the next or previous line." },
     { key: "Home / End", action: "Moves to the first or last tag." },
     { key: "Space", action: "Selects or toggles the focused tag." },
-    { key: "Backspace / Delete", action: "Removes the focused tag, or every selected tag." },
+    { key: "Backspace / Delete", action: "Removes the focused tag, or every selected tag when the focused one is selected." },
     { key: "Escape", action: "Clears the selection." },
   ],
   a11y: {

@@ -158,11 +158,13 @@ const doc: ComponentDoc = {
       default: "a block picture",
       description: "What a terminal without graphics shows in place of the pixels.",
     },
+    { name: "rendering", type: "\"smooth\" | \"pixelated\"", description: "pixelated scales with nearest-neighbour sampling. Default smooth." },
+    { name: "onError", type: "(message: string) => void", description: "Called when source cannot be drawn, with the reason." },
     {
       name: "className",
       type: "string | (values) => string",
       default: '"overflow-hidden"',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

@@ -108,11 +108,12 @@ const doc: ComponentDoc = {
       type: "string | null",
       description: '"description" and "errorMessage" are filled by the enclosing field.',
     },
+    { name: "selectable", type: "boolean", description: "Lets the pointer select this text. Default false." },
     {
       name: "className",
       type: "string | (values) => string",
       default: '"text-foreground"',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

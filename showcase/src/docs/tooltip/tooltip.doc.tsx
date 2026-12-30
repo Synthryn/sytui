@@ -53,6 +53,7 @@ const doc: ComponentDoc = {
       type: "(isOpen: boolean) => void",
       description: "Called when it asks to open or close.",
     },
+    { name: "exitDuration", type: "number", description: "Milliseconds it stays after closing, with isExiting true, so an exit animation can play. Default 0." },
     {
       name: "className",
       type: "string | function",

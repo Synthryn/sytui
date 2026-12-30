@@ -67,7 +67,7 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | (values) => string",
       default: '"w-[16px] h-[16px] flex items-center justify-center"',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

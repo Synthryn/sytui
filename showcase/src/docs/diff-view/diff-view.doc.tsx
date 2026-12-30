@@ -162,6 +162,7 @@ const doc: ComponentDoc = {
       description: "The note under a capped view.",
     },
     { name: "emptyLabel", type: "string", description: "The note of a diff with no changed line." },
+    { name: "wrap", type: "boolean", description: "Folds long lines instead of clipping them." },
     { name: "className", type: "string", description: "Added to the root's classes." },
     { name: "id", type: "string", description: "Element id." },
     { name: "ref", type: "Ref<DirectHandle>", description: "The view's host element." },

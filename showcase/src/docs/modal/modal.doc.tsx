@@ -29,6 +29,8 @@ const doc: ComponentDoc = {
     "The surface of a modal: holds a Dialog, centred in the viewport above an inert page. Used alone it makes its own overlay.",
   Demo,
   props: [
+    { name: "initialFocus", type: "RefObject<DirectHandle | null>", description: "The element focused when it opens; a descendant with autoFocus wins, and without either the first focusable element." },
+    { name: "exitDuration", type: "number", description: "Milliseconds it stays after closing, with isExiting true, so an exit animation can play. Default 0." },
     {
       name: "className",
       type: "string | function",

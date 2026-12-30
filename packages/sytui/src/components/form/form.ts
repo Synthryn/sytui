@@ -82,9 +82,9 @@ function topmost(fields: readonly FormField[]): FormField | undefined {
 
 /**
  * Groups fields. Enter in a `TextField` or `SearchField` submits it; `FormStateContext` lets any
- * control submit or reset it. `TextField`, `TextArea`, `SearchField`, `ComboBox`, `Select` and
- * the date and time fields and pickers register with it; `NumberField`, `Checkbox`, `RadioGroup`
- * and `Switch` do not. With `validationBehavior="native"` (the default) an invalid registered
+ * control submit or reset it. `TextField`, `TextArea`, `SearchField`, `NumberField`, `Checkbox`,
+ * `CheckboxGroup`, `RadioGroup`, `Switch`, `TokenField`, `ComboBox`, `Select` and the date and
+ * time fields and pickers register with it. With `validationBehavior="native"` (the default) an invalid registered
  * field blocks the submit, calls `onInvalid` and takes focus.
  */
 export function Form(props: FormProps): ReactElement {

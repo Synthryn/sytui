@@ -165,10 +165,11 @@ const doc: ComponentDoc = {
     },
     { name: "aria-label", type: "string", description: "Names the list." },
     { name: "aria-labelledby", type: "string", description: "Id of the element naming the list." },
+    { name: "dragAndDropHooks", type: "DragAndDropHooks", description: "Drag and drop from useDragAndDrop." },
     {
       name: "className",
       type: "string | (values) => string",
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",
