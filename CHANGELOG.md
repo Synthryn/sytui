@@ -421,6 +421,8 @@ All notable changes to SyTUI are documented here. The format follows
 - Scrolling a translucent panel sends only the parts at the edges of the view again, not the whole panel.
 - A box in the terminal's own background colour stays opaque where the terminal makes its own background translucent: the colour is sent one level off.
 - Right-to-left text on terminal cells reads correctly in xterm and Alacritty, which do not reorder it, and the pointer follows the order shown.
+- A split footer keeps its place when the terminal refuses or cuts short a write: a refused print or height is asked again, and a very large print no longer blocks the ones after it.
+- `TMUX` in the environment alone is no longer taken for tmux, which could erase printed lines when the window was made narrower.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
