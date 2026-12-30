@@ -180,6 +180,7 @@ impl NativeSession {
                         action: event.action,
                         button: event.button,
                         column: event.column,
+                        text_column: event.text_column,
                         row: event.row,
                         delta: event.delta,
                         offset_column: event.offset_column,

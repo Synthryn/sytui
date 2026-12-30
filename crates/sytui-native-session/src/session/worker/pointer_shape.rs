@@ -3,6 +3,7 @@
 use sytui_engine::Engine;
 use sytui_protocol::{HostHandle, PropertyValue, SemanticEvent as ProtocolSemanticEvent};
 
+use super::input::hit_shown_at;
 use super::runtime::WorkerRuntime;
 
 /// Where the pointer was last reported: its column and row, and the 256ths into that cell, zero
@@ -34,7 +35,7 @@ pub(super) fn refresh_pointer_shape(runtime: &mut WorkerRuntime) {
 
 /// The CSS `cursor` keyword of what lies at `pointer`; `None` for a position no hit test takes.
 pub(crate) fn shape_at(engine: &Engine, (column, row, offset): PointerPosition) -> Option<&str> {
-    let hit = engine.resolve_pointer_hit_within(0, column, row, offset).ok()?;
+    let hit = hit_shown_at(engine, 0, (column, row), offset).ok()?;
     Some(hit.map_or("auto", |hit| cursor_at(engine, hit.target())))
 }
 

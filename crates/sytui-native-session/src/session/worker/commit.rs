@@ -2,7 +2,6 @@ use super::rich_budget::RichExecutionBudget;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
 use sytui_engine::{Engine, FramePhase, FramePhaseTrace};
 
-use super::super::coordinator::FrameEncoding;
 use super::super::types::{PendingCommit, SessionState};
 use super::super::{CommittedFrameError, DEFAULT_OUTPUT_BYTES, KittyFrameEnvelope};
 use super::clocks::NativeWorkerCompletionReceipt;
@@ -33,10 +32,7 @@ pub(crate) fn execute_commit(
     let rich_budget = RichExecutionBudget::new(state, pending.rich_resident_bytes);
     let mut pending = pending;
     runtime.deferred_uploads = None;
-    let encoding = FrameEncoding::of(&runtime.terminal, &pending.context);
-    let written_otherwise = runtime
-        .encoded_as
-        .is_some_and(|earlier| encoding.repaints(earlier, runtime.engine.shown_screen()));
+    let written_otherwise = runtime.last_frame_needs_rewriting(&pending.context);
     if runtime.terminal.needs_positioned_repaint()
         || runtime.terminal.split_footer_needs_repaint()
         || runtime.terminal.route_needs_repaint()

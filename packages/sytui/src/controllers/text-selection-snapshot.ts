@@ -64,6 +64,8 @@ export interface TextSelectionPointerInput {
   readonly action?: "cancel" | "move" | "press" | "release" | "wheel";
   readonly button?: "none" | "primary" | "middle" | "secondary";
   readonly column: number;
+  /** The column of the text shown at `column`, where the terminal shows it turned. */
+  readonly textColumn?: number;
   readonly row: number;
   readonly clickCount?: number;
   readonly modifiers?: readonly string[];

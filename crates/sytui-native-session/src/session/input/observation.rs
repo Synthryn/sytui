@@ -147,6 +147,11 @@ pub(crate) fn empty_native_input_event(pending: &PendingInput) -> BindingResult<
             Some(ProtocolSemanticEvent::Pointer { pointer, .. }) => Some(pointer.get().to_string()),
             _ => None,
         },
+        text_column: pending
+            .hit_test
+            .as_ref()
+            .filter(|hit| hit.text_column() != hit.column())
+            .and_then(|hit| u32::try_from(hit.text_column()).ok()),
         ..blank_native_input_event(
             pending.sequence,
             &pending.record.route_generation,
@@ -180,6 +185,7 @@ pub(crate) fn blank_native_input_event(
         action: None,
         button: None,
         column: None,
+        text_column: None,
         row: None,
         offset_column: None,
         offset_row: None,

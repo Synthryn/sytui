@@ -183,6 +183,12 @@ impl NativeTerminal {
         self.painted_route.is_some_and(|painted| painted != self.graphics_route())
     }
 
+    /// Has the host paint the whole page again, for a screen the last frame was written to in
+    /// another way than the terminal takes it.
+    pub(crate) fn ask_for_repaint(&mut self) {
+        self.graphics_reupload_generation += 1;
+    }
+
     /// Whether a frame with cell fallbacks painted now should leave them blank: the first frames
     /// of a local terminal whose startup can still prove graphics, which would replace them.
     /// The window opens with the first frame and is bounded, so a terminal that never answers

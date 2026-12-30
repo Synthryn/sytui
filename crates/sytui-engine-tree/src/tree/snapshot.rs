@@ -291,6 +291,17 @@ impl Engine {
         self.state.last_composite.as_ref().map(crate::CompositeFrame::screen)
     }
 
+    /// The column of the text that the terminal shows at `column` of `row`: another one where the
+    /// last frame was sent with its right-to-left text turned.
+    #[must_use]
+    pub fn text_column(&self, column: i64, row: i64) -> i64 {
+        let Some(frame) = self.state.last_composite.as_ref() else { return column };
+        let (Ok(from_left), Ok(from_top)) = (usize::try_from(column), usize::try_from(row)) else {
+            return column;
+        };
+        i64::try_from(frame.text_column(from_top, from_left)).unwrap_or(column)
+    }
+
     /// The record of the last presented frame that the next frame diffs against.
     #[must_use]
     pub fn frame_baseline(&self) -> FrameBaseline {
