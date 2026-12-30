@@ -92,8 +92,8 @@ fn a_border_class_of_two_pixels_draws_a_heavy_line() {
 
 #[test]
 fn sixteen_colors_judge_text_against_the_authored_background() {
-    // Tailwind gray-300 on gray-600, then gray-700 on green-500.
-    for (ink, fill, entry) in [("d1d5db", "4b5563", 15), ("374151", "22c55e", 14)] {
+    // Tailwind gray-300 on gray-600, then blue-700 on slate-300.
+    for (ink, fill, entry) in [("d1d5db", "4b5563", 15), ("1d4ed8", "cbd5e1", 4)] {
         let mutations = vec![
             view(handle(2), handle(1)),
             style(handle(2), "background", word(&format!("truecolor:{fill}"))),

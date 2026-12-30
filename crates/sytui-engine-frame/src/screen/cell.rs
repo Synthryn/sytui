@@ -112,6 +112,12 @@ impl ScreenCell {
         }
     }
 
+    /// An empty cell in the background of this one.
+    pub(super) fn without_glyph(self) -> Self {
+        let style = crate::render::inherit_compact_background(TextStyle::default(), self.style);
+        Self { style, ..Self::empty() }
+    }
+
     /// Return the retained grapheme identity, if any.
     #[must_use]
     pub const fn glyph_id(self) -> Option<GlyphId> {

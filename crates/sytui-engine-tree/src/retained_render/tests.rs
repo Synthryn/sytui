@@ -138,3 +138,22 @@ fn painter_order_puts_a_layers_children_above_base_content_it_follows_in_source(
         "the layer's child paints with its layer, after base"
     );
 }
+
+#[test]
+fn an_outline_paints_over_the_content_of_its_box_and_under_the_next_box() {
+    let bounds = PaintRect::new(0, 0, 4, 4);
+    let color = PaintColor::rgb(1, 2, 3);
+    let of = |order| StackingMetadata::new(0, order, false);
+    // Source order: a box (0), its child (1), the outline of the box (2), its sibling (3).
+    let paint = PaintIR::from_nodes(vec![
+        PaintNode::rect(bounds, color).with_stacking(of(0)),
+        PaintNode::rect(bounds, color).with_stacking(of(1)),
+        PaintNode::RoundedRect(crate::RoundedRect::new(bounds, 0, color).as_outline())
+            .with_stacking(of(0)),
+        PaintNode::rect(bounds, color).with_stacking(of(2)),
+    ])
+    .expect("paint");
+    let order = paint.analyze_stacking().expect("order");
+    let painted: Vec<usize> = order.entries().iter().map(|entry| entry.source_order).collect();
+    assert_eq!(painted, [0, 1, 2, 3]);
+}

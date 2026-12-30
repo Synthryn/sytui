@@ -299,8 +299,41 @@ fn xterm_rgb(index: u8) -> (u8, u8, u8) {
     (level, level, level)
 }
 
+/// The least difference between the strongest and the weakest channel that makes a colour a hue
+/// rather than a tinted grey.
+const MIN_HUE_SPAN: u8 = 72;
+
+/// The palette entry for `color`: of its hue when it has one, else the nearest of all.
 pub(super) fn nearest_ansi16(color: (u8, u8, u8)) -> u8 {
-    (0..16).min_by_key(|&index| color_distance(color, ansi16_rgb(index))).unwrap_or(0)
+    let nearest = |entries: &[u8]| {
+        entries
+            .iter()
+            .copied()
+            .min_by_key(|&index| color_distance(color, ansi16_rgb(index)))
+            .unwrap_or(0)
+    };
+    hue_entry(color).map_or_else(
+        || nearest(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+        |hue| nearest(&[hue, hue | 8]),
+    )
+}
+
+/// The normal entry (1 to 6) of the hue of `color`; its bits are red, green and blue. The distance
+/// to an entry says little about hue: a soft red is nearer to grey than to pure red.
+fn hue_entry((red, green, blue): (u8, u8, u8)) -> Option<u8> {
+    let least = red.min(green).min(blue);
+    let span = red.max(green).max(blue) - least;
+    if span < MIN_HUE_SPAN {
+        return None;
+    }
+    // Orange and brown are shades of yellow here: a red one would say error.
+    let brown = red > green && green > blue;
+    let share = |channel: u8, part: u16| u16::from(channel - least) * part >= u16::from(span);
+    Some(
+        u8::from(share(red, 2))
+            | u8::from(share(green, if brown { 3 } else { 2 })) << 1
+            | u8::from(share(blue, 2)) << 2,
+    )
 }
 
 /// Entries 0 to 15 belong to the user's terminal theme, so their real colours are unknown.

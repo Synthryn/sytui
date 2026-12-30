@@ -11,7 +11,8 @@ use sytui_engine_text::RowShape;
 
 use super::LOGICAL_CELL_HEIGHT;
 use crate::{
-    CacheCounters, FontRequest, FontSystem, GlyphAtlas, PixelDimensions, ShapeError, ShapedText,
+    CacheCounters, FontRequest, FontSystem, GlyphAtlas, InlineFragment, PixelDimensions,
+    ShapeError, ShapedText,
 };
 use crate::{LayoutUnits, LineMeasure, TextMeasure};
 
@@ -46,11 +47,12 @@ impl LineStyle {
         Self { request, glyph, key: hasher.finish() }
     }
 
-    /// The style of the left-to-right phrases of a text; none when all of it runs that way.
-    pub(crate) fn left_to_right(&self) -> Option<Self> {
-        self.request
-            .rtl
-            .then(|| Self::new(FontRequest { rtl: false, ..self.request.clone() }, self.glyph))
+    /// The style of the phrases among `parts` that run against the direction of their text.
+    pub(crate) fn turned(&self, parts: Option<&[InlineFragment]>) -> Option<Self> {
+        parts.is_some_and(|parts| parts.iter().any(|part| part.turned)).then(|| {
+            let rtl = !self.request.rtl;
+            Self::new(FontRequest { rtl, ..self.request.clone() }, self.glyph)
+        })
     }
 
     pub(super) const fn request(&self) -> &FontRequest {

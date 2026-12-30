@@ -39,7 +39,9 @@ struct Part {
     /// Where it begins and ends before both are moved to a cell edge.
     exact: (f32, f32),
     text: Arc<str>,
-    ltr: bool,
+    /// Where that text starts in the text of the content.
+    from: usize,
+    turned: bool,
 }
 
 /// An element that is open at this point of a line.
@@ -97,6 +99,11 @@ impl InlineContent {
             for parts in &mut parts {
                 parts.chunk_by_mut(|one, next| one.line == next.line).for_each(<[Part]>::reverse);
             }
+        } else if self.mixed.is_some() {
+            // Only text has a place in the text; the parts of an element stay as they are shown.
+            for parts in &mut parts {
+                parts.sort_by_key(|part| (part.line, part.from));
+            }
         }
         self.items
             .iter()
@@ -122,7 +129,7 @@ impl InlineContent {
                     lead: 0,
                     edges: (0, 0),
                     text: text.into(),
-                    ltr: false,
+                    turned: false,
                 });
             }
             top += line.height();
@@ -158,7 +165,7 @@ fn placed(
             (0, 0)
         },
         text: part.text,
-        ltr: part.ltr,
+        turned: part.turned,
     };
     InlinePlaced {
         id,
@@ -257,7 +264,8 @@ impl Seats<'_> {
                 lead: 0,
                 exact: (exact, end),
                 text: Arc::default(),
-                ltr: false,
+                from: 0,
+                turned: false,
             });
         }
     }
@@ -302,7 +310,8 @@ impl Seats<'_> {
             } else {
                 shown.into()
             },
-            ltr: piece.ltr,
+            from: if let Token::Text { start, .. } = piece.token { start } else { 0 },
+            turned: piece.turned,
         });
         if let Some(open) = self.open.last_mut() {
             (open.left, open.exact) = (right, end);
@@ -325,7 +334,8 @@ impl Seats<'_> {
             lead: 0,
             exact: (f32::saturating_from(left), f32::saturating_from(right)),
             text: Arc::default(),
-            ltr: false,
+            from: 0,
+            turned: false,
         });
         self.free = right + i64::from(held.margin.1);
     }

@@ -95,9 +95,16 @@ fn analyze_stacking(list: &PaintIR) -> Result<PaintOrder<'_>, PaintOrderError> {
                     }
                 } else {
                     if node.is_paintable() {
-                        contexts[parent.get()].items.push(PaintContextItem::Node(
-                            PaintOrderEntry::new(node, parent, depth, source_order),
-                        ));
+                        let mut entry = PaintOrderEntry::new(node, parent, depth, source_order);
+                        let items = &mut contexts[parent.get()].items;
+                        if is_outline(node) {
+                            // An outline lies over the content of its box, which comes before it.
+                            let mut keys = items.iter().rev().map(|item| item.key());
+                            let below = keys.find(|key| key.z_index == entry.z_index);
+                            entry.order =
+                                below.map_or(entry.order, |key| key.order.max(entry.order));
+                        }
+                        items.push(PaintContextItem::Node(entry));
                     }
                     context_stack.push(parent);
                 }
@@ -175,6 +182,14 @@ fn flatten_context<'a>(
         }
     }
     Ok(())
+}
+
+const fn is_outline(node: &PaintNode) -> bool {
+    match node {
+        PaintNode::Rect(rect) => rect.outline,
+        PaintNode::RoundedRect(rect) => rect.outline,
+        _ => false,
+    }
 }
 
 fn context_descriptor(node: &PaintNode) -> Option<PaintContextDescriptor<'_>> {

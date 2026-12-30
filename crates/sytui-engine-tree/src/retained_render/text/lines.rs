@@ -227,7 +227,7 @@ impl TextRaster<'_> {
         (box_height, ink_scale): (i64, f32),
     ) -> Result<Vec<SeatedLine>, FramePipelineError> {
         let style = LineStyle::new(paint.request.clone(), line_glyph(grid.node, self.cell));
-        let phrases = style.left_to_right();
+        let phrases = style.turned(grid.parts);
         let mut fonts = self.proportional.fonts.borrow_mut();
         let mono_size = mono_font_size(&mut fonts, &paint.request, mono_advance)?;
         let mut lines = Vec::with_capacity(runs.len());

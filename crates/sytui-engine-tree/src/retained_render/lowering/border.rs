@@ -56,6 +56,7 @@ pub(super) fn rounded_corners(
     })
 }
 
+/// The border of a box whose sides have `colors`, as `pixel` paint or as edges for the cells.
 pub(super) fn border_nodes(
     style: &StyleIR,
     (bounds, radii): (PaintRect, crate::CornerRadii),
@@ -63,14 +64,13 @@ pub(super) fn border_nodes(
     scale: super::super::model::LengthScale,
     (ascii_lines, line_styles): (bool, [crate::BorderLineStyle; 4]),
     transformed: bool,
-    pixel_colors: Option<[crate::PaintColor; 4]>,
+    (colors, pixel): ([crate::PaintColor; 4], bool),
 ) -> Vec<PaintNode> {
-    let color = style.paint().border().color();
+    let one = colors.iter().all(|side| *side == colors[0]);
     let widths = style.paint().border().widths();
     // Pixels: a border is paint at its CSS width, flush with the box edge, each side in its own
     // colour and line style.
-    if let Some(colors) = pixel_colors {
-        let one = colors.iter().all(|side| *side == colors[0]);
+    if pixel {
         let same = widths.top == widths.right
             && widths.top == widths.bottom
             && widths.top == widths.left
@@ -88,6 +88,7 @@ pub(super) fn border_nodes(
         }
         let edges: Vec<PaintNode> = border_rects(style, bounds, scale)
             .into_iter()
+            .filter(|(side, _)| colors[edge_index(*side)].alpha != 0)
             .map(|(side, edge)| {
                 let color = colors[edge_index(side)];
                 let line = line_styles[edge_index(side)];
@@ -109,7 +110,8 @@ pub(super) fn border_nodes(
         }
         return edges;
     }
-    let uniform = widths.top == widths.right
+    let uniform = one
+        && widths.top == widths.right
         && widths.top == widths.bottom
         && widths.top == widths.left
         && widths.top != 0
@@ -117,9 +119,13 @@ pub(super) fn border_nodes(
     // Straight edge rects clipped to a rounded mask leave gaps at the corners;
     // a uniform rounded border is one ring that follows the curve. A transformed
     // box's ring moves with its surface, where edge cells could not follow.
-    let drawn = color.alpha != 0 || color.palette == Some(crate::PaletteColor::Default);
-    if (!radii.is_zero() || transformed) && uniform && drawn {
-        let mut ring = crate::RoundedRect::new(bounds, 0, color)
+    // A border authored in the terminal's own foreground has no RGBA to paint,
+    // but cell renderers still draw its lines.
+    let drawn = |color: crate::PaintColor| {
+        color.alpha != 0 || color.palette == Some(crate::PaletteColor::Default)
+    };
+    if (!radii.is_zero() || transformed) && uniform && drawn(colors[0]) {
+        let mut ring = crate::RoundedRect::new(bounds, 0, colors[0])
             .with_radii(radii)
             .with_stroke(scale.px(widths.top))
             .with_line_style(line_styles[0]);
@@ -130,7 +136,9 @@ pub(super) fn border_nodes(
     }
     border_rects(style, bounds, scale)
         .into_iter()
-        .map(|(side, edge)| {
+        .map(|(side, edge)| (side, edge, colors[edge_index(side)]))
+        .filter(|(_, _, color)| drawn(*color))
+        .map(|(side, edge, color)| {
             // The cells leave a moved flat box to its surface, so edges of unequal width are
             // fills of that surface; they are solid whatever their line style.
             if transformed && radii.is_zero() && color.alpha != 0 {
@@ -171,6 +179,17 @@ fn curved_sides(
         .collect()
 }
 
+/// The colours of the top, right, bottom and left border side.
+pub(super) fn border_colors(
+    node: &crate::node::RetainedNode,
+    style: &StyleIR,
+) -> [crate::PaintColor; 4] {
+    ["top", "right", "bottom", "left"].map(|side| {
+        super::super::validation::side_color(node, &format!("border-{side}-color"))
+            .unwrap_or_else(|| style.paint().border().color())
+    })
+}
+
 /// The side colours of a border the pixel route paints itself: at least one side visible.
 pub(in super::super) fn pixel_border_colors(
     node: &crate::node::RetainedNode,
@@ -180,10 +199,7 @@ pub(in super::super) fn pixel_border_colors(
     if [widths.top, widths.right, widths.bottom, widths.left] == [0; 4] {
         return None;
     }
-    let colors = ["top", "right", "bottom", "left"].map(|side| {
-        super::super::validation::side_color(node, &format!("border-{side}-color"))
-            .unwrap_or_else(|| style.paint().border().color())
-    });
+    let colors = border_colors(node, style);
     colors.iter().any(|color| color.alpha != 0).then_some(colors)
 }
 
@@ -425,13 +441,6 @@ pub(in super::super) fn border_rects(
         bottom: scale.px(cells.bottom),
         left: scale.px(cells.left),
     };
-    // A border authored in the terminal's own foreground has no RGBA to paint,
-    // but cell renderers still draw its lines.
-    let drawn =
-        border.color().alpha != 0 || border.color().palette == Some(crate::PaletteColor::Default);
-    if !drawn {
-        return Vec::new();
-    }
     edge_rects(bounds, widths)
 }
 

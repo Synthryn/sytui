@@ -2,9 +2,10 @@
 
 use std::rc::Rc;
 
-use super::super::LayoutResult;
 use super::super::model::{LayoutInsets, LayoutNode};
 use super::super::style::{LayoutOverflowWrap, LineMeasure, TextMeasure};
+use super::super::units::LayoutUnits;
+use super::super::{LayoutAdapter, LayoutRequest, LayoutResult};
 use super::LayoutTextAlign;
 use super::tests::{block, picture, rect, rows, solve, span, text, with_policy};
 
@@ -133,13 +134,13 @@ fn a_left_to_right_element_keeps_its_own_order() {
     assert_eq!(rows(&solve(paragraph, 12), &[]), [" 12:30. ! אב"]);
 }
 
-/// Letters half a cell wide.
+/// Letters all this wide.
 #[derive(Debug)]
-struct Halves;
+struct Letters(f32);
 
-impl LineMeasure for Halves {
+impl LineMeasure for Letters {
     fn advance(&self, text: &str) -> f32 {
-        f32::from(u16::try_from(text.chars().count()).expect("a short line")) / 2.0
+        f32::from(u16::try_from(text.chars().count()).expect("a short line")) * self.0
     }
 
     fn key(&self) -> u64 {
@@ -147,13 +148,91 @@ impl LineMeasure for Halves {
     }
 }
 
+/// Text with letters half a cell wide.
+fn shaped(id: u64, content: &str) -> LayoutNode {
+    with_letters(text(id, content), 0.5)
+}
+
+fn with_letters(mut node: LayoutNode, wide: f32) -> LayoutNode {
+    node.text.as_mut().expect("text").measure = Some(TextMeasure(Rc::new(Letters(wide))));
+    node
+}
+
+/// The shaped texts of a line from left to right, each with whether it runs against its element.
+fn shown(block: LayoutNode, ids: std::ops::RangeInclusive<u64>) -> Vec<(String, bool)> {
+    let result = solve(block, 40);
+    let mut parts: Vec<_> = ids
+        .filter_map(|id| Some((rect(&result, id).x, result.placements.fragments(id)?)))
+        .flat_map(|(left, parts)| parts.iter().map(move |part| (left, part)))
+        .filter(|(_, part)| !part.text.is_empty())
+        .map(|(left, part)| {
+            let start = (left + (part.x + part.inset).cast_signed()) * 64 + part.lead;
+            (start, (part.text.to_string(), part.turned))
+        })
+        .collect();
+    parts.sort_by_key(|(start, _)| *start);
+    parts.into_iter().map(|(_, part)| part).collect()
+}
+
+#[test]
+fn a_left_to_right_line_turns_shaped_words_across_its_elements() {
+    let bold = |id, content| span(id, vec![shaped(id + 1, content)]);
+    let of = |text: &str, turned| (text.to_owned(), turned);
+    // Both Hebrew words are one phrase, whatever element each is in.
+    let line = block(vec![shaped(2, "a אב "), bold(3, "גד"), shaped(5, " z")]);
+    assert_eq!(
+        shown(line, 2..=5),
+        [of("a ", false), of("גד", true), of("אב ", true), of(" z", false)]
+    );
+    // Numbers inside the phrase keep their own order.
+    let line = block(vec![shaped(2, "אב "), bold(3, "12"), bold(5, " 34"), shaped(7, " גד")]);
+    assert_eq!(
+        shown(line, 2..=7),
+        [of(" גד", true), of("34", false), of(" ", true), of("12", false), of("אב ", true)]
+    );
+    // A right-to-left element is a phrase of its own, with its marks.
+    let mut turned = span(3, vec![shaped(4, "אב "), bold(5, "abc"), shaped(7, "!")]);
+    turned.rtl = true;
+    for child in &mut turned.children {
+        Rc::make_mut(child).rtl = true;
+    }
+    Rc::make_mut(&mut Rc::make_mut(&mut turned.children[1]).children[0]).rtl = true;
+    let line = block(vec![shaped(2, "a "), turned, shaped(8, " z")]);
+    assert_eq!(
+        shown(line, 2..=8),
+        [of("a ", false), of("!", false), of("abc", true), of("אב ", false), of(" z", false)]
+    );
+}
+
+#[test]
+fn parts_narrower_than_a_cell_have_a_column_each() {
+    // The number is half a cell wide and starts at 1.5, the words right of it at 2.
+    let units = LayoutUnits { columns: 64, rows: 64 };
+    let words = with_letters(text(2, "אב 1 גד"), 32.0);
+    // A word before them keeps the line left to right.
+    let line = block(vec![with_letters(text(3, "ab"), 32.0), words]);
+    let request = LayoutRequest { units, ..super::tests::page(line, 12) };
+    let result = LayoutAdapter::new().solve(&request).expect("layout");
+    let parts = result.placements.fragments(2).expect("parts");
+    let mut columns: Vec<_> = parts
+        .iter()
+        .map(|part| (part.x + part.inset, f64::from(part.lead) / 64.0, &*part.text))
+        .collect();
+    columns.sort_by_key(|(column, ..)| *column);
+    let starts: Vec<_> =
+        columns.iter().map(|(column, lead, text)| (f64::from(*column) + lead, *text)).collect();
+    assert_eq!(starts, [(0.0, " גד"), (1.5, "1"), (2.0, "אב ")]);
+    assert!(columns.windows(2).all(|pair| pair[0].0 < pair[1].0), "{columns:?}");
+}
+
+#[test]
+fn a_left_to_right_line_leaves_words_in_cells_to_the_terminal() {
+    let line = block(vec![text(2, "a אב "), span(3, vec![text(4, "גד")]), shaped(5, " z")]);
+    assert_eq!(rows(&solve(line, 12), &[]), ["a אב גד z"]);
+}
+
 #[test]
 fn shaped_words_start_where_the_ones_at_their_left_end() {
-    let shaped = |id, content: &str| {
-        let mut node = text(id, content);
-        node.text.as_mut().expect("text").measure = Some(TextMeasure(Rc::new(Halves)));
-        node
-    };
     let result = solve(rtl(block(vec![shaped(2, "אבג"), shaped(3, " abc")])), 10);
     // From the right: 1.5 cells of letters, half a cell for the blank, 1.5 cells of letters.
     let starts = |id: u64| -> Vec<(f64, String)> {
@@ -168,6 +247,6 @@ fn shaped_words_start_where_the_ones_at_their_left_end() {
     assert_eq!(starts(3), [(8.0, " ".to_owned()), (6.5, "abc".to_owned())]);
     // Only the letters are shaped from the left.
     let shaped_from_left: Vec<bool> =
-        result.placements.fragments(3).expect("parts").iter().map(|part| part.ltr).collect();
+        result.placements.fragments(3).expect("parts").iter().map(|part| part.turned).collect();
     assert_eq!(shaped_from_left, [false, true]);
 }

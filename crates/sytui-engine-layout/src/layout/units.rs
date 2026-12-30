@@ -183,28 +183,35 @@ impl LayoutUnits {
     ) -> Arc<[InlineFragment]> {
         let from =
             |start: i32, at: i32| u32::try_from(i64::from(at) - i64::from(start)).unwrap_or(0);
+        let unit = i64::from(self.columns);
+        let lefts = |part: &InlineFragment| {
+            let left = exact.x.saturating_add_unsigned(part.x);
+            (left, i64::from(left.saturating_add_unsigned(part.inset)))
+        };
+        let starts: Vec<i64> = parts.iter().map(|part| lefts(part).1).collect();
+        let end = i64::from(cells.x) + i64::from(cells.width);
+        let columns = own_columns(parts, &starts, unit, end);
         parts
             .iter()
-            .map(|part| {
-                let left = exact.x.saturating_add_unsigned(part.x);
-                let text = left.saturating_add_unsigned(part.inset);
+            .zip(columns)
+            .map(|(part, column)| {
+                let (left, text) = lefts(part);
                 let (x, width) = nearest_span(left, part.width, self.columns);
                 let (y, height) =
                     nearest_span(exact.y.saturating_add_unsigned(part.y), part.height, self.rows);
-                let unit = i64::from(self.columns);
-                let column = nearest(i64::from(text), unit);
-                let lead = (i64::from(text) - column * unit) * 64 / unit;
+                let lead = (text - column * unit) * 64 / unit;
+                let start = x.min(coordinate(column));
                 InlineFragment {
-                    x: from(cells.x, x),
+                    x: from(cells.x, start),
                     y: from(cells.y, y),
-                    width,
+                    width: width.saturating_add(x.abs_diff(start)),
                     height,
-                    inset: from(x, coordinate(column)),
+                    inset: from(start, coordinate(column)),
                     lead: i32::try_from(lead).unwrap_or(0),
                     // Pixels are painted from the exact boxes.
                     edges: (0, 0),
                     text: Arc::clone(&part.text),
-                    ltr: part.ltr,
+                    turned: part.turned,
                 }
             })
             .collect()
@@ -251,4 +258,26 @@ fn nearest_span(start: i32, size: u32, unit: u32) -> (i32, u32) {
     let first = nearest(start, unit);
     let end = nearest(start + i64::from(size), unit);
     (coordinate(first), extent(if size == 0 { 0 } else { (end - first).max(1) }))
+}
+
+/// The column each part's text starts on, from where it starts exactly, in cells of `unit`. The
+/// texts of one line that are narrower than a cell still have one each, before the cell at `end`.
+fn own_columns(parts: &[InlineFragment], starts: &[i64], unit: i64, end: i64) -> Vec<i64> {
+    let mut columns: Vec<i64> = starts.iter().map(|start| nearest(*start, unit)).collect();
+    let mut order: Vec<usize> = (0..parts.len()).filter(|at| !parts[*at].text.is_empty()).collect();
+    // The parts of a right-to-left line are listed from its right end.
+    order.sort_by_key(|at| (parts[*at].y, starts[*at]));
+    for line in order.chunk_by(|part, next| parts[*part].y == parts[*next].y) {
+        for pair in line.windows(2) {
+            columns[pair[1]] = columns[pair[1]].max(columns[pair[0]] + 1);
+        }
+        if line.len() > 1 {
+            let mut limit = end;
+            for at in line.iter().rev() {
+                limit = columns[*at].min(limit - 1);
+                columns[*at] = limit;
+            }
+        }
+    }
+    columns
 }

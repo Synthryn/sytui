@@ -297,14 +297,14 @@ fn shared_lines_frame(
         let rows = rows.scaled(2, rows.columns().saturating_mul(2), |style| style)?;
         return Ok(Some(rows.seated(size, 2, &seats, None)?));
     }
-    let phrases = shape.as_ref().and_then(|shape| shape.style.left_to_right());
+    let phrases = shape.as_ref().and_then(|shape| shape.style.turned(Some(parts)));
     Ok(Some(match shape.filter(|shape| !shape.proportional.is_one_per_cell()) {
         Some(shape) => rows.seated(
             size,
             1,
             &seats,
             Some(&mut |part, row, offsets| {
-                let phrase = phrases.as_ref().filter(|_| parts[part].ltr);
+                let phrase = phrases.as_ref().filter(|_| parts[part].turned);
                 shape.proportional.boundary_cells(row, offsets, phrase.unwrap_or(&shape.style))
             }),
         )?,

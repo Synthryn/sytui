@@ -13,12 +13,17 @@ use super::super::style::{
 use super::super::text_flow::{collapsible, transformed, wraps};
 use super::super::units::LayoutUnits;
 use super::lines::Line;
-use super::visual::Bidi;
-use super::{LayoutInlineFlow, Level, level};
+use super::visual::{Bidi, Mixed};
+use super::{LayoutInlineFlow, Level, holds_right_to_left, level};
 use crate::{break_segments, default_unicode_profile, is_line_break, segment_utf8};
 
 /// What stands in the text for an atomic box, which a line may end before and after.
 pub(super) const OBJECT: char = '\u{fffc}';
+
+/// The characters that open and close text of a direction of its own.
+const LEFT_TO_RIGHT: char = '\u{2066}';
+const RIGHT_TO_LEFT: char = '\u{2067}';
+const END_OF_ISOLATE: char = '\u{2069}';
 
 /// The columns and rows an atomic box takes on its line.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -52,6 +57,8 @@ pub(super) struct Item {
     pub(super) parent: Option<usize>,
     /// Whether it is right-to-left in a right-to-left block, and so begins at its right edge.
     pub(super) rtl: bool,
+    /// Whether its own text is read from the right.
+    pub(super) reads_rtl: bool,
     /// Margin outside the left and right edge.
     pub(super) margin: (i32, i32),
     /// Border and padding inside the left and right edge.
@@ -70,6 +77,7 @@ impl Item {
             id: node.id,
             parent,
             rtl: rtl && node.rtl,
+            reads_rtl: node.rtl,
             margin: (node.margin.left, node.margin.right),
             // The edges of an atomic box are inside its size.
             edge: if atom.is_some() {
@@ -139,6 +147,9 @@ pub(crate) struct InlineContent {
     pub(super) words: Vec<Word>,
     /// How the lines are ordered in a right-to-left block.
     pub(super) bidi: Option<Rc<Bidi>>,
+    /// How the lines of a left-to-right block are ordered when it holds right-to-left text that is
+    /// drawn as shaped text.
+    pub(super) mixed: Option<Rc<Mixed>>,
     /// A hash of all of the above.
     key: u64,
     /// The lines last made, with the columns they were made for.
@@ -155,6 +166,7 @@ impl PartialEq for InlineContent {
             && self.tokens == other.tokens
             && self.words == other.words
             && self.bidi.is_some() == other.bidi.is_some()
+            && self.mixed == other.mixed
     }
 }
 
@@ -175,6 +187,11 @@ struct Builder {
     rtl: bool,
     /// The text of the outermost left-to-right elements of a right-to-left block.
     isolates: Vec<(std::ops::Range<usize>, usize)>,
+    /// Whether the element whose children are being added is right-to-left.
+    reads_rtl: bool,
+    /// Where an element of a left-to-right block changes the direction, and back, with the
+    /// character that says so.
+    turns: Vec<(usize, char)>,
 }
 
 impl Builder {
@@ -193,14 +210,23 @@ impl Builder {
                 self.items.push(Item::of(node, self.parent, self.rtl, None));
                 self.tokens.push(Token::Open(item));
                 let start = self.text.len();
+                let turns = !self.rtl && node.rtl != self.reads_rtl;
+                if turns {
+                    self.turns.push((start, if node.rtl { RIGHT_TO_LEFT } else { LEFT_TO_RIGHT }));
+                }
                 if let Some(text) = &node.text {
                     self.leaf(item, text);
                 }
                 let parent = self.parent.replace(item);
+                let around = std::mem::replace(&mut self.reads_rtl, node.rtl);
                 for child in &node.children {
                     self.node(child, atom_of);
                 }
+                self.reads_rtl = around;
                 self.parent = parent;
+                if turns {
+                    self.turns.push((self.text.len(), END_OF_ISOLATE));
+                }
                 if self.rtl && !node.rtl && start < self.text.len() {
                     // Those inside it are part of its own text.
                     self.isolates.retain(|(range, _)| range.start < start);
@@ -273,16 +299,22 @@ impl InlineContent {
             after_space: true,
             rtl,
             isolates: Vec::new(),
+            reads_rtl: rtl,
+            turns: Vec::new(),
         };
         for child in children {
             built.node(child, atom_of);
         }
-        let Builder { items, text, tokens, spans, forced, isolates, .. } = built;
-        let bidi = rtl.then(|| {
+        let Builder { items, text, tokens, spans, forced, isolates, turns, .. } = built;
+        let objects = || {
             let boxes = spans.iter().filter(|(_, item)| items[*item].atom.is_some());
-            let objects = boxes.map(|(range, item)| (*item, range.start)).collect();
-            Rc::new(Bidi::new(&text, isolates, objects))
-        });
+            boxes.map(|(range, item)| (*item, range.start)).collect()
+        };
+        let bidi = rtl.then(|| Rc::new(Bidi::new(&text, isolates, objects())));
+        let mixed = (!rtl
+            && (!turns.is_empty() || holds_right_to_left(&text))
+            && items.iter().any(|item| item.measure.is_some()))
+        .then(|| Rc::new(Mixed::new(&text, &turns, objects())));
         let mut content = Self {
             flow,
             units,
@@ -291,6 +323,7 @@ impl InlineContent {
             tokens: Vec::new(),
             words: Vec::new(),
             bidi,
+            mixed,
             key: 0,
             laid: RefCell::default(),
         };
@@ -303,6 +336,9 @@ impl InlineContent {
     fn hash_all(&self) -> u64 {
         let mut hasher = IdHasher::default();
         (self.flow, &self.items, &self.text, &self.tokens, self.bidi.is_some()).hash(&mut hasher);
+        if let Some(mixed) = &self.mixed {
+            mixed.hash(&mut hasher);
+        }
         if !self.units.is_cell() {
             self.units.hash(&mut hasher);
         }

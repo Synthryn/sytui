@@ -636,6 +636,27 @@ fn text_on_shared_lines_seats_its_graphemes_where_the_whole_line_puts_them() {
 }
 
 #[test]
+fn a_part_of_a_line_leaves_the_cells_of_the_next_part_alone() {
+    // "WiW" ends at 4.4 cells and its last letter starts at 2.4; the next part starts on column 2.
+    let frame = unit_frame("WiW\nW", 16, TextLayoutOptions::default());
+    let frame = |seats: &[super::RowSeat]| {
+        frame.seated((8, 1), 1, seats, Some(&mut seat_shaped())).expect("seated")
+    };
+    // A right-to-left line has the part at its right end first.
+    let other_way = unit_frame("W\nWiW", 16, TextLayoutOptions::default());
+    let other_way = other_way
+        .seated((8, 1), 1, &[seat(0, 2, 0.4), seat(0, 0, 0.0)], Some(&mut seat_shaped()))
+        .expect("seated");
+    for frame in [frame(&[seat(0, 0, 0.0), seat(0, 2, 0.4)]), other_way] {
+        let covered: Vec<_> =
+            seated(&frame).iter().map(|(_, at, wide, _)| *at..at + wide).collect();
+        assert!(covered.windows(2).all(|pair| pair[0].end <= pair[1].start), "{covered:?}");
+        let text: String = frame.spans().iter().map(super::CellSpan::text).collect();
+        assert_eq!(text, "WiWW");
+    }
+}
+
+#[test]
 fn a_caret_in_text_on_shared_lines_moves_with_the_letter_it_stands_before() {
     // After the first "W" of the second row, which starts on column 3, 0.4 cells early: 4.6.
     let options = TextLayoutOptions {

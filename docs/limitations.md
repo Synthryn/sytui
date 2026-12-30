@@ -262,8 +262,9 @@ The terminal is the user agent, and the engine evaluates these against it.
   and text selected with the terminal's own selection is copied in the order it is seen; SyTUI's own
   selection copies the text as it is read. Behind tmux, Zellij and GNU screen the letters are always
   sent in the order they are read. A terminal that turns each styled run apart can swap two
-  neighbouring right-to-left elements. Text drawn as pixels has none of these limits. A left-to-right
-  block does not reorder right-to-left elements in it.
+  neighbouring right-to-left elements, and a left-to-right block does not reorder right-to-left
+  elements in it. Text drawn as pixels has none of these limits: a line has the direction of its
+  block, whatever letter it starts with, and its words stand where a browser puts them.
 - `has-[...]:` holds while a descendant matches the selector and re-evaluates when that
   descendant's state changes. Only selectors made of state, `aria-*` and `data-*` conditions
   are evaluated; others are rejected with a diagnostic.

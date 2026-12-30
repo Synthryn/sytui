@@ -81,8 +81,9 @@ pub struct InlineFragment {
     /// The text a leaf shows on this line, with tabs drawn in cells as the blanks they stand for;
     /// empty for a box.
     pub text: Arc<str>,
-    /// Whether that text is a left-to-right phrase of a right-to-left line.
-    pub ltr: bool,
+    /// Whether that text runs against the direction of its element: a left-to-right phrase in a
+    /// right-to-left one, or the reverse.
+    pub turned: bool,
 }
 
 /// How a child takes part in its block container.
