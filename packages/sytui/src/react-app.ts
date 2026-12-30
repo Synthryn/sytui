@@ -276,7 +276,8 @@ function createReactRoot(
       source: assembly.source,
       onHandlerError: assembly.onHandlerError,
     },
-    render: (element) => assembly.render(createElement(I18nProvider, { locale }, element)),
+    render: (element) =>
+      assembly.render(element, (app) => createElement(I18nProvider, { locale }, app)),
     unmount: assembly.unmount,
   };
 }
