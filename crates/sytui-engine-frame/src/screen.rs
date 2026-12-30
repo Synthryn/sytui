@@ -392,7 +392,7 @@ impl ScreenBuffer {
         self.clear_glyphs();
     }
 
-    /// Clear the complete grapheme occupying one cell.
+    /// Clear the complete grapheme occupying one cell. Its cells keep their background.
     ///
     /// # Errors
     ///
@@ -744,12 +744,12 @@ impl ScreenBuffer {
             if !belongs_to_span {
                 break;
             }
-            self.storage.cells[candidate_index] = ScreenCell::empty();
+            self.storage.cells[candidate_index] = candidate.without_glyph();
             removed = removed.saturating_add(1);
             cursor = cursor.saturating_add(1);
         }
         if removed == 0 {
-            self.storage.cells[index] = ScreenCell::empty();
+            self.storage.cells[index] = old.without_glyph();
             removed = 1;
         }
         let mut release = false;

@@ -458,3 +458,20 @@ fn sixteen_colors_keep_the_hue_of_a_strong_color() {
         assert_eq!(entry(tint), grey, "{tint:06x}");
     }
 }
+
+#[test]
+fn a_letter_over_half_of_a_wide_one_leaves_the_background_of_the_other_half() {
+    let blue = crate::compact_palette_style(crate::PaletteColor::Ansi16(4), true).expect("blue");
+    let styled = |text: &str| {
+        let run = TextRun::new(text, blue).expect("text run");
+        TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("text buffer")
+            .layout(4, TextLayoutOptions::default())
+            .expect("text frame")
+    };
+    let mut screen = crate::ScreenBuffer::from_frame(&styled("界")).expect("screen");
+    let letters = styled("ab");
+    screen.write_span(&letters.spans()[1]).expect("a letter in the second cell");
+    let left = screen.cell(0, 0).expect("first cell");
+    assert_eq!((left.role(), left.style()), (crate::CellRole::Empty, blue));
+}
