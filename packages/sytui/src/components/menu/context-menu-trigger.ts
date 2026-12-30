@@ -6,6 +6,7 @@ import type { DirectRect } from "../../react/index.ts";
 import { OverlayTriggerStateContext, TabDismissContext } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
 import { flattenChildren } from "../shared/collections/index.ts";
+import { inNestedOverlay } from "../shared/focus-scope.ts";
 import { useMenuTriggerState } from "../shared/lazy-stately.ts";
 import { Provider, provide } from "../shared/slots.ts";
 import { useHandleRef } from "../shared/utils.ts";
@@ -71,6 +72,8 @@ export function ContextMenuTrigger(given: ContextMenuTriggerProps): ReactElement
             onContextMenu: (event: DirectPointerEvent): void =>
               openAt({ column: event.column, row: event.row, width: 1, height: 1 }, null),
             onKeyDown: (event: DirectKeyEvent): void => {
+              // A dialog or menu drawn over the area is not the area: its keys are its own.
+              if (inNestedOverlay(box.current, event.target)) return;
               const key = event.key.toLowerCase();
               const menuKey =
                 key === "menu" || (key === "f10" && event.modifiers.includes("shift"));

@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   Button,
   ContextMenuTrigger,
+  Dialog,
+  DialogTrigger,
   Menu,
   MenuItem,
+  Modal,
   MenuTrigger,
   Popover,
   SubmenuTrigger,
@@ -96,5 +99,38 @@ describe("Menu", () => {
     expect(view.queryByText("Mail")).not.toBeNull();
     await view.user.hover(view.getByText("Delete"));
     await vi.waitFor(() => expect(view.queryByText("Mail")).toBeNull());
+  });
+});
+
+describe("ContextMenuTrigger around an overlay", () => {
+  it("leaves a right click and Shift+F10 in a dialog of its area to the dialog", async () => {
+    const view = await render(
+      h(
+        ContextMenuTrigger,
+        null,
+        h(
+          "div",
+          null,
+          h(
+            DialogTrigger,
+            null,
+            h(Button, { autoFocus: true }, "Open"),
+            h(Modal, null, h(Dialog, { "aria-label": "Ask" }, h(Button, null, "OK"))),
+          ),
+        ),
+        h(Popover, null, h(Menu, { "aria-label": "Area" }, h(MenuItem, { id: "a" }, "Rename"))),
+      ),
+      { columns: 40, rows: 14 },
+    );
+    await view.user.keyboard("{Enter}");
+    await view.user.pointer({
+      target: view.getByRole("button", { name: "OK" }),
+      action: "click",
+      button: "secondary",
+    });
+    expect(view.queryByRole("menu")).toBeNull();
+    await view.user.keyboard("{Shift>}{F10}{/Shift}");
+    expect(view.queryByRole("menu")).toBeNull();
+    expect(focusedText()).toBe("OK");
   });
 });
