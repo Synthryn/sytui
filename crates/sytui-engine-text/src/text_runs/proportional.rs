@@ -159,6 +159,8 @@ impl TextFrame {
                 spans.push(moved);
             }
         }
+        // The rows of a right-to-left text are seated from the right.
+        spans.sort_by_key(|span| (span.row, span.column));
         let mut grid = CellGrid::new(columns, rows)?;
         for span in &spans {
             grid.write_span(span)?;

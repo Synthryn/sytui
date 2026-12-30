@@ -387,3 +387,32 @@ fn a_class_that_sets_the_direction_moves_the_boxes_below_when_it_arrives_and_lea
         assert_eq!(page.lefts(&[item, deep]), expected);
     }
 }
+
+#[test]
+fn a_line_of_both_directions_is_drawn_and_hit_from_the_right() {
+    let mut scene = Scene::default();
+    let line = scene.add(1, &[&[("display", "block"), ("width", "96px"), ("direction", "rtl")]]);
+    scene.text(line, "שלום ", &[&[("display", "inline")]]);
+    let word = scene.text(line, "abc.", &[&[("display", "inline")]]);
+    let mut page = scene.build();
+    assert_eq!(page.row(0), "   .abc שלום");
+    assert_eq!(page.rect(word), (3, 0, 4, 1));
+}
+
+#[test]
+fn a_wrapped_box_opens_with_its_right_border_and_closes_with_its_left_one() {
+    let mut scene = Scene::default();
+    let block: Css<'_> = &[("display", "block"), ("width", "40px"), ("direction", "rtl")];
+    let parent = scene.add(1, &[block]);
+    let border: Css<'_> = &[
+        ("display", "inline"),
+        ("border-left-width", "1px"),
+        ("border-right-width", "1px"),
+        ("border-style", "solid"),
+    ];
+    let boxed = scene.add(parent, &[border]);
+    scene.text(boxed, "אב גד", &[&[("display", "inline")]]);
+    let mut page = scene.build();
+    let rows = [page.row(0), page.row(1)];
+    assert_eq!(rows.map(|row| row.replace(['│', '▕', '▏', '┃'], "|")), ["  אב|", "  |גד"]);
+}

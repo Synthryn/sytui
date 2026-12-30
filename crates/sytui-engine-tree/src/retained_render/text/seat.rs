@@ -97,15 +97,30 @@ impl RunGrid<'_> {
         Some((across * self.layout_cell.0, down * self.layout_cell.1))
     }
 
+    /// Whether a part of the text starts at `row` and `column` of its content.
+    pub(super) fn starts_part(&self, (row, column): (usize, usize)) -> bool {
+        let Some(parts) = self.parts.filter(|parts| parts.len() > 1) else { return false };
+        let content = (self.placement.content_rect, self.placement.rect);
+        let above = content.0.y.abs_diff(content.1.y);
+        let edge = content.0.x.abs_diff(content.1.x);
+        parts.iter().any(|part| {
+            usize::try_from(part.y.saturating_sub(above)) == Ok(row)
+                && usize::try_from((part.x + part.inset).saturating_sub(edge)) == Ok(column)
+        })
+    }
+
     /// The part `run`, in the rows and columns of the text's content, is in: a line cut after a box
     /// has a second part of the text before the box.
     fn part_at<'a>(&self, parts: &'a [InlineFragment], run: &Run) -> Option<&'a InlineFragment> {
         let content = (self.placement.content_rect, self.placement.rect);
         let row = u32::try_from(run.row).ok()? + content.0.y.abs_diff(content.1.y);
         let column = u32::try_from(run.column).ok()? + content.0.x.abs_diff(content.1.x);
-        parts.iter().rev().find(|part| {
-            (part.y..part.y + part.height).contains(&row) && part.x + part.inset <= column
-        })
+        parts
+            .iter()
+            .filter(|part| {
+                (part.y..part.y + part.height).contains(&row) && part.x + part.inset <= column
+            })
+            .max_by_key(|part| part.x + part.inset)
     }
 }
 

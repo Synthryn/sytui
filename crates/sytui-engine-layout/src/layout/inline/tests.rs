@@ -14,7 +14,7 @@ use super::super::style::{
 use super::super::{LayoutAdapter, LayoutCache, LayoutRequest, LayoutResult, LayoutViewport};
 use super::LayoutTextAlign;
 
-fn text(id: u64, content: &str) -> LayoutNode {
+pub(super) fn text(id: u64, content: &str) -> LayoutNode {
     let mut node = LayoutNode::new(id);
     node.display = LayoutDisplay::Inline;
     node.text = Some(LayoutText {
@@ -26,14 +26,17 @@ fn text(id: u64, content: &str) -> LayoutNode {
     node
 }
 
-fn with_policy(mut node: LayoutNode, edit: impl Fn(&mut super::LayoutTextPolicy)) -> LayoutNode {
+pub(super) fn with_policy(
+    mut node: LayoutNode,
+    edit: impl Fn(&mut super::LayoutTextPolicy),
+) -> LayoutNode {
     if let Some(text) = node.text.as_mut() {
         edit(&mut text.policy);
     }
     node
 }
 
-fn span(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
+pub(super) fn span(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
     let mut node = LayoutNode::new(id);
     node.display = LayoutDisplay::Inline;
     for child in children {
@@ -43,7 +46,7 @@ fn span(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
 }
 
 /// An inline-block of a fixed size that holds no text.
-fn picture(id: u64, columns: u32, rows: u32) -> LayoutNode {
+pub(super) fn picture(id: u64, columns: u32, rows: u32) -> LayoutNode {
     let mut node = LayoutNode::new(id);
     node.display = LayoutDisplay::Block;
     node.shrink_to_fit = true;
@@ -52,7 +55,7 @@ fn picture(id: u64, columns: u32, rows: u32) -> LayoutNode {
     node
 }
 
-fn block(children: Vec<LayoutNode>) -> LayoutNode {
+pub(super) fn block(children: Vec<LayoutNode>) -> LayoutNode {
     let mut node = LayoutNode::new(1);
     node.display = LayoutDisplay::Block;
     for child in children {
@@ -69,16 +72,16 @@ fn page(block: LayoutNode, columns: u32) -> LayoutRequest {
     LayoutRequest::new(LayoutViewport { columns, rows: VIEWPORT_ROWS }, root)
 }
 
-fn solve(block: LayoutNode, columns: u32) -> LayoutResult {
+pub(super) fn solve(block: LayoutNode, columns: u32) -> LayoutResult {
     LayoutAdapter::new().solve(&page(block, columns)).expect("layout")
 }
 
-fn rect(result: &LayoutResult, id: u64) -> LayoutRect {
+pub(super) fn rect(result: &LayoutResult, id: u64) -> LayoutRect {
     result.placements.iter().find(|placement| placement.id == id).expect("placement").rect
 }
 
 /// The text of every leaf on its cells, `#` where an atomic box is, without trailing blanks.
-fn rows(result: &LayoutResult, atoms: &[u64]) -> Vec<String> {
+pub(super) fn rows(result: &LayoutResult, atoms: &[u64]) -> Vec<String> {
     let mut grid: Vec<Vec<char>> = Vec::new();
     let mut put = |x: i64, y: i64, character: char| {
         let (x, y) = (usize::try_from(x).expect("column"), usize::try_from(y).expect("row"));

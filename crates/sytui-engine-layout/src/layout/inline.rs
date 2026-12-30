@@ -18,20 +18,23 @@ mod placing;
 mod tests;
 #[cfg(test)]
 mod update_tests;
+mod visual;
+#[cfg(test)]
+mod visual_tests;
 
 pub(crate) use content::{Atom, InlineContent};
 pub(crate) use fragments::InlinePlaced;
 pub(crate) use placing::{LineFrame, LinePlans};
 
-/// `text-align`, applied to each line of inline content.
+/// The side of the block each line of inline content is at, whatever the direction of the block.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum LayoutTextAlign {
-    /// Lines begin at the start edge.
+    /// Lines begin at the left edge.
     #[default]
     Start,
     /// Lines are centred.
     Center,
-    /// Lines end at the end edge.
+    /// Lines end at the right edge.
     End,
 }
 
@@ -47,8 +50,11 @@ pub struct LayoutInlineFlow {
     pub ascii: bool,
 }
 
-/// The part of an inline box or text leaf that is on one line, relative to the node's rectangle,
+/// A part of an inline box or text leaf that is on one line, relative to the node's rectangle,
 /// which spans all of its parts.
+///
+/// Parts follow the text. A right-to-left line has several parts of a node where other text is
+/// between them, or where words of both directions meet in it.
 ///
 /// A block that ends a line of boxes with an ellipsis has one part,
 /// which is the ellipsis.
@@ -141,7 +147,8 @@ pub(crate) enum Segment {
 
 /// The segments of `node`, or `None` when each child is a box of its own: `node` is no block
 /// container, or no child needs lines shared with another. Text alone in a block that adds
-/// nothing to it is such a child, which wraps in the block's width by itself.
+/// nothing to it is such a child, which wraps in the block's width by itself; not in a
+/// right-to-left block, whose lines order their words.
 pub(crate) fn segments(node: &LayoutNode) -> Option<Vec<Segment>> {
     // The children of an inline box are part of its block container's lines; one that ended up a
     // block or atomic box itself lays them out like a block.
@@ -156,7 +163,7 @@ pub(crate) fn segments(node: &LayoutNode) -> Option<Vec<Segment>> {
     let mut close = |group: &mut Vec<usize>, segments: &mut Vec<Segment>| {
         let lone = match group.as_slice() {
             [] => return,
-            [only] => is_lone_text(&node.children[*only]).then_some(*only),
+            [only] => (!node.rtl && is_lone_text(&node.children[*only])).then_some(*only),
             _ => None,
         };
         shared |= lone.is_none();

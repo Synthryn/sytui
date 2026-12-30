@@ -181,7 +181,7 @@ impl LayoutTree {
             atoms.iter().find(|atom| atom.id == child.id).map_or(Atom::default(), |atom| atom.atom)
         };
         let content = Rc::new(InlineContent::new(
-            node.inline_flow,
+            (node.inline_flow, node.rtl),
             children.iter().map(|index| &*node.children[*index]),
             &atom_of,
         ));

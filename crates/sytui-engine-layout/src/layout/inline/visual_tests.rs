@@ -1,0 +1,166 @@
+//! Lines of right-to-left blocks, in the order a browser shows them.
+
+use std::rc::Rc;
+
+use super::super::LayoutResult;
+use super::super::model::{LayoutInsets, LayoutNode};
+use super::super::style::{LayoutOverflowWrap, LineMeasure, TextMeasure};
+use super::LayoutTextAlign;
+use super::tests::{block, picture, rect, rows, solve, span, text, with_policy};
+
+/// `node` and what is in it, right to left, with its lines at the right.
+fn rtl(mut node: LayoutNode) -> LayoutNode {
+    fn turn(node: &mut LayoutNode) {
+        node.rtl = true;
+        for child in &mut node.children {
+            turn(Rc::make_mut(child));
+        }
+    }
+    turn(&mut node);
+    node.inline_flow.align = LayoutTextAlign::End;
+    node
+}
+
+/// The column in the block, the row and the width of each part of a node.
+fn parts_of(result: &LayoutResult, id: u64) -> Vec<(i64, u32, u32)> {
+    let left = i64::from(rect(result, id).x);
+    let parts = result.placements.fragments(id).expect("parts");
+    parts.iter().map(|part| (left + i64::from(part.x), part.y, part.width)).collect()
+}
+
+fn lines(columns: u32, children: Vec<LayoutNode>) -> Vec<String> {
+    rows(&solve(rtl(block(children)), columns), &[])
+}
+
+#[test]
+fn words_of_both_directions_run_from_the_right() {
+    // The letters of a right-to-left word stay in their order: a terminal turns them itself.
+    assert_eq!(lines(12, vec![text(2, "שלום abc")]), ["    abc שלום"]);
+    assert_eq!(lines(12, vec![text(2, "one two")]), ["     one two"]);
+    assert_eq!(lines(12, vec![text(2, "one שלום two")]), ["two שלום one"]);
+    // So does a number after them, which it puts on their left.
+    assert_eq!(lines(12, vec![text(2, "שלום 12")]), ["     שלום 12"]);
+}
+
+#[test]
+fn marks_beside_the_words_go_to_the_side_they_are_on() {
+    assert_eq!(lines(12, vec![text(2, "hello.")]), ["      .hello"]);
+    assert_eq!(lines(12, vec![text(2, "שלום!")]), ["       !שלום"]);
+    // A bracket at the right shows the side that opens to the left.
+    assert_eq!(lines(12, vec![text(2, "(שלום) ab")]), ["   ab (שלום)"]);
+    assert_eq!(lines(12, vec![text(2, "(ab) שלום")]), ["   שלום (ab)"]);
+}
+
+#[test]
+fn elements_follow_the_words_around_them() {
+    let result = solve(
+        rtl(block(vec![text(2, "שלום "), span(3, vec![text(4, "abc")]), text(5, " דג")])),
+        12,
+    );
+    assert_eq!(rows(&result, &[]), [" דג abc שלום"]);
+}
+
+#[test]
+fn a_left_to_right_sentence_keeps_its_elements_in_order() {
+    let mut boxed = span(3, vec![text(4, "big")]);
+    boxed.padding = LayoutInsets { left: 1, right: 2, ..LayoutInsets::default() };
+    let result = solve(rtl(block(vec![text(2, "one "), boxed, text(5, " two")])), 16);
+    // Its own edges stay on their sides.
+    assert_eq!(rows(&result, &[]), ["  one  big   two"]);
+    assert_eq!((rect(&result, 3).x, rect(&result, 3).width), (6, 6));
+}
+
+#[test]
+fn a_wrapped_element_begins_at_its_right_edge() {
+    let mut boxed = span(3, vec![text(4, "אב גד")]);
+    boxed.padding = LayoutInsets { left: 2, right: 1, ..LayoutInsets::default() };
+    let result = solve(rtl(block(vec![boxed])), 5);
+    assert_eq!(rows(&result, &[]), ["  אב", "   גד"]);
+    // Three columns with the right padding, then four with the left one.
+    assert_eq!(parts_of(&result, 3), [(2, 0, 3), (1, 1, 4)]);
+}
+
+#[test]
+fn an_element_with_other_text_between_its_words_has_a_part_for_each() {
+    let children = vec![text(2, "one "), span(3, vec![text(4, "two שלום")])];
+    let result = solve(rtl(block(children)), 12);
+    assert_eq!(rows(&result, &[]), ["שלום one two"]);
+    assert_eq!(parts_of(&result, 3), [(9, 0, 3), (0, 0, 5)]);
+}
+
+#[test]
+fn a_box_between_words_and_a_line_that_does_not_fit() {
+    let children = vec![text(2, "אב "), picture(3, 2, 1), text(4, " גד")];
+    let result = solve(rtl(block(children)), 10);
+    assert_eq!(rows(&result, &[3]), ["  גד ## אב"]);
+
+    // It runs out of the block on the left.
+    let word = with_policy(text(2, "abcdefgh"), |policy| {
+        policy.overflow_wrap = LayoutOverflowWrap::Normal;
+    });
+    let mut outer = rtl(block(vec![word]));
+    outer.margin.left = 4;
+    assert_eq!(rect(&solve(outer, 10), 2).x, 2);
+}
+
+#[test]
+fn lines_break_in_the_order_of_the_text() {
+    assert_eq!(
+        lines(9, vec![text(2, "one two "), span(3, vec![text(4, "אבג דה")])]),
+        ["  one two", "   אבג דה"]
+    );
+}
+
+#[test]
+fn a_cut_line_ends_at_the_left() {
+    let mut cut = rtl(block(vec![text(2, "אבג "), span(3, vec![text(4, "abcdefg")])]));
+    cut.inline_flow.policy.truncate = true;
+    assert_eq!(rows(&solve(cut, 9), &[]), ["…abcd אבג"]);
+}
+
+#[test]
+fn a_left_to_right_element_keeps_its_own_order() {
+    let mut paragraph =
+        rtl(block(vec![text(2, "אב "), span(3, vec![text(4, "12:30."), text(5, " !")])]));
+    let isolated = Rc::make_mut(&mut paragraph.children[1]);
+    isolated.rtl = false;
+    for child in &mut isolated.children {
+        Rc::make_mut(child).rtl = false;
+    }
+    assert_eq!(rows(&solve(paragraph, 12), &[]), [" 12:30. ! אב"]);
+}
+
+/// Letters half a cell wide.
+#[derive(Debug)]
+struct Halves;
+
+impl LineMeasure for Halves {
+    fn advance(&self, text: &str) -> f32 {
+        f32::from(u16::try_from(text.chars().count()).expect("a short line")) / 2.0
+    }
+
+    fn key(&self) -> u64 {
+        9
+    }
+}
+
+#[test]
+fn shaped_words_start_where_the_ones_at_their_left_end() {
+    let shaped = |id, content: &str| {
+        let mut node = text(id, content);
+        node.text.as_mut().expect("text").measure = Some(TextMeasure(Rc::new(Halves)));
+        node
+    };
+    let result = solve(rtl(block(vec![shaped(2, "אבג"), shaped(3, " abc")])), 10);
+    // From the right: 1.5 cells of letters, half a cell for the blank, 1.5 cells of letters.
+    let starts = |id: u64| -> Vec<(f64, String)> {
+        let left = f64::from(rect(&result, id).x);
+        let parts = result.placements.fragments(id).expect("parts");
+        let start = |part: &super::InlineFragment| {
+            left + f64::from(part.x + part.inset) + f64::from(part.lead) / 64.0
+        };
+        parts.iter().map(|part| (start(part), part.text.to_string())).collect()
+    };
+    assert_eq!(starts(2), [(8.5, "אבג".to_owned())]);
+    assert_eq!(starts(3), [(8.0, " ".to_owned()), (6.5, "abc".to_owned())]);
+}

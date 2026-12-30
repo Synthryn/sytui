@@ -46,8 +46,9 @@ pub(super) struct PlacementPaint {
 
 impl PlacementPaint {
     /// The boxes an inline box draws its background, border and shadow on when it is on several
-    /// lines, one for each; empty for any other box.
-    pub(super) fn line_boxes(&self) -> Vec<Self> {
+    /// lines, one for each; empty for any other box. The first has the left edge of the box, or
+    /// the right one when it begins `from_right`.
+    pub(super) fn line_boxes(&self, from_right: bool) -> Vec<Self> {
         let parts = match self.parts.as_deref() {
             Some(parts) if parts.len() > 1 => parts,
             _ => return Vec::new(),
@@ -59,6 +60,8 @@ impl PlacementPaint {
             start.saturating_add(i32::try_from(offset).unwrap_or(i32::MAX))
         };
         let last = parts.len() - 1;
+        // The part with the left edge of the box, and the one with the right edge.
+        let (left_end, right_end) = if from_right { (last, 0) } else { (0, last) };
         let on_line = |(index, part): (usize, &crate::InlineFragment)| {
             let x = |cells| along(self.bounds.x, cells, self.bounds.width, rect.width);
             let y = |cells| along(self.bounds.y, cells, self.bounds.height, rect.height);
@@ -71,9 +74,14 @@ impl PlacementPaint {
             );
             Self {
                 bounds,
-                style: self.style.on_line(index == 0, index == last),
+                style: self.style.on_line(index == left_end, index == right_end),
                 parts: None,
-                cut_corners: [index != 0, index != last, index != last, index != 0],
+                cut_corners: [
+                    index != left_end,
+                    index != right_end,
+                    index != right_end,
+                    index != left_end,
+                ],
                 ..self.clone()
             }
         };

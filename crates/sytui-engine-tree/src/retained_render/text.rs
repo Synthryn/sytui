@@ -459,7 +459,9 @@ impl<'a> TextRaster<'a> {
             },
         };
         let box_height = grid.down(box_height);
-        for run in if per_cell { cell_runs(&frame) } else { runs(&frame) } {
+        for run in
+            if per_cell { cell_runs(&frame) } else { runs(&frame, |run| grid.starts_part(run)) }
+        {
             // A monospace face is sized so its advance is the cell width, so
             // columns land on cell boundaries; other faces fit their line
             // height to the cell box.
@@ -584,15 +586,20 @@ fn cell_runs(frame: &TextFrame) -> Vec<Run> {
         .collect()
 }
 
-/// The frame's graphemes joined into contiguous runs per row.
-fn runs(frame: &TextFrame) -> Vec<Run> {
+/// The frame's graphemes joined into contiguous runs per row, with a new run at each row and column
+/// that `starts` one: the words of a right-to-left line are shaped apart.
+fn runs(frame: &TextFrame, starts: impl Fn((usize, usize)) -> bool) -> Vec<Run> {
     let mut spans: Vec<_> = frame.spans().iter().collect();
     spans.sort_by_key(|span| (span.row(), span.column()));
     let mut runs: Vec<Run> = Vec::new();
     let mut next_column = 0;
     for span in spans {
         match runs.last_mut() {
-            Some(run) if run.row == span.row() && next_column == span.column() => {
+            Some(run)
+                if run.row == span.row()
+                    && next_column == span.column()
+                    && !starts((span.row(), span.column())) =>
+            {
                 run.text.push_str(span.text());
                 run.width += span.width();
             }
