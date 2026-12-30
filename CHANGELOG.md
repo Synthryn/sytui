@@ -141,6 +141,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `Chip` and `Notice` accept `id`, `ref`, `aria-label` and data attributes.
 - `MARKDOWN_CLASSES.alignStart`, and the notes of `DiffView` in every shipped language.
 - `Switch` takes `isInvalid`, with `data-invalid` and a render value.
+- Showcase pages show every size and state, with grids for `HoverCard`, `ResizablePanelGroup`, `Sidebar` and `TokenField`, and an `ErrorBoundary` page.
 
 ### Changed
 
@@ -212,6 +213,7 @@ All notable changes to SyTUI are documented here. The format follows
 - The "more rows" note of `DiffView` is a button, and each press of the note under a long `CodeBlock` opens more lines.
 - A focused one-row primary or destructive button keeps its fill and shows brackets on cells. Large fields on cells have wider padding, and small controls on pixels have smaller corners.
 - The tracks of `ProgressBar` and `Meter`, skeletons and the spinner's frames are easier to see.
+- Showcase cards, tabs and component stages share one look, and the editor page colours code like `CodeBlock`.
 
 ### Fixed
 
@@ -558,6 +560,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Selected toggles keep their width, a pending icon button shows its spinner, and the current page of a disabled `Pagination` is dimmed.
 - Disabled slider thumbs and colour swatches are dimmed, a narrow `NumberField` keeps both buttons, and a resize grip sits on an unbroken line.
 - A date part keeps its focus colour under the pointer, and a focused chosen day keeps its fill on pixels.
+- Showcase table rows are centred with pixels, copied code is complete, `/` opens search from page controls, search knows everyday names, and sample toasts no longer cover the footer.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
