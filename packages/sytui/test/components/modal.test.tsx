@@ -521,7 +521,10 @@ describe("Modal and Dialog", () => {
       " dd",
     );
     const view = await mount(page({ modal: { isOpen: true }, body: paragraph }), SIZE);
-    const lines = view.frame().split("\n").map((line) => line.replaceAll(/[│ ]+/gu, " ").trim());
+    const lines = view
+      .frame()
+      .split("\n")
+      .map((line) => line.replaceAll(/[│ ]+/gu, " ").trim());
     expect(lines).toContain("aaaa bbbb");
     expect(lines).toContain("cccc dd");
   });
