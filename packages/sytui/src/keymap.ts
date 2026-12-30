@@ -158,6 +158,8 @@ export function compileKeymap(
         }),
       });
     }
+    const unknown = unknownField(input);
+    if (unknown !== undefined) return unknown;
     const compiled = compileCoreKeymap(toCoreInput(input), coreOptions);
     if (!compiled.ok) return failureFromCore(compiled.error);
     const coreValue = compiled.value;
@@ -213,6 +215,57 @@ function isKeymapShape(input: unknown): boolean {
         isKeymapShape(layer.commands),
     )
   );
+}
+
+/** The fields of a command; the types keep this complete. A compiled command also has its routes. */
+const COMMAND_FIELDS = {
+  id: true,
+  title: true,
+  source: true,
+  keys: true,
+  actionId: true,
+  layer: true,
+  focusScopeId: true,
+  targetId: true,
+  contextDomain: true,
+  contextPredicate: true,
+  argumentSchema: true,
+  keyboardRoutes: true,
+  pointerRoutes: true,
+  disabled: true,
+} satisfies Record<keyof PublicTypes.SytuiKeymapCommandSpec | "keyboardRoutes", true>;
+const LAYER_FIELDS = { id: true, commands: true } satisfies Record<
+  keyof PublicTypes.SytuiKeymapLayerSpec,
+  true
+>;
+
+/** A mistyped field would otherwise be dropped without a word. */
+function unknownField(input: PublicTypes.SytuiKeymapInput): PublicResult<never> | undefined {
+  const layers = isKeymapCommandArray(input) ? [] : input.layers;
+  const entries: readonly (readonly [object, object])[] = [
+    ...layers.map((layer) => [layer, LAYER_FIELDS] as const),
+    ...(isKeymapCommandArray(input) ? input : layers.flatMap((layer) => layer.commands)).map(
+      (command) => [command, COMMAND_FIELDS] as const,
+    ),
+  ];
+  for (const [entry, fields] of entries) {
+    const field = Object.keys(entry).find((key) => !Object.hasOwn(fields, key));
+    if (field === undefined) continue;
+    const id: unknown = Reflect.get(entry, "id");
+    return Object.freeze({
+      ok: false as const,
+      error: Object.freeze({
+        code: "interaction-command-invalid",
+        operation: "interaction.keymap.compile",
+        expected: Object.freeze([`only the fields ${Object.keys(fields).join(", ")}`]),
+        received: Object.freeze([typeof id === "string" ? id : "an entry without an id", field]),
+        remedy: `remove "${field}", or correct its spelling`,
+        severity: "error" as const,
+        redacted: true as const,
+      }),
+    });
+  }
+  return undefined;
 }
 
 function toCoreInput(input: PublicTypes.SytuiKeymapInput): CoreKeymapInput {

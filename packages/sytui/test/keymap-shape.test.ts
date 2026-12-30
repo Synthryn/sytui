@@ -16,8 +16,32 @@ describe("a keymap of the wrong shape", () => {
   );
 
   it("names the command whose keys are missing", () => {
-    const result = compile([{ id: "app.save", title: "Save", source: "app" }]);
+    const result = compile([{ id: "app.save", title: "Save", source: "application" }]);
     expect(result).toMatchObject({ ok: false });
-    expect(result).toHaveProperty("error.received", expect.arrayContaining(["app.save"]));
+    expect(result).toHaveProperty("error.received", ["app.save", "no keys"]);
+  });
+
+  it.each(["id", "title", "source", "keys"])("names a missing %s and how to add it", (field) => {
+    const command = { id: "app.save", title: "Save", source: "application", keys: "ctrl+s" };
+    const result = compile([{ ...command, [field]: undefined }]);
+    expect(result).toHaveProperty("error.expected", [expect.stringMatching(`^${field}: `)]);
+    expect(result).toHaveProperty("error.remedy", expect.stringContaining(field));
+  });
+
+  it.each([
+    ["a command", [{ id: "a.k", title: "K", source: "application", keys: "k", kyes: 1 }]],
+    ["a layer", { layers: [{ id: "a.k", commands: [], kyes: 1 }] }],
+  ])("refuses a field it does not know on %s", (_, input) => {
+    expect(compile(input)).toMatchObject({
+      ok: false,
+      error: { received: ["a.k", "kyes"], remedy: 'remove "kyes", or correct its spelling' },
+    });
+  });
+
+  it("takes a compiled command again with other keys", () => {
+    const first = compileKeymap([{ id: "a.k", title: "K", source: "application", keys: "k" }]);
+    if (!first.ok) throw new Error("the keymap did not compile");
+    const again = first.value.commands.map((command) => ({ ...command, keys: "j" }));
+    expect(compileKeymap(again)).toMatchObject({ ok: true });
   });
 });
