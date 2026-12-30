@@ -236,8 +236,7 @@ The terminal is the user agent, and the engine evaluates these against it.
   terminal that turns them itself (such as VTE). A terminal that does not
   turn them (xterm, Alacritty) shows the letters of each word from left to right, and one that turns
   each styled run apart can swap two neighbouring right-to-left elements. Text drawn as pixels has
-  neither limit. An input field on cells starts at the left, and a left-to-right block does not reorder
-  right-to-left elements in it.
+  neither limit. A left-to-right block does not reorder right-to-left elements in it.
 - `has-[...]:` holds while a descendant matches the selector and re-evaluates when that
   descendant's state changes. Only selectors made of state, `aria-*` and `data-*` conditions
   are evaluated; others are rejected with a diagnostic.
