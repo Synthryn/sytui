@@ -40,16 +40,9 @@ for (const name of Object.keys(process.env)) {
   if (name.startsWith("SYTUI_")) Reflect.deleteProperty(process.env, name);
 }
 
-/** The terminal's yes to the question whether it edits images in place (`a=f`). */
-const FRAME_EDIT_ACCEPTED = new RegExp(String.raw`(\u001b_Gi=\d+,r=1;)OK`, "gu");
-
 const work = mkdtempSync(join(tmpdir(), "sytui-media-"));
 
-/**
- * node-pty for `capture`, with two repairs. Its 1.1.0 package ships the macOS spawn helper without
- * the execute bit, so a copy gets it. And `capture` cannot read an in-place image edit of more than
- * one chunk, so its terminal answers that it has no such edits and SyTUI uploads whole images.
- */
+/** node-pty 1.1.0 ships its macOS spawn helper without the execute bit, so a copy gets it. */
 async function loadPty() {
   const require = createRequire(join(root, "packages/sytui/package.json"));
   const source = dirname(require.resolve("node-pty/package.json"));
@@ -57,19 +50,7 @@ async function loadPty() {
   cpSync(source, copy, { recursive: true });
   const helper = join(copy, `prebuilds/darwin-${process.arch}/spawn-helper`);
   if (process.platform === "darwin" && existsSync(helper)) chmodSync(helper, 0o755);
-  const pty = (await import(pathToFileURL(join(copy, "lib/index.js")).href)).default;
-  return {
-    spawn(...args) {
-      const terminal = pty.spawn(...args);
-      return {
-        write: (data) => terminal.write(data.replaceAll(FRAME_EDIT_ACCEPTED, "$1ENOTSUP")),
-        resize: (columns, rows) => terminal.resize(columns, rows),
-        kill: (signal) => terminal.kill(signal),
-        onData: (listener) => terminal.onData(listener),
-        onExit: (listener) => terminal.onExit(listener),
-      };
-    },
-  };
+  return (await import(pathToFileURL(join(copy, "lib/index.js")).href)).default;
 }
 
 const fontOptions = {
