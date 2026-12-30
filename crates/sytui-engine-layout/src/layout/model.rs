@@ -636,13 +636,22 @@ pub struct LayoutRequest {
     pub conditions: Vec<LayoutCondition>,
     /// Explicit overlays placed after the retained tree.
     pub overlays: Vec<LayoutOverlay>,
+    /// What the lengths, scroll offsets and measured texts of the tree are in. The viewport,
+    /// conditions and overlays are in cells whatever it is.
+    pub units: super::units::LayoutUnits,
 }
 
 impl LayoutRequest {
     /// Construct a request without responsive conditions or overlays.
     #[must_use]
     pub fn new(viewport: LayoutViewport, root: LayoutNode) -> Self {
-        Self { viewport, root, conditions: Vec::new(), overlays: Vec::new() }
+        Self {
+            viewport,
+            root,
+            conditions: Vec::new(),
+            overlays: Vec::new(),
+            units: super::units::LayoutUnits::CELL,
+        }
     }
 }
 

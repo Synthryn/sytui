@@ -87,6 +87,7 @@ const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
 
 impl LayoutMapper {
     /// Map all visible retained roots into one synthetic layout root.
+    /// `viewport` is in cells.
     pub(crate) fn map_state(
         &self,
         state: &EngineState,
@@ -119,6 +120,7 @@ impl LayoutMapper {
                 "retained node identity collides with synthetic layout root",
             ));
         }
+        let viewport = self.units.viewport(viewport);
         let reuse = base.as_ref().map(|base| MappingReuse::new(state, base.dirty));
         let mut root = LayoutNode::new(SYNTHETIC_LAYOUT_ROOT_ID);
         root.direction = LayoutAxis::Row;
@@ -335,7 +337,8 @@ impl LayoutMapper {
         let mut style_context =
             StyleResolutionContext::with_sizes(containing.size(), context.viewport);
         style_context.spacing = state.spacing_rounding(id);
-        if let Some(metrics) = self.pixel_metrics {
+        style_context.units = self.units;
+        if let Some(metrics) = self.metrics() {
             style_context = style_context.with_cell_metrics(metrics);
         }
         if let Some(intrinsic) = node.intrinsic {
@@ -362,7 +365,7 @@ impl LayoutMapper {
             Self::defer_grid_calc(&retained.styles, &mut node, &style_context);
         }
         if is_input(retained) {
-            keep_a_text_row(&mut node);
+            keep_a_text_row(&mut node, self.on(StyleUnitAxis::Height, 1));
         }
         // A text area's default width still fits its container.
         if wraps(retained) && node.max_width.is_none() {
@@ -413,7 +416,7 @@ impl LayoutMapper {
         }
         node.scrollbar_width = self.property_dimension(
             &retained.properties,
-            PROPERTY_SCROLLBAR_WIDTH,
+            (PROPERTY_SCROLLBAR_WIDTH, StyleUnitAxis::Width),
             node.scrollbar_width,
         )?;
         self.map_thumb(retained, &mut node)?;
@@ -466,11 +469,14 @@ impl LayoutMapper {
     ) -> Result<(), LayoutMappingError> {
         node.scroll.columns = self.property_dimension(
             &retained.properties,
-            PROPERTY_OFFSET_COLUMN,
+            (PROPERTY_OFFSET_COLUMN, StyleUnitAxis::Width),
             node.scroll.columns,
         )?;
-        node.scroll.rows =
-            self.property_dimension(&retained.properties, PROPERTY_OFFSET_ROW, node.scroll.rows)?;
+        node.scroll.rows = self.property_dimension(
+            &retained.properties,
+            (PROPERTY_OFFSET_ROW, StyleUnitAxis::Height),
+            node.scroll.rows,
+        )?;
         node.follow_end = retained
             .properties
             .get(PROPERTY_FOLLOW_END)
@@ -503,8 +509,10 @@ impl LayoutMapper {
         node: &mut LayoutNode,
     ) -> Result<(), LayoutMappingError> {
         if retained.properties.contains_key(PROPERTY_THUMB_SIZE) {
-            let size = self.property_dimension(&retained.properties, PROPERTY_THUMB_SIZE, 0)?;
-            let top = self.property_dimension(&retained.properties, PROPERTY_THUMB_TOP, 0)?;
+            let rows = |key| {
+                self.property_dimension(&retained.properties, (key, StyleUnitAxis::Height), 0)
+            };
+            let (size, top) = (rows(PROPERTY_THUMB_SIZE)?, rows(PROPERTY_THUMB_TOP)?);
             node.height = LayoutLength::Fixed(size);
             node.margin.top = i32::try_from(top).unwrap_or(i32::MAX);
         }

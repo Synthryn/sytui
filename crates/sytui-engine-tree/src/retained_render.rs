@@ -9,6 +9,7 @@ mod icon_producer;
 pub(crate) mod image_producer;
 mod lowering;
 mod model;
+mod off_grid;
 mod planning;
 mod radii;
 mod raster_cache;
@@ -37,6 +38,7 @@ mod stacking_tests;
 #[cfg(test)]
 mod text_promotion_tests;
 
+pub(crate) use off_grid::OffGrid;
 pub(crate) use planning::{
     PlannedRasters, SurfaceGrid, build_retained_paint, derive_graphics_plan_with_budget,
 };

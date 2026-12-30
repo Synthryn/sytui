@@ -39,8 +39,9 @@ impl LayoutMapper {
                     "left" | "right" => StyleUnitAxis::Width,
                     _ => return Ok(false),
                 };
+                // The host scrolls a target into view by cells.
                 let cells = match self.margin_on(value, key, low, axis)? {
-                    MarginSide::Cells(cells) => cells,
+                    MarginSide::Cells(length) => self.whole_cells(axis, length),
                     MarginSide::Auto => 0,
                 };
                 match edge {

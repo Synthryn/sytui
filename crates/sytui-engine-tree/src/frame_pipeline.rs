@@ -9,7 +9,7 @@ use sytui_protocol::PropertyValue;
 use crate::{CompositeFrame, EngineError, EngineState, GraphicsFramePlan, NodeKind};
 use crate::{FramePipelineError, FramePipelineOptions, FrameWarning};
 pub(crate) use cell_text::{
-    CellSidecar, TextFrameCache, build_cell_sidecar, has_source_text, shared_rows,
+    CellSidecar, TextFrameCache, TextRoom, build_cell_sidecar, has_source_text, shared_rows,
     text_frame_for_node, text_run_for_node,
 };
 

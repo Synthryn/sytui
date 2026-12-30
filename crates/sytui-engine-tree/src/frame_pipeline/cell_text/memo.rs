@@ -3,16 +3,15 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::FramePipelineError;
+use super::{FramePipelineError, TextRoom};
 use crate::node::RetainedNode;
 use crate::retained_render::ProportionalText;
-use crate::{InlineFragment, LayoutPlacement, PixelDimensions, TextFrame, UnicodeProfile};
+use crate::{InlineFragment, PixelDimensions, TextFrame, UnicodeProfile};
 
 /// Everything besides the node that decides a placement's shaped text.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Shape {
-    width: u32,
-    height: u32,
+    room: TextRoom,
     /// Its parts on the lines it shares.
     parts: Option<Arc<[InlineFragment]>>,
     visible: bool,
@@ -61,14 +60,13 @@ impl FrameMemo {
     pub(super) fn frame(
         &mut self,
         node: &Arc<RetainedNode>,
-        (placement, parts): (&LayoutPlacement, Option<&Arc<[InlineFragment]>>),
+        (room, parts): (TextRoom, Option<&Arc<[InlineFragment]>>),
         (visible, profile, proportional): (bool, UnicodeProfile, Option<&ProportionalText>),
         shape_text: impl FnOnce() -> Result<Option<TextFrame>, FramePipelineError>,
     ) -> Result<Option<TextFrame>, FramePipelineError> {
         let id = node.handle.node().get();
         let shape = Shape {
-            width: placement.content_rect.width,
-            height: placement.content_rect.height,
+            room,
             parts: parts.cloned(),
             visible,
             profile,

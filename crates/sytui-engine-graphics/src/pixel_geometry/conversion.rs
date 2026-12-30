@@ -3,7 +3,7 @@ use super::model::{
     PixelGeometryGeneration, PixelGeometryWitness, PixelPlacement, PixelRect,
 };
 use super::validation::viewport_is_valid;
-use crate::{LayoutPlacement, LayoutRect, LayoutResult};
+use crate::{LayoutPlacement, LayoutRect, LayoutResult, LayoutUnits};
 
 impl PixelGeometry {
     /// Project an existing layout using a current observed geometry witness.
@@ -54,11 +54,14 @@ pub fn map_layout_to_pixels(
     }
     let logical =
         LayoutRect { x: 0, y: 0, width: layout.viewport.columns, height: layout.viewport.rows };
-    let bounds = PixelBounds { logical, device: project_rect(logical, witness)? };
+    let device = project_rect(logical, LayoutUnits::CELL, witness)?;
+    let bounds = PixelBounds { logical, device };
+    let (units, solved) =
+        layout.placements.exact().unwrap_or((LayoutUnits::CELL, &layout.placements));
     // Exact capacity: collecting through `Result` hides the length and grows by doubling.
     let mut placements = Vec::with_capacity(layout.placements.len());
-    for placement in &layout.placements {
-        placements.push(project_placement(placement, witness)?);
+    for (placement, solved) in layout.placements.iter().zip(solved) {
+        placements.push(project_placement(placement, (solved, units), witness)?);
     }
     Ok(Some(PixelGeometry {
         viewport: layout.viewport,
@@ -69,23 +72,30 @@ pub fn map_layout_to_pixels(
     }))
 }
 
+/// `placement` with each of its boxes in cells and, from the `solved` one, in device pixels.
 fn project_placement(
     placement: &LayoutPlacement,
+    (solved, units): (&LayoutPlacement, LayoutUnits),
     witness: &PixelGeometryWitness,
 ) -> Result<PixelPlacement, PixelGeometryError> {
+    let project = |logical, solved| -> Result<PixelBounds, PixelGeometryError> {
+        Ok(PixelBounds { logical, device: project_rect(solved, units, witness)? })
+    };
     Ok(PixelPlacement {
         id: placement.id,
         generation: placement.generation,
         owner_id: placement.owner_id,
-        rect: project_bounds(placement.rect, witness)?,
-        content_rect: project_bounds(placement.content_rect, witness)?,
+        rect: project(placement.rect, solved.rect)?,
+        content_rect: project(placement.content_rect, solved.content_rect)?,
         clipped_rect: placement
             .clipped_rect
-            .map(|rect| project_bounds(rect, witness))
+            .zip(solved.clipped_rect)
+            .map(|(cells, solved)| project(cells, solved))
             .transpose()?,
         inherited_clip: placement
             .inherited_clip
-            .map(|rect| project_bounds(rect, witness))
+            .zip(solved.inherited_clip)
+            .map(|(cells, solved)| project(cells, solved))
             .transpose()?,
         scroll_extent: placement.scroll_extent,
         scroll_offset: placement.scroll_offset,
@@ -96,27 +106,24 @@ fn project_placement(
     })
 }
 
-pub(super) fn project_bounds(
-    logical: LayoutRect,
-    witness: &PixelGeometryWitness,
-) -> Result<PixelBounds, PixelGeometryError> {
-    Ok(PixelBounds { logical, device: project_rect(logical, witness)? })
-}
-
+/// The device pixels of a box whose edges are in `units`.
 fn project_rect(
     logical: LayoutRect,
+    units: LayoutUnits,
     witness: &PixelGeometryWitness,
 ) -> Result<PixelRect, PixelGeometryError> {
+    let across = (witness.cell.dimensions.width(), units.columns);
+    let down = (witness.cell.dimensions.height(), units.rows);
     let right = i64::from(logical.x)
         .checked_add(i64::from(logical.width))
         .ok_or_else(|| PixelGeometryError::overflow("logical horizontal edge overflowed"))?;
     let bottom = i64::from(logical.y)
         .checked_add(i64::from(logical.height))
         .ok_or_else(|| PixelGeometryError::overflow("logical vertical edge overflowed"))?;
-    let x = snap_edge(i64::from(logical.x), witness.cell.dimensions.width(), "horizontal origin")?;
-    let y = snap_edge(i64::from(logical.y), witness.cell.dimensions.height(), "vertical origin")?;
-    let right = snap_edge(right, witness.cell.dimensions.width(), "horizontal edge")?;
-    let bottom = snap_edge(bottom, witness.cell.dimensions.height(), "vertical edge")?;
+    let x = snap_edge(i64::from(logical.x), across, "horizontal origin")?;
+    let y = snap_edge(i64::from(logical.y), down, "vertical origin")?;
+    let right = snap_edge(right, across, "horizontal edge")?;
+    let bottom = snap_edge(bottom, down, "vertical edge")?;
     let width = u32::try_from(
         i64::from(right)
             .checked_sub(i64::from(x))
@@ -132,10 +139,18 @@ fn project_rect(
     Ok(PixelRect { x, y, width, height })
 }
 
-fn snap_edge(edge: i64, pixels_per_cell: u32, axis: &str) -> Result<i32, PixelGeometryError> {
+/// The pixel edge nearest to `edge`, halves going up, where a cell is `pixels` wide and holds
+/// `units` of them.
+fn snap_edge(
+    edge: i64,
+    (pixels, units): (u32, u32),
+    axis: &str,
+) -> Result<i32, PixelGeometryError> {
     // Scale edges, not widths, so nested boxes share one pixel boundary.
+    let units = i128::from(units.max(1));
     let scaled = i128::from(edge)
-        .checked_mul(i128::from(pixels_per_cell))
+        .checked_mul(2 * i128::from(pixels))
+        .map(|scaled| (scaled + units).div_euclid(2 * units))
         .ok_or_else(|| PixelGeometryError::overflow(format!("projected {axis} overflowed")))?;
     i32::try_from(scaled).map_err(|_| {
         PixelGeometryError::overflow(format!("projected {axis} exceeds device bounds"))

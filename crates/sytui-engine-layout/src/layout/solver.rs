@@ -29,6 +29,7 @@ use super::style::{
     LayoutAspectRatio, LayoutContentSize, LayoutDisplay, LayoutGridBound, LayoutGridLine,
     LayoutGridTrack, LayoutText,
 };
+use super::units::LayoutUnits;
 
 mod convert;
 mod inline;
@@ -198,6 +199,8 @@ pub(crate) struct LayoutTree {
     inline: IdMap<u64, Vec<InlineKid>>,
     /// Those with an atomic box in a group.
     atom_holders: IdSet<u64>,
+    /// What the lengths and measured texts of the tree are in.
+    units: LayoutUnits,
 }
 
 fn parent_context(node: &LayoutNode) -> ParentContext {
@@ -216,7 +219,7 @@ fn parent_context(node: &LayoutNode) -> ParentContext {
 }
 
 impl LayoutTree {
-    pub(crate) fn new() -> Result<Self, LayoutError> {
+    pub(crate) fn new(units: LayoutUnits) -> Result<Self, LayoutError> {
         let mut tree = TaffyTree::new();
         // Rounding a whole tree after every solve costs more than the solve; `solved` rounds the
         // nodes a caller reads, with the arithmetic the runtime would have applied.
@@ -241,7 +244,13 @@ impl LayoutTree {
             no_stack: 0,
             inline: IdMap::default(),
             atom_holders: IdSet::default(),
+            units,
         })
+    }
+
+    /// What the tree is solved in.
+    pub(crate) const fn units(&self) -> LayoutUnits {
+        self.units
     }
 
     /// Mirror `root` (and its overlay roots) into the runtime tree.
@@ -582,7 +591,7 @@ impl LayoutTree {
         cache: &mut IntrinsicMeasurementCache,
     ) -> Result<usize, LayoutError> {
         self.solved_root = root;
-        let mut measure = Measure { cache, visits: 0, error: None };
+        let mut measure = Measure { cache, units: self.units, visits: 0, error: None };
         self.solve_with_atoms(root, available, &mut measure)?;
         if root == self.frame && measure.error.is_none() && !self.finish_stacks() {
             // A stack no longer equals the full solve: solve again with every child attached.

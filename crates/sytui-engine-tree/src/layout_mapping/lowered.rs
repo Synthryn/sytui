@@ -164,6 +164,8 @@ pub(super) struct Basis {
     rows: i128,
     /// Units per column and per row.
     cell: (i128, i128),
+    /// What `1ch` is of a column: a whole one, or the layout units a cell is wide.
+    ch: i128,
     /// Units per logical pixel.
     per_pixel: i128,
     rounding: SpacingRounding,
@@ -182,6 +184,7 @@ impl Basis {
         Self {
             metric: metric(axis),
             cell: (metric(StyleUnitAxis::Width), metric(StyleUnitAxis::Height)),
+            ch: i128::from(context.units.columns),
             per_pixel: i128::from(cell.per_pixel()),
             percent_of: containing_available
                 .on(axis)
@@ -219,7 +222,7 @@ impl Basis {
 fn evaluate(expr: &Expr, basis: &Basis) -> Option<i128> {
     match expr {
         Expr::Sum([px, percent, vw, vh, em, ch]) => {
-            let columns = ch + vw * basis.columns / 100;
+            let columns = ch * basis.ch + vw * basis.columns / 100;
             let rows = vh * basis.rows / 100;
             let pixels = (px + em * 16) * basis.per_pixel;
             let mut total = (pixels + columns * basis.cell.0 + rows * basis.cell.1) / basis.metric;
@@ -372,6 +375,7 @@ mod tests {
             columns: 80,
             rows: 24,
             cell: (metric, 16),
+            ch: 1,
             per_pixel: 1,
             rounding: SpacingRounding::Up,
             lenient: false,

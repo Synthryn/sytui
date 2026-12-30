@@ -7,7 +7,7 @@
 use std::fmt;
 
 use crate::{
-    LayoutLength, LayoutSize, LayoutViewport, MAX_LAYOUT_DIMENSION,
+    LayoutLength, LayoutSize, LayoutUnits, LayoutViewport, MAX_LAYOUT_DIMENSION,
     PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions,
 };
 
@@ -84,6 +84,13 @@ impl CellMetrics {
             height,
             per_pixel: PER_PIXEL,
         }
+    }
+
+    /// One unit of a layout solved in `units` finer than a cell, which takes the place of the
+    /// cell there: both axes have one scale, 16 logical pixels to the height of a cell.
+    #[must_use]
+    pub const fn unit(units: LayoutUnits) -> Self {
+        Self { width: 1, height: 1, per_pixel: units.rows / FALLBACK_CELL_HEIGHT_PIXELS }
     }
 
     /// The cell's extent along `axis`, in units of [`Self::per_pixel`].
@@ -524,16 +531,18 @@ impl SpacingRounding {
 /// Runtime inputs needed to resolve context-bearing style lengths.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StyleResolutionContext {
-    /// Containing content size in terminal cells.
+    /// Containing content size in [`Self::units`].
     pub containing: LayoutSize,
-    /// Current terminal viewport in terminal cells.
+    /// Current terminal viewport in [`Self::units`].
     pub viewport: LayoutViewport,
     /// Nearest measured style container, when one exists.
     pub container: Option<LayoutSize>,
     /// Measured intrinsic size for the current node, when available.
     pub intrinsic: Option<LayoutSize>,
-    /// The measured size of one terminal cell.
+    /// The measured size of one terminal cell, or of one unit when those are finer.
     pub pixel_metrics: Option<CellMetrics>,
+    /// What the sizes here and the resolved lengths are counted in.
+    pub units: LayoutUnits,
     /// The density of the node's theme scope.
     pub spacing: SpacingRounding,
 }
@@ -548,6 +557,7 @@ impl StyleResolutionContext {
             container: None,
             intrinsic: None,
             pixel_metrics: None,
+            units: LayoutUnits::CELL,
             spacing: SpacingRounding::Up,
         }
     }

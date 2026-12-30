@@ -219,7 +219,7 @@ impl SolveContext<'_, '_> {
         let placed = placed_origins(
             overlays,
             |id| owners.get(&id).and_then(|owner| self.placements.get(owner.placement)),
-            viewport_clip.unwrap_or_default(),
+            (viewport_clip.unwrap_or_default(), self.units),
             shifts,
         )?;
         for overlay in overlays {
@@ -241,7 +241,7 @@ impl SolveContext<'_, '_> {
                 LayoutOverlayGeometry::Retained { root_id, .. }
                 | LayoutOverlayGeometry::Placed { root_id, .. } => {
                     let (x, y) = match overlay.geometry {
-                        LayoutOverlayGeometry::Retained { x, y, .. } => (x, y),
+                        LayoutOverlayGeometry::Retained { x, y, .. } => self.units.point((x, y)),
                         _ => placed.get(&root_id).copied().ok_or_else(|| {
                             LayoutError::invalid("placed overlay root has no origin")
                         })?,
@@ -267,6 +267,7 @@ impl SolveContext<'_, '_> {
                     copy
                 }
                 LayoutOverlayGeometry::Rectangle { rect, clip_to_owner } => {
+                    let rect = self.units.rect(rect);
                     let owner_clip = if clip_to_owner {
                         owner.clipped_rect.and_then(|rect| intersect(viewport_clip, rect))
                     } else {

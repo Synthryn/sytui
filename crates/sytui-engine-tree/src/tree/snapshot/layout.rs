@@ -15,17 +15,22 @@ impl Engine {
     ///
     /// Returns an error when retained nodes cannot be mapped into the layout model.
     pub fn layout_request(&self, viewport: LayoutViewport) -> Result<LayoutRequest, LayoutError> {
-        let limits = self.state.layout_limits();
-        let root = LayoutMapper::new(limits)
+        let root = self
+            .layout_mapper()
+            .map_state(&self.state, &BTreeMap::new(), viewport)
+            .map_err(LayoutError::from)?;
+        Ok(LayoutRequest { units: self.state.layout_units(), ..LayoutRequest::new(viewport, root) })
+    }
+
+    fn layout_mapper(&self) -> LayoutMapper {
+        LayoutMapper::new(self.state.layout_limits())
             .with_pixel_metrics(self.state.layout_cell())
+            .with_units(self.state.layout_units())
             .with_display_fonts(
                 std::rc::Rc::clone(&self.text_fonts),
                 self.state.display_font_cell(),
                 self.state.foreground_known(),
             )
-            .map_state(&self.state, &BTreeMap::new(), viewport)
-            .map_err(LayoutError::from)?;
-        Ok(LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() })
     }
 
     /// Solve the retained tree. The layout cache changes only when the solve succeeds.
@@ -102,7 +107,10 @@ impl Engine {
         if dirty_ids.is_empty()
             && self.state.pending_scroll_intents.is_empty()
             && self.state.layout_revision == self.state.revision
-            && let Some(result) = self.state.layout_cache.no_op_result_for_viewport(viewport)
+            && let Some(result) = self
+                .state
+                .layout_cache
+                .no_op_result_for_viewport(viewport, self.state.layout_units())
         {
             return Ok(result);
         }
@@ -164,21 +172,17 @@ impl Engine {
         dirty_ids: &[u64],
     ) -> Result<LayoutResult, LayoutError> {
         let limits = self.state.layout_limits();
-        let (root, mapped_nodes) = LayoutMapper::new(limits)
-            .with_pixel_metrics(self.state.layout_cell())
-            .with_display_fonts(
-                std::rc::Rc::clone(&self.text_fonts),
-                self.state.display_font_cell(),
-                self.state.foreground_known(),
-            )
+        let units = self.state.layout_units();
+        let (root, mapped_nodes) = self
+            .layout_mapper()
             .map_state_with_count(
                 &self.state,
                 &BTreeMap::new(),
                 viewport,
-                self.state.layout_cache.mapping_base(viewport, dirty_ids),
+                self.state.layout_cache.mapping_base((viewport, units), dirty_ids),
             )
             .map_err(LayoutError::from)?;
-        let mut request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
+        let mut request = LayoutRequest { overlays, units, ..LayoutRequest::new(viewport, root) };
         request.drop_overlays_without_layout();
         let scroll_intents = self.state.pending_scroll_intents.iter().copied().collect::<Vec<_>>();
         let result = LayoutAdapter::with_limits_and_measurement_limits(
@@ -304,6 +308,7 @@ impl Engine {
     pub fn reclaim_layout(&mut self, fork: Self) {
         if self.state.revision != fork.state.revision
             || self.state.pixel_text != fork.state.pixel_text
+            || self.state.layout_grid != fork.state.layout_grid
             || self.state.text_sizing != fork.state.text_sizing
         {
             return;

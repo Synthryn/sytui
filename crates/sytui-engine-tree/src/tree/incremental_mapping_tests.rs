@@ -149,7 +149,10 @@ fn incremental_mapping_equals_full_mapping_over_random_mutations() {
                     &engine.state,
                     &BTreeMap::new(),
                     viewport,
-                    engine.state.layout_cache.mapping_base(viewport, &dirty),
+                    engine
+                        .state
+                        .layout_cache
+                        .mapping_base((viewport, crate::LayoutUnits::CELL), &dirty),
                 )
                 .expect("incremental mapping");
             let (full, full_count) = layout_mapper

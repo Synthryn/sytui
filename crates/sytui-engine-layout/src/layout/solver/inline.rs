@@ -181,7 +181,7 @@ impl LayoutTree {
             atoms.iter().find(|atom| atom.id == child.id).map_or(Atom::default(), |atom| atom.atom)
         };
         let content = Rc::new(InlineContent::new(
-            (node.inline_flow, node.rtl),
+            (node.inline_flow, node.rtl, self.units),
             children.iter().map(|index| &*node.children[*index]),
             &atom_of,
         ));
@@ -405,7 +405,8 @@ impl LayoutTree {
                 }
                 (None, _) if leaf.text.is_none() && leaf.baseline.is_none() => None,
                 (None, TextLine::First) => {
-                    Some(top + leaf.text.as_ref().map_or(1.0, |text| float(text.size.max(1))))
+                    let rows = leaf.text.as_ref().map_or(1, |text| text.size.max(1));
+                    Some(top + float(rows * self.units.rows))
                 }
                 (None, TextLine::Last) => Some(bottom),
             });

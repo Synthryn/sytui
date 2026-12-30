@@ -5,7 +5,8 @@ use std::rc::Rc;
 
 use crate::tree::EngineState;
 use crate::{
-    LayoutAlign, LayoutAxis, LayoutDisplay, LayoutLimits, LayoutNode, LayoutSize, LayoutViewport,
+    LayoutAlign, LayoutAxis, LayoutDisplay, LayoutLimits, LayoutNode, LayoutSize, LayoutUnits,
+    LayoutViewport,
 };
 
 /// The reserved identity used when several retained roots share one viewport.
@@ -56,6 +57,8 @@ impl std::error::Error for LayoutMappingError {}
 pub(crate) struct LayoutMapper {
     pub(super) limits: LayoutLimits,
     pub(super) pixel_metrics: Option<crate::CellMetrics>,
+    /// What the lengths of the mapped tree are in.
+    pub(super) units: LayoutUnits,
     /// The engine's fonts and the device cell, present on the pixel route:
     /// display text reserves the width its shaped ink takes.
     pub(super) display_fonts: Option<DisplayFonts>,
@@ -156,7 +159,13 @@ impl AutoWidth {
 
 impl LayoutMapper {
     pub(crate) const fn new(limits: LayoutLimits) -> Self {
-        Self { limits, pixel_metrics: None, display_fonts: None, foreground_known: false }
+        Self {
+            limits,
+            pixel_metrics: None,
+            units: LayoutUnits::CELL,
+            display_fonts: None,
+            foreground_known: false,
+        }
     }
 
     /// Measure display-size text with the fonts a raster surface draws it in,

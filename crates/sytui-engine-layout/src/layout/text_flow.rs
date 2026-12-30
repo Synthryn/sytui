@@ -236,7 +236,8 @@ fn words_wrap(
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();
     let mut used = 0.0_f32;
-    let room = f32::saturating_from(columns) + 1e-3;
+    let hair = measure.map_or(1e-3, |measure| measure.0.slack());
+    let room = f32::saturating_from(columns) + hair;
     for &word in words {
         let trimmed = word.trim_end_matches(' ');
         let trimmed_advance = advance(trimmed, measure);

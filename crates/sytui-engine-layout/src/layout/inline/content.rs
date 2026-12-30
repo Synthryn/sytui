@@ -11,6 +11,7 @@ use super::super::style::{
     LayoutWordBreak, TextMeasure,
 };
 use super::super::text_flow::{collapsible, transformed, wraps};
+use super::super::units::LayoutUnits;
 use super::lines::Line;
 use super::visual::Bidi;
 use super::{LayoutInlineFlow, Level, level};
@@ -131,6 +132,8 @@ pub(super) struct Word {
 #[derive(Clone, Debug)]
 pub(crate) struct InlineContent {
     pub(super) flow: LayoutInlineFlow,
+    /// What its widths, edges, boxes and lines are counted in.
+    pub(super) units: LayoutUnits,
     pub(super) items: Vec<Item>,
     pub(super) text: String,
     pub(super) tokens: Vec<Token>,
@@ -147,6 +150,7 @@ impl PartialEq for InlineContent {
     fn eq(&self, other: &Self) -> bool {
         self.key == other.key
             && self.flow == other.flow
+            && self.units == other.units
             && self.items == other.items
             && self.text == other.text
             && self.tokens == other.tokens
@@ -253,10 +257,10 @@ impl Builder {
 }
 
 impl InlineContent {
-    /// The content of `children` in a block that is `rtl` or not. Its atomic boxes take what
-    /// `atom_of` says.
+    /// The content of `children` in a block that is `rtl` or not, laid out in `units`. Its atomic
+    /// boxes take what `atom_of` says.
     pub(crate) fn new<'a>(
-        (flow, rtl): (LayoutInlineFlow, bool),
+        (flow, rtl, units): (LayoutInlineFlow, bool, LayoutUnits),
         children: impl Iterator<Item = &'a LayoutNode>,
         atom_of: &dyn Fn(&LayoutNode) -> Atom,
     ) -> Self {
@@ -282,6 +286,7 @@ impl InlineContent {
         });
         let mut content = Self {
             flow,
+            units,
             items,
             text,
             tokens: Vec::new(),
@@ -299,6 +304,9 @@ impl InlineContent {
     fn hash_all(&self) -> u64 {
         let mut hasher = IdHasher::default();
         (self.flow, &self.items, &self.text, &self.tokens, self.bidi.is_some()).hash(&mut hasher);
+        if !self.units.is_cell() {
+            self.units.hash(&mut hasher);
+        }
         hasher.finish()
     }
 

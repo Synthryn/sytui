@@ -24,6 +24,7 @@ use super::placements::Fragments;
 use super::solver::LayoutTree;
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
 use super::types::{ContainingBlock, Fractions, NodeBox, SolveWork};
+use super::units::LayoutUnits;
 use super::work::LayoutSnapshot;
 
 fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
@@ -111,7 +112,10 @@ pub(crate) struct Around {
 }
 
 pub(crate) struct SolveContext<'cache, 'previous> {
+    /// The limits, with dimensions in `units`.
     pub(crate) limits: LayoutLimits,
+    /// What every length and box of the solve is in.
+    pub(crate) units: LayoutUnits,
     pub(crate) viewport: LayoutViewport,
     pub(crate) measurement_cache: &'cache mut IntrinsicMeasurementCache,
     pub(crate) tree: &'cache mut LayoutTree,
@@ -158,8 +162,9 @@ pub(crate) struct SolveContext<'cache, 'previous> {
 }
 
 impl<'cache, 'previous> SolveContext<'cache, 'previous> {
+    /// The context of a solve in `units`; `limits` and `viewport` are in cells.
     pub(crate) fn new(
-        limits: LayoutLimits,
+        (limits, units): (LayoutLimits, LayoutUnits),
         measurement_cache: &'cache mut IntrinsicMeasurementCache,
         tree: &'cache mut LayoutTree,
         viewport: LayoutViewport,
@@ -201,8 +206,15 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         dirty.clear();
         seen.clear();
         Ok(Self {
-            limits,
-            viewport,
+            limits: LayoutLimits {
+                max_dimension: limits
+                    .max_dimension
+                    .saturating_mul(units.columns.max(units.rows))
+                    .min(i32::MAX.unsigned_abs()),
+                ..limits
+            },
+            units,
+            viewport: units.viewport(viewport),
             measurement_cache,
             tree,
             previous: reuse.previous,

@@ -26,6 +26,7 @@ use super::super::style::{
     LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutContentSize, LayoutContentSizes,
     LayoutDisplay,
 };
+use super::convert::float;
 use super::{LayoutTree, Measure};
 
 mod content_bounds;
@@ -421,11 +422,12 @@ impl LayoutTree {
             match calc.property {
                 P::Width => {
                     style.size.width = size(area.width);
-                    if style.size.width.value() < 1.0
-                        && area.width >= 1.0
+                    let column = float(self.units.columns);
+                    if style.size.width.value() < column
+                        && area.width >= column
                         && content_sized.contains(&parent)
                     {
-                        style.size.width = Dimension::length(1.0);
+                        style.size.width = Dimension::length(column);
                     }
                     if main_is_row == Some(true) && target.basis_auto {
                         style.flex_basis = style.size.width;

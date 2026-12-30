@@ -4,6 +4,7 @@ mod geometry;
 mod input;
 mod lowered;
 mod model;
+mod units;
 mod validation;
 
 pub(crate) use input::{

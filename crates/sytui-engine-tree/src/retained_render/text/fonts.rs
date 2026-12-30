@@ -12,7 +12,7 @@ use super::LOGICAL_CELL_HEIGHT;
 use crate::{
     CacheCounters, FontRequest, FontSystem, GlyphAtlas, PixelDimensions, ShapeError, ShapedText,
 };
-use crate::{LineMeasure, TextMeasure};
+use crate::{LayoutUnits, LineMeasure, TextMeasure};
 
 /// Loaded on first use so engines that never promote text pay nothing.
 #[derive(Default)]
@@ -109,18 +109,20 @@ impl TextFonts {
         Ok(advance * cells_per_advance(cell))
     }
 
-    /// Whole layout cells the widest line of `text` needs on the pixel route: the advance
-    /// [`TextRaster::draw`] shapes it at, rounded up to cells.
-    pub(crate) fn display_cells(
+    /// How wide the widest line of `text` is on the pixel route, in `units`: the advance
+    /// [`TextRaster::draw`] shapes it at, rounded up to a whole one.
+    pub(crate) fn display_width(
         &mut self,
         text: &str,
         style: &LineStyle,
         cell: PixelDimensions,
+        units: LayoutUnits,
     ) -> Result<u32, ShapeError> {
         let mut widest = 0.0_f32;
         for line in text.split('\n') {
             widest = widest.max(self.advance_cells(line, style, cell)?);
         }
+        let widest = widest * f32::saturating_from(units.columns);
         // A hair of slack keeps an exact multiple of a cell from rounding up a whole extra cell.
         Ok(u32::saturating_from((widest - 1e-3).ceil().max(1.0)))
     }
@@ -158,21 +160,32 @@ struct ShapedMeasure {
     fonts: Rc<RefCell<TextFonts>>,
     style: LineStyle,
     cell: PixelDimensions,
+    /// What its widths are in.
+    units: LayoutUnits,
 }
 
 impl LineMeasure for ShapedMeasure {
     fn advance(&self, text: &str) -> f32 {
         // A face the shaper refuses is also refused at paint, which then draws nothing.
-        self.fonts
+        let cells = self
+            .fonts
             .borrow_mut()
             .advance_cells(text, &self.style, self.cell)
-            .unwrap_or_else(|_| f32::saturating_from(text.chars().count()))
+            .unwrap_or_else(|_| f32::saturating_from(text.chars().count()));
+        cells * f32::saturating_from(self.units.columns)
     }
 
     fn key(&self) -> u64 {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         (self.style.key, self.cell.width(), self.cell.height()).hash(&mut hasher);
+        if !self.units.is_cell() {
+            self.units.hash(&mut hasher);
+        }
         hasher.finish()
+    }
+
+    fn slack(&self) -> f32 {
+        if self.units.is_cell() { 1e-3 } else { LayoutUnits::SLACK }
     }
 }
 
@@ -181,6 +194,7 @@ impl LineMeasure for ShapedMeasure {
 pub(crate) struct ProportionalText {
     pub(super) fonts: Rc<RefCell<TextFonts>>,
     cell: PixelDimensions,
+    units: LayoutUnits,
     one_per_cell: bool,
     foreground_known: bool,
 }
@@ -191,7 +205,16 @@ impl ProportionalText {
         cell: PixelDimensions,
         foreground_known: bool,
     ) -> Self {
-        Self { fonts, cell, one_per_cell: false, foreground_known }
+        Self { fonts, cell, units: LayoutUnits::CELL, one_per_cell: false, foreground_known }
+    }
+
+    /// The same fonts, measuring in the units the layout is solved in.
+    pub(crate) fn in_units(self, units: LayoutUnits) -> Self {
+        Self { units, ..self }
+    }
+
+    pub(crate) const fn units(&self) -> LayoutUnits {
+        self.units
     }
 
     /// Whether the terminal reported its default foreground, which text without a color uses.
@@ -215,11 +238,17 @@ impl ProportionalText {
             fonts: Rc::clone(&self.fonts),
             style: style.clone(),
             cell: self.cell,
+            units: self.units,
         }))
     }
 
-    pub(crate) fn display_cells(&self, text: &str, style: &LineStyle) -> Result<u32, ShapeError> {
-        self.fonts.borrow_mut().display_cells(text, style, self.cell)
+    pub(crate) fn display_width(&self, text: &str, style: &LineStyle) -> Result<u32, ShapeError> {
+        self.fonts.borrow_mut().display_width(text, style, self.cell, self.units)
+    }
+
+    /// How wide `text` is on one line, in cells; nothing for a face the shaper refuses.
+    pub(crate) fn advance_cells(&self, text: &str, style: &LineStyle) -> f32 {
+        self.fonts.borrow_mut().advance_cells(text, style, self.cell).unwrap_or(0.0)
     }
 
     pub(crate) fn boundary_cells(
@@ -235,6 +264,9 @@ impl ProportionalText {
     pub(crate) fn key(&self, style: &LineStyle) -> u64 {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         (style.key, self.cell.width(), self.cell.height()).hash(&mut hasher);
+        if !self.units.is_cell() {
+            self.units.hash(&mut hasher);
+        }
         hasher.finish()
     }
 

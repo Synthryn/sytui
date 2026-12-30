@@ -7,6 +7,7 @@ use super::helpers::{
 use super::inline::InlineFragment;
 use super::model::LayoutPlacement;
 use super::scroll_style::LayoutScrollStyle;
+use super::units::LayoutUnits;
 
 /// The parts of each inline box or text leaf, one per line it is on, by node.
 pub(crate) type Fragments = Arc<IdMap<u64, Arc<[InlineFragment]>>>;
@@ -22,6 +23,8 @@ pub struct LayoutPlacements {
     items: Arc<Vec<LayoutPlacement>>,
     /// The parts of inline boxes and of the text leaves that flow with them.
     fragments: Fragments,
+    /// The placements as they were solved, in units finer than a cell.
+    exact: Option<Arc<(LayoutUnits, LayoutPlacements)>>,
     digest: Arc<OnceLock<u64>>,
 }
 
@@ -36,12 +39,27 @@ impl LayoutPlacements {
             // The map has no order of its own.
             let parts = self.fragments.iter().map(fragments_digest).fold(0, u64::wrapping_add);
             fingerprint_u64(&mut hash, parts);
+            if let Some((units, exact)) = self.exact.as_deref() {
+                fingerprint_hashed(&mut hash, units);
+                fingerprint_u64(&mut hash, exact.digest());
+            }
             hash
         })
     }
 
     pub(super) fn with_fragments(self, fragments: Fragments) -> Self {
         Self { fragments, digest: Arc::default(), ..self }
+    }
+
+    pub(super) fn with_exact(self, units: LayoutUnits, solved: Self) -> Self {
+        Self { exact: Some(Arc::new((units, solved))), digest: Arc::default(), ..self }
+    }
+
+    /// The same placements in the units they were solved in, one for each of these, when those
+    /// are finer than cells. Their parts of lines are in units too.
+    #[must_use]
+    pub fn exact(&self) -> Option<(LayoutUnits, &Self)> {
+        self.exact.as_deref().map(|(units, solved)| (*units, solved))
     }
 
     pub(super) const fn all_fragments(&self) -> &Fragments {
@@ -64,7 +82,13 @@ impl LayoutPlacements {
     /// Whether both hold the very same array.
     #[must_use]
     pub fn shares_array_with(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.items, &other.items) && Arc::ptr_eq(&self.fragments, &other.fragments)
+        Arc::ptr_eq(&self.items, &other.items)
+            && Arc::ptr_eq(&self.fragments, &other.fragments)
+            && match (&self.exact, &other.exact) {
+                (Some(exact), Some(other)) => Arc::ptr_eq(exact, other),
+                (None, None) => true,
+                _ => false,
+            }
     }
 }
 
@@ -114,7 +138,9 @@ impl<'placements> IntoIterator for &'placements LayoutPlacements {
 impl PartialEq for LayoutPlacements {
     fn eq(&self, other: &Self) -> bool {
         self.shares_array_with(other)
-            || (self.items == other.items && self.fragments == other.fragments)
+            || (self.items == other.items
+                && self.fragments == other.fragments
+                && self.exact == other.exact)
     }
 }
 

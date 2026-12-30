@@ -14,9 +14,11 @@ use tiny_skia::Mask;
 
 use crate::RasterCanvas;
 use crate::frame_pipeline::{
-    CellSidecar, TextFrameCache, build_cell_sidecar, drawn_text, shared_rows, text_frame_for_node,
+    CellSidecar, TextFrameCache, TextRoom, build_cell_sidecar, drawn_text, shared_rows,
+    text_frame_for_node,
 };
 use crate::layout_mapping::{display_size, glyph_scale, paint_policy, proportional_request};
+use crate::retained_render::off_grid::{OffGrid, is_input};
 use crate::retained_render::transform::inherited_scale;
 use crate::{
     AnsiColor, AnsiStyle, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest,
@@ -40,6 +42,7 @@ use lines::{SeatedLine, SeatedText};
 use rules::{Rules, draw_rules};
 use seat::align_share;
 pub(super) use seat::run_overhang;
+use selection::reach_glyph_ends;
 
 /// Logical pixels of one cell's height; shaped text is fitted to it and
 /// scaled by the device's pixels per cell height.
@@ -290,7 +293,8 @@ impl<'a> TextRaster<'a> {
         (fonts, text_frames): (&Rc<RefCell<TextFonts>>, &'a RefCell<TextFrameCache>),
         cell: PixelDimensions,
     ) -> Self {
-        let proportional = ProportionalText::new(Rc::clone(fonts), cell, state.foreground_known());
+        let proportional = ProportionalText::new(Rc::clone(fonts), cell, state.foreground_known())
+            .in_units(state.layout_units());
         let (sidecar, drawn) = (None, BTreeMap::new());
         Self { state, layout, options, proportional, cell, sidecar, drawn, text_frames }
     }
@@ -346,7 +350,7 @@ impl<'a> TextRaster<'a> {
         }
         self.resolve(anchor).map_or_else(String::new, |(node, placement)| {
             format!(
-                "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
+                "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
                 text_paint(self.state, node),
                 glyph_scale(node),
                 align_share(node),
@@ -354,6 +358,8 @@ impl<'a> TextRaster<'a> {
                 self.cell,
                 inherited_scale(self.state, node),
                 self.parts(placement),
+                self.solved(node, placement)
+                    .map(|solved| { solved.offsets(placement.content_rect, self.cell) }),
                 self.selection_across(anchor),
                 self.input_selection(node),
                 input_scroll(node),
@@ -378,6 +384,15 @@ impl<'a> TextRaster<'a> {
     /// The parts of a text on the lines it shares.
     fn parts(&self, placement: &LayoutPlacement) -> Option<&'a [InlineFragment]> {
         self.layout.placements.fragments(placement.id).map(|parts| &**parts)
+    }
+
+    /// The placement as it was solved, unless its text keeps to whole cells.
+    fn solved(
+        &self,
+        node: &crate::node::RetainedNode,
+        placement: &LayoutPlacement,
+    ) -> Option<OffGrid<'a>> {
+        OffGrid::of(self.layout, placement.source_order).filter(|_| !is_input(node))
     }
 
     fn frame_for(
@@ -407,10 +422,8 @@ impl<'a> TextRaster<'a> {
                 .map(|text| shared_rows(node, text, parts, self.options.profile))
                 .transpose();
         }
-        let mut scaled = *placement;
-        scaled.content_rect.width = (scaled.content_rect.width / paint.size).max(1);
-        scaled.content_rect.height = (scaled.content_rect.height / paint.size).max(1);
-        text_frame_for_node(node, (&scaled, None), true, self.options.profile, None)
+        let room = TextRoom::of(placement, self.solved(node, placement)).in_glyphs(paint.size);
+        text_frame_for_node(node, (placement, room, None), true, self.options.profile, None)
     }
 
     pub(super) fn draw(
@@ -423,7 +436,7 @@ impl<'a> TextRaster<'a> {
         let SeatedText { paint, frame, cell, box_height, ink_scale, lines } = text;
         let mut fonts = self.proportional.fonts.borrow_mut();
         let (_, atlas) = fonts.parts();
-        for SeatedLine { run, line, left, top, width, origin: (x, y) } in &lines {
+        for SeatedLine { run, line, left, top, width, origin: (x, y), off } in &lines {
             if let Some(fill) = paint.fill {
                 fill_run_cells(canvas, fill, (*left, *top, *width, box_height), mask)?;
             }
@@ -438,10 +451,13 @@ impl<'a> TextRaster<'a> {
                 y.saturating_add(image.origin_y),
                 mask,
             );
-            let areas = self.selected_areas(&frame, run, (*left, *top), cell, box_height);
+            let mut areas = self.selected_areas(&frame, run, (*left, *top, *off), cell, box_height);
+            let across = i64::saturating_from((shaped.advance() * ink_scale).round());
+            if !self.state.layout_units().is_cell() {
+                reach_glyph_ends(&mut areas, (*left, *width), (i64::from(*x), across));
+            }
             self.draw_selected(canvas, atlas, (shaped, ink_scale, *x, *y), &areas, mask)?;
             // Glyph pixels carry no decoration the cells would have drawn.
-            let across = i64::saturating_from((shaped.advance() * ink_scale).round());
             let span = (i64::from(*x), i64::from(*y), across);
             draw_rules(canvas, &paint, shaped, ink_scale, span, mask)?;
         }
