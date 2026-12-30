@@ -49,7 +49,13 @@ Theme colours use shadcn/ui's token names (`background`, `primary`, `muted` and 
 To mount a page written for a browser with its HTML tags and classes unchanged, pass the web preset:
 
 ```tsx
-run(<Page />, { tailwind: { preset: "web", theme: globals } });
+import { readFileSync } from "node:fs";
+import { run } from "@synthryn/sytui";
+
+const Page = () => <main className="p-4">Hello</main>;
+const theme = readFileSync("globals.css", "utf8");
+
+await run(<Page />, { tailwind: { preset: "web", theme } }).waitUntilExit();
 ```
 
 It turns on `preflight` (tags take no default look, borders take the theme's border colour, the
