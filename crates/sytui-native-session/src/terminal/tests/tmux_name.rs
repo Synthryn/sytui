@@ -118,3 +118,18 @@ fn tmux_at_the_other_end_of_ssh_is_asked_for_no_picture() {
     assert!(!written.contains("\x1b_G"), "{written:?}");
     assert!(terminal.settled_on_cells() && terminal.has_current_cursor_proof());
 }
+
+/// Alacritty and Apple Terminal give no version. Their secondary attributes are not tmux's.
+#[test]
+fn a_terminal_without_a_version_is_told_from_tmux_by_its_secondary_attributes() {
+    for (attributes, tmux) in [("0;1301;0", false), ("1;95;0", false), ("84;0;0", true)] {
+        for route in [NativeGraphicsRoute::Multiplexer, NativeGraphicsRoute::TmuxKitty] {
+            let mut terminal = started(route, true, NativeGraphicsRoute::Direct);
+            answer_with(&mut terminal, format!("\x1b[>{attributes}c").as_bytes());
+            answer_with(&mut terminal, b"\x1b[?6c");
+            assert_eq!(terminal.behind_tmux, tmux, "{attributes}, {route:?}");
+            let shown = tmux && route == NativeGraphicsRoute::TmuxKitty;
+            assert_eq!(terminal.renders_kitty_graphics(), shown, "{attributes}, {route:?}");
+        }
+    }
+}

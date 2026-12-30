@@ -26,6 +26,8 @@ pub(super) struct DeclaredTmux {
 
 /// tmux answers the version question itself, whatever terminal is around it.
 const TMUX_NAME: &str = "tmux";
+/// The first of its secondary attributes, which no other terminal gives.
+const TMUX_ATTRIBUTES: &str = "84;";
 
 impl NativeTerminal {
     pub(super) fn note_route_outside_tmux(&mut self, route: NativeGraphicsRoute) {
@@ -56,10 +58,15 @@ impl NativeTerminal {
     }
 
     /// The terminal's own name decides whether this is tmux, over `TMUX`: a window opened from a
-    /// tmux shell inherits the variable, and an SSH login from a tmux pane does not carry it.
+    /// tmux shell inherits the variable, and an SSH login from a tmux pane does not carry it. One
+    /// that gives no name is told by its secondary attributes, which it is asked for right after.
     pub(super) fn follow_terminal_name(&mut self) -> BindingResult<()> {
-        let Some(version) = self.identity.version() else { return Ok(()) };
-        if version.starts_with(TMUX_NAME) {
+        let is_tmux = match (self.identity.version(), self.identity.secondary_attributes()) {
+            (Some(version), _) => version.starts_with(TMUX_NAME),
+            (None, Some(attributes)) if !attributes.starts_with(TMUX_ATTRIBUTES) => false,
+            (None, _) => return Ok(()),
+        };
+        if is_tmux {
             if !self.behind_tmux && self.graphics_route.allows_graphics_probe() {
                 self.behind_tmux = true;
                 self.kitty_probe = None;

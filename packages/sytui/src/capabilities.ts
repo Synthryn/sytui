@@ -132,7 +132,7 @@ export function drawnRoute(capabilities: object): DrawnRoute | null {
 
 type Observation = ReturnType<NonNullable<NativeSessionHandle["terminalObservation"]>>;
 
-function readObservation(session: NativeGraphicsEvidenceSession | null): Observation | null {
+export function readObservation(session: NativeGraphicsEvidenceSession | null): Observation | null {
   try {
     return session?.terminalObservation?.() ?? null;
   } catch {
@@ -149,7 +149,7 @@ function drawnBy(observation: Observation | null): DrawnRoute | null {
   return observation.graphicsProof === "holding" ? "expected" : "cells";
 }
 
-function readReplies(observation: Observation | null): SytuiTerminalReplies | null {
+export function readReplies(observation: Observation | null): SytuiTerminalReplies | null {
   if (observation === null) return null;
   const replies = {
     version: observation.terminalVersion ?? null,

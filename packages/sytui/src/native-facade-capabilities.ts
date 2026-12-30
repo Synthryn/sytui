@@ -1,3 +1,4 @@
+import { readObservation, readReplies } from "./capabilities.ts";
 import { signalOnTmuxAttach } from "./terminal-services/tmux-attach.ts";
 import { takeRootProjectionDelivery } from "./native-facade-publication.ts";
 import { takeSelectionPaintEvidence } from "./selection-paint-evidence.ts";
@@ -65,7 +66,13 @@ export class NativeFacadeCapabilities<State> {
       runtime.sessionOwnership === "app" ? session : null,
     );
     runtime.session = session;
-    if (runtime.nativeOutputOwnership === "native") runtime.stopAttachSignal = signalOnTmuxAttach();
+  }
+
+  /** The first frame waits for the terminal's answers, which tell whether this is tmux. */
+  #signalOnAttach(): void {
+    const runtime = this.#runtime;
+    if (runtime.nativeOutputOwnership !== "native" || runtime.disposing) return;
+    runtime.stopAttachSignal ??= signalOnTmuxAttach(readReplies(readObservation(runtime.session)));
   }
 
   hasSessionLease(): boolean {
@@ -103,6 +110,7 @@ export class NativeFacadeCapabilities<State> {
       runtime.lastNativeCommit = commit;
       runtime.nativeInputCallbacks.notifyNativeCommitPublished(commit);
       if (commit === null) runtime.onAcceptedAppliedCommit?.(null);
+      else this.#signalOnAttach();
       const frame = commit?.nativeFrame ?? null;
       if (frame !== runtime.publishedSelectionFrame) {
         runtime.publishedSelectionFrame = frame;
