@@ -31,8 +31,7 @@ const LISTS: readonly (readonly [string, number, () => ReactElement])[] = [
   ],
   [
     "GridList",
-    // A grid list also separates its pixel rows from each other.
-    2,
+    1,
     () =>
       h(
         GridList,

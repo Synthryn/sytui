@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { API, SignatureKind } from "typescript/unstable/sync";
 import { describe, expect, it } from "vitest";
@@ -13,21 +13,26 @@ const api = new API({ cwd: PACKAGE });
 const project = api.updateSnapshot({ openProject: "tsconfig.json" }).getProjects()[0];
 
 /**
- * Every prop of the component `name` exported from `file`, resolved through the type of its first
- * parameter, so inherited props (`className`, `children`) count.
+ * Every prop of the component `name` exported from a module of `folder`, resolved through the type
+ * of its first parameter, so inherited props (`className`, `children`) count.
  */
-function declaredProps(file: string, name: string): ReadonlySet<string> {
+function declaredProps(folder: string, name: string): ReadonlySet<string> {
   if (project === undefined) throw new Error("tsconfig.json opened no project");
   const { checker, program } = project;
-  const source = program.getSourceFile(file);
-  const module = source === undefined ? undefined : checker.getSymbolAtLocation(source);
-  const exported = module === undefined ? [] : checker.getExportsOfModule(module);
-  const component = exported.find((symbol) => symbol.name === name);
+  // `index.ts` exports aliases, whose types are not the component's.
+  const files = readdirSync(folder).filter((file) => file.endsWith(".ts") && file !== "index.ts");
+  const component = files
+    .flatMap((file) => {
+      const source = program.getSourceFile(join(folder, file));
+      const module = source === undefined ? undefined : checker.getSymbolAtLocation(source);
+      return module === undefined ? [] : checker.getExportsOfModule(module);
+    })
+    .find((symbol) => symbol.name === name);
   const type = component === undefined ? undefined : checker.getTypeOfSymbol(component);
   const [signature] =
     type === undefined ? [] : checker.getSignaturesOfType(type, SignatureKind.Call);
   const props = signature === undefined ? undefined : checker.getParameterType(signature, 0);
-  if (props === undefined) throw new Error(`${file} does not export a component ${name}`);
+  if (props === undefined) throw new Error(`${folder} does not export a component ${name}`);
   return new Set(checker.getPropertiesOfType(props).map((property) => property.name));
 }
 
@@ -47,15 +52,20 @@ const cases = await Promise.all(
     const module: unknown = await import(join(DOCS, file));
     if (!isDocModule(module)) throw new Error(`${file} has no default export`);
     const doc = module.default;
-    const source = join(PACKAGE, "src/components", file.replace(/\.doc\.tsx$/u, ".ts"));
-    return { file, props: doc.props, declared: declaredProps(source, doc.name) };
+    const folder = join(PACKAGE, "src/components", dirname(file));
+    const own = declaredProps(folder, doc.name);
+    // "On SidebarProvider: …" describes a prop of that part.
+    const undeclared = doc.props.filter(({ name, description }) => {
+      const part = /^On (\w+):/u.exec(description)?.[1];
+      return !(part === undefined ? own : declaredProps(folder, part)).has(name);
+    });
+    return { file, props: doc.props, undeclared: undeclared.map(({ name }) => name) };
   }),
 );
 api.close();
 
 describe("component docs", () => {
-  it.each(cases)("$file documents only props its component declares", ({ props, declared }) => {
-    const undeclared = props.filter(({ name }) => !declared.has(name)).map(({ name }) => name);
+  it.each(cases)("$file documents only props its component declares", ({ props, undeclared }) => {
     const undescribed = props.filter(({ description }) => description.trim() === "");
     expect(undeclared).toEqual([]);
     expect(undescribed).toEqual([]);

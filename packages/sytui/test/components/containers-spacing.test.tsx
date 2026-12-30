@@ -197,14 +197,17 @@ describe("spacing scale", () => {
               h(Cell, null, "Notes"),
               h(Cell, null, h(Button, { variant: "secondary" }, "Share")),
             ),
+            h(Row, { id: "last" }, h(Cell, null, "Last"), h(Cell, null, "")),
           ),
         ),
       ),
     );
-    const [row] = boxes("row").slice(1);
+    const [row, last] = boxes("row").slice(1);
     const [button] = boxes("button");
     // One row of content, and the row's rule below it.
     expect(row?.height).toBe(2);
+    // The table's own border ends it.
+    expect(last?.height).toBe(1);
     expect(button).toMatchObject({ row: row?.row, height: 1 });
     expect(view.getByText("Notes").row).toBe(row?.row);
     const [checkbox] = boxes("checkbox").slice(1);
