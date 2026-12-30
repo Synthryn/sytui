@@ -916,6 +916,12 @@ hook returns the same object while nothing detected has changed. It subscribes t
 ledger, so evidence that arrives after the first render (a graphics probe answer) re-renders the
 component; the app never polls.
 
+### `usePixelLayout()`
+
+`true` where the app runs with `layout: "pixels"` and pixels draw its text, so boxes stand at their
+CSS pixels. A border is then one pixel wide and takes no row of its own: use it to leave out a
+`translate` or an extra space that only makes up for the cell grid.
+
 ### `useCapabilities()`
 
 Returns the live capability inspection (`snapshot`, `pointer`, `get(feature)`, `supports(feature)`,

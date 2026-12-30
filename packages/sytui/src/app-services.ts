@@ -16,12 +16,16 @@ export function createAppServices(request: {
     readonly bell: boolean;
   };
   readonly inline: InlineBridge;
-  readonly terminalText?: () => boolean;
+  /** What the configuration asks of pixels; read once the run has resolved it. */
+  readonly pixels?: () => Pick<SytuiResolvedConfig, "text" | "layout">;
 }): AppServices {
   const { exit, started, inline } = request;
   return {
     get terminalText() {
-      return request.terminalText?.() ?? false;
+      return request.pixels?.().text === "terminal";
+    },
+    get pixelLayout() {
+      return request.pixels?.().layout === "pixels";
     },
     exit,
     inline,

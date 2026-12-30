@@ -17,7 +17,7 @@ import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
-import { useDrawing } from "../../react/root-context.ts";
+import { useDrawing, usePixelLayout } from "../../react/root-context.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import type { KeyboardEvent, LayoutEvent, StateEvent } from "../shared/events.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
@@ -91,6 +91,8 @@ export const PopoverContext = createSlotContext<PopoverProps, DirectHandle>();
 
 const POPOVER_CLASS_NAME =
   "flex flex-col overflow-y-auto border border-border rounded-lg bg-card text-foreground";
+/** `layout: "pixels"`: the border takes no row or column of its own, so the space inside it is padding. */
+const PIXEL_LAYOUT_CLASS_NAME = "p-1";
 
 /** What an `OverlayArrow` reads from its popover or tooltip. */
 export interface ArrowPlacement {
@@ -188,7 +190,9 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
   const { children, style, ...resolved } = useRenderProps({
     ...props,
     values,
-    defaultClassName: POPOVER_CLASS_NAME,
+    defaultClassName: usePixelLayout()
+      ? `${POPOVER_CLASS_NAME} ${PIXEL_LAYOUT_CLASS_NAME}`
+      : POPOVER_CLASS_NAME,
   });
   // With pixels the border is a thin line, and a glyph in its cell reads as inside the box: the
   // arrow then takes the free cell between the popover and its trigger.

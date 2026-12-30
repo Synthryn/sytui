@@ -9,10 +9,11 @@ import {
   useCallback,
   useLayoutEffect,
 } from "react";
+import { usePixelLayout } from "../../react/root-context.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { useControlledState } from "react-stately/useControlledState";
 import { ColorSwatch } from "../color-swatch/color-swatch.ts";
-import { sameColor, toColor, type Color, type ColorValue } from "../shared/color.ts";
+import { contrastOf, sameColor, toColor, type Color, type ColorValue } from "../shared/color.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useFocusManagerRef, type FocusManager } from "../shared/focus-scope.ts";
@@ -247,11 +248,19 @@ export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactE
     color,
   };
   const pixel = usePixelRoute();
+  // A glyph keeps to the cell grid; with `layout: "pixels"` a swatch stands off it, so the dot is a box.
+  const pixelLayout = usePixelLayout();
+  const dot = pixelLayout
+    ? createElement("div", {
+        className: "w-[6px] h-[6px] rounded-full",
+        style: { backgroundColor: contrastOf(color) },
+      })
+    : "●";
   const swatch = createElement(ColorSwatch, {
     slot: null,
     color,
     className: pixel ? `${SWATCH_CLASS_NAME} rounded-md` : SWATCH_CLASS_NAME,
-    children: isSelected ? "●" : undefined,
+    children: isSelected ? dot : undefined,
   });
   const resolved = useRenderProps({
     ...props,

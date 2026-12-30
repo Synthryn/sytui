@@ -227,6 +227,8 @@ export interface AppServices extends AppControls {
   readonly inline: InlineScrollback;
   /** The app asked for the terminal's own font over pixel surfaces (`text: "terminal"`). */
   readonly terminalText?: boolean;
+  /** The app asked for layout in device pixels (`layout: "pixels"`). */
+  readonly pixelLayout?: boolean;
   /** Offers the host a terminal reply; true when it answered one of the application's own queries. */
   readonly onTerminalReply?: (reply: TerminalReplyRecord) => boolean;
   /** True while the first strokes of a key sequence wait for the next one. */
@@ -289,6 +291,16 @@ export function useDrawing(): Drawing {
   const kitty = useKittyRoute();
   const terminalText = React.useContext(AppContext)?.terminalText === true;
   return !kitty ? "cells" : terminalText ? "mixed" : "pixels";
+}
+
+/**
+ * True where boxes stand at their CSS pixels: the application asked for `layout: "pixels"` and
+ * pixels draw its text. A border is then one pixel wide and takes no row of its own, so a shift that
+ * stands in for a part of a row on the cell grid must not apply.
+ */
+export function usePixelLayout(): boolean {
+  const drawing = useDrawing();
+  return React.useContext(AppContext)?.pixelLayout === true && drawing === "pixels";
 }
 
 /** Whether the running host draws without colour; components with no visible shape then mark it with text. */

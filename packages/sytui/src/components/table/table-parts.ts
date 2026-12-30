@@ -1,4 +1,4 @@
-import { useAscii, useDrawing } from "../../react/root-context.ts";
+import { useAscii, useDrawing, usePixelLayout } from "../../react/root-context.ts";
 import { cn } from "../../jsx/class-names.ts";
 import * as React from "react";
 import {
@@ -184,6 +184,12 @@ const ROW_SIZE: Readonly<Record<TableSize, string>> = {
  */
 const ROW_CENTRED = "pixel:*:translate-y-[0.5lh] pixel:last:border-b-0";
 
+/**
+ * With `layout: "pixels"` a line is one pixel wide and takes no row of its own: the half row that
+ * the cell grid leaves on each side of a row's text is padding here.
+ */
+const ROW_PADDED = "py-2";
+
 export interface RowViewProps {
   size: TableSize;
   node: Node<unknown>;
@@ -206,6 +212,14 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
   const { node, manager, dnd } = props;
   const rowProps = propsOf<RowProps>(node);
   const drawing = useDrawing();
+  const pixelLayout = usePixelLayout();
+  // How a row of a table that renders every row keeps its text clear of its line.
+  const spacing =
+    props.height !== null || props.size === "small"
+      ? false
+      : pixelLayout
+        ? props.size === "default" && ROW_PADDED
+        : drawing !== "mixed" && ROW_CENTRED;
   const item = useListItem({
     manager,
     node,
@@ -213,11 +227,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     isTabStop: props.tabStopKey === node.key,
     onAction: props.onAction,
     ref: props.rowRef,
-    defaultClassName: cn(
-      ROW_CLASS_NAME,
-      ROW_SIZE[props.size],
-      props.height === null && props.size !== "small" && drawing !== "mixed" && ROW_CENTRED,
-    ),
+    defaultClassName: cn(ROW_CLASS_NAME, ROW_SIZE[props.size], spacing),
     dnd:
       dnd?.enabled === true
         ? {
@@ -425,6 +435,7 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
 export function HeaderRow(props: HeaderRowProps): ReactElement {
   const { node, height, top, tabStopKey, className, size, ...rest } = props;
   const handle = useHandleRef();
+  const pixelLayout = usePixelLayout();
   return createElement(
     "div",
     toIntrinsicProps({
@@ -436,6 +447,7 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
         TABLE_HEADER_CLASS_NAME,
         size === "large" && "py-4",
         height !== null && "bg-background",
+        pixelLayout && height === null && size !== "large" && ROW_PADDED,
         className,
       ),
       style: {

@@ -21,6 +21,7 @@ import {
   TableHeader,
   ThemeProvider,
   Toolbar,
+  usePixelLayout,
   type ChartPointInput,
   type IconProps,
 } from "@synthryn/sytui";
@@ -254,6 +255,7 @@ const COLUMNS = [
 
 function Releases({ width }: { width: number }): ReactElement {
   const { pixels } = useLook();
+  const pixelLayout = usePixelLayout();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState(ANY);
   const rows = RELEASES.filter(
@@ -309,13 +311,17 @@ function Releases({ width }: { width: number }): ReactElement {
       <ThemeProvider theme={{ "--color-background": "transparent", "--color-border": "#80808a4d" }}>
         <Table
           aria-label="Releases"
-          dependencies={[rows.map((entry) => entry.id).join(), width, pixels]}
+          dependencies={[rows.map((entry) => entry.id).join(), width, pixels, pixelLayout]}
           className={pixels ? "border-0 rounded-lg inset-ring-1 inset-ring-border" : "border-0"}
         >
           <TableHeader>
             {columns.map((column) => (
               <Column key={column.id} id={column.id} isRowHeader={column.id === "service"}>
-                <span className={pixels ? "text-xs translate-y-[0.5lh]" : ""}>{column.name}</span>
+                <span
+                  className={pixels ? `text-xs ${pixelLayout ? "" : "translate-y-[0.5lh]"}` : ""}
+                >
+                  {column.name}
+                </span>
               </Column>
             ))}
           </TableHeader>

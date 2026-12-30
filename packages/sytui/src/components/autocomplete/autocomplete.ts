@@ -1,6 +1,7 @@
 import { watchHandlerProps } from "../../handler-errors.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useMemo, useId, useState, type ReactElement, type ReactNode } from "react";
+import { usePixelLayout } from "../../react/root-context.ts";
 import { useControlledState } from "react-stately/useControlledState";
 import { SearchFieldContext } from "../search-field/search-field.ts";
 import { TextFieldContext } from "../text-field/text-field.ts";
@@ -37,6 +38,8 @@ export interface AutocompleteProps {
  * collection's focus.
  */
 export function Autocomplete(given: AutocompleteProps): ReactElement {
+  // With `layout: "pixels"` an input's border is one pixel wide, so the list keeps a space of its own.
+  const gap = usePixelLayout() ? "gap-2" : "pixel:gap-0";
   const props = watchHandlerProps(given);
   const [inputValue, setInputValue] = useControlledState(
     props.inputValue,
@@ -92,6 +95,6 @@ export function Autocomplete(given: AutocompleteProps): ReactElement {
       provide(CollectionFilterContext, matches),
     ],
     // With pixels a list drawn as a card brings its own row of padding: that is the space under the input.
-    children: createElement("div", { className: `${FORM_STACK} pixel:gap-0` }, props.children),
+    children: createElement("div", { className: `${FORM_STACK} ${gap}` }, props.children),
   });
 }

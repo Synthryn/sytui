@@ -66,6 +66,7 @@ export {
   useEnvironment,
   useFocusRequest,
   useNotify,
+  usePixelLayout,
   useRenderContext,
   useProgramStatusSupport,
   useTerminalColors,

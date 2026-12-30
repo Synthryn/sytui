@@ -1,5 +1,6 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
+import { usePixelLayout } from "../../react/root-context.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -30,14 +31,21 @@ export const SEPARATOR_CLASS_NAMES = {
   vertical: "self-stretch border-l border-border pixel:translate-x-[3px]",
 } as const;
 
+/** `layout: "pixels"`: the border is a box one pixel wide, so margins keep the room of its row. */
+const PIXEL_LAYOUT_CLASS_NAMES = {
+  horizontal: "w-full border-t border-border mt-[7px] mb-2",
+  vertical: "self-stretch border-l border-border ml-[3px] mr-1",
+} as const;
+
 /** A rule between groups of content. */
 export function Separator(props: SeparatorProps): ReactElement {
   const [merged, ref] = useContextProps(props, SeparatorContext);
   const orientation = merged.orientation ?? "horizontal";
+  const classNames = usePixelLayout() ? PIXEL_LAYOUT_CLASS_NAMES : SEPARATOR_CLASS_NAMES;
   const resolved = useRenderProps({
     ...merged,
     values: { orientation },
-    defaultClassName: SEPARATOR_CLASS_NAMES[orientation],
+    defaultClassName: classNames[orientation],
   });
   return createElement(
     "div",
