@@ -178,22 +178,6 @@ const OSC52: readonly SytuiTerminalName[] = [
 // iTerm2 gates OSC 52 behind a profile setting and VS Code's terminal behind a user setting.
 const OSC52_UNAVAILABLE: readonly SytuiTerminalName[] = ["apple", "vte"];
 
-// Terminals that answer the version query and draw sextants from shapes of their own, whatever
-// the font holds. Others may show a missing-glyph box.
-const OWN_SEXTANTS: readonly SytuiTerminalName[] = [
-  "foot",
-  "ghostty",
-  "kitty",
-  "konsole",
-  "vte",
-  "wezterm",
-];
-
-/** True only on the terminal's own answer: variables can name a terminal that is not attached. */
-export function drawsSextants(terminal: SytuiDetection<SytuiTerminalName>): boolean {
-  return terminal.confidence === "observed" && OWN_SEXTANTS.includes(terminal.value);
-}
-
 /**
  * For a running app, the route its frames are laid out for, so that what reads it agrees with what
  * is drawn; else what the proof says, else what the variables suggest.

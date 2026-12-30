@@ -4,16 +4,17 @@ import type {
   SytuiCapabilityInspection,
   SytuiCapabilitySnapshot,
   SytuiClipboard,
+  SytuiDetection,
   SytuiEnvironment,
   SytuiNotify,
   SytuiProgramStatusSupport,
   SytuiTerminalProgress,
   SytuiTerminalColorsRead,
+  SytuiTerminalName,
   SytuiTerminalTitle,
   SytuiWriteSequence,
 } from "./app-controls.ts";
 import type { RenderContext, UIActionHandler, UIActionResult } from "../jsx/index.ts";
-import { drawsSextants } from "../terminal-services/environment.ts";
 
 const DEFAULT_CONTEXT: RenderContext = Object.freeze({
   viewport: Object.freeze({ columns: 80, rows: 24 }),
@@ -251,6 +252,22 @@ export function useKittyRoute(): boolean {
     app?.capabilities.subscribe ?? noSubscribe,
     () => app?.environment().graphics.renderer.value === "kitty",
   );
+}
+
+// Terminals that answer the version query and draw sextants from shapes of their own, whatever
+// the font holds. Others may show a missing-glyph box.
+const OWN_SEXTANTS: readonly SytuiTerminalName[] = [
+  "foot",
+  "ghostty",
+  "kitty",
+  "konsole",
+  "vte",
+  "wezterm",
+];
+
+/** True only on the terminal's own answer: variables can name a terminal that is not attached. */
+export function drawsSextants(terminal: SytuiDetection<SytuiTerminalName>): boolean {
+  return terminal.confidence === "observed" && OWN_SEXTANTS.includes(terminal.value);
 }
 
 /**
