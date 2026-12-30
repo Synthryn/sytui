@@ -48,6 +48,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Width, height and `text-center` have no effect on an inline `span` or `text`. Add `block` or `inline-block`.
 - `input` and `textarea` stay on the line of the text around them and are 20 columns wide unless a class sizes them. Use `w-full` to fill the row.
 - The class maps of `CodeBlock` and `DiffView` have no `tokenWrapped`. Use `codeWrapped`.
+- `SYTUI_LINEAR` with a value other than `1`, `0`, `true` or `false` is now an error; before, `true` was ignored without a word.
 
 ### Added
 
@@ -126,6 +127,9 @@ All notable changes to SyTUI are documented here. The format follows
 - `render()` of `@synthryn/sytui/testing` takes `renderer: "kitty"` to test `pixel:` classes and code for the pixel route without a terminal.
 - `SidebarItem` accepts an `Icon`.
 - `usePixelLayout()`, true when the app lays out in device pixels.
+- Linear mode says the highlighted row, with its state and place ("Banana, 2 of 7"), while a field or list keeps the focus. For rows of your own, set `aria-activedescendant` on the focused element and `role="option"`, `aria-posinset` and `aria-setsize` on the rows.
+- Linear mode says slider values, mixed, required, read-only, current, level and place, and an invalid field with its error.
+- Items of `ListBox`, `Menu`, `Tabs`, `GridList` and `TagGroup` publish their place in the set.
 
 ### Changed
 
@@ -476,6 +480,8 @@ All notable changes to SyTUI are documented here. The format follows
 - In inline mode, an app with `footerHeight: "auto"` keeps its full room after a terminal resize, so menus and pages are no longer squeezed.
 - Bursts of console output in inline mode appear complete, in order and right away. Of more than 1 MiB that waits for the terminal, the oldest lines are dropped and a line says how many.
 - An invalid exit code in `<Scrollback mark>` no longer stops later items from being written.
+- Linear mode no longer writes the field's prompt again after every spoken line.
+- Invalid checkboxes and selects, and required selects, are published as such.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
