@@ -244,11 +244,18 @@ function boxStyle(bounds: ImageBounds | undefined): { width?: string; height?: s
     : { width: columnsWide(bounds.columns), height: rowsHigh(bounds.rows) };
 }
 
-/** Whether the file stops before its end marker: the engine could only draw the alt text for it. */
-function cutShort({ data, mimeType }: MediaSource): boolean {
-  // Some writers append bytes after the marker, so the last few kilobytes are searched.
+/** Why the engine could only draw the alt text for these bytes, if their file is not whole. */
+function brokenFile({ data, mimeType }: MediaSource): string | undefined {
+  const png = mimeType === "image/png";
+  const signature = png ? "\x89PNG\r\n\x1a\n" : "\xff\xd8";
+  if (!atob(data.slice(0, 12)).startsWith(signature)) {
+    return `the file is not a ${png ? "PNG" : "JPEG"} picture; check which file was read and its mimeType`;
+  }
+  // Some writers append bytes after the end marker, so the last few kilobytes are searched.
   const tail = atob(data.slice(-5464));
-  return !tail.includes(mimeType === "image/png" ? "IEND" : "\xff\xd9");
+  return tail.includes(png ? "IEND" : "\xff\xd9")
+    ? undefined
+    : "the picture file is cut short; read it again";
 }
 
 /** The checked source, or why it was refused: bytes from outside must not end the app. */
@@ -259,9 +266,8 @@ function admittedSource(source: ImageProps["source"]): {
   if (source === undefined) return {};
   try {
     const checked = createMediaSource(source);
-    return cutShort(checked)
-      ? { rejected: "the picture file is cut short; read it again" }
-      : { source: checked };
+    const rejected = brokenFile(checked);
+    return rejected === undefined ? { source: checked } : { rejected };
   } catch (cause: unknown) {
     if (!(cause instanceof MediaInputError)) throw cause;
     return { rejected: `${cause.received}; ${cause.remedy}` };

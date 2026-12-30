@@ -113,6 +113,19 @@ describe("Image", () => {
     expect(reasons[0]).not.toBe("");
   });
 
+  it("says a file of another kind is not that picture, not that it is cut short", async () => {
+    const reasons: string[] = [];
+    await mount(
+      h(Image, {
+        alt: "x",
+        bounds,
+        source: { mimeType: "image/png", data: btoa("not a picture at all") },
+        onError: (reason: string) => void reasons.push(reason),
+      }),
+    );
+    expect(reasons).toEqual([expect.stringContaining("not a PNG picture")]);
+  });
+
   it("says a truncated file is cut short instead of showing only its alt text", async () => {
     const data = btoa(atob(PNG).slice(0, -20));
     const view = await mount(
