@@ -17,6 +17,7 @@ const SIZE = { columns: 40, rows: 8 };
 function table(
   onResize: (widths: ReadonlyMap<Key, number>) => void,
   onSortChange: (descriptor: SortDescriptor) => void,
+  kindMinWidth?: number | "20%",
 ): ReactElement {
   return h(
     Table,
@@ -25,7 +26,11 @@ function table(
       TableHeader,
       null,
       h(Column, { id: "name", defaultWidth: 12, allowsSorting: true }, "name", h(ColumnResizer)),
-      h(Column, { id: "kind" }, "kind"),
+      h(
+        Column,
+        { id: "kind", ...(kindMinWidth === undefined ? {} : { minWidth: kindMinWidth }) },
+        "kind",
+      ),
     ),
     h(TableBody, null, h(Row, { id: 1 }, h(Cell, null, "notes"), h(Cell, null, "text"))),
   );
@@ -38,6 +43,18 @@ const ignore = (): void => undefined;
 const headerAt = (frame: string): string => String(frame.split("\n")[1]).slice(1, -1);
 /** The column of the resizer's mark; 0 when it is not drawn. */
 const handleIn = (frame: string): number => headerAt(frame).indexOf("│") + 1;
+
+/** Where the first handle ends up when dragged as far right as it goes. */
+const widest = async (minWidth: number | "20%"): Promise<number> => {
+  const view = await mount(table(ignore, ignore, minWidth), SIZE);
+  await view.user.pointer({
+    column: handleIn(view.frame()),
+    row: 1,
+    action: "drag",
+    to: { column: SIZE.columns - 1, row: 1 },
+  });
+  return handleIn(view.frame());
+};
 
 describe("ColumnResizer", () => {
   afterEach(unmountAll);
@@ -94,5 +111,10 @@ describe("ColumnResizer", () => {
     const narrowest = kindAt(view.frame());
     await view.user.keyboard("{Shift>}{ArrowRight}{/Shift}");
     expect(kindAt(view.frame())).toBe(narrowest + 1);
+  });
+
+  it("takes a later column's percentage minimum as a share of the row", async () => {
+    // 20% of the 38 cells in the row is 8.
+    expect(await widest("20%")).toBe(await widest(8));
   });
 });
