@@ -94,7 +94,9 @@ export function TokenInput(props: TokenInputProps): ReactElement {
     isReadOnly,
     isRequired,
   };
-  const box = control.box.replace(/(?<=^| )h-/u, "min-h-");
+  // Wrapped rows of tokens keep clear of the edge; one row is padded to the height of the box anyway.
+  const inset = control.drawing !== "cells" && control.size !== "small" ? " py-2" : "";
+  const box = `${control.box.replace(/(?<=^| )h-/u, "min-h-")}${inset}`;
   // One row of cells fills for focus only while the text has it: a focused token shows its own. The
   // box itself is never focused, so the other focus variant draws nothing on it.
   const textAway = control.drawing === "cells" && control.size === "small" && !typing;

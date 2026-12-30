@@ -18,7 +18,7 @@ export function useFieldHeld(tall: boolean, props: StateProps): string {
       ? "bg-accent"
       : `bg-primary/30 text-foreground ${tall ? "border-primary/30" : ""}`;
   if (props["data-focus-visible"] !== "true") return "";
-  if (pixels) return "inset-ring-2 inset-ring-ring";
+  if (pixels) return "outline-2 -outline-offset-2 outline-ring";
   return tall ? "border-ring" : "bg-ring text-ring-foreground underline";
 }
 

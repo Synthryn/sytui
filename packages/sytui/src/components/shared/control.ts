@@ -121,21 +121,21 @@ const FIELD_FOCUS: Readonly<
 > = {
   focus: {
     pixels:
-      "focus:inset-ring-2 focus:inset-ring-ring data-[readonly]:focus:inset-ring-ring data-[invalid]:focus:inset-ring-ring data-[invalid]:focus:bg-destructive/25 data-[hovered]:data-[invalid]:focus:bg-destructive/25 data-[invalid]:data-[readonly]:focus:inset-ring-ring",
+      "focus:outline-2 focus:-outline-offset-2 focus:outline-ring data-[readonly]:focus:outline-ring data-[invalid]:focus:outline-ring data-[invalid]:focus:bg-destructive/25 data-[hovered]:data-[invalid]:focus:bg-destructive/25 data-[invalid]:data-[readonly]:focus:outline-ring",
     oneRow:
       "focus:bg-ring focus:text-ring-foreground focus:underline data-[hovered]:focus:bg-ring data-[hovered]:focus:text-ring-foreground data-[readonly]:focus:bg-ring data-[readonly]:focus:text-ring-foreground data-[invalid]:focus:bg-ring data-[invalid]:focus:text-ring-foreground data-[invalid]:focus:bg-clip-padding data-[invalid]:focus:border-x data-[invalid]:focus:border-destructive data-[invalid]:focus:px-0 data-[invalid]:data-[readonly]:focus:bg-ring data-[invalid]:data-[readonly]:focus:text-ring-foreground data-[hovered]:data-[invalid]:focus:bg-ring data-[hovered]:data-[invalid]:focus:text-ring-foreground",
     tall: "focus:border-ring data-[hovered]:focus:border-ring data-[hovered]:focus:bg-secondary data-[readonly]:focus:border-ring data-[invalid]:focus:border-ring data-[invalid]:focus:bg-destructive/25 data-[hovered]:data-[invalid]:focus:bg-destructive/25 data-[invalid]:data-[readonly]:focus:border-ring",
   },
   "focus-within": {
     pixels:
-      "focus-within:inset-ring-2 focus-within:inset-ring-ring data-[readonly]:focus-within:inset-ring-ring data-[invalid]:focus-within:inset-ring-ring data-[invalid]:focus-within:bg-destructive/25 data-[hovered]:data-[invalid]:focus-within:bg-destructive/25 data-[invalid]:data-[readonly]:focus-within:inset-ring-ring",
+      "focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-ring data-[readonly]:focus-within:outline-ring data-[invalid]:focus-within:outline-ring data-[invalid]:focus-within:bg-destructive/25 data-[hovered]:data-[invalid]:focus-within:bg-destructive/25 data-[invalid]:data-[readonly]:focus-within:outline-ring",
     oneRow:
       "focus-within:bg-ring focus-within:text-ring-foreground focus-within:underline data-[hovered]:focus-within:bg-ring data-[hovered]:focus-within:text-ring-foreground data-[readonly]:focus-within:bg-ring data-[readonly]:focus-within:text-ring-foreground data-[invalid]:focus-within:bg-ring data-[invalid]:focus-within:text-ring-foreground data-[invalid]:focus-within:bg-clip-padding data-[invalid]:focus-within:border-x data-[invalid]:focus-within:border-destructive data-[invalid]:focus-within:px-0 data-[invalid]:data-[readonly]:focus-within:bg-ring data-[invalid]:data-[readonly]:focus-within:text-ring-foreground data-[hovered]:data-[invalid]:focus-within:bg-ring data-[hovered]:data-[invalid]:focus-within:text-ring-foreground",
     tall: "focus-within:border-ring data-[hovered]:focus-within:border-ring data-[hovered]:focus-within:bg-secondary data-[readonly]:focus-within:border-ring data-[invalid]:focus-within:border-ring data-[invalid]:focus-within:bg-destructive/25 data-[hovered]:data-[invalid]:focus-within:bg-destructive/25 data-[invalid]:data-[readonly]:focus-within:border-ring",
   },
   "data-[focus-visible]": {
     pixels:
-      "data-[focus-visible]:inset-ring-2 data-[focus-visible]:inset-ring-ring data-[readonly]:data-[focus-visible]:inset-ring-ring data-[invalid]:data-[focus-visible]:inset-ring-ring data-[invalid]:data-[focus-visible]:bg-destructive/25 data-[hovered]:data-[invalid]:data-[focus-visible]:bg-destructive/25 data-[invalid]:data-[readonly]:data-[focus-visible]:inset-ring-ring",
+      "data-[focus-visible]:outline-2 data-[focus-visible]:-outline-offset-2 data-[focus-visible]:outline-ring data-[readonly]:data-[focus-visible]:outline-ring data-[invalid]:data-[focus-visible]:outline-ring data-[invalid]:data-[focus-visible]:bg-destructive/25 data-[hovered]:data-[invalid]:data-[focus-visible]:bg-destructive/25 data-[invalid]:data-[readonly]:data-[focus-visible]:outline-ring",
     oneRow:
       "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline data-[hovered]:data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:text-ring-foreground data-[readonly]:data-[focus-visible]:bg-ring data-[readonly]:data-[focus-visible]:text-ring-foreground data-[invalid]:data-[focus-visible]:bg-ring data-[invalid]:data-[focus-visible]:text-ring-foreground data-[invalid]:data-[focus-visible]:bg-clip-padding data-[invalid]:data-[focus-visible]:border-x data-[invalid]:data-[focus-visible]:border-destructive data-[invalid]:data-[focus-visible]:px-0 data-[invalid]:data-[readonly]:data-[focus-visible]:bg-ring data-[invalid]:data-[readonly]:data-[focus-visible]:text-ring-foreground data-[hovered]:data-[invalid]:data-[focus-visible]:bg-ring data-[hovered]:data-[invalid]:data-[focus-visible]:text-ring-foreground",
     tall: "data-[focus-visible]:border-ring data-[hovered]:data-[focus-visible]:border-ring data-[hovered]:data-[focus-visible]:bg-secondary data-[readonly]:data-[focus-visible]:border-ring data-[invalid]:data-[focus-visible]:border-ring data-[invalid]:data-[focus-visible]:bg-destructive/25 data-[hovered]:data-[invalid]:data-[focus-visible]:bg-destructive/25 data-[invalid]:data-[readonly]:data-[focus-visible]:border-ring",
@@ -150,7 +150,8 @@ const TALL_EDGE = {
 
 /**
  * How a field shows its edge, always inside its box, so that a field is painted exactly as tall as a button.
- * With pixels the edge is an inner ring. On cells an outline runs through the middle of the outer cells and
+ * With pixels the edge is an outline inside the box, which lies over what the field holds. On cells
+ * an outline runs through the middle of the outer cells and
  * would look smaller than a filled button, so there a field is a fill in every state, with a border of the same
  * colour. A focused or invalid one shows its border line over that fill, and a disabled one takes the muted fill
  * of a disabled button. In 16 colours and without colour a
@@ -160,7 +161,7 @@ const TALL_EDGE = {
 export function fieldOutline({ drawing, size, fewColors }: Control, focus: FieldFocus): string {
   const focused = FIELD_FOCUS[focus];
   if (drawing !== "cells") {
-    return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive data-[invalid]:data-[readonly]:inset-ring-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:inset-ring-border/50 data-[invalid]:data-[disabled]:text-muted-foreground ${focused.pixels}`;
+    return `outline-1 -outline-offset-1 outline-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:outline-border/50 data-[disabled]:outline-border/50 data-[invalid]:outline-destructive data-[invalid]:data-[readonly]:outline-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:outline-border/50 data-[invalid]:data-[disabled]:text-muted-foreground ${focused.pixels}`;
   }
   if (size === "small")
     return `bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border ${fewColors ? "border-x border-border px-0 " : ""}data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground data-[disabled]:bg-muted data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[readonly]:bg-destructive data-[invalid]:data-[readonly]:text-destructive-foreground data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:bg-muted data-[invalid]:data-[disabled]:text-muted-foreground ${focused.oneRow}`;
