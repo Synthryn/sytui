@@ -20,6 +20,7 @@ use super::commit::execute_commit;
 use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_proof};
 use super::deferred_uploads::{DeferredUploads, execute_deferred_uploads};
 use super::dispatch::WakeNotifier;
+use super::footer_redraw::redraw_kept_footer;
 use super::input::{
     execute_input, execute_resize, publish_terminal_observation, refresh_native_graphics_evidence,
     settle_pending_frame_after_deadline,
@@ -41,14 +42,16 @@ pub(crate) fn worker_loop(
 ) {
     loop {
         let Some(work) = next_work(state, signal, notifier, &mut runtime, cancel) else {
-            return;
+            break;
         };
         let route = runtime.terminal.drawn_route();
         if !run_work(state, signal, notifier, &mut runtime, cancel, work) {
-            return;
+            break;
         }
         announce_route_change(route, state, notifier, &runtime);
     }
+    // The terminal closes with the runtime, and leaves a kept footer as it stands.
+    redraw_kept_footer(state, &mut runtime, false);
 }
 
 /// Publishes a drawing route that moved away from `before` and wakes the host, which repaints for
@@ -423,6 +426,7 @@ fn execute_terminal_control(
                     if std::mem::replace(&mut runtime.terminal_released, true) {
                         Ok(())
                     } else {
+                        redraw_kept_footer(state, runtime, true);
                         runtime.terminal.suspend(cancel)
                     }
                 }

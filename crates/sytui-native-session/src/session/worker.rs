@@ -3,6 +3,7 @@ mod commit;
 mod cursor_wait;
 mod deferred_uploads;
 mod dispatch;
+mod footer_redraw;
 mod input;
 mod lifecycle;
 mod outcome;

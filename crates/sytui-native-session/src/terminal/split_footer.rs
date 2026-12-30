@@ -566,6 +566,26 @@ impl NativeTerminal {
         Some([&frame[..synchronized], b"\x1b[H", CLEAR_BELOW, rest].concat())
     }
 
+    /// Whether a footer that is to stay on screen was erased and no frame has drawn it since.
+    pub(crate) fn kept_footer_is_erased(&self, suspending: bool) -> bool {
+        !self.released
+            && self.split_footer.as_ref().is_some_and(|footer| {
+                footer.repaint
+                    && footer.placed.is_some()
+                    && (suspending || !footer.settings.clear_on_exit)
+            })
+    }
+
+    /// Draw `frame` on the footer's rows now, ahead of leaving the terminal.
+    pub(crate) fn redraw_split_footer(
+        &mut self,
+        frame: &[u8],
+        cancel: &AtomicBool,
+    ) -> BindingResult<()> {
+        let bytes = self.split_footer_frame(frame).unwrap_or_default();
+        self.write_split_bytes(bytes, cancel)
+    }
+
     /// Whether the footer rows hold something other than the last frame, so a sparse diff would
     /// patch the wrong cells and the next frame must be a complete one.
     pub(crate) fn split_footer_needs_repaint(&self) -> bool {
