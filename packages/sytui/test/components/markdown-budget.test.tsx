@@ -95,6 +95,7 @@ describe("streaming a 5,000-line answer", () => {
       imageLabel: MARKDOWN_DEFAULTS.imageLabel,
       alertTitle: MARKDOWN_DEFAULTS.alertTitle,
       codeBlock: {},
+      taskCells: 3,
     };
     const made = new WeakSet<object>();
     for (let end = 40; end <= doc.length; end += 40) {

@@ -22,18 +22,18 @@ address in running text becomes a link, with the trailing punctuation GFM leaves
 Raw HTML never becomes markup: an inline tag is literal text and an HTML block is a code block
 of language `html`.
 
-| Markdown         | Element                                     | Class map keys                                                                                                          |
-| ---------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Heading          | `h1` to `h6`                                | `heading1` to `heading6`                                                                                                |
-| Paragraph        | `p`                                         | `paragraph`                                                                                                             |
-| Emphasis, strong | `em`, `strong`, `s`                         | `emphasis`, `strong`, `strikethrough`                                                                                   |
-| Inline code      | code chip (mono text, one cell of padding)  | `inlineCode`                                                                                                            |
-| Link, image      | `a` (or text when the address is refused)   | `link`, `image`                                                                                                         |
-| Block quote      | `div`, with a title line for an alert       | `blockQuote`, `alertTitle`, `alertNote` ... `alertCaution`                                                              |
-| List             | `ul` or `ol` of `li`, one marker column     | `list`, `orderedList`, `item`, `itemMarker`, `itemBody`                                                                 |
-| Table            | `table`, `thead`, `tbody`, `tr`, `th`, `td` | `table`, `tableHead`, `tableBody`, `tableRow`, `tableHeaderCell`, `tableCell`, `alignLeft`, `alignCenter`, `alignRight` |
-| Thematic break   | `hr`                                        | `thematicBreak`                                                                                                         |
-| Fenced code      | `CodeBlock`                                 | `codeBlock`                                                                                                             |
+| Markdown         | Element                                     | Class map keys                                                                                                                        |
+| ---------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Heading          | `h1` to `h6`                                | `heading1` to `heading6`                                                                                                              |
+| Paragraph        | `p`                                         | `paragraph`                                                                                                                           |
+| Emphasis, strong | `em`, `strong`, `s`                         | `emphasis`, `strong`, `strikethrough`                                                                                                 |
+| Inline code      | code chip (mono text, one cell of padding)  | `inlineCode`                                                                                                                          |
+| Link, image      | `a` (or text when the address is refused)   | `link`, `image`                                                                                                                       |
+| Block quote      | `div`, with a title line for an alert       | `blockQuote`, `alertTitle`, `alertNote` ... `alertCaution`                                                                            |
+| List             | `ul` or `ol` of `li`, one marker column     | `list`, `orderedList`, `item`, `itemMarker`, `itemBody`                                                                               |
+| Table            | `table`, `thead`, `tbody`, `tr`, `th`, `td` | `table`, `tableHead`, `tableBody`, `tableRow`, `tableHeaderCell`, `tableCell`, `alignStart`, `alignLeft`, `alignCenter`, `alignRight` |
+| Thematic break   | `hr`                                        | `thematicBreak`                                                                                                                       |
+| Fenced code      | `CodeBlock`                                 | `codeBlock`                                                                                                                           |
 
 Pass `classes` to replace any of them, `markers` for the bullets, ordered suffix and task
 boxes, and `imageLabel` and `alertTitle` for the generated text. The defaults live in
@@ -142,7 +142,7 @@ and new on the right, and falls back to unified when the view is narrower than `
 
 Gutters and markers are not selectable, so a selection copies the code only. In split mode a drag
 that begins and ends on one side selects and copies that side; one that crosses both copies both. `range={{ first, count }}` draws a window of rows
-and highlights only the lines in it; `maxRows` caps the rows drawn without one.
+and highlights only the lines in it; `maxRows` caps the rows drawn without one, and the button below then draws as many again.
 
 ## Customization map
 

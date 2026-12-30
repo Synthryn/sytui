@@ -46,6 +46,8 @@ export interface MarkdownClasses {
   readonly tableStackedRow: string;
   readonly tableHeaderCell: string;
   readonly tableCell: string;
+  /** Added to a cell in a column the source gives no alignment: the side its text starts on. */
+  readonly alignStart: string;
   /** Added to a cell in a column aligned left, center or right. */
   readonly alignLeft: string;
   readonly alignCenter: string;
@@ -121,9 +123,11 @@ export const MARKDOWN_CLASSES: MarkdownClasses = Object.freeze({
   tableHead: "flex flex-col border-b border-border pixel:*:translate-y-[0.5lh]",
   tableBody: "flex flex-col pixel:*:translate-y-[0.5lh]",
   tableRow: "flex flex-row items-start gap-3",
-  tableStackedRow: "flex flex-col pb-1",
+  // A `tr` keeps its cells apart, which between stacked cells would be a blank line.
+  tableStackedRow: "flex flex-col gap-0 pb-1",
   tableHeaderCell: "basis-0 min-w-0 font-bold",
   tableCell: "basis-0 min-w-0",
+  alignStart: "text-start",
   alignLeft: "text-left",
   alignCenter: "text-center",
   alignRight: "text-right",

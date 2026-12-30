@@ -21,6 +21,7 @@ const markup = (() => {
 })();
 
 const OPTIONS: MarkdownRenderOptions = {
+  taskCells: 3,
   classes: MARKDOWN_CLASSES,
   markers: MARKDOWN_DEFAULTS.markers,
   imageLabel: MARKDOWN_DEFAULTS.imageLabel,
@@ -274,7 +275,7 @@ describe("Markdown customization", () => {
     "> quote\n\n> [!NOTE]\n> n\n\n> [!TIP]\n> t\n\n> [!IMPORTANT]\n> i\n\n> [!WARNING]\n> w\n\n> [!CAUTION]\n> c",
     "- a\n- b\n\n1. a\n2. b",
     "---",
-    "| l | c | r |\n|:--|:-:|--:|\n| 1 | 2 | 3 |",
+    "| l | c | r | n |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |",
     "```ts\nx\n```",
   ].join("\n\n");
 

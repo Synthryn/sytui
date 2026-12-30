@@ -19,7 +19,7 @@ export interface DiffRowOptions {
   readonly context: number;
   /** Ids of the collapsed runs the reader expanded. */
   readonly expanded: ReadonlySet<string>;
-  /** Draw a file row before each file that has a name. */
+  /** Draw a file row before each file that has a name; a file without hunks has one anyway. */
   readonly fileHeaders: boolean;
 }
 
@@ -98,7 +98,9 @@ function splitRows(hunk: DiffHunk, parts: readonly Piece[]): DiffRow[] {
 export function diffRows(files: readonly DiffFile[], options: DiffRowOptions): DiffRow[] {
   const rows: DiffRow[] = [];
   files.forEach((file, fileIndex) => {
-    if (options.fileHeaders && (file.oldName !== "" || file.newName !== "")) {
+    // A rename or a binary file has no line: without its file row the view would not say it.
+    const onlyNotes = file.hunks.length === 0 && file.notes.length > 0;
+    if ((options.fileHeaders || onlyNotes) && (file.oldName !== "" || file.newName !== "")) {
       rows.push({ kind: "file", file });
     }
     file.hunks.forEach((hunk, hunkIndex) => {

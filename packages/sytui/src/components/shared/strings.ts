@@ -28,7 +28,18 @@ export interface SytuiStringTables {
   spinner: "loading";
   codeBlock: "copy" | "copied" | "sent" | "failed" | "moreLine" | "moreLines";
   commandPalette: "placeholder" | "title" | "empty" | "loading" | "failed" | "hints";
-  diffView: "unchanged" | "moreRow" | "moreRows" | "empty";
+  diffView:
+    | "unchanged"
+    | "moreRow"
+    | "moreRows"
+    | "empty"
+    | "renamed"
+    | "copied"
+    | "newFile"
+    | "deleted"
+    | "binary"
+    | "mode"
+    | "noNewline";
   errorBoundary: "failed" | "retry";
   image: "name" | "loading" | "pending" | "error" | "failed";
   numberField: "increase" | "decrease";

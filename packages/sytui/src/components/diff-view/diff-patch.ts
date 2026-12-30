@@ -34,15 +34,38 @@ export interface DiffFile {
   readonly oldName: string;
   readonly newName: string;
   readonly hunks: readonly DiffHunk[];
-  /** What the patch says besides lines: `renamed`, `binary`, `new file`, `mode 100644 -> 100755`. */
-  readonly notes: readonly string[];
+  /** What the patch says besides lines; the view words each in the reader's language. */
+  readonly notes: readonly DiffNote[];
 }
+
+/** One thing a patch says about a file besides its lines. */
+export type DiffNote =
+  | { readonly kind: "renamed" | "copied" | "newFile" | "deleted" | "binary" }
+  /** `modes` is `100644 -> 100755`, as the patch writes them. */
+  | { readonly kind: "mode"; readonly modes: string };
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
+/**
+ * A name as git writes it: one with other than ASCII characters, a quote or a backslash stands in
+ * quotes, each such byte as an escape. Escapes of control characters stay as written.
+ */
+function unquote(name: string): string {
+  if (name.length < 2 || !name.startsWith('"') || !name.endsWith('"')) return name;
+  // Octal escapes are UTF-8 bytes: each run of them is decoded together.
+  return name.slice(1, -1).replace(/(?:\\[2-3][0-7]{2})+|\\(["\\])/g, (run, literal?: string) => {
+    if (literal !== undefined) return literal;
+    const bytes = run
+      .slice(1)
+      .split("\\")
+      .map((octal) => Number.parseInt(octal, 8));
+    return new TextDecoder().decode(new Uint8Array(bytes));
+  });
+}
+
 /** `a/src/x.ts` and `b/src/x.ts` name `src/x.ts`; `/dev/null` names nothing. */
 function fileName(raw: string): string {
-  const name = raw.split("\t")[0] ?? "";
+  const name = unquote(raw.split("\t")[0] ?? "");
   if (name === "/dev/null") return "";
   return /^[ab]\//.test(name) ? name.slice(2) : name;
 }
@@ -131,22 +154,26 @@ function note(line: string, file: Draft): void {
     /^(rename from|rename to|copy from|copy to|old mode|new mode|new file mode|deleted file mode) (.*)$/.exec(
       line,
     ) ?? [];
-  if (word === "rename from" || word === "copy from") file.oldName = value ?? "";
+  if (word === "rename from" || word === "copy from") file.oldName = unquote(value ?? "");
   else if (word === "rename to" || word === "copy to") {
-    file.newName = value ?? "";
-    file.notes.push(word === "rename to" ? "renamed" : "copied");
-  } else if (word === "new file mode") file.notes.push("new file");
-  else if (word === "deleted file mode") file.notes.push("deleted");
-  else if (word === "old mode") file.notes.push(`mode ${value ?? ""}`);
-  else if (word === "new mode") file.notes.push(`${file.notes.pop() ?? "mode"} -> ${value ?? ""}`);
-  else if (/^(Binary files .* differ|GIT binary patch)$/.test(line)) file.notes.push("binary");
+    file.newName = unquote(value ?? "");
+    file.notes.push({ kind: word === "rename to" ? "renamed" : "copied" });
+  } else if (word === "new file mode") file.notes.push({ kind: "newFile" });
+  else if (word === "deleted file mode") file.notes.push({ kind: "deleted" });
+  else if (word === "old mode") file.oldMode = value ?? "";
+  else if (word === "new mode") {
+    file.notes.push({ kind: "mode", modes: `${file.oldMode ?? ""} -> ${value ?? ""}` });
+  } else if (/^(Binary files .* differ|GIT binary patch)$/.test(line)) {
+    file.notes.push({ kind: "binary" });
+  }
 }
 
 interface Draft {
   oldName: string;
   newName: string;
   hunks: DiffHunk[];
-  notes: string[];
+  notes: DiffNote[];
+  oldMode?: string;
 }
 
 /**
@@ -184,7 +211,7 @@ export function parsePatch(patch: string): readonly DiffFile[] {
       if (line.startsWith("diff --git ")) {
         // `a/x b/x`: both names are the same unless a rename line follows and replaces them.
         const names = line.slice(11);
-        const name = names.slice(names.length / 2 + 1).replace(/^b\//u, "");
+        const name = fileName(names.slice(names.length / 2 + 1));
         current = open(name, name);
         header = true;
       } else if (line.startsWith("diff ")) current = null;
@@ -193,4 +220,27 @@ export function parsePatch(patch: string): readonly DiffFile[] {
     }
   }
   return files;
+}
+
+/**
+ * A hunk of two whole texts where only one of them, `bare`, ends without a line break: its last
+ * line says so, and a line both have is then removed and added, since the file changed there.
+ */
+export function withBareEnd(hunk: DiffHunk, bare: "old" | "new"): DiffHunk {
+  const lines = [...hunk.lines];
+  const at = lines.findLastIndex((line) => (bare === "old" ? line.oldIndex : line.newIndex) !== -1);
+  const last = lines[at];
+  if (last === undefined) return hunk;
+  if (last.op !== "context") {
+    lines[at] = { ...last, noNewline: true };
+    return { ...hunk, lines };
+  }
+  const removed: DiffLine = { ...last, op: "remove", newNumber: null, newIndex: -1 };
+  const added: DiffLine = { ...last, op: "add", oldNumber: null, oldIndex: -1 };
+  lines[at] = bare === "old" ? { ...removed, noNewline: true } : removed;
+  // After the other removals that follow, as a run of removals stands before its additions.
+  let end = at + 1;
+  while (lines[end]?.op === "remove") end += 1;
+  lines.splice(end, 0, bare === "new" ? { ...added, noNewline: true } : added);
+  return { ...hunk, lines };
 }

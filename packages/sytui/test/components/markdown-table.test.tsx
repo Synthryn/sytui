@@ -54,3 +54,28 @@ describe("a Markdown table in a box as wide as its content", () => {
     expect(frames - settled).toBeLessThanOrEqual(10);
   });
 });
+
+const end = (row: string, word: string): number => row.indexOf(word) + word.length;
+
+describe("the cells of a Markdown table", () => {
+  afterEach(unmountAll);
+
+  it("start at the right in a right-to-left document unless the source aligns them", async () => {
+    const source = "| name | value | left |\n|---|---|:--|\n| a | b | c |\n";
+    const view = await mount(h("div", { dir: "rtl" }, h(Markdown, { source })), { columns: 60 });
+    const [head = "", , body = ""] = view
+      .frame()
+      .split("\n")
+      .filter((row) => row !== "");
+    // Text at the start of a mirrored column ends where its heading ends.
+    expect(end(body, "a")).toBe(end(head, "name"));
+    expect(end(body, "b")).toBe(end(head, "value"));
+    expect(body.indexOf("c")).toBe(0);
+  });
+
+  it("stack with a blank line between rows only, and no colon under an empty heading", async () => {
+    const source = "| one | two | |\n|---|---|---|\n| a | b | c |\n| d | e | f |\n";
+    const view = await mount(h(Markdown, { source }), { columns: 12 });
+    expect(view.frame().trim()).toBe("one: a\ntwo: b\nc\n\none: d\ntwo: e\nf");
+  });
+});
