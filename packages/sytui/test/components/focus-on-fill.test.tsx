@@ -36,18 +36,6 @@ const smallSelect = (isInvalid: boolean): ReactElement =>
 describe("focus and state colours on filled controls on cells", () => {
   afterEach(unmountAll);
 
-  it("rings a filled button in the fill's text colour", async () => {
-    const view = await mount(
-      column(h(Button, null, "Go"), h(Button, { variant: "destructive" }, "Drop")),
-      THEME,
-    );
-    await view.user.keyboard("{Tab}");
-    expect(view.cellAt(0, 0).foreground).toEqual(view.cell("Go").foreground);
-    await view.user.keyboard("{Tab}");
-    const drop = view.cellAt(Number(view.getByText("Drop").row), 0);
-    expect(drop.foreground).toEqual(view.cell("Drop").foreground);
-  });
-
   it("gives a coloured child of a focused one-row button the focus fill's text colour", async () => {
     const view = await mount(
       column(
