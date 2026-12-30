@@ -240,6 +240,6 @@ export interface DirectPointerEvent {
   readonly modifiers: readonly InputModifier[];
   /** 1 for a single click, 2 for a double, counting on: the DOM's `detail`. The count of the last press on moves and releases. */
   readonly clickCount: number;
-  /** The element receiving the event: the capturing one while captured. */
+  /** The element receiving the event: the capturing one while captured. For `contextmenu` the element that was hit. */
   readonly target: DirectHandle;
 }

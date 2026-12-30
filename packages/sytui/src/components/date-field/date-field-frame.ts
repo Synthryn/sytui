@@ -25,6 +25,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider, type ProvidedValue } from "../shared/slots.ts";
+import { useRecommitOnEdit } from "./required-validation.ts";
 import { DateFieldStateContext, DateStepTargetContext } from "./date-field-shared.ts";
 
 export interface DateFieldRenderProps extends RenderValues {
@@ -129,6 +130,7 @@ export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
   // Focus on mount only; a later change of the prop does not steal focus.
   useLayoutEffect(() => autoFocus(), []);
   const steppers = useDateSteppers(state, group.root);
+  useRecommitOnEdit(state, formValue);
   useFormField(useContext(FormStateContext), {
     name: props.name,
     isDisabled,
@@ -143,6 +145,7 @@ export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
       state.setValue(state.defaultValue ?? null);
       state.resetValidation();
     },
+    settle: () => state.resetValidation(),
     focus: () => {
       if (group.root.current !== null) focusFirst(group.root.current);
     },

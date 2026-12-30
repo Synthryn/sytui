@@ -481,3 +481,27 @@ describe("Group inside a picker popover", () => {
     expect(view.frame()).toContain("inside");
   });
 });
+
+describe("a picker calendar taller than the room below the field", () => {
+  afterEach(unmountAll);
+
+  it.each([
+    ["cell", { columns: 80, rows: 16 }],
+    ["kitty", { columns: 80, rows: 24 }],
+  ] as const)("scrolls the focused day into view (%s)", async (renderer, size) => {
+    const view = await mount(picker({ defaultValue: new CalendarDate(2026, 8, 30) }), {
+      renderer,
+      ...size,
+    });
+    const onScreen = (): boolean => view.focused()?.bounds !== null;
+    await view.user.keyboard("{Alt+ArrowDown}");
+    expect(view.focused()?.name).toContain("August 30");
+    expect(onScreen()).toBe(true);
+    for (let week = 0; week < 5; week += 1) await view.user.keyboard("{ArrowUp}");
+    expect(view.focused()?.name).toContain("July 26");
+    expect(onScreen()).toBe(true);
+    await view.user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(view.focused()?.name).toContain("August 30");
+    expect(onScreen()).toBe(true);
+  });
+});

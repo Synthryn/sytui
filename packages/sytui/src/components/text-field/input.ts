@@ -1,5 +1,13 @@
 import { cn } from "../../jsx/class-names.ts";
-import { createElement, useCallback, useContext, useRef, type ReactElement, type Ref } from "react";
+import {
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  type ReactElement,
+  type Ref,
+} from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
 import type { DirectInputCutEvent, DirectPasteEvent } from "../../direct-event-types.ts";
@@ -252,6 +260,12 @@ export function Input(props: InputProps): ReactElement {
     focusFills: control.drawing === "cells" && control.size === "small",
     boxed: !grouped,
   });
+  // Focus reveals the text row alone: a box of its own is scrolled into view whole.
+  const boxed = useRef<DirectHandle | null>(null);
+  const attach = useMergedRefs<DirectHandle>(boxed, anchor?.attach);
+  useEffect(() => {
+    if (text.values.isFocused) boxed.current?.scrollIntoView({ block: "nearest" });
+  }, [text.values.isFocused]);
   const box = useRenderProps<InputRenderProps>({
     className,
     style,
@@ -266,7 +280,7 @@ export function Input(props: InputProps): ReactElement {
     ...toIntrinsicProps({
       ...box,
       id: anchor?.id,
-      ref: anchor?.attach,
+      ref: attach,
       ...text.hoverProps,
       // An author's `valid:`, `invalid:`, `required:` and `optional:` classes are on the box.
       "aria-invalid": text.values.isInvalid,

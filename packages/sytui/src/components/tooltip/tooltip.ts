@@ -4,14 +4,17 @@ import {
   useCallback,
   createElement,
   useContext,
+  useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   type ReactElement,
   type Ref,
   type RefObject,
 } from "react";
 import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
-import type { OverlayTriggerProps } from "react-stately";
-import type { DirectHandle } from "../../react/index.ts";
+import type { OverlayTriggerProps, TooltipTriggerState } from "react-stately";
+import { focusHostOf, instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { ButtonContext } from "../button/button.ts";
 import { ArrowContext } from "../popover/popover.ts";
@@ -27,7 +30,7 @@ import {
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { TooltipTriggerStateContext } from "./tooltip-state.ts";
-import { useRefProp } from "../shared/utils.ts";
+import { useMergedRefProp } from "../shared/utils.ts";
 import { useEntering, useExitPresence } from "../shared/overlay/use-presence.ts";
 
 export interface TooltipRenderProps extends RenderValues {
@@ -58,8 +61,9 @@ export interface TooltipProps extends RenderProps<TooltipRenderProps>, OverlayTr
 
 export const TooltipContext = createSlotContext<TooltipProps, DirectHandle>();
 
+/** It takes no hit, so a press lands on the control it covers. */
 const TOOLTIP_CLASS_NAME =
-  "flex justify-center max-w-[40ch] px-2 rounded-md bg-muted text-center text-foreground";
+  "flex justify-center max-w-[40ch] px-2 rounded-md bg-muted text-center text-foreground pointer-events-none";
 
 const HOST_PROPS = [
   "layer",
@@ -78,8 +82,43 @@ interface TooltipOverlayProps extends TooltipProps {
   hasArrow: boolean;
 }
 
+/**
+ * The pointer may rest on the tooltip to read it: it stays open while the pointer is over its box,
+ * which takes no hit, and closes on a press there.
+ */
+function usePointerRest(
+  box: RefObject<DirectHandle | null>,
+  trigger: TooltipTriggerState | null,
+): void {
+  const state = useRef(trigger);
+  useLayoutEffect(() => {
+    state.current = trigger;
+  });
+  useEffect(() => {
+    const handle = box.current;
+    const instance = handle === null ? undefined : instanceOfHandle(handle);
+    const host = instance === undefined ? undefined : focusHostOf(instance);
+    let resting = false;
+    return host?.subscribePointer(({ column, row, phase }) => {
+      const rect = handle?.getRect();
+      const over =
+        rect !== null &&
+        rect !== undefined &&
+        column >= rect.column &&
+        column < rect.column + rect.width &&
+        row >= rect.row &&
+        row < rect.row + rect.height;
+      if (over && phase === "press") state.current?.close(true);
+      else if (over !== resting) {
+        if (over) state.current?.open(true);
+        else state.current?.close();
+      }
+      resting = over;
+    });
+  }, [box]);
+}
+
 function TooltipOverlay(props: TooltipOverlayProps): ReactElement {
-  const refProp = useRefProp(props);
   const { position } = props;
   const trigger = useContext(TooltipTriggerStateContext);
   const values: TooltipRenderProps = {
@@ -97,6 +136,9 @@ function TooltipOverlay(props: TooltipOverlayProps): ReactElement {
     () => ({ placement: position.placement, register: registerArrow }),
     [position.placement, registerArrow],
   );
+  const box = useRef<DirectHandle | null>(null);
+  usePointerRest(box, trigger);
+  const attach = useMergedRefProp<DirectHandle>(box, props);
   return createElement(
     "overlay",
     toIntrinsicProps(
@@ -107,12 +149,9 @@ function TooltipOverlay(props: TooltipOverlayProps): ReactElement {
         onLayoutChange: position.onLayoutChange,
         layer: "popover",
         role: "tooltip",
-        // The pointer may rest on the tooltip, to read it or to copy from it.
-        onHoverStart: () => trigger?.open(true),
-        onHoverEnd: () => trigger?.close(),
         "data-placement": position.placement,
         "data-arrow-gap": props.hasArrow,
-        ...refProp,
+        ref: attach,
       },
       HOST_PROPS,
     ),

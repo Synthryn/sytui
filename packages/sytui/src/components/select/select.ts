@@ -282,8 +282,11 @@ function useSelectValidation(
     },
     reset: () => {
       state.setSelectedKey(merged.defaultSelectedKey ?? initialKey);
+      // The reset's own change is no choice of the user's.
+      takeDirty();
       validation.resetValidation();
     },
+    settle: () => validation.resetValidation(),
     focus,
     element: () => control.current,
   });

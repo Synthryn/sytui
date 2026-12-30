@@ -331,3 +331,45 @@ describe("Toast queue", () => {
     expect(pressed).not.toHaveBeenCalled();
   });
 });
+
+const withField = (queue: ToastQueue<Content>): ReactElement =>
+  h(
+    "view",
+    { className: "w-full h-full flex-col" },
+    h(Button, null, "Page"),
+    h("input", { "aria-label": "draft" }),
+    h(ToastRegion<Content>, { queue, children: Item }),
+  );
+
+describe("Toast focus", () => {
+  afterEach(unmountAll);
+
+  it("stays on its toast when another arrives", async () => {
+    const queue = new ToastQueue<Content>();
+    const closed: string[] = [];
+    const view = await mount(withField(queue), SIZE);
+    queue.add({ title: "first" }, { onClose: () => closed.push("first") });
+    await view.rerender(withField(queue));
+    await view.user.keyboard("{F6}");
+    queue.add({ title: "second" }, { onClose: () => closed.push("second") });
+    await view.rerender(withField(queue));
+    await view.user.keyboard("{Enter}");
+    expect(closed).toEqual(["first"]);
+  });
+
+  const ways = {
+    "a press": (view: Mounted) => view.user.press(view.getByRole("button", { name: "x" })),
+    Tab: (view: Mounted) => view.user.keyboard("{Tab}{Enter}"),
+  };
+
+  it.each(Object.entries(ways))("goes back to where %s took it from", async (_way, close) => {
+    const queue = new ToastQueue<Content>();
+    const view = await mount(withField(queue), SIZE);
+    await view.user.keyboard("{Tab}{Tab}");
+    queue.add({ title: "only" });
+    await view.rerender(withField(queue));
+    await close(view);
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(view.focused()?.name).toBe("draft");
+  });
+});

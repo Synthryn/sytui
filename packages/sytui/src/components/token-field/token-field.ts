@@ -94,6 +94,7 @@ export function TokenField(given: TokenFieldProps): ReactElement {
   const [initialTokens] = useState(tokens);
   const [draft, setDraft] = useState("");
   const field = useField({ ...props, ref: undefined });
+  const isEditable = !isDisabled && !isReadOnly;
   const inputRef = useMergedRefProp<DirectHandle>(field.fieldProps.ref, props);
   const validity = useValueField({
     name: props.name,
@@ -103,6 +104,13 @@ export function TokenField(given: TokenFieldProps): ReactElement {
     isRequired,
     isInvalid: props.isInvalid,
     value: tokens.length === 0 ? undefined : tokens,
+    // A submit while the text holds the focus takes the draft along as a token.
+    flush: () => {
+      if (!isEditable || draft.trim() === "") return undefined;
+      const next = withTokens(tokens, [draft]);
+      state.commit();
+      return next;
+    },
     reset: () => {
       setDraft("");
       setTokens(props.defaultValue ?? initialTokens);
@@ -111,7 +119,6 @@ export function TokenField(given: TokenFieldProps): ReactElement {
     element: field.context.controlElement,
   });
   const isInvalid = props.isInvalid === true || validity.isInvalid;
-  const isEditable = !isDisabled && !isReadOnly;
   const add = (parts: readonly string[]): void => {
     const next = withTokens(tokens, parts);
     if (next !== tokens) setTokens(next);

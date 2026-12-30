@@ -9,6 +9,9 @@ import { Modal, ModalOverlay, type ModalProps } from "../../src/components/modal
 import { DialogTrigger, Popover } from "../../src/components/popover/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
+import { Form } from "../../src/components/form/index.ts";
+import { Label } from "../../src/components/label/index.ts";
+import { DialogFooter, DialogHeader } from "../../src/components/card/index.ts";
 
 const SIZE = { columns: 40, rows: 14 };
 
@@ -527,5 +530,81 @@ describe("Modal and Dialog", () => {
       .map((line) => line.replaceAll(/[│ ]+/gu, " ").trim());
     expect(lines).toContain("aaaa bbbb");
     expect(lines).toContain("cccc dd");
+  });
+});
+
+/** An ordinary form of eight fields, its actions in a footer or among the fields. */
+const tallDialog = (footer: boolean): ReactElement => {
+  const fields = Array.from({ length: 8 }, (_, index) =>
+    h(TextField, { key: index }, h(Label, null, `Field ${String(index)}`), h(Input, {})),
+  );
+  const actions = h(Button, { slot: "close" }, "Save");
+  return h(
+    Modal,
+    { isOpen: true },
+    h(
+      Dialog,
+      null,
+      footer
+        ? [
+            h(DialogHeader, { key: "header" }, h(Heading, { slot: "title" }, "Settings")),
+            h(Form, { key: "form", "aria-label": "settings" }, fields),
+            h(DialogFooter, { key: "footer" }, actions),
+          ]
+        : [h(Heading, { key: "title", slot: "title" }, "Settings"), ...fields, actions],
+    ),
+  );
+};
+
+describe("A dialog taller than the window", () => {
+  afterEach(unmountAll);
+
+  const cases = (["cell", "kitty"] as const).flatMap((renderer) =>
+    [
+      { columns: 80, rows: 24 },
+      { columns: 40, rows: 16 },
+    ].map((size) => ({ renderer, ...size })),
+  );
+
+  it.each(cases)(
+    "keeps inside the window and shows each focused field ($renderer, $columns x $rows)",
+    async ({ renderer, columns, rows }) => {
+      const view = await mount(tallDialog(false), { renderer, columns, rows });
+      const bounds = view.getByRole("dialog").bounds;
+      expect(bounds?.row).toBeGreaterThanOrEqual(0);
+      expect(Number(bounds?.row) + Number(bounds?.height)).toBeLessThanOrEqual(rows);
+      for (let index = 1; index < 8; index += 1) await view.user.keyboard("{Tab}");
+      expect(view.focused()?.name).toBe("Field 7");
+      expect(view.focused()?.bounds).not.toBeNull();
+      await view.user.keyboard("{Tab}");
+      expect(view.focused()?.name).toBe("Save");
+      expect(view.focused()?.bounds).not.toBeNull();
+    },
+  );
+
+  it.each(cases)(
+    "holds its header and footer while the body scrolls ($renderer, $columns x $rows)",
+    async ({ renderer, columns, rows }) => {
+      const view = await mount(tallDialog(true), { renderer, columns, rows });
+      const title = view.getByText("Settings").row;
+      const save = view.getByRole("button", { name: "Save" }).row;
+      expect(save).toBeLessThan(rows);
+      for (let index = 1; index < 8; index += 1) await view.user.keyboard("{Tab}");
+      expect(view.focused()?.name).toBe("Field 7");
+      expect(view.focused()?.bounds).not.toBeNull();
+      expect(view.getByText("Settings").row).toBe(title);
+      expect(view.getByRole("button", { name: "Save" }).row).toBe(save);
+    },
+  );
+
+  it.each([
+    { columns: 80, rows: 24 },
+    { columns: 40, rows: 16 },
+  ])("reveals the whole box of a field, not its text alone ($columns x $rows)", async (size) => {
+    const view = await mount(tallDialog(true), { renderer: "cell", ...size });
+    for (let index = 1; index < 8; index += 1) await view.user.keyboard("{Tab}");
+    const at = view.focused()?.bounds;
+    const below = view.frame().split("\n")[Number(at?.row) + 1];
+    expect(below?.slice(0, at?.column)).toContain("╰");
   });
 });

@@ -1,4 +1,5 @@
 import { useEditedSinceFocus } from "../date-field/edited-since-focus.ts";
+import { useRecommitOnEdit } from "../date-field/required-validation.ts";
 import { CompactCalendarContext } from "../calendar/calendar-shared.ts";
 import * as React from "react";
 import { FIELD_STACK } from "../shared/spacing.ts";
@@ -139,6 +140,7 @@ function usePickerForm(
   input: PickerFrameInput,
   segments: FocusManager,
   group: { readonly current: DirectHandle | null },
+  forgetEdits: () => void,
 ): void {
   const { state } = input;
   const form = useContext(FormStateContext);
@@ -154,6 +156,10 @@ function usePickerForm(
       return state.realtimeValidation;
     },
     reset: input.reset,
+    settle: () => {
+      state.resetValidation();
+      forgetEdits();
+    },
     focus: () => void segments.focusFirst(),
     element: () => group.current,
   });
@@ -208,7 +214,12 @@ function usePickerFocus(input: PickerFrameInput) {
     typed.current = false;
     if (edited || entries.some((entry) => entry.value !== "")) state.commitValidation();
   });
-  return { within, onFocusWithin, onBlurWithin, onInputEdited };
+  // What is now shown is where the next edit starts from.
+  const forgetEdits = useEvent(() => {
+    typed.current = false;
+    edits.forget();
+  });
+  return { within, onFocusWithin, onBlurWithin, onInputEdited, forgetEdits };
 }
 
 /**
@@ -218,7 +229,7 @@ function usePickerFocus(input: PickerFrameInput) {
  * Alt+ArrowUp, and registers the value(s) with an enclosing `Form`.
  */
 export function PickerFrame(input: PickerFrameInput): ReactElement {
-  const { props, frameRef, state, isDisabled, isReadOnly, isRequired, provided } = input;
+  const { props, frameRef, state, entries, isDisabled, isReadOnly, isRequired, provided } = input;
   const { locale } = useLocale();
   const field = useField({
     "aria-label": props["aria-label"],
@@ -230,14 +241,15 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
   const buttonId = useId();
   const groupId = useId();
   const isInvalid = state.displayValidation.isInvalid;
-  const { within, onFocusWithin, onBlurWithin, onInputEdited } = usePickerFocus(input);
+  const { within, onFocusWithin, onBlurWithin, onInputEdited, forgetEdits } = usePickerFocus(input);
   const autoFocus = React.useEffectEvent(() => {
     if (props.autoFocus === true && !isDisabled) segments.focusFirst();
   });
   // Focus on mount only; a later change of the prop does not steal focus.
   useLayoutEffect(() => autoFocus(), []);
 
-  usePickerForm(input, segments, groupRef);
+  usePickerForm(input, segments, groupRef, forgetEdits);
+  useRecommitOnEdit(state, entries.map((entry) => entry.value).join("|"));
 
   const { fieldProps } = field;
   const labelledby = fieldProps["aria-labelledby"];

@@ -7,6 +7,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
 import { ToastQueue, useToastQueue } from "react-stately/useToastState";
 import type { QueuedToast } from "react-stately";
@@ -105,6 +106,86 @@ function giveBack(handle: DirectHandle | null): boolean {
 }
 
 /**
+ * The focus of a region: the toast that holds it, and the way back out. Closing the focused toast
+ * hands focus on to the next, and after the last one to where it came from.
+ */
+function useToastFocus<Content>(
+  region: RefObject<DirectHandle | null>,
+  visibleToasts: readonly QueuedToast<Content>[],
+) {
+  /** Where the focus came into the region from: by F6, Tab or a press. */
+  const origin = useRef<DirectHandle | null>(null);
+  /** The toast that holds focus, by key, and where it stood: closing it hands focus on. */
+  const focused = useRef<{ key: string; at: number } | null>(null);
+  useLayoutEffect(() => {
+    const held = focused.current;
+    if (held === null) return;
+    const own = region.current;
+    if (own === null || visibleToasts.length === 0) {
+      // The last toast took the region with it.
+      focused.current = null;
+      giveBack(origin.current);
+      return;
+    }
+    // A new toast leaves the focus where it is.
+    if (visibleToasts.slice(0, MAX_TOASTS).some((toast) => toast.key === held.key)) return;
+    const toasts = toastsIn(own);
+    const next = toasts[Math.min(held.at, toasts.length - 1)];
+    if (next !== undefined) focusFirst(publicInstanceOf(next));
+  }, [region, visibleToasts]);
+  const shown = visibleToasts.length > 0;
+  // F6 is the landmark key: from outside it moves focus into the region, from inside it returns
+  // to where it came from. After each frame and before each key, what holds focus outside the
+  // region is kept as that place, however the focus then gets in.
+  useLayoutEffect(() => {
+    const handle = region.current;
+    const instance = handle === null ? undefined : instanceOfHandle(handle);
+    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? latestFocusHost();
+    if (!shown || host === undefined) return undefined;
+    const remember = (): void => {
+      const own = region.current;
+      const at = host.focused();
+      if (own === null || at === undefined) return;
+      const target = publicInstanceOf(at);
+      if (!isWithin(target, own)) origin.current = target;
+    };
+    remember();
+    const stopCommits = host.subscribeCommit(remember);
+    const stopKeys = host.subscribeKey((event) => {
+      if (event.phase === "release") return;
+      remember();
+      const own = region.current;
+      if (own === null || event.key.toLowerCase() !== "f6") return;
+      if (event.modifiers.some((modifier) => modifier !== "shift")) return;
+      if (isWithin(event.target, own)) {
+        if (!giveBack(origin.current)) return;
+      } else if (focusFirst(own) === null) return;
+      event.consume();
+    });
+    return () => {
+      stopCommits();
+      stopKeys();
+    };
+  }, [region, shown]);
+  /** `inside` took focus: keeps which toast it is in. */
+  const track = (inside: DirectHandle): void => {
+    const own = region.current;
+    const at =
+      own === null
+        ? -1
+        : toastsIn(own).findIndex((toast) => isWithin(inside, publicInstanceOf(toast)));
+    // The drawn toasts stand in the order of the list.
+    const key = visibleToasts[at]?.key;
+    focused.current = key === undefined ? null : { key, at };
+  };
+  /** `left` lost focus. A toast that is being closed does too; only focus that moved on forgets it. */
+  const forget = (left: DirectHandle): void => {
+    if (instanceOfHandle(left) !== undefined) focused.current = null;
+  };
+  return { track, forget };
+}
+
+/**
  * Render it directly in the application root. Hover or focus inside pauses every toast's timeout.
  * Shows at most five toasts and counts the rest; `new ToastQueue({ maxVisibleToasts })` sets a lower cap.
  */
@@ -124,45 +205,7 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   const toastsOnScreen = visibleToasts.slice(0, MAX_TOASTS);
   const held = hovered || within;
   useToastTimers(toastsOnScreen, held, (key) => state.close(key));
-  /** Where F6 came from. */
-  const origin = useRef<DirectHandle | null>(null);
-  /** The position of the toast that holds focus, so that closing it hands focus on. */
-  const focusedAt = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const at = focusedAt.current;
-    const own = region.current;
-    if (at === null || own === null || visibleToasts.length === 0) {
-      // The last toast took the region with it.
-      if (at !== null) giveBack(origin.current);
-      focusedAt.current = null;
-      return;
-    }
-    const toasts = toastsIn(own);
-    const next = toasts[Math.min(at, toasts.length - 1)];
-    if (next !== undefined) focusFirst(publicInstanceOf(next));
-  }, [visibleToasts]);
-  const shown = visibleToasts.length > 0;
-  // F6 is the landmark key: from outside it moves focus into the region, from inside it returns
-  // to where it came from.
-  useLayoutEffect(() => {
-    const handle = region.current;
-    const instance = handle === null ? undefined : instanceOfHandle(handle);
-    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? latestFocusHost();
-    if (!shown || host === undefined) return undefined;
-    return host.subscribeKey((event) => {
-      const own = region.current;
-      if (own === null || event.phase === "release" || event.key.toLowerCase() !== "f6") return;
-      if (event.modifiers.some((modifier) => modifier !== "shift")) return;
-      if (isWithin(event.target, own)) {
-        if (!giveBack(origin.current)) return;
-      } else {
-        const entered = focusFirst(own);
-        if (entered === null) return;
-        origin.current = event.target;
-      }
-      event.consume();
-    });
-  }, [shown]);
+  const { track, forget } = useToastFocus(region, visibleToasts);
   const onHoverStart = useEvent((): void => {
     setHovered(true);
   });
@@ -171,18 +214,11 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   });
   // Only keyboard focus holds the timers: the host's initial focus on a close button must not.
   const onFocusWithin = useEvent((event: StateEvent): void => {
-    const own = region.current;
-    const inside = event.target;
-    const at =
-      own === null
-        ? -1
-        : toastsIn(own).findIndex((toast) => isWithin(inside, publicInstanceOf(toast)));
-    focusedAt.current = at === -1 ? null : at;
+    track(event.target);
     setWithin(event.focusVisible === true);
   });
   const onBlurWithin = useEvent((event: StateEvent): void => {
-    // A toast that is being closed loses focus too; only focus that moved elsewhere forgets it.
-    if (instanceOfHandle(event.target) !== undefined) focusedAt.current = null;
+    forget(event.target);
     setWithin(false);
   });
   const values: ToastRegionRenderProps<Content> = {

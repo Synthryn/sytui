@@ -128,3 +128,21 @@ describe("date segment focus", () => {
     expect(focused(view)).toBeNull();
   });
 });
+
+describe("a date part under the pointer", () => {
+  afterEach(unmountAll);
+
+  it("keeps the focus colours while hovered", async () => {
+    const view = await form();
+    await press(view, "30");
+    const at = where(view, "30");
+    const colours = (): string => {
+      const { foreground, background } = view.cellAt(at.row, at.column + 1);
+      return `${String(foreground)} on ${String(background)}`;
+    };
+    await view.user.pointer({ column: 0, row: 9, action: "move" });
+    const focusedOnly = colours();
+    await view.user.pointer({ ...at, action: "move" });
+    expect(colours()).toBe(focusedOnly);
+  });
+});
