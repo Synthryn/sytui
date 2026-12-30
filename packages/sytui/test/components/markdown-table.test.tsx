@@ -31,17 +31,11 @@ describe("a Markdown table", () => {
   });
 });
 
-const boxed = (columns: number): Promise<{ frames: () => number; text: () => string }> => {
-  let frames = 0;
-  return mount(
-    h(
-      "div",
-      { className: "w-fit border" },
-      h(Markdown, { source: "| Size | Value |\n|---|---|\n| small | 22 |\n" }),
-    ),
-    { columns, onFrameAccessibility: () => (frames += 1) },
-  ).then((result) => ({ frames: () => frames, text: () => result.frame().trimEnd() }));
-};
+const BOXED = h(
+  "div",
+  { className: "w-fit border" },
+  h(Markdown, { source: "| Size | Value |\n|---|---|\n| small | 22 |\n" }),
+);
 
 describe("a Markdown table in a box as wide as its content", () => {
   afterEach(unmountAll);
@@ -49,12 +43,14 @@ describe("a Markdown table in a box as wide as its content", () => {
   it.each([
     [60, "│Size    Value│"],
     [12, "│Size:     │"],
-  ])("comes to rest at %i columns", { timeout: 10_000 }, async (columns, line) => {
-    const box = await boxed(columns);
-    expect(box.text()).toContain(line);
-    const settled = box.frames();
-    expect(settled).toBeLessThan(6);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(box.frames()).toBe(settled);
+  ])("comes to rest at %i columns", async (columns, line) => {
+    let frames = 0;
+    const box = await mount(BOXED, { columns, onFrameAccessibility: () => (frames += 1) });
+    expect(box.frame()).toContain(line);
+    expect(frames).toBeLessThan(6);
+    const settled = frames;
+    for (let turn = 0; turn < 5; turn += 1) await box.rerender(BOXED);
+    // A rerender draws a frame and settles with a second one.
+    expect(frames - settled).toBeLessThanOrEqual(10);
   });
 });

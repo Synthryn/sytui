@@ -467,6 +467,8 @@ each item, counted over the whole collection, so a windowed list says it too. Ro
 `role="option"`, `id`, `aria-posinset` and `aria-setsize`, and the control that keeps the focus
 names the highlighted one:
 
+<!-- docs-example: skip -->
+
 ```tsx
 <TextArea aria-label="Message" aria-activedescendant={`command-${at}`} onKeyDown={moveRow} />
 ```

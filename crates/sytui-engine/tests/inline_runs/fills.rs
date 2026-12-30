@@ -12,7 +12,7 @@ fn fills(frame: &CommittedFrame) -> Vec<(u32, u32)> {
         for (y, line) in
             (0..).zip(held.expect("resource").rgba().chunks_exact(at.width as usize * 4))
         {
-            for (x, _) in (0..).zip(line.chunks_exact(4)).filter(|(_, pixel)| *pixel == FILL) {
+            for (x, _) in (0..).zip(line.as_chunks::<4>().0).filter(|(_, pixel)| **pixel == FILL) {
                 let row = at.y.saturating_add(y).unsigned_abs() / CELL.1;
                 let x = at.x.saturating_add_unsigned(x).unsigned_abs();
                 let (left, right) = rows.entry(row).or_insert((x, x + 1));

@@ -37,4 +37,3 @@ export { CollectionFilterContext, filterNodes } from "./filter.ts";
 export { VirtualFocusContext, createVirtualFocus, virtualItemId } from "./virtual-focus.ts";
 export type { VirtualFocus } from "./virtual-focus.ts";
 export { itemPosition } from "./positions.ts";
-export type { ItemPosition } from "./positions.ts";
