@@ -735,11 +735,11 @@ function nativeOptionalSplitFooterMethods(
     ...(isFunction(rewriteAbove)
       ? {
           rewriteAbove: guardedNativeMethod<
-            [readonly string[], readonly string[], number],
+            [readonly string[] | null, readonly string[], number],
             Promise<void>
           >(receiverGuard, (replaced, rows, kept) =>
             completion(
-              rewriteAbove.call(value, [...replaced], [...rows], kept),
+              rewriteAbove.call(value, replaced === null ? null : [...replaced], [...rows], kept),
               "scrollback rewrite",
             ),
           ),

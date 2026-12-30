@@ -1,4 +1,5 @@
 import { hostname } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { logEvent } from "./core/logging.ts";
 import { SytuiAppError } from "./errors.ts";
@@ -23,6 +24,10 @@ export const DEFAULT_RESIZE_SCROLLBACK_LIMIT = 500;
 
 /** How long a close waits for the next write: a stalled terminal takes none. */
 const WRITE_WAIT_MS = 1000;
+/** Waits before each further attempt at a refused write; the last one repeats. */
+const RETRY_DELAYS_MS = [0, 20, 100, 500, 1000] as const;
+/** Largest rows handed to one write, so that no flush outgrows what the session can queue. */
+const BATCH_BYTES = 1024 * 1024;
 
 export interface InlineBridgeOptions {
   /** Stands in for the host's terminal controls, which a headless session cannot drive; for `@synthryn/sytui/testing`. */
@@ -47,6 +52,8 @@ export class InlineBridge implements InlineScrollback {
   /** Rows written for each item a rebuild may replace, and the disturbances already accounted for. */
   readonly #painted = new Map<number, readonly string[]>();
   #undisturbed = 0;
+  /** Moves when the scrollback is cleared: refused rows from before are not written after all. */
+  #clears = 0;
   #queue: Promise<void> = Promise.resolve();
   /** Items of each source that are written, and what the next write settles. */
   readonly #written = new WeakMap<ScrollbackSource, number>();
@@ -103,6 +110,7 @@ export class InlineBridge implements InlineScrollback {
     }
     for (const source of this.#sources) source.reset();
     this.#painted.clear();
+    this.#clears += 1;
     return this.#enqueue(() => this.#screen(link).clearScrollback());
   }
 
@@ -170,7 +178,7 @@ export class InlineBridge implements InlineScrollback {
     }
     const session = link.session();
     if (session?.paintDetached === undefined) return;
-    const rows: string[] = [];
+    const items: (readonly string[])[] = [];
     const replaced: string[] = [];
     const painted: (readonly [number, readonly string[]])[] = [];
     try {
@@ -179,7 +187,7 @@ export class InlineBridge implements InlineScrollback {
           if (entry.target === null) continue;
           const lines = this.#marked(entry, session.paintDetached(entry.target, columns));
           replaced.push(...(this.#painted.get(entry.index) ?? []));
-          rows.push(...lines);
+          items.push(lines);
           painted.push([entry.index, lines]);
         }
       }
@@ -190,16 +198,27 @@ export class InlineBridge implements InlineScrollback {
     }
     this.#columns = columns;
     for (const [index, lines] of painted) this.#painted.set(index, lines);
+    const [head = [], ...tail] = rowBatches(items);
+    const clears = this.#clears;
     this.#enqueue(async () => {
       const screen = this.#screen(link);
-      // Only one history's items can be swapped in place, and only while nothing else moved them.
-      if (this.#sources.size === 1 && screen.disturbances() === this.#undisturbed) {
-        await screen.rewriteAbove(replaced, rows, 0);
-        return;
+      let cleared = false;
+      // One operation clears and writes, so nothing is erased unless the rows to follow are taken.
+      const taken = await this.#write(link, clears, () => {
+        // Only one history's items can be swapped in place, and only while nothing else moved them.
+        const swap =
+          tail.length === 0 &&
+          this.#sources.size === 1 &&
+          screen.disturbances() === this.#undisturbed;
+        cleared = !swap;
+        if (swap) return screen.rewriteAbove(replaced, head, 0);
+        return head.length === 0 ? screen.clearScrollback() : screen.rewriteAbove(null, head, 0);
+      });
+      if (!taken) return;
+      for (const batch of tail) {
+        if (!(await this.#write(link, clears, () => screen.writeAbove(batch)))) return;
       }
-      await screen.clearScrollback();
-      await screen.writeAbove(rows);
-      this.#undisturbed = screen.disturbances();
+      if (cleared) this.#undisturbed = screen.disturbances();
     }).catch(reportFailure);
   }
 
@@ -209,14 +228,14 @@ export class InlineBridge implements InlineScrollback {
     this.#columns ??= columns;
     const paint = session.paintDetached.bind(session);
     for (const source of this.#sources) {
-      const rows: string[] = [];
+      const items: (readonly string[])[] = [];
       const first = this.#painted.size === 0;
       let claimed = -1;
       for (const entry of source.pending()) {
         if (entry.target === null) break;
         try {
           const lines = this.#marked(entry, paint(entry.target, columns));
-          rows.push(...lines);
+          items.push(lines);
           if (this.#retain > 0) this.#remember(entry.index, lines);
         } catch {
           // A view this commit has not carried yet is retried on the next applied commit.
@@ -226,18 +245,61 @@ export class InlineBridge implements InlineScrollback {
       }
       if (claimed < 0) continue;
       source.claim(claimed);
-      this.#enqueue(async () => {
-        const screen = this.#screen(link);
-        // Rows written before the first item never sit between items.
-        const clean = first || screen.disturbances() === this.#undisturbed;
-        const writing = screen.writeAbove(rows);
-        if (clean) this.#undisturbed = screen.disturbances();
-        await writing;
-        this.#written.set(source, claimed);
-        this.#nextWrite.resolve();
-        this.#nextWrite = Promise.withResolvers<void>();
-        source.emitted(claimed);
-      }).catch(reportFailure);
+      this.#print(link, source, claimed, rowBatches(items), first);
+    }
+  }
+
+  /** Queue the claimed items' rows: the source offers them no more, so they are kept until written. */
+  #print(
+    link: InlineHostLink,
+    source: ScrollbackSource,
+    claimed: number,
+    batches: readonly (readonly string[])[],
+    first: boolean,
+  ): void {
+    const clears = this.#clears;
+    this.#enqueue(async () => {
+      const screen = this.#screen(link);
+      // Rows written before the first item never sit between items.
+      let clean = first || screen.disturbances() === this.#undisturbed;
+      let seen = screen.disturbances();
+      for (const batch of batches) {
+        const taken = await this.#write(link, clears, () => {
+          clean &&= first || screen.disturbances() === seen;
+          const writing = screen.writeAbove(batch);
+          seen = screen.disturbances();
+          return writing;
+        });
+        if (!taken) break;
+        if (clean) this.#undisturbed = seen;
+      }
+      this.#written.set(source, claimed);
+      this.#nextWrite.resolve();
+      this.#nextWrite = Promise.withResolvers<void>();
+      source.emitted(claimed);
+    }).catch(reportFailure);
+  }
+
+  /**
+   * Run one write until the terminal takes it; later writes wait behind it, which keeps the order.
+   * `false` when it is given up: the session is gone, or the scrollback was cleared meanwhile.
+   */
+  async #write(
+    link: InlineHostLink,
+    clears: number,
+    operation: () => Promise<void>,
+  ): Promise<boolean> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await operation();
+        return true;
+      } catch (cause: unknown) {
+        if (attempt === 0) reportFailure(cause);
+        const wait = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)] ?? 0;
+        // Unreferenced: a terminal that never takes the rows does not keep the process alive.
+        await delay(wait, undefined, { ref: false });
+        if (clears !== this.#clears || link.session() === null) return false;
+      }
     }
   }
 
@@ -261,6 +323,35 @@ export class InlineBridge implements InlineScrollback {
     this.#queue = next.catch(() => undefined);
     return next;
   }
+}
+
+/**
+ * Items' rows in writes of at most `BATCH_BYTES`, cut between items; an item larger than that is
+ * cut between its rows.
+ */
+function rowBatches(items: readonly (readonly string[])[]): readonly (readonly string[])[] {
+  const batches: string[][] = [];
+  let batch: string[] = [];
+  let size = 0;
+  const close = (): void => {
+    batches.push(batch);
+    batch = [];
+    size = 0;
+  };
+  for (const rows of items) {
+    // Each row is terminated by two bytes on the way out.
+    const sizes = rows.map((row) => Buffer.byteLength(row) + 2);
+    const total = sizes.reduce((sum, bytes) => sum + bytes, 0);
+    if (size > 0 && size + total > BATCH_BYTES) close();
+    for (const [index, row] of rows.entries()) {
+      const bytes = sizes[index] ?? 0;
+      if (size > 0 && size + bytes > BATCH_BYTES) close();
+      batch.push(row);
+      size += bytes;
+    }
+  }
+  if (batch.length > 0) close();
+  return batches;
 }
 
 function reportFailure(cause: unknown): void {

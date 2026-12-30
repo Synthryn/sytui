@@ -64,11 +64,11 @@ pub enum SplitFooterOp {
     /// Append rows above the footer.
     WriteAbove(Vec<String>),
     /// Lay rows written above the footer out again. `replaced` are those still right above it,
-    /// to be swapped for `rows[kept..]`; when either set does not fit on screen, the screen
-    /// and scrollback are cleared and all of `rows` written again.
+    /// to be swapped for `rows[kept..]`; when either set does not fit on screen, or `replaced`
+    /// is `None`, the screen and scrollback are cleared and all of `rows` written again.
     RewriteAbove {
-        /// Rows from earlier writes as they are on screen now.
-        replaced: Vec<String>,
+        /// Rows from earlier writes as they are on screen now; `None` when they cannot be told.
+        replaced: Option<Vec<String>>,
         /// Every retained row at the new width.
         rows: Vec<String>,
         /// How many of `rows` scrollback keeps as they are.

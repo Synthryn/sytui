@@ -285,7 +285,11 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   }
 
   /** Lay rows written above out again, keeping the scrollback while they are still on screen. */
-  rewriteAbove(replaced: readonly string[], rows: readonly string[], kept: number): Promise<void> {
+  rewriteAbove(
+    replaced: readonly string[] | null,
+    rows: readonly string[],
+    kept: number,
+  ): Promise<void> {
     return this.#outputIo.rewriteAbove(replaced, rows, kept);
   }
 
