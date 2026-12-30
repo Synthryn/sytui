@@ -595,22 +595,7 @@ fn placeholder_backdrop(
             let background = cell.map_or(sytui_engine::CellBackground::Default, |cell| {
                 sytui_engine::cell_background(cell.style())
             });
-            let moved = avoided.filter(|own| background.rgb() == Some(*own));
-            cells.push(match (moved, background) {
-                (Some(own), _) => {
-                    let [red, green, blue] = sytui_engine::one_level_off(own);
-                    sytui_terminal::KittyPlaceholderBackground::Rgb(red, green, blue)
-                }
-                (None, sytui_engine::CellBackground::Default) => {
-                    sytui_terminal::KittyPlaceholderBackground::Default
-                }
-                (None, sytui_engine::CellBackground::Indexed(index)) => {
-                    sytui_terminal::KittyPlaceholderBackground::Indexed(index)
-                }
-                (None, sytui_engine::CellBackground::Rgb(red, green, blue)) => {
-                    sytui_terminal::KittyPlaceholderBackground::Rgb(red, green, blue)
-                }
-            });
+            cells.push(placeholder_background(background, avoided));
         }
     }
     sytui_terminal::KittyPlaceholderBackdrop::new(
@@ -619,4 +604,46 @@ fn placeholder_backdrop(
     )
     .with_glyphs(glyphs)
     .with_glyph_writes(writes, write_ends)
+}
+
+/// The background of a placeholder cell, one level off where it would be the `avoided` one.
+fn placeholder_background(
+    background: sytui_engine::CellBackground,
+    avoided: Option<[u8; 3]>,
+) -> sytui_terminal::KittyPlaceholderBackground {
+    use sytui_engine::CellBackground;
+    use sytui_terminal::KittyPlaceholderBackground;
+
+    if let Some(own) = avoided.filter(|own| background.rgb() == Some(*own)) {
+        let [red, green, blue] = sytui_engine::one_level_off(own);
+        return KittyPlaceholderBackground::Rgb(red, green, blue);
+    }
+    match background {
+        CellBackground::Default => KittyPlaceholderBackground::Default,
+        CellBackground::Indexed(index) => KittyPlaceholderBackground::Indexed(index),
+        CellBackground::Rgb(red, green, blue) => KittyPlaceholderBackground::Rgb(red, green, blue),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sytui_engine::CellBackground;
+    use sytui_terminal::KittyPlaceholderBackground;
+
+    use super::placeholder_background;
+
+    #[test]
+    fn no_placeholder_cell_has_the_terminals_own_background() {
+        let black = Some([0, 0, 0]);
+        for background in [CellBackground::Indexed(0), CellBackground::Rgb(0, 0, 0)] {
+            assert_eq!(
+                placeholder_background(background, black),
+                KittyPlaceholderBackground::Rgb(0, 0, 1)
+            );
+        }
+        assert_eq!(
+            placeholder_background(CellBackground::Indexed(1), black),
+            KittyPlaceholderBackground::Indexed(1)
+        );
+    }
 }
