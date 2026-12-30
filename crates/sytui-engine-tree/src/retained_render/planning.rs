@@ -531,7 +531,7 @@ pub(crate) fn build_retained_paint(
         || PaintRect::new(0, 0, layout.viewport.columns, layout.viewport.rows),
         |geometry| paint_rect(geometry.device_bounds()),
     );
-    let canvas = page_background(state, &records, layout, viewport);
+    let canvas = page_background(state, &records, layout, viewport, geometry.is_some());
     // CSS canvas propagation: the root element's background paints every
     // viewport cell that no element paints, beneath all other content.
     if let Some(root) = records.iter().find(|record| {
@@ -580,12 +580,15 @@ pub(crate) fn build_retained_paint(
 }
 
 /// The page's own background: the root's, or that of the one element the app has under it, where
-/// that is as wide as the page. A box further inside does not colour the page.
+/// that is as wide as the page. A box further inside does not colour the page. Cells show a translucent
+/// one as if it were opaque; in a picture the terminal's own shows through, and the colour that
+/// makes is not known here.
 fn page_background(
     state: &EngineState,
     records: &[PlacementPaint],
     layout: &LayoutResult,
     viewport: PaintRect,
+    in_pixels: bool,
 ) -> Option<crate::AnsiColor> {
     let root = records.iter().find(|record| {
         !record.placement.is_overlay
@@ -606,7 +609,7 @@ fn page_background(
         root
     };
     let color = page.style.paint().background();
-    if color.alpha != u8::MAX {
+    if color.alpha == 0 || (in_pixels && color.alpha != u8::MAX) {
         return None;
     }
     Some(match color.palette {
