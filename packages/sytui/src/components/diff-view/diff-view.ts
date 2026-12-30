@@ -14,6 +14,8 @@ import { startTimer } from "../../runtime/timers.ts";
 import { MarkupUnavailableError, type MarkupProvider } from "../../jsx/index.ts";
 import type { LayoutEvent } from "../shared/events.ts";
 import { cn } from "../../jsx/class-names.ts";
+import { Button } from "../button/index.ts";
+import { useOpened } from "../code-block/index.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import {
   DIFF_VIEW_CLASSES,
@@ -22,10 +24,11 @@ import {
   diffString,
 } from "./diff-view-defaults.ts";
 import { useLocale } from "../shared/i18n.ts";
-import { parsePatch, type DiffFile, type DiffHunk } from "./diff-patch.ts";
+import { parsePatch, withBareEnd, type DiffFile, type DiffHunk } from "./diff-patch.ts";
 import { diffRows } from "./diff-rows.ts";
 import { highlightRows } from "./diff-view-highlight.ts";
 import { renderRow } from "./diff-view-render.ts";
+import { useWidthAsked } from "./diff-view-width.ts";
 
 /** The window of a large diff a view draws, counted in rows after unchanged runs fold. */
 export interface DiffViewRange {
@@ -108,7 +111,12 @@ function filesOf(
     throw new TypeError("DiffView needs a patch, or both oldText and newText");
   }
   const [file] = parsePatch(markup.diff(oldText, newText));
-  const hunks = file?.hunks ?? [];
+  let hunks = file?.hunks ?? [];
+  // The engine's diff reads lines, so a last line break only one text has is not in it.
+  if (oldText !== "" && newText !== "" && oldText.endsWith("\n") !== newText.endsWith("\n")) {
+    const bare = oldText.endsWith("\n") ? "new" : "old";
+    hunks = hunks.map((hunk) => withBareEnd(hunk, bare));
+  }
   return [{ oldName: fileName, newName: fileName, hunks, notes: [] }];
 }
 
@@ -184,7 +192,8 @@ export function DiffView(props: DiffViewProps): ReactElement {
     [files, split, context, expanded, fileHeaders],
   );
   const first = merged.range?.first ?? 0;
-  const count = merged.range?.count ?? maxRows;
+  const [opened, openMore] = useOpened(patch ?? newText ?? "");
+  const count = merged.range?.count ?? maxRows * (opened + 1);
   const rows = useMemo(() => all.slice(first, first + count), [all, first, count]);
   const languages = useMemo(() => languagesOf(files, merged.language), [files, merged.language]);
   // A new `pass` asks again for a window the last call's budget did not reach.
@@ -221,6 +230,7 @@ export function DiffView(props: DiffViewProps): ReactElement {
       wrap,
       numberWidth,
       collapsedLabel: (hidden: number) => collapsedLabel(hidden, locale),
+      locale,
       expand: (run: string): void => setExpanded((now) => new Set(now).add(run)),
     };
     return rows.map((row, index) => renderRow(row, String(first + index), rowContext));
@@ -237,6 +247,17 @@ export function DiffView(props: DiffViewProps): ReactElement {
     first,
   ]);
   const hidden = merged.range === undefined ? Math.max(0, all.length - first - rows.length) : 0;
+  const spacer = useWidthAsked(files, rows, {
+    mode,
+    splitMinWidth,
+    split,
+    context,
+    expanded,
+    fileHeaders,
+    first,
+    count,
+    gutter: lineNumbers ? numberWidth + 1 : 0,
+  });
   const rootClass = cn(classes.root, merged.className);
   return createElement(
     "div",
@@ -249,12 +270,17 @@ export function DiffView(props: DiffViewProps): ReactElement {
       onLayoutChange,
       "data-diff-view": split ? "split" : "unified",
     },
+    spacer,
     ...elements,
     hasChange(files)
       ? null
       : createElement("span", { key: "empty", className: classes.empty }, emptyLabel),
     hidden > 0
-      ? createElement("span", { key: "more", className: classes.more }, moreLabel(hidden, locale))
+      ? createElement(
+          Button,
+          { key: "more", look: classes.more, onPress: openMore },
+          moreLabel(hidden, locale),
+        )
       : null,
   );
 }

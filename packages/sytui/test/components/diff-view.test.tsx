@@ -7,6 +7,7 @@ import doc from "../../../../showcase/src/docs/diff-view/diff-view.doc.tsx";
 import { appOptions, TestInput, TestOutput } from "../public-facade-fixtures.ts";
 import { checkDoc } from "./check-doc.ts";
 import { mount, unmountAll } from "./support.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
 
 const SIZE = { painted: true, columns: 60, rows: 24 } as const;
 
@@ -279,6 +280,123 @@ function byRow(spans: readonly SpanAt[]): string[] {
   for (const span of spans) out.set(span.row, `${out.get(span.row) ?? ""}${span.text}`);
   return [...out.values()].map((row) => row.trim());
 }
+
+const patch = (...parts: string[]): string => `${parts.join("\n")}\n`;
+
+const frameOf = async (element: ReactElement, columns = 60): Promise<string> =>
+  (await mount(element, { columns, rows: 24 })).frame();
+
+const fourRows = (newText: string): ReactElement =>
+  h(DiffView, { oldText: "gone\n", newText, maxRows: 4 });
+
+describe("DiffView reading patches and texts", () => {
+  afterEach(unmountAll);
+
+  it("reads the names git writes in quotes, and finds their language", async () => {
+    const quoted = '"a/caf\\303\\251 \\"x\\".ts"';
+    const view = await mount(
+      h(DiffView, {
+        patch: patch(
+          `diff --git ${quoted} ${quoted.replace('"a/', '"b/')}`,
+          `--- ${quoted}`,
+          `+++ ${quoted.replace('"a/', '"b/')}`,
+          "@@ -1 +1 @@",
+          "-const a = 1;",
+          "+const a = 2;",
+        ),
+      }),
+      SIZE,
+    );
+    expect(rows(view)[0]?.trim()).toBe('caf\u00e9 "x".ts');
+    expect(view.cell("const").bold).toBe(true);
+  });
+
+  it("is as wide as its longest line in a box that fits its content, unified and split", async () => {
+    const line = "const answer = computeTheAnswer(question);";
+    const props = { oldText: `${line}\n`, newText: `${line} // 42\n` };
+    for (const mode of ["unified", "split"] as const) {
+      const box = h("div", { className: "w-fit" }, h(DiffView, { ...props, mode }));
+      const frame = await frameOf(box, 120);
+      expect(frame).toContain(`${line} // 42`);
+      expect(frame.split("\n").some((row) => row.split(line).length === 3)).toBe(mode === "split");
+    }
+  });
+
+  it("names a renamed and a binary file also without file headers", async () => {
+    const frame = await frameOf(
+      h(DiffView, {
+        fileHeaders: false,
+        patch: patch(
+          "diff --git a/old.ts b/new.ts",
+          "rename from old.ts",
+          "rename to new.ts",
+          "diff --git a/a.png b/a.png",
+          "Binary files a/a.png and b/a.png differ",
+        ),
+      }),
+    );
+    expect(frame).toContain("old.ts -> new.ts  (renamed)");
+    expect(frame).toContain("a.png  (binary)");
+  });
+
+  it.each([
+    ["a\nb", "a\nb\n", ["- b \\ no newline at end", "+ b"]],
+    ["a\nb\n", "a\nb", ["- b", "+ b \\ no newline at end"]],
+    ["a", "a\nc\n", ["- a \\ no newline at end", "+ a", "+ c"]],
+    ["a\nb\n", "a", ["- a", "- b", "+ a \\ no newline at end"]],
+    ["a\nb", "a\nc\n", ["- b \\ no newline at end", "+ c"]],
+  ])("shows a change of the last line break from %j to %j", async (oldText, newText, changed) => {
+    const frame = await frameOf(h(DiffView, { oldText, newText, lineNumbers: false }));
+    const drawn = frame.split("\n").map((row) => row.trim());
+    expect(drawn.filter((row) => /^[+-]/u.test(row))).toEqual(changed);
+    expect(frame).not.toContain("No changes");
+  });
+
+  it("says what a patch says about a file in the reader's language", async () => {
+    const frame = await frameOf(
+      h(
+        I18nProvider,
+        { locale: "de-DE" },
+        h(DiffView, {
+          patch: patch(
+            "diff --git a/a b/a",
+            "new file mode 100644",
+            "old mode 100644",
+            "new mode 100755",
+            "--- /dev/null",
+            "+++ b/a",
+            "@@ -0,0 +1 @@",
+            "+x",
+            "\\ No newline at end of file",
+          ),
+        }),
+      ),
+    );
+    expect(frame).toContain("(neue Datei, Modus 100644 -> 100755)");
+    expect(frame).toContain("\\ kein Zeilenumbruch am Ende");
+  });
+
+  it("marks a long line that is cut", async () => {
+    const frame = await frameOf(
+      h(DiffView, { oldText: `${"word ".repeat(30)}\n`, newText: "short\n" }),
+      40,
+    );
+    expect(frame.split("\n").find((row) => row.includes("word"))).toContain("\u2026");
+  });
+
+  it("draws more rows when the note under a capped diff is pressed", async () => {
+    const newText = lines(12);
+    const view = await mount(fourRows(newText), SIZE);
+    await view.user.press(view.getByText("more rows", { exact: false }));
+    expect(view.frame()).toContain("line 6");
+    expect(view.frame()).not.toContain("line 7");
+    // Text that only grew keeps what was opened; other text starts again.
+    await view.rerender(fourRows(`${newText}line 13\n`));
+    expect(view.frame()).toContain("line 6");
+    await view.rerender(fourRows(lines(12, 1)));
+    expect(view.frame()).not.toContain("line 6");
+  });
+});
 
 describe("copying a diff", () => {
   it("leaves the line numbers and markers out of what a unified selection copies", async () => {

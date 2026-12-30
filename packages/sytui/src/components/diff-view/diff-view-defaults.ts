@@ -41,7 +41,7 @@ export interface DiffViewClasses {
   readonly token: string;
   /** The button standing for a folded run of unchanged lines. */
   readonly collapsed: string;
-  /** The note under a capped view that says how many rows are hidden. */
+  /** The button under a capped view that says how many rows are hidden and draws more. */
   readonly more: string;
   /** The note of a diff with no changed line. */
   readonly empty: string;
@@ -70,10 +70,8 @@ export interface DiffViewDefaults {
   readonly gutterGap: string;
   /** The label of a collapsed run; receives the hidden line count. */
   readonly collapsedLabel: (hidden: number, locale?: string) => string;
-  /** The note under a capped view; receives the hidden row count. */
+  /** The button under a capped view; receives the hidden row count. */
   readonly moreLabel: (hidden: number, locale?: string) => string;
-  /** The note of a diff with no changed line. */
-  readonly emptyLabel: string;
 }
 
 export const diffString = defineStrings("diffView", {
@@ -82,24 +80,52 @@ export const diffString = defineStrings("diffView", {
     moreRow: "... {count} more row",
     moreRows: "... {count} more rows",
     empty: "No changes",
+    renamed: "renamed",
+    copied: "copied",
+    newFile: "new file",
+    deleted: "deleted",
+    binary: "binary",
+    mode: "mode {modes}",
+    noNewline: "no newline at end",
   },
   de: {
     unchanged: "... {count} unveränderte Zeilen",
     moreRow: "... {count} weitere Zeile",
     moreRows: "... {count} weitere Zeilen",
     empty: "Keine Änderungen",
+    renamed: "umbenannt",
+    copied: "kopiert",
+    newFile: "neue Datei",
+    deleted: "gelöscht",
+    binary: "binär",
+    mode: "Modus {modes}",
+    noNewline: "kein Zeilenumbruch am Ende",
   },
   ja: {
     unchanged: "... 変更のない{count}行",
     moreRow: "... 他{count}行",
     moreRows: "... 他{count}行",
     empty: "変更はありません",
+    renamed: "名前変更",
+    copied: "コピー",
+    newFile: "新規ファイル",
+    deleted: "削除",
+    binary: "バイナリ",
+    mode: "モード {modes}",
+    noNewline: "末尾に改行なし",
   },
   he: {
     unchanged: "... {count} שורות ללא שינוי",
     moreRow: "... עוד שורה {count}",
     moreRows: "... עוד {count} שורות",
     empty: "אין שינויים",
+    renamed: "שם שונה",
+    copied: "הועתק",
+    newFile: "קובץ חדש",
+    deleted: "נמחק",
+    binary: "בינארי",
+    mode: "מצב {modes}",
+    noNewline: "אין שורה חדשה בסוף",
   },
 });
 
@@ -113,19 +139,19 @@ export const DIFF_VIEW_CLASSES: DiffViewClasses = Object.freeze({
   lineRemoved: "bg-destructive/6",
   sideEmpty: "bg-muted",
   gutter: "shrink-0 font-mono text-muted-foreground text-right",
-  marker: "font-mono text-muted-foreground",
-  markerAdded: "font-mono text-success font-bold",
-  markerRemoved: "font-mono text-destructive font-bold",
+  marker: "shrink-0 font-mono text-muted-foreground",
+  markerAdded: "shrink-0 font-mono text-success font-bold",
+  markerRemoved: "shrink-0 font-mono text-destructive font-bold",
   wordAdded: "bg-success/20",
   wordRemoved: "bg-destructive/20",
   noNewline: "text-muted-foreground italic",
-  code: "flex-1 min-w-0",
-  codeClipped: "whitespace-pre overflow-hidden",
+  code: "grow min-w-0",
+  codeClipped: "whitespace-pre overflow-hidden text-ellipsis",
   codeWrapped: "whitespace-pre-wrap break-words",
   token: "font-mono",
   collapsed:
     "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
-  more: "text-muted-foreground italic",
+  more: "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground",
   empty: "text-muted-foreground italic",
   tokens: CODE_BLOCK_CLASSES.tokens,
 });
@@ -144,5 +170,4 @@ export const DIFF_VIEW_DEFAULTS: DiffViewDefaults = Object.freeze({
     diffString(locale, "unchanged").replace("{count}", String(hidden)),
   moreLabel: (hidden: number, locale = "en") =>
     diffString(locale, hidden === 1 ? "moreRow" : "moreRows").replace("{count}", String(hidden)),
-  emptyLabel: diffString("en", "empty"),
 });

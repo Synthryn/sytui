@@ -1,8 +1,8 @@
 import { createElement, type ReactElement } from "react";
 import { Button } from "../button/index.ts";
 import { IN_CELLS } from "../shared/cell-fallback.ts";
-import { DIFF_VIEW_DEFAULTS, type DiffViewClasses } from "./diff-view-defaults.ts";
-import type { DiffFile, DiffHunk, DiffLine } from "./diff-patch.ts";
+import { DIFF_VIEW_DEFAULTS, type DiffViewClasses, diffString } from "./diff-view-defaults.ts";
+import type { DiffFile, DiffHunk, DiffLine, DiffNote } from "./diff-patch.ts";
 import type { DiffRow } from "./diff-rows.ts";
 import { changedWords, cut } from "./diff-words.ts";
 import { sideOf, tokensOf, type Highlighted, type Side } from "./diff-view-highlight.ts";
@@ -18,6 +18,8 @@ export interface RowContext {
   /** Digits of the widest line number. */
   readonly numberWidth: number;
   readonly collapsedLabel: (hidden: number) => string;
+  /** The reader's language, for the notes of a patch. */
+  readonly locale: string;
   readonly expand: (id: string) => void;
 }
 
@@ -66,7 +68,12 @@ function code(hunk: DiffHunk, line: DiffLine, side: Side, context: RowContext): 
         ),
     ),
     line.noNewline === true
-      ? createElement("span", { key: "eof", className: classes.noNewline }, " no newline at end")
+      ? createElement(
+          "span",
+          { key: "eof", className: classes.noNewline },
+          // Set off as git writes it, or without colours it reads as part of the line.
+          ` \\ ${diffString(context.locale, "noNewline")}`,
+        )
       : null,
   );
 }
@@ -102,8 +109,16 @@ function splitSide(
   );
 }
 
-function fileLabel(file: DiffFile): string {
-  const notes = file.notes.length === 0 ? "" : `  (${file.notes.join(", ")})`;
+function noteLabel(note: DiffNote, locale: string): string {
+  const label = diffString(locale, note.kind);
+  return note.kind === "mode" ? label.replace("{modes}", note.modes) : label;
+}
+
+function fileLabel(file: DiffFile, locale: string): string {
+  const notes =
+    file.notes.length === 0
+      ? ""
+      : `  (${file.notes.map((note) => noteLabel(note, locale)).join(", ")})`;
   return names(file) + notes;
 }
 
@@ -119,7 +134,7 @@ export function renderRow(row: DiffRow, key: string, context: RowContext): React
     return createElement(
       "span",
       { key, className: classes.file, "data-diff-file": "" },
-      fileLabel(row.file),
+      fileLabel(row.file, context.locale),
     );
   }
   if (row.kind === "hunk") {
