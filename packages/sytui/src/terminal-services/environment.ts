@@ -133,16 +133,25 @@ function rexDrawsPictures(environment: Environment, version: string | null): boo
   return older !== true;
 }
 
+/** How tmux's secondary device attributes begin. */
+const TMUX_ATTRIBUTES = "84;";
+
 /**
  * tmux and Rex answer the version question themselves, so the answer decides over the variables: a
  * window opened from one of their shells inherits them, and an SSH login from a tmux pane may not
- * carry them.
+ * carry them. A terminal without a version still says by its secondary attributes that it is not
+ * tmux.
  */
 function detectMultiplexer(
   environment: Environment,
-  version: string | null,
+  replies: SytuiTerminalReplies | null,
 ): SytuiDetection<SytuiMultiplexer | null> {
-  const inTmux = version?.toLowerCase().startsWith("tmux");
+  const version = replies?.version ?? null;
+  const attributes = replies?.secondaryAttributes ?? null;
+  const inTmux =
+    version === null && attributes !== null && !attributes.startsWith(TMUX_ATTRIBUTES)
+      ? false
+      : version?.toLowerCase().startsWith("tmux");
   for (const [name, variables] of MULTIPLEXER_MARKERS) {
     if (name === "tmux" && inTmux === false) continue;
     if (name === "rex" && version !== null && terminalFromVersion(version) !== "rex") continue;
@@ -401,7 +410,7 @@ export function detectEnvironment(options: DetectEnvironmentOptions = {}): Sytui
   const mosh = detectMosh(environment, ssh.value && options.environment === undefined);
   const replies =
     options.replies ?? (capabilities === undefined ? null : terminalReplies(capabilities));
-  const multiplexer = detectMultiplexer(environment, replies?.version ?? null);
+  const multiplexer = detectMultiplexer(environment, replies);
   const carried = ssh.value || multiplexer.value === "tmux" || multiplexer.value === "screen";
   const answered =
     replies === null || replies.version === null ? undefined : terminalFromVersion(replies.version);
