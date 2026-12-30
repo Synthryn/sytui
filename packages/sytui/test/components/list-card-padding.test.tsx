@@ -6,6 +6,9 @@ import { GridList, GridListItem } from "../../src/components/grid-list/index.ts"
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
 import { Menu, MenuItem } from "../../src/components/menu/index.ts";
 import { PixelRouteContext } from "../../src/components/shared/route.ts";
+import { Popover } from "../../src/components/popover/index.ts";
+import { Select, SelectValue } from "../../src/components/select/index.ts";
+import { Button } from "../../src/components/button/index.ts";
 import { mount, unmountAll } from "./support.ts";
 
 /** Each list, with the rows from its first item to its second on the pixel route. */
@@ -67,4 +70,24 @@ describe("lists drawn as cards", () => {
       expect(await rowsOf(list, true)).toEqual([1, 1 + between, 3 + between]);
     },
   );
+
+  it("adds no row in a popover, whose border already takes one", async () => {
+    const popup = h(
+      Popover,
+      null,
+      h(ListBox, null, h(ListBoxItem, null, "First"), h(ListBoxItem, null, "Last")),
+    );
+    const view = await mount(
+      h(
+        PixelRouteContext.Provider,
+        { value: true },
+        h(Select, { "aria-label": "s", isOpen: true }, h(Button, null, h(SelectValue)), popup),
+      ),
+      { columns: 30, rows: 16 },
+    );
+    const lines = view.frame().split("\n");
+    // The last match: the trigger above the popover has a border too.
+    const rowOf = (part: RegExp): number => lines.findLastIndex((line) => part.test(line));
+    expect([rowOf(/First/u), rowOf(/Last/u)]).toEqual([rowOf(/╭/u) + 1, rowOf(/╰/u) - 1]);
+  });
 });

@@ -412,7 +412,7 @@ All notable changes to SyTUI are documented here. The format follows
 - With pixel graphics, a double click selects the word under the pointer.
 - A form reset calls a `CheckboxGroup`'s `onChange` once, with its first value.
 - With a split footer, the caret stays in its field while lines are printed, and an item added just before `exit()` is printed.
-- With pixel graphics, `Menu`, `ListBox` and `GridList` keep a space above the first and below the last row.
+- With pixel graphics, a `Menu`, `ListBox` or `GridList` in the page keeps a space above the first and below the last row.
 - With a split footer, items printed while the window is resized, or more than 2 MiB at once, are no longer lost, and the app no longer stands still for seconds.
 - With pixel graphics, a filled child meets the border of its rounded parent, and a very tall box keeps its border and corners.
 - With a split footer, a window that gets narrower no longer erases printed lines in Kitty, WezTerm, tmux and terminals that cut lines, and the footer is drawn again after a line taller than the room above it.

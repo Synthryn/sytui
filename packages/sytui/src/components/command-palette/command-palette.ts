@@ -5,6 +5,7 @@ import { Autocomplete } from "../autocomplete/index.ts";
 import { Dialog } from "../dialog/index.ts";
 import { Header } from "../shared/collections/index.ts";
 import { ListBox, ListBoxItem, ListBoxSection } from "../list-box/index.ts";
+import { FramedListContext } from "../shared/spacing.ts";
 import { Modal, ModalOverlay, type ModalOverlayProps } from "../modal/index.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { Input, TextField } from "../text-field/index.ts";
@@ -187,17 +188,22 @@ function PaletteBody(props: BodyProps): ReactElement {
         { "aria-label": title, autoFocus: true },
         createElement(Input, { placeholder, className: classes.input }),
       ),
+      // The palette spaces its own parts.
       createElement(
-        ListBox,
-        {
-          "aria-label": title,
-          className: classes.list,
-          onAction: (key: Key) => run(byKey.get(String(key))),
-          shouldFocusOnHover: props.shouldFocusOnHover === true,
-          renderEmptyState: () =>
-            loading ? null : createElement("span", { className: classes.empty }, emptyLabel),
-        },
-        ...renderGroups(groups, classes),
+        FramedListContext.Provider,
+        { value: true },
+        createElement(
+          ListBox,
+          {
+            "aria-label": title,
+            className: classes.list,
+            onAction: (key: Key) => run(byKey.get(String(key))),
+            shouldFocusOnHover: props.shouldFocusOnHover === true,
+            renderEmptyState: () =>
+              loading ? null : createElement("span", { className: classes.empty }, emptyLabel),
+          },
+          ...renderGroups(groups, classes),
+        ),
       ),
     ),
     status.length === 0

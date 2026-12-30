@@ -34,7 +34,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
-import { POPUP_OFFSET } from "../shared/spacing.ts";
+import { FramedListContext, POPUP_OFFSET } from "../shared/spacing.ts";
 import { useEvent, useMergedRefProp, useRefProp } from "../shared/utils.ts";
 import {
   OverlayModalContext,
@@ -240,6 +240,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
           ...overlayReset(),
           provide(PopoverContext, null),
           provide(ArrowContext, arrow),
+          provide(FramedListContext, true),
         ],
       },
       children,
