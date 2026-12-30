@@ -471,6 +471,8 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) control_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(super) output: OutputState,
     pub(super) output_fenced: bool,
+    /// The last frame write failed after the terminal had taken some of its bytes.
+    pub(super) output_cut: bool,
     pub(super) suspend_snapshot: Option<SuspendSnapshot>,
     pub(super) restore_on_drop: bool,
     pub(super) probes: Box<ProbeReplyCoordinator>,

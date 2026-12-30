@@ -50,6 +50,19 @@ pub(crate) enum FooterDrawing {
     CellsOnly,
 }
 
+/// What is above the footer and its spare rows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Above {
+    /// The last lines the app wrote.
+    #[default]
+    Lines,
+    /// Those lines, after blank rows nobody counted.
+    LinesFurtherUp,
+    /// It may be something else: another program wrote to the terminal, or a resize may have left
+    /// rows there.
+    Unknown,
+}
+
 /// The footer's state on the worker.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SplitFooter {
@@ -63,6 +76,9 @@ pub(crate) struct SplitFooter {
     /// Blank rows under a footer that was at the foot until the terminal rewrapped it, for the
     /// rows laid out again after the frame at the new width.
     below: Option<u16>,
+    /// As `below`, where it is not known: how many there can be. The lines above the footer are that
+    /// much closer to the top of the screen, and may have left it.
+    slack: u16,
     /// Rows written above since the footer was placed under the cursor; once they cover the area
     /// above it, the footer is at the foot.
     pushed: usize,
@@ -80,9 +96,7 @@ pub(crate) struct SplitFooter {
     /// footer take them first.
     spare: u16,
     reflow: Reflow,
-    /// The rows above the footer may not be the last ones the app wrote: something else wrote to
-    /// the terminal, or a resize may have left rows there.
-    interrupted: bool,
+    above: Above,
     drawing: FooterDrawing,
 }
 
@@ -161,6 +175,9 @@ impl SplitFooter {
         self.home(&mut out, size.1);
         self.settings.rows = rows;
         self.below = self.below.map(|below| below.saturating_add(before).saturating_sub(after));
+        if !self.at_bottom {
+            self.slack = self.slack.saturating_add(before).saturating_sub(after);
+        }
         out.extend_from_slice(b"\x1b[0m");
         bytes::erase(&mut out, before, &self.background);
         self.painted.clear();
@@ -206,6 +223,10 @@ impl SplitFooter {
         // A long line wraps: rows are counted as the screen takes them.
         let heights: Vec<usize> =
             lines.iter().map(|line| bytes::screen_rows(line, size.0)).collect();
+        // Nobody knows how many rows such a line has at another width.
+        if self.reflow == Reflow::Unknown && heights.iter().any(|&taken| taken > 1) {
+            self.above = Above::Unknown;
+        }
         if room == 0 || heights.iter().any(|&taken| taken > room) {
             // The footer fills the screen, or one line is taller than the area above: print over
             // the footer and place it again below.
@@ -218,6 +239,7 @@ impl SplitFooter {
             bytes::reserve(&mut out, height, bottom);
             self.at_bottom = bottom;
             self.below = None;
+            self.slack = 0;
             let written = u16::try_from(heights.iter().sum::<usize>()).unwrap_or(u16::MAX);
             self.spare = self.spare.saturating_sub(written);
             self.painted.clear();
@@ -250,9 +272,9 @@ impl SplitFooter {
             if scrolls {
                 out.extend_from_slice(&images.after);
             }
-            self.below = self
-                .below
-                .map(|below| below.saturating_sub(u16::try_from(inserted).unwrap_or(u16::MAX)));
+            let rows = u16::try_from(inserted).unwrap_or(u16::MAX);
+            self.below = self.below.map(|below| below.saturating_sub(rows));
+            self.slack = self.slack.saturating_sub(rows);
             self.pushed = self.pushed.saturating_add(inserted);
             self.at_bottom |= self.pushed >= room;
         }
@@ -274,9 +296,13 @@ impl SplitFooter {
     ) -> Vec<u8> {
         let (columns, rows) = size;
         let moved = self.placed.filter(|_| !self.stands(size));
-        self.interrupted |= moved.is_some() && self.loses_track(size);
-        if self.interrupted {
-            return Vec::new();
+        if moved.is_some() && self.loses_track(size) {
+            self.above = Above::Unknown;
+        }
+        match self.above {
+            Above::Lines => {}
+            Above::LinesFurtherUp => return self.replace_scrollback(size, lines),
+            Above::Unknown => return Vec::new(),
         }
         let height = self.height(rows);
         let room = usize::from(rows - height);
@@ -285,19 +311,19 @@ impl SplitFooter {
             lines.iter().map(|line| bytes::screen_rows(line, columns)).sum()
         };
         let Some(erase) = self.rewrapped(replaced, columns) else {
-            self.interrupted = true;
+            self.above = Above::Unknown;
             return Vec::new();
         };
         let foot_gap = self.foot_gap();
         // Screen rows from the footer's top that are its own or blank before it is drawn again.
         let taken = moved
             .map_or(height, |(_, old_rows)| self.reflowed(self.height(old_rows), columns))
-            .saturating_add(foot_gap.unwrap_or(0));
+            .saturating_add(foot_gap.unwrap_or(self.slack));
         let above = erase + usize::from(self.spare);
+        let blank = above + usize::from(taken.saturating_sub(height));
+        let blank = u16::try_from(blank.saturating_sub(count(fresh))).unwrap_or(u16::MAX);
         if above + usize::from(taken) > usize::from(rows) || count(fresh) > room {
-            let mut out = self.clear_scrollback(size);
-            out.extend_from_slice(&self.write_above(size, lines, &KittyScrollGuard::default()));
-            return out;
+            return self.replace_scrollback(size, lines);
         }
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
         match self.placed {
@@ -311,12 +337,12 @@ impl SplitFooter {
         out.extend_from_slice(CLEAR_BELOW);
         bytes::print_lines(&mut out, fresh, &self.background);
         let bottom = !self.settings.anchor_cursor;
+        if bottom && foot_gap.is_none() && blank > 0 {
+            self.above = Above::LinesFurtherUp;
+        }
         // Fewer or shorter rows than before leave blank ones: above a footer that goes back to
         // the foot, under one that stays where the rows end.
-        let freed = foot_gap.map(|_| {
-            let freed = above + usize::from(taken.saturating_sub(height));
-            u16::try_from(freed.saturating_sub(count(fresh))).unwrap_or(u16::MAX)
-        });
+        let freed = foot_gap.map(|_| blank);
         let gap = if bottom { freed.unwrap_or(0) } else { 0 };
         self.spare = 0;
         if self.reflow == Reflow::Kitty {
@@ -327,6 +353,7 @@ impl SplitFooter {
         bytes::reserve(&mut out, height, bottom);
         self.at_bottom = bottom || freed == Some(0);
         self.below = freed.filter(|_| !bottom);
+        self.slack = if bottom { 0 } else { blank };
         self.cursor = Cell::default();
         self.painted.clear();
         self.repaint = true;
@@ -345,13 +372,21 @@ impl SplitFooter {
         self.pushed = 0;
         self.at_bottom = bottom;
         self.below = None;
+        self.slack = 0;
         self.cursor = Cell::default();
         self.painted.clear();
         self.spare = 0;
-        self.interrupted = false;
+        self.above = Above::Lines;
         self.repaint = true;
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(END_SYNCHRONIZED);
+        out
+    }
+
+    /// Clear the screen and the scrollback, and print `lines` there.
+    fn replace_scrollback(&mut self, size: (u16, u16), lines: &[String]) -> Vec<u8> {
+        let mut out = self.clear_scrollback(size);
+        out.extend_from_slice(&self.write_above(size, lines, &KittyScrollGuard::default()));
         out
     }
 
@@ -375,14 +410,15 @@ impl SplitFooter {
         if clear {
             out.extend_from_slice(CLEAR_BELOW);
         } else {
-            csi(&mut out, u32::from(self.height(size.1) - 1), 'B');
+            // A row the terminal wrapped goes on below: what is written over that would be part of it.
+            csi(&mut out, u32::from(taken - 1), 'B');
             out.extend_from_slice(b"\r\n");
         }
         // Whatever borrows the terminal next draws here, so the footer is placed afresh.
         self.placed = None;
         self.below = None;
         self.spare = 0;
-        self.interrupted = true;
+        self.above = Above::Unknown;
         out
     }
 }
@@ -396,12 +432,11 @@ fn unscroll(out: &mut Vec<u8>, rows: u16) {
 
 impl NativeTerminal {
     /// What a resize does to the footer. In a pane that is the multiplexer's doing, whatever the
-    /// terminal around it says.
+    /// terminal around it says. tmux gives its own name; a window opened from one of its shells has
+    /// inherited `TMUX` and is not in it.
     fn reflow(&self) -> Reflow {
         if self.inside_pane {
             Reflow::Unknown
-        } else if self.behind_tmux {
-            Reflow::of("tmux")
         } else {
             self.identity.version().map_or(Reflow::Unknown, Reflow::of)
         }
@@ -547,11 +582,12 @@ impl NativeTerminal {
     }
 
     /// Whether a footer that is to stay on screen has to be drawn again to be readable there: it
-    /// was erased and no frame has drawn it since, or it has pictures, which leave with the app.
+    /// was erased or moved and no frame has drawn it since, or it has pictures, which leave with the
+    /// app.
     pub(crate) fn kept_footer_needs_redraw(&self, suspending: bool) -> bool {
         !self.released
             && self.split_footer.as_ref().is_some_and(|footer| {
-                (footer.repaint || self.has_graphics_state())
+                (self.split_footer_needs_repaint() || self.has_graphics_state())
                     && footer.placed.is_some()
                     && (suspending || !footer.settings.clear_on_exit)
             })
@@ -564,12 +600,42 @@ impl NativeTerminal {
         frame: &[u8],
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
-        let bytes = self.split_footer_frame(frame).unwrap_or_default();
-        if !self.has_graphics_state() {
-            return self.write_split_bytes(bytes, cancel);
+        self.follow_footer_write(BindingError::is_output_cut, |terminal| {
+            let bytes = terminal.split_footer_frame(frame).unwrap_or_default();
+            if !terminal.has_graphics_state() {
+                return terminal.write_split_bytes(bytes, cancel);
+            }
+            terminal.graphics.invalidate_cell_cache();
+            terminal.replace_footer_graphics(&bytes, cancel)
+        })
+    }
+
+    /// Write a frame, which may be the footer's; see [`Self::follow_footer_write`].
+    pub(crate) fn write_footer_frame<T>(
+        &mut self,
+        write: impl FnOnce(&mut Self) -> Result<T, super::CommittedFrameError>,
+    ) -> Result<T, super::CommittedFrameError> {
+        let cut = |error: &super::CommittedFrameError| matches!(error, super::CommittedFrameError::Output(error) if error.is_output_cut());
+        self.follow_footer_write(cut, write)
+    }
+
+    /// Run `write`, which lays out bytes for the footer and sends them. When the terminal took none
+    /// of them, the footer is still where it was; when it took some, nobody knows where it is, and
+    /// the next frame places it again.
+    fn follow_footer_write<T, E>(
+        &mut self,
+        cut: impl FnOnce(&E) -> bool,
+        write: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let before = self.split_footer.clone();
+        let written = write(self);
+        if let Err(error) = &written {
+            self.split_footer = before;
+            if cut(error) {
+                self.displace_split_footer();
+            }
         }
-        self.graphics.invalidate_cell_cache();
-        self.replace_footer_graphics(&bytes, cancel)
+        written
     }
 
     /// Whether the footer rows hold something other than the last frame, so a sparse diff would
@@ -584,7 +650,9 @@ impl NativeTerminal {
     /// Forget where the footer was: something else used the terminal.
     pub(crate) fn displace_split_footer(&mut self) {
         if let Some(footer) = &mut self.split_footer {
-            footer.interrupted |= footer.placed.is_some();
+            if footer.placed.is_some() {
+                footer.above = Above::Unknown;
+            }
             footer.placed = None;
             footer.repaint = true;
         }
@@ -594,25 +662,31 @@ impl NativeTerminal {
         if bytes.is_empty() {
             return Ok(());
         }
-        let envelope = KittyFrameEnvelope::new(bytes);
-        let maximum_writes = envelope.len().max(1);
-        self.write_envelope(&envelope, None, maximum_writes, cancel).map(|_| ())
+        // Colours and moves can make many times their length of short rows.
+        self.write_whole_envelope(&KittyFrameEnvelope::new(bytes), cancel).map(|_| ())
     }
 
+    /// One operation is one write: the terminal takes it, or refuses it and can be asked again. An
+    /// operation cut short cannot be repeated without printing rows twice, so it ends the session.
     fn footer_operation(
         &mut self,
         cancel: &AtomicBool,
         operation: impl FnOnce(&mut SplitFooter, (u16, u16)) -> Vec<u8>,
     ) -> BindingResult<()> {
         let size = self.live_dimensions();
-        let footer = self
-            .footer_mut()
-            .ok_or_else(|| BindingError::invalid_state("native terminal is not a split footer"))?;
-        let mut bytes = operation(footer, size);
-        if !bytes.is_empty() {
-            footer.park(&mut bytes);
-        }
-        self.write_split_bytes(bytes, cancel)
+        self.follow_footer_write(BindingError::is_output_cut, |terminal| {
+            let footer = terminal.footer_mut().ok_or_else(|| {
+                BindingError::invalid_state("native terminal is not a split footer")
+            })?;
+            let mut bytes = operation(footer, size);
+            if !bytes.is_empty() {
+                footer.park(&mut bytes);
+            }
+            terminal.write_split_bytes(bytes, cancel)
+        })
+        .map_err(|error| {
+            if error.is_output_cut() { BindingError::output_fenced(error.message()) } else { error }
+        })
     }
 
     /// Change the footer height, clamped to the terminal; the next frame is a complete one.
@@ -674,6 +748,16 @@ impl NativeTerminal {
         self.footer_operation(cancel, SplitFooter::clear_scrollback)
     }
 
+    /// Clear the screen and the scrollback and print `rows` there, all or nothing.
+    pub(crate) fn replace_scrollback(
+        &mut self,
+        rows: &[String],
+        cancel: &AtomicBool,
+    ) -> BindingResult<()> {
+        self.retire_footer_graphics(cancel);
+        self.footer_operation(cancel, |footer, size| footer.replace_scrollback(size, rows))
+    }
+
     /// Leave the footer as configured, or kept with the cursor below it for a suspension.
     pub(crate) fn write_split_footer_exit(
         &mut self,
@@ -681,11 +765,13 @@ impl NativeTerminal {
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
         let size = self.live_dimensions();
-        let Some(footer) = self.footer_mut() else {
-            return Ok(());
-        };
-        let clear = !suspending && footer.settings.clear_on_exit;
-        let bytes = footer.leave(size, clear);
-        self.write_split_bytes(bytes, cancel)
+        self.follow_footer_write(BindingError::is_output_cut, |terminal| {
+            let Some(footer) = terminal.footer_mut() else {
+                return Ok(());
+            };
+            let clear = !suspending && footer.settings.clear_on_exit;
+            let bytes = footer.leave(size, clear);
+            terminal.write_split_bytes(bytes, cancel)
+        })
     }
 }

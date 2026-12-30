@@ -855,7 +855,8 @@ A terminal that stops reading (a sleeping laptop, a stalled SSH link, output pau
 pauses the app and never ends it. Frames, probe queries and terminal controls wait while the
 terminal stays open and go on where they stopped. Set `SYTUI_WRITE_RETRY_MS=<milliseconds>` to end
 the run with an error instead after that long with zero bytes drained; every drained byte renews
-the wait. A closed terminal or an I/O error ends the run at once. Ctrl+C, SIGTERM and closing the
+the wait. In split-footer mode, scrollback rows and footer heights of which the terminal took nothing
+are sent again instead; rows it took in part end the run. A closed terminal or an I/O error ends the run at once. Ctrl+C, SIGTERM and closing the
 app still end it within a few seconds while the terminal is stopped, unless the app turned the
 interrupt key off. Closing then waits half a second for the last frame and drops the rest of it, also
 on a link that is slow but still reading. Suspending (SIGTSTP) waits up to 5 seconds for the terminal

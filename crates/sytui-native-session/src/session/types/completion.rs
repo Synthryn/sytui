@@ -82,8 +82,9 @@ impl SplitFooterOp {
     pub(crate) fn len(&self) -> usize {
         match self {
             Self::SetRows(_) | Self::ClearScrollback => 1,
+            // No rows are work too: the ones they replace go away.
             Self::WriteAbove(rows) | Self::RewriteAbove { rows, .. } => {
-                rows.iter().map(|row| row.len() + 2).sum()
+                rows.iter().map(|row| row.len() + 2).sum::<usize>().max(1)
             }
         }
     }

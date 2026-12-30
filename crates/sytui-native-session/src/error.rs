@@ -69,13 +69,14 @@ impl Error for SourceDetail {}
 
 /// Typed error produced by the private binding boundary.
 ///
-/// Equality compares the observable error (category, fence marker, message); the
+/// Equality compares the observable error (category, output markers, message); the
 /// diagnostic source chain is not part of it.
 #[derive(Clone, Debug)]
 pub struct BindingError {
     kind: BindingErrorKind,
     cell_surface_kind: Option<CellSurfaceErrorKind>,
     output_fenced: bool,
+    output_cut: bool,
     message: String,
     source: Option<SourceDetail>,
 }
@@ -85,6 +86,7 @@ impl PartialEq for BindingError {
         self.kind == other.kind
             && self.cell_surface_kind == other.cell_surface_kind
             && self.output_fenced == other.output_fenced
+            && self.output_cut == other.output_cut
             && self.message == other.message
     }
 }
@@ -110,6 +112,7 @@ impl BindingError {
             kind,
             cell_surface_kind: None,
             output_fenced: false,
+            output_cut: false,
             message: message.into(),
             source: None,
         }
@@ -121,6 +124,7 @@ impl BindingError {
             kind: BindingErrorKind::InvalidInput,
             cell_surface_kind: Some(kind),
             output_fenced: false,
+            output_cut: false,
             message: message.into(),
             source: None,
         }
@@ -168,6 +172,18 @@ impl BindingError {
     #[must_use]
     pub const fn is_output_fenced(&self) -> bool {
         self.output_fenced
+    }
+
+    /// Records whether the terminal took some of the bytes of the write that failed.
+    #[must_use]
+    pub(crate) fn with_output_cut(self, output_cut: bool) -> Self {
+        Self { output_cut, ..self }
+    }
+
+    /// Whether the terminal took some of the bytes of the write that failed.
+    #[must_use]
+    pub(crate) const fn is_output_cut(&self) -> bool {
+        self.output_cut
     }
 
     /// Returns the typed category of this error.

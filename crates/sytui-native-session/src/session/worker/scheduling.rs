@@ -387,7 +387,7 @@ fn write_split_footer(
             terminal.rewrite_above(replaced, rows, *kept, cancel)
         }
         SplitFooterOp::RewriteAbove { replaced: None, rows, .. } => {
-            terminal.clear_scrollback(cancel).and_then(|()| terminal.write_above(rows, cancel))
+            terminal.replace_scrollback(rows, cancel)
         }
         SplitFooterOp::ClearScrollback => terminal.clear_scrollback(cancel),
     }

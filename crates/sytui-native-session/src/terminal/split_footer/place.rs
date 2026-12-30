@@ -1,7 +1,7 @@
 //! Where the footer stands on the screen, and how it is found again after the terminal resized.
 
 use super::bytes::{self, Cell, PaintedRow, csi};
-use super::{CLEAR_BELOW, SplitFooter, unscroll};
+use super::{Above, CLEAR_BELOW, SplitFooter, unscroll};
 
 /// What the terminal does with the footer's rows and the cursor when its size changes.
 ///
@@ -72,11 +72,21 @@ pub(super) struct Since {
     tallest: u16,
     narrowest: u16,
     widest: u16,
+    /// The last width, and how often it was another one than before.
+    width: u16,
+    turns: u16,
 }
 
 impl Since {
     fn only((columns, rows): (u16, u16)) -> Self {
-        Self { shortest: rows, tallest: rows, narrowest: columns, widest: columns }
+        Self {
+            shortest: rows,
+            tallest: rows,
+            narrowest: columns,
+            widest: columns,
+            width: columns,
+            turns: 0,
+        }
     }
 
     pub(super) fn add(&mut self, (columns, rows): (u16, u16)) {
@@ -84,6 +94,8 @@ impl Since {
         self.tallest = self.tallest.max(rows);
         self.narrowest = self.narrowest.min(columns);
         self.widest = self.widest.max(columns);
+        self.turns = self.turns.saturating_add(u16::from(columns != self.width));
+        self.width = columns;
     }
 
     fn at(mut self, size: (u16, u16)) -> Self {
@@ -203,11 +215,23 @@ impl SplitFooter {
             && !self.since.at(size).same_width()
     }
 
-    /// Screen rows from the start of the footer row the cursor is on to the cursor.
+    /// Screen rows from the start of the footer row the cursor is on to the cursor, at least.
     fn rows_to_cursor(&self, columns: u16) -> u16 {
+        let turns = self.since.turns.saturating_add(u16::from(self.since.width != columns));
         self.painted
             .get(usize::from(self.cursor.row))
+            // Each further width takes a cursor past the text of its row somewhere else.
+            .filter(|row| {
+                turns < 2
+                    || !self.follows()
+                    || self.cursor.column < self.reflow.wrapped_columns(row)
+            })
             .map_or(0, |row| self.reflow.rows_to_cursor(row, self.cursor.column, columns))
+    }
+
+    /// Whether what a cursor past the text of its row does to that row is not known.
+    fn follows(&self) -> bool {
+        matches!(self.reflow, Reflow::Ghostty | Reflow::WezTerm)
     }
 
     /// Whether a shorter Kitty screen moved the footer up from under a cursor with rows of the footer
@@ -241,13 +265,12 @@ impl SplitFooter {
     fn may_leave_rows(&self, size: (u16, u16)) -> bool {
         let columns = size.0;
         let wraps = self.painted.iter().any(|row| row.written() > columns);
-        // What a cursor past the text of its row does to that row is not known of these.
-        let follows = matches!(self.reflow, Reflow::Ghostty | Reflow::WezTerm);
+        let narrowest = self.since.at(size).narrowest.max(1);
         self.cursor_may_have_left(size)
             || (wraps && self.reflow == Reflow::Unknown)
             || self.cursor_was_scrolled_off(size)
             || self.cursor_was_left_behind(size)
-            || (follows && self.cursor.column / columns.max(1) != self.rows_to_cursor(columns))
+            || (self.follows() && self.cursor.column / narrowest != self.rows_to_cursor(columns))
     }
 
     /// Whether a screen that becomes `size` leaves it open how far above the footer the
@@ -283,7 +306,9 @@ impl SplitFooter {
                 .saturating_add(self.rows_to_cursor(columns));
             bytes::to_top(out, row);
         }
-        self.interrupted |= self.loses_track(size);
+        if self.loses_track(size) {
+            self.above = Above::Unknown;
+        }
         if self.may_leave_rows(size) {
             // The blank rows are above those, or have become part of one.
             self.spare = 0;
@@ -339,10 +364,16 @@ impl SplitFooter {
                 let was_at_bottom = self.at_bottom;
                 let found = !self.may_leave_rows(size);
                 let taken = self.taken(self.height(old_rows), columns);
+                let most = taken.max(self.reflowed(self.height(old_rows), columns));
                 self.below = self
                     .foot_gap()
-                    .filter(|_| self.settings.rebuilds && old_rows == rows)
+                    .filter(|_| self.settings.rebuilds && old_rows == rows && taken == most)
                     .map(|below| below.saturating_add(taken).saturating_sub(height));
+                self.slack = self
+                    .slack
+                    .saturating_add(rows.saturating_sub(old_rows))
+                    .saturating_add(most)
+                    .saturating_sub(height);
                 self.home_after_resize(out, size);
                 out.extend_from_slice(b"\x1b[0m");
                 out.extend_from_slice(CLEAR_BELOW);
@@ -355,6 +386,15 @@ impl SplitFooter {
                 }
                 bytes::reserve(out, height, bottom);
                 self.at_bottom = bottom;
+                if bottom {
+                    self.slack = 0;
+                }
+                // Of the blank rows above, only some may still be on the screen.
+                let certain = (rows - height).saturating_sub(self.slack);
+                if self.spare > certain {
+                    self.spare = certain;
+                    self.above = self.above.max(Above::LinesFurtherUp);
+                }
                 self.repaint = true;
             }
             None => {
@@ -366,6 +406,7 @@ impl SplitFooter {
                 self.pushed = 0;
                 self.spare = 0;
                 self.below = None;
+                self.slack = 0;
                 self.repaint = true;
             }
         }

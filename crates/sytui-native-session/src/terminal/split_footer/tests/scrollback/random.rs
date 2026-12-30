@@ -35,15 +35,22 @@ struct Run {
     rows: u16,
     height: u16,
     steps: Vec<String>,
+    /// The printed lines in full, and whether the app lays them out again at a new width.
+    lines: Vec<String>,
+    rebuilds: bool,
 }
 
 impl Run {
     fn new(terminal: Emulated, seed: u64) -> Self {
         let mut numbers = Numbers(seed);
         let anchor_cursor = numbers.between(0, 3) == 0;
-        let inline = Inline::new(anchor_cursor, numbers.between(0, 20), terminal);
-        let steps = vec![format!("{terminal:?}, seed {seed}, anchor_cursor {anchor_cursor}")];
-        Self { inline, numbers, rows: ROWS, height: 3, steps }
+        let mut inline = Inline::new(anchor_cursor, numbers.between(0, 20), terminal);
+        let rebuilds = numbers.between(0, 3) == 0;
+        inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = rebuilds;
+        let steps = vec![format!(
+            "{terminal:?}, seed {seed}, anchor_cursor {anchor_cursor}, rebuilds {rebuilds}"
+        )];
+        Self { inline, numbers, rows: ROWS, height: 3, steps, lines: Vec::new(), rebuilds }
     }
 
     /// Text for a footer row, blank at its end now and then.
@@ -79,17 +86,104 @@ impl Run {
     fn resize(&mut self, columns: u16, rows: u16) {
         self.steps.push(format!("resize to {columns}x{rows}"));
         self.rows = rows;
+        let narrowed = columns != self.inline.width;
         self.inline.resize(columns, rows);
+        if self.rebuilds && narrowed {
+            self.complete_frame();
+            self.rewrite();
+        }
+    }
+
+    /// Now and then the terminal refuses the next write.
+    fn refuses(&mut self) -> bool {
+        let refuses = self.numbers.between(0, 3) == 0;
+        if refuses {
+            self.steps.push("refused".to_owned());
+            self.inline.stall_after(None);
+        }
+        refuses
+    }
+
+    /// Print `count` lines, some longer than the screen is wide.
+    fn write(&mut self, count: u16) {
+        self.steps.push(format!("write {count}"));
+        let start = self.lines.len();
+        for _ in 0..count {
+            let name = self.inline.line("item");
+            let rest = usize::from(self.numbers.between(0, 90)).saturating_sub(30);
+            self.lines.push(format!("{name} {}", "x".repeat(rest)));
+        }
+        let cancel = AtomicBool::new(false);
+        if self.refuses() {
+            self.inline.terminal.write_above(&self.lines[start..], &cancel).expect_err("refused");
+        }
+        self.inline.terminal.write_above(&self.lines[start..], &cancel).expect("write above");
+        self.inline.drain();
+    }
+
+    /// Lay the last lines out again.
+    fn rewrite(&mut self) {
+        let kept = usize::from(self.numbers.between(0, 6)).min(self.lines.len());
+        self.steps.push(format!("rewrite {kept}"));
+        self.lines.drain(..self.lines.len() - kept);
+        let cancel = AtomicBool::new(false);
+        if self.refuses() {
+            // An operation that leaves everything as it is writes nothing to be refused.
+            let _refused = self.inline.terminal.rewrite_above(&self.lines, &self.lines, 0, &cancel);
+            self.inline.accept();
+        }
+        self.inline.terminal.rewrite_above(&self.lines, &self.lines, 0, &cancel).expect("rewrite");
+        let output = self.inline.terminal.take_output(usize::MAX).expect("output");
+        self.inline.screen.apply(&output);
+        if output.windows(4).any(|bytes| bytes == b"\x1b[3J") {
+            self.inline.written = self.lines.iter().map(|line| line[..8].to_owned()).collect();
+        }
+    }
+
+    /// The shell has the terminal for a while.
+    fn suspend(&mut self) {
+        self.steps.push("suspend".to_owned());
+        self.inline.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+        self.inline.drain();
+        self.inline.shell("shell", 2);
+        self.inline.terminal.resume().expect("resume");
+        self.inline.drain();
+        self.complete_frame();
+    }
+
+    fn complete_frame(&mut self) {
+        let frame = self.frame();
+        self.steps.push(format!("frame {frame:?}"));
+        self.send(&frame);
+    }
+
+    /// A frame that is not taken, or not in full, is followed by a complete one.
+    fn send(&mut self, frame: &str) {
+        let cut = self.numbers.between(0, 7);
+        if cut < 2 {
+            let taken = (cut == 1).then(|| usize::from(self.numbers.between(1, 60)));
+            self.steps.push(format!("taken {taken:?}"));
+            self.inline.stall_after(taken);
+            // One shorter than what is taken goes through.
+            let _cut = self.inline.send_frame(frame);
+            self.inline.accept();
+            self.inline.drain();
+            self.check();
+            let frame = self.frame();
+            self.inline.send_frame(&frame).expect("frame");
+        } else {
+            self.inline.send_frame(frame).expect("frame");
+        }
+        self.inline.drain();
     }
 
     fn step(&mut self) {
         let (columns, rows) = (self.inline.width, self.rows);
         let (wide, tall) = (self.numbers.between(12, 60), self.numbers.between(4, 20));
-        match self.numbers.between(0, 9) {
+        match self.numbers.between(0, 10) {
             0 | 1 => {
                 let count = self.numbers.between(1, 5);
-                self.steps.push(format!("write {count}"));
-                self.inline.write(count);
+                self.write(count);
             }
             2 => self.resize(wide, rows),
             3 => self.resize(columns, tall),
@@ -98,6 +192,11 @@ impl Run {
             5 => {
                 self.height = self.numbers.between(1, 8);
                 self.steps.push(format!("footer of {}", self.height));
+                if self.refuses() {
+                    let cancel = AtomicBool::new(false);
+                    let _refused = self.inline.terminal.set_footer_rows(self.height, &cancel);
+                    self.inline.accept();
+                }
                 self.inline.set_rows(self.height);
             }
             // A caret that moves and a row that changes need a footer that is drawn.
@@ -106,13 +205,10 @@ impl Run {
                 let text = self.row();
                 let frame = format!("\x1b[{row};1H{text}{}", self.caret());
                 self.steps.push(format!("change {frame:?}"));
-                self.inline.paint_changes(&frame);
+                self.send(&frame);
             }
-            _ => {
-                let frame = self.frame();
-                self.steps.push(format!("frame {frame:?}"));
-                self.inline.paint_changes(&frame);
-            }
+            8 => self.suspend(),
+            _ => self.complete_frame(),
         }
     }
 
