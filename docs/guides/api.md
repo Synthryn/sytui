@@ -956,7 +956,8 @@ not that it was copied.
 `copyOnSelect` (`auto`, `true` or `false`) copies the pointer selection when a drag, or a double or triple
 click, ends on a selection. A click that selected only the cell under it copies nothing. `auto` skips the hosts in `copyHosts` (default `rex`, `herdr`), which
 already copy a selection themselves, as long as text is drawn in cells. Where text is drawn as
-pictures those hosts find no words, so `auto` copies there too; `true` and `false` decide outright. tmux is not one of them: it
+pictures those hosts find no words, so `auto` copies there too; `true` and `false` decide outright.
+tmux is not one of the hosts: it
 passes a drag on to an app that captures the mouse, so the app copies.
 
 ### Clipboard reads, pasted files and images
