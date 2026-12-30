@@ -1,9 +1,5 @@
 {
   "components": {
-    "ListBox typeahead": {
-      "#3 {Space}: log, on": "defect: Space right after a type-ahead letter selects; React Aria takes it as part of the search",
-      "#5 {Space}: log, on": "defect: Space right after a type-ahead letter selects; React Aria takes it as part of the search"
-    },
     "ListBox multiple": {
       "#7 {Shift+End}: log, on": "choice: Shift+End extends the selection; React Aria needs Ctrl+Shift+End",
       "#8 @click:option:alpha: log, on": "choice: Shift+End extends the selection; React Aria needs Ctrl+Shift+End",
@@ -98,24 +94,12 @@
     "Edit: TA caret after autofocus": {
       "#1 |: log, val": "choice: the caret starts at the end of the text"
     },
-    "Edit: TA ArrowUp at first line": {
-      "#1 {Ctrl+End}{ArrowUp}{ArrowUp}{ArrowUp}|: log, val": "defect: ArrowUp on the first line, PageUp and PageDown do not move the caret as a browser does"
-    },
     "Edit: TA Ctrl+a then Backspace": {
       "#1 {Ctrl+End}{Ctrl+a}{Backspace}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
-    },
-    "Edit: TA PageUp": {
-      "#1 {Ctrl+End}{PageUp}|: log, val": "defect: ArrowUp on the first line, PageUp and PageDown do not move the caret as a browser does"
-    },
-    "Edit: TA PageDown from top": {
-      "#1 {Ctrl+End}{Ctrl+Home}{PageDown}|: log, val": "defect: ArrowUp on the first line, PageUp and PageDown do not move the caret as a browser does"
     },
     "Edit: typed one key at a time, then Ctrl+z twice": {
       "#5 {Ctrl+z}: log, val": "choice: undo takes back a word, not the whole run of typing",
       "#6 {Ctrl+z}: log": "choice: undo takes back a word, not the whole run of typing"
-    },
-    "Keyboard: ListBox replace mode": {
-      "#1 @focus-first: log, on": "defect: focus arriving in a replace-mode list does not select the focused item"
     },
     "Select: pointer and outside press": {
       "#1 @click:button:s: focus": "choice: the first item or control takes focus, not the container"
@@ -131,12 +115,8 @@
     }
   },
   "forms": {
-    "Form: reset with a controlled field": {
-      "#4 {Enter}: val": "defect: a form reset leaves a controlled field as it was"
-    },
     "Form native: required CheckboxGroup": {
-      "#2 {Enter}: err": "terminal: the wording of a browser validation message",
-      "#6 {Enter}: log": "defect: the submitted data lacks the value of a CheckboxGroup"
+      "#2 {Enter}: err": "terminal: the wording of a browser validation message"
     },
     "Form native: required RadioGroup": {
       "#2 {Enter}: err": "terminal: the wording of a browser validation message"
@@ -151,8 +131,6 @@
       "#5 {Tab}: focus": "terminal: something always has focus"
     },
     "TagGroup: arrows and wrap": {
-      "#8 {ArrowDown}: focus": "defect: Up and Down on one line of tags go to the far end; React Aria to the neighbour",
-      "#9 {ArrowUp}: focus": "defect: Up and Down on one line of tags go to the far end; React Aria to the neighbour",
       "#10 {Tab}: focus": "choice: the remove button of a tag is not a Tab stop; Delete removes"
     },
     "TagGroup: disabled tag": {
@@ -164,18 +142,6 @@
     "GridList: Shift range": {
       "#7 {Shift+End}: log, on": "choice: Shift+Home and Shift+End extend the selection; React Aria needs Ctrl+Shift",
       "#8 {Shift+Home}: log, on": "choice: Shift+Home and Shift+End extend the selection; React Aria needs Ctrl+Shift"
-    },
-    "GridList: Shift+Space": {
-      "#4 {Shift+Space}: log, on": "defect: Shift+Space does not select the range"
-    },
-    "GridList: replace mode": {
-      "#1 @focus-first: log, on": "defect: focus arriving in a replace-mode list does not select the focused item"
-    },
-    "GridList: empty": {
-      "#1 @focus-first: focus": "defect: an empty list takes no focus"
-    },
-    "SearchField: clear button": {
-      "#2 @click:button:Clear search: log, focus": "defect: a press on the clear button of an empty field does nothing; React Aria calls onClear and focuses the field"
     },
     "SearchField in a Form, with onSubmit": {
       "#3 {Enter}: log": "choice: Enter both searches and submits the form"

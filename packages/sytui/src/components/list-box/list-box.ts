@@ -328,6 +328,8 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
       "aria-orientation": orientation === "horizontal" ? "horizontal" : undefined,
       ...rest,
       ...behavior.collectionProps,
+      // With no options the list is still a Tab stop, as in a browser.
+      ...(isEmpty ? { tabIndex: 0 } : {}),
       ...(virtual === undefined ? {} : { onLayoutChange: virtual.scrollProps.onLayoutChange }),
       role: "listbox",
       ref: behavior.rootRef,

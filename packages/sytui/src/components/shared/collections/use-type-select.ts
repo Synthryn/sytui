@@ -14,6 +14,8 @@ export interface UseTypeSelectProps {
     readonly focusedKey: Key | null;
     setFocusedKey(key: Key | null): void;
   };
+  /** A Space no item's text goes on with ends the search and presses, instead of joining it. */
+  unmatchedSpacePresses?: boolean | undefined;
   /** Called with the key typeahead moved focus to. */
   onTypeSelect?: ((key: Key) => void) | undefined;
 }
@@ -21,7 +23,7 @@ export interface UseTypeSelectProps {
 export interface TypeSelectResult {
   /**
    * Feed key events to it (from `useKeyboard`): returns whether the key was typeahead's. A key
-   * that was not is left to run on. A Space that continues the typed text of an item is
+   * that was not is left to run on. A Space typed within a second of a letter is
    * typeahead's, not a press.
    */
   typeSelectProps: { onKeyDown?: (event: KeyboardEvent) => boolean };
@@ -69,9 +71,9 @@ export function useTypeSelect(props: UseTypeSelectProps): TypeSelectResult {
       keyboardDelegate.getKeyForSearch?.(text, selectionManager.focusedKey) ??
       keyboardDelegate.getKeyForSearch?.(text) ??
       null;
+    // In a list a Space inside a search is part of it, as in a browser, whether or not an item goes on.
     if (character === " ") {
-      // No item goes on with a space here: the word is over and Space presses.
-      if (key === null) {
+      if (key === null && props.unmatchedSpacePresses === true) {
         state.text = "";
         state.timer?.cancel();
         return false;

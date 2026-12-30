@@ -133,8 +133,17 @@ export class ListKeyboardDelegate implements KeyboardDelegate {
     return candidate;
   }
 
+  /** Whether every item stands on one line, where Up and Down have only neighbours to go to. */
+  #oneRow(): boolean {
+    const first = this.getFirstKey();
+    const last = this.getLastKey();
+    const top = first === null ? null : this.#itemLayout?.getItemRect(first);
+    return top !== null && last !== null && this.#itemLayout?.getItemRect(last)?.y === top?.y;
+  }
+
   getKeyBelow(key: Key): Key | null {
     if (this.#layout === "grid" && this.#orientation === "vertical") {
+      if (this.#oneRow()) return this.#next(key);
       return this.#find(
         key,
         (from) => this.#next(from),
@@ -146,6 +155,7 @@ export class ListKeyboardDelegate implements KeyboardDelegate {
 
   getKeyAbove(key: Key): Key | null {
     if (this.#layout === "grid" && this.#orientation === "vertical") {
+      if (this.#oneRow()) return this.#previous(key);
       return this.#find(
         key,
         (from) => this.#previous(from),

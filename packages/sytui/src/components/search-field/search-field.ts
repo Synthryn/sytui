@@ -27,7 +27,7 @@ export type SearchFieldRenderProps = TextFieldRenderProps;
 export interface SearchFieldProps extends TextFieldBaseProps, RenderProps<SearchFieldRenderProps> {
   /** Called with the value when Enter is pressed. */
   onSubmit?: (value: string) => void;
-  /** Called when the clear button or Escape cleared a non-empty value. */
+  /** Called when the clear button is pressed, and when Escape cleared a non-empty value. */
   onClear?: () => void;
 }
 
@@ -59,7 +59,7 @@ export function SearchField(props: SearchFieldProps): ReactElement {
   const input = fieldInputProps(merged, state, field);
   const editable = merged.isDisabled !== true && merged.isReadOnly !== true;
   const clear = (): void => {
-    if (!editable || state.value === "") return;
+    if (!editable) return;
     state.setValue("");
     merged.onClear?.();
     field.context.focusControl();

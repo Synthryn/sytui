@@ -271,6 +271,8 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
       "aria-multiselectable": merged.selectionMode === "multiple" ? true : undefined,
       ...rest,
       ...behavior.collectionProps,
+      // With no rows the list is still a Tab stop, as in a browser.
+      ...(isEmpty ? { tabIndex: 0 } : {}),
       onKeyDown,
       role: "grid",
       ref: behavior.rootRef,
