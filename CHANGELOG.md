@@ -159,6 +159,9 @@ All notable changes to SyTUI are documented here. The format follows
 - Breaking: remove `rtl:flex-row-reverse` where it mirrored a row; the row now reverses twice.
 - With pixel graphics in Kitty and Ghostty, moving a box with `translate` sends no new image when nothing else is under it.
 - The native module no longer accepts the eight mutation kinds that nothing sends.
+- The clear button of an empty `SearchField` calls `onClear` and focuses the field.
+- A `SearchField` with `onSubmit` no longer submits its `Form` on Enter.
+- Tab into a `ListBox` or `GridList` with replace selection selects the focused item.
 
 ### Fixed
 
@@ -394,6 +397,10 @@ All notable changes to SyTUI are documented here. The format follows
 - With pixel graphics, table rows are centred between their lines and a vertical tab panel is level with its first tab.
 - The error for a picture that is too large names the limit.
 - The cursor colour is no longer sent again on every frame.
+- A form reset asks controlled fields for their first value through `onChange`.
+- Up, Down, PageUp and PageDown at the ends of a `TextArea` move the caret as in a browser.
+- A Space typed inside a list's type-ahead search no longer selects.
+- Shift+Space selects the range in a list, an empty `GridList` or `ListBox` takes focus, and Up and Down move along a single line of tags.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
