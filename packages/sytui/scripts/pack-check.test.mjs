@@ -538,9 +538,26 @@ test("command failures retain native exit and signal evidence", () => {
   );
 });
 
+test("packs installed packages from a copy without the scripts npm 10 runs on pack", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-unlinked-copy-"));
+  const manifest = { name: "native", scripts: { install: "node i.js", prepare: "tsc -b" } };
+  try {
+    writeFileSync(join(root, "package.json"), JSON.stringify(manifest));
+    const scripts = withUnlinkedCopy(
+      root,
+      (copy) => JSON.parse(readFileSync(join(copy, "package.json"), "utf8")).scripts,
+    );
+    assert.deepEqual(scripts, { install: "node i.js" });
+    assert.deepEqual(JSON.parse(readFileSync(join(root, "package.json"), "utf8")), manifest);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("packs installed packages from a copy that shares no inodes", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-unlinked-copy-"));
   try {
+    writeFileSync(join(root, "package.json"), "{}");
     mkdirSync(join(root, "ts5.0"), { recursive: true });
     writeFileSync(join(root, "index.d.ts"), "export {};\n");
     linkSync(join(root, "index.d.ts"), join(root, "ts5.0", "index.d.ts"));

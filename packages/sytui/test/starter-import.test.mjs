@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { execFile, spawn, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { externalPackageDirectories } from "../scripts/pack-registry.mjs";
+import { externalPackageDirectories, withUnlinkedCopy } from "../scripts/pack-registry.mjs";
 import test, { after } from "node:test";
 import {
   assertPreparedOutputs,
@@ -587,46 +587,43 @@ async function getPackedArtifacts(context) {
 }
 
 async function packLocalPackages(destination, cacheDirectory, context) {
-  const directories = [
-    ...localRuntimePackages.map((name) => join(repositoryRoot, "packages", directoryName(name))),
-    ...externalPackageDirectories([...localRuntimePackages, ...toolPackages]).values(),
-  ];
-  const archives = [];
-  for (const directory of directories) {
-    const packageDirectory = resolve(repositoryRoot, directory);
-    if (!existsSync(join(packageDirectory, "package.json"))) {
-      throw new Error(`missing local package for starter smoke: ${directory}`);
-    }
-    const result = await runPackedPhase(context, `package archive ${directory}`, () =>
-      execFileAsync(
-        npmCommand,
-        [
-          "pack",
-          "--offline",
-          "--ignore-scripts",
-          "--pack-destination",
-          destination,
-          "--cache",
-          cacheDirectory,
-          "--json",
-          "--loglevel=error",
-        ],
-        {
-          cwd: packageDirectory,
-          env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
-          maxBuffer: 1_000_000,
-        },
-      ),
+  // Synchronous: withUnlinkedCopy removes its copy as soon as the callback returns.
+  const pack = (packageDirectory) => {
+    context?.diagnostic(`packed starter package archive ${packageDirectory}`);
+    const stdout = execFileSync(
+      npmCommand,
+      [
+        "pack",
+        "--offline",
+        "--ignore-scripts",
+        "--pack-destination",
+        destination,
+        "--cache",
+        cacheDirectory,
+        "--json",
+        "--loglevel=error",
+      ],
+      {
+        cwd: packageDirectory,
+        encoding: "utf8",
+        env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
+        maxBuffer: 1_000_000,
+      },
     );
-    const records = JSON.parse(result.stdout);
     // npm 10 reports an array, npm 12 an object keyed by package name.
-    const filename = Object.values(records)[0]?.filename;
+    const filename = Object.values(JSON.parse(stdout))[0]?.filename;
     if (typeof filename !== "string") {
-      throw new Error(`npm pack did not return an archive for ${directory}`);
+      throw new Error(`npm pack did not return an archive for ${packageDirectory}`);
     }
-    archives.push(join(destination, filename));
-  }
-  return archives;
+    return join(destination, filename);
+  };
+  const external = externalPackageDirectories([...localRuntimePackages, ...toolPackages]);
+  return [
+    ...localRuntimePackages.map((name) =>
+      pack(join(repositoryRoot, "packages", directoryName(name))),
+    ),
+    ...[...external.values()].map((directory) => withUnlinkedCopy(directory, pack)),
+  ];
 }
 
 async function linkLocalRuntimePackages(destination) {
