@@ -134,6 +134,8 @@ export interface ScrollbackEntry {
 
 /** One `<Scrollback>`: the items it still has to hand to the terminal, in order. */
 export interface ScrollbackSource {
+  /** How many items the last committed render has, written or not. */
+  rendered(): number;
   /** Targets of the live detached views not yet claimed, lowest index first. */
   pending(): readonly ScrollbackEntry[];
   /** The first `count` items are in the terminal's scrollback. */

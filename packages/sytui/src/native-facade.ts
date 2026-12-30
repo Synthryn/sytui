@@ -118,6 +118,7 @@ export function createNativeFacadeBridge<State>(
 }
 
 export { attachNativeFacade };
+export type { FinishOutput } from "./native-facade-lifecycle.ts";
 
 export type { NativeFacadeBridgeOptions };
 export { trackNativeRoot } from "./native-root-tracker.ts";

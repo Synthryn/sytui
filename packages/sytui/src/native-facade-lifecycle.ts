@@ -1,6 +1,6 @@
 import { appTerminalLoan, shareAppTerminalLoan } from "./app-terminal-loan.ts";
 import { SytuiAppError } from "./errors.ts";
-import { startEngineTimer } from "./runtime/timers.ts";
+import { settlesWithin } from "./runtime/settle-within.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
 import { nativeClipboard } from "./terminal-services/clipboard.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
@@ -89,9 +89,28 @@ function terminalCommands<State>(app: SytuiApp<State>, bridge: NativeFacadeBridg
   };
 }
 
+/**
+ * Settles once the output the app has finished is on the terminal. `draw` renders what React has
+ * not drawn yet; an app that failed cannot draw.
+ */
+export type FinishOutput = (draw?: () => Promise<unknown>) => Promise<void>;
+
+/** Draws a frame with the state React had not drawn yet, while the app can still draw. */
+function drawPending<State>(
+  app: SytuiApp<State>,
+  bridge: NativeFacadeBridge<State>,
+): (() => Promise<void>) | undefined {
+  if (app.snapshot.state !== "active") return undefined;
+  return async () => {
+    await app.invalidate();
+    await bridge.flush();
+  };
+}
+
 export function attachNativeFacade<State>(
   app: SytuiApp<State>,
   bridge: NativeFacadeBridge<State>,
+  finishOutput?: FinishOutput,
 ): SytuiApp<State> {
   let activeRuns = 0;
   let reportedNativeFailure: unknown = null;
@@ -110,8 +129,9 @@ export function attachNativeFacade<State>(
   };
   // Aborted by the request itself: the teardown's own steps take as long as the terminal does.
   const closeRequested = new AbortController();
-  const closeAs = (kind: "close" | "dispose") => {
+  const closeAs = async (kind: "close" | "dispose") => {
     closeRequested.abort();
+    if (activeRuns > 0) await finishOutput?.(drawPending(app, bridge));
     return closeWithBridge(
       app,
       bridge,
@@ -177,7 +197,9 @@ export function attachNativeFacade<State>(
         } catch (cause: unknown) {
           return observeNativeFailure(closeAfterFailure(app, bridge, cause));
         }
-        return await observeNativeFailure(runNativeFacade(app, bridge, runStart.complete));
+        return await observeNativeFailure(
+          runNativeFacade(app, bridge, runStart.complete, finishOutput),
+        );
       } finally {
         activeRuns -= 1;
         if (activeRuns === 0) runStart.clear();
@@ -279,16 +301,6 @@ function createRunStartBarrier(idle: () => boolean): {
 /** A title write queues behind the frame being written, which a stalled terminal never takes. */
 const TITLE_RESTORE_WAIT_MS = 500;
 
-async function settleWithin(work: Promise<void>, waitMs: number): Promise<void> {
-  const { promise: expired, resolve } = Promise.withResolvers<void>();
-  const timer = startEngineTimer(resolve, waitMs);
-  try {
-    await Promise.race([work, expired]);
-  } finally {
-    timer.cancel();
-  }
-}
-
 function createNativeFacadeDisposer<State>(
   bridge: NativeFacadeBridge<State>,
   app: SytuiApp<State>,
@@ -297,7 +309,7 @@ function createNativeFacadeDisposer<State>(
 ): () => Promise<void> {
   const disposeBridge = bridge.dispose.bind(bridge);
   return async (): Promise<void> => {
-    await settleWithin(restoreTitle(), TITLE_RESTORE_WAIT_MS);
+    await settlesWithin(restoreTitle(), TITLE_RESTORE_WAIT_MS);
     try {
       await disposeBridge();
     } catch (cause: unknown) {
@@ -322,6 +334,7 @@ async function runNativeFacade<State>(
   app: SytuiApp<State>,
   bridge: NativeFacadeBridge<State>,
   onRunStart: () => void,
+  finishOutput: FinishOutput | undefined,
 ): Promise<Awaited<ReturnType<SytuiApp<State>["run"]>>> {
   let receipt: Awaited<ReturnType<SytuiApp<State>["run"]>> | null = null;
   let failure: unknown = null;
@@ -355,6 +368,7 @@ async function runNativeFacade<State>(
   } catch (cause: unknown) {
     if (!runStarted) onRunStart();
     failure = cause;
+    await finishOutput?.();
   }
   if (app.snapshot.state === "closed") bridge.hostClosed();
   let disposeFailure: unknown = null;

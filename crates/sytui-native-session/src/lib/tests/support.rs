@@ -159,6 +159,13 @@ pub(super) fn wait_for_ready_input_count(session: &NativeSession, count: usize) 
     );
 }
 
+/// Waits for the wake of an outcome that is already visible: the worker publishes the outcome first
+/// and sends its wake after, both under this lock.
+#[track_caller]
+pub(super) fn wait_for_sent_wakes(session: &NativeSession) {
+    drop(session.wake_dispatch.lock().assert_value("wake dispatch lock"));
+}
+
 #[track_caller]
 pub(super) fn wait_for_wake_count(wake_count: &AtomicU64, count: u64) {
     let completed = worker_settles(|| wake_count.load(Ordering::Acquire) >= count);

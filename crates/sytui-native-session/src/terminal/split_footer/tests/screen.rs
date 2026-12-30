@@ -79,6 +79,11 @@ impl Screen {
         self.history.len()
     }
 
+    /// The row and column of the cursor, from zero.
+    pub(crate) fn cursor(&self) -> (usize, usize) {
+        (self.row, self.column)
+    }
+
     pub(crate) fn visible(&self) -> Vec<String> {
         joined(self.lines.iter())
     }

@@ -89,6 +89,7 @@ export function Scrollback<T>({ items, children, mark }: ScrollbackProps<T>): Re
       };
     };
     const source: ScrollbackSource = {
+      rendered: () => marks.current.items.length,
       pending: () =>
         Array.from({ length: Math.max(0, count.current - claimed.current) }, (_, offset) =>
           entry(claimed.current + offset),

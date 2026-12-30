@@ -75,6 +75,8 @@ pub(crate) struct SplitFooter {
     pushed: usize,
     /// The footer cell the terminal cursor rests on.
     cursor: Cell,
+    /// Where the last frame shows a caret.
+    caret: Option<Cell>,
     background: Vec<u8>,
     repaint: bool,
     /// Columns written on each footer row, which say how many rows the terminal's rewrap makes
@@ -139,8 +141,10 @@ impl SplitFooter {
         if !caret || drawn.clipped {
             bytes::to_top(&mut out, self.cursor.row);
             self.cursor = Cell::default();
+            self.caret = None;
             self.park(&mut out);
         } else {
+            self.caret = Some(self.cursor);
             self.hold_last_row(&mut out, size.1);
         }
         self.repaint = false;

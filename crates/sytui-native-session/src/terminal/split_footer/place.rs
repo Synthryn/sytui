@@ -30,18 +30,20 @@ impl SplitFooter {
         })
     }
 
-    /// Rest the cursor, when no caret is shown, on the footer's last row and out of the first
-    /// column. On the last row it keeps its row where a shorter screen moves the rows above up
-    /// under a cursor that stays put, as Kitty's does. `WezTerm` moves a cursor in the first column
-    /// one row up when the width changes, and what is erased from it would take the line above.
+    /// Put the cursor back on the caret the last frame shows. Without one it rests on the footer's
+    /// last row, out of the first column: there it keeps its row where a shorter screen moves the
+    /// rows above up under a cursor that stays put, as Kitty's does, and `WezTerm` moves a cursor in
+    /// the first column one row up when the width changes, and what is erased from it would take
+    /// the line above.
     pub(super) fn park(&mut self, out: &mut Vec<u8>) {
         let Some((_, rows)) = self.placed else { return };
         self.hold_last_row(out, rows);
         if self.cursor == Cell::default() {
-            let last = self.height(rows) - 1;
-            csi(out, u32::from(last), 'B');
-            out.extend_from_slice(b"\x1b[2G");
-            self.cursor = Cell { row: last, column: 1 };
+            let last = Cell { row: self.height(rows) - 1, column: 1 };
+            // A footer that waits for a complete frame shows no field the caret could be in.
+            self.cursor = self.caret.filter(|_| !self.repaint).unwrap_or(last);
+            csi(out, u32::from(self.cursor.row), 'B');
+            csi(out, u32::from(self.cursor.column) + 1, 'G');
         }
     }
 
@@ -63,35 +65,27 @@ impl SplitFooter {
         csi(out, u32::from(self.cursor.column) + 1, 'G');
     }
 
-    /// Rows a caret above the footer's last row is left below its own by Kitty, which keeps the
-    /// cursor on its screen row, as far as a shorter screen has it, while the footer moves up.
-    /// Blank rows under the caret are dropped before anything moves.
-    pub(super) fn left_behind(&self, size: (u16, u16)) -> u16 {
-        let Some((columns, old_rows)) = self.placed else { return 0 };
-        if self.freed_rows != FreedRows::Unscrolled
-            || !self.at_bottom
-            || columns != size.0
-            || size.1 >= old_rows
-        {
-            return 0;
-        }
-        let shorter = old_rows - size.1;
-        let height = self.height(old_rows);
-        let blank = (self.cursor.row + 1..height)
-            .rev()
-            .take_while(|&row| self.painted.get(usize::from(row)).is_none_or(|&width| width == 0))
-            .fold(0_u16, |count, _| count + 1);
-        (height - 1).saturating_sub(self.cursor.row).min(shorter).saturating_sub(blank.min(shorter))
+    /// The screen row, from one, of the top of a footer at the foot after Kitty's screen got shorter
+    /// at the same width: its last rows stay the last ones. The cursor does not tell. Kitty keeps it
+    /// on its screen row while the footer moves up, unless it read a print after that.
+    fn top_after_shrink(&self, size: (u16, u16)) -> Option<u16> {
+        let (columns, rows) = self.placed?;
+        let known = self.freed_rows == FreedRows::Unscrolled && self.at_bottom;
+        (known && columns == size.0 && size.1 < rows)
+            .then(|| (size.1 + 1).saturating_sub(self.height(rows)).max(1))
     }
 
     /// Move to the top of a footer the terminal reflowed to `size`.
     pub(super) fn home_after_resize(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let columns = size.0;
-        let row = self
-            .reflowed(self.cursor.row, columns)
-            .saturating_add(self.cursor.column / columns.max(1))
-            .saturating_add(self.left_behind(size));
-        bytes::to_top(out, row);
+        if let Some(top) = self.top_after_shrink(size) {
+            out.extend_from_slice(format!("\x1b[{top};1H").as_bytes());
+        } else {
+            let row = self
+                .reflowed(self.cursor.row, columns)
+                .saturating_add(self.cursor.column / columns.max(1));
+            bytes::to_top(out, row);
+        }
         // Only a caret can rest in the first column (see `park`). Unless the terminal is known to
         // keep it on its row, the clear starts a row lower: a footer row may be left behind,
         // never a written line erased.

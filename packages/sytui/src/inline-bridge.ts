@@ -2,6 +2,7 @@ import { hostname } from "node:os";
 import { pathToFileURL } from "node:url";
 import { logEvent } from "./core/logging.ts";
 import { SytuiAppError } from "./errors.ts";
+import { settlesWithin } from "./runtime/settle-within.ts";
 import type { InlineScreen } from "./host/inline-screen.ts";
 import type { NativeAppliedCommit, NativeSessionHandle } from "./host/native-public-types.ts";
 import type {
@@ -19,6 +20,9 @@ export interface InlineHostLink {
 
 /** Items a rebuild keeps and replays when `resizeScrollbackLimit` is not given. */
 export const DEFAULT_RESIZE_SCROLLBACK_LIMIT = 500;
+
+/** How long a close waits for the next write: a stalled terminal takes none. */
+const WRITE_WAIT_MS = 1000;
 
 export interface InlineBridgeOptions {
   /** Stands in for the host's terminal controls, which a headless session cannot drive; for `@synthryn/sytui/testing`. */
@@ -44,6 +48,9 @@ export class InlineBridge implements InlineScrollback {
   readonly #painted = new Map<number, readonly string[]>();
   #undisturbed = 0;
   #queue: Promise<void> = Promise.resolve();
+  /** Items of each source that are written, and what the next write settles. */
+  readonly #written = new WeakMap<ScrollbackSource, number>();
+  #nextWrite = Promise.withResolvers<void>();
 
   constructor(options: InlineBridgeOptions = {}) {
     this.#options = options;
@@ -108,6 +115,32 @@ export class InlineBridge implements InlineScrollback {
     if (!this.#shell || link === null) return;
     const report = `\u001b]7;file://${hostname()}${pathToFileURL(path).pathname}\u001b\\`;
     this.#enqueue(() => this.#screen(link).report(report)).catch(reportFailure);
+  }
+
+  /**
+   * Settles once every item rendered by now is written, or the terminal stopped taking them. `draw`
+   * renders the state React still holds; without it only what was handed over is waited for.
+   */
+  async finishOutput(draw?: () => Promise<unknown>): Promise<void> {
+    if (!this.#split) return;
+    if (draw !== undefined && this.#sources.size > 0) {
+      try {
+        await settlesWithin(draw(), WRITE_WAIT_MS);
+      } catch (cause: unknown) {
+        reportFailure(cause);
+      }
+      const wanted = Array.from(this.#sources, (source) => [source, source.rendered()] as const);
+      // Items are written in batches, each after the commit that mounts it. Later ones do not count.
+      const missing = (): boolean =>
+        wanted.some(
+          ([source, count]) =>
+            this.#sources.has(source) && (this.#written.get(source) ?? 0) < count,
+        );
+      while (missing()) {
+        if (!(await settlesWithin(this.#nextWrite.promise, WRITE_WAIT_MS))) return;
+      }
+    }
+    await settlesWithin(this.#queue, WRITE_WAIT_MS);
   }
 
   onApplied(commit: NativeAppliedCommit | null): void {
@@ -200,6 +233,9 @@ export class InlineBridge implements InlineScrollback {
         const writing = screen.writeAbove(rows);
         if (clean) this.#undisturbed = screen.disturbances();
         await writing;
+        this.#written.set(source, claimed);
+        this.#nextWrite.resolve();
+        this.#nextWrite = Promise.withResolvers<void>();
         source.emitted(claimed);
       }).catch(reportFailure);
     }

@@ -109,6 +109,28 @@ const CASES = ["bottom", "cursor"].flatMap((anchor) =>
   ),
 );
 
+for (const ending of ["exit", "error", "process-exit"]) {
+  // More rows than one batch holds.
+  for (const count of [1, 150]) {
+    void test(
+      `${count} rows added right before the app ends (${ending}) are all printed`,
+      // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+      { skip, timeout: HANG_MS },
+      async (t) => {
+        const environment = { FOOTER_ROWS: "3", ENDING: ending, LATE: String(count) };
+        await inShell(t, environment, async ({ screen, shows, pid }) => {
+          process.kill(pid, "SIGUSR2");
+          await shows("AFTER");
+          assert.deepEqual(
+            screen.lines().filter((line) => line.startsWith("late ")),
+            Array.from({ length: count }, (_, row) => `late ${row}`),
+          );
+        });
+      },
+    );
+  }
+}
+
 for (const settings of CASES) {
   const { anchor, footerRows, exitFooter } = settings;
   const environment = { ANCHOR: anchor, FOOTER_ROWS: String(footerRows), EXIT_FOOTER: exitFooter };
