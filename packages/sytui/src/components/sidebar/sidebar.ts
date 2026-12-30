@@ -185,7 +185,7 @@ export function Sidebar(props: SidebarProps): ReactElement {
   const resolved = useRenderProps({
     ...props,
     values: { isExpanded, state },
-    defaultClassName: `${SIDEBAR_CLASS_NAME} ${isIconOnly ? "w-[8ch]" : "w-[28ch]"} ${side === "left" ? "border-r" : "border-l"} ${isFirst ? "" : "order-last"}`,
+    defaultClassName: `${SIDEBAR_CLASS_NAME} ${isIconOnly ? "w-[8ch]" : "w-[28ch]"} ${side === "left" ? "border-r" : "border-l"} ${isFirst ? "order-first" : "order-last"}`,
   });
   const refProp = useRefProp(props);
   const ownId = useId();
