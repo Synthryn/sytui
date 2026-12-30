@@ -1256,7 +1256,8 @@ frame and accessibility snapshot: `getBy*`, `queryBy*`, `findBy*`, `getAllBy*`,
 `queryAllBy*` and `findAllBy*` for `Text`, `Role` and `TestId` (`data-testid`), `focused()` for the node with
 keyboard focus, and `cellAt(column, row)` for a cell's text, colours and attributes. A
 match carries `bounds`, the cells it covers; a `TestId` match also carries `rect` and
-`contentRect`, its boxes as laid out, also where it is scrolled out of view. `findBy*` and `waitFor(callback,
+`contentRect`, its boxes as laid out, also where it is scrolled out of view, and `pixelRect`, the
+border box in device pixels under `layout: "pixels"` (null in cells). `findBy*` and `waitFor(callback,
 { timeout, interval })` wait in real time (1000 ms by default), so they also see what a
 timer or I/O brings.
 

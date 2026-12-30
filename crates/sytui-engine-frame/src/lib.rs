@@ -47,7 +47,7 @@ pub use frame_trace::{
     FrameLayoutObservation, FramePhase, FramePhaseNanos, FramePhaseTrace, FrameProducerInspection,
 };
 pub use hit_test::{
-    HitRegion, HitTestIndex, HitTestResult, PointerEvents, ScrollOffset, VisualLayer,
+    ExactArea, HitRegion, HitTestIndex, HitTestResult, PointerEvents, ScrollOffset, VisualLayer,
 };
 pub use raster::{RasterCanvas, RasterClipShape, clip_mask, shadow_effect_bounds};
 pub use render::{

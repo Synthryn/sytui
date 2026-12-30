@@ -7,8 +7,8 @@ use super::super::{
     NativeGeometryVisibleChildAnchor, NativeGeometryWitness, NativeId, NativeInteractionGeometry,
 };
 use super::geometry::{
-    native_geometry_rect, native_scroll_extent, native_scroll_locked, native_scroll_margin,
-    native_scroll_offset, native_scroll_padding,
+    native_geometry_rect, native_pixel_box, native_scroll_extent, native_scroll_locked,
+    native_scroll_margin, native_scroll_offset, native_scroll_padding,
 };
 use super::geometry_parts::region_parts;
 use super::geometry_shift::{optional_shifted_by, rect_shift};
@@ -65,10 +65,11 @@ impl NativeInteractionGeometry {
                 }
                 _ => return None,
             }
-            if anchor_moved || !same_geometry(new, old) {
+            let resized = native_pixel_box(layout, index, new.rect) != old.pixel_box;
+            if anchor_moved || resized || !same_geometry(new, old) {
                 moved.push(index);
                 // A whole-entry shift costs the host nothing to follow, so it is not budgeted.
-                if !is_shift(new, old) || anchor_moved {
+                if !is_shift(new, old) || anchor_moved || resized {
                     explicit += 1;
                     if explicit > budget {
                         return None;
@@ -123,6 +124,7 @@ impl NativeInteractionGeometry {
                 placement.scroll_margin = native_scroll_margin(new);
                 placement.scroll_padding = native_scroll_padding(new);
                 placement.scroll_locked = native_scroll_locked(new);
+                placement.pixel_box = native_pixel_box(layout, index, new.rect);
                 if anchor.is_some() {
                     placement.visible_child_anchor = anchor;
                 }

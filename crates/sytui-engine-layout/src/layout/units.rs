@@ -90,6 +90,25 @@ impl LayoutUnits {
         (units(x, self.columns), units(y, self.rows))
     }
 
+    /// The width and height in device pixels of the cell these units divide.
+    #[must_use]
+    pub const fn cell_pixels(self) -> (u32, u32) {
+        (self.columns / Self::PER_PIXEL, self.rows / Self::PER_PIXEL)
+    }
+
+    /// The device pixels a box is drawn on: each edge at the nearest one.
+    #[must_use]
+    pub fn pixel_rect(self, rect: LayoutRect) -> LayoutRect {
+        let edge = |at: i32| nearest(at.into(), Self::PER_PIXEL.into());
+        let (left, top) = (edge(rect.x), edge(rect.y));
+        LayoutRect {
+            x: coordinate(left),
+            y: coordinate(top),
+            width: extent(edge(rect.x.saturating_add_unsigned(rect.width)) - left),
+            height: extent(edge(rect.y.saturating_add_unsigned(rect.height)) - top),
+        }
+    }
+
     /// The scroll offset as the host is told it: the last cell is reached with the last unit.
     pub(super) const fn scroll_cells(self, units: LayoutScroll) -> LayoutScroll {
         LayoutScroll {

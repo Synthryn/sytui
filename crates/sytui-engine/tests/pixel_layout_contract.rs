@@ -124,9 +124,8 @@ fn columns(frame: &CommittedFrame) -> Vec<Vec<[u8; 4]>> {
     (0..width).map(|x| pixels.iter().skip(x).step_by(width).copied().collect()).collect()
 }
 
-#[test]
-fn a_selection_covers_the_words_where_they_are_drawn() {
-    // 5 CSS pixels in: the text starts 7 pixels into a cell of ten.
+/// The text "Hamburg" 5 CSS pixels in, which is 7 pixels into a cell of ten, with `styles`.
+fn word(styles: &[(&str, PropertyValue)]) -> Vec<Mutation> {
     let mut mutations = root(&[("padding-left", px(5)), ("padding-top", px(5))]);
     mutations.extend([
         Mutation::CreateText {
@@ -143,6 +142,25 @@ fn a_selection_covers_the_words_where_they_are_drawn() {
         },
         Mutation::Append { parent: handle(1), child: handle(2) },
     ]);
+    mutations.extend(styles.iter().map(|(name, value)| style(handle(2), name, value.clone())));
+    mutations
+}
+
+#[test]
+fn monospace_text_goes_with_its_box_and_code_stays_in_the_terminals_cells() {
+    let draw =
+        |styles: &[_]| kitty_frame_on(&mut engine(word(styles), true), TALL, &NoGraphicsDeferral);
+    let label = draw(&[("fontFamily", text("mono"))]);
+    // Seven characters of a cell each.
+    assert_eq!(boxes(&label), [(7, 7, 70, 22)]);
+    let code = draw(&[("fontFamily", text("mono")), ("white-space", text("pre"))]);
+    assert_eq!(boxes(&code), []);
+    assert_eq!(code.screen().text_at(0, 1), Some("H"));
+}
+
+#[test]
+fn a_selection_covers_the_words_where_they_are_drawn() {
+    let mutations = word(&[]);
     let draw = |selection: Option<ScreenSelection>| {
         let mut engine = engine(mutations.clone(), true);
         let layout = engine.layout(viewport()).expect("layout");
@@ -249,6 +267,7 @@ fn tree(styles: &BTreeMap<(u64, &'static str), PropertyValue>) -> Vec<Mutation> 
                 text: BoundedText::try_from_str("quick brown fox", MAX_TEXT_BYTES).expect("text"),
             },
             style(handle(label), "foreground", text("white")),
+            style(handle(label), "fontFamily", text(if node % 3 == 0 { "mono" } else { "sans" })),
             Mutation::Append { parent: handle(node), child: handle(label) },
             Mutation::Append { parent: handle(parent), child: handle(node) },
         ]);
@@ -311,5 +330,40 @@ fn an_updated_layout_is_the_one_a_fresh_tree_gets() {
             let same = shown(&mut updated, &one) == shown(&mut fresh, &other);
             assert!(same, "seed {seed}, step {step} draws something else: {styles:?}");
         }
+    }
+}
+
+/// A row that grows above a scrolled view by a part of a cell moves nothing that shows.
+#[test]
+fn content_growing_above_a_scrolled_view_leaves_what_it_shows_on_its_pixels() {
+    let mut mutations = root(&[("overflow-y", text("scroll"))]);
+    mutations.push(Mutation::SetProperty {
+        handle: handle(1),
+        name: BoundedText::try_from_str("offsetRow", MAX_TEXT_BYTES).expect("name"),
+        value: PropertyValue::Integer(5),
+    });
+    for row in 2..12 {
+        mutations.extend([
+            Mutation::CreateView { handle: handle(row), parent: handle(1) },
+            style(handle(row), "height", px(40)),
+            style(handle(row), "flex-shrink", PropertyValue::Integer(0)),
+            Mutation::Append { parent: handle(1), child: handle(row) },
+        ]);
+    }
+    let mut engine = engine(mutations, true);
+    let tops = |layout: &LayoutResult| {
+        let (_, exact) = layout.placements.exact().expect("solved in pixels");
+        exact.iter().filter(|box_| (4..12).contains(&box_.id)).map(|box_| box_.rect.y).collect()
+    };
+    let before: Vec<i32> = tops(&engine.layout(viewport()).expect("layout"));
+    // 110 pixels are scrolled away and a row is 55 high, so the third row is the first to show.
+    assert_eq!(before.first(), Some(&0));
+    for (step, height) in [(2, 45), (3, 33), (4, 61)] {
+        let transaction = TransactionId::new(step).expect("transaction");
+        let grown = vec![style(handle(2), "height", px(height)), Mutation::Commit { transaction }];
+        let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, grown).expect("batch");
+        engine.apply_batch(&batch).expect("batch applies");
+        let after: Vec<i32> = tops(&engine.layout(viewport()).expect("layout"));
+        assert_eq!(after, before, "the first row is {height} CSS pixels high");
     }
 }

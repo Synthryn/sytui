@@ -6,9 +6,11 @@
 mod handle_fixture;
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod style_program_paint_common;
-use style_program_paint_common::{engine_for, handle, record, size, style, text, word};
+use style_program_paint_common::{
+    engine_for, fixture_packets, handle, record, size, style, text, word,
+};
 
-use sytui_engine::{Engine, LayoutRect, LayoutViewport};
+use sytui_engine::{Engine, LayoutRect, LayoutViewport, PixelDimensions};
 use sytui_protocol::{Mutation, PropertyValue};
 
 const VIEWPORT: LayoutViewport = LayoutViewport { columns: 40, rows: 20 };
@@ -121,4 +123,29 @@ fn sticky_header_pins_to_the_top_of_a_scrolled_container() {
     );
     assert_eq!(rect_of(&mut engine, 3), rect(0, 0, 20, 1));
     assert_eq!(rect_of(&mut engine, 4).y, -2);
+}
+
+#[test]
+fn a_container_just_short_of_a_breakpoint_in_pixels_has_not_reached_it() {
+    let (container, wide) =
+        (fixture_packets(22).swap_remove(0), fixture_packets(23).swap_remove(0));
+    // `@md` is 56 columns, 560 pixels of the 10x22 cell, where a CSS pixel is 22/16 of one.
+    let beside = |css_pixels: u32| {
+        let mut scene = vec![style(2, "width", word(&format!("sum({css_pixels},0,0,0,0,0)")))];
+        scene.extend(size(4, 4, 1));
+        scene.extend(size(5, 4, 1));
+        let scene = tree(&[(2, 1), (3, 2), (4, 3), (5, 3)], scene);
+        let packets = vec![container.1.clone(), wide.1.clone()];
+        let attachments: [(u64, &[u32]); 2] = [(2, &[container.0]), (3, &[wide.0])];
+        let mut engine = engine_for(packets, scene, &attachments, 80, VIEWPORT.rows);
+        let cell = PixelDimensions::try_new(10, 22).expect("cell size");
+        engine.set_cell_pixel_metrics(Some(cell));
+        engine.set_pixel_layout(true);
+        let layout = engine.layout(LayoutViewport { columns: 80, ..VIEWPORT }).expect("layout");
+        let row = |id| layout.placements.iter().find(|item| item.id == id).expect("item").rect.y;
+        row(4) == row(5)
+    };
+    // 556.9 pixels round to 56 columns.
+    assert!(!beside(405));
+    assert!(beside(408));
 }

@@ -124,7 +124,12 @@ fn assemble(
     let geometry = geometry
         .bind_targets(&pending.context.target_bindings, &engine.placement_paint_levels(layout))?
         .with_parts(&layout.placements);
-    let hit_regions = native_hit_regions(engine, &geometry, modal_scope.is_some())?;
+    let hit_regions = native_hit_regions(
+        engine,
+        &geometry,
+        (layout, &pending.context.overlays),
+        modal_scope.is_some(),
+    )?;
     Ok(FreshGeometry { geometry, modal_scope, hit_regions })
 }
 

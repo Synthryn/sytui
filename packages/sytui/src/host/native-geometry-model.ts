@@ -37,6 +37,19 @@ interface NativeGeometryAxes {
   readonly rows: boolean;
 }
 
+/**
+ * A border box in device pixels. `left` and `top` count from the top left corner of the
+ * placement's `rect`, so a placement that moves by whole cells keeps its pixel box.
+ */
+export interface NativeGeometryPixelBox {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+}
+
 /** Generation-bound direct child and row offsets for one visible scroll anchor. */
 export interface NativeGeometryVisibleChildAnchor {
   readonly child: NativeGeometryTarget;
@@ -80,6 +93,8 @@ export interface NativeGeometryPlacement {
   readonly scrollPadding?: NativeGeometrySides;
   /** Axes that overflow but that the wheel and the keys leave alone (`overflow: hidden`). */
   readonly scrollLocked?: NativeGeometryAxes;
+  /** Where the border box is drawn, when layout is solved in pixels. */
+  readonly pixelBox?: NativeGeometryPixelBox;
 }
 
 /**

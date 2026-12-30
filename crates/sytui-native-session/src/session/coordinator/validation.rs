@@ -6,13 +6,16 @@ use super::super::{
     NativeInteractionGeometry, NodeGeneration, NodeId, PaintRect, PointerEvents, ScrollOffset,
     SessionId, VisualLayer, property_bool,
 };
-use crate::types::IdMap;
-use sytui_engine::{VisitStage, count_visits};
+use crate::types::{IdMap, presented_at};
+use sytui_engine::{
+    ExactArea, LayoutOverlay, LayoutPlacements, LayoutResult, LayoutUnits, VisitStage, count_visits,
+};
 use sytui_protocol::PropertyValue;
 
 pub(in crate::session) fn native_hit_regions(
     engine: &Engine,
     geometry: &NativeInteractionGeometry,
+    (layout, overlays): (&LayoutResult, &[LayoutOverlay]),
     bind_modal_scopes: bool,
 ) -> BindingResult<Vec<HitRegion>> {
     let mut facts = HitNodeFacts::of(engine);
@@ -25,7 +28,51 @@ pub(in crate::session) fn native_hit_regions(
         }
         regions.push(hit);
     }
+    if let Some(areas) = ExactAreas::of(layout, overlays) {
+        for region in &mut regions {
+            region.exact = areas.of_region(region);
+        }
+    }
     apply_hit_slop(engine, regions, &slops)
+}
+
+/// Where the boxes of a layout solved in pixels are drawn, for pointers that report pixels.
+struct ExactAreas<'a> {
+    units: LayoutUnits,
+    solved: &'a LayoutPlacements,
+    cells: &'a LayoutPlacements,
+    by_node: IdMap<u64, usize>,
+}
+
+impl<'a> ExactAreas<'a> {
+    fn of(layout: &'a LayoutResult, overlays: &[LayoutOverlay]) -> Option<Self> {
+        let cells = &layout.placements;
+        let (units, solved) = cells.exact()?;
+        let boxes = cells.iter().enumerate().filter(|(_, placement)| !placement.is_overlay);
+        let boxes = boxes.map(|(index, placement)| (placement.id, index));
+        let by_node = boxes.chain(presented_at(cells, overlays)).collect();
+        Some(Self { units, solved, cells, by_node })
+    }
+
+    /// The visible part of the box `region` stands for; `None` where the region is something else,
+    /// such as the lines of an inline element.
+    fn of_region(&self, region: &HitRegion) -> Option<ExactArea> {
+        let index = *self.by_node.get(&region.target.node().get())?;
+        let clip = self.cells.get(index)?.clipped_rect?;
+        let clip = InteractionRect::new(clip.x.into(), clip.y.into(), clip.width, clip.height);
+        if region.parts.is_some() || region.clip_rect != Some(clip) {
+            return None;
+        }
+        let pixels = self.units.pixel_rect(self.solved.get(index)?.clipped_rect?);
+        let (width, height) = self.units.cell_pixels();
+        let part = |at: i32, size: u32, cell: u32| {
+            let edge = |pixel: i64| (pixel * 256).div_euclid(i64::from(cell.max(1)));
+            (edge(at.into()), edge(i64::from(at) + i64::from(size)))
+        };
+        let (left, right) = part(pixels.x, pixels.width, width);
+        let (top, bottom) = part(pixels.y, pixels.height, height);
+        Some(ExactArea { left, top, right, bottom })
+    }
 }
 
 /// The geometry of `layout` patched from `base`, the presented geometry, with the engine's
@@ -44,6 +91,8 @@ pub(in crate::session) fn patch_hit_geometry(
         return None;
     }
     let patch = base.patched(layout, scroll_anchors, witness)?;
+    // No overlay is shown over a patched geometry.
+    let areas = ExactAreas::of(layout, &[]);
     let mut updates = Vec::with_capacity(patch.moved_regions.len());
     for index in &patch.moved_regions {
         let (Some(held), Some(moved)) =
@@ -57,7 +106,21 @@ pub(in crate::session) fn patch_hit_geometry(
         region.owner_span = moved.owner_span.as_ref().map(native_interaction_rect);
         region.parts = moved.parts.as_deref().map(native_parts);
         region.visible = moved.visible;
+        if let Some(areas) = &areas {
+            region.exact = areas.of_region(&region);
+        }
         updates.push((*index, region));
+    }
+    // A box can move by less than a cell where its cells stay the same.
+    if let Some(areas) = &areas {
+        let moved = &patch.moved_regions;
+        for index in (0..retained.region_count()).filter(|at| moved.binary_search(at).is_err()) {
+            let held = retained.region(index)?;
+            let exact = areas.of_region(held);
+            if exact != held.exact {
+                updates.push((index, HitRegion { exact, ..held.clone() }));
+            }
+        }
     }
     drop(retained);
     Some(engine.replace_hit_regions_at(updates).map(|()| patch.geometry).map_err(|error| {

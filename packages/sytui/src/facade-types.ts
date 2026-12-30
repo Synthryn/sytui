@@ -564,6 +564,11 @@ export interface SytuiFrameNode {
   readonly rect: PublicTypes.SytuiInteractionRect;
   /** The box inside the border and padding, as laid out. */
   readonly contentRect: PublicTypes.SytuiInteractionRect;
+  /**
+   * The border box in device pixels from the top left of the surface, as `layout: "pixels"` draws
+   * it; null where layout is in cells.
+   */
+  readonly pixelRect: Readonly<{ x: number; y: number; width: number; height: number }> | null;
   readonly focused: boolean;
   /** The pointer is over the element or a descendant of it, like CSS `:hover`. */
   readonly hovered: boolean;

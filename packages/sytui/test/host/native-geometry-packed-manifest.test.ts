@@ -83,6 +83,7 @@ function decode(tables: {
   removedHitRegions?: readonly number[];
   shifts?: readonly number[];
   hitRegionParts?: readonly number[];
+  pixelBoxes?: readonly number[];
 }) {
   return unpackNativeGeometry(
     {
@@ -94,6 +95,7 @@ function decode(tables: {
       removedHitRegions: Uint32Array.from(tables.removedHitRegions ?? []),
       shifts: Uint32Array.from(tables.shifts ?? []),
       hitRegionParts: Uint32Array.from(tables.hitRegionParts ?? []),
+      pixelBoxes: Uint32Array.from(tables.pixelBoxes ?? []),
     },
     "artifact",
     fail,
@@ -182,6 +184,22 @@ describe("native slice manifest packed geometry layout", () => {
     expect(decoded?.parts).toEqual([RECT, RECT]);
   });
 
+  it("decodes the pixel box of a placement written from the manifest layout", () => {
+    const placement = encode(layout("placement"), 0, [
+      "owner",
+      "nativeOwner",
+      "clippedRect",
+      "modalScope",
+      "visibleChildAnchor",
+    ]);
+    const { words, expected } = encode(layout("pixelBox"), 0);
+    expect(words).toHaveLength(Number(at(contract, "pixelBox.words")));
+    expected.delete("placementIndex");
+    const pixelBoxes = [0, ...words.slice(1)];
+    const [decoded] = decode({ placements: placement.words, pixelBoxes }).placements;
+    expect(decoded?.pixelBox).toEqual(Object.fromEntries(expected));
+  });
+
   it("states the host record limits", () => {
     expect(at(contract, "maximumRecords")).toEqual({
       placements: MAX_NATIVE_GEOMETRY_PLACEMENTS,
@@ -191,6 +209,7 @@ describe("native slice manifest packed geometry layout", () => {
       removedPlacements: MAX_NATIVE_GEOMETRY_PLACEMENTS,
       removedHitRegions: MAX_NATIVE_GEOMETRY_HIT_REGIONS,
       shifts: MAX_NATIVE_GEOMETRY_PLACEMENTS,
+      pixelBoxes: MAX_NATIVE_GEOMETRY_PLACEMENTS,
     });
   });
 });

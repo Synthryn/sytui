@@ -118,6 +118,8 @@ All notable changes to SyTUI are documented here. The format follows
 - `tailwind: { preset: "web" }` mounts a page written for a browser with its HTML tags and classes.
 - The `required` attribute type-checks on HTML form elements.
 - `layout: "pixels"` (or `SYTUI_LAYOUT=pixels`) places boxes at their CSS pixels where Kitty graphics draw the text. The default stays whole cells.
+- With `layout: "pixels"`, `font-mono` text stands where its box is and a click hits a box or popup exactly where it is drawn. Code keeps the terminal's cells.
+- `pixelRect` on `onFrameAccessibility` nodes and `getByTestId` matches: the box in device pixels, or `null` with the cell layout.
 
 ### Changed
 

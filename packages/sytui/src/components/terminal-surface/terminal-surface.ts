@@ -134,7 +134,11 @@ function frameRows(frame: CellSurfaceFrame, from: number, to: number, key: strin
         rowSegments(frame, row, spans).map((segment, index) =>
           createElement(
             "span",
-            { key: index, className: "font-mono", style: styleOf(styles.get(segment.styleId)) },
+            {
+              key: index,
+              className: "font-mono whitespace-pre-wrap",
+              style: styleOf(styles.get(segment.styleId)),
+            },
             segment.text,
           ),
         ),
@@ -148,7 +152,7 @@ function textRow(text: string, key: string): ReactElement {
   return createElement(
     "div",
     { key, className: "flex flex-row", style: { height: rowsHigh(1) } },
-    createElement("span", { className: "font-mono" }, text),
+    createElement("span", { className: "font-mono whitespace-pre-wrap" }, text),
   );
 }
 
