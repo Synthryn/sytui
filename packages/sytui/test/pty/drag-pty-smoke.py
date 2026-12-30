@@ -393,7 +393,9 @@ def fork_owned_pty(child_main):
     """
     previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, OWNER_CANCEL_SIGNALS)
     try:
-        child, master = pty.fork()
+        # Unlike pty.fork, fails when the machine is out of terminals: its fallback opens the
+        # legacy /dev/pty?? devices, which can block for good.
+        child, master = os.forkpty()
     except BaseException:
         signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
         raise

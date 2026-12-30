@@ -359,6 +359,26 @@ fn structural_input_caret_uses_only_grapheme_endpoints_and_wide_cell_affinity() 
 }
 
 #[test]
+fn a_blank_beside_the_text_gives_the_end_of_the_text_it_is_beside() {
+    // Ten cells, and three letters at the left of them, in the order of the text.
+    for value in ["abc", "\u{5d0}\u{5d1}\u{5d2}"] {
+        let session = NativeSession::with_event_limit(2);
+        let batch = caret_root_input_batch(1, value, false);
+        session
+            .commit_with_context_handle(&batch, caret_root_input_context())
+            .expect("input commit accepted");
+        drain_ready_events(&session, 1);
+        let receipt = session.hit_test_handle(8, 1, None).expect("hit test").expect("receipt");
+        let candidate = session
+            .input_caret_at_handle(&caret_query(receipt, value))
+            .expect("caret query")
+            .expect("input caret candidate");
+        let found = (candidate.source_offset_utf16, candidate.affinity.as_str());
+        assert_eq!(found, (3, "trailing"), "{value}");
+    }
+}
+
+#[test]
 fn structural_input_caret_accepts_a_direct_semantic_textbox_root() {
     let session = NativeSession::with_event_limit(2);
     let value = "Profiles";

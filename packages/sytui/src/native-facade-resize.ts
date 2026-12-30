@@ -30,7 +30,7 @@ export interface NativeFacadeResizeOptions {
 export function createNativeFacadeResizeHandler(
   options: NativeFacadeResizeOptions,
 ): (columns: number, rows: number) => Promise<NodeTerminalNativeInputResult | void> {
-  // The terminal's last reported size; a viewport left unchanged by a different size (a footer) is no clobber.
+  // The terminal's last reported size. A footer's viewport can stay the same while it changes.
   let reported = { columns: options.viewport.columns, rows: options.viewport.rows };
   // Reports may overlap; a refused one must not reach native after a newer size.
   let latest = 0;
@@ -57,12 +57,15 @@ export function createNativeFacadeResizeHandler(
     reported = { columns, rows };
     const renderDimensions = options.renderDimensions?.() ?? { columns, rows };
     if (
+      unchangedSize &&
       options.viewport.columns === renderDimensions.columns &&
       options.viewport.rows === renderDimensions.rows
     ) {
-      if (unchangedSize) options.repaint();
+      options.repaint();
       return;
     }
+    // A footer in a taller or shorter terminal has the same viewport and a new place, so it is
+    // painted too.
     options.viewport.columns = renderDimensions.columns;
     options.viewport.rows = renderDimensions.rows;
     const viewportEpoch = options.viewportEpoch() + 1n;

@@ -489,6 +489,19 @@ impl ShapedText {
         Some(self.slots[index].leading())
     }
 
+    /// The left and right edge of the grapheme that starts at source byte `byte`.
+    #[must_use]
+    pub fn grapheme_edges(&self, byte: usize) -> Option<(f32, f32)> {
+        let index = self.slots.binary_search_by_key(&byte, |slot| slot.bytes.start).ok()?;
+        Some((self.slots[index].lo, self.slots[index].hi))
+    }
+
+    /// Whether any grapheme of the line reads from right to left.
+    #[must_use]
+    pub fn has_right_to_left(&self) -> bool {
+        self.slots.iter().any(|slot| slot.rtl)
+    }
+
     /// X of the logical start (`start`) or end of the line.
     fn line_edge(&self, start: bool) -> f32 {
         if start == self.rtl { self.advance } else { 0.0 }

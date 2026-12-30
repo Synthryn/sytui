@@ -161,12 +161,12 @@ impl TextRunBuffer {
     /// Returns [`TextRunError`] when the viewport or options exceed their bounds.
     pub fn layout_with_input_viewport(
         &self,
-        columns: usize,
-        rows: usize,
+        (columns, rows): (usize, usize),
         top_line: usize,
         left_column: usize,
         wrap: InputWrap,
         options: TextLayoutOptions,
+        alignment: TextAlign,
     ) -> Result<TextFrame, TextRunError> {
         validate_layout_options(columns, options, self.source_length)?;
         validate_dimensions(columns, rows)?;
@@ -176,7 +176,7 @@ impl TextRunBuffer {
                 columns,
                 options,
                 Some(row_limit.max(rows)),
-                TextAlign::Start,
+                alignment,
                 wrap == InputWrap::Word,
             )?;
             let top_line = top_line.min(laid_out.rows().saturating_sub(rows));
@@ -230,7 +230,8 @@ impl TextRunBuffer {
                 break;
             }
         }
-        let (spans, cursor_location) = state.finish(self.source_length);
+        let (mut spans, mut cursor_location) = state.finish(self.source_length);
+        align_spans(&mut spans, &mut cursor_location, columns, alignment);
 
         let mut grid = CellGrid::new(columns, rows)?;
         for span in &spans {
@@ -345,7 +346,7 @@ fn align_spans(
     columns: usize,
     alignment: TextAlign,
 ) {
-    if alignment == TextAlign::Start || spans.is_empty() {
+    if alignment == TextAlign::Start {
         return;
     }
     let rows = spans.iter().map(|span| span.row).max().unwrap_or(0).saturating_add(1);

@@ -176,16 +176,16 @@ const SIDEBAR_CLASS_NAME =
 export function Sidebar(props: SidebarProps): ReactElement {
   const { side = "left", collapsible = "offcanvas" } = props;
   const provider = useProvider("Sidebar");
-  const { locale, direction } = useLocale();
+  const { locale } = useLocale();
   // The sides are physical, while the row beside the content starts at the right in right-to-left.
-  const isFirst = (side === "left") === (direction === "ltr");
+  const place = side === "left" ? "order-first rtl:order-last" : "order-last rtl:order-first";
   const isExpanded = collapsible === "none" || provider.isExpanded;
   const isIconOnly = !isExpanded && collapsible === "icon";
   const state = isExpanded ? "expanded" : "collapsed";
   const resolved = useRenderProps({
     ...props,
     values: { isExpanded, state },
-    defaultClassName: `${SIDEBAR_CLASS_NAME} ${isIconOnly ? "w-[8ch]" : "w-[28ch]"} ${side === "left" ? "border-r" : "border-l"} ${isFirst ? "" : "order-last"}`,
+    defaultClassName: `${SIDEBAR_CLASS_NAME} ${isIconOnly ? "w-[8ch]" : "w-[28ch]"} ${side === "left" ? "border-r" : "border-l"} ${place}`,
   });
   const refProp = useRefProp(props);
   const ownId = useId();

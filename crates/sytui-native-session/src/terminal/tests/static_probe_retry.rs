@@ -209,12 +209,11 @@ fn late_sizes_turn_on_graphics(give_up: fn(&mut NativeTerminal)) {
     let mut terminal = bound_probing_terminal();
     observe(&mut terminal, InputReplyKind::Csi, "c", "62;22");
     observe(&mut terminal, InputReplyKind::Csi, "y", "2026;2");
-    // The start-up batch holds graphics guards of its own; the proof is asked after the sizes.
-    terminal.take_output(1 << 20).expect("start-up queries");
-    let mut pending = Vec::new();
-    while kitty_reply_command(&pending).is_none() {
+    // This terminal's questions went together, the graphics one last; its turn follows the sizes.
+    let mut pending = terminal.take_output(1 << 20).expect("start-up queries");
+    while terminal.kitty_probe.as_ref().is_some_and(|probe| probe.token().is_none()) {
         give_up(&mut terminal);
-        pending = terminal.take_output(1 << 20).expect("next query");
+        pending.extend(terminal.take_output(1 << 20).expect("next query"));
     }
     while let Some(command) = kitty_reply_command(&pending) {
         let deleted = String::from_utf8_lossy(&pending).contains("a=d");
@@ -227,6 +226,21 @@ fn late_sizes_turn_on_graphics(give_up: fn(&mut NativeTerminal)) {
     observe(&mut terminal, InputReplyKind::Csi, "t", "4;384;640");
     observe(&mut terminal, InputReplyKind::Csi, "t", "6;16;8");
     assert!(terminal.renders_kitty_graphics());
+}
+
+#[test]
+fn a_terminal_without_pictures_that_answered_is_asked_the_rest_together() {
+    let mut terminal = bound_probing_terminal();
+    terminal.take_output(1 << 20).expect("first questions");
+
+    observe(&mut terminal, InputReplyKind::Csi, "c", "62;22");
+
+    let asked = terminal.take_output(1 << 20).expect("next questions");
+    let asked = String::from_utf8_lossy(&asked);
+    for question in ["\x1b[?2026$p", "\x1b[14t", "\x1b[16t", "\x1b_Gi="] {
+        assert!(asked.contains(question), "{question:?} is missing from {asked:?}");
+    }
+    assert_eq!(asked.matches("\x1b[c").count(), 4, "each is ended on its own: {asked:?}");
 }
 
 #[test]

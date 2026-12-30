@@ -395,7 +395,7 @@ impl LayoutMapper {
                 align: match retained.text_side() {
                     TextAlign::Start => LayoutTextAlign::Start,
                     TextAlign::Center => LayoutTextAlign::Center,
-                    TextAlign::End => LayoutTextAlign::End,
+                    TextAlign::End | TextAlign::EndBeforeCaret => LayoutTextAlign::End,
                 },
                 ascii: retained.resolved_ascii,
             };

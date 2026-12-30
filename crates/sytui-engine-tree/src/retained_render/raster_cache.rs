@@ -1,3 +1,6 @@
+//! Rasterized groups kept across frames, bounded by bytes and entries, and how far the ink of a
+//! text reaches.
+
 use std::collections::BTreeMap;
 
 use super::raster_key::RasterKey;

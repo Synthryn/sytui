@@ -11,6 +11,7 @@ import { Button } from "../../src/components/button/index.ts";
 import { Dialog } from "../../src/components/dialog/index.ts";
 import { DialogTrigger } from "../../src/components/popover/index.ts";
 import { Sheet, type SheetSide } from "../../src/components/sheet/index.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -63,6 +64,25 @@ describe("Sheet", () => {
     await view.user.press(view.getByText("open"));
     await elapse(view);
     expect(panelRect(refs)).toMatchObject(expected);
+  });
+
+  it.each([
+    ["he-IL", {}],
+    ["en-US", { dir: "rtl" }],
+    ["he-IL", { dir: "ltr" }],
+    ["en-US", { style: { direction: "rtl" } }],
+  ] as const)("keeps its left and right sides in %s inside %j", async (locale, props) => {
+    for (const [side, column] of [
+      ["left", 0],
+      ["right", SIZE.columns / 2],
+    ] as const) {
+      const refs: { panel?: DirectHandle | null } = {};
+      const scope = h("div", { ...props, className: "w-full h-full" }, page(side, refs, []));
+      const view = await mount(h(I18nProvider, { locale }, scope), SIZE);
+      await view.user.press(view.getByText("open"));
+      await elapse(view);
+      expect(panelRect(refs)).toMatchObject({ column, width: SIZE.columns / 2 });
+    }
   });
 
   it.each([

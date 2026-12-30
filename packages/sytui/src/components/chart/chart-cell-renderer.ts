@@ -20,7 +20,7 @@ import {
   chartSeriesMarker,
 } from "./chart-model.ts";
 
-export type ChartCellMode = "text" | "blocks" | "braille" | "table";
+export type ChartCellMode = "text" | "blocks" | "sextants" | "braille" | "table";
 export type ChartUnicodeProfile = "unicode" | "ascii" | UnicodeProfileId;
 
 export interface ChartCellRenderOptions extends ChartGeometryOptions {
@@ -141,8 +141,7 @@ export function renderChartRuns(
   const height = boundedDimension(options.height ?? DEFAULT_CHART_HEIGHT);
   const ascii = options.profile === "ascii";
   const requestedMode = options.mode ?? "blocks";
-  const mode: ChartCellMode =
-    ascii && (requestedMode === "blocks" || requestedMode === "braille") ? "text" : requestedMode;
+  const mode: ChartCellMode = ascii && requestedMode !== "table" ? "text" : requestedMode;
   assertBoundedRenderArea(width, height);
   if (mode === "table" || !boundedModel.series.some((series) => series.validPointCount > 0)) {
     const tabular = chartTabularRows(
@@ -159,9 +158,9 @@ export function renderChartRuns(
   }
   const geometry = createChartGeometry(boundedModel, { ...options, height, width });
   const showAxes = options.showAxes !== false;
-  return mode === "braille"
-    ? renderBraille(boundedModel, geometry, width, height, showAxes)
-    : renderBlocks(boundedModel, geometry, width, height, showAxes, ascii || mode === "text");
+  if (mode === "braille") return renderBraille(boundedModel, geometry, width, height, showAxes);
+  if (mode === "sextants") return renderSextants(boundedModel, geometry, width, height, showAxes);
+  return renderBlocks(boundedModel, geometry, width, height, showAxes, ascii || mode === "text");
 }
 
 /** Truncate a string at a complete grapheme and terminal-cell boundary. */
@@ -265,6 +264,141 @@ function drawSeriesBars<T>(
   drawBars(grid, columns, plot, glyph, baseline);
 }
 
+/** A sextant cell is two dots wide and three high. */
+const SEXTANT_DOTS = Object.freeze([
+  [0, 0, 1],
+  [1, 0, 2],
+  [0, 1, 4],
+  [1, 1, 8],
+  [0, 2, 16],
+  [1, 2, 32],
+] as const);
+
+/**
+ * The character showing the dots of `mask`. The block of sextants leaves out the empty cell, the
+ * two half columns and the full cell, which older blocks already hold.
+ */
+function sextantGlyph(mask: number): string {
+  if (mask === 0) return " ";
+  if (mask === 21) return "▌";
+  if (mask === 42) return "▐";
+  if (mask === 63) return "█";
+  return String.fromCodePoint(0x1_fb00 + mask - 1 - Number(mask > 21) - Number(mask > 42));
+}
+
+/** Line-drawing axes with each series in sextant dots, three times as fine as blocks upwards. */
+function renderSextants(
+  model: ChartModel,
+  geometry: ChartGeometry,
+  width: number,
+  height: number,
+  showAxes: boolean,
+): ChartCellRun[][] {
+  const grid = blankGrid(width, height);
+  const owners = ownerGrid(width, height);
+  const { plot } = geometry;
+  if (showAxes) {
+    drawGridAxes(grid, plot, LINE_AXES);
+    drawGridTicks(grid, geometry, LINE_AXES);
+  }
+  // A value stands on the middle dot of its cell row, so lines meet the labels beside them.
+  const dots: ChartGeometry = {
+    ...geometry,
+    plot: {
+      ...plot,
+      left: plot.left * 2,
+      width: plot.width * 2,
+      top: plot.top * 3 + 1,
+      height: (plot.height - 1) * 3 + 1,
+    },
+  };
+  const masks = Array.from({ length: height }, () => Array<number>(width).fill(0));
+  const marks: { x: number; y: number; glyph: string; series: number }[] = [];
+  for (const [index, series] of model.series.entries()) {
+    const layer = blankDots(width * 2, height * 3);
+    const line = blankDots(width * 2, height * 3);
+    const points = chartPointSequence(series, model, dots);
+    const cells = chartPointSequence(series, model, geometry);
+    if (series.kind === "bar") {
+      drawSextantBars(layer, cells, series, model, geometry);
+    } else {
+      drawLines(line, points, true);
+      drawLines(layer, points, true);
+      if (series.kind === "area") shadeBelow(layer, plot.bottom * 3 + 2);
+      const marker = chartSeriesMarker(model, index);
+      if (marker !== undefined) {
+        for (const at of cells) {
+          if (at !== null) marks.push({ x: at.x, y: at.y, glyph: marker, series: index });
+        }
+      }
+    }
+    for (const [y, row] of masks.entries()) {
+      for (const x of row.keys()) {
+        let mask = 0;
+        let stroke = series.kind === "bar";
+        for (const [dx, dy, bit] of SEXTANT_DOTS) {
+          if (layer[y * 3 + dy]?.[x * 2 + dx]) mask |= bit;
+          if (line[y * 3 + dy]?.[x * 2 + dx]) stroke = true;
+        }
+        // An area's fill never covers what an earlier series or the axes drew, and a line drawn
+        // over a fill replaces it instead of merging into a solid cell.
+        if (mask === 0 || (!stroke && grid[y]?.[x] !== " ")) continue;
+        const merged = stroke ? (row[x] ?? 0) | mask : mask;
+        if (stroke) row[x] = merged;
+        paintCell(grid, y, x, sextantGlyph(merged));
+        paintCell(owners, y, x, index);
+      }
+    }
+  }
+  for (const mark of marks) {
+    paintCell(grid, mark.y, mark.x, mark.glyph);
+    paintCell(owners, mark.y, mark.x, mark.series);
+  }
+  return grid.map((row, y) => cellRuns(row, owners[y] ?? []));
+}
+
+/**
+ * Bars from the zero row, as wide in cells as in blocks. Their height is in thirds of the rows
+ * between zero and the end of their side of it, and no value other than zero loses its bar.
+ */
+function drawSextantBars(
+  layer: boolean[][],
+  cells: readonly (Point | null)[],
+  series: ChartModel["series"][number],
+  model: ChartModel,
+  geometry: ChartGeometry,
+): void {
+  const { plot } = geometry;
+  const slot = chartBarSlot(series, model, plot.width);
+  const start = slot.index * slot.width - Math.floor((slot.count * slot.width) / 2);
+  const zeroRatio = scaleChartValue(0, model.scales.y) ?? 0;
+  const zero = zeroRow(model, geometry);
+  for (const point of cells) {
+    if (point === null || point.value === 0) continue;
+    const up = point.value > 0;
+    const reach = (scaleChartValue(point.value, model.scales.y) ?? zeroRatio) - zeroRatio;
+    const share = reach / (up ? 1 - zeroRatio : -zeroRatio);
+    const rows = up ? zero - plot.top + 1 : plot.bottom - zero + 1;
+    const thirds = Math.max(1, Math.round(share * rows * 3));
+    const top = up ? zero * 3 + 3 - thirds : zero * 3;
+    for (let column = 0; column < slot.width * 2; column += 1) {
+      const x = Math.max(plot.left, Math.min(plot.right, point.x + start + (column >> 1)));
+      for (let y = top; y < top + thirds; y += 1) paintCell(layer, y, x * 2 + (column & 1), true);
+    }
+  }
+}
+
+/** Every other dot under the highest dot of each column, down to `bottom`. */
+function shadeBelow(layer: boolean[][], bottom: number): void {
+  for (let x = 0; x < (layer[0]?.length ?? 0); x += 1) {
+    const top = layer.findIndex((row) => row[x] === true);
+    if (top === -1) continue;
+    for (let y = top + 1; y <= bottom; y += 1) {
+      if ((x + y) % 2 === 0) paintCell(layer, y, x, true);
+    }
+  }
+}
+
 function renderBraille(
   model: ChartModel,
   geometry: ChartGeometry,
@@ -272,7 +406,7 @@ function renderBraille(
   height: number,
   showAxes: boolean,
 ): ChartCellRun[][] {
-  const pixels = blankPixels(width, height);
+  const pixels = blankDots(width * 2, height * 4);
   const owners = ownerGrid(width, height);
   const plot = {
     x: geometry.plot.left * 2,
@@ -288,7 +422,7 @@ function renderBraille(
     const points = chartPointSequence(series, model, geometry).map((point) =>
       point === null ? null : { value: point.value, x: point.x * 2, y: point.y * 4 },
     );
-    const layer = blankPixels(width, height);
+    const layer = blankDots(width * 2, height * 4);
     if (series.kind === "bar") {
       const slot = chartBarSlot(series, model, geometry.plot.width);
       const start = (slot.index * slot.width - Math.floor((slot.count * slot.width) / 2)) * 2;
@@ -357,9 +491,9 @@ function ownerGrid(width: number, height: number): (number | null)[][] {
   return Array.from({ length: height }, () => Array<number | null>(width).fill(null));
 }
 
-/** The braille dots of a `width` x `height` cell plot, two by four per cell. */
-function blankPixels(width: number, height: number): boolean[][] {
-  return Array.from({ length: height * 4 }, () => Array<boolean>(width * 2).fill(false));
+/** An unlit plot of `wide` by `high` dots. */
+function blankDots(wide: number, high: number): boolean[][] {
+  return Array.from({ length: high }, () => Array<boolean>(wide).fill(false));
 }
 
 function drawGridAxes(grid: string[][], plot: ChartGeometry["plot"], axes: typeof LINE_AXES): void {

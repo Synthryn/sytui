@@ -254,6 +254,9 @@ pub(crate) struct RetainedNode {
     /// Font size, weight, family and alignment after inheritance. Maintained with
     /// `resolved_foreground`.
     pub(crate) resolved_type: ResolvedType,
+    /// CSS `caret-color` after inheritance: the node's own, else the parent's. Maintained with
+    /// `resolved_foreground`.
+    pub(crate) resolved_caret: Option<String>,
     pub(crate) dirty: DirtyState,
 }
 
@@ -275,6 +278,7 @@ impl RetainedNode {
             authoring: None,
             custom_paint: None,
             resolved_foreground: None,
+            resolved_caret: None,
             resolved_backdrop: None,
             resolved_filter: None,
             resolved_emphasis: None,
@@ -298,7 +302,14 @@ impl RetainedNode {
         match (self.resolved_type.align.as_deref(), self.resolved_rtl) {
             (Some("center"), _) => TextAlign::Center,
             (Some("left"), _) | (Some("end"), true) => TextAlign::Start,
-            (Some("right"), _) | (Some("end"), false) | (_, true) => TextAlign::End,
+            (Some("right"), _) | (Some("end"), false) | (_, true) => {
+                // Focused or not, so the text stays where it is when the caret comes.
+                if self.properties.contains_key("inputFocused") {
+                    TextAlign::EndBeforeCaret
+                } else {
+                    TextAlign::End
+                }
+            }
             (_, false) => TextAlign::Start,
         }
     }

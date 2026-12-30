@@ -42,7 +42,7 @@ pub(super) fn input_layout_options(
     Ok(TextLayoutOptions { selection, cursor })
 }
 
-/// The authored `caret-color` as RGB, or the colour of the text it stands in: `auto` and
+/// The `caret-color` of the input or of the nearest ancestor that sets one, as RGB, or the colour of the text it stands in: `auto` and
 /// `currentcolor` retain nothing. The first sixteen palette colours have no fixed RGB, so they
 /// count as no colour.
 fn caret_color(node: &crate::node::RetainedNode) -> Option<[u8; 3]> {
@@ -59,8 +59,7 @@ fn caret_color(node: &crate::node::RetainedNode) -> Option<[u8; 3]> {
 }
 
 fn authored_caret_color(node: &crate::node::RetainedNode) -> Option<[u8; 3]> {
-    let PropertyValue::Text(value) = node.styles.get("caret-color")? else { return None };
-    let hex = value.as_str().strip_prefix("truecolor:")?;
+    let hex = node.resolved_caret.as_deref()?.strip_prefix("truecolor:")?;
     let channel = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
     Some([channel(0)?, channel(2)?, channel(4)?])
 }

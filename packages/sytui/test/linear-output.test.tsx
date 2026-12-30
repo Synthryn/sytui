@@ -1,7 +1,15 @@
 import { EventEmitter } from "node:events";
-import { createElement as h, useState } from "react";
+import { createElement as h, type ReactElement, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Button } from "../src/components/button/button.ts";
+import {
+  Button,
+  Dialog,
+  DialogTrigger,
+  Heading,
+  Modal,
+  ModalOverlay,
+  Text,
+} from "../src/components/index.ts";
 import { frameSpeaker } from "../src/linear-output.ts";
 import { run } from "../src/react-app.ts";
 import { TestInputStream, TestOutputStream } from "../src/testing-streams.ts";
@@ -234,5 +242,74 @@ describe("linear mode echo", () => {
     expect(await typed("two\t", "hidden")).toBe(
       "Prompt: two\r\nToken, textbox\r\nToken: hidden\r\n",
     );
+  });
+});
+
+const deleteScreen = (body: ReactNode, role: "dialog" | "alertdialog" = "dialog") =>
+  h(
+    DialogTrigger,
+    null,
+    h(Button, { autoFocus: true }, "Open"),
+    h(
+      ModalOverlay,
+      null,
+      h(
+        Modal,
+        null,
+        h(
+          Dialog,
+          { role, ...(role === "alertdialog" ? { "aria-describedby": "why" } : {}) },
+          h(Heading, { slot: "title" }, "Delete file?"),
+          body,
+          h(Button, null, "More"),
+        ),
+      ),
+    ),
+  );
+
+/** The lines written from opening the dialog with Enter until Escape has closed it. */
+async function openAndClose(screen: ReactElement): Promise<string[]> {
+  const input = new TestInputStream(80, 24);
+  const output = new RecordingOutput(80, 24);
+  const handle = run(screen, { linear: true, advanced: { input, output } });
+  await handle.whenIdle();
+  output.text = "";
+  input.feed("\r");
+  await vi.waitFor(() => expect(output.text).toContain("More, button"));
+  input.feed("\u001b");
+  await vi.waitFor(() => expect(output.text).toContain("Open, button"));
+  await handle.whenIdle();
+  handle.exit();
+  await handle.waitUntilExit();
+  return output.text.split("\r\n").filter((line) => line !== "" && !line.startsWith("\u001b"));
+}
+
+describe("linear mode dialogs", () => {
+  beforeEach(() => vi.stubEnv("TERM", "xterm-256color"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("says a dialog's name and text once, then the control, then where focus returns", async () => {
+    const body = h(
+      "div",
+      null,
+      h("p", null, "It cannot be ", h("strong", null, "undone"), "."),
+      h(Text, { slot: "description" }, "The copy stays."),
+    );
+    expect(await openAndClose(deleteScreen(body))).toEqual([
+      "Delete file?, dialog",
+      "It cannot be undone. The copy stays.",
+      "More, button",
+      "Open, button",
+    ]);
+  });
+
+  it("says the description a dialog names in place of its whole text", async () => {
+    const body = h("div", null, h("p", { id: "why" }, "This removes it."), h("p", null, "Details"));
+    expect(await openAndClose(deleteScreen(body, "alertdialog"))).toEqual([
+      "Delete file?, alertdialog",
+      "This removes it.",
+      "More, button",
+      "Open, button",
+    ]);
   });
 });

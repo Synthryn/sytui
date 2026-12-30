@@ -16,6 +16,7 @@ import {
 import { createComponentScheme } from "./component-scheme.ts";
 import { createClassPolicy } from "./react/direct/classes.ts";
 import type { DirectInstance } from "./react/direct/contract.ts";
+import { isInlineTag } from "./react/direct/html.ts";
 import {
   createDirectEnvironment,
   type DirectEnvironmentOptions,
@@ -501,43 +502,39 @@ function readThemeSource(theme: string): { sheet: WebStylesheet | null; css: str
   }
 }
 
-/** Adds the text of the leaves of `from` to `blanks`; false at the first that is more than blanks. */
-function gatherBlanks(from: DirectInstance, blanks: Map<string, string>): boolean {
-  if (from.text === null) return from.children.every((child) => gatherBlanks(child, blanks));
-  if (/\S/u.test(from.text)) return false;
-  blanks.set(from.handle.node.toString(10), from.text);
-  return true;
-}
-
-/** The leaves of blanks between `leaf` and the next text of the line it is in. */
-function blanksAfter(leaf: DirectInstance): ReadonlyMap<string, string> {
-  const blanks = new Map<string, string>();
-  let at = leaf;
-  while (at.parent !== null && at.props["data-text-line"] === undefined) {
-    const { children } = at.parent;
-    for (let index = children.indexOf(at) + 1; index < children.length; index += 1) {
-      const next = children[index];
-      if (next !== undefined && !gatherBlanks(next, blanks)) return blanks;
-    }
-    at = at.parent;
-  }
-  return blanks;
+/** The texts in `from` by node id, in document order. */
+function textsIn(from: DirectInstance, texts = new Map<string, string>()): Map<string, string> {
+  if (from.text !== null) texts.set(from.handle.node.toString(10), from.text);
+  for (const child of from.children) textsIn(child, texts);
+  return texts;
 }
 
 /** The source text a painted node came from, with the line and the box that hold it. */
 function sourceTextOf(graph: ReturnType<typeof createHostLink>["graph"], node: string) {
   const instance = graph.resolve(BigInt(node));
   if (instance === undefined || instance.text === null) return undefined;
-  let line: string | null = null;
+  let line: DirectInstance | null = null;
+  let row: DirectInstance | null = null;
+  let block: DirectInstance | null = null;
   let box: string | null = null;
   let cell: string | null = null;
   for (let up = instance.parent; up !== null; up = up.parent) {
     if (up.tag === "td" || up.tag === "th") cell ??= up.handle.node.toString(10);
-    if (up.props["data-text-line"] !== undefined) line ??= up.handle.node.toString(10);
+    if (up.tag === "tr") row ??= up;
+    if (up.props["data-text-line"] !== undefined) line ??= up;
+    if (!isInlineTag(up.tag)) block ??= up;
     const name: unknown = up.props["data-selection-box"];
     if (typeof name === "string") box ??= name;
   }
-  return { text: instance.text, line, blanksAfter: () => blanksAfter(instance), box, cell };
+  const flow = (cell === null ? line : row) ?? block ?? instance;
+  return {
+    text: instance.text,
+    line: line?.handle.node.toString(10) ?? null,
+    flow: flow.handle.node.toString(10),
+    texts: () => textsIn(flow),
+    box,
+    cell,
+  };
 }
 
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {

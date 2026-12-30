@@ -3,7 +3,8 @@
 
 import { __unstable__loadDesignSystem } from "tailwindcss";
 import { judgeClasses } from "./lint/verdicts.ts";
-import { createTailwindCompiler, tailwindSource } from "./tailwind/compiler.ts";
+import { createTailwindCompiler } from "./tailwind/compiler.ts";
+import { tailwindSource } from "./tailwind/source.ts";
 import { withComponentTheme } from "./tailwind/default-compiler.ts";
 
 /** One compiler holds only so many classes. */

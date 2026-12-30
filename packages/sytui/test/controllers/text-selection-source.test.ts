@@ -53,9 +53,22 @@ const TEXTS: Readonly<Record<string, readonly [text: string, line: string | null
   narrow: ["all if (five) or", null],
   name: ["name", "cell1"],
   value: ["value", "cell2"],
+  hebrew: ["שלום abc.", null],
+  phrase: ["אב one two", null],
+  one: ["ראה ", "line6"],
+  code: ["npm i", "line6"],
+  two: [" עכשיו.", "line6"],
 };
 
 const cells: Readonly<Record<string, string>> = { name: "td1", value: "td2" };
+const flows: Readonly<Record<string, string>> = { name: "tr", value: "tr" };
+
+const textsOf = (flow: string): ReadonlyMap<string, string> =>
+  new Map(
+    Object.entries(TEXTS)
+      .filter(([node, [, line]]) => (flows[node] ?? line ?? node) === flow)
+      .map(([node, [text]]) => [node, text]),
+  );
 
 function controller(value: TextSelectionFrame): TextSelectionController {
   const selection = new TextSelectionController({ frame: value });
@@ -66,7 +79,8 @@ function controller(value: TextSelectionFrame): TextSelectionController {
       : {
           text: entry[0],
           line: entry[1],
-          blanksAfter: () => new Map(node === "bold" ? [["space", " "]] : []),
+          flow: flows[node] ?? entry[1] ?? node,
+          texts: () => textsOf(flows[node] ?? entry[1] ?? node),
           box: null,
           cell: cells[node] ?? null,
         };
@@ -123,6 +137,101 @@ function doubleClick(selection: TextSelectionController, column: number): string
   selection.pointer({ ...at, action: "release" });
   return selection.copy();
 }
+
+describe("a line of right-to-left text", () => {
+  // "שלום abc.": the letters stand in the order they are read in, the words from the right.
+  const words = frame(12, 1, [
+    { node: "hebrew", row: 0, column: 3, start: 8, text: "." },
+    { node: "hebrew", row: 0, column: 4, start: 5, text: "abc" },
+    { node: "hebrew", row: 0, column: 7, start: 4, text: " " },
+    { node: "hebrew", row: 0, column: 8, text: "שלום" },
+  ]);
+
+  it("copies its words in the order they are read in", () => {
+    expect(drag(controller(words), [3, 0], [11, 0])).toBe("שלום abc.");
+    expect(drag(controller(words), [11, 0], [3, 0])).toBe("שלום abc.");
+  });
+
+  it("copies the part that is selected in the same order", () => {
+    expect(drag(controller(words), [5, 0], [9, 0])).toBe("של bc");
+    expect(drag(controller(words), [3, 0], [6, 0])).toBe("abc.");
+  });
+
+  it("keeps words apart whose blank has no cell and whose letters between are not selected", () => {
+    const tight = frame(12, 1, [
+      { node: "hebrew", row: 0, column: 4, start: 8, text: "." },
+      { node: "hebrew", row: 0, column: 5, start: 5, text: "abc" },
+      { node: "hebrew", row: 0, column: 8, text: "שלום" },
+    ]);
+    expect(drag(controller(tight), [7, 0], [9, 0])).toBe("של c");
+    expect(drag(controller(tight), [4, 0], [11, 0])).toBe("שלום abc.");
+  });
+
+  it("copies one blank where the selection takes one and skips words after it", () => {
+    // "one two" of "אב one two" from the left, then the blank and the word at the right.
+    const line = frame(12, 1, [
+      { node: "phrase", row: 0, column: 2, start: 3, text: "one two" },
+      { node: "phrase", row: 0, column: 9, start: 2, text: " " },
+      { node: "phrase", row: 0, column: 10, text: "אב" },
+    ]);
+    expect(drag(controller(line), [6, 0], [11, 0])).toBe("אב two");
+  });
+
+  it("copies elements in the order of the document", () => {
+    const line = frame(20, 1, [
+      { node: "two", row: 0, column: 2, start: 6, text: "." },
+      { node: "two", row: 0, column: 3, start: 1, text: "עכשיו" },
+      { node: "two", row: 0, column: 8, text: " " },
+      { node: "code", row: 0, column: 10, text: "npm i" },
+      { node: "one", row: 0, column: 16, start: 3, text: " " },
+      { node: "one", row: 0, column: 17, text: "ראה" },
+    ]);
+    expect(drag(controller(line), [2, 0], [19, 0])).toBe("ראה npm i עכשיו.");
+    expect(drag(controller(line), [10, 0], [19, 0])).toBe("ראה npm i");
+  });
+
+  it("copies the cells of a table row from the first one", () => {
+    const table = frame(20, 1, [
+      { node: "value", row: 0, column: 2, text: "value" },
+      { node: "name", row: 0, column: 16, text: "name" },
+    ]);
+    expect(drag(controller(table), [2, 0], [19, 0])).toBe("name\tvalue");
+  });
+
+  /** "שלום" and "abc" as pixels draw them: from the right, two letters or a blank to a cell. */
+  const drawn: TextSelectionFrame = {
+    unicodeProfile: UNICODE_PROFILE_ID,
+    columns: 8,
+    rows: 1,
+    spans: (
+      [
+        ["c.", 7],
+        ["ab", 5],
+        ["ם ", 3],
+        ["לו", 1],
+        ["ש", 0],
+      ] as const
+    ).map(([text, sourceStart], column) => ({
+      row: 0,
+      column,
+      width: 1,
+      text,
+      sourceNode: "hebrew",
+      sourceStart,
+      sourceEnd: sourceStart + text.length,
+    })),
+  };
+
+  it.each([
+    [0, "abc"],
+    [1, "abc"],
+    [2, "שלום"],
+    [3, "שלום"],
+    [4, "שלום"],
+  ])("takes only the word under column %i", (column, word) => {
+    expect(doubleClick(controller(drawn), column)).toBe(word);
+  });
+});
 
 describe("a double click where letters share a cell", () => {
   it("copies the blank between two elements once, drawn or swallowed by a line break", () => {
@@ -255,7 +364,8 @@ describe("selection boxes", () => {
     selection.setSource((node) => ({
       text: { old1: "one", new1: "uno", old2: "two", new2: "dos" }[node] ?? "",
       line: node,
-      blanksAfter: () => new Map(),
+      flow: node,
+      texts: () => new Map(),
       box: node.startsWith("old") ? "old" : "new",
       cell: null,
     }));

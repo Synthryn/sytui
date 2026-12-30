@@ -51,7 +51,9 @@ element (`hover:`, `group-hover:`, `data-[selected]:`, `has-[...]:`) instead of 
 ## What is refused or skipped
 
 - A rule whose selector has no class is logged at start as `sytui.tailwind.rule-never-applies`.
-- `prefix(...)`, `--*: initial`, `@import`, `@plugin` and `@config` are refused.
+- `@import`, `@plugin` and `@config` are refused, except imports of `tailwindcss`.
+- `prefix(...)` and resets such as `--*: initial` leave the built-in components as they are: see
+  [Themes](api.md#themes).
 - A `ThemeProvider` theme carries tokens: see [Themes](api.md#themes).
 - Your own `@keyframes` are not played; `animate-spin`, `-ping`, `-pulse` and `-bounce` are.
 - A declaration the engine cannot draw is dropped with a warning: see [Limitations](../limitations.md).

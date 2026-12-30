@@ -2,17 +2,21 @@
 //! children, and each atomic box as a root of its own, solved before the lines that hold it.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use taffy::Point;
-use taffy::prelude::{AvailableSpace, NodeId, Position, Size, Style};
+use taffy::prelude::{
+    AvailableSpace, Dimension, LengthPercentageAuto, NodeId, Position, Size, Style,
+};
 
 use super::super::helpers::{IdMap, overflow_axes};
 use super::super::inline::{Atom, InlineContent, Level, Segment, level};
 use super::super::limits::LayoutError;
 use super::super::model::{LayoutLength, LayoutNode, LayoutOverflow, LayoutSize};
-use super::super::style::LayoutDisplay;
+use super::super::style::{LayoutCalc, LayoutDisplay};
 use super::convert::{columns, float};
 use super::measure::Measure;
+use super::refine::CalcBasis;
 use super::solved::nearest_row;
 use super::{FRAME, LayoutTree, Leaf, ParentContext, SolvedBox, SyncedKids};
 
@@ -23,10 +27,7 @@ const MAX_FITS: usize = 3;
 #[derive(Clone, Debug)]
 struct AtomKid {
     id: u64,
-    /// Whether its width is a share of the line's.
-    share: bool,
-    /// The basis points of the line's width it may at most take.
-    limit: Option<u32>,
+    shares: Shares,
     /// Its exact width when nothing bounds it, and what it then takes of its line.
     natural: Option<(f32, Atom)>,
     /// The width its layout in the runtime tree is for. None for a box that was not solved as a
@@ -38,13 +39,83 @@ struct AtomKid {
     atom: Atom,
 }
 
-/// The width an atomic box is solved in.
+/// The room an atomic box is solved in: without either, as much as its content asks for.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Room {
+    /// The width of the line, for a box that has to fit it.
+    width: Option<f32>,
+    /// What the shares in its sizes refer to.
+    basis: Option<Basis>,
+}
+
+/// The containing block of an atomic box.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Room {
-    /// As much as its content asks for.
-    Natural,
-    /// As wide as the line it stands in.
-    Line(f32),
+struct Basis {
+    width: f32,
+    /// None when it follows the content.
+    height: Option<f32>,
+}
+
+const NATURAL: Room = Room { width: None, basis: None };
+
+/// The sizes of an atomic box that are shares of its containing block, with percentages in basis
+/// points.
+#[derive(Clone, Debug)]
+struct Shares {
+    calc: Option<Arc<[LayoutCalc]>>,
+    size: Size<Option<u32>>,
+    min: Size<Option<u32>>,
+    max: Size<Option<u32>>,
+}
+
+impl Shares {
+    fn of(node: &LayoutNode) -> Self {
+        let bounds = node.percent_bounds;
+        let share = |length| match length {
+            LayoutLength::Percent(points) => Some(points),
+            _ => None,
+        };
+        Self {
+            calc: (!node.calc.is_empty()).then(|| node.calc.clone().into()),
+            size: Size { width: share(node.width), height: share(node.height) },
+            min: Size { width: bounds.min_width, height: bounds.min_height },
+            max: Size { width: bounds.max_width, height: bounds.max_height },
+        }
+    }
+
+    fn any(&self) -> bool {
+        self.calc.is_some()
+            || [self.size, self.min, self.max]
+                .iter()
+                .any(|size| size.width.is_some() || size.height.is_some())
+    }
+
+    /// Write what they come to, in whole cells, into the style the box was lowered to.
+    fn write(&self, style: &mut Style, basis: &CalcBasis) {
+        let wide = |points| part(points, basis.containing.width).round();
+        // A share of a height that follows the content is `auto`.
+        let tall = |points| basis.definite.then(|| part(points, basis.containing.height).round());
+        if let Some(points) = self.size.width {
+            style.size.width = Dimension::length(wide(points));
+        }
+        if let Some(points) = self.size.height {
+            style.size.height = tall(points).map_or(Dimension::auto(), Dimension::length);
+        }
+        for (own, bound) in [(self.min, &mut style.min_size), (self.max, &mut style.max_size)] {
+            if let Some(points) = own.width {
+                bound.width = LengthPercentageAuto::length(wide(points));
+            }
+            if let Some(points) = own.height {
+                bound.height =
+                    tall(points).map_or(LengthPercentageAuto::auto(), LengthPercentageAuto::length);
+            }
+        }
+        basis.write(self.calc.as_deref().unwrap_or_default(), style);
+    }
+}
+
+fn part(points: u32, whole: f32) -> f32 {
+    whole * float(points) / 10_000.0
 }
 
 /// The line of a box that has the baseline of the box.
@@ -94,8 +165,7 @@ impl AtomKid {
         let taken = |atom: Option<Atom>| Atom { margin, ..atom.unwrap_or_default() };
         Self {
             id: node.id,
-            share: matches!(node.width, LayoutLength::Percent(_)),
-            limit: node.percent_bounds.max_width,
+            shares: Shares::of(node),
             natural: known
                 .and_then(|known| known.natural)
                 .map(|(width, atom)| (width, taken(Some(atom)))),
@@ -105,11 +175,15 @@ impl AtomKid {
         }
     }
 
-    /// The width the box has to be solved in on a line of `room`.
-    fn room(&self, room: f32) -> Room {
-        let limit = self.limit.map_or(room, |points| room * float(points) / 10_000.0);
+    /// The room the box has to be solved in on a line of `basis.width`.
+    fn room(&self, basis: Basis) -> Room {
+        let room = basis.width;
+        let limit = self.shares.max.width.map_or(room, |points| part(points, room));
         let natural = self.natural.map_or(0.0, |natural| natural.0);
-        if self.share || natural > room.min(limit) { Room::Line(room) } else { Room::Natural }
+        Room {
+            width: (natural > room.min(limit)).then_some(room),
+            basis: self.shares.any().then_some(basis),
+        }
     }
 }
 
@@ -140,6 +214,7 @@ impl LayoutTree {
             }
         }
         for stale in held {
+            self.release_atoms(&stale.atoms, &[])?;
             Self::runtime(self.tree.remove(stale.node))?;
         }
         if groups.iter().any(|group| !group.atoms.is_empty()) {
@@ -177,6 +252,9 @@ impl LayoutTree {
             let known = held.iter().flat_map(|held| &held.atoms).find(|atom| atom.id == child.id);
             atoms.push(AtomKid::of(child, known));
         }
+        if let Some(held) = &held {
+            self.release_atoms(&held.atoms, &atoms)?;
+        }
         let atom_of = |child: &LayoutNode| {
             atoms.iter().find(|atom| atom.id == child.id).map_or(Atom::default(), |atom| atom.atom)
         };
@@ -210,9 +288,51 @@ impl LayoutTree {
     pub(super) fn forget_inline(&mut self, id: u64) -> Result<(), LayoutError> {
         self.atom_holders.remove(&id);
         for group in self.inline.remove(&id).unwrap_or_default() {
+            self.release_atoms(&group.atoms, &[])?;
             Self::runtime(self.tree.remove(group.node))?;
         }
         Ok(())
+    }
+
+    /// Give the boxes of `atoms` that are not among `kept` the style they were lowered to.
+    fn release_atoms(&mut self, atoms: &[AtomKid], kept: &[AtomKid]) -> Result<(), LayoutError> {
+        for atom in atoms.iter().filter(|atom| kept.iter().all(|kept| kept.id != atom.id)) {
+            let Some(entry) = self.entries.get(&atom.id) else { continue };
+            let (node, style) = (entry.node, entry.style.clone());
+            self.set_if_changed(node, style)?;
+        }
+        Ok(())
+    }
+
+    /// Solve the box `atom`, whose runtime node is `node`, in `room`.
+    fn solve_atom(
+        &mut self,
+        atom: &AtomKid,
+        node: NodeId,
+        room: Room,
+        measure: &mut Measure<'_>,
+    ) -> Result<(), LayoutError> {
+        let Some(mut style) = self.entries.get(&atom.id).map(|entry| entry.style.clone()) else {
+            return Ok(());
+        };
+        if let Some(Basis { width, height }) = room.basis {
+            let own = self.inner_size(node);
+            let containing = Size { width, height: height.unwrap_or(0.0) };
+            let basis = CalcBasis {
+                containing,
+                area: containing,
+                own_width: own.width,
+                own_height: self.definite_height(node)?.then_some(own.height),
+                main_is_row: None,
+                basis_auto: false,
+                definite: height.is_some(),
+                kept_column: None,
+            };
+            atom.shares.write(&mut style, &basis);
+        }
+        self.set_if_changed(node, style)?;
+        let width = room.width.map_or(AvailableSpace::MaxContent, AvailableSpace::Definite);
+        self.solve_refined(node, Size { width, height: AvailableSpace::MaxContent }, measure)
     }
 
     /// Solve `root` with the boxes on its lines: those first, at the width their content asks
@@ -267,8 +387,15 @@ impl LayoutTree {
             if group.atoms.is_empty() || (bounded && Self::runtime(self.tree.dirty(runtime))?) {
                 continue;
             }
-            let room = self.layout_of(runtime).size.width;
             let mut atoms = group.atoms.clone();
+            let holder = self.entries.get(&id).map(|entry| entry.node);
+            let height = match holder.filter(|_| atoms.iter().any(|atom| atom.shares.any())) {
+                Some(holder) if self.definite_height(holder)? => {
+                    Some(self.inner_size(holder).height)
+                }
+                _ => None,
+            };
+            let basis = Basis { width: self.layout_of(runtime).size.width, height };
             for atom in &mut atoms {
                 let Some(node) = self.entries.get(&atom.id).map(|entry| entry.node) else {
                     continue;
@@ -279,19 +406,14 @@ impl LayoutTree {
                         atom.natural = None;
                     }
                 }
-                let wanted = if bounded { atom.room(room) } else { Room::Natural };
-                if atom.laid == Some(wanted) && wanted == Room::Natural
+                let wanted = if bounded { atom.room(basis) } else { NATURAL };
+                if atom.laid == Some(wanted) && wanted == NATURAL
                     || !bounded && atom.natural.is_some()
                 {
                     continue;
                 }
                 if atom.laid != Some(wanted) {
-                    let width = match wanted {
-                        Room::Natural => AvailableSpace::MaxContent,
-                        Room::Line(width) => AvailableSpace::Definite(width),
-                    };
-                    let space = Size { width, height: AvailableSpace::MaxContent };
-                    self.solve_refined(node, space, measure)?;
+                    self.solve_atom(atom, node, wanted, measure)?;
                     atom.laid = Some(wanted);
                 }
                 let size = self.layout_of(node).size;
@@ -303,7 +425,7 @@ impl LayoutTree {
                     None => None,
                 };
                 atom.atom.below = end.map_or(0, |end| whole((size.height - end).max(0.0)));
-                if wanted == Room::Natural {
+                if wanted == NATURAL {
                     atom.natural = Some((size.width, atom.atom));
                 }
             }
@@ -344,18 +466,21 @@ impl LayoutTree {
         let mut fitted = Vec::new();
         // The container whose lines hold each box.
         let mut holder_of = IdMap::default();
+        let mut on_line = IdMap::default();
         for (_, id) in holders {
             for (index, group) in self.inline_groups(*id).iter().enumerate() {
                 for atom in &group.atoms {
                     let Some(entry) = self.entries.get(&atom.id) else { continue };
                     stale |= Self::runtime(self.tree.dirty(entry.node))?;
                     holder_of.insert(u64::from(entry.node), *id);
+                    on_line.insert(u64::from(entry.node), atom.id);
                 }
-                if group.atoms.iter().any(|atom| matches!(atom.laid, Some(Room::Line(_)))) {
+                if group.atoms.iter().any(|atom| atom.laid != Some(NATURAL)) {
                     fitted.push((*id, index));
                 }
             }
         }
+        self.on_line = on_line;
         if !stale {
             return Ok(());
         }

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createTailwindCompiler, type TailwindCompiler } from "../src/tailwind/compiler.js";
 import { eventually } from "./support/eventually.ts";
 import { unmatchedRules } from "../src/tailwind/rule-index.ts";
+import { withComponentTheme } from "../src/tailwind/default-compiler.ts";
 import {
   decodeProgramRecord,
   encodeProgramRecord,
@@ -464,11 +465,25 @@ describe("theme and custom variants", () => {
     ]);
   });
 
-  it("refuses a theme that would rename or drop the components' classes", async () => {
-    for (const theme of ['@import "tailwindcss" prefix(tw);', "@theme { --*: initial; }"]) {
-      await expect(createTailwindCompiler({ theme })).rejects.toThrow("SyTUI's components");
-    }
+  it("keeps the components' classes under an app's prefix and accepts prefixed ones", async () => {
+    const themed = await createTailwindCompiler({ theme: '@import "tailwindcss" prefix(tw);' });
+    const result = themed.compileClasses("flex tw:gap-2 tw:hover:p-2");
+    expect(result.unknown).toEqual([]);
+    expect(result.records.map((record) => record.candidate)).toEqual([
+      "flex",
+      "tw:gap-2",
+      "tw:hover:p-2",
+    ]);
   });
+
+  it.each(["@theme { --*: initial; }", "@theme { --color-*: initial; }"])(
+    "keeps the components' classes, and only theirs, under %s",
+    async (theme) => {
+      const themed = await createTailwindCompiler(withComponentTheme({ theme }));
+      const result = themed.compileClasses("gap-2 rounded-md text-sm bg-primary bg-red-500");
+      expect(result.unknown).toEqual(["bg-red-500"]);
+    },
+  );
 
   it("registers custom variants through the same condition mapping", async () => {
     const custom = await createTailwindCompiler({

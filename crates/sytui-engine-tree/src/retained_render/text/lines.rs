@@ -5,10 +5,10 @@ use std::rc::Rc;
 use sytui_engine_core::SaturatingFrom;
 use sytui_engine_text::ink_bounds;
 
-use super::seat::{Face, RunGrid, RunSeat, run_overhang};
+use super::seat::{Face, RunGrid, RunSeat, part_starts, run_overhang};
 use super::{
-    LOGICAL_CELL_HEIGHT, LineStyle, Run, ShapedLine, TextPaint, TextRaster, baseline_y, cell_runs,
-    fitted_size, is_unit_scale, mono_font_size, runs, shape_error, shape_line, text_paint,
+    LOGICAL_CELL_HEIGHT, LineStyle, Run, ShapedLine, TextPaint, TextRaster, baseline_y,
+    fitted_size, is_unit_scale, mono_font_size, shape_error, shape_line, text_paint,
 };
 use crate::layout_mapping::{glyph_scale, line_glyph};
 use crate::retained_render::RasterCache;
@@ -172,6 +172,7 @@ impl TextRaster<'_> {
             placement,
             frame: &frame,
             parts,
+            starts: part_starts(parts),
             overhang: i64::from(run_overhang(self.state, node, parts, self.cell.width())),
             layout_cell,
             cell,
@@ -183,12 +184,10 @@ impl TextRaster<'_> {
             },
             solved: self.solved(node, placement),
         };
-        let runs =
-            if per_cell { cell_runs(&frame) } else { runs(&frame, |run| grid.starts_part(run)) };
         let mono_advance = f32::saturating_from(cell.0) * ratio / device_scale;
         let sizes = (mono_advance, LOGICAL_CELL_HEIGHT * glyph);
         let box_height = grid.down(layout_cell.1 * size);
-        let lines = self.seat_runs(runs, &grid, &paint, sizes, (box_height, ink_scale))?;
+        let lines = self.seat_runs(grid.runs(), &grid, &paint, sizes, (box_height, ink_scale))?;
         Ok(Some(SeatedText { paint, frame, cell, box_height, ink_scale, lines }))
     }
 

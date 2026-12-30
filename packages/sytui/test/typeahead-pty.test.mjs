@@ -8,6 +8,66 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 
 const CHILD = fileURLToPath(new URL("./typeahead-pty-child.mjs", import.meta.url));
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
+const ESCAPE = "\u001b";
+/** How long the answering terminal takes over each answer, as over a slow link. */
+const ANSWER_MS = 40;
+
+/** The questions a start asks and what a terminal that knows them all says. */
+const ANSWERS = [
+  [
+    String.raw`\](1[01]);\?(?:\u0007|\u001b\\)`,
+    ([, code]) => `]${code};rgb:1010/2020/3030\u001b\\`,
+  ],
+  [String.raw`\[>0?q`, () => "P>|kitty(0.51.1)\u001b\\"],
+  [String.raw`\[c`, () => "[?62;22c"],
+  [String.raw`\[5n`, () => "[0n"],
+  [String.raw`\[6n`, () => "[3;3R"],
+  [String.raw`\[\?u`, () => "[?0u"],
+  [String.raw`\[\?(\d+)\$p`, ([, mode]) => `[?${mode};2$y`],
+  [String.raw`\[14t`, () => "[4;480;600t"],
+  [String.raw`\[16t`, () => "[6;20;10t"],
+  [
+    String.raw`_G[^;\u001b]*a=q[^;\u001b]*;[^\u001b]*\u001b\\`,
+    ([query]) => `_Gi=${/i=(\d+)/u.exec(query)?.[1]};OK\u001b\\`,
+  ],
+].map(([pattern, answer]) => [new RegExp(`${ESCAPE}${String(pattern)}`, "gu"), answer]);
+
+/** Answer every question in `output` once, in the order asked. */
+function answerStartQuestions(terminal) {
+  let output = "";
+  let answered = 0;
+  terminal.onData((chunk) => {
+    output += chunk;
+    const asked = ANSWERS.flatMap(([pattern, answer]) =>
+      [...output.matchAll(pattern)]
+        .filter((match) => match.index >= answered)
+        .map((match) => ({
+          end: match.index + match[0].length,
+          at: match.index,
+          reply: answer(match),
+        })),
+    ).toSorted((first, second) => first.at - second.at);
+    for (const { end, reply } of asked) {
+      answered = Math.max(answered, end);
+      setTimeout(() => terminal.write(`${ESCAPE}${reply}`), ANSWER_MS);
+    }
+  });
+}
+
+function spawn(context, file, args, environment) {
+  const terminal = nodePty.spawn(file, args, {
+    cols: 40,
+    rows: 8,
+    env: { ...process.env, TERM: "xterm-256color", ...environment },
+  });
+  context.after(() => terminal.kill());
+  let output = "";
+  terminal.onData((chunk) => {
+    output += chunk;
+  });
+  const exited = new Promise((resolve) => terminal.onExit(resolve));
+  return { terminal, exited, output: () => output };
+}
 
 const moments = {
   "before the session opens": () => true,
@@ -17,29 +77,63 @@ const moments = {
 
 for (const [moment, reached] of Object.entries(moments)) {
   test(`keys typed ${moment} reach the app`, { skip }, async (context) => {
-    const terminal = nodePty.spawn(process.execPath, [CHILD], {
-      cols: 40,
-      rows: 8,
-      env: { ...process.env, TERM: "xterm-256color" },
-    });
-    context.after(() => terminal.kill());
-    let output = "";
+    const run = spawn(context, process.execPath, [CHILD], {});
     let typed = false;
     const type = () => {
-      if (typed || !reached(output)) return;
+      if (typed || !reached(run.output())) return;
       typed = true;
-      terminal.write("abc");
+      run.terminal.write("abc");
     };
-    const exited = new Promise((resolve) => terminal.onExit(resolve));
-    terminal.onData((chunk) => {
-      output += chunk;
-      type();
-    });
+    run.terminal.onData(type);
     type();
-    await exited;
+    await run.exited;
     assert.ok(
-      output.includes("\u001b]9;sytui-typeahead:abc\u0007"),
-      JSON.stringify(output.slice(-400)),
+      run.output().includes("\u001b]9;sytui-typeahead:abc\u0007"),
+      JSON.stringify(run.output().slice(-400)),
     );
   });
+}
+
+test("keys typed all through the start arrive once and in order", { skip }, async (context) => {
+  const keys = "abcdefghijklmnopqrstuvwxyz".repeat(8);
+  const run = spawn(context, process.execPath, [CHILD], { KEYS: String(keys.length) });
+  answerStartQuestions(run.terminal);
+  let next = 0;
+  const typing = setInterval(() => {
+    run.terminal.write(keys[next]);
+    next += 1;
+    if (next === keys.length) clearInterval(typing);
+  }, 4);
+  context.after(() => clearInterval(typing));
+  await run.exited;
+  const marker = `\u001b]9;sytui-typeahead:${keys}\u0007`;
+  assert.ok(run.output().includes(marker), JSON.stringify(run.output().slice(-600)));
+});
+
+// The shell reads what is left in the terminal's input once the app is gone.
+const SHELL = `stty sane; "$0" "$1"; echo APPDONE; stty raw -echo min 0 time 8
+left=$(dd bs=4096 count=1 2>/dev/null | od -An -c | tr -d ' \\n'); stty sane; echo "LEFT<$left>"`;
+
+for (const screen of ["alternate-screen", "split-footer"]) {
+  test(
+    `${screen}: an app that exits as it starts leaves no answer at the prompt`,
+    { skip },
+    async (context) => {
+      const run = spawn(context, "sh", ["-c", SHELL, process.execPath, CHILD], {
+        QUIT: "1",
+        SCREEN: screen,
+      });
+      answerStartQuestions(run.terminal);
+      await run.exited;
+      const output = run.output();
+      const summary = JSON.stringify(output.slice(-600));
+      assert.ok(output.includes("LEFT<>"), summary);
+      // An answer that came while the line was still echoing shows as typed text.
+      assert.ok(!output.includes("^["), summary);
+      assert.ok(
+        output.lastIndexOf("\u001b[?1049l") >= output.lastIndexOf("\u001b[?1049h"),
+        summary,
+      );
+    },
+  );
 }

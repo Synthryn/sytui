@@ -374,12 +374,12 @@ export function createSourceAppInternal<State>(
   options: SourceAppOptions<State>,
   runOwnedJobControl: boolean,
   processBoundaryExplicit?: boolean,
+  opened: { session: NativeSessionHandle | null } = { session: null },
 ): SytuiApp<State> {
   const assemblyState: AssemblyState<State> = { assembled: null };
   const interactionState: FacadeState<State> = { app: null };
   const ownsTextSelection = options.textSelection === undefined;
   const textSelection = options.textSelection ?? new TextSelectionController();
-  const opened: { session: NativeSessionHandle | null } = { session: null };
   try {
     const {
       actionPolicy,

@@ -80,14 +80,15 @@ describe("native facade physical resize", () => {
     ]);
   });
 
-  it("repaints when the terminal reports the size it already had, not when a footer keeps the viewport", async () => {
+  it("commits a footer again in a taller terminal, and repaints when the size is the one it had", async () => {
     const repaint = vi.fn<() => void>();
+    const commit = vi.fn<(source: string) => void>();
     const resize = createNativeFacadeResizeHandler({
       committedViewport: { columns: 80, rows: 12 },
       disposed: () => false,
       disposing: () => false,
       interaction: undefined,
-      notifySourceCommit: () => undefined,
+      notifySourceCommit: commit,
       repaint,
       routeGeneration: "1",
       viewport: { columns: 80, rows: 12 },
@@ -99,8 +100,10 @@ describe("native facade physical resize", () => {
     });
 
     await resize(80, 24);
+    expect(commit.mock.calls).toEqual([["physical-resize"]]);
     expect(repaint).not.toHaveBeenCalled();
     await resize(80, 24);
+    expect(commit).toHaveBeenCalledTimes(1);
     expect(repaint).toHaveBeenCalledTimes(1);
   });
 

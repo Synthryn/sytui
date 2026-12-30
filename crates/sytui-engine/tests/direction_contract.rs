@@ -6,6 +6,9 @@
 
 mod handle_fixture;
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
+mod promoted_text_common;
+mod style_fixture;
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod style_program_paint_common;
 use style_program_paint_common::{engine_for, handle, record, text};
 
@@ -452,4 +455,36 @@ fn each_word_and_mark_of_a_right_to_left_line_keeps_its_place_in_the_source() {
         let expected: Vec<_> = (0..source.chars().count()).map(|at| (at, at + 1)).collect();
         assert_eq!(spans, expected);
     }
+}
+
+/// The characters of `id` by the cell they are on, as pixels draw them on `row`.
+fn drawn(page: &mut Page, id: u64, row: usize) -> Vec<(usize, String)> {
+    let frame = promoted_text_common::frame(&mut page.engine);
+    let mut glyphs: Vec<(usize, String)> = Vec::new();
+    for column in 0..usize::from(promoted_text_common::COLUMNS) {
+        let Some(glyph) = frame.screen().glyph_at(row, column) else { continue };
+        let (start, end) = glyph.source_utf16_range();
+        if glyph.source_owner() == Some(handle(id).node().get()) {
+            glyphs.push((column, format!("{start}..{end}")));
+        }
+    }
+    glyphs
+}
+
+#[test]
+fn pixels_keep_each_letter_of_a_right_to_left_line_on_the_cells_it_is_drawn_on() {
+    let mut scene = Scene::default();
+    let css: Css<'_> =
+        &[("width", "96px"), ("direction", "rtl"), ("font-family", "sans"), ("color", "#ffffff")];
+    let own = scene.text(1, "שלום abc", &[css]);
+    let mut page = scene.build();
+    let starts: Vec<usize> = drawn(&mut page, own, 0)
+        .iter()
+        .map(|(_, range)| range.split("..").next().expect("start").parse().expect("number"))
+        .collect();
+    // The Latin word from the left, then the Hebrew one from its last letter to its first.
+    let split = starts.iter().position(|start| *start < 5).expect("a Hebrew letter");
+    assert!(split > 1 && starts[..split].is_sorted(), "{starts:?}");
+    assert!(starts.len() - split > 1 && starts[split..].is_sorted_by(|a, b| a >= b), "{starts:?}");
+    assert_eq!(starts.last(), Some(&0));
 }

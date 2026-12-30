@@ -44,8 +44,8 @@ fn split_footer_suspend_leaves_the_footer_and_resume_repaints_in_full() {
     assert!(terminal.split_footer_needs_repaint());
 }
 
-/// A terminal showing one image above a footer, and a record of every byte it is sent.
-fn image_above_a_footer() -> (NativeTerminal, Arc<OutputDelayHook>) {
+/// A terminal showing one image and a footer, and a record of every byte it is sent.
+fn image_and_a_footer() -> (NativeTerminal, Arc<OutputDelayHook>) {
     let mut terminal =
         NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
     terminal
@@ -60,7 +60,6 @@ fn image_above_a_footer() -> (NativeTerminal, Arc<OutputDelayHook>) {
     assert!(terminal.runtime_kitty_frames.is_empty(), "the terminal confirmed the image");
     assert!(terminal.graphics.has_state(), "the terminal shows the image");
     terminal.enable_split_footer(SplitFooterSettings { rows: 3, ..SplitFooterSettings::default() });
-    terminal.write_above(&["item".to_owned()], &AtomicBool::new(false)).expect("footer on screen");
     terminal.split_footer_frame(b"frame").expect("a painted footer");
     let written = OutputDelayHook::new();
     written.armed.store(false, Ordering::Release);
@@ -70,11 +69,11 @@ fn image_above_a_footer() -> (NativeTerminal, Arc<OutputDelayHook>) {
 
 #[test]
 fn closing_a_suspended_terminal_writes_nothing_over_its_borrower() {
-    let (mut terminal, written) = image_above_a_footer();
+    let (mut terminal, written) = image_and_a_footer();
     terminal.suspend(&AtomicBool::new(false)).expect("suspend");
     let before = written.transcript();
     assert!(!before.is_empty(), "the suspend itself leaves the footer");
-    assert!(terminal.graphics.has_state(), "an image is still on the terminal");
+    assert!(!terminal.graphics.has_state(), "the image left with the app");
 
     terminal.close().expect("close while suspended");
     drop(terminal);
@@ -82,8 +81,8 @@ fn closing_a_suspended_terminal_writes_nothing_over_its_borrower() {
 }
 
 #[test]
-fn closing_a_resumed_terminal_still_removes_its_images_and_footer() {
-    let (mut terminal, written) = image_above_a_footer();
+fn closing_a_resumed_terminal_leaves_its_footer_again() {
+    let (mut terminal, written) = image_and_a_footer();
     terminal.suspend(&AtomicBool::new(false)).expect("suspend");
     terminal.resume().expect("resume");
     terminal.split_footer_frame(b"frame").expect("the footer painted again");
@@ -91,7 +90,6 @@ fn closing_a_resumed_terminal_still_removes_its_images_and_footer() {
 
     terminal.close().expect("close after the resume");
     let output = written.transcript().split_off(before).concat();
-    assert!(output.windows(4).any(|window| window == b"a=d,"), "images are deleted: {output:?}");
     let footer_exit = b"\x1b[2B\r\n";
     assert!(output.windows(footer_exit.len()).any(|window| window == footer_exit), "{output:?}");
 }

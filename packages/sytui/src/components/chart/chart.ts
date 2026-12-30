@@ -1,4 +1,4 @@
-import { useAscii } from "../../react/root-context.ts";
+import { useAscii, useSextantGlyphs } from "../../react/root-context.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useState, type ReactElement, type ReactNode, type Ref } from "react";
 import type { LayoutEvent } from "../shared/events.ts";
@@ -69,8 +69,9 @@ export interface ChartProps extends Omit<RenderProps<ChartRenderProps>, "childre
   /** Replaces the generated cell plot, and with it the labels, on the cell route. */
   cellFallback?: ReactNode;
   /**
-   * `"blocks"` (default), `"braille"` and `"text"` draw one plot that is labelled the same way on
-   * every terminal; `"table"` is a text table and `"rows"` one text row per point.
+   * `"sextants"`, `"blocks"`, `"braille"` and `"text"` draw one plot that is labelled the same way
+   * on every terminal; `"table"` is a text table and `"rows"` one text row per point. Without it
+   * the plot is in sextants where the terminal is known to draw them and in blocks elsewhere.
    */
   mode?: ChartMode;
   /** Glyph set of the cell plot. */
@@ -89,6 +90,12 @@ const DEFAULT_WIDTH = 40;
 const DEFAULT_PLOT_HEIGHT = 8;
 const NARROW_COLUMNS = 40;
 const MAX_BAR_WIDTH = 128;
+
+/** The author's mode, else the finest plot the terminal is known to draw. */
+function useChartMode(mode: ChartMode | undefined): ChartMode {
+  const sextants = useSextantGlyphs();
+  return mode ?? (sextants ? "sextants" : "blocks");
+}
 
 function modelOf(props: ChartProps, label: string): ChartModel {
   if (props.model !== undefined) return props.model;
@@ -247,7 +254,7 @@ export function Chart(props: ChartProps): ReactElement {
   );
   const state = model.state;
   const status = statusText(state, emptyLabel, invalidLabel);
-  const mode = props.mode ?? "blocks";
+  const mode = useChartMode(props.mode);
   const ascii = useAscii();
   const glyphs = props.unicodeProfile ?? (ascii ? "ascii" : undefined);
   const height = props.height ?? (mode === "rows" ? 1 : DEFAULT_PLOT_HEIGHT);

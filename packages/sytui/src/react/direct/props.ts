@@ -210,12 +210,18 @@ function isReserved(kind: DirectKind, name: string): boolean {
 }
 
 /** Scalar semantics of an input, as native snapshots read them. */
-function semanticProperties(semantics: unknown, masked: unknown): Map<string, SlicePropertyValue> {
+function semanticProperties(
+  { semantics, inputMask, ...props }: Props,
+  typed: string | undefined,
+): Map<string, SlicePropertyValue> {
   const out = new Map<string, SlicePropertyValue>([
     ["semanticRole", { kind: "text", value: "textbox" }],
   ]);
   // A masked field's value never reaches the accessibility tree.
-  if (masked === true) out.set("semanticSensitive", { kind: "bool", value: true });
+  const masked = inputMask === true;
+  if (masked) out.set("semanticSensitive", { kind: "bool", value: true });
+  const shown = masked ? "" : inputValue(props, typed);
+  if (shown !== "") out.set("semanticValue", { kind: "text", value: shown });
   if (typeof semantics !== "object" || semantics === null || Array.isArray(semantics)) return out;
   const record = semantics as Readonly<Record<string, unknown>>;
   const text = (source: string, name: string): void => {
@@ -225,10 +231,11 @@ function semanticProperties(semantics: unknown, masked: unknown): Map<string, Sl
   text("role", "semanticRole");
   text("name", "semanticName");
   text("description", "semanticDescription");
-  if (typeof record.sensitive === "boolean" && masked !== true) {
+  if (typeof record.sensitive === "boolean" && !masked) {
     out.set("semanticSensitive", { kind: "bool", value: record.sensitive });
   }
-  if (record.sensitive !== true && masked !== true) text("value", "semanticValue");
+  if (record.sensitive === true) out.delete("semanticValue");
+  else if (!masked) text("value", "semanticValue");
   const state = record.state;
   if (typeof state === "object" && state !== null && !Array.isArray(state)) {
     for (const [source, name] of [
@@ -270,11 +277,23 @@ function takesPress(props: Props): boolean {
   );
 }
 
+/** Emits what the host typed into an input without a `value` prop, which showed `before`. */
+export function emitTypedValue(
+  handle: SliceHandle,
+  props: Props,
+  before: string | undefined,
+  typed: string,
+  operations: SliceMutation[],
+): void {
+  diffMaps(handle, semanticProperties(props, before), semanticProperties(props, typed), operations);
+  emitMaskedValue(handle, props, typed, operations);
+}
+
 /**
  * The engine masks an input's `value` property, which a field with no `value` prop does not
  * otherwise have.
  */
-export function emitMaskedValue(
+function emitMaskedValue(
   handle: SliceHandle,
   props: Props,
   typed: string | undefined,
@@ -309,7 +328,7 @@ export function emitCreateProperties(
     if (props.multiline === true) {
       operations.push({ kind: "set-property", handle, name: "inputWrap", value: TRUE });
     }
-    diffMaps(handle, new Map(), semanticProperties(props.semantics, props.inputMask), operations);
+    diffMaps(handle, new Map(), semanticProperties(props, typed), operations);
     emitMaskedValue(handle, props, typed, operations);
   }
 }
@@ -362,12 +381,15 @@ export function emitUpdateProperties(
   }
   if (
     kind === "input" &&
-    (previous.semantics !== next.semantics || previous.inputMask !== next.inputMask)
+    (previous.semantics !== next.semantics ||
+      previous.inputMask !== next.inputMask ||
+      previous.value !== next.value ||
+      previous.defaultValue !== next.defaultValue)
   ) {
     diffMaps(
       handle,
-      semanticProperties(previous.semantics, previous.inputMask),
-      semanticProperties(next.semantics, next.inputMask),
+      semanticProperties(previous, typed),
+      semanticProperties(next, typed),
       operations,
     );
   }

@@ -3,7 +3,7 @@ use std::sync::atomic::AtomicBool;
 use super::SplitFooterSettings;
 use crate::terminal::NativeTerminal;
 
-mod screen;
+pub(crate) mod screen;
 mod scrollback;
 
 const ROWS: u16 = 3;

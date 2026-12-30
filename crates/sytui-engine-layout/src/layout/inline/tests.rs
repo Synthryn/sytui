@@ -66,7 +66,7 @@ pub(super) fn block(children: Vec<LayoutNode>) -> LayoutNode {
 
 const VIEWPORT_ROWS: u32 = 12;
 
-fn page(block: LayoutNode, columns: u32) -> LayoutRequest {
+pub(super) fn page(block: LayoutNode, columns: u32) -> LayoutRequest {
     let mut root = LayoutNode::new(100);
     root.push_child(block);
     LayoutRequest::new(LayoutViewport { columns, rows: VIEWPORT_ROWS }, root)
@@ -548,7 +548,7 @@ fn words_added_to_one_paragraph_solve_that_paragraph_alone() {
 }
 
 /// `next` after `before`, which must be what a fresh solve gives.
-fn updated(before: &LayoutRequest, next: &LayoutRequest, dirty: u64) -> LayoutResult {
+pub(super) fn updated(before: &LayoutRequest, next: &LayoutRequest, dirty: u64) -> LayoutResult {
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();
     adapter.solve_incremental(before, &mut cache, &[]).expect("before");
@@ -557,7 +557,7 @@ fn updated(before: &LayoutRequest, next: &LayoutRequest, dirty: u64) -> LayoutRe
     result
 }
 
-fn inline_flex(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
+pub(super) fn inline_flex(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
     let mut node = LayoutNode::new(id);
     node.display = LayoutDisplay::Flex;
     node.shrink_to_fit = true;
@@ -583,13 +583,20 @@ fn a_percentage_in_a_box_follows_the_box_becoming_a_flex_item() {
 
 #[test]
 fn text_breaks_again_in_a_box_that_loses_half_a_column() {
-    let bounded = |max_width: Option<u32>| {
-        let mut outer = inline_flex(2, vec![inline_flex(3, vec![text(4, "word three")])]);
-        outer.percent_bounds.max_width = max_width;
-        page(block(vec![outer]), 19)
+    let halves = |columns| {
+        let half = |id, content| {
+            let mut node = with_display(id, LayoutDisplay::Flex, vec![text(id + 1, content)]);
+            (node.shrink_to_fit, node.flex_grow) = (false, 1);
+            node.flex_basis = LayoutLength::Fixed(0);
+            node
+        };
+        let mut row = block(vec![half(3, "word three"), half(5, "")]);
+        (row.display, row.direction) = (LayoutDisplay::Flex, LayoutAxis::Row);
+        (row.width, row.height) = (LayoutLength::fixed(columns), LayoutLength::fixed(3));
+        page(row, 30)
     };
     // 9.5 columns also round to 10, and hold one word less.
-    let result = updated(&bounded(None), &bounded(Some(5_000)), 2);
+    let result = updated(&halves(20), &halves(19), 1);
     assert_eq!((rect(&result, 3).width, rect(&result, 4).height), (10, 2));
 }
 
@@ -675,4 +682,12 @@ fn a_cut_line_of_boxes_ends_with_a_mark_of_the_block() {
     assert_eq!(cut(11, LayoutTextAlign::Start), ["     ####", " ########\u{2026}"]);
     assert_eq!(cut(12, LayoutTextAlign::End), ["       ####", "   ########\u{2026}"]);
     assert_eq!(cut(13, LayoutTextAlign::Start), ["     ####", " ############"]);
+}
+
+pub(super) fn with_display(
+    id: u64,
+    display: LayoutDisplay,
+    children: Vec<LayoutNode>,
+) -> LayoutNode {
+    LayoutNode { display, ..inline_flex(id, children) }
 }

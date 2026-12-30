@@ -1,10 +1,15 @@
+import { isDeepStrictEqual } from "node:util";
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
 import { Switch } from "../../src/components/switch/index.ts";
 import { Group } from "../../src/components/group/group.ts";
+import { Markdown } from "../../src/components/markdown/index.ts";
+import { Chart } from "../../src/components/chart/index.ts";
 import { Input } from "../../src/components/text-field/input.ts";
+import { TextField } from "../../src/components/text-field/index.ts";
+import { TextArea } from "../../src/components/text-area/index.ts";
 import { Meter } from "../../src/components/meter/index.ts";
 import { NumberField } from "../../src/components/number-field/index.ts";
 import { ProgressBar } from "../../src/components/progress-bar/index.ts";
@@ -345,6 +350,115 @@ describe("a selection control in a right-to-left locale", () => {
     const view = await mount(within("ar-EG", control), { columns: 20, rows: 3 });
 
     expect(view.frame().split("\n")[0]?.trimEnd()).toMatch(/^ *Label \S/u);
+  });
+});
+
+/** Every cell of `element` in a view of 40 by 16 cells. */
+async function drawnIn(locale: string, element: ReactElement) {
+  const view = await mount(
+    within(locale, h("view", { className: "flex flex-col w-full" }, element)),
+    { columns: 40, rows: 16, painted: true },
+  );
+  return Array.from({ length: 16 }, (_row, row) =>
+    Array.from({ length: 40 }, (_column, column) => {
+      const { text, foreground, background } = view.cellAt(row, column);
+      return { text, foreground, background };
+    }),
+  );
+}
+
+/** The columns between the left edge of a checked task box and its tick. */
+async function tickIn(locale: string): Promise<number> {
+  const [row = []] = await drawnIn(locale, h(Markdown, { source: "- [x] ab" }));
+  const tick = row.findIndex(({ text }) => text === "✓");
+  return (
+    tick - row.findIndex(({ background }) => isDeepStrictEqual(background, row[tick]?.background))
+  );
+}
+
+describe("what keeps its sides in a right-to-left locale", () => {
+  afterEach(unmountAll);
+
+  it("draws the axes and the plot of a chart as in English", async () => {
+    const chart = h(Chart, {
+      label: "Load",
+      width: 40,
+      height: 10,
+      showAxes: true,
+      points: [
+        { id: "a", label: "Mon", value: 1 },
+        { id: "b", label: "Tue", value: 4 },
+      ],
+    });
+    expect(await drawnIn("he-IL", chart)).toEqual(await drawnIn("en-US", chart));
+  });
+
+  it("puts the tick of a task box where English has it", async () => {
+    expect(await tickIn("he-IL")).toBe(await tickIn("en-US"));
+  });
+
+  it("puts both halves of a slider thumb on their own sides", async () => {
+    const [row = []] = await drawnIn(
+      "he-IL",
+      h(
+        "view",
+        { className: "flex flex-col w-[20ch]" },
+        h(Slider, { "aria-label": "S", defaultValue: 40 }, h(SliderTrack, null, h(SliderThumb))),
+      ),
+    );
+    const thumb = row.filter(({ text }) => /[▏▎▍▌▋▊▉]/u.test(text));
+    expect(thumb).toHaveLength(2);
+    const [left, right] = thumb;
+    // The left cell shows the thumb behind its glyph, the right one in it.
+    expect(left?.background).toEqual(right?.foreground);
+    expect(left?.background).not.toEqual(right?.background);
+  });
+});
+
+describe("a field in a right-to-left locale", () => {
+  afterEach(unmountAll);
+
+  const fields = {
+    input: h("input", { "aria-label": "F", defaultValue: "abcdef", className: "w-[20ch]" }),
+    Input: h(TextField, { "aria-label": "F", defaultValue: "abcdef" }, h(Input)),
+    TextArea: h(TextField, { "aria-label": "F", defaultValue: "abcdef" }, h(TextArea)),
+  };
+
+  it.each([
+    ["en-US", "input", 0],
+    ["en-US", "Input", 0],
+    ["en-US", "TextArea", 0],
+    ["he-IL", "input", -1],
+    ["he-IL", "Input", -1],
+    ["he-IL", "TextArea", -1],
+  ] as const)(
+    "in %s keeps the text of an %s in place and types where it is pressed",
+    async (locale, name, moved) => {
+      const view = await mount(
+        within(locale, h("view", { className: "flex flex-col w-[30ch]" }, fields[name])),
+        { columns: 30, rows: 8, painted: true },
+      );
+      const { row, column } = find(view, "abcdef");
+      await view.user.pointer({ row, column: column + 2 });
+      expect(find(view, "abcdef")).toEqual({ row, column });
+      expect(view.cursor()).toMatchObject({ column: column + 2, row, visible: true });
+      await view.user.type("X");
+      expect(find(view, "abXcdef")).toEqual({ row, column: column + moved });
+      await view.user.keyboard("{End}");
+      expect(view.cursor()).toMatchObject({ column: column + moved + 7, row, visible: true });
+    },
+  );
+
+  it("shows the caret of an empty field where the text will start", async () => {
+    const field = h("input", { "aria-label": "F", className: "w-[20ch]" });
+    const view = await mount(
+      within("he-IL", h("view", { className: "flex flex-col w-[20ch]" }, field)),
+      { columns: 20, rows: 2, painted: true },
+    );
+    await view.user.keyboard("{Tab}");
+    expect(view.cursor()).toMatchObject({ column: 19, row: 0, visible: true });
+    await view.user.type("a");
+    expect(find(view, "a").column).toBe(18);
   });
 });
 

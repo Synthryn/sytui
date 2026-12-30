@@ -28,6 +28,8 @@ struct Inline {
     placements: Vec<usize>,
     anchor_cursor: bool,
     kitty: bool,
+    /// The screen column, from one, a shown caret is on.
+    caret_column: u16,
 }
 
 impl Inline {
@@ -44,6 +46,7 @@ impl Inline {
             placements: Vec::new(),
             anchor_cursor,
             kitty,
+            caret_column: 3,
         };
         if kitty {
             let replies = sytui_terminal::InputParser::new().feed(b"\x1bP>|kitty(0.49.2)\x1b\\", 1);
@@ -119,7 +122,7 @@ impl Inline {
                 .expect("a string takes text");
         }
         match caret {
-            Some(row) => write!(frame, "\x1b[{};3H\x1b[?25h", row + 1),
+            Some(row) => write!(frame, "\x1b[{};{}H\x1b[?25h", row + 1, self.caret_column),
             None => write!(frame, "\x1b[?25l"),
         }
         .expect("a string takes text");
@@ -217,14 +220,73 @@ fn footer_row(row: u16, rows: u16, columns: u16) -> String {
 const STARTS: [u16; 3] = [0, 5, 30];
 const ANCHORS: [bool; 2] = [false, true];
 
+/// Kitty, a plain reflowing terminal, and `WezTerm`: (answers as Kitty, lifts the first column).
+const TERMINALS: [(bool, bool); 3] = [(false, false), (true, false), (false, true)];
+
 fn each(test: impl Fn(&mut Inline)) {
-    for kitty in [false, true] {
+    for (kitty, lifts) in TERMINALS {
         for anchor_cursor in ANCHORS {
             for shell in STARTS {
-                eprintln!("kitty {kitty}, anchor_cursor {anchor_cursor}, {shell} shell lines");
-                test(&mut Inline::new(anchor_cursor, shell, kitty));
+                eprintln!(
+                    "kitty {kitty}, lifts {lifts}, anchor_cursor {anchor_cursor}, {shell} shell lines"
+                );
+                let mut inline = Inline::new(anchor_cursor, shell, kitty);
+                inline.screen.lifts_first_column = lifts;
+                test(&mut inline);
             }
         }
+    }
+}
+
+#[test]
+fn a_caret_in_the_first_column_keeps_every_line_through_a_change_of_width() {
+    each(|inline| {
+        inline.caret_column = 1;
+        inline.write(6);
+        for columns in [30, 20, COLUMNS] {
+            for row in [0, 2] {
+                inline.paint(3, Some(row));
+                inline.resize(columns, ROWS);
+                inline.paint(3, Some(row));
+                inline.check();
+            }
+        }
+    });
+}
+
+#[test]
+fn output_and_a_change_of_width_before_the_next_frame_keep_every_line() {
+    each(|inline| {
+        inline.write(6);
+        inline.paint(3, Some(1));
+        inline.write(1);
+        inline.resize(30, ROWS);
+        inline.paint(3, None);
+        inline.check();
+        inline.set_rows(5);
+        inline.resize(20, ROWS);
+        inline.paint(5, None);
+        inline.check();
+    });
+}
+
+#[test]
+fn output_a_screen_reads_after_it_became_shorter_keeps_every_line() {
+    for (kitty, lifts) in TERMINALS {
+        let mut inline = Inline::new(false, 30, kitty);
+        inline.screen.lifts_first_column = lifts;
+        inline.write(6);
+        inline.paint(3, None);
+        let lines = [inline.line("item"), inline.line("item")];
+        inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+        let on_the_way = inline.terminal.take_output(usize::MAX).expect("output");
+        inline.screen.resize(COLUMNS, 8);
+        inline.screen.apply(&on_the_way);
+        inline.terminal.resize(COLUMNS, 8).expect("resize");
+        inline.write(1);
+        inline.paint(3, None);
+        inline.check();
+        inline.assert_one_footer();
     }
 }
 

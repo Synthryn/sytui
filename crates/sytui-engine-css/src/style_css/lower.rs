@@ -1,3 +1,6 @@
+//! Lowers the declarations of one candidate set: cascade order, custom properties and the
+//! direction that logical sides resolve in.
+
 use std::collections::BTreeMap;
 
 use super::{

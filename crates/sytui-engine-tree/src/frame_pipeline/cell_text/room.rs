@@ -68,7 +68,7 @@ impl ProportionalShape<'_> {
         let share = match alignment {
             TextAlign::Start => 0.0,
             TextAlign::Center => 0.5,
-            TextAlign::End => 1.0,
+            TextAlign::End | TextAlign::EndBeforeCaret => 1.0,
         };
         let mut lines = vec![String::new(); unit.rows()];
         let mut spans: Vec<_> = unit.spans().iter().collect();
@@ -99,7 +99,8 @@ impl ProportionalShape<'_> {
             &seats,
             Some(&mut |row, text, offsets| {
                 let mut at = self.proportional.boundary_cells(text, offsets, &self.style)?;
-                for at in &mut at {
+                let ends = at.edges.iter_mut().flat_map(|(left, right)| [left, right]);
+                for at in at.carets.iter_mut().chain(ends) {
                     *at *= scales[row];
                 }
                 Some(at)

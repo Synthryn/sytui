@@ -74,6 +74,7 @@ describe("HTML element vocabulary", () => {
       "prop n15 aria-required=false",
       "prop n15 inputFocused=false",
       "prop n15 semanticRole=textbox",
+      "prop n15 semanticValue=x",
       "create-view n16 in n2",
       "prop n16 role=dialog",
       'create-text n17 in n16 "closed"',

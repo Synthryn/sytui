@@ -33,7 +33,7 @@ impl StyleIR {
         writer.u8(match self.text_align {
             TextAlign::Start => 0,
             TextAlign::Center => 1,
-            TextAlign::End => 2,
+            TextAlign::End | TextAlign::EndBeforeCaret => 2,
         });
         write_paint(&mut writer, &self.paint);
         write_overflow(&mut writer, self.overflow);

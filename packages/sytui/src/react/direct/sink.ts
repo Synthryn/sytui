@@ -22,7 +22,7 @@ import {
   checkPropCount,
   classNameOf,
   emitCreateProperties,
-  emitMaskedValue,
+  emitTypedValue,
   TRUE,
   emitUpdateProperties,
   idKey,
@@ -301,12 +301,13 @@ export class DirectSink {
   setInputValue(instance: DirectInstance, value: string): void {
     validateText(value);
     if (instance.kind !== "input" || instance.props.value !== undefined) return;
+    const before = this.#typed.get(instance);
     this.#typed.set(instance, value);
     instance.text = this.#syncText(instance, inputText(instance.props, value));
     this.#emitCaret(instance);
     if (!instance.emitted) return;
     this.#noteEvidence(instance);
-    emitMaskedValue(instance.handle, instance.props, value, this.#operations);
+    emitTypedValue(instance.handle, instance.props, before, value, this.#operations);
   }
 
   /** Records the caret the host reports for an input; native offsets are bytes of its current value. */

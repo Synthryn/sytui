@@ -155,6 +155,39 @@ describe("Sidebar", () => {
     expect(view.frame()).toContain("Home");
   });
 
+  it.each(
+    (
+      [
+        ["he-IL", undefined],
+        ["en-US", "rtl"],
+        ["he-IL", "ltr"],
+      ] as const
+    ).flatMap(([locale, dir]) =>
+      (
+        [
+          ["left", ["Menu", "Page"]],
+          ["right", ["Page", "Menu"]],
+        ] as const
+      ).flatMap(([side, order]) =>
+        (["before", "after"] as const).map((place) => ({ locale, dir, side, place, order })),
+      ),
+    ),
+  )(
+    "stands on the $side in $locale with dir $dir, written $place the content",
+    async ({ locale, dir, side, place, order }) => {
+      const bar = h(Sidebar, { side, key: "bar" }, h("text", null, "Menu"));
+      const page = h(SidebarInset, { key: "page" }, h("text", null, "Page"));
+      const children = { before: [bar, page], after: [page, bar] }[place];
+      const row = h(SidebarProvider, null, children);
+      const view = await mount(
+        h(I18nProvider, { locale }, h("div", { dir, className: "w-full h-full" }, row)),
+        { columns: 60, rows: 4 },
+      );
+      const words = lineOf(view, "Menu").trim();
+      expect(words.split(/[\s│]+/u)).toEqual(order);
+    },
+  );
+
   it("tells the hovered current item from another hovered item", async () => {
     const view = await mount(app(), { columns: 60, rows: 14, painted: true });
     await view.user.hover(view.getByText("An inbox", { exact: false }));

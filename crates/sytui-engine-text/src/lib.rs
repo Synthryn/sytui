@@ -34,9 +34,10 @@ pub use unicode::{
     MAX_UNICODE_INPUT_BYTES, SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION,
     SYTUI_LINE_BREAK_REVISION, SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION, UnicodeCluster,
     UnicodeClusterKind, UnicodeInputError, UnicodeProfile, UnicodeText, default_unicode_profile,
-    is_line_break, segment_utf8, segment_utf8_at, try_segment_utf8, unicode_profile,
+    is_line_break, reads_right_to_left, segment_utf8, segment_utf8_at, try_segment_utf8,
+    unicode_profile,
 };
 
 // Used by sibling crates; the `sytui-engine` facade does not re-export these.
-pub use text_runs::{RowSeat, SourceMapRange, TextAlign};
+pub use text_runs::{RowSeat, RowShape, SourceMapRange, TextAlign};
 pub use unicode::{grapheme_count, validate_unicode_profile};

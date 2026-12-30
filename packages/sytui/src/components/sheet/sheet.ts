@@ -45,18 +45,12 @@ export interface SheetProps
   ref?: Ref<DirectHandle>;
 }
 
-const OVERLAY_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
-  left: "w-full h-full flex flex-row justify-start",
-  right: "w-full h-full flex flex-row justify-end",
-  top: "w-full h-full flex flex-col justify-start",
-  bottom: "w-full h-full flex flex-col justify-end",
-};
-
-const SPAN_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
-  left: "h-full",
-  right: "h-full",
-  top: "w-full",
-  bottom: "w-full",
+/** Insets, because a row starts at the right in right-to-left and the sides are physical. */
+const DOCK_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
+  left: "absolute top-0 left-0 h-full max-w-full",
+  right: "absolute top-0 right-0 h-full max-w-full",
+  top: "absolute top-0 left-0 w-full max-h-full",
+  bottom: "absolute bottom-0 left-0 w-full max-h-full",
 };
 
 const SIZE_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
@@ -120,7 +114,7 @@ function SheetPanel(props: SheetProps): ReactElement {
     toIntrinsicProps({
       id: props.id,
       ...resolved,
-      className: `${SPAN_CLASS_NAMES[side]} ${className ?? ""}`.trim(),
+      className: `${DOCK_CLASS_NAMES[side]} ${className ?? ""}`.trim(),
       "data-side": side,
       // The engine reports this box once its way out is over, however long the theme makes it.
       ...(isExiting ? { "data-exiting": true, onExitSettled: finishExit } : {}),
@@ -142,7 +136,7 @@ export function Sheet(props: SheetProps): ReactElement | null {
       isKeyboardDismissDisabled,
       initialFocus: props.initialFocus,
       invokerId: props.invokerId,
-      className: OVERLAY_CLASS_NAMES[props.side ?? "right"],
+      className: "relative w-full h-full",
       children: createElement(SheetPanel, props),
     }),
     "transition",
