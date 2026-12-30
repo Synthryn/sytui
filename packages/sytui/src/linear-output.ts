@@ -1,83 +1,68 @@
 import { environmentValue } from "./env/env.ts";
 import { fieldEcho, type LinearFieldSource } from "./linear-echo.ts";
 import type { SytuiFrameAccessibility, SytuiOutputStream } from "./facade-types.ts";
+import {
+  describeNode,
+  errorWords,
+  focusLine,
+  rowLine,
+  rowWords,
+  spokenValue,
+  validated,
+  type FrameNode,
+} from "./linear-speech.ts";
 import type { RunOptions } from "./react-app.ts";
+import { startTimer, type Timer } from "./runtime/timers.ts";
 
-type FrameNode = SytuiFrameAccessibility["accessibility"]["nodes"][number];
 type FrameObserver = (frame: SytuiFrameAccessibility) => void;
 /** A frame observer that may have a line waiting; `stop` drops it. */
 type FrameSpeaker = FrameObserver & { stop(): void };
 
+/** Echoes the focused text field between the spoken lines. */
+type FieldEcho = Pick<ReturnType<typeof fieldEcho>, "focus" | "say" | "draw">;
+
 /** How long a focused control's value rests before it is said, so a held key gives one line. */
 const VALUE_QUIET_MS = 250;
-/** Roles whose value is what the control shows; a text field's is echoed instead. */
-const VALUED: ReadonlySet<FrameNode["role"]> = new Set(["separator", "slider", "spinbutton"]);
 
-/** The value said with a focused control; a field with an echo already shows its own. */
-function spokenValue(node: FrameNode, echoed: boolean): string {
-  return !echoed && VALUED.has(node.role) ? (node.value ?? "") : "";
-}
-
-/** What a screen reader says of a control's state. */
-function states({ state }: FrameNode): string[] {
-  const { current } = state;
-  return [
-    state.disabled ? "disabled" : "",
-    state.pressed === true ? "pressed" : state.pressed === "mixed" ? "partly pressed" : "",
-    state.checked === true ? "checked" : state.checked === "mixed" ? "mixed" : "",
-    state.selected ? "selected" : "",
-    state.expanded === true ? "expanded" : "",
-    current === undefined ? "" : current === true ? "current" : `current ${current}`,
-    state.readOnly === true ? "read-only" : "",
-    state.required === true ? "required" : "",
-    state.invalid === true ? "invalid" : "",
-    state.level === undefined ? "" : `level ${state.level}`,
-  ];
-}
-
-/** `2 of 7`, where an item stands in its list or in its branch of a tree. */
-function place({ state: { posInSet, setSize } }: FrameNode): string {
-  return posInSet === undefined || setSize === undefined ? "" : `${posInSet} of ${setSize}`;
-}
-
-function sentence(parts: readonly string[]): string {
-  return parts.filter((part) => part !== "").join(", ");
-}
-
-/** `name, role[, state]`; the value and the place are added by who says them. */
-function describeNode(node: FrameNode): string {
-  return sentence([node.name, node.role, ...states(node)]);
-}
-
-/** A radio takes `required` and `invalid`, and the words of its error, from its group. */
-function validated(node: FrameNode, nodes: readonly FrameNode[]): FrameNode {
-  if (node.role !== "radio") return node;
-  let group = nodes.find((candidate) => candidate.id === node.parentId);
-  while (group !== undefined && group.role !== "radiogroup") {
-    const { parentId } = group;
-    group = nodes.find((candidate) => candidate.id === parentId);
-  }
-  if (group === undefined) return node;
-  const { required, invalid } = group.state;
+/** Says a value once it stops changing; `flush` says one still resting, `stop` drops it. */
+function restingValue(say: (text: string) => void) {
+  let timer: Timer | undefined;
+  let held = "";
+  const stop = (): void => {
+    timer?.cancel();
+    timer = undefined;
+  };
+  const flush = (): void => {
+    if (timer === undefined) return;
+    stop();
+    say(held);
+  };
   return {
-    ...node,
-    description: node.description ?? group.description,
-    state: {
-      ...node.state,
-      ...(required === true ? { required } : {}),
-      ...(invalid === true ? { invalid } : {}),
+    stop,
+    flush,
+    rest(text: string): void {
+      stop();
+      held = text;
+      timer = startTimer(flush, VALUE_QUIET_MS, { unref: true });
     },
   };
 }
 
-/** Echoes the focused text field between the spoken lines. */
-type FieldEcho = Pick<ReturnType<typeof fieldEcho>, "focus" | "say" | "draw">;
+/** What the last frame left said, so that only a change of it is said again. */
+interface Said {
+  focus: string;
+  value: string;
+  error: string;
+  row: string;
+}
 
 /**
  * Turns committed frames into plain lines: the focused control when focus or its state changes, a
- * changed value once it rests, the error of an invalid control once, a dialog's name and its
- * description or text when it opens, and each live region's new text. A live text that only grew is spoken from where it was left. With an
- * `echo`, the focused text field stays on the last line, or returns to it after a quiet moment.
+ * changed value once it rests, the error of an invalid control once, the row its
+ * `aria-activedescendant` names when another one is named or its state changes, a dialog's name
+ * and its description or text when it opens, and each live region's new text. A live text that
+ * only grew is spoken from where it was left. With an `echo`, the focused text field stays on the
+ * last line, or returns to it after a quiet moment.
  */
 export function frameSpeaker(
   emit: (line: string) => void,
@@ -85,12 +70,8 @@ export function frameSpeaker(
   fields?: () => LinearFieldSource | undefined,
 ): FrameSpeaker {
   const spoken = new Map<string, string>();
-  let focus = "";
-  let value = "";
-  let error = "";
+  const said: Said = { focus: "", value: "", error: "", row: "" };
   let dialogs: readonly string[] = [];
-  let resting: ReturnType<typeof setTimeout> | undefined;
-  let held = "";
   const say = (text: string): void => {
     // Application text never reaches the terminal as control sequences.
     const line = text.replace(/[\p{Cc}\s]+/gu, " ").trim();
@@ -98,76 +79,73 @@ export function frameSpeaker(
     if (echo === undefined) emit(line);
     else echo.say(line);
   };
-  const stop = (): void => {
-    clearTimeout(resting);
-    resting = undefined;
-    held = "";
-  };
-  /** Says a value still resting: what follows it is about something else. */
-  const flush = (): void => {
-    if (resting === undefined) return;
-    const last = held;
-    stop();
-    say(last);
-  };
-  const rest = (text: string): void => {
-    clearTimeout(resting);
-    held = text;
-    resting = setTimeout(() => {
-      resting = undefined;
-      say(held);
-      echo?.draw();
-    }, VALUE_QUIET_MS).unref();
-  };
-  const speak = ({ accessibility }: SytuiFrameAccessibility): void => {
-    const { nodes, liveUpdates } = accessibility;
-    const found = nodes.find((node) => node.id === accessibility.focusedNodeId);
-    const focused = found === undefined ? undefined : validated(found, nodes);
-    const described = focused === undefined ? "" : describeNode(focused);
-    const node = focused === undefined ? null : BigInt(focused.id);
-    const field = node === null ? null : (fields?.()?.field(node) ?? null);
-    echo?.focus(node, focused?.name.replace(/[\p{Cc}\s]+/gu, " ").trim() ?? "", field);
+  const resting = restingValue((text) => {
+    say(text);
+    echo?.draw();
+  });
+
+  /** Says the dialogs that opened; true when one of them holds the focus itself. */
+  const openDialogs = (nodes: readonly FrameNode[], focused: FrameNode | undefined): boolean => {
     const open: string[] = [];
     let announced = false;
     for (const dialog of nodes) {
       if (dialog.role !== "dialog" && dialog.role !== "alertdialog") continue;
       open.push(dialog.id);
       if (dialogs.includes(dialog.id)) continue;
-      flush();
+      resting.flush();
       say(describeNode(dialog));
       say(dialog.description ?? fields?.()?.dialogBody(BigInt(dialog.id)) ?? "");
-      // A dialog that holds the focus itself has just been said.
       if (dialog.id === focused?.id) announced = true;
     }
     // Where the focus returns is said even when it reads like the last control in the dialog.
-    if (dialogs.some((id) => !open.includes(id))) focus = "";
+    if (dialogs.some((id) => !open.includes(id))) said.focus = "";
     dialogs = open;
-    const now = focused === undefined ? "" : spokenValue(focused, field !== null);
-    if (described !== focus) {
-      flush();
-      focus = described;
-      value = now;
-      if (!announced && focused !== undefined) {
-        say(sentence([focused.name, focused.role, now, ...states(focused), place(focused)]));
-      }
-    } else if (now !== value) {
-      value = now;
-      rest(now);
+    return announced;
+  };
+  /** The focused control when it reads differently; a changed value alone once it rests. */
+  const focusChange = (focused: FrameNode | undefined, echoed: boolean, announced: boolean) => {
+    const described = focused === undefined ? "" : describeNode(focused);
+    const value = focused === undefined ? "" : spokenValue(focused, echoed);
+    if (described !== said.focus) {
+      resting.flush();
+      said.focus = described;
+      said.value = value;
+      if (!announced && focused !== undefined) say(focusLine(focused, value));
+    } else if (value !== said.value) {
+      said.value = value;
+      resting.rest(value);
     }
-    // An invalid control's error is said once, without the words a live region says in this frame.
-    const invalid =
+  };
+  /** The row the focused control highlights without leaving it. */
+  const rowChange = (nodes: readonly FrameNode[], focused: FrameNode | undefined): void => {
+    const id = focused?.state.activeDescendant;
+    const active = id === undefined ? undefined : nodes.find((node) => node.id === id);
+    const row = active === undefined ? "" : `${focused?.id} ${active.id} ${rowWords(active)}`;
+    if (row === said.row) return;
+    said.row = row;
+    if (active === undefined) return;
+    resting.flush();
+    say(rowLine(active));
+  };
+  const speak = ({ accessibility }: SytuiFrameAccessibility): void => {
+    const { nodes, liveUpdates } = accessibility;
+    const found = nodes.find((node) => node.id === accessibility.focusedNodeId);
+    const focused = found === undefined ? undefined : validated(found, nodes);
+    const node = focused === undefined ? null : BigInt(focused.id);
+    const field = node === null ? null : (fields?.()?.field(node) ?? null);
+    echo?.focus(node, focused?.name.replace(/[\p{Cc}\s]+/gu, " ").trim() ?? "", field);
+    const announced = openDialogs(nodes, focused);
+    focusChange(focused, field !== null, announced);
+    const error =
       focused?.state.invalid === true ? `${focused.id} ${focused.description ?? ""}` : "";
-    if (invalid !== error) {
-      error = invalid;
-      if (invalid !== "" && !announced) {
-        say(
-          liveUpdates.reduce(
-            (rest, update) => rest.replace(update.text, ""),
-            focused?.description ?? "",
-          ),
-        );
+    if (error !== said.error) {
+      said.error = error;
+      // A dialog's own description has just been said with its name.
+      if (focused !== undefined && error !== "" && !announced) {
+        say(errorWords(focused, liveUpdates));
       }
     }
+    rowChange(nodes, focused);
     for (const update of liveUpdates) {
       const before = spoken.get(update.nodeId);
       spoken.set(update.nodeId, update.text);
@@ -178,7 +156,7 @@ export function frameSpeaker(
     }
     echo?.draw();
   };
-  return Object.assign(speak, { stop });
+  return Object.assign(speak, { stop: resting.stop });
 }
 
 const PASTE_MODE_ON = "\u001b[?2004h";

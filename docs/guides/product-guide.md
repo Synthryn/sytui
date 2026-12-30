@@ -438,6 +438,42 @@ Compound components keep their relationships explicit: tabs reference their
 tablist and active panel, tables their header and rows, and dialogs use a
 dialog role and a label.
 
+### Linear mode
+
+`SYTUI_LINEAR=1` (or `true`), or `run(<App />, { linear: true })`, draws nothing and writes plain
+lines for a terminal screen reader. A control is read as `name, role, value, states, place`:
+
+| Attribute                     | What is said                                                                 |
+| ----------------------------- | ---------------------------------------------------------------------------- |
+| `aria-label`, `Label`, `role` | name and role of the control that takes the focus                            |
+| `aria-valuetext`, `-valuenow` | the value of a slider, spin button or separator; a change once the key rests |
+| `aria-disabled`, `isDisabled` | `disabled`                                                                   |
+| `aria-pressed`                | `pressed`, `partly pressed` for `mixed`                                      |
+| `aria-checked`                | `checked`, `mixed`                                                           |
+| `aria-selected`               | `selected`                                                                   |
+| `aria-expanded`               | `expanded`                                                                   |
+| `aria-current`                | `current`, or `current page`, `step`, `location`, `date`, `time`             |
+| `aria-readonly`               | `read-only`                                                                  |
+| `aria-required`               | `required`; a radio takes it from its group                                  |
+| `aria-invalid`                | `invalid`, then once the text of `aria-describedby`; a radio as above        |
+| `aria-level`                  | `level 2`                                                                    |
+| `aria-posinset`, `-setsize`   | `2 of 7`                                                                     |
+| `aria-activedescendant`       | the named row: name, states and place, when another row is named             |
+| `aria-live`                   | the region's new text; `assertive` starts with `Alert:`                      |
+| `role="dialog"` opening       | its name, then its description or text                                       |
+
+The library's `ListBox`, `Menu`, `Tabs`, `GridList`, `TagGroup` and `Tree` publish the place of
+each item, counted over the whole collection, so a windowed list says it too. Rows of your own need
+`role="option"`, `id`, `aria-posinset` and `aria-setsize`, and the control that keeps the focus
+names the highlighted one:
+
+```tsx
+<TextArea aria-label="Message" aria-activedescendant={`command-${at}`} onKeyDown={moveRow} />
+```
+
+A focused text field stays on the last line as `name: value`. After a spoken line it is written
+again when you type, or once nothing has been said for a second.
+
 ## Testing
 
 For each workflow, test the loading, empty, failure, disabled and narrow states, both the keyboard
