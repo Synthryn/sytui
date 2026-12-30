@@ -80,11 +80,6 @@ function TagRow(props: {
   const row = useRef<DirectHandle | null>(null);
   const ref = useMergedRefs<DirectHandle>(row, props.itemRef);
   const control = useControl(props.size);
-  // A pill's ring on cells lies on its own fill, so over the primary of a selected tag it takes the label's colour.
-  const selectedRing =
-    control.drawing === "cells"
-      ? " data-[selected]:data-[focus-visible]:ring-primary-foreground"
-      : "";
   const item = useListItem({
     manager: state.selectionManager,
     node,
@@ -97,7 +92,7 @@ function TagRow(props: {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
     defaultClassName: mirrorRow(
-      `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box.replace(` ${control.radius}`, "")} ${control.padding} rounded-full${selectedRing}`,
+      `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box.replace(` ${control.radius}`, "")} ${control.padding} rounded-full`,
       direction,
     ),
   });

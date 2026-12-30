@@ -251,7 +251,8 @@ pub(super) fn lower_to_composite(
     // Under the rings and outlines: their lines cross a shadow's rim and a gradient's halves.
     push_halves(&mut surfaces, halves, &text_extents, target)?;
     let mut joins = Joins::new();
-    for ((order, _), border) in outlines {
+    for ((order, _), mut border) in outlines {
+        border.stands_on(|cell| canvas.backdrop.at(cell));
         border.append(
             &mut surfaces,
             &mut lines,

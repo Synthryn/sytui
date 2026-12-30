@@ -72,13 +72,11 @@ export function Pagination(given: PaginationProps): ReactElement {
   const { direction, locale } = useLocale();
   const control = useControl(props.size);
   const refProp = useRefProp(props);
-  // The current page's fill would hide the ring, so there it takes the label's colour.
+  // One row of cells has no ring: the current page's fill must give way to the focus fill.
   const currentRing =
-    control.drawing !== "cells"
-      ? ""
-      : control.size === "small"
-        ? " data-[current]:data-[focus-visible]:bg-ring data-[current]:data-[focus-visible]:text-ring-foreground"
-        : " data-[current]:data-[focus-visible]:ring-primary-foreground";
+    control.drawing === "cells" && control.size === "small"
+      ? " data-[current]:data-[focus-visible]:bg-ring data-[current]:data-[focus-visible]:text-ring-foreground"
+      : "";
   const linkClassName = mirrorRow(
     `${LINK_CLASS_NAME} ${focusRing(control)}${currentRing} ${control.box}`,
     direction,
