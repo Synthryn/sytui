@@ -298,7 +298,14 @@ impl RetainedNode {
         match (self.resolved_type.align.as_deref(), self.resolved_rtl) {
             (Some("center"), _) => TextAlign::Center,
             (Some("left"), _) | (Some("end"), true) => TextAlign::Start,
-            (Some("right"), _) | (Some("end"), false) | (_, true) => TextAlign::End,
+            (Some("right"), _) | (Some("end"), false) | (_, true) => {
+                // Focused or not, so the text stays where it is when the caret comes.
+                if self.properties.contains_key("inputFocused") {
+                    TextAlign::EndBeforeCaret
+                } else {
+                    TextAlign::End
+                }
+            }
             (_, false) => TextAlign::Start,
         }
     }

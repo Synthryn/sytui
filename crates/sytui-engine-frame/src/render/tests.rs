@@ -177,7 +177,7 @@ fn proportional(text: &str, columns: usize) -> crate::TextFrame {
     };
     frame(text, columns)
         .proportional(columns, 1, sytui_engine_text::TextAlign::Start, false, &mut |t, o| {
-            stops(t, o)
+            stops(t, o).map(Into::into)
         })
         .expect("proportional frame")
 }

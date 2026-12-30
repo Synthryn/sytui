@@ -1,6 +1,7 @@
 //! Unicode profiles, grapheme segmentation and cell widths. The engine reaches the Unicode
 //! tables only through this module.
 
+use unicode_bidi::BidiClass;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -79,6 +80,14 @@ const MAX_PROFILE_TAB_SIZE: usize = 64;
 fn is_supported_profile(profile: UnicodeProfile) -> bool {
     profile.tab_size <= MAX_PROFILE_TAB_SIZE
         && (profile == DEFAULT_UNICODE_PROFILE || profile == CJK_WIDE_UNICODE_PROFILE)
+}
+
+/// Whether `text`, one grapheme or a few of one word, reads from right to left.
+#[must_use]
+pub fn reads_right_to_left(text: &str) -> bool {
+    text.chars().next().is_some_and(|first| {
+        matches!(unicode_bidi::bidi_class(first), BidiClass::R | BidiClass::AL)
+    })
 }
 
 /// Extended grapheme clusters in `text`.

@@ -8,6 +8,8 @@ pub enum TextAlign {
     Center,
     /// Align to the end edge of the line.
     End,
+    /// Align to the end edge, with the last column left to the caret of a field.
+    EndBeforeCaret,
 }
 
 impl TextAlign {
@@ -17,7 +19,7 @@ impl TextAlign {
         match self {
             Self::Start => "start",
             Self::Center => "center",
-            Self::End => "end",
+            Self::End | Self::EndBeforeCaret => "end",
         }
     }
 
@@ -28,6 +30,7 @@ impl TextAlign {
             Self::Start => 0,
             Self::Center => free / 2,
             Self::End => free,
+            Self::EndBeforeCaret => free.saturating_sub(1),
         }
     }
 }

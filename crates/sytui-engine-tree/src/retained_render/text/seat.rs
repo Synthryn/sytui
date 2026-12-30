@@ -2,7 +2,7 @@
 
 use sytui_engine_core::SaturatingFrom;
 
-use super::Run;
+use super::{Run, cell_runs, runs};
 use crate::layout_mapping::proportional_request;
 use crate::retained_render::transform::inherited_scale;
 use crate::{EngineState, InlineFragment, LayoutPlacement, NativeTextAnchor, TextAlign, TextFrame};
@@ -25,6 +25,8 @@ pub(super) struct RunGrid<'a> {
     pub(super) placement: &'a LayoutPlacement,
     pub(super) frame: &'a TextFrame,
     pub(super) parts: Option<&'a [InlineFragment]>,
+    /// See [`part_starts`].
+    pub(super) starts: Vec<(u32, u32, usize)>,
     /// See [`run_overhang`].
     pub(super) overhang: i64,
     pub(super) layout_cell: (i64, i64),
@@ -47,6 +49,18 @@ pub(super) struct RunSeat {
 }
 
 impl RunGrid<'_> {
+    /// The pieces of the text that are shaped one by one.
+    pub(super) fn runs(&self) -> Vec<Run> {
+        // Cells hold the marks of right-to-left text already mirrored, which shaping does itself.
+        let mirrored = self.node.resolved_rtl && self.face != Face::Shaped;
+        let source = self.node.text.as_deref().filter(|_| mirrored);
+        if self.face == Face::PerCell {
+            cell_runs(self.frame, source)
+        } else {
+            runs(self.frame, source, |start| self.starts_part(start))
+        }
+    }
+
     pub(super) fn across(&self, value: i64) -> i64 {
         i64::saturating_from((f32::saturating_from(value) * self.scale.0).round())
     }
@@ -75,7 +89,8 @@ impl RunGrid<'_> {
             // Its box is its shaped width, not a cell per character.
             (Face::Shaped, None) => {
                 let free = i64::from(bounds.x) + i64::from(bounds.width) - left;
-                let inset = aligned_inset(self.node, self.anchor, wide, (self.frame, run))
+                let glyphs = (wide, self.across(self.cell.0));
+                let inset = aligned_inset(self.node, self.anchor, glyphs, (self.frame, run))
                     .map_or(0, |px| px - self.across(column));
                 (inset, f32::saturating_from(free))
             }
@@ -103,30 +118,43 @@ impl RunGrid<'_> {
     }
 
     /// Whether a part of the text starts at `row` and `column` of its content.
-    pub(super) fn starts_part(&self, (row, column): (usize, usize)) -> bool {
-        let Some(parts) = self.parts.filter(|parts| parts.len() > 1) else { return false };
+    fn starts_part(&self, (row, column): (usize, usize)) -> bool {
+        self.starts.len() > 1
+            && self.in_box(row, column).is_some_and(|at| {
+                self.starts.binary_search_by(|(y, x, _)| (*y, *x).cmp(&at)).is_ok()
+            })
+    }
+
+    /// The row and column in the box of the text of a `row` and `column` of its content.
+    fn in_box(&self, row: usize, column: usize) -> Option<(u32, u32)> {
         let content = (self.placement.content_rect, self.placement.rect);
-        let above = content.0.y.abs_diff(content.1.y);
-        let edge = content.0.x.abs_diff(content.1.x);
-        parts.iter().any(|part| {
-            usize::try_from(part.y.saturating_sub(above)) == Ok(row)
-                && usize::try_from((part.x + part.inset).saturating_sub(edge)) == Ok(column)
-        })
+        Some((
+            u32::try_from(row).ok()? + content.0.y.abs_diff(content.1.y),
+            u32::try_from(column).ok()? + content.0.x.abs_diff(content.1.x),
+        ))
     }
 
     /// The part `run`, in the rows and columns of the text's content, is in: a line cut after a box
     /// has a second part of the text before the box.
     fn part_at<'a>(&self, parts: &'a [InlineFragment], run: &Run) -> Option<&'a InlineFragment> {
-        let content = (self.placement.content_rect, self.placement.rect);
-        let row = u32::try_from(run.row).ok()? + content.0.y.abs_diff(content.1.y);
-        let column = u32::try_from(run.column).ok()? + content.0.x.abs_diff(content.1.x);
-        parts
-            .iter()
-            .filter(|part| {
-                (part.y..part.y + part.height).contains(&row) && part.x + part.inset <= column
-            })
-            .max_by_key(|part| part.x + part.inset)
+        let (row, column) = self.in_box(run.row, run.column)?;
+        // The parts of one line all start on its first row.
+        let through_row = self.starts.partition_point(|(y, ..)| *y <= row);
+        let line = self.starts[..through_row].last()?.0;
+        let before = self.starts.partition_point(|(y, x, _)| (*y, *x) <= (line, column));
+        let (y, _, index) = self.starts[..before].last()?;
+        let part = parts.get(*index)?;
+        (*y == line && row < line + part.height).then_some(part)
     }
+}
+
+/// The first row and column of each part's text, in that order, with the index of the part.
+pub(super) fn part_starts(parts: Option<&[InlineFragment]>) -> Vec<(u32, u32, usize)> {
+    let parts = parts.unwrap_or_default().iter().enumerate();
+    let mut starts: Vec<_> =
+        parts.map(|(index, part)| (part.y, part.x + part.inset, index)).collect();
+    starts.sort_unstable();
+    starts
 }
 
 /// Pixels a line of `wide` sits in from the start of its anchor's box when the node centres or
@@ -136,14 +164,17 @@ impl RunGrid<'_> {
 fn aligned_inset(
     node: &crate::node::RetainedNode,
     anchor: &NativeTextAnchor,
-    wide: f32,
+    (wide, cell_width): (f32, i64),
     (frame, run): (&TextFrame, &Run),
 ) -> Option<i64> {
     // `runs` joins the touching spans of a row, so the row holds one run when its spans touch.
     let mut row: Vec<_> = frame.spans().iter().filter(|span| span.row() == run.row).collect();
     row.sort_by_key(|span| span.column());
     let lone = row.windows(2).all(|pair| pair[0].column() + pair[0].width() == pair[1].column());
-    let slack = f32::saturating_from(anchor.bounds.width) - wide;
+    let mut slack = f32::saturating_from(anchor.bounds.width) - wide;
+    if node.text_side() == TextAlign::EndBeforeCaret {
+        slack -= f32::saturating_from(cell_width);
+    }
     (lone && slack > 0.0).then_some(())?;
     Some(i64::saturating_from((slack * align_share(node)?).round()))
 }
@@ -153,7 +184,7 @@ fn aligned_inset(
 pub(super) fn align_share(node: &crate::node::RetainedNode) -> Option<f32> {
     match node.text_side() {
         TextAlign::Center => Some(0.5),
-        TextAlign::End => Some(1.0),
+        TextAlign::End | TextAlign::EndBeforeCaret => Some(1.0),
         TextAlign::Start => None,
     }
 }

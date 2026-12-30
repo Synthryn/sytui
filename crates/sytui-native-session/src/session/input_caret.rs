@@ -210,6 +210,15 @@ fn validate_input_caret_receipt(
     Ok((public_node, generation))
 }
 
+/// Whether the `cell` of `text`, which covers `width` of them, is on the side it is read from.
+fn is_first_half(text: &str, cell: u32, width: u32) -> bool {
+    if sytui_engine::reads_right_to_left(text) {
+        cell >= width / 2
+    } else {
+        cell < width.div_ceil(2)
+    }
+}
+
 impl NativeSession {
     /// Resolve a structural source-map caret candidate from a same-frame hit receipt.
     ///
@@ -287,16 +296,35 @@ impl NativeSession {
             return Ok(None);
         }
         let local_cell = query.hit_test.column.saturating_sub(span.column);
-        let (source_offset_utf16, affinity) = if local_cell < span.width.div_ceil(2) {
-            (source_start, "leading")
-        } else {
-            (source_end, "trailing")
-        };
+        let first_half = is_first_half(&span.text, local_cell, span.width);
+        let (source_offset_utf16, affinity) =
+            if first_half { (source_start, "leading") } else { (source_end, "trailing") };
         Ok(Some(input_caret_candidate(
             applied,
             query.expected_target.clone(),
             source_offset_utf16,
             affinity,
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_first_half;
+
+    #[test]
+    fn a_letter_starts_on_the_side_it_is_read_from() {
+        let halves =
+            |text, width| (0..width).map(|cell| is_first_half(text, cell, width)).collect();
+        let cases: [(&str, u32, &[bool]); 4] = [
+            ("W", 2, &[true, false]),
+            ("\u{5e9}", 2, &[false, true]),
+            ("\u{5e9}", 1, &[true]),
+            ("\u{628}", 3, &[false, true, true]),
+        ];
+        for (text, width, expected) in cases {
+            let found: Vec<bool> = halves(text, width);
+            assert_eq!(found, expected, "{text} on {width}");
+        }
     }
 }

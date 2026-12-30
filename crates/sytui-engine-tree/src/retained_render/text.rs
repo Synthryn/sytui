@@ -4,6 +4,7 @@
 //! terminal cells cannot reproduce it exactly, and lines break where the cell layout breaks them.
 //! Selection and copy read the source text on the paint anchors, never these pixels.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 use sytui_engine_core::SaturatingFrom;
@@ -20,8 +21,8 @@ use crate::layout_mapping::{
 };
 use crate::retained_render::transform::inherited_scale;
 use crate::{
-    AnsiColor, AnsiStyle, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest,
-    FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas, InlineFragment,
+    AnsiColor, AnsiStyle, AnsiStyleTable, CellSpan, EngineError, EngineState, FontFamily,
+    FontRequest, FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas, InlineFragment,
     LayoutPlacement, LayoutResult, NativeTextAnchor, PaintNode, PaintOrder, PaintOrderEntry,
     PaintRect, PixelDimensions, RasterPromotionReason, ScreenSelection, SelectionColors,
     ShapeError, ShapedText, TextFrame, pixels_draw, rasterize,
@@ -37,7 +38,7 @@ use fonts::fitted_size;
 pub(crate) use fonts::{LineStyle, ProportionalText, ShapedLine, TextFonts};
 use rules::{Rules, draw_rules};
 pub(super) use seat::run_overhang;
-use seat::{Face, RunGrid, RunSeat, align_share};
+use seat::{Face, RunGrid, RunSeat, align_share, part_starts};
 
 /// Logical pixels of one cell's height; shaped text is fitted to it and
 /// scaled by the device's pixels per cell height.
@@ -449,6 +450,7 @@ impl<'a> TextRaster<'a> {
             placement,
             frame: &frame,
             parts,
+            starts: part_starts(parts),
             overhang: i64::from(run_overhang(self.state, node, parts, self.cell.width())),
             layout_cell: (i64::from(self.cell.width()), i64::from(self.cell.height())),
             cell: (cell_width, cell_height),
@@ -460,9 +462,7 @@ impl<'a> TextRaster<'a> {
             },
         };
         let box_height = grid.down(box_height);
-        for run in
-            if per_cell { cell_runs(&frame) } else { runs(&frame, |run| grid.starts_part(run)) }
-        {
+        for run in grid.runs() {
             // A monospace face is sized so its advance is the cell width, so
             // columns land on cell boundaries; other faces fit their line
             // height to the cell box.
@@ -575,7 +575,7 @@ struct Run {
 }
 
 /// The frame's graphemes, one run each, in row and column order.
-fn cell_runs(frame: &TextFrame) -> Vec<Run> {
+fn cell_runs(frame: &TextFrame, source: Option<&str>) -> Vec<Run> {
     let mut spans: Vec<_> = frame.spans().iter().collect();
     spans.sort_by_key(|span| (span.row(), span.column()));
     spans
@@ -584,38 +584,45 @@ fn cell_runs(frame: &TextFrame) -> Vec<Run> {
             row: span.row(),
             column: span.column(),
             width: span.width(),
-            text: span.text().to_owned(),
+            text: unmirrored(span, source).into_owned(),
         })
         .collect()
 }
 
 /// The frame's graphemes joined into contiguous runs per row, with a new run at each row and column
-/// that `starts` one: the words of a right-to-left line are shaped apart.
-fn runs(frame: &TextFrame, starts: impl Fn((usize, usize)) -> bool) -> Vec<Run> {
+/// that `starts` one: the words of a right-to-left line are shaped apart. A run holds its text in
+/// the order it is read in, wherever its cells are.
+fn runs(
+    frame: &TextFrame,
+    source: Option<&str>,
+    starts: impl Fn((usize, usize)) -> bool,
+) -> Vec<Run> {
     let mut spans: Vec<_> = frame.spans().iter().collect();
     spans.sort_by_key(|span| (span.row(), span.column()));
-    let mut runs: Vec<Run> = Vec::new();
-    let mut next_column = 0;
-    for span in spans {
-        match runs.last_mut() {
-            Some(run)
-                if run.row == span.row()
-                    && next_column == span.column()
-                    && !starts((span.row(), span.column())) =>
-            {
-                run.text.push_str(span.text());
-                run.width += span.width();
-            }
-            _ => runs.push(Run {
-                row: span.row(),
-                column: span.column(),
-                width: span.width(),
-                text: span.text().to_owned(),
-            }),
-        }
-        next_column = span.column() + span.width();
-    }
-    runs
+    spans
+        .chunk_by_mut(|before, span| {
+            before.row() == span.row()
+                && before.column() + before.width() == span.column()
+                && !starts((span.row(), span.column()))
+        })
+        .map(|members| {
+            let (row, column) = (members[0].row(), members[0].column());
+            let width = members.iter().map(|span| span.width()).sum();
+            members.sort_by_key(|span| span.source_range().0);
+            let text = members.iter().map(|span| unmirrored(span, source)).collect();
+            Run { row, column, width, text }
+        })
+        .collect()
+}
+
+/// The text of `span`, with the mark `source` has where the cells show its mirror image.
+fn unmirrored<'a>(span: &'a CellSpan, source: Option<&str>) -> Cow<'a, str> {
+    let mark = source.and_then(|source| {
+        let mark = crate::mirrored_mark(span.text().chars().next()?)?;
+        let at = source.encode_utf16().nth(span.source_utf16_range().0)?;
+        (u32::from(at) == u32::from(mark)).then_some(mark)
+    });
+    mark.map_or(Cow::Borrowed(span.text()), |mark| Cow::Owned(mark.to_string()))
 }
 
 /// The size a monospace request is drawn at so its advance is `advance` logical pixels; `None`

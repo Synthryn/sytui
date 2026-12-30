@@ -7,6 +7,7 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use sytui_engine_core::SaturatingFrom;
+use sytui_engine_text::RowShape;
 
 use super::LOGICAL_CELL_HEIGHT;
 use crate::{
@@ -125,7 +126,7 @@ impl TextFonts {
         Ok(u32::saturating_from((widest - 1e-3).ceil().max(1.0)))
     }
 
-    /// Where each of the ascending byte `offsets` of `text` lies on the line, in cells; `None`
+    /// Where the ascending byte `offsets` of `text` lie on the line, in cells; `None`
     /// where an offset is not a grapheme boundary of the shaped line.
     pub(crate) fn boundary_cells(
         &mut self,
@@ -133,10 +134,20 @@ impl TextFonts {
         offsets: &[usize],
         style: &LineStyle,
         cell: PixelDimensions,
-    ) -> Option<Vec<f32>> {
+    ) -> Option<RowShape> {
         let line = self.line(text, style).ok()?;
         let scale = cells_per_advance(cell);
-        offsets.iter().map(|offset| line.shaped.caret_x(*offset).map(|x| x * scale)).collect()
+        let shaped = &line.shaped;
+        let carets = offsets
+            .iter()
+            .map(|offset| shaped.caret_x(*offset).map(|x| x * scale))
+            .collect::<Option<_>>()?;
+        let starts = if shaped.has_right_to_left() { offsets.split_last()?.1 } else { &[] };
+        let edges = starts
+            .iter()
+            .map(|offset| shaped.grapheme_edges(*offset).map(|(lo, hi)| (lo * scale, hi * scale)))
+            .collect::<Option<_>>()?;
+        Some(RowShape { carets, edges })
     }
 }
 
@@ -227,7 +238,7 @@ impl ProportionalText {
         text: &str,
         offsets: &[usize],
         style: &LineStyle,
-    ) -> Option<Vec<f32>> {
+    ) -> Option<RowShape> {
         self.fonts.borrow_mut().boundary_cells(text, offsets, style, self.cell)
     }
 

@@ -330,6 +330,7 @@ fn lay_out_cells(
         && input.is_none()
         && !has_source_text(node)
         && !node.properties.contains_key("value")
+        && !node.properties.contains_key("inputFocused")
     {
         let shown = painted.as_deref().unwrap_or(text);
         return right_to_left_frame(node, text, (shown, alignment), width, profile).map(Some);
@@ -339,12 +340,12 @@ fn lay_out_cells(
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
     let frame = if let Some((height, (top_line, left_column, wrap))) = input {
         buffer.layout_with_input_viewport(
-            width,
-            height,
+            (width, height),
             top_line,
             left_column,
             wrap,
             layout_options,
+            alignment,
         )?
     } else {
         buffer.layout_with_alignment(width, layout_options, alignment)?
@@ -363,7 +364,7 @@ fn right_to_left_frame(
     let align = match alignment {
         TextAlign::Start => crate::LayoutTextAlign::Start,
         TextAlign::Center => crate::LayoutTextAlign::Center,
-        TextAlign::End => crate::LayoutTextAlign::End,
+        TextAlign::End | TextAlign::EndBeforeCaret => crate::LayoutTextAlign::End,
     };
     let parts = crate::right_to_left_parts(shown, width, align, node.resolved_ascii);
     let seats: Vec<RowSeat> = parts.iter().map(|part| seat_of(part, (0, 0))).collect();
@@ -420,12 +421,12 @@ impl<'a> ProportionalShape<'a> {
         };
         let unit = if let Some((top_line, left_column, wrap)) = input_viewport(node)? {
             buffer.layout_with_input_viewport(
-                width,
-                height,
+                (width, height),
                 top_line,
                 left_column,
                 wrap,
                 options,
+                TextAlign::Start,
             )?
         } else {
             // Lines are already broken by shaped width; one grapheme per cell must not wrap them.
