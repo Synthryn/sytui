@@ -13,15 +13,17 @@ import {
   TagList,
   ToggleButton,
 } from "../../src/components/index.ts";
-import { render, type RenderResult } from "../../src/testing.ts";
+import { render, type RenderResult, type TerminalCell } from "../../src/testing.ts";
 
 const COLUMNS = 40;
 const ROWS = 12;
 
+type Colour = TerminalCell["foreground"];
+
 interface Painted {
   readonly text: string;
-  readonly foreground: string | null;
-  readonly background: string | null;
+  readonly foreground: Colour;
+  readonly background: Colour;
 }
 
 function luminance(colour: string): number {
@@ -33,8 +35,8 @@ function luminance(colour: string): number {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
-function contrast(one: string | null, other: string | null): number {
-  const [low = 0, high = 0] = [luminance(one ?? ""), luminance(other ?? "")].toSorted(
+function contrast(one: Colour, other: Colour): number {
+  const [low = 0, high = 0] = [luminance(String(one)), luminance(String(other))].toSorted(
     (a, b) => a - b,
   );
   return (high + 0.05) / (low + 0.05);
@@ -85,14 +87,24 @@ const CONTROLS: Readonly<Record<string, () => ReactElement>> = {
   "a button clipped to its first row": () =>
     h("div", { className: "flex h-3 w-10 flex-col overflow-hidden" }, h(Button, null, "Save")),
   "a button between two lines": () =>
-    h("div", { className: "flex flex-col" }, h("p", null, "abcdefgh"), h(Button, null, "Save"), h("p", null, "abcdefgh")),
+    h(
+      "div",
+      { className: "flex flex-col" },
+      h("p", null, "abcdefgh"),
+      h(Button, null, "Save"),
+      h("p", null, "abcdefgh"),
+    ),
 };
 
 describe("keyboard focus on cells", () => {
   describe.each(["light", "dark"] as const)("in the %s scheme", (colorScheme) => {
     it.each(Object.keys(CONTROLS))("shows on %s at 3:1 or more", async (name) => {
       const view = await render(
-        h("div", { className: "flex h-full flex-col items-start bg-background p-2" }, CONTROLS[name]?.()),
+        h(
+          "div",
+          { className: "flex h-full flex-col items-start bg-background p-2" },
+          CONTROLS[name]?.(),
+        ),
         {
           columns: COLUMNS,
           rows: ROWS,
