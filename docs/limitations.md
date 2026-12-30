@@ -231,6 +231,13 @@ The terminal is the user agent, and the engine evaluates these against it.
   flex rows, grid columns, `ms-`/`me-`, `ps-`/`pe-`, `start-`/`end-`, `border-s`/`border-e` and
   `text-start`/`text-end`. `left`, `right`, `ml-`, `pr-` and the like stay physical. Remove
   `rtl:flex-row-reverse` from an app that had it as a workaround: it now reverses twice.
+- Right-to-left text on terminal cells: words, marks and elements of a right-to-left line stand
+  where a browser puts them, and right-to-left letters are written in the order they are read, for a
+  terminal that turns them itself (such as VTE). A terminal that does not
+  turn them (xterm, Alacritty) shows the letters of each word from left to right, and one that turns
+  each styled run apart can swap two neighbouring right-to-left elements. Text drawn as pixels has
+  neither limit. An input field on cells starts at the left, and a left-to-right block does not reorder
+  right-to-left elements in it.
 - `has-[...]:` holds while a descendant matches the selector and re-evaluates when that
   descendant's state changes. Only selectors made of state, `aria-*` and `data-*` conditions
   are evaluated; others are rejected with a diagnostic.

@@ -13,6 +13,7 @@ import { Slider, SliderThumb, SliderTrack } from "../../src/components/slider/in
 import { Toolbar } from "../../src/components/toolbar/index.ts";
 import { I18nProvider, directionOf, useLocale } from "../../src/components/shared/i18n.ts";
 import { getFocused } from "../../src/direct-focus.ts";
+import { find } from "./centering-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const within = (locale: string, child: ReactElement): ReactElement =>
@@ -311,8 +312,30 @@ describe("layout mirroring", () => {
 const logicalRow = (name: string): ReactElement =>
   h("view", { className: "flex flex-col w-[12ch]" }, h("text", { className: name }, "ab"));
 
+const radios = (locale: string): ReactElement =>
+  within(
+    locale,
+    h(
+      RadioGroup,
+      { "aria-label": "R", orientation: "horizontal" },
+      ...["one", "two", "six"].map((id) => h(Radio, { id, key: id, value: id }, id)),
+    ),
+  );
+
 describe("a selection control in a right-to-left locale", () => {
   afterEach(unmountAll);
+
+  it("selects the radio drawn under a press, before and after the locale changes", async () => {
+    const view = await mount(radios("he"), { columns: 40, rows: 3 });
+    expect(find(view, "one").column).toBeGreaterThan(find(view, "six").column);
+    await view.user.pointer(find(view, "six"));
+    view.getByRole("radio", { name: "six", checked: true });
+
+    await view.rerender(radios("en-US"));
+    expect(find(view, "one").column).toBeLessThan(find(view, "six").column);
+    await view.user.pointer(find(view, "one"));
+    view.getByRole("radio", { name: "one", checked: true });
+  });
 
   it.each([
     ["checkbox", h(Checkbox, null, "Label")],
