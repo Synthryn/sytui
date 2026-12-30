@@ -1,9 +1,12 @@
+//! Which images of a frame go by temporary file or in band, and their payloads, worked out before
+//! the frame is prepared.
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
 
-use super::super::model::{KittyFramePlan, KittyFrameResource};
+use super::super::model::{KittyFramePlan, KittyFrameResource, MAX_FRAME_TRANSFER_BYTES};
 use super::KittyFrameBridge;
 use crate::{
     GraphicsCapabilityProfile, GraphicsContentHash, KittyImageColorSpace, KittyPayloadError,
@@ -86,7 +89,45 @@ pub(super) fn transfer_payload(
     packed_samples(resource, &color_space.encode(&resource.rgba))?.choose_compression(encoding)
 }
 
+/// Images smaller than this go in band: compressing one costs less than a file does to create,
+/// open and remove, and its command stays small.
+const MIN_FILE_UPLOAD_BYTES: usize = 16 * 1024;
+
+/// Which of `uploads`, the images of one frame with their pixel bytes, go by temporary file when
+/// the terminal may be handed `room` more: the largest. Small images stay in band while they are
+/// few enough for one frame to send.
+fn largest_uploads(
+    uploads: impl IntoIterator<Item = ((u64, u64), usize)>,
+    room: usize,
+) -> BTreeSet<(u64, u64)> {
+    let mut uploads = uploads.into_iter().collect::<Vec<_>>();
+    uploads.sort_unstable_by_key(|(key, bytes)| (*bytes, *key));
+    let mut in_band = 0;
+    let small = uploads
+        .iter()
+        .take_while(|(_, bytes)| {
+            in_band += bytes;
+            *bytes < MIN_FILE_UPLOAD_BYTES && in_band <= MAX_FRAME_TRANSFER_BYTES
+        })
+        .count();
+    uploads.into_iter().skip(small).rev().take(room).map(|(key, _)| key).collect()
+}
+
 impl KittyFrameBridge {
+    /// The images among `uploads` that a frame sends by temporary file, none where the terminal
+    /// does not read them.
+    pub(super) fn file_uploads(
+        &self,
+        graphics: &KittyProbeCapabilities,
+        uploads: impl IntoIterator<Item = ((u64, u64), usize)>,
+    ) -> BTreeSet<(u64, u64)> {
+        if !graphics.transfer.supports(TransferMedia::TemporaryFile) {
+            return BTreeSet::new();
+        }
+        let room = self.temp_files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).room();
+        largest_uploads(uploads, room)
+    }
+
     /// Hash and encode the images a frame of `plan` would upload if it were prepared now.
     ///
     /// This reads the bridge and records nothing: dropping the result leaves no trace, and an
@@ -104,8 +145,6 @@ impl KittyFrameBridge {
         let mut uploads = BTreeMap::new();
         if !stop() {
             let admitted = self.select_frame_resources(&plan);
-            // A temporary file holds raw pixels and is created by the write: no payload needed.
-            let in_band = !graphics.transfer.supports(TransferMedia::TemporaryFile);
             // An image the write will edit in place sends only its changed rectangles, so its
             // whole-image payload would be compressed and thrown away.
             let edited = if graphics.supports_frame_edit() && !self.placement_mode.is_placeholder()
@@ -120,15 +159,26 @@ impl KittyFrameBridge {
             } else {
                 BTreeSet::new()
             };
-            for resource in &plan.resources {
-                let key = (resource.id, resource.generation);
-                if !admitted.contains(&key)
-                    || self.resource_keys.contains_key(&key)
-                    || self.keeps(key)
-                {
-                    continue;
-                }
-                let payload_needed = in_band && !edited.contains(&key);
+            let fresh = plan
+                .resources
+                .iter()
+                .map(|resource| ((resource.id, resource.generation), resource))
+                .filter(|(key, _)| {
+                    admitted.contains(key)
+                        && !self.resource_keys.contains_key(key)
+                        && !self.keeps(*key)
+                })
+                .collect::<Vec<_>>();
+            // A temporary file holds raw pixels and is created by the write: no payload needed.
+            let by_file = self.file_uploads(
+                graphics,
+                fresh
+                    .iter()
+                    .filter(|(key, _)| !edited.contains(key))
+                    .map(|(key, resource)| (*key, resource.rgba.len())),
+            );
+            for (key, resource) in fresh {
+                let payload_needed = !by_file.contains(&key) && !edited.contains(&key);
                 let Some(upload) = self.prepare_upload(resource, payload_needed, graphics, stop)
                 else {
                     break;

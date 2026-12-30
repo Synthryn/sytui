@@ -38,6 +38,7 @@ import {
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { emptyRow } from "../shared/row.ts";
+import { useCardPadding } from "../shared/spacing.ts";
 import { useMergedRefs, useEvent, useHandleRef } from "../shared/utils.ts";
 import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
@@ -374,6 +375,7 @@ function OwnedMenu<T>(props: {
   const state = useListCollectionState<T>(props.props);
   const { direction } = useLocale();
   const submenu = useContext(SubmenuStateContext);
+  const cardPadding = useCardPadding();
   const merged = props.props;
   const behavior = useListBehavior(
     state,
@@ -398,7 +400,7 @@ function OwnedMenu<T>(props: {
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: MENU_CLASS_NAME,
+    defaultClassName: `${MENU_CLASS_NAME}${cardPadding}`,
   });
   // A popover places its content after mounting, when native focus can first reach an item.
   const placed = useRef(false);

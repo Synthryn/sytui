@@ -245,6 +245,7 @@ impl NativeTerminal {
             restoration_owner,
             graphics: KittyFrameBridge::new(),
             lowered_graphics: Mutex::new(None),
+            picture_facts: Mutex::default(),
             prepared_uploads: None,
             trusted_graphics: None,
             positioned_output_committed: None,
@@ -296,6 +297,7 @@ impl NativeTerminal {
             released: false,
             graphics_reupload_generation: 0,
             painted_route: None,
+            pictures_pending: false,
             first_frame_held_ms: std::cell::Cell::new(None),
             graphics_loss: super::loss::GraphicsLoss::default(),
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
@@ -427,6 +429,7 @@ impl NativeTerminal {
             painted_reupload_generation: self
                 .painted_route
                 .map(|route| route.reuploads.to_string()),
+            pictures_pending: self.pictures_pending,
         }
     }
 

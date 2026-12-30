@@ -5,7 +5,7 @@ import type { InputModifier } from "./host/input-types.ts";
 import type { NativePointer } from "./direct-event-records.ts";
 import type { DirectPressEvent } from "./direct-event-types.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
-import type { DirectInstance, DirectRect } from "./react/index.ts";
+import type { DirectInstance, PointerPlace, PointerPoint } from "./react/index.ts";
 import { reachable } from "./direct-focus.ts";
 import { isPressable, pressCommandId } from "./direct-interaction-props.ts";
 import { underPointer } from "./direct-pointer-buttons.ts";
@@ -14,7 +14,7 @@ export const NO_MODIFIERS: readonly InputModifier[] = Object.freeze([]);
 
 export interface PointerPressesOptions {
   readonly graph: DirectInteractionGraph;
-  readonly rect: (node: bigint) => DirectRect | null;
+  readonly place: (node: bigint, point: PointerPoint) => PointerPlace | null;
   readonly fire: (
     instance: DirectInstance,
     name: "onPressStart" | "onPressEnd" | "onPress",
@@ -55,12 +55,12 @@ export class PointerPresses {
     this.#options.fire(instance, "onPressStart", "pressstart", modifiers);
   }
 
-  /** Whether the pointer is over the element it pressed: by hit target, or by cell while captured. */
+  /** Whether the pointer is over the element it pressed: by hit target, or by its box while captured. */
   over(input: NativePointer, captured: boolean): boolean {
     const instance = this.#pressed.get(input.pointer);
     if (instance === undefined) return false;
     if (input.target !== null && !captured) return this.#target(input.target) === instance;
-    return underPointer(this.#options.rect(instance.handle.node), input);
+    return underPointer(this.#options.place(instance.handle.node, input));
   }
 
   /** As in a browser with React Aria: leaving the element ends the press, returning starts it again. */

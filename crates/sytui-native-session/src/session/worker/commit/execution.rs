@@ -19,6 +19,7 @@ use super::super::presentation::{
 };
 use super::super::rich_budget::{RichCandidateCharge, RichExecutionBudget};
 use super::super::runtime::WorkerRuntime;
+use super::super::scheduling::serve_detached_paint;
 use super::apply_inspection_selection;
 use crate::BindingError;
 
@@ -224,9 +225,10 @@ impl<'a> CommitExecution<'a> {
                 reporter.fail(error);
                 return false;
             }
-            // Only the host drains these events, and a queued suspend or resume holds it until the
-            // worker answers: waiting would never end. This one frame goes over the limit.
-            if guard.suspend_queued() {
+            // Only the host drains these events, and a queued suspend, resume or detached paint
+            // holds it until the worker answers: waiting would never end. This one frame goes
+            // over the limit.
+            if guard.suspend_queued() || !guard.detached_paints.is_empty() {
                 guard.completed_event_bytes = guard.completed_event_bytes.saturating_add(bytes);
                 return true;
             }
@@ -274,6 +276,7 @@ impl<'a> CommitExecution<'a> {
             reporter.signal,
             reporter.resident_bytes,
             self.applied_resident_bytes,
+            |request| serve_detached_paint(runtime, request),
         ) else {
             return PresentationStep::Aborted;
         };

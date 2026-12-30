@@ -4,6 +4,7 @@ import { createAppServices } from "./app-services.ts";
 import type { InlineScreen } from "./host/inline-screen.ts";
 import { InlineBridge } from "./inline-bridge.ts";
 import { setImmediate } from "node:timers/promises";
+import { settle } from "./settled.ts";
 import type { ReactNode } from "react";
 import type { RunOptions } from "./react-app.ts";
 
@@ -127,7 +128,6 @@ export interface RenderResult {
 }
 
 const DEFAULT_SIZE: SytuiTerminalDimensions = { columns: 80, rows: 24 };
-const SETTLE_TURNS = 3;
 const SETTLE_LIMIT = 64;
 const RESOURCE_PROFILE = {
   profileId: "sytui-testing",
@@ -147,19 +147,6 @@ async function holding<Result>(work: () => Promise<Result>): Promise<Result> {
     return await work();
   } finally {
     hold.cancel();
-  }
-}
-
-/** Wait until no frame is written for a few event-loop turns. */
-async function settle(app: SytuiApp<null>): Promise<void> {
-  let written = app.snapshot.framesWritten;
-  let quiet = 0;
-  for (let turn = 0; turn < SETTLE_LIMIT && quiet < SETTLE_TURNS; turn += 1) {
-    await setImmediate();
-    await app.whenIdle();
-    const now = app.snapshot.framesWritten;
-    quiet = now === written ? quiet + 1 : 0;
-    written = now;
   }
 }
 

@@ -5,7 +5,7 @@ use sytui_engine_paint::*;
 use sytui_engine_style::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
 
 fn resource() -> GraphicsFrameResource {
-    GraphicsFrameResource::new(PaintResourceRef::image(1, 1).expect("resource"), 2, 2, [255; 16])
+    GraphicsFrameResource::new(PaintResourceRef::image(1, 1).expect("resource"), 2, 2, &[255; 16])
         .expect("resource")
 }
 
@@ -322,9 +322,13 @@ fn paint_analysis_retains_fallback_source_orders() {
 fn aggregate_resource_bytes_are_accounted_before_admission() {
     let mut plan = GraphicsFramePlan::empty();
     plan.push_resource(resource()).expect("resource");
-    let second =
-        GraphicsFrameResource::new(PaintResourceRef::image(2, 1).expect("resource"), 2, 2, [1; 16])
-            .expect("resource");
+    let second = GraphicsFrameResource::new(
+        PaintResourceRef::image(2, 1).expect("resource"),
+        2,
+        2,
+        &[1; 16],
+    )
+    .expect("resource");
     plan.push_resource(second).expect("resource");
     assert_eq!(plan.resource_bytes(), 32);
     plan.validate().expect("byte accounting");

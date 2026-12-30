@@ -1,6 +1,9 @@
 import type { DirectInstance } from "../../react/direct/contract.ts";
-import type { DirectRect } from "../../react/index.ts";
-import { instanceOfHandle, publicInstanceOf } from "../../react/direct/public-instance.ts";
+import {
+  instanceOfHandle,
+  isPointerOver,
+  publicInstanceOf,
+} from "../../react/direct/public-instance.ts";
 import { isFocusable, isPressable } from "../../direct-interaction-props.ts";
 import type { DirectHandle, PointerEvent } from "../shared/events.ts";
 
@@ -23,13 +26,6 @@ export function fieldParts(root: DirectInstance): DirectHandle[] {
     .map(publicInstanceOf);
 }
 
-const covers = (rect: DirectRect | null, column: number, row: number): boolean =>
-  rect !== null &&
-  column >= rect.column &&
-  column < rect.column + rect.width &&
-  row >= rect.row &&
-  row < rect.row + rect.height;
-
 /**
  * A press on the padding of a field box focuses the part of the field nearest to the pointer, as a
  * press on the padding of a browser input does. A press on a button or a part keeps its own target.
@@ -39,10 +35,9 @@ const covers = (rect: DirectRect | null, column: number, row: number): boolean =
 export function pressFieldSurface(surface: DirectHandle | null, event: PointerEvent): void {
   const root = surface === null ? undefined : instanceOfHandle(surface);
   if (surface === null || root === undefined) return;
-  const { column, row } = event;
-  if (!covers(surface.getRect(), column, row)) return;
-  if (focusables(root).some((node) => covers(publicInstanceOf(node).getRect(), column, row)))
-    return;
+  const { column } = event;
+  if (!isPointerOver(surface, event)) return;
+  if (focusables(root).some((node) => isPointerOver(publicInstanceOf(node), event))) return;
   const gap = (part: DirectHandle): number => {
     const rect = part.getRect();
     if (rect === null) return Number.POSITIVE_INFINITY;

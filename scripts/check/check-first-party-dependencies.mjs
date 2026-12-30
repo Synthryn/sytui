@@ -121,7 +121,8 @@ export function rustDependencyGraph(metadata, root = ROOT) {
         for (const dependency of pkg.dependencies) {
           if (typeof dependency.path !== "string") continue;
           const target = packageDirectories.get(resolve(root, dependency.path));
-          if (target !== undefined) dependencies.add(target);
+          // A crate names itself to turn on its own features in its tests.
+          if (target !== undefined && target !== pkg.name) dependencies.add(target);
         }
         return [pkg.name, [...dependencies].toSorted((left, right) => left.localeCompare(right))];
       })

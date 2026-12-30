@@ -1,6 +1,8 @@
 //! Lifecycle of the graphics resource ledger: registration, retention and release.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::collections::BTreeMap;
+
+use sytui_engine::SharedPixels;
 
 use super::{
     admission::{GraphicsResourceInput, GraphicsResourceLimits},
@@ -41,19 +43,18 @@ impl GraphicsResourceLedger {
         Ok(Self { limits, ..Self::new() })
     }
 
-    /// Admit a resource, copying bytes only after all bounds pass.
+    /// Admit a resource, sharing its bytes once all bounds pass.
     ///
-    /// Identical content shares one ledger-owned byte buffer. Reusing an
+    /// Identical content shares one byte buffer. Reusing an
     /// application identity for different content is rejected; call
     /// [`Self::replace`] when a new generation is intended.
     ///
     /// # Errors
     ///
-    /// Returns an error for invalid metadata, bounds, collisions, or failed
-    /// allocation.
+    /// Returns an error for invalid metadata, bounds or collisions.
     pub fn insert(
         &mut self,
-        input: GraphicsResourceInput<'_>,
+        input: &GraphicsResourceInput,
     ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
         self.insert_hashed(input, None)
     }
@@ -61,7 +62,7 @@ impl GraphicsResourceLedger {
     /// [`Self::insert`] with the digest of `input.bytes` computed ahead of the admission.
     pub(crate) fn insert_hashed(
         &mut self,
-        input: GraphicsResourceInput<'_>,
+        input: &GraphicsResourceInput,
         hash: Option<GraphicsContentHash>,
     ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
         let hash = self.validate_input(input, hash)?;
@@ -86,8 +87,7 @@ impl GraphicsResourceLedger {
             self.retain_content(hash, input)?;
         } else {
             self.ensure_memory(input.bytes.len())?;
-            let bytes = Self::allocate_bytes(input.bytes)?;
-            self.add_content(hash, input, bytes);
+            self.add_content(hash, input);
             self.resident_bytes += input.bytes.len();
         }
         let key = GraphicsResourceKey::new(
@@ -111,11 +111,11 @@ impl GraphicsResourceLedger {
     ///
     /// # Errors
     ///
-    /// Returns an error when the identity is missing, bounds fail, a digest
-    /// collides, or allocation fails.
+    /// Returns an error when the identity is missing, bounds fail or a digest
+    /// collides.
     pub fn replace(
         &mut self,
-        input: GraphicsResourceInput<'_>,
+        input: &GraphicsResourceInput,
     ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
         self.replace_hashed(input, None)
     }
@@ -123,7 +123,7 @@ impl GraphicsResourceLedger {
     /// [`Self::replace`] with the digest of `input.bytes` computed ahead of the admission.
     pub(crate) fn replace_hashed(
         &mut self,
-        input: GraphicsResourceInput<'_>,
+        input: &GraphicsResourceInput,
         hash: Option<GraphicsContentHash>,
     ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
         let hash = self.validate_input(input, hash)?;
@@ -160,9 +160,8 @@ impl GraphicsResourceLedger {
             self.retain_content(hash, input)?;
             self.remove_content(current_key);
         } else {
-            let bytes = Self::allocate_bytes(input.bytes)?;
             self.remove_content(current_key);
-            self.add_content(hash, input, bytes);
+            self.add_content(hash, input);
         }
         let key = GraphicsResourceKey::new(
             input.id,
@@ -201,8 +200,16 @@ impl GraphicsResourceLedger {
     ///
     /// Returns the same lookup errors as [`Self::lookup`].
     pub fn bytes(&self, key: GraphicsResourceKey) -> Result<&[u8], GraphicsResourceError> {
+        self.pixels(key).map(|pixels| &**pixels)
+    }
+
+    /// The buffer behind [`Self::bytes`].
+    pub(crate) fn pixels(
+        &self,
+        key: GraphicsResourceKey,
+    ) -> Result<&SharedPixels, GraphicsResourceError> {
         let entry = self.lookup_entry(key)?;
-        self.content_bytes(entry.key)
+        self.content_pixels(entry.key)
     }
 
     /// Add one logical owner to a current resource.
@@ -267,15 +274,6 @@ impl GraphicsResourceLedger {
         self.resident_bytes = 0;
     }
 
-    fn allocate_bytes(bytes: &[u8]) -> Result<Arc<[u8]>, GraphicsResourceError> {
-        let mut owned = Vec::new();
-        owned
-            .try_reserve_exact(bytes.len())
-            .map_err(|_| GraphicsResourceError::AllocationFailed { bytes: bytes.len() })?;
-        owned.extend_from_slice(bytes);
-        Ok(Arc::from(owned.into_boxed_slice()))
-    }
-
     fn ensure_memory(&self, bytes: usize) -> Result<(), GraphicsResourceError> {
         let actual = self.resident_bytes.checked_add(bytes).ok_or(
             GraphicsResourceError::ArithmeticOverflow {
@@ -304,17 +302,12 @@ impl GraphicsResourceLedger {
         self.next_generation = generation.get().checked_add(1).unwrap_or(0);
     }
 
-    fn add_content(
-        &mut self,
-        hash: GraphicsContentHash,
-        input: GraphicsResourceInput<'_>,
-        bytes: Arc<[u8]>,
-    ) {
+    fn add_content(&mut self, hash: GraphicsContentHash, input: &GraphicsResourceInput) {
         self.content.entry(hash).or_default().push(ContentBlob {
             kind: input.kind,
             format: input.format,
             dimensions: input.dimensions,
-            bytes,
+            bytes: input.bytes.clone(),
             resources: 1,
         });
     }
@@ -322,7 +315,7 @@ impl GraphicsResourceLedger {
     fn retain_content(
         &mut self,
         hash: GraphicsContentHash,
-        input: GraphicsResourceInput<'_>,
+        input: &GraphicsResourceInput,
     ) -> Result<(), GraphicsResourceError> {
         let Some(blobs) = self.content.get_mut(&hash) else {
             return Err(GraphicsResourceError::ContentHashCollision);
@@ -331,7 +324,7 @@ impl GraphicsResourceLedger {
             blob.kind == input.kind
                 && blob.format == input.format
                 && blob.dimensions == input.dimensions
-                && blob.bytes.as_ref() == input.bytes
+                && blob.bytes == input.bytes
         }) else {
             return Err(GraphicsResourceError::ContentHashCollision);
         };

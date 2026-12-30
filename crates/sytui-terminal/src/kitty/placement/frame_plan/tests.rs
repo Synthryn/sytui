@@ -10,7 +10,7 @@ use sytui_engine::{
     CrossPlaneClipChain, Engine, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFrameResource,
     LayoutResult, LayoutViewport, NativeTextSource, PaintClip, PaintClipChain, PaintNode,
     PaintRect, PaintResourceRef, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
-    PixelGeometryGeneration, PixelGeometryWitness, RgbaSurface, RgbaSurfaceLimits,
+    PixelGeometryGeneration, PixelGeometryWitness, RgbaSurface, RgbaSurfaceLimits, SharedPixels,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, ClipRect, HostHandle, MAX_TEXT_BYTES, Mutation,
@@ -113,7 +113,7 @@ fn bridge_plan(destination: ClipRect, visible_destination: Option<ClipRect>) -> 
             generation: 1,
             width: 1,
             height: 1,
-            rgba: vec![255; 4],
+            rgba: vec![255; 4].into(),
         }],
         placements: vec![KittyFramePlacement {
             id: 1,
@@ -128,6 +128,13 @@ fn bridge_plan(destination: ClipRect, visible_destination: Option<ClipRect>) -> 
             text_layer: crate::PlacementTextLayer::BelowText,
         }],
     }
+}
+
+/// Change the bytes of a picture, which other holders of its buffer do not see.
+fn redraw(pixels: &mut SharedPixels, draw: impl FnOnce(&mut Vec<u8>)) {
+    let mut bytes = pixels.to_vec();
+    draw(&mut bytes);
+    *pixels = bytes.into();
 }
 
 mod bridge;

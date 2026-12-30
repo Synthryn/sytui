@@ -572,7 +572,7 @@ mod tests {
     fn command_assembly_adds_offset_fields_without_duplicate_crop_fields() -> Result<(), String> {
         let mut resources = crate::GraphicsResourceLedger::new();
         let resource = resources
-            .insert(crate::GraphicsResourceInput::new(
+            .insert(&crate::GraphicsResourceInput::new(
                 crate::GraphicsResourceId::new(1).map_err(|error| error.to_string())?,
                 crate::GraphicsResourceKind::Media,
                 crate::GraphicsEncoding::RawRgba,
@@ -623,7 +623,7 @@ mod tests {
     fn command_assembly_preserves_negative_z_for_cell_background_lowering() -> Result<(), String> {
         let mut resources = crate::GraphicsResourceLedger::new();
         let resource = resources
-            .insert(crate::GraphicsResourceInput::new(
+            .insert(&crate::GraphicsResourceInput::new(
                 crate::GraphicsResourceId::new(1).map_err(|error| error.to_string())?,
                 crate::GraphicsResourceKind::Media,
                 crate::GraphicsEncoding::RawRgba,

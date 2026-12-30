@@ -118,8 +118,10 @@ All notable changes to SyTUI are documented here. The format follows
 - `tailwind: { preset: "web" }` mounts a page written for a browser with its HTML tags and classes.
 - The `required` attribute type-checks on HTML form elements.
 - `layout: "pixels"` (or `SYTUI_LAYOUT=pixels`) places boxes at their CSS pixels where Kitty graphics draw the text. The default stays whole cells.
-- With `layout: "pixels"`, `font-mono` text stands where its box is and a click hits a box or popup exactly where it is drawn. Code keeps the terminal's cells.
+- With `layout: "pixels"`, `font-mono` text stands where its box is. Clicks, drags and the pointer shape follow a box or popup to its last pixel. Code keeps the terminal's cells.
 - `pixelRect` on `onFrameAccessibility` nodes and `getByTestId` matches: the box in device pixels, or `null` with the cell layout.
+- `@synthryn/sytui/testing/pixels`: `capture` runs an app behind a scripted Kitty terminal, `pixelGolden` and `diffPixels` compare its pictures, `renderToSvg` writes them. It needs the optional peer `node-pty` and does not run on Windows.
+- `SYTUI_SETTLED_FD=N`: the app writes `settled` to that file descriptor once its first screen is final.
 
 ### Changed
 
@@ -165,6 +167,7 @@ All notable changes to SyTUI are documented here. The format follows
 - The clear button of an empty `SearchField` calls `onClear` and focuses the field.
 - A `SearchField` with `onSubmit` no longer submits its `Form` on Enter.
 - Tab into a `ListBox` or `GridList` with replace selection selects the focused item.
+- Frames with large pictures that did not change cost far less time and memory. Small pictures are sent inline, and large ones first take the faster way through files.
 
 ### Fixed
 
@@ -409,6 +412,8 @@ All notable changes to SyTUI are documented here. The format follows
 - With pixel graphics, a double click selects the word under the pointer.
 - A form reset calls a `CheckboxGroup`'s `onChange` once, with its first value.
 - With a split footer, the caret stays in its field while lines are printed, and an item added just before `exit()` is printed.
+- With pixel graphics, `Menu`, `ListBox` and `GridList` keep a space above the first and below the last row.
+- With a split footer, items printed while the window is resized, or more than 2 MiB at once, are no longer lost, and the app no longer stands still for seconds.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

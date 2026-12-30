@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { renderChartCells } from "../../src/components/chart/chart-cell-renderer.ts";
 import { normalizeChart } from "../../src/components/chart/chart-model.ts";
-import { drawsSextants } from "../../src/terminal-services/environment.ts";
+import { drawsSextants } from "../../src/react/root-context.ts";
 
 const rising = normalizeChart([
   {

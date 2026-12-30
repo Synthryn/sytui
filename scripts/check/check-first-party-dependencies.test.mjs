@@ -116,6 +116,7 @@ void test("Cargo metadata paths identify only direct workspace crate dependencie
         manifest_path: "/repo/crates/sytui-engine/Cargo.toml",
         dependencies: [
           { name: "sytui-protocol", path: "/repo/crates/sytui-protocol" },
+          { name: "sytui-engine", path: "/repo/crates/sytui-engine", kind: "dev" },
           { name: "serde" },
         ],
       },

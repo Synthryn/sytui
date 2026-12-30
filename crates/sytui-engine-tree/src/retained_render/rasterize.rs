@@ -142,7 +142,7 @@ fn share_equal_surfaces(
         };
         let slot = shared.entry((resource.width(), resource.height(), *digest));
         slot.and_modify(|kept| {
-            if *key < kept.0 && same_pixels(kept.1, resource) {
+            if *key < kept.0 && kept.1.pixels() == resource.pixels() {
                 *kept = (*key, resource);
             }
         })
@@ -154,7 +154,7 @@ fn share_equal_surfaces(
                 let kept = shared
                     .get(&(resource.width(), resource.height(), *digest))
                     .map(|(_, kept)| *kept)
-                    .filter(|kept| same_pixels(kept, resource));
+                    .filter(|kept| kept.pixels() == resource.pixels());
                 RasterOutput::Surface {
                     resource: kept.unwrap_or(resource).clone(),
                     digest: *digest,
@@ -163,11 +163,6 @@ fn share_equal_surfaces(
             Some(RasterOutput::Blank) | None => RasterOutput::Blank,
         })
         .collect()
-}
-
-/// A cached surface is usually the very one it is compared with, so its bytes need no reading.
-fn same_pixels(left: &GraphicsFrameResource, right: &GraphicsFrameResource) -> bool {
-    std::ptr::eq(left.rgba(), right.rgba()) || left.rgba() == right.rgba()
 }
 
 /// One group that paints without text: its key, bounds and holes.

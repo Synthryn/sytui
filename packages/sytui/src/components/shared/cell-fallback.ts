@@ -43,3 +43,9 @@ export function safeText(value: unknown, fallback: string, maximum = 4096): stri
   if (typeof value !== "string" || value.trim().length === 0) return fallback;
   return Array.from(value.replace(CONTROL, "")).slice(0, maximum).join("") || fallback;
 }
+
+/**
+ * Marks monospace text that stands in the terminal's cells also where layout is in pixels: the
+ * text of a code gutter or a child terminal scrolls there without an image.
+ */
+export const IN_CELLS = Object.freeze({ inCells: true });

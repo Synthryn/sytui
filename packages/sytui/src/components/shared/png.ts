@@ -21,16 +21,24 @@ function chunk(type: string, data: Uint8Array): Buffer {
   return out;
 }
 
-/** An opaque RGB PNG of `width` x `height` pixels from `rgb` (3 bytes per pixel, row by row). */
-export function encodePng(width: number, height: number, rgb: Uint8Array): Uint8Array {
+/**
+ * A PNG of `width` x `height` pixels from `samples`, row by row: opaque RGB at 3 `channels` per
+ * pixel, RGBA at 4.
+ */
+export function encodePng(
+  width: number,
+  height: number,
+  samples: Uint8Array,
+  channels: 3 | 4 = 3,
+): Uint8Array {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
-  header.set([8, 2, 0, 0, 0], 8);
-  const stride = width * 3;
+  header.set([8, channels === 4 ? 6 : 2, 0, 0, 0], 8);
+  const stride = width * channels;
   const raw = Buffer.alloc((stride + 1) * height);
   for (let row = 0; row < height; row += 1) {
-    raw.set(rgb.subarray(row * stride, (row + 1) * stride), row * (stride + 1) + 1);
+    raw.set(samples.subarray(row * stride, (row + 1) * stride), row * (stride + 1) + 1);
   }
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),

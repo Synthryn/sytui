@@ -1,3 +1,4 @@
+use super::super::model::PICTURES_READ;
 use super::*;
 
 const SIDE: u32 = 512;
@@ -25,7 +26,7 @@ fn picture_plan() -> KittyFramePlan {
     plan.geometry.window_height = SIDE;
     plan.geometry.columns = u16::try_from(SIDE / 8).expect("columns");
     plan.geometry.rows = u16::try_from(SIDE / 16).expect("rows");
-    plan.resources[0].rgba = noise(SIDE * SIDE);
+    plan.resources[0].rgba = noise(SIDE * SIDE).into();
     (plan.resources[0].width, plan.resources[0].height) = (SIDE, SIDE);
     plan
 }
@@ -54,9 +55,11 @@ fn animated_picture(frame: u64) -> KittyFramePlan {
     let id = 100 + frame;
     let resource = &mut plan.resources[0];
     (resource.id, resource.generation) = (id, id);
-    resource.rgba[4000..4016].copy_from_slice(&[shade, 7, 7, 255].repeat(4));
+    redraw(&mut resource.rgba, |rgba| {
+        rgba[4000..4016].copy_from_slice(&[shade, 7, 7, 255].repeat(4));
+    });
     (plan.placements[0].resource_id, plan.placements[0].resource_generation) = (id, id);
-    plan.split_oversized_resources();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
     plan
 }
 
@@ -115,9 +118,9 @@ fn a_wide_detailed_picture_with_tall_cells_is_cut_into_single_cell_rows() {
     (plan.geometry.cell_width, plan.geometry.cell_height) = (20, 40);
     (plan.geometry.window_width, plan.geometry.window_height) = (width, height);
     (plan.geometry.columns, plan.geometry.rows) = (192, 10);
-    plan.resources[0].rgba = noise(width * height);
+    plan.resources[0].rgba = noise(width * height).into();
     (plan.resources[0].width, plan.resources[0].height) = (width, height);
-    plan.split_oversized_resources();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
     assert_eq!(plan.resources.len(), 10);
     assert!(plan.resources.iter().all(|part| (part.width, part.height) == (3840, 40)));
 }
@@ -127,7 +130,7 @@ fn a_picture_goes_out_over_several_frames_and_shows_once_whole() {
     let (_, graphics) = proof();
     let text = picture_geometry();
     let mut plan = picture_plan();
-    plan.split_oversized_resources();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
     assert_eq!(plan.resources.len(), 2);
 
     let bridge = KittyFrameBridge::new();
@@ -146,9 +149,77 @@ fn a_picture_goes_out_over_several_frames_and_shows_once_whole() {
 #[test]
 fn pixels_sent_through_a_file_are_not_held_back() {
     let mut plan = picture_plan();
-    plan.split_oversized_resources();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
     let mut bridge = KittyFrameBridge::new();
     assert_eq!(bridge.deferred_placement_count(&plan), 1);
     bridge.set_file_uploads(true);
     assert_eq!(bridge.deferred_placement_count(&plan), 0);
+}
+
+#[test]
+fn a_frame_and_the_ledger_hold_the_pixels_they_were_given() {
+    let (_, graphics) = proof();
+    let mut plan = picture_plan();
+    plan.resources.push(KittyFrameResource {
+        id: 9,
+        generation: 1,
+        width: 8,
+        height: 16,
+        rgba: noise(8 * 16).into(),
+    });
+    let corner = ClipRect::new(0, 0, 8, 16);
+    plan.placements.push(KittyFramePlacement {
+        id: 9,
+        resource_id: 9,
+        source_order: 1,
+        destination: corner,
+        visible_destination: Some(corner),
+        ..plan.placements[0]
+    });
+    let painted =
+        plan.resources.iter().map(|resource| resource.rgba.as_ptr_range()).collect::<Vec<_>>();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
+    assert_eq!(plan.resources.len(), 3, "the picture is cut into two parts");
+    let mut bridge = KittyFrameBridge::new();
+    // The link limit spreads the parts over several frames, at least one in each.
+    for _ in 0..3 {
+        (bridge, _) = bridge
+            .prepare(b"cells", &plan, Some(&picture_geometry()), Some(&graphics))
+            .expect("frame");
+    }
+    assert_eq!(bridge.resource_keys.len(), 3, "every part is held");
+    for resource in &plan.resources {
+        let id = resource.id;
+        assert!(
+            painted.iter().any(|range| range.contains(&resource.rgba.as_ptr())),
+            "image {id} was copied on its way to the bridge"
+        );
+        let key = bridge.resource_keys[&(id, resource.generation)];
+        let held = bridge.resources.pixels(key).expect("held pixels");
+        assert!(held.is_same_buffer(&resource.rgba), "the ledger copied image {id}");
+    }
+}
+
+#[test]
+fn a_picture_shown_again_is_split_the_same_way_without_reading_it() {
+    let read = || PICTURES_READ.with(std::cell::Cell::get);
+    let mut facts = KittyPictureFacts::default();
+    let mut split = |plan: &KittyFramePlan| {
+        let mut plan = plan.clone();
+        let before = read();
+        plan.split_oversized_resources(&mut facts);
+        (plan, read() - before)
+    };
+    let detailed = picture_plan();
+    let (first, looks) = split(&detailed);
+    assert_eq!((first.resources.len(), looks), (2, 1));
+    let (again, looks) = split(&detailed);
+    assert_eq!((again, looks), (first, 0));
+
+    // Other pixels under the same identity are another picture: this one is flat and stays whole.
+    let mut flat = picture_plan();
+    flat.resources[0].rgba = [9, 9, 9, 255].repeat((SIDE * SIDE) as usize).into();
+    let (whole, looks) = split(&flat);
+    assert_eq!((whole.resources.len(), looks), (1, 1));
+    assert_eq!(split(&detailed).1, 1, "a picture that left is forgotten");
 }

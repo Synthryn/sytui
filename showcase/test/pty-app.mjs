@@ -2,7 +2,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { createTerminalModel } from "./terminal-model.mjs";
-import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs";
+import { createProbeResponder } from "../../packages/sytui/src/testing-kitty-responder.ts";
 import { loadGuardedNodePty } from "../../packages/sytui/test/pty/node-pty-test-helper.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));

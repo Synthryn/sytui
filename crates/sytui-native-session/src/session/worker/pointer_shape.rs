@@ -5,10 +5,18 @@ use sytui_protocol::{HostHandle, PropertyValue, SemanticEvent as ProtocolSemanti
 
 use super::runtime::WorkerRuntime;
 
+/// Where the pointer was last reported: its column and row, and the 256ths into that cell, zero
+/// where the terminal does not tell.
+pub(crate) type PointerPosition = (i64, i64, (u8, u8));
+
 /// Takes the position of a pointer event and shows the shape of what lies there.
-pub(super) fn follow_pointer(runtime: &mut WorkerRuntime, event: Option<&ProtocolSemanticEvent>) {
+pub(super) fn follow_pointer(
+    runtime: &mut WorkerRuntime,
+    event: Option<&ProtocolSemanticEvent>,
+    offset: (u8, u8),
+) {
     if let Some(ProtocolSemanticEvent::Pointer { column, row, .. }) = event {
-        runtime.pointer = Some((i64::from(*column), i64::from(*row)));
+        runtime.pointer = Some((i64::from(*column), i64::from(*row), offset));
         refresh_pointer_shape(runtime);
     }
 }
@@ -16,13 +24,18 @@ pub(super) fn follow_pointer(runtime: &mut WorkerRuntime, event: Option<&Protoco
 /// Sends the shape of what now lies under the last pointer position; the terminal is written
 /// only when the shape changes.
 pub(super) fn refresh_pointer_shape(runtime: &mut WorkerRuntime) {
-    let Some((column, row)) = runtime.pointer else { return };
+    let Some(pointer) = runtime.pointer else { return };
     if runtime.terminal_released {
         return;
     }
-    let Ok(hit) = runtime.engine.resolve_pointer_hit(0, column, row) else { return };
-    let cursor = hit.map_or("auto", |hit| cursor_at(&runtime.engine, hit.target()));
+    let Some(cursor) = shape_at(&runtime.engine, pointer) else { return };
     runtime.terminal.set_pointer_shape(cursor);
+}
+
+/// The CSS `cursor` keyword of what lies at `pointer`; `None` for a position no hit test takes.
+pub(crate) fn shape_at(engine: &Engine, (column, row, offset): PointerPosition) -> Option<&str> {
+    let hit = engine.resolve_pointer_hit_within(0, column, row, offset).ok()?;
+    Some(hit.map_or("auto", |hit| cursor_at(engine, hit.target())))
 }
 
 /// The CSS `cursor` keyword at `target`: the nearest node that declares one or is a control

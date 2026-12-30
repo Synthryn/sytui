@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use sytui_engine::SharedPixels;
+
 use super::{
     admission::GraphicsResourceInput,
     ids::{GraphicsContentHash, GraphicsResourceKey},
@@ -35,7 +37,7 @@ impl GraphicsResourceLedger {
     /// read them anyway and refuse another digest.
     pub(super) fn validate_input(
         &self,
-        input: GraphicsResourceInput<'_>,
+        input: &GraphicsResourceInput,
         hash: Option<GraphicsContentHash>,
     ) -> Result<GraphicsContentHash, GraphicsResourceError> {
         if !input.format.is_known() {
@@ -91,10 +93,10 @@ impl GraphicsResourceLedger {
                 });
             }
         }
-        let Some(hash) = hash else { return Ok(GraphicsContentHash::from_bytes(input.bytes)) };
+        let Some(hash) = hash else { return Ok(GraphicsContentHash::from_bytes(&input.bytes)) };
         debug_assert_eq!(
             hash,
-            GraphicsContentHash::from_bytes(input.bytes),
+            GraphicsContentHash::from_bytes(&input.bytes),
             "a digest computed ahead is not the digest of the admitted bytes"
         );
         Ok(hash)
@@ -102,7 +104,7 @@ impl GraphicsResourceLedger {
 
     pub(super) fn find_content(
         &self,
-        input: GraphicsResourceInput<'_>,
+        input: &GraphicsResourceInput,
         hash: GraphicsContentHash,
     ) -> Result<bool, GraphicsResourceError> {
         let Some(blobs) = self.content.get(&hash) else { return Ok(false) };
@@ -110,7 +112,7 @@ impl GraphicsResourceLedger {
             let same_metadata = blob.kind == input.kind
                 && blob.format == input.format
                 && blob.dimensions == input.dimensions;
-            if same_metadata && blob.bytes.as_ref() == input.bytes {
+            if same_metadata && blob.bytes == input.bytes {
                 return Ok(true);
             }
             if same_metadata {
@@ -120,10 +122,10 @@ impl GraphicsResourceLedger {
         Ok(false)
     }
 
-    pub(super) fn content_bytes(
+    pub(super) fn content_pixels(
         &self,
         key: GraphicsResourceKey,
-    ) -> Result<&[u8], GraphicsResourceError> {
+    ) -> Result<&SharedPixels, GraphicsResourceError> {
         let Some(blobs) = self.content.get(&key.hash()) else {
             return Err(GraphicsResourceError::IdentityCollision { id: key.id() });
         };
@@ -134,14 +136,14 @@ impl GraphicsResourceLedger {
                     && blob.format == key.format()
                     && blob.dimensions == key.dimensions()
             })
-            .map(|blob| blob.bytes.as_ref())
+            .map(|blob| &blob.bytes)
             .ok_or(GraphicsResourceError::IdentityCollision { id: key.id() })
     }
 }
 
 pub(super) fn entry_matches(
     key: GraphicsResourceKey,
-    input: GraphicsResourceInput<'_>,
+    input: &GraphicsResourceInput,
     hash: GraphicsContentHash,
     content: &BTreeMap<GraphicsContentHash, Vec<ContentBlob>>,
 ) -> bool {
@@ -154,7 +156,7 @@ pub(super) fn entry_matches(
                 blob.kind == input.kind
                     && blob.format == input.format
                     && blob.dimensions == input.dimensions
-                    && blob.bytes.as_ref() == input.bytes
+                    && blob.bytes == input.bytes
             })
         })
 }

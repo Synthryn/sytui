@@ -9,7 +9,7 @@ fn resource_plan(count: u64, large: bool) -> KittyFramePlan {
     if large {
         plan.resources[0].width = 1024;
         plan.resources[0].height = 1024;
-        plan.resources[0].rgba = vec![255; 4 * 1024 * 1024];
+        plan.resources[0].rgba = vec![255; 4 * 1024 * 1024].into();
     }
     for id in 2..=count {
         plan.resources.push(KittyFrameResource { id, ..plan.resources[0].clone() });
@@ -81,7 +81,7 @@ fn one_changed_resource_uploads_once_without_replacing_its_neighbor() {
         .expect("initial resources");
     assert_eq!(commands(first.as_bytes(), b"a=t,"), 2);
     plan.resources[0].generation = 2;
-    plan.resources[0].rgba = vec![12; 4];
+    plan.resources[0].rgba = vec![12; 4].into();
     plan.placements[0].resource_generation = 2;
     let (mut bridge, changed) = bridge
         .prepare(b"cells", &plan, Some(&text), Some(&graphics))
@@ -170,7 +170,8 @@ fn churn_retires_each_previous_image_and_leaves_no_stale_state() {
     let mut bridge = KittyFrameBridge::new();
     for generation in 1..=32 {
         plan.resources[0].generation = generation;
-        plan.resources[0].rgba[0] = u8::try_from(generation).expect("byte");
+        let byte = u8::try_from(generation).expect("byte");
+        redraw(&mut plan.resources[0].rgba, |rgba| rgba[0] = byte);
         plan.placements[0].resource_generation = generation;
         let old_image = bridge.images.residencies().next().map(|image| image.image_id().get());
         let (mut next, frame) =
@@ -210,7 +211,7 @@ fn rotating_working_set_keeps_the_resource_ledger_within_the_resident_budget() {
             resource.generation = 1;
             resource.width = 512;
             resource.height = 512;
-            resource.rgba = vec![u8::try_from(id % 251).expect("byte"); 4 * 512 * 512];
+            resource.rgba = vec![u8::try_from(id % 251).expect("byte"); 4 * 512 * 512].into();
             plan.placements[index].resource_id = id;
             plan.placements[index].resource_generation = 1;
             plan.placements[index].id = id;
@@ -230,7 +231,7 @@ fn a_visible_working_set_past_sixteen_mebibytes_stays_resident_in_the_default_qu
         let byte = u8::try_from(index + 1).expect("byte");
         resource.width = 512;
         resource.height = 512;
-        resource.rgba = vec![byte; 4 * 512 * 512];
+        resource.rgba = vec![byte; 4 * 512 * 512].into();
     }
     let mut bridge = KittyFrameBridge::new();
     // Uploads are metered per frame, so the set lands over several frames.
@@ -246,11 +247,11 @@ fn a_visible_working_set_past_sixteen_mebibytes_stays_resident_in_the_default_qu
 #[test]
 fn over_the_quota_the_smaller_visible_images_stay_resident_first() {
     let mut plan = resource_plan(3, false);
-    plan.resources[0].rgba = vec![1; 4 * 512 * 512];
+    plan.resources[0].rgba = vec![1; 4 * 512 * 512].into();
     plan.resources[0].width = 512;
     plan.resources[0].height = 512;
     for (resource, byte) in plan.resources.iter_mut().zip([1_u8, 2, 3]).skip(1) {
-        resource.rgba = vec![byte; 4];
+        resource.rgba = vec![byte; 4].into();
         resource.width = 1;
         resource.height = 1;
     }
@@ -315,7 +316,7 @@ fn every_free_follows_the_last_placement_of_its_frame() {
     for step in 1..=6_u8 {
         // One image is replaced, one moves, one leaves and comes back.
         plan.resources[0].generation = u64::from(step);
-        plan.resources[0].rgba[0] = step;
+        redraw(&mut plan.resources[0].rgba, |rgba| rgba[0] = step);
         plan.placements[0].resource_generation = u64::from(step);
         let away = step % 2 == 0;
         let column = if away { 16 } else { 8 };

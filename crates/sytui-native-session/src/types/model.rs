@@ -65,6 +65,8 @@ pub struct NativeTerminalObservation {
     pub painted_backend: Option<String>,
     /// The `graphics_reupload_generation` of that paint.
     pub painted_reupload_generation: Option<String>,
+    /// The last frame left surfaces on cells; follow-up frames are still owed to their uploads.
+    pub pictures_pending: bool,
 }
 
 /// One route-scoped capability observation carried across the native boundary.

@@ -14,7 +14,13 @@ import {
   type TerminalSurfaceControllerLike,
   type TerminalSurfaceState,
 } from "./terminal-surface-types.ts";
-import { boundedCells, columnsWide, rowsHigh, safeText } from "../shared/cell-fallback.ts";
+import {
+  boundedCells,
+  columnsWide,
+  IN_CELLS,
+  rowsHigh,
+  safeText,
+} from "../shared/cell-fallback.ts";
 import {
   screenRows,
   useHostedChild,
@@ -136,7 +142,8 @@ function frameRows(frame: CellSurfaceFrame, from: number, to: number, key: strin
             "span",
             {
               key: index,
-              className: "font-mono whitespace-pre-wrap",
+              className: "font-mono",
+              ...IN_CELLS,
               style: styleOf(styles.get(segment.styleId)),
             },
             segment.text,
@@ -152,7 +159,7 @@ function textRow(text: string, key: string): ReactElement {
   return createElement(
     "div",
     { key, className: "flex flex-row", style: { height: rowsHigh(1) } },
-    createElement("span", { className: "font-mono whitespace-pre-wrap" }, text),
+    createElement("span", { className: "font-mono", ...IN_CELLS }, text),
   );
 }
 

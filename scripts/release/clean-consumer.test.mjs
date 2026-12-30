@@ -5,10 +5,10 @@ import { basename, dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  appModule,
   closureDirectories,
   extractFence,
   nativeMatchesHost,
+  quickstartFiles,
 } from "./clean-consumer.mjs";
 import { packedFilename } from "./offline-consumer-packages.mjs";
 
@@ -27,16 +27,14 @@ void test("extractFence returns the first block of a language after the heading"
   assert.throws(() => extractFence(markdown, "## Here\n", "json"), /no json block/u);
 });
 
-void test("the getting-started sample still splits into an importable App and its run entry", () => {
-  const main = extractFence(
+void test("the getting-started page holds an importable App and the entry that runs it", () => {
+  const { app, main } = quickstartFiles(
     readFileSync(join(ROOT, "docs/getting-started.md"), "utf8"),
-    "## A first app\n",
-    "tsx",
   );
-  const app = appModule(main);
   assert.match(app, /export function App\(\)/u);
   assert.doesNotMatch(app, /run\(<App/u);
-  assert.throws(() => appModule("function App() {}\n"), /no longer defines App/u);
+  assert.match(main, /import \{ App \} from "\.\/app\.js";/u);
+  assert.match(main, /^await run\(<App \/>\)\.waitUntilExit\(\);$/mu);
 });
 
 void test("the closure holds the local dependencies of sytui, leaves first", (t) => {

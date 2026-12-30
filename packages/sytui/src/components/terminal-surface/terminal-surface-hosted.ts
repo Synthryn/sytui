@@ -14,7 +14,7 @@ import type {
   DirectPointerEvent,
 } from "../../direct-event-types.ts";
 import { useRenderContext, type DirectWheelEvent } from "../../react/index.ts";
-import { columnsWide, rowsHigh } from "../shared/cell-fallback.ts";
+import { columnsWide, IN_CELLS, rowsHigh } from "../shared/cell-fallback.ts";
 import { useContentStable, useEvent } from "../shared/utils.ts";
 import {
   encodeChildKey,
@@ -244,7 +244,8 @@ export function screenRows(screen: ChildScreen): ReactElement[] {
           "span",
           {
             key: index,
-            className: "font-mono whitespace-pre-wrap",
+            className: "font-mono",
+            ...IN_CELLS,
             style: styleOf(screen.styles[run.style]),
           },
           run.text,

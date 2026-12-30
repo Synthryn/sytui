@@ -10,7 +10,7 @@ fn resource_ledger() -> GraphicsResourceLedger {
 
 fn resource(ledger: &mut GraphicsResourceLedger, id: u64, bytes: &[u8]) -> GraphicsResourceKey {
     ledger
-        .insert(GraphicsResourceInput::new(
+        .insert(&GraphicsResourceInput::new(
             GraphicsResourceId::new(id).expect("resource id"),
             GraphicsResourceKind::Media,
             GraphicsEncoding::RawRgba,
@@ -71,7 +71,7 @@ fn newer_resource_generation_invalidates_old_id_before_confirmation() {
     let old_residency = ledger.upload(old, KittyFormat::Rgba).expect("old upload");
 
     let new = resources
-        .replace(GraphicsResourceInput::new(
+        .replace(&GraphicsResourceInput::new(
             GraphicsResourceId::new(1).expect("resource id"),
             GraphicsResourceKind::Media,
             GraphicsEncoding::RawRgba,

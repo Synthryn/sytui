@@ -223,6 +223,9 @@ fn is_terminal_graphic(character: char) -> bool {
         '\u{2500}'..='\u{25ff}' | '\u{2800}'..='\u{28ff}' | '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}')
 }
 
+/// Property that keeps monospace text in the terminal's cells whatever its white space.
+const IN_CELLS: &str = "inCells";
+
 /// Whether monospace text goes where its box is when that is between two cells, drawn as pixels.
 /// Text that keeps its white space stays in the terminal's cells: code, logs and the screens of
 /// child terminals scroll there without an image, in the terminal's own font.
@@ -230,6 +233,7 @@ pub(super) fn mono_leaves_cells(state: &EngineState, node: &crate::node::Retaine
     use crate::LayoutWhiteSpace::{Pre, PreWrap};
     if !matches!(node.resolved_type.family.as_deref(), Some("mono" | "monospace"))
         || matches!(node.resolved_flow.white_space, Pre | PreWrap)
+        || matches!(node.properties.get(IN_CELLS), Some(PropertyValue::Bool(true)))
         || is_input(node)
     {
         return false;

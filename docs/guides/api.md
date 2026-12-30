@@ -1300,6 +1300,51 @@ try {
 }
 ```
 
+### Pictures and pixels
+
+`render` draws cells. `@synthryn/sytui/testing/pixels` shows what Kitty graphics draws: `capture`
+runs an app module in a private pseudo-terminal that answers like Kitty, so the app takes the same
+route as on a real one. It needs the optional package `node-pty` and runs on Linux and macOS. The
+module exports the component to draw as `App`; give a `.tsx` module
+`nodeArguments: ["--import", "tsx"]`.
+
+```ts
+import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { capture, diffPixels, pixelGolden } from "@synthryn/sytui/testing/pixels";
+
+const session = await capture(new URL("./app.tsx", import.meta.url), {
+  columns: 60,
+  rows: 12,
+  cell: { width: 10, height: 20 },
+  nodeArguments: ["--import", "tsx"],
+});
+try {
+  await session.input("\r");
+  const saved = JSON.parse(await readFile("app.golden.json", "utf8"));
+  assert.deepEqual(diffPixels(pixelGolden(session.screen()), saved), []);
+  await writeFile("app.svg", session.renderToSvg());
+} finally {
+  await session.close();
+}
+```
+
+`input` takes the bytes a terminal sends and `resize` changes its size. Both, like `settled()`,
+resolve once the screen shows its final frame: the app has handled the input, pictures are proven,
+the whole screen is painted and no image upload is outstanding. Nothing waits a fixed time, so an
+animation that never ends keeps them waiting. F12 is reserved: `capture` marks the end of each input
+with it. `screen()` returns the cells and the placed images with their RGBA pixels.
+
+`pixelGolden` turns a screen into JSON to keep beside the test, and `diffPixels` lists every cell
+that differs from it, with no tolerance: `"cell"` for its character, colours or attributes,
+`"pixels"` for what is drawn there as graphics. `renderToSvg()` is a picture of the screen: images
+are exact, and text left in cells uses the viewer's monospace font. Fonts, cell size and SyTUI's
+version all change pixels, so compare goldens made with the same ones.
+
+A recorder that drives a real terminal can wait for the first final frame: with
+`SYTUI_SETTLED_FD=3` the app writes the line `settled` to that descriptor, for example
+`node app.js 3>settled.log`.
+
 ## Starter generator
 
 The `@synthryn/sytui/starter` subpath exposes `generateSytuiStarter` and its alias

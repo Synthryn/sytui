@@ -2,6 +2,7 @@ import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
 import { lookupSystemPreferences } from "./env/preferences.ts";
 import type { SelectionInputDecision } from "./selection-paint.ts";
 import { environmentValue, processEnvironment } from "./env/env.ts";
+import { followScreen } from "./settled.ts";
 import { logEvent, logSuppressedFailure } from "./core/logging.ts";
 import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
 import { routeCapturedOutput } from "./host/captured-output.ts";
@@ -691,8 +692,10 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     },
     onError: (cause) => rejectWhileActive(options.assembled, cause),
   });
+  const app = attachNativeFacade(options.interaction, bridge, options.finishOutput);
+  followScreen(app, () => bridge.session?.terminalObservation?.call(bridge.session) ?? null);
   return Object.freeze({
-    app: attachNativeFacade(options.interaction, bridge, options.finishOutput),
+    app,
     requestSelectionPaint: bridge.requestSelectionPaint.bind(bridge),
     forceNativeFullFrameAfterNextRoot: (): void => {
       // Job-control resume: the terminal may be another one, so the color proof is made again.

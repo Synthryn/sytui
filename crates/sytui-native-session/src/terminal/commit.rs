@@ -135,7 +135,7 @@ impl NativeTerminal {
         // The bridge measures the exact compressed upload against the output
         // limit; resident images are not re-sent, so no estimate is made here.
         plan.resources = resident_graphics_resources(graphics, &plan);
-        plan.split_oversized_resources();
+        plan.split_oversized_resources(&mut crate::lock::lock(&self.picture_facts));
         let plan = Arc::new(plan);
         *crate::lock::lock(&self.lowered_graphics) = Some((graphics.clone(), Arc::clone(&plan)));
         Some(plan)
@@ -304,8 +304,8 @@ impl NativeTerminal {
                 graphics.budget().max_encoded_bytes
             });
         let plan = graphics.and_then(|graphics| self.committed_graphics_plan(graphics));
-        // This write is the last reader of the commit's plan, so its copy of the pixels goes
-        // with it instead of staying resident until the next commit.
+        // This write is the last reader of the commit's plan, so its hold on the pixels goes with
+        // it instead of keeping them resident until the next commit.
         if let Ok(lowered) = self.lowered_graphics.get_mut() {
             *lowered = None;
         }
@@ -331,6 +331,7 @@ impl NativeTerminal {
             trusted_graphics.transfer.supports(sytui_terminal::TransferMedia::TemporaryFile),
         );
         let source = self.graphics.clone();
+        let deferred = source.deferred_placement_count(&plan) > 0;
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
         let prepared = match uploads.as_ref() {
             Some(uploads) => self.graphics.prepare_with_uploads(
@@ -394,6 +395,7 @@ impl NativeTerminal {
                     }
                 };
             self.graphics = candidate;
+            self.pictures_pending = deferred;
             self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
                 .map_err(CommittedFrameError::Output)?;
             Ok(receipt)
@@ -410,6 +412,7 @@ impl NativeTerminal {
         maximum_writes: usize,
         cancel: &AtomicBool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
+        self.pictures_pending = false;
         let source = self.graphics.clone();
         let generation = self.probe_generation();
         let (candidate, mut envelope) = self
@@ -479,7 +482,7 @@ fn resident_graphics_resources(
             generation: resource.resource().generation(),
             width: resource.width(),
             height: resource.height(),
-            rgba: resource.rgba().to_owned(),
+            rgba: resource.pixels().clone(),
         });
     }
     resources

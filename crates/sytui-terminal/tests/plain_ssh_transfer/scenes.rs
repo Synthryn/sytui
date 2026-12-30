@@ -80,14 +80,14 @@ pub(super) fn scene_plan(geometry: KittyFrameGeometry, offset: i32) -> KittyFram
                 generation: 1,
                 width: 1,
                 height: 1,
-                rgba: vec![255, 0, 0, 255],
+                rgba: vec![255, 0, 0, 255].into(),
             },
             KittyFrameResource {
                 id: 2,
                 generation: 1,
                 width: 1,
                 height: 1,
-                rgba: vec![0, 255, 0, 255],
+                rgba: vec![0, 255, 0, 255].into(),
             },
         ],
         placements: vec![
@@ -137,7 +137,8 @@ pub(super) fn single_chunked_scene_plan(
             state ^= state << 5;
             state.to_le_bytes()[0]
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .into();
     plan
 }
 

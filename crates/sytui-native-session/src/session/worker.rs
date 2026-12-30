@@ -27,3 +27,5 @@ pub(crate) use input::resolve_input_target;
 #[cfg(test)]
 pub(crate) use lifecycle::{OutputFailureHook, RenderDelayHook};
 pub(crate) use lifecycle::{WORKER_STARTUP_TIMEOUT_MESSAGE, WorkerHandle};
+#[cfg(test)]
+pub(crate) use pointer_shape::shape_at;

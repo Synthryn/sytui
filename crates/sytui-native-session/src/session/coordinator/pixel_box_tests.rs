@@ -11,6 +11,7 @@ use super::scale_tests::{Unlimited, handle, pending, property, style, text};
 use super::{PreviousReceipt, apply_pending_commit};
 use crate::NativeGeometryPixelBox;
 use crate::config::PixelSettings;
+use crate::session::worker::shape_at;
 use crate::session::{CommitContext, NativeTerminal};
 
 const COLUMNS: u16 = 40;
@@ -181,4 +182,95 @@ fn a_menu_is_hit_where_it_is_drawn_beside_its_trigger() {
     let menu = menu.expect("menu");
     let pixels = menu.pixel_box.expect("pixel box");
     assert_eq!((menu.rect.column * 10 + pixels.left, menu.rect.row * 22 + pixels.top), (72, 44));
+}
+
+/// Applies `operations` as the first commit of an engine.
+fn first_commit(engine: &mut Engine, terminal: &NativeTerminal, operations: Vec<Mutation>) {
+    let mut commit = pending(1, context(), operations);
+    let none = PreviousReceipt { authority: None, dispatcher: None, geometry: None };
+    apply_pending_commit(engine, &mut commit, terminal, None, none, &mut Unlimited, &mut None)
+        .expect("scene");
+}
+
+#[test]
+fn a_pointer_goes_by_cells_again_once_the_pictures_are_gone() {
+    let mut terminal = terminal();
+    let mut engine = Engine::new();
+    let none = PreviousReceipt { authority: None, dispatcher: None, geometry: None };
+    let mut first = pending(1, context(), squares());
+    let applied = apply_pending_commit(
+        &mut engine,
+        &mut first,
+        &terminal,
+        None,
+        none,
+        &mut Unlimited,
+        &mut None,
+    )
+    .expect("scene");
+    let (event, _, authority, dispatcher, ..) = applied;
+    let geometry = Arc::new(event.applied.expect("applied").geometry);
+
+    terminal.drop_static_proof_for_test();
+    let previous = PreviousReceipt {
+        authority: Some(&authority),
+        dispatcher: dispatcher.as_ref(),
+        geometry: Some((&first.context, &geometry)),
+    };
+    let mut lost = engine.fork_for_commit();
+    let mut second = pending(2, context(), Vec::new());
+    apply_pending_commit(
+        &mut lost,
+        &mut second,
+        &terminal,
+        None,
+        previous,
+        &mut Unlimited,
+        &mut None,
+    )
+    .expect("commit without pictures");
+
+    let mut cells = Engine::new();
+    first_commit(&mut cells, &terminal, squares());
+    for x in 0..160 {
+        assert_eq!(node_at(&lost, x, 30), node_at(&cells, x, 30), "at pixel {x}");
+    }
+    assert_ne!(node_at(&lost, 75, 30), node_at(&engine, 75, 30));
+}
+
+#[test]
+fn the_last_pixels_of_a_row_scrolled_out_of_view_are_hit() {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(2, "height", px(48)),
+        style(2, "padding-top", px(4)),
+        style(2, "overflow-y", PropertyValue::Text(text("scroll"))),
+        property(2, "offsetRow", PropertyValue::Integer(1)),
+    ];
+    for row in 3..7 {
+        operations.extend([
+            Mutation::CreateView { handle: handle(row), parent: handle(2) },
+            style(row, "height", px(16)),
+            style(row, "flex-shrink", PropertyValue::Integer(0)),
+        ]);
+    }
+    let mut engine = Engine::new();
+    first_commit(&mut engine, &terminal(), operations);
+    // 4 CSS pixels of padding are 5.5 and a row is 22; one cell of 22 pixels is scrolled away.
+    for (y, node) in [(0, 3), (4, 3), (6, 4), (26, 4)] {
+        assert_eq!(node_at(&engine, 35, y), Some(handle(node)), "at pixel {y}");
+    }
+}
+
+#[test]
+fn the_pointer_has_the_shape_of_the_box_drawn_under_it() {
+    let mut operations = squares();
+    operations.push(style(4, "cursor", PropertyValue::Text(text("pointer"))));
+    let mut engine = Engine::new();
+    first_commit(&mut engine, &terminal(), operations);
+    let shape = |column, offset| shape_at(&engine, (column, 1, (offset, 128)));
+    // The square covers pixels 72 to 93: from the third of column 7 to the fourth of column 9.
+    assert_eq!([shape(7, 40), shape(7, 60)], [Some("auto"), Some("pointer")]);
+    assert_eq!([shape(9, 90), shape(9, 110)], [Some("pointer"), Some("auto")]);
 }

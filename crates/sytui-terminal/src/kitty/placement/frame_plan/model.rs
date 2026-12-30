@@ -1,7 +1,8 @@
 //! Kitty frame plan bounds, options and results.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use sytui_engine::SharedPixels;
 use sytui_protocol::ClipRect;
 
 /// Number of terminal cells retained as graphics overscan for virtualized
@@ -28,8 +29,8 @@ pub struct KittyFrameResource {
     pub width: u32,
     /// Resource height in pixels.
     pub height: u32,
-    /// Row-major RGBA bytes.
-    pub rgba: Vec<u8>,
+    /// Row-major RGBA bytes, shared with the frame they were rasterized for.
+    pub rgba: SharedPixels,
 }
 
 /// One renderer-neutral placement intent supplied to the Kitty adapter.
@@ -91,6 +92,56 @@ pub struct KittyFramePlan {
     pub placements: Vec<KittyFramePlacement>,
 }
 
+/// What reading the pixels of a large picture told, for as long as frames show it: a frame that
+/// shows the picture again need not read them to be split the same way.
+#[derive(Debug, Default)]
+pub struct KittyPictureFacts {
+    /// By identity and generation, each with the buffer that was read: another buffer under the
+    /// same key is read again.
+    by_resource: BTreeMap<(u64, u64), (SharedPixels, PictureFacts)>,
+}
+
+impl KittyPictureFacts {
+    /// The facts of `resource`, read only when `known` lacks them, and kept for the next frame.
+    fn keep(&mut self, known: &Self, resource: &KittyFrameResource) -> PictureFacts {
+        let key = (resource.id, resource.generation);
+        let facts = known
+            .by_resource
+            .get(&key)
+            .filter(|(pixels, _)| pixels.is_same_buffer(&resource.rgba))
+            .map_or_else(|| PictureFacts::read(resource), |(_, facts)| *facts);
+        self.by_resource.insert(key, (resource.rgba.clone(), facts));
+        facts
+    }
+}
+
+/// Facts that depend on the pixels alone.
+#[derive(Clone, Copy, Debug, Default)]
+struct PictureFacts {
+    /// Every pixel is the same.
+    uniform: bool,
+    /// It costs more on the terminal link than one frame may send.
+    costly: bool,
+}
+
+impl PictureFacts {
+    fn read(resource: &KittyFrameResource) -> Self {
+        #[cfg(test)]
+        PICTURES_READ.with(|read| read.set(read.get() + 1));
+        Self {
+            uniform: is_uniform(&resource.rgba),
+            costly: transfer_estimate(resource, MAX_FRAME_TRANSFER_BYTES)
+                > MAX_FRAME_TRANSFER_BYTES,
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Pictures read on this thread, so a test can tell a remembered fact from a new look.
+    pub(super) static PICTURES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl KittyFramePlan {
     /// Return whether no visible placement is present.
     #[must_use]
@@ -125,7 +176,10 @@ impl KittyFramePlan {
     /// for pixel (a flat scrim) shows tile 0's image instead of holding its own
     /// copy, so a uniform surface costs one tile of residency, not a screen.
     /// Anything else is left for validation to reject as a limit.
-    pub fn split_oversized_resources(&mut self) {
+    ///
+    /// `facts` is what the frame before learned about the same pictures; afterwards it holds
+    /// those of this plan.
+    pub fn split_oversized_resources(&mut self, facts: &mut KittyPictureFacts) {
         const MAX_BAND_BYTES: usize = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES / 4;
         let cell_width = self.geometry.cell_width.max(1);
         let cell_height = self.geometry.cell_height.max(1);
@@ -136,15 +190,19 @@ impl KittyFramePlan {
         let mut placement_ids =
             self.placements.iter().map(|placement| placement.id).collect::<BTreeSet<_>>();
         let mut resources = Vec::with_capacity(self.resources.len());
-        let mut by_resource = std::collections::BTreeMap::new();
+        let mut by_resource = BTreeMap::new();
+        let known = std::mem::take(facts);
         for resource in std::mem::take(&mut self.resources) {
             let row_bytes = (resource.width as usize).saturating_mul(4);
             let tile_width = resource.width.min(width_cap);
             let tile_row_bytes = (tile_width as usize).saturating_mul(4);
             // The estimate never exceeds the pixel bytes, so a smaller image needs no look.
-            let costly = resource.rgba.len() > MAX_FRAME_TRANSFER_BYTES
-                && transfer_estimate(&resource, MAX_FRAME_TRANSFER_BYTES)
-                    > MAX_FRAME_TRANSFER_BYTES;
+            let PictureFacts { uniform, costly } = if resource.rgba.len() > MAX_FRAME_TRANSFER_BYTES
+            {
+                facts.keep(&known, &resource)
+            } else {
+                PictureFacts::default()
+            };
             let band_budget = if costly { MAX_FRAME_TRANSFER_BYTES } else { MAX_BAND_BYTES };
             // A tile holds at least one row of cells, though that row of a wide picture may cost
             // more than one frame should send.
@@ -157,7 +215,7 @@ impl KittyFramePlan {
             let oversized = resource.rgba.len() > crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES
                 || resource.width > crate::MAX_GRAPHICS_RESOURCE_DIMENSION
                 || resource.height > crate::MAX_GRAPHICS_RESOURCE_DIMENSION;
-            let repeats = resource.rgba.len() > MAX_BAND_BYTES && is_uniform(&resource.rgba);
+            let repeats = resource.rgba.len() > MAX_BAND_BYTES && uniform;
             let splittable = (oversized || repeats || costly)
                 && tile_width > 0
                 && tile_height > 0
@@ -182,7 +240,9 @@ impl KittyFramePlan {
                     let tile = tiles.len();
                     if let Some((index, first_width, first_height)) = first {
                         let first: &KittyFrameResource = &resources[index];
-                        if (width, height) == (first_width, first_height) && first.rgba == rgba {
+                        if (width, height) == (first_width, first_height)
+                            && (uniform || first.rgba == rgba)
+                        {
                             tiles.push((first.id, x, y, width, height));
                             continue;
                         }
@@ -262,19 +322,26 @@ pub(super) fn is_uniform(rgba: &[u8]) -> bool {
     rgba.len() >= 4 && rgba[4..] == rgba[..rgba.len() - 4]
 }
 
-/// The rectangle `(x, y)` of `resource` of the given `(width, height)`, as row-major RGBA.
+/// The rectangle `(x, y)` of `resource` of the given `(width, height)`, as row-major RGBA. One as
+/// wide as the image is a run of its bytes and shares them.
 fn cut_tile(
     resource: &KittyFrameResource,
     (x, y): (u32, u32),
     (width, height): (u32, u32),
-) -> Vec<u8> {
+) -> SharedPixels {
     let row_bytes = resource.width as usize * 4;
+    let rows = y as usize * row_bytes..(y + height) as usize * row_bytes;
+    if width == resource.width
+        && let Some(band) = resource.rgba.part(rows)
+    {
+        return band;
+    }
     let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
     for row in y..y + height {
         let start = row as usize * row_bytes + x as usize * 4;
         rgba.extend_from_slice(&resource.rgba[start..start + width as usize * 4]);
     }
-    rgba
+    rgba.into()
 }
 
 /// `placement` narrowed to one tile `(resource id, x, y, width, height)` of its image.

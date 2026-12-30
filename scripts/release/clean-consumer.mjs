@@ -68,13 +68,12 @@ export function extractFence(markdown, heading, language) {
   return match[1];
 }
 
-/** The quickstart app as an importable `App` module, minus its `run` entry line. */
-export function appModule(main) {
-  const entry = /^await run\(<App \/>\)\.waitUntilExit\(\);\n?/mu;
-  if (!entry.test(main) || !main.includes("function App()")) {
-    throw new Error("quickstart sample no longer defines App and awaits run(<App />)");
-  }
-  return main.replace(entry, "").replace("function App()", "export function App()");
+/** The two files of the quickstart app, as the page shows them. */
+export function quickstartFiles(gettingStarted) {
+  return {
+    app: extractFence(gettingStarted, "`src/app.tsx`:\n", "tsx"),
+    main: extractFence(gettingStarted, "`src/main.tsx`:\n", "tsx"),
+  };
 }
 
 /** Local package directories of `@synthryn/sytui`'s dependency closure, leaves first. */
@@ -206,7 +205,7 @@ export function checkConsumer(archives) {
     );
   }
   const gettingStarted = readFileSync(join(ROOT, "docs/getting-started.md"), "utf8");
-  const main = extractFence(gettingStarted, "## A first app\n", "tsx");
+  const { app, main } = quickstartFiles(gettingStarted);
   const readmeTest = extractFence(gettingStarted, "## Test your app\n", "tsx");
   const project = mkdtempSync(join(tmpdir(), "sytui-clean-consumer-"));
   let succeeded = false;
@@ -232,7 +231,7 @@ export function checkConsumer(archives) {
     writeFileSync(join(project, "tsconfig.json"), `${JSON.stringify(TSCONFIG, null, 2)}\n`);
     mkdirSync(join(project, "src"));
     writeFileSync(join(project, "src/main.tsx"), main);
-    writeFileSync(join(project, "src/app.tsx"), appModule(main));
+    writeFileSync(join(project, "src/app.tsx"), app);
     writeFileSync(join(project, "src/counter.test.tsx"), COUNTER_TEST);
     writeFileSync(join(project, "src/readme-testing.tsx"), readmeTest);
 

@@ -6,7 +6,7 @@ fn fresh_visibility_recomputes_subcell_offset_even_when_footprint_is_unchanged()
     let mut initial = bridge_plan(ClipRect::new(0, 0, 16, 16), Some(ClipRect::new(0, 0, 8, 16)));
     initial.resources[0].width = 16;
     initial.resources[0].height = 16;
-    initial.resources[0].rgba = vec![255; 16 * 16 * 4];
+    initial.resources[0].rgba = vec![255; 16 * 16 * 4].into();
     let mut bridge = KittyFrameBridge::new();
     let (next, first) =
         bridge.prepare(b"", &initial, Some(&text), Some(&graphics)).expect("initial frame");
@@ -344,7 +344,7 @@ fn same_generation_resource_metadata_and_bytes_cannot_change_in_place() {
     let mut changed = original;
     changed.resources[0].width = 2;
     changed.resources[0].height = 2;
-    changed.resources[0].rgba = vec![1; 16];
+    changed.resources[0].rgba = vec![1; 16].into();
     let error = bridge
         .prepare(b"", &changed, Some(&text), Some(&graphics))
         .expect_err("same-generation mutation");
@@ -369,7 +369,7 @@ fn newer_resource_generation_frees_the_old_terminal_image_before_replacement() {
     let mut replacement = original;
     replacement.resources[0].generation = 2;
     replacement.placements[0].resource_generation = 2;
-    replacement.resources[0].rgba = vec![1; 4];
+    replacement.resources[0].rgba = vec![1; 4].into();
     let (_, envelope) =
         bridge.prepare(b"", &replacement, Some(&text), Some(&graphics)).expect("replacement frame");
     assert!(envelope.as_bytes().windows(3).any(|window| window == b"d=I"));
@@ -385,7 +385,7 @@ fn screen_plan(width: u32, height: u32) -> KittyFramePlan {
     plan.geometry.rows = u16::try_from(height / 16).expect("rows");
     plan.resources[0].width = width;
     plan.resources[0].height = height;
-    plan.resources[0].rgba = vec![255; width as usize * height as usize * 4];
+    plan.resources[0].rgba = vec![255; width as usize * height as usize * 4].into();
     plan
 }
 
@@ -404,10 +404,12 @@ fn a_screen_sized_surface_is_split_into_bands_the_terminal_accepts() {
     let mut plan = screen_plan(1200, 880);
     // Every pixel row differs, so no band repeats another.
     let row_bytes = 1200 * 4;
-    plan.resources[0].rgba =
-        (0..row_bytes * 880).map(|at| u8::try_from(at / row_bytes % 251).unwrap_or(0)).collect();
+    plan.resources[0].rgba = (0..row_bytes * 880)
+        .map(|at| u8::try_from(at / row_bytes % 251).unwrap_or(0))
+        .collect::<Vec<_>>()
+        .into();
     let unsplit = plan.clone();
-    plan.split_oversized_resources();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
 
     assert!(plan.resources.len() > 1);
     let mut rows = 0;
@@ -461,9 +463,11 @@ fn a_surface_with_a_deferred_band_places_no_band_until_every_band_is_resident() 
     let _ = text.reconcile_with_size(crate::TerminalSize::new(150, 55));
     let mut plan = screen_plan(1200, 880);
     let row_bytes = 1200 * 4;
-    plan.resources[0].rgba =
-        (0..row_bytes * 880).map(|at| u8::try_from(at / row_bytes % 251).unwrap_or(0)).collect();
-    plan.split_oversized_resources();
+    plan.resources[0].rgba = (0..row_bytes * 880)
+        .map(|at| u8::try_from(at / row_bytes % 251).unwrap_or(0))
+        .collect::<Vec<_>>()
+        .into();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
 
     let bridge = KittyFrameBridge::new();
     assert_eq!(bridge.deferred_source_orders(&plan), BTreeSet::from([0]));
@@ -493,7 +497,7 @@ fn a_surface_with_a_deferred_band_places_no_band_until_every_band_is_resident() 
 fn a_uniform_screen_surface_is_resident_as_one_band_placed_down_the_screen() {
     let mut plan = screen_plan(1200, 880);
     let unsplit = plan.clone();
-    plan.split_oversized_resources();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
 
     let bands = plan.placements.len();
     assert!(bands > 2, "the surface still covers every row: {bands} bands");
@@ -546,8 +550,10 @@ fn a_surface_wider_than_the_image_bound_is_tiled_across_columns_the_terminal_acc
     let mut plan = screen_plan(width, 32);
     let row_bytes = width as usize * 4;
     // Every column differs, so no tile repeats another.
-    plan.resources[0].rgba =
-        (0..row_bytes * 32).map(|at| u8::try_from(at % row_bytes / 4 % 251).unwrap_or(0)).collect();
+    plan.resources[0].rgba = (0..row_bytes * 32)
+        .map(|at| u8::try_from(at % row_bytes / 4 % 251).unwrap_or(0))
+        .collect::<Vec<_>>()
+        .into();
     let unsplit = plan.clone();
 
     let error = KittyFrameBridge::new()
@@ -555,7 +561,7 @@ fn a_surface_wider_than_the_image_bound_is_tiled_across_columns_the_terminal_acc
         .expect_err("one image wider than the bound");
     assert_ne!(error.kind(), KittyFramePlanErrorKind::StaleGeneration);
 
-    plan.split_oversized_resources();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
     assert_eq!(plan.resources.len(), 2);
     let mut columns = 0;
     for (resource, placement) in plan.resources.iter().zip(&plan.placements) {
@@ -579,9 +585,11 @@ fn a_surface_wider_than_the_image_bound_is_tiled_across_columns_the_terminal_acc
 fn a_surface_taller_than_the_image_bound_is_tiled_down_the_rows() {
     let height = crate::MAX_GRAPHICS_RESOURCE_DIMENSION + 16;
     let mut plan = screen_plan(8, height);
-    plan.resources[0].rgba =
-        (0..8 * 4 * height as usize).map(|at| u8::try_from(at / 32 % 251).unwrap_or(0)).collect();
-    plan.split_oversized_resources();
+    plan.resources[0].rgba = (0..8 * 4 * height as usize)
+        .map(|at| u8::try_from(at / 32 % 251).unwrap_or(0))
+        .collect::<Vec<_>>()
+        .into();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
     assert_eq!(plan.resources.len(), 2);
     assert!(plan.resources.iter().all(|r| r.height <= crate::MAX_GRAPHICS_RESOURCE_DIMENSION));
     let heights = plan.placements.iter().map(|p| p.destination.height).sum::<u32>();
@@ -592,11 +600,13 @@ fn a_surface_taller_than_the_image_bound_is_tiled_down_the_rows() {
 fn dialog_plan(flat_scrim: bool) -> KittyFramePlan {
     let mut plan = screen_plan(1200, 800);
     let scrim = &mut plan.resources[0];
-    scrim.rgba = [0, 0, 0, 128].repeat(1200 * 800);
+    scrim.rgba = [0, 0, 0, 128].repeat(1200 * 800).into();
     if !flat_scrim {
-        for (row, pixels) in scrim.rgba.chunks_mut(1200 * 4).enumerate() {
-            pixels[3] = u8::try_from(row % 251).unwrap_or(0);
-        }
+        redraw(&mut scrim.rgba, |rgba| {
+            for (row, pixels) in rgba.chunks_mut(1200 * 4).enumerate() {
+                pixels[3] = u8::try_from(row % 251).unwrap_or(0);
+            }
+        });
     }
     plan.placements[0].source_order = 1;
     for (order, id, destination) in
@@ -608,7 +618,8 @@ fn dialog_plan(flat_scrim: bool) -> KittyFramePlan {
         resource.height = destination.height;
         resource.rgba = (0..destination.width * destination.height * 4)
             .map(|at| u8::try_from(at % (destination.width * 4) % 241).unwrap_or(0))
-            .collect();
+            .collect::<Vec<_>>()
+            .into();
         plan.resources.push(resource);
         let mut placement = plan.placements[0];
         placement.id = id;
@@ -618,7 +629,7 @@ fn dialog_plan(flat_scrim: bool) -> KittyFramePlan {
         placement.source_order = order;
         plan.placements.push(placement);
     }
-    plan.split_oversized_resources();
+    plan.split_oversized_resources(&mut KittyPictureFacts::default());
     plan
 }
 

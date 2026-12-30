@@ -29,7 +29,7 @@ pub use sytui_engine_graphics::{
     MAX_GRAPHICS_WIDTH, MAX_PIXEL_GEOMETRY_PLACEMENTS, NoGraphicsDeferral, PixelGeometry,
     PixelGeometryConfidence, PixelGeometryEvidence, PixelGeometryEvidenceSource,
     PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, RgbaSurface,
-    RgbaSurfaceLimits, damage_regions, plan_cross_plane_damage,
+    RgbaSurfaceLimits, SharedPixels, damage_regions, plan_cross_plane_damage,
 };
 pub use sytui_engine_inspection::{
     ResolvedStyleInspection, StyleInspectionError, StyleInspectionErrorKind, StyleMergeInspection,

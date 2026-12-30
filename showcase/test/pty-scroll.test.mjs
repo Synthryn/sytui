@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs";
+import { createProbeResponder } from "../../packages/sytui/src/testing-kitty-responder.ts";
 import { createHash } from "node:crypto";
-import {
-  createRgbaDecoder,
-  replayGraphics,
-} from "../../packages/sytui/test/support/kitty-model.mjs";
+import { createRgbaDecoder, replayGraphics } from "../../packages/sytui/src/testing-kitty-model.ts";
 import { drewImage, KITTY_ENV, kittyTerminal, launch, skip } from "./pty-app.mjs";
 
 /** The `i=…,p=…` pairs of every image command of one action in `bytes`. */
