@@ -115,6 +115,8 @@ All notable changes to SyTUI are documented here. The format follows
 - `ScrollPanel` takes `autoFocus`; the focused panel scrolls with the keys.
 - Cell charts draw in sextants (`mode="sextants"`), by default on terminals known to draw them.
 - Right-to-left layout: `dir="rtl"`, CSS `direction` and a right-to-left locale mirror flex rows, grid columns, logical sides and alignment, and mixed text stands in the order a browser gives it.
+- `tailwind: { preset: "web" }` mounts a page written for a browser with its HTML tags and classes.
+- The `required` attribute type-checks on HTML form elements.
 
 ### Changed
 
@@ -156,6 +158,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Tailwind snapshots carry style records ready to use, so an app that has one starts faster. Regenerate snapshots to get it.
 - Breaking: remove `rtl:flex-row-reverse` where it mirrored a row; the row now reverses twice.
 - With pixel graphics in Kitty and Ghostty, moving a box with `translate` sends no new image when nothing else is under it.
+- The native module no longer accepts the eight mutation kinds that nothing sends.
 
 ### Fixed
 
@@ -386,6 +389,7 @@ All notable changes to SyTUI are documented here. The format follows
 - With pixel graphics, a split footer no longer draws over printed lines, survives suspend and resize, and stays readable after exit.
 - Linear mode says a dialog's name and its description or text when it opens, and where focus returns when it closes.
 - `caret-*` on `Input`, or any element around a field, colours the terminal cursor.
+- `onLayoutChange` under `run()` runs after the frame's focus is published, as in tests.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
