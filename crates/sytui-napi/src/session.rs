@@ -566,7 +566,7 @@ impl NativeSession {
     pub fn rewrite_above<'env>(
         &self,
         env: &'env Env,
-        replaced: Vec<String>,
+        replaced: Option<Vec<String>>,
         rows: Vec<String>,
         kept: u32,
     ) -> napi::Result<Object<'env>> {

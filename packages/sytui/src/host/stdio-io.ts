@@ -67,7 +67,11 @@ export class StdioOutputIo {
     return this.#capturedOutput.writeAbove(rows);
   }
 
-  rewriteAbove(replaced: readonly string[], rows: readonly string[], kept: number): Promise<void> {
+  rewriteAbove(
+    replaced: readonly string[] | null,
+    rows: readonly string[],
+    kept: number,
+  ): Promise<void> {
     return this.#capturedOutput.rewriteAbove(replaced, rows, kept);
   }
 

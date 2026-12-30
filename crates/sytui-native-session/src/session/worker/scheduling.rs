@@ -121,7 +121,7 @@ fn next_work(
     }
 }
 
-fn serve_detached_paint(runtime: &WorkerRuntime, request: &DetachedPaint) {
+pub(super) fn serve_detached_paint(runtime: &WorkerRuntime, request: &DetachedPaint) {
     let result = runtime
         .detached_context
         .as_ref()
@@ -445,9 +445,13 @@ fn execute_terminal_control(
                 NativeTerminalControl::SplitFooter { operation, .. } => match operation {
                     SplitFooterOp::SetRows(rows) => runtime.terminal.set_footer_rows(*rows, cancel),
                     SplitFooterOp::WriteAbove(rows) => runtime.terminal.write_above(rows, cancel),
-                    SplitFooterOp::RewriteAbove { replaced, rows, kept } => {
+                    SplitFooterOp::RewriteAbove { replaced: Some(replaced), rows, kept } => {
                         runtime.terminal.rewrite_above(replaced, rows, *kept, cancel)
                     }
+                    SplitFooterOp::RewriteAbove { replaced: None, rows, .. } => runtime
+                        .terminal
+                        .clear_scrollback(cancel)
+                        .and_then(|()| runtime.terminal.write_above(rows, cancel)),
                     SplitFooterOp::ClearScrollback => runtime.terminal.clear_scrollback(cancel),
                 },
             };
@@ -508,11 +512,14 @@ fn validate_terminal_control_generation(
     }
     guard.ensure_worker_available()?;
     guard.ensure_output_synchronized()?;
-    // Suspend, resume and replay act on whatever modes the terminal holds when they run, so a
-    // resize that moved the generation while they waited does not make them wrong.
+    // Suspend, resume and replay act on whatever modes the terminal holds when they run, and
+    // the split footer lays rows out for the size the terminal has then, so a resize that moved
+    // the generation while they waited does not make them wrong.
     let bound_to_generation = !matches!(
         command,
-        NativeTerminalControl::Suspend { .. } | NativeTerminalControl::ReplayModes { .. }
+        NativeTerminalControl::Suspend { .. }
+            | NativeTerminalControl::ReplayModes { .. }
+            | NativeTerminalControl::SplitFooter { .. }
     );
     if bound_to_generation
         && (generation.session() != guard.input_parser.session_generation()

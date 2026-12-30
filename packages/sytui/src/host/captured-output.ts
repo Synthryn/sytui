@@ -281,15 +281,21 @@ export class CapturedOutput {
 
   /**
    * `replaced`, right above the footer, become `rows` from `kept` on. Rows no longer on screen
-   * cannot be reached, so then all is erased and `rows` written again.
+   * cannot be reached, so then, or with `null` for `replaced`, all is erased and `rows` written
+   * again.
    */
-  rewriteAbove(replaced: readonly string[], rows: readonly string[], kept: number): Promise<void> {
+  rewriteAbove(
+    replaced: readonly string[] | null,
+    rows: readonly string[],
+    kept: number,
+  ): Promise<void> {
     const size = this.#expandedLength(encode(rows.join("\r\n")));
     return this.#queueComposed(
       "rewrite",
       (geometry) => {
         const fresh = rows.slice(kept);
-        const rewritten = this.#footer.rewrite(replaced, fresh, geometry, this.#canvas);
+        const rewritten =
+          replaced === null ? null : this.#footer.rewrite(replaced, fresh, geometry, this.#canvas);
         if (rewritten !== null) return encode(rewritten);
         const clear = encode(this.#footer.clear(geometry, this.#canvas));
         return concatBytes([clear, this.#above(rows, geometry)]);

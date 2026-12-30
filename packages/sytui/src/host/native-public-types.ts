@@ -550,11 +550,11 @@ export interface NativeSessionHandle {
   readonly writeAbove?: (rows: readonly string[]) => Promise<void>;
   /**
    * Split-footer terminal only: after a width change, swap the `replaced` rows above the footer for
-   * `rows` from `kept` on. When they no longer fit on screen, the screen and scrollback are cleared
-   * and all of `rows` written again.
+   * `rows` from `kept` on. When they no longer fit on screen, or `replaced` is `null`, the screen
+   * and scrollback are cleared and all of `rows` written again.
    */
   readonly rewriteAbove?: (
-    replaced: readonly string[],
+    replaced: readonly string[] | null,
     rows: readonly string[],
     kept: number,
   ) => Promise<void>;

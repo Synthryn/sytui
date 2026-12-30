@@ -255,7 +255,7 @@ function installNativeLoadedSplitFooterMethods(
     defineProperty(target, "rewriteAbove", {
       value: function (
         this: unknown,
-        replaced: readonly string[],
+        replaced: readonly string[] | null,
         rows: readonly string[],
         kept: number,
       ) {

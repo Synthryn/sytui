@@ -275,6 +275,32 @@ fn a_resize_does_not_refuse_a_waiting_suspend_resume_or_mode_replay() {
     }
 }
 
+#[test]
+fn a_resize_does_not_refuse_a_waiting_print() {
+    let hook = RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+    session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+    hook.entered.wait();
+    mark_test_terminal_physical(&session);
+    let completion = session
+        .split_footer_handle(crate::SplitFooterOp::WriteAbove(vec!["item".to_owned()]))
+        .expect("print queued");
+    session.resize_handle(40, 10).expect("new terminal generation queued");
+    hook.release.wait();
+    if let Err(error) = completion.wait_handle() {
+        assert_ne!(error.code(), "SYTUI_NAPI_STALE_GENERATION", "{error:?}");
+    }
+}
+
+#[test]
+fn a_print_over_two_megabytes_is_admitted() {
+    let session = NativeSession::with_event_limit(4);
+    mark_test_terminal_physical(&session);
+    let rows = vec!["x".repeat(500); 4300];
+    let result = session.split_footer_handle(crate::SplitFooterOp::WriteAbove(rows));
+    assert!(result.is_ok(), "{:?}", result.err());
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn mouse_mode_terminal_errors_reach_the_completion() {

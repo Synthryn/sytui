@@ -37,7 +37,7 @@ function harness(retain: number, limit = text.length, marks: readonly Scrollback
     },
     setFooterRows: () => Promise.resolve(),
     rewriteAbove: (replaced, rows) => {
-      log.push(`<replace ${replaced.length}>`, ...rows);
+      log.push(replaced === null ? "<clear>" : `<replace ${replaced.length}>`, ...rows);
       return Promise.resolve();
     },
     writeAbove: (rows) => {
@@ -50,9 +50,10 @@ function harness(retain: number, limit = text.length, marks: readonly Scrollback
       return Promise.resolve();
     },
   };
+  let painted: readonly (readonly string[])[] | undefined;
   const session = {
     paintDetached: (target: NativeInputTarget, columns: number) =>
-      wrap(text[Number(target.node)] ?? "", columns),
+      painted?.[Number(target.node)] ?? wrap(text[Number(target.node)] ?? "", columns),
   };
   const bridge = new InlineBridge();
   bridge.configure(true, false, 1, retain);
@@ -83,7 +84,9 @@ function harness(retain: number, limit = text.length, marks: readonly Scrollback
     emitted: () => undefined,
   };
   bridge.register(source);
-  const commit = (columns: number, rows = 12): void =>
+  /** `items` stand in for what the paint of each item returns from this commit on. */
+  const commit = (columns: number, rows = 12, items?: readonly (readonly string[])[]): void => {
+    painted = items ?? painted;
     bridge.onApplied({
       transaction: "1",
       sessionGeneration: "1",
@@ -93,10 +96,61 @@ function harness(retain: number, limit = text.length, marks: readonly Scrollback
       rows,
       contentRows: 1,
     });
+  };
   return { bridge, log, commit, screen, reports };
 }
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Makes the screen refuse its next `count` writes, as a session that cannot queue them does. */
+function refuse(screen: InlineScreen, count: number): void {
+  const writeAbove = screen.writeAbove.bind(screen);
+  const rewriteAbove = screen.rewriteAbove.bind(screen);
+  let left = count;
+  const refused = (): boolean => left-- > 0;
+  Object.assign(screen, {
+    writeAbove: (rows: readonly string[]) =>
+      refused() ? Promise.reject(new Error("queue is full")) : writeAbove(rows),
+    rewriteAbove: (replaced: readonly string[] | null, rows: readonly string[], kept: number) =>
+      refused() ? Promise.reject(new Error("queue is full")) : rewriteAbove(replaced, rows, kept),
+  });
+}
+
+describe("InlineBridge refused writes", () => {
+  it("writes refused items again, ahead of the ones that follow", async () => {
+    const { log, commit, screen } = harness(0, 3);
+    refuse(screen, 3);
+    commit(40);
+    await vi.waitFor(() => expect(log).toEqual(["alpha beta gamma delta", "two", "three"]));
+  });
+
+  it("clears nothing until the rows to follow are taken", async () => {
+    const { log, commit, screen } = harness(10);
+    commit(40);
+    await tick();
+    await screen.writeAbove(["a console line"]);
+    log.length = 0;
+    refuse(screen, 1);
+    commit(12);
+    await vi.waitFor(() =>
+      expect(log).toEqual(["<clear>", "alpha beta", "gamma delta", "two", "three"]),
+    );
+  });
+
+  it("cuts a large flush between items, and a large item between rows", async () => {
+    const { commit, screen } = harness(0, 3);
+    const writes: number[] = [];
+    Object.assign(screen, {
+      writeAbove: (rows: readonly string[]) => {
+        writes.push(rows.length);
+        return Promise.resolve();
+      },
+    });
+    const half = "x".repeat(600 * 1024);
+    commit(40, 12, [[half], [half, half], ["end"]]);
+    await vi.waitFor(() => expect(writes).toEqual([1, 1, 2]));
+  });
+});
 
 describe("InlineBridge resize rebuild", () => {
   it("rewrites the items at the new width, in place of the old rows", async () => {

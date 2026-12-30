@@ -145,7 +145,7 @@ impl NativeSession {
         &self,
         sequence: &[u8],
     ) -> BindingResult<NativeTerminalControlCompletion> {
-        self.queue_sequence_control(sequence.len(), |generation| {
+        self.queue_sequence_control(sequence.len(), MAX_TERMINAL_SEQUENCE_BYTES, |generation| {
             NativeTerminalControl::SequenceWrite { generation, payload: sequence.to_vec() }
         })
     }
@@ -159,7 +159,8 @@ impl NativeSession {
         &self,
         operation: SplitFooterOp,
     ) -> BindingResult<NativeTerminalControlCompletion> {
-        self.queue_sequence_control(operation.len(), |generation| {
+        // Printed rows are bounded by the queue's byte budget, not by the size of one sequence.
+        self.queue_sequence_control(operation.len(), usize::MAX, |generation| {
             NativeTerminalControl::SplitFooter { generation, operation }
         })
     }
@@ -172,7 +173,7 @@ impl NativeSession {
     ///
     /// Fails like [`Self::write_terminal_sequence_handle`].
     pub fn replay_terminal_modes_handle(&self) -> BindingResult<NativeTerminalControlCompletion> {
-        self.queue_sequence_control(1, |generation| NativeTerminalControl::ReplayModes {
+        self.queue_sequence_control(1, 1, |generation| NativeTerminalControl::ReplayModes {
             generation,
         })
     }
@@ -264,6 +265,7 @@ impl NativeSession {
     fn queue_sequence_control(
         &self,
         payload_len: usize,
+        payload_limit: usize,
         control: impl FnOnce(ProbeGeneration) -> NativeTerminalControl,
     ) -> BindingResult<NativeTerminalControlCompletion> {
         let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
@@ -286,7 +288,7 @@ impl NativeSession {
                     "native terminal sequence write requires a physical terminal",
                 ));
             }
-            if payload_len == 0 || payload_len > MAX_TERMINAL_SEQUENCE_BYTES {
+            if payload_len == 0 || payload_len > payload_limit {
                 return Err(BindingError::invalid_input(
                     "native terminal sequence is empty or exceeds the write bound",
                 ));

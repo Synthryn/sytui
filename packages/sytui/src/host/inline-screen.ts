@@ -38,9 +38,14 @@ export interface InlineScreen {
   writeAbove(rows: readonly string[]): Promise<void>;
   /**
    * Lay rows written above out again after a width change: `replaced` (on screen) become `rows`
-   * from `kept` on. A terminal that cannot reach them is cleared and given all of `rows`.
+   * from `kept` on. A terminal that cannot reach them, or is given `null` for them, is cleared
+   * and given all of `rows`.
    */
-  rewriteAbove(replaced: readonly string[], rows: readonly string[], kept: number): Promise<void>;
+  rewriteAbove(
+    replaced: readonly string[] | null,
+    rows: readonly string[],
+    kept: number,
+  ): Promise<void>;
   /** Clear the screen and scrollback, then repaint the footer. */
   clearScrollback(): Promise<void>;
 }
@@ -96,7 +101,7 @@ export function createInlineScreen<State, Root>(
       }
     },
     async rewriteAbove(
-      replaced: readonly string[],
+      replaced: readonly string[] | null,
       rows: readonly string[],
       kept: number,
     ): Promise<void> {
