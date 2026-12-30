@@ -228,10 +228,27 @@ describe("linear mode echo", () => {
     expect(await typed("\u001b[H\u001b[3~", "b")).toBe("\r\nPrompt: b");
   });
 
-  it("shows the open line again after a spoken line", async () => {
+  it("writes the field's line again only once nothing has been said for a moment", async () => {
+    const { typed, output } = await start();
+    await typed("ab", "ab");
+    expect(await typed("\u001b[B", "working")).toBe("\r\nworking\r\n");
+    await vi.waitFor(() => expect(output.text).toBe("\r\nworking\r\nPrompt: ab"), {
+      timeout: 3000,
+    });
+  });
+
+  it("writes the field's line at once when the person types after a spoken line", async () => {
     const { typed } = await start();
     await typed("ab", "ab");
-    expect(await typed("\u001b[B", "working")).toBe("\r\nworking\r\nPrompt: ab");
+    await typed("\u001b[B", "working");
+    expect(await typed("c", "abc")).toBe("Prompt: abc");
+  });
+
+  it("does not repeat an unchanged line for a field focus leaves", async () => {
+    const { typed } = await start();
+    await typed("ab", "ab");
+    await typed("\u001b[B", "working");
+    expect(await typed("\t", "hidden")).toBe("Token, textbox\r\nToken: hidden\r\n");
   });
 
   it("ends the line on Enter", async () => {

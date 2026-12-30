@@ -28,7 +28,7 @@ type FieldEcho = Pick<ReturnType<typeof fieldEcho>, "focus" | "say" | "draw">;
 /**
  * Turns committed frames into plain lines: the focused control when focus or its state changes, a
  * dialog's name and its description or text when it opens, and each live region's new text. A live text that only grew is spoken from where it was left. With an
- * `echo`, the focused text field stays on the last line, shown once per frame.
+ * `echo`, the focused text field stays on the last line, or returns to it after a quiet moment.
  */
 export function frameSpeaker(
   emit: (line: string) => void,
