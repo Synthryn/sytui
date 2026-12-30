@@ -1,7 +1,8 @@
 //! SGR sequences for a style, with colours lowered to the terminal's depth and kept readable.
 
 use super::{
-    AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, UnderlineStyle, UnderlineSupport,
+    AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, CLEAR_AND_HOME, RESET_STYLE,
+    UnderlineStyle, UnderlineSupport,
 };
 
 pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
@@ -54,6 +55,16 @@ pub(super) fn push_underline_style(
     }
 }
 
+/// Clear the screen, name the page's background and take it back at once: no cell is written in it.
+pub(super) fn push_clear(output: &mut String, options: &AnsiEncodeOptions) {
+    output.push_str(CLEAR_AND_HOME);
+    let depth = options.capabilities.color_depth;
+    if let Some(canvas) = options.canvas.filter(|_| depth != AnsiColorDepth::Monochrome) {
+        output.push_str(&sgr(&[color_code(beside_own(canvas, options), true, depth)]));
+        output.push_str(RESET_STYLE);
+    }
+}
+
 /// Some terminals drop a style sequence with more parameters than this.
 const MAX_SGR_PARAMETERS: usize = 10;
 
@@ -99,14 +110,20 @@ pub(super) fn ansi_patch_style(
 ) -> AnsiStyle {
     let mut style = shown_style(style, selected, options);
     let shown = if style.reverse { &mut style.foreground } else { &mut style.background };
+    *shown = beside_own(*shown, options);
+    style
+}
+
+/// `background`, or the colour beside it where it is the terminal's own.
+fn beside_own(background: AnsiColor, options: &AnsiEncodeOptions) -> AnsiColor {
     if let Some(own) = options.own_background
         && options.capabilities.color_depth == AnsiColorDepth::TrueColor
-        && ansi_rgb(*shown) == Some(own.into())
+        && ansi_rgb(background) == Some(own.into())
     {
         let [red, green, blue] = one_level_off(own);
-        *shown = AnsiColor::TrueColor { red, green, blue };
+        return AnsiColor::TrueColor { red, green, blue };
     }
-    style
+    background
 }
 
 /// A selected cell takes the selection pair and keeps bold and italic; without colors it is shown

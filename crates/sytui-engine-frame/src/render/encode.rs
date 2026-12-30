@@ -4,10 +4,10 @@ use crate::scroll::ScrollShift;
 
 use super::{
     AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
-    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, CLEAR_AND_HOME,
-    DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE,
-    SHOW_CURSOR, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code,
-    fmt, push_underline_style, readable_pair, sgr, style_sequence, text_scale,
+    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, DiffOperation,
+    END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE, SHOW_CURSOR, SpanPatch,
+    SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code, fmt, push_clear,
+    push_underline_style, readable_pair, sgr, style_sequence, text_scale,
 };
 use super::{
     compact::is_hidden_word,
@@ -78,7 +78,7 @@ pub fn encode_frame_diff_with_options(
             replacement_context.output.output.push_str(BEGIN_SYNCHRONIZED_OUTPUT);
         }
         if cleared {
-            replacement_context.output.output.push_str(CLEAR_AND_HOME);
+            push_clear(replacement_context.output.output, options);
         }
         if let Some(shift) = diff.scroll().filter(|_| !options.plain_output) {
             push_scroll(&mut replacement_context.output, shift, (columns, rows));
