@@ -14,6 +14,12 @@ const mountLong = (): Promise<RenderResult> =>
     </div>,
     { columns: 40, rows: 20 },
   );
+
+const lines = (prefix: string, count: number): ReactElement[] =>
+  Array.from({ length: count }, (_, row) => <span key={row}>{`${prefix} ${String(row)}`}</span>);
+const first = (view: RenderResult): string | undefined =>
+  view.frame().split("\n")[0]?.trim().split("  ")[0];
+
 describe("scroll panel", () => {
   it("draws the thumb in the commit that shows the content, so no commit follows the layout", async () => {
     let commits = 0;
@@ -147,15 +153,10 @@ describe("scroll panel", () => {
   });
 
   describe("keys", () => {
-    const rows = (prefix: string, count: number): ReactElement[] =>
-      Array.from({ length: count }, (_, row) => <span key={row}>{`${prefix} ${String(row)}`}</span>);
-    const first = (view: RenderResult): string | undefined =>
-      view.frame().split("\n")[0]?.trim().split("  ")[0];
-
     it("scrolls an autoFocus panel as a browser scrolls a focused one", async () => {
       const view = await render(
         <div className="flex flex-col h-full w-full">
-          <ScrollPanel autoFocus>{rows("row", 200)}</ScrollPanel>
+          <ScrollPanel autoFocus>{lines("row", 200)}</ScrollPanel>
         </div>,
         { columns: 40, rows: 20 },
       );
@@ -184,9 +185,9 @@ describe("scroll panel", () => {
         <div className="flex flex-col h-full w-full">
           <ScrollPanel>
             <div className="flex flex-col h-20 shrink-0 overflow-y-auto" tabIndex={0}>
-              {rows("inner", 7)}
+              {lines("inner", 7)}
             </div>
-            {rows("outer", 60)}
+            {lines("outer", 60)}
           </ScrollPanel>
         </div>,
         { columns: 40, rows: 10 },
