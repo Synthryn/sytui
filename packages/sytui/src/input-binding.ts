@@ -55,6 +55,7 @@ import { logEvent } from "./core/logging.ts";
 import { runContained, type HandlerErrorReporter } from "./handler-errors.ts";
 import { copyKeySequence } from "./input-binding-sequence.ts";
 import { layoutFallbackKey } from "./runtime/layout-fallback-key.ts";
+import { leavesCaret } from "./input-caret-reach.ts";
 export type {
   SytuiInputClipboard,
   SytuiInputClipboardCapability,
@@ -301,7 +302,9 @@ function addInputBindingInteractionOptions(
     const clipboardResult =
       binding === undefined ? undefined : dispatchClipboardKey(binding, event);
     if (clipboardResult !== undefined) return clipboardResult;
-    return binding !== undefined && controllerInput !== undefined
+    return binding !== undefined &&
+      controllerInput !== undefined &&
+      !(binding.multiline === true && leavesCaret(controllerInput, binding.controller.snapshot))
       ? dispatchInputController(binding.controller, controllerInput)
       : false;
   };
@@ -452,7 +455,9 @@ function createAsyncInputKeyHandler(
         ? undefined
         : await dispatchClipboardKeyAsync(binding, event, clipboardLifecycle);
     if (clipboardResult !== undefined) return clipboardResult;
-    return binding !== undefined && controllerInput !== undefined
+    return binding !== undefined &&
+      controllerInput !== undefined &&
+      !(binding.multiline === true && leavesCaret(controllerInput, binding.controller.snapshot))
       ? dispatchInputController(binding.controller, controllerInput)
       : false;
   };
@@ -526,10 +531,16 @@ export function keyboardControllerInput(
   );
   const newline = key === "Enter" ? onlyShift(modifiers) : key === "j" && onlyControl(modifiers);
   if (multiline && newline) return { kind: "command", commandId: "input.insert", text: "\n" };
-  // A page key pages the text of a multiline box; on one line it is the app's.
-  const paging = multiline && (key === "PageUp" || key === "PageDown");
+  // A page key pages the text of a multiline box, Shift extending the selection. On one line, or
+  // with any other modifier, it is the app's.
+  const paging =
+    multiline && (key === "PageUp" || key === "PageDown") && onlyShiftOrNone(modifiers);
   if (!paging && !supportedControllerKey(key, modifiers)) return undefined;
   return { kind: "keyboard", key, modifiers };
+}
+
+function onlyShiftOrNone(modifiers: readonly ControllerInputModifier[]): boolean {
+  return modifiers.every((modifier) => modifier === "shift");
 }
 
 function supportedControllerKey(

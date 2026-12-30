@@ -378,7 +378,7 @@ function keyboardNavigation(
         : "down";
     return { kind, commandId: COMMAND_IDS[kind], extend: shift };
   }
-  if (key === "PageUp" || key === "PageDown") {
+  if ((key === "PageUp" || key === "PageDown") && !movementModifier && !documentModifier) {
     const kind = key === "PageUp" ? "page-up" : "page-down";
     return { kind, commandId: COMMAND_IDS[kind], extend: shift };
   }

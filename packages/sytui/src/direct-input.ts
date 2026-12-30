@@ -20,6 +20,7 @@ import {
 import { textControllerInput } from "./input-binding-composition.ts";
 import type { SytuiInputKeyEvent, SytuiInputModifier } from "./public-types.ts";
 import { startTimer, type Timer } from "./runtime/timers.ts";
+import { leavesCaret } from "./input-caret-reach.ts";
 
 /** A key as the router decoded it; `insertText` says whether `text` is the characters to insert. */
 interface DirectInputKey {
@@ -233,7 +234,11 @@ class Input implements DirectInput {
     } else {
       command = keyboardControllerInput(keyEvent(input), target.props.multiline === true);
     }
-    return command !== undefined && this.#edit(target, command);
+    if (command === undefined) return false;
+    if (target.props.multiline === true && leavesCaret(command, this.#current(target).snapshot)) {
+      return false;
+    }
+    return this.#edit(target, command);
   }
 
   text(event: InputTextEvent, into?: DirectInstance): boolean {
@@ -513,16 +518,23 @@ class Input implements DirectInput {
     controller.setCaret(Math.min(cursor, value.length));
   }
 
+  /** The controller holding the text on screen: an app's replaced value is taken in first. */
+  #current(instance: DirectInstance): TextInputController {
+    const controller = this.#controller(instance);
+    const value = controlled(instance);
+    // Like a DOM value assignment, the caret moves to the end.
+    if (value !== null && value !== controller.snapshot.value) {
+      this.#restore(controller, value, value.length);
+    }
+    return controller;
+  }
+
   #edit(instance: DirectInstance, command: SytuiControllerInput): boolean {
     const controller = this.#controller(instance);
     if (!controller.snapshot.focused) {
       dispatchInputController(controller, { kind: "command", commandId: "input.focus" });
     }
-    const current = controlled(instance);
-    // The app replaced the value since the last edit: like a DOM value assignment, the caret moves to the end.
-    if (current !== null && current !== controller.snapshot.value) {
-      this.#restore(controller, current, current.length);
-    }
+    this.#current(instance);
     const before = controller.snapshot.value;
     const { cursor, selectionStart, selectionEnd } = controller.snapshot;
     const retained = before.slice(0, selectionStart) + before.slice(selectionEnd);
