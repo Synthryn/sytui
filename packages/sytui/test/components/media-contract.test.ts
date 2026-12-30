@@ -41,6 +41,13 @@ describe("media source contract", () => {
     expect(MAX_MEDIA_PAYLOAD_BYTES).toBe(1_048_576);
     const data = Buffer.alloc(MAX_MEDIA_PAYLOAD_BYTES + 1).toString("base64");
     expect(() => createMediaSource({ ...source, data })).toThrow(/media-payload-too-large/u);
+    // What the picture's error message says: its size and the limit.
+    expect(() => createMediaSource({ ...source, data })).toThrow(
+      expect.objectContaining({
+        received: "1048577 decoded bytes",
+        remedy: "resize or compress the image to at most 1048576 decoded bytes",
+      }),
+    );
     const edge = Buffer.alloc(MAX_MEDIA_PAYLOAD_BYTES).toString("base64");
     expect(createMediaSource({ ...source, data: edge }).data).toBe(edge);
   });
