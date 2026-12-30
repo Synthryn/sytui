@@ -106,17 +106,17 @@ pub(in crate::session) fn patch_hit_geometry(
         region.owner_span = moved.owner_span.as_ref().map(native_interaction_rect);
         region.parts = moved.parts.as_deref().map(native_parts);
         region.visible = moved.visible;
-        if let Some(areas) = &areas {
-            region.exact = areas.of_region(&region);
-        }
+        region.exact = areas.as_ref().and_then(|areas| areas.of_region(&region));
         updates.push((*index, region));
     }
-    // A box can move by less than a cell where its cells stay the same.
-    if let Some(areas) = &areas {
+    // A box can move by less than a cell where its cells stay the same, and has no area of its own
+    // once the layout is solved in cells again.
+    let had_areas = base.placements.first().is_some_and(|placement| placement.pixel_box.is_some());
+    if areas.is_some() || had_areas {
         let moved = &patch.moved_regions;
         for index in (0..retained.region_count()).filter(|at| moved.binary_search(at).is_err()) {
             let held = retained.region(index)?;
-            let exact = areas.of_region(held);
+            let exact = areas.as_ref().and_then(|areas| areas.of_region(held));
             if exact != held.exact {
                 updates.push((index, HitRegion { exact, ..held.clone() }));
             }

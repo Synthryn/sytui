@@ -580,3 +580,29 @@ fn a_region_drawn_between_cells_is_hit_on_its_own_area_when_the_point_is_known()
     // Known only to the cell: the cells decide.
     assert!(hit(2, (0, 0)) && !hit(0, (0, 0)));
 }
+
+#[test]
+fn a_box_of_which_an_edge_shows_a_part_of_a_cell_is_hit_there() {
+    let mut index = HitTestIndex::new();
+    // Rows of 16 pixels in cells of 22, scrolled by one cell: ten pixels of the first show.
+    let area = |top, bottom| Some(ExactArea { left: 0, top, right: 1024, bottom });
+    let mut first = region(handle(2, 1), InteractionRect::new(0, -1, 4, 1));
+    first.clip_rect = Some(InteractionRect::new(0, 0, 4, 1));
+    first.exact = area(0, 116);
+    let mut second = region(handle(3, 1), InteractionRect::new(0, 0, 4, 1));
+    second.exact = area(116, 302);
+    index.replace(&[first, second]).expect("index");
+    let hit = |row, offset| {
+        let hit = index.hit_test_within(1, row, offset).expect("hit");
+        hit.map(|hit| hit.target().node().get())
+    };
+    assert_eq!([hit(0, (128, 1)), hit(0, (128, 115))], [Some(2), Some(2)]);
+    assert_eq!([hit(0, (128, 116)), hit(1, (128, 45))], [Some(3), Some(3)]);
+    // Known only to the cell: it is the row's that fills it.
+    assert_eq!(hit(0, (0, 0)), Some(3));
+
+    index.capture(1, handle(2, 1)).expect("a box in part on screen takes the pointer");
+    let captured = index.resolve_pointer_hit(1, 3, 5, (128, 128)).expect("hit").expect("capture");
+    assert!(captured.captured() && captured.target() == handle(2, 1));
+    assert_eq!(captured.visible_rect(), InteractionRect::new(0, 0, 4, 1));
+}

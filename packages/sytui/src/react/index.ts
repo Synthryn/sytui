@@ -28,11 +28,15 @@ export { createDirectRoot } from "./direct/reconciler.ts";
 export type { DirectRoot, NativeStyleProblem } from "./direct/reconciler.ts";
 export type { ComponentTiming } from "./direct/fiber-timings.ts";
 export type { DirectStyleEvidence, StyleEvidenceMap } from "./direct/style-evidence.ts";
+export { pointerInside, pointOf } from "./direct/pointer-place.ts";
+export type { PointerPlace, PointerPoint } from "./direct/pointer-place.ts";
 export {
   bindInstanceFocus,
   focusHostOf,
   instanceOfHandle,
+  isPointerOver,
   latestFocusHost,
+  pointerPlace,
   publicInstanceOf,
   unbindInstanceFocus,
 } from "./direct/public-instance.ts";

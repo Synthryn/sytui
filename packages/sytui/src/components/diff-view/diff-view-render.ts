@@ -1,5 +1,6 @@
 import { createElement, type ReactElement } from "react";
 import { Button } from "../button/index.ts";
+import { IN_CELLS } from "../shared/cell-fallback.ts";
 import { DIFF_VIEW_DEFAULTS, type DiffViewClasses } from "./diff-view-defaults.ts";
 import type { DiffFile, DiffHunk, DiffLine } from "./diff-patch.ts";
 import type { DiffRow } from "./diff-rows.ts";
@@ -26,7 +27,7 @@ function numberCell(key: string, number: number | null, context: RowContext): Re
   if (!context.lineNumbers) return null;
   return createElement(
     "span",
-    { key, className: context.classes.gutter },
+    { key, className: context.classes.gutter, ...IN_CELLS },
     (number === null ? "" : String(number)).padStart(context.numberWidth) + GAP,
   );
 }
@@ -38,7 +39,7 @@ function marker(line: DiffLine, classes: DiffViewClasses): ReactElement {
       : line.op === "remove"
         ? ["-", classes.markerRemoved]
         : [" ", classes.marker];
-  return createElement("span", { key: "marker", className }, `${text}${GAP}`);
+  return createElement("span", { key: "marker", className, ...IN_CELLS }, `${text}${GAP}`);
 }
 
 function code(hunk: DiffHunk, line: DiffLine, side: Side, context: RowContext): ReactElement {

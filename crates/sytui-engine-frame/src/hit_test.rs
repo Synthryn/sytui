@@ -12,7 +12,7 @@ mod store;
 use crate::{InteractionRect, MAX_HIT_REGIONS};
 use geometry::{
     approach, contains, distance_to, has_area, has_queryable_area, in_parts, is_higher,
-    keep_nearest, region_allowed, visible_rect, with_slop,
+    keep_nearest, region_allowed, shown_rect, visible_rect, with_slop,
 };
 use store::RegionStore;
 
@@ -588,7 +588,8 @@ impl HitTestIndex {
             if !self.region_allowed(region) {
                 continue;
             }
-            let visible_rect = visible_rect(region)?;
+            // A pointer known only to the cell takes no cell from the neighbour that fills it.
+            let visible_rect = if in_cell { shown_rect(region) } else { visible_rect(region) }?;
             if !has_area(visible_rect) {
                 continue;
             }
@@ -697,7 +698,7 @@ impl HitTestIndex {
                 .iter()
                 .filter(|region| region.target == target && self.region_allowed(region))
             {
-                let Ok(visible_rect) = visible_rect(region) else {
+                let Ok(visible_rect) = shown_rect(region) else {
                     continue;
                 };
                 if !has_queryable_area(visible_rect) {
@@ -735,7 +736,7 @@ impl HitTestIndex {
         self.regions.iter().any(|region| {
             region.target == target
                 && self.region_allowed(region)
-                && visible_rect(region).is_ok_and(has_queryable_area)
+                && shown_rect(region).is_ok_and(has_queryable_area)
         })
     }
 
@@ -746,7 +747,7 @@ impl HitTestIndex {
             regions.iter().any(|region| {
                 region.target == *target
                     && region_allowed(active_modal_scope, region)
-                    && visible_rect(region).is_ok_and(has_queryable_area)
+                    && shown_rect(region).is_ok_and(has_queryable_area)
             })
         });
     }

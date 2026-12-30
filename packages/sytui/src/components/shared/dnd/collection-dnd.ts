@@ -8,8 +8,12 @@ import {
   focusHostOf,
   instanceOfHandle,
   latestFocusHost,
+  pointerInside,
+  pointerPlace,
+  pointOf,
   type DirectHandle,
   type DirectKeyObservation,
+  type PointerPoint,
 } from "../../../react/index.ts";
 import type { KeyboardEvent, PointerEvent } from "../events.ts";
 import { defineStrings } from "../strings.ts";
@@ -115,7 +119,7 @@ interface Session {
   readonly items: readonly DragItem[];
   readonly mode: Mode;
   over: { readonly dnd: CollectionDnd; readonly target: DropTarget } | null;
-  point: { column: number; row: number };
+  point: PointerPoint;
   readonly unsubscribe: () => void;
   /** Scrolls on while the pointer is held at an edge of a collection. */
   edge: Timer | null;
@@ -143,19 +147,6 @@ const sameTarget = (a: DropTarget, b: DropTarget): boolean =>
     ? b.type === "root"
     : b.type === "item" && a.key === b.key && a.dropPosition === b.dropPosition;
 
-function inRect(
-  rect: { column: number; row: number; width: number; height: number },
-  column: number,
-  row: number,
-): boolean {
-  return (
-    column >= rect.column &&
-    column < rect.column + rect.width &&
-    row >= rect.row &&
-    row < rect.row + rect.height
-  );
-}
-
 function fill(template: string, values: Readonly<Record<string, string>>): string {
   return template.replaceAll(/\{(\w+)\}/gu, (_, name: string) => values[name] ?? "");
 }
@@ -178,14 +169,14 @@ function dropWithin(
   const { inner, extent } = hit;
   const hasOn = find(hit.key, "on") !== null;
   if (hasOn && extent >= 3) {
-    if (inner === 0) return find(hit.key, "before");
-    if (inner === extent - 1) return after();
+    if (inner < 1) return find(hit.key, "before");
+    if (inner >= extent - 1) return after();
     return find(hit.key, "on");
   }
   const before = find(hit.key, "before");
   if (hasOn && before === null) return find(hit.key, "on");
   // One row offers both: its first columns insert before it, the rest drops on it.
-  if (hasOn && extent === 1 && hit.vertical) {
+  if (hasOn && extent < 2 && hit.vertical) {
     return hit.column < INSERT_COLUMNS ? before : find(hit.key, "on");
   }
   return inner < extent / 2 ? before : after();
@@ -406,21 +397,23 @@ export class CollectionDnd {
     return out;
   }
 
-  /** The target under a pointer at `column`, `row` of the terminal window, or null. */
-  targetAt(s: Session, column: number, row: number): DropTarget | null {
+  /** The target under a pointer, or null. */
+  targetAt(s: Session, pointer: PointerPoint): DropTarget | null {
     const list = this.targets(s);
-    const rect = this.adapter.root()?.getRect() ?? null;
-    if (list.length === 0 || rect === null || !inRect(rect, column, row)) return null;
+    const place = pointerPlace(this.adapter.root(), pointer);
+    if (list.length === 0 || place === null || !pointerInside(place)) return null;
     const vertical = this.adapter.orientation === "vertical";
-    const point = vertical ? row : column;
+    const point = vertical ? place.row : place.column;
     const find = (key: Key, dropPosition: ItemDropTarget["dropPosition"]): DropTarget | null =>
       list.find((t) => t.type === "item" && t.key === key && t.dropPosition === dropPosition) ??
       null;
     const keys = this.adapter.keys();
-    const items = keys.map((key) => this.adapter.handleOf(key)?.getRect() ?? null);
+    const items = keys.map(
+      (key) => pointerPlace(this.adapter.handleOf(key), pointer)?.rect ?? null,
+    );
     // The shown indicator pushes the items after it on, by its own size and a gap: measure as if
     // it were not there, so the target does not flicker.
-    const shown = this.indicatorRef.current?.getRect() ?? null;
+    const shown = pointerPlace(this.indicatorRef.current, pointer)?.rect ?? null;
     const shownAt = shown === null ? Infinity : vertical ? shown.row : shown.column;
     const starts = items.map((item) => (item === null ? null : vertical ? item.row : item.column));
     const pushed = Math.min(
@@ -444,7 +437,13 @@ export class CollectionDnd {
       if (point >= start + extent) continue;
       // In the gap before this item.
       if (point < start) return find(key, "before") ?? list.find((t) => t.type === "root") ?? null;
-      const hit = { key, inner: point - start, extent, column: column - item.column, vertical };
+      const hit = {
+        key,
+        inner: point - start,
+        extent,
+        column: place.column - item.column,
+        vertical,
+      };
       return dropWithin(hit, find, () => after(index));
     }
     // Past the last item (or an empty collection).
@@ -454,7 +453,7 @@ export class CollectionDnd {
   }
 
   /** Starts a drag of `key` (and the rest of the selection when `key` is selected). */
-  begin(key: Key, mode: Mode, point?: { column: number; row: number }): boolean {
+  begin(key: Key, mode: Mode, point?: PointerPoint): boolean {
     const options = this.options;
     if (session !== null || !this.canDrag(key) || options.getItems === undefined) return false;
     const { manager } = this.adapter;
@@ -510,18 +509,19 @@ export class CollectionDnd {
   }
 
   /** Scrolls the item beyond the edge the pointer is on into view; false when it is on none. */
-  scrollAtEdge(column: number, row: number): boolean {
-    const rect = this.adapter.root()?.getRect() ?? null;
-    if (rect === null || !inRect(rect, column, row)) return false;
+  scrollAtEdge(pointer: PointerPoint): boolean {
+    const place = pointerPlace(this.adapter.root(), pointer);
+    if (place === null || !pointerInside(place)) return false;
+    const { rect } = place;
     const vertical = this.adapter.orientation === "vertical";
-    const point = vertical ? row : column;
+    const point = vertical ? place.row : place.column;
     const start = vertical ? rect.row : rect.column;
     const end = start + (vertical ? rect.height : rect.width) - 1;
-    const delta = point === start ? -1 : point === end ? 1 : 0;
+    const delta = point < start + 1 ? -1 : point >= end ? 1 : 0;
     if (delta === 0) return false;
     // Not the neighbour of the item under the pointer: the drop indicator may hold the edge row.
     const beyond = (key: Key): boolean => {
-      const item = this.adapter.handleOf(key)?.getRect() ?? null;
+      const item = pointerPlace(this.adapter.handleOf(key), pointer)?.rect ?? null;
       if (item === null) return false;
       const first = vertical ? item.row : item.column;
       return delta > 0 ? first > point : first + (vertical ? item.height : item.width) <= point;
@@ -546,11 +546,11 @@ export class CollectionDnd {
     const pending = this.#pending;
     if (session === null && pending !== null) {
       if (event.column === pending.column && event.row === pending.row) return;
-      this.begin(pending.key, "pointer", { column: event.column, row: event.row });
+      this.begin(pending.key, "pointer", pointOf(event));
     }
     const s = session;
     if (s === null || s.source !== this || s.mode !== "pointer") return;
-    s.point = { column: event.column, row: event.row };
+    s.point = pointOf(event);
     pick(s);
     watchEdge(s);
     emit();
@@ -560,7 +560,7 @@ export class CollectionDnd {
     this.#pending = null;
     const s = session;
     if (s === null || s.source !== this || s.mode !== "pointer") return;
-    s.point = { column: event.column, row: event.row };
+    s.point = pointOf(event);
     pick(s);
     if (s.over === null) cancel();
     else drop(s);
@@ -600,10 +600,10 @@ function setOver(dnd: CollectionDnd, target: DropTarget | null, speak: boolean):
 function pick(s: Session): void {
   let best: { dnd: CollectionDnd; target: DropTarget; area: number } | null = null;
   for (const dnd of droppables) {
-    const rect = dnd.adapter.root()?.getRect() ?? null;
-    if (rect === null || !inRect(rect, s.point.column, s.point.row)) continue;
-    const target = dnd.targetAt(s, s.point.column, s.point.row);
-    const area = rect.width * rect.height;
+    const place = pointerPlace(dnd.adapter.root(), s.point);
+    if (place === null || !pointerInside(place)) continue;
+    const target = dnd.targetAt(s, s.point);
+    const area = place.rect.width * place.rect.height;
     if (target !== null && (best === null || area < best.area)) best = { dnd, target, area };
   }
   setOver(best?.dnd ?? s.source, best?.target ?? null, false);
@@ -661,7 +661,7 @@ function stopEdge(s: Session): void {
 /** Keeps scrolling while the pointer is held at an edge of the collection it is over. */
 function watchEdge(s: Session): void {
   stopEdge(s);
-  const scroll = (): boolean => (s.over?.dnd ?? s.source).scrollAtEdge(s.point.column, s.point.row);
+  const scroll = (): boolean => (s.over?.dnd ?? s.source).scrollAtEdge(s.point);
   if (!scroll()) return;
   s.edge = startInterval(() => {
     if (!scroll()) return stopEdge(s);

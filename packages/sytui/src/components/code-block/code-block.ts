@@ -11,6 +11,7 @@ import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../..
 import { Button } from "../button/index.ts";
 import { startTimer } from "../../runtime/timers.ts";
 import { cn } from "../../jsx/class-names.ts";
+import { IN_CELLS } from "../shared/cell-fallback.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import {
   HIGHLIGHT_MAX_WINDOW_LINES,
@@ -243,7 +244,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
     const gutter = lineNumbers
       ? createElement(
           "span",
-          { key: "gutter", className: classes.gutter },
+          { key: "gutter", className: classes.gutter, ...IN_CELLS },
           `${String(number).padStart(width)}${CODE_BLOCK_DEFAULTS.gutterGap}`,
         )
       : null;

@@ -9,6 +9,8 @@ import type {
   DirectScrollInfo,
   DirectScrollInsets,
   DirectScrollIntoViewOptions,
+  PointerPlace,
+  PointerPoint,
 } from "./react/index.ts";
 import type {
   TextSelectionScrollArea,
@@ -74,6 +76,8 @@ export interface DirectScroll {
   take(): NativeScrollInput | undefined;
   /** The border box of a node in the last accepted commit, or null when that commit did not place it. */
   rect(node: bigint): DirectRect | null;
+  /** The border box of a node and a pointer, to the pixel where both are known to it, or null when that commit did not place the node. */
+  place(node: bigint, point: PointerPoint): PointerPlace | null;
   /** The size of a node's content box (inside border and padding) in the last accepted commit, or null. */
   contentSize(node: bigint): { readonly width: number; readonly height: number } | null;
   /** The scroll offset and extent of a node in the last accepted commit, or null when that commit did not place it. */
@@ -230,6 +234,24 @@ class Scroll implements DirectScroll {
     if (placement === undefined) return null;
     const { column, row, width, height } = placement.rect;
     return { column, row, width, height };
+  }
+
+  place(node: bigint, point: PointerPoint): PointerPlace | null {
+    const placement = this.#lookup().get(String(node));
+    if (placement === undefined) return null;
+    const { rect, pixelBox } = placement;
+    const { column, row, columnFraction, rowFraction } = point;
+    if (pixelBox === undefined || columnFraction === undefined || rowFraction === undefined) {
+      return { rect, column, row };
+    }
+    const { cellWidth, cellHeight } = pixelBox;
+    const exact = {
+      column: rect.column + pixelBox.left / cellWidth,
+      row: rect.row + pixelBox.top / cellHeight,
+      width: pixelBox.width / cellWidth,
+      height: pixelBox.height / cellHeight,
+    };
+    return { rect: exact, column: column + columnFraction, row: row + rowFraction };
   }
 
   contentSize(node: bigint): { readonly width: number; readonly height: number } | null {

@@ -1,6 +1,7 @@
 import type { ReactPrimitiveHandle, ReactPrimitiveType } from "../host-types.ts";
 import type { DirectInstance } from "./contract.ts";
 import { idKey } from "./props.ts";
+import { pointerInside, type PointerPlace, type PointerPoint } from "./pointer-place.ts";
 
 /** A rectangle in terminal cells: the top-left corner and the size. */
 export interface DirectRect {
@@ -141,11 +142,8 @@ export interface DirectHandle extends ReactPrimitiveHandle {
 }
 
 /** One pointer report as global observers see it, before any element receives it. */
-export interface DirectPointerObservation {
+export interface DirectPointerObservation extends PointerPoint {
   readonly phase: "press" | "move" | "release" | "cancel" | "wheel";
-  /** The pointer's cell in the terminal window. */
-  readonly column: number;
-  readonly row: number;
   readonly button: string;
   /** The element under the pointer, null over nothing the tree owns. */
   readonly target: DirectHandle | null;
@@ -193,6 +191,7 @@ export interface DirectFocusTarget {
   focus(options?: DirectFocusOptions): void;
   blur(): void;
   rect(): DirectRect | null;
+  place(point: PointerPoint): PointerPlace | null;
   scroll(): DirectScrollInfo | null;
   scrollTo(to: DirectScrollPosition, smooth: boolean): void;
   scrollIntoView(options: DirectScrollIntoViewOptions): void;
@@ -238,6 +237,24 @@ export function focusHostOf(instance: DirectInstance): DirectFocusHost | undefin
 /** The instance behind a public handle, or undefined for a handle this module did not make. */
 export function instanceOfHandle(handle: DirectHandle): DirectInstance | undefined {
   return instances.get(handle);
+}
+
+/** The box of a handle's element and a pointer in one measure; null while the element has no placement. */
+export function pointerPlace(
+  handle: DirectHandle | null | undefined,
+  point: PointerPoint,
+): PointerPlace | null {
+  const instance = handle === null || handle === undefined ? undefined : instances.get(handle);
+  return instance === undefined ? null : (focusTargets.get(instance)?.place(point) ?? null);
+}
+
+/** Whether the pointer is on the element of a handle, to the pixel where both are known to it. */
+export function isPointerOver(
+  handle: DirectHandle | null | undefined,
+  point: PointerPoint,
+): boolean {
+  const place = pointerPlace(handle, point);
+  return place !== null && pointerInside(place);
 }
 
 /** The frozen public handle of an instance, the same object for its whole life. */

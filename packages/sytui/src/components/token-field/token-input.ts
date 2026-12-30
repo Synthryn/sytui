@@ -1,6 +1,7 @@
 import { createElement, useContext, useState, type ReactElement } from "react";
 import type { Key } from "react-stately";
 import { omitUndefined } from "../../runtime/optional.ts";
+import { isPointerOver } from "../../react/index.ts";
 import { Button } from "../button/button.ts";
 import { FormStateContext } from "../form/form-context.ts";
 import { Icon } from "../icon/icon.ts";
@@ -118,14 +119,7 @@ export function TokenInput(props: TokenInputProps): ReactElement {
   };
   // A press beside the tokens lands in the text, as on the padding of a browser input.
   const onPointerDown = useEvent((event: PointerEvent) => {
-    const rect = tags.current?.getRect() ?? null;
-    const onTags =
-      rect !== null &&
-      event.column >= rect.column &&
-      event.column < rect.column + rect.width &&
-      event.row >= rect.row &&
-      event.row < rect.row + rect.height;
-    if (!onTags) field.context.focusControl();
+    if (!isPointerOver(tags.current, event)) field.context.focusControl();
   });
   const onFocusWithin = useEvent(() => setWithin(true));
   const onBlurWithin = useEvent(() => setWithin(false));
