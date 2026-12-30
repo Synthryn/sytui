@@ -49,6 +49,8 @@ impl Source<'_, '_> {
 /// One group to place, addressed by its content.
 pub(super) struct Candidate<'p, 'o> {
     pub(super) source: Source<'p, 'o>,
+    /// The identity of its placement: a surface drawn in parts has one for each.
+    pub(super) source_order: usize,
     pub(super) bounds: PaintRect,
     pub(super) key: RasterKey,
     /// Corner blocks of the boxes around the group that draw its paint there.

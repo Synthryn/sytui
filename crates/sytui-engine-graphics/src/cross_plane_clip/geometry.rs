@@ -210,7 +210,7 @@ pub(super) fn layout_from_edges(edges: Edges) -> Option<LayoutRect> {
     })
 }
 
-/// A layout box longer than the paint domain keeps the part near the screen: an unbroken line of
+/// A box longer than the paint domain keeps the part near the screen: an unbroken line of
 /// text or a very tall box must not fail the frame.
 fn clamp_span(start: i32, length: u32) -> (i32, u32) {
     let reach = i64::from(MAX_PAINT_DIMENSION / 2);
@@ -269,11 +269,15 @@ pub(super) fn union_paint(
     let union = left.union(right).map_err(|_| {
         CrossPlaneClipError::overflow("cross-plane damage union is not representable")
     })?;
+    // Two places of one tall box, before and after a jump through it, can lie further apart than
+    // the paint domain is long.
+    let (x, width) = clamp_span(union.x, union.width);
+    let (y, height) = clamp_span(union.y, union.height);
     paint_from_edges(
-        i64::from(union.x),
-        i64::from(union.y),
-        i64::from(union.x) + i64::from(union.width),
-        i64::from(union.y) + i64::from(union.height),
+        i64::from(x),
+        i64::from(y),
+        i64::from(x) + i64::from(width),
+        i64::from(y) + i64::from(height),
         "cross-plane damage",
     )
 }

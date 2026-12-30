@@ -43,6 +43,105 @@ pub(super) fn direct_groups_within_budget<'a>(
     }
 }
 
+/// The screen a frame shows, and the parts it takes of surfaces much larger than itself.
+///
+/// A surface up to [`Screen::WHOLE`] screens long, or short in itself, is one image, which scrolls without being drawn
+/// again. A longer one, like the border of a long list, is a grid of parts from its own corner, of
+/// which only those on screen are drawn: its images take as much as the screen does, however long
+/// the box is, and scrolling draws one more part at a time.
+struct Screen<'a, 'o> {
+    order: &'a PaintOrder<'o>,
+    device: PaintRect,
+    /// The size of a part: a quarter of the screen, in whole cells.
+    part: (u32, u32),
+}
+
+impl<'a, 'o> Screen<'a, 'o> {
+    const WHOLE: u32 = 2;
+    /// The length in pixels below which cutting a surface saves nothing worth its parts.
+    const SHORT: u32 = 2_048;
+    const PARTS_PER_SCREEN: u32 = 4;
+    /// Parts along an axis that have identities of their own; more than are ever on screen.
+    const IDENTITIES: usize = 8;
+
+    fn new(order: &'a PaintOrder<'o>, grid: SurfaceGrid<'_>) -> Self {
+        let device = paint_rect(grid.geometry.device_bounds());
+        let part = |length: u32, cell: u32| {
+            length.div_ceil(cell.max(1)).div_ceil(Self::PARTS_PER_SCREEN).max(1) * cell.max(1)
+        };
+        let cell = grid.cell();
+        Self {
+            order,
+            device,
+            part: (part(device.width, cell.width()), part(device.height, cell.height())),
+        }
+    }
+
+    /// The images that show `surface`, each with the identity of its placement. `source_order`
+    /// identifies the surface as a whole, and `context` is the one it is drawn in.
+    fn parts(
+        &self,
+        surface: PaintRect,
+        (source_order, context): (usize, crate::PaintContextId),
+    ) -> Result<Vec<(usize, PaintRect)>, FramePipelineError> {
+        let long =
+            |length: u32, screen: u32| length > screen.saturating_mul(Self::WHOLE).max(Self::SHORT);
+        let across = long(surface.width, self.device.width);
+        let down = long(surface.height, self.device.height);
+        if !across && !down {
+            return Ok(vec![(source_order, surface)]);
+        }
+        let Some(shown) = context_visible_bounds(self.order, context, surface, self.device)? else {
+            return Ok(Vec::new());
+        };
+        let columns = if across {
+            spans((surface.x, surface.width), (shown.x, shown.width), self.part.0)
+        } else {
+            vec![(0, surface.x, surface.width)]
+        };
+        let rows = if down {
+            spans((surface.y, surface.height), (shown.y, shown.height), self.part.1)
+        } else {
+            vec![(0, surface.y, surface.height)]
+        };
+        // Past every paint node and every surface `corner_split` made from one.
+        let nodes = self.order.entries().iter().map(|entry| entry.source_order).max();
+        let base = nodes.unwrap_or(0).saturating_add(2).saturating_mul(8);
+        let first = base.saturating_add(
+            source_order.saturating_mul(Self::IDENTITIES).saturating_mul(Self::IDENTITIES),
+        );
+        Ok(rows
+            .iter()
+            .flat_map(|&(row, y, height)| {
+                columns.iter().map(move |&(column, x, width)| {
+                    let part =
+                        row % Self::IDENTITIES * Self::IDENTITIES + column % Self::IDENTITIES;
+                    (first.saturating_add(part), PaintRect::new(x, y, width, height))
+                })
+            })
+            .collect())
+    }
+}
+
+/// The parts of `size` a length is cut into, from its `start`, that reach into `shown`: the index,
+/// start and length of each.
+fn spans(
+    (start, length): (i32, u32),
+    (shown, shown_length): (i32, u32),
+    size: u32,
+) -> Vec<(usize, i32, u32)> {
+    let from = shown.saturating_sub(start).max(0).unsigned_abs();
+    let first = from / size;
+    let last = from.saturating_add(shown_length).min(length).div_ceil(size);
+    (first..last)
+        .map(|index| {
+            let at = index * size;
+            let index = usize::try_from(index).unwrap_or(usize::MAX);
+            (index, start.saturating_add_unsigned(at), size.min(length - at))
+        })
+        .collect()
+}
+
 /// Identity first: every group is addressed by its content before any pixel work, and only
 /// content the cache has not seen is rasterized.
 pub(super) fn raster_candidates<'p, 'o>(
@@ -53,6 +152,7 @@ pub(super) fn raster_candidates<'p, 'o>(
     grid: SurfaceGrid<'_>,
 ) -> Result<Vec<Candidate<'p, 'o>>, FramePipelineError> {
     let mut candidates = Vec::new();
+    let screen = Screen::new(order, grid);
     for context in promotion.promotions() {
         // A context is atomic at the graphics boundary: if any native text in its source span
         // fell back, keeping only the graphical subset would reorder or hide the cell fallback.
@@ -64,32 +164,40 @@ pub(super) fn raster_candidates<'p, 'o>(
         if !super::super::lowering::context_has_raster_output(context, order, text) {
             continue;
         }
-        let bounds = context_surface(context, order, text, grid)?;
-        let holes = holes(direct_graphics, order, context.context(), bounds);
-        let key = raster_key(
-            context_entries(context, order),
-            context.context(),
-            bounds,
-            order,
-            Some(text),
-            grid.cell(),
-            Shared { corner: false, holes: &holes },
-        );
-        candidates.push(Candidate { source: Source::Context(context), bounds, key, holes });
+        let surface = context_surface(context, order, text, grid)?;
+        for (source_order, bounds) in
+            screen.parts(surface, (context.source_order(), context.context()))?
+        {
+            let holes = holes(direct_graphics, order, context.context(), bounds);
+            let key = raster_key(
+                context_entries(context, order),
+                context.context(),
+                bounds,
+                order,
+                Some(text),
+                grid.cell(),
+                Shared { corner: false, holes: &holes },
+            );
+            let source = Source::Context(context);
+            candidates.push(Candidate { source, source_order, bounds, key, holes });
+        }
     }
     for group in direct_graphics {
-        let bounds = grid.surface(group.bounds)?;
-        let holes = holes(direct_graphics, order, group.context, bounds);
-        let key = raster_key(
-            group.drawn(order).iter(),
-            group.context,
-            bounds,
-            order,
-            Some(text),
-            grid.cell(),
-            Shared { corner: !group.inside.is_empty(), holes: &holes },
-        );
-        candidates.push(Candidate { source: Source::Group(group), bounds, key, holes });
+        let surface = grid.surface(group.bounds)?;
+        for (source_order, bounds) in screen.parts(surface, (group.source_order, group.context))? {
+            let holes = holes(direct_graphics, order, group.context, bounds);
+            let key = raster_key(
+                group.drawn(order).iter(),
+                group.context,
+                bounds,
+                order,
+                Some(text),
+                grid.cell(),
+                Shared { corner: !group.inside.is_empty(), holes: &holes },
+            );
+            let source = Source::Group(group);
+            candidates.push(Candidate { source, source_order, bounds, key, holes });
+        }
     }
     Ok(candidates)
 }
@@ -111,7 +219,7 @@ pub(super) fn rasterized_contexts(
         let bounds = candidate.bounds;
         raster_items.push(match candidate.source {
             Source::Context(context) => RasterizedContext {
-                source_order: context.source_order(),
+                source_order: candidate.source_order,
                 painter_position: first_painter_position(
                     order,
                     context.source_orders().iter().copied(),
@@ -127,7 +235,7 @@ pub(super) fn rasterized_contexts(
                 inside: [Vec::new(), Vec::new(), Vec::new()],
             },
             Source::Group(group) => RasterizedContext {
-                source_order: group.source_order,
+                source_order: candidate.source_order,
                 painter_position: first_painter_position(
                     order,
                     group.entries.iter().map(|entry| entry.source_order),

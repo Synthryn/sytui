@@ -255,18 +255,28 @@ fn placement_boxes(
     Some([fit_paint_rect(bounds, clip)?, fit_paint_rect(content, clip)?, clip])
 }
 
-/// The paint record of one placement, and whether it needs rich-style accounting; `None` when the
-/// placement paints nothing.
-fn placement_record(
+/// The paint records of a frame and what they are charged for.
+#[derive(Default)]
+struct Records {
+    list: Vec<PlacementPaint>,
+    /// Whether one of them needs rich-style accounting: from then on all are charged.
+    rich: bool,
+    charge: usize,
+}
+
+/// Add the paint record of one placement, unless it paints nothing. A record is large, so it is
+/// made in its place in the list rather than handed back.
+fn push_record(
     context: &RecordContext<'_>,
     placement: &crate::LayoutPlacement,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
-) -> Result<Option<(PlacementPaint, bool)>, FramePipelineError> {
+    records: &mut Records,
+) -> Result<(), FramePipelineError> {
     let RecordContext { state, layout, geometry, fallbacks, .. } = context;
     let geometry = *geometry;
     // A placement clipped away paints nothing; deciding that first spares its node lookups.
     if placement.clipped_rect.is_none() {
-        return Ok(None);
+        return Ok(());
     }
     let pixel_placement = match geometry {
         Some(geometry) => {
@@ -278,19 +288,19 @@ fn placement_record(
         }
         None => None,
     };
-    let Some(source_id) = placement.paint_source_id() else { return Ok(None) };
+    let Some(source_id) = placement.paint_source_id() else { return Ok(()) };
     let Ok(node_id) = NodeId::new(source_id) else {
-        return Ok(None);
+        return Ok(());
     };
     let Some(node) = state.nodes.get(&node_id) else {
-        return Ok(None);
+        return Ok(());
     };
     if if geometry.is_some() {
         fallbacks.ancestor(state, node_id).is_some()
     } else {
         fallbacks.replaced_child(state, node_id)
     } {
-        return Ok(None);
+        return Ok(());
     }
     let solved = geometry.and_then(|_| super::OffGrid::of(layout, placement.source_order));
     let moved = solved.map_or(super::model::Moved::No, |solved| {
@@ -300,7 +310,7 @@ fn placement_record(
     let Some([bounds, content_bounds, clip]) =
         placement_boxes(placement, pixel_placement, on_cells)
     else {
-        return Ok(None);
+        return Ok(());
     };
     // Without a pixel witness one authored length unit is one cell, and a
     // border color alone reserves no layout cell, so only a rounded box
@@ -335,26 +345,30 @@ fn placement_record(
         scale,
         node.styles.contains_key("outline-width") || extra_shadow,
     )?;
-    let rich =
+    records.rich |=
         style.paint().gradient().is_some() || style.paint().shadow().is_some() || extra_shadow;
-    Ok(Some((
-        PlacementPaint {
-            pixel: geometry.is_some(),
-            hidden: is_hidden(&state.nodes, node),
-            moved,
-            placement: *placement,
-            parts: layout.placements.fragments(placement.id).cloned(),
-            cut_corners: [false; 4],
-            node_id,
-            style,
-            bounds,
-            content_bounds,
-            clip,
-            scale,
-            levels: super::stacking::StackLevels::default(),
-        },
-        rich,
-    )))
+    if records.rich
+        && let Some(owner) = rich_budget.as_mut()
+    {
+        crate::reserve_rich_vector(&mut records.list, 1, &mut records.charge, *owner)
+            .map_err(FramePipelineError::Engine)?;
+    }
+    records.list.push(PlacementPaint {
+        pixel: geometry.is_some(),
+        hidden: is_hidden(&state.nodes, node),
+        moved,
+        placement: *placement,
+        parts: layout.placements.fragments(placement.id).cloned(),
+        cut_corners: [false; 4],
+        node_id,
+        style,
+        bounds,
+        content_bounds,
+        clip,
+        scale,
+        levels: super::stacking::StackLevels::default(),
+    });
+    Ok(())
 }
 
 /// The content size of each owner of a placement that can paint: the containing boxes percentage
@@ -474,23 +488,14 @@ pub(crate) fn build_retained_paint(
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<crate::FramePaintSnapshot, FramePipelineError> {
     let _span = crate::Span::start(crate::Stage::PaintBuild);
-    let mut records = Vec::new();
-    let mut records_rich = false;
-    let mut records_charge = 0;
+    let mut records = Records::default();
     let fallbacks = state.cell_fallback_index();
     let content_sizes = paintable_owner_sizes(layout);
     let context = RecordContext { state, layout, geometry, fallbacks, content_sizes };
     for placement in &layout.placements {
-        let Some((record, rich)) = placement_record(&context, placement, rich_budget)? else {
-            continue;
-        };
-        records_rich |= rich;
-        if records_rich && let Some(owner) = rich_budget.as_mut() {
-            crate::reserve_rich_vector(&mut records, 1, &mut records_charge, *owner)
-                .map_err(FramePipelineError::Engine)?;
-        }
-        records.push(record);
+        push_record(&context, placement, rich_budget, &mut records)?;
     }
+    let mut records = records.list;
     super::stacking::assign_levels(state, &mut records);
     let normal_ids = records
         .iter()
@@ -508,11 +513,16 @@ pub(crate) fn build_retained_paint(
             children.entry(owner_id).or_default().push(index);
         }
     }
+    let mut met = super::border_gap::MetBorders::new();
     // Cells keep the layout box: only the pixel route moves and scales.
-    if geometry.is_some() {
+    if let Some(geometry) = geometry {
         let (roots, linked) = transform_forest(state, &records, &children, &normal_ids);
         for index in roots {
             super::transform::apply(state, &mut records, &linked, index, None);
+        }
+        // Layout in pixels gives a border its own width, so it leaves no gap.
+        if layout.placements.exact().is_none() {
+            met = super::border_gap::close(state, geometry, &mut records, &linked);
         }
     }
     let faded = nest_faded_overlay_boxes(state, &records, &mut children);
@@ -546,7 +556,14 @@ pub(crate) fn build_retained_paint(
             record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
         if (!is_child || record.placement.is_overlay) && !faded.contains(&index) {
             paint_nodes.extend(
-                build_paint_nodes(state, &records, &children, index, &mut Vec::new(), rich_budget)?,
+                build_paint_nodes(
+                    state,
+                    (&records, &met),
+                    &children,
+                    index,
+                    &mut Vec::new(),
+                    rich_budget,
+                )?,
                 rich_budget,
             )?;
         }

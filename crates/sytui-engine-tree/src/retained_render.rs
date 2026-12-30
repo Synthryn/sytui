@@ -1,6 +1,7 @@
 //! Retained-scene paint construction and renderer-neutral graphics lowering.
 
 pub(crate) mod block_picture;
+mod border_gap;
 mod canvas_producer;
 mod corner_split;
 mod damage;

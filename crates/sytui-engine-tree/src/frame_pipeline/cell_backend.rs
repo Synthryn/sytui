@@ -63,7 +63,8 @@ pub(super) fn raster_owned_orders(
                 chain.chain.clips().iter().any(|clip| clip.shape().radii().is_some())
             }
             PaintNode::Path(path) => path.is_drawable(),
-            PaintNode::RoundedRect(rect) => !rect.outline,
+            // A strip beside a fill leaves the fill to the cells.
+            PaintNode::RoundedRect(rect) => !rect.outline && !rect.beside_cells,
             PaintNode::Gradient(_) => true,
             // A flat translucent fill (a modal scrim) or border edge is an image over the
             // cells it covers; cells would draw their line glyphs under the translucent stroke.
