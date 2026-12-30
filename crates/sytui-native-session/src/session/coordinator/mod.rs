@@ -4,6 +4,8 @@ mod geometry;
 mod motion;
 mod orchestration;
 mod output;
+#[cfg(test)]
+mod pixel_box_tests;
 mod reveal;
 #[cfg(test)]
 mod scale_tests;

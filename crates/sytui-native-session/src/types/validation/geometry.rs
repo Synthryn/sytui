@@ -14,10 +14,10 @@ use crate::error::{BindingError, BindingResult};
 
 use super::super::id_map::{IdMap, IdSet};
 use super::super::{
-    ChunkedList, NativeGeometryAxes, NativeGeometryHitRegion, NativeGeometryPlacement,
-    NativeGeometryRect, NativeGeometryScroll, NativeGeometrySides, NativeGeometrySize,
-    NativeGeometryTarget, NativeGeometryVisibleChildAnchor, NativeGeometryWitness, NativeId,
-    NativeInteractionGeometry, NativePointerEvents, TargetBinding,
+    ChunkedList, NativeGeometryAxes, NativeGeometryHitRegion, NativeGeometryPixelBox,
+    NativeGeometryPlacement, NativeGeometryRect, NativeGeometryScroll, NativeGeometrySides,
+    NativeGeometrySize, NativeGeometryTarget, NativeGeometryVisibleChildAnchor,
+    NativeGeometryWitness, NativeId, NativeInteractionGeometry, NativePointerEvents, TargetBinding,
 };
 
 impl NativeInteractionGeometry {
@@ -36,16 +36,22 @@ impl NativeInteractionGeometry {
         let mut visible_anchors =
             visible_scroll_anchors_by_owner(reported, scroll_anchors, &projected)?;
         let modal_scopes = derive_modal_scopes(reported, backdrop_ids)?;
+        let presented = presented_at(reported, overlays).collect::<IdMap<_, _>>();
         let placements = reported
             .iter()
-            .map(|placement| {
-                native_geometry_placement(
-                    projected.get(&placement.id).unwrap_or(placement),
+            .enumerate()
+            .map(|(index, placement)| {
+                let shown = projected.get(&placement.id).unwrap_or(placement);
+                let native = native_geometry_placement(
+                    shown,
                     backdrop_ids,
                     &modal_scopes,
                     reported,
                     visible_anchors.remove(&(placement.id, placement.generation)),
-                )
+                )?;
+                let index = presented.get(&placement.id).copied().unwrap_or(index);
+                let pixel_box = native_pixel_box(layout, index, shown.rect);
+                Ok(NativeGeometryPlacement { pixel_box, ..native })
             })
             .collect::<BindingResult<Vec<_>>>()?;
         Ok(Self {
@@ -136,6 +142,18 @@ impl NativeInteractionGeometry {
                     .insert((region.target.native_node.get(), region.owner.native_node.get()))
             })
     }
+}
+
+/// The nodes that overlays present elsewhere than layout put them, each with the position of the
+/// placement it is presented at. The placements of overlays are the last ones, in their order.
+pub(crate) fn presented_at(
+    placements: &[LayoutPlacement],
+    overlays: &[LayoutOverlay],
+) -> impl Iterator<Item = (u64, usize)> {
+    (placements.len().saturating_sub(overlays.len())..)
+        .zip(overlays)
+        .filter(|(_, overlay)| overlay.retained_root_id().is_some())
+        .map(|(index, overlay)| (overlay.owner_id, index))
 }
 
 fn projected_retained_placements(
@@ -459,6 +477,29 @@ fn native_geometry_placement(
         scroll_margin: native_scroll_margin(placement),
         scroll_padding: native_scroll_padding(placement),
         scroll_locked: native_scroll_locked(placement),
+        pixel_box: None,
+    })
+}
+
+/// Where the placement at `index` of `layout` is drawn, told from its box in cells, `cells`.
+pub(super) fn native_pixel_box(
+    layout: &LayoutResult,
+    index: usize,
+    cells: LayoutRect,
+) -> Option<NativeGeometryPixelBox> {
+    let (units, placements) = layout.placements.exact()?;
+    let pixels = units.pixel_rect(placements.get(index)?.rect);
+    let (cell_width, cell_height) = units.cell_pixels();
+    let from = |at: i32, cell: i32, size: u32| {
+        at.saturating_sub(cell.saturating_mul(i32::try_from(size).unwrap_or(i32::MAX)))
+    };
+    Some(NativeGeometryPixelBox {
+        left: from(pixels.x, cells.x, cell_width),
+        top: from(pixels.y, cells.y, cell_height),
+        width: pixels.width,
+        height: pixels.height,
+        cell_width,
+        cell_height,
     })
 }
 

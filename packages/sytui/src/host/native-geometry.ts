@@ -5,9 +5,9 @@ import {
   parseNativeGeometryVisibleChildAnchor,
   validateNativeGeometryVisibleChildAnchors,
 } from "./native-geometry-visible-anchor.ts";
+import { nativeGeometryOptionalFields } from "./native-geometry-optional.ts";
 import type {
   NativeGeometryRect,
-  NativeGeometrySides,
   NativeGeometryTarget,
   NativeGeometryWitness,
   NativeGeometryPlacement,
@@ -15,26 +15,15 @@ import type {
   NativeGeometryMask,
   NativeInteractionGeometry,
 } from "./native-geometry-model.ts";
-import { isRecord, isUint32 } from "../runtime/guards.ts";
+import { isInt32, isRecord, isUint32 } from "../runtime/guards.ts";
 
 export const MAX_NATIVE_GEOMETRY_PLACEMENTS = 65_536;
 export const MAX_NATIVE_GEOMETRY_HIT_REGIONS = MAX_NATIVE_GEOMETRY_PLACEMENTS;
 const MAX_NATIVE_GEOMETRY_ACTIVE_CONDITIONS = NATIVE_WIRE_LIMITS.maxRecords;
 const MAX_NATIVE_GEOMETRY_ACTIVE_CONDITION_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 const MAX_UINT64 = (1n << 64n) - 1n;
-const MIN_INT32 = -2_147_483_648;
-const MAX_INT32 = 2_147_483_647;
 
 type NativeGeometryRecord = Readonly<Record<string, unknown>>;
-
-function isInt32(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value >= MIN_INT32 &&
-    value <= MAX_INT32
-  );
-}
 
 function nativeGeometryArray(
   value: unknown,
@@ -500,50 +489,6 @@ function nativeGeometryPlacementFields(
   };
 }
 
-function nativeGeometrySides(
-  value: unknown,
-  label: string,
-  artifactPath: string,
-  fail: NativeGeometryFailure,
-): NativeGeometrySides {
-  if (isRecord(value)) {
-    const { top, right, bottom, left } = value;
-    if (isInt32(top) && isInt32(right) && isInt32(bottom) && isInt32(left)) {
-      return Object.freeze({ top, right, bottom, left });
-    }
-  }
-  throw fail(`the artifact returned a malformed native ${label}`, artifactPath);
-}
-
-/** The scroll styles a placement has; a style it does not have adds no key. */
-function nativeGeometryScrollStyles(
-  value: NativeGeometryRecord,
-  artifactPath: string,
-  index: number,
-  fail: NativeGeometryFailure,
-): Pick<NativeGeometryPlacement, "scrollMargin" | "scrollPadding" | "scrollLocked"> {
-  const label = `geometry placement ${index} scroll`;
-  const margin = value.scrollMargin ?? null;
-  const padding = value.scrollPadding ?? null;
-  const locked = value.scrollLocked ?? null;
-  const columns = isRecord(locked) ? locked.columns : undefined;
-  const rows = isRecord(locked) ? locked.rows : undefined;
-  if (locked !== null && (typeof columns !== "boolean" || typeof rows !== "boolean")) {
-    throw fail(`the artifact returned malformed native ${label} locks`, artifactPath);
-  }
-  return {
-    ...(margin === null
-      ? {}
-      : { scrollMargin: nativeGeometrySides(margin, `${label} margin`, artifactPath, fail) }),
-    ...(padding === null
-      ? {}
-      : { scrollPadding: nativeGeometrySides(padding, `${label} padding`, artifactPath, fail) }),
-    ...(typeof columns === "boolean" && typeof rows === "boolean"
-      ? { scrollLocked: Object.freeze({ columns, rows }) }
-      : {}),
-  };
-}
-
 function nativeGeometryPlacement(
   value: unknown,
   artifactPath: string,
@@ -648,7 +593,7 @@ function nativeGeometryPlacement(
                 ),
         }),
     ...(visibleChildAnchor === undefined ? {} : { visibleChildAnchor }),
-    ...nativeGeometryScrollStyles(value, artifactPath, index, fail),
+    ...nativeGeometryOptionalFields(value, artifactPath, index, fail),
   });
 }
 

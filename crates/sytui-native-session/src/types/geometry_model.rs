@@ -210,6 +210,27 @@ pub struct NativeGeometryPlacement {
     pub scroll_padding: Option<NativeGeometrySides>,
     /// Axes that overflow but that the wheel and the keys leave alone, when there are any.
     pub scroll_locked: Option<NativeGeometryAxes>,
+    /// Where the border box is drawn, when layout is solved in pixels.
+    pub pixel_box: Option<NativeGeometryPixelBox>,
+}
+
+/// A border box in device pixels, told from the top left corner of its cells, so that a placement
+/// that moves by whole cells keeps it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeGeometryPixelBox {
+    /// Pixels from the left edge of the first column to the left edge of the box.
+    pub left: i32,
+    /// Pixels from the top edge of the first row to the top edge of the box.
+    pub top: i32,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Width of a cell in pixels.
+    pub cell_width: u32,
+    /// Height of a cell in pixels.
+    pub cell_height: u32,
 }
 
 /// Cells on each side of a box.
@@ -392,7 +413,7 @@ pub struct NativeInteractionGeometry {
 /// (column, row, width, height each), scroll extent (width, height), scroll offset
 /// (columns, rows), z-index, source order, modal scope and anchor child (node,
 /// generation, native node each), intra-child row, viewport row. The few placements with scroll
-/// styles have a record in `scroll_styles` too.
+/// styles have a record in `scroll_styles` too, and those laid out in pixels one in `pixel_boxes`.
 ///
 /// A hit region is 42 words: flags (bit 0 clip rect, 1 owner span, 2 visible,
 /// 3 backdrop, 4 modal scope, 5 `pointer-events: none`, 6 disabled, 7 rounded mask),
@@ -430,4 +451,8 @@ pub struct NativeGeometryPacked {
     /// records above, then one rectangle relative to the region's. The parts of one region follow
     /// each other.
     pub hit_region_parts: Vec<u32>,
+    /// Pixel boxes of placements in this message, seven words each: the position of the placement
+    /// among the records above, then left, top (`i32` bits), width, height, cell width and cell
+    /// height.
+    pub pixel_boxes: Vec<u32>,
 }

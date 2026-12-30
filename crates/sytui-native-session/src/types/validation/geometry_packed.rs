@@ -118,10 +118,12 @@ fn pack<'a>(
         shifts: pack_shifts(shifts),
         scroll_styles: Vec::new(),
         hit_region_parts: Vec::new(),
+        pixel_boxes: Vec::new(),
     };
     for (index, placement) in placements.enumerate() {
         pack_placement(&mut packed.placements, placement);
         pack_scroll_style(&mut packed.scroll_styles, index, placement);
+        pack_pixel_box(&mut packed.pixel_boxes, index, placement);
     }
     for (index, region) in hit_regions.enumerate() {
         pack_hit_region(&mut packed.hit_regions, &mut packed.masks, region)?;
@@ -188,6 +190,19 @@ fn pack_scroll_style(words: &mut Vec<u32>, index: usize, placement: &NativeGeome
         let sides = sides.unwrap_or_default();
         words.extend([sides.top, sides.right, sides.bottom, sides.left].map(signed_word));
     }
+}
+
+fn pack_pixel_box(words: &mut Vec<u32>, index: usize, placement: &NativeGeometryPlacement) {
+    let Some(pixels) = placement.pixel_box else { return };
+    words.extend([
+        u32::try_from(index).unwrap_or(u32::MAX),
+        signed_word(pixels.left),
+        signed_word(pixels.top),
+        pixels.width,
+        pixels.height,
+        pixels.cell_width,
+        pixels.cell_height,
+    ]);
 }
 
 fn pack_hit_region(
@@ -332,8 +347,9 @@ fn keyed_delta<'a, T: PartialEq, K: Eq + Hash + Ord>(
 #[cfg(test)]
 mod tests {
     use super::super::super::{
-        NativeGeometryAxes, NativeGeometryMask, NativeGeometryScroll, NativeGeometrySides,
-        NativeGeometrySize, NativeGeometryVisibleChildAnchor, NativeGeometryWitness,
+        NativeGeometryAxes, NativeGeometryMask, NativeGeometryPixelBox, NativeGeometryScroll,
+        NativeGeometrySides, NativeGeometrySize, NativeGeometryVisibleChildAnchor,
+        NativeGeometryWitness,
     };
     use super::*;
 
@@ -413,6 +429,7 @@ mod tests {
             scroll_margin: None,
             scroll_padding: None,
             scroll_locked: None,
+            pixel_box: None,
         }
     }
 
@@ -480,12 +497,21 @@ mod tests {
             scroll_margin: Some(NativeGeometrySides { top: 1, right: 2, bottom: 3, left: -4 }),
             scroll_padding: None,
             scroll_locked: Some(NativeGeometryAxes { columns: false, rows: true }),
+            pixel_box: Some(NativeGeometryPixelBox {
+                left: 2,
+                top: -3,
+                width: 23,
+                height: 22,
+                cell_width: 10,
+                cell_height: 24,
+            }),
             ..placement(7, 20)
         };
         let packed = geometry(vec![placement(1, 0), full], Vec::new())
             .packed_snapshot()
             .expect("packed snapshot");
         assert_eq!(packed.scroll_styles, [1, 2, 1, 2, 3, u32::MAX - 3, 0, 0, 0, 0]);
+        assert_eq!(packed.pixel_boxes, [1, 2, u32::MAX - 2, 23, 22, 10, 24]);
         assert!(!packed.delta);
         #[rustfmt::skip]
         let expected = [

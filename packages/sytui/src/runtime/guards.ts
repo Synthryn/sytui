@@ -32,6 +32,15 @@ export function isUint32(value: unknown): value is number {
   return isSafeCount(value) && value <= 0xffff_ffff;
 }
 
+export function isInt32(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= -0x8000_0000 &&
+    value <= 0x7fff_ffff
+  );
+}
+
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 
 /** A decimal string without leading zeros that fits an unsigned 64-bit integer. */

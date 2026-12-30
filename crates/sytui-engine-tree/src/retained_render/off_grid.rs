@@ -45,25 +45,46 @@ impl<'a> OffGrid<'a> {
         &self,
         cells: LayoutRect,
         cell: PixelDimensions,
-    ) -> ((i64, i64), Vec<Option<i64>>) {
+    ) -> ((i64, i64), Vec<[Option<i64>; 2]>) {
         let cell = (i64::from(cell.width()), i64::from(cell.height()));
         let parts = 0..self.parts.map_or(0, <[_]>::len);
-        (self.start(cells, cell), parts.map(|index| self.part_top(index, cell.1)).collect())
+        let part = |index| [self.part_left(index, cell.0), self.part_top(index, cell.1)];
+        (self.start(cells, cell), parts.map(part).collect())
     }
 
-    /// Whether cells would draw the box somewhere else than its pixels.
-    pub(super) fn moved(&self) -> Moved {
-        let on_grid = |start: i32, size: u32, units: u32| {
+    /// Device pixels from the left of the content to the text of the part at `index`.
+    pub(super) fn part_left(&self, index: usize, cell_width: i64) -> Option<i64> {
+        let part = self.parts?.get(index)?;
+        let edge = |units: i64| pixel(units, self.units.columns, cell_width);
+        let left = i64::from(self.solved.rect.x) + i64::from(part.x) + i64::from(part.inset);
+        Some(edge(left) - edge(i64::from(self.solved.content_rect.x)))
+    }
+
+    /// Whether cells would draw the box somewhere else than its pixels, or its text when that
+    /// `follows` the box instead of staying with the terminal.
+    pub(super) fn moved(&self, follows: impl FnOnce() -> bool) -> Moved {
+        let off = |edge: i64, units: u32| {
             let cell = i64::from(units / LayoutUnits::PER_PIXEL).max(1);
-            let start = i64::from(start);
-            [start, start + i64::from(size)]
-                .into_iter()
-                .all(|edge| pixel(edge, units, cell).rem_euclid(cell) == 0)
+            pixel(edge, units, cell).rem_euclid(cell) != 0
         };
-        let rect = self.solved.rect;
-        let cells = on_grid(rect.x, rect.width, self.units.columns)
-            && on_grid(rect.y, rect.height, self.units.rows);
-        if cells { Moved::No } else { Moved::Lift }
+        let LayoutUnits { columns, rows, .. } = self.units;
+        let (rect, content) = (self.solved.rect, self.solved.content_rect);
+        let (left, top) = (i64::from(rect.x), i64::from(rect.y));
+        let text = match self.parts {
+            Some(parts) => parts.iter().any(|part| {
+                off(left + i64::from(part.x) + i64::from(part.inset), columns)
+                    || off(top + i64::from(part.y), rows)
+            }),
+            None => off(i64::from(content.x), columns) || off(i64::from(content.y), rows),
+        };
+        if text && follows() {
+            return Moved::Transform;
+        }
+        let edges = [(left, columns), (left + i64::from(rect.width), columns)]
+            .into_iter()
+            .chain([(top, rows), (top + i64::from(rect.height), rows)])
+            .any(|(edge, units)| off(edge, units));
+        if edges { Moved::Lift } else { Moved::No }
     }
 }
 

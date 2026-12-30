@@ -223,6 +223,21 @@ fn is_terminal_graphic(character: char) -> bool {
         '\u{2500}'..='\u{25ff}' | '\u{2800}'..='\u{28ff}' | '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}')
 }
 
+/// Whether monospace text goes where its box is when that is between two cells, drawn as pixels.
+/// Text that keeps its white space stays in the terminal's cells: code, logs and the screens of
+/// child terminals scroll there without an image, in the terminal's own font.
+pub(super) fn mono_leaves_cells(state: &EngineState, node: &crate::node::RetainedNode) -> bool {
+    use crate::LayoutWhiteSpace::{Pre, PreWrap};
+    if !matches!(node.resolved_type.family.as_deref(), Some("mono" | "monospace"))
+        || matches!(node.resolved_flow.white_space, Pre | PreWrap)
+        || is_input(node)
+    {
+        return false;
+    }
+    let style = AnsiStyleTable::new().get(crate::node_compact::compact_style_for_node(node));
+    sans_by_default(node, &style, state.foreground_known())
+}
+
 /// The face a node's text is drawn in: its authored family and weight, else the proportional
 /// sans on the pixel route (the default `font-sans`), or a cell's monospace where cells draw
 /// the text.

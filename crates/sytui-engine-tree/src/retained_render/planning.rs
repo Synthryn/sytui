@@ -293,7 +293,9 @@ fn placement_record(
         return Ok(None);
     }
     let solved = geometry.and_then(|_| super::OffGrid::of(layout, placement.source_order));
-    let moved = solved.map_or(super::model::Moved::No, |solved| solved.moved());
+    let moved = solved.map_or(super::model::Moved::No, |solved| {
+        solved.moved(|| super::text::mono_leaves_cells(state, node))
+    });
     let on_cells = geometry.filter(|_| solved.is_some() && super::off_grid::is_input(node));
     let Some([bounds, content_bounds, clip]) =
         placement_boxes(placement, pixel_placement, on_cells)

@@ -14,6 +14,7 @@ mod model;
 mod options;
 mod receipts;
 mod validation;
+pub(crate) use validation::presented_at;
 
 pub use chunked_list::ChunkedList;
 pub use frame_inspection::{
@@ -25,6 +26,7 @@ pub use geometry_model::NativeGeometryAxes;
 pub use geometry_model::NativeGeometryHitRegion;
 pub use geometry_model::NativeGeometryMask;
 pub use geometry_model::NativeGeometryPacked;
+pub use geometry_model::NativeGeometryPixelBox;
 pub use geometry_model::NativeGeometryPlacement;
 pub use geometry_model::NativeGeometryRect;
 pub use geometry_model::NativeGeometryScroll;

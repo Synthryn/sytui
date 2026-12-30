@@ -209,6 +209,20 @@ describe("packed native geometry", () => {
     ).toThrow(/unknown placement/u);
   });
 
+  it("adds the pixel box to the placements a layout in pixels solved", () => {
+    const pixelBoxes = Uint32Array.of(1, 2, -3 >>> 0, 23, 22, 10, 22);
+    const decoded = decode({ ...packed(), pixelBoxes });
+    expect(decoded?.placements[1]?.pixelBox).toEqual({
+      left: 2,
+      top: -3,
+      width: 23,
+      height: 22,
+      cellWidth: 10,
+      cellHeight: 22,
+    });
+    expect(decoded?.placements[0]).not.toHaveProperty("pixelBox");
+  });
+
   it("rejects record tables that are not whole typed-array records", () => {
     const wire = packed();
     expect(() => decode({ ...wire, placements: [...wire.placements] })).toThrow(

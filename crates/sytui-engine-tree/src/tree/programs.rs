@@ -261,12 +261,15 @@ impl EngineState {
         let mut measured = BTreeMap::new();
         if !(reported.is_empty() && styled.is_empty()) {
             count_visits(VisitStage::Containers, result.placements.len());
-            for placement in &result.placements {
+            // Whole columns that fit: a width rounded up to a breakpoint has not reached it.
+            let (units, placements) =
+                result.placements.exact().unwrap_or((crate::LayoutUnits::CELL, &result.placements));
+            for placement in placements {
                 if !placement.is_overlay
                     && let Ok(node) = NodeId::new(placement.id)
                     && (reported.contains(&node) || styled.contains_key(&node))
                 {
-                    measured.insert(node, placement.content_rect.width);
+                    measured.insert(node, units.whole_columns(placement.content_rect.width));
                 }
             }
         }

@@ -242,7 +242,11 @@ export function screenRows(screen: ChildScreen): ReactElement[] {
       line.map((run, index) =>
         createElement(
           "span",
-          { key: index, className: "font-mono", style: styleOf(screen.styles[run.style]) },
+          {
+            key: index,
+            className: "font-mono whitespace-pre-wrap",
+            style: styleOf(screen.styles[run.style]),
+          },
           run.text,
         ),
       ),

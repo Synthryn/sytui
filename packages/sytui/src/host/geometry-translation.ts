@@ -58,5 +58,6 @@ export function shiftPlacement(
   if (placement.scrollMargin !== undefined) shifted.scrollMargin = placement.scrollMargin;
   if (placement.scrollPadding !== undefined) shifted.scrollPadding = placement.scrollPadding;
   if (placement.scrollLocked !== undefined) shifted.scrollLocked = placement.scrollLocked;
+  if (placement.pixelBox !== undefined) shifted.pixelBox = placement.pixelBox;
   return Object.freeze(shifted);
 }
