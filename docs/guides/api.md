@@ -9,6 +9,7 @@ SyTUI is alpha; see [getting started](../getting-started.md#install) to install 
 | ------------------------- | -------------------------------------------------------------------------- |
 | `@synthryn/sytui`         | `run`, components, `ThemeProvider`, `cx`, config, keymaps, hooks and types |
 | `@synthryn/sytui/testing` | `render` and `user`: deterministic component tests (test files only)       |
+| `@synthryn/sytui/testing/pixels` | `capture`: run an app on a scripted graphics terminal and picture it |
 | `@synthryn/sytui/starter` | The deterministic starter generator                                        |
 | `@synthryn/sytui/bundler` | `writeRuntimeAssets`, for bundled applications                             |
 | `@synthryn/sytui/lint`    | The lint plugin for oxlint and ESLint ([below](#command-line-and-lint))    |
@@ -100,20 +101,24 @@ the rest.
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `div`, `section`, `header`, `footer`, `nav`, `main`, `article`, `aside`, `form`, `fieldset`, `ul`, `ol`, `details`, `dialog`, `table`, `thead`, `tbody`, `tfoot`, `tr` | Blocks: lay out with flex, grid or block utilities. `tr` is a row, `th` and `td` share the row.   |
 | `p`, `h1` to `h6`, `a`, `button`, `label`, `legend`, `summary`, `li`, `option`, `th`, `td`, `strong`, `em`, `b`, `i`, `u`, `s`, `small`, `mark`, `code`, `pre`, `kbd`  | Flow: children (text and inline tags) run left to right and wrap. Headings are bold.              |
-| `span`, `img`, `progress`, `meter`                                                                                                                                     | Text leaves: they hold text only (`img` shows its `alt`, `progress` and `meter` draw a text bar). |
+| `span`                                                                                                                                                                 | A run of text. With an element inside it, it is an inline box like `strong`.                      |
+| `img`, `progress`, `meter`                                                                                                                                             | Text leaves: they hold text only (`img` shows its `alt`, `progress` and `meter` draw a text bar). |
 | `input`, `textarea`                                                                                                                                                    | The text input, on the line of the text around it, 20 columns wide; `textarea` is multiline.      |
 | `hr`, `br`                                                                                                                                                             | A rule and a line break.                                                                          |
 
 Strings go directly inside any container: `<div>Hello</div>`. Text wraps at word boundaries to the
 width of the box that holds it, with no class. `whitespace-nowrap` keeps one line, `truncate` and
-`line-clamp-N` end it with an ellipsis, and `break-words` or `break-all` cut a word wider than the
-box (otherwise it overflows). These classes on a box reach the text inside it, as in CSS.
+`line-clamp-N` end it with an ellipsis. A word wider than its block or column is cut. In a flex row
+an item keeps the width of its longest word, so the word is clipped instead: give the item
+`min-w-0` or `wrap-anywhere`. These classes on a box reach the text inside it, as in CSS.
 
 Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `role`,
 `aria-*`, `data-*`, `title`, `href`, `src`, `alt`, `type`, `name`, `value`,
-`defaultValue`, `checked`, `placeholder`, and on `span` `selectable`, which lets the pointer select
-its text. White space in text is kept as written: spaces, tabs and newlines are not collapsed as HTML
-collapses them. Events: `onClick`, `onKeyDown`,
+`defaultValue`, `checked`, `placeholder`, `autoFocus`, and on `span` `selectable`, which lets the
+pointer select its text. White space in text is kept as written, except where text shares a line with
+inline elements: there leading, repeated and trailing spaces collapse as in HTML (`whitespace-pre`
+keeps them). Events: `onClick`, `onDoubleClick`, `onContextMenu` (secondary button), `onAuxClick`
+(middle or secondary click), `onWheel`, `onPaste`, `onKeyDown`,
 `onKeyUp`, `onFocus`, `onBlur`, `onFocusWithin`, `onBlurWithin`, `onChange`, `onInput`, `onSubmit`,
 `onMouseEnter`, `onMouseLeave`, `onHoverStart`, `onHoverEnd`, `onPointerDown`,
 `onPointerMove`, `onPointerUp`, `onPointerCancel`, `onLayoutChange` and
@@ -136,7 +141,8 @@ document:
   `{ type: "submit", target }`.
 - Key events carry `key`, `text`, `modifiers` and `repeat`; call `preventDefault`
   as in the DOM. `modifiers` is a list of `"shift"`, `"alt"`, `"ctrl"`, `"meta"`, `"super"` and
-  `"hyper"` (`ctrl`, not `control`); there is no `shiftKey`. `shortcutKey` is the key to compare with a
+  `"hyper"` (`ctrl`, not `control`). `shiftKey`, `ctrlKey`, `altKey` and `metaKey` are booleans as
+  in the DOM. `shortcutKey` is the key to compare with a
   shortcut: the US key when Ctrl or Alt is held on a non-Latin layout.
 - `onFocus` and `onBlur` fire on the element that gains or loses focus only; they do not
   bubble. For a container that wants to know when focus enters or leaves anything inside it
@@ -186,6 +192,26 @@ Text fields, selects and pickers take `"small"`, `"default"` and `"large"` (`Fie
 are one row; their 48 px pointer target comes from hit slop. A `Group` draws the box of a compound field (an input with a
 button beside it) and gives its `size` to the input inside it; buttons inside
 another control default to `"small"`.
+
+### Words in another language
+
+The built-in components ship their words ("Remove", "Loading", ...) in a few languages, and
+`I18nProvider` chooses which. `defineLocale` adds a language or replaces some words; call it before
+the components render. What a language leaves out stays as it was, and falls back to English.
+
+```tsx
+import { defineLocale, I18nProvider, SearchField } from "@synthryn/sytui";
+
+defineLocale("fr", { searchField: { clear: "Effacer" }, spinner: { loading: "Chargement" } });
+
+const app = (
+  <I18nProvider locale="fr-FR">
+    <SearchField aria-label="Recherche" />
+  </I18nProvider>
+);
+```
+
+The type `SytuiStrings` lists every component and word.
 
 ### Icons
 
@@ -832,7 +858,8 @@ Several apps may run in one process; the log setting is process-wide, and the ea
 decides.
 
 Log records are JSON lines in a file, never on the terminal. Without `file=` the file is
-`sytui-<pid>.jsonl` in `$XDG_STATE_HOME/sytui`, `~/Library/Logs/sytui` on macOS or `~/.local/state/sytui`.
+`sytui-<pid>.jsonl` in `$XDG_STATE_HOME/sytui` when that is set, else `%LOCALAPPDATA%\sytui\logs` on
+Windows, `~/Library/Logs/sytui` on macOS and `~/.local/state/sytui` elsewhere.
 Records carry metadata only, never application text. At `info`: `sytui.app.start` (columns, rows,
 `TERM`), `sytui.app.exit` (`reason` is `normal`, `error` or the signal, plus frames written) and
 `sytui.frame.commit` (per-stage microseconds) and `sytui.terminal.route` each time the drawing
@@ -1060,8 +1087,8 @@ What terminals deliver, for choosing a route:
 
 Elements with an `href` (including Markdown links) are written as OSC 8 hyperlinks when the output
 profile has `osc8` and the capability snapshot reports `osc-8` as observed. `run()` supplies both from
-the `hyperlinks` setting: `auto` turns them on for terminals known to open them (Kitty, Ghostty,
-WezTerm, iTerm2, VTE 0.50 or newer by `VTE_VERSION`, foot, Windows Terminal, Konsole), over SSH
+the `hyperlinks` setting: `auto` turns them on for terminals known to open them (Alacritty, Kitty,
+Ghostty, WezTerm, iTerm2, VTE 0.50 or newer by `VTE_VERSION`, foot, Windows Terminal, Konsole), over SSH
 because the sequence travels in the byte stream, inside Zellij, and inside tmux 3.4 or newer (by
 `TERM_PROGRAM_VERSION`). GNU screen, Mosh and unknown terminals stay off, so they never receive the
 sequence. `hyperlinks: true` or `false` forces them on or off. A caller that passes

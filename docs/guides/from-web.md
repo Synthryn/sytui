@@ -7,9 +7,8 @@ You write React and Tailwind, and there is no DOM, no browser layout and no CSS 
 | Pixels                           | Cells: a spacing step is half a column, `rem` is 2 columns by 1 row              |
 | Padding and height make a button | `Button` comes sized; choose [`size`](sizing.md), do not add padding or height   |
 | `onChange={(event) => ...}`      | `onChange={(value) => ...}`                                                      |
-| `event.shiftKey`                 | `event.modifiers.includes("shift")`                                              |
 | Nothing has focus at load        | The first control has focus without a ring; the first Tab shows it               |
-| White space collapses            | Spaces and newlines in text are kept                                             |
+| White space collapses            | Kept, except where text shares a line with inline elements                       |
 | `<a href>` opens the page        | It is a focusable link; `onClick` runs, the terminal may open an OSC 8 hyperlink |
 | `<input type="checkbox">`        | `Checkbox`                                                                       |
 | `<select>`                       | `Select`                                                                         |
