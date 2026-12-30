@@ -60,10 +60,12 @@ async function inShell(t, environment, drive, rows = ROWS) {
   );
   const screen = createScreen(rows);
   let exited = false;
+  let output = "";
   terminal.onExit(() => {
     exited = true;
   });
   terminal.onData((chunk) => {
+    output += chunk;
     screen.write(chunk);
     // The question a release ends with.
     if (chunk.includes("\u001b[5n")) terminal.write("\u001b[0n");
@@ -80,7 +82,7 @@ async function inShell(t, environment, drive, rows = ROWS) {
   const last = Number(environment.FOOTER_ROWS) - 1;
   await shows(`footer ${last || "0 pid"}`);
   const pid = Number(/pid (\d+)/.exec(screen.lines().findLast((line) => line.includes("pid ")))[1]);
-  await drive({ terminal, screen, shows, pid });
+  await drive({ terminal, screen, shows, pid, output: () => output });
 }
 
 /** Lines of the shell and the app's finished rows, each once and in order. */
@@ -274,5 +276,27 @@ void test(
       REPAINT: "1",
     };
     await inShell(t, environment, stallAndSignal, 40);
+  },
+);
+
+void test(
+  "a prompt mark asks for no redraw, and an exit code no terminal reads stops no later row",
+  // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+  { skip, timeout: HANG_MS },
+  async (t) => {
+    await inShell(t, { FOOTER_ROWS: "3", MARKS: "1" }, async ({ screen, shows, output }) => {
+      await shows("item four");
+      assert.deepEqual(
+        screen.lines().filter((line) => line.startsWith("item ")),
+        ["item one", "item two", "item three", "item four"],
+      );
+      assert.deepEqual(
+        output()
+          .split("\u001b]133;")
+          .slice(1)
+          .map((rest) => rest.slice(0, rest.indexOf("\u001b"))),
+        ["A;redraw=0", "D", "D", "D;0"],
+      );
+    });
   },
 );

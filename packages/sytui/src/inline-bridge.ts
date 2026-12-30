@@ -59,6 +59,7 @@ export class InlineBridge implements InlineScrollback {
   /** Moves when the scrollback is cleared: refused rows from before are not written after all. */
   #clears = 0;
   #queue: Promise<void> = Promise.resolve();
+  #badMarkReported = false;
   /** Items of each source that are written, and what the next write settles. */
   readonly #written = new WeakMap<ScrollbackSource, number>();
   #nextWrite = Promise.withResolvers<void>();
@@ -324,7 +325,22 @@ export class InlineBridge implements InlineScrollback {
   #marked(entry: ScrollbackEntry, lines: readonly string[]): readonly string[] {
     const [first, ...rest] = lines;
     if (!this.#shell || entry.mark === undefined || first === undefined) return lines;
-    return [`${markSequence(entry.mark)}${first}`, ...rest];
+    return [`${this.#markSequence(entry.mark)}${first}`, ...rest];
+  }
+
+  /** An item with an exit code no terminal reads is written all the same, without the code. */
+  #markSequence(mark: ScrollbackMark): string {
+    // `redraw=0`: these rows are not a shell's prompt, so a resize must not blank them for one to
+    // be drawn again, as Kitty would from this mark down to the cursor.
+    if (mark === "prompt") return "\u001b]133;A;redraw=0\u001b\\";
+    if (mark === "output") return "\u001b]133;C\u001b\\";
+    const { end } = mark;
+    if (Number.isInteger(end) && end >= 0 && end <= 255) return `\u001b]133;D;${end}\u001b\\`;
+    if (!this.#badMarkReported) {
+      this.#badMarkReported = true;
+      reportFailure(new TypeError("Scrollback mark end must be an exit code from 0 to 255"));
+    }
+    return "\u001b]133;D\u001b\\";
   }
 
   #remember(index: number, lines: readonly string[]): void {
@@ -376,15 +392,4 @@ function reportFailure(cause: unknown): void {
   logEvent("warn", "sytui.inline.failed", {
     message: cause instanceof Error ? cause.message : String(cause),
   });
-}
-
-function markSequence(mark: ScrollbackMark): string {
-  // `redraw=0`: these rows are not a shell's prompt, so a resize must not blank them for one to
-  // be drawn again, as Kitty would from this mark down to the cursor.
-  if (mark === "prompt") return "\u001b]133;A;redraw=0\u001b\\";
-  if (mark === "output") return "\u001b]133;C\u001b\\";
-  if (!Number.isInteger(mark.end) || mark.end < 0 || mark.end > 255) {
-    throw new TypeError("Scrollback mark end must be an exit code from 0 to 255");
-  }
-  return `\u001b]133;D;${mark.end}\u001b\\`;
 }
