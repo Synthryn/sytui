@@ -44,6 +44,8 @@ export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly terminalText?: boolean;
   /** Solve layout in fractions of a device pixel where pixels draw the text, not in cells. */
   readonly pixelLayout?: boolean;
+  /** Lay a headless session's frames out for pictures that are never drawn. For tests. */
+  readonly previewPictureLayout?: boolean;
   /**
    * File where verified digests of the native package files are remembered between starts. A file
    * whose identity (device, inode, mode, size, mtime, ctime) is unchanged since it verified

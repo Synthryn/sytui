@@ -339,6 +339,7 @@ pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSessi
                     terminal_text: options.terminal_text == Some(true),
                     pixel_layout: options.pixel_layout == Some(true),
                 },
+                preview_picture_layout: options.preview_picture_layout == Some(true),
             },
         ),
         None => (false, None, core::config::SessionSettings::default()),

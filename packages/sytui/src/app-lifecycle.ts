@@ -561,7 +561,8 @@ export function bindAssembledPublicApp<State>(
   suspend: () => void,
   repaint: () => void,
   ownsTextSelection: boolean,
-  ownsTerminal: boolean,
+  /** Who writes the terminal; `preview` is a test's text frames of the pixel route. */
+  output: "native" | "host" | "preview",
 ): SytuiApp<State> {
   const host = assembled.app;
   const loan = new AppTerminalLoan(assembled.lender, {
@@ -593,10 +594,10 @@ export function bindAssembledPublicApp<State>(
         nativeVectorGraphicsEvidence.subscribe,
         nativeVectorGraphicsEvidence.replies,
         // Only a terminal the engine owns gets pixels; the host writer draws cells.
-        () =>
-          ownsTerminal && assembled.app.styleEnvironment.noColor !== true
-            ? nativeVectorGraphicsEvidence.drawn()
-            : "cells",
+        () => {
+          if (output === "host" || assembled.app.styleEnvironment.noColor === true) return "cells";
+          return output === "preview" ? "pixels" : nativeVectorGraphicsEvidence.drawn();
+        },
       ),
       runSignal,
       interactionLifecycle,

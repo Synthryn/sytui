@@ -260,6 +260,7 @@ pub(super) fn compose_committed_scene(
 ) -> Option<CommittedFrame> {
     candidate.set_pixel_text(runtime.terminal.draws_pixel_text());
     candidate.set_pixel_layout(runtime.terminal.lays_out_in_pixels());
+    candidate.set_pixel_route(runtime.terminal.lays_out_for_pictures());
     candidate.set_text_sizing(runtime.terminal.draws_scaled_text() && text_sizing_enabled(context));
     let layout = solve_layout(candidate, viewport, context).ok()?;
     let (frame, _) = commit_frame_for(

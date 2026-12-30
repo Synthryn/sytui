@@ -170,11 +170,19 @@ impl Engine {
         self.state.has_cell_fallback_node() || self.state.has_picture_node()
     }
 
-    /// Set whether graphics draw this terminal's frames. Limits of the cell route are reported
-    /// where they do not, though the cell size is known.
-    pub const fn set_pixel_route(&mut self, pixel_route: bool) {
-        self.state.frame_route =
+    /// Set whether graphics draw this terminal's surfaces, whatever draws its text: `pixel:`
+    /// applies where they do, `cell:` and `@media (grid)` where they do not. Limits of the cell
+    /// route are reported there, though the cell size is known. A change drops the retained
+    /// layout.
+    pub fn set_pixel_route(&mut self, pixel_route: bool) {
+        let frame_route =
             if pixel_route { super::FrameRoute::Graphics } else { super::FrameRoute::Cells };
+        if self.state.frame_route == frame_route {
+            return;
+        }
+        self.state.frame_route = frame_route;
+        self.state.layout_cache.clear_snapshot();
+        self.state.render_cache.clear();
     }
 
     /// Set whether committed frames draw display typography as pixels.
