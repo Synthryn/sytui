@@ -16,6 +16,7 @@ import {
   paletteString,
 } from "./command-palette-defaults.ts";
 import { useLocale } from "../shared/i18n.ts";
+import { cn } from "../../jsx/class-names.ts";
 import {
   useGroups,
   useLoaded,
@@ -85,18 +86,16 @@ function labelNodes(text: string, positions: readonly number[], matchClass: stri
   return nodes;
 }
 
-function row(result: Result, classes: CommandPaletteClasses): ReactElement {
+/** The description and the owner take the highlighted row's own text colour, which is readable on its fill. */
+function rowContent(
+  result: Result,
+  classes: CommandPaletteClasses,
+  highlighted: boolean,
+): ReactNode[] {
   const { item } = result;
-  return createElement(
-    ListBoxItem,
-    {
-      key: result.key,
-      id: result.key,
-      textValue: item.label,
-      "aria-label": item.label,
-      className: classes.item,
-      ...(item.isDisabled === true ? { isDisabled: true } : {}),
-    },
+  const secondary = (className: string): string =>
+    highlighted ? cn(className, "text-ring-foreground") : className;
+  return [
     createElement(
       "div",
       { key: "label", className: classes.label },
@@ -106,16 +105,29 @@ function row(result: Result, classes: CommandPaletteClasses): ReactElement {
       ? null
       : createElement(
           "span",
-          { key: "description", className: classes.description },
+          { key: "description", className: secondary(classes.description) },
           item.description,
         ),
     item.owner === undefined
       ? null
-      : createElement("span", { key: "owner", className: classes.owner }, item.owner),
+      : createElement("span", { key: "owner", className: secondary(classes.owner) }, item.owner),
     item.shortcut === undefined
       ? null
       : createElement("span", { key: "shortcut", className: classes.shortcut }, item.shortcut),
-  );
+  ];
+}
+
+function row(result: Result, classes: CommandPaletteClasses): ReactElement {
+  const { item } = result;
+  return createElement(ListBoxItem, {
+    key: result.key,
+    id: result.key,
+    textValue: item.label,
+    "aria-label": item.label,
+    className: classes.item,
+    ...(item.isDisabled === true ? { isDisabled: true } : {}),
+    children: ({ isFocusVisible }) => rowContent(result, classes, isFocusVisible),
+  });
 }
 
 interface BodyProps extends CommandPaletteProps {
@@ -233,6 +245,8 @@ export function CommandPalette(given: CommandPaletteProps): ReactElement {
       ...(defaultOpen === undefined ? {} : { defaultOpen }),
       ...(onOpenChange === undefined ? {} : { onOpenChange }),
       isDismissable: props.isDismissable ?? COMMAND_PALETTE_DEFAULTS.isDismissable,
+      // A fixed distance from the top: centred, the input would move with the number of results.
+      className: "justify-start pt-8",
     },
     createElement(
       Modal,
