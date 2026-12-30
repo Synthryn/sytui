@@ -29,6 +29,9 @@ pub struct RowSeat {
     pub lead: f32,
 }
 
+/// The same for the row at an index of its seats.
+type SeatPositions<'a> = &'a mut dyn FnMut(usize, &str, &[usize]) -> Option<Vec<f32>>;
+
 impl TextFrame {
     /// Re-seat every row's graphemes by their shaped positions.
     ///
@@ -107,7 +110,7 @@ impl TextFrame {
     /// text that shares its lines with other text shows a part of itself on each. A row of
     /// `row_scale` cells takes one seat.
     ///
-    /// `positions` shapes a row as for [`Self::proportional`]. Such a row may run past the right
+    /// `positions` shapes a row as for [`Self::proportional`], given the index of its seat. Such a row may run past the right
     /// edge by what rounding its line left over, instead of being scaled down to fit.
     ///
     /// # Errors
@@ -118,7 +121,7 @@ impl TextFrame {
         (columns, rows): (usize, usize),
         row_scale: usize,
         seats: &[RowSeat],
-        mut positions: Option<Positions<'_>>,
+        mut positions: Option<SeatPositions<'_>>,
     ) -> Result<Self, TextRunError> {
         validate_dimensions(columns, rows)?;
         let row_scale = row_scale.max(1);
@@ -138,9 +141,11 @@ impl TextFrame {
             let at = seat.row + row % row_scale;
             let room = columns - seat.column;
             row_spans.sort_by_key(|span| span.column);
-            let placed = positions
-                .as_deref_mut()
-                .and_then(|positions| Row::new(row_spans, room, Some(seat.lead), positions));
+            let placed = positions.as_deref_mut().and_then(|positions| {
+                let mut of_row =
+                    |text: &str, offsets: &[usize]| positions(row / row_scale, text, offsets);
+                Row::new(row_spans, room, Some(seat.lead), &mut of_row)
+            });
             if let Some(location) = self.cursor.filter(|cursor| cursor.row == row) {
                 let column = placed.as_ref().map_or(location.column, |placed| {
                     placed.cursor_column(row_spans, location.column)

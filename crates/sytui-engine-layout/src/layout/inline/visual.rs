@@ -207,7 +207,8 @@ impl InlineContent {
                 );
             }
             if !matches!(unit.token, Token::Open(_)) {
-                self.show(&mut shown, unit.token, unit.cut);
+                let ltr = matches!(unit.order, Order::Rightward | Order::Isolate(_));
+                self.show(&mut shown, unit.token, unit.cut, ltr);
             }
             open = chain;
         }
@@ -232,18 +233,18 @@ impl InlineContent {
         chain
     }
 
-    fn show(&self, line: &mut Line, token: Token, cut: Option<Rc<str>>) {
+    fn show(&self, line: &mut Line, token: Token, cut: Option<Rc<str>>, ltr: bool) {
         let start = self.before(line.end, token);
         let text = cut.as_deref().unwrap_or_else(|| self.text_of(token));
         line.end = start + self.width_at(start, token, text);
-        line.pieces.push(Piece { token, cut, start });
+        line.pieces.push(Piece { token, cut, start, ltr });
     }
 
     fn show_edge(&self, line: &mut Line, token: Token, has_edge: bool) {
         if has_edge {
-            self.show(line, token, None);
+            self.show(line, token, None, false);
         } else {
-            line.pieces.push(Piece { token, cut: Some("".into()), start: line.end });
+            line.pieces.push(Piece { token, cut: Some("".into()), start: line.end, ltr: false });
         }
     }
 

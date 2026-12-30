@@ -36,6 +36,7 @@ struct Part {
     text_left: i64,
     lead: i32,
     text: Arc<str>,
+    ltr: bool,
 }
 
 /// The parts of every item, filled line by line.
@@ -101,6 +102,7 @@ impl InlineContent {
                     inset: 0,
                     lead: 0,
                     text: text.into(),
+                    ltr: false,
                 });
             }
             top += line.height();
@@ -124,6 +126,7 @@ fn placed(id: u64, atomic: bool, parts: Vec<Part>, end: (i64, i64)) -> InlinePla
         inset: from(part.left, part.text_left),
         lead: part.lead,
         text: part.text,
+        ltr: part.ltr,
     };
     InlinePlaced {
         id,
@@ -215,6 +218,7 @@ impl Seats<'_> {
                 text_left: left,
                 lead: 0,
                 text: Arc::default(),
+                ltr: false,
             });
         }
     }
@@ -248,6 +252,7 @@ impl Seats<'_> {
             } else {
                 shown.into()
             },
+            ltr: piece.ltr,
         });
         if let Some(open) = self.open.last_mut() {
             open.1 = right;
@@ -269,6 +274,7 @@ impl Seats<'_> {
             text_left: left,
             lead: 0,
             text: Arc::default(),
+            ltr: false,
         });
         self.free = right + i64::from(held.margin.1);
     }

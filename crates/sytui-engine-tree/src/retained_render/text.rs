@@ -432,6 +432,7 @@ impl<'a> TextRaster<'a> {
         let ratio = glyph / f32::from(u8::try_from(paint.size).unwrap_or(1));
         let nominal = LOGICAL_CELL_HEIGHT * glyph;
         let style = LineStyle::new(paint.request.clone(), line_glyph(node, self.cell));
+        let phrases = style.left_to_right();
         let mut fonts = self.proportional.fonts.borrow_mut();
         let mono_size = mono_font_size(
             &mut fonts,
@@ -465,8 +466,10 @@ impl<'a> TextRaster<'a> {
             // A monospace face is sized so its advance is the cell width, so
             // columns land on cell boundaries; other faces fit their line
             // height to the cell box.
+            let phrase = phrases.as_ref().filter(|_| grid.is_phrase(&run));
+            let style = phrase.unwrap_or(&style);
             let mut line = if proportional {
-                fonts.line(&run.text, &style).map_err(|error| shape_error(&error))?
+                fonts.line(&run.text, style).map_err(|error| shape_error(&error))?
             } else {
                 let (system, _) = fonts.parts();
                 let fitted = match mono_size {
@@ -474,7 +477,7 @@ impl<'a> TextRaster<'a> {
                     None => fitted_size(system, &paint.request, nominal)
                         .map_err(|error| shape_error(&error))?,
                 };
-                shape_line(system, &run.text, &paint.request, fitted)?
+                shape_line(system, &run.text, style.request(), fitted)?
             };
             // The face is proportional, the cells are not: a run never draws
             // wider than the cells that hold (and conceal) its text, so its
@@ -484,7 +487,7 @@ impl<'a> TextRaster<'a> {
             if wide > room && room > 0.0 {
                 let fitted = line.fitted * room / wide;
                 let (system, _) = fonts.parts();
-                line = shape_line(system, &run.text, &paint.request, fitted)?;
+                line = shape_line(system, &run.text, style.request(), fitted)?;
             }
             if let Some(fill) = paint.fill {
                 let width = grid.across(i64::try_from(run.width).unwrap_or(0) * cell_width);

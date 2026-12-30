@@ -163,4 +163,8 @@ fn shaped_words_start_where_the_ones_at_their_left_end() {
     };
     assert_eq!(starts(2), [(8.5, "אבג".to_owned())]);
     assert_eq!(starts(3), [(8.0, " ".to_owned()), (6.5, "abc".to_owned())]);
+    // Only the letters are shaped from the left.
+    let shaped_from_left: Vec<bool> =
+        result.placements.fragments(3).expect("parts").iter().map(|part| part.ltr).collect();
+    assert_eq!(shaped_from_left, [false, true]);
 }

@@ -44,6 +44,17 @@ impl LineStyle {
         format!("{request:?}|{glyph}").hash(&mut hasher);
         Self { request, glyph, key: hasher.finish() }
     }
+
+    /// The style of the left-to-right phrases of a text; none when all of it runs that way.
+    pub(crate) fn left_to_right(&self) -> Option<Self> {
+        self.request
+            .rtl
+            .then(|| Self::new(FontRequest { rtl: false, ..self.request.clone() }, self.glyph))
+    }
+
+    pub(super) const fn request(&self) -> &FontRequest {
+        &self.request
+    }
 }
 
 /// One line shaped at the size that fits its glyph height to the cell.

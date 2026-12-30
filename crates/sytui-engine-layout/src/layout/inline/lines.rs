@@ -23,6 +23,8 @@ pub(super) struct Piece {
     pub(super) cut: Option<Rc<str>>,
     /// Exact start, in cells from the content's left edge.
     pub(super) start: f32,
+    /// Whether it is text of a left-to-right phrase of a right-to-left line.
+    pub(super) ltr: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -271,7 +273,7 @@ impl InlineContent {
             let drawn = self.physical(token);
             let start = self.before(line.end, drawn);
             line.end = start + self.width_at(start, drawn, self.text_of(token));
-            line.pieces.push(Piece { token, cut: None, start });
+            line.pieces.push(Piece { token, cut: None, start, ltr: false });
         }
         self.set_height(&mut line);
         line.columns = columns_to(line.end);
@@ -372,7 +374,7 @@ impl InlineContent {
         }
         line.end = end;
         self.drop_from(line, index + 1);
-        let shown = |token, cut: &str| Piece { token, cut: Some(cut.into()), start };
+        let shown = |token, cut: &str| Piece { token, cut: Some(cut.into()), start, ltr: false };
         let marked = [
             shown(Token::Open(item), ""),
             shown(token, self.marker()),

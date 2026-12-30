@@ -97,6 +97,11 @@ impl RunGrid<'_> {
         Some((across * self.layout_cell.0, down * self.layout_cell.1))
     }
 
+    /// Whether `run` is a left-to-right phrase of a right-to-left line.
+    pub(super) fn is_phrase(&self, run: &Run) -> bool {
+        self.parts.and_then(|parts| self.part_at(parts, run)).is_some_and(|part| part.ltr)
+    }
+
     /// Whether a part of the text starts at `row` and `column` of its content.
     pub(super) fn starts_part(&self, (row, column): (usize, usize)) -> bool {
         let Some(parts) = self.parts.filter(|parts| parts.len() > 1) else { return false };

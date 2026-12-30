@@ -579,6 +579,10 @@ fn a_proportional_row_wider_than_its_box_is_scaled_down_to_fit_it() {
     );
 }
 
+fn seat_shaped() -> impl FnMut(usize, &str, &[usize]) -> Option<Vec<f32>> {
+    |_, text, offsets| Some(shaped_stops(text, offsets))
+}
+
 fn seat(row: usize, column: usize, lead: f32) -> super::RowSeat {
     super::RowSeat { row, column, lead }
 }
@@ -589,7 +593,7 @@ fn text_on_shared_lines_seats_its_graphemes_where_the_whole_line_puts_them() {
     // two share a cell. The second row starts on column 3, 0.4 cells early: 2.6, 4.6 and 5.0.
     let frame = unit_frame("WiW\nWiW", 16, TextLayoutOptions::default());
     let seats = [seat(0, 0, 0.6), seat(2, 3, -0.4)];
-    let seated_frame = frame.seated((8, 3), 1, &seats, Some(&mut shaped()));
+    let seated_frame = frame.seated((8, 3), 1, &seats, Some(&mut seat_shaped()));
     assert_eq!(
         seated(&seated_frame.expect("seated")),
         [
@@ -610,7 +614,7 @@ fn a_caret_in_text_on_shared_lines_moves_with_the_letter_it_stands_before() {
     };
     let frame = unit_frame("WiW\nWiW", 16, options);
     let seats = [seat(0, 0, 0.6), seat(2, 3, -0.4)];
-    let seated = frame.seated((8, 3), 1, &seats, Some(&mut shaped())).expect("seated");
+    let seated = frame.seated((8, 3), 1, &seats, Some(&mut seat_shaped())).expect("seated");
     let caret = seated.cursor().expect("caret");
     assert_eq!((caret.row(), caret.column()), (2, 5));
 }
@@ -620,7 +624,7 @@ fn text_on_a_shared_line_is_not_scaled_down_where_it_runs_past_its_box() {
     // Rounding left its box a cell short of 4.9: the letters keep their places and the cells
     // past the box go to the last one, instead of every position shrinking.
     let frame = unit_frame("WiW", 16, TextLayoutOptions::default());
-    let run = frame.seated((4, 1), 1, &[seat(0, 0, 0.5)], Some(&mut shaped()));
+    let run = frame.seated((4, 1), 1, &[seat(0, 0, 0.5)], Some(&mut seat_shaped()));
     assert_eq!(
         seated(&run.expect("seated")),
         [(0, 0, 3, "W".to_owned()), (0, 3, 1, "iW".to_owned())]
