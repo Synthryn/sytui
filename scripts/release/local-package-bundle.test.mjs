@@ -26,6 +26,7 @@ import {
   packEntry,
   PACKAGED_CLOSURE_SCHEMA_VERSION,
 } from "./packaged-closure.mjs";
+import { mainPackageContent } from "./npm-stage.mjs";
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -229,6 +230,43 @@ void test("a consumer installs and imports the packed bundle offline", () => {
     ]);
     assert.equal(manifest.schemaVersion, PACKAGED_CLOSURE_SCHEMA_VERSION);
     assert.deepEqual(manifest.showcase, []);
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+void test("the bundle holds what the published package ships, the starter's files among them", async () => {
+  const value = smokeFixture();
+  const output = join(value.outputRoot, "bundle");
+  const { directory, manifest } = value.entries.get("@synthryn/sytui");
+  // What gets packed is what the published package's `files` lists.
+  manifest.files = JSON.parse(
+    readFileSync(join(repositoryRoot, "packages/sytui/package.json"), "utf8"),
+  ).files;
+  writeFileSync(join(directory, "package.json"), `${JSON.stringify(manifest)}\n`);
+  try {
+    runLocalPackageBundle(
+      options(value, output, {
+        names: value.names,
+        entries: value.entries,
+        content: await mainPackageContent(),
+        pack: packEntry,
+      }),
+    );
+    const { stdout } = await execFileAsync("tar", [
+      "-tzf",
+      join(output, "packages/synthryn-sytui-0.0.0.tgz"),
+    ]);
+    const files = new Set(stdout.split("\n"));
+    for (const file of [
+      "package/examples/logs/app.tsx",
+      "package/skills/sytui/AGENTS.md",
+      "package/docs/getting-started.md",
+      "package/llms.txt",
+    ]) {
+      assert.ok(files.has(file), file);
+    }
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });
