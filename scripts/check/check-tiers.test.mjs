@@ -132,7 +132,8 @@ const matrix = (name) =>
 
 // The class rules ask the native module what a class can do, and neither job builds one.
 void test("every CI job that lints downloads the native build", () => {
-  const download = /uses: actions\/download-artifact@[^\n]*\n        with:\n          name: native-/u;
+  const download =
+    /uses: actions\/download-artifact@[^\n]*\n        with:\n          name: native-/u;
   const light = job("light");
   assert.match(light, /^    needs: native$/mu);
   assert.match(light, download);
