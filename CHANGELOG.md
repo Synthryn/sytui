@@ -175,6 +175,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Scrolling output in a terminal pane is drawn 3 to 30 times faster.
 - `TextArea` and `<textarea>` wrap before whole words, as on the web. `wordWrap={false}` breaks lines at the edge of the box.
 - Programs in a terminal pane can no longer send control sequences as raw 8-bit C1 bytes; the `ESC` forms work as before.
+- Rex 1.0.1 and newer gets pictures by default. Older versions stay on cells; `SYTUI_RENDERER=cell` still forces cells.
 
 ### Fixed
 
@@ -447,6 +448,9 @@ All notable changes to SyTUI are documented here. The format follows
 - An inline footer whose first rows are blank no longer erases printed lines.
 - A stray high byte in the output of a terminal pane, for example from `cat` on a binary, no longer hides everything after it; it shows as `�`.
 - Resizing a terminal pane near its memory limit drops the oldest history instead of failing.
+- A split footer in Rex no longer leaves old footer rows in the scrollback when the window gets narrower.
+- A Kitty window opened from a Rex pane is treated as Kitty.
+- VS Code's terminal and older versions of Rex keep synchronized frames while they are drawn as cells.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
