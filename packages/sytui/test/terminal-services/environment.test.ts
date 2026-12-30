@@ -302,6 +302,35 @@ describe("detectEnvironment with the terminal's answers", () => {
     expect(environment.terminal).toMatchObject({ value: "foot", confidence: "observed" });
   });
 
+  const inherited = {
+    TERM: "xterm-kitty",
+    TERM_PROGRAM: "tmux",
+    TMUX: "/tmp/tmux-1/default,1,0",
+    SYTUI_GRAPHICS: "kitty",
+  };
+  const overSsh = { TERM: "xterm-256color", SSH_TTY: "/dev/pts/1", SYTUI_GRAPHICS: "kitty" };
+  it.each([
+    ["another terminal", inherited, "kitty(0.49.2)", null, "direct"],
+    [
+      "a terminal in Zellij",
+      { ...inherited, ZELLIJ: "0" },
+      "Zellij(0.44)",
+      "zellij",
+      "multiplexer",
+    ],
+    ["tmux", inherited, "tmux 3.8a", "tmux", "tmux-kitty"],
+    ["no answer", inherited, null, "tmux", "tmux-kitty"],
+    ["tmux over SSH", overSsh, "tmux 3.8a", "tmux", "multiplexer"],
+    ["a terminal over SSH", overSsh, "kitty(0.49.2)", null, "ssh"],
+  ])("lets the version answer decide on tmux: %s", (_, variables, version, multiplexer, route) => {
+    const detected = detectEnvironment({
+      environment: variables,
+      replies: { ...replies, version },
+    });
+    expect(detected.multiplexer.value).toBe(multiplexer);
+    expect(detected.graphics.route.value).toBe(route);
+  });
+
   it("reports the keyboard protocol VS Code confirms, and unknown before it answers", () => {
     const variables = { TERM_PROGRAM: "vscode" };
     expect(detectEnvironment({ environment: variables }).keyboardProtocol.confidence).toBe(

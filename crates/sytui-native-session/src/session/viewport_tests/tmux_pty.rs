@@ -7,7 +7,7 @@ use super::*;
 #[test]
 pub(super) fn tmux_opt_in_emits_wrapped_placeholder_graphics_without_probes()
 -> Result<(), Box<dyn std::error::Error>> {
-    let output = run_tmux_opt_in_child(None)?;
+    let output = run_tmux_opt_in_child(None, TMUX)?;
     let master = &output.master;
     assert!(output.stderr.contains("TMUX_COMMIT:ok"), "{}", output.stderr);
     assert!(
@@ -43,7 +43,7 @@ pub(super) fn tmux_opt_in_emits_wrapped_placeholder_graphics_without_probes()
 fn tmux_opt_in_draws_cells_around_a_terminal_without_pictures()
 -> Result<(), Box<dyn std::error::Error>> {
     for (terminal, pictures) in [("XTerm(390)", false), ("", false), ("kitty(0.49.0)", true)] {
-        let output = run_tmux_opt_in_child(Some(terminal))?;
+        let output = run_tmux_opt_in_child(Some(terminal), TMUX)?;
         // Cells need the host's word that the cursor can be placed, which this child never gives.
         let drawn = output.stderr.contains("TMUX_COMMIT:ok");
         assert_eq!(drawn, pictures, "{terminal:?}: {}", output.stderr);
@@ -55,6 +55,36 @@ fn tmux_opt_in_draws_cells_around_a_terminal_without_pictures()
     }
     Ok(())
 }
+
+/// A window opened from a tmux shell inherits `TMUX`: its terminal is asked for pictures itself, and
+/// nothing meant for tmux reaches it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_terminal_that_only_inherited_tmux_is_asked_itself_and_gets_no_passthrough()
+-> Result<(), Box<dyn std::error::Error>> {
+    let output = run_tmux_opt_in_child(None, XTERM)?;
+    assert!(output.stderr.contains("TMUX_COMMIT:ok"), "{}", output.stderr);
+    let master = String::from_utf8_lossy(&output.master);
+    assert!(!master.contains("\x1bPtmux;") && !master.contains('\u{10EEEE}'), "{master:?}");
+    assert!(master.contains("a=q"), "the terminal was not asked: {master:?}");
+    Ok(())
+}
+
+/// Questions of the session and what a terminal answers.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+type Answers = &'static [(&'static str, &'static str)];
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const TMUX: Answers = &[("\x1b[>q", "\x1bP>|tmux 3.8a\x1b\\"), ("\x1b[c", "\x1b[?1;2;4c")];
+/// Answers everything but the graphics question.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const XTERM: Answers = &[
+    ("\x1b[>q", "\x1bP>|XTerm(390)\x1b\\"),
+    ("\x1b[c", "\x1b[?64;22c"),
+    ("\x1b[?2026$p", "\x1b[?2026;2$y"),
+    ("\x1b[6n", "\x1b[3;4R"),
+    ("\x1b[14t", "\x1b[4;384;640t"),
+    ("\x1b[16t", "\x1b[6;16;8t"),
+];
 
 /// A directory holding a `tmux` that shows this pane on one client, attached a minute ago.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -89,6 +119,7 @@ impl Drop for TestDirectory {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(super) fn run_tmux_opt_in_child(
     terminal: Option<&str>,
+    answers: Answers,
 ) -> Result<CursorChallengeRun, Box<dyn std::error::Error>> {
     use super::mouse_mode::open_pty;
     use rustix::termios::{Winsize, tcsetwinsize};
@@ -107,6 +138,7 @@ pub(super) fn run_tmux_opt_in_child(
         .args(["--exact", CHILD_TEST, "--quiet"])
         .envs(tmux.as_ref().map(|directory| ("PATH", &directory.0)))
         .env("SYTUI_TEST_TMUX_CHILD", "1")
+        .env("SYTUI_TEST_REAL_CLOCK", "1")
         .env("TERM", "xterm-256color")
         .env("TMUX", "/tmp/tmux-test/default,1,0")
         .env("SYTUI_GRAPHICS", "kitty")
@@ -133,7 +165,7 @@ pub(super) fn run_tmux_opt_in_child(
         text
     });
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-    let drain = std::thread::spawn(move || drain_pty_until_stopped(master_file, &receiver));
+    let drain = std::thread::spawn(move || drain_pty_answering(master_file, &receiver, answers));
     let mut stderr_text = String::new();
     let (_unused, status_receiver) = std::sync::mpsc::sync_channel(1);
     let status = wait_for_pty_child(&mut child, &status_receiver, &mut stderr_text)?;
@@ -185,7 +217,8 @@ pub(super) fn run_tmux_opt_in_child_body() -> Result<(), String> {
     raw.make_raw();
     tcsetattr(rustix::stdio::stdin(), OptionalActions::Now, &raw)
         .map_err(|error| error.to_string())?;
-    let session = NativeSession::with_event_limit_and_physical_terminal(8);
+    let session = Arc::new(NativeSession::with_event_limit_and_physical_terminal(8));
+    super::cursor_challenge::feed_terminal_input(&session);
     // A shadowed, translucent box has no cell form: it lowers to a Kitty image.
     let shadow = sytui_protocol::StyleShadowValue::new(
         0,
@@ -242,13 +275,24 @@ pub(super) fn run_tmux_opt_in_child_body() -> Result<(), String> {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(super) fn drain_pty_until_stopped(
-    mut master: std::fs::File,
+    master: std::fs::File,
     stop: &std::sync::mpsc::Receiver<()>,
 ) -> Result<Vec<u8>, std::io::Error> {
-    use std::io::Read;
+    drain_pty_answering(master, stop, &[])
+}
+
+/// Collects the output, and answers each question in it in turn.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn drain_pty_answering(
+    mut master: std::fs::File,
+    stop: &std::sync::mpsc::Receiver<()>,
+    answers: Answers,
+) -> Result<Vec<u8>, std::io::Error> {
+    use std::io::{Read, Write};
     use std::time::Duration;
 
     let mut output = Vec::new();
+    let mut read = 0;
     let mut chunk = [0; 16 * 1024];
     let mut stopping = false;
     loop {
@@ -262,6 +306,16 @@ pub(super) fn drain_pty_until_stopped(
             Ok(0) => break,
             Ok(count) => {
                 output.extend_from_slice(&chunk[..count]);
+                while let Some((at, (question, answer))) = answers
+                    .iter()
+                    .filter_map(|pair| {
+                        Some((find_bytes(&output[read..], pair.0.as_bytes())?, pair))
+                    })
+                    .min_by_key(|(at, _)| *at)
+                {
+                    read += at + question.len();
+                    master.write_all(answer.as_bytes())?;
+                }
                 if output.len() > 16 * 1024 * 1024 {
                     return Err(std::io::Error::other("PTY output exceeded the test bound"));
                 }

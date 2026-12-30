@@ -20,3 +20,32 @@ export function completeFrameBackground(frame: Uint8Array): string | undefined {
   const background = BACKGROUND.exec(text.slice(HOME.length + ESCAPE.length));
   return background === null ? "" : ESCAPE + background[0];
 }
+
+const STYLE = /\p{Cc}\[([\d:;]*)m/gu;
+
+/** Whether style parameters leave the terminal's own background set. */
+function endsOnDefaultBackground(style: string): boolean {
+  let unset = false;
+  const codes = style.split(";").values();
+  for (const code of codes) {
+    if (code === "" || code === "0" || code === "49") unset = true;
+    else if (code === "38" || code === "48" || code === "58") {
+      if (code === "48") unset = false;
+      // The colour's own numbers are not codes.
+      const numbers = codes.next().value === "2" ? 3 : 1;
+      for (let number = 0; number < numbers; number += 1) codes.next();
+    } else if (/^(?:48:.*|4[0-7]|10[0-7])$/u.test(code)) unset = false;
+  }
+  return unset;
+}
+
+/**
+ * `row` with the page's background `canvas` under every cell that names none of its own: a style
+ * that goes back to the terminal's background goes back to the page's.
+ */
+export function onCanvas(row: string, canvas: string): string {
+  if (canvas === "") return row;
+  return row.replaceAll(STYLE, (style: string, codes: string, at: number) =>
+    at + style.length < row.length && endsOnDefaultBackground(codes) ? style + canvas : style,
+  );
+}

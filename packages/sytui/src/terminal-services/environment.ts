@@ -117,13 +117,26 @@ function terminalFromTerm(term: string): SytuiTerminalName | undefined {
   return undefined;
 }
 
-function detectMultiplexer(environment: Environment): SytuiDetection<SytuiMultiplexer | null> {
+/**
+ * tmux answers the version question itself, so its answer decides over the variables: a window
+ * opened from a tmux shell inherits them, and an SSH login from a tmux pane may not carry them.
+ */
+function detectMultiplexer(
+  environment: Environment,
+  version: string | null,
+): SytuiDetection<SytuiMultiplexer | null> {
+  const inTmux = version?.toLowerCase().startsWith("tmux");
   for (const [name, variables] of MULTIPLEXER_MARKERS) {
+    if (name === "tmux" && inTmux === false) continue;
     const marker = firstSet(environment, variables);
     if (marker !== undefined) return declared(name, marker);
   }
+  if (inTmux === true) return observed("tmux", "version reply");
   const term = environment["TERM"] ?? "";
-  if (environment["TERM_PROGRAM"] === "tmux" || term === "tmux" || term.startsWith("tmux-")) {
+  if (
+    inTmux === undefined &&
+    (environment["TERM_PROGRAM"] === "tmux" || term === "tmux" || term.startsWith("tmux-"))
+  ) {
     return inferred("tmux", "TERM_PROGRAM or TERM names tmux");
   }
   if (term === "screen" || term.startsWith("screen-") || term.startsWith("screen.")) {
@@ -229,7 +242,11 @@ function detectGraphics(
     route = declared("cell-override", "SYTUI_RENDERER=cell");
   } else if (mosh) {
     route = declared("mosh", "MOSH_* or mosh-server");
-  } else if (multiplexer === "tmux" && kittyOptIn) {
+  } else if (
+    multiplexer === "tmux" &&
+    kittyOptIn &&
+    firstSet(environment, ["TMUX"]) !== undefined
+  ) {
     route = declared("tmux-kitty", "TMUX with SYTUI_GRAPHICS or SYTUI_RENDERER=kitty");
   } else if (multiplexer === "rex" && kittyOptIn) {
     route = ssh
@@ -353,10 +370,10 @@ export function detectEnvironment(options: DetectEnvironmentOptions = {}): Sytui
   // A mosh session is started over SSH and inherits its variables, so only then is the
   // process tree searched, and only for the process's own environment.
   const mosh = detectMosh(environment, ssh.value && options.environment === undefined);
-  const multiplexer = detectMultiplexer(environment);
-  const carried = ssh.value || multiplexer.value === "tmux" || multiplexer.value === "screen";
   const replies =
     options.replies ?? (capabilities === undefined ? null : terminalReplies(capabilities));
+  const multiplexer = detectMultiplexer(environment, replies?.version ?? null);
+  const carried = ssh.value || multiplexer.value === "tmux" || multiplexer.value === "screen";
   const answered =
     replies === null || replies.version === null ? undefined : terminalFromVersion(replies.version);
   const terminal =

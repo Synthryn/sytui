@@ -319,6 +319,7 @@ fn images_are_sent_again_once_every_terminal_around_tmux_shows_them() {
     let mut terminal =
         NativeTerminal::new_probing_on_route_for_test(NativeGraphicsRoute::TmuxKitty);
     terminal.behind_tmux = true;
+    super::super::probes::answer_with(&mut terminal, b"\x1bP>|tmux 3.8a\x1b\\");
     terminal.resize(4, 1).expect("size of the frame");
     let generation =
         sytui_terminal::ProbeGeneration::new(7, "kitty".to_owned()).expect("generation");
