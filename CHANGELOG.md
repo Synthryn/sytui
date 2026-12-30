@@ -167,6 +167,7 @@ All notable changes to SyTUI are documented here. The format follows
 - The clear button of an empty `SearchField` calls `onClear` and focuses the field.
 - A `SearchField` with `onSubmit` no longer submits its `Form` on Enter.
 - Tab into a `ListBox` or `GridList` with replace selection selects the focused item.
+- Frames with large pictures that did not change cost far less time and memory. Small pictures are sent inline, and large ones first take the faster way through files.
 
 ### Fixed
 
