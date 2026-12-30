@@ -12,10 +12,10 @@ use taffy::{
 
 use super::super::helpers::{authored_overflow, fills_its_box, overflow_axes};
 use super::super::model::{
-    LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow, LayoutPosition,
-    LayoutViewport,
+    LayoutAlign, LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow,
+    LayoutPosition, LayoutViewport,
 };
-use super::super::style::LayoutDisplay;
+use super::super::style::{LayoutCalcProperty, LayoutDisplay};
 use super::super::{LayoutGridAreas, LayoutGridTemplate, LayoutGridTrack};
 use super::ParentContext;
 use super::convert::{
@@ -97,6 +97,7 @@ pub(super) fn lower_style(
     };
     style.flex_wrap = match (node.wrap, node.wrap_reverse) {
         (false, _) => FlexWrap::NoWrap,
+        (true, false) if is_one_line_column(node, parent) => FlexWrap::NoWrap,
         (true, false) => FlexWrap::Wrap,
         (true, true) => FlexWrap::WrapReverse,
     };
@@ -120,6 +121,31 @@ pub(super) fn lower_style(
 
     lower_root_or_intrinsic(&mut style, node, root);
     style
+}
+
+/// Whether `node` is a wrapping column with room for all of its content, so that it never wraps. The
+/// runtime takes the smallest height of a wrapping column to be that of its highest item.
+fn is_one_line_column(node: &LayoutNode, parent: ParentContext) -> bool {
+    let grows_with_content = node.height == LayoutLength::Auto
+        && node.content_sizes.height.is_none()
+        && node.max_height.is_none()
+        && node.percent_bounds.max_height.is_none()
+        && node.content_sizes.max_height.is_none()
+        && node.is_in_flow()
+        && !node.calc.iter().any(|calc| {
+            matches!(calc.property, LayoutCalcProperty::Height | LayoutCalcProperty::MaxHeight)
+        });
+    let keeps_content = parent.block
+        || (parent.flex
+            && parent.axis == LayoutAxis::Column
+            && node.min_height.is_none()
+            && node.percent_bounds.min_height.is_none()
+            && !overflow_axes(node).1.contains());
+    node.display == LayoutDisplay::Flex
+        && node.direction == LayoutAxis::Column
+        && node.align_content == LayoutAlign::Stretch
+        && grows_with_content
+        && keeps_content
 }
 
 fn lower_box_model(style: &mut Style, node: &LayoutNode) {

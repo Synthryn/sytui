@@ -96,3 +96,27 @@ fn a_box_that_only_clips_keeps_its_rows_in_a_column_that_scrolls() {
     assert_eq!(height(LayoutOverflow::Scroll, LayoutOverflow::Hidden, Some(0)), 4);
     assert_eq!(height(LayoutOverflow::Visible, LayoutOverflow::Hidden, None), 4);
 }
+
+#[test]
+fn a_wrapping_column_as_high_as_its_content_stays_one_column() {
+    let page = |wrapping: &dyn Fn(&mut LayoutNode)| {
+        let mut column = container(LayoutAxis::Column, 4, LayoutOverflow::Scroll);
+        let mut tags = LayoutNode::new(2);
+        tags.wrap = true;
+        wrapping(&mut tags);
+        for id in 10..13 {
+            let mut tag = line(id, "tag", LayoutTextPolicy::default());
+            tag.height = LayoutLength::fixed(2);
+            tags.push_child(tag);
+        }
+        column.push_child(tags);
+        column.push_child(line(3, "after", LayoutTextPolicy::default()));
+        solved(column)
+    };
+    let result = page(&|_| {});
+    assert_eq!((rect_of(&result, 2).height, rect_of(&result, 3).y), (6, 6));
+    assert!((10..13).all(|id| rect_of(&result, id).x == 0));
+    // With a height of its own it wraps at that.
+    let result = page(&|tags| tags.height = LayoutLength::fixed(4));
+    assert!(rect_of(&result, 12).x > 0);
+}
