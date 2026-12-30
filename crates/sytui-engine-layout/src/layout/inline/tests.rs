@@ -628,3 +628,18 @@ fn text_that_does_not_wrap_holds_the_children_of_its_element_together() {
     outer.inline_flow.policy.white_space = LayoutWhiteSpace::NoWrap;
     assert_eq!(flow(9, vec![text(2, "aaaa "), outer]), ["aaaa foo-", "bar"]);
 }
+
+#[test]
+fn break_all_breaks_only_its_own_text() {
+    let all = |id, content| {
+        with_policy(text(id, content), |policy| policy.word_break = LayoutWordBreak::BreakAll)
+    };
+    let around =
+        |columns| flow(columns, vec![text(2, "hello world"), all(3, "xyz"), text(4, "end now")]);
+    // No line ends between "world" and "x", or between "z" and "end".
+    assert_eq!(around(10), ["hello", "worldxy", "zend now"]);
+    assert_eq!(around(13), ["hello worldxy", "zend now"]);
+    // The space after a letter stays on its line, past the edge.
+    assert_eq!(flow(3, vec![all(2, "abcd efg"), text(3, "")]), ["abc", "d e", "fg"]);
+    assert_eq!(flow(3, vec![all(2, "abc def"), text(3, "")]), ["abc", "def"]);
+}

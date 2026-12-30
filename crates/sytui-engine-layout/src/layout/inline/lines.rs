@@ -385,21 +385,14 @@ impl Breaker<'_> {
         trimmed.into_iter().fold(self.line.at, |at, token| self.content.after(at, token))
     }
 
-    fn fills_lines(&self, tokens: &[Token]) -> bool {
-        tokens.iter().any(|token| {
-            matches!(token, Token::Text { item, .. } if self.content.items[*item].fills_lines())
-        })
-    }
-
     /// Put a word on the line, or on the next one when only that has the room. A word no line
     /// holds is cut where its text may be, and overflows elsewhere.
     fn word(&mut self, tokens: &[Token]) {
         if self.content.wraps_lines() && self.end_of(tokens) > self.room {
-            let fills = self.fills_lines(tokens);
-            if self.has_content() && !fills {
+            if self.has_content() {
                 self.end_line(true);
             }
-            if fills || self.end_of(tokens) > self.room {
+            if self.end_of(tokens) > self.room {
                 for &token in tokens {
                     self.cut(token);
                 }
@@ -429,12 +422,11 @@ impl Breaker<'_> {
         }
         let scale = if item.measure.is_some() { 1 } else { item.size as usize };
         let left = usize::saturating_from(f64::from(self.room - from).floor().max(0.0)) / scale;
-        let break_after: &[char] = if item.fills_lines() { &[] } else { &WORD_BREAK_AFTER };
         // A line that has something on it leaves the first letter to the next one.
         let first = if self.has_content() { left } else { left.max(1) };
         let columns = self.columns / scale;
         let mut at = start;
-        for cut in chunk_ends(shown, first, columns, break_after, item.measure.as_ref()) {
+        for cut in chunk_ends(shown, first, columns, &WORD_BREAK_AFTER, item.measure.as_ref()) {
             if at > start || cut == 0 {
                 self.end_line(true);
             }

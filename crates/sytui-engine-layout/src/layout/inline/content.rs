@@ -13,7 +13,7 @@ use super::super::style::{
 use super::super::text_flow::{collapsible, transformed, wraps};
 use super::lines::Line;
 use super::{LayoutInlineFlow, Level, level};
-use crate::{break_segments, default_unicode_profile, is_line_break};
+use crate::{break_segments, default_unicode_profile, is_line_break, segment_utf8};
 
 /// What stands in the text for an atomic box, which a line may end before and after.
 const OBJECT: char = '\u{fffc}';
@@ -83,22 +83,20 @@ impl Item {
 
     /// Whether a word of this text that no line holds is cut.
     pub(super) fn cuts(&self) -> bool {
-        wraps(&self.policy)
-            && (self.fills_lines() || self.policy.overflow_wrap != LayoutOverflowWrap::Normal)
+        wraps(&self.policy) && self.policy.overflow_wrap != LayoutOverflowWrap::Normal
     }
 
-    /// Whether the author lets a word be cut to shrink its box (`break-words`, `break-all`).
+    /// Whether the author lets a word be cut to shrink its box (`break-words`).
     pub(super) fn shrinks(&self) -> bool {
         wraps(&self.policy)
-            && (self.fills_lines()
-                || matches!(
-                    self.policy.overflow_wrap,
-                    LayoutOverflowWrap::BreakWord | LayoutOverflowWrap::Anywhere
-                ))
+            && matches!(
+                self.policy.overflow_wrap,
+                LayoutOverflowWrap::BreakWord | LayoutOverflowWrap::Anywhere
+            )
     }
 
-    /// Whether lines end between any two letters (`break-all`).
-    pub(super) fn fills_lines(&self) -> bool {
+    /// Whether a line may end between any two of its letters (`break-all`).
+    fn fills_lines(&self) -> bool {
         self.policy.word_break == LayoutWordBreak::BreakAll
     }
 }
@@ -334,6 +332,7 @@ impl InlineContent {
             let pieces = break_segments(line, default_unicode_profile(), keep_all);
             let last = pieces.len().saturating_sub(1);
             for (index, piece) in pieces.into_iter().enumerate() {
+                self.letter_ends(at..at + piece.len(), spans, &mut ends);
                 at += piece.len();
                 if index == last {
                     break;
@@ -355,6 +354,32 @@ impl InlineContent {
             start = stop;
         }
         ends
+    }
+
+    /// The ends inside one piece of the text that its `break-all` letters add. Text around them in
+    /// the same piece keeps its words whole.
+    fn letter_ends(
+        &self,
+        piece: std::ops::Range<usize>,
+        spans: &[(std::ops::Range<usize>, usize)],
+        ends: &mut Vec<(usize, bool)>,
+    ) {
+        let first = spans.partition_point(|span| span.0.end <= piece.start);
+        for (span, item) in spans[first..].iter().take_while(|span| span.0.start < piece.end) {
+            let item = &self.items[*item];
+            if item.atom.is_some() || !item.fills_lines() || !wraps(&item.policy) {
+                continue;
+            }
+            let start = span.start.max(piece.start);
+            // No line starts with the space after a letter.
+            let letters = self.text[start..span.end.min(piece.end)].trim_end_matches(' ');
+            let segmented = segment_utf8(letters.as_bytes(), default_unicode_profile());
+            let clusters = segmented.clusters();
+            let inner = clusters.len().saturating_sub(1);
+            ends.extend(
+                clusters[..inner].iter().map(|cluster| (start + cluster.source_end, false)),
+            );
+        }
     }
 
     /// Whether the block lets its lines wrap at all: `truncate` and `text-wrap: nowrap` do not.
