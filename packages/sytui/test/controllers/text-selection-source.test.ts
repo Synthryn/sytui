@@ -246,6 +246,16 @@ describe("a double click where letters share a cell", () => {
     expect(doubleClick(selection, 1)).toBe("foxtrot");
   });
 
+  it("keeps the word marked when the same frame is delivered again", () => {
+    const drawn = shared(["fo", "x", "tr", "o", "t g", "o", "lf"]);
+    const selection = controller(drawn);
+    doubleClick(selection, 5);
+
+    selection.setFrame({ ...drawn });
+
+    expect(selection.copy()).toBe("golf");
+  });
+
   it("is dragged from a word into the one that shares its last cell, and back", () => {
     const selection = controller(shared(["fo", "x", "tr", "o", "t g", "o", "lf"]));
     const dragged = (from: number, to: number): string => {

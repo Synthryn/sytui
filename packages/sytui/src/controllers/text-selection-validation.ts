@@ -28,7 +28,9 @@ export function normalizeSelection(
   if (selection === null || frame === null) return null;
   const anchor = checkedPoint(selection.anchor, frame);
   const extent = checkedPoint(selection.extent, frame);
-  return anchor === null || extent === null ? null : Object.freeze({ anchor, extent });
+  return anchor === null || extent === null
+    ? null
+    : Object.freeze({ ...selection, anchor, extent });
 }
 
 /** The cell a point selects from: inside the frame, and for tall text in the row that holds it. */
@@ -51,7 +53,8 @@ export function checkedPoint(
     (span) => span.row <= row && column >= span.column && column < span.column + span.width,
   );
   const covered = over !== undefined && row < over.row + (over.rows ?? 1);
-  return Object.freeze({ column, row: covered ? over.row : row });
+  // Where a selection stands inside the cell's text stays with the point.
+  return Object.freeze({ ...point, column, row: covered ? over.row : row });
 }
 
 export function validPointer(input: TextSelectionPointerInput): boolean {
