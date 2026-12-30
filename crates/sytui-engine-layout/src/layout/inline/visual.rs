@@ -78,10 +78,13 @@ impl Bidi {
         Self { levels, row, isolates, objects }
     }
 
-    /// The text `line` is on, up to the blanks it ends in.
-    fn row(&self, line: &Line) -> Row {
+    /// The text `line` shows, up to the blanks before its end or its ellipsis, `marker`.
+    fn row(&self, line: &Line, marker: &str) -> Row {
         let ranges = line.pieces.iter().filter_map(|piece| match piece.token {
-            Token::Text { start, end, .. } => Some((start, end)),
+            Token::Text { start, end, .. } => {
+                let kept = piece.cut.as_ref().map(|cut| cut.strip_suffix(marker).unwrap_or(cut));
+                Some((start, kept.map_or(end, |kept| end.min(start + kept.len()))))
+            }
             Token::Atom(item) => {
                 self.objects.get(&item).map(|start| (*start, start + OBJECT.len_utf8()))
             }
@@ -250,7 +253,7 @@ impl InlineContent {
 
     /// The pieces of `line` in the order of the text, each going one way.
     fn units(&self, bidi: &Bidi, line: &Line) -> Vec<Unit> {
-        let row = bidi.row(line);
+        let row = bidi.row(line, self.marker());
         let mut held: HashSet<usize> = line
             .pieces
             .iter()

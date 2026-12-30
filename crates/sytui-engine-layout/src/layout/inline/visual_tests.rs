@@ -115,7 +115,10 @@ fn lines_break_in_the_order_of_the_text() {
 fn a_cut_line_ends_at_the_left() {
     let mut cut = rtl(block(vec![text(2, "אבג "), span(3, vec![text(4, "abcdefg")])]));
     cut.inline_flow.policy.truncate = true;
-    assert_eq!(rows(&solve(cut, 9), &[]), ["…abcd אבג"]);
+    assert_eq!(rows(&solve(cut.clone(), 9), &[]), ["…abcd אבג"]);
+    // A blank before the ellipsis stays between it and the words.
+    cut.children = vec![Rc::new(text(2, "אבג ab cdefg"))];
+    assert_eq!(rows(&solve(rtl(cut), 8), &[]), ["… ab אבג"]);
 }
 
 #[test]
