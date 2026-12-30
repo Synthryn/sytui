@@ -49,6 +49,15 @@ enum FreedRows {
     Unscrolled,
 }
 
+/// What the footer is drawn with where the terminal shows pictures.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum FooterDrawing {
+    #[default]
+    Pictures,
+    /// For the shell, where the footer's pictures do not stay.
+    CellsOnly,
+}
+
 /// The footer's state on the worker.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SplitFooter {
@@ -77,8 +86,7 @@ pub(crate) struct SplitFooter {
     freed_rows: FreedRows,
     /// Something else wrote to the terminal, so the rows above the footer may not be ours.
     interrupted: bool,
-    /// The footer is being drawn for the shell, where its pictures do not stay.
-    without_pictures: bool,
+    drawing: FooterDrawing,
 }
 
 impl SplitFooter {
@@ -541,15 +549,15 @@ impl NativeTerminal {
     /// Whether pictures can be placed: they are addressed absolutely, which a footer that starts
     /// under the cursor does not allow, so it is drawn with cells.
     pub(crate) fn places_pictures(&self) -> bool {
-        self.split_footer
-            .as_ref()
-            .is_none_or(|footer| !footer.settings.anchor_cursor && !footer.without_pictures)
+        self.split_footer.as_ref().is_none_or(|footer| {
+            !footer.settings.anchor_cursor && footer.drawing == FooterDrawing::Pictures
+        })
     }
 
-    /// Whether the frames composed from now on draw the footer with cells alone.
-    pub(crate) fn draw_footer_without_pictures(&mut self, without: bool) {
+    /// What the frames composed from now on draw the footer with.
+    pub(crate) fn draw_footer_with(&mut self, drawing: FooterDrawing) {
         if let Some(footer) = &mut self.split_footer {
-            footer.without_pictures = without;
+            footer.drawing = drawing;
         }
     }
 

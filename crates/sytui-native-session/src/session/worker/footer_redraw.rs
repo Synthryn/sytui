@@ -8,6 +8,7 @@ use sytui_engine::{EngineResult, RichStyleBudget};
 use super::super::types::SessionState;
 use super::deferred_uploads::compose_committed_scene;
 use super::runtime::WorkerRuntime;
+use crate::terminal::split_footer::FooterDrawing;
 
 /// A disposed session takes no more charges, and this scene is drawn once and dropped.
 struct Uncharged;
@@ -40,10 +41,10 @@ pub(super) fn redraw_kept_footer(
     let Ok(mut candidate) = runtime.engine.try_fork_rich_for_commit(&mut Uncharged) else {
         return;
     };
-    runtime.terminal.draw_footer_without_pictures(true);
+    runtime.terminal.draw_footer_with(FooterDrawing::CellsOnly);
     let frame =
         compose_committed_scene(&mut candidate, runtime, &context, viewport, &mut Uncharged);
-    runtime.terminal.draw_footer_without_pictures(false);
+    runtime.terminal.draw_footer_with(FooterDrawing::Pictures);
     if let Some(frame) = frame
         && let Err(error) =
             runtime.terminal.redraw_split_footer(frame.ansi().bytes(), &AtomicBool::new(false))
@@ -61,7 +62,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::session::types::{CommitContext, ViewportSnapshot};
+    use crate::session::types::{CommitContext, ParsedTerminalModes, ViewportSnapshot};
     use crate::terminal::split_footer::tests::screen::Screen;
     use crate::terminal::{NativeTerminal, NativeTerminalMode, SplitFooterSettings};
 
@@ -133,6 +134,7 @@ mod tests {
         let context = CommitContext {
             full_frame: true,
             color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
+            modes: Some(ParsedTerminalModes { cursor: true, mouse: false }),
             ..CommitContext::default()
         };
         let mut drawn = runtime.engine.try_fork_rich_for_commit(&mut Uncharged).expect("fork");
