@@ -51,7 +51,6 @@ export const NO_PAGE: Readonly<Record<string, Shown | Unseen>> = {
   ToastQueue: { on: "toast" },
   Virtualizer: { on: "list-box" },
   Collection: { why: "Nests a list of items inside a TreeItem or a section; it draws nothing." },
-  ErrorBoundary: { why: "Draws its children; its fallback appears only when rendering throws." },
   FocusScope: { why: "Keeps or restores focus around its children; it draws nothing." },
   MarkdownStream: { why: "Splits streamed Markdown into blocks for the Markdown component." },
   Provider: { why: "Hands context values to the parts below it; it draws nothing." },

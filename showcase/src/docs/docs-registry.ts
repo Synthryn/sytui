@@ -68,6 +68,7 @@ import numberFieldDoc from "./number-field/number-field.doc.tsx";
 import scrollPanelDoc from "./scroll-panel/scroll-panel.doc.tsx";
 import skeletonDoc from "./skeleton/skeleton.doc.tsx";
 import spinnerDoc from "./spinner/spinner.doc.tsx";
+import errorBoundaryDoc from "./error-boundary/error-boundary.doc.tsx";
 import progressBarDoc from "./progress-bar/progress-bar.doc.tsx";
 import popoverDoc from "./popover/popover.doc.tsx";
 import rangeCalendarDoc from "./range-calendar/range-calendar.doc.tsx";
@@ -188,6 +189,7 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   scrollPanelDoc,
   skeletonDoc,
   spinnerDoc,
+  errorBoundaryDoc,
   rangeCalendarDoc,
   withParts(radioGroupDoc, radioDoc),
   searchFieldDoc,
