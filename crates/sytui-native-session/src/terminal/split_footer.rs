@@ -125,20 +125,48 @@ impl SplitFooter {
         })
     }
 
-    /// Keep the resting cursor out of the first column: `WezTerm` moves a cursor there one row up
-    /// when the width changes, and what is erased from it would take the line above the footer.
+    /// Rest the cursor, when no caret is shown, on the footer's last row and out of the first
+    /// column. On the last row it keeps its row where a shorter screen moves the rows above up
+    /// under a cursor that stays put, as Kitty's does. `WezTerm` moves a cursor in the first column
+    /// one row up when the width changes, and what is erased from it would take the line above.
     fn park(&mut self, out: &mut Vec<u8>) {
-        if self.placed.is_some() && self.cursor.column == 0 {
+        let Some((_, rows)) = self.placed else { return };
+        if self.cursor == Cell::default() {
+            let last = self.height(rows) - 1;
+            csi(out, u32::from(last), 'B');
             out.extend_from_slice(b"\x1b[2G");
-            self.cursor.column = 1;
+            self.cursor = Cell { row: last, column: 1 };
         }
     }
 
-    /// Move to the top of a footer the terminal reflowed to `columns`.
-    fn home_after_resize(&mut self, out: &mut Vec<u8>, columns: u16) {
+    /// Rows a caret above the footer's last row is left below its own by Kitty, which keeps the
+    /// cursor on its screen row, as far as a shorter screen has it, while the footer moves up.
+    /// Blank rows under the caret are dropped before anything moves.
+    fn left_behind(&self, size: (u16, u16)) -> u16 {
+        let Some((columns, old_rows)) = self.placed else { return 0 };
+        if self.freed_rows != FreedRows::Unscrolled
+            || !self.at_bottom
+            || columns != size.0
+            || size.1 >= old_rows
+        {
+            return 0;
+        }
+        let shorter = old_rows - size.1;
+        let height = self.height(old_rows);
+        let blank = (self.cursor.row + 1..height)
+            .rev()
+            .take_while(|&row| self.painted.get(usize::from(row)).is_none_or(|&width| width == 0))
+            .fold(0_u16, |count, _| count + 1);
+        (height - 1).saturating_sub(self.cursor.row).min(shorter).saturating_sub(blank.min(shorter))
+    }
+
+    /// Move to the top of a footer the terminal reflowed to `size`.
+    fn home_after_resize(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
+        let columns = size.0;
         let row = self
             .reflowed(self.cursor.row, columns)
-            .saturating_add(self.cursor.column / columns.max(1));
+            .saturating_add(self.cursor.column / columns.max(1))
+            .saturating_add(self.left_behind(size));
         bytes::to_top(out, row);
         // Only a caret can rest in the first column (see `park`). Unless the terminal is known to
         // keep it on its row, the clear starts a row lower: a footer row may be left behind,
@@ -180,7 +208,7 @@ impl SplitFooter {
                     .foot_gap()
                     .filter(|_| self.settings.rebuilds && old_rows == rows)
                     .map(|below| below.saturating_add(taken).saturating_sub(height));
-                self.home_after_resize(out, columns);
+                self.home_after_resize(out, size);
                 out.extend_from_slice(b"\x1b[0m");
                 out.extend_from_slice(CLEAR_BELOW);
                 let bottom = !self.settings.anchor_cursor && !self.settings.rebuilds;
@@ -404,7 +432,7 @@ impl SplitFooter {
         }
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
         match self.placed {
-            Some(_) if moved.is_some() => self.home_after_resize(&mut out, columns),
+            Some(_) if moved.is_some() => self.home_after_resize(&mut out, size),
             Some(_) => self.home(&mut out, rows),
             None => self.settle(&mut out, size),
         }
@@ -467,7 +495,7 @@ impl SplitFooter {
         if placed == size {
             self.home(&mut out, size.1);
         } else {
-            self.home_after_resize(&mut out, size.0);
+            self.home_after_resize(&mut out, size);
         }
         // Blank rows kept above the footer would stay between the output and what comes next.
         if self.spare > 0 {
@@ -701,7 +729,9 @@ impl NativeTerminal {
             .footer_mut()
             .ok_or_else(|| BindingError::invalid_state("native terminal is not a split footer"))?;
         let mut bytes = operation(footer, size);
-        footer.park(&mut bytes);
+        if !bytes.is_empty() {
+            footer.park(&mut bytes);
+        }
         self.write_split_bytes(bytes, cancel)
     }
 

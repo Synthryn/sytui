@@ -38,6 +38,9 @@ pub(crate) struct Screen {
     pictures: BTreeMap<(u32, u32), isize>,
     /// As `WezTerm` does, a change of width moves a cursor in the first column one row up.
     pub(crate) lifts_first_column: bool,
+    /// As Kitty does, a shorter screen of the same width keeps the cursor on its screen row, as
+    /// far as that row exists, whatever moves up under it.
+    pub(crate) keeps_cursor_row: bool,
 }
 
 impl Screen {
@@ -53,6 +56,7 @@ impl Screen {
             saved: (0, 0),
             pictures: BTreeMap::new(),
             lifts_first_column: false,
+            keeps_cursor_row: false,
         }
     }
 
@@ -256,6 +260,8 @@ impl Screen {
     pub(crate) fn resize(&mut self, columns: u16, rows: u16) {
         let (columns, rows) = (usize::from(columns), usize::from(rows));
         let lifted = self.lifts_first_column && self.column == 0 && columns != self.columns;
+        let kept = (self.keeps_cursor_row && columns == self.columns && rows < self.lines.len())
+            .then(|| self.row.min(rows - 1));
         let cursor = self.history.len() + self.row;
         let mut old: Vec<Line> = self.history.drain(..).chain(self.lines.drain(..)).collect();
         while old.len() > cursor + 1 && old.last().is_some_and(Line::is_blank) {
@@ -294,6 +300,9 @@ impl Screen {
         self.lines = new;
         self.row = self.row.saturating_sub(first);
         self.columns = columns;
+        if let Some(row) = kept {
+            self.row = row;
+        }
         if lifted && self.row > 0 {
             self.row -= 1;
             self.column = columns;

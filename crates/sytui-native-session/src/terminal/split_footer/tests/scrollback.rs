@@ -232,6 +232,7 @@ fn each(test: impl Fn(&mut Inline)) {
                 );
                 let mut inline = Inline::new(anchor_cursor, shell, kitty);
                 inline.screen.lifts_first_column = lifts;
+                inline.screen.keeps_cursor_row = kitty;
                 test(&mut inline);
             }
         }
@@ -252,6 +253,23 @@ fn a_caret_in_the_first_column_keeps_every_line_through_a_change_of_width() {
             }
         }
     });
+}
+
+#[test]
+fn a_shorter_screen_leaves_no_footer_row_above_the_footer() {
+    for caret in [None, Some(0), Some(1)] {
+        each(|inline| {
+            inline.write(12);
+            inline.paint(3, caret);
+            inline.resize(COLUMNS, ROWS - 4);
+            inline.paint(3, caret);
+            inline.check();
+            // A terminal that is not known to leave the cursor behind may keep a footer row.
+            if caret.is_none() || inline.kitty {
+                inline.assert_one_footer();
+            }
+        });
+    }
 }
 
 #[test]
@@ -358,12 +376,18 @@ fn resizing_a_tall_footer_keeps_every_line() {
                 inline.resize(columns, rows);
                 inline.paint(8, caret);
                 inline.check();
-                inline.assert_no_stale_footer(overflowed);
+                // Kitty leaves a mid-footer caret behind on a shorter screen. Where a footer
+                // that started under the cursor stands is not known, so nothing above the row
+                // the cursor is on can be erased for it, and a footer row may stay.
+                let left = inline.kitty && caret.is_some() && inline.anchor_cursor && rows != ROWS;
+                if !left {
+                    inline.assert_no_stale_footer(overflowed);
+                }
                 inline.resize(COLUMNS, ROWS);
                 inline.paint(8, caret);
                 inline.check();
-                if overflowed || overflowed_back {
-                    // Widening brings the terminal's own copies of footer rows back on screen.
+                if left || overflowed || overflowed_back {
+                    // A row left behind stays, and widening brings the terminal's own copies of footer rows back on screen.
                     inline.set_rows(3);
                     inline.paint(3, None);
                 } else {
