@@ -112,9 +112,49 @@ pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(background);
         out.push(b'\r');
-        out.extend_from_slice(line.as_bytes());
+        push_on_page(out, line.as_bytes(), background);
         out.extend_from_slice(b"\r\n");
     }
+}
+
+/// Append `line` with the page's `background` under every cell that names none of its own: a style
+/// that goes back to the terminal's background goes back to the page's.
+fn push_on_page(out: &mut Vec<u8>, line: &[u8], background: &[u8]) {
+    if background.is_empty() {
+        out.extend_from_slice(line);
+        return;
+    }
+    let mut rest = line;
+    while !rest.is_empty() {
+        let (token, after) = rest.split_at(token_length(rest));
+        out.extend_from_slice(token);
+        rest = after;
+        let style = token.strip_prefix(b"\x1b[").and_then(|body| body.strip_suffix(b"m"));
+        if !rest.is_empty() && style.is_some_and(ends_on_default_background) {
+            out.extend_from_slice(background);
+        }
+    }
+}
+
+/// Whether the style parameters `style` leave the terminal's own background set.
+fn ends_on_default_background(style: &[u8]) -> bool {
+    let mut default = false;
+    let mut codes = style.split(|&byte| byte == b';');
+    while let Some(code) = codes.next() {
+        match code {
+            b"" | b"0" | b"49" => default = true,
+            b"38" | b"48" | b"58" => {
+                default &= code != b"48";
+                // The colour's own numbers are not codes.
+                let numbers = if codes.next() == Some(b"2") { 3 } else { 1 };
+                codes.by_ref().take(numbers).for_each(drop);
+            }
+            _ if code.starts_with(b"48:") => default = false,
+            [b'4', b'0'..=b'7'] | [b'1', b'0', b'0'..=b'7'] => default = false,
+            _ => {}
+        }
+    }
+    default
 }
 
 /// A printed line without its escape sequences, which take no cells.

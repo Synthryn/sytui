@@ -138,4 +138,28 @@ mod split_footer {
             assert!(!output.contains("48;2;47;47;53"), "{output:?}");
         }
     }
+
+    #[test]
+    fn printed_text_stands_on_the_page_unless_it_has_a_background_of_its_own() {
+        const PAGE: &str = "\x1b[48;2;19;19;22m";
+        for (row, on_page) in [
+            ("\x1b[0;39;49mtext\x1b[0m", "\x1b[0;39;49m{}text\x1b[0m"),
+            ("\x1b[31mred\x1b[m tail", "\x1b[31mred\x1b[m{} tail"),
+            ("\x1b[0;38;5;49mtext\x1b[0m", "\x1b[0;38;5;49m{}text\x1b[0m"),
+            ("\x1b[38;2;0;49;0mtext", "\x1b[38;2;0;49;0mtext"),
+            ("\x1b[0;48;5;0mown\x1b[49mpage", "\x1b[0;48;5;0mown\x1b[49m{}page"),
+            ("\x1b[0;48:2::0:0:0mown", "\x1b[0;48:2::0:0:0mown"),
+            ("\x1b[0;42mown\x1b[0;103mown", "\x1b[0;42mown\x1b[0;103mown"),
+        ] {
+            for page in ["", PAGE] {
+                let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+                let frame = format!("\x1b[2J\x1b[H{page}\x1b[0mbar");
+                terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
+                terminal.write_above(&[row.to_owned()], &AtomicBool::new(false)).expect("print");
+                let output = written(&mut terminal);
+                let line = format!("\x1b[0m{page}\r{}\r\n", on_page.replace("{}", page));
+                assert!(output.contains(&line), "{line:?} in {output:?}");
+            }
+        }
+    }
 }

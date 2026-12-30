@@ -1,5 +1,6 @@
 import { DEFAULT_UNICODE_PROFILE, unicodeProfileCellWidth } from "../core/unicode-profile.ts";
 import { capturedEnvelope, encode, frameEnvelope, scrollRegion } from "./captured-bytes.ts";
+import { onCanvas } from "./canvas-background.ts";
 import type { TerminalScreenGeometry, TerminalScreenOptions } from "./screen.ts";
 
 /**
@@ -107,7 +108,7 @@ function move(count: number, direction: "A" | "B"): string {
 /** Each line followed by a step to the start of the next one. */
 function printed(rows: readonly string[], canvas: string): string {
   // A row may end in a reset, so the canvas background is set again for each one.
-  return rows.map((row) => `\u001b[0m${canvas}\r${row}\r\n`).join("");
+  return rows.map((row) => `\u001b[0m${canvas}\r${onCanvas(row, canvas)}\r\n`).join("");
 }
 
 /** A footer at the foot of the screen, addressed by row, with rows above it in a scroll region. */
@@ -179,7 +180,7 @@ export class BottomFooter implements FooterLayout {
       const reserve = "\n".repeat(Math.max(0, geometry.effectiveFooterHeight - 1));
       return `\u001b[0m\u001b[r\u001b[${top};1H${canvas}\u001b[J${printed(rows, canvas)}${reserve}\u001b[0m`;
     }
-    const lines = rows.map((row) => `${canvas}\r\n${row}`).join("");
+    const lines = rows.map((row) => `${canvas}\r\n${onCanvas(row, canvas)}`).join("");
     // Blank rows fill from the first one; without any, the region scrolls before the first row.
     const start =
       spare > 0
