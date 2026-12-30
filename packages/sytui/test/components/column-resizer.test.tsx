@@ -34,6 +34,11 @@ function table(
 const kindAt = (frame: string): number => (frame.split("\n")[1] ?? "").indexOf("kind");
 const ignore = (): void => undefined;
 
+/** The header line without its first and last cells, which are the table's own border. */
+const headerAt = (frame: string): string => String(frame.split("\n")[1]).slice(1, -1);
+/** The column of the resizer's mark; 0 when it is not drawn. */
+const handleIn = (frame: string): number => headerAt(frame).indexOf("│") + 1;
+
 describe("ColumnResizer", () => {
   afterEach(unmountAll);
 
@@ -56,5 +61,38 @@ describe("ColumnResizer", () => {
     await view.user.keyboard("{Tab}{Tab}{ArrowUp}{Shift>}{ArrowLeft}{/Shift}");
     expect(kindAt(view.frame())).toBe(before - 1);
     expect(onResize.mock.calls.at(-1)?.[0].get("name")).toBe(11);
+  });
+
+  it("keeps its handle to drag at the narrowest and widest it can make a column", async () => {
+    const view = await mount(table(ignore, ignore), SIZE);
+    for (const column of [0, SIZE.columns - 1]) {
+      await view.user.pointer({
+        column: handleIn(view.frame()),
+        row: 1,
+        action: "drag",
+        to: { column, row: 1 },
+      });
+      const reached = handleIn(view.frame());
+      expect(reached).toBeGreaterThan(0);
+      // The column after it keeps room too.
+      expect(headerAt(view.frame()).slice(reached)).toContain("ki");
+      await view.user.pointer({
+        column: reached,
+        row: 1,
+        action: "drag",
+        to: { column: 16, row: 1 },
+      });
+      expect(handleIn(view.frame())).toBe(16);
+    }
+  });
+
+  it("keeps its handle while the keys narrow a column past its minimum", async () => {
+    const view = await mount(table(ignore, ignore), SIZE);
+    await view.user.keyboard("{Tab}{Tab}{ArrowUp}");
+    await view.user.keyboard(`{Shift>}${"{ArrowLeft}".repeat(20)}{/Shift}`);
+    expect(headerAt(view.frame())).toContain("│");
+    const narrowest = kindAt(view.frame());
+    await view.user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    expect(kindAt(view.frame())).toBe(narrowest + 1);
   });
 });
