@@ -50,6 +50,7 @@ All notable changes to SyTUI are documented here. The format follows
 - The class maps of `CodeBlock` and `DiffView` have no `tokenWrapped`. Use `codeWrapped`.
 - `SYTUI_LINEAR` with a value other than `1`, `0`, `true` or `false` is now an error; before, `true` was ignored without a word.
 - Tab passes every control in a table cell, not only buttons, so a table is one Tab stop; reach the controls with the arrow keys.
+- The contrast helpers read `red`, `yellow`, `blue` and other bare names as CSS colours; use `ansi16:red` for the terminal's colour. They also read hue units, `hwb()`, `lab()` and `lch()`.
 
 ### Added
 
@@ -188,6 +189,8 @@ All notable changes to SyTUI are documented here. The format follows
 - `copyOnSelect: "auto"` copies wherever text is drawn as pictures, also in hosts that copy a selection themselves, such as Rex.
 - The `target` of an `onContextMenu` event is the element that was hit, as in a browser, not the one with the handler.
 - Text in a tooltip can no longer be selected by dragging; a click on a tooltip reaches the control under it.
+- An `@import` other than `tailwindcss` is skipped and logged instead of stopping the app.
+- Charts take their default colours from the theme's `--color-chart-1` to `-5`.
 
 ### Fixed
 
@@ -503,6 +506,11 @@ All notable changes to SyTUI are documented here. The format follows
 - Toast focus stays on its toast when another arrives, and returns where it came from after a mouse press, Tab or F6.
 - A right click or Shift+F10 in a dialog inside a `ContextMenuTrigger` no longer opens the area's menu behind it.
 - Invalid calendars show the chosen days in the error colour. Hovered and focused date parts, and selected and disabled items and tags, show the right colours whatever the class order.
+- A waiting key sequence is no longer lost when a command appears or disappears.
+- A focused field with a long value shows its end and caret from the start.
+- A theme with `:root` or `.dark` keeps its `@layer` order and its class rules inside `@media`, `@supports` and `@container`; nested rules with a selector list apply.
+- Strict mode accepts classes that name `svg`, and combined number styles.
+- Terminal panes draw all 16 ANSI colours in readable shades; bright colours were drawn as plain text.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
