@@ -182,17 +182,15 @@ impl SplitFooter {
     }
 
     /// The screen row, from one, of the top of a footer at the foot after Kitty's screen got shorter
-    /// at the same width: its last rows stay the last ones. A cursor on a caret further up does not
-    /// tell. Kitty keeps it on its screen row while the footer moves up, unless it read a print
-    /// after that. On the last row the cursor stays with the footer, also when the screen has
-    /// become taller again since, which adds blank rows below.
+    /// at the same width: the last rows of the shortest screen, also when it has become taller again
+    /// since, which adds blank rows below. The cursor does not tell. Kitty keeps it on its screen row
+    /// while the footer moves up, unless it read a print after that.
     fn top_after_shrink(&self, size: (u16, u16)) -> Option<u16> {
         let (_, rows) = self.placed?;
-        let height = self.height(rows);
         let since = self.since.at(size);
-        let known = self.reflow == Reflow::Kitty && self.at_bottom && self.cursor.row + 1 < height;
-        (known && since.same_width() && since.shortest < rows)
-            .then(|| (since.shortest + 1).saturating_sub(height).max(1))
+        let known = self.reflow == Reflow::Kitty && self.at_bottom && since.same_width();
+        (known && since.shortest < rows)
+            .then(|| (since.shortest + 1).saturating_sub(self.height(rows)).max(1))
     }
 
     /// Whether the cursor may be any number of rows above the footer after a change of width:
