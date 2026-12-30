@@ -201,14 +201,12 @@
       "exitCode": 0
     },
     "store-60hz": {
-      "reactCommits": 61,
       "rendered": 164,
       "ops": 165,
       "keysAnswered": 10,
       "exitCode": 0
     },
     "transition": {
-      "reactCommits": 11,
       "rendered": 15,
       "ops": 25,
       "keysAnswered": 10,

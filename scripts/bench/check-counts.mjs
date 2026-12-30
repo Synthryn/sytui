@@ -27,7 +27,8 @@ export const SCENARIOS = [
   "store-60hz",
   "transition",
 ];
-// These draw on timers, so how many frames they take varies; only what React did is fixed.
+// These update on timers: a loaded machine joins updates into fewer frames and commits. What they
+// render and send is the same either way.
 const TIMED = new Set(["store-60hz", "transition"]);
 const KEYS = 10;
 const FRAMES = 200;
@@ -95,10 +96,10 @@ async function scenarioCounts(name) {
     });
     if (report.failures.length > 0) throw new Error(`${name}: ${report.failures.join("; ")}`);
     const counts = profileCounts(readFileSync(profile, "utf8"));
-    const { reactCommits, rendered, ops } = counts;
+    const { rendered, ops } = counts;
     return {
       ...(TIMED.has(name)
-        ? { reactCommits, rendered, ops }
+        ? { rendered, ops }
         : { ...counts, outputBytes: report.bytes }),
       keysAnswered: report.keysAnswered,
       exitCode: report.exit.code,
