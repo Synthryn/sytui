@@ -1,5 +1,9 @@
+#!/usr/bin/env node
+// The release checks. As a command it runs them all on this checkout, with the pinned Rust toolchain.
+
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   assertSupportedReleaseHost,
   createReleaseEnvironment,
@@ -441,4 +445,17 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   const tree = assertReleaseTree(root);
   assertRustLegalAssets(root, rustExecution);
   return tree;
+}
+
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  const rustExecution = createReleaseEnvironment();
+  try {
+    const { version, nativeCells } = assertReleaseContract(ROOT, { rustExecution });
+    console.log(`release contract: ${version} with ${String(nativeCells)} native cells`);
+  } finally {
+    rustExecution.cleanup();
+  }
 }

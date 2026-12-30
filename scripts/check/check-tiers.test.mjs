@@ -396,6 +396,30 @@ void test("every publish workflow builds each published cell", () => {
   }
 });
 
+// A package that loads can still fail to draw, and a published version cannot be replaced.
+void test("every publish workflow draws a frame from each cell it can run", () => {
+  for (const path of PUBLISH_WORKFLOWS) {
+    const native = workflowSection(readFileSync(path, "utf8"), "native", "publish");
+    const draws = (condition, command) =>
+      native.includes(`        if: ${condition}\n        run: ${command}\n`);
+    assert.ok(draws("matrix.cell != 'linux-x64-musl'", "node scripts/release/dry-run.mjs"), path);
+    assert.ok(
+      draws("matrix.cell == 'linux-x64-musl'", "bash scripts/release/container-frame.sh musl"),
+      path,
+    );
+    assert.match(native, /^  windows:[\s\S]*run: node scripts\/release\/dry-run\.mjs$/mu, path);
+  }
+});
+
+void test("the nightly starts again later the same day", () => {
+  const nightly = readFileSync(join(ROOT, ".github/workflows/nightly.yml"), "utf8");
+  const hours = [...nightly.matchAll(/^    - cron: "0 (\d+) \* \* \*"$/gmu)].map(([, hour]) =>
+    Number(hour),
+  );
+  // Later than a whole run takes, and the same UTC day: the version carries the date.
+  assert.ok(hours.length === 2 && hours[1] - hours[0] >= 4, String(hours));
+});
+
 void test("builds every required release cell before publishing downloaded packages", () => {
   const config = readJson(NATIVE_CONFIG);
   assert.deepEqual(config.requiredReleaseCells, ["linux-x64-gnu"]);
