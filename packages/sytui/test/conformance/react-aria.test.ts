@@ -33,7 +33,7 @@ describe.each(SUITES)("behaves as React Aria: %s", (suite, reference) => {
     expect(names.toSorted()).toEqual(Object.keys(traces).toSorted());
   });
 
-  it.each(names)("%s", { timeout: 60_000 }, async (name) => {
+  it.each(names)("%s", async (name) => {
     expect(divergences(recorded(traces, name), await run(name))).toEqual(known(listed, name));
   });
 });

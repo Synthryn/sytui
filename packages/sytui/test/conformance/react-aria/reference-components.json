@@ -1,1 +1,5787 @@
-{"versions":{"react-aria-components":"1.23.0","react":"19.3.1","chrome":"159.0.8154.112"},"trace":{"Tabs":[{"step":"(mount)","log":["tab:alpha"],"focus":"none","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"tab|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":["tab:bravo"],"focus":"tab|bravo","sel":["bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":["tab:charlie"],"focus":"tab|charlie","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{End}","log":["tab:delta"],"focus":"tab|delta","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":["tab:alpha"],"focus":"tab|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Home}","log":["tab:alpha"],"focus":"tab|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowLeft}","log":["tab:delta"],"focus":"tab|delta","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"tab|delta","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:tab:bravo","log":["tab:bravo"],"focus":"tab|bravo","sel":["bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"tabpanel|bravo","sel":["bravo"],"chk":[],"exp":[],"val":[],"open":[]}],"ListBox single + action":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"option|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}{ArrowDown}","log":[],"focus":"option|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:charlie"],"focus":"option|charlie","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":[],"focus":"option|charlie","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":[],"focus":"option|charlie","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{End}","log":[],"focus":"option|echo","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:echo"],"focus":"option|echo","sel":["echo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Home}{Space}","log":["sel:alpha"],"focus":"option|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowUp}","log":[],"focus":"option|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:"],"focus":"option|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{PageDown}","log":[],"focus":"option|echo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Escape}","log":[],"focus":"option|echo","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"ListBox single, no action":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"option|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"option|bravo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["sel:bravo"],"focus":"option|bravo","sel":["bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["sel:"],"focus":"option|bravo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:bravo"],"focus":"option|bravo","sel":["bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}{Space}","log":["sel:charlie"],"focus":"option|charlie","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Escape}","log":["sel:"],"focus":"option|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"ListBox typeahead":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"option|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"d","log":[],"focus":"option|delta","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":[],"focus":"option|delta","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@wait:1300","log":[],"focus":"option|delta","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:delta"],"focus":"option|delta","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"c","log":[],"focus":"option|charlie","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"h","log":[],"focus":"option|charlie","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@wait:1300","log":[],"focus":"option|charlie","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"e","log":[],"focus":"option|echo","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["sel:echo"],"focus":"option|echo","sel":["echo"],"chk":[],"exp":[],"val":[],"open":[]}],"ListBox multiple":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"option|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:alpha"],"focus":"option|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}{Space}","log":["sel:alpha+bravo"],"focus":"option|bravo","sel":["alpha","bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+ArrowDown}","log":["sel:alpha+bravo+charlie"],"focus":"option|charlie","sel":["alpha","bravo","charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Ctrl+a}","log":["sel:all"],"focus":"option|charlie","sel":["alpha","bravo","charlie","delta","echo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Escape}","log":["sel:"],"focus":"option|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+End}","log":[],"focus":"option|echo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:alpha","log":["sel:alpha"],"focus":"option|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:alpha","log":["sel:"],"focus":"option|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Menu":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["open:true"],"focus":"menuitem|alpha","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{ArrowDown}","log":[],"focus":"menuitem|bravo","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{Enter}","log":["action:bravo","open:false"],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["open:true"],"focus":"menuitem|alpha","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{End}","log":[],"focus":"menuitem|echo","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{Enter}","log":["action:echo","open:false"],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":["open:true"],"focus":"menuitem|alpha","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"c","log":[],"focus":"menuitem|charlie","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{Enter}","log":["action:charlie","open:false"],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowUp}","log":["open:true"],"focus":"menuitem|echo","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{Escape}","log":["open:false"],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":["open:true"],"focus":"menuitem|alpha","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{Tab}","log":[],"focus":"menuitem|alpha","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{Space}","log":["action:alpha","open:false"],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Menu: Shift+Tab while open":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|prev","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["open:true"],"focus":"menuitem|alpha","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{Shift+Tab}","log":[],"focus":"menuitem|alpha","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{Space}","log":["action:alpha","open:false"],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Menu: pointer":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:button:Actions","log":["open:true"],"focus":"menu|Actions","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"@click:menuitem:charlie","log":["action:charlie","open:false"],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:button:Actions","log":["open:true"],"focus":"menu|Actions","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"@click:button:Actions","log":["open:false"],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"RadioGroup":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"radio|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["value:alpha"],"focus":"radio|alpha","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":["value:bravo"],"focus":"radio|bravo","sel":[],"chk":["bravo"],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":["value:charlie"],"focus":"radio|charlie","sel":[],"chk":["charlie"],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":["value:alpha"],"focus":"radio|alpha","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"{ArrowUp}","log":["value:charlie"],"focus":"radio|charlie","sel":[],"chk":["charlie"],"exp":[],"val":[],"open":[]},{"step":"{ArrowLeft}","log":["value:bravo"],"focus":"radio|bravo","sel":[],"chk":["bravo"],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"button|next","sel":[],"chk":["bravo"],"exp":[],"val":[],"open":[]},{"step":"{Shift+Tab}","log":[],"focus":"radio|bravo","sel":[],"chk":["bravo"],"exp":[],"val":[],"open":[]},{"step":"@click:radio:alpha","log":["value:alpha"],"focus":"radio|alpha","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]}],"Checkbox and Switch":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"checkbox|accept","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["checkbox:true"],"focus":"checkbox|accept","sel":[],"chk":["accept"],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":[],"focus":"checkbox|accept","sel":[],"chk":["accept"],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"switch|notify","sel":[],"chk":["accept"],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["switch:true"],"focus":"switch|notify","sel":[],"chk":["accept","notify"],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":[],"focus":"switch|notify","sel":[],"chk":["accept","notify"],"exp":[],"val":[],"open":[]},{"step":"@click:checkbox:accept","log":["checkbox:false"],"focus":"checkbox|accept","sel":[],"chk":["notify"],"exp":[],"val":[],"open":[]}],"CheckboxGroup":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"checkbox|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["values:alpha"],"focus":"checkbox|alpha","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"checkbox|alpha","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"checkbox|bravo","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["values:alpha+bravo"],"focus":"checkbox|bravo","sel":[],"chk":["alpha","bravo"],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"checkbox|charlie","sel":[],"chk":["alpha","bravo"],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["values:alpha+bravo+charlie"],"focus":"checkbox|charlie","sel":[],"chk":["alpha","bravo","charlie"],"exp":[],"val":[],"open":[]},{"step":"{Shift+Tab}","log":[],"focus":"checkbox|bravo","sel":[],"chk":["alpha","bravo","charlie"],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["values:alpha+charlie"],"focus":"checkbox|bravo","sel":[],"chk":["alpha","charlie"],"exp":[],"val":[],"open":[]}],"Slider":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":["slider|s=50"],"open":[]},{"step":"@focus-first","log":[],"focus":"slider|s","sel":[],"chk":[],"exp":[],"val":["slider|s=50"],"open":[]},{"step":"{ArrowRight}","log":["v:51"],"focus":"slider|s","sel":[],"chk":[],"exp":[],"val":["slider|s=51"],"open":[]},{"step":"{ArrowUp}","log":["v:52"],"focus":"slider|s","sel":[],"chk":[],"exp":[],"val":["slider|s=52"],"open":[]},{"step":"{ArrowLeft}{ArrowLeft}","log":["v:51","v:50"],"focus":"slider|s","sel":[],"chk":[],"exp":[],"val":["slider|s=50"],"open":[]},{"step":"{ArrowDown}","log":["v:49"],"focus":"slider|s","sel":[],"chk":[],"exp":[],"val":["slider|s=49"],"open":[]},{"step":"{PageUp}","log":["v:59"],"focus":"slider|s","sel":[],"chk":[],"exp":[],"val":["slider|s=59"],"open":[]},{"step":"{PageDown}","log":["v:49"],"focus":"slider|s","sel":[],"chk":[],"exp":[],"val":["slider|s=49"],"open":[]},{"step":"{Shift+ArrowRight}","log":["v:59"],"focus":"slider|s","sel":[],"chk":[],"exp":[],"val":["slider|s=59"],"open":[]},{"step":"{Home}","log":["v:0"],"focus":"slider|s","sel":[],"chk":[],"exp":[],"val":["slider|s=0"],"open":[]},{"step":"{End}","log":["v:100"],"focus":"slider|s","sel":[],"chk":[],"exp":[],"val":["slider|s=100"],"open":[]}],"Select":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"c","log":["sel:charlie"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@wait:1300","log":[],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["open:true"],"focus":"option|charlie","sel":["charlie"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"{ArrowDown}","log":[],"focus":"option|delta","sel":["charlie"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"{Enter}","log":["sel:delta","open:false"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["open:true"],"focus":"option|delta","sel":["delta"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"{Escape}","log":["open:false"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":["open:true"],"focus":"option|delta","sel":["delta"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"e","log":[],"focus":"option|echo","sel":["delta"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"{Enter}","log":["sel:echo","open:false"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowUp}","log":["open:true"],"focus":"option|echo","sel":["echo"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"{Escape}","log":["open:false"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Alt+ArrowDown}","log":["open:true"],"focus":"option|echo","sel":["echo"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"{Escape}","log":["open:false"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Select: Tab while open":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["open:true"],"focus":"option|alpha","sel":[],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"{ArrowDown}","log":[],"focus":"option|bravo","sel":[],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"{Tab}","log":[],"focus":"option|bravo","sel":[],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"{Space}","log":["sel:bravo","open:false"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Select: closed arrows":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":["sel:alpha"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":["sel:bravo"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowLeft}","log":["sel:alpha"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"button|next","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["next"],"focus":"button|next","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"ComboBox":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]},{"step":"@focus-first","log":[],"focus":"combobox|c","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]},{"step":"{ArrowDown}","log":["open:true"],"focus":"option|alpha","sel":[],"chk":[],"exp":["c"],"val":["combobox|c="],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"option|bravo","sel":[],"chk":[],"exp":["c"],"val":["combobox|c="],"open":[]},{"step":"{Enter}","log":["sel:bravo","open:false","input:bravo"],"focus":"combobox|c","sel":[],"chk":[],"exp":[],"val":["combobox|c=bravo"],"open":[]},{"step":"@clear","log":["input:","open:true","sel:null"],"focus":"combobox|c","sel":[],"chk":[],"exp":["c"],"val":["combobox|c="],"open":[]},{"step":"ch","log":["input:c","input:ch"],"focus":"combobox|c","sel":[],"chk":[],"exp":["c"],"val":["combobox|c=ch"],"open":[]},{"step":"{Enter}","log":["input:","open:false"],"focus":"combobox|c","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]},{"step":"@clear","log":[],"focus":"combobox|c","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]},{"step":"de","log":["input:d","open:true","input:de"],"focus":"combobox|c","sel":[],"chk":[],"exp":["c"],"val":["combobox|c=de"],"open":[]},{"step":"{Escape}","log":["input:","open:false"],"focus":"combobox|c","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]},{"step":"{Escape}","log":[],"focus":"combobox|c","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]},{"step":"{Alt+ArrowDown}","log":[],"focus":"combobox|c","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]},{"step":"{Escape}","log":[],"focus":"combobox|c","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]},{"step":"{ArrowUp}","log":["open:true"],"focus":"option|echo","sel":[],"chk":[],"exp":["c"],"val":["combobox|c="],"open":[]},{"step":"{Escape}","log":["open:false"],"focus":"combobox|c","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]},{"step":"b","log":["input:b","open:true"],"focus":"combobox|c","sel":[],"chk":[],"exp":["c"],"val":["combobox|c=b"],"open":[]},{"step":"{Tab}","log":["input:","open:false"],"focus":"button|next","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]},{"step":"{Space}","log":["next"],"focus":"button|next","sel":[],"chk":[],"exp":[],"val":["combobox|c="],"open":[]}],"Dialog":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|before","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"button|Open","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["open:true","trigger"],"focus":"dialog|Title","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"@focus:button:one","log":[],"focus":"button|one","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Space}","log":["one"],"focus":"button|one","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Tab}","log":[],"focus":"button|two","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Space}","log":["two"],"focus":"button|two","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Tab}","log":[],"focus":"button|one","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Space}","log":["one"],"focus":"button|one","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Shift+Tab}","log":[],"focus":"button|two","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Space}","log":["two"],"focus":"button|two","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Escape}","log":["open:false"],"focus":"button|Open","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["open:true","trigger"],"focus":"dialog|Title","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Escape}","log":["open:false"],"focus":"button|Open","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"button|after","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["after"],"focus":"button|after","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Dialog: Escape from a TextField":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":["Open"],"val":["textbox|f=abc"],"open":["dialog"]},{"step":"x","log":["text:abcx"],"focus":"textbox|f","sel":[],"chk":[],"exp":["Open"],"val":["textbox|f=abcx"],"open":["dialog"]},{"step":"{Escape}","log":["dialog:false"],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Escape}","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Dialog: Escape from a TextArea":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":["Open"],"val":["textbox|f=abc"],"open":["dialog"]},{"step":"{Escape}","log":["dialog:false"],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Escape}","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Dialog: Escape from a Button":[{"step":"(mount)","log":[],"focus":"button|first","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Escape}","log":["dialog:false"],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Escape}","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Select inside Dialog":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|Open","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["dialog:true"],"focus":"dialog|Title","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"@focus:button:s","log":[],"focus":"button|s","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Enter}","log":["select:true"],"focus":"option|alpha","sel":[],"chk":[],"exp":["Open","s"],"val":[],"open":["dialog"]},{"step":"{Escape}","log":["select:false"],"focus":"button|s","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Escape}","log":["dialog:false"],"focus":"button|Open","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["dialog:true"],"focus":"dialog|Title","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]}],"Disclosure (React Aria docs markup: Heading > Button)":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|Details","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["expanded:true"],"focus":"button|Details","sel":[],"chk":[],"exp":["Details"],"val":[],"open":[]},{"step":"{Space}","log":["expanded:false"],"focus":"button|Details","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"button|Details","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowLeft}","log":[],"focus":"button|Details","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:button:Details","log":["expanded:true"],"focus":"button|Details","sel":[],"chk":[],"exp":["Details"],"val":[],"open":[]}],"Disclosure (Button directly inside)":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|Details","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["expanded:true"],"focus":"button|Details","sel":[],"chk":[],"exp":["Details"],"val":[],"open":[]},{"step":"{Space}","log":["expanded:false"],"focus":"button|Details","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"button|Details","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowLeft}","log":[],"focus":"button|Details","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:button:Details","log":["expanded:true"],"focus":"button|Details","sel":[],"chk":[],"exp":["Details"],"val":[],"open":[]}],"Tree":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"row|src","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":["expanded:src"],"focus":"row|src","sel":[],"chk":[],"exp":["src"],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"row|src","sel":[],"chk":[],"exp":["src"],"val":[],"open":[]},{"step":"{Space}","log":["sel:src"],"focus":"row|src","sel":["src"],"chk":[],"exp":["src"],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"row|a.ts","sel":["src"],"chk":[],"exp":["src"],"val":[],"open":[]},{"step":"{Space}","log":["sel:a"],"focus":"row|a.ts","sel":["a.ts"],"chk":[],"exp":["src"],"val":[],"open":[]},{"step":"{ArrowLeft}","log":[],"focus":"row|src","sel":["a.ts"],"chk":[],"exp":["src"],"val":[],"open":[]},{"step":"{Space}","log":["sel:src"],"focus":"row|src","sel":["src"],"chk":[],"exp":["src"],"val":[],"open":[]},{"step":"{ArrowLeft}","log":["expanded:"],"focus":"row|src","sel":["src"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"row|docs","sel":["src"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:docs"],"focus":"row|docs","sel":["docs"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{End}","log":[],"focus":"row|docs","sel":["docs"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:"],"focus":"row|docs","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Home}","log":[],"focus":"row|src","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["action:src"],"focus":"row|src","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["action:src"],"focus":"row|src","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"GridList":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"row|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:alpha"],"focus":"row|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"row|bravo","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:alpha+bravo"],"focus":"row|bravo","sel":["alpha","bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":[],"focus":"row|bravo","sel":["alpha","bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":[],"focus":"row|bravo","sel":["alpha","bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":[],"focus":"row|bravo","sel":["alpha","bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+ArrowDown}","log":["sel:alpha+bravo+charlie"],"focus":"row|charlie","sel":["alpha","bravo","charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Ctrl+a}","log":["sel:all"],"focus":"row|charlie","sel":["alpha","bravo","charlie","delta","echo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Escape}","log":["sel:"],"focus":"row|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["action:charlie"],"focus":"row|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"TagGroup":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"row|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"row|bravo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Backspace}","log":["remove:bravo"],"focus":"row|bravo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Delete}","log":["remove:bravo"],"focus":"row|bravo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowLeft}","log":[],"focus":"row|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Delete}","log":["remove:alpha"],"focus":"row|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"NumberField":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":["textbox|n=5"],"open":[]},{"step":"@focus-first","log":[],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=5"],"open":[]},{"step":"{ArrowUp}","log":["v:6"],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=6"],"open":[]},{"step":"{ArrowUp}","log":["v:7"],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=7"],"open":[]},{"step":"{ArrowDown}","log":["v:6"],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=6"],"open":[]},{"step":"{PageUp}","log":["v:7"],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=7"],"open":[]},{"step":"{PageDown}","log":["v:6"],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=6"],"open":[]},{"step":"{Home}","log":["v:0"],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=0"],"open":[]},{"step":"{End}","log":["v:20"],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=20"],"open":[]},{"step":"@clear","log":[],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n="],"open":[]},{"step":"7","log":[],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=7"],"open":[]},{"step":"{Enter}","log":["v:7"],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=7"],"open":[]},{"step":"@clear","log":[],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n="],"open":[]},{"step":"99","log":[],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=99"],"open":[]},{"step":"{Tab}","log":["v:20"],"focus":"button|next","sel":[],"chk":[],"exp":[],"val":["textbox|n=20"],"open":[]}],"NumberField: letters":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":["textbox|n=5"],"open":[]},{"step":"@focus-first","log":[],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n=5"],"open":[]},{"step":"@clear","log":[],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n="],"open":[]},{"step":"abc","log":[],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n="],"open":[]},{"step":"{Enter}","log":["v:NaN"],"focus":"textbox|n","sel":[],"chk":[],"exp":[],"val":["textbox|n="],"open":[]},{"step":"{Tab}","log":[],"focus":"button|next","sel":[],"chk":[],"exp":[],"val":["textbox|n="],"open":[]}],"ToggleButtonGroup":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"radio|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:alpha"],"focus":"radio|alpha","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"radio|bravo","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:bravo"],"focus":"radio|bravo","sel":[],"chk":["bravo"],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"radio|charlie","sel":[],"chk":["bravo"],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["sel:charlie"],"focus":"radio|charlie","sel":[],"chk":["charlie"],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"radio|charlie","sel":[],"chk":["charlie"],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:"],"focus":"radio|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"button|next","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["next"],"focus":"button|next","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Toolbar":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["press:alpha"],"focus":"button|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"button|bravo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["press:bravo"],"focus":"button|bravo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"button|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"button|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["press:charlie"],"focus":"button|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Home}","log":[],"focus":"button|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["press:charlie"],"focus":"button|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{End}","log":[],"focus":"button|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["press:charlie"],"focus":"button|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"button|outside","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["outside"],"focus":"button|outside","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+Tab}","log":[],"focus":"button|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["press:charlie"],"focus":"button|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Table: selection and action":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"row|ann","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:ann"],"focus":"row|ann","sel":["ann"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"row|bob","sel":["ann"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:ann+bob"],"focus":"row|bob","sel":["ann","bob"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":[],"focus":"row|bob","sel":["ann","bob"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":[],"focus":"row|bob","sel":["ann","bob"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":[],"focus":"row|bob","sel":["ann","bob"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}{End}","log":[],"focus":"row|cy","sel":["ann","bob"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:ann+bob+cy"],"focus":"row|cy","sel":["ann","bob","cy"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Ctrl+a}","log":[],"focus":"row|cy","sel":["ann","bob","cy"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Escape}","log":["sel:"],"focus":"row|cy","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Table: reach and sort the header by keyboard":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"row|ann","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowUp}","log":[],"focus":"columnheader|Name","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["sort:name:ascending"],"focus":"columnheader|Name","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"columnheader|Age","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["sort:age:ascending"],"focus":"columnheader|Age","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["sort:age:ascending"],"focus":"columnheader|Age","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"gridcell|31","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["action:ann"],"focus":"gridcell|31","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Table: sort by pointer":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:columnheader:Name","log":["sort:name:ascending"],"focus":"columnheader|Name","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:columnheader:Name","log":["sort:name:ascending"],"focus":"columnheader|Name","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:columnheader:Age","log":["sort:age:ascending"],"focus":"columnheader|Age","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"SearchField":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":["searchbox|q="],"open":[]},{"step":"@focus-first","log":[],"focus":"searchbox|q","sel":[],"chk":[],"exp":[],"val":["searchbox|q="],"open":[]},{"step":"abc","log":["change:a","change:ab","change:abc"],"focus":"searchbox|q","sel":[],"chk":[],"exp":[],"val":["searchbox|q=abc"],"open":[]},{"step":"{Enter}","log":["submit:abc"],"focus":"searchbox|q","sel":[],"chk":[],"exp":[],"val":["searchbox|q=abc"],"open":[]},{"step":"{Escape}","log":["change:","clear"],"focus":"searchbox|q","sel":[],"chk":[],"exp":[],"val":["searchbox|q="],"open":[]},{"step":"{Escape}","log":[],"focus":"searchbox|q","sel":[],"chk":[],"exp":[],"val":["searchbox|q="],"open":[]}],"Tab order and disabled":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|a","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["press:a"],"focus":"button|a","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"button|c","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["press:c"],"focus":"button|c","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"div|focusable div","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"x","log":["div:x"],"focus":"div|focusable div","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":["div:Tab"],"focus":"link|link","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["link"],"focus":"link|link","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+Tab}","log":[],"focus":"link|link","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+Tab}","log":[],"focus":"div|focusable div","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+Tab}","log":["div:Shift","div:Tab"],"focus":"button|c","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+Tab}","log":[],"focus":"button|a","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+Tab}","log":[],"focus":"link|link","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Initial focus: no Tab, Space":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Tab}","log":[],"focus":"button|first","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["first"],"focus":"button|first","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Edit: caret after autofocus":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"|","log":["v:hello brave new world|"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world|"],"open":[]}],"Edit: Home":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Home}|","log":["v:|hello brave new world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=|hello brave new world"],"open":[]}],"Edit: End":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Home}{End}|","log":["v:hello brave new world|"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world|"],"open":[]}],"Edit: ArrowLeft":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{ArrowLeft}|","log":["v:hello brave new worl|d"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new worl|d"],"open":[]}],"Edit: Ctrl+ArrowLeft":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Ctrl+ArrowLeft}|","log":["v:hello brave new |world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new |world"],"open":[]}],"Edit: Ctrl+ArrowRight from start":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Home}{Ctrl+ArrowRight}|","log":["v:hello| brave new world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello| brave new world"],"open":[]}],"Edit: Backspace":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Backspace}","log":["v:hello brave new worl"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new worl"],"open":[]}],"Edit: Delete at start":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Home}{Delete}","log":["v:ello brave new world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=ello brave new world"],"open":[]}],"Edit: Ctrl+Delete at start":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Home}{Ctrl+Delete}","log":["v: brave new world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f= brave new world"],"open":[]}],"Edit: Ctrl+a then Backspace (select all)":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Ctrl+a}{Backspace}","log":["v:"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f="],"open":[]}],"Edit: Ctrl+a then caret":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Ctrl+a}|","log":["v:|"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=|"],"open":[]}],"Edit: Shift+ArrowLeft x3 then X":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Shift+ArrowLeft}{Shift+ArrowLeft}{Shift+ArrowLeft}X","log":["v:hello brave new woX"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new woX"],"open":[]}],"Edit: Shift+Home then X":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Shift+Home}X","log":["v:X"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=X"],"open":[]}],"Edit: Shift+End from start then X":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Home}{Shift+End}X","log":["v:X"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=X"],"open":[]}],"Edit: Ctrl+Shift+ArrowLeft then X":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Ctrl+Shift+ArrowLeft}X","log":["v:hello brave new X"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new X"],"open":[]}],"Edit: selection then ArrowLeft collapses":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Shift+ArrowLeft}{Shift+ArrowLeft}{Shift+ArrowLeft}{ArrowLeft}|","log":["v:hello brave new wo|rld"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new wo|rld"],"open":[]}],"Edit: selection then ArrowRight collapses":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Shift+ArrowLeft}{Shift+ArrowLeft}{Shift+ArrowLeft}{ArrowRight}|","log":["v:hello brave new world|"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world|"],"open":[]}],"Edit: type then Ctrl+z":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":" abc{Ctrl+z}","log":["v:hello brave new world ","v:hello brave new world a","v:hello brave new world ab","v:hello brave new world abc","v:hello brave new world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]}],"Edit: type, Ctrl+z, Ctrl+y":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":" abc{Ctrl+z}{Ctrl+y}","log":["v:hello brave new world ","v:hello brave new world a","v:hello brave new world ab","v:hello brave new world abc","v:hello brave new world","v:hello brave new world abc"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world abc"],"open":[]}],"Edit: Backspace x2 then Ctrl+z":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Backspace}{Backspace}{Ctrl+z}","log":["v:hello brave new worl","v:hello brave new wor","v:hello brave new world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]}],"Edit: Ctrl+e from start":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Home}{Ctrl+e}|","log":["v:|hello brave new world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=|hello brave new world"],"open":[]}],"Edit: Ctrl+k from middle":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Ctrl+ArrowLeft}{Ctrl+k}","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]}],"Edit: Ctrl+u":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Ctrl+u}","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]}],"Edit: Ctrl+w":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Ctrl+w}","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]}],"Edit: Enter in single-line":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Enter}|","log":["v:hello brave new world|"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world|"],"open":[]}],"Edit: Tab leaves":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Tab}|","log":[],"focus":"button|next","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]}],"Edit: click on character 6 then caret":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"@clickchar:hello brave new world:6","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"|","log":["v:hello |brave new world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello |brave new world"],"open":[]}],"Edit: TA caret after autofocus":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"|","log":["v:|line one\nline two is longer\nthree"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=|line one\nline two is longer\nthree"],"open":[]}],"Edit: TA Enter":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{Enter}|","log":["v:line one\nline two is longer\nthree\n","v:line one\nline two is longer\nthree\n|"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree\n|"],"open":[]}],"Edit: TA ArrowUp":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{ArrowUp}|","log":["v:line one\nline |two is longer\nthree"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline |two is longer\nthree"],"open":[]}],"Edit: TA ArrowUp x2":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{ArrowUp}{ArrowUp}|","log":["v:line |one\nline two is longer\nthree"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line |one\nline two is longer\nthree"],"open":[]}],"Edit: TA ArrowUp at first line":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{ArrowUp}{ArrowUp}{ArrowUp}|","log":["v:|line one\nline two is longer\nthree"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=|line one\nline two is longer\nthree"],"open":[]}],"Edit: TA Home after Up":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{ArrowUp}{Home}|","log":["v:line one\n|line two is longer\nthree"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\n|line two is longer\nthree"],"open":[]}],"Edit: TA End after Up":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{ArrowUp}{End}|","log":["v:line one\nline two is longer|\nthree"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer|\nthree"],"open":[]}],"Edit: TA Shift+Home after Up then X":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{ArrowUp}{Shift+Home}X","log":["v:line one\nXtwo is longer\nthree"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nXtwo is longer\nthree"],"open":[]}],"Edit: TA Ctrl+Home":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{Ctrl+Home}|","log":["v:|line one\nline two is longer\nthree"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=|line one\nline two is longer\nthree"],"open":[]}],"Edit: TA Ctrl+End":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{Ctrl+Home}{Ctrl+End}|","log":["v:line one\nline two is longer\nthree|"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree|"],"open":[]}],"Edit: TA Ctrl+a then Backspace":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{Ctrl+a}{Backspace}","log":["v:"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f="],"open":[]}],"Edit: TA Shift+ArrowUp then X":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{Shift+ArrowUp}X","log":["v:line one\nline X"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline X"],"open":[]}],"Edit: TA PageUp":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{PageUp}|","log":["v:|line one\nline two is longer\nthree"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=|line one\nline two is longer\nthree"],"open":[]}],"Edit: TA PageDown from top":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{Ctrl+Home}{PageDown}|","log":["v:line one\nline two is longer\nthree|"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree|"],"open":[]}],"Edit: TA Tab":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]},{"step":"{Ctrl+End}{Tab}|","log":[],"focus":"button|next","sel":[],"chk":[],"exp":[],"val":["textbox|f=line one\nline two is longer\nthree"],"open":[]}],"Pointer: ListBox toggle mode, Shift+click":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:alpha","log":["sel:alpha"],"focus":"option|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click+shift:option:charlie","log":["sel:alpha+bravo+charlie"],"focus":"option|charlie","sel":["alpha","bravo","charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click+ctrl:option:echo","log":["sel:alpha+bravo+charlie+echo"],"focus":"option|echo","sel":["alpha","bravo","charlie","echo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:bravo","log":["sel:alpha+charlie+echo"],"focus":"option|bravo","sel":["alpha","charlie","echo"],"chk":[],"exp":[],"val":[],"open":[]}],"Pointer: ListBox replace mode, modifiers":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:alpha","log":["sel:alpha"],"focus":"option|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click+shift:option:charlie","log":["sel:alpha+bravo+charlie"],"focus":"option|charlie","sel":["alpha","bravo","charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click+ctrl:option:echo","log":["sel:alpha+bravo+charlie+echo"],"focus":"option|echo","sel":["alpha","bravo","charlie","echo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click+ctrl:option:alpha","log":["sel:bravo+charlie+echo"],"focus":"option|alpha","sel":["bravo","charlie","echo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:bravo","log":["sel:bravo"],"focus":"option|bravo","sel":["bravo"],"chk":[],"exp":[],"val":[],"open":[]}],"Pointer: GridList replace mode, double click acts":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:row:alpha","log":["sel:alpha"],"focus":"row|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:row:charlie","log":["sel:charlie"],"focus":"row|charlie","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@dblclick:row:charlie","log":["action:charlie"],"focus":"row|charlie","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["action:charlie"],"focus":"row|charlie","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]}],"Keyboard: ListBox replace mode":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":["sel:alpha"],"focus":"option|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":["sel:bravo"],"focus":"option|bravo","sel":["bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+ArrowDown}","log":["sel:bravo+charlie"],"focus":"option|charlie","sel":["bravo","charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":["sel:delta"],"focus":"option|delta","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Ctrl+ArrowDown}","log":[],"focus":"option|echo","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Escape}","log":["sel:"],"focus":"option|echo","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Pointer: ListBox click acts when nothing is selected":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:bravo","log":["action:bravo"],"focus":"option|bravo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:bravo"],"focus":"option|bravo","sel":["bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:charlie","log":["sel:bravo+charlie"],"focus":"option|charlie","sel":["bravo","charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:bravo","log":["sel:charlie"],"focus":"option|bravo","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:charlie","log":["sel:"],"focus":"option|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"ListBox: ends and a disabled item":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"option|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"option|charlie","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowUp}","log":[],"focus":"option|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowUp}","log":[],"focus":"option|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{End}","log":[],"focus":"option|echo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"option|echo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:option:bravo","log":[],"focus":"option|echo","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Menu: ends, a disabled item, hover":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["open:true"],"focus":"menuitem|alpha","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{ArrowDown}","log":[],"focus":"menuitem|charlie","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{End}","log":[],"focus":"menuitem|echo","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{ArrowDown}","log":[],"focus":"menuitem|alpha","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{ArrowUp}","log":[],"focus":"menuitem|echo","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"@hover:menuitem:charlie","log":[],"focus":"menuitem|charlie","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"{ArrowDown}","log":[],"focus":"menuitem|delta","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"@click:menuitem:bravo","log":[],"focus":"menuitem|delta","sel":[],"chk":[],"exp":["Actions"],"val":[],"open":["dialog","menu"]},{"step":"@clickcorner","log":["open:false"],"focus":"button|Actions","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Select: pointer and outside press":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:button:s","log":["open:true"],"focus":"listbox|s","sel":[],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"@click:option:charlie","log":["sel:charlie","open:false"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:button:s","log":["open:true"],"focus":"option|charlie","sel":["charlie"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"@clickcorner","log":["open:false"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:button:s","log":["open:true"],"focus":"option|charlie","sel":["charlie"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"@click:button:s","log":["open:false"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Dialog: outside press, not dismissable":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:button:Open","log":["open:true"],"focus":"dialog|Title","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"@clickcorner","log":[],"focus":"dialog|Title","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"{Escape}","log":["open:false"],"focus":"button|Open","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Dialog: outside press, isDismissable":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:button:Open","log":["open:true"],"focus":"dialog|Title","sel":[],"chk":[],"exp":["Open"],"val":[],"open":["dialog"]},{"step":"@clickcorner","log":["open:false"],"focus":"button|Open","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Tabs: manual activation and a disabled tab":[{"step":"(mount)","log":["tab:alpha"],"focus":"none","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"tab|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"tab|charlie","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["tab:charlie"],"focus":"tab|charlie","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"tab|delta","sel":["charlie"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["tab:delta"],"focus":"tab|delta","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:tab:bravo","log":[],"focus":"tab|delta","sel":["delta"],"chk":[],"exp":[],"val":[],"open":[]}],"RadioGroup: a disabled radio":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"radio|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":["value:charlie"],"focus":"radio|charlie","sel":[],"chk":["charlie"],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":["value:alpha"],"focus":"radio|alpha","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"@click:radio:bravo","log":[],"focus":"radio|alpha","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"@click:radio:charlie","log":["value:charlie"],"focus":"radio|charlie","sel":[],"chk":["charlie"],"exp":[],"val":[],"open":[]}],"Pointer: Table row click and header":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:row:bob","log":["action:bob"],"focus":"rowheader|bob","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:row:ann","log":["action:ann"],"focus":"rowheader|ann","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:columnheader:Name","log":["sort:name:ascending"],"focus":"columnheader|Name","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@click:row:bob","log":["action:bob"],"focus":"rowheader|bob","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"ListBox multiple: Shift+End and Ctrl+Shift+End":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"option|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"option|bravo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:bravo"],"focus":"option|bravo","sel":["bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Shift+End}","log":[],"focus":"option|echo","sel":["bravo"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Escape}","log":["sel:"],"focus":"option|echo","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Home}{Space}","log":["sel:alpha"],"focus":"option|alpha","sel":["alpha"],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Ctrl+Shift+End}","log":["sel:alpha+bravo+charlie+delta+echo"],"focus":"option|echo","sel":["alpha","bravo","charlie","delta","echo"],"chk":[],"exp":[],"val":[],"open":[]}],"ToggleButtonGroup: multiple, vertical":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|alpha","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:alpha"],"focus":"button|alpha","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"button|bravo","sel":[],"chk":["alpha"],"exp":[],"val":[],"open":[]},{"step":"{Space}","log":["sel:alpha+bravo"],"focus":"button|bravo","sel":[],"chk":["alpha","bravo"],"exp":[],"val":[],"open":[]}],"Edit: typed one key at a time, then Ctrl+z twice":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":" ","log":["v:hello brave new world "],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world "],"open":[]},{"step":"a","log":["v:hello brave new world a"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world a"],"open":[]},{"step":"b","log":["v:hello brave new world ab"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world ab"],"open":[]},{"step":"c","log":["v:hello brave new world abc"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world abc"],"open":[]},{"step":"{Ctrl+z}","log":["v:hello brave new world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Ctrl+z}","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]}],"Edit: Backspace three times, one at a time, then Ctrl+z":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"{Backspace}","log":["v:hello brave new worl"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new worl"],"open":[]},{"step":"{Backspace}","log":["v:hello brave new wor"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new wor"],"open":[]},{"step":"{Backspace}","log":["v:hello brave new wo"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new wo"],"open":[]},{"step":"{Ctrl+z}","log":["v:hello brave new world"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]}],"Edit: the platform's select-all, then X":[{"step":"(mount)","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"@selectall","log":[],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=hello brave new world"],"open":[]},{"step":"X","log":["v:X"],"focus":"textbox|f","sel":[],"chk":[],"exp":[],"val":["textbox|f=X"],"open":[]}],"Table: reach the header through a cell":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"row|ann","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"rowheader|ann","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowUp}","log":[],"focus":"columnheader|Name","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["sort:name:ascending"],"focus":"columnheader|Name","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowRight}","log":[],"focus":"columnheader|Age","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{Enter}","log":["sort:age:ascending"],"focus":"columnheader|Age","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"{ArrowDown}","log":[],"focus":"gridcell|31","sel":[],"chk":[],"exp":[],"val":[],"open":[]}],"Select: Space right after a type-ahead letter":[{"step":"(mount)","log":[],"focus":"none","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"@focus-first","log":[],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]},{"step":"c{Space}","log":["sel:charlie","open:true"],"focus":"option|charlie","sel":["charlie"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"@wait:1300","log":[],"focus":"option|charlie","sel":["charlie"],"chk":[],"exp":["s"],"val":[],"open":["dialog"]},{"step":"{Space}","log":["open:false"],"focus":"button|s","sel":[],"chk":[],"exp":[],"val":[],"open":[]}]}}
+{
+  "versions": { "react-aria-components": "1.23.0", "react": "19.3.1", "chrome": "159.0.8154.112" },
+  "trace": {
+    "Tabs": [
+      {
+        "step": "(mount)",
+        "log": ["tab:alpha"],
+        "focus": "none",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "tab|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": ["tab:bravo"],
+        "focus": "tab|bravo",
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": ["tab:charlie"],
+        "focus": "tab|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{End}",
+        "log": ["tab:delta"],
+        "focus": "tab|delta",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": ["tab:alpha"],
+        "focus": "tab|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Home}",
+        "log": ["tab:alpha"],
+        "focus": "tab|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}",
+        "log": ["tab:delta"],
+        "focus": "tab|delta",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "tab|delta",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:tab:bravo",
+        "log": ["tab:bravo"],
+        "focus": "tab|bravo",
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "tabpanel|bravo",
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "ListBox single + action": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}{ArrowDown}",
+        "log": [],
+        "focus": "option|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:charlie"],
+        "focus": "option|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "option|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "option|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{End}",
+        "log": [],
+        "focus": "option|echo",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:echo"],
+        "focus": "option|echo",
+        "sel": ["echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Home}{Space}",
+        "log": ["sel:alpha"],
+        "focus": "option|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": [],
+        "focus": "option|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:"],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{PageDown}",
+        "log": [],
+        "focus": "option|echo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": [],
+        "focus": "option|echo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "ListBox single, no action": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "option|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sel:bravo"],
+        "focus": "option|bravo",
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sel:"],
+        "focus": "option|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:bravo"],
+        "focus": "option|bravo",
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}{Space}",
+        "log": ["sel:charlie"],
+        "focus": "option|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["sel:"],
+        "focus": "option|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "ListBox typeahead": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "d",
+        "log": [],
+        "focus": "option|delta",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": [],
+        "focus": "option|delta",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@wait:1300",
+        "log": [],
+        "focus": "option|delta",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:delta"],
+        "focus": "option|delta",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "c",
+        "log": [],
+        "focus": "option|charlie",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "h",
+        "log": [],
+        "focus": "option|charlie",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@wait:1300",
+        "log": [],
+        "focus": "option|charlie",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "e",
+        "log": [],
+        "focus": "option|echo",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sel:echo"],
+        "focus": "option|echo",
+        "sel": ["echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "ListBox multiple": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:alpha"],
+        "focus": "option|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}{Space}",
+        "log": ["sel:alpha+bravo"],
+        "focus": "option|bravo",
+        "sel": ["alpha", "bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowDown}",
+        "log": ["sel:alpha+bravo+charlie"],
+        "focus": "option|charlie",
+        "sel": ["alpha", "bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+a}",
+        "log": ["sel:all"],
+        "focus": "option|charlie",
+        "sel": ["alpha", "bravo", "charlie", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["sel:"],
+        "focus": "option|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+End}",
+        "log": [],
+        "focus": "option|echo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:alpha",
+        "log": ["sel:alpha"],
+        "focus": "option|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:alpha",
+        "log": ["sel:"],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Menu": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["open:true"],
+        "focus": "menuitem|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "menuitem|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{Enter}",
+        "log": ["action:bravo", "open:false"],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["open:true"],
+        "focus": "menuitem|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{End}",
+        "log": [],
+        "focus": "menuitem|echo",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{Enter}",
+        "log": ["action:echo", "open:false"],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["open:true"],
+        "focus": "menuitem|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "c",
+        "log": [],
+        "focus": "menuitem|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{Enter}",
+        "log": ["action:charlie", "open:false"],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": ["open:true"],
+        "focus": "menuitem|echo",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["open:false"],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["open:true"],
+        "focus": "menuitem|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "menuitem|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{Space}",
+        "log": ["action:alpha", "open:false"],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Menu: Shift+Tab while open": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|prev",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["open:true"],
+        "focus": "menuitem|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{Shift+Tab}",
+        "log": [],
+        "focus": "menuitem|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{Space}",
+        "log": ["action:alpha", "open:false"],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Menu: pointer": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:Actions",
+        "log": ["open:true"],
+        "focus": "menu|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "@click:menuitem:charlie",
+        "log": ["action:charlie", "open:false"],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:Actions",
+        "log": ["open:true"],
+        "focus": "menu|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "@click:button:Actions",
+        "log": ["open:false"],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "RadioGroup": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "radio|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["value:alpha"],
+        "focus": "radio|alpha",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["value:bravo"],
+        "focus": "radio|bravo",
+        "sel": [],
+        "chk": ["bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": ["value:charlie"],
+        "focus": "radio|charlie",
+        "sel": [],
+        "chk": ["charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["value:alpha"],
+        "focus": "radio|alpha",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": ["value:charlie"],
+        "focus": "radio|charlie",
+        "sel": [],
+        "chk": ["charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}",
+        "log": ["value:bravo"],
+        "focus": "radio|bravo",
+        "sel": [],
+        "chk": ["bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|next",
+        "sel": [],
+        "chk": ["bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+Tab}",
+        "log": [],
+        "focus": "radio|bravo",
+        "sel": [],
+        "chk": ["bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:radio:alpha",
+        "log": ["value:alpha"],
+        "focus": "radio|alpha",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Checkbox and Switch": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "checkbox|accept",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["checkbox:true"],
+        "focus": "checkbox|accept",
+        "sel": [],
+        "chk": ["accept"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "checkbox|accept",
+        "sel": [],
+        "chk": ["accept"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "switch|notify",
+        "sel": [],
+        "chk": ["accept"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["switch:true"],
+        "focus": "switch|notify",
+        "sel": [],
+        "chk": ["accept", "notify"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "switch|notify",
+        "sel": [],
+        "chk": ["accept", "notify"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:checkbox:accept",
+        "log": ["checkbox:false"],
+        "focus": "checkbox|accept",
+        "sel": [],
+        "chk": ["notify"],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "CheckboxGroup": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "checkbox|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["values:alpha"],
+        "focus": "checkbox|alpha",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "checkbox|alpha",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "checkbox|bravo",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["values:alpha+bravo"],
+        "focus": "checkbox|bravo",
+        "sel": [],
+        "chk": ["alpha", "bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "checkbox|charlie",
+        "sel": [],
+        "chk": ["alpha", "bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["values:alpha+bravo+charlie"],
+        "focus": "checkbox|charlie",
+        "sel": [],
+        "chk": ["alpha", "bravo", "charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+Tab}",
+        "log": [],
+        "focus": "checkbox|bravo",
+        "sel": [],
+        "chk": ["alpha", "bravo", "charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["values:alpha+charlie"],
+        "focus": "checkbox|bravo",
+        "sel": [],
+        "chk": ["alpha", "charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Slider": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=50"],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "slider|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=50"],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": ["v:51"],
+        "focus": "slider|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=51"],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": ["v:52"],
+        "focus": "slider|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=52"],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}{ArrowLeft}",
+        "log": ["v:51", "v:50"],
+        "focus": "slider|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=50"],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["v:49"],
+        "focus": "slider|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=49"],
+        "open": []
+      },
+      {
+        "step": "{PageUp}",
+        "log": ["v:59"],
+        "focus": "slider|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=59"],
+        "open": []
+      },
+      {
+        "step": "{PageDown}",
+        "log": ["v:49"],
+        "focus": "slider|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=49"],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowRight}",
+        "log": ["v:59"],
+        "focus": "slider|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=59"],
+        "open": []
+      },
+      {
+        "step": "{Home}",
+        "log": ["v:0"],
+        "focus": "slider|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=0"],
+        "open": []
+      },
+      {
+        "step": "{End}",
+        "log": ["v:100"],
+        "focus": "slider|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["slider|s=100"],
+        "open": []
+      }
+    ],
+    "Select": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "c",
+        "log": ["sel:charlie"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@wait:1300",
+        "log": [],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["open:true"],
+        "focus": "option|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "option|delta",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sel:delta", "open:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["open:true"],
+        "focus": "option|delta",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["open:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["open:true"],
+        "focus": "option|delta",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "e",
+        "log": [],
+        "focus": "option|echo",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sel:echo", "open:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": ["open:true"],
+        "focus": "option|echo",
+        "sel": ["echo"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["open:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Alt+ArrowDown}",
+        "log": ["open:true"],
+        "focus": "option|echo",
+        "sel": ["echo"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["open:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Select: Tab while open": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["open:true"],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "option|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "option|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:bravo", "open:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Select: closed arrows": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": ["sel:alpha"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": ["sel:bravo"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}",
+        "log": ["sel:alpha"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|next",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["next"],
+        "focus": "button|next",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "ComboBox": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["open:true"],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["c"],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "option|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": ["c"],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sel:bravo", "open:false", "input:bravo"],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c=bravo"],
+        "open": []
+      },
+      {
+        "step": "@clear",
+        "log": ["input:", "open:true", "sel:null"],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": ["c"],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "ch",
+        "log": ["input:c", "input:ch"],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": ["c"],
+        "val": ["combobox|c=ch"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["input:", "open:false"],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "@clear",
+        "log": [],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "de",
+        "log": ["input:d", "open:true", "input:de"],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": ["c"],
+        "val": ["combobox|c=de"],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["input:", "open:false"],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": [],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "{Alt+ArrowDown}",
+        "log": [],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": [],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": ["open:true"],
+        "focus": "option|echo",
+        "sel": [],
+        "chk": [],
+        "exp": ["c"],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["open:false"],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "b",
+        "log": ["input:b", "open:true"],
+        "focus": "combobox|c",
+        "sel": [],
+        "chk": [],
+        "exp": ["c"],
+        "val": ["combobox|c=b"],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": ["input:", "open:false"],
+        "focus": "button|next",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["next"],
+        "focus": "button|next",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["combobox|c="],
+        "open": []
+      }
+    ],
+    "Dialog": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|before",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|Open",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["open:true", "trigger"],
+        "focus": "dialog|Title",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "@focus:button:one",
+        "log": [],
+        "focus": "button|one",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Space}",
+        "log": ["one"],
+        "focus": "button|one",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|two",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Space}",
+        "log": ["two"],
+        "focus": "button|two",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|one",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Space}",
+        "log": ["one"],
+        "focus": "button|one",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Shift+Tab}",
+        "log": [],
+        "focus": "button|two",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Space}",
+        "log": ["two"],
+        "focus": "button|two",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["open:false"],
+        "focus": "button|Open",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["open:true", "trigger"],
+        "focus": "dialog|Title",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["open:false"],
+        "focus": "button|Open",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|after",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["after"],
+        "focus": "button|after",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Dialog: Escape from a TextField": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": ["textbox|f=abc"],
+        "open": ["dialog"]
+      },
+      {
+        "step": "x",
+        "log": ["text:abcx"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": ["textbox|f=abcx"],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["dialog:false"],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Dialog: Escape from a TextArea": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": ["textbox|f=abc"],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["dialog:false"],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Dialog: Escape from a Button": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "button|first",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["dialog:false"],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Select inside Dialog": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|Open",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["dialog:true"],
+        "focus": "dialog|Title",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "@focus:button:s",
+        "log": [],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Enter}",
+        "log": ["select:true"],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open", "s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["select:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["dialog:false"],
+        "focus": "button|Open",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["dialog:true"],
+        "focus": "dialog|Title",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      }
+    ],
+    "Disclosure (React Aria docs markup: Heading > Button)": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["expanded:true"],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": ["Details"],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["expanded:false"],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}",
+        "log": [],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:Details",
+        "log": ["expanded:true"],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": ["Details"],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Disclosure (Button directly inside)": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["expanded:true"],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": ["Details"],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["expanded:false"],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}",
+        "log": [],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:Details",
+        "log": ["expanded:true"],
+        "focus": "button|Details",
+        "sel": [],
+        "chk": [],
+        "exp": ["Details"],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Tree": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|src",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": ["expanded:src"],
+        "focus": "row|src",
+        "sel": [],
+        "chk": [],
+        "exp": ["src"],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "row|src",
+        "sel": [],
+        "chk": [],
+        "exp": ["src"],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:src"],
+        "focus": "row|src",
+        "sel": ["src"],
+        "chk": [],
+        "exp": ["src"],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "row|a.ts",
+        "sel": ["src"],
+        "chk": [],
+        "exp": ["src"],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:a"],
+        "focus": "row|a.ts",
+        "sel": ["a.ts"],
+        "chk": [],
+        "exp": ["src"],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}",
+        "log": [],
+        "focus": "row|src",
+        "sel": ["a.ts"],
+        "chk": [],
+        "exp": ["src"],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:src"],
+        "focus": "row|src",
+        "sel": ["src"],
+        "chk": [],
+        "exp": ["src"],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}",
+        "log": ["expanded:"],
+        "focus": "row|src",
+        "sel": ["src"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "row|docs",
+        "sel": ["src"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:docs"],
+        "focus": "row|docs",
+        "sel": ["docs"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{End}",
+        "log": [],
+        "focus": "row|docs",
+        "sel": ["docs"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:"],
+        "focus": "row|docs",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Home}",
+        "log": [],
+        "focus": "row|src",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["action:src"],
+        "focus": "row|src",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["action:src"],
+        "focus": "row|src",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "GridList": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:alpha"],
+        "focus": "row|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "row|bravo",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:alpha+bravo"],
+        "focus": "row|bravo",
+        "sel": ["alpha", "bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "row|bravo",
+        "sel": ["alpha", "bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "row|bravo",
+        "sel": ["alpha", "bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "row|bravo",
+        "sel": ["alpha", "bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowDown}",
+        "log": ["sel:alpha+bravo+charlie"],
+        "focus": "row|charlie",
+        "sel": ["alpha", "bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+a}",
+        "log": ["sel:all"],
+        "focus": "row|charlie",
+        "sel": ["alpha", "bravo", "charlie", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["sel:"],
+        "focus": "row|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["action:charlie"],
+        "focus": "row|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "TagGroup": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "row|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Backspace}",
+        "log": ["remove:bravo"],
+        "focus": "row|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Delete}",
+        "log": ["remove:bravo"],
+        "focus": "row|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}",
+        "log": [],
+        "focus": "row|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Delete}",
+        "log": ["remove:alpha"],
+        "focus": "row|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "NumberField": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=5"],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=5"],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": ["v:6"],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=6"],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": ["v:7"],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=7"],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["v:6"],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=6"],
+        "open": []
+      },
+      {
+        "step": "{PageUp}",
+        "log": ["v:7"],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=7"],
+        "open": []
+      },
+      {
+        "step": "{PageDown}",
+        "log": ["v:6"],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=6"],
+        "open": []
+      },
+      {
+        "step": "{Home}",
+        "log": ["v:0"],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=0"],
+        "open": []
+      },
+      {
+        "step": "{End}",
+        "log": ["v:20"],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=20"],
+        "open": []
+      },
+      {
+        "step": "@clear",
+        "log": [],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n="],
+        "open": []
+      },
+      {
+        "step": "7",
+        "log": [],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=7"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["v:7"],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=7"],
+        "open": []
+      },
+      {
+        "step": "@clear",
+        "log": [],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n="],
+        "open": []
+      },
+      {
+        "step": "99",
+        "log": [],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=99"],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": ["v:20"],
+        "focus": "button|next",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=20"],
+        "open": []
+      }
+    ],
+    "NumberField: letters": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=5"],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n=5"],
+        "open": []
+      },
+      {
+        "step": "@clear",
+        "log": [],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n="],
+        "open": []
+      },
+      {
+        "step": "abc",
+        "log": [],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n="],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["v:NaN"],
+        "focus": "textbox|n",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n="],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|next",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|n="],
+        "open": []
+      }
+    ],
+    "ToggleButtonGroup": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "radio|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:alpha"],
+        "focus": "radio|alpha",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "radio|bravo",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:bravo"],
+        "focus": "radio|bravo",
+        "sel": [],
+        "chk": ["bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "radio|charlie",
+        "sel": [],
+        "chk": ["bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sel:charlie"],
+        "focus": "radio|charlie",
+        "sel": [],
+        "chk": ["charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "radio|charlie",
+        "sel": [],
+        "chk": ["charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:"],
+        "focus": "radio|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|next",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["next"],
+        "focus": "button|next",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Toolbar": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["press:alpha"],
+        "focus": "button|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "button|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["press:bravo"],
+        "focus": "button|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "button|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "button|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["press:charlie"],
+        "focus": "button|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Home}",
+        "log": [],
+        "focus": "button|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["press:charlie"],
+        "focus": "button|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{End}",
+        "log": [],
+        "focus": "button|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["press:charlie"],
+        "focus": "button|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|outside",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["outside"],
+        "focus": "button|outside",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+Tab}",
+        "log": [],
+        "focus": "button|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["press:charlie"],
+        "focus": "button|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Table: selection and action": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|ann",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:ann"],
+        "focus": "row|ann",
+        "sel": ["ann"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "row|bob",
+        "sel": ["ann"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:ann+bob"],
+        "focus": "row|bob",
+        "sel": ["ann", "bob"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "row|bob",
+        "sel": ["ann", "bob"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "row|bob",
+        "sel": ["ann", "bob"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "row|bob",
+        "sel": ["ann", "bob"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}{End}",
+        "log": [],
+        "focus": "row|cy",
+        "sel": ["ann", "bob"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:ann+bob+cy"],
+        "focus": "row|cy",
+        "sel": ["ann", "bob", "cy"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+a}",
+        "log": [],
+        "focus": "row|cy",
+        "sel": ["ann", "bob", "cy"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["sel:"],
+        "focus": "row|cy",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Table: reach and sort the header by keyboard": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|ann",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": [],
+        "focus": "columnheader|Name",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sort:name:ascending"],
+        "focus": "columnheader|Name",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "columnheader|Age",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sort:age:ascending"],
+        "focus": "columnheader|Age",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sort:age:ascending"],
+        "focus": "columnheader|Age",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "gridcell|31",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["action:ann"],
+        "focus": "gridcell|31",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Table: sort by pointer": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:columnheader:Name",
+        "log": ["sort:name:ascending"],
+        "focus": "columnheader|Name",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:columnheader:Name",
+        "log": ["sort:name:ascending"],
+        "focus": "columnheader|Name",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:columnheader:Age",
+        "log": ["sort:age:ascending"],
+        "focus": "columnheader|Age",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "SearchField": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "searchbox|q",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "abc",
+        "log": ["change:a", "change:ab", "change:abc"],
+        "focus": "searchbox|q",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=abc"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit:abc"],
+        "focus": "searchbox|q",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=abc"],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["change:", "clear"],
+        "focus": "searchbox|q",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": [],
+        "focus": "searchbox|q",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      }
+    ],
+    "Tab order and disabled": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|a",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["press:a"],
+        "focus": "button|a",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["press:c"],
+        "focus": "button|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "div|focusable div",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "x",
+        "log": ["div:x"],
+        "focus": "div|focusable div",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": ["div:Tab"],
+        "focus": "link|link",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["link"],
+        "focus": "link|link",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+Tab}",
+        "log": [],
+        "focus": "link|link",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+Tab}",
+        "log": [],
+        "focus": "div|focusable div",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+Tab}",
+        "log": ["div:Shift", "div:Tab"],
+        "focus": "button|c",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+Tab}",
+        "log": [],
+        "focus": "button|a",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+Tab}",
+        "log": [],
+        "focus": "link|link",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Initial focus: no Tab, Space": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|first",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["first"],
+        "focus": "button|first",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Edit: caret after autofocus": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "|",
+        "log": ["v:hello brave new world|"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world|"],
+        "open": []
+      }
+    ],
+    "Edit: Home": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Home}|",
+        "log": ["v:|hello brave new world"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=|hello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: End": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Home}{End}|",
+        "log": ["v:hello brave new world|"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world|"],
+        "open": []
+      }
+    ],
+    "Edit: ArrowLeft": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}|",
+        "log": ["v:hello brave new worl|d"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new worl|d"],
+        "open": []
+      }
+    ],
+    "Edit: Ctrl+ArrowLeft": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+ArrowLeft}|",
+        "log": ["v:hello brave new |world"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new |world"],
+        "open": []
+      }
+    ],
+    "Edit: Ctrl+ArrowRight from start": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Home}{Ctrl+ArrowRight}|",
+        "log": ["v:hello| brave new world"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello| brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: Backspace": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Backspace}",
+        "log": ["v:hello brave new worl"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new worl"],
+        "open": []
+      }
+    ],
+    "Edit: Delete at start": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Home}{Delete}",
+        "log": ["v:ello brave new world"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=ello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: Ctrl+Delete at start": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Home}{Ctrl+Delete}",
+        "log": ["v: brave new world"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f= brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: Ctrl+a then Backspace (select all)": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+a}{Backspace}",
+        "log": ["v:"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f="],
+        "open": []
+      }
+    ],
+    "Edit: Ctrl+a then caret": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+a}|",
+        "log": ["v:|"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=|"],
+        "open": []
+      }
+    ],
+    "Edit: Shift+ArrowLeft x3 then X": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowLeft}{Shift+ArrowLeft}{Shift+ArrowLeft}X",
+        "log": ["v:hello brave new woX"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new woX"],
+        "open": []
+      }
+    ],
+    "Edit: Shift+Home then X": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Shift+Home}X",
+        "log": ["v:X"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=X"],
+        "open": []
+      }
+    ],
+    "Edit: Shift+End from start then X": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Home}{Shift+End}X",
+        "log": ["v:X"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=X"],
+        "open": []
+      }
+    ],
+    "Edit: Ctrl+Shift+ArrowLeft then X": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+Shift+ArrowLeft}X",
+        "log": ["v:hello brave new X"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new X"],
+        "open": []
+      }
+    ],
+    "Edit: selection then ArrowLeft collapses": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowLeft}{Shift+ArrowLeft}{Shift+ArrowLeft}{ArrowLeft}|",
+        "log": ["v:hello brave new wo|rld"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new wo|rld"],
+        "open": []
+      }
+    ],
+    "Edit: selection then ArrowRight collapses": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowLeft}{Shift+ArrowLeft}{Shift+ArrowLeft}{ArrowRight}|",
+        "log": ["v:hello brave new world|"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world|"],
+        "open": []
+      }
+    ],
+    "Edit: type then Ctrl+z": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": " abc{Ctrl+z}",
+        "log": [
+          "v:hello brave new world ",
+          "v:hello brave new world a",
+          "v:hello brave new world ab",
+          "v:hello brave new world abc",
+          "v:hello brave new world"
+        ],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: type, Ctrl+z, Ctrl+y": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": " abc{Ctrl+z}{Ctrl+y}",
+        "log": [
+          "v:hello brave new world ",
+          "v:hello brave new world a",
+          "v:hello brave new world ab",
+          "v:hello brave new world abc",
+          "v:hello brave new world",
+          "v:hello brave new world abc"
+        ],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world abc"],
+        "open": []
+      }
+    ],
+    "Edit: Backspace x2 then Ctrl+z": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Backspace}{Backspace}{Ctrl+z}",
+        "log": ["v:hello brave new worl", "v:hello brave new wor", "v:hello brave new world"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: Ctrl+e from start": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Home}{Ctrl+e}|",
+        "log": ["v:|hello brave new world"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=|hello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: Ctrl+k from middle": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+ArrowLeft}{Ctrl+k}",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: Ctrl+u": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+u}",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: Ctrl+w": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+w}",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: Enter in single-line": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Enter}|",
+        "log": ["v:hello brave new world|"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world|"],
+        "open": []
+      }
+    ],
+    "Edit: Tab leaves": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Tab}|",
+        "log": [],
+        "focus": "button|next",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: click on character 6 then caret": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "@clickchar:hello brave new world:6",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "|",
+        "log": ["v:hello |brave new world"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello |brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: TA caret after autofocus": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "|",
+        "log": ["v:|line one\nline two is longer\nthree"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=|line one\nline two is longer\nthree"],
+        "open": []
+      }
+    ],
+    "Edit: TA Enter": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{Enter}|",
+        "log": [
+          "v:line one\nline two is longer\nthree\n",
+          "v:line one\nline two is longer\nthree\n|"
+        ],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree\n|"],
+        "open": []
+      }
+    ],
+    "Edit: TA ArrowUp": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{ArrowUp}|",
+        "log": ["v:line one\nline |two is longer\nthree"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline |two is longer\nthree"],
+        "open": []
+      }
+    ],
+    "Edit: TA ArrowUp x2": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{ArrowUp}{ArrowUp}|",
+        "log": ["v:line |one\nline two is longer\nthree"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line |one\nline two is longer\nthree"],
+        "open": []
+      }
+    ],
+    "Edit: TA ArrowUp at first line": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{ArrowUp}{ArrowUp}{ArrowUp}|",
+        "log": ["v:|line one\nline two is longer\nthree"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=|line one\nline two is longer\nthree"],
+        "open": []
+      }
+    ],
+    "Edit: TA Home after Up": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{ArrowUp}{Home}|",
+        "log": ["v:line one\n|line two is longer\nthree"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\n|line two is longer\nthree"],
+        "open": []
+      }
+    ],
+    "Edit: TA End after Up": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{ArrowUp}{End}|",
+        "log": ["v:line one\nline two is longer|\nthree"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer|\nthree"],
+        "open": []
+      }
+    ],
+    "Edit: TA Shift+Home after Up then X": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{ArrowUp}{Shift+Home}X",
+        "log": ["v:line one\nXtwo is longer\nthree"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nXtwo is longer\nthree"],
+        "open": []
+      }
+    ],
+    "Edit: TA Ctrl+Home": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{Ctrl+Home}|",
+        "log": ["v:|line one\nline two is longer\nthree"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=|line one\nline two is longer\nthree"],
+        "open": []
+      }
+    ],
+    "Edit: TA Ctrl+End": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{Ctrl+Home}{Ctrl+End}|",
+        "log": ["v:line one\nline two is longer\nthree|"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree|"],
+        "open": []
+      }
+    ],
+    "Edit: TA Ctrl+a then Backspace": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{Ctrl+a}{Backspace}",
+        "log": ["v:"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f="],
+        "open": []
+      }
+    ],
+    "Edit: TA Shift+ArrowUp then X": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{Shift+ArrowUp}X",
+        "log": ["v:line one\nline X"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline X"],
+        "open": []
+      }
+    ],
+    "Edit: TA PageUp": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{PageUp}|",
+        "log": ["v:|line one\nline two is longer\nthree"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=|line one\nline two is longer\nthree"],
+        "open": []
+      }
+    ],
+    "Edit: TA PageDown from top": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{Ctrl+Home}{PageDown}|",
+        "log": ["v:line one\nline two is longer\nthree|"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree|"],
+        "open": []
+      }
+    ],
+    "Edit: TA Tab": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+End}{Tab}|",
+        "log": [],
+        "focus": "button|next",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=line one\nline two is longer\nthree"],
+        "open": []
+      }
+    ],
+    "Pointer: ListBox toggle mode, Shift+click": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:alpha",
+        "log": ["sel:alpha"],
+        "focus": "option|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click+shift:option:charlie",
+        "log": ["sel:alpha+bravo+charlie"],
+        "focus": "option|charlie",
+        "sel": ["alpha", "bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click+ctrl:option:echo",
+        "log": ["sel:alpha+bravo+charlie+echo"],
+        "focus": "option|echo",
+        "sel": ["alpha", "bravo", "charlie", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:bravo",
+        "log": ["sel:alpha+charlie+echo"],
+        "focus": "option|bravo",
+        "sel": ["alpha", "charlie", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Pointer: ListBox replace mode, modifiers": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:alpha",
+        "log": ["sel:alpha"],
+        "focus": "option|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click+shift:option:charlie",
+        "log": ["sel:alpha+bravo+charlie"],
+        "focus": "option|charlie",
+        "sel": ["alpha", "bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click+ctrl:option:echo",
+        "log": ["sel:alpha+bravo+charlie+echo"],
+        "focus": "option|echo",
+        "sel": ["alpha", "bravo", "charlie", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click+ctrl:option:alpha",
+        "log": ["sel:bravo+charlie+echo"],
+        "focus": "option|alpha",
+        "sel": ["bravo", "charlie", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:bravo",
+        "log": ["sel:bravo"],
+        "focus": "option|bravo",
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Pointer: GridList replace mode, double click acts": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:row:alpha",
+        "log": ["sel:alpha"],
+        "focus": "row|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:row:charlie",
+        "log": ["sel:charlie"],
+        "focus": "row|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@dblclick:row:charlie",
+        "log": ["action:charlie"],
+        "focus": "row|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["action:charlie"],
+        "focus": "row|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Keyboard: ListBox replace mode": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": ["sel:alpha"],
+        "focus": "option|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["sel:bravo"],
+        "focus": "option|bravo",
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowDown}",
+        "log": ["sel:bravo+charlie"],
+        "focus": "option|charlie",
+        "sel": ["bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["sel:delta"],
+        "focus": "option|delta",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+ArrowDown}",
+        "log": [],
+        "focus": "option|echo",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["sel:"],
+        "focus": "option|echo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Pointer: ListBox click acts when nothing is selected": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:bravo",
+        "log": ["action:bravo"],
+        "focus": "option|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:bravo"],
+        "focus": "option|bravo",
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:charlie",
+        "log": ["sel:bravo+charlie"],
+        "focus": "option|charlie",
+        "sel": ["bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:bravo",
+        "log": ["sel:charlie"],
+        "focus": "option|bravo",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:charlie",
+        "log": ["sel:"],
+        "focus": "option|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "ListBox: ends and a disabled item": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "option|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": [],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": [],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{End}",
+        "log": [],
+        "focus": "option|echo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "option|echo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:option:bravo",
+        "log": [],
+        "focus": "option|echo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Menu: ends, a disabled item, hover": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["open:true"],
+        "focus": "menuitem|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "menuitem|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{End}",
+        "log": [],
+        "focus": "menuitem|echo",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "menuitem|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": [],
+        "focus": "menuitem|echo",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "@hover:menuitem:charlie",
+        "log": [],
+        "focus": "menuitem|charlie",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "menuitem|delta",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "@click:menuitem:bravo",
+        "log": [],
+        "focus": "menuitem|delta",
+        "sel": [],
+        "chk": [],
+        "exp": ["Actions"],
+        "val": [],
+        "open": ["dialog", "menu"]
+      },
+      {
+        "step": "@clickcorner",
+        "log": ["open:false"],
+        "focus": "button|Actions",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Select: pointer and outside press": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:s",
+        "log": ["open:true"],
+        "focus": "listbox|s",
+        "sel": [],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "@click:option:charlie",
+        "log": ["sel:charlie", "open:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:s",
+        "log": ["open:true"],
+        "focus": "option|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "@clickcorner",
+        "log": ["open:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:s",
+        "log": ["open:true"],
+        "focus": "option|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "@click:button:s",
+        "log": ["open:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Dialog: outside press, not dismissable": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:Open",
+        "log": ["open:true"],
+        "focus": "dialog|Title",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "@clickcorner",
+        "log": [],
+        "focus": "dialog|Title",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Escape}",
+        "log": ["open:false"],
+        "focus": "button|Open",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Dialog: outside press, isDismissable": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:Open",
+        "log": ["open:true"],
+        "focus": "dialog|Title",
+        "sel": [],
+        "chk": [],
+        "exp": ["Open"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "@clickcorner",
+        "log": ["open:false"],
+        "focus": "button|Open",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Tabs: manual activation and a disabled tab": [
+      {
+        "step": "(mount)",
+        "log": ["tab:alpha"],
+        "focus": "none",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "tab|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "tab|charlie",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["tab:charlie"],
+        "focus": "tab|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "tab|delta",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["tab:delta"],
+        "focus": "tab|delta",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:tab:bravo",
+        "log": [],
+        "focus": "tab|delta",
+        "sel": ["delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "RadioGroup: a disabled radio": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "radio|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["value:charlie"],
+        "focus": "radio|charlie",
+        "sel": [],
+        "chk": ["charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["value:alpha"],
+        "focus": "radio|alpha",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:radio:bravo",
+        "log": [],
+        "focus": "radio|alpha",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:radio:charlie",
+        "log": ["value:charlie"],
+        "focus": "radio|charlie",
+        "sel": [],
+        "chk": ["charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Pointer: Table row click and header": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:row:bob",
+        "log": ["action:bob"],
+        "focus": "rowheader|bob",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:row:ann",
+        "log": ["action:ann"],
+        "focus": "rowheader|ann",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:columnheader:Name",
+        "log": ["sort:name:ascending"],
+        "focus": "columnheader|Name",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:row:bob",
+        "log": ["action:bob"],
+        "focus": "rowheader|bob",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "ListBox multiple: Shift+End and Ctrl+Shift+End": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "option|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "option|bravo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:bravo"],
+        "focus": "option|bravo",
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+End}",
+        "log": [],
+        "focus": "option|echo",
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["sel:"],
+        "focus": "option|echo",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Home}{Space}",
+        "log": ["sel:alpha"],
+        "focus": "option|alpha",
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+Shift+End}",
+        "log": ["sel:alpha+bravo+charlie+delta+echo"],
+        "focus": "option|echo",
+        "sel": ["alpha", "bravo", "charlie", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "ToggleButtonGroup: multiple, vertical": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|alpha",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:alpha"],
+        "focus": "button|alpha",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "button|bravo",
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:alpha+bravo"],
+        "focus": "button|bravo",
+        "sel": [],
+        "chk": ["alpha", "bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Edit: typed one key at a time, then Ctrl+z twice": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": " ",
+        "log": ["v:hello brave new world "],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world "],
+        "open": []
+      },
+      {
+        "step": "a",
+        "log": ["v:hello brave new world a"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world a"],
+        "open": []
+      },
+      {
+        "step": "b",
+        "log": ["v:hello brave new world ab"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world ab"],
+        "open": []
+      },
+      {
+        "step": "c",
+        "log": ["v:hello brave new world abc"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world abc"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+z}",
+        "log": ["v:hello brave new world"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+z}",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: Backspace three times, one at a time, then Ctrl+z": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "{Backspace}",
+        "log": ["v:hello brave new worl"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new worl"],
+        "open": []
+      },
+      {
+        "step": "{Backspace}",
+        "log": ["v:hello brave new wor"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new wor"],
+        "open": []
+      },
+      {
+        "step": "{Backspace}",
+        "log": ["v:hello brave new wo"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new wo"],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+z}",
+        "log": ["v:hello brave new world"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      }
+    ],
+    "Edit: the platform's select-all, then X": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "@selectall",
+        "log": [],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=hello brave new world"],
+        "open": []
+      },
+      {
+        "step": "X",
+        "log": ["v:X"],
+        "focus": "textbox|f",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|f=X"],
+        "open": []
+      }
+    ],
+    "Table: reach the header through a cell": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|ann",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "rowheader|ann",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": [],
+        "focus": "columnheader|Name",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sort:name:ascending"],
+        "focus": "columnheader|Name",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "columnheader|Age",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["sort:age:ascending"],
+        "focus": "columnheader|Age",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "gridcell|31",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Select: Space right after a type-ahead letter": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "c{Space}",
+        "log": ["sel:charlie", "open:true"],
+        "focus": "option|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "@wait:1300",
+        "log": [],
+        "focus": "option|charlie",
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": ["s"],
+        "val": [],
+        "open": ["dialog"]
+      },
+      {
+        "step": "{Space}",
+        "log": ["open:false"],
+        "focus": "button|s",
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ]
+  }
+}
