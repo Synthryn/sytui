@@ -369,6 +369,7 @@ interface PublicNativeBridgeInput<State> {
   readonly textSelection?: TextSelectionController | undefined;
   readonly onAcceptedAppliedCommit?: ((commit: NativeAppliedCommit | null) => void) | undefined;
   readonly onAcceptedMotionCommit?: ((commit: NativeAppliedCommit) => void) | undefined;
+  readonly capturedRows?: CapturedRowsSink | undefined;
   readonly onNativeWake: () => void;
   readonly onSessionLease?: ((session: NativeSessionHandle) => void) | undefined;
 }
@@ -390,6 +391,7 @@ function createPublicNativeBridge<State>({
   onAcceptedMotionCommit,
   onNativeWake,
   onSessionLease,
+  capturedRows,
 }: PublicNativeBridgeInput<State>): NativeFacadeBridge<State> {
   let stopCapturedRoute: (() => Promise<void>) | null = null;
   let nativeBridge: NativeFacadeBridge<State> | null = null;
@@ -424,7 +426,7 @@ function createPublicNativeBridge<State>({
           else assembled.app.setBeforeFirstRender(refresh);
           // A session that only paints for the host writer cannot write to the terminal.
           bindNativeInlineScreen(assembled.inline, session);
-          stopCapturedRoute = routeSplitFooterOutput(assembled);
+          stopCapturedRoute = routeSplitFooterOutput(assembled, capturedRows);
         }
         onSessionLease?.(session);
         nativeSession.markHandedOff?.(session);
@@ -510,10 +512,13 @@ function currentRenderDimensions<State>(
 // The native side owns the terminal, so captured rows go above the footer through it.
 function routeSplitFooterOutput<State>(
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  sink: CapturedRowsSink | undefined,
 ): (() => Promise<void>) | null {
-  return assembled.session.snapshot.screenMode === "split-footer"
-    ? routeCapturedOutput((rows) => assembled.inline.writeAbove(rows))
-    : null;
+  if (assembled.session.snapshot.screenMode !== "split-footer") return null;
+  const end = routeCapturedOutput(
+    sink === undefined ? (rows) => assembled.inline.writeAbove(rows) : (rows) => sink.write(rows),
+  );
+  return sink === undefined ? end : () => sink.finish(end());
 }
 
 function currentNativeCapabilitySnapshot<State>(
@@ -555,6 +560,13 @@ function sessionRenderDimensions(
   }
 }
 
+/** Writes captured output above a split footer in turn with the app's other rows. */
+export interface CapturedRowsSink {
+  readonly write: (rows: readonly string[]) => Promise<void>;
+  /** Waits for `ended`, the end of what was written, without holding a close up. */
+  readonly finish: (ended: Promise<void>) => Promise<void>;
+}
+
 export interface PublicNativeAppOptions<State> {
   readonly assembled: NodeTerminalApp<State, PublicTypes.UIElement>;
   readonly consumeInterrupts: boolean;
@@ -575,6 +587,7 @@ export interface PublicNativeAppOptions<State> {
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   /** Awaited before the app closes. */
   readonly finishOutput?: FinishOutput;
+  readonly capturedRows?: CapturedRowsSink;
   /** Called once the app holds its native session lease. */
   readonly onSessionLease?: (session: NativeSessionHandle) => void;
   readonly textSelection?: TextSelectionController;
@@ -652,6 +665,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     onAcceptedMotionCommit: options.onAcceptedMotionCommit,
     onNativeWake: () => backendRepaint.check(),
     onSessionLease: options.onSessionLease,
+    capturedRows: options.capturedRows,
   });
   const answers = options.nativeVectorGraphicsEvidence;
   answers.subscribe(() => bridge.terminalAnswered(answers.replies()));

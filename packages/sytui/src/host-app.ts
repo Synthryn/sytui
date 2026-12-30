@@ -46,7 +46,7 @@ import {
 } from "./app-assembly.ts";
 import { bindRenderLayoutEffects } from "./host/render-layout-effects.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
-import { withDefaultNativeSession } from "./native-public-bridge.ts";
+import { withDefaultNativeSession, type CapturedRowsSink } from "./native-public-bridge.ts";
 import { observeRenderFeedback } from "./feedback-loop-source.ts";
 import { trackNativeRoot } from "./native-facade.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
@@ -172,6 +172,7 @@ function directCommit(
 ): {
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly finishOutput?: InlineBridge["finishOutput"];
+  readonly capturedRows?: CapturedRowsSink;
 } {
   const interaction = state.current;
   if (direct === undefined || interaction === undefined) return {};
@@ -190,7 +191,15 @@ function directCommit(
       direct.events.syncFocus();
       inline?.onApplied(commit);
     },
-    ...(inline === undefined ? {} : { finishOutput: (draw) => inline.finishOutput(draw) }),
+    ...(inline === undefined
+      ? {}
+      : {
+          finishOutput: (draw) => inline.finishOutput(draw),
+          capturedRows: {
+            write: (rows) => inline.writeRows(rows),
+            finish: (ended) => inline.finishRows(ended),
+          },
+        }),
   };
 }
 

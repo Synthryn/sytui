@@ -5,9 +5,9 @@ import { run, Scrollback, useApp, useRenderContext } from "../dist/index.js";
 
 // A split-footer app with two finished rows above a footer of FOOTER_ROWS rows. SIGUSR2 makes it
 // leave the terminal the way ENDING names, after adding LATE more finished rows in the same turn.
-// With REPAINT, every footer row changes all the time. MARKS gives the finished rows shell marks,
-// two of them with no usable exit code. With SHOW_ROWS, the first footer row says how many rows the
-// app is given.
+// With REPAINT, every footer row changes all the time. With BURST, SIGUSR2 instead logs that many
+// lines and the app goes on. MARKS gives the finished rows shell marks, two of them with no usable
+// exit code. With SHOW_ROWS, the first footer row says how many rows the app is given.
 const rows = Number(process.env.FOOTER_ROWS);
 function footer(tick, given) {
   const fill = process.env.REPAINT ? ` ${String(tick % 10).repeat(40)}` : "";
@@ -60,6 +60,11 @@ const app = run(h(App), {
   },
 });
 process.on("SIGUSR2", () => {
+  if (process.env.BURST) {
+    for (let line = 0; line < Number(process.env.BURST); line += 1)
+      process.stdout.write(`burst ${line}\n`);
+    return;
+  }
   if (late.length > 0) addLate();
   if (process.env.ENDING === "suspend") {
     process.removeAllListeners("SIGUSR2");

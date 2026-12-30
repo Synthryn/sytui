@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { logEvent } from "./core/logging.ts";
 import { SytuiAppError } from "./errors.ts";
+import { MAX_HELD_BYTES } from "./host/held-output.ts";
 import { isNativePermanentRefusal } from "./host/native-messages.ts";
 import { settlesWithin } from "./runtime/settle-within.ts";
 import type { InlineScreen } from "./host/inline-screen.ts";
@@ -35,6 +36,19 @@ export interface InlineBridgeOptions {
   readonly screen?: InlineScreen;
 }
 
+/** Captured rows one `writeRows` call handed over, settled when their fate is known. */
+interface CapturedEntry {
+  readonly rows: readonly string[];
+  readonly bytes: number;
+  readonly done: PromiseWithResolvers<void>;
+}
+
+/** Captured rows that go out in one write, and how many older ones gave way to the bound. */
+interface CapturedBatch {
+  readonly entries: CapturedEntry[];
+  dropped: number;
+}
+
 /** `refused`: the session will never take it. `dropped`: it is not wanted any more, or the session is gone. */
 type WriteOutcome = "written" | "refused" | "dropped";
 
@@ -59,6 +73,14 @@ export class InlineBridge implements InlineScrollback {
   /** Moves when the scrollback is cleared: refused rows from before are not written after all. */
   #clears = 0;
   #queue: Promise<void> = Promise.resolve();
+  /** Operations on the queue that have not settled. */
+  #queued = 0;
+  /** Captured rows not yet handed to a write, oldest first; only the last one, `#open`, takes more. */
+  readonly #batches: CapturedBatch[] = [];
+  #open: CapturedBatch | null = null;
+  #waitingBytes = 0;
+  /** The app closes and the terminal takes no rows, so captured ones are given back. */
+  #abandoned = false;
   #badMarkReported = false;
   /** Items of each source that are written, and what the next write settles. */
   readonly #written = new WeakMap<ScrollbackSource, number>();
@@ -117,6 +139,90 @@ export class InlineBridge implements InlineScrollback {
     this.#painted.clear();
     this.#clears += 1;
     return this.#enqueue(() => this.#screen(link).clearScrollback());
+  }
+
+  /**
+   * Write rows that did not come from `<Scrollback>`, such as captured console output, in turn with
+   * those, and retried like those. Rows that wait go out in one write. At most `MAX_HELD_BYTES`
+   * wait: beyond that the oldest give way to a line saying how many did. Rejects when the terminal
+   * will not take them, so that the caller can print them once it has the terminal back.
+   */
+  writeRows(rows: readonly string[]): Promise<void> {
+    const link = this.#link;
+    if (link === null) return Promise.reject(new Error("the inline host is not linked"));
+    let bytes = 0;
+    for (const row of rows) bytes += Buffer.byteLength(row) + 2;
+    const entry = { rows, bytes, done: Promise.withResolvers<void>() };
+    const open = this.#open;
+    const batch = open ?? { entries: [], dropped: 0 };
+    batch.entries.push(entry);
+    this.#waitingBytes += bytes;
+    if (open === null) this.#batches.push(batch);
+    this.#dropOldest(entry);
+    if (open === null) {
+      const wanted = this.#untilCleared();
+      // With nothing ahead they are handed over before this returns: the process may exit next.
+      this.#enqueue(() => this.#writeBatch(link, batch, wanted), this.#queued === 0).catch(
+        reportFailure,
+      );
+      // Later rows join only a batch that is still waiting for its turn.
+      if (this.#batches.includes(batch)) this.#open = batch;
+    }
+    return entry.done.promise;
+  }
+
+  /**
+   * `ended` settles once the captured rows sent so far have. A terminal that takes none must not
+   * hold the close up, so then they are given back instead.
+   */
+  async finishRows(ended: Promise<void>): Promise<void> {
+    if (await settlesWithin(ended, WRITE_WAIT_MS)) return;
+    this.#abandoned = true;
+    await ended;
+  }
+
+  #dropOldest(newest: CapturedEntry): void {
+    for (const batch of this.#batches) {
+      while (this.#waitingBytes > MAX_HELD_BYTES) {
+        const oldest = batch.entries[0];
+        if (oldest === undefined || oldest === newest) break;
+        batch.entries.shift();
+        batch.dropped += oldest.rows.length;
+        this.#waitingBytes -= oldest.bytes;
+        oldest.done.resolve();
+      }
+    }
+  }
+
+  async #writeBatch(
+    link: InlineHostLink,
+    batch: CapturedBatch,
+    wanted: () => boolean,
+  ): Promise<void> {
+    this.#batches.splice(this.#batches.indexOf(batch), 1);
+    if (this.#open === batch) this.#open = null;
+    const { entries, dropped } = batch;
+    const notice =
+      dropped === 0
+        ? []
+        : [[`[${dropped} earlier lines dropped: more than 1 MiB waited for the terminal]`]];
+    for (const entry of entries) this.#waitingBytes -= entry.bytes;
+    const screen = this.#screen(link);
+    let outcome: WriteOutcome = this.#abandoned ? "dropped" : "written";
+    for (const rows of rowBatches([...notice, ...entries.map((entry) => entry.rows)])) {
+      if (outcome !== "written") break;
+      outcome = await this.#write(
+        link,
+        () => wanted() && !this.#abandoned,
+        () => screen.writeAbove(rows),
+      );
+    }
+    // Rows the scrollback was cleared of since are not printed after all.
+    const given = outcome === "written" || !wanted();
+    for (const { done } of entries) {
+      if (given) done.resolve();
+      else done.reject(new Error(`captured rows were not written: ${outcome}`));
+    }
   }
 
   setWorkingDirectory(path: string): void {
@@ -352,9 +458,18 @@ export class InlineBridge implements InlineScrollback {
     return this.#options.screen ?? link.screen;
   }
 
-  #enqueue(operation: () => Promise<void>): Promise<void> {
-    const next = this.#queue.then(operation);
-    this.#queue = next.catch(() => undefined);
+  /** Run `operation` after those queued before it; `now` starts it at once when there are none. */
+  #enqueue(operation: () => Promise<void>, now = false): Promise<void> {
+    // Rows logged from here on come after this operation.
+    this.#open = null;
+    this.#queued += 1;
+    const next = now
+      ? new Promise<void>((resolve) => resolve(operation()))
+      : this.#queue.then(operation);
+    const settled = (): void => {
+      this.#queued -= 1;
+    };
+    this.#queue = next.then(settled, settled);
     return next;
   }
 }

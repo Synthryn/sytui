@@ -326,6 +326,51 @@ describe("InlineBridge shell integration", () => {
   });
 });
 
+describe("InlineBridge captured rows", () => {
+  it("writes them in turn with Scrollback rows, those that wait in one write", async () => {
+    const { bridge, log, commit, screen } = harness(0);
+    const written: (readonly string[])[] = [];
+    const writeAbove = screen.writeAbove.bind(screen);
+    Object.assign(screen, {
+      writeAbove: (rows: readonly string[]) => {
+        written.push(rows);
+        return writeAbove(rows);
+      },
+    });
+    refuse(screen, 2);
+    commit(40);
+    await Promise.all([bridge.writeRows(["first"]), bridge.writeRows(["second"])]);
+    expect(log).toEqual([...text, "first", "second"]);
+    expect(written.at(-1)).toEqual(["first", "second"]);
+  });
+
+  it("keeps at most a mebibyte waiting and says what it dropped", async () => {
+    const { bridge, log, screen } = harness(0);
+    const half = "x".repeat(600_000);
+    refuse(screen, 1);
+    const all = [`0${half}`, `1${half}`, `2${half}`, `3${half}`].map((row) =>
+      bridge.writeRows([row]),
+    );
+    await Promise.all(all);
+    // The first was already on its way; of those that waited behind it only the newest fits.
+    expect(log.map((row) => row.replace(/x+$/u, ""))).toEqual([
+      "0",
+      "[2 earlier lines dropped: more than 1 MiB waited for the terminal]",
+      "3",
+    ]);
+  });
+
+  it("gives rows back when the terminal takes none as the app closes", async () => {
+    const { bridge, screen } = harness(0);
+    refuse(screen, Number.POSITIVE_INFINITY);
+    const first = bridge.writeRows(["one"]);
+    const second = bridge.writeRows(["two"]);
+    const refused = Promise.allSettled([first, second]);
+    await bridge.finishRows(refused.then(() => undefined));
+    expect((await refused).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
+  });
+});
+
 describe("InlineBridge finishOutput", () => {
   afterEach(() => {
     vi.useRealTimers();

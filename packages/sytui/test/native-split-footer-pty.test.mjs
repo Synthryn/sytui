@@ -29,7 +29,12 @@ const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.
 
 /** A terminal's scrollback and screen, without the blank lines at the end. */
 function createScreen(rows) {
-  const terminal = new xterm.Terminal({ cols: COLUMNS, rows, allowProposedApi: true });
+  const terminal = new xterm.Terminal({
+    cols: COLUMNS,
+    rows,
+    scrollback: 5000,
+    allowProposedApi: true,
+  });
   return {
     write: (chunk) => terminal.write(chunk),
     resize: (columns, newRows) => terminal.resize(columns, newRows),
@@ -277,6 +282,27 @@ void test(
       REPAINT: "1",
     };
     await inShell(t, environment, stallAndSignal, 40);
+  },
+);
+
+void test(
+  "a burst of console lines is printed whole and in order while the app runs",
+  // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+  { skip, timeout: HANG_MS },
+  async (t) => {
+    await inShell(t, { FOOTER_ROWS: "3", BURST: "2000" }, async ({ screen, shows, pid }) => {
+      process.kill(pid, "SIGUSR2");
+      await shows("burst 1999");
+      const lines = screen.lines();
+      assert.deepEqual(
+        lines.filter((line) => line.startsWith("burst ")),
+        Array.from({ length: 2000 }, (_, line) => `burst ${line}`),
+      );
+      // Above the footer, which is still the app's.
+      assert.ok(
+        lines.lastIndexOf("burst 1999") < lines.findLastIndex((line) => line === "footer 2"),
+      );
+    });
   },
 );
 
