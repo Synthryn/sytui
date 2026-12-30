@@ -116,6 +116,18 @@ function refuse(screen: InlineScreen, count: number): void {
   });
 }
 
+/** Makes the screen refuse every write that holds `row`, as a session does that can never take it. */
+function refuseForEver(screen: InlineScreen, row: string) {
+  const writeAbove = screen.writeAbove.bind(screen);
+  const refused = vi.fn<() => Promise<void>>(() =>
+    Promise.reject(new Error("SYTUI_NAPI_INVALID_INPUT: too large")),
+  );
+  Object.assign(screen, {
+    writeAbove: (rows: readonly string[]) => (rows.includes(row) ? refused() : writeAbove(rows)),
+  });
+  return refused;
+}
+
 describe("InlineBridge refused writes", () => {
   it("writes refused items again, ahead of the ones that follow", async () => {
     const { log, commit, screen } = harness(0, 3);
@@ -137,6 +149,17 @@ describe("InlineBridge refused writes", () => {
     );
   });
 
+  it("goes on after rows that would be refused for ever, and lays out anew without them", async () => {
+    const { log, commit, screen } = harness(10, 3);
+    const huge = "x".repeat(2 * 1024 * 1024);
+    const asked = refuseForEver(screen, huge);
+    commit(40, 12, [["one"], [huge], ["three"]]);
+    await vi.waitFor(() => expect(log).toEqual(["one", "three"]));
+    expect(asked).toHaveBeenCalledTimes(1);
+    commit(20, 12, [["one"], ["two"], ["three"]]);
+    await vi.waitFor(() => expect(log).toEqual(["one", "three", "<clear>", "one", "two", "three"]));
+  });
+
   it("cuts a large flush between items, and a large item between rows", async () => {
     const { commit, screen } = harness(0, 3);
     const writes: number[] = [];
@@ -149,6 +172,49 @@ describe("InlineBridge refused writes", () => {
     const half = "x".repeat(600 * 1024);
     commit(40, 12, [[half], [half, half], ["end"]]);
     await vi.waitFor(() => expect(writes).toEqual([1, 1, 2]));
+  });
+});
+
+/** An app whose footer follows its content, on a screen that refuses its first `refusals` heights. */
+function sized(refusals: number) {
+  const { bridge, screen } = harness(0, 0);
+  bridge.configure(true, true, 1);
+  const heights: number[] = [];
+  const asked: number[] = [];
+  Object.assign(screen, {
+    setFooterRows: (rows: number) => {
+      asked.push(rows);
+      if (asked.length <= refusals) return Promise.reject(new Error("queue is full"));
+      heights.push(rows);
+      return Promise.resolve();
+    },
+  });
+  const commit = (contentRows: number): void =>
+    bridge.onApplied({
+      transaction: "1",
+      sessionGeneration: "1",
+      sceneRevision: "1",
+      rootEpoch: "1",
+      columns: 40,
+      rows: 12,
+      contentRows,
+    });
+  return { asked, heights, commit };
+}
+
+describe("InlineBridge footer height", () => {
+  it("asks again for a refused height without another commit", async () => {
+    const { heights, commit } = sized(2);
+    commit(8);
+    await vi.waitFor(() => expect(heights).toEqual([8]));
+  });
+
+  it("gives up a refused height for a newer one", async () => {
+    const { asked, heights, commit } = sized(1);
+    commit(8);
+    commit(5);
+    await vi.waitFor(() => expect(heights).toEqual([5]));
+    expect(asked).toEqual([5, 5]);
   });
 });
 
