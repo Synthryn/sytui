@@ -20,6 +20,20 @@ impl Line {
     }
 }
 
+/// Where a resize leaves the cursor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum CursorOnResize {
+    /// On its character.
+    #[default]
+    Follows,
+    /// As Kitty does, a shorter screen of the same width keeps it on its screen row, as far as that
+    /// row exists, whatever moves up under it, and drops the blank rows at its foot first, the
+    /// cursor's own included.
+    KeepsRow,
+    /// As `WezTerm` does, a change of width moves it one row up from the first column.
+    LiftsFirstColumn,
+}
+
 pub(crate) struct Screen {
     columns: usize,
     history: Vec<Line>,
@@ -36,8 +50,7 @@ pub(crate) struct Screen {
     /// feed at the last row and not with inserted or deleted lines; one that scrolled off the
     /// screen has a negative row.
     pictures: BTreeMap<(u32, u32), isize>,
-    /// As `WezTerm` does, a change of width moves a cursor in the first column one row up.
-    pub(crate) lifts_first_column: bool,
+    pub(crate) cursor_on_resize: CursorOnResize,
 }
 
 impl Screen {
@@ -52,7 +65,7 @@ impl Screen {
             concealed: false,
             saved: (0, 0),
             pictures: BTreeMap::new(),
-            lifts_first_column: false,
+            cursor_on_resize: CursorOnResize::Follows,
         }
     }
 
@@ -255,10 +268,17 @@ impl Screen {
     /// scrollback.
     pub(crate) fn resize(&mut self, columns: u16, rows: u16) {
         let (columns, rows) = (usize::from(columns), usize::from(rows));
-        let lifted = self.lifts_first_column && self.column == 0 && columns != self.columns;
+        let lifted = self.cursor_on_resize == CursorOnResize::LiftsFirstColumn
+            && self.column == 0
+            && columns != self.columns;
+        let kept = (self.cursor_on_resize == CursorOnResize::KeepsRow
+            && columns == self.columns
+            && rows < self.lines.len())
+        .then(|| self.row.min(rows - 1));
         let cursor = self.history.len() + self.row;
         let mut old: Vec<Line> = self.history.drain(..).chain(self.lines.drain(..)).collect();
-        while old.len() > cursor + 1 && old.last().is_some_and(Line::is_blank) {
+        let held = if kept.is_some() { 1 } else { cursor + 1 };
+        while old.len() > held && old.last().is_some_and(Line::is_blank) {
             old.pop();
         }
         let mut new: Vec<Line> = Vec::new();
@@ -294,6 +314,9 @@ impl Screen {
         self.lines = new;
         self.row = self.row.saturating_sub(first);
         self.columns = columns;
+        if let Some(row) = kept {
+            self.row = row;
+        }
         if lifted && self.row > 0 {
             self.row -= 1;
             self.column = columns;
