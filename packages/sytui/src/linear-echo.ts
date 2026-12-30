@@ -7,10 +7,12 @@ export interface LinearField {
   readonly masked: boolean;
 }
 
-/** The text fields of the running app, as linear mode echoes them. */
+/** The text fields and dialogs of the running app, as linear mode reads them. */
 export interface LinearFieldSource {
   /** The field at `node` as it is now, null when `node` takes no text. */
   field(node: bigint): LinearField | null;
+  /** The words of the dialog at `node` outside its title and controls. */
+  dialogBody(node: bigint): string;
   /** Hears of each Enter in a field, before the application handles it. */
   observeSubmit(listener: (node: bigint, field: LinearField) => void): void;
 }

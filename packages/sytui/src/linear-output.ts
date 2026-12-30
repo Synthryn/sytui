@@ -26,8 +26,8 @@ function describeNode(node: FrameNode): string {
 type FieldEcho = Pick<ReturnType<typeof fieldEcho>, "focus" | "say" | "draw">;
 
 /**
- * Turns committed frames into plain lines: the focused control when focus or its state changes, and
- * each live region's new text. A live text that only grew is spoken from where it was left. With an
+ * Turns committed frames into plain lines: the focused control when focus or its state changes, a
+ * dialog's name and its description or text when it opens, and each live region's new text. A live text that only grew is spoken from where it was left. With an
  * `echo`, the focused text field stays on the last line, shown once per frame.
  */
 export function frameSpeaker(
@@ -37,6 +37,7 @@ export function frameSpeaker(
 ): FrameObserver {
   const spoken = new Map<string, string>();
   let focus = "";
+  let dialogs: readonly string[] = [];
   const say = (text: string): void => {
     // Application text never reaches the terminal as control sequences.
     const line = text.replace(/[\p{Cc}\s]+/gu, " ").trim();
@@ -50,9 +51,23 @@ export function frameSpeaker(
     const node = focused === undefined ? null : BigInt(focused.id);
     const field = node === null ? null : (fields?.()?.field(node) ?? null);
     echo?.focus(node, focused?.name.replace(/[\p{Cc}\s]+/gu, " ").trim() ?? "", field);
+    const open: string[] = [];
+    let announced = false;
+    for (const dialog of accessibility.nodes) {
+      if (dialog.role !== "dialog" && dialog.role !== "alertdialog") continue;
+      open.push(dialog.id);
+      if (dialogs.includes(dialog.id)) continue;
+      say(describeNode(dialog));
+      say(dialog.description ?? fields?.()?.dialogBody(BigInt(dialog.id)) ?? "");
+      // A dialog that holds the focus itself has just been said.
+      if (dialog === focused) announced = true;
+    }
+    // Where the focus returns is said even when it reads like the last control in the dialog.
+    if (dialogs.some((id) => !open.includes(id))) focus = "";
+    dialogs = open;
     if (described !== focus) {
       focus = described;
-      say(described);
+      if (!announced) say(described);
     }
     for (const update of accessibility.liveUpdates) {
       const before = spoken.get(update.nodeId);

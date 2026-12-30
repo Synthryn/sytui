@@ -13,7 +13,7 @@
     "SYTUI_LINEAR": {
       "values": "`1`",
       "default": "off",
-      "effect": "Linear mode for terminal screen readers: nothing is drawn, and focus changes and live region text are written as plain lines. `run({ linear })` overrides it."
+      "effect": "Linear mode for terminal screen readers: nothing is drawn, and focus changes, live region text and the name and description or text of a dialog that opens are written as plain lines. `run({ linear })` overrides it."
     },
     "SYTUI_RENDERER": {
       "values": "`auto`, `cell`, `kitty`",
