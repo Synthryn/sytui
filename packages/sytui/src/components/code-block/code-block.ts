@@ -13,6 +13,7 @@ import { startTimer } from "../../runtime/timers.ts";
 import { cn } from "../../jsx/class-names.ts";
 import { IN_CELLS } from "../shared/cell-fallback.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { useOpened } from "./use-opened.ts";
 import {
   HIGHLIGHT_MAX_WINDOW_LINES,
   MarkupUnavailableError,
@@ -197,26 +198,26 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   } = merged;
   const classes = mergedClasses(merged.classes);
   const first = merged.range?.first ?? 0;
-  const [all, showAll] = useState(false);
-  const limit = Math.min(
-    merged.range?.count ?? (all ? HIGHLIGHT_MAX_WINDOW_LINES : maxLines),
-    HIGHLIGHT_MAX_WINDOW_LINES,
-  );
+  // Each press of the note under a capped block draws one more window of lines.
+  const [opened, openMore] = useOpened(code);
+  const limit =
+    merged.range === undefined
+      ? Math.max(1, Math.min(maxLines, HIGHLIGHT_MAX_WINDOW_LINES)) +
+        opened * HIGHLIGHT_MAX_WINDOW_LINES
+      : Math.max(1, Math.min(merged.range.count, HIGHLIGHT_MAX_WINDOW_LINES));
   const [cache] = useState(() => new CodeCache());
-  const result = cache.highlight(markup, {
-    language,
-    code,
-    firstLine: first,
-    lineLimit: Math.max(1, limit),
-    parseBudget,
-  });
+  const {
+    result,
+    lines: drawn,
+    pending,
+  } = cache.windows(markup, { language, code, firstLine: first, lineLimit: limit, parseBudget });
   // Reaching a window far into a huge input takes several budgeted calls; each one continues
   // where the last stopped, so a timer asks again until the window is highlighted.
   useEffect(() => {
-    if (result.complete) return undefined;
+    if (pending === null) return undefined;
     const timer = startTimer(again, 0);
     return () => timer.cancel();
-  }, [result]);
+  }, [pending]);
   useEffect(() => {
     if (copied === "idle") return undefined;
     const timer = startTimer(() => setCopied("idle"), CODE_BLOCK_DEFAULTS.copiedForMs);
@@ -233,10 +234,10 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   };
   const named = showLanguage && result.language !== "";
   const isMarked = marked(merged.highlightLines);
-  const lastNumber = firstLineNumber + first + result.lines.length - 1;
+  const lastNumber = firstLineNumber + first + drawn.length - 1;
   const width = String(Math.max(lastNumber, 1)).length;
   const look = JSON.stringify([merged.classes, wrap, lineNumbers, firstLineNumber, width, tabSize]);
-  const lines = cache.lines(look, result.lines, first, merged.highlightLines, (tokens, index) => {
+  const lines = cache.lines(look, drawn, first, merged.highlightLines, (tokens, index) => {
     const number = firstLineNumber + first + index;
     const key = String(first + index);
     const runs = tabSize === undefined ? tokens : expandTabs(tokens, Math.max(1, tabSize));
@@ -263,7 +264,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
     );
   });
   const hidden =
-    merged.range === undefined ? Math.max(0, result.totalLines - first - result.lines.length) : 0;
+    merged.range === undefined ? Math.max(0, result.totalLines - first - drawn.length) : 0;
   const rootClass = cn(classes.root, merged.className);
   return createElement(
     "div",
@@ -289,7 +290,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
     hidden > 0
       ? createElement(
           Button,
-          { key: "more", look: classes.more, onPress: () => showAll(true) },
+          { key: "more", look: classes.more, onPress: openMore },
           moreLabel(hidden, locale),
         )
       : null,

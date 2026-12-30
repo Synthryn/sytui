@@ -1,15 +1,16 @@
 import type { ReactElement } from "react";
-import type {
-  HighlightRequest,
-  HighlightResult,
-  HighlightToken,
-  MarkupProvider,
+import {
+  HIGHLIGHT_MAX_WINDOW_LINES,
+  type HighlightRequest,
+  type HighlightResult,
+  type HighlightToken,
+  type MarkupProvider,
 } from "../../jsx/index.ts";
 
 type Line = readonly HighlightToken[];
 
 /**
- * What one code block keeps between renders: the last highlighted window and the element of each
+ * What one code block keeps between renders: the last highlighted windows and the element of each
  * line. A line's tokens depend only on the lines before it, so code that only grew highlights
  * again from its last line, and a line whose tokens are the same array keeps its element.
  */
@@ -18,6 +19,33 @@ export class CodeCache {
   #result: HighlightResult | null = null;
   #look = "";
   #elements = new WeakMap<Line, ReactElement>();
+  /** The windows after this one, for a block opened past what one highlight call returns. */
+  #later: CodeCache[] = [];
+
+  /**
+   * The lines of `request`, whose `lineLimit` may take several windows of the highlighter.
+   * `result` is the first window; `pending` is the first one still being reached, if any.
+   */
+  windows(
+    markup: MarkupProvider,
+    request: HighlightRequest,
+  ): { result: HighlightResult; lines: readonly Line[]; pending: HighlightResult | null } {
+    const { firstLine, lineLimit } = request;
+    const size = HIGHLIGHT_MAX_WINDOW_LINES;
+    const result = this.highlight(markup, { ...request, lineLimit: Math.min(lineLimit, size) });
+    let lines = result.lines;
+    let pending = result.complete ? null : result;
+    for (let at = size; at < lineLimit && firstLine + at < result.totalLines; at += size) {
+      const next = (this.#later[at / size - 1] ??= new CodeCache()).highlight(markup, {
+        ...request,
+        firstLine: firstLine + at,
+        lineLimit: Math.min(lineLimit - at, size),
+      });
+      lines = lines.concat(next.lines);
+      if (!next.complete) pending ??= next;
+    }
+    return { result, lines, pending };
+  }
 
   highlight(markup: MarkupProvider, request: HighlightRequest): HighlightResult {
     const before = this.#request;

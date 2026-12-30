@@ -5,6 +5,7 @@ import doc from "../../../../showcase/src/docs/code-block/code-block.doc.tsx";
 import { checkDoc } from "./check-doc.ts";
 import { eventually } from "../support/eventually.ts";
 import { mount, unmountAll } from "./support.ts";
+import { mountedInstances } from "./media-support.ts";
 
 const SIZE = { painted: true, columns: 60, rows: 14 } as const;
 
@@ -16,6 +17,11 @@ const rowsOf = (view: { frame: () => string }): string[] =>
     .slice(1)
     .map((row) => row.slice(1));
 const SNIPPET = "// note\nconst x: number = 42;\nfunction f(a: string) { return `t`; }";
+
+const capped = (code: string) => h(CodeBlock, { code, maxLines: 1 });
+
+const drawsLine = (line: number): boolean =>
+  mountedInstances().some((instance) => instance.props["data-line"] === line);
 
 describe("CodeBlock", () => {
   afterEach(unmountAll);
@@ -30,6 +36,19 @@ describe("CodeBlock", () => {
         )
       ).size,
     ).toBeGreaterThan(0);
+  });
+
+  it("reaches every line past the highlighter's window by pressing the note again", async () => {
+    const code = Array.from({ length: 5000 }, (_, index) => `l${String(index + 1)}`).join("\n");
+    const view = await mount(capped(code), { columns: 30, rows: 6 });
+    await view.user.press(view.getByText("more lines", { exact: false }));
+    // The note keeps the focus, so Enter asks for the rest.
+    await view.user.keyboard("{Enter}");
+    expect(view.queryByText("more line", { exact: false })).toBeNull();
+    // Line 5,000 is far below the screen, so it is read from the mounted elements.
+    expect(drawsLine(5000)).toBe(true);
+    await view.rerender(capped(`x${code}`));
+    expect(drawsLine(5000)).toBe(false);
   });
 
   it("draws the code one row per line with its indentation kept", async () => {
