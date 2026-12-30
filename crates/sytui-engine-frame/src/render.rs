@@ -13,8 +13,8 @@ mod compact;
 mod encode;
 pub use color::ansi_rgb;
 use color::{
-    ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, push_underline_style,
-    readable_pair, sgr, style_sequence,
+    ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, push_clear,
+    push_underline_style, readable_pair, sgr, style_sequence,
 };
 pub use compact::*;
 mod readable;
@@ -264,6 +264,9 @@ pub struct AnsiEncodeOptions {
     /// and with no picture on it: a frame of exactly this size lets the terminal move rows that
     /// only changed place instead of writing them again. `None` never scrolls.
     pub scroll_grid: Option<ScrollGrid>,
+    /// The page's own background. A complete frame names it right after it clears the screen, for
+    /// whoever writes rows beside the frame.
+    pub canvas: Option<AnsiColor>,
     /// Maximum encoded bytes admitted for this operation.
     pub maximum_bytes: usize,
 }
@@ -308,6 +311,7 @@ impl Default for AnsiEncodeOptions {
             full_frame: false,
             caret_color: false,
             scroll_grid: None,
+            canvas: None,
             maximum_bytes: crate::MAX_TEXT_BUFFER_BYTES,
         }
     }

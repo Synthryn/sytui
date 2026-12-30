@@ -147,7 +147,7 @@ fn a_megabyte_of_short_rows_is_printed() {
         let settings = SplitFooterSettings { rows: footer_rows, ..Default::default() };
         terminal.enable_split_footer(settings);
         terminal
-            .split_footer_frame(b"\x1b[2J\x1b[H\x1b[48;2;128;128;128mstatus")
+            .split_footer_frame(b"\x1b[2J\x1b[H\x1b[48;2;128;128;128m\x1b[0mstatus")
             .expect("split footer");
         let rows = vec!["7".repeat(6); 1024 * 1024 / 8];
         terminal.write_above(&rows, &AtomicBool::new(false)).expect("printed");

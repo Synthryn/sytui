@@ -32,6 +32,8 @@ mod block_picture_tests;
 mod icon_tests;
 
 #[cfg(test)]
+mod page_background_tests;
+#[cfg(test)]
 mod side_border_tests;
 #[cfg(test)]
 mod stacking_tests;

@@ -1,7 +1,8 @@
 //! SGR sequences for a style, with colours lowered to the terminal's depth and kept readable.
 
 use super::{
-    AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, UnderlineStyle, UnderlineSupport,
+    AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, CLEAR_AND_HOME, RESET_STYLE,
+    UnderlineStyle, UnderlineSupport,
 };
 
 pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
@@ -51,6 +52,16 @@ pub(super) fn push_underline_style(
         sequence.push_str("\x1b[4:");
         sequence.push(char::from(b'0' + style.sgr()));
         sequence.push('m');
+    }
+}
+
+/// Clear the screen, name the page's background and take it back at once: no cell is written in it.
+pub(super) fn push_clear(output: &mut String, options: &AnsiEncodeOptions) {
+    output.push_str(CLEAR_AND_HOME);
+    let depth = options.capabilities.color_depth;
+    if let Some(canvas) = options.canvas.filter(|_| depth != AnsiColorDepth::Monochrome) {
+        output.push_str(&sgr(&[color_code(canvas, true, depth)]));
+        output.push_str(RESET_STYLE);
     }
 }
 

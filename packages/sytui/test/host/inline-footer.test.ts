@@ -236,10 +236,13 @@ describe("inline split-footer", () => {
     expect(view.lines().slice(0, 5)).toContain("r3");
   });
 
-  it("scrolls in and frees rows with the background the footer frame painted", async () => {
+  it("scrolls in and frees rows with the page's background, not the first cell's", async () => {
     const { output, terminal, flush, frame } = setup(10, 3);
     const canvas = "\u001b[48;2;19;19;22m";
-    await terminal.sink.write(textBytes(`\u001b[2J\u001b[H\u001b[0;${canvas.slice(2)}f1`), 0);
+    await terminal.sink.write(
+      textBytes(`\u001b[2J\u001b[H${canvas}\u001b[0m\u001b[0;48;2;128;128;128mf1`),
+      0,
+    );
     flush();
     const chunks = async (action: () => Promise<void>): Promise<string[]> => {
       const before = output.writes.length;

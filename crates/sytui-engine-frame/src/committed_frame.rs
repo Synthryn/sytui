@@ -110,6 +110,7 @@ pub struct FramePaintSnapshot {
     /// Scratch bytes used while validating the paint list.
     pub validation_scratch: usize,
     geometry: Option<crate::PixelGeometryIdentity>,
+    canvas: Option<crate::AnsiColor>,
 }
 
 impl FramePaintSnapshot {
@@ -120,7 +121,14 @@ impl FramePaintSnapshot {
         validation_scratch: usize,
         geometry: Option<crate::PixelGeometryIdentity>,
     ) -> Self {
-        Self { paint: std::sync::Arc::new(paint), validation_scratch, geometry }
+        Self { paint: std::sync::Arc::new(paint), validation_scratch, geometry, canvas: None }
+    }
+
+    /// Set the page's own background; see [`AnsiEncodeOptions::canvas`].
+    #[must_use]
+    pub const fn with_canvas(mut self, canvas: Option<crate::AnsiColor>) -> Self {
+        self.canvas = canvas;
+        self
     }
 
     /// Return the immutable post-layout paint list.
@@ -343,13 +351,18 @@ pub fn finish_frame(
     diagnostics.enter(crate::FramePhase::Output);
     let _ansi_span = crate::Span::start(crate::Stage::Ansi);
     // A blank frame clears too: after a resize the terminal still shows the rows it kept.
-    let ansi = if previous.is_none()
+    let opens = previous.is_none()
         && !options.ansi.full_frame
         && !options.ansi.plain_output
-        && options.ansi.capabilities.cursor
-    {
+        && options.ansi.capabilities.cursor;
+    let resized = previous_screen
+        .is_some_and(|old| (old.columns(), old.rows()) != (screen.columns(), screen.rows()));
+    let clears = opens || resized || options.ansi.full_frame;
+    let canvas = paint_snapshot.canvas.filter(|_| clears);
+    let ansi = if opens || canvas.is_some() {
         let mut ansi_options = options.ansi.clone();
-        ansi_options.full_frame = true;
+        ansi_options.full_frame |= opens;
+        ansi_options.canvas = canvas;
         crate::encode_frame_diff_with_options(&diff, &ansi_options)?
     } else {
         crate::encode_frame_diff_with_options(&diff, &options.ansi)?

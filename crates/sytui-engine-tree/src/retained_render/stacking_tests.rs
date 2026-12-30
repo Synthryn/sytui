@@ -18,7 +18,7 @@ fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
 }
 
-fn handle(id: u64) -> HostHandle {
+pub(super) fn handle(id: u64) -> HostHandle {
     HostHandle::new(
         SessionId::new(1).expect("session"),
         NodeId::new(id).expect("node"),
@@ -26,15 +26,15 @@ fn handle(id: u64) -> HostHandle {
     )
 }
 
-fn style(id: u64, name: &str, value: PropertyValue) -> Mutation {
+pub(super) fn style(id: u64, name: &str, value: PropertyValue) -> Mutation {
     Mutation::SetStyle { handle: handle(id), name: text(name), value }
 }
 
-fn word(id: u64, name: &str, value: &str) -> Mutation {
+pub(super) fn word(id: u64, name: &str, value: &str) -> Mutation {
     style(id, name, PropertyValue::Text(text(value)))
 }
 
-fn view(id: u64, parent: u64) -> [Mutation; 4] {
+pub(super) fn view(id: u64, parent: u64) -> [Mutation; 4] {
     [
         Mutation::CreateView { handle: handle(id), parent: handle(parent) },
         Mutation::Append { parent: handle(parent), child: handle(id) },
@@ -43,7 +43,7 @@ fn view(id: u64, parent: u64) -> [Mutation; 4] {
     ]
 }
 
-fn fill(id: u64, (red, green, blue): (u8, u8, u8)) -> Mutation {
+pub(super) fn fill(id: u64, (red, green, blue): (u8, u8, u8)) -> Mutation {
     word(id, "background", &format!("truecolor:{red:02x}{green:02x}{blue:02x}"))
 }
 
@@ -56,7 +56,7 @@ fn pinned(id: u64, parent: u64) -> Vec<Mutation> {
     mutations
 }
 
-fn root() -> Vec<Mutation> {
+pub(super) fn root() -> Vec<Mutation> {
     vec![
         Mutation::CreateRoot { handle: handle(1) },
         style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
@@ -64,7 +64,7 @@ fn root() -> Vec<Mutation> {
     ]
 }
 
-fn engine(mut mutations: Vec<Mutation>) -> Engine {
+pub(super) fn engine(mut mutations: Vec<Mutation>) -> Engine {
     mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
     let mut engine = Engine::new();
     engine
@@ -73,7 +73,7 @@ fn engine(mut mutations: Vec<Mutation>) -> Engine {
     engine
 }
 
-fn cells(engine: &mut Engine) -> CommittedFrame {
+pub(super) fn cells(engine: &mut Engine) -> CommittedFrame {
     cells_over(engine, Vec::new())
 }
 
@@ -84,7 +84,7 @@ fn cells_over(engine: &mut Engine, overlays: Vec<LayoutOverlay>) -> CommittedFra
     engine.commit_frame(COLUMNS).expect("cell frame")
 }
 
-fn pixels(engine: &mut Engine) -> CommittedFrame {
+pub(super) fn pixels(engine: &mut Engine) -> CommittedFrame {
     pixels_over(engine, Vec::new())
 }
 

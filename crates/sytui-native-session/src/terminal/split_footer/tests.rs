@@ -123,4 +123,19 @@ mod split_footer {
         let output = written(&mut terminal);
         assert!(output.contains("\x1b[3L"), "{output:?}");
     }
+
+    #[test]
+    fn printed_rows_take_the_page_s_background_and_not_the_first_cell_s() {
+        const FILLED: &str = "\x1b[1;1H\x1b[0;39;48;2;47;47;53mbar\x1b[0m";
+        const PAGE: &str = "\x1b[48;2;19;19;22m";
+        for (named, before) in [("", ""), (PAGE, PAGE)] {
+            let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+            let frame = format!("\x1b[2J\x1b[H{named}\x1b[0m{FILLED}");
+            terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
+            terminal.write_above(&["row".to_owned()], &AtomicBool::new(false)).expect("print");
+            let output = written(&mut terminal);
+            assert!(output.contains(&format!("\x1b[0m{before}\rrow\r\n")), "{output:?}");
+            assert!(!output.contains("48;2;47;47;53"), "{output:?}");
+        }
+    }
 }

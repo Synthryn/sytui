@@ -528,6 +528,11 @@ pub(crate) fn build_retained_paint(
     let faded = nest_faded_overlay_boxes(state, &records, &mut children);
     state.decoded_images.next_frame();
     let mut paint_nodes = RichPaintNodes::new();
+    let viewport = geometry.map_or_else(
+        || PaintRect::new(0, 0, layout.viewport.columns, layout.viewport.rows),
+        |geometry| paint_rect(geometry.device_bounds()),
+    );
+    let canvas = page_background(state, &records, layout, viewport);
     // CSS canvas propagation: the root element's background paints every
     // viewport cell that no element paints, beneath all other content.
     if let Some(root) = records.iter().find(|record| {
@@ -535,10 +540,6 @@ pub(crate) fn build_retained_paint(
             && state.nodes.get(&record.node_id).is_some_and(|node| node.parent.is_none())
     }) {
         let background = root.style.paint().background();
-        let viewport = geometry.map_or_else(
-            || PaintRect::new(0, 0, layout.viewport.columns, layout.viewport.rows),
-            |geometry| paint_rect(geometry.device_bounds()),
-        );
         // A root that already covers the viewport has nothing left to fill.
         if background.alpha != 0 && !contains_rect(root.bounds, viewport) {
             paint_nodes.push(
@@ -574,7 +575,46 @@ pub(crate) fn build_retained_paint(
         crate::PaintIR::from_nodes(paint_nodes.nodes)
             .map_err(|error| FramePipelineError::Graphics(error.into()))
     })?;
-    Ok(crate::FramePaintSnapshot::new(paint, scratch, geometry.map(PixelGeometry::identity)))
+    let snapshot =
+        crate::FramePaintSnapshot::new(paint, scratch, geometry.map(PixelGeometry::identity));
+    Ok(snapshot.with_canvas(canvas))
+}
+
+/// The page's own background: the root's, or that of the one element the app has under it, where
+/// that is as wide as the page. A box further inside does not colour the page.
+fn page_background(
+    state: &EngineState,
+    records: &[PlacementPaint],
+    layout: &LayoutResult,
+    viewport: PaintRect,
+) -> Option<crate::AnsiColor> {
+    let root = records.iter().find(|record| {
+        !record.placement.is_overlay
+            && state.nodes.get(&record.node_id).is_some_and(|node| node.parent.is_none())
+    })?;
+    let page = if root.style.paint().background().alpha == 0 {
+        // Elements beside it count when they are out of sight too.
+        let mut elements = layout.placements.iter().filter(|placement| {
+            !placement.is_overlay && placement.owner_id == Some(root.placement.id)
+        });
+        let only = elements.next().filter(|_| elements.next().is_none())?;
+        records.iter().find(|record| {
+            record.placement.id == only.id
+                && record.bounds.x <= viewport.x
+                && record.bounds.width >= viewport.width
+        })?
+    } else {
+        root
+    };
+    let color = page.style.paint().background();
+    if color.alpha != u8::MAX {
+        return None;
+    }
+    Some(match color.palette {
+        Some(crate::PaletteColor::Ansi16(index)) => crate::AnsiColor::Ansi16(index),
+        Some(crate::PaletteColor::Ansi256(index)) => crate::AnsiColor::Ansi256(index),
+        _ => crate::AnsiColor::TrueColor { red: color.red, green: color.green, blue: color.blue },
+    })
 }
 
 /// The pixels of a frame, and where its surfaces may begin and end.

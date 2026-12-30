@@ -119,7 +119,7 @@ impl SplitFooter {
             usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
         let complete = frame[synchronized..].strip_prefix(CLEAR_SCREEN);
         if let Some(rest) = complete {
-            self.background = bytes::leading_background(rest);
+            self.background = bytes::canvas(rest).to_vec();
         }
         let mut out = Vec::with_capacity(frame.len() + 64);
         self.settle(&mut out, size);
