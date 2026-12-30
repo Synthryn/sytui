@@ -306,20 +306,37 @@ fn a_shorter_screen_keeps_every_line_above_a_footer_of_pictures() {
 #[test]
 fn output_a_screen_reads_after_it_became_shorter_keeps_every_line() {
     for (kitty, cursor) in TERMINALS {
-        let mut inline = Inline::new(false, 30, kitty);
-        inline.screen.cursor_on_resize = cursor;
-        inline.write(6);
-        inline.paint_blank(None);
-        let lines = [inline.line("item"), inline.line("item")];
-        inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
-        let on_the_way = inline.terminal.take_output(usize::MAX).expect("output");
-        inline.screen.resize(COLUMNS, 8);
-        inline.screen.apply(&on_the_way);
-        inline.terminal.resize(COLUMNS, 8).expect("resize");
-        inline.write(1);
-        inline.paint_blank(None);
-        inline.check();
+        for caret in [None, Some(0), Some(1), Some(2)] {
+            let mut inline = Inline::new(false, 30, kitty);
+            inline.screen.cursor_on_resize = cursor;
+            inline.write(6);
+            inline.paint_blank(caret);
+            let lines = [inline.line("item"), inline.line("item")];
+            inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+            let on_the_way = inline.terminal.take_output(usize::MAX).expect("output");
+            inline.screen.resize(COLUMNS, 8);
+            inline.screen.apply(&on_the_way);
+            inline.terminal.resize(COLUMNS, 8).expect("resize");
+            inline.write(1);
+            inline.paint_blank(caret);
+            inline.check();
+        }
     }
+}
+
+#[test]
+fn the_caret_stays_in_its_field_while_lines_are_written_above() {
+    each(|inline| {
+        for row in [0, 1, 2] {
+            inline.write(4);
+            inline.paint(3, Some(row));
+            inline.write(2);
+            let (at, column) = inline.screen.cursor();
+            assert_eq!(column + 1, usize::from(inline.caret_column));
+            let shown = &inline.screen.visible()[at];
+            assert!(shown.starts_with(&format!("{FOOTER}row {row} ")), "on {shown:?}");
+        }
+    });
 }
 
 #[test]
