@@ -10,7 +10,7 @@ mod tests;
 
 use std::sync::atomic::AtomicBool;
 
-use sytui_terminal::{KittyFrameEnvelope, TerminalPlatform};
+use sytui_terminal::{KittyFrameEnvelope, KittyScrollGuard, TerminalPlatform};
 
 use self::bytes::{Cell, csi};
 use super::{NativeTerminal, NativeTerminalBackend};
@@ -288,7 +288,14 @@ impl SplitFooter {
         out
     }
 
-    fn write_above(&mut self, size: (u16, u16), lines: &[String]) -> Vec<u8> {
+    /// Print `lines` above the footer. The screen scrolls for those the spare rows do not take,
+    /// and `images` keeps the footer's pictures in place then.
+    fn write_above(
+        &mut self,
+        size: (u16, u16),
+        lines: &[String],
+        images: &KittyScrollGuard,
+    ) -> Vec<u8> {
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
         self.settle(&mut out, size);
         let height = self.height(size.1);
@@ -313,6 +320,11 @@ impl SplitFooter {
             self.painted.clear();
             self.repaint = true;
         } else {
+            let inserted = heights.iter().sum::<usize>();
+            let scrolls = inserted > usize::from(self.spare);
+            if scrolls {
+                out.extend_from_slice(&images.before);
+            }
             let mut start = 0;
             while start < lines.len() {
                 let (mut end, mut count) = (start, 0);
@@ -332,7 +344,9 @@ impl SplitFooter {
                 self.spare = self.spare.saturating_sub(u16::try_from(count).unwrap_or(u16::MAX));
                 start = end;
             }
-            let inserted = heights.iter().sum::<usize>();
+            if scrolls {
+                out.extend_from_slice(&images.after);
+            }
             self.below = self
                 .below
                 .map(|below| below.saturating_sub(u16::try_from(inserted).unwrap_or(u16::MAX)));
@@ -375,7 +389,7 @@ impl SplitFooter {
         let above = erase + usize::from(self.spare);
         if above + usize::from(taken) > usize::from(rows) || count(fresh) > room {
             let mut out = self.clear_scrollback(size);
-            out.extend_from_slice(&self.write_above(size, lines));
+            out.extend_from_slice(&self.write_above(size, lines, &KittyScrollGuard::default()));
             return out;
         }
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
@@ -659,11 +673,35 @@ impl NativeTerminal {
         rows: &[String],
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
-        // With no area above the footer the rows scroll the whole screen, footer images included.
-        if self.footer_region().is_some_and(|(_, offset)| offset == 0) {
+        let size = self.live_dimensions();
+        let room = self.footer_region().map_or(0, |(_, offset)| usize::from(offset));
+        // Rows that leave no room beside the footer are printed over it, and a terminal of
+        // another size than the images were placed for shows them on other rows.
+        let guard = if size != self.terminal_dimensions()
+            || room == 0
+            || rows.iter().any(|row| bytes::screen_rows(row, size.0) > room)
+        {
             self.retire_footer_graphics(cancel)?;
-        }
-        self.footer_operation(cancel, |footer, size| footer.write_above(size, rows))
+            KittyScrollGuard::default()
+        } else {
+            self.footer_scroll_guard()?
+        };
+        self.footer_operation(cancel, |footer, size| footer.write_above(size, rows, &guard))
+    }
+
+    fn footer_scroll_guard(&self) -> BindingResult<KittyScrollGuard> {
+        self.trusted_graphics_evidence().map_or_else(
+            || Ok(KittyScrollGuard::default()),
+            |evidence| {
+                self.graphics.scroll_guard(&evidence.geometry, &evidence.graphics).map_err(
+                    |error| {
+                        BindingError::invalid_input(format!(
+                            "placing the footer images again failed: {error}"
+                        ))
+                    },
+                )
+            },
+        )
     }
 
     /// Lay the rows above the footer out again after the width changed.

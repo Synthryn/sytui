@@ -24,8 +24,8 @@ use crate::{
     KittyAction, KittyCommand, KittyCursorMovement, KittyField, KittyFormat, KittyFrameEnvelope,
     KittyProbeCapabilities, KittyQuiet, KittyStackingBounds, KittyStackingEntry, KittyStackingKey,
     KittyStackingKind, KittyStackingPlan, KittyTransferFrame, TerminalImageResidency,
-    TerminalPlacementGeometry, TerminalPlacementSpec, TerminalTextGeometryCapabilities,
-    TransferLimits,
+    TerminalPlacement, TerminalPlacementGeometry, TerminalPlacementSpec,
+    TerminalTextGeometryCapabilities, TransferLimits,
 };
 use crate::{KittyQueryId, KittyTempFile, TransferMedia};
 
@@ -34,6 +34,53 @@ mod placements;
 
 use frame_edit::Region;
 pub(super) use placements::push_frees;
+
+/// The command that places `token`, with every key its geometry gives.
+fn placement_command(
+    token: TerminalPlacement,
+    result: KittyCropResult,
+    geometry: &TerminalTextGeometryCapabilities,
+    graphics: &KittyProbeCapabilities,
+) -> Result<KittyCommand, KittyFramePlanError> {
+    let command = assemble_kitty_geometry(
+        token,
+        result,
+        geometry,
+        Some(graphics),
+        token.session_generation(),
+    )
+    .map_err(|error| {
+        KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
+    })?
+    .ok_or_else(|| {
+        KittyFramePlanError::new(
+            KittyFramePlanErrorKind::StaleGeneration,
+            "Kitty geometry proof was not usable for a supported frame",
+        )
+    })?;
+    // No answer for each success: one per frame shows the terminal is working, and
+    // refusals still arrive.
+    Ok(command
+        .with_field(KittyField::CursorMovement(KittyCursorMovement::Stay))
+        .with_field(KittyField::Quiet(KittyQuiet::SuppressSuccess)))
+}
+
+/// The command that places `token` on the screen, scaled to whole cells unless it shows the image
+/// at its own size.
+pub(super) fn direct_placement(
+    token: TerminalPlacement,
+    result: KittyCropResult,
+    geometry: &TerminalTextGeometryCapabilities,
+    graphics: &KittyProbeCapabilities,
+) -> Result<KittyCommand, KittyFramePlanError> {
+    let mut command = placement_command(token, result, geometry, graphics)?;
+    if result.shows_at_source_size() {
+        command
+            .fields
+            .retain(|field| !matches!(field, KittyField::Columns(_) | KittyField::Rows(_)));
+    }
+    Ok(command)
+}
 
 /// Per-frame inputs and decisions shared by the steps that build a supported frame.
 struct SupportedFrame<'a> {
@@ -403,27 +450,8 @@ impl KittyFrameBridge {
                 frame.allow_in_place_update,
                 deletes,
             )?;
-            let mut command = assemble_kitty_geometry(
-                token,
-                boxed,
-                frame.geometry,
-                Some(frame.graphics),
-                frame.plan.geometry.session_generation,
-            )
-            .map_err(|error| {
-                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-            })?
-            .ok_or_else(|| {
-                KittyFramePlanError::new(
-                    KittyFramePlanErrorKind::StaleGeneration,
-                    "Kitty geometry proof was not usable for a supported frame",
-                )
-            })?
-            .with_field(KittyField::CursorMovement(KittyCursorMovement::Stay))
-            // No answer for each success: one per frame shows the terminal is working, and
-            // refusals still arrive.
-            .with_field(KittyField::Quiet(KittyQuiet::SuppressSuccess));
-            if placeholder {
+            let command = if placeholder {
+                let mut command = placement_command(token, boxed, frame.geometry, frame.graphics)?;
                 // A virtual placement has no screen position, offset or layer:
                 // the placeholder cells carry them.
                 command.fields.retain(|field| {
@@ -432,12 +460,10 @@ impl KittyFrameBridge {
                         KittyField::OffsetX(_) | KittyField::OffsetY(_) | KittyField::ZIndex(_)
                     )
                 });
-                command = command.with_field(KittyField::VirtualPlacement);
-            } else if result.shows_at_source_size() {
-                command
-                    .fields
-                    .retain(|field| !matches!(field, KittyField::Columns(_) | KittyField::Rows(_)));
-            }
+                command.with_field(KittyField::VirtualPlacement)
+            } else {
+                direct_placement(token, result, frame.geometry, frame.graphics)?
+            };
             self.placement_geometry.insert(placement.id, result);
             if placeholder {
                 placed.tint_sources.push((entry.key(), result, placement));

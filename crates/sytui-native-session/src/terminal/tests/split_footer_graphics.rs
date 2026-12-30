@@ -63,11 +63,26 @@ fn footer_resize_retires_the_placements_before_the_region_moves() {
 #[test]
 fn scrolling_rows_above_never_moves_a_footer_image_into_history() {
     let mut terminal = footer_terminal(5);
-    write_fixture(&mut terminal, 5, 0);
+    let drawn = write_fixture(&mut terminal, 5, 8);
+    let placement = |output: &[u8]| {
+        let text = String::from_utf8_lossy(output).into_owned();
+        let put = text.find("\x1b_Ga=p,").expect("placement");
+        let cursor = text[..put].rfind("\x1b[").expect("cursor");
+        let end = put + text[put..].find("\x1b\\").expect("end");
+        text[cursor..end].to_owned()
+    };
 
+    // Making room scrolls the whole screen, and inserted lines do not bring an image back down.
     terminal.write_above(&["done".to_owned()], &AtomicBool::new(false)).expect("commit");
     let output = terminal.take_output(usize::MAX).expect("output");
-    assert_eq!(count(&output, b"a=d,"), 0, "rows above scroll beside the footer, not under it");
+    assert_eq!(placement(&output), placement(&drawn), "placed again where it was");
+    assert_eq!(count(&output, b"a=t,"), 0, "without its pixels");
+    let at = |needle: &[u8]| {
+        output.windows(needle.len()).position(|window| window == needle).expect("present")
+    };
+    assert!(at(b"\x1b[?2026h") < at(b"a=d,"), "in one update");
+    assert!(at(b"a=d,") < at(b"\n") && at(b"done") < at(b"a=p,"));
+    assert!(at(b"a=p,") < at(b"\x1b[?2026l"));
 
     // A footer that fills the screen scrolls it whole, images included.
     let mut terminal = footer_terminal(8);

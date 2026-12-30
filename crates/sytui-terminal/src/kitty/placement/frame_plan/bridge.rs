@@ -26,11 +26,13 @@ mod budget;
 mod coverage;
 mod kept;
 mod placeholder_cells;
+mod scrolled;
 mod supported;
 mod tint;
 mod uploads;
 use supported::push_frees;
 
+pub use scrolled::KittyScrollGuard;
 pub use uploads::KittyPreparedUploads;
 #[cfg(test)]
 pub(super) use uploads::PAYLOADS_BUILT;
