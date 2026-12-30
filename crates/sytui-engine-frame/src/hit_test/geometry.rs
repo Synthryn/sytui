@@ -130,6 +130,19 @@ pub(super) fn visible_rect(region: &HitRegion) -> EngineResult<InteractionRect> 
     }
 }
 
+/// [`visible_rect`], or the cells a box touches of which less than any cell of its own is shown,
+/// such as the last pixels of a row scrolled out of its container.
+pub(super) fn shown_rect(region: &HitRegion) -> EngineResult<InteractionRect> {
+    let visible = visible_rect(region)?;
+    match (region.exact, region.clip_rect) {
+        (Some(_), Some(touched)) if !has_area(visible) => match region.owner_span {
+            Some(owner_span) => crate::intersect_interaction_rects(touched, owner_span),
+            None => Ok(touched),
+        },
+        _ => Ok(visible),
+    }
+}
+
 pub(super) fn contains(rect: InteractionRect, column: i64, row: i64) -> bool {
     let Ok(right) = rect.right() else {
         return false;

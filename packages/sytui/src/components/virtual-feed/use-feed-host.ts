@@ -12,7 +12,11 @@ import {
 import type { Key } from "react-stately";
 import { startTimer } from "../../runtime/timers.ts";
 import type { DirectHandle } from "../../react/index.ts";
-import { focusHostOf, instanceOfHandle } from "../../react/direct/public-instance.ts";
+import {
+  focusHostOf,
+  instanceOfHandle,
+  isPointerOver,
+} from "../../react/direct/public-instance.ts";
 import type { LayoutEvent } from "../shared/events.ts";
 import { useEvent } from "../shared/utils.ts";
 import type { VirtualFeedAlign, VirtualFeedHandle, VirtualFeedProps } from "./types.ts";
@@ -337,15 +341,7 @@ function useWheelOver(root: RefObject<DirectHandle | null>, onWheel: () => void)
     const instance = root.current === null ? undefined : instanceOfHandle(root.current);
     const host = instance === undefined ? undefined : focusHostOf(instance);
     return host?.subscribePointer((event) => {
-      const rect = event.phase === "wheel" ? root.current?.getRect() : null;
-      if (
-        rect &&
-        event.row >= rect.row &&
-        event.row < rect.row + rect.height &&
-        event.column >= rect.column &&
-        event.column < rect.column + rect.width
-      )
-        onWheel();
+      if (event.phase === "wheel" && isPointerOver(root.current, event)) onWheel();
     });
   }, [root, onWheel]);
 }

@@ -43,8 +43,8 @@ pub(crate) struct WorkerRuntime {
     /// The last focus target admitted by the native interaction authority.
     /// Focus is explicit; an eligible node is never selected implicitly.
     pub(crate) focused_node: Option<HostHandle>,
-    /// The cell the pointer was last reported at.
-    pub(crate) pointer: Option<(i64, i64)>,
+    /// Where the pointer was last reported.
+    pub(crate) pointer: Option<super::pointer_shape::PointerPosition>,
     /// Follow-up frames still owed to image uploads the last commit deferred.
     pub(crate) deferred_uploads: Option<DeferredUploads>,
     /// The color depth of the last frame written to the terminal. A frame encoded at another

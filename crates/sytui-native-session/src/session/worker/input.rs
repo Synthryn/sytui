@@ -121,7 +121,7 @@ pub(crate) fn execute_input(
         },
         None => None,
     };
-    follow_pointer(runtime, pending.protocol_event.as_ref());
+    follow_pointer(runtime, pending.protocol_event.as_ref(), offset);
     if let Some(ProtocolSemanticEvent::Focus { focused, .. }) = pending.protocol_event.as_ref() {
         follow_terminal_focus(state, runtime, *focused, native_focus_target);
     }

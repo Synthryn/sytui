@@ -1,6 +1,6 @@
 import { MULTI_CLICK_MS } from "./controllers/shared.ts";
 import type { NativePointer } from "./direct-event-records.ts";
-import type { DirectRect } from "./react/index.ts";
+import { pointerInside, type PointerPlace } from "./react/index.ts";
 
 const BUTTON_BITS: Readonly<Record<string, number>> = { primary: 1, secondary: 2, middle: 4 };
 
@@ -67,13 +67,7 @@ export class ClickCount {
   }
 }
 
-/** Whether the pointer's cell is in the rectangle; true for an element with no placement yet. */
-export function underPointer(rect: DirectRect | null, { column, row }: NativePointer): boolean {
-  return (
-    rect === null ||
-    (column >= rect.column &&
-      column < rect.column + rect.width &&
-      row >= rect.row &&
-      row < rect.row + rect.height)
-  );
+/** Whether the pointer is on an element; true for one with no placement yet. */
+export function underPointer(place: PointerPlace | null): boolean {
+  return place === null || pointerInside(place);
 }

@@ -19,6 +19,7 @@ import {
   resetTerminalFocus,
 } from "./runtime/terminal-focus.ts";
 import {
+  pointOf,
   publicInstanceOf,
   type DirectInstance,
   type DirectScrollIntoViewOptions,
@@ -168,11 +169,11 @@ class Events implements DirectInputHooks {
     });
     this.#presses = new PointerPresses({
       graph: options.graph,
-      rect: (node) => this.#scroll.rect(node),
+      place: (node, point) => this.#scroll.place(node, point),
       fire: (instance, name, type, modifiers) =>
         this.#fire(instance, name, type, "mouse", instance, modifiers),
     });
-    options.graph.bindGeometry((node) => this.#scroll.rect(node));
+    options.graph.bindGeometry(this.#scroll);
     options.subscribeCommits?.(() => this.#input.sync());
     const scrollTo = (
       instance: DirectInstance,
@@ -770,8 +771,7 @@ class Events implements DirectInputHooks {
     this.#batch(() =>
       this.#graph.observePointer({
         phase: input.phase,
-        column: input.column,
-        row: input.row,
+        ...pointOf(input),
         button: input.button,
         target: at === undefined ? null : publicInstanceOf(at),
         consume: () => {
@@ -849,7 +849,7 @@ class Events implements DirectInputHooks {
     if (primary && this.#clicks.count !== 2) return;
     const name = primary ? "onDoubleClick" : "onAuxClick";
     const receiver = this.#pointerReceiver(down.target, [name]);
-    if (receiver === null || !underPointer(this.#scroll.rect(receiver.handle.node), up)) return;
+    if (receiver === null || !underPointer(this.#scroll.place(receiver.handle.node, up))) return;
     this.#sendPointer(receiver, primary ? "dblclick" : "auxclick", name, up);
   }
 

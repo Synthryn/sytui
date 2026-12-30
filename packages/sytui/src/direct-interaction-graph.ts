@@ -14,6 +14,8 @@ import {
   type DirectScrollIntoViewOptions,
   type DirectScrollPosition,
   type InteractionGraph,
+  type PointerPlace,
+  type PointerPoint,
   publicInstanceOf,
   unbindInstanceFocus,
   type NativeStyleProblem,
@@ -25,6 +27,13 @@ import { buildSnapshot, instanceTarget, type SnapshotMemo } from "./direct-inter
 
 const LAYOUT_PROPS: readonly string[] = ["onLayoutChange", "onScroll"];
 const KEY_PROPS: readonly string[] = ["onKeyDown", "onKeyDownCapture", "onKeyUp", "onKeyUpCapture"];
+
+/** The placement of elements in the accepted commits. */
+interface ElementGeometry {
+  rect(node: bigint): DirectRect | null;
+  /** The placement beside a pointer, in one measure. */
+  place(node: bigint, point: PointerPoint): PointerPlace | null;
+}
 
 /** The prop names one propagating event reads: `capture` on the way down, `bubble` on the way up. */
 interface PropagationNames {
@@ -62,7 +71,7 @@ export interface DirectInteractionGraph
   /** Focus left `node`: coming back to it scrolls it into view again. */
   focusLeft(node: bigint | null): void;
   /** Where `ref.getRect()` reads an element's placement; the geometry of accepted commits. Without it every rect is null. */
-  bindGeometry(rectOf: (node: bigint) => DirectRect | null): void;
+  bindGeometry(geometry: ElementGeometry): void;
   /** Where `ref.getScroll()` and `ref.scrollTo(row)` go: the accepted commits' scroll state and the root's scroll operation. */
   bindScroll(
     scrollOf: (node: bigint) => DirectScrollInfo | null,
@@ -141,7 +150,7 @@ class Graph implements DirectInteractionGraph {
   #pendingFrom: bigint | null = null;
   /** The focused node when the latest frame was built, while a request is pending; undefined once flushed. */
   #builtFrom: bigint | null | undefined;
-  #rectOf: (node: bigint) => DirectRect | null = () => null;
+  #geometry: ElementGeometry = { rect: () => null, place: () => null };
   #scrollOf: (node: bigint) => DirectScrollInfo | null = () => null;
   #scrollTo: (instance: DirectInstance, to: DirectScrollPosition, smooth: boolean) => void =
     () => {};
@@ -232,8 +241,8 @@ class Graph implements DirectInteractionGraph {
     return this.#options.focusedNode?.() ?? null;
   }
 
-  bindGeometry(rectOf: (node: bigint) => DirectRect | null): void {
-    this.#rectOf = rectOf;
+  bindGeometry(geometry: ElementGeometry): void {
+    this.#geometry = geometry;
   }
 
   bindScroll(
@@ -421,7 +430,8 @@ class Graph implements DirectInteractionGraph {
         if (this.#pendingFocus === node) this.#pendingFocus = null;
         if (this.focusedNode() === node) releaseFocus?.();
       },
-      rect: (): DirectRect | null => this.#rectOf(node),
+      rect: (): DirectRect | null => this.#geometry.rect(node),
+      place: (point) => this.#geometry.place(node, point),
       scroll: (): DirectScrollInfo | null => this.#scrollOf(node),
       scrollTo: (to: DirectScrollPosition, smooth: boolean): void =>
         this.#scrollTo(instance, to, smooth),
