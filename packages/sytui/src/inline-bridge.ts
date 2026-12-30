@@ -17,7 +17,7 @@ import type {
 /** The host side of an inline app: its terminal controls and the native session that paints. */
 export interface InlineHostLink {
   readonly screen: InlineScreen;
-  readonly session: () => Pick<NativeSessionHandle, "paintDetached"> | null;
+  readonly session: () => Pick<NativeSessionHandle, "isDisposed" | "paintDetached"> | null;
 }
 
 /** Items a rebuild keeps and replays when `resizeScrollbackLimit` is not given. */
@@ -316,7 +316,7 @@ export class InlineBridge implements InlineScrollback {
         const wait = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)] ?? 0;
         // Unreferenced: a terminal that never takes the rows does not keep the process alive.
         await delay(wait, undefined, { ref: false });
-        if (!wanted() || link.session() === null) return "dropped";
+        if (!wanted() || (link.session()?.isDisposed() ?? true)) return "dropped";
       }
     }
   }

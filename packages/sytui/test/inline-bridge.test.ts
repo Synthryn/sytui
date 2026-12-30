@@ -51,7 +51,9 @@ function harness(retain: number, limit = text.length, marks: readonly Scrollback
     },
   };
   let painted: readonly (readonly string[])[] | undefined;
+  let disposed = false;
   const session = {
+    isDisposed: () => disposed,
     paintDetached: (target: NativeInputTarget, columns: number) =>
       painted?.[Number(target.node)] ?? wrap(text[Number(target.node)] ?? "", columns),
   };
@@ -97,7 +99,10 @@ function harness(retain: number, limit = text.length, marks: readonly Scrollback
       contentRows: 1,
     });
   };
-  return { bridge, log, commit, screen, reports };
+  const dispose = (): void => {
+    disposed = true;
+  };
+  return { bridge, log, commit, screen, reports, dispose };
 }
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -134,6 +139,18 @@ describe("InlineBridge refused writes", () => {
     refuse(screen, 3);
     commit(40);
     await vi.waitFor(() => expect(log).toEqual(["alpha beta gamma delta", "two", "three"]));
+  });
+
+  it("asks no more once the session is disposed", async () => {
+    const { bridge, commit, screen, reports, dispose } = harness(0, 1);
+    refuse(screen, Number.POSITIVE_INFINITY);
+    const refused = vi.spyOn(screen, "writeAbove");
+    commit(40);
+    await vi.waitFor(() => expect(refused).toHaveBeenCalled());
+    dispose();
+    // It waits for the writes before it, which would go on for ever.
+    bridge.setWorkingDirectory("/after");
+    await vi.waitFor(() => expect(reports.at(-1)).toContain("/after"));
   });
 
   it("clears nothing until the rows to follow are taken", async () => {
