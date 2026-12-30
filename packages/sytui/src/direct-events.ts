@@ -736,6 +736,7 @@ class Events implements DirectInputHooks {
     type: DirectPointerEvent["type"],
     name: string,
     input: NativePointer,
+    target: DirectInstance = receiver,
   ): void {
     const handler = propFunction(receiver, name);
     if (
@@ -749,7 +750,7 @@ class Events implements DirectInputHooks {
     const event = pointerEvent(type, input, rect, {
       buttons: this.#held.mask(input.pointer),
       clickCount: this.#clicks.count,
-      target: publicInstanceOf(receiver),
+      target: publicInstanceOf(target),
     });
     this.#batch(() => handler(event));
   }
@@ -838,7 +839,10 @@ class Events implements DirectInputHooks {
   #pressDown(input: NativePointer, receipt: InputInteractionReceipt | null): void {
     if (input.button === "secondary") {
       const menu = this.#pointerReceiver(input.target, ["onContextMenu"]);
-      if (menu !== null) this.#sendPointer(menu, "contextmenu", "onContextMenu", input);
+      if (menu !== null) {
+        const hit = input.target === null ? undefined : this.#graph.resolve(input.target);
+        this.#sendPointer(menu, "contextmenu", "onContextMenu", input, hit);
+      }
     }
     if (input.button === "primary" && receipt?.route === "pointer") this.#presses.start(input);
   }
