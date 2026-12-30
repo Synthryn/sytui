@@ -421,7 +421,8 @@ jobs:
           fi
 
   # The one check branch protection requires. Each tier skips on the branches it does not gate, so
-  # this names the tier the target branch needs and accepts a skip only from the others.
+  # this names the tier the target branch needs and accepts a skip only from the others. Only a
+  # manual run can be on another branch: it runs, and needs, the medium tier.
   gate:
     name: green gate
     needs:
@@ -466,5 +467,5 @@ jobs:
             dev) test "$LIGHT" = success && test "$TARGETS" = success ;;
             staging) test "$FULL" = success && test "$SANITIZERS" = success ;;
             master) test "$FULL" = success && test "$SANITIZERS" = success && test "$HEAVY" = success ;;
-            *) echo "no tier gates $TARGET" >&2; exit 1 ;;
+            *) test "$FULL" = success ;;
           esac
