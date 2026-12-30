@@ -286,16 +286,9 @@ pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [PaintedRo
             if clipped {
                 continue;
             }
-<<<<<<< HEAD
-            // Text drawn at twice the size states the width of each cluster.
-            let width = sized.get(6).map_or(1, |digit| u16::from(digit.saturating_sub(b'0')));
-            let columns = width.saturating_mul(2);
+            let columns = sized_width(sized);
             painted[usize::from(cell.row)].fill(usize::from(column), usize::from(columns), true);
             column = column.saturating_add(columns);
-=======
-            column = column.saturating_add(sized_width(sized));
-            paint(painted, cell.row, column);
->>>>>>> refs/lanes/cell-output
         } else if token.first() != Some(&0x1b) {
             if clipped {
                 continue;
@@ -327,8 +320,6 @@ fn token_length(rest: &[u8]) -> usize {
     }
 }
 
-<<<<<<< HEAD
-=======
 /// Columns a block of Kitty's text sizing takes: `s=` cells for each of the `w=` it states, or for
 /// each of its text where it states none.
 fn sized_width(block: &[u8]) -> u16 {
@@ -354,7 +345,6 @@ fn text_width(text: &str) -> usize {
     segment_utf8(text.as_bytes(), profile).clusters().iter().map(|cluster| cluster.width).sum()
 }
 
->>>>>>> refs/lanes/cell-output
 /// The zero-based cell of a cursor position parameter list; an omitted value is the first.
 fn address(parameters: &[u8]) -> Option<(u16, u16)> {
     let text = std::str::from_utf8(parameters).ok()?;

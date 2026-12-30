@@ -166,6 +166,36 @@ describe("class policy", () => {
     expect(entries).toEqual([]);
   });
 
+  it("moves every node of a source whose programs changed when a later node was admitted", () => {
+    const { compiler: base } = scriptedCompiler();
+    let rebuilt = false;
+    const retired: number[] = [];
+    const compiler = {
+      ...base,
+      // A rebuilt sheet gives a class that came prepared from a snapshot programs of its own.
+      compileClasses: (source: string) => {
+        const result = base.compileClasses(source);
+        if (!rebuilt) return result;
+        const records = result.records.map((record) => ({
+          ...record,
+          programId: record.programId + 100,
+        }));
+        return { ...result, records, generation: result.generation + 1 };
+      },
+      takeRetired: () => retired.splice(0),
+    };
+    const policy = createClassPolicy({ compiler, encode });
+    const first = policy.admit("p-1", box);
+    policy.flush();
+    rebuilt = true;
+    retired.push(...first);
+    expect(policy.admit("p-1", box)).not.toEqual(first);
+    const flush = policy.flush();
+    // The first node is attached to the retired program until it is moved.
+    expect(flush.retire).toEqual([{ kind: "retire-programs", programIds: first }]);
+    expect([...flush.changed]).toEqual(["p-1"]);
+  });
+
   it("repaints a retained source when the compiler learns a class it first left out", () => {
     const { compiler: base, id } = scriptedCompiler();
     let learned = false;

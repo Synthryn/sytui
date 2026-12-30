@@ -425,6 +425,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Right-to-left text on terminal cells reads correctly in xterm and Alacritty, which do not reorder it; the caret, clicks and text selection follow the order shown.
 - A split footer keeps its place when the terminal refuses or cuts short a write: a refused print or height is asked again, and a very large print no longer blocks the ones after it.
 - `TMUX` in the environment alone is no longer taken for tmux, which could erase printed lines when the window was made narrower.
+- An app with a precompiled class snapshot no longer ends with "retired style program is still attached" when a new class appears while others are in use.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

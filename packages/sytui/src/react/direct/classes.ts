@@ -406,6 +406,8 @@ export function createClassPolicy<Program extends ProgramIdentity>(
   let seenGeneration = 0;
   /** The official sheet grew after some retained source was compiled. */
   let stale = false;
+  /** Retained sources whose programs changed on a later admission: earlier nodes still hold the old ones. */
+  const moved = new Set<string>();
   compiler.onChange?.(() => {
     stale = true;
     requestFrame?.();
@@ -446,6 +448,7 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       if (entry === undefined) retained.set(source, { count: 1, ids, context });
       else {
         entry.count += 1;
+        if (!sameIds(ids, entry.ids)) moved.add(source);
         entry.ids = ids;
       }
       return ids;
@@ -483,7 +486,8 @@ export function createClassPolicy<Program extends ProgramIdentity>(
     },
 
     flush(): ClassFlush {
-      const changed = new Set<string>();
+      const changed = new Set(moved);
+      moved.clear();
       if (stale) {
         // The official sheet grew: rule order (and defaults) of live programs may have moved.
         for (const [source, entry] of retained) {
