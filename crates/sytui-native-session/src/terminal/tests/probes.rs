@@ -504,12 +504,7 @@ fn size_reports_after_a_resize_count_when_the_device_attributes_end_with_an_empt
 
 /// Feed what a terminal writes back, as records of the current session.
 pub(super) fn answer_with(terminal: &mut NativeTerminal, bytes: &[u8]) {
-    let generation = terminal.probe_generation();
-    for mut record in sytui_terminal::InputParser::new().feed(bytes, 1).events {
-        record.session_generation = generation.session();
-        generation.route().clone_into(&mut record.route_generation);
-        terminal.observe_probe_record(&record).expect("reply");
-    }
+    terminal.receive_for_test(bytes);
 }
 
 #[test]

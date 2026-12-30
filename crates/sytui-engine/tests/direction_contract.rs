@@ -457,6 +457,32 @@ fn each_word_and_mark_of_a_right_to_left_line_keeps_its_place_in_the_source() {
     }
 }
 
+#[test]
+fn a_terminal_that_turns_no_text_is_sent_the_line_a_browser_shows() {
+    for (source, shown) in
+        [("(אב) cd  !", "!  cd (בא)"), ("שלום abc.", ".abc םולש"), ("אב 12 גד", "דג 12 בא")]
+    {
+        let mut scene = Scene::default();
+        scene.text(1, source, &[&[("width", "96px"), ("direction", "rtl")]]);
+        let mut page = scene.build();
+        let columns = u16::try_from(VIEWPORT.columns).expect("columns");
+        let options = sytui_engine::FramePipelineOptions {
+            sent_text: sytui_engine::SentText::AsSeen,
+            ..sytui_engine::FramePipelineOptions::new(columns)
+        };
+        let sent = page.engine.commit_frame_with_options(options).expect("frame");
+        // A control sequence ends with its first letter.
+        let text: String = sent
+            .ansi()
+            .as_str()
+            .split("\x1b[")
+            .filter_map(|part| part.split_once(|end: char| end.is_ascii_alphabetic()))
+            .map(|(_, text)| text)
+            .collect();
+        assert_eq!(text, shown, "{source}");
+    }
+}
+
 /// The characters of `id` by the cell they are on, as pixels draw them on `row`.
 fn drawn(page: &mut Page, id: u64, row: usize) -> Vec<(usize, String)> {
     let frame = promoted_text_common::frame(&mut page.engine);

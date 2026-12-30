@@ -25,7 +25,8 @@ mod work;
 pub use adapter::LayoutAdapter;
 pub(crate) use helpers::intersect;
 pub use inline::{
-    InlineFragment, LayoutInlineFlow, LayoutTextAlign, mirrored_mark, right_to_left_parts,
+    InlineFragment, LayoutInlineFlow, LayoutTextAlign, holds_right_to_left, mirrored_mark,
+    right_to_left_parts, turned_row,
 };
 pub use limits::{
     IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutErrorKind,

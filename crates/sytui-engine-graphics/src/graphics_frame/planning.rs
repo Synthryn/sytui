@@ -33,6 +33,7 @@ impl GraphicsFramePlan {
             cell_interiors: BTreeMap::new(),
             damage: Vec::new(),
             damage_plan: None,
+            above_text: std::collections::BTreeSet::new(),
         }
     }
 

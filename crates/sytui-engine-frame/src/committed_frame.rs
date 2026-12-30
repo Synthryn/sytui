@@ -62,6 +62,21 @@ pub struct FramePipelineOptions {
     /// A screen cell shows one image, not a stack of them (Kitty's placeholder cells, behind
     /// tmux): every image then holds what the images beneath it show.
     pub one_image_per_cell: bool,
+    /// How the text of the cells is sent.
+    pub sent_text: SentText,
+}
+
+/// How the text of the cells reaches the terminal.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SentText {
+    /// In the order it is read, with blanks where a picture draws it.
+    #[default]
+    AsRead,
+    /// In the order it is seen, for a terminal that turns no right-to-left text.
+    AsSeen,
+    /// In the order it is read, with the words of pictures of text hidden beneath them, for the
+    /// terminal's own selection and links.
+    UnderPictures,
 }
 
 impl FramePipelineOptions {
@@ -75,6 +90,7 @@ impl FramePipelineOptions {
             selection: None,
             graphics_pending: false,
             one_image_per_cell: false,
+            sent_text: SentText::AsRead,
         }
     }
 
@@ -301,8 +317,18 @@ pub fn finish_frame(
         composite.apply_selection(options.selection);
     }
     let recolored = composite.restyles_selection(options.ansi.selection_colors, previous);
+    let turned = |frame: &CompositeFrame| match options.sent_text {
+        SentText::AsRead => None,
+        SentText::AsSeen => frame.in_visual_order(),
+        SentText::UnderPictures => frame.with_words(),
+    };
+    let same_screen = previous.is_some_and(|frame| frame.sends_the_cells_of(&composite));
+    let turned_previous = previous.and_then(turned);
+    let turned_next = turned(&composite);
+    let previous = turned_previous.as_ref().or(previous);
+    let shown = turned_next.as_ref().unwrap_or(&composite);
     let previous_screen = previous.map(crate::CompositeFrame::screen);
-    let screen = composite.screen();
+    let screen = shown.screen();
     // Control-free output cannot seek back to a changed cell. Rebuild the
     // complete screen for plain or cursor-less routes so the stream remains a
     // usable snapshot instead of a sparse patch.
@@ -311,7 +337,7 @@ pub fn finish_frame(
         if options.ansi.full_frame || options.ansi.plain_output || !options.ansi.capabilities.cursor
         {
             diff_frames(None, screen)?
-        } else if !recolored && previous.is_some_and(|frame| frame.shares_screen_with(&composite)) {
+        } else if !recolored && same_screen {
             crate::FrameDiff::no_op(screen.columns(), screen.rows())
         } else if let Some(grid) = options.ansi.scroll_grid.filter(|grid| {
             (usize::from(grid.columns), usize::from(grid.rows)) == (screen.columns(), screen.rows())
@@ -327,7 +353,7 @@ pub fn finish_frame(
             .filter(|cursor| cursor.visible())
             .map(|cursor| (cursor.row(), cursor.column()))
     };
-    let diff = diff.with_caret(caret_of(&composite), previous.and_then(caret_of));
+    let diff = diff.with_caret(caret_of(shown), previous.and_then(caret_of));
     let repaints_blind =
         previous.is_none() && !options.ansi.plain_output && options.ansi.capabilities.cursor;
     let diff =
@@ -339,7 +365,7 @@ pub fn finish_frame(
             .filter(|cursor| cursor.visible())
             .and_then(sytui_engine_text::CursorLocation::color)
     };
-    let diff = diff.with_cursor_colors(color_of(&composite), previous.and_then(color_of));
+    let diff = diff.with_cursor_colors(color_of(shown), previous.and_then(color_of));
     diagnostics.enter(crate::FramePhase::Output);
     let _ansi_span = crate::Span::start(crate::Stage::Ansi);
     // A blank frame clears too: after a resize the terminal still shows the rows it kept.

@@ -545,6 +545,45 @@ fn resize_invalidates_cell_cache_before_replaying_same_graphics_frame() {
 }
 
 #[test]
+fn the_first_frame_in_a_smaller_window_takes_the_old_pictures_away_in_its_own_update() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 8, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 8, 8, 16, 80, 128)
+        .expect("trusted test evidence");
+    let low = sytui_engine::PaintRect::new(0, 96, 8, 16);
+    let tall = committed_graphics_fixture_rows(0, 8, low, Some(low));
+    terminal
+        .write_committed_graphics_frame(b"tall", Some(&tall), 8, &AtomicBool::new(false))
+        .expect("frame before the resize");
+    let _ = terminal.take_output(usize::MAX).expect("output before the resize");
+
+    terminal.resize(10, 5).expect("resize");
+    terminal
+        .install_trusted_graphics_for_test(8, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("evidence at the new size");
+    terminal.prove_synchronized_output(terminal.probe_generation());
+    allow_static_composition(&mut terminal, 8);
+    let cells = b"\x1b[?2026h\x1b[2J\x1b[Hsmall\x1b[?2026l";
+    let plan = reference_graphics_plan(8);
+    terminal
+        .write_committed_graphics_frame(cells, Some(&plan), 8, &AtomicBool::new(false))
+        .expect("first frame at the new size");
+    let output = terminal.take_output(usize::MAX).expect("output after the resize");
+    let output = String::from_utf8(output).expect("text");
+
+    // Nothing but the one update: whatever the terminal shows changes from the old page to the
+    // new one at once.
+    let update = output
+        .strip_prefix("\x1b[?2026h")
+        .and_then(|rest| rest.strip_suffix("\x1b[?2026l"))
+        .unwrap_or_else(|| panic!("{output:?} is one update"));
+    assert!(!update.contains("\x1b[?2026"), "{update:?}");
+    let place = |part: &str| update.find(part).unwrap_or_else(|| panic!("{part} in {update:?}"));
+    assert!(place("a=d,i=1,p=1,d=i") < place("small") && place("small") < place("a=p,"));
+}
+
+#[test]
 fn committed_graphics_scroll_uses_translated_origin_once_and_retires_exactly() {
     let mut terminal =
         NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");

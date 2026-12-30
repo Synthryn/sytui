@@ -29,6 +29,27 @@ fn localize_pointer(rows_above: Option<u16>, pending: &mut PendingInput) {
     }
 }
 
+/// Turn the column of a pointer report into that of the text shown there, where right-to-left text
+/// is sent in the order it is seen.
+fn follow_shown_order(runtime: &WorkerRuntime, pending: &mut PendingInput) {
+    let Some(screen) =
+        runtime.engine.shown_screen().filter(|_| runtime.terminal.shows_text_as_written())
+    else {
+        return;
+    };
+    let shown = |row: usize, column: usize| screen.logical_column(row, column);
+    if let InputEvent::Mouse(mouse) = &mut pending.record.event {
+        let column = shown(usize::from(mouse.row), usize::from(mouse.column));
+        mouse.column = u16::try_from(column).unwrap_or(mouse.column);
+    }
+    if let Some(ProtocolSemanticEvent::Pointer { column, row, .. }) =
+        pending.protocol_event.as_mut()
+        && let (Ok(from_left), Ok(from_top)) = (usize::try_from(*column), usize::try_from(*row))
+    {
+        *column = i32::try_from(shown(from_top, from_left)).unwrap_or(*column);
+    }
+}
+
 /// Keep the focused node in step with a focus report, and publish it with the last commit.
 fn follow_terminal_focus(
     state: &Arc<Mutex<SessionState>>,
@@ -81,6 +102,7 @@ pub(crate) fn execute_input(
         _ => None,
     });
     localize_pointer(runtime.terminal.pointer_row_offset(), &mut pending);
+    follow_shown_order(runtime, &mut pending);
     let offset = pending.cell_offset();
     if let Some(event) = pending.protocol_event.as_mut() {
         match resolve_input_target(
@@ -360,4 +382,84 @@ pub(crate) fn refresh_input_target(
         _ => {}
     }
     resolve_input_target(engine, event, offset, target_bindings, focused_node)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicBool;
+
+    use sytui_engine::LayoutViewport;
+    use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, Mutation, SessionId, TransactionId};
+
+    use super::*;
+    use crate::terminal::{NativeTerminal, NativeTerminalMode};
+
+    /// The column a click on the first column of `text` counts for, in a terminal that sent
+    /// `answers`.
+    fn clicked_column(text: &str, answers: &[u8]) -> u16 {
+        let handle = |node| {
+            HostHandle::new(
+                SessionId::new(1).expect("session"),
+                NodeId::new(node).expect("node"),
+                NodeGeneration::new(1).expect("generation"),
+            )
+        };
+        let mut runtime = WorkerRuntime::new(
+            NativeTerminalMode::Headless,
+            Arc::new(Mutex::new(None)),
+            &Arc::new(AtomicBool::new(false)),
+            None,
+            None,
+            None,
+            None,
+            None,
+            false,
+        )
+        .expect("runtime");
+        runtime.terminal = NativeTerminal::owning_screen_for_test(answers);
+        let batch = sytui_protocol::MutationBatch::new(
+            sytui_protocol::CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateText {
+                    handle: handle(2),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str(text, MAX_TEXT_BYTES).expect("text"),
+                },
+                Mutation::Append { parent: handle(1), child: handle(2) },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("batch");
+        runtime.engine.apply_batch(&batch).expect("applied");
+        runtime.engine.layout(LayoutViewport { columns: 10, rows: 1 }).expect("layout");
+        runtime.engine.commit_frame(10).expect("frame");
+        let click = sytui_terminal::InputParser::new().feed(b"\x1b[<0;1;1M", 1);
+        let mut pending = PendingInput {
+            protocol_event: None,
+            record: click.events.into_iter().next().expect("click"),
+            arrived_at_ms: None,
+            input_offset: None,
+            sequence: 1,
+            target: None,
+            hit_test: None,
+            admission_id: 1,
+            transaction: 1,
+            context: Arc::default(),
+            context_bytes: 0,
+            resident_bytes: 0,
+        };
+        follow_shown_order(&runtime, &mut pending);
+        let InputEvent::Mouse(mouse) = pending.record.event else { panic!("a mouse report") };
+        mouse.column
+    }
+
+    #[test]
+    fn a_click_on_text_sent_as_it_is_seen_is_on_the_letter_shown_there() {
+        let xterm = b"\x1bP>|XTerm(390)\x1b\\\x1b[?64;1;2c";
+        assert_eq!(clicked_column("\u{5d0}\u{5d1}\u{5d2}", xterm), 2);
+        assert_eq!(clicked_column("abc", xterm), 0);
+        let vte = b"\x1bP>|VTE(7600)\x1b\\\x1b[?61;1;21;22c";
+        assert_eq!(clicked_column("\u{5d0}\u{5d1}\u{5d2}", vte), 0);
+    }
 }

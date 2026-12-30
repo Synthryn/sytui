@@ -10,7 +10,10 @@ use std::{
 use crate::{CellRole, CellSpan, GlyphId, TextFrame, TextStyle};
 
 mod cell;
+mod visual;
+mod words;
 pub use cell::*;
+pub use words::WordCells;
 
 /// Maximum number of terminal cells in one screen.
 pub const MAX_SCREEN_CELLS: usize = crate::MAX_TEXT_CELLS;

@@ -11,12 +11,16 @@ use crate::{
 mod color;
 mod compact;
 mod encode;
-pub use color::ansi_rgb;
+mod sizing;
+pub(crate) use color::draws_shapes;
 use color::{
     ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, push_underline_style,
     readable_pair, sgr, style_sequence,
 };
+pub use color::{ansi_rgb, one_level_off};
 pub use compact::*;
+pub(crate) use compact::{hidden_word, is_concealed};
+pub(crate) use sizing::{WORD_CELLS, WORD_CODEPOINTS};
 mod readable;
 pub use encode::*;
 
@@ -264,6 +268,9 @@ pub struct AnsiEncodeOptions {
     /// and with no picture on it: a frame of exactly this size lets the terminal move rows that
     /// only changed place instead of writing them again. `None` never scrolls.
     pub scroll_grid: Option<ScrollGrid>,
+    /// The background the terminal draws unstyled cells in, where cells the app fills with that
+    /// very colour must not be taken for unstyled ones.
+    pub own_background: Option<[u8; 3]>,
     /// Maximum encoded bytes admitted for this operation.
     pub maximum_bytes: usize,
 }
@@ -308,6 +315,7 @@ impl Default for AnsiEncodeOptions {
             full_frame: false,
             caret_color: false,
             scroll_grid: None,
+            own_background: None,
             maximum_bytes: crate::MAX_TEXT_BUFFER_BYTES,
         }
     }

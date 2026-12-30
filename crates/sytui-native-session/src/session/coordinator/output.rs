@@ -1,6 +1,6 @@
 //! Frame output options on the coordinator: profile, color depth and cursor admission.
 
-use sytui_engine::UnderlineSupport;
+use sytui_engine::{SentText, UnderlineSupport};
 
 use super::super::{
     AnsiCapabilities, AnsiColorDepth, BindingError, BindingResult, CommitContext,
@@ -16,6 +16,45 @@ pub(in crate::session) fn frame_color_depth(
     let terminal_color_depth = ansi_color_depth(terminal.capabilities().color_depth);
     effective_color_depth(terminal_color_depth, terminal.is_headless(), context)
         .unwrap_or(AnsiColorDepth::Monochrome)
+}
+
+/// What the terminal said about itself that the bytes of a frame depend on. The cells of two
+/// frames do not differ in it, so a frame written another way repaints.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct FrameEncoding {
+    depth: AnsiColorDepth,
+    own_background: Option<[u8; 3]>,
+    sent_text: SentText,
+}
+
+impl FrameEncoding {
+    pub(in crate::session) fn of(terminal: &NativeTerminal, context: &CommitContext) -> Self {
+        Self {
+            depth: frame_color_depth(terminal, context),
+            own_background: terminal.own_background_to_avoid(),
+            sent_text: terminal.sent_text(),
+        }
+    }
+
+    /// Whether `shown`, the cells written as `earlier`, must be written again. A drop to
+    /// monochrome does not ask for it: a momentary failed color proof would blank the screen.
+    pub(in crate::session) fn repaints(
+        self,
+        earlier: Self,
+        shown: Option<&sytui_engine::ScreenBuffer>,
+    ) -> bool {
+        let sees_through = self.own_background != earlier.own_background
+            && self
+                .own_background
+                .zip(shown)
+                .is_some_and(|(color, screen)| screen.shows_background(color));
+        let turns = [self, earlier].map(|one| one.sent_text == SentText::AsSeen);
+        let turns = turns[0] != turns[1]
+            && shown.is_some_and(sytui_engine::ScreenBuffer::holds_right_to_left);
+        turns
+            || (self.depth != AnsiColorDepth::Monochrome
+                && (self.depth != earlier.depth || sees_through))
+    }
 }
 
 pub(in crate::session) fn frame_options(
@@ -67,6 +106,7 @@ pub(in crate::session) fn frame_options(
     options.profile = context.unicode_profile;
     options.selection = context.selection;
     options.one_image_per_cell = terminal.shows_one_image_per_cell();
+    options.sent_text = terminal.sent_text();
     options.ansi.full_frame = context.full_frame;
     options.ansi.capabilities = AnsiCapabilities {
         color_depth,
@@ -81,6 +121,7 @@ pub(in crate::session) fn frame_options(
     };
     options.ansi.plain_output = plain_output;
     options.ansi.scroll_grid = terminal.scroll_grid();
+    options.ansi.own_background = terminal.own_background_to_avoid();
     options.ansi.maximum_bytes = terminal.maximum_output()?;
     Ok(options)
 }
@@ -271,7 +312,10 @@ pub(in crate::session) fn pixel_geometry_from_trusted(
 
 #[cfg(test)]
 mod tests {
-    use super::{cursor_capability, snapshot_cursor_for_current_route};
+    use super::{
+        FrameEncoding, SentText, cursor_capability, frame_options,
+        snapshot_cursor_for_current_route,
+    };
     use crate::session::capability_value;
     use crate::session::types::parse_capability_snapshot;
     use crate::types::{NativeCapabilityEvidence, NativeCapabilitySnapshot};
@@ -424,5 +468,87 @@ mod tests {
         };
         assert_eq!(snapshot_cursor_for_current_route(&unbound, &disabled), Some(false));
         cursor_capability(false, false, false, false, Some(true), None).unwrap_err();
+    }
+
+    /// A screen of one cell filled with `color`.
+    fn filled(color: &str) -> sytui_engine::ScreenBuffer {
+        use sytui_protocol::{
+            BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, NodeGeneration, NodeId,
+            PropertyValue, SessionId, TransactionId,
+        };
+        let text = |value: &str| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text");
+        let handle = HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(1).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        );
+        let style = |name: &str, value| Mutation::SetStyle { handle, name: text(name), value };
+        let batch = sytui_protocol::MutationBatch::new(
+            sytui_protocol::CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle },
+                style("width", PropertyValue::Integer(1)),
+                style("height", PropertyValue::Integer(1)),
+                style("background", PropertyValue::Text(text(color))),
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("batch");
+        let mut engine = sytui_engine::Engine::new();
+        engine.apply_batch(&batch).expect("applied");
+        let viewport = sytui_engine::LayoutViewport { columns: 1, rows: 1 };
+        engine.layout(viewport).expect("layout");
+        let frame = engine
+            .commit_frame_with_options(sytui_engine::FramePipelineOptions::new(1))
+            .expect("frame");
+        frame.composite().screen().clone()
+    }
+
+    #[test]
+    fn learning_the_terminals_background_repaints_only_a_page_that_uses_it() {
+        let context = crate::session::CommitContext {
+            color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
+            ..crate::session::CommitContext::default()
+        };
+        let mut terminal = NativeTerminal::owning_screen_for_test(b"");
+        terminal.receive_for_test(b"\x1bP1$r0;38:2:1:2:3m\x1b\\\x1b[?62;22c");
+        let before = FrameEncoding::of(&terminal, &context);
+        terminal.receive_for_test(b"\x1b]11;rgb:1010/1414/1818\x07\x1b[?62;22c");
+        let after = FrameEncoding::of(&terminal, &context);
+        assert!(after.repaints(before, Some(&filled("truecolor:101418"))));
+        assert!(!after.repaints(before, Some(&filled("truecolor:000000"))));
+        assert!(!after.repaints(after, Some(&filled("truecolor:101418"))));
+        let options = frame_options(&terminal, 80, &context).expect("options");
+        assert_eq!(options.ansi.own_background, Some([16, 20, 24]));
+    }
+
+    #[test]
+    fn right_to_left_text_is_turned_for_a_terminal_that_answers_as_xterm() {
+        let context = crate::session::CommitContext::default();
+        let turned = |answers: &[u8]| {
+            let terminal = NativeTerminal::owning_screen_for_test(answers);
+            frame_options(&terminal, 80, &context).expect("options").sent_text == SentText::AsSeen
+        };
+        assert!(turned(b"\x1bP>|XTerm(390)\x1b\\\x1b[?64;1;2c"));
+        assert!(!turned(b"\x1bP>|Konsole 23.08.5\x1b\\\x1b[?62;1;4c"));
+    }
+
+    #[test]
+    fn words_are_hidden_only_on_request_in_a_terminal_that_fits_text_into_cells() {
+        let hides = |asked: bool, version: &str, behind_tmux: bool| {
+            let mut terminal = NativeTerminal::new_injected(10, 6, 4 * 1024 * 1024).expect("new");
+            terminal
+                .install_trusted_graphics_for_test(7, "kitty", 10, 6, 8, 16, 80, 96)
+                .expect("trusted evidence");
+            terminal.receive_for_test(format!("\x1bP>|{version}\x1b\\").as_bytes());
+            terminal.hide_words_for_test(asked, behind_tmux);
+            assert!(terminal.draws_pixel_text());
+            terminal.sent_text() == SentText::UnderPictures
+        };
+        assert!(hides(true, "kitty(0.51.1)", false));
+        assert!(!hides(false, "kitty(0.51.1)", false));
+        assert!(!hides(true, "kitty(0.51.1)", true));
+        assert!(!hides(true, "kitty(0.32.2)", false));
+        assert!(!hides(true, "WezTerm 20240203", false), "it was not asked and is not known");
     }
 }

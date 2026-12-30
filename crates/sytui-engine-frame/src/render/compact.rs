@@ -89,6 +89,29 @@ pub const fn without_text_scale(style: TextStyle) -> TextStyle {
     }
 }
 
+/// Attribute bit of a word that a picture of its text covers. No terminal style carries it.
+const COMPACT_HIDDEN_WORD: u64 = 1 << 61;
+
+/// The style of a word hidden under its picture on cells that show `ink`: it keeps its link and
+/// background, and its letters have the colour behind them.
+pub(crate) fn hidden_word(style: TextStyle, [red, green, blue]: [u8; 3]) -> TextStyle {
+    let background = style.id() & COMPACT_BACKGROUND_MASK;
+    let ink = compact_color_field(CompactColor::TrueColor { red, green, blue });
+    style.with_id(
+        COMPACT_STYLE_MARKER | COMPACT_HIDDEN_WORD | background | (ink << COMPACT_FOREGROUND_SHIFT),
+    )
+}
+
+pub(super) const fn is_hidden_word(style: TextStyle) -> bool {
+    style.id() & (COMPACT_STYLE_MARKER | COMPACT_HIDDEN_WORD)
+        == COMPACT_STYLE_MARKER | COMPACT_HIDDEN_WORD
+}
+
+/// Whether a picture draws the text of a cell in `style`.
+pub(crate) const fn is_concealed(style: TextStyle) -> bool {
+    style.id() & (COMPACT_STYLE_MARKER | COMPACT_CONCEAL) == COMPACT_STYLE_MARKER | COMPACT_CONCEAL
+}
+
 /// Cells per side one grapheme of `style` spans: 2 for [`with_text_scale2`], otherwise 1.
 #[must_use]
 pub const fn text_scale(style: TextStyle) -> usize {
@@ -471,6 +494,15 @@ pub fn cell_background(style: TextStyle) -> CellBackground {
             CellBackground::Rgb(red, green, blue)
         }
         Some((CompactColor::Default, _)) | None => CellBackground::Default,
+    }
+}
+
+impl crate::ScreenBuffer {
+    /// Whether a cell of the screen is filled with `color`.
+    #[must_use]
+    pub fn shows_background(&self, [red, green, blue]: [u8; 3]) -> bool {
+        let wanted = CellBackground::Rgb(red, green, blue);
+        self.cells().iter().any(|cell| cell_background(cell.style()) == wanted)
     }
 }
 

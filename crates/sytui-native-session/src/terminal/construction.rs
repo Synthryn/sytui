@@ -193,6 +193,7 @@ impl NativeTerminal {
         );
         terminal.dcs_passes_through = crate::config::is_present("STY");
         terminal.draws_own_screen = split_footer.is_none();
+        terminal.hides_words = crate::config::hidden_text_opt_in();
         terminal.inside_pane = terminal.dcs_passes_through || crate::config::is_present("ZELLIJ");
         terminal.note_input_before_questions();
         if let Err(error) = terminal.start_real_graphics_probes() {
@@ -282,6 +283,7 @@ impl NativeTerminal {
             prints_apc: false,
             margin_colour: None,
             draws_own_screen: false,
+            hides_words: false,
             inside_pane: false,
             dcs_passes_through: false,
             kitty_opt_in: false,
@@ -335,6 +337,30 @@ impl NativeTerminal {
         // As if the identity question's device-attributes reply had already arrived.
         terminal.unanswered_da1_probes.pop_front();
         terminal
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hide_words_for_test(&mut self, asked: bool, behind_tmux: bool) {
+        (self.hides_words, self.behind_tmux) = (asked, behind_tmux);
+    }
+
+    /// A terminal whose whole screen the app draws, after it sent `answers`.
+    #[cfg(test)]
+    pub(crate) fn owning_screen_for_test(answers: &[u8]) -> Self {
+        let mut terminal = Self::new_probing_for_test();
+        terminal.draws_own_screen = true;
+        terminal.receive_for_test(answers);
+        terminal
+    }
+
+    #[cfg(test)]
+    pub(crate) fn receive_for_test(&mut self, bytes: &[u8]) {
+        let generation = self.probe_generation();
+        for mut record in sytui_terminal::InputParser::new().feed(bytes, 1).events {
+            record.session_generation = generation.session();
+            generation.route().clone_into(&mut record.route_generation);
+            self.observe_probe_record(&record).expect("reply");
+        }
     }
 
     pub(crate) fn restoration_owner(&self) -> Arc<NativeTerminalRestorationOwner> {

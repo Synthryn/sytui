@@ -16,7 +16,12 @@ impl NativeTerminal {
         screen: &sytui_engine::ScreenBuffer,
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
-        let wanted = self.paints_margin().then(|| corner_background(screen)).flatten();
+        let own = self.identity.default_background();
+        let wanted = self
+            .paints_margin()
+            .then(|| corner_background(screen))
+            .flatten()
+            .and_then(|corners| margin_beside(corners, own));
         if wanted == self.margin_colour {
             return Ok(());
         }
@@ -25,6 +30,12 @@ impl NativeTerminal {
         self.write_envelope(&envelope, None, envelope.len().max(1), cancel)?;
         self.margin_colour = wanted;
         Ok(())
+    }
+
+    /// The terminal's own background, which no cell of a screen the app owns may be sent in: a
+    /// translucent window shows the desktop through such a cell.
+    pub(crate) fn own_background_to_avoid(&self) -> Option<[u8; 3]> {
+        self.identity.default_background().filter(|_| self.draws_own_screen)
     }
 
     /// Only a terminal that told its own background is known to take another, and only a screen
@@ -54,6 +65,13 @@ impl NativeTerminal {
         bytes.extend(set_background(margin));
         bytes
     }
+}
+
+/// The margin's colour beside cells sent for `corners`: one level off, because the cells in the
+/// terminal's background colour are the ones a translucent window shows the desktop through. A
+/// terminal whose `own` background is that of the page has the right margin already.
+fn margin_beside(corners: [u8; 3], own: Option<[u8; 3]>) -> Option<[u8; 3]> {
+    (own != Some(corners)).then(|| sytui_engine::one_level_off(corners))
 }
 
 fn set_background([red, green, blue]: [u8; 3]) -> Vec<u8> {
@@ -95,7 +113,7 @@ mod tests {
     use sytui_terminal::TerminalIoError;
 
     use super::super::NativeTerminalBackend;
-    use super::{NativeTerminal, shared_by_corners};
+    use super::{NativeTerminal, margin_beside, shared_by_corners};
 
     #[test]
     fn the_margin_takes_a_colour_only_when_all_four_corners_share_it() {
@@ -104,6 +122,15 @@ mod tests {
         let sidebar = |_, column: usize| if column == 0 { Some([1, 2, 3]) } else { dark };
         assert_eq!(shared_by_corners(24, 80, sidebar), None);
         assert_eq!(shared_by_corners(0, 80, |_, _| dark), None);
+    }
+
+    #[test]
+    fn no_cell_of_the_page_has_the_background_colour_set_around_it() {
+        // Kitty shows the desktop through cells in its background colour when its window is
+        // translucent, and the page would be made of such cells.
+        assert_eq!(margin_beside([16, 20, 24], Some([0, 0, 0])), Some([16, 20, 25]));
+        // The cells of a black page in a black terminal are sent one level off already.
+        assert_eq!(margin_beside([0, 0, 0], Some([0, 0, 0])), None);
     }
 
     #[test]

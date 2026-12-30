@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use sytui_engine::{CommittedFrame, Engine, FramePhase, FramePhaseTrace};
 
-use super::super::super::coordinator::frame_color_depth;
+use super::super::super::coordinator::FrameEncoding;
 use super::super::super::inspection::InspectionWitness;
 #[cfg(test)]
 use super::super::super::types::WorkerPanicPoint;
@@ -100,8 +100,8 @@ impl CommitExecution<'_> {
         );
         match output_result {
             Ok((output, written_bytes)) => {
-                runtime.encoded_color_depth =
-                    Some(frame_color_depth(&runtime.terminal, &self.pending.context));
+                runtime.encoded_as =
+                    Some(FrameEncoding::of(&runtime.terminal, &self.pending.context));
                 Some(WrittenFrame { output, written_bytes, deferred_cells, reserved_bytes })
             }
             Err(error) => {

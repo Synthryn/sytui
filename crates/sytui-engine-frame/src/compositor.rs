@@ -355,9 +355,11 @@ impl PaintSurface {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompositeFrame {
     pub(crate) screen: ScreenBuffer,
-    cursor: Option<CursorLocation>,
+    pub(crate) cursor: Option<CursorLocation>,
     warnings: Vec<crate::FrameWarning>,
     selection_colors: crate::SelectionColors,
+    /// The cells with the words hidden under pictures, where there are any.
+    pub(crate) words: Option<ScreenBuffer>,
 }
 
 impl CompositeFrame {
@@ -388,10 +390,6 @@ impl CompositeFrame {
     #[must_use]
     pub const fn screen(&self) -> &ScreenBuffer {
         &self.screen
-    }
-
-    pub(crate) fn shares_screen_with(&self, other: &Self) -> bool {
-        self.screen.shares_storage_with(&other.screen)
     }
 
     /// Colour a cursor that has no colour of its own.
@@ -536,7 +534,7 @@ pub fn compose(
         }
     }
     let selection_colors = crate::SelectionColors::default();
-    Ok(CompositeFrame { screen, cursor, warnings: Vec::new(), selection_colors })
+    Ok(CompositeFrame { screen, cursor, warnings: Vec::new(), selection_colors, words: None })
 }
 
 fn composite_surface_spans(

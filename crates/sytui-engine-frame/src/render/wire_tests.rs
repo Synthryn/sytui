@@ -6,7 +6,7 @@ use crate::{
     FramePipelineOptions, PaintIR, PaintSurface, ScrollGrid, TextStyle, UnderlineSupport,
     VisualLayer, compose, default_unicode_profile, finish_frame,
 };
-use sytui_engine_text::{TextLayoutOptions, TextRun, TextRunBuffer};
+use sytui_engine_text::{CursorShape, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer};
 
 fn screen(lines: &[String], columns: usize, style: TextStyle) -> CompositeFrame {
     let text = lines.join("\n");
@@ -416,4 +416,97 @@ fn an_underline_style_reaches_only_a_terminal_that_draws_it() {
         assert!(straight.contains("4;38;2;255;60;60;49ma"), "{words}: {straight:?}");
         assert!(!straight.contains("4:"), "{words}: {straight:?}");
     }
+}
+
+#[test]
+fn a_cell_in_the_terminals_own_background_is_sent_one_level_off() {
+    let fill = |blue| CompactColor::TrueColor { red: 9, green: 9, blue };
+    let page = |blue, inverse| {
+        let style = if inverse {
+            compact_style_from_parts(Some("inverse"), fill(blue), fill(200))
+        } else {
+            compact_style_from_parts(None, CompactColor::Default, fill(blue))
+        };
+        screen(&["word".to_owned()], 6, style)
+    };
+    let sent = |frame, own_background| {
+        wire(None, frame, AnsiEncodeOptions { own_background, ..AnsiEncodeOptions::default() })
+    };
+    let own = Some([9, 9, 11]);
+    let shifted = sent(page(11, false), own);
+    assert!(shifted.contains("48;2;9;9;12") && !shifted.contains("48;2;9;9;11"), "{shifted:?}");
+    // In reverse video the text colour is the one that fills the cell.
+    let reversed = sent(page(11, true), own);
+    assert!(reversed.contains("38;2;9;9;12"), "{reversed:?}");
+    for (blue, own) in [(13, own), (11, None)] {
+        let kept = sent(page(blue, false), own);
+        assert!(kept.contains(&format!("48;2;9;9;{blue}")), "{kept:?}");
+    }
+    assert_eq!(super::one_level_off([255; 3]), [255, 255, 254]);
+}
+
+/// The rows of `frame` as they are sent to a terminal that turns no text.
+fn sent_in_visual_order(frame: &CompositeFrame) -> Vec<String> {
+    let columns = frame.screen().columns();
+    let options = FramePipelineOptions {
+        sent_text: crate::SentText::AsSeen,
+        ..FramePipelineOptions::new(u16::try_from(columns).expect("columns"))
+    };
+    let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
+    let sent =
+        finish_frame(None, 1, frame.clone(), &options, paint, &mut FrameDiagnostics::default())
+            .expect("frame");
+    let mut terminal = Terminal::showing(&vec![String::new(); frame.screen().rows()], columns);
+    terminal.write(&strip_modes(sent.ansi().as_str()));
+    terminal.lines().iter().map(|line| line.trim_end().to_owned()).collect()
+}
+
+#[test]
+fn right_to_left_text_is_sent_as_it_is_seen_to_a_terminal_that_does_not_turn_it() {
+    for (text, seen) in [
+        ("say \u{5d0}\u{5d1}\u{5d2} now", "say \u{5d2}\u{5d1}\u{5d0} now"),
+        // Numbers keep their own order, and a bracket opens towards what it holds.
+        ("\u{5d0}\u{5d1} (12) \u{5d2}", "\u{5d2} (12) \u{5d1}\u{5d0}"),
+        // The words of a table stay in their columns.
+        ("\u{5d0}\u{5d1}\u{2502}\u{5d2}\u{5d3}", "\u{5d1}\u{5d0}\u{2502}\u{5d3}\u{5d2}"),
+        ("plain (text)", "plain (text)"),
+    ] {
+        let frame = screen(&[text.to_owned()], 20, TextStyle::default());
+        assert_eq!(sent_in_visual_order(&frame), [seen], "{text}");
+    }
+}
+
+#[test]
+fn a_pointer_on_turned_text_is_on_the_letter_shown_there() {
+    let frame = screen(&["a \u{5d0}\u{5d1}\u{5d2} b".to_owned()], 10, TextStyle::default());
+    let columns = (0..8).map(|column| frame.screen().logical_column(0, column)).collect::<Vec<_>>();
+    assert_eq!(columns, [0, 1, 4, 3, 2, 5, 6, 7]);
+    let plain = screen(&["abc".to_owned()], 10, TextStyle::default());
+    assert_eq!(plain.screen().logical_column(0, 1), 1);
+}
+
+#[test]
+fn a_changed_letter_and_the_caret_go_where_turned_text_is_shown() {
+    // The caret is before the second letter of the word.
+    let page = |text: &str| {
+        let caret = TextCursor::new(4, CursorShape::Block, true);
+        let run = TextRun::new(text, TextStyle::default()).expect("text run");
+        let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("text buffer")
+            .layout(8, TextLayoutOptions { cursor: Some(caret), ..TextLayoutOptions::default() })
+            .expect("text frame");
+        compose(8, 1, &[PaintSurface::new(frame, VisualLayer::Content, 0)]).expect("composite")
+    };
+    let before = page("a \u{5d0}\u{5d1}\u{5d2}");
+    let options =
+        FramePipelineOptions { sent_text: crate::SentText::AsSeen, ..FramePipelineOptions::new(8) };
+    let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
+    let after = page("a \u{5d0}\u{5d1}\u{5d3}");
+    let sent =
+        finish_frame(Some(&before), 1, after, &options, paint, &mut FrameDiagnostics::default())
+            .expect("frame");
+    let mut terminal = Terminal::showing(&["a \u{5d2}\u{5d1}\u{5d0}".to_owned()], 8);
+    terminal.write(&strip_modes(sent.ansi().as_str()));
+    assert_eq!(terminal.lines(), ["a \u{5d3}\u{5d1}\u{5d0}   "]);
+    assert_eq!(terminal.cursor, (0, 3));
 }

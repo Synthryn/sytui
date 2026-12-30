@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
-use unicode_bidi::{BidiInfo, Level};
+use unicode_bidi::{BidiClass, BidiInfo, Level, bidi_class};
 
 use super::super::model::LayoutNode;
 use super::super::style::{LayoutDisplay, LayoutText, LayoutTextPolicy, LayoutWhiteSpace};
@@ -161,6 +161,29 @@ pub const fn mirrored_mark(mark: char) -> Option<char> {
         '\u{203a}' => '\u{2039}',
         _ => return None,
     })
+}
+
+/// Whether `text` holds letters or numbers of a right-to-left script.
+#[must_use]
+pub fn holds_right_to_left(text: &str) -> bool {
+    text.chars().any(|letter| {
+        !letter.is_ascii()
+            && matches!(bidi_class(letter), BidiClass::R | BidiClass::AL | BidiClass::AN)
+    })
+}
+
+/// The pieces of `row`, which begin at the bytes `starts`, from left to right as a terminal that
+/// turns right-to-left text shows them, and whether each is part of such text.
+///
+/// Rows are laid out for that terminal, so one that turns nothing needs them in this order.
+#[must_use]
+pub fn turned_row(row: &str, starts: &[usize]) -> Vec<(usize, bool)> {
+    let info = BidiInfo::new(row, Some(Level::ltr()));
+    let Some(line) = info.paragraphs.first() else { return Vec::new() };
+    let levels = info.reordered_levels(line, line.range.clone());
+    let levels: Vec<Level> = starts.iter().map(|start| levels[*start]).collect();
+    let order = BidiInfo::reorder_visual(&levels);
+    order.into_iter().map(|piece| (piece, levels[piece].is_rtl())).collect()
 }
 
 impl InlineContent {

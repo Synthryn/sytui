@@ -438,7 +438,7 @@ impl Engine {
         } else {
             BTreeSet::new()
         };
-        let composite = match composite.filter(|_| deferred.is_empty()) {
+        let mut composite = match composite.filter(|_| deferred.is_empty()) {
             Some(composite) => composite,
             None => self.cell_composite(
                 key.with_graphics_layer(under_graphics),
@@ -449,6 +449,9 @@ impl Engine {
                 sidecar,
             )?,
         };
+        if under_graphics && options.sent_text == crate::SentText::UnderPictures {
+            crate::frame_pipeline::hide_words(&mut composite, &mut graphics, &deferred);
+        }
         let frame = crate::finish_frame(
             self.state.last_composite.as_ref(),
             self.state.revision,
