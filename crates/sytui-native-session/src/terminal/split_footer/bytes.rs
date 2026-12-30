@@ -416,8 +416,13 @@ pub(super) fn rests_on_caret(frame: &[u8]) -> Option<bool> {
 /// so they match the page.
 pub(super) fn canvas(frame: &[u8]) -> &[u8] {
     let Some(sequence) = frame.strip_prefix(b"\x1b[H") else { return &[] };
-    // The style of a first cell starts with a reset.
-    let names = sequence.starts_with(b"\x1b[4") || sequence.starts_with(b"\x1b[10");
-    let end = sequence.iter().position(|&byte| byte == b'm').filter(|_| names);
-    end.map_or(&[], |end| &sequence[..=end])
+    // Anything else can stand there: a cursor address where the first rows are blank, or the style
+    // of the first cell, which starts with a reset.
+    let token = &sequence[..token_length(sequence)];
+    let style = token.strip_prefix(b"\x1b[").and_then(|body| body.strip_suffix(b"m"));
+    let code = style.and_then(|style| style.split(|byte| matches!(byte, b';' | b':')).next());
+    match code {
+        Some([b'4', b'0'..=b'8'] | [b'1', b'0', b'0'..=b'7']) => token,
+        _ => &[],
+    }
 }
