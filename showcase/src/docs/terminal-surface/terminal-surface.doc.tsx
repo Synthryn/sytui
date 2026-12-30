@@ -102,7 +102,7 @@ const Demo = () => (
     <TerminalSurface
       frame={frame}
       label="build shell"
-      className="flex-col overflow-hidden bg-[#18181b] px-1 text-[#e4e4e7]"
+      className="overflow-hidden bg-[#18181b] px-1 text-[#e4e4e7]"
     />
   </div>
 );
@@ -235,7 +235,7 @@ const doc: ComponentDoc = {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex-col overflow-hidden"',
+      default: '"overflow-hidden"',
       description: "Replaces the default utilities.",
     },
     {
@@ -273,7 +273,7 @@ const Demo = () => (
     <TerminalSurface
       frame={frame}
       label="build shell"
-      className="flex-col overflow-hidden bg-[#18181b] px-1 text-[#e4e4e7]"
+      className="overflow-hidden bg-[#18181b] px-1 text-[#e4e4e7]"
     />
   </div>
 );`,
