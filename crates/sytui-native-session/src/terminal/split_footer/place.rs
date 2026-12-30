@@ -261,15 +261,6 @@ impl SplitFooter {
             || (pushed_off && self.painted.iter().any(|row| row.written() > columns))
     }
 
-    /// Blank rows under a footer that was at the foot, after Kitty's screen got taller at the same
-    /// width.
-    fn added_below(&self, size: (u16, u16)) -> u16 {
-        let since = self.since.at(size);
-        self.placed
-            .filter(|_| self.reflow == Reflow::Kitty && since.same_width())
-            .map_or(0, |_| size.1 - since.shortest)
-    }
-
     /// The footer's rows that are still on a screen of `size` whatever the terminal drops at
     /// its foot: blank ones below the cursor, and any below it on a shorter screen.
     fn remaining(&self, size: (u16, u16)) -> u16 {
@@ -348,7 +339,6 @@ impl SplitFooter {
             Some(_) if self.stands(size) => return,
             Some((_, old_rows)) => {
                 let was_at_bottom = self.at_bottom;
-                let added = self.added_below(size);
                 let found = !self.may_leave_rows(size);
                 let taken = self.taken(self.height(old_rows), columns);
                 self.below = self
@@ -360,8 +350,10 @@ impl SplitFooter {
                 out.extend_from_slice(CLEAR_BELOW);
                 let bottom = !self.settings.anchor_cursor && !self.settings.rebuilds;
                 self.spare = self.spare.min(rows - height);
+                // Rows a taller Kitty screen added below stay blank: scrolled over, they would take
+                // written lines where the screen has changed again by the time it reads this.
                 if bottom && was_at_bottom && found {
-                    self.reclaim(out, taken.saturating_add(added), rows, height);
+                    self.reclaim(out, taken, rows, height);
                 }
                 bytes::reserve(out, height, bottom);
                 self.at_bottom = bottom;

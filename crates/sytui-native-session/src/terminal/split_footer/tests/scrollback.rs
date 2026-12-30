@@ -466,8 +466,12 @@ fn resizing_a_tall_footer_keeps_every_line() {
             let overflowed_back = 8 * columns.div_ceil(COLUMNS) > ROWS;
             each(|inline| {
                 // How many rows below a caret tmux dropped is not known, so the blank ones may be
-                // more than are taken up again.
-                inline.gaps = inline.screen.terminal == Emulated::Tmux && caret.is_some();
+                // more than are taken up again. Kitty adds blank ones where it gets taller.
+                inline.gaps = match inline.screen.terminal {
+                    Emulated::Tmux => caret.is_some(),
+                    Emulated::Kitty => rows != ROWS,
+                    _ => false,
+                };
                 inline.write(6);
                 inline.size(8);
                 inline.paint(8, caret);
