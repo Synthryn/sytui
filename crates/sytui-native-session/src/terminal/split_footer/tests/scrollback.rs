@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 
 use sytui_terminal::TerminalSize;
 
-use super::screen::Screen;
+use super::screen::{CursorOnResize, Screen};
 use super::{SplitFooterSettings, footer_of};
 use crate::terminal::{NativeTerminal, NativeTerminalBackend};
 
@@ -131,6 +131,15 @@ impl Inline {
         self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer")
     }
 
+    /// A frame of a footer drawn with pictures: no cell of it is written.
+    fn paint_blank(&mut self, caret: Option<u16>) {
+        let frame = caret.map_or("\x1b[2J\x1b[H\x1b[?25l".to_owned(), |row| {
+            format!("\x1b[2J\x1b[H\x1b[{};{}H\x1b[?25h", row + 1, self.caret_column)
+        });
+        let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
+        self.screen.apply(&bytes);
+    }
+
     fn set_rows(&mut self, rows: u16) {
         self.terminal.set_footer_rows(rows, &AtomicBool::new(false)).expect("footer rows");
         self.drain();
@@ -220,19 +229,22 @@ fn footer_row(row: u16, rows: u16, columns: u16) -> String {
 const STARTS: [u16; 3] = [0, 5, 30];
 const ANCHORS: [bool; 2] = [false, true];
 
-/// Kitty, a plain reflowing terminal, and `WezTerm`: (answers as Kitty, lifts the first column).
-const TERMINALS: [(bool, bool); 3] = [(false, false), (true, false), (false, true)];
+/// Whether the terminal answers as Kitty, and where a resize leaves its cursor.
+const TERMINALS: [(bool, CursorOnResize); 3] = [
+    (false, CursorOnResize::Follows),
+    (true, CursorOnResize::KeepsRow),
+    (false, CursorOnResize::LiftsFirstColumn),
+];
 
 fn each(test: impl Fn(&mut Inline)) {
-    for (kitty, lifts) in TERMINALS {
+    for (kitty, cursor) in TERMINALS {
         for anchor_cursor in ANCHORS {
             for shell in STARTS {
                 eprintln!(
-                    "kitty {kitty}, lifts {lifts}, anchor_cursor {anchor_cursor}, {shell} shell lines"
+                    "kitty {kitty}, cursor {cursor:?}, anchor_cursor {anchor_cursor}, {shell} shell lines"
                 );
                 let mut inline = Inline::new(anchor_cursor, shell, kitty);
-                inline.screen.lifts_first_column = lifts;
-                inline.screen.keeps_cursor_row = kitty;
+                inline.screen.cursor_on_resize = cursor;
                 test(&mut inline);
             }
         }
@@ -269,6 +281,44 @@ fn a_shorter_screen_leaves_no_footer_row_above_the_footer() {
                 inline.assert_one_footer();
             }
         });
+    }
+}
+
+#[test]
+fn a_shorter_screen_keeps_every_line_above_a_footer_of_pictures() {
+    for caret in [None, Some(0), Some(1), Some(2)] {
+        each(|inline| {
+            inline.write(12);
+            inline.paint_blank(caret);
+            for rows in [ROWS - 4, ROWS, ROWS - 1] {
+                inline.resize(COLUMNS, rows);
+                inline.write(1);
+                inline.paint_blank(caret);
+                // Under a caret that Kitty left behind, a blank row of the footer may stay.
+                let mut kept = inline.screen.text();
+                kept.retain(|line| !line.trim().is_empty());
+                assert_eq!(kept, inline.written);
+            }
+        });
+    }
+}
+
+#[test]
+fn output_a_screen_reads_after_it_became_shorter_keeps_every_line() {
+    for (kitty, cursor) in TERMINALS {
+        let mut inline = Inline::new(false, 30, kitty);
+        inline.screen.cursor_on_resize = cursor;
+        inline.write(6);
+        inline.paint_blank(None);
+        let lines = [inline.line("item"), inline.line("item")];
+        inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+        let on_the_way = inline.terminal.take_output(usize::MAX).expect("output");
+        inline.screen.resize(COLUMNS, 8);
+        inline.screen.apply(&on_the_way);
+        inline.terminal.resize(COLUMNS, 8).expect("resize");
+        inline.write(1);
+        inline.paint_blank(None);
+        inline.check();
     }
 }
 
@@ -387,7 +437,8 @@ fn resizing_a_tall_footer_keeps_every_line() {
                 inline.paint(8, caret);
                 inline.check();
                 if left || overflowed || overflowed_back {
-                    // A row left behind stays, and widening brings the terminal's own copies of footer rows back on screen.
+                    // A row left behind stays, and widening brings the terminal's own copies of
+                    // footer rows back on screen.
                     inline.set_rows(3);
                     inline.paint(3, None);
                 } else {
