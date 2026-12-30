@@ -1,5 +1,7 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { CalendarDate } from "@internationalized/date";
+import { DateField, DateInput, DateSegment } from "../../src/components/date-field/index.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
 import { ColorField } from "../../src/components/color-field/index.ts";
@@ -245,4 +247,26 @@ describe("a focused switch on cells", () => {
     await view.user.keyboard(" ");
     expect(track()).toEqual(off.toReversed());
   });
+});
+
+describe("a date part in focus", () => {
+  afterEach(unmountAll);
+
+  it.each(["small", "default"] as const)(
+    "of size %s keeps its colours under the pointer",
+    async (size) => {
+      const view = await mount(
+        h(
+          DateField,
+          { "aria-label": "Date", defaultValue: new CalendarDate(2026, 3, 14) },
+          h(DateInput, { size, children: (segment) => h(DateSegment, { segment }) }),
+        ),
+        OPTIONS,
+      );
+      await view.user.keyboard("{Tab}");
+      const focused = view.cell("3").background;
+      await view.user.hover(view.getByText("3"));
+      expect(view.cell("3").background).toEqual(focused);
+    },
+  );
 });
