@@ -54,6 +54,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Items in a flex box that clips or scrolls shrink when space is short, as in a browser. Add `shrink-0` to keep a size.
 - An item with a percentage size no longer gets smaller than its content. Add `min-w-0` or `min-h-0` to allow it.
 - `break-words` no longer lets a flex item get narrower than its longest word. Use `min-w-0` or `wrap-anywhere`.
+- `DIFF_VIEW_DEFAULTS.emptyLabel` is removed; the `emptyLabel` prop stays.
 
 ### Added
 
@@ -136,6 +137,9 @@ All notable changes to SyTUI are documented here. The format follows
 - Linear mode says slider values, mixed, required, read-only, current, level and place, and an invalid field with its error.
 - Items of `ListBox`, `Menu`, `Tabs`, `GridList` and `TagGroup` publish their place in the set.
 - `Image` and `Canvas` can take their size from the layout: `bounds`, `width` and `height` are optional, and `Canvas` has `onLayoutChange`. A chart series may leave out its `id`.
+- `ResizablePanelGroup` takes `sizes`, a `ResizablePanel` can be `collapsible`, and a double click on a handle restores the default sizes.
+- `Chip` and `Notice` accept `id`, `ref`, `aria-label` and data attributes.
+- `MARKDOWN_CLASSES.alignStart`, and the notes of `DiffView` in every shipped language.
 
 ### Changed
 
@@ -200,6 +204,11 @@ All notable changes to SyTUI are documented here. The format follows
 - Table rows on cells fill one row and there is no empty row at the bottom. A windowed table has a line under its header, and an empty table pads its message.
 - `GridList` rows have no gap with pixels.
 - On cells the x axis of a chart has a row of its own, and with pixels axis labels use the page font.
+- The command palette opens near the top and stays there while you type. A row that is too narrow drops its shortcut instead of cutting the name.
+- The mouse wheel moves through `less` and editors in a terminal pane.
+- Toasts that do not fit the window are counted instead of drawn off the screen.
+- Task boxes in Markdown are written `[ ]` and `[✓]` on cells.
+- The "more rows" note of `DiffView` is a button, and each press of the note under a long `CodeBlock` opens more lines.
 
 ### Fixed
 
@@ -534,6 +543,14 @@ All notable changes to SyTUI are documented here. The format follows
 - A table with grouped headers logs no key warning.
 - Area charts fill from zero, braille areas are filled, and axes are no longer painted over.
 - Removing a focused row with its own button keeps the focus on the neighbouring row.
+- `DiffView` reads quoted file names, keeps its width in a box as wide as its content, shows renames, binary files and a changed last line break, marks cut lines, and draws long edited lines much faster.
+- Markdown table cells in right-to-left text start at the right, and the rows of a stacked narrow table are told apart.
+- A popover that holds only text keeps the keyboard and closes with Escape, also from a toolbar.
+- An error in a terminal pane's handlers no longer ends the app; it goes to `onError`.
+- A drag can finish a date range started with a click.
+- `ErrorBoundary` reports one failure once.
+- `SidebarContent` keeps its id and data attributes, and a sidebar group is named only by a label it has.
+- Rows and tags no longer read their buttons as part of their name.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
