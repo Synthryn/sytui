@@ -435,6 +435,10 @@ All notable changes to SyTUI are documented here. The format follows
 - Split footer: printed items are no longer lost when only the height of the terminal changes in quick succession, as in tmux.
 - Split footer: a filled first row of the footer no longer colours the rows printed above it.
 - Split footer: closing the app during a slow write clears or keeps the footer as configured, with the prompt outside it.
+- A terminal window opened from a tmux shell shows pictures again. The terminal's own name now decides whether an app runs in tmux, not the inherited `TMUX` variable.
+- With `SYTUI_GRAPHICS=kitty` or `SYTUI_RENDERER=kitty`, a window that only inherited `TMUX` no longer gets sequences meant for tmux.
+- `useEnvironment()` reports tmux over SSH, and no longer reports it for a window that only inherited `TMUX`.
+- Text printed above an inline footer has the page's background, like the rest of its row. Text with a background of its own keeps it.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
