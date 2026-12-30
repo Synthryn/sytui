@@ -132,8 +132,6 @@ export class SelectionSourceReader {
     if (before.source === after.source) {
       if (after.start < before.end) return undefined;
       gap = before.source.text.slice(before.end, after.start);
-      // Where directions meet, a selection can skip words of the line: a blank parts the rest.
-      if (left.row === right.row && /\S/u.test(gap)) return /\s/u.exec(gap)?.[0];
     } else {
       if (before.source.line === null || before.source.line !== after.source.line) return undefined;
       gap = before.source.text.slice(before.end);
@@ -146,8 +144,14 @@ export class SelectionSourceReader {
       }
       gap += after.source.text.slice(0, after.start);
     }
+    if (!/\S/u.test(gap)) return gap;
     // Only blanks may go missing between two drawn graphemes; anything else is not ours to add.
-    return /\S/u.test(gap) ? undefined : gap;
+    // Where directions meet, a selection can skip words of its line: one blank parts the rest.
+    if (left.row !== right.row) return undefined;
+    const parted =
+      /\s$/u.test(before.source.text.slice(0, before.end)) ||
+      /^\s/u.test(after.source.text.slice(after.start));
+    return parted ? "" : /\s/u.exec(gap)?.[0];
   }
 }
 
