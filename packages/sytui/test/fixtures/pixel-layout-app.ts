@@ -75,6 +75,28 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
         h(Row, { id: "lin" }, h(Cell, null, "Lin")),
       ),
     ),
+  "small-table": () =>
+    h(
+      ThemeProvider,
+      { theme: { "--color-accent": "#0000ff", "--color-primary": "#ffffff" } },
+      h(
+        Table,
+        {
+          "aria-label": "t",
+          className: "w-[20ch]",
+          size: "small",
+          selectionMode: "multiple",
+          defaultSelectedKeys: "all",
+        },
+        h(TableHeader, null, h(Column, { id: "name", isRowHeader: true }, "Name")),
+        h(
+          TableBody,
+          null,
+          h(Row, { id: "ada" }, h(Cell, null, "Ada")),
+          h(Row, { id: "lin" }, h(Cell, null, "Lin")),
+        ),
+      ),
+    ),
   lineless: () =>
     h(
       Table,

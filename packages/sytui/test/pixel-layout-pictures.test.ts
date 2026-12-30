@@ -213,3 +213,14 @@ describe.skipIf(skip)("a picker calendar on the pixel route", () => {
     expect(Math.max(...sides) - Math.min(...sides)).toBeLessThanOrEqual(1);
   });
 });
+
+describe.skipIf(skip)("a small table on the pixel route", () => {
+  it("gives every selected row one row of cells and keeps its boxes apart", async () => {
+    const screen = await shown("small-table", "cells");
+    // The two rows' fill, under the two rows of cells of the header.
+    const fill = bands(screen, "blue");
+    expect(Math.max(...fill.map((row) => row.bottom))).toBeLessThanOrEqual(5 * screen.cellHeight);
+    // The header's box and one for each row.
+    expect(bands(screen, "white")).toHaveLength(3);
+  });
+});
