@@ -171,6 +171,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Frames with large pictures that did not change cost far less time and memory. Small pictures are sent inline, and large ones first take the faster way through files.
 - `pnpm media` makes every documentation picture from the repository alone; the animation needs `ffmpeg`.
 - The documentation site has a description per page, a sitemap, a link preview picture and a picture on each component page.
+- Scrolling output in a terminal pane is drawn 3 to 30 times faster.
 
 ### Fixed
 
@@ -426,6 +427,8 @@ All notable changes to SyTUI are documented here. The format follows
 - A split footer keeps its place when the terminal refuses or cuts short a write: a refused print or height is asked again, and a very large print no longer blocks the ones after it.
 - `TMUX` in the environment alone is no longer taken for tmux, which could erase printed lines when the window was made narrower.
 - An app with a precompiled class snapshot no longer ends with "retired style program is still attached" when a new class appears while others are in use.
+- `@synthryn/sytui/testing/pixels`: `capture` no longer fails, or drops rows, on a redraw that edits more than one chunk of an image.
+- `SYTUI_SETTLED_FD` and `capture` report a settled screen after a picture that was sent late.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
