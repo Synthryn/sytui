@@ -155,6 +155,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Links, code, bold and italic text wrap together with the text around them, word by word. A link on two lines stays one link.
 - Tailwind snapshots carry style records ready to use, so an app that has one starts faster. Regenerate snapshots to get it.
 - Breaking: remove `rtl:flex-row-reverse` where it mirrored a row; the row now reverses twice.
+- With pixel graphics in Kitty and Ghostty, moving a box with `translate` sends no new image when nothing else is under it.
 
 ### Fixed
 
@@ -382,6 +383,7 @@ All notable changes to SyTUI are documented here. The format follows
 - An app that calls `process.exit()` right after its start no longer leaves terminal answers at the shell prompt.
 - Percentage and `calc()` heights, and minimum and maximum heights, work on inputs, text areas and inline boxes in a plain block. A text area with `h-full` stays in its box and scrolls to the caret.
 - Selecting or reading text with a tab in it no longer throws.
+- With pixel graphics, a split footer no longer draws over printed lines, survives suspend and resize, and stays readable after exit.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
