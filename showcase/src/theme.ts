@@ -8,9 +8,6 @@ const DERIVED = {
   "--color-popover": "--color-card",
   "--color-popover-foreground": "--color-foreground",
   "--color-input": "--color-border",
-  "--color-chart-1": "--color-primary",
-  "--color-chart-2": "--color-success",
-  "--color-chart-5": "--color-destructive",
   "--color-sidebar": "--color-card",
   "--color-sidebar-foreground": "--color-foreground",
   "--color-sidebar-primary": "--color-primary",
@@ -21,11 +18,8 @@ const DERIVED = {
   "--color-sidebar-ring": "--color-ring",
 } as const satisfies Partial<Record<ComponentTokenName, ComponentTokenName>>;
 
-/** The tokens a theme sets; the third and fourth chart colours keep the library's values. */
-export type TokenName = Exclude<
-  ComponentTokenName,
-  keyof typeof DERIVED | "--color-chart-3" | "--color-chart-4"
->;
+/** The tokens a theme sets. */
+export type TokenName = Exclude<ComponentTokenName, keyof typeof DERIVED>;
 
 export type TokenSet = Readonly<Record<TokenName, string>>;
 
@@ -79,6 +73,11 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-border": "#71717a",
       "--color-hover": "#383841",
       "--color-ring-foreground": "#0a0a0c",
+      "--color-chart-1": "#7c7cf5",
+      "--color-chart-2": "#4ade80",
+      "--color-chart-3": "#fbbf24",
+      "--color-chart-4": "#c084fc",
+      "--color-chart-5": "#f87171",
     },
   },
   light: {
@@ -107,6 +106,11 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
       "--color-hover": "#d7d7df",
       "--color-ring-foreground": "#ffffff",
+      "--color-chart-1": "#4338ca",
+      "--color-chart-2": "#15703a",
+      "--color-chart-3": "#b45309",
+      "--color-chart-4": "#7e22ce",
+      "--color-chart-5": "#c81e1e",
     },
   },
   nord: {
@@ -135,6 +139,11 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
       "--color-hover": "#626c84",
       "--color-ring-foreground": "#2e3440",
+      "--color-chart-1": "#88c0d0",
+      "--color-chart-2": "#a3be8c",
+      "--color-chart-3": "#ebcb8b",
+      "--color-chart-4": "#c9a7c4",
+      "--color-chart-5": "#ff9aa3",
     },
   },
   dracula: {
@@ -163,6 +172,11 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
       "--color-hover": "#5b5f78",
       "--color-ring-foreground": "#21222c",
+      "--color-chart-1": "#bd93f9",
+      "--color-chart-2": "#50fa7b",
+      "--color-chart-3": "#f1fa8c",
+      "--color-chart-4": "#ff79c6",
+      "--color-chart-5": "#ff7b7b",
     },
   },
   gruvbox: {
@@ -191,6 +205,11 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
       "--color-hover": "#685f5a",
       "--color-ring-foreground": "#1d2021",
+      "--color-chart-1": "#d79921",
+      "--color-chart-2": "#b8bb26",
+      "--color-chart-3": "#83a598",
+      "--color-chart-4": "#d3869b",
+      "--color-chart-5": "#fb6a55",
     },
   },
   "solarized-light": {
@@ -219,6 +238,11 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
       "--color-hover": "#bfb8a2",
       "--color-ring-foreground": "#fdf6e3",
+      "--color-chart-1": "#105082",
+      "--color-chart-2": "#4d6100",
+      "--color-chart-3": "#8a5a00",
+      "--color-chart-4": "#6c4bb0",
+      "--color-chart-5": "#b3261e",
     },
   },
   "high-contrast": {
@@ -247,6 +271,11 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
       "--color-hover": "#404040",
       "--color-ring-foreground": "#000000",
+      "--color-chart-1": "#ffff00",
+      "--color-chart-2": "#00ff66",
+      "--color-chart-3": "#33bbff",
+      "--color-chart-4": "#ff66ff",
+      "--color-chart-5": "#ff7b7b",
     },
   },
 };

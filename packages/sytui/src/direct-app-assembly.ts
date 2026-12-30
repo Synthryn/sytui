@@ -14,6 +14,7 @@ import {
   type ReactRootCommittedObserver,
 } from "./react/index.ts";
 import { createComponentScheme } from "./component-scheme.ts";
+import { ThemeColorContext, type ThemeColorSource } from "./theme-provider/theme-colors.ts";
 import { createClassPolicy } from "./react/direct/classes.ts";
 import type { DirectInstance } from "./react/direct/contract.ts";
 import { isInlineTag } from "./react/direct/html.ts";
@@ -397,12 +398,14 @@ function createDeferredRenderer({
   env,
   root,
   themeHost,
+  themeColors,
   profiler,
   compilers,
 }: {
   readonly env: ReturnType<typeof createDirectEnvironment>;
   readonly root: ReturnType<typeof createDirectRoot>;
   readonly themeHost: ReturnType<typeof createThemeScopeHost>;
+  readonly themeColors: ThemeColorSource;
   readonly profiler: FrameProfiler | undefined;
   readonly compilers: ReturnType<typeof createCompilerSlot>;
 }) {
@@ -412,12 +415,13 @@ function createDeferredRenderer({
   let stopped = false;
   const renderNow = (element: ReactNode): void =>
     env.store.runRender("eager", () => {
+      // Under `sytui dev` a throw shows on screen instead of ending the app.
+      const shownElement = environmentValue("SYTUI_DEV") === "1" ? devRoot(element) : element;
       const tree = env.wrap(
         createElement(
           ThemeScopeHostContext.Provider,
           { value: themeHost },
-          // Under `sytui dev` a throw shows on screen instead of ending the app.
-          environmentValue("SYTUI_DEV") === "1" ? devRoot(element) : element,
+          createElement(ThemeColorContext.Provider, { value: themeColors }, shownElement),
         ),
       );
       const shown = profiler === undefined ? tree : profiledTree(tree, profiler, root);
@@ -629,7 +633,14 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     assertStyleTheme(style());
     return publisher.publish(context);
   };
-  const renderer = createDeferredRenderer({ env, root, themeHost, profiler, compilers });
+  const renderer = createDeferredRenderer({
+    env,
+    root,
+    themeHost,
+    themeColors: componentScheme,
+    profiler,
+    compilers,
+  });
   const unmount = createUnmount({ renderer, signals, root, env });
   const source = createDirectFrameSource({
     focusTarget: (target) => graph.focusTarget(target),

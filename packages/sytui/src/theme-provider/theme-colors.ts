@@ -1,0 +1,22 @@
+/** The values of the theme's colour tokens, for what draws with colour channels instead of classes. */
+import { createContext, useContext, useSyncExternalStore } from "react";
+import { useThemeScope } from "./theme-provider.ts";
+
+export interface ThemeColorSource {
+  /** The CSS value of `name` in the theme scope `scopeId`, with its `var()`s followed. */
+  read(scopeId: number, name: string): string | undefined;
+  /** Calls `listener` after a scope or the colour scheme changed; returns an unsubscribe. */
+  subscribe(listener: () => void): () => void;
+}
+
+export const ThemeColorContext = createContext<ThemeColorSource | null>(null);
+
+const unsubscribed = (): (() => void) => () => undefined;
+
+/** The values of `names` where this component is, one per line; an undeclared name leaves its line empty. */
+export function useThemeValues(names: readonly string[]): string {
+  const source = useContext(ThemeColorContext);
+  const { scopeId } = useThemeScope();
+  const read = (): string => names.map((name) => source?.read(scopeId, name) ?? "").join("\n");
+  return useSyncExternalStore(source?.subscribe ?? unsubscribed, read, read);
+}
