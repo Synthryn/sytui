@@ -30,7 +30,7 @@ const doc: ComponentDoc = {
   slug: "menu-item",
   group: "Actions",
   description:
-    "One command of a Menu. A press or Enter runs its onAction (and the Menu's), or selects it when the Menu has a selectionMode.",
+    "One command of a Menu. A press, Enter or Space runs its onAction (and the Menu's), and selects it when the Menu has a selectionMode.",
   Demo,
   variants: [
     {
@@ -134,7 +134,7 @@ const doc: ComponentDoc = {
     { name: "data-disabled", description: "The item is disabled." },
   ],
   keys: [
-    { key: "Enter / Space", action: "Runs the action or selects, then closes the menu." },
+    { key: "Enter / Space", action: "Runs the action and selects; closes the menu unless it selects several." },
     { key: "ArrowRight", action: "On a submenu item, opens the submenu." },
   ],
   a11y: {
