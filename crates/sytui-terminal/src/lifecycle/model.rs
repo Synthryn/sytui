@@ -191,6 +191,7 @@ pub struct RestoreIntent {
 pub(super) struct SuspendedInputModes {
     pub(super) focus_reporting: bool,
     pub(super) color_scheme_reports: bool,
+    pub(super) bidi_layout: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -261,6 +262,7 @@ pub(super) const RETRY_FOCUS_REPORTING: u16 = 1 << 5;
 pub(super) const RETRY_COLOR_SCHEME_REPORTS: u16 = 1 << 6;
 pub(super) const RETRY_INPUT_LEASE: u16 = 1 << 7;
 pub(super) const RETRY_POINTER_SHAPE: u16 = 1 << 8;
+pub(super) const RETRY_BIDI_LAYOUT: u16 = 1 << 9;
 pub(super) const MAX_PROBE_INPUT_QUEUE: usize = 512;
 pub(super) const MAX_PROBE_INPUT_RECORD_BYTES: usize = 16_384;
 pub(super) const MAX_PROBE_INPUT_BYTES: usize = 1_048_576;
@@ -457,6 +459,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) keyboard_confirmed: bool,
     pub(super) focus_reporting: bool,
     pub(super) color_scheme_reports: bool,
+    pub(super) bidi_layout: bool,
     pub(super) pixel_mouse: bool,
     /// The DECSCUSR number of the cursor shape the terminal showed before the app drew.
     pub(super) reported_cursor_shape: Option<u8>,

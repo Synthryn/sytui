@@ -1,5 +1,6 @@
 //! Mouse mode acquisition, release and terminal restoration.
 
+use super::bidi::BIDI_LAYOUT_ENABLE;
 use super::model::{
     LifecycleState, Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR, RETRY_FOCUS_REPORTING,
     RETRY_INPUT_LEASE, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
@@ -222,6 +223,7 @@ where
             (self.input_lease, self.input_lease_bytes(true)),
             (self.focus_reporting, FOCUS_REPORTING_ENABLE),
             (self.color_scheme_reports, COLOR_SCHEME_REPORTS_ENABLE),
+            (self.bidi_layout, BIDI_LAYOUT_ENABLE),
         ]
         .into_iter()
         .filter(|(held, _)| *held)
@@ -417,6 +419,7 @@ where
                 input_modes: SuspendedInputModes {
                     focus_reporting,
                     color_scheme_reports: self.pending_color_scheme_reports(),
+                    bidi_layout: self.pending_bidi_layout(),
                 },
                 output_fenced: self.output_fenced,
             });
@@ -476,6 +479,7 @@ where
             && !sgr_mouse
             && !focus_reporting
             && !self.pending_color_scheme_reports()
+            && !self.pending_bidi_layout()
             && !self.pending_pointer_shape()
             && !self.pending_input_lease()
             && !self.output.needs_cleanup()
@@ -524,6 +528,7 @@ where
     // Lease cleanup belongs to session restoration, not recoverable frame cleanup.
     fn cleanup_mouse_modes(&mut self) -> Result<(), TerminalIoError> {
         self.reset_pointer_shape()?;
+        self.release_bidi_layout()?;
         if self.pending_color_scheme_reports() {
             match self.write_control(COLOR_SCHEME_REPORTS_DISABLE) {
                 Ok(()) => {
