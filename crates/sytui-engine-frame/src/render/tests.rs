@@ -436,3 +436,25 @@ fn sixteen_colors_keep_a_readable_pair_readable() {
     let sequence = drawn(style);
     assert!(sequence.contains(";90;"), "dark grey text on the pale fill: {sequence:?}");
 }
+
+#[test]
+fn sixteen_colors_keep_the_hue_of_a_strong_color() {
+    let entry = |rgb: u32| {
+        let [_, red, green, blue] = rgb.to_be_bytes();
+        super::nearest_ansi16((red, green, blue))
+    };
+    // Soft reds are nearer to grey than to pure red.
+    for red in [0x00ff_7b7b, 0x00ff_9aa3, 0x00fb_6a55, 0x00f8_7171] {
+        assert_eq!(entry(red), 9, "{red:06x}");
+    }
+    assert_eq!(entry(0x0088_c0d0), 14);
+    assert_eq!(entry(0x00bd_93f9), 12);
+    assert_eq!(entry(0x00c0_84fc), 13);
+    assert_eq!(entry(0x004a_de80), 10);
+    // An orange warning is not the red of an error.
+    assert_eq!(entry(0x00b4_5309), 3);
+    // A tinted grey is a grey.
+    for (tint, grey) in [(0x0026_263a, 0), (0x0070_8ca8, 8), (0x00eb_dbb2, 7)] {
+        assert_eq!(entry(tint), grey, "{tint:06x}");
+    }
+}
