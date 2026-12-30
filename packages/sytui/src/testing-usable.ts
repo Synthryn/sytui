@@ -235,7 +235,9 @@ function cutLabel(
   if (squeezed.includes(name)) return null;
   // Without ARIA the name is the drawn text, so showing a part of it is a cut. Beside an ARIA name
   // a short label has room around it, so only one that runs into the box's edge is cut.
-  const clipped = (!aria || touchesEdge) && squeezed.length > 1 && name.includes(squeezed);
+  // A wrapped label can lose a part of every line.
+  const partial = lines.every((line) => name.includes(line.replace(/\s+/gu, "")));
+  const clipped = (!aria || touchesEdge) && squeezed.length > 1 && partial;
   const ellipsis = squeezed.indexOf("…");
   const shortened = ellipsis > 0 && name.startsWith(squeezed.slice(0, ellipsis));
   return clipped || shortened ? shown : null;

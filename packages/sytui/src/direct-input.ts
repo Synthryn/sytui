@@ -403,10 +403,14 @@ class Input implements DirectInput {
       this.#restore(controller, current, current.length);
     } else {
       // A box laid out or resized since the last publish wraps or scrolls anew: the view follows
-      // the caret into it. A first layout publishes even when the size did not change anything.
+      // the caret into it. The first layout of a single line needs no second frame when its text
+      // fits: it is drawn from its start, with the caret at most right behind the box.
       const before = controller.snapshot.viewport;
       if (!this.#fit(instance, controller)) return false;
-      if (this.#drawnLine.has(instance) && controller.snapshot.viewport === before) return false;
+      const { viewport } = controller.snapshot;
+      if (this.#drawnLine.has(instance) ? viewport === before : viewport.leftColumn < 2) {
+        return false;
+      }
     }
     this.#publish(instance, controller);
     return true;

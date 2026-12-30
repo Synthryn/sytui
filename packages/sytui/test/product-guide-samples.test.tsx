@@ -25,7 +25,10 @@ vi.mock("@synthryn/sytui", async (original) => ({
 }));
 
 const guide = readFileSync(join(repoRoot, "docs/guides/product-guide.md"), "utf8");
-const samples = [...guide.matchAll(/^```(tsx?)\n(.*?)^```$/gmsu)].map((block) => ({
+const FRAGMENT = /<!-- docs-example: skip -->\s*$/u;
+const blocks = [...guide.matchAll(/^```(tsx?)\n(.*?)^```$/gmsu)];
+const whole = blocks.filter((block) => !FRAGMENT.test(guide.slice(0, block.index)));
+const samples = whole.map((block) => ({
   line: guide.slice(0, block.index).split("\n").length + 1,
   language: block[1] ?? "tsx",
   source: block[2] ?? "",

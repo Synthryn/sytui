@@ -55,7 +55,6 @@
     "css: has-type",
     "css: id",
     "css: id-beats-class",
-    "css: import-line",
     "css: initial-keyword",
     "css: is-ancestor",
     "css: is-list",
