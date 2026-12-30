@@ -17,3 +17,4 @@ mod static_probe_retry;
 mod status_queries;
 mod support;
 mod tmux_losses;
+mod tmux_name;
