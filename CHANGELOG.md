@@ -376,6 +376,7 @@ All notable changes to SyTUI are documented here. The format follows
 - An app in tmux no longer ends when the `tmux` program is missing or a copy to it fails.
 - A kept split footer stays whole when the app ends or suspends right after printing a row.
 - `tailwind.theme` may use `prefix(...)`, `--*: initial` and colour resets without breaking the built-in components.
+- With a split footer, a printed line is no longer lost when a WezTerm pane gets narrower.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
