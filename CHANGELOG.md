@@ -472,6 +472,10 @@ All notable changes to SyTUI are documented here. The format follows
 - Closing or suspending an inline app during a large print on a slow terminal no longer hangs or leaves terminal modes on; rows the terminal does not take in time are dropped.
 - `useEnvironment()` no longer reports tmux for a terminal without a version that was opened from a tmux shell, if it answers the secondary attributes request.
 - With `layout: "pixels"`, tables and Markdown tables are no longer squashed or cut through by their lines, separators no longer cross text, notices, hover cards and popovers keep their text off the border, the autocomplete list stands clear of its input, and the picked colour's dot stays inside its swatch.
+- In inline mode, resizing the window in Kitty no longer erases messages marked as prompts.
+- In inline mode, an app with `footerHeight: "auto"` keeps its full room after a terminal resize, so menus and pages are no longer squeezed.
+- Bursts of console output in inline mode appear complete, in order and right away. Of more than 1 MiB that waits for the terminal, the oldest lines are dropped and a line says how many.
+- An invalid exit code in `<Scrollback mark>` no longer stops later items from being written.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
