@@ -30,6 +30,9 @@ const SIDE_MARGINS: u8 = 4;
 /// The terminal can lay out right-to-left text and said that it does not at present.
 const BIDI_LAYOUT_OFF: u8 = 8;
 
+/// The terminal said that it never turns right-to-left text.
+const BIDI_LAYOUT_NEVER: u8 = 16;
+
 /// Which of the optional identity questions one session may write.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct IdentityQuestions {
@@ -209,6 +212,10 @@ impl TerminalIdentity {
                 };
                 // Set or reset: the mode exists and can be switched.
                 let state = state.trim_end_matches('$');
+                if mode == BIDI_LAYOUT_OFF {
+                    self.switchable_modes &= !BIDI_LAYOUT_NEVER;
+                    self.switchable_modes |= if state == "4" { BIDI_LAYOUT_NEVER } else { 0 };
+                }
                 if state == "2" || (state == "1" && mode != BIDI_LAYOUT_OFF) {
                     self.switchable_modes |= mode;
                 } else {
@@ -403,6 +410,26 @@ impl TerminalIdentity {
     #[must_use]
     pub const fn bidi_layout_off(&self) -> bool {
         self.switchable_modes & BIDI_LAYOUT_OFF != 0
+    }
+
+    /// Whether the terminal is known to show right-to-left text in the order it is written: it
+    /// said so, or it is xterm or Alacritty. Any other is taken to turn it, since most do.
+    #[must_use]
+    pub fn never_turns_text(&self) -> bool {
+        self.switchable_modes & BIDI_LAYOUT_NEVER != 0
+            || self
+                .version()
+                .map_or_else(|| self.is_alacritty(), |version| version.starts_with("XTerm("))
+    }
+
+    /// Alacritty names no version, but no other terminal has its two attribute replies.
+    fn is_alacritty(&self) -> bool {
+        self.device_attributes.as_deref() == Some("6")
+            && self
+                .secondary_attributes
+                .as_deref()
+                .and_then(|reply| reply.strip_prefix("0;")?.strip_suffix(";1"))
+                .is_some_and(|version| !version.is_empty() && !version.contains(';'))
     }
 
     /// Whether the terminal can scroll a block between a left and a right margin.
@@ -694,6 +721,27 @@ mod identity_tests {
             let mut identity = TerminalIdentity::default();
             observe(&mut identity, reply);
             assert_eq!(identity.bidi_layout_off(), off, "{}", String::from_utf8_lossy(reply));
+        }
+    }
+
+    #[test]
+    fn only_a_terminal_known_to_turn_no_text_is_sent_it_as_it_is_seen() {
+        for (replies, never) in [
+            (&b"\x1bP>|XTerm(390)\x1b\\\x1b[>41;390;0c\x1b[?64;1;2c"[..], true),
+            (b"\x1b[>0;2300;1c\x1b[?6c", true),
+            (b"\x1b[8;4$y", true),
+            (b"\x1b[8;1$y", false),
+            (b"\x1b[8;4$y\x1b[8;2$y", false),
+            (b"\x1b[>0;276;0c\x1b[?1;2c\x1bP>|xterm.js(6.1.0)\x1b\\", false),
+            (b"\x1bP>|VTE(7600)\x1b\\\x1b[>61;7600;1c\x1b[?61;1;21;22c", false),
+            (b"\x1bP>|kitty(0.32.2)\x1b\\\x1b[>1;4000;32c\x1b[?62;c", false),
+            (b"\x1bP>|Konsole 23.08.5\x1b\\\x1b[>1;115;0c\x1b[?62;1;4c", false),
+            (b"\x1b[?6c", false),
+            (b"", false),
+        ] {
+            let mut identity = TerminalIdentity::default();
+            observe(&mut identity, replies);
+            assert_eq!(identity.never_turns_text(), never, "{}", String::from_utf8_lossy(replies));
         }
     }
 

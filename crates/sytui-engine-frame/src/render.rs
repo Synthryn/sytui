@@ -11,6 +11,7 @@ use crate::{
 mod color;
 mod compact;
 mod encode;
+pub(crate) use color::draws_shapes;
 use color::{
     ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, push_underline_style,
     readable_pair, sgr, style_sequence,

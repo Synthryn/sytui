@@ -232,11 +232,14 @@ The terminal is the user agent, and the engine evaluates these against it.
   `text-start`/`text-end`. `left`, `right`, `ml-`, `pr-` and the like stay physical. Remove
   `rtl:flex-row-reverse` from an app that had it as a workaround: it now reverses twice.
 - Right-to-left text on terminal cells: words, marks and elements of a right-to-left line stand
-  where a browser puts them, and right-to-left letters are written in the order they are read, for a
-  terminal that turns them itself (such as VTE). A terminal that does not
-  turn them (xterm, Alacritty) shows the letters of each word from left to right, and one that turns
-  each styled run apart can swap two neighbouring right-to-left elements. Text drawn as pixels has
-  neither limit. A left-to-right block does not reorder right-to-left elements in it.
+  where a browser puts them. Right-to-left letters are sent in the order they are read to a terminal
+  that turns them itself (such as VTE), and in the order they are seen to one known not to (xterm,
+  Alacritty, or any that reports mode 8 as permanently reset). There Arabic letters are not joined,
+  and text selected with the terminal's own selection is copied in the order it is seen; SyTUI's own
+  selection copies the text as it is read. Behind tmux, Zellij and GNU screen the letters are always
+  sent in the order they are read. A terminal that turns each styled run apart can swap two
+  neighbouring right-to-left elements. Text drawn as pixels has none of these limits. A left-to-right
+  block does not reorder right-to-left elements in it.
 - `has-[...]:` holds while a descendant matches the selector and re-evaluates when that
   descendant's state changes. Only selectors made of state, `aria-*` and `data-*` conditions
   are evaluated; others are rejected with a diagnostic.

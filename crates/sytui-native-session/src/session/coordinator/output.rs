@@ -24,6 +24,7 @@ pub(in crate::session) fn frame_color_depth(
 pub(crate) struct FrameEncoding {
     depth: AnsiColorDepth,
     own_background: Option<[u8; 3]>,
+    visual_order: bool,
 }
 
 impl FrameEncoding {
@@ -31,6 +32,7 @@ impl FrameEncoding {
         Self {
             depth: frame_color_depth(terminal, context),
             own_background: terminal.own_background_to_avoid(),
+            visual_order: terminal.shows_text_as_written(),
         }
     }
 
@@ -46,7 +48,11 @@ impl FrameEncoding {
                 .own_background
                 .zip(shown)
                 .is_some_and(|(color, screen)| screen.shows_background(color));
-        self.depth != AnsiColorDepth::Monochrome && (self.depth != earlier.depth || sees_through)
+        let turns = self.visual_order != earlier.visual_order
+            && shown.is_some_and(sytui_engine::ScreenBuffer::holds_right_to_left);
+        turns
+            || (self.depth != AnsiColorDepth::Monochrome
+                && (self.depth != earlier.depth || sees_through))
     }
 }
 
@@ -99,6 +105,7 @@ pub(in crate::session) fn frame_options(
     options.profile = context.unicode_profile;
     options.selection = context.selection;
     options.one_image_per_cell = terminal.shows_one_image_per_cell();
+    options.visual_order = terminal.shows_text_as_written();
     options.ansi.full_frame = context.full_frame;
     options.ansi.capabilities = AnsiCapabilities {
         color_depth,
@@ -511,5 +518,16 @@ mod tests {
         assert!(!after.repaints(after, Some(&filled("truecolor:101418"))));
         let options = frame_options(&terminal, 80, &context).expect("options");
         assert_eq!(options.ansi.own_background, Some([16, 20, 24]));
+    }
+
+    #[test]
+    fn right_to_left_text_is_turned_for_a_terminal_that_answers_as_xterm() {
+        let context = crate::session::CommitContext::default();
+        let turned = |answers: &[u8]| {
+            let terminal = NativeTerminal::owning_screen_for_test(answers);
+            frame_options(&terminal, 80, &context).expect("options").visual_order
+        };
+        assert!(turned(b"\x1bP>|XTerm(390)\x1b\\\x1b[?64;1;2c"));
+        assert!(!turned(b"\x1bP>|Konsole 23.08.5\x1b\\\x1b[?62;1;4c"));
     }
 }

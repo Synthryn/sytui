@@ -355,7 +355,7 @@ impl PaintSurface {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompositeFrame {
     pub(crate) screen: ScreenBuffer,
-    cursor: Option<CursorLocation>,
+    pub(crate) cursor: Option<CursorLocation>,
     warnings: Vec<crate::FrameWarning>,
     selection_colors: crate::SelectionColors,
 }

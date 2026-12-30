@@ -77,7 +77,7 @@ pub(super) fn sgr(codes: &[String]) -> String {
     sequences
 }
 
-pub(super) fn draws_shapes(text: &str) -> bool {
+pub(crate) fn draws_shapes(text: &str) -> bool {
     text.chars().next().is_some_and(|first| {
         matches!(first, '\u{2500}'..='\u{259f}' | '\u{2800}'..='\u{28ff}' | '\u{1fb00}'..='\u{1fbff}')
     })

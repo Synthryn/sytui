@@ -365,6 +365,13 @@ impl GlyphId {
         }
         Self(if hash == 0 { 1 } else { hash })
     }
+
+    /// Return a glyph identity derived from this one and other display text.
+    #[must_use]
+    pub fn showing(self, text: &str) -> Self {
+        let hash = fnv1a(fnv1a(FNV_OFFSET, &self.0.to_le_bytes()), text.as_bytes());
+        Self(if hash == 0 { 1 } else { hash })
+    }
 }
 
 pub(super) const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;

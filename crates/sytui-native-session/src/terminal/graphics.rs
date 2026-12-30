@@ -103,6 +103,15 @@ impl NativeTerminal {
         self.places_pictures() && self.renders_kitty_graphics()
     }
 
+    /// Whether right-to-left text has to be sent in the order it is to be seen: the terminal draws
+    /// it itself, turns none of it, and nothing in between has an order of its own.
+    pub(crate) fn shows_text_as_written(&self) -> bool {
+        self.identity.never_turns_text()
+            && !self.behind_tmux
+            && !self.inside_pane
+            && !self.draws_pictures()
+    }
+
     /// Whether committed frames can currently lower rich paint to Kitty graphics.
     ///
     /// Mirrors the frame bridge's minimum static proof so the reported backend
