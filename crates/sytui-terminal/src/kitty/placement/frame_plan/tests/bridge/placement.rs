@@ -217,7 +217,7 @@ fn subcell_scroll_reissues_the_placement_for_a_changed_pixel_offset() {
         bridge.prepare(b"", &surface(1), Some(&text), Some(&graphics)).expect("subcell movement");
     assert_eq!(
         frame.as_bytes(),
-        b"\x1b7\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=7,h=16,X=1,C=1,z=-1024\x1b\\\x1b8\x1b[5n"
+        b"\x1b7\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,w=7,h=16,X=1,C=1,z=-1024\x1b\\\x1b8\x1b[5n"
     );
 }
 

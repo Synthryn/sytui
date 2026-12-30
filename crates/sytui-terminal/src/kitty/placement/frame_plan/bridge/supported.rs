@@ -434,9 +434,17 @@ impl KittyFrameBridge {
                 });
                 command = command.with_field(KittyField::VirtualPlacement);
             } else if result.shows_at_source_size() {
-                command
-                    .fields
-                    .retain(|field| !matches!(field, KittyField::Columns(_) | KittyField::Rows(_)));
+                // A moving box sends one of these for every image in it, so the source
+                // offsets that say nothing stay out: Kitty's default is zero.
+                command.fields.retain(|field| {
+                    !matches!(
+                        field,
+                        KittyField::Columns(_)
+                            | KittyField::Rows(_)
+                            | KittyField::SourceX(0)
+                            | KittyField::SourceY(0)
+                    )
+                });
             } else {
                 command.fields.retain(|field| {
                     !matches!(field, KittyField::OffsetX(_) | KittyField::OffsetY(_))
