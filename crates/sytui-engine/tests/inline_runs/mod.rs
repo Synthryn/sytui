@@ -4,6 +4,7 @@
 use super::*;
 use std::collections::BTreeSet;
 
+mod breaks;
 mod list;
 mod paragraph;
 

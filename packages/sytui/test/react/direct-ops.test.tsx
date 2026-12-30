@@ -93,7 +93,7 @@ describe("direct renderer operation streams", () => {
     );
     const commit = h.take();
     expect(h.lines(commit)).toEqual([
-      "register p-1,font-bold",
+      "register p-1,font-bold,inline-block",
       "create-root n1",
       "create-view n2 in n1",
       "attach n2 [1] scope 0",
@@ -103,6 +103,7 @@ describe("direct renderer operation streams", () => {
       "create-view n4 in n2",
       "prop n4 offsetRow=3",
       'create-text n5 in n2 "name"',
+      "attach n5 [3] scope 0",
       "prop n5 value=",
       "prop n5 placeholder=name",
       "prop n5 aria-required=false",

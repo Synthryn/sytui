@@ -78,7 +78,7 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["small", inline("text-muted-foreground")],
   ["mark", inline()],
   ["code", inline()],
-  ["pre", prose("whitespace-pre-wrap bg-muted px-1")],
+  ["pre", prose("whitespace-pre-wrap bg-muted px-1", { "data-pre": "" })],
   ["kbd", block("inline-block")],
   ["hr", block("w-full border-t", { role: "separator" })],
   ["br", { host: "text", className: "whitespace-pre", props: { children: "\n" } }],
@@ -96,7 +96,8 @@ const LOOKS: ReadonlyMap<string, string> = new Map([
   ["tr", "gap-1"],
   ["th", "font-bold"],
   ["mark", "bg-accent text-accent-foreground"],
-  ["code", "bg-muted px-1"],
+  // Padding would move the first line of a block of code alone.
+  ["code", "bg-muted px-1 in-data-pre:px-0"],
   ["kbd", "border px-1"],
 ]);
 
