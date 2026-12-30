@@ -462,24 +462,33 @@ function useIsStarting(environment: SytuiEnvironment, asked: Renderer | undefine
   return asked !== "cell" && value !== "cell" && confidence !== "observed" && !waited;
 }
 
+/** Holds the page back while the terminal has not answered; its own wait never draws the page again. */
+export function AfterProof(props: {
+  readonly asked: Renderer | undefined;
+  readonly children: ReactElement;
+}): ReactElement {
+  const starting = useIsStarting(useEnvironment(), props.asked);
+  return starting ? <div className="h-full w-full" /> : props.children;
+}
+
 function RunningShowcase(props: ShowcaseProps): ReactElement {
   const app = useApp();
   const environment = useEnvironment();
   const clipboard = useClipboard();
   const notify = useNotify();
-  const starting = useIsStarting(environment, props.renderer);
-  if (starting) return <div className="h-full w-full" />;
   return (
-    <Showcase
-      {...props}
-      clipboard={clipboard}
-      environment={environment}
-      notify={notify}
-      onRendererChange={(next, state) => {
-        props.onRendererChange?.(next, state);
-        app.exit();
-      }}
-    />
+    <AfterProof asked={props.renderer}>
+      <Showcase
+        {...props}
+        clipboard={clipboard}
+        environment={environment}
+        notify={notify}
+        onRendererChange={(next, state) => {
+          props.onRendererChange?.(next, state);
+          app.exit();
+        }}
+      />
+    </AfterProof>
   );
 }
 
