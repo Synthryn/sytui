@@ -25,6 +25,8 @@ export interface MarkdownRenderOptions {
   readonly scaleHeadings?: number;
   readonly appLinkSchemes?: readonly string[];
   readonly codeBlock: Partial<CodeBlockProps>;
+  /** The cells a task box takes: three for `[ ]` in cells, two for a drawn box. */
+  readonly taskCells: number;
   /** Elements of list items and table rows by node, so an unchanged part of an open block renders once. */
   readonly parts?: WeakMap<MarkdownNode, Part>;
 }
@@ -242,11 +244,12 @@ function marker(
   return markers.bullets[Math.min(depth, markers.bullets.length - 1)] ?? "";
 }
 
-/** The cells a task box takes: `w-[2ch]` in `TaskMark`. */
-const TASK_BOX_CELLS = 2;
-
 /** The cells of the widest marker of a list: every item's marker column is this wide. */
-function markerCells(list: MarkdownNode, depth: number, markers: MarkdownMarkers): number {
+function markerCells(
+  list: MarkdownNode,
+  depth: number,
+  { markers, taskCells }: MarkdownRenderOptions,
+): number {
   // Items share a few markers; of the numbers the last is the widest.
   const texts = new Set<string>();
   let cells = 0;
@@ -254,7 +257,7 @@ function markerCells(list: MarkdownNode, depth: number, markers: MarkdownMarkers
   for (let index = list.children.length - 1; index >= 0; index -= 1) {
     const item = list.children[index];
     if (item === undefined) continue;
-    if (taskBox(item, markers)) cells = TASK_BOX_CELLS;
+    if (taskBox(item, markers)) cells = taskCells;
     else if (item.info !== "" || !list.flag || !numbered) {
       numbered ||= list.flag && item.info === "";
       texts.add(marker(list, item, index, depth, markers));
@@ -317,7 +320,7 @@ function listElement(
   // proportional digits differ in width, so without it the bodies of items 9 and 10 start apart.
   const markerClass = joined(
     classes.itemMarker,
-    `w-[${String(markerCells(node, depth, options.markers))}ch] shrink-0 text-end`,
+    `w-[${String(markerCells(node, depth, options))}ch] shrink-0 text-end`,
   );
   const place = `${String(depth)} ${String(levels)} ${markerClass}`;
   const items = node.children.map((item, index) =>

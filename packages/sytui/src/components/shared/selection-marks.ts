@@ -98,28 +98,30 @@ export function checkboxMark(
 }
 
 /**
- * A Markdown task box: read-only, and two cells wide on both routes to fit the list marker column.
- * Square on cells: rounded ends there take half of each cell, which is half of this box.
+ * A Markdown task box, read-only: `[ ]` or a ticked one in cells, as `Checkbox` writes it, and a box
+ * two cells wide where it is drawn. An open box has no fill, or boxes on neighbouring rows merge.
  */
 export function TaskMark({ isSelected }: { readonly isSelected: boolean }): ReactElement {
   const drawing = useDrawing();
   const tick = useAscii() ? "x" : "✓";
-  const corners = drawing === "cells" ? "" : "rounded-md ";
+  const cells = drawing === "cells";
   const paint = isSelected
     ? "bg-primary text-primary-foreground"
-    : drawing === "cells"
-      ? "bg-secondary text-foreground"
+    : cells
+      ? "text-foreground"
       : "inset-ring-1 inset-ring-border text-foreground";
   return createElement(
     "div",
     {
       key: "indicator",
       "aria-hidden": true,
-      // The tick moves half a cell from the left edge to the middle, in every language.
       dir: "ltr",
-      className: `flex shrink-0 flex-row w-[2ch] justify-start ${corners}${paint}`,
+      className: `flex shrink-0 flex-row justify-start ${cells ? "w-[3ch]" : "w-[2ch] rounded-md"} ${paint}`,
     },
-    createElement("span", { className: "translate-x-[0.5ch]" }, isSelected ? tick : " "),
+    cells
+      ? createElement("span", null, `[${isSelected ? tick : " "}]`)
+      : // The tick moves half a cell from the left edge to the middle, in every language.
+        createElement("span", { className: "translate-x-[0.5ch]" }, isSelected ? tick : " "),
   );
 }
 

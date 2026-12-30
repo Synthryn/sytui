@@ -271,6 +271,7 @@ export function Markdown(props: MarkdownProps): ReactElement {
     imageLabel,
     alertTitle,
     scaleHeadings: merged.scaleHeadings ?? 0,
+    taskCells: drawing === "cells" ? 3 : 2,
     appLinkSchemes: normalizeAppLinkSchemes(merged.appLinkSchemes),
     codeBlock: { ...MARKDOWN_DEFAULTS.codeBlock, ...merged.codeBlock },
   });

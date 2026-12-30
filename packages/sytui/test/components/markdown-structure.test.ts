@@ -21,6 +21,7 @@ const markup = (() => {
 })();
 
 const OPTIONS: MarkdownRenderOptions = {
+  taskCells: 3,
   classes: MARKDOWN_CLASSES,
   markers: MARKDOWN_DEFAULTS.markers,
   imageLabel: MARKDOWN_DEFAULTS.imageLabel,

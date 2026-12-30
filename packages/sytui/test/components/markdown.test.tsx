@@ -98,26 +98,21 @@ describe("Markdown", () => {
     expect(positions).toEqual(positions.toSorted((a, b) => a - b));
   });
 
-  it("draws task items as boxes, never as bracket text", async () => {
+  it("draws task items as checkboxes and leaves an open one without a fill", async () => {
     const view = await mount(
       h(Markdown, { source: "- [x] parse in Rust\n- [ ] ship the docs" }),
       SIZE,
     );
-    const frame = view.frame();
-    expect(frame).not.toContain("[x]");
-    expect(frame).not.toContain("[ ]");
-    expect(frame).toContain("parse in Rust");
-    const checked = view.cell("\u2713");
-    const [, unchecked] = frame.split("\n");
-    expect(unchecked).toContain("ship the docs");
-    // The checked box is filled with the primary colour, the open one with the border colour.
-    expect(checked.background).not.toEqual(view.cellAt(1, 1).background);
-    // The list is indented one cell. Each box then fills two whole cells, with no half cells.
-    for (const row of [0, 1]) {
-      const [before, left, right, after] = [0, 1, 2, 3].map((x) => view.cellAt(row, x).background);
-      expect(left).not.toEqual(before);
-      expect(right).toEqual(left);
-      expect(after).not.toEqual(right);
+    const [checked, open] = view
+      .frame()
+      .split("\n")
+      .map((row) => row.trim());
+    expect(checked).toBe("[\u2713] parse in Rust");
+    expect(open).toBe("[ ] ship the docs");
+    // The list is indented one cell, and each box takes the three after it.
+    for (const x of [1, 2, 3]) {
+      expect(view.cellAt(0, x).background).not.toEqual(view.cellAt(0, 0).background);
+      expect(view.cellAt(1, x).background).toEqual(view.cellAt(1, 0).background);
     }
   });
 

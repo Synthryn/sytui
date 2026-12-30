@@ -70,6 +70,7 @@ function markdownLink(destination: string, appLinkSchemes?: readonly string[]): 
     alertTitle: MARKDOWN_DEFAULTS.alertTitle,
     ...(appLinkSchemes === undefined ? {} : { appLinkSchemes }),
     codeBlock: {},
+    taskCells: 3,
   });
   if (rendered === null) throw new Error("the paragraph rendered nothing");
   return rendered;
