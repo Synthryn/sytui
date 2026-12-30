@@ -1,6 +1,10 @@
+//! The layout of a commit, and the scrolling that brings the focused box into view.
+
+use std::borrow::Cow;
+
 use sytui_engine::{
-    Engine, FocusGeometry, FocusScrollAdjustment, LayoutNode, LayoutResult, MAX_FOCUS_DEPTH,
-    RichStyleBudget, ScrollAxis, ScrollRevealMove, StyleLocalStateKey,
+    Engine, FocusGeometry, FocusScrollAdjustment, LayoutNode, LayoutPlacement, LayoutResult,
+    MAX_FOCUS_DEPTH, RichStyleBudget, ScrollAxis, ScrollRevealMove, StyleLocalStateKey,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -44,10 +48,14 @@ pub(super) fn reveal_focused_node(
     for _ in 0..MAX_FOCUS_DEPTH {
         let solved = candidate.untranslated_layout(&layout);
         let placements = &solved.as_ref().unwrap_or(&layout).placements;
-        let Ok(mut adjustments) = FocusGeometry::scroll_into_view(placements, target) else {
+        let inside = overlay_scope(candidate, pending.viewport, target);
+        let placements = inside.as_deref().map_or(Cow::Borrowed(&**placements), |inside| {
+            Cow::Owned(unclipped(placements, inside))
+        });
+        let Ok(mut adjustments) = FocusGeometry::scroll_into_view(&placements, target) else {
             break;
         };
-        if let Some(inside) = overlay_scope(candidate, pending.viewport, target) {
+        if let Some(inside) = inside {
             adjustments.retain(|adjustment| inside.contains(&adjustment.container_id));
         }
         if adjustments.is_empty() {
@@ -108,6 +116,19 @@ fn record_move(moved: &mut Vec<ScrollRevealMove>, adjustment: &FocusScrollAdjust
             to,
         }),
     }
+}
+
+/// `placements` with the boxes of `inside` whole. An overlay is drawn from where it is placed, not
+/// from where layout put it in the page, so the page neither hides nor clips what it holds.
+fn unclipped(placements: &[LayoutPlacement], inside: &[u64]) -> Vec<LayoutPlacement> {
+    let mut placements = placements.to_vec();
+    for placement in &mut placements {
+        if !placement.is_overlay && inside.contains(&placement.id) {
+            placement.visible = placement.rect.width > 0 && placement.rect.height > 0;
+            placement.clipped_rect = placement.visible.then_some(placement.rect);
+        }
+    }
+    placements
 }
 
 /// The path from the overlay root holding `target` down to it, or `None` in the page. A popup is

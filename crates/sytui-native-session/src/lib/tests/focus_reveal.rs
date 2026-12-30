@@ -212,6 +212,63 @@ fn revealed_focus_moves_every_nested_owner() {
     session.dispose_handle().assert_value("dispose");
 }
 
+/// A 10x6 page of six rows, then a 10x6 overlay root (3) that lies past the screen in flow and is
+/// drawn at its top, holding a 10x3 scroll area (4) of ten one-row children (5..=14).
+fn overlay_owner_scene() -> Vec<u8> {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateView { handle: handle(3), parent: handle(1) },
+        Mutation::CreateView { handle: handle(4), parent: handle(3) },
+        column(1),
+        column(3),
+        column(4),
+        scroll(4),
+        Mutation::SetProperty {
+            handle: handle(3),
+            name: text("overlay"),
+            value: PropertyValue::Bool(true),
+        },
+    ];
+    operations.extend(size(1, 10, 6));
+    operations.extend(size(2, 10, 6));
+    operations.extend(size(3, 10, 6));
+    operations.extend(size(4, 10, 3));
+    for row in 5..=14 {
+        operations.push(Mutation::CreateView { handle: handle(row), parent: handle(4) });
+        operations.extend(size(row, 10, 1));
+    }
+    wire(1, operations)
+}
+
+fn with_overlay(mut context: crate::NativeCommitContext) -> crate::NativeCommitContext {
+    context.overlays = Some(vec![crate::NativeOverlay {
+        kind: String::from("retained"),
+        id: String::from("90"),
+        owner: String::from("3"),
+        x: 0,
+        y: 0,
+        width: None,
+        height: None,
+        z_index: 1,
+        clip_to_owner: None,
+        retained_root: Some(String::from("3")),
+        backdrop: None,
+        placement: None,
+    }]);
+    context
+}
+
+#[test]
+fn revealed_focus_scrolls_an_owner_inside_an_overlay() {
+    let session = NativeSession::with_event_limit(4);
+    commit(&session, &overlay_owner_scene(), with_overlay(context(None, None)));
+    let focused = with_overlay(immediate(context(Some(14), Some(true))));
+    let revealed = commit(&session, &touch(2), focused);
+    assert_eq!(offset_rows(&revealed, 4), 7);
+    session.dispose_handle().assert_value("dispose");
+}
+
 #[test]
 fn revealing_an_already_visible_target_does_not_move_the_owner() {
     let session = NativeSession::with_event_limit(4);
