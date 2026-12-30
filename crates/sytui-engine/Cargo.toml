@@ -8,6 +8,12 @@ license.workspace = true
 publish.workspace = true
 
 [features]
+# Apply the mutations no shipped host sends, with the style compilation only they reach.
+unsent-mutations = [
+    "sytui-engine-style-runtime/unsent-mutations",
+    "sytui-engine-tree/unsent-mutations",
+    "sytui-protocol/unsent-mutations",
+]
 default = []
 # Records per-stage frame timings for `benches/frame_bench.rs`; zero cost when disabled.
 perf-spans = ["sytui-engine-core/perf-spans"]
@@ -27,6 +33,7 @@ sytui-engine-tree = { workspace = true }
 sytui-protocol = { workspace = true }
 
 [dev-dependencies]
+sytui-engine = { path = ".", features = ["unsent-mutations"] }
 png = { version = "0.18.0", default-features = false }
 
 [[bench]]

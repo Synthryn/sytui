@@ -9,7 +9,7 @@ pub const PATH_UNITS: i32 = 256;
 /// Maximum absolute coordinate and stroke width, in fixed-point ticks.
 pub const MAX_PATH_COORDINATE: i32 = 16_777_216;
 /// Maximum commands per shape; shared with the custom-paint protocol.
-pub const MAX_PATH_COMMANDS: usize = sytui_protocol::MAX_CUSTOM_PAINT_PATH_COMMANDS as usize;
+pub const MAX_PATH_COMMANDS: usize = crate::MAX_CUSTOM_PAINT_PATH_COMMANDS;
 pub(super) const MAX_SUMMARY_BYTES: usize = 16_384;
 
 /// One local fixed-point vector command.

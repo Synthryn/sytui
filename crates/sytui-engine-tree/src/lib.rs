@@ -42,12 +42,14 @@ use sytui_engine_graphics::{
     MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, NoGraphicsDeferral, PixelGeometry, PixelRect, RgbaSurface,
     plan_cross_plane_damage,
 };
+use sytui_engine_inspection::StyleMergeInspection;
 #[cfg(test)]
 use sytui_engine_inspection::*;
+#[cfg(feature = "unsent-mutations")]
 use sytui_engine_inspection::{
     ResolvedStyleInspection, StyleInspectionError, StyleInspectionProjectionPlan,
-    StyleMergeInspection, VariantInspectionSnapshot, build_canonical_projection,
-    inspect_token_variants, plan_canonical_projection,
+    VariantInspectionSnapshot, build_canonical_projection, inspect_token_variants,
+    plan_canonical_projection,
 };
 use sytui_engine_layout::{
     InlineFragment, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
@@ -70,31 +72,37 @@ use sytui_engine_layout::{
 #[cfg(test)]
 use sytui_engine_paint::*;
 use sytui_engine_paint::{
-    BorderEdge, BorderLineStyle, CornerRadii, CornerRadius, CustomPaintCapability,
-    CustomPaintCellFallback, CustomPaintFallback, CustomPaintGeometry, CustomPaintNode,
-    CustomPaintPathCommand, CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration,
-    CustomPaintRegistry, CustomPaintSemanticRole, CustomPaintSemantics, Gradient, GradientShape,
-    GradientStop, Image, MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_PIXELS,
-    MAX_RASTER_PROMOTION_WORK, NativeTextAnchor, NativeTextPolicy, NativeTextSource, PaintClip,
-    PaintClipChain, PaintClipShape, PaintClipSpace, PaintColor, PaintContextId, PaintError,
-    PaintIR, PaintNode, PaintOrder, PaintOrderEntry, PaintPoint, PaintRect, PaintResourceRef,
-    PaintStackingContext, PaintStackingContextKind, PaintStackingScope, PaintTextRange,
-    PaintTransform, PaletteColor, Path, PathCommand, RGBA_BYTES_PER_PIXEL, RasterPromotionContext,
-    RasterPromotionPlan, RasterPromotionProfile, RasterPromotionReason, Rect, RoundedRect, Shadow,
-    StackingMetadata, arcs_clear_of, canvas_path, corner_squares, glyph, is_known, path,
-    style_color,
+    BorderEdge, BorderLineStyle, CornerRadii, CornerRadius, CustomPaintCellFallback,
+    CustomPaintFallback, CustomPaintNode, Gradient, GradientShape, GradientStop, Image,
+    MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_WORK,
+    NativeTextAnchor, NativeTextPolicy, NativeTextSource, PaintClip, PaintClipChain,
+    PaintClipShape, PaintClipSpace, PaintColor, PaintContextId, PaintError, PaintIR, PaintNode,
+    PaintOrder, PaintOrderEntry, PaintPoint, PaintRect, PaintResourceRef, PaintStackingContext,
+    PaintStackingContextKind, PaintStackingScope, PaintTextRange, PaintTransform, PaletteColor,
+    Path, PathCommand, RGBA_BYTES_PER_PIXEL, RasterPromotionContext, RasterPromotionPlan,
+    RasterPromotionProfile, RasterPromotionReason, Rect, RoundedRect, Shadow, StackingMetadata,
+    arcs_clear_of, canvas_path, corner_squares, glyph, is_known, path, style_color,
+};
+#[cfg(feature = "unsent-mutations")]
+use sytui_engine_paint::{
+    CustomPaintCapability, CustomPaintGeometry, CustomPaintPathCommand, CustomPaintPayload,
+    CustomPaintPayloadKind, CustomPaintRegistration, CustomPaintRegistry, CustomPaintSemanticRole,
+    CustomPaintSemantics,
 };
 #[cfg(test)]
 use sytui_engine_style::*;
 use sytui_engine_style::{
     CSS_INHERIT_BACKGROUND, CellMetrics, GradientDirection, MAX_STYLE_UNIT_DEPTH, OpacityIntent,
-    ROOT_THEME_SCOPE, ResolvedStyleLength, SpacingRounding, StyleAssignmentCause,
-    StyleAssignmentInspection, StyleAssignmentRecorder, StyleBorder, StyleCatalog,
-    StyleCatalogIdentity, StyleColorDepth, StyleError, StyleIR, StyleLayout, StyleLength,
-    StyleLocalStateKey, StyleLocalVariantContext, StyleLocalVariantPredicate, StylePaint,
-    StylePropertyId, StyleResolutionContext, StyleSemanticColor, StyleTheme, StyleUnitAxis,
-    StyleUnitErrorKind, StyleValue, StyleValueProvenance, ThemeRead, ThemeScopeId,
-    UtilityVariantPrefix, btree_entry_bytes, canonical_style_catalog, tokenize_utility_list,
+    ROOT_THEME_SCOPE, ResolvedStyleLength, SpacingRounding, StyleBorder, StyleCatalog,
+    StyleCatalogIdentity, StyleError, StyleIR, StyleLayout, StyleLength, StyleLocalStateKey,
+    StyleLocalVariantContext, StylePaint, StyleResolutionContext, StyleTheme, StyleUnitAxis,
+    StyleUnitErrorKind, ThemeRead, ThemeScopeId, btree_entry_bytes,
+};
+#[cfg(feature = "unsent-mutations")]
+use sytui_engine_style::{
+    StyleAssignmentCause, StyleAssignmentInspection, StyleAssignmentRecorder, StyleColorDepth,
+    StyleLocalVariantPredicate, StylePropertyId, StyleSemanticColor, StyleValue,
+    StyleValueProvenance, UtilityVariantPrefix, canonical_style_catalog, tokenize_utility_list,
 };
 #[cfg(test)]
 use sytui_engine_style_runtime::*;
@@ -102,12 +110,14 @@ use sytui_engine_style_runtime::{
     ConditionError, ConditionNodeEvidence, ConditionState, ConditionTarget, FLEX_ONLY_PROPERTIES,
     InheritedPrograms, MAX_CONTAINER_UPDATES_PER_FRAME, MAX_STYLE_PROGRAMS, OwnedProgramRecord,
     ProgramEnvironment, ProgramEval, ProgramStore, ProgramStyleStats, RelationshipNode,
-    SHADOW_KEYS, StyleAuthoringContext, StyleAuthoringNode, StyleAuthoringState,
-    StyleAuthoringTheme, StyleCacheContext, StyleCacheNodeIdentity, StyleDiagnostic,
-    StyleDynamicClassCompiler, StyleProgram, StyleProgramId, StyleRelationshipKind,
-    StyleRelationshipMutation, StyleRelationshipPredicate, activate_prefix, cascade_rank,
-    compile_style_authoring, compile_style_relationship_variants, condition_evidence,
-    project_winners,
+    SHADOW_KEYS, StyleCacheContext, StyleCacheNodeIdentity, StyleDiagnostic, StyleProgram,
+    StyleProgramId, StyleRelationshipMutation, cascade_rank, condition_evidence, project_winners,
+};
+#[cfg(feature = "unsent-mutations")]
+use sytui_engine_style_runtime::{
+    StyleAuthoringContext, StyleAuthoringNode, StyleAuthoringState, StyleAuthoringTheme,
+    StyleDynamicClassCompiler, StyleRelationshipKind, StyleRelationshipPredicate, activate_prefix,
+    compile_style_authoring, compile_style_relationship_variants,
 };
 use sytui_engine_text::{
     CellGrid, CellSpan, CursorShape, DecodedImage, FontFamily, FontRequest, FontSystem, GlyphAtlas,
@@ -124,7 +134,9 @@ pub use retained_render::{PixelCacheStats, RasterCacheStats};
 pub use rich_media_diagnostics::RichMediaDiagnostic;
 pub use scroll_thumb::ScrollThumbEdit;
 pub use sytui_engine_text::CacheCounters;
-pub use tree::{Engine, FrameBaseline, StyleClassCapture, StyleClassProducer, StyleMergeProducer};
+#[cfg(feature = "unsent-mutations")]
+pub use tree::StyleClassProducer;
+pub use tree::{Engine, FrameBaseline, StyleClassCapture, StyleMergeProducer};
 
 // For sibling crates only; `sytui-engine` does not re-export these.
 pub use tree::EngineState;

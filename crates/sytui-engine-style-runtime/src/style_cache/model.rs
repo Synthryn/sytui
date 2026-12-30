@@ -210,10 +210,12 @@ impl StyleCacheContext {
         }
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) const fn local_state_evidence(self, state: StyleLocalStateKey) -> Option<bool> {
         self.local_state[local_state_index(state)]
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(super) fn variant_state(self, prefix: &str) -> Option<bool> {
         let relationship = if let Some(name) = prefix.strip_prefix("group-") {
             Some((StyleRelationshipKind::Group, name))
@@ -390,6 +392,7 @@ const fn relationship_state_index(kind: StyleRelationshipKind, state: StyleLocal
     offset + local_state_index(state)
 }
 
+#[cfg(feature = "unsent-mutations")]
 fn state_key(name: &str) -> Option<StyleLocalStateKey> {
     Some(match name {
         "hover" => StyleLocalStateKey::Hover,

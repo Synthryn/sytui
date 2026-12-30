@@ -218,6 +218,7 @@ pub(crate) struct RetainedNode {
     pub(crate) class_styles: BTreeMap<String, PropertyValue>,
     pub(crate) class_source: String,
     pub(crate) inline_styles: BTreeMap<String, PropertyValue>,
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) authoring: Option<Box<crate::StyleAuthoringNode>>,
     /// CSS `color` after inheritance: the node's own `foreground` unless it is absent or
     /// `inherit`, then the parent's. Maintained by the tree whenever styles or topology change.
@@ -269,6 +270,7 @@ impl RetainedNode {
             class_styles: BTreeMap::new(),
             class_source: String::new(),
             inline_styles: BTreeMap::new(),
+            #[cfg(feature = "unsent-mutations")]
             authoring: None,
             custom_paint: None,
             resolved_foreground: None,

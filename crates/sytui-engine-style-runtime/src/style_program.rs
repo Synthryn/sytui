@@ -233,6 +233,7 @@ impl StyleProgram {
         self.compilation.slots()
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) const fn parameters(&self) -> &StyleParameterStore {
         &self.parameters
     }
@@ -280,6 +281,7 @@ impl StyleProgram {
         Ok(invalidation)
     }
 
+    #[cfg(feature = "unsent-mutations")]
     /// Apply one canonical protocol parameter update without parsing source.
     ///
     /// # Errors

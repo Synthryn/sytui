@@ -154,9 +154,11 @@ pub use style_authoring_data::{
     CONTAINER_BREAKPOINTS, CSS_COLOR_NAMES, PALETTE, VARIANT_ORDER, VIEWPORT_BREAKPOINTS,
 };
 pub use style_catalog::CSS_INHERIT_BACKGROUND;
+#[cfg(feature = "unsent-mutations")]
+pub use style_ir::project_authoring_cascade;
 pub use style_ir::{
     GradientDirection, MAX_STYLE_RADIUS, OpacityIntent, StyleBorder, StyleError, StyleIR,
-    StyleLayout, StylePaint, lower_color, project_authoring_cascade,
+    StyleLayout, StylePaint, lower_color,
 };
 pub use style_utility::unescape;
 pub use style_value_compiler::{compile_single_admitted, compiled_bytes};

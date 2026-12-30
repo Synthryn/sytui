@@ -11,6 +11,8 @@ publish.workspace = true
 crate-type = ["rlib"]
 
 [features]
+# Apply the mutations no shipped host sends, with the style compilation only they reach.
+unsent-mutations = ["sytui-engine/unsent-mutations", "sytui-protocol/unsent-mutations"]
 default = ["napi"]
 napi = ["dep:napi", "dep:napi-derive"]
 standalone = []
@@ -31,6 +33,7 @@ tracing-subscriber = { version = "0.3", features = ["json"] }
 rustix = { version = "1.1.4", default-features = false, features = ["event", "fs", "process", "std", "stdio", "system", "termios"] }
 
 [dev-dependencies]
+sytui-native-session = { path = ".", features = ["unsent-mutations"] }
 napi = { version = "3", default-features = false, features = ["dyn-symbols", "napi4"] }
 
 [lints]

@@ -392,7 +392,9 @@ fn tracked_diagnostic<B: ThemeAccounting>(
     (B::UNSCOPED_VALUES && property.is_none()) || rich_property(registry, property)
 }
 
+#[cfg(feature = "unsent-mutations")]
 pub(super) struct AuthoringAccounting<'a, 'b>(pub(super) RichStyleScope<'a, 'b>);
+#[cfg(feature = "unsent-mutations")]
 impl ThemeAccounting for AuthoringAccounting<'_, '_> {
     type Error = EngineError;
     const ACTIVE: bool = true;

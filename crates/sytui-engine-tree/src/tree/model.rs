@@ -1,10 +1,12 @@
 //! The engine: construction, policy and revision accessors over the retained state.
 
+#[cfg(feature = "unsent-mutations")]
+use super::StyleDynamicClassCompiler;
 use super::{
     BTreeMap, BTreeSet, Engine, EngineError, EngineResult, EngineState, HandleArena, HitTestIndex,
     HostHandle, IntrinsicMeasurementCache, IntrinsicMeasurementLimits, InvalidationRevision,
     LayoutCache, Limits, MAX_HIT_REGIONS, NodeId, RenderCache, SessionId, StyleCacheContext,
-    StyleCatalog, StyleDynamicClassCompiler, StyleProgram, StyleProgramId, StyleTheme,
+    StyleCatalog, StyleProgram, StyleProgramId, StyleTheme,
 };
 
 fn exiting(node: &crate::node::RetainedNode) -> bool {
@@ -289,6 +291,7 @@ impl EngineState {
             resolved_styles: std::rc::Rc::default(),
             scroll_feel: crate::ScrollFeel::default(),
             scroll_links: std::collections::BTreeSet::new(),
+            #[cfg(feature = "unsent-mutations")]
             style_compiler: crate::canonical_style_catalog()
                 .ok()
                 .map(StyleDynamicClassCompiler::new),
@@ -302,7 +305,9 @@ impl EngineState {
             cell_anchors: Vec::new(),
             style_theme: StyleTheme::tailwind_palette(),
             style_capture: None,
+            #[cfg(feature = "unsent-mutations")]
             authoring: crate::StyleAuthoringState::default(),
+            #[cfg(feature = "unsent-mutations")]
             custom_paint_registry: crate::CustomPaintRegistry::new(),
         }
     }

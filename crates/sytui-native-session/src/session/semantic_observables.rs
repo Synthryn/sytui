@@ -238,7 +238,6 @@ pub(super) fn patches_observables(batch: &MutationBatch) -> bool {
         // checks it.
         Mutation::SetText { .. }
         | Mutation::InsertText { .. }
-        | Mutation::DeleteText { .. }
         | Mutation::RegisterPrograms { .. }
         | Mutation::AttachPrograms { .. }
         | Mutation::RetirePrograms { .. }
@@ -246,6 +245,8 @@ pub(super) fn patches_observables(batch: &MutationBatch) -> bool {
         Mutation::SetProperty { name, .. } | Mutation::RemoveProperty { name, .. } => {
             PATCHED_PROPERTIES.contains(&name.as_str())
         }
+        #[cfg(feature = "unsent-mutations")]
+        Mutation::DeleteText { .. } => true,
         _ => false,
     })
 }

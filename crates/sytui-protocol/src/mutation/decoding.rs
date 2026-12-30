@@ -2,25 +2,22 @@
 
 use alloc::vec::Vec;
 
-use super::decode_value::{read_property_value, read_style_parameter_value};
+use super::decode_value::read_property_value;
 
 use super::model::{
     MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_ATTACH_PROGRAMS,
-    MUTATION_TAG_CALLBACK_TOKEN, MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT,
-    MUTATION_TAG_CREATE_TEXT, MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE,
-    MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT,
-    MUTATION_TAG_REGISTER_PROGRAMS, MUTATION_TAG_REMOVE, MUTATION_TAG_REMOVE_PROPERTY,
-    MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_REMOVE_THEME_SCOPE, MUTATION_TAG_RETIRE_PROGRAMS,
-    MUTATION_TAG_SET_CUSTOM_PAINT, MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE,
-    MUTATION_TAG_SET_STYLE_AUTHORING, MUTATION_TAG_SET_STYLE_AUTHORING_THEME,
-    MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT,
+    MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT,
+    MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_INSERT_BEFORE,
+    MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REGISTER_PROGRAMS, MUTATION_TAG_REMOVE,
+    MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_THEME_SCOPE, MUTATION_TAG_RETIRE_PROGRAMS,
+    MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_TEXT,
     MUTATION_TAG_SET_THEME_SCOPE, Mutation, MutationBatch,
 };
 use super::validation::{usize_from_u32, validate_operations};
 use super::wire_read::{read_handle, read_i64, read_text, read_u16, read_u32, read_u64, take};
 use crate::{
-    CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, Limits, MAX_RECORDS, ProtocolError,
-    ProtocolRevision, Revision, SessionId, StyleParameterId, TransactionId,
+    CURRENT_PROTOCOL_REVISION, CodecError, Limits, MAX_RECORDS, ProtocolError, ProtocolRevision,
+    Revision, TransactionId,
 };
 
 impl MutationBatch {
@@ -254,10 +251,6 @@ fn decode_operation(
             parent: read_handle(bytes, cursor)?,
             child: read_handle(bytes, cursor)?,
         }),
-        MUTATION_TAG_CALLBACK_TOKEN => Ok(Mutation::CallbackToken {
-            handle: read_handle(bytes, cursor)?,
-            token: CallbackToken::new(read_u64(bytes, cursor)?)?,
-        }),
         MUTATION_TAG_REMOVE => Ok(Mutation::Remove {
             parent: read_handle(bytes, cursor)?,
             child: read_handle(bytes, cursor)?,
@@ -282,44 +275,11 @@ fn decode_operation(
             name: read_text(bytes, cursor, maximum_text_bytes)?,
             value: read_property_value(bytes, cursor, maximum_text_bytes, maximum_media_bytes)?,
         }),
-        MUTATION_TAG_REMOVE_STYLE => Ok(Mutation::RemoveStyle {
-            handle: read_handle(bytes, cursor)?,
-            name: read_text(bytes, cursor, maximum_text_bytes)?,
-        }),
         MUTATION_TAG_INSERT_TEXT => Ok(Mutation::InsertText {
             handle: read_handle(bytes, cursor)?,
             offset: read_u32(bytes, cursor)?,
             text: read_text(bytes, cursor, maximum_text_bytes)?,
         }),
-        MUTATION_TAG_DELETE_TEXT => Ok(Mutation::DeleteText {
-            handle: read_handle(bytes, cursor)?,
-            offset: read_u32(bytes, cursor)?,
-            length: read_u32(bytes, cursor)?,
-        }),
-        MUTATION_TAG_SET_STYLE_PARAMETER => Ok(Mutation::SetStyleParameter {
-            parameter: read_style_parameter_id(bytes, cursor)?,
-            value: read_style_parameter_value(bytes, cursor, maximum_text_bytes)?,
-        }),
-        MUTATION_TAG_SET_STYLE_CLASSES => Ok(Mutation::SetStyleClasses {
-            handle: read_handle(bytes, cursor)?,
-            source: read_text(bytes, cursor, maximum_text_bytes)?,
-        }),
-        MUTATION_TAG_SET_STYLE_AUTHORING => Ok(Mutation::SetStyleAuthoring {
-            handle: read_handle(bytes, cursor)?,
-            source: super::authoring::decode(bytes, cursor, tag)?,
-        }),
-        MUTATION_TAG_SET_STYLE_AUTHORING_THEME => {
-            super::authoring::decode_theme(bytes, cursor, tag)
-        }
-        MUTATION_TAG_SET_CUSTOM_PAINT => {
-            let handle = read_handle(bytes, cursor)?;
-            let value = match take(bytes, cursor, 1)?[0] {
-                0 => None,
-                1 => Some(crate::custom_paint::decode_value(bytes, cursor, maximum_text_bytes)?),
-                tag => return Err(CodecError::InvalidOperation { tag }.into()),
-            };
-            Ok(Mutation::SetCustomPaint { handle, value })
-        }
         MUTATION_TAG_REGISTER_PROGRAMS
         | MUTATION_TAG_ATTACH_PROGRAMS
         | MUTATION_TAG_RETIRE_PROGRAMS
@@ -330,15 +290,19 @@ fn decode_operation(
         MUTATION_TAG_COMMIT => {
             Ok(Mutation::Commit { transaction: TransactionId::new(read_u64(bytes, cursor)?)? })
         }
+        #[cfg(feature = "unsent-mutations")]
+        tag if super::unsent::handles(tag) => {
+            super::unsent::decode(bytes, cursor, maximum_text_bytes, tag)
+        }
         _ => Err(CodecError::UnknownOperation { tag }.into()),
     }
 }
 
-struct ScannedOperation {
-    text_bytes: usize,
+pub(super) struct ScannedOperation {
+    pub(super) text_bytes: usize,
     media_bytes: usize,
-    rich_queue_bytes: usize,
-    rich_wire_bytes: usize,
+    pub(super) rich_queue_bytes: usize,
+    pub(super) rich_wire_bytes: usize,
     transaction: Option<TransactionId>,
 }
 
@@ -376,36 +340,6 @@ fn scan_operation(
             scanned.text_bytes =
                 name_bytes.checked_add(value_bytes).ok_or(CodecError::LengthOverflow)?;
         }
-        MUTATION_TAG_SET_STYLE_PARAMETER => {
-            let parameter = read_style_parameter_id(bytes, cursor)?;
-            parameter.validate()?;
-            scanned.text_bytes = scan_style_parameter_value(bytes, cursor, maximum_text_bytes)?;
-        }
-        MUTATION_TAG_SET_STYLE_AUTHORING => {
-            scan_handle(bytes, cursor)?;
-            (scanned.rich_queue_bytes, scanned.rich_wire_bytes) =
-                super::authoring::scan(bytes, cursor, crate::StyleAuthoringKind::Node, tag)?;
-        }
-        MUTATION_TAG_SET_STYLE_AUTHORING_THEME => {
-            SessionId::new(read_u64(bytes, cursor)?)?;
-            let flags = take(bytes, cursor, 1)?[0];
-            if flags > 3 {
-                return Err(CodecError::InvalidOperation { tag }.into());
-            }
-            (scanned.rich_queue_bytes, scanned.rich_wire_bytes) =
-                super::authoring::scan(bytes, cursor, crate::StyleAuthoringKind::Theme, tag)?;
-            if scanned.rich_wire_bytes == 0 && flags != 0 {
-                return Err(CodecError::InvalidOperation { tag }.into());
-            }
-        }
-        MUTATION_TAG_SET_CUSTOM_PAINT => {
-            scan_handle(bytes, cursor)?;
-            scanned.text_bytes = match take(bytes, cursor, 1)?[0] {
-                0 => 0,
-                1 => crate::custom_paint::scan_value(bytes, cursor, maximum_text_bytes)?,
-                tag => return Err(CodecError::InvalidOperation { tag }.into()),
-            };
-        }
         MUTATION_TAG_REGISTER_PROGRAMS
         | MUTATION_TAG_ATTACH_PROGRAMS
         | MUTATION_TAG_RETIRE_PROGRAMS
@@ -415,6 +349,10 @@ fn scan_operation(
         }
         MUTATION_TAG_COMMIT => {
             scanned.transaction = Some(TransactionId::new(read_u64(bytes, cursor)?)?);
+        }
+        #[cfg(feature = "unsent-mutations")]
+        tag if super::unsent::handles(tag) => {
+            super::unsent::scan(bytes, cursor, maximum_text_bytes, tag, &mut scanned)?;
         }
         _ => scanned.text_bytes = scan_tree_operation(bytes, cursor, tag, maximum_text_bytes)?,
     }
@@ -451,14 +389,9 @@ fn scan_tree_operation(
             scan_handle(bytes, cursor)?;
             scan_text(bytes, cursor, maximum_text_bytes)?
         }
-        MUTATION_TAG_SET_TEXT | MUTATION_TAG_SET_STYLE_CLASSES => {
+        MUTATION_TAG_SET_TEXT => {
             scan_handle(bytes, cursor)?;
             scan_text(bytes, cursor, maximum_text_bytes)?
-        }
-        MUTATION_TAG_CALLBACK_TOKEN => {
-            scan_handle(bytes, cursor)?;
-            CallbackToken::new(read_u64(bytes, cursor)?)?;
-            0
         }
         MUTATION_TAG_INSERT_BEFORE => {
             let parent = read_handle(bytes, cursor)?;
@@ -469,7 +402,7 @@ fn scan_tree_operation(
             }
             0
         }
-        MUTATION_TAG_REMOVE_PROPERTY | MUTATION_TAG_REMOVE_STYLE => {
+        MUTATION_TAG_REMOVE_PROPERTY => {
             scan_handle(bytes, cursor)?;
             let name_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
             if name_bytes == 0 {
@@ -485,14 +418,6 @@ fn scan_tree_operation(
                 return Err(CodecError::InvalidOperation { tag }.into());
             }
             text_bytes
-        }
-        MUTATION_TAG_DELETE_TEXT => {
-            scan_handle(bytes, cursor)?;
-            read_u32(bytes, cursor)?;
-            if read_u32(bytes, cursor)? == 0 {
-                return Err(CodecError::InvalidOperation { tag }.into());
-            }
-            0
         }
         _ => return Err(CodecError::UnknownOperation { tag }.into()),
     };
@@ -520,19 +445,6 @@ pub(super) fn scan_text(
     let length = usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?;
     let text_bytes = take(bytes, cursor, length)?;
     core::str::from_utf8(text_bytes).map_err(|_| crate::ValueError::InvalidUtf8)?;
-    Ok(length)
-}
-
-fn scan_nonempty_text(
-    bytes: &[u8],
-    cursor: &mut usize,
-    maximum: u32,
-    kind: crate::ValueKind,
-) -> Result<usize, ProtocolError> {
-    let length = scan_text(bytes, cursor, maximum)?;
-    if length == 0 {
-        return Err(crate::ValueError::Empty { kind }.into());
-    }
     Ok(length)
 }
 
@@ -582,121 +494,4 @@ fn scan_property_value(
         }
         _ => Err(CodecError::InvalidOperation { tag }.into()),
     }
-}
-
-pub(super) fn scan_style_parameter_value(
-    bytes: &[u8],
-    cursor: &mut usize,
-    maximum_text_bytes: u32,
-) -> Result<usize, ProtocolError> {
-    let tag = take(bytes, cursor, 1)?[0];
-    let text_limit = maximum_text_bytes.min(crate::MAX_STYLE_PARAMETER_VALUE_BYTES);
-    let text_bytes = match tag {
-        crate::STYLE_PARAMETER_VALUE_TAG_BOOL => {
-            let value = take(bytes, cursor, 1)?[0];
-            if value > 1 {
-                return Err(CodecError::InvalidOperation { tag }.into());
-            }
-            0
-        }
-        crate::STYLE_PARAMETER_VALUE_TAG_INTEGER => {
-            read_i64(bytes, cursor)?;
-            0
-        }
-        crate::STYLE_PARAMETER_VALUE_TAG_FIXED_POINT => {
-            read_i64(bytes, cursor)?;
-            take(bytes, cursor, 1)?;
-            0
-        }
-        crate::STYLE_PARAMETER_VALUE_TAG_FRACTION => {
-            read_i64(bytes, cursor)?;
-            let denominator = read_u64(bytes, cursor)?;
-            if denominator == 0 {
-                return Err(crate::ValueError::Zero {
-                    kind: crate::ValueKind::StyleParameterDenominator,
-                }
-                .into());
-            }
-            0
-        }
-        crate::STYLE_PARAMETER_VALUE_TAG_LENGTH => {
-            let kind = take(bytes, cursor, 1)?[0];
-            let length = match kind {
-                crate::STYLE_PARAMETER_LENGTH_TAG_AUTO => crate::StyleParameterLength::Auto,
-                crate::STYLE_PARAMETER_LENGTH_TAG_FIXED => {
-                    crate::StyleParameterLength::Fixed(read_u32(bytes, cursor)?)
-                }
-                crate::STYLE_PARAMETER_LENGTH_TAG_PERCENT => {
-                    crate::StyleParameterLength::Percent(read_u32(bytes, cursor)?)
-                }
-                crate::STYLE_PARAMETER_LENGTH_TAG_FLEX => crate::StyleParameterLength::Flex {
-                    grow: read_u32(bytes, cursor)?,
-                    shrink: read_u32(bytes, cursor)?,
-                },
-                _ => return Err(CodecError::InvalidOperation { tag }.into()),
-            };
-            crate::StyleParameterValue::Length(length).validate()?;
-            0
-        }
-        crate::STYLE_PARAMETER_VALUE_TAG_COLOR => {
-            take(bytes, cursor, 4)?;
-            0
-        }
-        crate::STYLE_PARAMETER_VALUE_TAG_SEMANTIC_COLOR => {
-            let kind = take(bytes, cursor, 1)?[0];
-            match kind {
-                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT => 0,
-                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI16
-                | crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI256 => {
-                    let index = take(bytes, cursor, 1)?[0];
-                    let color = if kind == crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI16 {
-                        crate::StyleParameterSemanticColor::Ansi16(index)
-                    } else {
-                        crate::StyleParameterSemanticColor::Ansi256(index)
-                    };
-                    crate::StyleParameterValue::SemanticColor(color).validate()?;
-                    0
-                }
-                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN => scan_nonempty_text(
-                    bytes,
-                    cursor,
-                    text_limit,
-                    crate::ValueKind::StyleParameterToken,
-                )?,
-                _ => return Err(CodecError::InvalidOperation { tag }.into()),
-            }
-        }
-        crate::STYLE_PARAMETER_VALUE_TAG_TEXT => scan_text(bytes, cursor, text_limit)?,
-        crate::STYLE_PARAMETER_VALUE_TAG_ENUM => {
-            scan_nonempty_text(bytes, cursor, text_limit, crate::ValueKind::Text)?
-        }
-        crate::STYLE_PARAMETER_VALUE_TAG_BYTES => {
-            let length = read_u32(bytes, cursor)?;
-            if length > crate::MAX_STYLE_PARAMETER_VALUE_BYTES {
-                return Err(crate::LimitError::Exceeded {
-                    kind: crate::LimitKind::StyleParameter,
-                    actual: u64::from(length),
-                    maximum: u64::from(crate::MAX_STYLE_PARAMETER_VALUE_BYTES),
-                }
-                .into());
-            }
-            let length = usize_from_u32(length)?;
-            take(bytes, cursor, length)?;
-            length
-        }
-        _ => return Err(CodecError::InvalidOperation { tag }.into()),
-    };
-    Ok(text_bytes)
-}
-
-fn read_style_parameter_id(
-    bytes: &[u8],
-    cursor: &mut usize,
-) -> Result<StyleParameterId, ProtocolError> {
-    StyleParameterId::new(
-        read_u64(bytes, cursor)?,
-        read_u64(bytes, cursor)?,
-        read_u32(bytes, cursor)?,
-        read_u32(bytes, cursor)?,
-    )
 }

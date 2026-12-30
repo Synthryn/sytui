@@ -2,10 +2,11 @@
 
 use alloc::vec::Vec;
 
+use crate::{BoundedBytes, BoundedText, HostHandle, ProtocolRevision, TransactionId};
+#[cfg(feature = "unsent-mutations")]
 use crate::{
-    BoundedBytes, BoundedText, CallbackToken, CustomPaintNodeValue, HostHandle,
-    OwnedStyleAuthoring, ProtocolRevision, SessionId, StyleParameterId, StyleParameterValue,
-    TransactionId,
+    CallbackToken, CustomPaintNodeValue, OwnedStyleAuthoring, SessionId, StyleParameterId,
+    StyleParameterValue,
 };
 
 /// Magic bytes identifying a mutation batch.
@@ -131,6 +132,7 @@ pub enum Mutation {
         child: HostHandle,
     },
     /// Attach a callback token to a node.
+    #[cfg(feature = "unsent-mutations")]
     CallbackToken {
         /// The node.
         handle: HostHandle,
@@ -184,6 +186,7 @@ pub enum Mutation {
         value: PropertyValue,
     },
     /// Remove a node style.
+    #[cfg(feature = "unsent-mutations")]
     RemoveStyle {
         /// The node.
         handle: HostHandle,
@@ -200,6 +203,7 @@ pub enum Mutation {
         text: BoundedText,
     },
     /// Delete a range of a text node.
+    #[cfg(feature = "unsent-mutations")]
     DeleteText {
         /// The node.
         handle: HostHandle,
@@ -209,6 +213,7 @@ pub enum Mutation {
         length: u32,
     },
     /// Set the value of a registered style parameter.
+    #[cfg(feature = "unsent-mutations")]
     SetStyleParameter {
         /// The style parameter.
         parameter: StyleParameterId,
@@ -216,6 +221,7 @@ pub enum Mutation {
         value: StyleParameterValue,
     },
     /// Set a node's style classes.
+    #[cfg(feature = "unsent-mutations")]
     SetStyleClasses {
         /// The node.
         handle: HostHandle,
@@ -223,6 +229,7 @@ pub enum Mutation {
         source: BoundedText,
     },
     /// Set or clear a node's custom paint.
+    #[cfg(feature = "unsent-mutations")]
     SetCustomPaint {
         /// The node.
         handle: HostHandle,
@@ -230,6 +237,7 @@ pub enum Mutation {
         value: Option<CustomPaintNodeValue>,
     },
     /// Set or clear a node's style-authoring source.
+    #[cfg(feature = "unsent-mutations")]
     SetStyleAuthoring {
         /// The node.
         handle: HostHandle,
@@ -270,6 +278,7 @@ pub enum Mutation {
         scope_id: u32,
     },
     /// Set the session's style-authoring theme.
+    #[cfg(feature = "unsent-mutations")]
     SetStyleAuthoringTheme {
         /// The session the theme belongs to.
         session: SessionId,
