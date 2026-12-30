@@ -80,7 +80,6 @@ const OWN_STEPS = {
     step("unit-slow", pnpm("test:release:slow")),
     step("unit-tests", pnpm("test:prepared:unit")),
     step("pack", pnpm("pack")),
-    step("counts", pnpm("check:counts")),
     step("pty", pnpm("test:prepared:pty")),
     step("unicode-contract", [
       "pnpm",
@@ -94,6 +93,8 @@ const OWN_STEPS = {
       "controllers",
       "test/controllers/unicode-grapheme-contract.test.ts",
     ]),
+    // Last, so that a count that rose never keeps the terminal tests from running.
+    step("counts", pnpm("check:counts")),
   ],
   heavy: [
     step("native-artifact", pnpm("build"), {
@@ -198,7 +199,7 @@ export const SHARDS = Object.freeze({
   rust: { steps: ["rust-tests"] },
   targets: { steps: ["cross-targets"] },
   unit: { needs: ["build"], steps: ["unit-slow", "unit-tests"] },
-  pty: { steps: ["build", "pack", "counts", "pty", "unicode-contract"] },
+  pty: { steps: ["build", "pack", "pty", "unicode-contract", "counts"] },
   "asan-integration-a-l": asanShard(...ASAN_WORKSPACE, "--test", "[a-l]*"),
   "asan-integration-m-z": asanShard(...ASAN_WORKSPACE, "--test", "[!a-l]*"),
   "asan-engine-units": asanShard(

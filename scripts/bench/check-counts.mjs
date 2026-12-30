@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Counts gate: what each frame and each key press costs in frames, operations, bytes and
- * allocations. Counts do not depend on machine load, so they are matched against counts.json on
+ * allocations. Counts hardly depend on machine load, so they are matched against counts.json on
  * every run. `--write` accepts the current values.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -33,6 +33,9 @@ const KEYS = 10;
 const FRAMES = 200;
 // Terminal output is split by read timing, which moves the byte total a little between runs.
 const OUTPUT_TOLERANCE = 0.02;
+// Whether one more frame without any work is drawn at the start depends on read timing. What the
+// frames do (operations, nodes, rendered components) is the same either way and compared exactly.
+const EMPTY_FRAME = { frames: 1, reactCommits: 1, encodedBytes: 32 };
 
 /** Sums of the app's per-frame profile records. */
 export function profileCounts(jsonl) {
@@ -64,7 +67,8 @@ export function countDifferences(measured, accepted, { sameHost }) {
     for (const key of new Set([...Object.keys(now), ...Object.keys(before)])) {
       // Allocation sizes follow the allocator and the target, so they compare on one host only.
       if (!sameHost && key.includes("AllocBytes")) continue;
-      const allowed = key === "outputBytes" ? OUTPUT_TOLERANCE * (before[key] ?? 0) : 0;
+      const allowed =
+        key === "outputBytes" ? OUTPUT_TOLERANCE * (before[key] ?? 0) : (EMPTY_FRAME[key] ?? 0);
       if (!(Math.abs(now[key] - before[key]) <= allowed))
         differences.push(`${name} ${key}: ${before[key] ?? "none"} -> ${now[key] ?? "none"}`);
     }

@@ -16,6 +16,19 @@ void test("a second paint per key is a difference; output bytes get two percent"
   );
 });
 
+void test("one empty frame more is no difference, one more operation is", () => {
+  const accepted = { list: { frames: 12, reactCommits: 24, encodedBytes: 55260, ops: 756 } };
+  const host = { sameHost: true };
+  const measured = { frames: 13, reactCommits: 25, encodedBytes: 55279, ops: 756 };
+  assert.deepEqual(countDifferences({ list: measured }, accepted, host), []);
+  assert.deepEqual(countDifferences({ list: { ...measured, ops: 757 } }, accepted, host), [
+    "list ops: 756 -> 757",
+  ]);
+  assert.deepEqual(countDifferences({ list: { ...measured, frames: 14 } }, accepted, host), [
+    "list frames: 12 -> 14",
+  ]);
+});
+
 void test("a row or count missing on either side fails", () => {
   const differences = countDifferences(
     { added: { ops: 1 } },
