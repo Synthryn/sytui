@@ -1,3 +1,5 @@
+import { REQUIRED_MARKER } from "../label/label.ts";
+import { useNoColor } from "../../react/root-context.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "./events.ts";
@@ -150,6 +152,16 @@ export interface UseSelectionRootInput<Values extends RenderValues> {
   isSelected?: boolean;
   /** The corner class a `SelectionIndicator` follows. */
   indicatorRadius?: string;
+}
+
+/**
+ * The signs after a label: that of a required field, and without colour `!` for an invalid one,
+ * whose red is all that tells it apart.
+ */
+export function useStateMarker(isRequired: boolean, isInvalid: boolean): string | undefined {
+  const noColor = useNoColor();
+  const signs = `${isRequired ? REQUIRED_MARKER : ""}${noColor && isInvalid ? " !" : ""}`;
+  return signs === "" ? undefined : signs;
 }
 
 /** `marker` is decoration after the label, outside the text that names the control. */

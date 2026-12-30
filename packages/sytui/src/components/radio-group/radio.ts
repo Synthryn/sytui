@@ -13,6 +13,7 @@ import {
   SELECTION_GLYPHS,
   useSelectionControl,
   useSelectionRoot,
+  useStateMarker,
   type SelectionGlyphSet,
   type SelectionInteractionProps,
 } from "../shared/selection-control.ts";
@@ -71,7 +72,7 @@ export const RadioRovingContext = createContext<RadioRoving | null>(null);
 
 /** Default utilities (theme tokens only). */
 const RADIO_CLASS_NAME =
-  "relative flex flex-row gap-1 text-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
+  "relative flex flex-row items-center gap-1 text-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
 
 const FORWARD_KEYS: ReadonlySet<string> = new Set(["arrowdown", "arrowright", "down", "right"]);
 const BACKWARD_KEYS: ReadonlySet<string> = new Set(["arrowup", "arrowleft", "up", "left"]);
@@ -159,6 +160,7 @@ export function Radio(props: RadioProps): ReactElement {
           )
         : radioMark(values, drawing),
     control,
+    marker: useStateMarker(false, state.isInvalid),
     isSelected,
     indicatorRadius: "rounded-md",
     state: {

@@ -22,6 +22,7 @@ export interface RenderValues {
   isDragging?: boolean;
   isDropTarget?: boolean;
   isPending?: boolean;
+  isCurrent?: boolean;
   orientation?: "horizontal" | "vertical";
   state?: string;
 }
@@ -133,7 +134,9 @@ export function useRenderProps<Values extends RenderValues>(
 function monochromeCue(values: RenderValues, noColor: boolean, hasCaret: boolean): string {
   if (!noColor) return "";
   const cues: string[] = [];
-  if (values.isSelected === true || values.isIndeterminate === true) cues.push("inverse");
+  if (values.isSelected === true || values.isIndeterminate === true || values.isCurrent === true) {
+    cues.push("inverse");
+  }
   if (values.isFocusVisible === true && !hasCaret) cues.push("underline");
   if (values.isDisabled === true) cues.push("dim");
   return cues.join(" ");
