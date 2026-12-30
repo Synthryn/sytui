@@ -84,9 +84,11 @@ impl RunGrid<'_> {
         // there where it starts; cells begin where the content does.
         let (start_x, start_y) = self.start();
         let back = if self.face == Face::Shaped { start_x } else { 0 };
-        let left = i64::from(bounds.x) + self.overhang + self.across(part_x + column - back);
+        let shift = self.cells_shift(run);
+        let left =
+            i64::from(bounds.x) + self.overhang + self.across(part_x + column - back) + shift;
         let solved_top = self.solved_top(run).unwrap_or(top);
-        let off = (self.across(start_x - back), self.down(start_y + solved_top - top));
+        let off = (self.across(start_x - back) + shift, self.down(start_y + solved_top - top));
         let top = i64::from(bounds.y) + self.down(solved_top);
         let cells = f32::saturating_from(run.width) * f32::saturating_from(self.cell.0);
         let room = cells * self.scale.0;
@@ -108,6 +110,28 @@ impl RunGrid<'_> {
             }
         };
         RunSeat { left, top, inset, room, off }
+    }
+
+    /// How far right of the cells that stand for it `run` goes when a glyph takes a cell: its part
+    /// of a shared line starts between two cells, or the line is aligned in a box that does.
+    fn cells_shift(&self, run: &Run) -> i64 {
+        let Some(solved) = self.solved.filter(|_| self.face != Face::Shaped) else { return 0 };
+        let across = |cells: usize| i64::try_from(cells).unwrap_or(0) * self.cell.0;
+        if let Some(parts) = self.parts {
+            let exact = self.part_index(parts, run).and_then(|index| {
+                let (part, edge) = (parts.get(index)?, self.in_box(0, 0)?.1);
+                let column = i64::from(part.x + part.inset) - i64::from(edge);
+                Some(solved.part_left(index, self.cell.0)? - column * self.cell.0)
+            });
+            return exact.filter(|_| self.cell == self.layout_cell).map_or(0, |px| self.across(px));
+        }
+        let Some(share) = align_share(self.node) else { return 0 };
+        let slack = i64::from(self.anchor.bounds.width) - self.across(across(run.width));
+        if slack <= 0 || !place_in_row(self.frame, run).lone {
+            return 0;
+        }
+        let inset = i64::saturating_from((f32::saturating_from(slack) * share).round());
+        inset - self.across(across(run.column))
     }
 
     fn start(&self) -> (i64, i64) {

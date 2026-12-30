@@ -323,6 +323,10 @@ an authored `cellFallback` are text only and carry no margin labels.
   generic family is `monospace`) keeps text on the cell grid in the terminal's font: use it for
   code blocks, `kbd` chips, terminal surfaces and editor panes. Any other family name is looked
   up in the engine's user and system fonts, with the bundled faces as fallback.
+  With `layout: "pixels"`, `font-mono` text whose box starts between two cells is drawn as pixels
+  in the bundled monospace face, so it stands where its box does. Text that keeps its white space
+  (`whitespace-pre`, `whitespace-pre-wrap`) stays on the grid: `CodeBlock`, `DiffView` and
+  `TerminalSurface` use it, and logs should.
 - Text that stays on cells without `font-mono`, and why:
   - Text in the terminal's default foreground, or in reverse video: only the terminal knows those
     colours (the engine is never told them), so pixels could only approximate them and would

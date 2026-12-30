@@ -124,9 +124,8 @@ fn columns(frame: &CommittedFrame) -> Vec<Vec<[u8; 4]>> {
     (0..width).map(|x| pixels.iter().skip(x).step_by(width).copied().collect()).collect()
 }
 
-#[test]
-fn a_selection_covers_the_words_where_they_are_drawn() {
-    // 5 CSS pixels in: the text starts 7 pixels into a cell of ten.
+/// The text "Hamburg" 5 CSS pixels in, which is 7 pixels into a cell of ten, with `styles`.
+fn word(styles: &[(&str, PropertyValue)]) -> Vec<Mutation> {
     let mut mutations = root(&[("padding-left", px(5)), ("padding-top", px(5))]);
     mutations.extend([
         Mutation::CreateText {
@@ -143,6 +142,25 @@ fn a_selection_covers_the_words_where_they_are_drawn() {
         },
         Mutation::Append { parent: handle(1), child: handle(2) },
     ]);
+    mutations.extend(styles.iter().map(|(name, value)| style(handle(2), name, value.clone())));
+    mutations
+}
+
+#[test]
+fn monospace_text_goes_with_its_box_and_code_stays_in_the_terminals_cells() {
+    let draw =
+        |styles: &[_]| kitty_frame_on(&mut engine(word(styles), true), TALL, &NoGraphicsDeferral);
+    let label = draw(&[("fontFamily", text("mono"))]);
+    // Seven characters of a cell each.
+    assert_eq!(boxes(&label), [(7, 7, 70, 22)]);
+    let code = draw(&[("fontFamily", text("mono")), ("white-space", text("pre"))]);
+    assert_eq!(boxes(&code), []);
+    assert_eq!(code.screen().text_at(0, 1), Some("H"));
+}
+
+#[test]
+fn a_selection_covers_the_words_where_they_are_drawn() {
+    let mutations = word(&[]);
     let draw = |selection: Option<ScreenSelection>| {
         let mut engine = engine(mutations.clone(), true);
         let layout = engine.layout(viewport()).expect("layout");
@@ -249,6 +267,7 @@ fn tree(styles: &BTreeMap<(u64, &'static str), PropertyValue>) -> Vec<Mutation> 
                 text: BoundedText::try_from_str("quick brown fox", MAX_TEXT_BYTES).expect("text"),
             },
             style(handle(label), "foreground", text("white")),
+            style(handle(label), "fontFamily", text(if node % 3 == 0 { "mono" } else { "sans" })),
             Mutation::Append { parent: handle(node), child: handle(label) },
             Mutation::Append { parent: handle(parent), child: handle(node) },
         ]);
