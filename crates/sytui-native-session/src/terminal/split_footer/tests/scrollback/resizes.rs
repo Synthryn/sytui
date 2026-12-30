@@ -226,3 +226,34 @@ fn a_footer_as_tall_as_every_screen_leaves_no_copy_when_the_height_changes() {
         assert_eq!(names(&inline.screen), inline.written, "caret {caret:?}");
     }
 }
+
+#[test]
+fn a_screen_that_was_shorter_than_the_footer_leaves_no_row_of_it() {
+    const CARETS: &[Option<u16>] = &[None, Some(0), Some(2)];
+    for (terminal, carets) in [
+        (Emulated::Ghostty, CARETS),
+        (Emulated::Kitty, CARETS),
+        (Emulated::WezTerm, CARETS),
+        (Emulated::Tmux, CARETS),
+        (Emulated::XtermJs, CARETS),
+        // It does not say what it does with the rows below a caret.
+        (Emulated::Xterm, &[None, Some(2)]),
+    ] {
+        for lines in [0, 3, 20] {
+            for &caret in carets {
+                let mut inline = Inline::new(false, 1, terminal);
+                inline.gaps = true;
+                inline.write(lines);
+                inline.paint(3, caret);
+                for rows in [5, 2, 1, 14] {
+                    inline.resize(COLUMNS, rows);
+                    inline.paint(3.min(rows), caret.filter(|&row| row < rows));
+                    inline.check();
+                }
+                let text = inline.screen.text();
+                let shown = text.iter().filter(|line| line.starts_with(FOOTER)).count();
+                assert_eq!(shown, 3, "{terminal:?}, {lines} lines, caret {caret:?}: {text:#?}");
+            }
+        }
+    }
+}

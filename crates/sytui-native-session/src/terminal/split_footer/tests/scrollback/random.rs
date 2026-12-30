@@ -47,6 +47,9 @@ impl Run {
         let mut inline = Inline::new(anchor_cursor, numbers.between(0, 20), terminal);
         let rebuilds = numbers.between(0, 3) == 0;
         inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = rebuilds;
+        if terminal == Emulated::Tmux && seed.is_multiple_of(2) {
+            answer_alternate_screen(&mut inline.terminal);
+        }
         let steps = vec![format!(
             "{terminal:?}, seed {seed}, anchor_cursor {anchor_cursor}, rebuilds {rebuilds}"
         )];
@@ -215,7 +218,7 @@ impl Run {
             // Another font size.
             4 => self.resize(wide, tall),
             5 => {
-                self.height = self.numbers.between(1, 8);
+                self.height = self.numbers.between(1, 9);
                 self.steps.push(format!("footer of {}", self.height));
                 if self.refuses() {
                     let cancel = AtomicBool::new(false);

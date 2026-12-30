@@ -133,6 +133,11 @@ impl SplitFooter {
     pub(super) fn resized(&mut self, size: (u16, u16)) {
         self.lose_rest(size);
         self.since.add(size);
+        if let Some(overlay) = &mut self.overlay {
+            // tmux gives the main screen the new size when it shows it again.
+            overlay.main.resized(size);
+            return;
+        }
         let Some((_, rows)) = self.placed else { return };
         if self.inserted == 0 || self.since.same_height() {
             return;
@@ -454,18 +459,25 @@ impl SplitFooter {
     /// Rows of the footer above its spare rows that a screen of `rows` shows again after a shorter one
     /// did not. What this screen does not show of a footer drawn for `old_rows` is noted.
     fn shown_again(&mut self, out: &mut Vec<u8>, old_rows: u16, rows: u16) -> u16 {
-        if self.reflow != Reflow::Tmux {
+        let height = self.height(old_rows);
+        if self.reflow == Reflow::Kitty {
+            // It keeps them in its scrollback, from where they come back to be erased.
+            if self.top_after_shrink((self.since.width, rows)).is_some() {
+                unscroll(out, height.saturating_sub(self.since.shortest.min(rows)));
+            }
             return 0;
         }
-        let height = self.height(old_rows);
-        if height > rows && self.since.same_width() {
+        let drops = self.drops_rows_below_the_cursor();
+        if drops && height > rows && self.since.same_width() {
             // A frame drawn before the terminal told its height has scrolled the rows below the
             // cursor back onto the screen, and without one they are gone. This makes it the same.
             out.extend(std::iter::repeat_n(b'\n', usize::from(self.rows_below(height))));
             self.cursor.row = height - 1;
         }
-        // The cursor is on the screen, so the footer's rows that do not fit above it are not.
-        let hidden = (self.cursor.row + 1).saturating_sub(rows);
+        // The cursor is on the screen, or the footer's last row where the terminal keeps what is below
+        // the cursor, so the rows that do not fit above that are not.
+        let last = if drops { self.cursor.row } else { height - 1 };
+        let hidden = (last + 1).saturating_sub(rows);
         if hidden > 0 {
             // The spare rows are above the footer, so older rows of it are not next to these.
             let older = if self.spare == 0 { self.stale } else { 0 };
@@ -495,6 +507,11 @@ impl SplitFooter {
     pub(super) fn settle(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let (columns, rows) = size;
         let height = self.height(rows);
+        if self.overlay.is_some() && !self.stands(size) {
+            self.resized(size);
+            self.paint_overlay(out, size);
+            return;
+        }
         match self.placed {
             Some(_) if self.stands(size) => return,
             Some((_, old_rows)) => {
@@ -545,6 +562,9 @@ impl SplitFooter {
             }
             None => {
                 let bottom = !self.settings.anchor_cursor;
+                if self.lost {
+                    self.leave_lost_overlay(out);
+                }
                 out.extend_from_slice(b"\x1b[0m");
                 bytes::start(out, height, columns, bottom);
                 self.at_bottom = bottom;

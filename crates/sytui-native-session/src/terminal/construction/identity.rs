@@ -1,11 +1,12 @@
 //! Who the terminal is and which colours it draws with: the questions and what their answers change.
 
-use sytui_terminal::DEFAULT_COLORS_QUERY;
+use sytui_terminal::{ALTERNATE_SCREEN_QUERY, DEFAULT_COLORS_QUERY};
 
 use super::{
     Arc, BindingError, BindingResult, DEVICE_ATTRIBUTES_QUERY, KittyFrameEnvelope,
     NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend, TerminalInputEvent,
 };
+use crate::terminal::split_footer::SplitFooter;
 
 /// How long tmux may take to learn the colours of the terminal around it.
 const TMUX_COLORS_WAIT_MS: u64 = 2_000;
@@ -60,6 +61,20 @@ impl NativeTerminal {
         let mut query = DEFAULT_COLORS_QUERY.to_vec();
         query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
         let envelope = KittyFrameEnvelope::new(self.around_own_background(query));
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
+        self.track_da1(None);
+        Ok(())
+    }
+
+    /// Ask tmux whether it shows an alternate screen at all, which its configuration decides: a
+    /// split footer draws its menus there.
+    pub(in crate::terminal) fn ask_for_overlays(&mut self) -> BindingResult<()> {
+        if !self.split_footer.as_mut().is_some_and(SplitFooter::take_overlay_question) {
+            return Ok(());
+        }
+        let envelope =
+            KittyFrameEnvelope::new([ALTERNATE_SCREEN_QUERY, DEVICE_ATTRIBUTES_QUERY].concat());
         let cancel = Arc::clone(&self.cancel);
         self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
         self.track_da1(None);

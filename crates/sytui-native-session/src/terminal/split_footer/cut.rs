@@ -109,6 +109,9 @@ impl SplitFooter {
         if self.placed.take().is_some() {
             self.above = Above::Unknown;
         }
+        if let Some(overlay) = &mut self.overlay {
+            overlay.main.displace();
+        }
         self.rest = None;
         self.lost = false;
         self.repaint = true;

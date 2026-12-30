@@ -26,6 +26,15 @@ fn answer(terminal: &mut NativeTerminal, version: &str) {
     }
 }
 
+/// Give tmux's answer that it shows an alternate screen.
+fn answer_alternate_screen(terminal: &mut NativeTerminal) {
+    for record in sytui_terminal::InputParser::new().feed(b"\x1b[?1049;1$y", 1).events {
+        assert!(terminal.identity.observe(&record), "a mode answer");
+    }
+    assert!(terminal.identity.has_alternate_screen());
+    assert!(terminal.split_footer.as_mut().expect("footer").take_overlay_question());
+}
+
 fn text(output: Vec<u8>) -> String {
     String::from_utf8(output).expect("terminal bytes are text")
 }
