@@ -563,9 +563,9 @@ function hasPixel(surfaces, matches) {
 }
 
 const near = (value, target) => Math.abs(value - target) <= 6;
-// The first series of a chart is drawn in the first series colour, bars and lines alike.
-const isFirstSeries = ([r, g, b, a]) => a === 255 && near(r, 99) && near(g, 102) && near(b, 241);
-const isSecondSeries = ([r, g, b, a]) => a === 255 && near(r, 12) && near(g, 142) && near(b, 130);
+// `--color-chart-1` and `-2` of the dark default theme; bars and lines alike.
+const isFirstSeries = ([r, g, b, a]) => a === 255 && near(r, 91) && near(g, 91) && near(b, 240);
+const isSecondSeries = ([r, g, b, a]) => a === 255 && near(r, 74) && near(g, 222) && near(b, 128);
 const isRed = ([r, g, b, a]) => a === 255 && r > 200 && g < 60 && b < 60;
 const isBlue = ([r, g, b, a]) => a === 255 && b > 200 && r < 60 && g < 60;
 const isGreen = ([r, g, b, a]) => a === 255 && g > 200 && r < 60 && b < 60;
