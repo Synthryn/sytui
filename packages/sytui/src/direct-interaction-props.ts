@@ -109,15 +109,17 @@ const MAX_DIALOG_BODY = 2000;
 const INLINE_CLASS = /(?:^|\s)inline(?:\s|$)/u;
 
 /**
- * A dialog's own words, as linear mode says them when it opens: its text outside its controls and
- * the elements that name the dialog or a control in it.
+ * A dialog's own words, as linear mode says them when it opens: its text outside its controls, the
+ * elements that name the dialog or a control in it, and its live regions, which are said as such.
  */
 export function dialogBody(dialog: DirectInstance): string {
   const names = new Set<string>();
   const stack = [dialog];
   for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
     const ids = next.props["aria-labelledby"];
-    if (typeof ids === "string") for (const id of ids.split(/\s+/u)) names.add(id);
+    // A section's heading is text of the dialog; a control's label is said with the control.
+    const named = next === dialog || next.kind === "input" || isFocusable(next) || isDisabled(next);
+    if (named && typeof ids === "string") for (const id of ids.split(/\s+/u)) names.add(id);
     stack.push(...next.children);
   }
   let body = "";
@@ -125,6 +127,7 @@ export function dialogBody(dialog: DirectInstance): string {
     if (body.length >= MAX_DIALOG_BODY || instance.hidden || isAriaHidden(instance)) return;
     if (instance.kind === "input" || isPressable(instance) || isDisabled(instance)) return;
     if (typeof instance.props.id === "string" && names.has(instance.props.id)) return;
+    if (isLiveRegion(instance.props)) return;
     if (instance.text !== null) {
       body += instance.text;
       return;
@@ -139,6 +142,13 @@ export function dialogBody(dialog: DirectInstance): string {
   };
   for (const child of dialog.children) read(child);
   return body.slice(0, MAX_DIALOG_BODY);
+}
+
+/** Whether the element is published with live text, as `accessibilitySource` decides it. */
+function isLiveRegion(props: DirectInstance["props"]): boolean {
+  const { role } = props;
+  if (typeof role !== "string" || !isSemanticRole(role)) return false;
+  return (livePoliteness(props["aria-live"]) ?? semanticRoleSemantics(role).defaultLive) !== "off";
 }
 
 function ariaBoolean(props: DirectInstance["props"], name: string): boolean | null {

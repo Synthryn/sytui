@@ -312,4 +312,24 @@ describe("linear mode dialogs", () => {
       "Open, button",
     ]);
   });
+
+  it("leaves a live region to be said as one, and keeps a section's heading", async () => {
+    const body = h(
+      "div",
+      null,
+      h("div", { role: "alert" }, "Session expired"),
+      h("div", { role: "status" }, "3 tries left"),
+      h(
+        "section",
+        { "aria-labelledby": "zone" },
+        h("h3", { id: "zone" }, "Danger zone"),
+        h("p", null, "Body text"),
+      ),
+      h("p", { id: "name" }, "Your name"),
+      h("input", { "aria-labelledby": "name", disabled: true }),
+    );
+    expect(await openAndClose(deleteScreen(body))).toEqual(
+      expect.arrayContaining(["Danger zone Body text"]),
+    );
+  });
 });
