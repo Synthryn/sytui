@@ -271,6 +271,26 @@ fn output_and_a_change_of_width_before_the_next_frame_keep_every_line() {
 }
 
 #[test]
+fn output_a_screen_reads_after_it_became_shorter_keeps_every_line() {
+    for (kitty, lifts) in TERMINALS {
+        let mut inline = Inline::new(false, 30, kitty);
+        inline.screen.lifts_first_column = lifts;
+        inline.write(6);
+        inline.paint(3, None);
+        let lines = [inline.line("item"), inline.line("item")];
+        inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+        let on_the_way = inline.terminal.take_output(usize::MAX).expect("output");
+        inline.screen.resize(COLUMNS, 8);
+        inline.screen.apply(&on_the_way);
+        inline.terminal.resize(COLUMNS, 8).expect("resize");
+        inline.write(1);
+        inline.paint(3, None);
+        inline.check();
+        inline.assert_one_footer();
+    }
+}
+
+#[test]
 fn growing_and_shrinking_keeps_every_line() {
     each(|inline| {
         inline.write(1);

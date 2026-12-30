@@ -72,6 +72,8 @@ pub(crate) fn execute_commit(
         return;
     }
 
+    // Before the frame is composed: it uploads again what this deletes.
+    runtime.terminal.retire_moved_footer_graphics(cancel);
     runtime.detached_context = Some(pending.context.clone());
     runtime.committed_viewport = Some(pending.viewport);
 

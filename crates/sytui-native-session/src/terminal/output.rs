@@ -93,8 +93,11 @@ impl NativeTerminal {
     /// Restore every terminal mode this session owns, keeping what [`Self::resume`] needs.
     ///
     /// A split footer is left on screen with the cursor below it, so the shell's stop notice and
-    /// prompt do not overwrite it.
+    /// prompt do not overwrite it. Its pictures would stay where they are while the shell scrolls.
     pub(crate) fn suspend(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+        if self.split_footer.is_some() {
+            self.retire_footer_graphics(cancel);
+        }
         self.write_split_footer_exit(true, cancel)?;
         self.drop_open_probes_for_suspend();
         // The session resets the terminal's background; the repaint after resuming sets it again.

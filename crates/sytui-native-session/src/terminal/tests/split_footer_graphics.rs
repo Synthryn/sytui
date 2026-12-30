@@ -1,5 +1,6 @@
 use std::sync::atomic::AtomicBool;
 
+use super::super::split_footer::tests::screen::Screen;
 use super::super::{NativeTerminal, SplitFooterSettings};
 use super::support::*;
 
@@ -38,9 +39,10 @@ fn footer_image_is_placed_at_the_footer_origin_with_its_half_row_lift() {
     let output = write_fixture(&mut terminal, 5, 8);
 
     assert_eq!(count(&output, b"a=p,"), 1, "the footer takes the pixel route");
-    // The footer starts at terminal row 3 (zero-based): addressed once for its cells and once for
-    // the placement, whose half row of lift stays in the cell.
-    assert_eq!(count(&output, b"\x1b[4;1H"), 2);
+    // The footer starts at terminal row 3 (zero-based): its cells find it from the last row, and
+    // the placement, whose half row of lift stays in the cell, is addressed there.
+    assert_eq!(count(&output, b"\x1b[8;1H\x1b[4A"), 1);
+    assert_eq!(count(&output, b"\x1b[4;1H\x1b_Ga=p,"), 1);
     assert!(String::from_utf8_lossy(&output).contains("Y=8"));
 }
 
@@ -57,17 +59,33 @@ fn footer_resize_retires_the_placements_before_the_region_moves() {
 
     let output = write_fixture(&mut terminal, 6, 0);
     assert_eq!(count(&output, b"a=p,"), 1);
-    assert_eq!(count(&output, b"\x1b[3;1H"), 2, "re-placed at the grown footer's origin");
+    assert_eq!(count(&output, b"\x1b[8;1H\x1b[5A"), 1, "drawn at the grown footer's origin");
+    assert_eq!(count(&output, b"\x1b[3;1H\x1b_Ga=p,"), 1, "and its picture placed there");
 }
 
 #[test]
 fn scrolling_rows_above_never_moves_a_footer_image_into_history() {
     let mut terminal = footer_terminal(5);
-    write_fixture(&mut terminal, 5, 0);
+    let drawn = write_fixture(&mut terminal, 5, 8);
+    let placement = |output: &[u8]| {
+        let text = String::from_utf8_lossy(output).into_owned();
+        let put = text.find("\x1b_Ga=p,").expect("placement");
+        let cursor = text[..put].rfind("\x1b[").expect("cursor");
+        let end = put + text[put..].find("\x1b\\").expect("end");
+        text[cursor..end].to_owned()
+    };
 
+    // Making room scrolls the whole screen, and inserted lines do not bring an image back down.
     terminal.write_above(&["done".to_owned()], &AtomicBool::new(false)).expect("commit");
     let output = terminal.take_output(usize::MAX).expect("output");
-    assert_eq!(count(&output, b"a=d,"), 0, "rows above scroll beside the footer, not under it");
+    assert_eq!(placement(&output), placement(&drawn), "placed again where it was");
+    assert_eq!(count(&output, b"a=t,"), 0, "without its pixels");
+    let at = |needle: &[u8]| {
+        output.windows(needle.len()).position(|window| window == needle).expect("present")
+    };
+    assert!(at(b"\x1b[?2026h") < at(b"a=d,"), "in one update");
+    assert!(at(b"a=d,") < at(b"\n") && at(b"done") < at(b"a=p,"));
+    assert!(at(b"a=p,") < at(b"\x1b[?2026l"));
 
     // A footer that fills the screen scrolls it whole, images included.
     let mut terminal = footer_terminal(8);
@@ -112,4 +130,128 @@ fn a_footer_under_the_cursor_reports_the_cells_it_is_drawn_in() {
     let observed = terminal.observation();
     assert_eq!(observed.render_backend, "cell");
     assert_eq!(observed.graphics_proof, "cells");
+}
+
+/// A footer of three rows with a picture on its second one, under a shell that filled the screen.
+struct Shown {
+    terminal: NativeTerminal,
+    screen: Screen,
+}
+
+/// The screen row of the picture: the footer covers rows 5 to 7 of 8.
+const PICTURE_ROW: isize = 6;
+
+impl Shown {
+    fn new() -> Self {
+        let mut shown = Self { terminal: footer_terminal(3), screen: Screen::new(10, 8) };
+        for line in 0..12 {
+            shown.screen.apply(format!("line {line}\r\n").as_bytes());
+        }
+        shown.draw();
+        assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW]);
+        shown
+    }
+
+    /// The worker's order for a commit: pictures of a footer that moves go first.
+    fn draw(&mut self) {
+        self.terminal.retire_moved_footer_graphics(&AtomicBool::new(false));
+        let rect = sytui_engine::PaintRect::new(0, 16, 8, 16);
+        self.terminal
+            .write_committed_graphics_frame(
+                b"\x1b[2J\x1b[1;1H~one\x1b[3;1H~three",
+                Some(&committed_graphics_fixture_rows(0, 3, rect, Some(rect))),
+                8,
+                &AtomicBool::new(false),
+            )
+            .expect("footer frame");
+        self.drain();
+    }
+
+    fn drain(&mut self) {
+        let output = self.terminal.take_output(usize::MAX).expect("output");
+        self.screen.apply(&output);
+    }
+
+    fn write(&mut self, lines: &[&str]) {
+        let lines: Vec<String> = lines.iter().map(|line| (*line).to_owned()).collect();
+        self.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+        self.drain();
+    }
+}
+
+#[test]
+fn rows_written_above_leave_the_footers_picture_on_its_row() {
+    let mut shown = Shown::new();
+    for item in ["a", "b", "c"] {
+        shown.write(&[item]);
+        assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "after {item}");
+    }
+    shown.write(&["d", "e", "f", "g", "h", "i", "j"]);
+    assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "after a burst");
+}
+
+#[test]
+fn a_footer_that_is_placed_again_does_not_leave_its_picture_where_the_screen_scrolled_it() {
+    let mut shown = Shown::new();
+    // Something else used the terminal, so the footer is put at the foot below what it wrote.
+    shown.terminal.replay_modes(&AtomicBool::new(false)).expect("replay");
+    shown.draw();
+    assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "drawn again");
+
+    shown.terminal.replay_modes(&AtomicBool::new(false)).expect("replay");
+    shown.write(&["item"]);
+    assert_eq!(shown.screen.picture_rows(), [0_isize; 0], "gone until the next frame");
+    shown.draw();
+    assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "drawn after the item");
+}
+
+#[test]
+fn a_suspended_footer_leaves_no_picture_for_the_shell_to_scroll_under() {
+    let mut shown = Shown::new();
+    shown.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+    shown.drain();
+    assert_eq!(shown.screen.picture_rows(), [0_isize; 0]);
+
+    shown.screen.apply(b"$ fg\r\n");
+    shown.terminal.resume().expect("resume");
+    shown.draw();
+    assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "only the new footer's");
+}
+
+/// Prints a row and expects it on the screen once, with no picture left at a stale place.
+fn assert_prints(mut shown: Shown, case: &str) {
+    shown
+        .terminal
+        .write_above(&["done".to_owned()], &AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{case}: {error}"));
+    shown.drain();
+    let printed = shown.screen.text().iter().filter(|line| *line == "done").count();
+    assert_eq!(printed, 1, "{case}");
+    assert!(shown.terminal.kept_footer_needs_redraw(false), "{case}: an exit now draws it");
+    assert_eq!(shown.screen.picture_rows(), [0_isize; 0], "{case}");
+}
+
+#[test]
+fn a_row_printed_between_a_resize_and_the_next_frame_is_not_lost() {
+    for (columns, rows) in [(12, 8), (10, 10), (10, 8)] {
+        for proven in [false, true] {
+            let mut shown = Shown::new();
+            shown.terminal.resize(columns, rows).expect("resize");
+            shown.screen.resize(columns, rows);
+            if proven {
+                shown.terminal.refresh_trusted_graphics_for_worker().expect("proof");
+            }
+            assert_prints(shown, &format!("{columns}x{rows}, proven: {proven}"));
+        }
+    }
+}
+
+#[test]
+fn a_row_printed_after_a_change_of_font_size_is_not_lost() {
+    let mut shown = Shown::new();
+    shown
+        .terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 8, 10, 20, 100, 160)
+        .expect("proof");
+    assert_prints(shown, "larger cells");
 }

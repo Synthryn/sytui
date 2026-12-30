@@ -1,5 +1,7 @@
 //! An emulated terminal: a screen with scrollback that rewraps on a resize, as far as footer
-//! bytes need it.
+//! bytes need it, and the Kitty pictures placed on it.
+
+use std::collections::BTreeMap;
 
 #[derive(Clone, Default)]
 struct Line {
@@ -18,7 +20,7 @@ impl Line {
     }
 }
 
-pub(super) struct Screen {
+pub(crate) struct Screen {
     columns: usize,
     history: Vec<Line>,
     lines: Vec<Line>,
@@ -27,12 +29,19 @@ pub(super) struct Screen {
     column: usize,
     /// DEC private mode 7: off, what runs past the last column overwrites it.
     autowrap: bool,
+    /// Text written now takes its cells and is not seen.
+    concealed: bool,
+    saved: (usize, usize),
+    /// The screen row of each placement, by image and placement id. Kitty moves them with a line
+    /// feed at the last row and not with inserted or deleted lines; one that scrolled off the
+    /// screen has a negative row.
+    pictures: BTreeMap<(u32, u32), isize>,
     /// As `WezTerm` does, a change of width moves a cursor in the first column one row up.
-    pub(super) lifts_first_column: bool,
+    pub(crate) lifts_first_column: bool,
 }
 
 impl Screen {
-    pub(super) fn new(columns: u16, rows: u16) -> Self {
+    pub(crate) fn new(columns: u16, rows: u16) -> Self {
         Self {
             columns: usize::from(columns),
             history: Vec::new(),
@@ -40,25 +49,28 @@ impl Screen {
             row: 0,
             column: 0,
             autowrap: true,
+            concealed: false,
+            saved: (0, 0),
+            pictures: BTreeMap::new(),
             lifts_first_column: false,
         }
     }
 
     /// Lines as written: wrapped rows joined, trailing blanks dropped.
-    pub(super) fn text(&self) -> Vec<String> {
+    pub(crate) fn text(&self) -> Vec<String> {
         joined(self.history.iter().chain(&self.lines))
     }
 
     /// Rows that have scrolled off the screen.
-    pub(super) fn scrolled(&self) -> usize {
+    pub(crate) fn scrolled(&self) -> usize {
         self.history.len()
     }
 
-    pub(super) fn visible(&self) -> Vec<String> {
+    pub(crate) fn visible(&self) -> Vec<String> {
         joined(self.lines.iter())
     }
 
-    pub(super) fn apply(&mut self, bytes: &[u8]) {
+    pub(crate) fn apply(&mut self, bytes: &[u8]) {
         let text = std::str::from_utf8(bytes).expect("terminal bytes are text");
         let mut characters = text.chars();
         while let Some(character) = characters.next() {
@@ -74,8 +86,16 @@ impl Screen {
                             parameters.push(next);
                         }
                     }
+                    Some('_') => {
+                        let command: String =
+                            characters.by_ref().take_while(|&next| next != '\x1b').collect();
+                        characters.next();
+                        self.graphics(&command);
+                    }
+                    Some('7') => self.saved = (self.row, self.column),
+                    Some('8') => (self.row, self.column) = self.saved,
                     // A command string ends at BEL or `ESC \`.
-                    Some(']' | '_' | 'P' | '^') => {
+                    Some(']' | 'P' | '^') => {
                         let end = characters.find(|next| matches!(next, '\x07' | '\x1b'));
                         if end == Some('\x1b') {
                             characters.next();
@@ -88,6 +108,55 @@ impl Screen {
                 control if control.is_control() => {}
                 printed => self.print(printed),
             }
+        }
+    }
+
+    /// The screen rows that show pictures, from the top.
+    pub(crate) fn picture_rows(&self) -> Vec<isize> {
+        self.pictures.values().copied().collect()
+    }
+
+    fn graphics(&mut self, command: &str) {
+        let keys = command.strip_prefix('G').expect("a Kitty command");
+        let keys = keys.split(';').next().unwrap_or_default();
+        let value =
+            |name: &str| keys.split(',').find_map(|key| key.strip_prefix(name)?.strip_prefix('='));
+        let number = |name| value(name).map(|text| text.parse::<u32>().expect("a number"));
+        let id = (number("i").unwrap_or(0), number("p").unwrap_or(0));
+        match value("a") {
+            Some("p") => {
+                let row = isize::try_from(self.row).expect("a screen row");
+                self.pictures.insert(id, row);
+            }
+            Some("d") => {
+                assert!(matches!(value("d"), Some("i" | "I")), "unexpected delete {keys}");
+                self.pictures.retain(|&(image, placement), _| {
+                    image != id.0 || (id.1 != 0 && placement != id.1)
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn attributes(&mut self, parameters: &str) {
+        let mut codes = parameters.split(';');
+        while let Some(code) = codes.next() {
+            match code {
+                "" | "0" | "28" => self.concealed = false,
+                "8" => self.concealed = true,
+                // A colour: `5;index` or `2;red;green;blue`.
+                "38" | "48" | "58" => {
+                    let count = if codes.next() == Some("2") { 3 } else { 1 };
+                    codes.by_ref().take(count).for_each(drop);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn scroll_pictures(&mut self, rows: isize) {
+        for row in self.pictures.values_mut() {
+            *row += rows;
         }
     }
 
@@ -104,7 +173,7 @@ impl Screen {
         if cells.len() <= self.column {
             cells.resize(self.column + 1, None);
         }
-        cells[self.column] = Some(character);
+        cells[self.column] = Some(if self.concealed { ' ' } else { character });
         self.column += 1;
     }
 
@@ -112,6 +181,7 @@ impl Screen {
         if self.row + 1 == self.lines.len() {
             self.history.push(self.lines.remove(0));
             self.lines.push(Line::default());
+            self.scroll_pictures(-1);
         } else {
             self.row += 1;
         }
@@ -146,7 +216,10 @@ impl Screen {
                 self.lines[self.row].wrapped = false;
                 self.lines[self.row + 1..].fill(Line::default());
             }
-            'J' if first == 2 => self.lines.fill(Line::default()),
+            'J' if first == 2 => {
+                self.lines.fill(Line::default());
+                self.pictures.clear();
+            }
             'J' if first == 3 => self.history.clear(),
             'K' if first == 2 => self.lines[self.row] = Line::default(),
             'L' => {
@@ -167,9 +240,12 @@ impl Screen {
                 for _ in 0..count {
                     self.lines.pop();
                     self.lines.insert(0, self.history.pop().unwrap_or_default());
+                    self.scroll_pictures(1);
                 }
             }
-            'm' => {}
+            'm' => self.attributes(parameters),
+            // Questions the terminal answers.
+            'n' => {}
             other => panic!("unexpected control {parameters}{other}"),
         }
     }
@@ -177,7 +253,7 @@ impl Screen {
     /// Rewrap everything at the new width. The cursor stays on its character, blank lines under
     /// it go first when the screen gets shorter, and a taller screen takes lines back from the
     /// scrollback.
-    pub(super) fn resize(&mut self, columns: u16, rows: u16) {
+    pub(crate) fn resize(&mut self, columns: u16, rows: u16) {
         let (columns, rows) = (usize::from(columns), usize::from(rows));
         let lifted = self.lifts_first_column && self.column == 0 && columns != self.columns;
         let cursor = self.history.len() + self.row;
