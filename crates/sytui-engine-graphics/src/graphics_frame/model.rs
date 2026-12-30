@@ -363,6 +363,8 @@ pub struct GraphicsFramePlan {
     pub(super) opacity_raster_coverage: BTreeMap<u64, (usize, u64)>,
     /// Text anchors (by placement order) drawn into a visible raster placement.
     pub(super) text_raster_coverage: BTreeMap<u64, (usize, u64)>,
+    /// Text anchors (by placement order) the pixels show nothing of: a clip cuts all their ink off.
+    pub(super) unseen_text: BTreeSet<u64>,
     /// Retained placement orders owned by accepted raster surfaces.
     pub(super) raster_coverage: BTreeMap<u64, (usize, u64)>,
     /// Rounded boxes (by placement order) whose pixels are only their
@@ -532,6 +534,22 @@ impl GraphicsFramePlan {
             *revision == self.revision
                 && self.placements.iter().any(|placement| placement.source_order() == *source_order)
         })
+    }
+
+    /// Record the texts whose ink a clip cuts off whole, by placement order.
+    pub fn record_unseen_text(&mut self, text_orders: BTreeSet<u64>) {
+        self.unseen_text = text_orders;
+    }
+
+    /// Whether cells must leave out the text with this placement order: a raster placement the
+    /// terminal shows draws it, or a clip leaves nothing of what one would draw.
+    #[must_use]
+    pub fn hides_cell_text(&self, text_order: u64, deferred: &BTreeSet<usize>) -> bool {
+        if self.has_text_raster_coverage(text_order) {
+            !self.text_raster_coverage_deferred(text_order, deferred)
+        } else {
+            self.unseen_text.contains(&text_order)
+        }
     }
 
     /// Return whether an opacity raster at `opacity_order` is recorded for this revision.

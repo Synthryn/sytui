@@ -111,8 +111,9 @@ fn assemble(
     layout: &LayoutResult,
     anchors: &[LayoutVisibleChildAnchor],
 ) -> BindingResult<FreshGeometry> {
+    let half_rows = engine.half_rows(layout);
     let geometry = NativeInteractionGeometry::from_layout(
-        layout,
+        (layout, half_rows.as_ref()),
         anchors,
         transaction,
         pending.context.session_generation,
@@ -127,7 +128,7 @@ fn assemble(
     let hit_regions = native_hit_regions(
         engine,
         &geometry,
-        (layout, &pending.context.overlays),
+        (layout, &pending.context.overlays, half_rows.as_ref()),
         modal_scope.is_some(),
     )?;
     Ok(FreshGeometry { geometry, modal_scope, hit_regions })

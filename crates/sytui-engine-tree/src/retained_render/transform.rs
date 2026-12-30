@@ -17,7 +17,8 @@
 //! - centred text left with half a free column (`column_shift`) moves that half column where text
 //!   is drawn as pixels; boxes keep their columns;
 //! - a box centred on a half row beside boxes that are not (`row_shift`, a badge beside a
-//!   button) moves that half row with everything in it where text is drawn as pixels;
+//!   button) moves that half row with everything in it where text is drawn as pixels. Hit testing
+//!   follows these half rows of boxes and their content (`half_rows`);
 //! - an ancestor's overflow clip moves with the transform, other clips stay in place;
 //! - a flat box (cells at rest) paints its fill and border as a surface of its own while a
 //!   transform moves or resizes its device rectangle, or an ancestor's, and returns to cells
@@ -29,8 +30,8 @@ use std::collections::BTreeMap;
 
 use sytui_protocol::PropertyValue;
 
+use super::half_rows;
 use super::model::{LengthScale, Moved, PlacementPaint, contains_rect};
-use super::stacking::keyword;
 use crate::PaintRect;
 
 const TRANSLATE_NUMBERS: usize = 6;
@@ -145,10 +146,7 @@ pub(super) struct Inherited {
 
 /// The placement's `paint_lift` in device rows of pixels; zero on the cell route.
 fn lift_pixels(record: &PlacementPaint) -> i32 {
-    if !record.pixel || record.placement.paint_lift == 0 {
-        return 0;
-    }
-    device(record.scale.device(f64::from(record.placement.paint_lift) / 4.0))
+    if record.pixel { half_rows::lift_pixels(record.scale, &record.placement) } else { 0 }
 }
 
 /// What a cell-grid remainder (`paint_lift`) moves at `index`, in device pixels: the box, and its
@@ -170,15 +168,14 @@ fn half_row_of(
         return (lift, 0);
     }
     let inside = children.get(&record.placement.id).map_or(&[][..], Vec::as_slice);
-    let follows = matches!(inside, [only] if records.get(*only).is_some_and(|child| {
-        child.placement.paint_lift == record.placement.paint_lift
-            && child.placement.rect.height == record.placement.content_rect.height
-    }));
+    let follows = matches!(inside, [only] if records
+        .get(*only)
+        .is_some_and(|child| half_rows::follows(&record.placement, &child.placement)));
     (0, if follows { 0 } else { -lift })
 }
 
-/// `bounds` of the box at `index` moved by `lift`. A box that rises gives up at its top what
-/// something above it in the page already takes: it does not paint over the text of a label.
+/// `bounds` of the box at `index` moved by `lift`. A box that rises stops at what something above
+/// it in the page already takes, and keeps its height: it does not paint over the text of a label.
 fn lifted(
     state: &crate::EngineState,
     records: &[PlacementPaint],
@@ -205,7 +202,7 @@ fn lifted(
         .filter(|&taken| taken <= bounds.y)
         .max()
         .map_or(risen.y, |taken| taken.max(risen.y));
-    PaintRect::new(risen.x, top, risen.width, extent(bottom(risen), top))
+    PaintRect::new(risen.x, top, risen.width, risen.height)
 }
 
 /// Whether the box paints something of its own: words, a fill or an edge.
@@ -235,16 +232,11 @@ fn row_pixels(state: &crate::EngineState, record: &PlacementPaint) -> i32 {
     if !record.pixel || !state.pixel_text {
         return 0;
     }
-    device(record.scale.device(f64::from(record.placement.row_shift) / 4.0))
+    half_rows::row_pixels(record.scale, &record.placement)
 }
 
 fn shifted(rect: PaintRect, rows: i32) -> PaintRect {
     PaintRect::new(rect.x, rect.y.saturating_add(rows), rect.width, rect.height)
-}
-
-fn is_on_the_viewport(node: &crate::node::RetainedNode) -> bool {
-    keyword(node, "position") == Some("fixed")
-        || node.properties.get("overlay") == Some(&PropertyValue::Bool(true))
 }
 
 /// Apply every transform in the subtree at `index` to the placement records.
@@ -264,7 +256,7 @@ pub(super) fn apply(
         if transformed { own(node, original, record.scale, cell) } else { Affine::IDENTITY };
     // What is placed on the viewport ignores the half rows of the page around it.
     let inherited =
-        inherited.filter(|inherited| !(inherited.half_rows && is_on_the_viewport(node)));
+        inherited.filter(|inherited| !(inherited.half_rows && half_rows::is_on_the_viewport(node)));
     let mut outer = inherited.map_or(Affine::IDENTITY, |inherited| inherited.affine);
     outer.ty += outer.sy * f64::from(row_pixels(state, record));
     let mut total = outer.after(local);
@@ -324,7 +316,7 @@ pub(super) fn apply(
         let out_of_flow = records
             .get(child)
             .and_then(|record| state.nodes.get(&record.node_id))
-            .is_some_and(|node| matches!(keyword(node, "position"), Some("absolute" | "fixed")));
+            .is_some_and(|node| half_rows::is_out_of_flow(node));
         let next = if out_of_flow { at_rest } else { dropped.or(at_rest) };
         apply(state, records, children, child, next);
     }

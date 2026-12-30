@@ -29,6 +29,7 @@ impl GraphicsFramePlan {
             placements: Vec::new(),
             opacity_raster_coverage: BTreeMap::new(),
             text_raster_coverage: BTreeMap::new(),
+            unseen_text: std::collections::BTreeSet::new(),
             raster_coverage: BTreeMap::new(),
             cell_interiors: BTreeMap::new(),
             damage: Vec::new(),
@@ -181,6 +182,7 @@ impl GraphicsFramePlan {
         self.check_aggregate_decoded_bytes(self.resource_bytes, promotion_bytes)?;
         self.opacity_raster_coverage.clear();
         self.text_raster_coverage.clear();
+        self.unseen_text.clear();
         self.raster_coverage.clear();
         self.cell_interiors.clear();
         self.paint = Some(paint);

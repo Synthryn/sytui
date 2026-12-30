@@ -453,3 +453,51 @@ fn a_labelled_field_keeps_its_rows_below_the_label() {
         assert_eq!(control(true, slide), control(false, slide), "{slide}");
     }
 }
+
+/// The device rows `top..bottom` in which a surface shows the red of a box.
+fn red_rows(frame: &sytui_engine::CommittedFrame) -> (i32, i32) {
+    let mut rows: Option<(i32, i32)> = None;
+    for placement in frame.graphics().placements() {
+        let resources = frame.graphics().resources();
+        let resource = resources.iter().find(|held| held.resource() == placement.resource());
+        let resource = resource.expect("surface resource");
+        for (row, line) in (0..).zip(resource.rgba().chunks_exact(resource.width() as usize * 4)) {
+            if line.chunks_exact(4).any(|pixel| pixel == [0xcc, 0x44, 0x22, 255]) {
+                let y = placement.destination().y + row;
+                let (top, bottom) = rows.unwrap_or((y, y + 1));
+                rows = Some((top.min(y), bottom.max(y + 1)));
+            }
+        }
+    }
+    rows.expect("the box is pixels")
+}
+
+/// Where text stays on cells a box rises half a row to stand around it. Right under other words it
+/// stays on its rows: it covers no letter above it, and loses none of its height.
+#[test]
+fn a_filled_box_under_a_line_of_words_keeps_its_height() {
+    let under = |above: &str| {
+        let bounded = |value| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text");
+        let (root, spacer, card, label, value) =
+            (handle(1), handle(2), handle(3), handle(4), handle(5));
+        let mut engine = flat_scene(&[]);
+        engine.set_pixel_text(false);
+        let mutations = vec![
+            style(root, "direction", text("column")),
+            style(spacer, "height", PropertyValue::Integer(1)),
+            Mutation::CreateText { handle: label, parent: spacer, text: bounded(above) },
+            Mutation::Append { parent: spacer, child: label },
+            style(card, "height", PropertyValue::Integer(2)),
+            style(card, "background", text("truecolor:cc4422")),
+            style(card, "direction", text("row")),
+            style(card, "align-items", text("center")),
+            Mutation::CreateText { handle: value, parent: card, text: bounded("M") },
+            Mutation::Append { parent: card, child: value },
+        ];
+        amend(&mut engine, mutations);
+        red_rows(&kitty_frame(&mut engine))
+    };
+    // Rows 1..3 are 16..48; the words are on row 1, whose middle is 24.
+    assert_eq!(under(" "), (8, 40));
+    assert_eq!(under("Name"), (16, 48));
+}

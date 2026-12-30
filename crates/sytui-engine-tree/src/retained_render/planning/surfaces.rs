@@ -324,6 +324,52 @@ pub(super) fn rasterized_contexts(
     Ok(raster_items)
 }
 
+/// The placement orders of the texts surfaces would draw, had a clip not cut off all their ink.
+/// Their cells may still be inside that clip, and would show the letters in the terminal's font.
+pub(super) fn unseen_texts(
+    candidates: &[Candidate<'_, '_>],
+    outputs: &[RasterOutput],
+    (order, promotion): (&PaintOrder<'_>, &crate::RasterPromotionPlan),
+    geometry: &PixelGeometry,
+    text: &mut TextRaster<'_>,
+) -> Result<BTreeSet<u64>, FramePipelineError> {
+    let device = paint_rect(geometry.device_bounds());
+    let mut unseen = BTreeSet::new();
+    // A text outside its clip is in no surface.
+    for entry in order.entries() {
+        let (Some(drawn), crate::PaintNode::NativeTextAnchor(anchor)) =
+            (text.drawn(entry), entry.node)
+        else {
+            continue;
+        };
+        let in_cells = |source_order: usize| {
+            promotion.fallbacks().iter().any(|fallback| fallback.source_order() == source_order)
+        };
+        let ink = drawn.grow(anchor.bounds);
+        if context_visible_bounds(order, entry.context, ink, device)?.is_none()
+            && !in_cells(entry.source_order)
+        {
+            unseen.insert(anchor.stacking.order);
+        }
+    }
+    // One that only blank rows of are left is in a surface without a pixel.
+    for (candidate, output) in candidates.iter().zip(outputs) {
+        let (Source::Context(context), RasterOutput::Blank) = (&candidate.source, output) else {
+            continue;
+        };
+        for entry in context_entries(context, order) {
+            if let crate::PaintNode::NativeTextAnchor(anchor) = entry.node
+                && text.drawn(entry).is_some()
+                && !unseen.contains(&anchor.stacking.order)
+                && text.has_ink(anchor)?
+            {
+                unseen.insert(anchor.stacking.order);
+            }
+        }
+    }
+    Ok(unseen)
+}
+
 /// Record the placement at `source_order` as what draws these paint, opacity and text orders. One
 /// drawn by several surfaces belongs to the first that shows, whose image the terminal may defer.
 fn cover(

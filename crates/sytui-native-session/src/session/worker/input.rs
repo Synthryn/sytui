@@ -327,7 +327,7 @@ fn with_press_selectability(
     }
     let guard = crate::lock::lock(state);
     let Some(applied) = guard.last_applied_commit.as_ref() else { return Some(hit) };
-    let selectable = match (u32::try_from(hit.text_column()), u32::try_from(hit.row())) {
+    let selectable = match (u32::try_from(hit.text_column()), u32::try_from(hit.cell_row())) {
         (Ok(column), Ok(row)) => applied.applied.native_frame.selectable_at(column, row),
         _ => false,
     };

@@ -6,7 +6,7 @@ use std::{
 };
 
 use sytui_engine::{
-    LayoutOverlay, LayoutPlacement, LayoutRect, LayoutResult, LayoutScrollMargin,
+    HalfRows, LayoutOverlay, LayoutPlacement, LayoutRect, LayoutResult, LayoutScrollMargin,
     LayoutScrollPadding, LayoutVisibleChildAnchor,
 };
 
@@ -22,7 +22,7 @@ use super::super::{
 
 impl NativeInteractionGeometry {
     pub(crate) fn from_layout(
-        layout: &LayoutResult,
+        drawn: (&LayoutResult, Option<&HalfRows>),
         scroll_anchors: &[LayoutVisibleChildAnchor],
         transaction: u64,
         session_generation: u64,
@@ -30,6 +30,7 @@ impl NativeInteractionGeometry {
         root_epoch: u64,
         overlay_context: (&BTreeSet<u64>, &[LayoutOverlay]),
     ) -> BindingResult<Self> {
+        let layout = drawn.0;
         let (backdrop_ids, overlays) = overlay_context;
         let reported = &layout.placements;
         let projected = projected_retained_placements(reported, overlays)?;
@@ -50,7 +51,7 @@ impl NativeInteractionGeometry {
                     visible_anchors.remove(&(placement.id, placement.generation)),
                 )?;
                 let index = presented.get(&placement.id).copied().unwrap_or(index);
-                let pixel_box = native_pixel_box(layout, index, shown.rect);
+                let pixel_box = native_pixel_box(drawn, index, shown.rect);
                 Ok(NativeGeometryPlacement { pixel_box, ..native })
             })
             .collect::<BindingResult<Vec<_>>>()?;
@@ -481,13 +482,25 @@ fn native_geometry_placement(
     })
 }
 
-/// Where the placement at `index` of `layout` is drawn, told from its box in cells, `cells`.
+/// Where the placement at `index` of `layout` is drawn, told from its box in cells, `cells`; `None`
+/// where it is drawn on them.
 pub(super) fn native_pixel_box(
-    layout: &LayoutResult,
+    (layout, half_rows): (&LayoutResult, Option<&HalfRows>),
     index: usize,
     cells: LayoutRect,
 ) -> Option<NativeGeometryPixelBox> {
-    let (units, placements) = layout.placements.exact()?;
+    let Some((units, placements)) = layout.placements.exact() else {
+        let half_rows = half_rows?;
+        let (cell_width, cell_height) = (half_rows.cell().width(), half_rows.cell().height());
+        return Some(NativeGeometryPixelBox {
+            left: 0,
+            top: half_rows.below(index)?,
+            width: cells.width.saturating_mul(cell_width),
+            height: cells.height.saturating_mul(cell_height),
+            cell_width,
+            cell_height,
+        });
+    };
     let pixels = units.pixel_rect(placements.get(index)?.rect);
     let (cell_width, cell_height) = units.cell_pixels();
     let from = |at: i32, cell: i32, size: u32| {

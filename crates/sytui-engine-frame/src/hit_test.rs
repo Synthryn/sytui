@@ -300,6 +300,14 @@ impl HitTestResult {
         self.row
     }
 
+    /// Returns the row of the region's cells the queried row stands for: the nearest one, where
+    /// the region is drawn a part of a row off its cells.
+    #[must_use]
+    pub fn cell_row(&self) -> i64 {
+        let InteractionRect { row, height, .. } = self.visible_rect;
+        self.row.clamp(row, row.saturating_add(i64::from(height.max(1)) - 1))
+    }
+
     /// Returns the visible, clipped region that matched.
     #[must_use]
     pub const fn visible_rect(&self) -> InteractionRect {
@@ -431,6 +439,12 @@ impl HitTestIndex {
     #[must_use]
     pub fn has_slop(&self) -> bool {
         self.regions.iter().any(|region| region.slop.is_some())
+    }
+
+    /// Whether a region has an [`ExactArea`].
+    #[must_use]
+    pub fn has_exact(&self) -> bool {
+        self.regions.iter().any(|region| region.exact.is_some())
     }
 
     /// Swaps the regions at the given retained positions, leaving every other region and its

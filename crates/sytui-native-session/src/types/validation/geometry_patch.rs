@@ -1,6 +1,6 @@
 //! Interaction geometry rebuilt as a patch of the previous commit's, for layouts that moved few placements.
 
-use sytui_engine::{LayoutPlacement, LayoutResult, LayoutVisibleChildAnchor};
+use sytui_engine::{HalfRows, LayoutPlacement, LayoutResult, LayoutVisibleChildAnchor};
 
 use super::super::{
     NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryTarget,
@@ -35,11 +35,11 @@ impl NativeInteractionGeometry {
     /// this geometry was assembled under, and no hit region carries a rounded mask.
     pub(crate) fn patched(
         &self,
-        layout: &LayoutResult,
+        drawn: (&LayoutResult, Option<&HalfRows>),
         scroll_anchors: &[LayoutVisibleChildAnchor],
         witness: NativeGeometryWitness,
     ) -> Option<GeometryPatch> {
-        let reported = &layout.placements;
+        let reported = &drawn.0.placements;
         let count = self.placements.len();
         if reported.len() != count || self.packed.is_some() {
             return None;
@@ -65,7 +65,7 @@ impl NativeInteractionGeometry {
                 }
                 _ => return None,
             }
-            let resized = native_pixel_box(layout, index, new.rect) != old.pixel_box;
+            let resized = native_pixel_box(drawn, index, new.rect) != old.pixel_box;
             if anchor_moved || resized || !same_geometry(new, old) {
                 moved.push(index);
                 // A whole-entry shift costs the host nothing to follow, so it is not budgeted.
@@ -80,7 +80,7 @@ impl NativeInteractionGeometry {
         if anchored != scroll_anchors.len() {
             return None;
         }
-        self.moved_by(reported, witness, (&moved, changed_anchors), layout)
+        self.moved_by(reported, witness, (&moved, changed_anchors), drawn)
     }
 
     /// `None` when the hit regions do not follow the placements in order, a region for each
@@ -90,8 +90,9 @@ impl NativeInteractionGeometry {
         reported: &[LayoutPlacement],
         witness: NativeGeometryWitness,
         (moved, changed_anchors): (&[usize], ChangedAnchors),
-        layout: &LayoutResult,
+        drawn: (&LayoutResult, Option<&HalfRows>),
     ) -> Option<GeometryPatch> {
+        let layout = drawn.0;
         // A region spans its owner's visible part, so the owner moving moves the span.
         let mut owners = moved
             .iter()
@@ -124,7 +125,7 @@ impl NativeInteractionGeometry {
                 placement.scroll_margin = native_scroll_margin(new);
                 placement.scroll_padding = native_scroll_padding(new);
                 placement.scroll_locked = native_scroll_locked(new);
-                placement.pixel_box = native_pixel_box(layout, index, new.rect);
+                placement.pixel_box = native_pixel_box(drawn, index, new.rect);
                 if anchor.is_some() {
                     placement.visible_child_anchor = anchor;
                 }

@@ -489,9 +489,9 @@ export function createSourceAppInternal<State>(
         options.onFrameAccessibility,
         source.direct,
         () => interactionState.current?.artifacts,
-        acceptedCommit.onAcceptedAppliedCommit ??
-          measured.acceptedCommitCallbacks.onAcceptedAppliedCommit,
+        { ...measured.acceptedCommitCallbacks, ...acceptedCommit }.onAcceptedAppliedCommit,
         interactionAssembly.publicInteraction,
+        options.nativeSettings?.pixelLayout,
       ),
 
       ...interruptCallbacks(advanced, lifecycle.requestClose, () =>

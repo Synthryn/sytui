@@ -201,6 +201,8 @@ impl LayoutUnits {
                     height,
                     inset: from(x, coordinate(column)),
                     lead: i32::try_from(lead).unwrap_or(0),
+                    // Pixels are painted from the exact boxes.
+                    edges: (0, 0),
                     text: Arc::clone(&part.text),
                     ltr: part.ltr,
                 }

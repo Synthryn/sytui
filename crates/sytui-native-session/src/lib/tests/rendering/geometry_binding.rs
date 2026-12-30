@@ -247,7 +247,7 @@ fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
         active_conditions: Vec::new(),
     };
     let geometry = crate::NativeInteractionGeometry::from_layout(
-        &layout,
+        (&layout, None),
         &[],
         1,
         1,
@@ -352,7 +352,7 @@ fn a_binding_for_a_node_the_frame_no_longer_holds_binds_nothing() {
     // been removed since, and node 2 was replaced by a newer generation.
     let (layout, anchor) = visible_child_anchor_fixture();
     let geometry = crate::NativeInteractionGeometry::from_layout(
-        &layout,
+        (&layout, None),
         &[anchor],
         7,
         9,
@@ -382,7 +382,7 @@ fn a_binding_for_a_node_the_frame_no_longer_holds_binds_nothing() {
 fn applied_geometry_binds_visible_child_anchor_to_its_commit_witness() {
     let (layout, anchor) = visible_child_anchor_fixture();
     let geometry = crate::NativeInteractionGeometry::from_layout(
-        &layout,
+        (&layout, None),
         &[anchor],
         7,
         9,
@@ -435,7 +435,7 @@ fn native_geometry_rejects_visible_anchor_from_another_child_generation() {
     let stale_anchor = sytui_engine::LayoutVisibleChildAnchor { child_generation: 4, ..anchor };
 
     crate::NativeInteractionGeometry::from_layout(
-        &layout,
+        (&layout, None),
         &[stale_anchor],
         7,
         9,

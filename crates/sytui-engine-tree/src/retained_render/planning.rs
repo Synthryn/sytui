@@ -35,7 +35,7 @@ pub(super) use direct_groups::context_is_descendant;
 use preflight::fit_raster_candidates;
 use surfaces::{
     direct_groups_within_budget, finish_with_damage, place_rasters, raster_candidates,
-    rasterized_contexts,
+    rasterized_contexts, unseen_texts,
 };
 
 /// Decoded bytes the plan reserves for its promotion analysis: every promoted context's bounds,
@@ -101,6 +101,8 @@ pub(crate) fn derive_graphics_plan_with_budget(
         Vec::new()
     };
     let outputs = resolve(&candidates, &order, budget, resources)?;
+    let unseen =
+        unseen_texts(&candidates, &outputs, (&order, &promotion), geometry, resources.text)?;
     let mut items = rasterized_contexts(
         &candidates,
         outputs,
@@ -125,6 +127,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
             .map_err(FramePipelineError::Graphics)
     })?
     .with_revision(revision);
+    base.record_unseen_text(unseen);
     if let Some((caret, text)) = caret {
         base.record_caret(caret, text);
     }
@@ -367,6 +370,9 @@ fn push_record(
         scale,
         levels: super::stacking::StackLevels::default(),
     });
+    if let Some(record) = records.list.last_mut() {
+        record.fit_to_text();
+    }
     Ok(())
 }
 

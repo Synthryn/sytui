@@ -241,6 +241,13 @@ impl Engine {
         self.state.pixel_text
     }
 
+    /// The half rows `layout` is painted with, where text is drawn as pixels; `None` where every
+    /// box is painted on its cells.
+    #[must_use]
+    pub fn half_rows(&self, layout: &LayoutResult) -> Option<crate::HalfRows> {
+        crate::retained_render::half_rows(&self.state, layout)
+    }
+
     /// Return the measured terminal cell size, or `None` while the 8x16 fallback applies.
     #[must_use]
     pub fn cell_pixel_metrics(&self) -> Option<crate::PixelDimensions> {

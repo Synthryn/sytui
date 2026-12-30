@@ -89,7 +89,7 @@ fn projected_visible_anchor_uses_presented_geometry_and_retained_target_identity
         sytui_engine::LayoutOverlay::retained(91, 2, 1, 0, 0, 0),
     ];
     let geometry = crate::NativeInteractionGeometry::from_layout(
-        &layout,
+        (&layout, None),
         &[anchor],
         7,
         9,

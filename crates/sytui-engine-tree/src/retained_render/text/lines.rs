@@ -93,6 +93,19 @@ impl TextRaster<'_> {
         self.drawn.get(&entry.source_order).copied()
     }
 
+    /// Whether pixels draw anything of `anchor`'s text. They have no picture for a letter that is in
+    /// no font they know, where the terminal has one.
+    pub(in crate::retained_render) fn has_ink(
+        &mut self,
+        anchor: &NativeTextAnchor,
+    ) -> Result<bool, FramePipelineError> {
+        let Some(text) = self.seated(anchor)? else { return Ok(false) };
+        let mut fonts = self.proportional.fonts.borrow_mut();
+        let (_, atlas) = fonts.parts();
+        let mut lines = text.lines.iter();
+        Ok(lines.any(|line| ink_bounds(atlas, &line.line.shaped, text.ink_scale).is_some()))
+    }
+
     /// How far ink leaves the box. A line longer than its box, or one past its last row, is still
     /// cut there: only what a line inside the box draws around itself counts.
     fn outset(&mut self, anchor: &NativeTextAnchor) -> Result<Outset, FramePipelineError> {

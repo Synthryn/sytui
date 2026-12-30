@@ -75,6 +75,9 @@ pub struct InlineFragment {
     pub inset: u32,
     /// Where the text starts right of that column, in 64ths of a cell (negative: before it).
     pub lead: i32,
+    /// How far right of its left and right column edge the part begins and ends, in 64ths of a cell
+    /// (negative: left of it): text measured in pixels ends inside a cell.
+    pub edges: (i32, i32),
     /// The text a leaf shows on this line, with tabs drawn in cells as the blanks they stand for;
     /// empty for a box.
     pub text: Arc<str>,

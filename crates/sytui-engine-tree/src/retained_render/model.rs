@@ -45,6 +45,41 @@ pub(super) struct PlacementPaint {
 }
 
 impl PlacementPaint {
+    /// Moves the edges of an inline box on one line from its cells to where its text, measured in
+    /// pixels, begins and ends.
+    pub(super) fn fit_to_text(&mut self) {
+        if let Some([part]) = self.parts.as_deref()
+            && part.edges != (0, 0)
+        {
+            let columns = self.placement.rect.width;
+            (self.bounds, self.moved) = self.around_text(self.bounds, part, columns);
+        }
+    }
+
+    /// `bounds`, the cells of `part`, with its exact edges, and what that makes of the box, which
+    /// covers `columns` in all.
+    fn around_text(
+        &self,
+        bounds: PaintRect,
+        part: &crate::InlineFragment,
+        columns: u32,
+    ) -> (PaintRect, Moved) {
+        let pixels = |edge: i32| {
+            let cells = i64::from(edge) * i64::from(self.bounds.width);
+            let nearest =
+                (cells + 32 * i64::from(columns)).div_euclid(64 * i64::from(columns.max(1)));
+            i32::try_from(nearest).unwrap_or(0)
+        };
+        let (left, right) = (pixels(part.edges.0), pixels(part.edges.1));
+        if !self.pixel || (left, right) == (0, 0) {
+            return (bounds, self.moved);
+        }
+        let width = i64::from(bounds.width) - i64::from(left) + i64::from(right);
+        let width = u32::try_from(width).unwrap_or(0).max(1);
+        let moved = if self.moved == Moved::No { Moved::Lift } else { self.moved };
+        (PaintRect::new(bounds.x.saturating_add(left), bounds.y, width, bounds.height), moved)
+    }
+
     /// The boxes an inline box draws its background, border and shadow on when it is on several
     /// lines, one for each; empty for any other box. The first has the left edge of the box, or
     /// the right one when it begins `from_right`.
@@ -72,8 +107,10 @@ impl PlacementPaint {
                 x(part.x + part.width).abs_diff(left),
                 y(part.y + part.height).abs_diff(top),
             );
+            let (bounds, moved) = self.around_text(bounds, part, rect.width);
             Self {
                 bounds,
+                moved,
                 style: self.style.on_line(index == left_end, index == right_end),
                 parts: None,
                 cut_corners: [

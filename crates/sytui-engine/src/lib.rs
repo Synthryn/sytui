@@ -139,7 +139,7 @@ pub use sytui_engine_text::{
 #[cfg(feature = "unsent-mutations")]
 pub use sytui_engine_tree::StyleClassProducer;
 pub use sytui_engine_tree::{
-    CacheCounters, Engine, NodeKind, NodeSnapshotRef, PixelCacheStats, ScrollThumbEdit,
+    CacheCounters, Engine, HalfRows, NodeKind, NodeSnapshotRef, PixelCacheStats, ScrollThumbEdit,
     StyleClassCapture,
 };
 

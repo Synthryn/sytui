@@ -93,8 +93,8 @@ pub(super) fn raster_owned_orders(
         .collect()
 }
 
-/// Placement orders whose text the graphics layer draws into a surface, so
-/// the cell layer must not draw it again.
+/// Placement orders whose text the graphics layer draws into a surface, or
+/// would if a clip left any of it, so the cell layer must not draw it.
 pub(super) fn raster_drawn_text(
     pixel_paint: &PaintIR,
     graphics: &GraphicsFramePlan,
@@ -106,10 +106,7 @@ pub(super) fn raster_drawn_text(
             PaintNode::NativeTextAnchor(anchor) => Some(anchor.stacking.order),
             _ => None,
         })
-        .filter(|order| {
-            graphics.has_text_raster_coverage(*order)
-                && !graphics.text_raster_coverage_deferred(*order, deferred)
-        })
+        .filter(|order| graphics.hides_cell_text(*order, deferred))
         .collect()
 }
 
