@@ -54,12 +54,12 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `SSH_CONNECTION` | typescript | non-empty | unset | `useEnvironment()` reports an SSH session (inferred) when it is set and `SSH_TTY` is not. |
 | `SSH_CLIENT` | - | non-empty | unset | `useEnvironment()` reports an SSH session (inferred) when it is set and `SSH_TTY` is not. |
 | `ZELLIJ_SESSION_NAME` | - | session name | unset | Marks a Zellij session, as `ZELLIJ` does, for `useEnvironment()`. |
-| `HERDR_PANE_ID` | - | non-empty | unset | Marks a Herdr pane; `useEnvironment()` reports the Herdr multiplexer and `copyOnSelect: "auto"` leaves copying to it. |
+| `HERDR_PANE_ID` | - | non-empty | unset | Marks a Herdr pane; `useEnvironment()` reports the Herdr multiplexer and `copyOnSelect: "auto"` leaves copying to it unless text is drawn as pictures. |
 | `HERDR_WORKSPACE_ID` | - | non-empty | unset | Marks a Herdr workspace, as `HERDR_PANE_ID` does. |
 | `CMUX_SURFACE_ID` | - | non-empty | unset | Marks a cmux surface; `useEnvironment()` reports the cmux multiplexer. |
 | `CMUX_WORKSPACE_ID` | - | non-empty | unset | Marks a cmux workspace, as `CMUX_SURFACE_ID` does. |
 | `REX_BLOCK` | - | non-empty | unset | Marks a Rex block; `useEnvironment()` reports Rex as terminal and multiplexer. |
-| `REX_SESSION` | - | non-empty | unset | Marks a Rex session; `useEnvironment()` reports the Rex multiplexer and `copyOnSelect: "auto"` leaves copying to it. |
+| `REX_SESSION` | - | non-empty | unset | Marks a Rex session; `useEnvironment()` reports the Rex multiplexer and `copyOnSelect: "auto"` leaves copying to it unless text is drawn as pictures. |
 | `REX_SERVER` | - | non-empty | unset | Marks a Rex session, as `REX_SESSION` does. |
 | `KITTY_WINDOW_ID` | - | non-empty | unset | Terminal identity evidence: Kitty. Behind a multiplexer or SSH it may name the terminal that started the session, so it is only inferred there. |
 | `GHOSTTY_RESOURCES_DIR` | - | path | unset | Terminal identity evidence: Ghostty. |

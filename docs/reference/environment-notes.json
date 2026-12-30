@@ -238,7 +238,7 @@
     "HERDR_PANE_ID": {
       "values": "non-empty",
       "default": "unset",
-      "effect": "Marks a Herdr pane; `useEnvironment()` reports the Herdr multiplexer and `copyOnSelect: \"auto\"` leaves copying to it."
+      "effect": "Marks a Herdr pane; `useEnvironment()` reports the Herdr multiplexer and `copyOnSelect: \"auto\"` leaves copying to it unless text is drawn as pictures."
     },
     "HERDR_WORKSPACE_ID": {
       "values": "non-empty",
@@ -263,7 +263,7 @@
     "REX_SESSION": {
       "values": "non-empty",
       "default": "unset",
-      "effect": "Marks a Rex session; `useEnvironment()` reports the Rex multiplexer and `copyOnSelect: \"auto\"` leaves copying to it."
+      "effect": "Marks a Rex session; `useEnvironment()` reports the Rex multiplexer and `copyOnSelect: \"auto\"` leaves copying to it unless text is drawn as pictures."
     },
     "REX_SERVER": {
       "values": "non-empty",
