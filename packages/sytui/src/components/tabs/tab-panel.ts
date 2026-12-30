@@ -23,7 +23,8 @@ export interface TabPanelProps extends RenderProps<TabPanelRenderProps> {
 const TAB_PANEL_CLASS_NAME = "flex flex-col";
 /** Beside vertical tabs the first line of the panel stands level with the first tab's text. */
 const BESIDE_CLASS_NAME: Readonly<Record<Drawing, string>> = {
-  pixels: "pt-2",
+  // A tab's label stands half a row down its box, which layout in whole rows cannot say.
+  pixels: "translate-y-[0.5lh]",
   mixed: "pt-4",
   cells: "pt-4",
 };

@@ -176,6 +176,12 @@ const ROW_SIZE: Readonly<Record<TableSize, string>> = {
   large: "py-4",
 };
 
+/**
+ * On the pixel route a row's line is drawn at the foot of its own row of cells, not through the
+ * middle of it: the content moves half a row down to stand in the middle between two lines.
+ */
+const ROW_CENTRED = "pixel:*:translate-y-[0.5lh]";
+
 export interface RowViewProps {
   size: TableSize;
   node: Node<unknown>;
@@ -204,7 +210,11 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     isTabStop: props.tabStopKey === node.key,
     onAction: props.onAction,
     ref: props.rowRef,
-    defaultClassName: cn(ROW_CLASS_NAME, ROW_SIZE[props.size]),
+    defaultClassName: cn(
+      ROW_CLASS_NAME,
+      ROW_SIZE[props.size],
+      props.height === null && props.size !== "small" && ROW_CENTRED,
+    ),
     dnd:
       dnd?.enabled === true
         ? {
