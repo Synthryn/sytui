@@ -10,14 +10,17 @@
 extern crate alloc;
 
 mod bounds;
+#[cfg(feature = "unsent-mutations")]
 mod custom_paint;
 mod error;
 mod event;
 mod mutation;
 mod revision;
 mod semantic;
+#[cfg(feature = "unsent-mutations")]
 mod style_authoring;
 mod style_paint;
+#[cfg(feature = "unsent-mutations")]
 mod style_parameter;
 mod value;
 
@@ -26,6 +29,7 @@ pub use bounds::{
     MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_MEDIA_BATCH_BYTES, MAX_MEDIA_BYTES,
     MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_RECORDS, MAX_TEXT_BYTES,
 };
+#[cfg(feature = "unsent-mutations")]
 pub use custom_paint::{
     CURRENT_CUSTOM_PAINT_REVISION, CustomPaintCapability, CustomPaintCellFallback,
     CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue, CustomPaintPathCommand,
@@ -65,6 +69,7 @@ pub use semantic::{
     SemanticStateKey, SemanticStateSupport, semantic_property_bool,
     semantic_property_optional_bool, semantic_property_text,
 };
+#[cfg(feature = "unsent-mutations")]
 pub use style_authoring::{
     OwnedStyleAuthoring, StyleAuthoring, StyleAuthoringEntry, StyleAuthoringError,
     StyleAuthoringErrorKind, StyleAuthoringKind, StyleAuthoringList, StyleAuthoringRecord,
@@ -74,6 +79,7 @@ pub use style_paint::{
     MAX_STYLE_PAINT_DIMENSION, MAX_STYLE_PAINT_POSITION, MAX_STYLE_PAINT_STOPS, StyleGradientStop,
     StyleGradientValue, StylePaintColor, StyleShadowValue,
 };
+#[cfg(feature = "unsent-mutations")]
 pub use style_parameter::{
     MAX_STYLE_PARAMETER_DIMENSION, MAX_STYLE_PARAMETER_FLEX_WEIGHT,
     MAX_STYLE_PARAMETER_PERCENT_BASIS_POINTS, MAX_STYLE_PARAMETER_SLOTS,

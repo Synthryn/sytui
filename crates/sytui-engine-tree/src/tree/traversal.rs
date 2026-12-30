@@ -81,6 +81,7 @@ impl Engine {
 }
 
 impl EngineState {
+    #[cfg(feature = "unsent-mutations")]
     pub(super) fn preceding_sibling_ids(&self, target: NodeId) -> Vec<NodeId> {
         let Some(parent) = self.nodes.get(&target).and_then(|node| node.parent) else {
             return Vec::new();
@@ -92,6 +93,7 @@ impl EngineState {
         parent.children[..position].to_vec()
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(super) fn ancestor_ids(&self, mut current: Option<NodeId>) -> Vec<NodeId> {
         let mut ancestors = Vec::new();
         let mut seen = BTreeSet::new();

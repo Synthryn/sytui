@@ -1273,10 +1273,9 @@ holds keys, and `action: "tap"` taps. `render` also takes `keymap`, `keymapOptio
 `view.footerRows()`). `view.ansi()` and `view.html()` give the frame with its colours.
 `expectUsable(view)` tabs through the view and fails on a control without a name, one that shows no
 focus or cannot be reached, and similar faults. `npx sytui test` runs `*.test.ts(x)` files; see
-[testing in CI](testing-ci.md). The testing API publishes a
-frame before its layout callbacks run; `run()` on a terminal runs them before the frame
-is published, so do not rely on that order. An app left mounted by a failed test does not keep
-the process alive, but `unmount()` it in a `finally` block.
+[testing in CI](testing-ci.md). As under `run()`, a frame is published before its layout
+callbacks run. An app left mounted by a failed test does not keep the process alive, but
+`unmount()` it in a `finally` block.
 
 ```tsx
 import assert from "node:assert/strict";

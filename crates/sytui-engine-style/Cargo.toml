@@ -9,6 +9,8 @@ publish.workspace = true
 
 [features]
 default = []
+# Cascade projection and token resolution that only style authoring uses.
+unsent-mutations = []
 
 [dependencies]
 sytui-engine-core = { workspace = true }
@@ -18,6 +20,7 @@ sytui-engine-text = { workspace = true }
 sytui-protocol = { workspace = true }
 
 [dev-dependencies]
+sytui-engine-style = { path = ".", features = ["unsent-mutations"] }
 sha2 = { version = "0.11.0", default-features = false }
 
 [lints]

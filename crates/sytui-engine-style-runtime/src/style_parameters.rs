@@ -62,6 +62,7 @@ impl StyleParameterId {
         self.program
     }
 
+    #[cfg(feature = "unsent-mutations")]
     /// Encode this identity for the canonical native mutation boundary.
     ///
     /// # Errors
@@ -85,6 +86,7 @@ impl StyleParameterId {
         })
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) fn from_protocol(
         value: sytui_protocol::StyleParameterId,
     ) -> Result<Self, StyleParameterError> {
@@ -109,6 +111,7 @@ impl StyleParameterId {
     }
 }
 
+#[cfg(feature = "unsent-mutations")]
 pub(crate) fn style_value_from_protocol(
     value: &sytui_protocol::StyleParameterValue,
 ) -> Result<StyleValue, StyleParameterError> {
@@ -182,14 +185,17 @@ impl StyleParameterDeclaration {
         })
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) fn name(&self) -> &str {
         &self.name
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) const fn value_type(&self) -> &StyleValueType {
         &self.value_type
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) const fn default_value(&self) -> &StyleValue {
         &self.default
     }
@@ -354,6 +360,7 @@ impl StyleParameterError {
         )
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) fn unknown_program(program: StyleProgramId) -> Self {
         Self::new(
             StyleParameterErrorKind::UnknownParameter,
@@ -461,10 +468,12 @@ impl StyleParameterStore {
         self.generation
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) fn declarations(&self) -> &[StyleParameterDeclaration] {
         &self.declarations
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) fn values(&self) -> &BTreeMap<StyleParameterId, StyleValue> {
         &self.values
     }

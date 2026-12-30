@@ -9,6 +9,8 @@ publish.workspace = true
 
 [features]
 default = []
+# Style authoring, class sources and their cache: reached only by mutations no product host sends.
+unsent-mutations = ["sytui-protocol/unsent-mutations", "sytui-engine-style/unsent-mutations"]
 
 [dependencies]
 sytui-engine-core = { workspace = true }
@@ -20,3 +22,6 @@ sytui-protocol = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+sytui-engine-style-runtime = { path = ".", features = ["unsent-mutations"] }

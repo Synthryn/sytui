@@ -9,6 +9,11 @@ publish.workspace = true
 
 [features]
 default = []
+# Apply the mutations no shipped host sends, with the style compilation only they reach.
+unsent-mutations = [
+    "sytui-protocol/unsent-mutations",
+    "sytui-engine-style-runtime/unsent-mutations",
+]
 
 [dependencies]
 sytui-engine-core = { workspace = true }
@@ -23,6 +28,9 @@ sytui-engine-style-runtime = { workspace = true }
 sytui-engine-text = { workspace = true }
 sytui-protocol = { workspace = true }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
+
+[dev-dependencies]
+sytui-engine-tree = { path = ".", features = ["unsent-mutations"] }
 
 [lints]
 workspace = true

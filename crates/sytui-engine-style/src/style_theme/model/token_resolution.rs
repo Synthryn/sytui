@@ -34,6 +34,7 @@ impl<'a> StyleThemeResolver<'a> {
 }
 
 impl StyleThemeResolver<'_> {
+    #[cfg(feature = "unsent-mutations")]
     /// # Errors
     ///
     /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.

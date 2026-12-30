@@ -9,10 +9,13 @@ description = "Private, revisioned wire values for the SyTUI native boundary"
 
 [features]
 default = []
+# Wire handling of the mutations no product host sends; tests turn it on.
+unsent-mutations = []
 
 [lints]
 workspace = true
 
 [dev-dependencies]
+sytui-protocol = { path = ".", features = ["unsent-mutations"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 serde_json = "1"

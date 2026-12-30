@@ -45,3 +45,15 @@ and the accessibility tree.
 Theme colours use shadcn/ui's token names (`background`, `primary`, `muted` and so on), and a
 `globals.css` with `:root` and `.dark` tokens can be passed as the theme. See
 [Themes](api.md#themes).
+
+To mount a page written for a browser with its HTML tags and classes unchanged, pass the web preset:
+
+```tsx
+run(<Page />, { tailwind: { preset: "web", theme: globals } });
+```
+
+It turns on `preflight` (tags take no default look, borders take the theme's border colour, the
+screen takes the page colours) and makes one rewrite: on an HTML tag that holds something, a fixed
+height under three rows (`h-9`) with vertical padding or a border is dropped with that padding, so
+the box takes its content's height. Each rewrite is logged once as `sytui.preset.rewrite`
+(`SYTUI_LOG=info`).

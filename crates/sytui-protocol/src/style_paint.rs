@@ -8,7 +8,7 @@ pub const MAX_STYLE_PAINT_STOPS: usize = 256;
 /// Gradient stop position of 100%, in basis points.
 pub const MAX_STYLE_PAINT_POSITION: u16 = 10_000;
 /// Largest shadow offset, blur or spread.
-pub const MAX_STYLE_PAINT_DIMENSION: u32 = crate::MAX_STYLE_PARAMETER_DIMENSION;
+pub const MAX_STYLE_PAINT_DIMENSION: u32 = 32_768;
 
 /// A resolved terminal identity. Theme references must resolve before transport.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

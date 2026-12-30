@@ -1,6 +1,7 @@
 import { isValidElement } from "react";
 import { BORDER_CLASS_NAME, OVERRIDES } from "../../jsx/class-names.ts";
 import { ReactHostError } from "../host-props.ts";
+import { webClassName, type WebRewrite } from "./web-preset.ts";
 
 type Props = Readonly<Record<string, unknown>>;
 type Host = "view" | "text" | "input";
@@ -183,9 +184,15 @@ export interface HostElement {
  * element becomes a `view` (strings inside become text) except `span` (unless it holds an element), `img`, `progress` and
  * `meter`, the text leaves that hold strings only, and `input`/`textarea`, which are the host
  * input. Any other type is returned unchanged. With `preflight` the tags take no default look and
- * their borders the theme's border colour, as under Tailwind's reset.
+ * their borders the theme's border colour, as under Tailwind's reset. `onRewrite` turns on the web
+ * preset's rewrite of low fixed heights (see `webClassName`) and is told of each one.
  */
-export function hostElementOf(type: string, props: Props, preflight = false): HostElement {
+export function hostElementOf(
+  type: string,
+  props: Props,
+  preflight = false,
+  onRewrite?: (rewrite: WebRewrite) => void,
+): HostElement {
   const rejected = REJECTED.get(type);
   if (rejected !== undefined) {
     throw new ReactHostError(`<${type}> needs a browser engine and is not supported: ${rejected}.`);
@@ -195,11 +202,12 @@ export function hostElementOf(type: string, props: Props, preflight = false): Ho
   // React never mutates a props object, and the host config asks about the same one several times
   // per update (text ownership, create or update, the previous props of the next update).
   const known = LOWERED.get(props);
-  if (known !== undefined && known.source === type && known.preflight === preflight) {
+  const web = onRewrite !== undefined;
+  if (known?.source === type && known.preflight === preflight && known.web === web) {
     return known.element;
   }
-  const element = lower(type, props, entry, preflight);
-  LOWERED.set(props, { source: type, preflight, element });
+  const element = lower(type, props, entry, preflight, onRewrite);
+  LOWERED.set(props, { source: type, preflight, web, element });
   return element;
 }
 
@@ -214,6 +222,7 @@ function holdsElement(children: unknown): boolean {
 interface Lowered {
   readonly source: string;
   readonly preflight: boolean;
+  readonly web: boolean;
   readonly element: HostElement;
 }
 
@@ -226,8 +235,13 @@ function classListsOf(
   entry: Entry,
   preflight: boolean,
   hidden: boolean,
+  onRewrite: ((rewrite: WebRewrite) => void) | undefined,
 ): string {
-  const author = typeof props.className === "string" ? props.className : "";
+  const written = typeof props.className === "string" ? props.className : "";
+  // A field holds its value; anything else holds what is written inside it.
+  const holdsContent = entry.host === "input" || (props.children ?? null) !== null;
+  const author =
+    onRewrite === undefined ? written : webClassName(type, written, holdsContent, onRewrite);
   // The tag's defaults never beat the author's class, as in a browser.
   const look = preflight ? "" : (LOOKS.get(type) ?? "");
   const defaults = [entry.className, look].filter(Boolean).join(" ");
@@ -236,7 +250,13 @@ function classListsOf(
   return [border, defaults, author, hidden ? "hidden" : ""].filter(Boolean).join(` ${OVERRIDES} `);
 }
 
-function lower(type: string, props: Props, entry: Entry, preflight: boolean): HostElement {
+function lower(
+  type: string,
+  props: Props,
+  entry: Entry,
+  preflight: boolean,
+  onRewrite: ((rewrite: WebRewrite) => void) | undefined,
+): HostElement {
   const out: Record<string, unknown> = { ...entry.props };
   const bar = type === "progress" || type === "meter";
   for (const [name, value] of Object.entries(props)) {
@@ -260,7 +280,7 @@ function lower(type: string, props: Props, entry: Entry, preflight: boolean): Ho
 
   const hidden = props.hidden === true || (type === "dialog" && props.open !== true);
   delete out.hidden;
-  const className = classListsOf(type, props, entry, preflight, hidden);
+  const className = classListsOf(type, props, entry, preflight, hidden, onRewrite);
   if (className !== "") out.className = className;
   // A block lays its text and inline elements out as lines; a box with any other class is one already.
   else if (entry.host === "view") out.className = "block";

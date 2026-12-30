@@ -1005,6 +1005,7 @@ name = "sytui-engine"
 version = "0.1.0-alpha.1"
 dependencies = [
  "png",
+ "sytui-engine",
  "sytui-engine-core",
  "sytui-engine-css",
  "sytui-engine-frame",
@@ -1107,6 +1108,7 @@ dependencies = [
  "sytui-engine-core",
  "sytui-engine-layout",
  "sytui-engine-paint",
+ "sytui-engine-style",
  "sytui-engine-text",
  "sytui-protocol",
 ]
@@ -1120,6 +1122,7 @@ dependencies = [
  "sytui-engine-layout",
  "sytui-engine-paint",
  "sytui-engine-style",
+ "sytui-engine-style-runtime",
  "sytui-protocol",
 ]
 
@@ -1158,6 +1161,7 @@ dependencies = [
  "sytui-engine-style",
  "sytui-engine-style-runtime",
  "sytui-engine-text",
+ "sytui-engine-tree",
  "sytui-protocol",
  "tiny-skia",
 ]
@@ -1189,6 +1193,7 @@ dependencies = [
  "sytui-engine",
  "sytui-engine-markup",
  "sytui-frontend",
+ "sytui-native-session",
  "sytui-protocol",
  "sytui-terminal",
  "tracing",
@@ -1213,6 +1218,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "proptest",
  "serde_json",
+ "sytui-protocol",
 ]
 
 [[package]]

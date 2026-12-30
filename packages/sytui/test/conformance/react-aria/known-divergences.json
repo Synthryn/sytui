@@ -1,0 +1,184 @@
+{
+  "components": {
+    "ListBox typeahead": {
+      "#3 {Space}: log, on": "defect: Space right after a type-ahead letter selects; React Aria takes it as part of the search",
+      "#5 {Space}: log, on": "defect: Space right after a type-ahead letter selects; React Aria takes it as part of the search"
+    },
+    "ListBox multiple": {
+      "#7 {Shift+End}: log, on": "choice: Shift+End extends the selection; React Aria needs Ctrl+Shift+End",
+      "#8 @click:option:alpha: log, on": "choice: Shift+End extends the selection; React Aria needs Ctrl+Shift+End",
+      "#9 @click:option:alpha: log, on": "choice: Shift+End extends the selection; React Aria needs Ctrl+Shift+End"
+    },
+    "Menu": {
+      "#14 {Tab}: log, focus, exp": "choice: Tab closes a menu and moves on, as the ARIA pattern says; React Aria keeps it open",
+      "#15 {Space}: log, focus": "choice: Tab closes a menu and moves on, as the ARIA pattern says; React Aria keeps it open"
+    },
+    "Menu: Shift+Tab while open": {
+      "#4 {Shift+Tab}: log, focus, exp": "choice: Tab closes a menu and moves on, as the ARIA pattern says; React Aria keeps it open",
+      "#5 {Space}: log, focus": "choice: Tab closes a menu and moves on, as the ARIA pattern says; React Aria keeps it open"
+    },
+    "Menu: pointer": {
+      "#1 @click:button:Actions: focus": "choice: the first item or control takes focus, not the container",
+      "#3 @click:button:Actions: focus": "choice: the first item or control takes focus, not the container"
+    },
+    "Select: Tab while open": {
+      "#4 {Tab}: log, focus, exp": "choice: Tab takes the focused option and closes the list, as the ARIA pattern says",
+      "#5 {Space}: log, focus": "choice: Tab takes the focused option and closes the list, as the ARIA pattern says"
+    },
+    "ComboBox": {
+      "#9 de: log": "terminal: two letters that arrive in one read give one input change"
+    },
+    "Dialog": {
+      "#3 {Enter}: focus": "choice: the first control of a dialog takes focus, not the dialog",
+      "#13 {Space}: focus": "choice: the first control of a dialog takes focus, not the dialog"
+    },
+    "Dialog: Escape from a TextField": {
+      "#2 {Escape}: focus": "terminal: something always has focus: the trigger gets it back"
+    },
+    "Dialog: Escape from a TextArea": {
+      "#1 {Escape}: focus": "terminal: something always has focus: the trigger gets it back"
+    },
+    "Dialog: Escape from a Button": {
+      "#1 {Escape}: focus": "terminal: something always has focus: the trigger gets it back"
+    },
+    "Select inside Dialog": {
+      "#2 {Enter}: focus": "choice: the first item or control takes focus, not the container",
+      "#7 {Enter}: focus": "choice: the first item or control takes focus, not the container"
+    },
+    "Tree": {
+      "#3 {ArrowRight}: focus": "choice: Right on an open row enters it, as the ARIA pattern says",
+      "#4 {Space}: log, focus, on": "choice: Right on an open row enters it, as the ARIA pattern says",
+      "#5 {ArrowDown}: focus, on": "choice: Right on an open row enters it, as the ARIA pattern says",
+      "#6 {Space}: log, focus, on": "choice: Right on an open row enters it, as the ARIA pattern says"
+    },
+    "NumberField": {
+      "#5 {PageUp}: log, val": "choice: PageUp steps by ten steps; React Aria by one"
+    },
+    "ToggleButtonGroup": {
+      "#7 {ArrowRight}: focus": "choice: arrows wrap; React Aria stops at the ends",
+      "#8 {Space}: log, focus, on": "choice: arrows wrap; React Aria stops at the ends"
+    },
+    "Toolbar": {
+      "#6 {ArrowRight}: focus": "choice: arrows wrap; React Aria stops at the ends",
+      "#7 {Space}: log, focus": "choice: arrows wrap; React Aria stops at the ends",
+      "#9 {Space}: log, focus": "choice: arrows wrap; React Aria stops at the ends",
+      "#11 {Space}: log, focus": "choice: arrows wrap; React Aria stops at the ends",
+      "#14 {Shift+Tab}: focus": "choice: arrows wrap; React Aria stops at the ends",
+      "#15 {Space}: log, focus": "choice: arrows wrap; React Aria stops at the ends"
+    },
+    "Tab order and disabled": {
+      "#5 {Tab}: focus": "terminal: a focused element without a role has no accessibility node",
+      "#9 {Tab}: focus": "terminal: Tab wraps: there is no browser chrome to go to",
+      "#11 {Shift+Tab}: focus": "terminal: a focused element without a role has no accessibility node",
+      "#12 {Shift+Tab}: log": "terminal: a terminal reports no key press for Shift alone"
+    },
+    "Initial focus: no Tab, Space": {
+      "#1 {Space}: log, focus": "terminal: the first control has focus from the start",
+      "#2 {Tab}: focus": "terminal: the first control has focus from the start",
+      "#3 {Space}: log, focus": "terminal: the first control has focus from the start"
+    },
+    "Edit: Ctrl+a then Backspace (select all)": {
+      "#1 {Ctrl+a}{Backspace}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+    },
+    "Edit: Ctrl+a then caret": {
+      "#1 {Ctrl+a}|: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+    },
+    "Edit: Ctrl+e from start": {
+      "#1 {Home}{Ctrl+e}|: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+    },
+    "Edit: Ctrl+k from middle": {
+      "#1 {Ctrl+ArrowLeft}{Ctrl+k}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+    },
+    "Edit: Ctrl+u": {
+      "#1 {Ctrl+u}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+    },
+    "Edit: Ctrl+w": {
+      "#1 {Ctrl+w}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+    },
+    "Edit: TA caret after autofocus": {
+      "#1 |: log, val": "choice: the caret starts at the end of the text"
+    },
+    "Edit: TA ArrowUp at first line": {
+      "#1 {Ctrl+End}{ArrowUp}{ArrowUp}{ArrowUp}|: log, val": "defect: ArrowUp on the first line, PageUp and PageDown do not move the caret as a browser does"
+    },
+    "Edit: TA Ctrl+a then Backspace": {
+      "#1 {Ctrl+End}{Ctrl+a}{Backspace}: log, val": "choice: readline keys; select all is Ctrl+Shift+A"
+    },
+    "Edit: TA PageUp": {
+      "#1 {Ctrl+End}{PageUp}|: log, val": "defect: ArrowUp on the first line, PageUp and PageDown do not move the caret as a browser does"
+    },
+    "Edit: TA PageDown from top": {
+      "#1 {Ctrl+End}{Ctrl+Home}{PageDown}|: log, val": "defect: ArrowUp on the first line, PageUp and PageDown do not move the caret as a browser does"
+    },
+    "Edit: typed one key at a time, then Ctrl+z twice": {
+      "#5 {Ctrl+z}: log, val": "choice: undo takes back a word, not the whole run of typing",
+      "#6 {Ctrl+z}: log": "choice: undo takes back a word, not the whole run of typing"
+    },
+    "Keyboard: ListBox replace mode": {
+      "#1 @focus-first: log, on": "defect: focus arriving in a replace-mode list does not select the focused item"
+    },
+    "Select: pointer and outside press": {
+      "#1 @click:button:s: focus": "choice: the first item or control takes focus, not the container"
+    },
+    "Dialog: outside press, not dismissable": {
+      "#1 @click:button:Open: focus": "choice: the first item or control takes focus, not the container"
+    },
+    "Dialog: outside press, isDismissable": {
+      "#1 @click:button:Open: focus": "choice: the first item or control takes focus, not the container"
+    },
+    "ListBox multiple: Shift+End and Ctrl+Shift+End": {
+      "#4 {Shift+End}: log, on": "choice: Shift+End extends the selection; React Aria needs Ctrl+Shift+End"
+    }
+  },
+  "forms": {
+    "Form: reset with a controlled field": {
+      "#4 {Enter}: val": "defect: a form reset leaves a controlled field as it was"
+    },
+    "Form native: required CheckboxGroup": {
+      "#2 {Enter}: err": "terminal: the wording of a browser validation message",
+      "#6 {Enter}: log": "defect: the submitted data lacks the value of a CheckboxGroup"
+    },
+    "Form native: required RadioGroup": {
+      "#2 {Enter}: err": "terminal: the wording of a browser validation message"
+    },
+    "CheckboxGroup: read-only": {
+      "#3 @click:checkbox:bravo: focus": "choice: a press moves focus to a read-only checkbox"
+    },
+    "ToggleButton": {
+      "#7 @click:button:italic: focus": "terminal: something always has focus"
+    },
+    "Breadcrumbs": {
+      "#5 {Tab}: focus": "terminal: something always has focus"
+    },
+    "TagGroup: arrows and wrap": {
+      "#8 {ArrowDown}: focus": "defect: Up and Down on one line of tags go to the far end; React Aria to the neighbour",
+      "#9 {ArrowUp}: focus": "defect: Up and Down on one line of tags go to the far end; React Aria to the neighbour",
+      "#10 {Tab}: focus": "choice: the remove button of a tag is not a Tab stop; Delete removes"
+    },
+    "TagGroup: disabled tag": {
+      "#5 @click:button:x bravo: focus": "choice: a press on the remove button of a disabled tag moves no focus"
+    },
+    "TagGroup: type-ahead": {
+      "#2 d: focus": "choice: a tag list has type-ahead"
+    },
+    "GridList: Shift range": {
+      "#7 {Shift+End}: log, on": "choice: Shift+Home and Shift+End extend the selection; React Aria needs Ctrl+Shift",
+      "#8 {Shift+Home}: log, on": "choice: Shift+Home and Shift+End extend the selection; React Aria needs Ctrl+Shift"
+    },
+    "GridList: Shift+Space": {
+      "#4 {Shift+Space}: log, on": "defect: Shift+Space does not select the range"
+    },
+    "GridList: replace mode": {
+      "#1 @focus-first: log, on": "defect: focus arriving in a replace-mode list does not select the focused item"
+    },
+    "GridList: empty": {
+      "#1 @focus-first: focus": "defect: an empty list takes no focus"
+    },
+    "SearchField: clear button": {
+      "#2 @click:button:Clear search: log, focus": "defect: a press on the clear button of an empty field does nothing; React Aria calls onClear and focuses the field"
+    },
+    "SearchField in a Form, with onSubmit": {
+      "#3 {Enter}: log": "choice: Enter both searches and submits the form"
+    }
+  }
+}

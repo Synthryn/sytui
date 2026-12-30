@@ -1,11 +1,13 @@
 //! Computed style of one node. Paint intents stay apart from `PaintIR` nodes so
 //! bounds and stacking metadata survive cell fallback.
 
+#[cfg(feature = "unsent-mutations")]
 mod admission;
 mod canonicalization;
 mod lowering;
 mod model;
 mod rich;
+#[cfg(feature = "unsent-mutations")]
 pub use admission::project_authoring_cascade;
 pub use rich::lower_color;
 mod validation;

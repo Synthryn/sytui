@@ -21,7 +21,9 @@ use crate::{
     NativeStyleVariantToken, NativeStyleWinner,
 };
 
-/// The publication one record is bound to.
+#[cfg(feature = "unsent-mutations")]
+mod class;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct InspectionWitness {
     pub(crate) transaction: u64,
@@ -214,12 +216,12 @@ impl SessionState {
     ) -> Option<InspectionRecord> {
         let previous = self.inspection.record.as_ref();
         let mut used = core::mem::size_of::<InspectionRecord>();
-        let class_producer = capture.class();
-        let class_id = class_producer.as_ref().map(|class| ProducerIdentity {
-            transaction: class.transaction().map_or(0, sytui_protocol::TransactionId::get),
-            revision: class.revision(),
-            program: class.program().get(),
-        });
+        #[cfg(feature = "unsent-mutations")]
+        let class_evidence = class::ClassEvidence::of(capture, previous);
+        #[cfg(feature = "unsent-mutations")]
+        let kept_class = class_evidence.kept();
+        #[cfg(not(feature = "unsent-mutations"))]
+        let kept_class = [None; 3];
         let merge_id = capture.merge().map(|merge| ProducerIdentity {
             transaction: merge.transaction().get(),
             revision: merge.revision(),
@@ -228,45 +230,22 @@ impl SessionState {
 
         // Components that the engine still reports unchanged stay resident and
         // are charged first; only new or changed components need admission.
-        let keep_class = class_id.and_then(|id| previous?.class.kept(id));
-        let keep_assignments = class_id.and_then(|id| previous?.assignments.kept(id));
-        let keep_variants = class_id.and_then(|id| previous?.variants.kept(id));
         let keep_merge = merge_id.and_then(|id| previous?.merge.kept(id));
-        for kept in [keep_class, keep_assignments, keep_variants, keep_merge].into_iter().flatten()
-        {
+        for kept in kept_class.into_iter().chain([keep_merge]).flatten() {
             used = used.checked_add(kept)?;
         }
         if used > available {
             return None;
         }
 
-        let class = match (class_producer, class_id) {
-            (Some(producer), Some(identity)) => {
-                if keep_class.is_some() {
-                    previous?.class.clone()
-                } else {
-                    match producer.projection_plan() {
-                        Ok(plan) => {
-                            admit(&mut used, available, identity, Ok(plan.heap_bytes()), || {
-                                producer.build_projection(plan).map_err(refusal_of)
-                            })
-                        }
-                        Err(error) => Component::Refused(refusal_of(error)),
-                    }
-                }
-            }
-            _ => Component::Refused(Refusal::Unavailable),
-        };
-        let assignments = match (class_producer, class_id) {
-            (Some(producer), Some(identity)) => {
-                if keep_assignments.is_some() {
-                    previous?.assignments.clone()
-                } else {
-                    admit_clone(&mut used, available, identity, producer.assignments())
-                }
-            }
-            _ => Component::Refused(Refusal::Unavailable),
-        };
+        #[cfg(feature = "unsent-mutations")]
+        let (class, assignments) = (
+            class_evidence.projection(&mut used, available),
+            class_evidence.assignments(&mut used, available),
+        );
+        #[cfg(not(feature = "unsent-mutations"))]
+        let (class, assignments) =
+            (Component::Refused(Refusal::Unavailable), Component::Refused(Refusal::Unavailable));
         let merge = match (capture.merge(), merge_id) {
             (Some(producer), Some(identity)) => {
                 if keep_merge.is_some() {
@@ -277,25 +256,11 @@ impl SessionState {
             }
             _ => Component::Refused(Refusal::Unavailable),
         };
-        let variants = match (class_producer, class_id) {
-            (Some(producer), Some(identity)) => {
-                if keep_variants.is_some() {
-                    previous?.variants.clone()
-                } else {
-                    admit_clone(&mut used, available, identity, producer.variants())
-                }
-            }
-            _ => Component::Refused(Refusal::Unavailable),
-        };
+        #[cfg(feature = "unsent-mutations")]
+        let variants = class_evidence.variants(&mut used, available);
+        #[cfg(not(feature = "unsent-mutations"))]
+        let variants = Component::Refused(Refusal::Unavailable);
         Some(InspectionRecord { witness, class, assignments, merge, variants })
-    }
-}
-
-#[expect(clippy::needless_pass_by_value, reason = "used as a `map_err` function item")]
-fn refusal_of(error: sytui_engine::StyleInspectionError) -> Refusal {
-    match error.kind() {
-        sytui_engine::StyleInspectionErrorKind::LimitExceeded => Refusal::LimitExceeded,
-        sytui_engine::StyleInspectionErrorKind::InvalidInput | _ => Refusal::Unavailable,
     }
 }
 

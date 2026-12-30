@@ -1,0 +1,2948 @@
+{
+  "versions": { "react-aria-components": "1.23.0", "react": "19.3.1", "chrome": "159.0.8154.112" },
+  "trace": {
+    "Form native: required": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=", "textbox|mail="],
+        "open": []
+      },
+      {
+        "step": "@focus:textbox:user",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=", "textbox|mail="],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["Please fill out this field.", "Please fill out this field."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=", "textbox|mail="],
+        "open": []
+      },
+      {
+        "step": "a",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["Please fill out this field.", "Please fill out this field."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=a", "textbox|mail="],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "textbox|mail",
+        "err": ["Please fill out this field."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=a", "textbox|mail="],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|send",
+        "err": ["Please fill out this field."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=a", "textbox|mail="],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "textbox|mail",
+        "err": ["Please fill out this field."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=a", "textbox|mail="],
+        "open": []
+      },
+      {
+        "step": "b",
+        "log": [],
+        "focus": "textbox|mail",
+        "err": ["Please fill out this field."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=a", "textbox|mail=b"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit mail=b&user=a"],
+        "focus": "textbox|mail",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=a", "textbox|mail=b"],
+        "open": []
+      }
+    ],
+    "Form native: validate timing": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      },
+      {
+        "step": "@focus:textbox:user",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      },
+      {
+        "step": "ab",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=ab"],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|send",
+        "err": ["too short"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=ab"],
+        "open": []
+      },
+      {
+        "step": "{Shift+Tab}{End}",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["too short"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=ab"],
+        "open": []
+      },
+      {
+        "step": "c",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["too short"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=abc"],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=abc"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit user=abc"],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=abc"],
+        "open": []
+      }
+    ],
+    "Form aria: validate timing": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": ["too short"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      },
+      {
+        "step": "@focus:textbox:user",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["too short"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      },
+      {
+        "step": "a",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["too short"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=a"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit user=a"],
+        "focus": "textbox|user",
+        "err": ["too short"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=a"],
+        "open": []
+      },
+      {
+        "step": "bc",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=abc"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit user=abc"],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=abc"],
+        "open": []
+      }
+    ],
+    "Form native: server error, submit again unchanged": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit user=bob"],
+        "focus": "button|send",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      }
+    ],
+    "Form native: server error, then edit": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "@focus:textbox:user",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit user=bob"],
+        "focus": "textbox|user",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "{End}x",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bobx"],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bobx"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit user=bobx"],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bobx"],
+        "open": []
+      }
+    ],
+    "Form aria: server error, then edit and resubmit": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "@focus:textbox:user",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit user=bob"],
+        "focus": "textbox|user",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "{End}x",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bobx"],
+        "open": []
+      },
+      {
+        "step": "{Backspace}",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit user=bob"],
+        "focus": "textbox|user",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=bob"],
+        "open": []
+      },
+      {
+        "step": "{End}y",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["name taken"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=boby"],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=boby"],
+        "open": []
+      }
+    ],
+    "Form native: disabled required field": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|locked=", "textbox|user=u"],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|locked=", "textbox|user=u"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit user=u"],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|locked=", "textbox|user=u"],
+        "open": []
+      }
+    ],
+    "Form native: disabled field with value": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|locked=L", "textbox|user=u"],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|locked=L", "textbox|user=u"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit user=u"],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|locked=L", "textbox|user=u"],
+        "open": []
+      }
+    ],
+    "Form native: read-only required field": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|fixed=", "textbox|user=u"],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|fixed=", "textbox|user=u"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit fixed=&user=u"],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|fixed=", "textbox|user=u"],
+        "open": []
+      }
+    ],
+    "Form native: field added later, first invalid gets focus": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|second="],
+        "open": []
+      },
+      {
+        "step": "@focus:button:add",
+        "log": [],
+        "focus": "button|add",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|second="],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "button|add",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|first=", "textbox|second="],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|first=", "textbox|second="],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "textbox|first",
+        "err": ["Please fill out this field.", "Please fill out this field."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|first=", "textbox|second="],
+        "open": []
+      }
+    ],
+    "Form: reset with a controlled field": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=u"],
+        "open": []
+      },
+      {
+        "step": "@focus:textbox:user",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=u"],
+        "open": []
+      },
+      {
+        "step": "{End}x",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=ux"],
+        "open": []
+      },
+      {
+        "step": "@focus:button:reset",
+        "log": [],
+        "focus": "button|reset",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=ux"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["reset"],
+        "focus": "button|reset",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=u"],
+        "open": []
+      }
+    ],
+    "Form: reset": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=u"],
+        "open": []
+      },
+      {
+        "step": "@focus:textbox:user",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=u"],
+        "open": []
+      },
+      {
+        "step": "@clear",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["Please fill out this field."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      },
+      {
+        "step": "@focus:button:reset",
+        "log": [],
+        "focus": "button|reset",
+        "err": ["Please fill out this field."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["reset"],
+        "focus": "button|reset",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=u"],
+        "open": []
+      }
+    ],
+    "Form native: required CheckboxGroup": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "checkbox|alpha",
+        "err": ["Please check this box if you want to proceed."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus:checkbox:alpha",
+        "log": [],
+        "focus": "checkbox|alpha",
+        "err": ["Please check this box if you want to proceed."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": [],
+        "focus": "checkbox|alpha",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit pick=alpha"],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Form native: required RadioGroup": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "radio|alpha",
+        "err": ["Please select one of these options."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Form native: required Checkbox": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "checkbox|terms",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Form native: required Select": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus:button:send",
+        "log": [],
+        "focus": "button|send",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "button|Select an item pick",
+        "err": ["Please select an item in the list."],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Form: Enter in a TextArea": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|note="],
+        "open": []
+      },
+      {
+        "step": "@focus:textbox:note",
+        "log": [],
+        "focus": "textbox|note",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|note="],
+        "open": []
+      },
+      {
+        "step": "a{Enter}b",
+        "log": [],
+        "focus": "textbox|note",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|note=a\nb"],
+        "open": []
+      }
+    ],
+    "Form: typed and Enter in one step": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      },
+      {
+        "step": "@focus:textbox:user",
+        "log": [],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      },
+      {
+        "step": "abc{Enter}",
+        "log": ["submit user=abc"],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=abc"],
+        "open": []
+      },
+      {
+        "step": "d{Enter}",
+        "log": ["submit user=abcd"],
+        "focus": "textbox|user",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user=abcd"],
+        "open": []
+      }
+    ],
+    "Field: description and error describe the control": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": ["bad name"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      },
+      {
+        "step": "@focus:textbox:user",
+        "log": [],
+        "focus": "textbox|user",
+        "err": ["bad name"],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["textbox|user="],
+        "open": []
+      }
+    ],
+    "CheckboxGroup: disabled item": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": ["bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus:checkbox:alpha",
+        "log": [],
+        "focus": "checkbox|alpha",
+        "err": [],
+        "sel": [],
+        "chk": ["bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["values:bravo+alpha"],
+        "focus": "checkbox|alpha",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha", "bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "checkbox|charlie",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha", "bravo"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["values:bravo+alpha+charlie"],
+        "focus": "checkbox|charlie",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha", "bravo", "charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:checkbox:bravo",
+        "log": [],
+        "focus": "checkbox|charlie",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha", "bravo", "charlie"],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "CheckboxGroup: read-only": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus:checkbox:alpha",
+        "log": [],
+        "focus": "checkbox|alpha",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": [],
+        "focus": "checkbox|alpha",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:checkbox:bravo",
+        "log": [],
+        "focus": "checkbox|alpha",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "CheckboxGroup: disabled": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:checkbox:bravo",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": ["alpha"],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "ToggleButton": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": ["italic"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus:button:bold",
+        "log": [],
+        "focus": "button|bold",
+        "err": [],
+        "sel": [],
+        "chk": ["italic"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["on:true"],
+        "focus": "button|bold",
+        "err": [],
+        "sel": [],
+        "chk": ["bold", "italic"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["on:false"],
+        "focus": "button|bold",
+        "err": [],
+        "sel": [],
+        "chk": ["italic"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|fixed",
+        "err": [],
+        "sel": [],
+        "chk": ["italic"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["ctl:true"],
+        "focus": "button|fixed",
+        "err": [],
+        "sel": [],
+        "chk": ["italic"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:bold",
+        "log": ["on:true"],
+        "focus": "button|bold",
+        "err": [],
+        "sel": [],
+        "chk": ["bold", "italic"],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:italic",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": ["bold", "italic"],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "Breadcrumbs": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus:link:alpha",
+        "log": [],
+        "focus": "link|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["go:alpha"],
+        "focus": "link|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "link|bravo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["go:bravo"],
+        "focus": "link|bravo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:link:charlie",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:link:alpha",
+        "log": ["go:alpha"],
+        "focus": "link|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "TagGroup: arrows and wrap": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowLeft}",
+        "log": [],
+        "focus": "row|echo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{End}",
+        "log": [],
+        "focus": "row|echo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Home}",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|x alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "TagGroup: remove with keys": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Delete}",
+        "log": ["remove:bravo"],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Backspace}",
+        "log": ["remove:charlie"],
+        "focus": "row|delta",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{End}",
+        "log": [],
+        "focus": "row|echo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Delete}",
+        "log": ["remove:echo"],
+        "focus": "row|delta",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Delete}",
+        "log": ["remove:delta"],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Delete}",
+        "log": ["remove:alpha"],
+        "focus": "group|tags",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|after",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "TagGroup: remove selected with the key": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:alpha"],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:alpha+charlie"],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": ["alpha", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Delete}",
+        "log": ["remove:alpha+charlie"],
+        "focus": "row|delta",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "TagGroup: remove button on a selected tag": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": ["alpha", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:x charlie",
+        "log": ["remove:charlie"],
+        "focus": "row|delta",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "TagGroup: remove button on an unselected tag": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": ["alpha", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:x bravo",
+        "log": ["remove:bravo"],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": ["alpha", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "TagGroup: disabled tag": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Delete}",
+        "log": ["remove:charlie"],
+        "focus": "row|delta",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+a}",
+        "log": ["sel:all"],
+        "focus": "row|delta",
+        "err": [],
+        "sel": ["alpha", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@click:button:x bravo",
+        "log": [],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": ["alpha", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "TagGroup: range, select all, type-ahead": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:alpha"],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowRight}",
+        "log": ["sel:alpha+bravo"],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": ["alpha", "bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowRight}",
+        "log": ["sel:alpha+bravo+charlie"],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": ["alpha", "bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowLeft}",
+        "log": ["sel:alpha+bravo"],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": ["alpha", "bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["sel:"],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+a}",
+        "log": ["sel:all"],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": ["alpha", "bravo", "charlie", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Delete}",
+        "log": ["remove:alpha+bravo+charlie+delta+echo"],
+        "focus": "group|tags",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@wait:200",
+        "log": [],
+        "focus": "group|tags",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "TagGroup: type-ahead": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "d",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "TagGroup: empty": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "group|tags",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|after",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "GridList: Shift range": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:bravo"],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowDown}",
+        "log": ["sel:bravo+charlie"],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": ["bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowDown}",
+        "log": ["sel:bravo+charlie+delta"],
+        "focus": "row|delta",
+        "err": [],
+        "sel": ["bravo", "charlie", "delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowUp}",
+        "log": ["sel:bravo+charlie"],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": ["bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+End}",
+        "log": [],
+        "focus": "row|echo",
+        "err": [],
+        "sel": ["bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+Home}",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["sel:"],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "GridList: Shift range over a disabled row": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:bravo"],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowDown}",
+        "log": ["sel:bravo+delta"],
+        "focus": "row|delta",
+        "err": [],
+        "sel": ["bravo", "delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowDown}",
+        "log": ["sel:bravo+delta+echo"],
+        "focus": "row|echo",
+        "err": [],
+        "sel": ["bravo", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+a}",
+        "log": ["sel:all"],
+        "focus": "row|echo",
+        "err": [],
+        "sel": ["alpha", "bravo", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "GridList: Shift+Space": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:alpha"],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}{ArrowDown}",
+        "log": [],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+Space}",
+        "log": ["sel:alpha+bravo+charlie"],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": ["alpha", "bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "GridList: select all and clear": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+a}",
+        "log": ["sel:all"],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["alpha", "bravo", "charlie", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": ["sel:bravo+charlie+delta+echo"],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["bravo", "charlie", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+a}",
+        "log": ["sel:all"],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["alpha", "bravo", "charlie", "delta", "echo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["sel:"],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "GridList: disallowEmptySelection": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Space}",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "GridList: replace mode": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": ["sel:alpha"],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": ["alpha"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": ["sel:bravo"],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": ["bravo"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Shift+ArrowDown}",
+        "log": ["sel:bravo+charlie"],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": ["bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+ArrowDown}",
+        "log": [],
+        "focus": "row|delta",
+        "err": [],
+        "sel": ["bravo", "charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Ctrl+Space}",
+        "log": ["sel:bravo+charlie+delta"],
+        "focus": "row|delta",
+        "err": [],
+        "sel": ["bravo", "charlie", "delta"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowUp}",
+        "log": ["sel:charlie"],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": ["charlie"],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "GridList: type-ahead": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "d",
+        "log": [],
+        "focus": "row|delta",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@wait:1300",
+        "log": [],
+        "focus": "row|delta",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "e",
+        "log": [],
+        "focus": "row|echo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@wait:1300",
+        "log": [],
+        "focus": "row|echo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "c",
+        "log": [],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "h",
+        "log": [],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "GridList: empty": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "grid|g",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|after",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "GridList: remove the focused row with its button": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "@focus-first",
+        "log": [],
+        "focus": "row|alpha",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "row|bravo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowRight}",
+        "log": [],
+        "focus": "button|del bravo",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["del:bravo"],
+        "focus": "row|charlie",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{ArrowDown}",
+        "log": [],
+        "focus": "row|delta",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|after",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": [],
+        "open": []
+      }
+    ],
+    "SearchField: keys": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "@focus:searchbox:q",
+        "log": [],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "ab",
+        "log": ["change:a", "change:ab"],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=ab"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit:ab"],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=ab"],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": ["change:", "clear"],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": [],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit:"],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "{Tab}",
+        "log": [],
+        "focus": "button|after",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      }
+    ],
+    "SearchField: clear button": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=abc"],
+        "open": []
+      },
+      {
+        "step": "@click:button:Clear search",
+        "log": ["change:", "clear"],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "@click:button:Clear search",
+        "log": ["clear"],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      }
+    ],
+    "SearchField: read-only": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=abc"],
+        "open": []
+      },
+      {
+        "step": "@focus:searchbox:q",
+        "log": [],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=abc"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": [],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=abc"],
+        "open": []
+      },
+      {
+        "step": "{Escape}",
+        "log": [],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=abc"],
+        "open": []
+      },
+      {
+        "step": "x",
+        "log": [],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=abc"],
+        "open": []
+      }
+    ],
+    "SearchField in a Form, with onSubmit": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "@focus:searchbox:q",
+        "log": [],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "ab",
+        "log": [],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=ab"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["search:ab"],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=ab"],
+        "open": []
+      }
+    ],
+    "SearchField in a Form, no onSubmit": [
+      {
+        "step": "(mount)",
+        "log": [],
+        "focus": "none",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "@focus:searchbox:q",
+        "log": [],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q="],
+        "open": []
+      },
+      {
+        "step": "ab",
+        "log": [],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=ab"],
+        "open": []
+      },
+      {
+        "step": "{Enter}",
+        "log": ["submit q=ab"],
+        "focus": "searchbox|q",
+        "err": [],
+        "sel": [],
+        "chk": [],
+        "exp": [],
+        "val": ["searchbox|q=ab"],
+        "open": []
+      }
+    ]
+  }
+}

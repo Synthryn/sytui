@@ -14,7 +14,8 @@ _The [showcase](showcase) app drawn with Kitty graphics._
 
 ## Status
 
-Alpha, pre-release: APIs can change between releases.
+Alpha, pre-release: APIs can change between releases. Apps are written in TypeScript or JavaScript
+with React; apps written in Rust alone are not supported in the first stable line.
 
 ## Install
 

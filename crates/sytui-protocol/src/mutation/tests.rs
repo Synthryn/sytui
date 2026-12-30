@@ -1,5 +1,6 @@
-use super::decoding::scan_style_parameter_value;
-use super::encoding::{U32_BYTES, handle_size, style_parameter_id_size};
+use super::encoding::{U32_BYTES, handle_size};
+use super::unsent::scan_style_parameter_value;
+use super::unsent::style_parameter_id_size;
 use crate::*;
 
 use alloc::vec;

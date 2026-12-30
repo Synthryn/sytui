@@ -19,6 +19,7 @@ impl StyleProgram {
         Self::compile_scoped(catalog, theme, compilation, false, budget)
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(crate) fn compile_with_inspection_and_rich_budget(
         catalog: &StyleCatalog,
         theme: &StyleTheme,

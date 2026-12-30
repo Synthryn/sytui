@@ -1,3 +1,4 @@
+#[cfg(feature = "unsent-mutations")]
 mod authoring;
 mod decode_value;
 mod decoding;
@@ -5,6 +6,8 @@ mod encoding;
 mod model;
 mod paint_value;
 mod programs;
+#[cfg(feature = "unsent-mutations")]
+mod unsent;
 mod validation;
 mod wire_read;
 

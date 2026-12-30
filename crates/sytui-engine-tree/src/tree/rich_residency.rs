@@ -19,6 +19,7 @@ impl Engine {
             &mut Option<&'scope mut dyn RichStyleBudget>,
         ) -> EngineResult<()>,
     ) -> EngineResult<()> {
+        #[cfg(feature = "unsent-mutations")]
         if budget.is_none() && self.state.authoring.theme.is_some() {
             return Err(super::authoring::missing_budget());
         }
@@ -116,20 +117,9 @@ impl EngineState {
         total = total
             .checked_add(self.style_theme.rich_style_bytes(measure).ok_or_else(overflow)?)
             .ok_or_else(overflow)?;
-        if let Some(theme) = &self.authoring.theme {
-            total = total
-                .checked_add(crate::StyleAuthoringTheme::source_bytes(&theme.source)?)
-                .ok_or_else(overflow)?;
-        }
-        if let Some(compiler) = &self.style_compiler {
-            total = total
-                .checked_add(compiler.cache().rich_style_bytes(measure).ok_or_else(overflow)?)
-                .ok_or_else(overflow)?;
-        }
-        if let Some(capture) = &self.style_capture {
-            total = total
-                .checked_add(capture.rich_style_bytes(measure).ok_or_else(overflow)?)
-                .ok_or_else(overflow)?;
+        #[cfg(feature = "unsent-mutations")]
+        {
+            total = total.checked_add(self.compiled_style_bytes(measure)?).ok_or_else(overflow)?;
         }
         for program in self.style_programs.values() {
             let bytes = program.rich_style_bytes(measure).ok_or_else(overflow)?;
@@ -149,6 +139,31 @@ impl EngineState {
     }
 }
 
+/// What class compilation and style authoring retain beside the nodes: the authored theme, the
+/// compiler cache and the captured program.
+#[cfg(feature = "unsent-mutations")]
+impl EngineState {
+    fn compiled_style_bytes(&self, measure: RichStyleMeasure) -> EngineResult<usize> {
+        let mut total = 0_usize;
+        if let Some(theme) = &self.authoring.theme {
+            total = total
+                .checked_add(crate::StyleAuthoringTheme::source_bytes(&theme.source)?)
+                .ok_or_else(overflow)?;
+        }
+        if let Some(compiler) = &self.style_compiler {
+            total = total
+                .checked_add(compiler.cache().rich_style_bytes(measure).ok_or_else(overflow)?)
+                .ok_or_else(overflow)?;
+        }
+        if let Some(capture) = &self.style_capture {
+            total = total
+                .checked_add(capture.rich_style_bytes(measure).ok_or_else(overflow)?)
+                .ok_or_else(overflow)?;
+        }
+        Ok(total)
+    }
+}
+
 pub(super) fn rich_node_bytes(
     node: &crate::node::RetainedNode,
     measure: RichStyleMeasure,
@@ -157,13 +172,11 @@ pub(super) fn rich_node_bytes(
     for map in [&node.properties, &node.inline_styles, &node.class_styles] {
         total = total.checked_add(rich_map_bytes(map, measure)?).ok_or_else(overflow)?;
     }
-    total = total
-        .checked_add(match &node.authoring {
-            Some(authoring) => authoring.owned_bytes()?,
-            None => rich_map_bytes(&node.styles, measure)?,
-        })
-        .ok_or_else(overflow)?;
-    Ok(total)
+    #[cfg(feature = "unsent-mutations")]
+    if let Some(authoring) = &node.authoring {
+        return total.checked_add(authoring.owned_bytes()?).ok_or_else(overflow);
+    }
+    total.checked_add(rich_map_bytes(&node.styles, measure)?).ok_or_else(overflow)
 }
 
 pub(super) fn rich_map_bytes(
@@ -260,6 +273,7 @@ pub(super) fn insert_style_value(
     Ok(())
 }
 
+#[cfg(feature = "unsent-mutations")]
 pub(super) fn remove_style_value(
     map: &mut BTreeMap<String, PropertyValue>,
     name: &str,

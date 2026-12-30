@@ -114,13 +114,15 @@ pub use sytui_engine_style::{
     parse_utility_token, resolve_style, sample_compiled_transition_value, sample_motion_timing,
     tokenize_utility_list,
 };
+#[cfg(feature = "unsent-mutations")]
+pub use sytui_engine_style_runtime::StyleCache;
 pub use sytui_engine_style_runtime::{
     ConditionAttributeNamespace, ConditionDiagnosticCode, ConditionError, ConditionNodeEvidence,
     ConditionState, ConditionTarget, ContrastPreference, MAX_CONDITION_TREE_DEPTH,
-    MAX_STYLE_RELATIONSHIP_NODES, ProgramEnvironment, RelationshipNode, StyleCache,
-    StyleCacheContext, StyleCacheNodeIdentity, StyleConditionEngine, StyleDiagnostic,
-    StyleParameterBatch, StyleParameterErrorKind, StyleParameterUpdate, StyleProgram,
-    StyleProgramError, StyleRelationshipMutation, compile_style_program_source,
+    MAX_STYLE_RELATIONSHIP_NODES, ProgramEnvironment, RelationshipNode, StyleCacheContext,
+    StyleCacheNodeIdentity, StyleConditionEngine, StyleDiagnostic, StyleParameterBatch,
+    StyleParameterErrorKind, StyleParameterUpdate, StyleProgram, StyleProgramError,
+    StyleRelationshipMutation, compile_style_program_source,
     compile_style_program_source_with_extensions, condition_evidence, validate_programs,
 };
 pub use sytui_engine_text::{
@@ -134,6 +136,8 @@ pub use sytui_engine_text::{
     segment_utf8_at, set_file_links, truncate_text, try_segment_utf8, unicode_profile,
     wrap_row_count, wrap_text, wrap_window,
 };
+#[cfg(feature = "unsent-mutations")]
+pub use sytui_engine_tree::StyleClassProducer;
 pub use sytui_engine_tree::{
     CacheCounters, Engine, NodeKind, NodeSnapshotRef, PixelCacheStats, ScrollThumbEdit,
     StyleClassCapture,

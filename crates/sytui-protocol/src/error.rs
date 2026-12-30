@@ -429,6 +429,7 @@ pub enum ProtocolError {
     /// A cell surface is invalid.
     CellSurface(CellSurfaceError),
     /// A style-authoring packet is invalid.
+    #[cfg(feature = "unsent-mutations")]
     StyleAuthoring(crate::StyleAuthoringError),
 }
 
@@ -440,6 +441,7 @@ impl fmt::Display for ProtocolError {
             Self::Revision(error) => error.fmt(f),
             Self::Codec(error) => error.fmt(f),
             Self::CellSurface(error) => error.fmt(f),
+            #[cfg(feature = "unsent-mutations")]
             Self::StyleAuthoring(error) => error.fmt(f),
         }
     }
@@ -477,6 +479,7 @@ impl From<CellSurfaceError> for ProtocolError {
     }
 }
 
+#[cfg(feature = "unsent-mutations")]
 impl From<crate::StyleAuthoringError> for ProtocolError {
     fn from(error: crate::StyleAuthoringError) -> Self {
         Self::StyleAuthoring(error)

@@ -75,6 +75,12 @@ export interface AppTailwindOptions extends TailwindCompilerOptions {
    * theme's background and text colour. Default `false`.
    */
   readonly preflight?: boolean;
+  /**
+   * `"web"` mounts a page written for a browser: `preflight`, and on HTML tags a fixed height under
+   * three rows that carries vertical padding or a border is dropped with its vertical padding, so
+   * the element takes its content's height. Each rewrite is logged as `sytui.preset.rewrite`.
+   */
+  readonly preset?: "web";
 }
 
 interface UnsupportedCandidate {

@@ -1,14 +1,18 @@
 //! Applying mutation batches to the retained tree and rebuilding the affected styles.
 
-use super::rich_residency::{insert_style_value, remove_style_value, rich_map_bytes};
+use super::rich_residency::insert_style_value;
+#[cfg(feature = "unsent-mutations")]
+use super::rich_residency::remove_style_value;
+use super::rich_residency::rich_map_bytes;
 use super::validation::protocol_error;
 use super::{
-    BTreeMap, CURRENT_PROTOCOL_REVISION, CallbackToken, DirtyFlags, Engine, EngineError,
-    EngineResult, EngineState, HostHandle, InvalidationRevision, LayoutScrollIntent, Mutation,
-    MutationBatch, NodeGeneration, NodeId, NodeKind, PropertyValue, ProtocolCustomPaintNodeValue,
-    RetainedNode, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
-    StyleLocalVariantContext, StyleProgram, StyleProgramId,
+    BTreeMap, CURRENT_PROTOCOL_REVISION, DirtyFlags, Engine, EngineError, EngineResult,
+    EngineState, HostHandle, InvalidationRevision, LayoutScrollIntent, Mutation, MutationBatch,
+    NodeGeneration, NodeId, NodeKind, PropertyValue, RetainedNode, StyleCacheContext,
+    StyleCacheNodeIdentity, StyleCatalog, StyleLocalVariantContext, StyleProgram, StyleProgramId,
 };
+#[cfg(feature = "unsent-mutations")]
+use super::{CallbackToken, ProtocolCustomPaintNodeValue};
 use crate::RichStyleBudget;
 use crate::layout_mapping::{PROPERTY_OFFSET_COLUMN, PROPERTY_OFFSET_ROW};
 use crate::{RichStyleMeasure, release_rich};
@@ -219,7 +223,7 @@ impl EngineState {
                 self.pending_scroll_intents.insert(intent);
             }
             if changed || scroll_intent.is_some() {
-                style_parameter_changed |= matches!(operation, Mutation::SetStyleParameter { .. });
+                style_parameter_changed |= sets_style_parameter(operation);
                 if changed {
                     self.invalidate_intrinsic_measurements(operation, &targets);
                 }
@@ -245,9 +249,11 @@ impl EngineState {
     /// Drop caches an applied operation made stale.
     fn note_changed_operation(&mut self, operation: &Mutation) {
         match operation {
-            Mutation::SetText { handle, .. }
-            | Mutation::InsertText { handle, .. }
-            | Mutation::DeleteText { handle, .. } => {
+            Mutation::SetText { handle, .. } | Mutation::InsertText { handle, .. } => {
+                self.native_text_sources.forget(handle.node());
+            }
+            #[cfg(feature = "unsent-mutations")]
+            Mutation::DeleteText { handle, .. } => {
                 self.native_text_sources.forget(handle.node());
             }
             Mutation::SetProperty { handle, name, .. }
@@ -285,6 +291,7 @@ impl EngineState {
     ) -> EngineResult<()> {
         self.refresh_program_styles(&mut pending_dirty, budget, true)?;
         self.advance_program_motion(&mut pending_dirty, budget)?;
+        #[cfg(feature = "unsent-mutations")]
         if self.authoring.changed
             || self.authoring.theme_changed
             || (self.authoring.theme.is_some()
@@ -293,7 +300,11 @@ impl EngineState {
             self.refresh_style_authoring(&mut pending_dirty, budget)?;
         }
         if self.style_context_changed || self.style_state_changed {
+            self.prune_style_state_evidence();
+            #[cfg(feature = "unsent-mutations")]
             self.refresh_style_classes(&mut pending_dirty, budget)?;
+            self.style_context_changed = false;
+            self.style_state_changed = false;
         }
         if !pending_dirty.is_empty() || style_parameter_changed {
             self.mark_pending_dirty(pending_dirty)?;
@@ -341,6 +352,7 @@ impl EngineState {
         operation: &Mutation,
         targets: &[HostHandle],
     ) {
+        #[cfg(feature = "unsent-mutations")]
         if matches!(operation, Mutation::CallbackToken { .. }) {
             return;
         }
@@ -358,26 +370,27 @@ impl EngineState {
             }
             Mutation::SetText { .. }
             | Mutation::InsertText { .. }
-            | Mutation::DeleteText { .. }
             | Mutation::Append { .. }
             | Mutation::Remove { .. }
             | Mutation::InsertBefore { .. }
             | Mutation::SetProperty { .. }
             | Mutation::RemoveProperty { .. }
             | Mutation::SetStyle { .. }
-            | Mutation::RemoveStyle { .. }
-            | Mutation::SetStyleParameter { .. }
-            | Mutation::SetStyleClasses { .. }
-            | Mutation::SetStyleAuthoring { .. }
-            | Mutation::SetStyleAuthoringTheme { .. }
             | Mutation::RegisterPrograms { .. }
             | Mutation::AttachPrograms { .. }
             | Mutation::RetirePrograms { .. }
             | Mutation::SetThemeScope { .. }
             | Mutation::RemoveThemeScope { .. }
-            | Mutation::SetCustomPaint { .. }
-            | Mutation::CallbackToken { .. }
             | Mutation::Commit { .. } => {}
+            #[cfg(feature = "unsent-mutations")]
+            Mutation::DeleteText { .. }
+            | Mutation::RemoveStyle { .. }
+            | Mutation::SetStyleParameter { .. }
+            | Mutation::SetStyleClasses { .. }
+            | Mutation::SetStyleAuthoring { .. }
+            | Mutation::SetStyleAuthoringTheme { .. }
+            | Mutation::SetCustomPaint { .. }
+            | Mutation::CallbackToken { .. } => {}
         }
     }
 
@@ -391,17 +404,28 @@ impl EngineState {
     }
 }
 
+/// Whether `operation` updates a style program's parameter, which no node names.
+fn sets_style_parameter(operation: &Mutation) -> bool {
+    #[cfg(feature = "unsent-mutations")]
+    return matches!(operation, Mutation::SetStyleParameter { .. });
+    #[cfg(not(feature = "unsent-mutations"))]
+    {
+        let _ = operation;
+        false
+    }
+}
+
 /// Whether `operation` cannot break what `validate_invariants` checks: tree shape, cell-fallback
 /// markers, overlay flags and media residency. A batch of only these skips the whole-tree scan.
 fn leaves_invariants_untouched(operation: &Mutation) -> bool {
     match operation {
         Mutation::SetText { .. }
         | Mutation::InsertText { .. }
-        | Mutation::DeleteText { .. }
         | Mutation::RegisterPrograms { .. }
         | Mutation::AttachPrograms { .. }
-        | Mutation::RetirePrograms { .. }
-        | Mutation::CallbackToken { .. } => true,
+        | Mutation::RetirePrograms { .. } => true,
+        #[cfg(feature = "unsent-mutations")]
+        Mutation::DeleteText { .. } | Mutation::CallbackToken { .. } => true,
         Mutation::SetProperty { name, value, .. } => {
             !matches!(value, PropertyValue::Bytes(_))
                 && !matches!(name.as_str(), crate::rich_media::CELL_FALLBACK | "overlay")
@@ -440,29 +464,37 @@ pub(super) fn dirty_flags(operation: &Mutation) -> DirtyFlags {
         | Mutation::Delete { .. }
         | Mutation::InsertBefore { .. } => STRUCTURAL_IMPACT,
         Mutation::CreateText { .. } => TEXT_IMPACT | DirtyFlags::STRUCTURAL,
-        Mutation::SetText { .. } | Mutation::InsertText { .. } | Mutation::DeleteText { .. } => {
-            TEXT_IMPACT
-        }
+        Mutation::SetText { .. } | Mutation::InsertText { .. } => TEXT_IMPACT,
+        #[cfg(feature = "unsent-mutations")]
+        Mutation::DeleteText { .. } => TEXT_IMPACT,
+        #[cfg(feature = "unsent-mutations")]
         Mutation::CallbackToken { .. } => DirtyFlags::SEMANTICS | DirtyFlags::HIT_TEST,
         Mutation::SetProperty { name, .. } | Mutation::RemoveProperty { name, .. } => {
             property_dirty_flags(name.as_str(), PROPERTY_IMPACT, TEXT_IMPACT)
         }
-        Mutation::SetStyle { name, .. } | Mutation::RemoveStyle { name, .. } => {
+        Mutation::SetStyle { name, .. } => {
             property_dirty_flags(name.as_str(), STYLE_IMPACT, STYLE_TEXT_IMPACT)
         }
-        Mutation::SetStyleParameter { .. }
-        | Mutation::SetStyleClasses { .. }
-        | Mutation::SetStyleAuthoring { .. }
-        | Mutation::RegisterPrograms { .. }
+        #[cfg(feature = "unsent-mutations")]
+        Mutation::RemoveStyle { name, .. } => {
+            property_dirty_flags(name.as_str(), STYLE_IMPACT, STYLE_TEXT_IMPACT)
+        }
+        Mutation::RegisterPrograms { .. }
         | Mutation::AttachPrograms { .. }
         | Mutation::SetThemeScope { .. } => STYLE_IMPACT,
+        #[cfg(feature = "unsent-mutations")]
+        Mutation::SetStyleParameter { .. }
+        | Mutation::SetStyleClasses { .. }
+        | Mutation::SetStyleAuthoring { .. } => STYLE_IMPACT,
+        #[cfg(feature = "unsent-mutations")]
         Mutation::SetCustomPaint { .. } => {
             DirtyFlags::PAINT.union(DirtyFlags::SEMANTICS).union(DirtyFlags::HIT_TEST)
         }
         Mutation::Commit { .. }
-        | Mutation::SetStyleAuthoringTheme { .. }
         | Mutation::RetirePrograms { .. }
         | Mutation::RemoveThemeScope { .. } => DirtyFlags::NONE,
+        #[cfg(feature = "unsent-mutations")]
+        Mutation::SetStyleAuthoringTheme { .. } => DirtyFlags::NONE,
     }
 }
 

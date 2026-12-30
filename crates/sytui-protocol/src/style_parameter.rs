@@ -9,7 +9,7 @@ pub const MAX_STYLE_PARAMETER_SLOTS: u32 = 64;
 /// Maximum text/byte payload retained by one style parameter value.
 pub const MAX_STYLE_PARAMETER_VALUE_BYTES: u32 = 4_096;
 /// Maximum fixed-cell value accepted by the wire style length.
-pub const MAX_STYLE_PARAMETER_DIMENSION: u32 = 32_768;
+pub const MAX_STYLE_PARAMETER_DIMENSION: u32 = crate::MAX_STYLE_PAINT_DIMENSION;
 /// Maximum percentage basis points accepted by the wire style length.
 pub const MAX_STYLE_PARAMETER_PERCENT_BASIS_POINTS: u32 = 100_000;
 /// Maximum flex weight accepted by the wire style length.

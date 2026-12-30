@@ -3,19 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{
-    CURRENT_PROTOCOL_REVISION, CallbackToken,
-    CustomPaintCapability as ProtocolCustomPaintCapability,
-    CustomPaintCellFallback as ProtocolCustomPaintCellFallback,
-    CustomPaintFallback as ProtocolCustomPaintFallback,
-    CustomPaintNodeValue as ProtocolCustomPaintNodeValue,
-    CustomPaintPathCommand as ProtocolCustomPaintPathCommand,
-    CustomPaintPayload as ProtocolCustomPaintPayload,
-    CustomPaintSemanticRole as ProtocolCustomPaintSemanticRole, HostHandle, Limits, Mutation,
-    MutationBatch, NodeGeneration, NodeId, PropertyValue, ProtocolError, SessionId,
+    CURRENT_PROTOCOL_REVISION, HostHandle, Limits, Mutation, MutationBatch, NodeGeneration, NodeId,
+    PropertyValue, SessionId,
 };
+#[cfg(feature = "unsent-mutations")]
+use sytui_protocol::{CallbackToken, CustomPaintNodeValue as ProtocolCustomPaintNodeValue};
 
-use crate::StyleIR;
-use crate::layout_mapping::{LayoutMapper, SYNTHETIC_LAYOUT_ROOT_ID};
+use crate::layout_mapping::LayoutMapper;
 use crate::node::RetainedNode;
 
 const STYLE_CLASS_DIRTY_FLAGS: DirtyFlags =
@@ -29,8 +23,12 @@ use crate::{
     LayoutVisibleChildAnchor, LayoutWorkStats, MAX_HIT_REGIONS, NodeKind, NodeSnapshot,
     NodeSnapshotRef, PixelGeometry, RasterPromotionProfile, RelationshipNode, RenderCache,
     RenderCacheKey, RenderCacheStats, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
-    StyleDynamicClassCompiler, StyleLocalStateKey, StyleLocalVariantContext, StyleProgram,
-    StyleProgramId, StyleRelationshipKind, StyleRelationshipPredicate, StyleTheme,
+    StyleLocalVariantContext, StyleProgram, StyleProgramId, StyleTheme,
+};
+#[cfg(feature = "unsent-mutations")]
+use crate::{
+    StyleDynamicClassCompiler, StyleIR, StyleLocalStateKey, StyleRelationshipKind,
+    StyleRelationshipPredicate,
 };
 
 /// Opaque retained engine state.
@@ -151,6 +149,7 @@ pub struct EngineState {
     scroll_feel: crate::ScrollFeel,
     /// Nodes that ever carried `scrollId` or `scrollThumbFor`; entries of deleted or changed nodes are skipped.
     scroll_links: BTreeSet<NodeId>,
+    #[cfg(feature = "unsent-mutations")]
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
     style_evidence: style_evidence::StyleEvidence,
@@ -168,7 +167,9 @@ pub struct EngineState {
     cell_anchors: Vec<LayoutVisibleChildAnchor>,
     style_theme: StyleTheme,
     style_capture: Option<style_capture::StyleCaptureState>,
+    #[cfg(feature = "unsent-mutations")]
     authoring: crate::StyleAuthoringState,
+    #[cfg(feature = "unsent-mutations")]
     custom_paint_registry: crate::CustomPaintRegistry,
 }
 
@@ -179,6 +180,7 @@ impl EngineState {
     }
 }
 
+#[cfg(feature = "unsent-mutations")]
 mod authoring;
 #[cfg(test)]
 mod authoring_tests;
@@ -205,9 +207,12 @@ mod style_capture_tests;
 mod style_evidence;
 #[cfg(test)]
 mod style_evidence_tests;
+#[cfg(feature = "unsent-mutations")]
 mod style_rich;
 mod traversal;
 mod validation;
 
 pub use snapshot::FrameBaseline;
-pub use style_capture::{StyleClassCapture, StyleClassProducer, StyleMergeProducer};
+#[cfg(feature = "unsent-mutations")]
+pub use style_capture::StyleClassProducer;
+pub use style_capture::{StyleClassCapture, StyleMergeProducer};

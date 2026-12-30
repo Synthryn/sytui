@@ -17,6 +17,13 @@ export function registerUsableProbe(view: RenderResult, probe: UsableProbe): voi
   probes.set(view, probe);
 }
 
+/** The probe of a view `render` returned. */
+export function probeOf(view: RenderResult): UsableProbe {
+  const probe = probes.get(view);
+  if (probe === undefined) throw new Error("probeOf: not a view that render() returned");
+  return probe;
+}
+
 type Role = SytuiAccessibilityNode["role"];
 type Bounds = NonNullable<SytuiAccessibilityNode["bounds"]>;
 

@@ -1,10 +1,14 @@
 //! The individual mutation operations applied to the retained state.
 
 use super::{
-    BTreeMap, CallbackToken, DirtyFlags, EngineError, EngineResult, EngineState, HostHandle,
-    InvalidationRevision, Mutation, NodeGeneration, NodeId, NodeKind, PropertyValue,
-    ProtocolCustomPaintNodeValue, RichStyleBudget, RichStyleMeasure, insert_style_value,
-    rebuild_styles, release_rich, remove_style_value, rich_map_bytes,
+    BTreeMap, DirtyFlags, EngineError, EngineResult, EngineState, HostHandle, InvalidationRevision,
+    Mutation, NodeGeneration, NodeId, NodeKind, PropertyValue, RichStyleBudget, insert_style_value,
+    rebuild_styles,
+};
+#[cfg(feature = "unsent-mutations")]
+use super::{
+    CallbackToken, ProtocolCustomPaintNodeValue, RichStyleMeasure, release_rich,
+    remove_style_value, rich_map_bytes,
 };
 use crate::SpacingRounding;
 use sytui_protocol::BoundedText;
@@ -25,6 +29,7 @@ impl EngineState {
             }
             Mutation::SetText { handle, text } => self.set_text(*handle, text.as_str()),
             Mutation::Append { parent, child } => self.append(*parent, *child),
+            #[cfg(feature = "unsent-mutations")]
             Mutation::CallbackToken { handle, token } => self.set_callback(*handle, *token),
             Mutation::Remove { parent, child } => self.remove(*parent, *child),
             Mutation::Delete { handle } => self.delete(*handle, budget),
@@ -40,18 +45,23 @@ impl EngineState {
             Mutation::SetStyle { handle, name, value } => {
                 self.set_style(*handle, name.as_str(), value, budget)
             }
+            #[cfg(feature = "unsent-mutations")]
             Mutation::RemoveStyle { handle, name } => {
                 self.remove_style(*handle, name.as_str(), budget)
             }
+            #[cfg(feature = "unsent-mutations")]
             Mutation::SetStyleClasses { handle, source } => {
                 self.set_style_classes(*handle, source.as_str(), budget)
             }
+            #[cfg(feature = "unsent-mutations")]
             Mutation::SetStyleAuthoring { handle, source } => {
                 self.set_style_authoring(*handle, source.as_ref(), budget)
             }
+            #[cfg(feature = "unsent-mutations")]
             Mutation::SetStyleAuthoringTheme { session, source, light, ascii } => {
                 self.set_style_authoring_theme(*session, source.as_ref(), *light, *ascii, budget)
             }
+            #[cfg(feature = "unsent-mutations")]
             Mutation::SetCustomPaint { handle, value } => {
                 self.set_custom_paint(*handle, value.as_ref())
             }
@@ -67,9 +77,11 @@ impl EngineState {
             Mutation::InsertText { handle, offset, text } => {
                 self.insert_text(*handle, *offset, text.as_str())
             }
+            #[cfg(feature = "unsent-mutations")]
             Mutation::DeleteText { handle, offset, length } => {
                 self.delete_text(*handle, *offset, *length)
             }
+            #[cfg(feature = "unsent-mutations")]
             Mutation::SetStyleParameter { parameter, value } => {
                 self.set_style_parameter(*parameter, value)
             }
@@ -91,18 +103,21 @@ impl EngineState {
         match operation {
             Mutation::CreateRoot { handle }
             | Mutation::SetText { handle, .. }
-            | Mutation::CallbackToken { handle, .. }
             | Mutation::SetProperty { handle, .. }
             | Mutation::RemoveProperty { handle, .. }
             | Mutation::SetStyle { handle, .. }
-            | Mutation::RemoveStyle { handle, .. }
             | Mutation::InsertText { handle, .. }
-            | Mutation::DeleteText { handle, .. }
             | Mutation::CreateView { handle, .. }
             | Mutation::CreateText { handle, .. }
+            | Mutation::AttachPrograms { handle, .. } => {
+                push_target(&mut targets, *handle);
+            }
+            #[cfg(feature = "unsent-mutations")]
+            Mutation::CallbackToken { handle, .. }
+            | Mutation::RemoveStyle { handle, .. }
+            | Mutation::DeleteText { handle, .. }
             | Mutation::SetStyleClasses { handle, .. }
             | Mutation::SetStyleAuthoring { handle, .. }
-            | Mutation::AttachPrograms { handle, .. }
             | Mutation::SetCustomPaint { handle, .. } => {
                 push_target(&mut targets, *handle);
             }
@@ -148,9 +163,9 @@ impl EngineState {
                     }
                 }
             }
-            Mutation::SetStyleParameter { .. }
-            | Mutation::SetStyleAuthoringTheme { .. }
-            | Mutation::RetirePrograms { .. }
+            #[cfg(feature = "unsent-mutations")]
+            Mutation::SetStyleParameter { .. } | Mutation::SetStyleAuthoringTheme { .. } => {}
+            Mutation::RetirePrograms { .. }
             | Mutation::RemoveThemeScope { .. }
             | Mutation::Commit { .. } => {}
         }
@@ -229,6 +244,7 @@ impl EngineState {
         Ok(true)
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(in super::super) fn set_callback(
         &mut self,
         handle: HostHandle,
@@ -296,6 +312,7 @@ impl EngineState {
 
         let node =
             self.node_mut(id).ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        #[cfg(feature = "unsent-mutations")]
         if node.authoring.is_some() {
             return Err(super::super::authoring::mixed_mode());
         }
@@ -307,6 +324,7 @@ impl EngineState {
         Ok(true)
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(in super::super) fn remove_style(
         &mut self,
         handle: HostHandle,
@@ -327,6 +345,7 @@ impl EngineState {
         Ok(removed)
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(in super::super) fn set_style_classes(
         &mut self,
         handle: HostHandle,
@@ -414,6 +433,7 @@ impl EngineState {
         Ok(true)
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(in super::super) fn set_custom_paint(
         &mut self,
         handle: HostHandle,
@@ -430,6 +450,7 @@ impl EngineState {
         Ok(true)
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(in super::super) fn set_style_parameter(
         &mut self,
         parameter: sytui_protocol::StyleParameterId,
@@ -476,6 +497,7 @@ impl EngineState {
         Ok(true)
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(in super::super) fn delete_text(
         &mut self,
         handle: HostHandle,

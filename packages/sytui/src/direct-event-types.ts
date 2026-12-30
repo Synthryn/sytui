@@ -68,8 +68,13 @@ export interface DirectInputHooks {
   blurCovered(): void;
   /** The hover owner and pressed node as the pointer routes last left them. */
   styleNodes(): DirectStyleNodes;
-  /** Hands over the geometry of an accepted commit: the extents and offsets `onScroll` and `onLayoutChange` read. */
-  acceptCommit(commit: NativeAppliedCommit | null): void;
+  /**
+   * Hands over the geometry of an accepted commit: the extents and offsets `onScroll` and
+   * `onLayoutChange` read. Without `published` the layout handlers wait for `announceLayouts`.
+   */
+  acceptCommit(commit: NativeAppliedCommit | null, published?: boolean): void;
+  /** Runs the layout handlers a commit left waiting for its publication. */
+  announceLayouts(): void;
   /** The scroll gestures queued since the last commit, to ride its context; Rust does the scrolling. */
   takeScroll(): NativeScrollInput | undefined;
   /** The scroll areas a selection drag can scroll, once a commit has been accepted. */

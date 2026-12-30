@@ -34,6 +34,7 @@ import {
   textOfChildren,
   utf8Offset,
 } from "./props.ts";
+import type { WebRewrite } from "./web-preset.ts";
 
 type Props = Readonly<Record<string, unknown>>;
 const NO_PROGRAMS: readonly number[] = Object.freeze([]);
@@ -45,6 +46,8 @@ function integer(value: number): SlicePropertyValue {
 export interface DirectSinkOptions {
   /** See `hostElementOf`. */
   readonly preflight: boolean;
+  /** Set for the web preset; see `hostElementOf`. */
+  readonly onRewrite?: ((rewrite: WebRewrite) => void) | undefined;
   readonly nodeAllocator: NodeAllocator;
   readonly transactionAllocator: TransactionAllocator;
   readonly classPolicy: ClassPolicy;
@@ -149,6 +152,10 @@ export class DirectSink {
   /** True when HTML tags are lowered as under Tailwind's reset. */
   get preflight(): boolean {
     return this.#options.preflight;
+  }
+
+  get onRewrite(): DirectSinkOptions["onRewrite"] {
+    return this.#options.onRewrite;
   }
 
   create(type: string, props: Props, owner = "", tag = type): DirectInstance {

@@ -235,6 +235,7 @@ impl StyleIR {
         Ok(style)
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(super) fn apply_authoring_growth(&mut self) -> Option<&'static str> {
         let (length, typed, property) = match self.layout.direction {
             LayoutAxis::Row => (&mut self.layout.width, &mut self.typed_width, "width"),

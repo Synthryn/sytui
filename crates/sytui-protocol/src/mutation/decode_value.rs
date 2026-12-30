@@ -1,11 +1,14 @@
 use super::model::{MUTATION_TAG_SET_PROPERTY, PropertyValue};
+#[cfg(feature = "unsent-mutations")]
 use super::validation::usize_from_u32;
-use super::wire_read::{read_i64, read_text, read_u32, read_u64, take};
-use crate::{
-    BoundedBytes, CodecError, ProtocolError, StyleParameterLength, StyleParameterSemanticColor,
-    StyleParameterValue,
-};
+#[cfg(feature = "unsent-mutations")]
+use super::wire_read::read_u64;
+use super::wire_read::{read_i64, read_text, read_u32, take};
+use crate::{BoundedBytes, CodecError, ProtocolError};
+#[cfg(feature = "unsent-mutations")]
+use crate::{StyleParameterLength, StyleParameterSemanticColor, StyleParameterValue};
 
+#[cfg(feature = "unsent-mutations")]
 pub(super) fn read_style_parameter_value(
     bytes: &[u8],
     cursor: &mut usize,

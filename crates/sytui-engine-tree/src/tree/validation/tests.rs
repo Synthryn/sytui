@@ -1,3 +1,7 @@
+use std::collections::BTreeMap;
+
+use sytui_protocol::PropertyValue;
+
 use super::*;
 
 fn retained_values(source: &str, capture: bool) -> BTreeMap<String, PropertyValue> {

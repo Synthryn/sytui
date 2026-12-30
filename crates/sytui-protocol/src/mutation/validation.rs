@@ -1,10 +1,8 @@
 use alloc::vec::Vec;
 
 use super::model::{
-    MUTATION_TAG_APPEND, MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_INSERT_BEFORE,
-    MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE, MUTATION_TAG_REMOVE_PROPERTY,
-    MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE,
-    MUTATION_TAG_SET_STYLE_AUTHORING, MUTATION_TAG_SET_STYLE_AUTHORING_THEME, Mutation,
+    MUTATION_TAG_APPEND, MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
+    MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, Mutation,
     MutationBatch,
 };
 use crate::{CURRENT_PROTOCOL_REVISION, CodecError, MAX_RECORDS, ProtocolError, ProtocolRevision};
@@ -78,40 +76,19 @@ fn validate_operation(operation: &Mutation) -> Result<(), ProtocolError> {
             invalid(MUTATION_TAG_REMOVE_PROPERTY)
         }
         Mutation::SetStyle { name, .. } if name.is_empty() => invalid(MUTATION_TAG_SET_STYLE),
-        Mutation::RemoveStyle { name, .. } if name.is_empty() => invalid(MUTATION_TAG_REMOVE_STYLE),
         Mutation::InsertText { text, .. } if text.is_empty() => invalid(MUTATION_TAG_INSERT_TEXT),
-        Mutation::DeleteText { length: 0, .. } => invalid(MUTATION_TAG_DELETE_TEXT),
-        Mutation::SetStyleParameter { parameter, value } => {
-            parameter.validate()?;
-            value.validate()?;
-            Ok(())
-        }
-        Mutation::SetStyleAuthoring { source, .. } => super::authoring::validate_kind(
-            source.as_ref(),
-            crate::StyleAuthoringKind::Node,
-            MUTATION_TAG_SET_STYLE_AUTHORING,
-        ),
-        Mutation::SetStyleAuthoringTheme { source, light, ascii, .. } => {
-            if source.is_none() && (*light || *ascii) {
-                return invalid(MUTATION_TAG_SET_STYLE_AUTHORING_THEME);
-            }
-            super::authoring::validate_kind(
-                source.as_ref(),
-                crate::StyleAuthoringKind::Theme,
-                MUTATION_TAG_SET_STYLE_AUTHORING_THEME,
-            )
-        }
-        Mutation::SetCustomPaint { value, .. } => {
-            if let Some(value) = value {
-                value.validate()?;
-            }
-            Ok(())
-        }
         Mutation::RegisterPrograms { .. }
         | Mutation::AttachPrograms { .. }
         | Mutation::RetirePrograms { .. }
         | Mutation::SetThemeScope { .. }
         | Mutation::RemoveThemeScope { .. } => super::programs::validate(operation),
+        #[cfg(feature = "unsent-mutations")]
+        Mutation::RemoveStyle { .. }
+        | Mutation::DeleteText { .. }
+        | Mutation::SetStyleParameter { .. }
+        | Mutation::SetStyleAuthoring { .. }
+        | Mutation::SetStyleAuthoringTheme { .. }
+        | Mutation::SetCustomPaint { .. } => super::unsent::validate(operation),
         _ => Ok(()),
     }
 }
