@@ -12,8 +12,10 @@ import {
   Heading,
   Icon,
   Image,
+  Input,
   Keyboard,
   Markdown,
+  NumberField,
   ScrollPanel,
   SelectionIndicator,
   SharedElement,
@@ -30,26 +32,91 @@ import {
 import type { ReactElement } from "react";
 import { PHOTO_JPEG } from "../image/photo.ts";
 import terminalSurfaceDoc from "../terminal-surface/terminal-surface.doc.tsx";
-import { axesOf, every } from "../shared/axes.ts";
+import {
+  axesOf,
+  every,
+  propState,
+  flagsOf,
+  DISABLED,
+  POINTED,
+  REST,
+  type StateProps,
+} from "../shared/axes.ts";
+import { useFieldHeld } from "../shared/held.ts";
 
 const groupSizes = every<FieldSize>()({ small: "Small", default: "Default", large: "Large" });
 
-export const groupAxes = axesOf({
-  rowName: "Orientation",
-  rows: every<"horizontal" | "vertical">()({ horizontal: "Horizontal", vertical: "Vertical" }),
-  sizes: groupSizes,
-  cell: 24,
-  draw: (row, size) => (
-    <Group
-      aria-label="Format"
-      size={size === "small" || size === "large" ? size : "default"}
-      {...(row === "vertical" ? { className: "flex flex-col gap-1" } : {})}
+const [, HOVER, , FOCUS] = POINTED;
+
+/** As the box of a field, which is where a `Group` shows its states. */
+function FieldBox(props: { size: FieldSize; state: StateProps }): ReactElement {
+  const held = useFieldHeld(props.size !== "small", props.state);
+  const { isDisabled, isInvalid, isReadOnly } = props.state;
+  return (
+    <NumberField
+      aria-label="Quantity"
+      defaultValue={2}
+      {...(isDisabled === true ? { isDisabled } : {})}
+      {...(isInvalid === true ? { isInvalid } : {})}
+      {...(isReadOnly === true ? { isReadOnly } : {})}
     >
-      <Button>Bold</Button>
-      <Button>Italic</Button>
-    </Group>
-  ),
-  code: (_row, size) => `<Group size="${size}">…</Group>`,
+      <Group size={props.size} className={`w-[18ch] ${held}`}>
+        <Input />
+        <Button slot="decrement" className="px-0">
+          <Icon name="minus" />
+        </Button>
+        <Button slot="increment" className="px-0">
+          <Icon name="plus" />
+        </Button>
+      </Group>
+    </NumberField>
+  );
+}
+
+export const groupAxes = axesOf({
+  rowName: "Holds",
+  rows: [
+    { id: "field", label: "A field" },
+    { id: "buttons", label: "Buttons" },
+  ],
+  sizes: groupSizes,
+  states: [
+    REST,
+    ...(HOVER === undefined ? [] : [HOVER]),
+    ...(FOCUS === undefined ? [] : [FOCUS]),
+    DISABLED,
+    propState("isInvalid", "Invalid"),
+    propState("isReadOnly", "Read-only"),
+  ],
+  omitted: {
+    isRequired: { omit: "Only the label of a field shows it." },
+    isPressed: { omit: "A box of controls is not pressed; what is in it is." },
+  },
+  cell: 24,
+  draw: (row, size, props) => {
+    const at = size === "small" || size === "large" ? size : "default";
+    if (row === "field") return <FieldBox size={at} state={props} />;
+    // A group of buttons draws no state of its own.
+    return Object.keys(props).length > 0 ? null : (
+      <Group aria-label="Format" size={at}>
+        <Button>Bold</Button>
+        <Button>Italic</Button>
+      </Group>
+    );
+  },
+  code: (row, size, props) =>
+    row === "field"
+      ? `<NumberField${flagsOf(props)}>
+  <Group${size === "default" ? "" : ` size="${size}"`}>
+    <Input />
+    <Button slot="decrement" />
+    <Button slot="increment" />
+  </Group>
+</NumberField>`
+      : `<Group aria-label="Format"${size === "default" ? "" : ` size="${size}"`}>
+  <Button>Bold</Button>
+  <Button>Italic</Button>
+</Group>`,
 });
 
 export const iconAxes = axesOf({
@@ -222,8 +289,9 @@ export const chartAxes = axesOf({
   rows: kinds,
   // Without a mode the chart takes the finest plot the terminal draws.
   sizeName: "Mode",
-  sizes: every<"default" | "blocks" | "braille" | "text" | "table">()({
+  sizes: every<"default" | "rows" | "blocks" | "braille" | "text" | "table">()({
     default: "Auto",
+    rows: "Rows",
     blocks: "Blocks",
     braille: "Braille",
     text: "Text",
@@ -233,7 +301,11 @@ export const chartAxes = axesOf({
   draw: (row, size) => (
     <Chart
       aria-label={`${row} chart`}
-      {...(size === "blocks" || size === "braille" || size === "text" || size === "table"
+      {...(size === "rows" ||
+      size === "blocks" ||
+      size === "braille" ||
+      size === "text" ||
+      size === "table"
         ? { mode: size }
         : {})}
       series={[

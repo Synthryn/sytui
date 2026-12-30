@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult } from "@synthryn/sytui/testing";
-import { componentThemeCss } from "@synthryn/sytui";
+import { Button, componentThemeCss } from "@synthryn/sytui";
 import { COMPONENT_DOCS } from "../src/docs/docs-registry.ts";
 import type { ComponentDoc } from "../src/docs/shared/doc.ts";
+import type { StateAxes, StateValue } from "../src/docs/shared/axes.ts";
+import type { ReactElement } from "react";
 import { Playground } from "../src/playground.tsx";
 import { countOf, StateGrid } from "../src/state-grid.tsx";
 
@@ -57,12 +59,13 @@ describe("state grids", () => {
   });
 
   it.each(grids)("%s draws every cell or says why not with a dash", async (name, _doc, axes) => {
+    const states = axes.states.filter((state) => state.playOnly !== true);
     const drawn = axes.sizes.flatMap((size) =>
       axes.rows.flatMap((row) =>
-        axes.states.map((state) => axes.render({ row: row.id, size: size.id, state })),
+        states.map((state) => axes.render({ row: row.id, size: size.id, state })),
       ),
     );
-    expect(drawn).toHaveLength(axes.sizes.length * axes.rows.length * axes.states.length);
+    expect(drawn).toHaveLength(axes.sizes.length * axes.rows.length * states.length);
     const view = await render(<StateGrid axes={axes} name={name} />, {
       columns: 160,
       rows: 200,
@@ -71,10 +74,57 @@ describe("state grids", () => {
     mounted.push(view);
     const dashes = view.frame().split("–").length - 1;
     expect(dashes, countOf(axes)).toBe(drawn.filter((cell) => cell === null).length);
-    for (const { label } of [...axes.sizes, ...axes.states, ...axes.rows].filter(
+    for (const { label } of [...axes.sizes, ...states, ...axes.rows].filter(
       ({ label: text }) => axes.rows.length > 1 || text !== axes.rows[0]?.label,
     ))
       expect(view.frame()).toContain(label);
+  });
+});
+
+/** The screen with one specimen alone on it, colours and attributes included. */
+const drawnAs = async (specimen: ReactElement | null): Promise<string> => {
+  // The button takes the focus an app gives its first control, so no specimen has it.
+  const view = await render(
+    <div className="flex flex-col">
+      <Button>Focus</Button>
+      {specimen}
+    </div>,
+    { columns: 70, rows: 24, tailwind: { theme: componentThemeCss() } },
+  );
+  const screen = view.ansi();
+  await view.unmount();
+  return screen;
+};
+
+/** Whether some row and size draws this state other than at rest. */
+async function differs(axes: StateAxes, state: StateValue): Promise<boolean> {
+  const [rest] = axes.states;
+  if (rest === undefined) return false;
+  for (const size of axes.sizes) {
+    for (const row of axes.rows) {
+      const at = { row: row.id, size: size.id };
+      const shown = axes.render({ ...at, state });
+      if (
+        shown !== null &&
+        (await drawnAs(shown)) !== (await drawnAs(axes.render({ ...at, state: rest })))
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+describe("a grid column", () => {
+  it.each(
+    COMPONENT_DOCS.flatMap((page) => [page, ...(page.parts ?? [])]).flatMap((doc) =>
+      doc.axes === undefined || doc.axes.gridless === true ? [] : [[doc.name, doc.axes] as const],
+    ),
+  )("of %s looks other than the default one", async (_name, axes) => {
+    const same: string[] = [];
+    for (const state of axes.states.slice(1)) {
+      if (state.playOnly !== true && !(await differs(axes, state))) same.push(state.label);
+    }
+    expect(same.join(", ")).toBe("");
   });
 });
 

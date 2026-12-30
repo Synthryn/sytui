@@ -40,6 +40,7 @@ const doc: ComponentDoc = {
     code: () => "<EmptyState><EmptyStateTitle>No results</EmptyStateTitle></EmptyState>",
   }),
   props: [
+    { name: "size", type: "number", description: "On EmptyStateIcon: its size in rows." },
     {
       name: "className",
       type: "string | function",

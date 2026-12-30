@@ -156,6 +156,7 @@ const doc: ComponentDoc = {
     },
   ],
   props: [
+    { name: "isReadOnly", type: "boolean", default: "false", description: "Cannot be changed." },
     { name: "id", type: "string", description: "Element id." },
     {
       name: "selectedKey",

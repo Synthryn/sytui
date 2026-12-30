@@ -111,13 +111,14 @@ describe("page grouping", () => {
   });
 
   it("opens the menu from the trigger on the Menu page", async () => {
-    const view = await mount(110, 60, "menu");
+    const view = await mount(110, 200, "menu");
     // The first "Actions" button is the playground's trigger; the grid repeats the name below.
     const [trigger] = view.getAllByRole("button", { name: "Actions" });
     if (trigger === undefined) throw new Error("no trigger");
-    expect(view.queryByRole("menuitem", { name: "Rename" })).toBeNull();
+    // The grid below holds a menu open for the picture; only the trigger moves the focus into one.
+    expect(view.focused()?.name).not.toBe("Rename");
     await view.user.press(trigger);
-    expect(view.queryByRole("menuitem", { name: "Rename" })).not.toBeNull();
+    expect(view.focused()?.name).toBe("Rename");
   });
 });
 

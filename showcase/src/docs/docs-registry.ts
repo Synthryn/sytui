@@ -54,6 +54,10 @@ import linkDoc from "./link/link.doc.tsx";
 import listBoxItemDoc from "./list-box/list-box-item.doc.tsx";
 import listBoxSectionDoc from "./list-box/list-box-section.doc.tsx";
 import listBoxDoc from "./list-box/list-box.doc.tsx";
+import contextMenuTriggerDoc from "./menu/context-menu-trigger.doc.tsx";
+import resizableHandleDoc from "./resizable-panes/resizable-handle.doc.tsx";
+import sidebarItemDoc from "./sidebar/sidebar-item.doc.tsx";
+import sidebarTriggerDoc from "./sidebar/sidebar-trigger.doc.tsx";
 import menuItemDoc from "./menu/menu-item.doc.tsx";
 import menuSectionDoc from "./menu/menu-section.doc.tsx";
 import menuTriggerDoc from "./menu/menu-trigger.doc.tsx";
@@ -200,7 +204,14 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   withParts(selectDoc, selectValueDoc),
   comboBoxDoc,
   autocompleteDoc,
-  withParts(menuDoc, menuTriggerDoc, menuItemDoc, menuSectionDoc, submenuTriggerDoc),
+  withParts(
+    menuDoc,
+    menuTriggerDoc,
+    contextMenuTriggerDoc,
+    menuItemDoc,
+    menuSectionDoc,
+    submenuTriggerDoc,
+  ),
   toolbarDoc,
   withParts(breadcrumbsDoc, breadcrumbDoc),
   withParts(disclosureDoc, disclosureGroupDoc, disclosurePanelDoc),
@@ -214,8 +225,8 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   chipDoc,
   noticeDoc,
   emptyStateDoc,
-  resizablePanesDoc,
-  sidebarDoc,
+  withParts(resizablePanesDoc, resizableHandleDoc),
+  withParts(sidebarDoc, sidebarItemDoc, sidebarTriggerDoc),
   withParts(tokenFieldDoc, tokenInputDoc),
   withParts(hoverCardDoc, hoverCardTriggerDoc),
   paginationDoc,

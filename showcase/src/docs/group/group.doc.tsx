@@ -67,6 +67,18 @@ const doc: ComponentDoc = {
     },
   ],
   props: [
+    {
+      name: "isReadOnly",
+      type: "boolean",
+      default: "false",
+      description: "The field's value cannot change.",
+    },
+    {
+      name: "isRequired",
+      type: "boolean",
+      default: "false",
+      description: "The field needs a value.",
+    },
     { name: "id", type: "string", description: "Element id." },
     {
       name: "isDisabled",

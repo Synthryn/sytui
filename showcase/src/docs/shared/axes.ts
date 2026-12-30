@@ -5,13 +5,20 @@ export interface StateProps {
   readonly "data-hovered"?: "true";
   readonly "data-pressed"?: "true";
   readonly "data-focus-visible"?: "true";
+  readonly "data-dragging"?: "true";
   readonly isDisabled?: true;
   readonly isPending?: true;
   readonly isInvalid?: true;
   readonly isReadOnly?: true;
   readonly isSelected?: true;
+  readonly isRequired?: true;
+  readonly isNonModal?: true;
   readonly isKeyboardDismissDisabled?: true;
   readonly orientation?: "vertical";
+  readonly side?: "right";
+  readonly withHandle?: true;
+  readonly "aria-current"?: "page";
+  readonly isDateUnavailable?: (date: { day: number }) => boolean;
 }
 
 /** Holds the layer of an overlay or a picker open or shut; empty, the component decides. */
@@ -29,6 +36,8 @@ export interface StateValue extends AxisValue {
   /** `held`: a state only the pointer or the keyboard can cause, held still here. `prop`: one the author sets. */
   readonly kind: "rest" | "held" | "prop";
   readonly props: StateProps;
+  /** Changes what the component does, not how it looks: a switch in the playground, no column. */
+  readonly playOnly?: true;
 }
 
 export interface Specimen {
@@ -59,6 +68,8 @@ export interface StateAxes {
   readonly across?: "states" | "rows";
   /** The narrowest column that shows a specimen whole. */
   readonly cell: number;
+  /** Rows every specimen gets, for one that opens a layer beside itself. */
+  readonly tall?: number;
   /** One specimen; `null` where the component has no such state, which the grid shows as a dash. */
   readonly render: (at: Specimen) => ReactElement | null;
   /** The specimen on the playground's stage, live and with room; `render` without it. */
@@ -96,6 +107,13 @@ const HELD = {
 
 export const REST: StateValue = { id: "default", label: "Default", kind: "rest", props: {} };
 
+/** A state the author sets with a prop of the same name. */
+export const propState = (
+  id: "isDisabled" | "isInvalid" | "isReadOnly" | "isRequired",
+  label: string,
+): StateValue => ({ id, label, kind: "prop", props: { [id]: true } });
+export const DISABLED = propState("isDisabled", "Disabled");
+
 /**
  * The states of a component from its own render props: a label for each flag, or the reason it has
  * none. A new flag stops compiling here.
@@ -115,11 +133,28 @@ export const statesOf =
     }),
   ];
 
+/** Rest, then what the pointer and the keyboard do to a row, a tab or a thumb, held still. */
+export const POINTED = statesOf<{
+  isHovered: boolean;
+  isPressed: boolean;
+  isFocusVisible: boolean;
+}>()({ isHovered: "Hover", isPressed: "Pressed", isFocusVisible: "Focus" });
+
+/** The `data-*` marks of a held state, for the one part of a component that takes them. */
+export const marksOf = (props: StateProps): StateProps =>
+  Object.fromEntries(Object.entries(props).filter(([name]) => name.startsWith("data-")));
+
 /** The attributes that switch on a state, as they are written in code: ` isDisabled`. */
 export const flagsOf = (props: StateProps): string =>
   Object.entries(props)
     .filter(([name]) => !name.startsWith("data-"))
-    .map(([name, value]) => (typeof value === "string" ? ` ${name}="${value}"` : ` ${name}`))
+    .map(([name, value]) =>
+      typeof value === "string"
+        ? ` ${name}="${value}"`
+        : typeof value === "function"
+          ? ` ${name}={weekend}`
+          : ` ${name}`,
+    )
     .join("");
 
 interface Plain {
@@ -136,12 +171,12 @@ interface Plain {
   readonly gridless?: true;
   readonly across?: "states" | "rows";
   readonly cell: number;
-  /** One specimen; `live` on the playground's stage, where it takes the Tab key. */
+  readonly tall?: number;
+  /** One specimen; on the playground's stage `open` holds its layer. */
   readonly draw: (
     row: string,
     size: string,
     props: StateProps,
-    live: boolean,
     open: OpenProps,
   ) => ReactElement | null;
   readonly code: (row: string, size: string, props: StateProps) => string;
@@ -159,13 +194,13 @@ export const axesOf = (plain: Plain): StateAxes => ({
   ...(plain.omitted === undefined ? {} : { omitted: plain.omitted }),
   ...(plain.opens === undefined ? {} : { opens: plain.opens }),
   ...(plain.across === undefined ? {} : { across: plain.across }),
-  render: (at) => plain.draw(at.row, at.size, at.state.props, false, {}),
-  stage: (at, props, open) =>
-    plain.draw(at.row, at.size, props, true, open) ?? createElement(Fragment),
+  ...(plain.tall === undefined ? {} : { tall: plain.tall }),
+  render: (at) => plain.draw(at.row, at.size, at.state.props, {}),
+  stage: (at, props, open) => plain.draw(at.row, at.size, props, open) ?? createElement(Fragment),
   code: (at, props) => plain.code(at.row, at.size, props),
 });
 
-/** An open layer would cover its neighbours, so a grid shows the trigger. */
+/** A modal layer covers the whole screen, so only one can be open: the playground holds it. */
 export const PRESS_TO_OPEN: Readonly<Record<string, Omitted>> = {
   isOpen: { omit: "Press the trigger, or switch on Open in the example." },
 };

@@ -58,6 +58,12 @@ const doc: ComponentDoc = {
   ],
   props: [
     {
+      name: "size",
+      type: '"small" | "default" | "large"',
+      default: '"default"',
+      description: "The height of its controls.",
+    },
+    {
       name: "items",
       type: "Iterable<T>",
       description: "The objects a function child turns into tabs.",

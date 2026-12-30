@@ -33,6 +33,12 @@ const doc: ComponentDoc = {
     "The stack of a queue's visible toasts, on the system layer above any modal and pinned bottom-right. Pointer hover or keyboard focus inside holds the timeouts.",
   Demo,
   props: [
+    {
+      name: "placement",
+      type: '"top start" | "top center" | "top end" | "bottom start" | "bottom center" | "bottom end"',
+      default: '"bottom end"',
+      description: "The corner or edge the messages gather at.",
+    },
     { name: "id", type: "string", description: "Element id." },
     { name: "queue", type: "ToastQueue<Content>", description: "The queue the region shows." },
     {
