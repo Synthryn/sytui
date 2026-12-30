@@ -73,6 +73,8 @@ pub(super) enum NativeTerminalMode {
     /// A physical terminal whose frames render in a footer of this many rows on the main screen.
     PhysicalSplitFooter(Renderer, SplitFooterSettings, PixelSettings),
     Headless,
+    /// Headless, laid out as for pictures: frames stay text. For the test harness.
+    HeadlessPictureLayout,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -311,6 +313,8 @@ pub(super) struct NativeTerminal {
     behind_tmux: bool,
     /// What the host lets pixels draw, whatever graphics the route shows.
     pixels: PixelSettings,
+    /// Lay frames out for pictures that are never drawn; see `NativeTerminalMode`.
+    previews_pictures: bool,
     vt_controls_allowed: bool,
     host_route_witness: Option<crate::NativeHostRouteWitness>,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,

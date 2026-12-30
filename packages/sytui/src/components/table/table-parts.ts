@@ -1,4 +1,4 @@
-import { useAscii } from "../../react/root-context.ts";
+import { useAscii, useDrawing } from "../../react/root-context.ts";
 import { cn } from "../../jsx/class-names.ts";
 import * as React from "react";
 import {
@@ -179,6 +179,7 @@ const ROW_SIZE: Readonly<Record<TableSize, string>> = {
 /**
  * On the pixel route a row's line is drawn at the foot of its own row of cells, not through the
  * middle of it: the content moves half a row down to stand in the middle between two lines.
+ * The terminal's own text stays on its row, so nothing moves around it.
  */
 const ROW_CENTRED = "pixel:*:translate-y-[0.5lh]";
 
@@ -203,6 +204,7 @@ export interface RowViewProps {
 export const TableRow = memo(function TableRow(props: RowViewProps): ReactElement {
   const { node, manager, dnd } = props;
   const rowProps = propsOf<RowProps>(node);
+  const drawing = useDrawing();
   const item = useListItem({
     manager,
     node,
@@ -213,7 +215,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     defaultClassName: cn(
       ROW_CLASS_NAME,
       ROW_SIZE[props.size],
-      props.height === null && props.size !== "small" && ROW_CENTRED,
+      props.height === null && props.size !== "small" && drawing !== "mixed" && ROW_CENTRED,
     ),
     dnd:
       dnd?.enabled === true

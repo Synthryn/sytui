@@ -215,9 +215,13 @@ impl NativeTerminal {
 
     /// Whether the next frame is laid out for pictures: they are drawn, or a terminal known to
     /// draw them is still proving it, so that its page is laid out once. Any other terminal keeps
-    /// the cell layout until the proof. Opens the pending window with the first frame.
+    /// the cell layout until the proof. Opens the pending window with the first frame. This
+    /// decides `pixel:` and `cell:`, and matches the route the host is told.
     pub(crate) fn lays_out_for_pictures(&self) -> bool {
-        self.renders_kitty_graphics() || (self.graphics_pending_window() && self.expects_pictures)
+        self.previews_pictures
+            || (self.places_pictures()
+                && (self.renders_kitty_graphics()
+                    || (self.graphics_pending_window() && self.expects_pictures)))
     }
 
     /// Records that a frame left its fallbacks blank: the host repaints when the window ends.

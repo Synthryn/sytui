@@ -49,6 +49,7 @@ impl Engine {
         // The rows are cell text: proportional pixel metrics would size boxes narrower than the
         // cells that fill them and clip what they hold.
         copy.set_pixel_text(false);
+        copy.set_pixel_route(false);
         copy.clear_all_dirty();
         copy.clear_layout_cache();
         copy.clear_intrinsic_measurements();

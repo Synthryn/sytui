@@ -70,6 +70,14 @@ export interface RenderOptions {
    */
   readonly styleEnvironment?: StyleEnvironment;
   /**
+   * `"kitty"`: the app answers as on the pixel route, while the frames stay text. `pixel:` applies
+   * and `cell:` does not, `useEnvironment().graphics.renderer` says `kitty`, and components draw as
+   * they do there. No picture is drawn: surfaces, images and pixel text do not show, text stands on
+   * whole cells and `translate` does not move it. `@synthryn/sytui/testing/pixels` captures those.
+   * Default `"cell"`.
+   */
+  readonly renderer?: "cell" | "kitty";
+  /**
    * Wheel acceleration and gliding, with the clock they run on. The harness defaults to one row per
    * wheel report and no gliding, so `user.scroll(target, rows)` moves exactly `rows`.
    */
@@ -299,7 +307,7 @@ export async function render(
       ...footerOptions(options),
       nativeSession: observedHeadlessNativeSession((session) => {
         advanceClock = session.testAdvanceMotionClock?.bind(session);
-      }),
+      }, options.renderer === "kitty"),
       environment: terminalEnvironment(options),
       input,
       output,

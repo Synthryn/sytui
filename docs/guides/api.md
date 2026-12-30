@@ -1275,6 +1275,10 @@ holds keys, and `action: "tap"` taps. `render` also takes `keymap`, `keymapOptio
 `styleEnvironment` (`colorDepth: "truecolor"` for exact colours), `scrollFeel`, `onError`, and
 `screenMode: "split-footer"` with `footerHeight` and `footerMaxHeight` (read `view.scrollback()` and
 `view.footerRows()`). `view.ansi()` and `view.html()` give the frame with its colours.
+`renderer: "kitty"` makes the app answer as on the pixel route while the frames stay text: `pixel:`
+applies and `cell:` does not, `useEnvironment().graphics.renderer` says `kitty` and components draw
+as they do there. No pictures are drawn and `translate` moves nothing;
+[`testing/pixels`](#pictures-and-pixels) captures those.
 `expectUsable(view)` tabs through the view and fails on a control without a name, one that shows no
 focus or cannot be reached, and similar faults. `npx sytui test` runs `*.test.ts(x)` files; see
 [testing in CI](testing-ci.md). As under `run()`, a frame is published before its layout

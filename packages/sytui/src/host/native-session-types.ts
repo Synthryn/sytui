@@ -27,6 +27,8 @@ export interface NativeSessionOptions {
   readonly terminalText?: boolean;
   /** Solve layout in fractions of a device pixel where pixels draw the text, not in cells. */
   readonly pixelLayout?: boolean;
+  /** Lay a headless session's frames out for pictures that are never drawn. For tests. */
+  readonly previewPictureLayout?: boolean;
 }
 
 interface NativeInputParserOptions {

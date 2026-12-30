@@ -273,7 +273,9 @@ impl EngineState {
                 }
             }
         }
-        if measured == self.program_eval.container_fed {
+        // A frame drawn again on another route has no batch that would have fed it.
+        let grid = self.frame_route == crate::tree::FrameRoute::Cells;
+        if measured == self.program_eval.container_fed && self.program_eval.grid_fed == Some(grid) {
             return Ok(false);
         }
         self.program_eval.container_columns = measured;

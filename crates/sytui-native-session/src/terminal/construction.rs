@@ -130,6 +130,11 @@ impl NativeTerminal {
         Self::new_injected(columns, rows, maximum_output)
     }
 
+    /// Lay every frame out for pictures, though none is drawn.
+    pub(crate) const fn preview_picture_layout(&mut self) {
+        self.previews_pictures = true;
+    }
+
     pub(crate) fn from_physical(
         physical: &PhysicalTerminal,
         maximum_output: usize,
@@ -241,6 +246,7 @@ impl NativeTerminal {
             graphics_route,
             behind_tmux: false,
             pixels: PixelSettings::default(),
+            previews_pictures: false,
             vt_controls_allowed,
             host_route_witness: None,
             restoration_owner,

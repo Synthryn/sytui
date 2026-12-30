@@ -309,7 +309,9 @@ impl EngineState {
         dirty.extend(engine.set_forced_colors(environment.forced_colors).dirty);
         dirty.extend(engine.set_contrast(environment.contrast).dirty);
         dirty.extend(engine.set_portrait(portrait).dirty);
-        dirty.extend(engine.set_grid(Some(!self.pixel_text)).dirty);
+        let grid = self.frame_route == crate::tree::FrameRoute::Cells;
+        dirty.extend(engine.set_grid(Some(grid)).dirty);
+        self.program_eval.grid_fed = Some(grid);
         self.program_eval.environment_fed = Some((columns, environment));
 
         let wanted = self.program_eval.container_columns.clone();

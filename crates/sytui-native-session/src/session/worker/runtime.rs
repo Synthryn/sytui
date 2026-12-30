@@ -104,6 +104,15 @@ impl WorkerRuntime {
             NativeTerminalMode::Headless => {
                 NativeTerminal::new_headless(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?
             }
+            NativeTerminalMode::HeadlessPictureLayout => {
+                let mut terminal = NativeTerminal::new_headless(
+                    DEFAULT_COLUMNS,
+                    DEFAULT_ROWS,
+                    DEFAULT_OUTPUT_BYTES,
+                )?;
+                terminal.preview_picture_layout();
+                terminal
+            }
         };
         #[cfg(test)]
         let terminal = if trusted_graphics {

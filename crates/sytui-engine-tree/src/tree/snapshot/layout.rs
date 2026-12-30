@@ -309,6 +309,7 @@ impl Engine {
         if self.state.revision != fork.state.revision
             || self.state.pixel_text != fork.state.pixel_text
             || self.state.layout_grid != fork.state.layout_grid
+            || self.state.frame_route != fork.state.frame_route
             || self.state.text_sizing != fork.state.text_sizing
         {
             return;
