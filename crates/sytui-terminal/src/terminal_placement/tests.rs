@@ -15,7 +15,7 @@ fn fixture() -> Fixture {
     let mut resources = GraphicsResourceLedger::new();
     let bytes = [1_u8; 256];
     let key = resources
-        .insert(GraphicsResourceInput::new(
+        .insert(&GraphicsResourceInput::new(
             GraphicsResourceId::new(1).expect("resource id"),
             GraphicsResourceKind::Media,
             GraphicsEncoding::RawRgba,
@@ -33,7 +33,7 @@ fn second_image(fixture: &mut Fixture) -> TerminalImageResidency {
     let bytes = [2_u8; 256];
     let key = fixture
         .resources
-        .insert(GraphicsResourceInput::new(
+        .insert(&GraphicsResourceInput::new(
             GraphicsResourceId::new(2).expect("resource id"),
             GraphicsResourceKind::Media,
             GraphicsEncoding::RawRgba,
@@ -235,7 +235,7 @@ fn replaced_image_invalidates_existing_placement_on_update() {
         .expect("placement");
     let replacement = fixture
         .resources
-        .replace(GraphicsResourceInput::new(
+        .replace(&GraphicsResourceInput::new(
             GraphicsResourceId::new(1).expect("resource id"),
             GraphicsResourceKind::Media,
             GraphicsEncoding::RawRgba,
@@ -336,7 +336,7 @@ fn observations_keep_unrelated_placements_when_an_image_is_replaced() {
         .expect("unrelated");
     let replacement = fixture
         .resources
-        .replace(GraphicsResourceInput::new(
+        .replace(&GraphicsResourceInput::new(
             GraphicsResourceId::new(1).expect("resource id"),
             GraphicsResourceKind::Media,
             GraphicsEncoding::RawRgba,

@@ -135,7 +135,7 @@ impl NativeTerminal {
         // The bridge measures the exact compressed upload against the output
         // limit; resident images are not re-sent, so no estimate is made here.
         plan.resources = resident_graphics_resources(graphics, &plan);
-        plan.split_oversized_resources();
+        plan.split_oversized_resources(&mut crate::lock::lock(&self.picture_facts));
         let plan = Arc::new(plan);
         *crate::lock::lock(&self.lowered_graphics) = Some((graphics.clone(), Arc::clone(&plan)));
         Some(plan)
@@ -304,8 +304,8 @@ impl NativeTerminal {
                 graphics.budget().max_encoded_bytes
             });
         let plan = graphics.and_then(|graphics| self.committed_graphics_plan(graphics));
-        // This write is the last reader of the commit's plan, so its copy of the pixels goes
-        // with it instead of staying resident until the next commit.
+        // This write is the last reader of the commit's plan, so its hold on the pixels goes with
+        // it instead of keeping them resident until the next commit.
         if let Ok(lowered) = self.lowered_graphics.get_mut() {
             *lowered = None;
         }
@@ -479,7 +479,7 @@ fn resident_graphics_resources(
             generation: resource.resource().generation(),
             width: resource.width(),
             height: resource.height(),
-            rgba: resource.rgba().to_owned(),
+            rgba: resource.pixels().clone(),
         });
     }
     resources

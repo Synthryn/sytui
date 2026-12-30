@@ -265,13 +265,13 @@ impl KittyTempFileLedger {
         self.pending.iter().map(|file| file.path().to_owned()).collect()
     }
 
-    /// Whether another file may be handed to the terminal.
+    /// How many more files may be handed to the terminal.
     ///
     /// A file is never removed to make room: the terminal reads it some time
     /// after the command naming it, and a missing file is a refused image.
-    pub fn has_room(&mut self) -> bool {
+    pub fn room(&mut self) -> usize {
         self.sweep();
-        self.pending.len() < MAX_PENDING_KITTY_TEMP_FILES
+        MAX_PENDING_KITTY_TEMP_FILES.saturating_sub(self.pending.len())
     }
 
     /// Track a file whose path was just handed to the terminal.
@@ -329,19 +329,19 @@ mod tests {
         let consumed = KittyTempFile::create(b"a").expect("create");
         fs::remove_file(consumed.path()).expect("terminal removes");
         ledger.retain(consumed);
-        assert!(ledger.has_room());
+        assert_eq!(ledger.room(), MAX_PENDING_KITTY_TEMP_FILES);
         assert!(ledger.is_empty(), "the consumed file left the ledger");
         let first = KittyTempFile::create(b"b").expect("create");
         let first_path = first.path().to_owned();
         ledger.retain(first);
         for _ in 1..MAX_PENDING_KITTY_TEMP_FILES {
-            assert!(ledger.has_room());
+            assert_ne!(ledger.room(), 0);
             ledger.retain(KittyTempFile::create(b"c").expect("create"));
         }
-        assert!(!ledger.has_room(), "a full ledger refuses another file");
+        assert_eq!(ledger.room(), 0, "a full ledger refuses another file");
         assert!(first_path.exists(), "the terminal has not read the oldest file yet");
         fs::remove_file(&first_path).expect("terminal removes");
-        assert!(ledger.has_room(), "a consumed file makes room");
+        assert_eq!(ledger.room(), 1, "a consumed file makes room");
         let survivors = ledger.paths();
         drop(ledger);
         assert!(survivors.iter().all(|path| !path.exists()), "dropping the ledger cleans up");

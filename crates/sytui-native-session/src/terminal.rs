@@ -316,10 +316,12 @@ pub(super) struct NativeTerminal {
     restoration_owner: Arc<NativeTerminalRestorationOwner>,
     graphics: KittyFrameBridge,
     /// The plan last lowered for Kitty and what it was lowered from. One commit asks for the
-    /// same lowering three times (the deferral verdict it is composed under, the deferred
-    /// count, the write), and each lowering copies every resident image.
+    /// same lowering three times: the deferral verdict it is composed under, the deferred
+    /// count and the write.
     lowered_graphics:
         Mutex<Option<(sytui_engine::GraphicsFramePlan, Arc<sytui_terminal::KittyFramePlan>)>>,
+    /// What the last lowering read from its large pictures, for the next one to split them by.
+    picture_facts: Mutex<sytui_terminal::KittyPictureFacts>,
     /// What [`Self::prepare_graphics_uploads`] computed for the plan it was given, until the
     /// next write takes it or a discarded frame drops it.
     prepared_uploads: Option<sytui_terminal::KittyPreparedUploads>,

@@ -3,13 +3,12 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
-    sync::Arc,
 };
 
 use crate::{
     GraphicsBudget, GraphicsBudgetError, GraphicsBudgetLimit, MAX_CROSS_PLANE_DAMAGE_REGIONS,
     PaintError, PaintIR, PaintRect, PaintResourceRef, PixelGeometry, PixelGeometryIdentity,
-    PixelPlacement,
+    PixelPlacement, SharedPixels,
 };
 
 /// Maximum damage regions retained by one graphics frame plan.
@@ -42,7 +41,7 @@ pub struct GraphicsFrameResource {
     pub(super) resource: PaintResourceRef,
     pub(super) width: u32,
     pub(super) height: u32,
-    pub(super) rgba: Arc<[u8]>,
+    pub(super) rgba: SharedPixels,
 }
 
 /// One visible or retired placement intent in a graphics frame.

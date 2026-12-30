@@ -1,6 +1,8 @@
 //! Graphics resource identities, bounds, statistics and errors.
 
-use std::{collections::BTreeMap, fmt, sync::Arc};
+use std::{collections::BTreeMap, fmt};
+
+use sytui_engine::SharedPixels;
 
 use crate::{
     GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceKind,
@@ -81,8 +83,6 @@ pub enum GraphicsResourceErrorKind {
     ArithmeticOverflow,
     /// The generation namespace is exhausted.
     GenerationExhausted,
-    /// The backing byte allocation could not be reserved.
-    AllocationFailed,
     /// The requested resource identity is not retained.
     Missing,
     /// The requested generation is not current.
@@ -165,11 +165,6 @@ pub enum GraphicsResourceError {
         /// Operation that overflowed.
         operation: GraphicsResourceArithmetic,
     },
-    /// The backing content allocation could not be reserved.
-    AllocationFailed {
-        /// Requested bytes.
-        bytes: usize,
-    },
     /// No current resource has this identity.
     Missing {
         /// Missing application identity.
@@ -221,7 +216,6 @@ impl GraphicsResourceError {
             Self::MemoryLimitExceeded { .. } => GraphicsResourceErrorKind::MemoryLimitExceeded,
             Self::ArithmeticOverflow { .. } => GraphicsResourceErrorKind::ArithmeticOverflow,
             Self::GenerationExhausted => GraphicsResourceErrorKind::GenerationExhausted,
-            Self::AllocationFailed { .. } => GraphicsResourceErrorKind::AllocationFailed,
             Self::Missing { .. } => GraphicsResourceErrorKind::Missing,
             Self::StaleGeneration { .. } => GraphicsResourceErrorKind::StaleGeneration,
             Self::IdentityCollision { .. } | Self::ContentHashCollision => {
@@ -267,9 +261,6 @@ impl fmt::Display for GraphicsResourceError {
             }
             Self::ArithmeticOverflow { operation } => {
                 write!(f, "graphics resource {operation:?} arithmetic overflowed")
-            }
-            Self::AllocationFailed { bytes } => {
-                write!(f, "graphics resource allocation of {bytes} bytes failed")
             }
             Self::Missing { id } => write!(f, "graphics resource {id:?} is missing"),
             Self::StaleGeneration { id, expected, actual } => write!(
@@ -358,7 +349,7 @@ pub(super) struct ContentBlob {
     pub(super) kind: GraphicsResourceKind,
     pub(super) format: GraphicsEncoding,
     pub(super) dimensions: GraphicsDimensions,
-    pub(super) bytes: Arc<[u8]>,
+    pub(super) bytes: SharedPixels,
     pub(super) resources: usize,
 }
 

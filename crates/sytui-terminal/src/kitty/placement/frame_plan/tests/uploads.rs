@@ -11,7 +11,7 @@ fn image_plan() -> Arc<KittyFramePlan> {
     let mut plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
     plan.resources[0].width = 16;
     plan.resources[0].height = 16;
-    plan.resources[0].rgba = [200, 30, 90, 255].repeat(16 * 16);
+    plan.resources[0].rgba = [200, 30, 90, 255].repeat(16 * 16).into();
     Arc::new(plan)
 }
 
@@ -122,7 +122,7 @@ fn a_temporary_file_route_prepares_no_payload() {
         7,
         1,
     ));
-    let plan = image_plan();
+    let plan = sized_plan(64, 64, vec![7; 64 * 64 * 4]);
     let bridge = KittyFrameBridge::new();
     let before = payloads_built();
     let uploads = bridge.prepare_uploads(Arc::clone(&plan), &graphics, &mut || false);
@@ -147,7 +147,7 @@ fn sized_plan(width: u32, height: u32, rgba: Vec<u8>) -> Arc<KittyFramePlan> {
     let mut plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
     plan.resources[0].width = width;
     plan.resources[0].height = height;
-    plan.resources[0].rgba = rgba;
+    plan.resources[0].rgba = rgba.into();
     Arc::new(plan)
 }
 
@@ -193,10 +193,10 @@ fn a_frame_given_part_of_its_uploads_is_the_bytes_of_an_unprepared_one() {
     let mut plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
     plan.resources[0].width = 16;
     plan.resources[0].height = 16;
-    plan.resources[0].rgba = [200, 30, 90, 255].repeat(16 * 16);
+    plan.resources[0].rgba = [200, 30, 90, 255].repeat(16 * 16).into();
     plan.resources.push(KittyFrameResource {
         id: 2,
-        rgba: [10, 220, 40, 255].repeat(16 * 16),
+        rgba: [10, 220, 40, 255].repeat(16 * 16).into(),
         ..plan.resources[0].clone()
     });
     plan.placements.push(KittyFramePlacement {

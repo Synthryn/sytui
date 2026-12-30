@@ -260,7 +260,7 @@ fn a_text_cell_keeps_its_background_where_the_image_is_not_one_other_colour() {
         let mut plan = row_plan(0);
         plan.resources[0].width = 6;
         plan.resources[0].rgba =
-            [[9, 9, 9, 255, 9, 9, 9, 255], pixels, [9, 9, 9, 255, 9, 9, 9, 255]].concat();
+            [[9, 9, 9, 255, 9, 9, 9, 255], pixels, [9, 9, 9, 255, 9, 9, 9, 255]].concat().into();
         let mut bridge = placeholder_bridge(false);
         bridge.set_placeholder_backdrop(Some(written_backdrop(&[(1, 0)])));
         let (_, frame) =
@@ -276,7 +276,7 @@ fn a_text_cell_keeps_its_background_where_the_image_is_not_one_other_colour() {
 fn a_text_cell_under_a_scrim_is_written_again_over_its_dimmed_background() {
     let (text, graphics) = proof();
     let mut plan = row_plan(0);
-    plan.resources[0].rgba = vec![0, 0, 0, 128];
+    plan.resources[0].rgba = vec![0, 0, 0, 128].into();
     let mut bridge = placeholder_bridge(false);
     let own = crate::KittyPlaceholderBackground::Rgb(200, 100, 50);
     bridge.set_placeholder_backdrop(Some(

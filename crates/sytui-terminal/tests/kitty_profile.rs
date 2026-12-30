@@ -397,7 +397,7 @@ fn frame_plan(
             generation: 1,
             width: 16,
             height: 8,
-            rgba: vec![255; 16 * 8 * 4],
+            rgba: vec![255; 16 * 8 * 4].into(),
         }],
         placements: vec![
             KittyFramePlacement {

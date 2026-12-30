@@ -22,7 +22,7 @@ fn surface(id: u64, x: u32, word: u32) -> KittyFramePlan {
         }
     }
     plan.resources[0] =
-        KittyFrameResource { id, generation: id, width: WIDTH, height: HEIGHT, rgba };
+        KittyFrameResource { id, generation: id, width: WIDTH, height: HEIGHT, rgba: rgba.into() };
     plan.placements[0].resource_id = id;
     plan.placements[0].resource_generation = id;
     plan
@@ -112,7 +112,7 @@ fn a_surface_that_changed_everywhere_is_edited_as_one_whole_rectangle() {
         .prepare(b"cells", &surface(1, 4, 8), Some(&text), Some(&graphics))
         .expect("first frame");
     let mut replacement = surface(2, 4, 8);
-    replacement.resources[0].rgba = [90, 10, 10, 255].repeat((WIDTH * HEIGHT) as usize);
+    replacement.resources[0].rgba = [90, 10, 10, 255].repeat((WIDTH * HEIGHT) as usize).into();
     let (_, second) =
         bridge.prepare(b"cells", &replacement, Some(&text), Some(&graphics)).expect("second frame");
     assert_eq!(commands(second.as_bytes(), b"a=t,"), 0);
@@ -182,10 +182,12 @@ fn each_new_surface_edits_the_retiring_one_it_resembles() {
     let mut next = pair(3, 4, 4, 30);
     for resource in &mut next.resources {
         let column = if resource.id == 3 { 12 } else { 38 };
-        for row in 4..8 {
-            let at = ((row * WIDTH + column) * 4) as usize;
-            resource.rgba[at..at + 16].copy_from_slice(&[250; 16]);
-        }
+        redraw(&mut resource.rgba, |rgba| {
+            for row in 4..8 {
+                let at = ((row * WIDTH + column) * 4) as usize;
+                rgba[at..at + 16].copy_from_slice(&[250; 16]);
+            }
+        });
     }
     let (bridge, second) =
         bridge.prepare(b"cells", &next, Some(&text), Some(&graphics)).expect("second frame");
@@ -204,7 +206,7 @@ fn an_adopted_image_keeps_its_placement_while_another_image_is_freed() {
     let mut first = surface(1, 4, 8);
     let mut other = surface(2, 30, 8);
     other.resources[0].height = HEIGHT / 2;
-    other.resources[0].rgba.truncate((WIDTH * HEIGHT * 2) as usize);
+    redraw(&mut other.resources[0].rgba, |rgba| rgba.truncate((WIDTH * HEIGHT * 2) as usize));
     other.placements[0].id = 2;
     other.placements[0].source_order = 1;
     first.resources.append(&mut other.resources);

@@ -210,7 +210,7 @@ fn local_kitty_plan(plan: &GraphicsFramePlan) -> KittyFramePlan {
             generation: resource.resource().generation(),
             width: resource.width(),
             height: resource.height(),
-            rgba: resource.rgba().to_vec(),
+            rgba: resource.pixels().clone(),
         })
         .collect();
     let placements = plan

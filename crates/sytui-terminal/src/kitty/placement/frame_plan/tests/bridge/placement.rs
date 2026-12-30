@@ -131,8 +131,13 @@ fn leaving_the_near_visible_set_retires_the_image_after_cells() {
 #[test]
 fn recycled_application_placement_keeps_the_other_resident_resource() {
     let (text, graphics) = proof();
-    let second_resource =
-        KittyFrameResource { id: 2, generation: 1, width: 1, height: 1, rgba: vec![1, 2, 3, 4] };
+    let second_resource = KittyFrameResource {
+        id: 2,
+        generation: 1,
+        width: 1,
+        height: 1,
+        rgba: vec![1, 2, 3, 4].into(),
+    };
     let mut initial = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
     initial.resources.push(second_resource.clone());
     initial.placements.extend([
@@ -207,7 +212,7 @@ fn subcell_scroll_reissues_the_placement_for_a_changed_pixel_offset() {
         let mut plan = bridge_plan(bounds, Some(bounds));
         plan.resources[0].width = 7;
         plan.resources[0].height = 16;
-        plan.resources[0].rgba = vec![255; 7 * 16 * 4];
+        plan.resources[0].rgba = vec![255; 7 * 16 * 4].into();
         plan
     };
     let (bridge, _) = KittyFrameBridge::new()
@@ -245,7 +250,7 @@ fn an_unscaled_surface_cut_inside_a_cell_is_placed_at_its_own_size() {
     let mut plan = bridge_plan(ClipRect::new(16, 0, 16, 32), Some(ClipRect::new(16, 5, 16, 16)));
     plan.resources[0].width = 16;
     plan.resources[0].height = 32;
-    plan.resources[0].rgba = vec![255; 16 * 32 * 4];
+    plan.resources[0].rgba = vec![255; 16 * 32 * 4].into();
     let (_, frame) =
         KittyFrameBridge::new().prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
     let placement =

@@ -13,7 +13,7 @@ fn frame(ids: &[u64]) -> KittyFramePlan {
             id,
             width: SIDE,
             height: SIDE,
-            rgba: vec![id.to_le_bytes()[0]; (SIDE * SIDE * 4) as usize],
+            rgba: vec![id.to_le_bytes()[0]; (SIDE * SIDE * 4) as usize].into(),
             ..resource.clone()
         });
         plan.placements.push(KittyFramePlacement {

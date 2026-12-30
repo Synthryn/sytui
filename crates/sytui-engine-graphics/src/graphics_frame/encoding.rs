@@ -1,8 +1,6 @@
 //! Admission of RGBA resources into a graphics frame plan and the plan's encoding steps.
 
-use std::sync::Arc;
-
-use crate::{GraphicsBudget, PaintResourceRef, RgbaSurface};
+use crate::{GraphicsBudget, PaintResourceRef, RgbaSurface, SharedPixels};
 
 use super::validation::validate_resource_bytes;
 use super::{GraphicsFramePlan, GraphicsFramePlanError, GraphicsFrameResource};
@@ -18,7 +16,7 @@ impl GraphicsFrameResource {
         resource: PaintResourceRef,
         width: u32,
         height: u32,
-        rgba: impl AsRef<[u8]>,
+        rgba: impl Into<SharedPixels>,
     ) -> Result<Self, GraphicsFramePlanError> {
         Self::new_with_budget(resource, width, height, rgba, GraphicsBudget::default())
     }
@@ -33,17 +31,15 @@ impl GraphicsFrameResource {
         resource: PaintResourceRef,
         width: u32,
         height: u32,
-        rgba: impl AsRef<[u8]>,
+        rgba: impl Into<SharedPixels>,
         budget: GraphicsBudget,
     ) -> Result<Self, GraphicsFramePlanError> {
-        let rgba = rgba.as_ref();
-        validate_resource_bytes(resource, width, height, rgba, budget)?;
-        Ok(Self { resource, width, height, rgba: Arc::from(rgba.to_vec()) })
+        let rgba = rgba.into();
+        validate_resource_bytes(resource, width, height, &rgba, budget)?;
+        Ok(Self { resource, width, height, rgba })
     }
 
-    /// Admit borrowed RGBA bytes under explicit graphics bounds.
-    ///
-    /// Nothing is copied until the bounds pass.
+    /// Admit a copy of borrowed RGBA bytes under explicit graphics bounds.
     ///
     /// # Errors
     ///
@@ -87,7 +83,7 @@ impl GraphicsFrameResource {
         let (width, height) = (surface.width(), surface.height());
         validate_resource_bytes(resource, width, height, surface.data(), budget)?;
         let rgba = surface.into_data();
-        Ok(Self { resource, width, height, rgba: Arc::from(rgba) })
+        Ok(Self { resource, width, height, rgba: rgba.into() })
     }
 
     /// Return the renderer-neutral paint resource identity.
@@ -111,6 +107,12 @@ impl GraphicsFrameResource {
     /// Return immutable row-major RGBA bytes.
     #[must_use]
     pub fn rgba(&self) -> &[u8] {
+        &self.rgba
+    }
+
+    /// Return the buffer behind [`Self::rgba`], to hold it without a copy.
+    #[must_use]
+    pub const fn pixels(&self) -> &SharedPixels {
         &self.rgba
     }
 
@@ -148,9 +150,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_uniform_surface_keeps_its_size() {
+    fn a_uniform_surface_keeps_its_size_and_buffer() {
         let mut surface = RgbaSurface::new(160_u32, 16_u32).expect("surface");
         surface.fill([52, 52, 58, 255]);
+        let painted = surface.data().as_ptr();
         let resource = GraphicsFrameResource::from_surface_owned_with_budget(
             PaintResourceRef::image(1, 1).expect("image resource"),
             surface,
@@ -159,5 +162,10 @@ mod tests {
         .expect("resource");
         assert_eq!((resource.width(), resource.height()), (160, 16));
         assert_eq!(resource.byte_len(), 160 * 16 * 4);
+        assert_eq!(
+            resource.rgba().as_ptr(),
+            painted,
+            "the surface's buffer becomes the resource's"
+        );
     }
 }
