@@ -1,5 +1,5 @@
 import type { DirectHandle } from "../../react/index.ts";
-import { useContext, useRef } from "react";
+import { useContext, useRef, useState } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useEvent } from "../shared/utils.ts";
@@ -52,6 +52,8 @@ export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
   const behavior = props.validationBehavior ?? form?.validationBehavior ?? "native";
   const defaultValue = props.defaultValue ?? "";
   const [value, setValue] = useControlledState(props.value, defaultValue, props.onChange);
+  // A reset of a controlled field asks for the value it started with through `onChange`.
+  const [initialValue] = useState(value);
   const { locale } = useLocale();
   const validation = useFormValidationState({
     isInvalid: props.isInvalid,
@@ -100,7 +102,7 @@ export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
     },
     reset: () => {
       dirty.current = false;
-      if (props.value === undefined) setValue(defaultValue);
+      setValue(props.defaultValue ?? initialValue);
       validation.resetValidation();
     },
     focus: props.focus,

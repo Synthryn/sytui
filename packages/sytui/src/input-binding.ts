@@ -526,7 +526,9 @@ export function keyboardControllerInput(
   );
   const newline = key === "Enter" ? onlyShift(modifiers) : key === "j" && onlyControl(modifiers);
   if (multiline && newline) return { kind: "command", commandId: "input.insert", text: "\n" };
-  if (!supportedControllerKey(key, modifiers)) return undefined;
+  // A page key pages the text of a multiline box; on one line it is the app's.
+  const paging = multiline && (key === "PageUp" || key === "PageDown");
+  if (!paging && !supportedControllerKey(key, modifiers)) return undefined;
   return { kind: "keyboard", key, modifiers };
 }
 
@@ -582,6 +584,8 @@ const CONTROLLER_KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   del: "Delete",
   delete: "Delete",
   end: "End",
+  pageup: "PageUp",
+  pagedown: "PageDown",
   enter: "Enter",
   home: "Home",
   left: "ArrowLeft",

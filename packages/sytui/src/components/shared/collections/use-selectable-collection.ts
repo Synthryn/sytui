@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import type { Key, ListState } from "react-stately";
-import { takeKeyRun } from "../../../direct-event-records.ts";
+import { focusReveals, takeKeyRun } from "../../../direct-event-records.ts";
 import type { DirectKeyEvent } from "../../../direct-event-types.ts";
 import type { KeyboardEvent, StateEvent } from "../events.ts";
 import { useKeyboard } from "../keyboard.ts";
@@ -262,6 +262,16 @@ export function useSelectableCollection(
   const virtual = useContext(VirtualFocusContext);
   const { keyboardProps } = useKeyboard({
     onKeyDown: (event) => {
+      // The first Tab only shows the focus the list has had since the start; for the person that
+      // is focus arriving, so a selection that follows focus follows it now.
+      if (
+        focusReveals.has(event) &&
+        selectOnFocus &&
+        manager.isEmpty &&
+        manager.focusedKey !== null
+      ) {
+        manager.replaceSelection(manager.focusedKey);
+      }
       let handled: boolean;
       if (virtual === null) {
         // Arrow keys, Home/End and typing belong to a text field inside an item.

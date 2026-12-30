@@ -295,8 +295,8 @@ function useComboBoxValidation(
       return validation.realtimeValidation;
     },
     reset: () => {
-      if (merged.selectedKey === undefined) state.setSelectedKey(state.defaultSelectedKey);
-      if (merged.inputValue === undefined) state.setInputValue(state.defaultInputValue);
+      state.setSelectedKey(state.defaultSelectedKey);
+      state.setInputValue(state.defaultInputValue);
       validation.resetValidation();
     },
     focus,

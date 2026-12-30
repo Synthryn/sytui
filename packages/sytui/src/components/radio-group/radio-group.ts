@@ -86,7 +86,7 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
     isInvalid: merged.isInvalid,
     value: state.selectedValue ?? undefined,
     reset: () => {
-      if (merged.value === undefined) state.setSelectedValue(state.defaultSelectedValue);
+      state.setSelectedValue(state.defaultSelectedValue);
     },
     focus: () => {
       if (group.root.current !== null) focusFirst(group.root.current);

@@ -256,7 +256,7 @@ function useNumberFormField(input: {
       state.commitValidation();
     },
     reset: () => {
-      if (merged.value === undefined) state.setNumberValue(state.defaultNumberValue);
+      state.setNumberValue(state.defaultNumberValue);
       state.resetValidation();
     },
     focus,

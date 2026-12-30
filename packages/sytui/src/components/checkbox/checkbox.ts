@@ -94,7 +94,7 @@ function useCheckboxFormField(input: {
     isInvalid: merged.isInvalid,
     value: !grouped && toggle.isSelected ? (merged.value ?? "on") : undefined,
     reset: () => {
-      if (merged.isSelected === undefined) toggle.setSelected(toggle.defaultSelected);
+      toggle.setSelected(toggle.defaultSelected);
     },
     focus: () => control.handle.current?.focus(),
     element: () => control.handle.current,

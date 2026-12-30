@@ -27,7 +27,7 @@ export type SearchFieldRenderProps = TextFieldRenderProps;
 export interface SearchFieldProps extends TextFieldBaseProps, RenderProps<SearchFieldRenderProps> {
   /** Called with the value when Enter is pressed. */
   onSubmit?: (value: string) => void;
-  /** Called when the clear button or Escape cleared a non-empty value. */
+  /** Called when the clear button is pressed, and when Escape cleared a non-empty value. */
   onClear?: () => void;
 }
 
@@ -44,7 +44,7 @@ const searchString = defineStrings("searchField", {
 
 /**
  * A text field for queries: Escape clears a non-empty value (an empty one lets Escape travel on),
- * Enter calls `onSubmit` (and submits the enclosing `Form`), and a `Button` inside it clears (`ButtonContext` gives it the clear press, `aria-label="Clear search"` and no Tab stop).
+ * Enter calls `onSubmit`, or without one submits the enclosing `Form`, and a `Button` inside it clears (`ButtonContext` gives it the clear press, `aria-label="Clear search"` and no Tab stop).
  * Put the `Input` and the `Button` in a `Group` to draw them as one box.
  */
 export function SearchField(props: SearchFieldProps): ReactElement {
@@ -59,7 +59,7 @@ export function SearchField(props: SearchFieldProps): ReactElement {
   const input = fieldInputProps(merged, state, field);
   const editable = merged.isDisabled !== true && merged.isReadOnly !== true;
   const clear = (): void => {
-    if (!editable || state.value === "") return;
+    if (!editable) return;
     state.setValue("");
     merged.onClear?.();
     field.context.focusControl();
@@ -73,8 +73,14 @@ export function SearchField(props: SearchFieldProps): ReactElement {
         clear();
       }
     } else if (event.key === "Enter" && event.modifiers.length === 0 && !event.defaultPrevented) {
-      if (editable) merged.onSubmit?.(state.value);
-      state.submitOnEnter(event);
+      // As on the web: a search field with its own `onSubmit` leaves the form alone.
+      if (merged.onSubmit === undefined) state.submitOnEnter(event);
+      else {
+        event.preventDefault();
+        if (!editable) return;
+        state.commit();
+        merged.onSubmit(state.value);
+      }
     }
   };
   return useFieldRoot({

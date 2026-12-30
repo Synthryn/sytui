@@ -57,6 +57,8 @@ export class TextInputNavigationCache {
 export interface VerticalCursor {
   readonly cursor: number;
   readonly column: number;
+  /** The move asked for a line above the first or below the last; `cursor` did not move. */
+  readonly past?: true;
 }
 
 /** Matches the tab stop used by the default native Unicode profile. */
@@ -296,7 +298,8 @@ export function moveVerticallyVisual(
   boundaries: readonly number[],
   widths: readonly number[],
   cursor: number,
-  direction: -1 | 1,
+  /** Rows down, or up when negative. */
+  delta: number,
   preferredColumn: number | undefined,
   value = "",
   columns = Number.MAX_SAFE_INTEGER,
@@ -307,8 +310,8 @@ export function moveVerticallyVisual(
   if (current === undefined) return { cursor, column: preferredColumn ?? 0, startsRow };
   const currentColumn = lineCellColumn(boundaries, widths, current, cursor, value, columns);
   const column = preferredColumn ?? currentColumn;
-  const targetLine = lines[currentLine + direction];
-  if (targetLine === undefined) return { cursor, column, startsRow };
+  const targetLine = lines[currentLine + delta];
+  if (targetLine === undefined) return { cursor, column, startsRow, past: true };
   const moved = cursorAtCellColumn(boundaries, widths, targetLine, column, value, columns);
   return { cursor: moved, column, startsRow: moved === targetLine.start };
 }
@@ -336,7 +339,7 @@ export function moveVertically(
   lines: readonly TextLineRange[],
   boundaries: readonly number[],
   cursor: number,
-  direction: -1 | 1,
+  delta: number,
   preferredColumn: number | undefined,
 ): VerticalCursor {
   const currentLine = lineIndexAt(lines, cursor);
@@ -344,8 +347,8 @@ export function moveVertically(
   if (current === undefined) return { cursor, column: preferredColumn ?? 0 };
   const currentColumn = lineColumn(boundaries, current, cursor);
   const column = preferredColumn ?? currentColumn;
-  const targetLine = lines[currentLine + direction];
-  if (targetLine === undefined) return { cursor, column };
+  const targetLine = lines[currentLine + delta];
+  if (targetLine === undefined) return { cursor, column, past: true };
   return {
     cursor: cursorAtColumn(boundaries, targetLine, column),
     column,

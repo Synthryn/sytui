@@ -66,7 +66,7 @@ describe("removing the focused row", () => {
   it.each(builds)("%s moves focus to the next row", async (_name, build) => {
     const view = await mountList(build(NAMES));
     await view.user.keyboard("{Tab}{Tab}");
-    await view.user.keyboard("{ArrowDown}{ArrowRight}");
+    await view.user.keyboard("{ArrowDown}");
     const before = focusedText();
     await view.rerender(between(build(NAMES.filter((name) => !before.includes(name)))));
     expect(before).toContain("Bob");

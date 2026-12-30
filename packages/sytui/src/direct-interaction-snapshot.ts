@@ -35,12 +35,12 @@ const PRESS_KEYS = Object.freeze([
     ]),
   }),
 ]);
-/** A collection item is also pressed by Ctrl+Space, which toggles it in the selection. */
+/** A collection item is also pressed by Shift+Space, which extends the selection to it. */
 const ITEM_PRESS_KEYS = Object.freeze([
   ...PRESS_KEYS,
   Object.freeze({
     keys: Object.freeze([
-      Object.freeze({ key: "Space", modifiers: Object.freeze(["control" as const]) }),
+      Object.freeze({ key: "Space", modifiers: Object.freeze(["shift" as const]) }),
     ]),
   }),
 ]);
