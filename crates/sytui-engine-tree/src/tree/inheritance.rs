@@ -1,4 +1,4 @@
-//! Inherited and subtree-wide retained styles: `color`, `filter`, text emphasis, the direction and the glyph profile.
+//! Inherited and subtree-wide retained styles: `color`, `caret-color`, `filter`, text emphasis, the direction and the glyph profile.
 //!
 //! Every node keeps its resolved foreground (`RetainedNode::resolved_foreground`): its own
 //! `foreground` unless that is absent or `inherit`, then its parent's. It also keeps the `filter`
@@ -80,6 +80,13 @@ fn own_rtl(styles: &BTreeMap<String, PropertyValue>) -> Option<bool> {
 fn own_emphasis(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
     match styles.get("emphasis") {
         Some(PropertyValue::Text(value)) if !value.as_str().is_empty() => Some(value.as_str()),
+        _ => None,
+    }
+}
+
+fn own_caret(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
+    match styles.get("caret-color") {
+        Some(PropertyValue::Text(value)) => Some(value.as_str()),
         _ => None,
     }
 }
@@ -221,6 +228,9 @@ impl EngineState {
             let foreground = own_foreground(&node.styles)
                 .map(str::to_owned)
                 .or_else(|| parent.and_then(|parent| parent.resolved_foreground.clone()));
+            let caret = own_caret(&node.styles)
+                .map(str::to_owned)
+                .or_else(|| parent.and_then(|parent| parent.resolved_caret.clone()));
             let backdrop = crate::node_compact::compact_background_color_for_node(node)
                 .filter(|color| *color != crate::CompactColor::Default)
                 .or_else(|| parent.and_then(|parent| parent.resolved_backdrop));
@@ -260,6 +270,7 @@ impl EngineState {
                 compose_type(&node.styles, parent.map(|parent| &parent.resolved_type));
             if node.resolved_type == resolved_type
                 && node.resolved_foreground == foreground
+                && node.resolved_caret == caret
                 && node.resolved_backdrop == backdrop
                 && node.resolved_filter == filter
                 && node.resolved_emphasis == emphasis
@@ -287,6 +298,7 @@ impl EngineState {
             let children = node.children.clone();
             if let Some(node) = self.node_mut(id) {
                 node.resolved_foreground = foreground;
+                node.resolved_caret = caret;
                 node.resolved_backdrop = backdrop;
                 node.resolved_filter = filter;
                 node.resolved_emphasis = emphasis;

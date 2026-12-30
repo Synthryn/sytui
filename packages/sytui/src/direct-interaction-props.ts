@@ -104,6 +104,43 @@ function textOf(instance: DirectInstance, budget: { left: number }): string {
   return text;
 }
 
+const MAX_DIALOG_BODY = 2000;
+/** The class `<strong>`, `<em>`, `<a>` and the other inline tags are lowered with. */
+const INLINE_CLASS = /(?:^|\s)inline(?:\s|$)/u;
+
+/**
+ * A dialog's own words, as linear mode says them when it opens: its text outside its controls and
+ * the elements that name the dialog or a control in it.
+ */
+export function dialogBody(dialog: DirectInstance): string {
+  const names = new Set<string>();
+  const stack = [dialog];
+  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
+    const ids = next.props["aria-labelledby"];
+    if (typeof ids === "string") for (const id of ids.split(/\s+/u)) names.add(id);
+    stack.push(...next.children);
+  }
+  let body = "";
+  const read = (instance: DirectInstance): void => {
+    if (body.length >= MAX_DIALOG_BODY || instance.hidden || isAriaHidden(instance)) return;
+    if (instance.kind === "input" || isPressable(instance) || isDisabled(instance)) return;
+    if (typeof instance.props.id === "string" && names.has(instance.props.id)) return;
+    if (instance.text !== null) {
+      body += instance.text;
+      return;
+    }
+    // A block's words stand apart from their neighbours'; a text run's join them.
+    const { className } = instance.props;
+    const block =
+      instance.kind !== "text" && !(typeof className === "string" && INLINE_CLASS.test(className));
+    if (block) body += " ";
+    for (const child of instance.children) read(child);
+    if (block) body += " ";
+  };
+  for (const child of dialog.children) read(child);
+  return body.slice(0, MAX_DIALOG_BODY);
+}
+
 function ariaBoolean(props: DirectInstance["props"], name: string): boolean | null {
   const value = props[name];
   if (typeof value === "boolean") return value;

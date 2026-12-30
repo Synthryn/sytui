@@ -9,7 +9,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | --- | --- | --- | --- | --- |
 | `SYTUI_LOG` | typescript | `<level>[,file=<path>]`; level `error` to `trace`, or `off` | off | Writes JSONL diagnostics to the file, by default in the user state directory. The TypeScript side merges it with the app configuration and passes the result to the native session. |
 | `SYTUI_PROFILE` | typescript | `1`, `0`, a frame budget in milliseconds, or `file=<path>` | off | Turns the developer profiling overlay on. |
-| `SYTUI_LINEAR` | - | `1` | off | Linear mode for terminal screen readers: nothing is drawn, and focus changes and live region text are written as plain lines. `run({ linear })` overrides it. |
+| `SYTUI_LINEAR` | - | `1` | off | Linear mode for terminal screen readers: nothing is drawn, and focus changes, live region text and the name and description or text of a dialog that opens are written as plain lines. `run({ linear })` overrides it. |
 | `SYTUI_RENDERER` | typescript | `auto`, `cell`, `kitty` | `auto` | `cell` forces the cell renderer; `kitty` opts in to Kitty graphics behind tmux. The app configuration passes its own choice to its session. |
 | `SYTUI_ESCAPE_TIMEOUT_MS` | typescript | positive whole milliseconds | 50; 1000 where the Kitty keyboard protocol is on | How long a lone Escape byte waits for the rest of a key sequence. Raise it over a slow SSH link when arrow or function keys turn into Escape and letters. |
 | `SYTUI_FILE_LINKS` | rust, typescript | `1` | off: a `file:` address is plain text | Writes local `file:` addresses as links. A click then opens whatever the address names on the machine of the terminal. |

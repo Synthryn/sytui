@@ -11,7 +11,7 @@ import type { InputPasteEvent, InputTextEvent } from "./host/index.ts";
 import type { NativePointer } from "./direct-event-records.ts";
 import type { DirectInputCaret, DirectInstance, DirectRect } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
-import { isDisabled, propFunction } from "./direct-interaction-props.ts";
+import { dialogBody, isDisabled, propFunction } from "./direct-interaction-props.ts";
 import {
   dispatchInputController,
   keyboardControllerInput,
@@ -183,6 +183,11 @@ class Input implements DirectInput {
   field(node: bigint): LinearField | null {
     const instance = this.#graph.resolve(node);
     return instance?.kind === "input" ? this.#field(instance) : null;
+  }
+
+  dialogBody(node: bigint): string {
+    const instance = this.#graph.resolve(node);
+    return instance === undefined ? "" : dialogBody(instance);
   }
 
   observeSubmit(listener: (node: bigint, field: LinearField) => void): void {
