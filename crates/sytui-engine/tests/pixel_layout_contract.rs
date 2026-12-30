@@ -14,12 +14,13 @@ use graphics_transform_common::*;
 use std::collections::BTreeMap;
 
 use sytui_engine::{
-    CommittedFrame, Engine, FramePipelineOptions, LayoutResult, LayoutViewport, NoGraphicsDeferral,
-    PixelDimensions, ScreenPoint, ScreenSelection,
+    CommittedFrame, Engine, FocusDirection, FocusGeometry, FocusQuery, FocusTarget,
+    FramePipelineOptions, HitRegion, InteractionRect, LayoutRect, LayoutResult, LayoutViewport,
+    NoGraphicsDeferral, PixelDimensions, ScreenPoint, ScreenSelection,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
-    TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
+    PropertyValue, TransactionId,
 };
 
 /// The cell of a 16 px font at a scale where no class of the spacing scale is whole cells.
@@ -157,6 +158,43 @@ fn a_selection_covers_the_words_where_they_are_drawn() {
         .filter(|&x| before[x].iter().any(|pixel| pixel[3] > 0) && before[x] == after[x])
         .collect();
     assert!(bare.is_empty(), "of {} columns, these have ink and no fill: {bare:?}", before.len());
+}
+
+/// The square drawn under the middle of a cell.
+fn drawn_at(squares: &[(i32, i32, u32, u32)], column: i64, row: i64) -> Option<HostHandle> {
+    let middle = |cell: i64, size: u32| cell * i64::from(size) + i64::from(size / 2);
+    let (x, y) = (middle(column, TALL.0), middle(row, TALL.1));
+    let covers =
+        |start: i32, size: u32, at: i64| (0..i64::from(size)).contains(&(at - i64::from(start)));
+    let square = squares.iter().position(|(left, top, width, height)| {
+        covers(*left, *width, x) && covers(*top, *height, y)
+    })?;
+    Some(handle(2 + u64::try_from(square).expect("square")))
+}
+
+#[test]
+fn the_pointer_and_the_arrow_keys_reach_the_box_that_is_drawn_there() {
+    let mut engine = engine(squares(), true);
+    let layout = engine.layout(viewport()).expect("layout");
+    let squares = boxes(&kitty_frame_of(&mut engine, &layout, TALL, &NoGraphicsDeferral));
+    let regions: Vec<_> = (2..8)
+        .map(|node| {
+            let square = layout.placements.iter().find(|item| item.id == node).expect("placement");
+            let LayoutRect { x, y, width, height } = square.rect;
+            let rect = InteractionRect::new(x.into(), y.into(), width, height);
+            HitRegion::new(handle(node), handle(node), rect)
+        })
+        .collect();
+    engine.replace_hit_regions(&regions).expect("regions");
+    for (column, row) in (0..i64::from(ROWS)).flat_map(|row| (0..24).map(move |at| (at, row))) {
+        let hit = engine.hit_test(column, row).expect("hit test").map(|hit| hit.target());
+        assert_eq!(hit, drawn_at(&squares, column, row), "column {column}, row {row}");
+    }
+
+    let targets: Vec<_> = (2..8).map(FocusTarget::new).collect();
+    let query = FocusQuery::new(&layout.placements, &targets, 2, FocusDirection::Right);
+    let next = FocusGeometry::candidates(&query).expect("candidates");
+    assert_eq!(next.iter().map(|item| item.id).collect::<Vec<_>>(), [3, 4, 5, 6, 7]);
 }
 
 /// Deterministic xorshift so a failing seed reproduces.
