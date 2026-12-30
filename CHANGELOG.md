@@ -370,6 +370,8 @@ All notable changes to SyTUI are documented here. The format follows
 - In tmux, see-through text and dialogs over pictures no longer cut holes or turn the page black.
 - A terminal resized while the app is suspended is followed when it resumes.
 - With pixel graphics, `ProgressBar` and `Meter` fill from the start of the track, and an empty bar shows no fill.
+- In tmux, pictures no longer go missing when a sheet or palette opens.
+- An app in tmux no longer ends when the `tmux` program is missing or a copy to it fails.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
