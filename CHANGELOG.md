@@ -412,6 +412,7 @@ All notable changes to SyTUI are documented here. The format follows
 - A form reset calls a `CheckboxGroup`'s `onChange` once, with its first value.
 - With a split footer, the caret stays in its field while lines are printed, and an item added just before `exit()` is printed.
 - With pixel graphics, `Menu`, `ListBox` and `GridList` keep a space above the first and below the last row.
+- With a split footer, items printed while the window is resized, or more than 2 MiB at once, are no longer lost, and the app no longer stands still for seconds.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
