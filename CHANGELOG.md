@@ -403,6 +403,8 @@ All notable changes to SyTUI are documented here. The format follows
 - A Space typed inside a list's type-ahead search no longer selects.
 - Shift+Space selects the range in a list, an empty `GridList` or `ListBox` takes focus, and Up and Down move along a single line of tags.
 - With a split footer, lines printed while the window gets shorter are kept, and no old footer row stays behind.
+- On cells, the focus ring is visible in the light theme.
+- With pixel graphics, a double click selects the word under the pointer.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
