@@ -54,7 +54,7 @@ describe("Chart", () => {
   it("with default props draws one plot with its axis and point labels", async () => {
     const view = await mount(h(Chart, { label: "Counts", points, width: 30, height: 6 }));
     const lines = view.frame().split("\n");
-    expect(lines[2]).toMatch(/^5 ┤/u);
+    expect(lines[1]).toMatch(/^5 ┤/u);
     expect(lines[5]).toContain("Alpha");
     expect(lines[5]).toContain("Beta");
     expect(view.frame()).toMatch(/[▁▂▃▄▅▆▇█]/u);
@@ -79,9 +79,9 @@ describe("Chart", () => {
     const chart = { label: "Week", series, showLegend: true, width: 30, height: 6 } as const;
     const view = await mount(h(Chart, { ...chart, mode: "blocks" }));
     const lines = view.frame().split("\n");
-    expect(lines[0]).toBe("    ■ Visits");
+    expect(lines[0]).toBe("     ■ Visits");
     expect(lines[1]).toMatch(/^300 ┤/u);
-    expect(lines[5]).toBe("   Mon                     Tue");
+    expect(lines[5]).toBe("    Mon                    Tue");
     expect(view.frame().split("Visits")).toHaveLength(2);
     expect(withProp("canvas.paths").parent?.children).toHaveLength(2);
     await view.unmount();

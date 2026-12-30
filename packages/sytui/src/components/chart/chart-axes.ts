@@ -53,6 +53,11 @@ export interface ChartGeometryOptions {
   readonly marginTop?: number;
   /** Default true. Without axes there are no margins for their labels. */
   readonly showAxes?: boolean;
+  /**
+   * Gives each axis a column or row of cells beside the plot, so that no series is drawn over it.
+   * Text cells need this; a picture draws its axes as thin lines on the plot's edge.
+   */
+  readonly axisCells?: boolean;
 }
 
 export interface ChartGeometry {
@@ -62,6 +67,9 @@ export interface ChartGeometry {
   readonly plot: ChartRect;
   readonly xAxis: ChartAxis;
   readonly yAxis: ChartAxis;
+  /** The cell row of the x axis and the cell column of the y axis. */
+  readonly axisRow: number;
+  readonly axisColumn: number;
 }
 
 export { DEFAULT_CHART_HEIGHT, DEFAULT_CHART_WIDTH, createChartTicks } from "./chart-axes-ticks.ts";

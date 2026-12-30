@@ -23,13 +23,15 @@ export function createChartGeometry(
   const height = boundedDimension(options.height ?? DEFAULT_CHART_HEIGHT);
   const top = boundedMargin(options.marginTop, height - 1);
   const axes = options.showAxes !== false;
-  const bottom = axes ? boundedMargin(1, height - top - 1) : 0;
+  // One row of labels under the plot, above it the x axis's own where it has one.
+  const bottom = axes ? boundedMargin(options.axisCells === true ? 2 : 1, height - top - 1) : 0;
   const plotHeight = Math.max(1, height - top - bottom);
   const measuredYLabelWidth = createChartAxis(model.domain.y, {
     orientation: "y",
     length: plotHeight,
   }).ticks.reduce((maximum, tick) => Math.max(maximum, textWidth(tick.label)), 1);
-  const left = axes ? boundedMargin(measuredYLabelWidth + 1, width - 1) : 0;
+  const gutter = options.axisCells === true ? 2 : 1;
+  const left = axes ? boundedMargin(measuredYLabelWidth + gutter, width - 1) : 0;
   const plotWidth = Math.max(1, width - left);
   return Object.freeze({
     width,
@@ -40,8 +42,10 @@ export function createChartGeometry(
     yAxis: createChartAxis(model.domain.y, {
       orientation: "y",
       length: plotHeight,
-      labelWidth: Math.max(1, left - 1),
+      labelWidth: Math.max(1, left - gutter),
     }),
+    axisRow: top + plotHeight - 1 + (options.axisCells === true ? Math.max(0, bottom - 1) : 0),
+    axisColumn: options.axisCells === true ? Math.max(0, left - 1) : left,
   });
 }
 

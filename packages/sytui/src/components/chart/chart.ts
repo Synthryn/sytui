@@ -20,6 +20,7 @@ import {
 import type { CanvasColorObject } from "../shared/canvas-codec.ts";
 import { useThemeValues } from "../../theme-provider/theme-colors.ts";
 import { textWidth } from "../shared/utils.ts";
+import { usePixelRoute } from "../shared/route.ts";
 import {
   padChartText,
   type ChartCellRun,
@@ -202,14 +203,17 @@ function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
           className: `absolute flex flex-row ${LABEL_ALIGN[label.align ?? "start"]}`,
           style: {
             left: columnsWide(label.column),
-            top: `${String(label.row * 16)}px`,
+            top: `${String(Math.floor(label.row) * 16)}px`,
             width: columnsWide(textWidth(label.text)),
+            ...(Number.isInteger(label.row)
+              ? {}
+              : { translate: `0 ${String(label.row - Math.floor(label.row))}lh` }),
           },
         },
         createElement(
           "span",
           label.color === undefined
-            ? { className: "shrink-0 font-mono text-muted-foreground" }
+            ? { className: "shrink-0 text-muted-foreground" }
             : { className: "shrink-0 font-mono", style: { color: label.color } },
           label.text,
         ),
@@ -227,6 +231,7 @@ function paintedPlot(
     width: number;
     height: number;
     marginTop: number;
+    axisCells: boolean;
     colors: readonly CanvasColorObject[];
   },
   fallback: ReactNode,
@@ -242,6 +247,7 @@ function paintedPlot(
     omitUndefined({
       marginTop: box.marginTop,
       colors: box.colors,
+      axisCells: box.axisCells,
       showAxes: props.showAxes,
       showLegend: props.showLegend,
     }),
@@ -282,6 +288,7 @@ export function Chart(props: ChartProps): ReactElement {
   const status = statusText(state, emptyLabel, invalidLabel);
   const mode = useChartMode(props.mode);
   const ascii = useAscii();
+  const pixels = usePixelRoute();
   const themed = useThemeValues(CHART_COLOR_TOKENS);
   const colors = useMemo(() => chartColors(themed), [themed]);
   const glyphs = props.unicodeProfile ?? (ascii ? "ascii" : undefined);
@@ -375,7 +382,13 @@ export function Chart(props: ChartProps): ReactElement {
           : undefined,
     }),
     painted
-      ? paintedPlot(model, props, { label, width, height, marginTop, colors }, fallback, labelled)
+      ? paintedPlot(
+          model,
+          props,
+          { label, width, height, marginTop, axisCells: !pixels, colors },
+          fallback,
+          labelled,
+        )
       : (props.cellFallback ?? notice ?? fallback),
   );
 }
