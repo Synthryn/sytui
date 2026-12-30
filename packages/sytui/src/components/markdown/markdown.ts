@@ -244,15 +244,19 @@ export function Markdown(props: MarkdownProps): ReactElement {
   }, [onBlockCount, blockCount]);
   const markers: MarkdownMarkers = { ...MARKDOWN_DEFAULTS.markers, ...merged.markers };
   const drawing = useDrawing();
-  const classes: MarkdownClasses = {
+  const named: MarkdownClasses = {
     ...(drawing === "cells" ? CELL_CLASSES : MARKDOWN_CLASSES),
     ...merged.classes,
   };
   // The terminal's own text stays on its row, so a table's pictures move nothing around it.
-  if (drawing === "mixed") {
-    classes.tableHead = cn(classes.tableHead, "pixel:*:translate-y-0");
-    classes.tableBody = cn(classes.tableBody, "pixel:*:translate-y-0");
-  }
+  const classes: MarkdownClasses =
+    drawing === "mixed"
+      ? {
+          ...named,
+          tableHead: cn(named.tableHead, "pixel:*:translate-y-0"),
+          tableBody: cn(named.tableBody, "pixel:*:translate-y-0"),
+        }
+      : named;
   const shown = range === undefined ? 0 : Math.max(0, range.first);
   const drawn =
     range === undefined
