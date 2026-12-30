@@ -7,6 +7,7 @@ import { PAGE_CLASS_NAME } from "../../jsx/class-names.ts";
 import { contextOf } from "./class-origin.ts";
 import { sameIds } from "./classes.ts";
 import { sealCommit, rootOperations } from "./commit.ts";
+import { publicInstanceOf } from "./public-instance.ts";
 import type {
   ClassPolicy,
   DirectCommit,
@@ -122,6 +123,8 @@ export class DirectSink {
   /** `remove-theme-scope` operations; sent last, after the nodes that used the scope are gone. */
   #scopeTail: SliceMutation[] = [];
   readonly #typed = new WeakMap<DirectInstance, string>();
+  /** The text a `span` holds itself while it is a view. */
+  readonly #ownText = new WeakMap<DirectInstance, DirectInstance>();
   /** The caret the host last reported per input, and the `input*` properties sent for it. */
   readonly #carets = new WeakMap<DirectInstance, DirectInputCaret>();
   readonly #sentCarets = new WeakMap<DirectInstance, Map<string, SlicePropertyValue>>();
@@ -280,6 +283,11 @@ export class DirectSink {
     else if (instance.kind === "input") {
       instance.text = this.#syncText(instance, inputText(next, this.#typed.get(instance)));
       this.#emitCaret(instance);
+    } else if (instance.tag === "span") {
+      this.#setOwnText(
+        instance,
+        isTextContent(next.children) ? textOfChildren(next.children, this.#options.onTextCut) : "",
+      );
     }
     if (!instance.emitted) return;
     if (previous.className !== next.className || previous.style !== next.style)
@@ -301,6 +309,52 @@ export class DirectSink {
       this.#updated += 1;
       this.#touch(instance);
       this.#options.interactionGraph?.update(instance, previous);
+    }
+  }
+
+  /**
+   * Elements are about to replace the text `instance` owned. A `span` that is a text host becomes a
+   * view under a new native node, and stays one; a view `span` drops its text.
+   */
+  releaseText(instance: DirectInstance): void {
+    if (instance.tag !== "span") return;
+    if (instance.kind !== "text") {
+      this.#setOwnText(instance, "");
+      return;
+    }
+    const parent = instance.parent;
+    const owner = parent === null || !instance.emitted ? null : this.#owner(parent);
+    const focused =
+      owner !== null && this.#options.interactionGraph?.focusedNode?.() === instance.handle.node;
+    if (owner !== null) {
+      this.#detach(owner, instance);
+      this.#release(instance);
+    }
+    instance.handle = this.#options.nodeAllocator.next();
+    instance.kind = "view";
+    instance.type = "view";
+    instance.text = null;
+    if (owner === null || parent === null) return;
+    this.#touch(parent);
+    this.#emit(instance, parent, this.#depth(parent) + 1);
+    if (instance.hidden)
+      this.#operations.push({ kind: "remove", parent: owner.handle, child: instance.handle });
+    // The graph takes the wish and grants it once the new node is published.
+    else if (focused) publicInstanceOf(instance).focus({ preventScroll: true });
+  }
+
+  #setOwnText(instance: DirectInstance, text: string): void {
+    const own = this.#ownText.get(instance);
+    if (own !== undefined) {
+      if (text !== "") own.text = this.#syncText(own, text);
+      else {
+        this.#ownText.delete(instance);
+        this.remove(instance, own);
+      }
+    } else if (text !== "") {
+      const created = this.createText(text);
+      this.#ownText.set(instance, created);
+      this.attach(instance, created, null);
     }
   }
 

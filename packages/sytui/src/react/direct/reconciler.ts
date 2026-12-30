@@ -245,7 +245,6 @@ function createHostConfig(
     resetAfterCommit: onCommit,
     preparePortalMount: noop,
     detachDeletedInstance: noop,
-    resetTextContent: noop,
     setCurrentUpdatePriority(priority) {
       currentUpdatePriority = priority;
     },

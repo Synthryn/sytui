@@ -85,18 +85,20 @@ export function createDirectHostMethods(sink: DirectSink) {
     commitTextUpdate(instance: DirectInstance, _previous: string, next: string): void {
       sink.updateText(instance, next);
     },
-    commitUpdate(instance: DirectInstance, type: string, previous: Props, next: Props): void {
-      const host = hostElementOf(type, next, sink.preflight, sink.onRewrite);
+    commitUpdate(instance: DirectInstance, type: string, _previous: Props, next: Props): void {
+      const nested = instance.type === "view";
+      const host = hostElementOf(type, next, sink.preflight, sink.onRewrite, nested);
       if (host.type !== instance.type) {
         throw new ReactHostError(
           `<${type}> cannot change between ${instance.type} and ${host.type} while mounted; give it a different key.`,
         );
       }
-      sink.update(
-        instance,
-        hostElementOf(type, previous, sink.preflight, sink.onRewrite).props,
-        host.props,
-      );
+      // What was last applied, which for a span that just became a view is not `_previous` lowered.
+      sink.update(instance, instance.props, host.props);
+    },
+    /** Elements take over from the text the instance owned. */
+    resetTextContent(instance: DirectInstance): void {
+      sink.releaseText(instance);
     },
     hideInstance: hide,
     hideTextInstance: hide,
