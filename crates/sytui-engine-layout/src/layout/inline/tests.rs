@@ -643,3 +643,33 @@ fn break_all_breaks_only_its_own_text() {
     assert_eq!(flow(3, vec![all(2, "abcd efg"), text(3, "")]), ["abc", "d e", "fg"]);
     assert_eq!(flow(3, vec![all(2, "abc def"), text(3, "")]), ["abc", "def"]);
 }
+
+#[test]
+fn a_cut_line_keeps_the_boxes_that_fit_and_ends_after_them() {
+    let clamped = |children: Vec<LayoutNode>, columns| {
+        let mut line = block(children);
+        line.inline_flow.policy.line_clamp = Some(1);
+        rows(&solve(line, columns), &[3, 5])
+    };
+    let line = || vec![text(2, "aaaa "), picture(3, 3, 1), text(4, " bbbbbbbb cc")];
+    assert_eq!(clamped(line(), 10), ["aaaa ###\u{2026}"]);
+    // No room for the mark after the box.
+    assert_eq!(clamped(line(), 8), ["aaaa\u{2026}"]);
+    // No text comes after the box, so the one before it shows the mark.
+    let line = vec![text(2, "aa "), picture(3, 3, 1), picture(5, 3, 1)];
+    assert_eq!(clamped(line, 8), ["aa ###\u{2026}"]);
+}
+
+#[test]
+fn a_cut_line_of_boxes_ends_with_a_mark_of_the_block() {
+    let cut = |columns: u32, align| {
+        let mut line = block(vec![picture(2, 4, 1), picture(3, 4, 2), picture(4, 4, 1)]);
+        line.inline_flow.policy.truncate = true;
+        line.inline_flow.align = align;
+        line.padding = LayoutInsets { left: 1, ..LayoutInsets::default() };
+        rows(&solve(line, columns), &[2, 3, 4])
+    };
+    assert_eq!(cut(11, LayoutTextAlign::Start), ["     ####", " ########\u{2026}"]);
+    assert_eq!(cut(12, LayoutTextAlign::End), ["       ####", "   ########\u{2026}"]);
+    assert_eq!(cut(13, LayoutTextAlign::Start), ["     ####", " ############"]);
+}

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use sytui_engine_core::SaturatingFrom;
 
+use super::super::text_flow;
 use super::super::types::NodeBox;
 use super::InlineFragment;
 use super::content::{InlineContent, Token};
@@ -73,6 +74,27 @@ impl InlineContent {
             .zip(parts)
             .map(|(item, parts)| placed(item.id, item.atom.is_some(), parts, end))
             .collect()
+    }
+
+    /// The ellipsis the block draws itself after a line of boxes, relative to the content.
+    pub(crate) fn block_marker(&self, columns: usize) -> Option<InlineFragment> {
+        let mut top = 0;
+        for line in self.lines(columns).iter() {
+            if let Some(at) = line.mark {
+                let text = self.marker();
+                return Some(InlineFragment {
+                    x: u32::saturating_from(f64::from(at).round()),
+                    y: top + line.above - 1,
+                    width: u32::try_from(text_flow::cells(text)).unwrap_or(u32::MAX),
+                    height: 1,
+                    inset: 0,
+                    lead: 0,
+                    text: text.into(),
+                });
+            }
+            top += line.height();
+        }
+        None
     }
 }
 

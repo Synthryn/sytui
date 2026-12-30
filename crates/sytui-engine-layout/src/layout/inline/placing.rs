@@ -13,7 +13,7 @@ use super::super::model::{
     LayoutScrollAxes, LayoutSize,
 };
 use super::super::types::{ContainingBlock, NodeBox, NodePlacement};
-use super::{InlinePlaced, Level, level};
+use super::{InlineFragment, InlinePlaced, Level, level};
 
 /// Where the nodes of a container's lines go: by node, relative to the same origin as the boxes of
 /// its other children.
@@ -63,6 +63,8 @@ impl SolveContext<'_, '_> {
             if solved.height > 0 {
                 plans.row_error.note(solved.row_error);
             }
+            let marker = || inline.block_marker(columns).map(|marker| (marker, (left, top)));
+            plans.marker = plans.marker.take().or_else(marker);
             for mut placed in inline.place(columns) {
                 placed.rect.x += left;
                 placed.rect.y += top;
@@ -82,6 +84,27 @@ impl SolveContext<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    /// Note the ellipsis the block `id`, whose border box is `node_box`, draws after a line of
+    /// boxes, with the origin it is relative to and what scrolling moves it by.
+    pub(crate) fn place_marker(
+        &mut self,
+        id: u64,
+        node_box: NodeBox,
+        marker: Option<(InlineFragment, (i64, i64))>,
+        shift: (i64, i64),
+    ) {
+        let Some((marker, (left, top))) = marker else { return };
+        let from = |start: i64, at: i64, cells: u32| {
+            u32::try_from(at - start).unwrap_or(0).saturating_add(cells)
+        };
+        let part = InlineFragment {
+            x: from(node_box.x, left - shift.0, marker.x),
+            y: from(node_box.y, top - shift.1, marker.y),
+            ..marker
+        };
+        Arc::make_mut(&mut self.fragments).insert(id, Arc::new([part]));
     }
 
     /// Place a node of a line and what is in it.
