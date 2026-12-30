@@ -45,6 +45,31 @@ const COLORS = {
   white: [true, true, true],
 } as const;
 
+/** Whether the pixel that starts at `at` is `color`. */
+const isColor = (pixels: Uint8Array, at: number, color: keyof typeof COLORS): boolean =>
+  COLORS[color].every((full, channel) =>
+    full ? (pixels[at + channel] ?? 0) > 150 : (pixels[at + channel] ?? 0) < 90,
+  );
+
+/** The smallest box round everything in `color`, leaving out what is less than `margin` from the edges. */
+function boxOf(screen: CapturedScreen, color: keyof typeof COLORS, margin = 0) {
+  const pixels = painted(screen);
+  const width = screen.columns * screen.cellWidth;
+  const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+  for (let at = 0; at < pixels.length; at += 3) {
+    if (!isColor(pixels, at, color)) continue;
+    const x = (at / 3) % width;
+    const y = Math.floor(at / 3 / width);
+    if (x < margin || x >= width - margin || y < margin || y >= 2 * screen.cellHeight - margin)
+      continue;
+    box.left = Math.min(box.left, x);
+    box.right = Math.max(box.right, x + 1);
+    box.top = Math.min(box.top, y);
+    box.bottom = Math.max(box.bottom, y + 1);
+  }
+  return box;
+}
+
 /** The runs of pixel rows that hold `color`. */
 function bands(screen: CapturedScreen, color: keyof typeof COLORS): readonly Band[] {
   const pixels = painted(screen);
@@ -54,9 +79,7 @@ function bands(screen: CapturedScreen, color: keyof typeof COLORS): readonly Ban
     let holds = false;
     for (let x = 0; x < width && !holds; x += 1) {
       const at = (y * width + x) * 3;
-      holds = COLORS[color].every((full, channel) =>
-        full ? (pixels[at + channel] ?? 0) > 150 : (pixels[at + channel] ?? 0) < 90,
-      );
+      holds = isColor(pixels, at, color);
     }
     if (!holds) continue;
     const last = found.at(-1);
@@ -84,7 +107,7 @@ async function shown(
     rows,
     cell: { width: 10, height: 20 },
     nodeArguments: ["--import", "tsx"],
-    env: { SYTUI_TEST_COMPONENT: component, SYTUI_LAYOUT: layout },
+    env: { SYTUI_TEST_COMPONENT: component, SYTUI_LAYOUT: layout, SYTUI_REDUCED_MOTION: "1" },
     ...(nodePty === null ? {} : { pty: nodePty }),
   });
   try {
@@ -152,6 +175,34 @@ describe.skipIf(skip)('layout: "pixels"', () => {
     expect(bands(screen, "white")).toHaveLength(1);
     const dot = band(screen, "white");
     expect(Math.abs(dot.top + dot.bottom - swatch.top - swatch.bottom)).toBeLessThanOrEqual(4);
+  });
+});
+
+describe.skipIf(skip)("text on a fill on the pixel route", () => {
+  it("draws a pending button's spinner before the label, inside the button", async () => {
+    const idle = await shown("idle", "cells");
+    const pending = await shown("pending", "cells");
+    const button = boxOf(pending, "blue");
+    expect(button).toEqual(boxOf(idle, "blue"));
+    const ink = boxOf(pending, "red");
+    const label = boxOf(idle, "red");
+    expect(ink.right).toBe(label.right);
+    expect(label.left - ink.left).toBeGreaterThanOrEqual(8);
+    expect(ink.left).toBeGreaterThan(button.left);
+  });
+
+  it("draws every digit of the focused part of a date on its highlight", async () => {
+    const screen = await shown("date", "cells");
+    // The ring of the field is green too, at its edges; the focused part alone is white: 12.
+    const highlight = boxOf(screen, "green", 6);
+    const digits = boxOf(screen, "white");
+    expect(digits.left).toBeGreaterThanOrEqual(highlight.left);
+    expect(digits.left - highlight.left).toBeLessThanOrEqual(3);
+    // The caret stands after the digits, where the highlight ends.
+    expect(Math.abs(digits.right - highlight.right)).toBeLessThanOrEqual(3);
+    expect(highlight.right - highlight.left).toBeGreaterThanOrEqual(14);
+    expect(digits.top).toBeGreaterThanOrEqual(highlight.top);
+    expect(digits.bottom).toBeLessThanOrEqual(highlight.bottom);
   });
 });
 
