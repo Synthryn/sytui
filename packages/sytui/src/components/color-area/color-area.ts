@@ -92,14 +92,14 @@ function useGradientSurface(
   return createElement(
     "div",
     {
-      className: "flex-col w-full h-full",
+      className: "w-full h-full",
       "image.source": picture,
       "image.fit": "fill",
       "image.alt": label,
     },
     createElement(
       "div",
-      { key: "cell-fallback", cellFallback: true, className: "flex-col w-full h-full" },
+      { key: "cell-fallback", cellFallback: true, className: "w-full h-full" },
       ...rows,
     ),
   );

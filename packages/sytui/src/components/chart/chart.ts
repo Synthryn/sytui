@@ -84,7 +84,7 @@ export interface ChartProps extends Omit<RenderProps<ChartRenderProps>, "childre
   ref?: Ref<DirectHandle>;
 }
 
-const CHART_CLASS_NAME = "w-full flex-col overflow-hidden";
+const CHART_CLASS_NAME = "w-full overflow-hidden";
 /** The width drawn until the first layout says how much room there is. */
 const DEFAULT_WIDTH = 40;
 const DEFAULT_PLOT_HEIGHT = 8;

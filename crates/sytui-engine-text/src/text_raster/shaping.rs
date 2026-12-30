@@ -483,7 +483,8 @@ impl ShapedText {
     /// The dots and the advance of the braille character `glyph` stands for, if it is one.
     pub(super) fn braille_cell(&self, glyph: &ShapedGlyph) -> Option<(u8, f32)> {
         let cluster = &self.clusters[glyph.cluster];
-        braille_dots(&self.source[cluster.bytes.clone()]).map(|dots| (dots, cluster.x1 - cluster.x0))
+        braille_dots(&self.source[cluster.bytes.clone()])
+            .map(|dots| (dots, cluster.x1 - cluster.x0))
     }
 
     pub(super) fn faces(&self) -> &[Arc<LoadedFace>] {

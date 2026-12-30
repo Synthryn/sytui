@@ -252,8 +252,7 @@ fn raster_braille(face: &LoadedFace, dots: u8, width: f32, px: f32, phase: f32) 
     let radius = column.min(row) * 0.32;
     let mut path = PathBuilder::new();
     // Column and row of bit 0 upwards.
-    let places =
-        [(0u8, 0u8), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3)].into_iter();
+    let places = [(0u8, 0u8), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3)].into_iter();
     for (bit, (x, y)) in places.enumerate() {
         if dots & (1 << bit) != 0 {
             path.push_circle(

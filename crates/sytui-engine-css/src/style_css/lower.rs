@@ -93,6 +93,11 @@ fn lower_one(
     if let [Tok::Ident(word)] = tokens.as_slice()
         && CSS_WIDE.contains(&word.as_str())
     {
+        // Text takes its parent's colour unless a declaration says otherwise, so this asks for
+        // what declaring nothing gives.
+        if property == "color" && word == "inherit" {
+            return Ok(super::props::Fields::default());
+        }
         return Err(Fail {
             reason: Reason::UnsupportedValue,
             detail: format!("CSS-wide keyword `{word}` has no terminal cascade meaning"),
