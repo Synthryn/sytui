@@ -6,6 +6,7 @@ import {
   MenuItem,
   MenuTrigger,
   Popover,
+  SelectionIndicator,
   Tab,
   TabList,
   TabPanel,
@@ -19,6 +20,7 @@ import {
   type TreeItemRenderProps,
 } from "@synthryn/sytui";
 import { pageWidth, screenRows } from "./app-page.ts";
+import { Hairline, useLook } from "./chrome.tsx";
 import { highlightLine } from "./highlight.ts";
 import { CODE_COLOR, ROLE } from "./page.tsx";
 
@@ -203,12 +205,14 @@ function CodePane(props: { source: string }): ReactElement {
   );
 }
 
-/** The title bar with the File menu. */
-function FileBar(props: { menu: (key: string | number) => void }): ReactElement {
+/** The title bar: the File menu, with the title in the middle of the window. */
+function TitleBar(props: { menu: (key: string | number) => void }): ReactElement {
   return (
-    <div className="flex flex-row items-center gap-2 px-2 bg-card">
+    // The window's border takes the row above, so with pixels half a row up is the middle.
+    <div className="relative flex flex-row shrink-0 px-1 bg-card pixel:*:-translate-y-[0.5lh]">
+      <span className="absolute inset-x-0 text-center text-muted-foreground">demo — SyTUI</span>
       <MenuTrigger>
-        <Button size="small" variant="secondary">
+        <Button size="small" variant="quiet">
           File
         </Button>
         <Popover className="bg-card border border-ring rounded-lg">
@@ -219,7 +223,51 @@ function FileBar(props: { menu: (key: string | number) => void }): ReactElement 
           </Menu>
         </Popover>
       </MenuTrigger>
-      <span className="flex-1 min-w-0 text-center text-muted-foreground">demo — SyTUI</span>
+    </div>
+  );
+}
+
+/** The open files. With pixels the strip is two rows, so a name stands in its middle. */
+function FileTabs(props: {
+  files: readonly string[];
+  active: string;
+  close: (path: string) => void;
+}): ReactElement {
+  const { pixels } = useLook();
+  const tone = pixels
+    ? "data-[selected]:bg-background data-[selected]:text-foreground"
+    : "data-[selected]:bg-secondary data-[selected]:text-secondary-foreground data-[selected]:font-bold";
+  return (
+    <div
+      className={`relative flex flex-row shrink-0 items-center bg-card ${pixels ? "h-8" : "h-4"}`}
+    >
+      <Hairline edge="bottom" />
+      <TabList aria-label="Open files" className="flex flex-row self-stretch">
+        {props.files.map((path) => (
+          <Tab
+            key={path}
+            id={path}
+            textValue={baseName(path)}
+            className={({ isFocusVisible }) =>
+              `relative px-3 rounded-none bg-card text-muted-foreground ${tone} ${isFocusVisible ? "underline" : ""}`
+            }
+          >
+            {pixels ? (
+              <SelectionIndicator className="absolute inset-x-0 top-0 h-4 border-t-2 border-primary" />
+            ) : null}
+            <span className="pixel:translate-y-[0.5lh]">{baseName(path)}</span>
+          </Tab>
+        ))}
+      </TabList>
+      <span className="flex-1" />
+      <Button
+        size="small"
+        variant="quiet"
+        aria-label={`Close ${baseName(props.active)}`}
+        onPress={() => props.close(props.active)}
+      >
+        <Icon name="close" />
+      </Button>
     </div>
   );
 }
@@ -264,14 +312,14 @@ export function EditorLayout(): ReactElement {
       className="flex flex-col rounded-xl border border-border overflow-hidden bg-background"
       style={{ height: `${String(screenRows(rows))}rem` }}
     >
-      <FileBar menu={menu} />
+      <TitleBar menu={menu} />
       <div className={`flex flex-1 min-h-0 ${wide ? "flex-row" : "flex-col"}`}>
         <Tree
           aria-label="Files"
           expandedKeys={expanded}
           onExpandedChange={(keys) => setExpanded(new Set([...keys].map(String)))}
           onAction={(key) => (String(key) in FILES ? open(String(key)) : toggle(String(key)))}
-          className={`flex flex-col bg-card px-1 py-1 overflow-y-auto ${wide ? "w-[24ch] shrink-0" : "h-[6rem] shrink-0"}`}
+          className={`flex flex-col rounded-none bg-card px-1 py-1 overflow-y-auto ${wide ? "w-[24ch] shrink-0" : "h-[6rem] shrink-0"}`}
         >
           {folder("src", ["src/main.ts", "src/app.tsx"])}
           {folder("docs", ["docs/README.md"])}
@@ -289,31 +337,9 @@ export function EditorLayout(): ReactElement {
                 setActive(String(key));
                 setStatus(String(key));
               }}
-              className="flex flex-col flex-1 min-h-0"
+              className="flex flex-col gap-0 flex-1 min-h-0"
             >
-              <div className="flex flex-row items-center gap-1">
-                <TabList aria-label="Open files">
-                  {openFiles.map((path) => (
-                    <Tab
-                      key={path}
-                      id={path}
-                      className={({ isSelected, isFocusVisible }) =>
-                        `px-3 rounded-t-lg ${isFocusVisible ? "underline" : ""} ${isSelected ? "bg-background text-foreground font-bold" : "bg-card text-muted-foreground"}`
-                      }
-                    >
-                      {baseName(path)}
-                    </Tab>
-                  ))}
-                </TabList>
-                <Button
-                  size="small"
-                  variant="quiet"
-                  aria-label={`Close ${baseName(active)}`}
-                  onPress={() => close(active)}
-                >
-                  <Icon name="close" />
-                </Button>
-              </div>
+              <FileTabs files={openFiles} active={active} close={close} />
               {openFiles.map((path) => (
                 <TabPanel key={path} id={path} className="flex flex-col flex-1 min-h-0">
                   <CodePane source={FILES[path] ?? ""} />
@@ -323,7 +349,8 @@ export function EditorLayout(): ReactElement {
           )}
         </div>
       </div>
-      <div className="flex flex-row gap-3 px-2 bg-card text-muted-foreground">
+      {/* The window's border takes the row below, so with pixels half a row down is the middle. */}
+      <div className="flex flex-row shrink-0 gap-3 px-2 bg-card text-muted-foreground pixel:*:translate-y-[0.5lh]">
         <span {...ROLE.status} className="flex-1 min-w-0">
           {status}
         </span>
