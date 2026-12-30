@@ -91,6 +91,8 @@ pub(crate) struct SplitFooter {
     /// What is written on each footer row, which says how many rows the terminal's rewrap makes
     /// of it.
     painted: Vec<PaintedRow>,
+    /// The most rows above the footer that a print since the last complete frame went over.
+    inserted: usize,
     /// Blank rows between the last written line and the footer: what a shorter footer freed on a
     /// terminal that cannot take lines back out of its scrollback. Written lines and a taller
     /// footer take them first.
@@ -129,6 +131,7 @@ impl SplitFooter {
                 out.extend_from_slice(&frame[..synchronized]);
                 bytes::erase(&mut out, height, &self.background);
                 self.painted.iter_mut().for_each(PaintedRow::clear);
+                self.inserted = 0;
                 rest
             }
             None => frame,
@@ -257,6 +260,7 @@ impl SplitFooter {
                     count += heights[end];
                     end += 1;
                 }
+                self.inserted = self.inserted.max(count).max(usize::from(self.spare));
                 self.home(&mut out, size.1);
                 bytes::insert_above(
                     &mut out,
@@ -296,6 +300,9 @@ impl SplitFooter {
     ) -> Vec<u8> {
         let (columns, rows) = size;
         let moved = self.placed.filter(|_| !self.stands(size));
+        if moved.is_some() {
+            self.resized(size);
+        }
         if moved.is_some() && self.loses_track(size) {
             self.above = Above::Unknown;
         }
@@ -396,6 +403,9 @@ impl SplitFooter {
             return Vec::new();
         };
         let mut out = b"\x1b[0m".to_vec();
+        if !self.stands(size) {
+            self.resized(size);
+        }
         let taken = self.reflowed(self.height(placed.1), size.0);
         if self.stands(size) {
             self.home(&mut out, size.1);
@@ -454,7 +464,7 @@ impl NativeTerminal {
     pub(super) fn note_split_footer_resize(&mut self) {
         let size = self.terminal_dimensions();
         if let Some(footer) = &mut self.split_footer {
-            footer.since.add(size);
+            footer.resized(size);
         }
     }
 

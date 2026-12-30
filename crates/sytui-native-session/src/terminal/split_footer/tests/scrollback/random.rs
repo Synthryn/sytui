@@ -94,6 +94,31 @@ impl Run {
         }
     }
 
+    /// The height changes while the app prints and draws on, and it hears of it afterwards. tmux
+    /// keeps the news from it for as long as the changes go on, any other terminal for a moment.
+    fn resize_untold(&mut self) {
+        let changes = match self.inline.screen.terminal {
+            Emulated::Tmux => self.numbers.between(1, 4),
+            _ => 1,
+        };
+        for _ in 0..changes {
+            self.rows = self.numbers.between(4, 20);
+            self.steps.push(format!("{} rows, untold", self.rows));
+            self.inline.screen.resize(self.inline.width, self.rows);
+            for _ in 0..self.numbers.between(0, 2) {
+                if self.numbers.between(0, 2) == 0 {
+                    self.complete_frame();
+                } else {
+                    let count = self.numbers.between(1, 5);
+                    self.write(count);
+                }
+            }
+        }
+        self.steps.push("told".to_owned());
+        self.inline.terminal.resize(self.inline.width, self.rows).expect("resize");
+        self.inline.drain();
+    }
+
     /// Now and then the terminal refuses the next write.
     fn refuses(&mut self) -> bool {
         let refuses = self.numbers.between(0, 3) == 0;
@@ -180,7 +205,7 @@ impl Run {
     fn step(&mut self) {
         let (columns, rows) = (self.inline.width, self.rows);
         let (wide, tall) = (self.numbers.between(12, 60), self.numbers.between(4, 20));
-        match self.numbers.between(0, 10) {
+        match self.numbers.between(0, 11) {
             0 | 1 => {
                 let count = self.numbers.between(1, 5);
                 self.write(count);
@@ -208,6 +233,7 @@ impl Run {
                 self.send(&frame);
             }
             8 => self.suspend(),
+            10 => self.resize_untold(),
             _ => self.complete_frame(),
         }
     }

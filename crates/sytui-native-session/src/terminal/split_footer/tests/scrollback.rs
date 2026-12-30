@@ -333,22 +333,50 @@ fn a_shorter_screen_keeps_every_line_above_a_footer_of_pictures() {
 #[test]
 fn output_a_screen_reads_after_it_became_shorter_keeps_every_line() {
     // tmux drops rows of the footer below a caret then, and what comes late misses its place.
-    for terminal in [Emulated::Ghostty, Emulated::Kitty, Emulated::WezTerm] {
+    for terminal in [Emulated::Ghostty, Emulated::WezTerm] {
         for caret in [None, Some(0), Some(1), Some(2)] {
-            let mut inline = Inline::new(false, 30, terminal);
-            inline.write(6);
-            inline.paint_blank(caret);
-            let lines = [inline.line("item"), inline.line("item")];
-            inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
-            let on_the_way = inline.terminal.take_output(usize::MAX).expect("output");
-            inline.screen.resize(COLUMNS, 8);
-            inline.screen.apply(&on_the_way);
-            inline.terminal.resize(COLUMNS, 8).expect("resize");
-            inline.write(1);
-            inline.paint_blank(caret);
-            inline.check();
+            print_on_a_screen_that_became_shorter(terminal, caret).check();
         }
     }
+    for caret in [None, Some(2)] {
+        print_on_a_screen_that_became_shorter(Emulated::Kitty, caret).check();
+    }
+    // Kitty moves the footer up from under a caret above its last row: rows of it stay.
+    for caret in [Some(0), Some(1)] {
+        let inline = print_on_a_screen_that_became_shorter(Emulated::Kitty, caret);
+        assert_eq!(names(&inline.screen), inline.written);
+    }
+}
+
+fn print_on_a_screen_that_became_shorter(terminal: Emulated, caret: Option<u16>) -> Inline {
+    let mut inline = Inline::new(false, 30, terminal);
+    inline.write(6);
+    inline.paint_blank(caret);
+    let lines = [inline.line("item"), inline.line("item")];
+    inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+    let on_the_way = inline.terminal.take_output(usize::MAX).expect("output");
+    inline.screen.resize(COLUMNS, 8);
+    inline.screen.apply(&on_the_way);
+    inline.terminal.resize(COLUMNS, 8).expect("resize");
+    inline.write(1);
+    inline.paint_blank(caret);
+    inline
+}
+
+#[test]
+fn heights_the_app_hears_of_too_late_lose_no_line() {
+    each(|inline| {
+        inline.write(10);
+        inline.paint(3, None);
+        for rows in [24, 40, 20, 30] {
+            inline.screen.resize(COLUMNS, rows);
+            inline.write(4);
+        }
+        inline.terminal.resize(COLUMNS, 30).expect("resize");
+        inline.drain();
+        inline.paint(3, None);
+        assert_eq!(names(&inline.screen), inline.written);
+    });
 }
 
 #[test]

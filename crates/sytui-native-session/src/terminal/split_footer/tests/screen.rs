@@ -301,7 +301,7 @@ impl Screen {
             let below = old.len() - cursor - 1;
             old.truncate(old.len() - below.min(height.saturating_sub(rows)));
         } else {
-            let held = if kitty { 1 } else { cursor + 1 };
+            let held = if kitty { scrolled.max(1) } else { cursor + 1 };
             while old.len() > held && old.last().is_some_and(|line| line.is_blank(self.terminal)) {
                 old.pop();
             }
@@ -332,7 +332,7 @@ impl Screen {
         }
         // The end of the content stays on screen; a cursor whose line left it stops at the top.
         let first = new.len().saturating_sub(rows).max(if kitty { scrolled } else { 0 });
-        self.history = new.drain(..first).collect();
+        self.history = new.drain(..first.min(new.len())).collect();
         new.resize(rows, Line::default());
         self.lines = new;
         self.row = if kitty { row } else { self.row.saturating_sub(first) }.min(rows - 1);

@@ -100,7 +100,11 @@ pub(super) fn insert_above(
         erase(out, u16::try_from(used).unwrap_or(spare), background);
     }
     print_lines(out, lines, background);
-    csi(out, u32::from(spare) - used, 'B');
+    // Line feeds go down on any screen: on one too short for the blank rows, moving down would stop
+    // at its foot, with fewer of them between the lines and the footer than are counted.
+    out.extend(std::iter::repeat_n(b'\n', (u32::from(spare) - used) as usize));
+    // On a screen that is shorter than it has told, the lines have taken the footer's rows.
+    reserve(out, footer_rows, false);
 }
 
 /// Print each line and step to the start of the next one, scrolling at the screen's end.
