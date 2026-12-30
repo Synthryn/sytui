@@ -1,6 +1,6 @@
-import { isValidElement } from "react";
 import { BORDER_CLASS_NAME, OVERRIDES } from "../../jsx/class-names.ts";
 import { ReactHostError } from "../host-props.ts";
+import { isTextContent } from "./props.ts";
 import { webClassName, type WebRewrite } from "./web-preset.ts";
 
 type Props = Readonly<Record<string, unknown>>;
@@ -181,7 +181,7 @@ export interface HostElement {
 
 /**
  * Lowers an HTML tag to the host element the renderer draws. Tags are a lookup, not a DOM: every
- * element becomes a `view` (strings inside become text) except `span` (unless it holds an element), `img`, `progress` and
+ * element becomes a `view` (strings inside become text) except `span` (while it holds text only), `img`, `progress` and
  * `meter`, the text leaves that hold strings only, and `input`/`textarea`, which are the host
  * input. Any other type is returned unchanged. With `preflight` the tags take no default look and
  * their borders the theme's border colour, as under Tailwind's reset. `onRewrite` turns on the web
@@ -192,35 +192,40 @@ export function hostElementOf(
   props: Props,
   preflight = false,
   onRewrite?: (rewrite: WebRewrite) => void,
+  /** The instance is a `view` already: a `span` that held an element stays one for its life. */
+  nested = false,
 ): HostElement {
   const rejected = REJECTED.get(type);
   if (rejected !== undefined) {
     throw new ReactHostError(`<${type}> needs a browser engine and is not supported: ${rejected}.`);
   }
-  const entry = type === "span" && holdsElement(props.children) ? NESTING_SPAN : TABLE.get(type);
+  // Anything but plain text may draw elements, now or later: a component, a fragment, an element.
+  const entry =
+    type === "span" && (nested || !isTextContent(props.children)) ? NESTING_SPAN : TABLE.get(type);
   if (entry === undefined) return { type, props };
   // React never mutates a props object, and the host config asks about the same one several times
   // per update (text ownership, create or update, the previous props of the next update).
   const known = LOWERED.get(props);
   const web = onRewrite !== undefined;
-  if (known?.source === type && known.preflight === preflight && known.web === web) {
+  if (
+    known?.source === type &&
+    known.entry === entry &&
+    known.preflight === preflight &&
+    known.web === web
+  ) {
     return known.element;
   }
   const element = lower(type, props, entry, preflight, onRewrite);
-  LOWERED.set(props, { source: type, preflight, web, element });
+  LOWERED.set(props, { source: type, entry, preflight, web, element });
   return element;
 }
 
-/** A span holding elements: a text host takes text only. */
+/** A span holding more than plain text: a text host takes text only. */
 const NESTING_SPAN = inline();
-
-function holdsElement(children: unknown): boolean {
-  if (Array.isArray(children)) return children.some(holdsElement);
-  return isValidElement(children) && typeof children.type === "string";
-}
 
 interface Lowered {
   readonly source: string;
+  readonly entry: Entry;
   readonly preflight: boolean;
   readonly web: boolean;
   readonly element: HostElement;

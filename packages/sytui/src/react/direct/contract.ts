@@ -87,10 +87,10 @@ export interface DirectInputCaret {
 
 /** One host record. Created detached (no ops); native nodes exist only once `emitted`. */
 export interface DirectInstance {
-  readonly handle: SliceHandle;
-  readonly kind: DirectKind;
+  handle: SliceHandle;
+  kind: DirectKind;
   /** The React host type (`view`, `text`, ...), `#text` for raw text children, `#root` for the container. */
-  readonly type: string;
+  type: string;
   /** The tag the application wrote (`span`), which `type` may have lowered (`text`). */
   readonly tag: string;
   /** The React component owner stack (`App > Card`) the element was created under; empty outside development builds. */
@@ -158,5 +158,6 @@ export interface InteractionGraph<Snapshot = unknown> {
   mount(instance: DirectInstance): void;
   update(instance: DirectInstance, previous: Readonly<Record<string, unknown>>): void;
   unmount(instance: DirectInstance): void;
+  focusedNode?(): bigint | null;
   snapshot(revision: bigint, sessionGeneration: bigint): Snapshot;
 }

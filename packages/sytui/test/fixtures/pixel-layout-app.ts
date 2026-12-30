@@ -36,11 +36,33 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
         h(Row, { id: "lin" }, h(Cell, null, "Lin")),
       ),
     ),
+  lineless: () =>
+    h(
+      Table,
+      { "aria-label": "t", className: "w-[20ch] border-0" },
+      h(TableHeader, null, h(Column, { id: "name", isRowHeader: true }, "Name")),
+      h(
+        TableBody,
+        null,
+        h(
+          Row,
+          { id: "ada", className: "border-0 bg-[#0000ff] text-[#ff0000]" },
+          h(Cell, null, "Ada"),
+        ),
+        h(Row, { id: "lin", className: "border-0 text-[#ff0000]" }, h(Cell, null, "Lin")),
+      ),
+    ),
   markdown: () =>
     h(
       "div",
       { className: "text-[#ff0000]" },
       h(Markdown, { source: "| Name |\n| --- |\n| Ada |" }),
+    ),
+  "fit-markdown": () =>
+    h(
+      "div",
+      { className: "w-fit text-[#ff0000]" },
+      h(Markdown, { source: "| Name | State |\n| --- | --- |\n| Ada | ok |" }),
     ),
   separator: () =>
     h(

@@ -49,6 +49,7 @@ import {
   type VirtualCollection,
   type VirtualizerLayoutClass,
   scrollable,
+  SCROLLS_ROWS,
 } from "../shared/virtualizer/index.ts";
 import { TableBody, type TableBodyProps } from "./table-body.ts";
 import { useTableBehavior } from "./table-behavior.ts";
@@ -234,6 +235,7 @@ function TableContent(
   const { children: _children, ...rest } = virtual === undefined ? resolved : scrollable(resolved);
   const { focusedKey } = state.selectionManager;
   const focusRow = rowKeyOf(collection, focusedKey);
+  const isOverRows = virtual !== undefined || SCROLLS_ROWS.test(resolved.className ?? "");
   const tabRow = rowKeyOf(collection, behavior.tabStopKey);
   const headerRow = (
     node: (typeof collection.headerRows)[number],
@@ -255,6 +257,7 @@ function TableContent(
       resize: columns.resize,
       height,
       top: index * (height ?? 1),
+      isOverRows,
     });
   const row = (node: (typeof collection.headerRows)[number], height: number | null): ReactNode => {
     const hasFocus = focusRow === node.key;

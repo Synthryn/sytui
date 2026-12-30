@@ -14,6 +14,7 @@ import {
 import type { Key, Node, SortDescriptor } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import { focusFirst, getFocused } from "../../direct-focus.ts";
+import { CONTENT_OUT_OF_TAB_ORDER } from "../../direct-interaction-props.ts";
 import { ButtonContext } from "../button/button.ts";
 import { Checkbox, CheckboxContext } from "../checkbox/checkbox.ts";
 import { useSelectableItem, type CollectionSelectionManager } from "../shared/collections/index.ts";
@@ -127,7 +128,6 @@ function TableCell(props: CellViewProps): ReactElement {
         selection: {
           isSelected: item.isSelected,
           isDisabled: item.isDisabled || !item.allowsSelection,
-          excludeFromTabOrder: true,
           "aria-label": `${tableString(locale, "select")} ${props.rowText}`.trim(),
           onChange: () => manager.toggleSelection(row.key),
         },
@@ -136,13 +136,10 @@ function TableCell(props: CellViewProps): ReactElement {
     // A button in a cell is as tall as the cell's text (one row); the cell centres it.
     provide(ButtonContext, {
       slots: {
-        // The table is one Tab stop: a cell's controls are reached with the arrow keys.
-        [DEFAULT_SLOT]: { size: "small", excludeFromTabOrder: true },
+        [DEFAULT_SLOT]: { size: "small" },
         ...(props.drag === undefined
           ? {}
-          : {
-              drag: { ...props.drag, variant: "quiet", size: "small", excludeFromTabOrder: true },
-            }),
+          : { drag: { ...props.drag, variant: "quiet", size: "small" } }),
       },
     }),
   ];
@@ -160,6 +157,8 @@ function TableCell(props: CellViewProps): ReactElement {
       },
       role: "gridcell",
       ref: item.ref,
+      // The table is one Tab stop: a cell's controls are reached with the arrow keys.
+      [CONTENT_OUT_OF_TAB_ORDER]: true,
     }),
     createElement(
       Provider,
@@ -183,6 +182,18 @@ const ROW_SIZE: Readonly<Record<TableSize, string>> = {
  * The terminal's own text stays on its row, so nothing moves around it.
  */
 const ROW_CENTRED = "pixel:*:translate-y-[0.5lh] pixel:last:border-b-0";
+
+/** A utility, under no variant, that sets the width of the bottom line or hides it. */
+const BOTTOM_LINE = /(?<!\S)border(?:-[by])?(?:-(\d+|none|transparent))?(?!\S)/g;
+
+/** Whether the merged classes of a row draw its bottom line: the last word on it counts, as `cn` has it. */
+function drawsBottomLine(className: string): boolean {
+  let draws = false;
+  for (const [, value] of className.matchAll(BOTTOM_LINE)) {
+    draws = value !== "0" && value !== "none" && value !== "transparent";
+  }
+  return draws;
+}
 
 /**
  * With `layout: "pixels"` a line is one pixel wide and takes no row of its own: the half row that
@@ -213,13 +224,8 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
   const rowProps = propsOf<RowProps>(node);
   const drawing = useDrawing();
   const pixelLayout = usePixelLayout();
-  // How a row of a table that renders every row keeps its text clear of its line.
-  const spacing =
-    props.height !== null || props.size === "small"
-      ? false
-      : pixelLayout
-        ? props.size === "default" && ROW_PADDED
-        : drawing !== "mixed" && ROW_CENTRED;
+  // A row of a table that renders every row, at a size with lines, keeps its text clear of them.
+  const lined = props.height === null && props.size !== "small";
   const item = useListItem({
     manager,
     node,
@@ -227,7 +233,11 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     isTabStop: props.tabStopKey === node.key,
     onAction: props.onAction,
     ref: props.rowRef,
-    defaultClassName: cn(ROW_CLASS_NAME, ROW_SIZE[props.size], spacing),
+    defaultClassName: cn(
+      ROW_CLASS_NAME,
+      ROW_SIZE[props.size],
+      lined && pixelLayout && props.size === "default" && ROW_PADDED,
+    ),
     dnd:
       dnd?.enabled === true
         ? {
@@ -237,7 +247,13 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
           }
         : undefined,
   });
-  const { children: _children, className, style, ...data } = item.resolved;
+  const { children: _children, className: resolved = "", style, ...data } = item.resolved;
+  // Only a row that draws its line moves half a row away from it: without one, the hover and
+  // selection band would stand above the text. The row's own classes still win.
+  const className =
+    lined && !pixelLayout && drawing !== "mixed" && drawsBottomLine(resolved)
+      ? cn(ROW_CENTRED, resolved)
+      : resolved;
   return createElement(
     "div",
     toIntrinsicProps({
@@ -430,10 +446,12 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
   height: number | null;
   /** Rows the header rows above take: where this one sticks. */
   top: number;
+  /** Rows pass under the header: the table scrolls, by its windowing or by its own classes. */
+  isOverRows: boolean;
 }
 
 export function HeaderRow(props: HeaderRowProps): ReactElement {
-  const { node, height, top, tabStopKey, className, size, ...rest } = props;
+  const { node, height, top, tabStopKey, className, size, isOverRows, ...rest } = props;
   const handle = useHandleRef();
   const pixelLayout = usePixelLayout();
   return createElement(
@@ -441,12 +459,11 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
     toIntrinsicProps({
       ref: handle,
       role: "row",
-      // A windowed header stays over rows that scroll under it, so only it needs a fill: elsewhere the
-      // table shows what it lies on.
+      // Only a header that rows scroll under needs a fill: elsewhere the table shows what it lies on.
       className: cn(
         TABLE_HEADER_CLASS_NAME,
         size === "large" && "py-4",
-        height !== null && "bg-background",
+        isOverRows && "bg-background",
         pixelLayout && height === null && size !== "large" && ROW_PADDED,
         className,
       ),
