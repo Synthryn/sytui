@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createTailwindCompiler } from "../src/tailwind/compiler.js";
 import { decodeProgramRecord, encodeProgramRecord } from "../src/tailwind/contract.js";
 import { withComponentTheme } from "../src/tailwind/default-compiler.ts";
+import { sytuiRelease } from "../src/tailwind/prepared-table.ts";
 import { compileTailwindSnapshot } from "../src/tailwind/snapshot-compile.ts";
 
 const CLASSES = "flex p-4 bg-primary hover:bg-accent not-a-class";
@@ -39,7 +40,7 @@ describe("prepared class table", () => {
   it("derives a class whose packet has another revision", async () => {
     const broken = {
       ...snapshot,
-      table: { ...snapshot.table, classes: { flex: ["AAAAAAAAAAAAAAAA"] } },
+      table: { sytui: sytuiRelease(), classes: { flex: ["AAAAAAAAAAAAAAAA"] } },
     };
     expect((await styled(broken)).stripped).toEqual((await styled(derived)).stripped);
   });

@@ -25,7 +25,7 @@ export interface TailwindSnapshot {
    * The style records of the classes, encoded ahead for `css`: a start takes them instead of
    * deriving each one. Opaque and optional; another SyTUI release ignores it.
    */
-  readonly table?: Readonly<Record<string, unknown>>;
+  readonly table?: unknown;
 }
 
 /** The key a snapshot of `source` carries; any change to the source or the compiler changes it. */
