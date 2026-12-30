@@ -302,7 +302,7 @@ fn fail_closed(
 }
 
 #[cfg(test)]
-mod tests {
+pub(in crate::session::worker) mod tests {
     use super::super::scheduling::timed_duties;
     use super::*;
     use crate::TestValueExt;
@@ -409,9 +409,12 @@ mod tests {
         MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).assert_value("batch")
     }
 
-    #[test]
-    fn the_follow_up_that_lands_the_last_picture_publishes_that_none_is_pending() {
-        let viewport = ViewportSnapshot { columns: 128, rows: 128 };
+    pub(in crate::session::worker) const PANELS_VIEWPORT: ViewportSnapshot =
+        ViewportSnapshot { columns: 128, rows: 128 };
+
+    /// A session whose scene is two panels, of which one frame uploads only the first.
+    pub(in crate::session::worker) fn two_panel_session()
+    -> (WorkerRuntime, Arc<Mutex<SessionState>>, CommitContext) {
         let mut runtime = WorkerRuntime::new(
             NativeTerminalMode::Headless,
             Arc::new(Mutex::new(None)),
@@ -431,28 +434,48 @@ mod tests {
             .install_trusted_graphics_for_test(7, "kitty", 128, 128, 8, 16, 1024, 2048)
             .assert_value("graphics evidence");
         runtime.engine.apply_batch(&two_large_panels()).assert_value("scene");
-        let state = Arc::new(Mutex::new(SessionState::default()));
+        let context = CommitContext {
+            color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
+            ..CommitContext::default()
+        };
+        (runtime, Arc::new(Mutex::new(SessionState::default())), context)
+    }
+
+    /// The committed scene as the next commit would draw it.
+    pub(in crate::session::worker) fn draw_panels(
+        runtime: &mut WorkerRuntime,
+        state: &Arc<Mutex<SessionState>>,
+        context: &CommitContext,
+    ) -> CommittedFrame {
+        let mut budget = RichExecutionBudget::new(state, 0);
+        let mut drawn = runtime.engine.try_fork_rich_for_commit(&mut budget).assert_value("fork");
+        compose_committed_scene(&mut drawn, runtime, context, PANELS_VIEWPORT, &mut budget)
+            .assert_value("frame")
+    }
+
+    pub(in crate::session::worker) fn host_sees_pending_pictures(
+        state: &Arc<Mutex<SessionState>>,
+    ) -> bool {
+        crate::lock::lock(state)
+            .terminal_observation
+            .as_ref()
+            .assert_value("observation")
+            .pictures_pending
+    }
+
+    #[test]
+    fn the_follow_up_that_lands_the_last_picture_publishes_that_none_is_pending() {
+        let (mut runtime, state, context) = two_panel_session();
         let signal = Arc::new(Condvar::new());
         let notifier =
             WakeNotifier { handler: Arc::default(), dispatch: Arc::default(), hook: None };
         let cancel = Arc::new(AtomicBool::new(false));
 
         // What a commit leaves behind: a written frame, its observation and the owed follow-up.
+        let frame = draw_panels(&mut runtime, &state, &context);
         let mut follow_up = owed(MAX_DEFERRED_UPLOAD_FRAMES, 0);
-        follow_up.context.color_depth = Some(sytui_engine::AnsiColorDepth::TrueColor);
-        follow_up.viewport = viewport;
-        let mut drawn = runtime
-            .engine
-            .try_fork_rich_for_commit(&mut RichExecutionBudget::new(&state, 0))
-            .assert_value("fork");
-        let frame = compose_committed_scene(
-            &mut drawn,
-            &runtime,
-            &follow_up.context,
-            viewport,
-            &mut RichExecutionBudget::new(&state, 0),
-        )
-        .assert_value("frame");
+        follow_up.context = context;
+        follow_up.viewport = PANELS_VIEWPORT;
         follow_up.deferred = runtime.terminal.deferred_upload_count(frame.graphics());
         assert_eq!(follow_up.deferred, 1, "the second panel waits for a later frame");
         runtime
@@ -466,20 +489,16 @@ mod tests {
             .assert_value("written");
         runtime.terminal.take_output(usize::MAX).assert_value("drained");
         publish_terminal_observation(&state, &runtime);
-        let pending = || {
-            crate::lock::lock(&state)
-                .terminal_observation
-                .as_ref()
-                .assert_value("observation")
-                .pictures_pending
-        };
-        assert!(pending());
+        assert!(host_sees_pending_pictures(&state));
         runtime.deferred_uploads = Some(follow_up);
 
         execute_deferred_uploads(&state, &signal, &notifier, &mut runtime, &cancel);
 
         assert!(runtime.deferred_uploads.is_none(), "nothing is owed any more");
-        assert!(!pending(), "the host still waits for pictures the screen already shows");
+        assert!(
+            !host_sees_pending_pictures(&state),
+            "the host still waits for pictures the screen already shows"
+        );
     }
 
     #[test]
