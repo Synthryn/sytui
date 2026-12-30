@@ -181,7 +181,7 @@ const ROW_SIZE: Readonly<Record<TableSize, string>> = {
  * last row's lower line is the table's own border, which takes a row of its own, so it has none.
  * The terminal's own text stays on its row, so nothing moves around it.
  */
-const ROW_CENTRED = "pixel:*:translate-y-[0.5lh] pixel:last:border-b-0";
+const ROW_CENTRED = "pixel:*:translate-y-[0.5lh]";
 
 /** A utility, under no variant, that sets the width of the bottom line or hides it. */
 const BOTTOM_LINE = /(?<!\S)border(?:-[by])?(?:-(\d+|none|transparent))?(?!\S)/g;
@@ -474,15 +474,20 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
         position: "sticky",
         top: `${String(top)}lh`,
         zIndex: 1,
-        // The windowed layout gives the header exactly its rows; a border would take one of them.
+        // The windowed layout gives the header exactly its rows; a header of one row has none for a line.
         ...(height === null
           ? {}
-          : { ...cellHeight(height), borderBottomWidth: "0px", minHeight: "0px" }),
+          : {
+              ...cellHeight(height),
+              ...(height === 1 ? { borderBottomWidth: "0px" } : {}),
+              minHeight: "0px",
+            }),
       },
     }),
-    ...[...node.childNodes].map((cell) =>
+    ...[...node.childNodes].map((cell, index) =>
       createElement(HeaderCell, {
-        key: cell.key,
+        // The columns beside a group have placeholders above them, which share one key.
+        key: cell.type === "placeholder" ? `${String(cell.key)}:${String(index)}` : cell.key,
         node: cell,
         isTabStop: tabStopKey === cell.key,
         row: handle,

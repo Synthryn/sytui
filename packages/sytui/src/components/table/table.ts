@@ -40,6 +40,7 @@ import {
   type StyleProp,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import {
   TableLayout,
@@ -251,6 +252,8 @@ function TableContent(
   const focusRow = rowKeyOf(collection, focusedKey);
   const isOverRows = virtual !== undefined || SCROLLS_ROWS.test(resolved.className ?? "");
   const tabRow = rowKeyOf(collection, behavior.tabStopKey);
+  // Rows pass under a header that takes this fill: one colour for both, unless the classes name another.
+  if (isOverRows) rest.className = cn("bg-background", rest.className);
   const headerRow = (
     node: (typeof collection.headerRows)[number],
     index: number,
@@ -316,7 +319,13 @@ function TableContent(
           }),
         ];
   if (isEmpty && body.renderEmptyState !== undefined) {
-    nodes.push(createElement("div", { key: "empty" }, content(body.renderEmptyState(values))));
+    nodes.push(
+      createElement(
+        "div",
+        { key: "empty", className: "px-2 text-muted-foreground" },
+        content(body.renderEmptyState(values)),
+      ),
+    );
   }
   // A flex item's width comes from its content, and cells that share the free space give none.
   if (natural > 0) {
@@ -358,9 +367,15 @@ function WindowedTable(props: TableViewProps): ReactElement {
   const { state, forwardedRef } = props;
   const { collection, selectionManager: manager } = state;
   const focusRow = rowKeyOf(collection, manager.focusedKey);
+  const context = useVirtualizerContext();
   const virtual = useVirtualCollection<object>({
     collection,
-    layout: layoutOf(useVirtualizerContext()?.layout),
+    layout: layoutOf(context?.layout),
+    // The header's names and the line under them, as in a table that renders every row.
+    layoutOptions: {
+      ...context?.layoutOptions,
+      headingHeight: context?.layoutOptions?.headingHeight ?? 2,
+    },
     persistedKeys: [focusRow, manager.firstSelectedKey, collection.getFirstKey()],
   });
   // Only a move of the focused row scrolls; scrolling by hand must not snap back.
