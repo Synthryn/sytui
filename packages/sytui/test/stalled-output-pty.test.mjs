@@ -19,6 +19,7 @@ const CTRL_C = "\u0003";
 const LEAVE_ALT = "\u001b[?1049l";
 const MOUSE_OFF = "\u001b[?1003l";
 const SHOW_CURSOR = "\u001b[?25h";
+const VERSION_QUESTION = "\u001b[>q";
 /** Longer than every bounded wait of a run: the exit controls and a queued terminal command. */
 const LONG_STALL_MS = 6_000;
 /** Inside the 5 s a suspend waits for the terminal, and well past it. */
@@ -182,12 +183,17 @@ test("Ctrl+C during a stalled write ends the run and restores termios", { skip }
 });
 
 test("Ctrl+C ends a run stalled on the pixel route and restores termios", { skip }, async (t) => {
-  // Behind tmux with the opt-in, pictures are drawn without any question to the terminal.
-  const run = await startChild(t, "live", {
-    TMUX: "/nonexistent/sytui,1,0",
-    SYTUI_RENDERER: "kitty",
-    SYTUI_TEST_STALL_PIXELS: "1",
-  });
+  // With the opt-in, a terminal that names itself tmux gets pictures without a further question.
+  const run = await startChild(
+    t,
+    "live",
+    {
+      TMUX: "/nonexistent/sytui,1,0",
+      SYTUI_RENDERER: "kitty",
+      SYTUI_TEST_STALL_PIXELS: "1",
+    },
+    "\u001bP>|tmux 3.8a\u001b\\\u001b[?1;2c",
+  );
   await run.until(() => run.progress() >= 5, "the live view never made progress");
   assert.ok(run.output().includes("\u001b_G"), "no picture was drawn");
   await stall(run);
@@ -245,7 +251,8 @@ async function stall(run) {
   }
 }
 
-async function startChild(t, mode, environment = {}) {
+/** `versionAnswer` is what the terminal answers once when it is asked for its version. */
+async function startChild(t, mode, environment = {}, versionAnswer = null) {
   assert.ok(nodePty, "node-pty is required");
   const directory = createOwnedDirectory("sytui-stalled-output-");
   const sidecar = join(directory, "sidecar.jsonl");
@@ -278,8 +285,12 @@ async function startChild(t, mode, environment = {}) {
   let output = "";
   let exited = false;
   let exitCode = null;
+  let named = versionAnswer === null;
   terminal.onData((chunk) => {
     output += chunk;
+    if (named || !output.includes(VERSION_QUESTION)) return;
+    named = true;
+    terminal.write(versionAnswer);
   });
   const exit = Promise.withResolvers();
   terminal.onExit((event) => {
