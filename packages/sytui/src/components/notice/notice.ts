@@ -1,9 +1,11 @@
-import { createElement, type ReactElement, type ReactNode } from "react";
+import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
+import type { DirectHandle } from "../../react/index.ts";
 import { cn } from "../../jsx/class-names.ts";
 import { usePixelLayout } from "../../react/root-context.ts";
 import { part } from "../card/card.ts";
 import { Icon, type IconName } from "../icon/icon.ts";
-import { toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
+import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
+import { useRefProp } from "../shared/utils.ts";
 import { variants, type VariantProps } from "../shared/variants.ts";
 
 const notice = variants({
@@ -31,6 +33,9 @@ const MARKS: Readonly<Record<Tone, { icon: IconName | null; color: string }>> = 
 };
 
 export interface NoticeProps extends VariantProps<typeof notice> {
+  id?: string;
+  "aria-label"?: string;
+  ref?: Ref<DirectHandle>;
   className?: string | ((values: { defaultClassName: string | undefined }) => string);
   /** `NoticeTitle`, `NoticeDescription` or any other content. */
   children?: ReactNode;
@@ -39,7 +44,9 @@ export interface NoticeProps extends VariantProps<typeof notice> {
 }
 
 /** A message that stays in the page. `warning` and `destructive` are announced as alerts, the rest as status. */
-export function Notice({ tone = "neutral", icon, className, children }: NoticeProps): ReactElement {
+export function Notice(props: NoticeProps): ReactElement {
+  const { tone = "neutral", icon, className, children } = props;
+  const refProp = useRefProp(props);
   // With `layout: "pixels"` the border takes no row or column of its own: padding stands for them.
   const room = usePixelLayout() ? " px-3 py-3" : "";
   const resolved = useRenderProps({
@@ -53,7 +60,11 @@ export function Notice({ tone = "neutral", icon, className, children }: NoticePr
   return createElement(
     "div",
     toIntrinsicProps({
+      ...forwardedAttributes(props),
+      id: props.id,
+      "aria-label": props["aria-label"],
       ...resolved,
+      ...refProp,
       children: undefined,
       role: tone === "warning" || tone === "destructive" ? "alert" : "status",
       "data-slot": "notice",

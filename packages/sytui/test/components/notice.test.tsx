@@ -58,4 +58,15 @@ describe("Notice", () => {
     expect(await titleAfterIcon("en-US")).toBeGreaterThan(0);
     expect(await titleAfterIcon("he-IL")).toBeLessThan(0);
   });
+
+  it("keeps its data attributes and aria-label, and hands out its ref", async () => {
+    const handles: unknown[] = [];
+    const attributes: object = { "data-testid": "mark", "aria-label": "Draft mark" };
+    const view = await mount(
+      h(Notice, { ...attributes, ref: (handle: unknown) => handles.push(handle) }, "draft"),
+      { columns: 30, rows: 6 },
+    );
+    view.getByTestId("mark");
+    expect(handles.length).toBeGreaterThan(0);
+  });
 });

@@ -1,16 +1,19 @@
-import { createElement, type ReactElement, type ReactNode } from "react";
+import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
+import type { DirectHandle } from "../../react/index.ts";
 import { Button } from "../button/button.ts";
 import { Icon } from "../icon/icon.ts";
 import { CENTRED, focusRing, useControl } from "../shared/control.ts";
 import type { PressEvent } from "../shared/events.ts";
 import { useLocale } from "../shared/i18n.ts";
 import {
+  forwardedAttributes,
   toIntrinsicProps,
   useRenderProps,
   type ClassNameProp,
   type RenderValues,
 } from "../shared/props-render.ts";
 import { defineStrings } from "../shared/strings.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 const chipString = defineStrings("chip", {
   en: { remove: "Remove" },
@@ -24,6 +27,9 @@ export interface ChipRenderProps extends RenderValues {
 }
 
 export interface ChipProps {
+  id?: string;
+  "aria-label"?: string;
+  ref?: Ref<DirectHandle>;
   className?: ClassNameProp<ChipRenderProps>;
   /** The label. */
   children?: ReactNode;
@@ -39,13 +45,9 @@ const CHIP = `${CENTRED} h-4 w-fit rounded-full bg-secondary text-secondary-fore
 const PRESSABLE = `${CENTRED} h-4 rounded-full data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground`;
 
 /** A compact labelled mark, one row high: a filter, an attachment, a picked value. */
-export function Chip({
-  className,
-  children,
-  isDisabled = false,
-  onPress,
-  onRemove,
-}: ChipProps): ReactElement {
+export function Chip(props: ChipProps): ReactElement {
+  const { className, children, isDisabled = false, onPress, onRemove } = props;
+  const refProp = useRefProp(props);
   const ring = focusRing(useControl("small"));
   const { locale } = useLocale();
   const resolved = useRenderProps<ChipRenderProps>({
@@ -67,7 +69,15 @@ export function Chip({
   const remove = chipString(locale, "remove");
   return createElement(
     "div",
-    toIntrinsicProps({ ...resolved, children: undefined, "data-slot": "chip" }),
+    toIntrinsicProps({
+      ...forwardedAttributes(props),
+      id: props.id,
+      "aria-label": props["aria-label"],
+      ...resolved,
+      ...refProp,
+      children: undefined,
+      "data-slot": "chip",
+    }),
     label,
     onRemove === undefined
       ? null
