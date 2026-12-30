@@ -87,11 +87,11 @@ fn pixels_move_the_words_and_keep_the_box_on_its_rows() {
         let frame = kitty_frame(&mut centred(rows));
         (surfaces(&frame), filled_rows(&frame))
     };
-    // Cells are 8x16. Rows 2..4: the one picture is the glyph's column over both rows, not the
-    // box's nine columns, and its middle is the box's (pixel 48).
-    assert_eq!(drawn(2), (vec![(32, 32, 8, 32)], vec![2, 3]));
-    // Rows 2..6: the line's two cells straddle the box's middle (pixel 64).
-    assert_eq!(drawn(4), (vec![(32, 48, 8, 32)], vec![2, 3, 4, 5]));
+    // Cells are 8x16. Rows 2..4: the one picture is the glyph's own cell, not the box's nine
+    // columns, and its middle is the box's (pixel 48).
+    assert_eq!(drawn(2), (vec![(32, 40, 8, 16)], vec![2, 3]));
+    // Rows 2..6: the line straddles the box's middle (pixel 64).
+    assert_eq!(drawn(4), (vec![(32, 56, 8, 16)], vec![2, 3, 4, 5]));
     // Whole free rows: the words stay cells.
     assert_eq!(drawn(1), (vec![], vec![2]));
     assert_eq!(drawn(3), (vec![], vec![2, 3, 4]));
@@ -132,8 +132,8 @@ fn pixels_centre_words_inside_a_stretched_wrapper() {
     let cells = engine.commit_frame(COLUMNS).expect("cell frame");
     assert_eq!(cells.screen().text_at(2, 0), Some("M"));
     let frame = kitty_frame(&mut engine);
-    // Rows 2..4: the glyph's picture covers both, and the box itself stays cells.
-    assert_eq!(surfaces(&frame), vec![(0, 32, 8, 32)]);
+    // Rows 2..4: the glyph's picture is in their middle, and the box itself stays cells.
+    assert_eq!(surfaces(&frame), vec![(0, 40, 8, 16)]);
 }
 
 /// A wide glyph starts in a corner cell and ends inside the box: the corner cell keeps the color
@@ -207,7 +207,7 @@ fn pixels_move_the_words_of_a_box_inside_an_overlay() {
     // Cells are 8x16: the glyph's picture stands where it does in flow, from the overlay's column 10.
     assert_eq!(
         surfaces(&kitty_frame_of(&mut engine, &layout, CELL, &NoGraphicsDeferral)),
-        vec![(112, 48, 8, 32)]
+        vec![(112, 56, 8, 16)]
     );
 }
 
@@ -247,11 +247,11 @@ fn nested(extra: Vec<Mutation>) -> Engine {
 
 #[test]
 fn a_box_moved_half_a_row_still_centres_its_own_words() {
-    // The card is rows 0..3 (48 px): its 32 px button is at 8..40, in a picture of the cells it
-    // touches, and the button's 16 px line is at 16..32, in the middle of both.
+    // The card is rows 0..3 (48 px): its 32 px button is at 8..40, and the button's 16 px line
+    // is at 16..32, in the middle of both.
     assert_eq!(
         surfaces(&kitty_frame(&mut nested(vec![]))),
-        vec![(80, 0, 72, 48), (112, 16, 8, 16)]
+        vec![(80, 8, 72, 32), (112, 16, 8, 16)]
     );
 }
 
@@ -337,9 +337,9 @@ fn a_one_row_box_beside_a_two_row_one_is_in_its_middle() {
     let layout = engine.layout(viewport()).expect("layout");
     let shift = |id| layout.placements.iter().find(|p| p.id == id).expect("placement").row_shift;
     assert_eq!((shift(3), shift(5), shift(6)), (0, 0, 32));
-    // The box is at 8..24 of the line's 0..32, in a picture of the two rows it touches, and so
-    // is its word; the button has whole free rows and stays cells.
-    assert_eq!(surfaces(&kitty_frame(&mut engine)), vec![(112, 0, 40, 32), (112, 0, 8, 32)]);
+    // The box is at 8..24 of the line's 0..32, and so is its word; the button has whole free
+    // rows and stays cells.
+    assert_eq!(surfaces(&kitty_frame(&mut engine)), vec![(112, 8, 40, 16), (112, 8, 8, 16)]);
     // Cells keep the upper row.
     let mut engine = beside(vec![]);
     engine.layout(viewport()).expect("layout");

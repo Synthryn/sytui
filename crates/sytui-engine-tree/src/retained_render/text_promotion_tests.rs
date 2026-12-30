@@ -3,7 +3,6 @@ use sytui_protocol::{
     NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
 };
 
-use super::planning::align_to_cells;
 use crate::{
     CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintNode, PaintRect,
     PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
@@ -144,8 +143,7 @@ fn a_heading_in_a_plain_card_is_a_surface_of_its_own_box() {
         let frame = card(heading_style, None);
         let anchors = anchors(&frame);
         let [heading, first, second] = anchors[..] else { panic!("three texts: {anchors:?}") };
-        let cell = PixelDimensions::try_new(CELL.0, CELL.1).expect("cell");
-        let heading_box = align_to_cells(heading.0, cell).expect("aligned");
+        let heading_box = heading.0;
 
         assert_eq!(destinations(&frame), [heading_box], "{heading_style:?}");
         assert!(heading_box.height < CARD.height, "{heading_style:?}: {heading_box:?}");

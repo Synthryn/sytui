@@ -385,21 +385,24 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
     assert!(paint.iter().any(|node| matches!(node, PaintNode::OpacityGroup(_))));
     assert_eq!(frame.graphics().resources().len(), 1);
     let resource = frame.graphics().resources().first().expect("rich resource");
-    // The shadow extent is padded to whole 8x16 cells so Kitty shows
-    // the surface without scaling it.
-    assert_eq!((resource.width(), resource.height()), (48, 64));
-    let sample = |x: usize, y: usize| {
-        let index = (y * usize::try_from(resource.width()).expect("width") + x) * 4;
+    // The 32 pixel box and the outset of its shadow, moved by (1, 1).
+    let origin = frame.graphics().placements().first().expect("placement").destination();
+    assert_eq!((origin.x, origin.y, origin.width, origin.height), (-2, -2, 38, 38));
+    assert_eq!((resource.width(), resource.height()), (origin.width, origin.height));
+    let sample = |x: i32, y: i32| {
+        let column = usize::try_from(x - origin.x).expect("column");
+        let row = usize::try_from(y - origin.y).expect("row");
+        let index = (row * usize::try_from(resource.width()).expect("width") + column) * 4;
         &resource.rgba()[index..index + 4]
     };
-    assert_eq!(sample(0, 0), [0, 0, 0, 0]);
+    assert_eq!(sample(-2, -2), [0, 0, 0, 0]);
     // The antialiased rounded corner keeps partial, red-leaning coverage.
-    let corner = sample(9, 17);
+    let corner = sample(1, 1);
     assert!(corner[3] > 0 && corner[3] < 128 && corner[0] > corner[2], "{corner:?}");
     // The box's own paint only: an outer shadow is clipped out of the box it belongs to.
-    assert_eq!(sample(24, 32), [120, 0, 135, 64]);
+    assert_eq!(sample(16, 16), [120, 0, 135, 64]);
     // The (1, 1) shadow shows past the rounded corner it is not clipped by.
-    let shadow_corner = sample(39, 47);
+    let shadow_corner = sample(31, 31);
     assert!(shadow_corner[..3] == [0, 0, 0] && shadow_corner[3] > 0, "{shadow_corner:?}");
     assert!(
         frame
@@ -473,7 +476,7 @@ fn thin_groups_frame(budget: GraphicsBudget) -> sytui_engine::CommittedFrame {
 
 #[test]
 fn retained_rich_raster_budget_sheds_the_largest_thin_group_before_allocation() {
-    // The two rounded boxes rasterize to a 672-byte body surface and two 128-byte corner
+    // The two rounded boxes rasterize to a 560-byte body surface and two 128-byte corner
     // surfaces. Together they exceed the 700-byte decoded budget; the body is shed to cells
     // before it is allocated and the corner surfaces keep their graphics.
     let roomy = GraphicsBudget::with_bounds(1_000_000, 4_096, 32, 32, 1_024, 64, 64, 64, 1)
@@ -485,7 +488,7 @@ fn retained_rich_raster_budget_sheds_the_largest_thin_group_before_allocation() 
         .iter()
         .map(sytui_engine::GraphicsFrameResource::byte_len)
         .collect();
-    assert_eq!(full_bytes, [672, 128, 128]);
+    assert_eq!(full_bytes, [560, 128, 128]);
     let budget = GraphicsBudget::with_bounds(700, 4_096, 32, 32, 1_024, 4, 4, 4, 1)
         .expect("thin group budget");
     let frame = thin_groups_frame(budget);

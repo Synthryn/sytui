@@ -437,6 +437,10 @@ impl KittyFrameBridge {
                 command
                     .fields
                     .retain(|field| !matches!(field, KittyField::Columns(_) | KittyField::Rows(_)));
+            } else {
+                command.fields.retain(|field| {
+                    !matches!(field, KittyField::OffsetX(_) | KittyField::OffsetY(_))
+                });
             }
             self.placement_geometry.insert(placement.id, result);
             if placeholder {

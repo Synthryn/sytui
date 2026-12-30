@@ -136,10 +136,8 @@ impl KittyCropResult {
     /// and terminals disagree on whether an offset box still ends on the cell
     /// boundary. A crop that is already the size of its visible destination
     /// needs no scaling, so one that does not fill whole cells (a box a
-    /// transform moved by part of a cell) is placed without a cell box.
-    /// shortcut: a crop that is both scaled and off the cell grid (a source smaller
-    /// than its footprint under a clip that ends inside a cell) still fills its
-    /// footprint; raster it at device size if that ever shows.
+    /// transform moved by part of a cell) is placed without a cell box. Any other
+    /// placement fills its cell box and has no offset: the two never go together.
     pub(crate) fn shows_at_source_size(&self) -> bool {
         let visible = self.visible_destination;
         let fills_cells = u64::from(visible.width)

@@ -12,7 +12,7 @@
 
 use super::lowering::{effective_context_opacity, opacity_path, scope_shapes};
 use super::model::{DirectRasterGroup, intersect_rect, paint_rect, union_rect};
-use super::planning::{align_to_cells, context_is_descendant, graphics_node_bounds};
+use super::planning::{SurfaceGrid, align_to_cells, context_is_descendant, graphics_node_bounds};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CellInterior;
@@ -58,13 +58,12 @@ fn filled_bounds(node: &PaintNode) -> Option<PaintRect> {
 /// `pictured` whether that surface draws the entry's text.
 pub(super) fn cell_filled_boxes<'a>(
     order: &PaintOrder<'a>,
-    geometry: &PixelGeometry,
+    grid: SurfaceGrid<'_>,
     split: bool,
     direct: impl Fn(&PaintOrderEntry<'a>) -> bool,
     surface: impl Fn(&PaintOrderEntry<'a>) -> Option<PaintRect>,
     pictured: impl Fn(&PaintOrderEntry<'a>) -> bool,
 ) -> Result<CellFilledBoxes, FramePipelineError> {
-    let cell = geometry.identity().cell_dimensions();
     let mut boxes = BTreeMap::new();
     let mut raised = BTreeSet::new();
     // Every image painted so far.
@@ -112,21 +111,21 @@ pub(super) fn cell_filled_boxes<'a>(
                 && (edged.contains(&rect.stacking.order) || filled.iter().any(hidden))
             {
                 raised.insert(entry.source_order);
-                beneath.push(align_to_cells(rect.bounds, cell)?);
+                beneath.push(grid.surface(rect.bounds)?);
                 filled.extend(shown);
             }
             continue;
         }
         let Some(bounds) = graphics_node_bounds(entry.node)? else { continue };
         let covered = |window: &PaintRect| intersect_rect(*window, bounds).is_some();
-        match corner_blocks(entry, order, geometry).filter(|_| split) {
+        match corner_blocks(entry, order, grid.geometry).filter(|_| split) {
             Some((blocks, interior)) if !beneath.iter().any(covered) => {
                 beneath.extend(blocks.iter().copied());
                 cell_boxes.push((entry.context, bounds));
                 boxes.insert(entry.source_order, (blocks, interior));
             }
             _ => {
-                let window = align_to_cells(bounds, cell)?;
+                let window = grid.surface(bounds)?;
                 // Windows merge, and a surface draws every box it touches in pixels over the
                 // cells, so a box under this one is a fill that hides what cells put over it.
                 cell_boxes.retain(|&(context, under)| {
@@ -382,12 +381,11 @@ pub(super) fn split_group<'a>(
     context: PaintContextId,
     entries: &[PaintOrderEntry<'a>],
     order: &PaintOrder<'a>,
-    geometry: &PixelGeometry,
+    grid: SurfaceGrid<'_>,
     filled: &CellFilledBoxes,
     pixels: &dyn Fn(&PaintOrderEntry<'a>) -> bool,
 ) -> Result<Option<SplitGroup<'a>>, FramePipelineError> {
-    let cell = geometry.identity().cell_dimensions();
-    let viewport = paint_rect(geometry.device_bounds());
+    let viewport = paint_rect(grid.geometry.device_bounds());
     let mut windows = Vec::new();
     let mut corners = Vec::new();
     let mut interiors = Vec::new();
@@ -400,10 +398,7 @@ pub(super) fn split_group<'a>(
                 tag: (entry.source_order, corner),
             }));
         } else if let Some(bounds) = graphics_node_bounds(entry.node)? {
-            windows.push(Window {
-                bounds: align_to_cells(bounds, cell)?,
-                tag: (entry.source_order, 0),
-            });
+            windows.push(Window { bounds: grid.surface(bounds)?, tag: (entry.source_order, 0) });
         }
     }
     if interiors.is_empty() {

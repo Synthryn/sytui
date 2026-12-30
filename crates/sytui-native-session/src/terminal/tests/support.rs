@@ -82,11 +82,23 @@ pub(super) fn committed_graphics_fixture_rows(
     destination: sytui_engine::PaintRect,
     visible_destination: Option<sytui_engine::PaintRect>,
 ) -> sytui_engine::GraphicsFramePlan {
+    sized_graphics_fixture(source_order, rows, (64, 64), destination, visible_destination)
+}
+
+/// A frame with one image of `size` pixels shown over `destination`.
+pub(super) fn sized_graphics_fixture(
+    source_order: usize,
+    rows: u32,
+    size: (u32, u32),
+    destination: sytui_engine::PaintRect,
+    visible_destination: Option<sytui_engine::PaintRect>,
+) -> sytui_engine::GraphicsFramePlan {
+    let bytes = usize::try_from(size.0 * size.1 * 4).expect("image bytes");
     let resource = sytui_engine::GraphicsFrameResource::new(
         sytui_engine::PaintResourceRef::image(1, 1).expect("resource"),
-        64,
-        64,
-        vec![255; 64 * 64 * 4],
+        size.0,
+        size.1,
+        vec![255; bytes],
     )
     .expect("frame resource");
     let reference = resource.resource();

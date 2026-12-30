@@ -77,9 +77,21 @@ fn render_box(rows: u16, styles: &[(&str, PropertyValue)]) -> (u32, Vec<u8>) {
     let frame = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(COLUMNS), geometry)
         .expect("graphics frame");
-    // Cells fill the box; each surface replaces the cells it covers.
+    // Each surface replaces what the cells it covers show: the box's white, or nothing.
     let (width, height) = (u32::from(COLUMNS) * CELL.0, u32::from(rows) * CELL.1);
-    let mut rgba = vec![255; usize::try_from(width * height * 4).expect("box bytes")];
+    let table = sytui_engine::AnsiStyleTable::new();
+    let mut rgba: Vec<u8> = (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .flat_map(|(x, y)| {
+            let (row, column) = (y / CELL.1, x / CELL.0);
+            let cell = frame
+                .screen()
+                .cell(usize::try_from(row).expect("row"), usize::try_from(column).expect("column"))
+                .expect("cell");
+            let filled = table.get(cell.style()).background != sytui_engine::AnsiColor::Default;
+            [if filled { u8::MAX } else { 0 }; 4]
+        })
+        .collect();
     let graphics = frame.graphics();
     for placement in graphics.placements() {
         let resource = graphics

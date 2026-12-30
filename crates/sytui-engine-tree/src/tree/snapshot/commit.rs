@@ -273,7 +273,10 @@ impl Engine {
         );
         let planned = crate::retained_render::derive_graphics_plan_with_budget(
             paint,
-            geometry,
+            crate::retained_render::SurfaceGrid {
+                geometry,
+                whole_cells: options.one_image_per_cell,
+            },
             profile,
             self.state.revision,
             (budget, rich_budget),

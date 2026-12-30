@@ -421,10 +421,8 @@ fn committed_reference_scene_has_exact_initial_reconnect_and_cleanup_frames() {
     assert_eq!(initial.resources()[0].byte_len(), 16 * 8 * 4);
     let transfer = expected_transfer();
     let placements = [
-        b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-1024\x1b\\"
-            .as_slice(),
-        b"\x1b[2;3H\x1b_Ga=p,q=1,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-1024\x1b\\"
-            .as_slice(),
+        b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=4,y=2,w=7,h=4,c=2,r=1,C=1,z=-1024\x1b\\".as_slice(),
+        b"\x1b[2;3H\x1b_Ga=p,q=1,i=1,p=2,x=4,y=2,w=7,h=4,c=2,r=1,C=1,z=-1024\x1b\\".as_slice(),
     ];
     terminal
         .write_committed_graphics_frame(b"cells", Some(&initial), 8, &AtomicBool::new(false))
@@ -507,10 +505,8 @@ fn committed_below_text_threshold_z_values_emit_safe_ordered_bytes() {
         [
             transfer.as_slice(),
             b"cells\x1b7",
-            b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-1024\x1b\\"
-                .as_slice(),
-            b"\x1b[2;3H\x1b_Ga=p,q=1,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-1024\x1b\\"
-                .as_slice(),
+            b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=4,y=2,w=7,h=4,c=2,r=1,C=1,z=-1024\x1b\\".as_slice(),
+            b"\x1b[2;3H\x1b_Ga=p,q=1,i=1,p=2,x=4,y=2,w=7,h=4,c=2,r=1,C=1,z=-1024\x1b\\".as_slice(),
             b"\x1b8\x1b[5n",
         ]
         .concat()

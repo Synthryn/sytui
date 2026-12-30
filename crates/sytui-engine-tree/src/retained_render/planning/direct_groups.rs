@@ -2,7 +2,7 @@
 
 use super::{
     BTreeMap, BTreeSet, DirectRasterGroup, FramePipelineError, PaintNode, PaintOrder, PaintRect,
-    PixelGeometry, TextRaster, align_to_cells, cell_filled_boxes, direct_graphics_required,
+    SurfaceGrid, TextRaster, cell_filled_boxes, direct_graphics_required,
     effective_context_opacity, graphics_node_bounds, opacity_owner_context, opacity_path,
     promotion_context_admitted, split_group, union_rect,
 };
@@ -30,7 +30,7 @@ pub(super) fn direct_raster_groups<'a>(
     promotion: &crate::RasterPromotionPlan,
     promoted_source_orders: &BTreeSet<usize>,
     text: &TextRaster<'_>,
-    (geometry, split): (&PixelGeometry, bool),
+    (grid, split): (SurfaceGrid<'_>, bool),
 ) -> Result<DirectGroups<'a>, FramePipelineError> {
     let mut surfaces = BTreeSet::new();
     let mut surface_bounds = BTreeMap::new();
@@ -39,13 +39,13 @@ pub(super) fn direct_raster_groups<'a>(
         .iter()
         .filter(|context| promotion_context_admitted(context, promotion, order, text))
     {
-        let bounds = align_to_cells(context.bounds(), geometry.identity().cell_dimensions())?;
+        let bounds = grid.surface(context.bounds())?;
         surfaces.extend(context.source_orders().iter().copied());
         surface_bounds.extend(context.source_orders().iter().map(|source| (*source, bounds)));
     }
     let filled = cell_filled_boxes(
         order,
-        geometry,
+        grid,
         split,
         |entry| {
             !promoted_source_orders.contains(&entry.source_order)
@@ -119,8 +119,7 @@ pub(super) fn direct_raster_groups<'a>(
                         && (direct_graphics_required(*entry, order)
                             || filled.raised.contains(&entry.source_order)))
             };
-            if let Some(parts) = split_group(context, &entries, order, geometry, &filled, &pixels)?
-            {
+            if let Some(parts) = split_group(context, &entries, order, grid, &filled, &pixels)? {
                 direct_groups.extend(parts.groups);
                 interiors.extend(parts.interiors);
                 continue;

@@ -24,7 +24,7 @@ fn write_fixture(terminal: &mut NativeTerminal, rows: u32, top: i32) -> Vec<u8> 
     terminal
         .write_committed_graphics_frame(
             b"cells",
-            Some(&committed_graphics_fixture_rows(0, rows, rect, Some(rect))),
+            Some(&sized_graphics_fixture(0, rows, (rect.width, rect.height), rect, Some(rect))),
             8,
             &AtomicBool::new(false),
         )

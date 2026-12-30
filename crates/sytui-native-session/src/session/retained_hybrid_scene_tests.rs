@@ -600,7 +600,7 @@ fn assert_hybrid_scene_reflow_and_forced_cells(
     let reflow_plan =
         session.last_graphics_plan_for_test().expect("reflow graphics plan").expect("reflow plan");
     // The backdrop's image is the widest: ten columns and the shadow around them.
-    assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 88, 96)]);
+    assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 83, 83)]);
     pictures.draw(&reflow_graphics, &reflow_plan);
     pictures.assert_shows(&reflow_plan);
 
@@ -625,7 +625,7 @@ fn assert_hybrid_scene_reflow_and_forced_cells(
     assert_eq!(forced_plan.resources(), []);
     assert_eq!(forced_plan.placements(), []);
     // Clearing the previous images damages their full extent.
-    assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 88, 96)]);
+    assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 83, 83)]);
 }
 
 fn assert_hybrid_scene_output_failure_recovery() {

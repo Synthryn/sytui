@@ -50,7 +50,7 @@ fn promotion_reserved_bytes(promotion: &crate::RasterPromotionPlan) -> usize {
 
 pub(crate) fn derive_graphics_plan_with_budget(
     snapshot: &crate::FramePaintSnapshot,
-    geometry: &PixelGeometry,
+    grid: SurfaceGrid<'_>,
     profile: RasterPromotionProfile,
     revision: u64,
     budgets: (GraphicsBudget, &mut Option<&mut dyn crate::RichStyleBudget>),
@@ -78,21 +78,21 @@ pub(crate) fn derive_graphics_plan_with_budget(
         .iter()
         .flat_map(|context| context.source_orders().iter().copied())
         .collect::<BTreeSet<_>>();
-    let cell = geometry.identity().cell_dimensions();
+    let geometry = grid.geometry;
     let (direct_graphics, cell_interiors) = if profile.raster.is_supported() {
         direct_groups_within_budget(
             &order,
             &promotion,
             &promoted_source_orders,
             resources.text,
-            (geometry, budget),
+            (grid, budget),
         )?
     } else {
         (Vec::new(), Vec::new())
     };
     let candidates = if profile.raster.is_supported() {
         let candidates =
-            raster_candidates(&promotion, &order, &direct_graphics, resources.text, cell)?;
+            raster_candidates(&promotion, &order, &direct_graphics, resources.text, grid)?;
         fit_raster_candidates(candidates, &order, (budget, promotion_reserved_bytes(&promotion)))?
     } else {
         Vec::new()
@@ -537,9 +537,28 @@ pub(crate) fn build_retained_paint(
     Ok(crate::FramePaintSnapshot::new(paint, scratch, geometry.map(PixelGeometry::identity)))
 }
 
-/// Expand raster bounds to whole cells. Kitty scales an image to the cells it
-/// is placed on, so a surface whose edges fall inside a cell, such as one
-/// widened by a shadow, would be stretched instead of shown pixel for pixel.
+/// The pixels of a frame, and where its surfaces may begin and end.
+#[derive(Clone, Copy)]
+pub(crate) struct SurfaceGrid<'g> {
+    pub(crate) geometry: &'g PixelGeometry,
+    /// The terminal shows an image in whole cells and takes no pixel offset (Kitty's placeholder
+    /// cells, behind tmux).
+    pub(crate) whole_cells: bool,
+}
+
+impl SurfaceGrid<'_> {
+    pub(super) fn cell(self) -> crate::PixelDimensions {
+        self.geometry.identity().cell_dimensions()
+    }
+
+    /// The bounds of the surface that draws `bounds`: exactly those pixels, so that a surface
+    /// moved by a pixel stays the same image, or the whole cells they reach into.
+    pub(super) fn surface(self, bounds: PaintRect) -> Result<PaintRect, FramePipelineError> {
+        if self.whole_cells { align_to_cells(bounds, self.cell()) } else { Ok(bounds) }
+    }
+}
+
+/// Expand `bounds` to the whole cells it reaches into.
 pub(super) fn align_to_cells(
     bounds: PaintRect,
     cell: crate::PixelDimensions,

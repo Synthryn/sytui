@@ -37,7 +37,9 @@ mod stacking_tests;
 #[cfg(test)]
 mod text_promotion_tests;
 
-pub(crate) use planning::{PlannedRasters, build_retained_paint, derive_graphics_plan_with_budget};
+pub(crate) use planning::{
+    PlannedRasters, SurfaceGrid, build_retained_paint, derive_graphics_plan_with_budget,
+};
 pub(crate) use raster_cache::RasterCache;
 pub use raster_cache::{PixelCacheStats, RasterCacheStats};
 pub(crate) use rasterize::RasterResources;
