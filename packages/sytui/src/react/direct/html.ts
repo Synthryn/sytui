@@ -89,6 +89,17 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["textarea", { host: "input", className: "inline-block", props: { multiline: true } }],
 ]);
 
+/** Whether an element of `tag` stands in a line of text, unless its classes say otherwise. */
+export function isInlineTag(tag: string): boolean {
+  const entry = TABLE.get(tag);
+  return (
+    tag === "text" ||
+    entry?.host === "text" ||
+    entry?.className.startsWith("inline ") === true ||
+    entry?.className === "inline"
+  );
+}
+
 /** The default look of tags a browser's reset leaves plain; `preflight` drops it. */
 const LOOKS: ReadonlyMap<string, string> = new Map([
   ["a", "underline"],
