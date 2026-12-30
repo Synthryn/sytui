@@ -22,7 +22,7 @@ describe("public style contrast helpers", () => {
   });
 
   it("does not call a pair it cannot compute readable", () => {
-    for (const color of ["default", "lab(50% 0 0)", "hwb(0 0% 0%)", "var(--color-x)", "#zzzzzz"]) {
+    for (const color of ["default", "color(srgb 1 0 0)", "var(--color-x)", "#zzzzzz"]) {
       expect(assessStyleContrast(color, "black")).toMatchObject({ ratio: null, readable: null });
     }
     expect(assessStyleContrast("white", "#00000080").readable).toBeNull();
@@ -63,6 +63,30 @@ describe("CSS colour forms", () => {
       Number(styleContrastRatio(plain, "#000000")),
       1,
     );
+  });
+
+  it("reads a bare name as the CSS colour the engine draws, and ansi16: as the terminal's", () => {
+    for (const [name, value] of [
+      ["red", "#ff0000"],
+      ["yellow", "#ffff00"],
+      ["blue", "#0000ff"],
+      ["cyan", "#00ffff"],
+      ["magenta", "#ff00ff"],
+      ["white", "#ffffff"],
+    ]) {
+      expect(styleContrastRatio(name!, "#ffffff")).toBe(styleContrastRatio(value!, "#ffffff"));
+    }
+    expect(styleContrastRatio("ansi16:red", "#ffffff")).toBe(styleContrastRatio("#800000", "#fff"));
+  });
+
+  it.each([
+    "hsl(0turn 100% 50%)",
+    "hsl(400grad 100% 50%)",
+    "hwb(0 0% 0%)",
+    "lab(54.29 80.8 69.89)",
+    "lch(54.29 106.84 40.86)",
+  ])("reads %s as red", (value) => {
+    expect(styleContrastRatio(value, "#000000")).toBeCloseTo(5.25, 1);
   });
 
   it("does not compute a color-mix() in another colour space", () => {
