@@ -248,20 +248,18 @@ impl InlineContent {
 
     /// The pieces of one line, each text whole, with where they start.
     fn seated(&self, tokens: &[Token]) -> Line {
-        let mut line = Line { pieces: Vec::new(), end: 0.0, columns: 0, above: 1, below: 0 };
+        let mut whole: Vec<Token> = Vec::with_capacity(tokens.len());
         for &token in tokens {
-            if let (
-                Token::Text { item, end, .. },
-                Some(Piece { token: Token::Text { item: held, end: held_end, .. }, start, .. }),
-            ) = (token, line.pieces.last_mut())
-                && *held == item
-            {
-                *held_end = end;
-                let start = *start;
-                let whole = line.pieces[line.pieces.len() - 1].token;
-                line.end = start + self.width_at(start, whole, self.text_of(whole));
-                continue;
+            match (token, whole.last_mut()) {
+                (
+                    Token::Text { item, end, .. },
+                    Some(Token::Text { item: held, end: held_end, .. }),
+                ) if *held == item => *held_end = end,
+                _ => whole.push(token),
             }
+        }
+        let mut line = Line { pieces: Vec::new(), end: 0.0, columns: 0, above: 1, below: 0 };
+        for token in whole {
             let start = self.before(line.end, token);
             line.end = start + self.width_at(start, token, self.text_of(token));
             line.pieces.push(Piece { token, cut: None, start });
