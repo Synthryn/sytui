@@ -147,7 +147,7 @@ function frameRows(frame: CellSurfaceFrame, from: number, to: number, key: strin
 function textRow(text: string, key: string): ReactElement {
   return createElement(
     "div",
-    { key, className: "flex-row", style: { height: rowsHigh(1) } },
+    { key, className: "flex flex-row", style: { height: rowsHigh(1) } },
     createElement("span", { className: "font-mono" }, text),
   );
 }

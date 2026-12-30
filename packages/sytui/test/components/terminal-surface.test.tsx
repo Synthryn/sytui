@@ -150,13 +150,13 @@ describe("TerminalSurface", () => {
     await view.rerender(
       h(TerminalSurface, {
         frame: frame(["live"]),
-        scrollback: ["old 1", "old 2"],
+        scrollback: ["old 1", "  old   2"],
         label: "shell",
         rows: 2,
         offsetRow: 1,
       }),
     );
-    expect(view.frame()).toContain("old 2");
+    expect(view.frame()).toContain("  old   2");
     expect(view.frame()).toContain("live");
     expect(view.frame()).not.toContain("old 1");
     await view.rerender(h(TerminalSurface, { label: "shell", columns: 30, rows: 2 }));
