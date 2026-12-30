@@ -125,6 +125,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `SYTUI_HIDDEN_TEXT=1` puts the words of text drawn as pictures into the cells under them, unseen, so Kitty's own selection and copy find them. Off by default, needs Kitty 0.40 or newer, never inside tmux.
 - `render()` of `@synthryn/sytui/testing` takes `renderer: "kitty"` to test `pixel:` classes and code for the pixel route without a terminal.
 - `SidebarItem` accepts an `Icon`.
+- `usePixelLayout()`, true when the app lays out in device pixels.
 
 ### Changed
 
@@ -470,6 +471,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Copy on select works in a Kitty opened from a tmux or Rex shell.
 - Closing or suspending an inline app during a large print on a slow terminal no longer hangs or leaves terminal modes on; rows the terminal does not take in time are dropped.
 - `useEnvironment()` no longer reports tmux for a terminal without a version that was opened from a tmux shell, if it answers the secondary attributes request.
+- With `layout: "pixels"`, tables and Markdown tables are no longer squashed or cut through by their lines, separators no longer cross text, notices, hover cards and popovers keep their text off the border, the autocomplete list stands clear of its input, and the picked colour's dot stays inside its swatch.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
