@@ -1,6 +1,6 @@
 //! Translation of parsed child output into typed screen operations such as styled text.
 
-use super::validation::{one_param, sgr_supported};
+use super::validation::{one_param, supported_sgr};
 use super::{
     ChildVtControlFamily, ChildVtCursor, ChildVtDiagnosticKind, ChildVtEdit, ChildVtErase,
     ChildVtFeed, ChildVtMode, ChildVtOperation, ChildVtParser, ChildVtReport, ChildVtStyle,
@@ -98,9 +98,11 @@ impl ChildVtParser {
             }
             b'h' | b'l' => self.mode(is_private, params, final_byte == b'h', result),
             b's' if !is_private && params.is_empty() => {
+                self.saved_charset = (self.line_drawing, self.shifted);
                 self.operation(ChildVtOperation::Cursor(ChildVtCursor::Save), result);
             }
             b'u' if !is_private && params.is_empty() => {
+                (self.line_drawing, self.shifted) = self.saved_charset;
                 self.operation(ChildVtOperation::Cursor(ChildVtCursor::Restore), result);
             }
             _ => result.diagnose(
@@ -214,13 +216,13 @@ impl ChildVtParser {
     }
 
     fn style(&mut self, params: &[u32], result: &mut ChildVtFeed) {
-        if sgr_supported(params) {
-            self.operation(
-                ChildVtOperation::Style(ChildVtStyle { params: params.to_vec() }),
-                result,
-            );
-        } else {
+        let supported = supported_sgr(params);
+        if supported.len() != params.len() {
             unsupported_csi(result);
+        }
+        // An empty list is a reset, so a sequence with nothing known must not become one.
+        if params.is_empty() || !supported.is_empty() {
+            self.operation(ChildVtOperation::Style(ChildVtStyle { params: supported }), result);
         }
     }
 

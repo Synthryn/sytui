@@ -12,7 +12,16 @@ use super::{
 impl ChildVtParser {
     pub(super) fn process_byte(&mut self, byte: u8, result: &mut ChildVtFeed) {
         if self.utf8_len != 0 {
-            if (0x80..=0xBF).contains(&byte) {
+            // The second byte of some leads is narrower: overlong forms, surrogates and values
+            // past U+10FFFF are already wrong there.
+            let continuation = match (self.utf8_len, self.utf8[0]) {
+                (1, 0xE0) => 0xA0..=0xBF,
+                (1, 0xED) => 0x80..=0x9F,
+                (1, 0xF0) => 0x90..=0xBF,
+                (1, 0xF4) => 0x80..=0x8F,
+                _ => 0x80..=0xBF,
+            };
+            if continuation.contains(&byte) {
                 self.utf8[self.utf8_len] = byte;
                 self.utf8_len += 1;
                 if self.utf8_len == self.utf8_expected {
@@ -33,12 +42,6 @@ impl ChildVtParser {
                         } else {
                             self.text(character, result);
                         }
-                    } else {
-                        result.diagnose(
-                            ChildVtDiagnosticKind::MalformedUtf8,
-                            ChildVtControlFamily::Utf8,
-                            Some(byte),
-                        );
                     }
                 }
                 return;
@@ -51,6 +54,7 @@ impl ChildVtParser {
                 ChildVtControlFamily::Utf8,
                 Some(byte),
             );
+            self.text('\u{fffd}', result);
             self.process_byte(byte, result);
             return;
         }
@@ -91,11 +95,20 @@ impl ChildVtParser {
                 ChildVtControlFamily::C0,
                 Some(byte),
             ),
-            0x80..=0x8F | 0x91..=0x9A | 0x9C..=0xC1 | 0xF5..=0xFF => result.diagnose(
+            0x80..=0x8F | 0x91..=0x9A => result.diagnose(
                 ChildVtDiagnosticKind::MalformedUtf8,
                 ChildVtControlFamily::Utf8,
                 Some(byte),
             ),
+            // Not a control and not the start of a character: a terminal shows that it was there.
+            0xA0..=0xC1 | 0xF5..=0xFF => {
+                result.diagnose(
+                    ChildVtDiagnosticKind::MalformedUtf8,
+                    ChildVtControlFamily::Utf8,
+                    Some(byte),
+                );
+                self.text('\u{fffd}', result);
+            }
             0xC2..=0xDF => self.begin_utf8(byte, 2),
             0xE0..=0xEF => self.begin_utf8(byte, 3),
             0xF0..=0xF4 => self.begin_utf8(byte, 4),
@@ -164,23 +177,29 @@ impl ChildVtParser {
             return;
         }
         match byte {
+            0x30..=0x7E if self.escape_intermediate_len != 0 => {
+                self.finish_intermediate_escape(byte, result);
+            }
             b'[' => self.begin_csi(2),
             b']' => self.begin_string(StringKind::Osc, result),
             b'_' => self.begin_string(StringKind::Apc, result),
             b'P' => self.begin_string(StringKind::Dcs, result),
             b'X' => self.begin_string(StringKind::Sos, result),
             b'^' => self.begin_string(StringKind::Pm, result),
+            // Executed inside a sequence, which goes on (ECMA-48, DEC).
+            0x00..=0x17 | 0x19 | 0x1C..=0x1F => self.process_c0(byte, result),
             b'7' => {
+                self.saved_charset = (self.line_drawing, self.shifted);
                 self.operation(ChildVtOperation::Cursor(ChildVtCursor::Save), result);
                 self.reset_state();
             }
             b'8' => {
+                (self.line_drawing, self.shifted) = self.saved_charset;
                 self.operation(ChildVtOperation::Cursor(ChildVtCursor::Restore), result);
                 self.reset_state();
             }
             b'c' => {
-                self.line_drawing = [false; 2];
-                self.shifted = false;
+                self.reset_charsets();
                 self.operation(ChildVtOperation::Reset, result);
                 self.reset_state();
             }
@@ -214,13 +233,6 @@ impl ChildVtParser {
                     self.escape_intermediate_len += 1;
                 }
             }
-            0x30..=0x7E
-                if self.escape_intermediate_len == 1
-                    && matches!(self.escape_intermediates[0], b'(' | b')') =>
-            {
-                self.line_drawing[usize::from(self.escape_intermediates[0] == b')')] = byte == b'0';
-                self.reset_state();
-            }
             0x30..=0x7E => {
                 result.diagnose(
                     ChildVtDiagnosticKind::Unsupported,
@@ -239,6 +251,28 @@ impl ChildVtParser {
                 self.reset_state();
             }
         }
+    }
+
+    /// Ends an escape with intermediate bytes: a character set, or the alignment pattern.
+    fn finish_intermediate_escape(&mut self, byte: u8, result: &mut ChildVtFeed) {
+        match (&self.escape_intermediates[..self.escape_intermediate_len], byte) {
+            (&[set @ (b'(' | b')')], _) => {
+                self.line_drawing[usize::from(set == b')')] = byte == b'0';
+            }
+            (b"#", b'8') => self.operation(ChildVtOperation::AlignmentTest, result),
+            _ => result.diagnose(
+                ChildVtDiagnosticKind::Unsupported,
+                ChildVtControlFamily::Escape,
+                Some(byte),
+            ),
+        }
+        self.reset_state();
+    }
+
+    pub(super) fn reset_charsets(&mut self) {
+        self.line_drawing = [false; 2];
+        self.shifted = false;
+        self.saved_charset = ([false; 2], false);
     }
 
     fn begin_csi(&mut self, sequence_len: usize) {
@@ -266,6 +300,8 @@ impl ChildVtParser {
         }
         match byte {
             0x18 | 0x1A => self.reset_state(),
+            // Executed inside a sequence, which goes on (ECMA-48, DEC).
+            0x00..=0x17 | 0x19 | 0x1C..=0x1F => self.process_c0(byte, result),
             b'0'..=b'9' => self.csi_digit(byte - b'0'),
             b';' | b':' => self.csi_separator(byte == b':'),
             0x3C..=0x3F => {
@@ -336,6 +372,9 @@ impl ChildVtParser {
         }
         let private = self.csi_private;
         let has_intermediates = self.csi_intermediate_len != 0;
+        let soft_reset = private.is_none()
+            && final_byte == b'p'
+            && self.csi_intermediates[..self.csi_intermediate_len] == *b"!";
         let mut params = core::mem::take(&mut self.csi_params);
         let joined = core::mem::take(&mut self.csi_joined);
         let invalid = self.csi_invalid.take();
@@ -356,6 +395,11 @@ impl ChildVtParser {
                 return;
             };
             params = split;
+        }
+        if soft_reset && params.is_empty() {
+            self.reset_charsets();
+            self.operation(ChildVtOperation::SoftReset, result);
+            return;
         }
         self.dispatch_csi(private, has_intermediates, &params, final_byte, result);
     }

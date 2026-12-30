@@ -4,7 +4,8 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
-    ChildVtControl, ChildVtCursor, ChildVtErase, ChildVtMode, ChildVtOperation, ChildVtStyle,
+    ChildVtControl, ChildVtCursor, ChildVtEdit, ChildVtErase, ChildVtMode, ChildVtOperation,
+    ChildVtStyle,
 };
 
 use super::{
@@ -49,6 +50,10 @@ impl ChildVtModel {
         operations: &[ChildVtOperation],
     ) -> Result<(usize, usize), ChildVtModelError> {
         let mut state = Admission::new(self);
+        let primary = &self.primary;
+        if primary.scroll_top == 0 && primary.scroll_bottom.saturating_add(1) < primary.rows {
+            self.fill_history(&mut state);
+        }
         for operation in operations {
             self.admit_operation(&mut state, operation)?;
             if let ChildVtOperation::Mode(mode) = operation {
@@ -121,11 +126,30 @@ impl ChildVtModel {
             ChildVtOperation::Erase(ChildVtErase::Display(3)) => {
                 state.scroll.rows[screen_index(state.active)] = 0;
             }
+            // A region from the first row, and a scroll of it, can add history that the cursor
+            // simulation does not see: count the history as full.
+            ChildVtOperation::Edit(ChildVtEdit::ScrollUp(_))
+            | ChildVtOperation::ScrollRegion { top: 0 | 1, .. } => self.fill_history(state),
             ChildVtOperation::Erase(_)
             | ChildVtOperation::Edit(_)
             | ChildVtOperation::Report(_)
             | ChildVtOperation::ScrollRegion { .. } => {}
             ChildVtOperation::Reset => self.admit_reset(state),
+            ChildVtOperation::SoftReset => {
+                if matches!(state.active, ChildVtScreenKind::Primary) {
+                    state.primary_style = ChildVtStyle::default();
+                } else {
+                    state.alternate_style = ChildVtStyle::default();
+                }
+                state.saved_cursors[screen_index(state.active)] = None;
+                state.line.autowrap = true;
+            }
+            ChildVtOperation::AlignmentTest => {
+                state.additional_bytes = state
+                    .additional_bytes
+                    .saturating_add(self.columns().saturating_mul(self.rows()));
+                state.cursors[screen_index(state.active)] = AdmissionCursor::HOME;
+            }
         }
         Ok(())
     }
@@ -184,6 +208,17 @@ impl ChildVtModel {
         }
         *current = next;
         Ok(())
+    }
+
+    fn fill_history(&self, state: &mut Admission) {
+        if !matches!(state.active, ChildVtScreenKind::Primary) {
+            return;
+        }
+        let maximum = self.scrollback_rows(self.columns(), self.rows());
+        let added = maximum.saturating_sub(state.scroll.rows[0]);
+        state.potential_cells =
+            state.potential_cells.saturating_add(added.saturating_mul(self.columns()));
+        state.scroll.rows[0] = state.scroll.rows[0].max(maximum);
     }
 
     fn admit_reset(&self, state: &mut Admission) {
@@ -304,6 +339,7 @@ impl ChildVtModel {
                 cursor.wrap_pending = false;
                 0
             }
+            ChildVtControl::HorizontalTab if cursor.wrap_pending => 0,
             ChildVtControl::HorizontalTab => {
                 cursor.column = line.tabs.forward(cursor.column, 1);
                 cursor.wrap_pending = false;
@@ -352,10 +388,9 @@ impl ChildVtModel {
             }
             ChildVtCursor::Save => *saved = Some((cursor.row, cursor.column)),
             ChildVtCursor::Restore => {
-                if let Some((row, column)) = *saved {
-                    cursor.row = row.min(self.rows() - 1);
-                    cursor.column = column.min(self.columns() - 1);
-                }
+                let (row, column) = saved.unwrap_or_default();
+                cursor.row = row.min(self.rows() - 1);
+                cursor.column = column.min(self.columns() - 1);
             }
             ChildVtCursor::Index => {
                 result = self.potential_line_feed(active, cursor, scroll, false);
@@ -389,7 +424,7 @@ impl ChildVtModel {
     }
 
     fn potential_scroll(&self, scroll: &mut Scroll, active: ChildVtScreenKind) -> usize {
-        if self.limits.max_scrollback == 0 {
+        if self.limits.max_scrollback == 0 || matches!(active, ChildVtScreenKind::Alternate) {
             return 0;
         }
         let index = screen_index(active);
