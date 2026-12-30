@@ -101,7 +101,7 @@ the rest.
 | `div`, `section`, `header`, `footer`, `nav`, `main`, `article`, `aside`, `form`, `fieldset`, `ul`, `ol`, `details`, `dialog`, `table`, `thead`, `tbody`, `tfoot`, `tr` | Blocks: lay out with flex, grid or block utilities. `tr` is a row, `th` and `td` share the row.   |
 | `p`, `h1` to `h6`, `a`, `button`, `label`, `legend`, `summary`, `li`, `option`, `th`, `td`, `strong`, `em`, `b`, `i`, `u`, `s`, `small`, `mark`, `code`, `pre`, `kbd`  | Flow: children (text and inline tags) run left to right and wrap. Headings are bold.              |
 | `span`, `img`, `progress`, `meter`                                                                                                                                     | Text leaves: they hold text only (`img` shows its `alt`, `progress` and `meter` draw a text bar). |
-| `input`, `textarea`                                                                                                                                                    | The text input; `textarea` is multiline.                                                          |
+| `input`, `textarea`                                                                                                                                                    | The text input, on the line of the text around it, 20 columns wide; `textarea` is multiline.      |
 | `hr`, `br`                                                                                                                                                             | A rule and a line break.                                                                          |
 
 Strings go directly inside any container: `<div>Hello</div>`. Text wraps at word boundaries to the
