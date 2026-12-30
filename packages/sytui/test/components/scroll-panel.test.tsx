@@ -145,4 +145,60 @@ describe("scroll panel", () => {
       }
     });
   });
+
+  describe("keys", () => {
+    const rows = (prefix: string, count: number): ReactElement[] =>
+      Array.from({ length: count }, (_, row) => <span key={row}>{`${prefix} ${String(row)}`}</span>);
+    const first = (view: RenderResult): string | undefined =>
+      view.frame().split("\n")[0]?.trim().split("  ")[0];
+
+    it("scrolls an autoFocus panel as a browser scrolls a focused one", async () => {
+      const view = await render(
+        <div className="flex flex-col h-full w-full">
+          <ScrollPanel autoFocus>{rows("row", 200)}</ScrollPanel>
+        </div>,
+        { columns: 40, rows: 20 },
+      );
+      try {
+        const after = async (keys: string): Promise<string | undefined> => {
+          await view.user.keyboard(keys);
+          return first(view);
+        };
+        expect(await after("{ArrowDown}")).toBe("row 1");
+        expect(await after("{ArrowUp}")).toBe("row 0");
+        expect(await after("{PageDown}")).toBe("row 19");
+        expect(await after("{PageUp}")).toBe("row 0");
+        expect(await after(" ")).toBe("row 19");
+        // Shift+Space, which only a terminal with the Kitty keyboard protocol tells apart.
+        await view.user.feed("\u001b[32;2u");
+        expect(first(view)).toBe("row 0");
+        expect(await after("{End}")).toBe("row 180");
+        expect(await after("{Home}")).toBe("row 0");
+      } finally {
+        await view.unmount();
+      }
+    });
+
+    it("hands the keys on to the panel once a focused list inside it is at its end", async () => {
+      const view = await render(
+        <div className="flex flex-col h-full w-full">
+          <ScrollPanel>
+            <div className="flex flex-col h-20 shrink-0 overflow-y-auto" tabIndex={0}>
+              {rows("inner", 7)}
+            </div>
+            {rows("outer", 60)}
+          </ScrollPanel>
+        </div>,
+        { columns: 40, rows: 10 },
+      );
+      try {
+        await view.user.keyboard("{Tab}{PageDown}");
+        expect(first(view)).toBe("inner 2");
+        await view.user.keyboard("{PageDown}");
+        expect(view.frame()).toContain("outer 8");
+      } finally {
+        await view.unmount();
+      }
+    });
+  });
 });
