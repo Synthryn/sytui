@@ -5,6 +5,7 @@ import type {
   SytuiTerminalName,
   SytuiNotificationUrgency,
 } from "../react/index.ts";
+import { withoutInvisible } from "./terminal-safe.ts";
 
 const ESC = "\u001b";
 const BEL = "\u0007";
@@ -69,7 +70,7 @@ function plain(text: string): string {
     else if (!control) output += " ";
     control = isControl;
   }
-  return output.replace(INVISIBLE, "").trim();
+  return withoutInvisible(output).trim();
 }
 
 /** The identifier characters the Kitty notification protocol allows. */
@@ -196,16 +197,9 @@ export function encodeTitleRestore(terminal: SytuiTerminalName | undefined): Uin
 /** C0, DEL and C1 controls; ESC and BEL among them would end or open a sequence. */
 const TITLE_CONTROLS = /\p{Cc}/gu;
 
-/**
- * Bidi controls and other characters that draw nothing, which can reorder or hide text. Kept: ZWNJ,
- * which spelling needs, and the joiner and tags that hold one emoji together.
- */
-const INVISIBLE =
-  /(?!\u200c)(?!(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f])\u200d(?=\p{Extended_Pictographic}))(?!(?<=\u{1f3f4}[\u{e0020}-\u{e007e}]*)[\u{e0020}-\u{e007f}])\p{Cf}/gu;
-
 /** The title text with control and invisible characters removed. */
 export function sanitizeTerminalTitle(title: string): string {
-  return title.replace(TITLE_CONTROLS, "").replace(INVISIBLE, "");
+  return withoutInvisible(title.replace(TITLE_CONTROLS, ""));
 }
 
 /** `ESC ] 2 ; <title> BEL`; the caller passes a sanitized title. A multiplexer reads this itself, so it is never wrapped. */

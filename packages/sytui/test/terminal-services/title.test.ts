@@ -144,6 +144,17 @@ describe("hostile text written to a terminal", () => {
 
   it("removes every control but newline and tab from text an app writes itself", () => {
     expect(terminalSafe("a\u001b[31mb\u009b2J\r\n\tc\u0000\u007f")).toBe("a[31mb2J\n\tc");
+    expect(terminalSafe("pay \u202e001\u202c \u2066now\u2069\u200b")).toBe("pay 001 now");
+  });
+
+  it("keeps joined Indic letters and drawn Arabic signs, and removes blank fillers", async () => {
+    // Sinhala SRII, Devanagari KA with a half form, Bengali RA with a joiner before the virama.
+    const words =
+      "\u0dc1\u0dca\u200d\u0dbb\u0dd3 \u0915\u094d\u200d\u0937 \u09b0\u200d\u09cd\u09af";
+    const signs = "\u0600\u0661 \u06dd";
+    const { terminalTitle, written } = titled();
+    await terminalTitle(`${words} ${signs}\u3164\u115f\u1160\uffa0 a\u200db`);
+    expect(written).toEqual([`\u001b[22;2t\u001b]2;${words} ${signs} ab\u0007`]);
   });
 });
 
