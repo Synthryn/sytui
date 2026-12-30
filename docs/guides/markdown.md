@@ -142,7 +142,7 @@ and new on the right, and falls back to unified when the view is narrower than `
 
 Gutters and markers are not selectable, so a selection copies the code only. In split mode a drag
 that begins and ends on one side selects and copies that side; one that crosses both copies both. `range={{ first, count }}` draws a window of rows
-and highlights only the lines in it; `maxRows` caps the rows drawn without one.
+and highlights only the lines in it; `maxRows` caps the rows drawn without one, and the button below then draws as many again.
 
 ## Customization map
 
