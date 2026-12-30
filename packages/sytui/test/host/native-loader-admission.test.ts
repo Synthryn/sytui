@@ -32,7 +32,6 @@ import {
   currentNativeArtifactCell,
   nativeOptionsForCell,
   requiredNativeIdentity,
-  hasOptionalCompatibilityProvenance,
   statefulArtifactOptions,
   statefulFileArtifactUrl,
   objectPrototype,
@@ -153,13 +152,12 @@ describe("host native loader", () => {
 
   it("uses one normalized artifact URL for cold and warm admission", () => {
     const runtimeVersion = "22.24.12";
-    const cacheEligible = hasOptionalCompatibilityProvenance();
     const artifactPath = resolveNativeArtifactPath(undefined, { runtimeVersion });
     const coldStateful = statefulFileArtifactUrl(artifactPath);
     const first = loadNativeBinding({ artifactPath: coldStateful, runtimeVersion });
     const warmStateful = statefulFileArtifactUrl(artifactPath);
     const repeated = loadNativeBinding({ artifactPath: warmStateful, runtimeVersion });
-    expect(repeated === first).toBe(cacheEligible);
+    expect(repeated).toBe(first);
     expect(requiredNativeIdentity(repeated.artifactIdentity)).toEqual(
       requiredNativeIdentity(first.artifactIdentity),
     );
@@ -281,10 +279,9 @@ describe("host native loader", () => {
   });
 
   it("reuses one admitted binding only for the same runtime request", () => {
-    const cacheEligible = hasOptionalCompatibilityProvenance();
     const first = loadNativeBinding({ runtimeVersion: "22.23.2" });
     const repeated = loadNativeBinding({ runtimeVersion: "22.23.2" });
-    expect(repeated === first).toBe(cacheEligible);
+    expect(repeated).toBe(first);
     expect(requiredNativeIdentity(repeated.artifactIdentity)).toEqual(
       requiredNativeIdentity(first.artifactIdentity),
     );

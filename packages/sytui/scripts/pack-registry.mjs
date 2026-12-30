@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
@@ -24,12 +32,23 @@ function resolveInstalledPackageDirectory(fromDirectory, name) {
   throw new Error("missing installed package " + name);
 }
 
+// npm 10, the npm of Node 22, runs these on `npm pack` of a directory despite `--ignore-scripts`;
+// an installed package has no build tools for them.
+const PACK_SCRIPTS = ["prepack", "prepare", "postpack"];
+
 // pnpm hardlinks identical files and npm pack records them as tar hardlinks whose direction races,
 // so pack from a copy that shares no inodes with the install tree.
 export function withUnlinkedCopy(directory, run) {
   const staging = mkdtempSync(join(tmpdir(), "sytui-pack-external-"));
   try {
     cpSync(directory, staging, { recursive: true });
+    const manifest = packageManifest(staging);
+    const scripts = Object.entries(manifest.scripts ?? {});
+    const kept = scripts.filter(([name]) => !PACK_SCRIPTS.includes(name));
+    if (kept.length < scripts.length) {
+      manifest.scripts = Object.fromEntries(kept);
+      writeFileSync(join(staging, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    }
     return run(staging);
   } finally {
     rmSync(staging, { recursive: true, force: true });

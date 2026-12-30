@@ -46,8 +46,13 @@ function versionSites(root) {
     }
     sites.push([path, /^(sytui-[\w-]+ = \{[^}\n]*?version = ")([^"]+)/gmu]);
   }
-  // Workspace members are the lock entries without a `source`.
-  sites.push(["Cargo.lock", /^(name = "sytui-[\w-]+"\nversion = ")([^"]+)(?="\n(?!source = ))/gmu]);
+  // Workspace members are the lock entries without a `source`; the fuzz crate has its own version.
+  for (const path of ["Cargo.lock", "fuzz/Cargo.lock"]) {
+    sites.push([
+      path,
+      /^(name = "sytui-(?!fuzz")[\w-]+"\nversion = ")([^"]+)(?="\n(?!source = ))/gmu,
+    ]);
+  }
   sites.push([
     "pnpm-lock.yaml",
     new RegExp(`^( {6}'?(?:${names.map(escape).join("|")})'?:\\n {8}specifier: )([^\\n]+)`, "gmu"),
@@ -93,15 +98,21 @@ export function setVersion(version, root = ROOT) {
   // Workspace versions are part of Cargo.lock, whose digest the dependency inventory and the
   // notices record. The third-party set is unchanged, so no registry access is needed.
   if (!existsSync(join(root, INVENTORY))) return;
-  const { inventorySha256: _stale, ...inventory } = JSON.parse(
-    readFileSync(join(root, INVENTORY), "utf8"),
-  );
+  const text = readFileSync(join(root, INVENTORY), "utf8");
+  const { inventorySha256: _stale, ...inventory } = JSON.parse(text);
   const lockfileSha256 = sha256(readFileSync(join(root, "Cargo.lock")));
   // Rewriting an unchanged inventory would only undo the formatter's layout.
   if (inventory.lockfileSha256 === lockfileSha256) return;
   inventory.lockfileSha256 = lockfileSha256;
   inventory.inventorySha256 = sha256(canonicalJson(inventory));
-  writeFileSync(join(root, INVENTORY), `${JSON.stringify(inventory, null, 2)}\n`);
+  // Only the digests change, in place: the file keeps the formatter's layout.
+  writeFileSync(
+    join(root, INVENTORY),
+    text.replaceAll(
+      /("(lockfileSha256|inventorySha256)": ")[0-9a-f]{64}/gu,
+      (_match, prefix, key) => `${prefix}${inventory[key]}`,
+    ),
+  );
   writeFileSync(join(root, "THIRD-PARTY-NOTICES"), renderNativeNotice(inventory));
 }
 

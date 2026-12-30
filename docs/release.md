@@ -50,7 +50,7 @@ For a terminal nobody has recorded, ask a user to run
 
 ## Cut a release
 
-1. `node scripts/version.mjs set <version>`. It also updates `Cargo.lock`, the dependency inventory
+1. `node scripts/version.mjs set <version>`. It also updates both `Cargo.lock` files, the dependency inventory
    and `THIRD-PARTY-NOTICES`.
 2. `pnpm run changelog`. It turns the written "Unreleased" section into the version section; with
    none written, git-cliff writes it from the commits since the last `v*` tag.
@@ -62,7 +62,9 @@ For a terminal nobody has recorded, ask a user to run
    Do the same on a clean Windows machine in Windows Terminal.
 
 A v* tag must be on `master`, or the release fails before building. After publishing, the release
-workflow creates the GitHub release with git-cliff notes.
+workflow creates the GitHub release. Its notes are the version's section of `CHANGELOG.md`, or
+git-cliff's from the commits when there is none. GitHub accepts 125,000 characters; longer notes stop
+the release before anything is published.
 
 A rerun of a failed release skips what is already published.
 

@@ -35,6 +35,10 @@
     "dist/native",
     "native-artifacts.json",
     "native-provenance-schema.json",
+    "skills",
+    "examples",
+    "docs",
+    "llms.txt",
     "README.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES"

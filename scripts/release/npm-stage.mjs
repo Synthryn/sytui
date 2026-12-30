@@ -96,9 +96,12 @@ export function copyTracked(root, names, destination) {
   }
 }
 
-// `extras` are repository directories whose tracked files ship under the same name; `generate`
-// writes further files into the staged copy and names them.
-function pack(directory, out, options, { exclude, extras = [], generate } = {}) {
+/**
+ * Calls `consume` with a throwaway copy of the package at `directory`. `extras` are repository directories
+ * whose tracked files go into it under the same name, `generate` writes further files, and
+ * `manifest` rewrites its package.json. The package's `files` names what is packed of them.
+ */
+export function withPackageCopy(directory, { exclude, extras = [], generate, manifest }, consume) {
   const work = mkdtempSync(join(tmpdir(), "sytui-npm-stage-"));
   try {
     cpSync(directory, work, {
@@ -106,11 +109,21 @@ function pack(directory, out, options, { exclude, extras = [], generate } = {}) 
       filter: (path) => !path.endsWith(`${sep}node_modules`) && path !== exclude,
     });
     if (extras.length > 0) copyTracked(ROOT, extras, work);
-    const added = [...extras, ...(generate?.(work) ?? [])];
-    const manifestPath = join(work, "package.json");
-    const staged = stagedManifest(readJson(manifestPath), options);
-    if (added.length > 0) staged.files = [...staged.files, ...added];
-    writeFileSync(manifestPath, `${JSON.stringify(staged, null, 2)}\n`);
+    generate?.(work);
+    // Left untouched otherwise: a bundle's manifest must be the checkout's, byte for byte.
+    if (manifest !== undefined) {
+      const manifestPath = join(work, "package.json");
+      writeFileSync(manifestPath, `${JSON.stringify(manifest(readJson(manifestPath)), null, 2)}\n`);
+    }
+    return consume(work);
+  } finally {
+    rmSync(work, { force: true, recursive: true });
+  }
+}
+
+function pack(directory, out, options, content = {}) {
+  const manifest = (authored) => stagedManifest(authored, options);
+  withPackageCopy(directory, { ...content, manifest }, (work) => {
     // npm 10 reports an array, npm 12 an object keyed by package name.
     const [{ filename }] = Object.values(
       JSON.parse(
@@ -118,9 +131,21 @@ function pack(directory, out, options, { exclude, extras = [], generate } = {}) 
       ),
     );
     console.log(`packed ${filename}`);
-  } finally {
-    rmSync(work, { force: true, recursive: true });
-  }
+  });
+}
+
+/**
+ * What the main package ships besides its own directory: the agent skill, the examples that
+ * `sytui starter --template` copies, and the documentation both name.
+ */
+export async function mainPackageContent() {
+  // Loaded here: the documentation build needs esbuild, which staging the natives does not.
+  const { stageSite, writeAgentFiles } = await import("../docs/build.mjs");
+  const { pages, sections } = await stageSite();
+  return {
+    extras: ["skills", "examples"],
+    generate: (work) => writeAgentFiles(work, sections, pages, "docs/"),
+  };
 }
 
 function refuseDevelopment(text, label) {
@@ -173,24 +198,12 @@ async function stageMain(out, { requireAll, ...options }) {
     throw new Error("the TypeScript output is missing; run `pnpm run build:typescript` first");
   }
   syncPackageNotices(ROOT);
-  // Loaded here: the documentation build needs esbuild, which staging the natives does not.
-  const { stageSite, writeAgentFiles } = await import("../docs/build.mjs");
-  const { pages, sections } = await stageSite();
   // Binaries ship in the platform packages only.
   pack(
     HOST,
     out,
     { ...options, natives: cells.map(nativeName) },
-    {
-      exclude: join(HOST, "dist/native"),
-      // The skill and the starter's agent notes name these paths, so an agent finds them in
-      // node_modules; `sytui starter --template` copies the examples.
-      extras: ["skills", "examples"],
-      generate: (work) => {
-        writeAgentFiles(work, sections, pages, "docs/");
-        return ["docs", "llms.txt"];
-      },
-    },
+    { ...(await mainPackageContent()), exclude: join(HOST, "dist/native") },
   );
 }
 

@@ -29,6 +29,7 @@ import {
   CANONICAL_NODE_ENGINE,
   supportsCanonicalNodeVersion,
 } from "./release-package-contract.mjs";
+import { mainPackageContent, withPackageCopy } from "./npm-stage.mjs";
 import {
   archiveDigestRecord,
   assertPackagedClosure,
@@ -281,6 +282,7 @@ export function runLocalPackageBundle({
   sourceRevisionReader = sourceRevision,
   verifyNative = assertNativePackageProvenance,
   assertBuilt = assertBuiltPackage,
+  content = {},
   pack = packEntry,
   validateArchive = assertPackedArchive,
   smoke = runConsumerSmoke,
@@ -319,7 +321,9 @@ export function runLocalPackageBundle({
     for (const name of names) assertBuilt(entries.get(name));
     const records = names.map((name) => {
       const entry = entries.get(name);
-      const archive = pack(entry, packageOutput, environment, npm);
+      const archive = withPackageCopy(entry.directory, content, (directory) =>
+        pack({ ...entry, directory }, packageOutput, environment, npm),
+      );
       validateArchive(name, entry.manifest, archive, environment, { allowDevelopment: true });
       return archiveDigestRecord(entry, archive, staging);
     });
@@ -366,7 +370,10 @@ if (invokedPath === import.meta.url) {
     if (options.help === true) {
       process.stdout.write(HELP);
     } else {
-      const bundle = runLocalPackageBundle({ outputDirectory: options.outputDirectory });
+      const bundle = runLocalPackageBundle({
+        outputDirectory: options.outputDirectory,
+        content: await mainPackageContent(),
+      });
       process.stdout.write(
         `sytui-local-bundle: ${String(bundle.manifest.packages.length)} packages in ${bundle.directory}\n`,
       );

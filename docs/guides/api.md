@@ -1374,10 +1374,10 @@ generateSytuiStarter({ directory: "./my-terminal-app" });
 `template: "chat"`, `"logs"` or `"settings"` writes that example app and its test in place of the
 tabbed one.
 
-The generated `src/app.tsx` is one React component built from `@synthryn/sytui`: an
-inline `componentThemeCss` theme, overview/activity `Tabs`, a `TextField` and
+The generated `src/app.tsx` is one React component built from `@synthryn/sytui`:
+overview/activity `Tabs`, a `TextField` and
 `Button`s, and responsive split cards laid out with Tailwind classes; `main.tsx`
-passes the element and the theme to `run`. The generated test uses `render` and
+passes the element and the `componentThemeCss` theme of `src/theme.ts` to `run`. The generated test uses `render` and
 `user` from `@synthryn/sytui/testing` and exercises role/name queries, keyboard and
 pointer routes, and 120x24/80x24/40x18/20x18 resizes. A `sytui.config.ts`
 documents the project settings (see Configuration). The project also gets `.oxlintrc.json` with the

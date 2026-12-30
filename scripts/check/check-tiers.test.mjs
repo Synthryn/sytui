@@ -92,6 +92,39 @@ void test("CI runs the branch's tier, and never cancels a master run", () => {
   assert.match(ci, /^  cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/master' \}\}$/mu);
 });
 
+void test("the gate of a manual run on another branch needs the medium tier's jobs", () => {
+  const script = job("gate")
+    ?.split("        run: |\n")[1]
+    ?.replaceAll(/^ {10}/gmu, "");
+  const gate = (environment) =>
+    spawnSync("bash", ["-c", script], {
+      env: {
+        PATH: process.env.PATH,
+        RESULTS: "success skipped",
+        WINDOWS: "success",
+        ...environment,
+      },
+    }).status;
+  assert.equal(gate({ TARGET: "feat/x", FULL: "success" }), 0);
+  assert.notEqual(gate({ TARGET: "feat/x", FULL: "skipped" }), 0);
+  assert.notEqual(gate({ TARGET: "feat/x", FULL: "success", RESULTS: "success failure" }), 0);
+});
+
+void test("no unit suite gates the nightly publication", () => {
+  const nightly = readFileSync(join(ROOT, ".github/workflows/nightly.yml"), "utf8");
+  const jobs = [...nightly.matchAll(/^  ([\w-]+):\n((?: {4}.*\n|\n| *#.*\n)+)/gmu)];
+  const testing = jobs
+    .filter(([, , body]) => /run test:unit\b/u.test(body))
+    .map(([, name]) => name);
+  const needs = nightly.match(/^    needs: \[plan, (.+)\]$/mu)?.[1]?.split(", ");
+  assert.ok(testing.length > 0, "the nightly still runs the unit suite");
+  assert.ok(needs?.includes("native"));
+  assert.deepEqual(
+    testing.filter((name) => needs.includes(name)),
+    [],
+  );
+});
+
 const matrix = (name) =>
   [...job(name).matchAll(/^          - \{ tier: (\w+), shard: ([\w-]+), timeout: \d+ \}$/gmu)].map(
     ([, tier, shard]) => ({ tier, shard }),

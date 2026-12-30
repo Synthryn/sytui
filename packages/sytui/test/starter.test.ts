@@ -74,6 +74,7 @@ describe("sytui starter", () => {
         ".gitignore",
         "sytui.config.ts",
         "src/app.tsx",
+        "src/theme.ts",
         "src/main.tsx",
         "src/app.test.tsx",
         "src/bun-smoke.test.tsx",
@@ -138,7 +139,12 @@ describe("sytui starter", () => {
       const appImports = importedPackages(emittedApp);
       const mainImports = importedPackages(emittedMain);
       expect(appImports).toEqual(["@synthryn/sytui/jsx-runtime", "react", "@synthryn/sytui"]);
-      expect(mainImports).toEqual(["@synthryn/sytui/jsx-runtime", "@synthryn/sytui", "./app.js"]);
+      expect(mainImports).toEqual([
+        "@synthryn/sytui/jsx-runtime",
+        "@synthryn/sytui",
+        "./app.js",
+        "./theme.js",
+      ]);
     } finally {
       cleanup(root);
     }
@@ -152,6 +158,7 @@ describe("sytui starter", () => {
         const { files } = generateSytuiStarter({ directory, template });
         expect(files).toContain("src/app.test.tsx");
         expect(files).not.toContain("src/bun-smoke.test.tsx");
+        expect(files.includes("src/lines.ts")).toBe(template === "logs");
         const example = join(import.meta.dirname, "../../../examples", template);
         expect(fs.readFileSync(join(directory, "src/app.tsx"), "utf8")).toBe(
           fs.readFileSync(join(example, "app.tsx"), "utf8"),
@@ -258,7 +265,7 @@ describe("sytui starter", () => {
       const occupied = join(root, "occupied");
       const occupiedFile = join(occupied, "keep.txt");
       const result = generateSytuiStarter({ directory: occupied, name: "occupied" });
-      expect(result.files).toHaveLength(13);
+      expect(result.files).toHaveLength(14);
       fs.writeFileSync(occupiedFile, "keep\n");
       expect(() => generateSytuiStarter({ directory: occupied, name: "occupied" })).toThrowError(
         expect.objectContaining({ code: "starter-directory-not-empty" }),
@@ -331,7 +338,7 @@ describe("sytui starter", () => {
 
     try {
       const result = generateSytuiStarter({ directory: destination, name: "fallback" });
-      expect(result.files).toHaveLength(13);
+      expect(result.files).toHaveLength(14);
       expect(fs.existsSync(join(destination, "package.json"))).toBe(true);
     } finally {
       hooks.rename = undefined;

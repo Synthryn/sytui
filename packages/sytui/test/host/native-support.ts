@@ -228,16 +228,6 @@ export function requiredNativeIdentity(
   return identity;
 }
 
-export function hasOptionalCompatibilityProvenance(): boolean {
-  const optionalPaths = [
-    join(PACKAGE_ROOT, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation),
-    join(PACKAGE_ROOT, `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`),
-  ];
-  return optionalPaths.every(
-    (path) => fs.lstatSync(path, { throwIfNoEntry: false })?.isFile() === true,
-  );
-}
-
 export function statefulArtifactOptions(artifactPath: string) {
   let reads = 0;
   const options = new Proxy(
