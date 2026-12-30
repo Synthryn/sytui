@@ -1,9 +1,20 @@
+import { startEngineTimer } from "./runtime/timers.ts";
 import type { NodeTerminalOutputOwnership, StdioJobControlSignalSource } from "./host/index.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiInterruptOptions, SytuiJobControlHooks } from "./facade-types.ts";
 import { hasJobControlShell } from "./job-control-shell.ts";
 
 type JobControlSignal = "SIGCONT" | "SIGTSTP";
+
+/** What the app has asked for, so that Ctrl+Z does not suspend a second time for one press. */
+export interface SuspendRequests {
+  /** How often `SytuiApp.suspend` was called. */
+  made: number;
+  /** `made` as the latest Ctrl+Z arrived, before any handler saw the key. */
+  beforeKey: number;
+  /** Set for the rest of the tick in which Ctrl+Z suspended the app. */
+  answered: boolean;
+}
 
 export interface JobControlOptions {
   readonly enabled: boolean;
@@ -14,6 +25,7 @@ export interface JobControlOptions {
   readonly suspend?: () => void;
   /** Whether a stop would ever be continued; absent when the embedder stops the process itself. */
   readonly continuable?: () => boolean;
+  readonly requests?: SuspendRequests;
 }
 
 function createJobControlSignalSource(
@@ -66,16 +78,37 @@ function defaultJobControlStop(): void {
   process.kill(0, "SIGSTOP");
 }
 
-/** Ctrl+Z suspends where `SytuiApp.suspend` could, and is otherwise an ordinary key. */
+/** Call as Ctrl+Z arrives, ahead of the handlers that may answer it with `SytuiApp.suspend`. */
+export function noteSuspendKey({ requests }: JobControlOptions): void {
+  if (requests !== undefined) requests.beforeKey = requests.made;
+}
+
+/**
+ * Ctrl+Z suspends where `SytuiApp.suspend` could, and is otherwise an ordinary key. One press
+ * suspends once: not when the app already asked for it, and a request that follows is dropped.
+ */
 export function suspendOnKey(options: JobControlOptions, platform: string): void {
+  const { requests, stop, suspend } = options;
   // Without a stop the terminal would be released and nothing would ever continue the app.
-  if (platform === "win32" || options.stop === undefined || options.continuable?.() === false)
-    return;
-  options.suspend?.();
+  if (requests === undefined || stop === undefined || suspend === undefined) return;
+  if (platform === "win32" || options.continuable?.() === false) return;
+  if (requests.made !== requests.beforeKey) return;
+  requests.answered = true;
+  startEngineTimer(
+    () => {
+      requests.answered = false;
+    },
+    0,
+    { unref: true },
+  );
+  suspend();
 }
 
 /** Backs `SytuiApp.suspend`: stops the process the way SIGTSTP would. */
 export function requestSuspend(options: JobControlOptions, platform: string): void {
+  const { requests } = options;
+  if (requests?.answered === true) return;
+  if (requests !== undefined) requests.made += 1;
   if (platform === "win32" || options.suspend === undefined) {
     throw new SytuiAppError({
       code: "SYTUI_APP_INVALID_STATE",
@@ -143,6 +176,7 @@ export function resolveJobControlOptions(
     terminalOwnership,
     source: signals.source,
     suspend: signals.suspend,
+    requests: { made: 0, beforeKey: 0, answered: false },
     ...(stop === undefined ? {} : { stop }),
     ...(ownStop ? { continuable: hasJobControlShell } : {}),
   });

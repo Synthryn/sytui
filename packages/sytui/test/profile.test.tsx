@@ -115,6 +115,7 @@ function stubHooks(): DirectInputHooks {
     preRouteRecord: () => false,
     capturesInterrupt: () => false,
     preRouteKey: () => false,
+    watchSuspendKey: () => undefined,
     revealByText: () => undefined,
     keyboardContext: (published) => published,
     focusedNode: (published) => published,

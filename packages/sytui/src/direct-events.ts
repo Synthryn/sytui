@@ -55,6 +55,7 @@ import {
   pointerEvent,
 } from "./direct-event-records.ts";
 import { KEY_DOWN, KEY_UP, contextAt, tabDirection, typesInto } from "./direct-key-strokes.ts";
+import { isControlKey } from "./screen-repaint.ts";
 import { ScrollFollow } from "./direct-scroll-follow.ts";
 import type { InputModifier } from "./host/input-types.ts";
 import { ClickCount, HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
@@ -496,8 +497,15 @@ class Events implements DirectInputHooks {
    */
   readonly #commitPending = (): void => this.#batch(() => undefined);
 
+  #suspendKey: (() => void) | undefined;
+
+  watchSuspendKey(listener: () => void): void {
+    this.#suspendKey = listener;
+  }
+
   #preRoute(input: NativeKey | null, insertText: boolean, run?: KeyRun): boolean {
     if (input !== null) {
+      if (input.phase !== "release" && isControlKey(input, "z")) this.#suspendKey?.();
       this.#follow.afterKey = true;
       this.#commitPending();
     }

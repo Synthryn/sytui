@@ -67,9 +67,16 @@ export function hasUnclaimedControlKey(
         !handled &&
         event.type === "key" &&
         event.eventType !== "release" &&
-        shortcutKey(event).toLowerCase() === letter &&
-        event.modifiers.length === 1 &&
-        event.modifiers[0] === "ctrl",
+        isControlKey(event, letter),
     ) ?? false
+  );
+}
+
+/** Whether a key is Ctrl with `letter` and no other modifier. */
+export function isControlKey(event: Parameters<typeof shortcutKey>[0], letter: "l" | "z"): boolean {
+  return (
+    event.modifiers.length === 1 &&
+    event.modifiers[0] === "ctrl" &&
+    shortcutKey(event).toLowerCase() === letter
   );
 }
