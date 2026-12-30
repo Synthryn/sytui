@@ -23,7 +23,7 @@ use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 use super::placements::Fragments;
 use super::solver::LayoutTree;
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
-use super::types::{ContainingBlock, NodeBox, SolveWork};
+use super::types::{ContainingBlock, Fractions, NodeBox, SolveWork};
 use super::work::LayoutSnapshot;
 
 fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
@@ -99,6 +99,17 @@ pub(crate) struct ReuseInputs<'previous> {
     pub(crate) skipping: bool,
 }
 
+/// What is around the node being placed.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Around {
+    /// Whether an ancestor is not displayed: the runtime tree does not keep the layouts there, and
+    /// every box is empty.
+    pub(crate) hidden: bool,
+    /// Whether the parent lays out its children in another way than in the previous solve; see
+    /// [`SolveContext::reframes`].
+    pub(crate) reframed: bool,
+}
+
 pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) limits: LayoutLimits,
     pub(crate) viewport: LayoutViewport,
@@ -118,6 +129,7 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     /// How far the scroll containers inside the absolute containing block of the node's children
     /// move them; `None` without such a container. Absolute children stay where they are.
     pub(crate) past_block: Option<(i64, i64)>,
+    pub(crate) around: Around,
     /// Absolute boxes with a scroll container between them and their containing block.
     pub(crate) unscrolled: IdSet<u64>,
     pub(crate) subtree_fingerprints: IdMap<(u64, u64), u64>,
@@ -137,6 +149,8 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     /// The parts of the inline nodes: those placed so far, and in a skipping solve those of the
     /// previous result until their node is placed anew.
     pub(crate) fragments: Fragments,
+    /// The exact sizes of the boxes that take no whole number of cells, kept like the parts above.
+    pub(crate) fractions: Fractions,
     pub(crate) work: SolveWork,
     /// The previous solve's node at this child's position under its parent, set just before the
     /// child is placed so reuse can confirm an unchanged subtree by identity.
@@ -219,12 +233,17 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 .map_or_else(Fragments::default, |previous| {
                     Arc::clone(previous.result.placements.all_fragments())
                 }),
+            fractions: reuse
+                .previous
+                .filter(|_| skipping)
+                .map_or_else(Fractions::default, |previous| Arc::clone(&previous.fractions)),
             work: SolveWork::default(),
             prior_node: None,
             scrollports: Vec::new(),
             scrolls_columns: false,
             scrolled: (0, 0),
             past_block: None,
+            around: Around::default(),
             unscrolled: IdSet::default(),
         })
     }

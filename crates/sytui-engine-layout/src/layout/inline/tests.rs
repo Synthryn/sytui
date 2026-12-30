@@ -543,3 +543,133 @@ fn words_added_to_one_paragraph_solve_that_paragraph_alone() {
     // The page, the paragraph and the four nodes in it, whatever else the page holds.
     assert_eq!((solved(20), solved(200)), (6, 6));
 }
+
+/// `next` after `before`, which must be what a fresh solve gives.
+fn updated(before: &LayoutRequest, next: &LayoutRequest, dirty: u64) -> LayoutResult {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    adapter.solve_incremental(before, &mut cache, &[]).expect("before");
+    let result = adapter.solve_incremental(next, &mut cache, &[dirty]).expect("next");
+    assert_eq!(result, LayoutAdapter::new().solve(next).expect("fresh"));
+    result
+}
+
+fn inline_flex(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
+    let mut node = LayoutNode::new(id);
+    node.display = LayoutDisplay::Flex;
+    node.shrink_to_fit = true;
+    node.set_children(children);
+    node
+}
+
+#[test]
+fn a_percentage_in_a_box_follows_the_box_becoming_a_flex_item() {
+    let share = || {
+        let mut half = text(5, "");
+        half.width = LayoutLength::Percent(5_000);
+        let mut row = inline_flex(4, vec![half, text(6, "seven c")]);
+        row.direction = LayoutAxis::Row;
+        row
+    };
+    let on_line = page(block(vec![span(3, vec![share()])]), 13);
+    let item = page(block(vec![inline_flex(3, vec![share()])]), 13);
+    // The box has seven columns both times, but only the item's are known to what is in it.
+    let result = updated(&on_line, &item, 3);
+    assert_eq!((rect(&result, 4).width, rect(&result, 5).width), (7, 2));
+}
+
+#[test]
+fn text_breaks_again_in_a_box_that_loses_half_a_column() {
+    let bounded = |max_width: Option<u32>| {
+        let mut outer = inline_flex(2, vec![inline_flex(3, vec![text(4, "word three")])]);
+        outer.percent_bounds.max_width = max_width;
+        page(block(vec![outer]), 19)
+    };
+    // 9.5 columns also round to 10, and hold one word less.
+    let result = updated(&bounded(None), &bounded(Some(5_000)), 2);
+    assert_eq!((rect(&result, 3).width, rect(&result, 4).height), (10, 2));
+}
+
+#[test]
+fn a_box_a_cut_line_drops_shows_nothing_of_what_is_in_it() {
+    let mut line = block(vec![text(2, "aaaa bbbb "), inline_flex(3, vec![text(4, "cccc")])]);
+    line.inline_flow.policy.truncate = true;
+    line.width = LayoutLength::fixed(8);
+    let result = solve(line, 20);
+    assert_eq!(rows(&result, &[]), ["aaaa bb\u{2026}"]);
+    let shown = result.placements.iter().filter(|placement| [3, 4].contains(&placement.id));
+    assert_eq!(shown.filter(|placement| placement.visible).count(), 0);
+}
+
+fn nowrap(mut node: LayoutNode) -> LayoutNode {
+    node.inline_flow.policy.white_space = LayoutWhiteSpace::NoWrap;
+    let children = std::mem::take(&mut node.children);
+    node.set_children(children.iter().map(|child| {
+        with_policy(nowrap((**child).clone()), |policy| {
+            policy.white_space = LayoutWhiteSpace::NoWrap;
+        })
+    }));
+    node
+}
+
+#[test]
+fn text_that_does_not_wrap_holds_the_children_of_its_element_together() {
+    let label = || nowrap(span(3, vec![span(4, vec![text(5, "foo-")]), text(6, "bar")]));
+    assert_eq!(flow(10, vec![text(2, "aaaa "), label()]), ["aaaa", "foo-bar"]);
+    let icon = nowrap(span(3, vec![picture(4, 3, 1), text(5, "lab")]));
+    let result = solve(block(vec![text(2, "aaaa "), icon]), 10);
+    assert_eq!(rows(&result, &[4]), ["aaaa", "###lab"]);
+    // The element ends before "baz", so the block decides there.
+    assert_eq!(flow(9, vec![label(), text(7, "-"), text(8, "baz")]), ["foo-bar-", "baz"]);
+    // Inside text that does not wrap an element can wrap again.
+    let mut inner = span(4, vec![text(5, "foo-"), text(6, "bar")]);
+    inner.inline_flow.policy.white_space = LayoutWhiteSpace::Normal;
+    let mut outer = span(3, vec![inner]);
+    outer.inline_flow.policy.white_space = LayoutWhiteSpace::NoWrap;
+    assert_eq!(flow(9, vec![text(2, "aaaa "), outer]), ["aaaa foo-", "bar"]);
+}
+
+#[test]
+fn break_all_breaks_only_its_own_text() {
+    let all = |id, content| {
+        with_policy(text(id, content), |policy| policy.word_break = LayoutWordBreak::BreakAll)
+    };
+    let around =
+        |columns| flow(columns, vec![text(2, "hello world"), all(3, "xyz"), text(4, "end now")]);
+    // No line ends between "world" and "x", or between "z" and "end".
+    assert_eq!(around(10), ["hello", "worldxy", "zend now"]);
+    assert_eq!(around(13), ["hello worldxy", "zend now"]);
+    // The space after a letter stays on its line, past the edge.
+    assert_eq!(flow(3, vec![all(2, "abcd efg"), text(3, "")]), ["abc", "d e", "fg"]);
+    assert_eq!(flow(3, vec![all(2, "abc def"), text(3, "")]), ["abc", "def"]);
+}
+
+#[test]
+fn a_cut_line_keeps_the_boxes_that_fit_and_ends_after_them() {
+    let clamped = |children: Vec<LayoutNode>, columns| {
+        let mut line = block(children);
+        line.inline_flow.policy.line_clamp = Some(1);
+        rows(&solve(line, columns), &[3, 5])
+    };
+    let line = || vec![text(2, "aaaa "), picture(3, 3, 1), text(4, " bbbbbbbb cc")];
+    assert_eq!(clamped(line(), 10), ["aaaa ###\u{2026}"]);
+    // No room for the mark after the box.
+    assert_eq!(clamped(line(), 8), ["aaaa\u{2026}"]);
+    // No text comes after the box, so the one before it shows the mark.
+    let line = vec![text(2, "aa "), picture(3, 3, 1), picture(5, 3, 1)];
+    assert_eq!(clamped(line, 8), ["aa ###\u{2026}"]);
+}
+
+#[test]
+fn a_cut_line_of_boxes_ends_with_a_mark_of_the_block() {
+    let cut = |columns: u32, align| {
+        let mut line = block(vec![picture(2, 4, 1), picture(3, 4, 2), picture(4, 4, 1)]);
+        line.inline_flow.policy.truncate = true;
+        line.inline_flow.align = align;
+        line.padding = LayoutInsets { left: 1, ..LayoutInsets::default() };
+        rows(&solve(line, columns), &[2, 3, 4])
+    };
+    assert_eq!(cut(11, LayoutTextAlign::Start), ["     ####", " ########\u{2026}"]);
+    assert_eq!(cut(12, LayoutTextAlign::End), ["       ####", "   ########\u{2026}"]);
+    assert_eq!(cut(13, LayoutTextAlign::Start), ["     ####", " ############"]);
+}

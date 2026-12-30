@@ -173,6 +173,15 @@ fn note_capped_shadows(frame: CompositeFrame, pixel_paint: &crate::PaintIR) -> C
     frame.with_warnings(all)
 }
 
+/// The text `node` draws: its own, or the ellipsis its box ends a line with.
+pub(crate) fn drawn_text<'a>(
+    node: &'a crate::node::RetainedNode,
+    parts: Option<&'a [crate::InlineFragment]>,
+) -> Option<&'a str> {
+    text_for_node(node)
+        .or_else(|| parts?.first().map(|part| &*part.text).filter(|text| !text.is_empty()))
+}
+
 pub(crate) fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {
     match node.kind {
         NodeKind::Text => Some(node.shown_text().unwrap_or_default()),

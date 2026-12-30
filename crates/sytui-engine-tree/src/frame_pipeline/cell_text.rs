@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sytui_engine_core::SaturatingFrom;
 use sytui_protocol::{NodeId, PropertyValue};
 
-use super::{FramePipelineError, FramePipelineOptions, text_for_node};
+use super::{FramePipelineError, FramePipelineOptions, drawn_text, text_for_node};
 use crate::layout_mapping::{display_size, line_glyph, proportional_request};
 use crate::retained_render::{LineStyle, ProportionalText};
 use crate::{
@@ -204,7 +204,7 @@ pub(crate) fn text_frame_for_node(
 ) -> Result<Option<TextFrame>, FramePipelineError> {
     let Some(text) = visible
         .then(|| {
-            text_for_node(node).filter(|text| {
+            drawn_text(node, parts).filter(|text| {
                 // A focused empty input needs a frame so its caret can be materialized.
                 !text.is_empty()
                     || (node.kind == NodeKind::Text
@@ -287,10 +287,11 @@ fn shared_lines_frame(
     }
     let rows = shared_rows(node, text, parts, profile)?;
     let edge = placement.content_rect.x.abs_diff(placement.rect.x);
+    let above = placement.content_rect.y.abs_diff(placement.rect.y);
     let seats: Vec<RowSeat> = parts
         .iter()
         .map(|part| RowSeat {
-            row: usize::try_from(part.y).unwrap_or(usize::MAX),
+            row: usize::try_from(part.y.saturating_sub(above)).unwrap_or(usize::MAX),
             column: usize::try_from((part.x + part.inset).saturating_sub(edge))
                 .unwrap_or(usize::MAX),
             lead: f32::saturating_from(part.lead) / 64.0,

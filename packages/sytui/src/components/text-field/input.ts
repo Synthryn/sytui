@@ -89,7 +89,7 @@ export const InputContext = createSlotContext<
 >();
 
 /** The text of a field, as wide as its box leaves, in the box's colour; the box is `fieldBox`, drawn here or by a `Group`. */
-const BARE_INPUT = "flex-1 min-w-[8ch] text-start data-[disabled]:text-muted-foreground";
+const BARE_INPUT = "block flex-1 min-w-[8ch] text-start data-[disabled]:text-muted-foreground";
 
 const INPUT_EXTRA = [
   "value",

@@ -8,7 +8,7 @@ use sytui_protocol::PropertyValue;
 use super::model::{DirectRasterGroup, PlacementPaint, Shared, intersect_rect};
 use super::text::TextRaster;
 use crate::StyleIR;
-use crate::frame_pipeline::text_for_node;
+use crate::frame_pipeline::drawn_text;
 use crate::{
     EngineError, FramePipelineError, GraphicsBudget, NativeTextSource, PaintNode, PaintOrder,
     PaintRect, RasterPromotionContext, RgbaSurface, StackingMetadata,

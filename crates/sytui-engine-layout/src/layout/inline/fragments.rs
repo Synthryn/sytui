@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use sytui_engine_core::SaturatingFrom;
 
+use super::super::text_flow;
 use super::super::types::NodeBox;
 use super::InlineFragment;
 use super::content::{InlineContent, Token};
@@ -18,6 +19,8 @@ pub(crate) struct InlinePlaced {
     pub(crate) id: u64,
     /// The rectangle around all its parts; empty for a node on no line.
     pub(crate) rect: NodeBox,
+    /// Whether it is on a line: a cut line drops the boxes past the cut.
+    pub(crate) shown: bool,
     /// Its parts; none for an atomic box, which is laid out as a box of its own.
     pub(crate) parts: Arc<[InlineFragment]>,
 }
@@ -72,6 +75,27 @@ impl InlineContent {
             .map(|(item, parts)| placed(item.id, item.atom.is_some(), parts, end))
             .collect()
     }
+
+    /// The ellipsis the block draws itself after a line of boxes, relative to the content.
+    pub(crate) fn block_marker(&self, columns: usize) -> Option<InlineFragment> {
+        let mut top = 0;
+        for line in self.lines(columns).iter() {
+            if let Some(at) = line.mark {
+                let text = self.marker();
+                return Some(InlineFragment {
+                    x: u32::saturating_from(f64::from(at).round()),
+                    y: top + line.above - 1,
+                    width: u32::try_from(text_flow::cells(text)).unwrap_or(u32::MAX),
+                    height: 1,
+                    inset: 0,
+                    lead: 0,
+                    text: text.into(),
+                });
+            }
+            top += line.height();
+        }
+        None
+    }
 }
 
 /// A node with its parts relative to the rectangle around them.
@@ -93,6 +117,7 @@ fn placed(id: u64, atomic: bool, parts: Vec<Part>, end: (i64, i64)) -> InlinePla
     InlinePlaced {
         id,
         rect: NodeBox { x: left, y: top, width: right - left, height: bottom - top },
+        shown: !parts.is_empty(),
         parts: if atomic { Arc::default() } else { parts.into_iter().map(relative).collect() },
     }
 }

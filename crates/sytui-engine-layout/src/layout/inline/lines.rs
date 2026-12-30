@@ -30,6 +30,9 @@ pub(crate) struct Line {
     pub(super) pieces: Vec<Piece>,
     /// Exact end of its last piece.
     pub(super) end: f32,
+    /// Where the ellipsis of the block itself starts: no text is there to show the one of a line
+    /// of boxes.
+    pub(super) mark: Option<f32>,
     /// Whole columns its pieces cover, wherever `text-align` moved them.
     pub(super) columns: u32,
     /// Rows above and below the bottom of the row its text sits on.
@@ -258,7 +261,8 @@ impl InlineContent {
                 _ => whole.push(token),
             }
         }
-        let mut line = Line { pieces: Vec::new(), end: 0.0, columns: 0, above: 1, below: 0 };
+        let mut line =
+            Line { pieces: Vec::new(), end: 0.0, mark: None, columns: 0, above: 1, below: 0 };
         for token in whole {
             let start = self.before(line.end, token);
             line.end = start + self.width_at(start, token, self.text_of(token));
@@ -281,14 +285,24 @@ impl InlineContent {
             });
     }
 
-    /// End the line with an ellipsis inside `columns`: in the text that crosses the edge, or the
-    /// last text before a box that does.
+    /// The ellipsis of a cut line.
+    pub(super) const fn marker(&self) -> &'static str {
+        if self.flow.ascii { "..." } else { "\u{2026}" }
+    }
+
+    /// End the line with an ellipsis inside `columns`: in the last text, or after the last box,
+    /// that leaves room for it.
     fn cut(&self, line: &mut Line, columns: usize) {
-        let marker = if self.flow.ascii { "..." } else { "\u{2026}" };
+        let marker = self.marker();
         let room = f32::saturating_from(columns) + HAIR;
         for index in (0..line.pieces.len()).rev() {
             let (token, start) = (line.pieces[index].token, line.pieces[index].start);
-            let Token::Text { item, .. } = token else { continue };
+            let Token::Text { item, .. } = token else {
+                if matches!(token, Token::Atom(_)) && self.mark_after(line, index, room) {
+                    return;
+                }
+                continue;
+            };
             let left = room - start;
             // The marker follows a letter, unless there is no text before it to follow.
             let first =
@@ -304,16 +318,60 @@ impl InlineContent {
                 ellipsize(self.text_of(token), columns, marker, true, item.measure.as_ref());
             line.end = start + self.width_at(start, token, &shown);
             line.pieces[index].cut = Some(shown.into());
-            // Elements past the cut still open and close, without a width.
-            let hidden = line.pieces.split_off(index + 1);
-            let edges = hidden
-                .into_iter()
-                .filter(|piece| matches!(piece.token, Token::Open(_) | Token::Close(_)))
-                .map(|piece| Piece { cut: Some("".into()), start: line.end, ..piece });
-            line.pieces.extend(edges);
-            self.set_height(line);
+            self.drop_from(line, index + 1);
             return;
         }
+    }
+
+    /// Drop the pieces from `index` on. The elements there still open and close, without a width.
+    fn drop_from(&self, line: &mut Line, index: usize) {
+        let hidden = line.pieces.split_off(index);
+        let edges = hidden
+            .into_iter()
+            .filter(|piece| matches!(piece.token, Token::Open(_) | Token::Close(_)))
+            .map(|piece| Piece { cut: Some("".into()), start: line.end, ..piece });
+        line.pieces.extend(edges);
+        self.set_height(line);
+    }
+
+    /// End the line with an ellipsis after the box at `index`, unless it does not fit in `room`.
+    /// The text that comes next shows it, else the last one before, else the block.
+    fn mark_after(&self, line: &mut Line, index: usize, room: f32) -> bool {
+        let boxed = line.pieces[index].token;
+        let at = line.pieces[index].start;
+        let at = at + self.width_at(at, boxed, "");
+        let place = self.tokens.iter().position(|token| *token == boxed).unwrap_or(0);
+        let text = |token: &&Token| matches!(token, Token::Text { .. });
+        let (before, after) = self.tokens.split_at(place);
+        let Some(&Token::Text { item, start, .. }) =
+            after.iter().find(text).or_else(|| before.iter().rev().find(text))
+        else {
+            let end = at + f32::saturating_from(text_flow::cells(self.marker()));
+            if end > room {
+                return false;
+            }
+            line.end = end;
+            line.mark = Some(at);
+            self.drop_from(line, index + 1);
+            return true;
+        };
+        let token = Token::Text { item, start, end: start };
+        let start = self.before(at, token);
+        let end = start + self.width_at(start, token, self.marker());
+        if end > room {
+            return false;
+        }
+        line.end = end;
+        self.drop_from(line, index + 1);
+        let shown = |token, cut: &str| Piece { token, cut: Some(cut.into()), start };
+        let marked = [
+            shown(Token::Open(item), ""),
+            shown(token, self.marker()),
+            shown(Token::Close(item), ""),
+        ];
+        line.pieces.splice((index + 1)..=index, marked);
+        self.set_height(line);
+        true
     }
 
     /// Move the line right by its share of the free room: exactly where shaped text allows it,
@@ -336,6 +394,7 @@ impl InlineContent {
         });
         let by = if shaped { share } else { (share + HAIR).floor() };
         line.end += by;
+        line.mark = line.mark.map(|at| at + by);
         for piece in &mut line.pieces {
             piece.start += by;
         }
@@ -385,21 +444,14 @@ impl Breaker<'_> {
         trimmed.into_iter().fold(self.line.at, |at, token| self.content.after(at, token))
     }
 
-    fn fills_lines(&self, tokens: &[Token]) -> bool {
-        tokens.iter().any(|token| {
-            matches!(token, Token::Text { item, .. } if self.content.items[*item].fills_lines())
-        })
-    }
-
     /// Put a word on the line, or on the next one when only that has the room. A word no line
     /// holds is cut where its text may be, and overflows elsewhere.
     fn word(&mut self, tokens: &[Token]) {
         if self.content.wraps_lines() && self.end_of(tokens) > self.room {
-            let fills = self.fills_lines(tokens);
-            if self.has_content() && !fills {
+            if self.has_content() {
                 self.end_line(true);
             }
-            if fills || self.end_of(tokens) > self.room {
+            if self.end_of(tokens) > self.room {
                 for &token in tokens {
                     self.cut(token);
                 }
@@ -429,12 +481,11 @@ impl Breaker<'_> {
         }
         let scale = if item.measure.is_some() { 1 } else { item.size as usize };
         let left = usize::saturating_from(f64::from(self.room - from).floor().max(0.0)) / scale;
-        let break_after: &[char] = if item.fills_lines() { &[] } else { &WORD_BREAK_AFTER };
         // A line that has something on it leaves the first letter to the next one.
         let first = if self.has_content() { left } else { left.max(1) };
         let columns = self.columns / scale;
         let mut at = start;
-        for cut in chunk_ends(shown, first, columns, break_after, item.measure.as_ref()) {
+        for cut in chunk_ends(shown, first, columns, &WORD_BREAK_AFTER, item.measure.as_ref()) {
             if at > start || cut == 0 {
                 self.end_line(true);
             }

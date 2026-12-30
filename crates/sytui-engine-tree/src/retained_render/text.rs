@@ -13,8 +13,7 @@ use tiny_skia::Mask;
 
 use crate::RasterCanvas;
 use crate::frame_pipeline::{
-    CellSidecar, TextFrameCache, build_cell_sidecar, shared_rows, text_for_node,
-    text_frame_for_node,
+    CellSidecar, TextFrameCache, build_cell_sidecar, drawn_text, shared_rows, text_frame_for_node,
 };
 use crate::layout_mapping::{
     display_size, glyph_scale, line_glyph, paint_policy, proportional_request,
@@ -387,7 +386,7 @@ impl<'a> TextRaster<'a> {
         // A display size lays out as if each cell were `size` cells wide and tall. Text on shared
         // lines keeps one row a part, which `draw` puts in its place.
         if let Some(parts) = self.parts(placement) {
-            return text_for_node(node)
+            return drawn_text(node, Some(parts))
                 .filter(|_| !parts.is_empty())
                 .map(|text| shared_rows(node, text, parts, self.options.profile))
                 .transpose();

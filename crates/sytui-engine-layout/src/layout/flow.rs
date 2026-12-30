@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use super::context::SolveContext;
 use super::helpers::{IdMap, overflow_escapes, reversed_axes, scroll_axes};
-use super::inline::{LineFrame, LinePlans};
+use super::inline::{InlineFragment, LineFrame, LinePlans};
 use super::limits::LayoutError;
 use super::model::{
     LayoutAxis, LayoutInset, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutScroll,
@@ -30,6 +30,8 @@ pub(crate) struct ChildPlans {
     pub(crate) bounds: ScrollBounds,
     /// Where the nodes on the lines the children share go.
     pub(crate) lines: LinePlans,
+    /// The ellipsis the container draws after a line of boxes, and the origin it is relative to.
+    pub(crate) marker: Option<(InlineFragment, (i64, i64))>,
     stacked: Option<StackedChildren>,
     /// What the cell grid moved the in-flow children by, when they all moved alike.
     pub(crate) row_error: RowError,
@@ -166,6 +168,7 @@ impl SolveContext<'_, '_> {
             boxes: plans,
             bounds,
             lines,
+            marker,
             stacked,
             row_error,
             column_shifts,
@@ -177,6 +180,7 @@ impl SolveContext<'_, '_> {
         let scroll_geometry = self.scroll_geometry(node, &plans, content, bounds)?;
         let shift_x = scroll_geometry.leading_x + i64::from(scroll_geometry.offset.columns);
         let shift_y = scroll_geometry.leading_y + i64::from(scroll_geometry.offset.rows);
+        self.place_marker(node.id, node_box, marker, (shift_x, shift_y));
         let (block, block_clip) = absolute_containing_block;
         let child_containing_block =
             (NodeBox { x: block.x - shift_x, y: block.y - shift_y, ..block }, block_clip);
@@ -187,6 +191,7 @@ impl SolveContext<'_, '_> {
         // Runs of children no change touched are copied whole from the previous result.
         let reusable = stacked.as_ref().filter(|stacked| {
             stacked.origin_whole
+                && !self.around.reframed
                 && self.skipping
                 && self.allow_reuse
                 && !self.subtree_sticky.contains(&(node.id, node.generation))
@@ -309,11 +314,15 @@ impl SolveContext<'_, '_> {
             boxes: vec![None; node.children.len()],
             bounds: ScrollBounds::new(content.width, content.height),
             lines: LinePlans::default(),
+            marker: None,
             stacked: None,
             row_error: RowError::None,
             column_shifts: Vec::new(),
             row_shifts: Vec::new(),
         };
+        if self.around.hidden {
+            return Ok(plans);
+        }
         let origin = self.tree.origin(node.id)?;
         if let Some(view) =
             self.tree.stack_view(node.id).filter(|view| view.layouts.len() == node.children.len())
