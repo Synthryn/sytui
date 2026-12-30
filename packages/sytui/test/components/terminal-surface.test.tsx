@@ -120,12 +120,13 @@ describe("TerminalSurface", () => {
     expect(view.frame().split("\n")).toContain("$ ls");
   });
 
-  it("clips rows wider than the surface where the text around it keeps its lines", async () => {
+  it("clips history wider than the surface where the text around it keeps its lines", async () => {
+    const history = { scrollback: ["abcdef ghijk"], label: "shell", columns: 8, rows: 2 };
     const view = await mount(
       h(
         "view",
-        { className: "whitespace-pre w-[8ch]" },
-        h(TerminalSurface, { frame: frame(["abcdef ghijk"], 12), label: "shell", columns: 8 }),
+        { className: "whitespace-pre" },
+        h(TerminalSurface, { frame: frame(["$"]), ...history }),
       ),
     );
     expect(view.frame().split("\n")[0]).toBe("abcdef g");
