@@ -7,8 +7,12 @@ use super::{
     lowered, measurement_token, proportional_request, text_cells, text_of,
 };
 
-/// The content width of a text area nothing else sizes: HTML's default `cols`.
-const TEXT_AREA_COLUMNS: u32 = 20;
+/// The content width of a field nothing else sizes: HTML's default `cols` and `size`.
+const FIELD_COLUMNS: u32 = 20;
+
+fn is_inline_block(node: &RetainedNode) -> bool {
+    matches!(node.styles.get("display"), Some(PropertyValue::Text(display)) if display.as_str() == "inline-block")
+}
 
 impl LayoutMapper {
     /// Cells a text cell spans in layout: the display size on the pixel route, always 1 on the
@@ -189,9 +193,9 @@ impl LayoutMapper {
         node: &RetainedNode,
     ) -> Result<Option<MeasuredIntrinsic>, LayoutMappingError> {
         let Some(text) = Self::node_text(node) else { return Ok(None) };
-        // A wrapping input (a text area) has a default width of its own, as in a browser: its
-        // value never widens it.
-        let area = super::wraps(node);
+        // A text area, and an input on a line of text, has a default width of its own, as in a
+        // browser: its value never widens it.
+        let has_columns = super::wraps(node) || (super::is_input(node) && is_inline_block(node));
         if text.is_empty() {
             // Input leaves still need one terminal row for their caret and padding.
             // A controlled input carries `value`; an uncontrolled one only the focus marker every input has.
@@ -201,7 +205,7 @@ impl LayoutMapper {
                 matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
             return Ok(Some(MeasuredIntrinsic {
                 size: LayoutSize {
-                    width: if area { TEXT_AREA_COLUMNS } else { u32::from(is_input && focused) },
+                    width: if has_columns { FIELD_COLUMNS } else { u32::from(is_input && focused) },
                     height: u32::from(is_input),
                 },
                 baseline: is_input.then_some(1),
@@ -215,8 +219,8 @@ impl LayoutMapper {
             LayoutMappingError::limit("text measurement height exceeds native bounds")
         })?;
         let size = self.text_size(node);
-        let width = if area {
-            TEXT_AREA_COLUMNS
+        let width = if has_columns {
+            FIELD_COLUMNS
         } else {
             self.display_width(node, text).unwrap_or_else(|| width.saturating_mul(size))
         };

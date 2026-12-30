@@ -85,8 +85,8 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["img", { host: "text", className: "", props: { role: "img" } }],
   ["progress", { host: "text", className: "", props: { role: "progressbar" } }],
   ["meter", { host: "text", className: "", props: { role: "meter" } }],
-  ["input", { host: "input", className: "" }],
-  ["textarea", { host: "input", className: "", props: { multiline: true } }],
+  ["input", { host: "input", className: "inline-block" }],
+  ["textarea", { host: "input", className: "inline-block", props: { multiline: true } }],
 ]);
 
 /** The default look of tags a browser's reset leaves plain; `preflight` drops it. */
