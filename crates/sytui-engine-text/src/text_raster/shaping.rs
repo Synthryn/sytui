@@ -124,7 +124,7 @@ pub struct ShapedText {
     advance: f32,
     ascent: f32,
     descent: f32,
-    /// Base direction of the first paragraph: where the line starts.
+    /// Whether the line starts at its right edge.
     rtl: bool,
 }
 
@@ -197,13 +197,16 @@ impl FontSystem {
             advance: 0.0,
             ascent: chain.first().map_or(0.0, |f| f.ascent_em() * size),
             descent: chain.first().map_or(0.0, |f| f.descent_em() * size),
-            rtl: false,
+            rtl: request.rtl,
         };
         // UAX #9: resolve embedding levels, then lay the level runs out in
         // visual order. Each run is shaped in its own direction; faces split a
         // run in logical order, which an odd level then mirrors.
-        let bidi = BidiInfo::new(text, request.rtl.then(Level::rtl));
-        out.rtl = bidi.paragraphs.first().is_some_and(|paragraph| paragraph.level.is_rtl());
+        // The line has the direction of its element, whatever letter it starts with.
+        let base = if request.rtl { Level::rtl() } else { Level::ltr() };
+        let bidi = BidiInfo::new(text, Some(base));
+        // One of only right-to-left words also begins at their right.
+        out.rtl |= !text.is_empty() && bidi.levels.iter().all(|level| level.is_rtl());
         for paragraph in &bidi.paragraphs {
             let (levels, level_runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
             for run in level_runs {

@@ -181,9 +181,9 @@ impl RunGrid<'_> {
         Some((across * self.layout_cell.0, down * self.layout_cell.1))
     }
 
-    /// Whether `run` is a left-to-right phrase of a right-to-left line.
+    /// Whether `run` goes against the direction of its text.
     pub(super) fn is_phrase(&self, run: &Run) -> bool {
-        self.parts.and_then(|parts| self.part_at(parts, run)).is_some_and(|part| part.ltr)
+        self.parts.and_then(|parts| self.part_at(parts, run)).is_some_and(|part| part.turned)
     }
 
     /// Whether a part of the text starts at `row` and `column` of its content.

@@ -204,7 +204,7 @@ impl LayoutUnits {
                     // Pixels are painted from the exact boxes.
                     edges: (0, 0),
                     text: Arc::clone(&part.text),
-                    ltr: part.ltr,
+                    turned: part.turned,
                 }
             })
             .collect()

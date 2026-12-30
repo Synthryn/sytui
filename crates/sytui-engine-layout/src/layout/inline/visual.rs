@@ -1,7 +1,8 @@
-//! The order a line of a right-to-left block shows its pieces in, from left to right.
+//! The order a line that holds right-to-left text shows its pieces in, from left to right.
 //!
 //! Lines are broken and cut in the order of their text. A right-to-left block then shows what
-//! comes first on the right, and keeps words of a left-to-right language in their own order.
+//! comes first on the right, and keeps words of a left-to-right language in their own order. A
+//! left-to-right block does the reverse where its text is shaped; in cells the terminal does.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -49,7 +50,8 @@ enum Order {
 struct Unit {
     token: Token,
     cut: Option<Rc<str>>,
-    order: Order,
+    /// See [`InlineFragment::turned`].
+    turned: bool,
 }
 
 /// The text of one line, for the order its letters take in a row of the terminal.
@@ -57,6 +59,43 @@ struct Row {
     start: usize,
     end: usize,
     levels: Vec<Level>,
+}
+
+/// The bidirectional levels of the text of a left-to-right block.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) struct Mixed {
+    /// The level of each byte of the text.
+    levels: Vec<Level>,
+    /// Where each atomic box is in the text.
+    objects: HashMap<usize, usize>,
+}
+
+impl Mixed {
+    /// The levels of `text`, in which `turns` are the characters that open and close elements of
+    /// another direction.
+    pub(super) fn new(text: &str, turns: &[(usize, char)], objects: HashMap<usize, usize>) -> Self {
+        let mut marked = String::with_capacity(text.len() + turns.len() * 3);
+        let mut from = 0;
+        for (at, mark) in turns {
+            marked.push_str(&text[from..*at]);
+            marked.push(*mark);
+            from = *at;
+        }
+        marked.push_str(&text[from..]);
+        let mut levels = BidiInfo::new(&marked, Some(Level::ltr())).levels;
+        for (at, mark) in turns {
+            // The marks before this one are out already.
+            levels.drain(*at..*at + mark.len_utf8());
+        }
+        Self { levels, objects }
+    }
+}
+
+impl std::hash::Hash for Mixed {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // Every box is a character of the text, which is hashed with the content.
+        self.levels.iter().for_each(|level| level.number().hash(state));
+    }
 }
 
 impl Bidi {
@@ -191,11 +230,103 @@ impl InlineContent {
     pub(super) fn left_to_right(&self, bidi: &Bidi, line: &Line) -> Line {
         let mut units = self.units(bidi, line);
         units.reverse();
-        for kept in
-            units.chunk_by_mut(|one, next| one.order == next.order && one.order != Order::Leftward)
+        for kept in units.chunk_by_mut(|(_, one), (_, next)| one == next && *one != Order::Leftward)
         {
             kept.reverse();
         }
+        self.shown(units.into_iter().map(|(unit, _)| unit).collect(), line)
+    }
+
+    /// `line` of a left-to-right block with its pieces from left to right; `None` when that is the
+    /// order of the text, or cells draw right-to-left text on it, which the terminal turns.
+    pub(super) fn reordered(&self, mixed: &Mixed, line: &Line) -> Option<Line> {
+        // Blanks at the end of a line are not part of the words before them.
+        let end = line.pieces.iter().filter_map(|piece| match piece.token {
+            Token::Text { start, end, .. } => {
+                let kept = self.text[start..end].trim_end();
+                (!kept.is_empty()).then_some(start + kept.len())
+            }
+            Token::Atom(item) => mixed.objects.get(&item).map(|start| start + OBJECT.len_utf8()),
+            Token::Open(_) | Token::Close(_) => None,
+        });
+        let end = end.max().unwrap_or(0);
+        let level_at = |at: usize| {
+            mixed.levels.get(at).copied().filter(|_| at < end).unwrap_or_else(Level::ltr)
+        };
+        let marker = self.marker();
+        let mut held = self.held(line);
+        let mut units = Vec::with_capacity(line.pieces.len());
+        let mut levels: Vec<Option<Level>> = Vec::with_capacity(line.pieces.len());
+        for piece in &line.pieces {
+            match piece.token {
+                Token::Text { item, start, end } => {
+                    let marked = piece.cut.as_ref().map(|cut| cut.strip_suffix(marker));
+                    // A tab or another change of the text leaves it whole.
+                    let kept = marked.flatten().unwrap_or(piece.cut.as_deref().unwrap_or(""));
+                    let end = if piece.cut.is_some() { start + kept.len() } else { end };
+                    if self
+                        .text
+                        .get(start..end)
+                        .is_none_or(|text| piece.cut.is_some() && text != kept)
+                    {
+                        return None;
+                    }
+                    let mut from = start;
+                    while from < end {
+                        let level = level_at(from);
+                        if level.number() > 0 && self.items[item].measure.is_none() {
+                            return None;
+                        }
+                        let to = (from..end).find(|at| level_at(*at) != level).unwrap_or(end);
+                        let token = Token::Text { item, start: from, end: to };
+                        units.push(Unit {
+                            token,
+                            cut: None,
+                            turned: level.is_rtl() != self.items[item].reads_rtl,
+                        });
+                        levels.push(Some(level));
+                        from = to;
+                    }
+                    if marked.flatten().is_some() {
+                        let token = Token::Text { item, start: end, end };
+                        units.push(Unit { token, cut: Some(marker.into()), turned: false });
+                        levels.push(Some(Level::ltr()));
+                    }
+                }
+                Token::Atom(item) => {
+                    let level =
+                        mixed.objects.get(&item).map_or_else(Level::ltr, |at| level_at(*at));
+                    units.push(Unit { token: piece.token, cut: None, turned: false });
+                    levels.push(Some(level));
+                }
+                Token::Open(item) | Token::Close(item) => {
+                    if piece.cut.is_none() && held.insert(item) {
+                        units.push(Unit { token: Token::Open(item), cut: None, turned: false });
+                        levels.push(None);
+                    }
+                }
+            }
+        }
+        // An empty element goes with the words around it.
+        let mut before = Level::ltr();
+        let levels: Vec<Level> = (0..levels.len())
+            .map(|index| {
+                let after = levels[index..].iter().flatten().next().copied();
+                before = levels[index].unwrap_or_else(|| before.min(after.unwrap_or(before)));
+                before
+            })
+            .collect();
+        if levels.iter().all(|level| level.is_ltr()) && units.iter().all(|unit| !unit.turned) {
+            return None;
+        }
+        let mut units: Vec<_> = units.into_iter().map(Some).collect();
+        let order = BidiInfo::reorder_visual(&levels);
+        let units = order.into_iter().filter_map(|index| units[index].take()).collect();
+        Some(self.shown(units, line))
+    }
+
+    /// `line` with `units` from left to right in place of its pieces.
+    fn shown(&self, units: Vec<Unit>, line: &Line) -> Line {
         // An edge that a cut left out has no width.
         let edges: HashSet<Token> = line
             .pieces
@@ -236,8 +367,7 @@ impl InlineContent {
                 );
             }
             if !matches!(unit.token, Token::Open(_)) {
-                let ltr = matches!(unit.order, Order::Rightward | Order::Isolate(_));
-                self.show(&mut shown, unit.token, unit.cut, ltr);
+                self.show(&mut shown, unit.token, unit.cut, unit.turned);
             }
             open = chain;
         }
@@ -262,30 +392,34 @@ impl InlineContent {
         chain
     }
 
-    fn show(&self, line: &mut Line, token: Token, cut: Option<Rc<str>>, ltr: bool) {
+    fn show(&self, line: &mut Line, token: Token, cut: Option<Rc<str>>, turned: bool) {
         let start = self.before(line.end, token);
         let text = cut.as_deref().unwrap_or_else(|| self.text_of(token));
         line.end = start + self.width_at(start, token, text);
-        line.pieces.push(Piece { token, cut, start, ltr });
+        line.pieces.push(Piece { token, cut, start, turned });
     }
 
     fn show_edge(&self, line: &mut Line, token: Token, has_edge: bool) {
         if has_edge {
             self.show(line, token, None, false);
         } else {
-            line.pieces.push(Piece { token, cut: Some("".into()), start: line.end, ltr: false });
+            line.pieces.push(Piece { token, cut: Some("".into()), start: line.end, turned: false });
         }
     }
 
-    /// The pieces of `line` in the order of the text, each going one way.
-    fn units(&self, bidi: &Bidi, line: &Line) -> Vec<Unit> {
-        let row = bidi.row(line, self.marker());
-        let mut held: HashSet<usize> = line
-            .pieces
-            .iter()
+    /// The elements around the text and boxes of `line`.
+    fn held(&self, line: &Line) -> HashSet<usize> {
+        let pieces = line.pieces.iter();
+        pieces
             .filter(|piece| matches!(piece.token, Token::Text { .. } | Token::Atom(_)))
             .flat_map(|piece| self.around(piece.token))
-            .collect();
+            .collect()
+    }
+
+    /// The pieces of `line` in the order of the text, each going one way.
+    fn units(&self, bidi: &Bidi, line: &Line) -> Vec<(Unit, Order)> {
+        let row = bidi.row(line, self.marker());
+        let mut held = self.held(line);
         let mut units = Vec::with_capacity(line.pieces.len());
         for piece in &line.pieces {
             match piece.token {
@@ -293,28 +427,35 @@ impl InlineContent {
                 Token::Atom(item) => {
                     let at = bidi.objects.get(&item).copied().unwrap_or(row.end);
                     let order = bidi.order_at(at, false, &row);
-                    units.push(Unit { token: piece.token, cut: None, order });
+                    units.push(self.unit(piece.token, None, order));
                 }
                 // Nothing on this line is in it, but its edges may show.
                 Token::Open(item) | Token::Close(item) => {
                     if piece.cut.is_none() && held.insert(item) {
                         let token = Token::Open(item);
-                        units.push(Unit { token, cut: None, order: Order::Leftward });
+                        units.push(self.unit(token, None, Order::Leftward));
                     }
                 }
             }
         }
         for index in 1..units.len().saturating_sub(1) {
-            if matches!(units[index].token, Token::Open(_))
-                && units[index - 1].order == units[index + 1].order
+            if matches!(units[index].0.token, Token::Open(_))
+                && units[index - 1].1 == units[index + 1].1
             {
-                units[index].order = units[index - 1].order;
+                units[index].1 = units[index - 1].1;
             }
         }
         units
     }
 
-    fn split_text(&self, bidi: &Bidi, row: &Row, piece: &Piece, units: &mut Vec<Unit>) {
+    /// A piece of a right-to-left line that goes by `order`.
+    fn unit(&self, token: Token, cut: Option<Rc<str>>, order: Order) -> (Unit, Order) {
+        let ltr = matches!(order, Order::Rightward | Order::Isolate(_));
+        let turned = ltr && matches!(token, Token::Text { item, .. } if self.items[item].reads_rtl);
+        (Unit { token, cut, turned }, order)
+    }
+
+    fn split_text(&self, bidi: &Bidi, row: &Row, piece: &Piece, units: &mut Vec<(Unit, Order)>) {
         let Token::Text { item, start, end } = piece.token else { return };
         let in_cells = self.items[item].measure.is_none();
         let token = |range: Range<usize>| Token::Text { item, start: range.start, end: range.end };
@@ -325,11 +466,7 @@ impl InlineContent {
             marker = kept.map(|_| Rc::from(self.marker()));
             let kept = kept.unwrap_or(cut);
             if !self.text[start..end].starts_with(kept) {
-                units.push(Unit {
-                    order: Order::Leftward,
-                    token: piece.token,
-                    cut: piece.cut.clone(),
-                });
+                units.push(self.unit(piece.token, piece.cut.clone(), Order::Leftward));
                 return;
             }
             end = start + kept.len();
@@ -352,15 +489,15 @@ impl InlineContent {
                     at = cluster.source_end;
                     let mark = text[range.clone()].chars().next().and_then(mirrored_mark);
                     let cut = mark.map(|mark| Rc::from(String::from(mark)));
-                    Unit { token: token(from + range.start..from + range.end), cut, order }
+                    self.unit(token(from + range.start..from + range.end), cut, order)
                 }));
             } else {
-                units.push(Unit { token: token(from..to), cut: None, order });
+                units.push(self.unit(token(from..to), None, order));
             }
             from = to;
         }
         if marker.is_some() {
-            units.push(Unit { token: token(end..end), cut: marker, order: Order::Leftward });
+            units.push(self.unit(token(end..end), marker, Order::Leftward));
         }
     }
 

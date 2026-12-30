@@ -309,9 +309,10 @@ fn ltr_paragraph_keeps_latin_in_place_and_reverses_the_arabic_run() {
 fn rtl_paragraph_starts_at_the_right_edge_with_latin_to_its_left() {
     let mut system = FontSystem::new();
     let text = format!("{WORD} abc");
-    let shaped = shape(&mut system, &text, &FontRequest::sans(), 20.0);
+    let request = FontRequest { rtl: true, ..FontRequest::sans() };
+    let shaped = shape(&mut system, &text, &request, 20.0);
     let width = shaped.advance();
-    // The paragraph is RTL (first strong character is Arabic): the logical
+    // The logical
     // start sits at the right edge and the Latin run follows to its left,
     // still reading left to right.
     let (word, abc) = (span(&shaped, WORD), span(&shaped, "abc"));
@@ -324,6 +325,17 @@ fn rtl_paragraph_starts_at_the_right_edge_with_latin_to_its_left() {
     // Caret edges of the whole line follow the RTL paragraph.
     assert!((shaped.caret_x(0).expect("start") - width).abs() < 0.01);
     assert!(shaped.caret_x(text.len()).expect("end").abs() < 0.01);
+}
+
+#[test]
+fn a_line_that_starts_with_arabic_keeps_the_direction_of_its_element() {
+    let mut system = FontSystem::new();
+    let text = format!(" {WORD} end");
+    let shaped = shape(&mut system, &text, &FontRequest::sans(), 20.0);
+    let (word, end) = (span(&shaped, WORD), span(&shaped, "end"));
+    assert!(word.0 > 1.0, "the blank before the word stays at the left: {word:?}");
+    assert!(word.1 < end.0, "{word:?} {end:?}");
+    assert!((end.1 - shaped.advance()).abs() < 0.01);
 }
 
 #[test]
@@ -386,10 +398,11 @@ fn caret_roundtrips_for_every_boundary_of_a_bidirectional_line() {
 fn bracket_in_a_right_to_left_run_is_mirrored() {
     let mut system = FontSystem::new();
     let request = FontRequest::sans();
-    let wrapped = shape(&mut system, &format!("{WORD}(x)"), &request, 20.0);
+    let rtl = FontRequest { rtl: true, ..request.clone() };
+    let wrapped = shape(&mut system, &format!("{WORD}(x)"), &rtl, 20.0);
     let open = wrapped.source().find('(').expect("open");
     let close = wrapped.source().find(')').expect("close");
-    // After the Arabic word the paragraph is RTL: "(" at the logical
+    // In a right-to-left line "(" at the logical
     // earlier position is drawn to the right of ")".
     assert!(wrapped.caret_x(open).expect("open") > wrapped.caret_x(close).expect("close"));
     let glyph_of = |byte: usize| {

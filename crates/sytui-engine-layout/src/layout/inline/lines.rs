@@ -24,8 +24,8 @@ pub(super) struct Piece {
     pub(super) cut: Option<Rc<str>>,
     /// Exact start, in cells from the content's left edge.
     pub(super) start: f32,
-    /// Whether it is text of a left-to-right phrase of a right-to-left line.
-    pub(super) ltr: bool,
+    /// See [`super::InlineFragment::turned`].
+    pub(super) turned: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -124,6 +124,10 @@ impl InlineContent {
                 }
                 if let Some(bidi) = &self.bidi {
                     line = self.left_to_right(bidi, &line);
+                } else if let Some(turned) =
+                    self.mixed.as_ref().and_then(|mixed| self.reordered(mixed, &line))
+                {
+                    line = turned;
                 }
                 line.columns = columns_to(line.end);
                 self.align(&mut line, columns);
@@ -312,7 +316,7 @@ impl InlineContent {
             let drawn = self.physical(token);
             let start = self.before(line.end, drawn);
             line.end = start + self.width_at(start, drawn, self.text_of(token));
-            line.pieces.push(Piece { token, cut: None, start, ltr: false });
+            line.pieces.push(Piece { token, cut: None, start, turned: false });
         }
         self.set_height(&mut line);
         line.columns = columns_to(line.end);
@@ -414,7 +418,7 @@ impl InlineContent {
         }
         line.end = end;
         self.drop_from(line, index + 1);
-        let shown = |token, cut: &str| Piece { token, cut: Some(cut.into()), start, ltr: false };
+        let shown = |token, cut: &str| Piece { token, cut: Some(cut.into()), start, turned: false };
         let marked = [
             shown(Token::Open(item), ""),
             shown(token, self.marker()),

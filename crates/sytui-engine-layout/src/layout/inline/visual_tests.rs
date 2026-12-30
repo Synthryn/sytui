@@ -147,13 +147,66 @@ impl LineMeasure for Halves {
     }
 }
 
+fn shaped(id: u64, content: &str) -> LayoutNode {
+    let mut node = text(id, content);
+    node.text.as_mut().expect("text").measure = Some(TextMeasure(Rc::new(Halves)));
+    node
+}
+
+/// The shaped texts of a line from left to right, each with whether it runs against its element.
+fn shown(block: LayoutNode, ids: std::ops::RangeInclusive<u64>) -> Vec<(String, bool)> {
+    let result = solve(block, 40);
+    let mut parts: Vec<_> = ids
+        .filter_map(|id| Some((rect(&result, id).x, result.placements.fragments(id)?)))
+        .flat_map(|(left, parts)| parts.iter().map(move |part| (left, part)))
+        .filter(|(_, part)| !part.text.is_empty())
+        .map(|(left, part)| {
+            let start = (left + (part.x + part.inset).cast_signed()) * 64 + part.lead;
+            (start, (part.text.to_string(), part.turned))
+        })
+        .collect();
+    parts.sort_by_key(|(start, _)| *start);
+    parts.into_iter().map(|(_, part)| part).collect()
+}
+
+#[test]
+fn a_left_to_right_line_turns_shaped_words_across_its_elements() {
+    let bold = |id, content| span(id, vec![shaped(id + 1, content)]);
+    let of = |text: &str, turned| (text.to_owned(), turned);
+    // Both Hebrew words are one phrase, whatever element each is in.
+    let line = block(vec![shaped(2, "a אב "), bold(3, "גד"), shaped(5, " z")]);
+    assert_eq!(
+        shown(line, 2..=5),
+        [of("a ", false), of("גד", true), of("אב ", true), of(" z", false)]
+    );
+    // Numbers inside the phrase keep their own order.
+    let line = block(vec![shaped(2, "אב "), bold(3, "12"), bold(5, " 34"), shaped(7, " גד")]);
+    assert_eq!(
+        shown(line, 2..=7),
+        [of(" גד", true), of("34", false), of(" ", true), of("12", false), of("אב ", true)]
+    );
+    // A right-to-left element is a phrase of its own, with its marks.
+    let mut turned = span(3, vec![shaped(4, "אב "), bold(5, "abc"), shaped(7, "!")]);
+    turned.rtl = true;
+    for child in &mut turned.children {
+        Rc::make_mut(child).rtl = true;
+    }
+    Rc::make_mut(&mut Rc::make_mut(&mut turned.children[1]).children[0]).rtl = true;
+    let line = block(vec![shaped(2, "a "), turned, shaped(8, " z")]);
+    assert_eq!(
+        shown(line, 2..=8),
+        [of("a ", false), of("!", false), of("abc", true), of("אב ", false), of(" z", false)]
+    );
+}
+
+#[test]
+fn a_left_to_right_line_leaves_words_in_cells_to_the_terminal() {
+    let line = block(vec![text(2, "a אב "), span(3, vec![text(4, "גד")]), shaped(5, " z")]);
+    assert_eq!(rows(&solve(line, 12), &[]), ["a אב גד z"]);
+}
+
 #[test]
 fn shaped_words_start_where_the_ones_at_their_left_end() {
-    let shaped = |id, content: &str| {
-        let mut node = text(id, content);
-        node.text.as_mut().expect("text").measure = Some(TextMeasure(Rc::new(Halves)));
-        node
-    };
     let result = solve(rtl(block(vec![shaped(2, "אבג"), shaped(3, " abc")])), 10);
     // From the right: 1.5 cells of letters, half a cell for the blank, 1.5 cells of letters.
     let starts = |id: u64| -> Vec<(f64, String)> {
@@ -168,6 +221,6 @@ fn shaped_words_start_where_the_ones_at_their_left_end() {
     assert_eq!(starts(3), [(8.0, " ".to_owned()), (6.5, "abc".to_owned())]);
     // Only the letters are shaped from the left.
     let shaped_from_left: Vec<bool> =
-        result.placements.fragments(3).expect("parts").iter().map(|part| part.ltr).collect();
+        result.placements.fragments(3).expect("parts").iter().map(|part| part.turned).collect();
     assert_eq!(shaped_from_left, [false, true]);
 }
