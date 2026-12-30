@@ -643,9 +643,9 @@ removed after a reset: no component uses them.
 
 `tailwind.theme` and a provider's `theme` also take a shadcn/ui `globals.css` as
 written. Custom properties in `:root` apply, those in `.dark` apply while the
-dark scheme is in force, and `@theme` mappings are kept. `@import` lines and
-ordinary rules are skipped, and every skipped declaration is logged as
-`sytui.theme.skipped`.
+dark scheme is in force, and `@theme` mappings are kept. Class rules stay, in their
+`@layer`, `@media`, `@supports` and `@container` blocks. `@import` lines and element
+rules are skipped, and every skipped declaration is logged as `sytui.theme.skipped`.
 
 ```tsx
 import { readFileSync } from "node:fs";

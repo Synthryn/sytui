@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import type { AtRule, ChildNode, Declaration } from "postcss";
+import type { AtRule, ChildNode, Declaration, Rule } from "postcss";
 
 import { COMPONENT_TOKENS } from "../components/shared/tokens.ts";
 import { logEvent } from "../core/logging.ts";
@@ -18,6 +18,9 @@ export interface WebStylesheet {
   readonly dark: ThemeVariables;
 }
 
+/** At-rules that only group rules, so the rules inside are read like any other. */
+const GROUP_AT_RULES: ReadonlySet<string> = new Set(["layer", "media", "supports", "container"]);
+
 const DEFAULTS: ReadonlySet<string> = new Set(COMPONENT_TOKENS.map((token) => `--color-${token}`));
 
 /** A bare `H S% L%` triplet, the older shadcn form, which only means something inside `hsl()`. */
@@ -26,61 +29,70 @@ const HSL_TRIPLET = /^[\d.]+(?:deg)?[ ,]+[\d.]+%[ ,]+[\d.]+%/u;
 
 /**
  * Read a shadcn-style stylesheet: `:root` and `.dark` custom properties, and the `@theme` blocks
- * that map them. Everything else is skipped and reported. `null` for a source with no `:root`
+ * that map them. Class rules stay, in their layers and conditions; the rest is skipped and reported. `null` for a source with no `:root`
  * or `.dark` rule, which the caller reads as before.
  */
 export function readWebStylesheet(source: string): WebStylesheet | null {
-  // The older form declares `:root` and `.dark` inside `@layer base`.
-  const nodes = parseCss(source).nodes.flatMap((node) =>
-    node.type === "atrule" && node.name === "layer" ? (node.nodes ?? []) : [node],
-  );
-  const isWeb = nodes.some(
-    (node) =>
-      node.type === "rule" &&
-      node.selectors.some((selector) => selector === ":root" || selector === ".dark"),
-  );
-  if (!isWeb) return null;
+  const { nodes } = parseCss(source);
+  if (!declaresScheme(nodes)) return null;
 
   const light: Record<string, string> = {};
   const dark: Record<string, string> = {};
   const declared = new Set<string>();
-  const kept: string[] = [];
 
-  for (const node of nodes) {
-    if (node.type === "comment") continue;
-    if (node.type === "rule") {
-      const toLight = node.selectors.includes(":root");
-      const toDark = node.selectors.includes(".dark");
-      if (!toLight && !toDark) {
-        // A class rule is the app's own style; only element and universal rules are web page resets.
-        if (CLASS_SELECTOR.test(node.selector)) kept.push(node.toString());
-        else skipAll(node, node.selector);
+  const declare = (node: Rule, toLight: boolean, toDark: boolean): void => {
+    for (const child of node.nodes) {
+      if (child.type === "comment") continue;
+      if (child.type !== "decl") {
+        skipAll(child, node.selector);
         continue;
       }
-      for (const child of node.nodes) {
-        if (child.type === "comment") continue;
-        if (child.type !== "decl") {
-          skipAll(child, node.selector);
-          continue;
-        }
-        if (!usable(child)) {
-          skip(node.selector, child.toString());
-          continue;
-        }
-        if (toLight) light[child.prop] = child.value;
-        if (toDark) dark[child.prop] = child.value;
+      if (!usable(child)) {
+        skip(node.selector, child.toString());
+        continue;
       }
-    } else if (node.type === "atrule" && node.name === "theme") {
-      for (const child of node.nodes ?? []) {
-        if (child.type === "decl") declared.add(child.prop);
-      }
-      kept.push(node.toString());
-    } else if (node.type === "atrule" && keptAtRule(node)) {
-      kept.push(node.toString());
-    } else {
-      skipAll(node, "");
+      if (toLight) light[child.prop] = child.value;
+      if (toDark) dark[child.prop] = child.value;
     }
-  }
+  };
+
+  /** What the compiler takes of `list`; `conditional` inside an at-rule that may not apply. */
+  const keep = (list: readonly ChildNode[], conditional: boolean): string[] => {
+    const kept: string[] = [];
+    for (const node of list) {
+      if (node.type === "comment") continue;
+      if (node.type === "rule") {
+        const toLight = node.selectors.includes(":root");
+        const toDark = node.selectors.includes(".dark");
+        // A conditional block of variables has no scheme of its own to go to.
+        if ((toLight || toDark) && !conditional) declare(node, toLight, toDark);
+        // A class rule is the app's own style; only element and universal rules are web page resets.
+        else if (!toLight && !toDark && CLASS_SELECTOR.test(node.selector)) {
+          kept.push(node.toString());
+        } else skipAll(node, node.selector);
+      } else if (node.type === "atrule" && node.name === "theme") {
+        for (const child of node.nodes ?? []) {
+          if (child.type === "decl") declared.add(child.prop);
+        }
+        kept.push(node.toString());
+      } else if (node.type === "atrule" && keptAtRule(node)) {
+        kept.push(node.toString());
+      } else if (node.type === "atrule" && GROUP_AT_RULES.has(node.name)) {
+        // The wrapper stays: it says which layer the rules are in and when they apply.
+        const header = `@${node.name} ${node.params}`;
+        if (node.nodes === undefined) kept.push(`${header};`);
+        else {
+          const inner = keep(node.nodes, conditional || node.name !== "layer");
+          if (inner.length > 0) kept.push(`${header} {\n${inner.join("\n")}\n}`);
+        }
+      } else {
+        skipAll(node, "");
+      }
+    }
+    return kept;
+  };
+
+  const kept = keep(nodes, false);
 
   const mapped: string[] = [];
   for (const token of COMPONENT_TOKENS) {
@@ -162,6 +174,16 @@ function paletteNames(): ReadonlySet<string> {
     "utf8",
   );
   return new Set([...theme.matchAll(/(--[\w-]+)\s*:/gu)].map(([, name]) => name ?? ""));
+}
+
+/** Whether a `:root` or `.dark` rule is at the top level or in a layer. */
+function declaresScheme(nodes: readonly ChildNode[]): boolean {
+  return nodes.some((node) =>
+    node.type === "atrule" && node.name === "layer"
+      ? declaresScheme(node.nodes ?? [])
+      : node.type === "rule" &&
+        node.selectors.some((selector) => selector === ":root" || selector === ".dark"),
+  );
 }
 
 /** The terminal's scheme already drives `dark:`, so a sheet's class-based `dark` variant is dropped. */

@@ -1,0 +1,48 @@
+import { createElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { render, type RenderResult } from "../src/testing.ts";
+
+let mounted: RenderResult | null = null;
+
+/** The width of the box with `className` under `theme`, which also has a `:root` block. */
+async function widthOf(theme: string, className = "q"): Promise<number> {
+  mounted = await render(
+    createElement(
+      "view",
+      { className: "flex flex-row" },
+      createElement("view", { className }, "a"),
+      createElement("view", null, "|"),
+    ),
+    { columns: 40, rows: 3, tailwind: { theme: `:root { --x: 1px; }\n${theme}` } },
+  );
+  return (mounted.frame().split("\n")[0] ?? "").indexOf("|");
+}
+
+describe("a web stylesheet with :root", () => {
+  afterEach(async () => {
+    await mounted?.unmount();
+    mounted = null;
+  });
+
+  it("lets a utility beat a rule in @layer components", async () => {
+    expect(await widthOf("@layer components { .q { width: 20ch } }", "q w-[10ch]")).toBe(10);
+  });
+
+  it("keeps the order of the app's own layers", async () => {
+    expect(
+      await widthOf(
+        "@layer aa, bb; @layer bb { .q { width: 20ch } } @layer aa { .q { width: 5ch } }",
+      ),
+    ).toBe(20);
+  });
+
+  it.each([
+    "@media (min-width: 1px)",
+    "@supports (display: flex)",
+    "@layer base { @media (min-width: 1px)",
+  ])("keeps class rules inside %s", async (header) => {
+    const end = header.startsWith("@layer") ? "} }" : "}";
+    expect(await widthOf(`${header} { .q { width: 20ch } ${end}`)).toBe(20);
+  });
+});
+
