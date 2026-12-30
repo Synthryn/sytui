@@ -2,10 +2,18 @@ import { watchHandlerProps } from "../../handler-errors.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle } from "../../react/index.ts";
-import { useAscii } from "../../react/root-context.ts";
+import { useAscii, useNoColor } from "../../react/root-context.ts";
 import { Icon } from "../icon/icon.ts";
 import { Link } from "../link/link.ts";
-import { CENTRED, focusRing, useControl, type TextSize } from "../shared/control.ts";
+import {
+  CENTRED,
+  FILLED_ROW_FOCUS,
+  focusRing,
+  isFilledRow,
+  useControl,
+  type TextSize,
+} from "../shared/control.ts";
+import { bracketed } from "../shared/brackets.ts";
 import { useLocale } from "../shared/i18n.ts";
 import {
   forwardedAttributes,
@@ -53,7 +61,7 @@ const paginationString = defineStrings("pagination", {
   he: { label: "עימוד", previous: "הקודם", next: "הבא", page: "עמוד" },
 });
 
-const LINK_CLASS_NAME = `${CENTRED} w-fit min-w-[5ch] text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[current]:bg-primary data-[current]:text-primary-foreground data-[current]:data-[hovered]:bg-primary/80 data-[current]:data-[pressed]:bg-primary/90 data-[current]:data-[pressed]:text-primary-foreground data-[current]:font-bold forced-colors:data-[current]:underline data-[disabled]:text-muted-foreground`;
+const LINK_CLASS_NAME = `${CENTRED} w-fit min-w-[5ch] text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[current]:bg-primary data-[current]:text-primary-foreground data-[current]:data-[hovered]:bg-primary/80 data-[current]:data-[pressed]:bg-primary/90 data-[current]:data-[pressed]:text-primary-foreground forced-colors:data-[current]:underline data-[disabled]:text-muted-foreground data-[current]:data-[disabled]:bg-muted data-[current]:data-[disabled]:text-muted-foreground`;
 
 /**
  * Previous, page and next links, as a `navigation` region; the current page's link carries
@@ -72,12 +80,9 @@ export function Pagination(given: PaginationProps): ReactElement {
   const { direction, locale } = useLocale();
   const control = useControl(props.size);
   const refProp = useRefProp(props);
-  // One row of cells has no ring: the current page's fill must give way to the focus fill.
-  const currentRing =
-    control.drawing === "cells" && control.size === "small"
-      ? " data-[current]:data-[focus-visible]:bg-ring data-[current]:data-[focus-visible]:text-ring-foreground"
-      : "";
-  const linkClassName = `${LINK_CLASS_NAME} ${focusRing(control)}${currentRing} ${control.box}`;
+  const noColor = useNoColor();
+  // Brackets need a positioned link; without colour they stand round the current page only.
+  const linkClassName = `${LINK_CLASS_NAME} relative ${control.box}`;
   const ascii = useAscii();
   const link = (options: {
     key: string;
@@ -89,10 +94,16 @@ export function Pagination(given: PaginationProps): ReactElement {
   }): ReactElement =>
     createElement(Link, {
       key: options.key,
-      className: () => `${linkClassName} ${options.padding}`,
+      className: () => {
+        const filled = isFilledRow(control, options.isCurrent === true);
+        return `${linkClassName} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${options.padding}`;
+      },
       isDisabled: isDisabled || options.target < 1 || options.target > pageCount,
       onPress: () => setPage(options.target),
-      children: options.label,
+      children: ({ isFocusVisible }) =>
+        isFilledRow(control, options.isCurrent === true) && (isFocusVisible || noColor)
+          ? bracketed(options.label, true)
+          : options.label,
       ...(options.name === undefined ? {} : { "aria-label": options.name }),
       ...(options.isCurrent ? { "aria-current": "page" } : {}),
     });

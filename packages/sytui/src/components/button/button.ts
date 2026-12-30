@@ -2,15 +2,16 @@ import { cn } from "../../jsx/class-names.ts";
 import { FieldGroupContext } from "../shared/field-surface.ts";
 import { createElement, useContext, type ReactElement, type ReactNode, type Ref } from "react";
 import { SpinnerGlyph } from "../spinner/spinner.ts";
-import { useNoColor } from "../../react/root-context.ts";
-import { useNoColorBrackets } from "../shared/no-color-brackets.ts";
+import { useBrackets } from "../shared/brackets.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FormStateContext } from "../form/form-context.ts";
 import { useFocusable } from "../shared/focus.ts";
 import {
   CENTRED,
+  FILLED_ROW_FOCUS,
   focusRing,
+  isFilledRow,
   useControl,
   type Control,
   type ControlSize,
@@ -46,15 +47,13 @@ function joinedText(children: ReactNode): ReactNode {
 
 /**
  * A pending button keeps its label and width: the spinner turns just before the label, in the padding.
- * `tight`: the spinner leaves no gap before the label, where the padding has no column to spare.
+ * A button of size `icon` has no padding: the spinner takes the icon's place.
  */
-function pendingContent(label: ReactNode, tight: boolean): ReactNode {
+function pendingContent(label: ReactNode): ReactNode {
   return createElement(
     "div",
     { className: "relative flex flex-row items-center justify-center gap-2" },
-    createElement(SpinnerGlyph, {
-      className: tight ? "absolute end-full" : "absolute end-full me-px",
-    }),
+    createElement(SpinnerGlyph, { className: "absolute end-full" }),
     label,
   );
 }
@@ -151,7 +150,7 @@ const buttonVariants = variants({
       destructive:
         "bg-destructive text-destructive-foreground forced-colors:underline data-[hovered]:bg-destructive/87 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive data-[pressed]:text-destructive-foreground data-[pressed]:brightness-75",
       quiet:
-        "text-foreground data-[disabled]:bg-transparent data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
+        "text-foreground data-[pending]:bg-transparent data-[disabled]:bg-transparent data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
     },
   },
   defaults: { variant: "primary" },
@@ -197,8 +196,10 @@ export function Button(props: ButtonProps): ReactElement {
   // A quiet small button draws only its glyph, so it centres on the cross axis of a taller row.
   const placement = control.size === "small" && merged.variant === "quiet" ? " self-center" : "";
   // A small button on cells has one column of padding: a pending one gives it to the spinner, not the cap.
-  const tight = control.size === "small" && control.drawing === "cells";
-  const pending = isPending ? ` relative${tight ? " rounded-none" : ""}` : "";
+  const narrow = control.size === "small" && control.drawing === "cells";
+  const pending = isPending ? ` relative${narrow ? " rounded-none" : ""}` : "";
+  const variant = merged.variant ?? "primary";
+  const filled = isFilledRow(control, variant === "primary" || variant === "destructive");
   const look = typeof merged.look === "function" ? merged.look(control) : merged.look;
   const resolved = useRenderProps({
     ...merged,
@@ -206,19 +207,22 @@ export function Button(props: ButtonProps): ReactElement {
     defaultClassName:
       look ??
       cn(
-        `${buttonVariants({ variant: merged.variant })} ${focusRing(control)} ${control.box} ${control.padding}${placement}${pending}`,
+        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${control.box} ${control.padding}${placement}${pending}`,
         // Joined through `cn` so that it wins over the ring colour of `focusRing`.
         filledRing(control, merged.variant),
       ),
   });
   const { children, ...rest } = resolved;
   const label = joinedText(children);
-  const noColor = useNoColor();
+  const spinner = control.size === "icon" && look === undefined;
+  const busy = spinner
+    ? createElement(SpinnerGlyph, { className: "flex flex-row" })
+    : pendingContent(label);
   // Around the pending wrapper, which is positioned itself: the brackets stand at the button's edges.
-  const labelled = useNoColorBrackets(
-    // Without colour the spinner stands close to the label, clear of the bracket.
-    isPending ? pendingContent(label, tight || noColor) : label,
+  const labelled = useBrackets(
+    isPending ? busy : label,
     merged.look === undefined && typeof merged.className !== "function",
+    isFocusVisible && filled && look === undefined,
   );
   return createElement(
     "div",
