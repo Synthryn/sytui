@@ -219,6 +219,9 @@ fn is_first_half(text: &str, cell: u32, width: u32) -> bool {
     }
 }
 
+/// A letter of a row: its first cell, its text and its range in the source.
+type Letter<'a> = (u32, &'a str, (u32, u32));
+
 /// The end of the text of `native_node` a blank cell of its row is beside.
 fn blank_caret(
     applied: &AppliedCommit,
@@ -228,28 +231,29 @@ fn blank_caret(
     let row = (0..u32::from(applied.context.columns))
         .map(|column| applied.applied.native_frame.caret_span_at(column, hit.row))
         .collect::<BindingResult<Vec<_>>>()?;
-    let mut letters: Vec<_> = row
+    let mut letters: Vec<Letter<'_>> = row
         .iter()
         .flatten()
         .filter(|span| span.source_node.as_deref() == Some(native_node))
-        .filter_map(|span| Some((span, span.source_start?, span.source_end?)))
+        .filter_map(|span| Some((span.column, &*span.text, (span.source_start?, span.source_end?))))
         .collect();
     // A letter on two cells is one.
-    letters.dedup_by_key(|(span, ..)| span.column);
-    let Some(near) =
-        (0..letters.len()).min_by_key(|index| letters[*index].0.column.abs_diff(hit.column))
-    else {
-        return Ok(None);
-    };
-    let (span, start, end) = letters[near];
-    let after = span.column < hit.column;
+    letters.dedup_by_key(|(column, ..)| *column);
+    Ok(near_end(&letters, hit.column))
+}
+
+/// The end of a row of `letters`, given from left to right, that the blank at `blank` is beside.
+fn near_end(letters: &[Letter<'_>], blank: u32) -> Option<(u32, &'static str)> {
+    let near = (0..letters.len()).min_by_key(|index| letters[*index].0.abs_diff(blank))?;
+    let (column, text, (start, end)) = letters[near];
+    let after = column < blank;
     let inner = if after { near.checked_sub(1) } else { near.checked_add(1) };
     // Whether the text is read towards the blank: its next letter says, or the letter itself.
     let onwards = inner.and_then(|index| letters.get(index)).map_or_else(
-        || after != sytui_engine::reads_right_to_left(&span.text),
-        |(_, inner_start, _)| *inner_start < start,
+        || after != sytui_engine::reads_right_to_left(text),
+        |(.., (inner_start, _))| *inner_start < start,
     );
-    Ok(Some(if onwards { (end, "trailing") } else { (start, "leading") }))
+    Some(if onwards { (end, "trailing") } else { (start, "leading") })
 }
 
 impl NativeSession {
@@ -346,7 +350,7 @@ impl NativeSession {
 
 #[cfg(test)]
 mod tests {
-    use super::is_first_half;
+    use super::{is_first_half, near_end};
 
     #[test]
     fn a_letter_starts_on_the_side_it_is_read_from() {
@@ -362,5 +366,19 @@ mod tests {
             let found: Vec<bool> = halves(text, width);
             assert_eq!(found, expected, "{text} on {width}");
         }
+    }
+
+    #[test]
+    fn a_blank_is_beside_the_start_or_the_end_of_the_text_as_it_is_drawn() {
+        let latin = [(4, "a", (0, 1)), (5, "b", (1, 2)), (6, "c", (2, 3))];
+        // Pixels draw the first letter at the right.
+        let hebrew = [(4, "\u{5d2}", (2, 3)), (5, "\u{5d1}", (1, 2)), (6, "\u{5d0}", (0, 1))];
+        assert_eq!(near_end(&latin, 1), Some((0, "leading")));
+        assert_eq!(near_end(&latin, 9), Some((3, "trailing")));
+        assert_eq!(near_end(&hebrew, 1), Some((3, "trailing")));
+        assert_eq!(near_end(&hebrew, 9), Some((0, "leading")));
+        assert_eq!(near_end(&hebrew[..1], 9), Some((2, "leading")));
+        assert_eq!(near_end(&latin[..1], 9), Some((1, "trailing")));
+        assert_eq!(near_end(&[], 3), None);
     }
 }
