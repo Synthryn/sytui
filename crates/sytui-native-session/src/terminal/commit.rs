@@ -97,6 +97,7 @@ impl NativeTerminal {
         // the rows it scrolls into history.
         let lift = i32::try_from(u32::from(row_offset) * cell.height).ok()?;
         for placement in graphics.placements() {
+            let above_text = graphics.is_above_text(placement.source_order());
             let destination = placement.destination();
             let visible_destination =
                 if graphics.admits_placement_source_order(placement.source_order()) {
@@ -126,10 +127,16 @@ impl NativeTerminal {
                 crop: placement.crop().map(|crop| {
                     sytui_terminal::CropRect::new(crop.x, crop.y, crop.width, crop.height)
                 }),
-                z_index: placement.z_index(),
+                // Above the text only what a picture covers counts, which the bridge works out: a
+                // rank among all pictures would place it again whenever another one comes or goes.
+                z_index: if above_text { 0 } else { placement.z_index() },
                 source_order: u64::try_from(placement.source_order()).ok()?,
                 alpha: 255,
-                text_layer: sytui_terminal::PlacementTextLayer::BelowText,
+                text_layer: if above_text {
+                    sytui_terminal::PlacementTextLayer::AboveText
+                } else {
+                    sytui_terminal::PlacementTextLayer::BelowText
+                },
             });
         }
         // The bridge measures the exact compressed upload against the output

@@ -11,6 +11,7 @@ use crate::{
 mod color;
 mod compact;
 mod encode;
+mod sizing;
 pub(crate) use color::draws_shapes;
 use color::{
     ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, push_underline_style,
@@ -18,6 +19,8 @@ use color::{
 };
 pub use color::{ansi_rgb, one_level_off};
 pub use compact::*;
+pub(crate) use compact::{hidden_word, is_concealed};
+pub(crate) use sizing::{WORD_CELLS, WORD_CODEPOINTS};
 mod readable;
 pub use encode::*;
 

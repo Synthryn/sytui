@@ -183,6 +183,15 @@ On the Kitty route sans text is drawn as pictures, so the terminal's own selecti
 selection and copy work, because they read the source text. Set `SYTUI_TEXT=terminal` to draw all
 text as real terminal text.
 
+`SYTUI_HIDDEN_TEXT=1` keeps the pictures and also writes their words, unseen, into the cells under
+them, so the terminal's own selection and copy find most of them. While they are selected they show
+in the terminal's font under the picture's letters. Search in Kitty's pager still misses them. It
+needs a terminal with Kitty's text sizing (Kitty 0.40 or newer) and does nothing inside tmux. Words
+are left out where they would show: over a gradient or a photograph, over the terminal's own
+background, under a dialog or its backdrop, in a picture that also draws the box around the text,
+and emoji. While a dialog dims the page the whole page can be one picture, and then no words are
+written.
+
 ## Fonts
 
 The package's engine carries Inter (with italic), JetBrains Mono (with italic), and subsets of Noto

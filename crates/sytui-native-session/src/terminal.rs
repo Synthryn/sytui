@@ -379,6 +379,8 @@ pub(super) struct NativeTerminal {
     margin_colour: Option<[u8; 3]>,
     /// Zellij or GNU screen is in between, where a background colours a pane and not the margin.
     inside_pane: bool,
+    /// The user asked for the words of pictures of text in the cells under them.
+    hides_words: bool,
     /// The app draws on the alternate screen, which it paints over whole.
     draws_own_screen: bool,
     /// GNU screen hands DCS queries to the terminal around it, whose answer is not screen's own.

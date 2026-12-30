@@ -142,14 +142,8 @@ impl ScreenBuffer {
         };
         let text = mark.to_string();
         let id = glyph.id.showing(&text);
-        cell.glyph = Some(id);
-        if self.storage.glyph_indexes.contains_key(&id) {
-            return;
-        }
         let glyph = ScreenGlyph { id, text: Arc::from(text), ..glyph.clone() };
-        self.glyph_bytes = self.glyph_bytes.saturating_add(glyph.text.len());
-        let index = self.storage.glyphs.len();
-        self.storage.glyphs.push(Some(glyph));
-        self.storage.glyph_indexes.insert(id, index);
+        cell.glyph = Some(id);
+        self.hold(glyph);
     }
 }

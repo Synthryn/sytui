@@ -467,7 +467,7 @@ fn a_terminal_that_turns_no_text_is_sent_the_line_a_browser_shows() {
         let mut page = scene.build();
         let columns = u16::try_from(VIEWPORT.columns).expect("columns");
         let options = sytui_engine::FramePipelineOptions {
-            visual_order: true,
+            sent_text: sytui_engine::SentText::AsSeen,
             ..sytui_engine::FramePipelineOptions::new(columns)
         };
         let sent = page.engine.commit_frame_with_options(options).expect("frame");

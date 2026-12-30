@@ -371,6 +371,8 @@ pub struct GraphicsFramePlan {
     pub(super) cell_interiors: BTreeMap<u64, CellInterior>,
     pub(super) damage: Vec<PaintRect>,
     pub(super) damage_plan: Option<crate::CrossPlaneDamagePlan>,
+    /// Source orders of the placements shown above the text of the cells.
+    pub(super) above_text: BTreeSet<usize>,
 }
 
 /// A terminal's verdict on which planned placements it cannot show this frame.
@@ -554,6 +556,32 @@ impl GraphicsFramePlan {
             *revision == self.revision
                 && self.placements.iter().any(|placement| placement.source_order() == *source_order)
         })
+    }
+
+    /// Whether the placement at `source_order` draws text and nothing else.
+    #[must_use]
+    pub fn draws_only_text(&self, source_order: usize) -> bool {
+        let owned = |map: &BTreeMap<u64, (usize, u64)>, order: &u64| {
+            map.get(order).is_some_and(|(owner, _)| *owner == source_order)
+        };
+        self.text_raster_coverage.keys().any(|order| owned(&self.text_raster_coverage, order))
+            && !self.opacity_raster_coverage.values().any(|(owner, _)| *owner == source_order)
+            && self
+                .raster_coverage
+                .keys()
+                .filter(|order| owned(&self.raster_coverage, order))
+                .all(|order| owned(&self.text_raster_coverage, order))
+    }
+
+    /// Show the placements at `source_orders` above the text of the cells, not below it.
+    pub fn show_above_text(&mut self, source_orders: BTreeSet<usize>) {
+        self.above_text = source_orders;
+    }
+
+    /// Whether the placement at `source_order` is shown above the text of the cells.
+    #[must_use]
+    pub fn is_above_text(&self, source_order: usize) -> bool {
+        self.above_text.contains(&source_order)
     }
 
     /// Return bounded pixel damage regions.

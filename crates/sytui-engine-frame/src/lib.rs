@@ -32,7 +32,7 @@ use sytui_engine_text::{
 
 pub use committed_frame::{
     CommittedFrame, FramePaintSnapshot, FramePipelineError, FramePipelineOptions, FrameWarning,
-    finish_frame,
+    SentText, finish_frame,
 };
 pub use compositor::{
     CompositeClip, CompositeFrame, CompositorError, DefaultColors, Fade,
@@ -65,5 +65,5 @@ pub use render_cache::{
 pub use screen::{
     MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_GLYPHS,
     MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, ScreenBuffer, ScreenBufferError, ScreenCell,
-    ScreenGlyph, ScreenPoint, ScreenSelection,
+    ScreenGlyph, ScreenPoint, ScreenSelection, WordCells,
 };

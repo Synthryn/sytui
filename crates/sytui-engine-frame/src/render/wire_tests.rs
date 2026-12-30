@@ -449,7 +449,7 @@ fn a_cell_in_the_terminals_own_background_is_sent_one_level_off() {
 fn sent_in_visual_order(frame: &CompositeFrame) -> Vec<String> {
     let columns = frame.screen().columns();
     let options = FramePipelineOptions {
-        visual_order: true,
+        sent_text: crate::SentText::AsSeen,
         ..FramePipelineOptions::new(u16::try_from(columns).expect("columns"))
     };
     let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
@@ -498,7 +498,8 @@ fn a_changed_letter_and_the_caret_go_where_turned_text_is_shown() {
         compose(8, 1, &[PaintSurface::new(frame, VisualLayer::Content, 0)]).expect("composite")
     };
     let before = page("a \u{5d0}\u{5d1}\u{5d2}");
-    let options = FramePipelineOptions { visual_order: true, ..FramePipelineOptions::new(8) };
+    let options =
+        FramePipelineOptions { sent_text: crate::SentText::AsSeen, ..FramePipelineOptions::new(8) };
     let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
     let after = page("a \u{5d0}\u{5d1}\u{5d3}");
     let sent =

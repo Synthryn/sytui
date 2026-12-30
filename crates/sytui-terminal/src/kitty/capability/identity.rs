@@ -1,6 +1,8 @@
 // What the terminal says about itself at start-up. The answers only choose which proof runs; a
 // proof still decides the route.
 
+mod text_sizing;
+
 use crate::PointerShapeNames;
 
 /// Longest answer kept.
@@ -302,22 +304,6 @@ impl TerminalIdentity {
             self.version()
                 .is_some_and(|version| KNOWN.iter().any(|name| version.starts_with(name)))
         })
-    }
-
-    /// Whether the terminal may draw text sizing (OSC 66). The cursor position after a scaled
-    /// space decides. A terminal that was asked and has not answered is trusted only as Kitty 0.40
-    /// or newer; one that was never asked is refused only as an older Kitty, which drops the text.
-    #[must_use]
-    pub fn draws_scaled_text(&self) -> bool {
-        match self.text_sizing {
-            TextSizing::Answered(drawn) => drawn,
-            TextSizing::Asked => {
-                self.kitty_minor_version().is_some_and(|version| version >= (0, 40))
-            }
-            TextSizing::NotAsked => {
-                self.kitty_minor_version().is_none_or(|version| version >= (0, 40))
-            }
-        }
     }
 
     /// The major and minor version a Kitty named, `None` for any other terminal.

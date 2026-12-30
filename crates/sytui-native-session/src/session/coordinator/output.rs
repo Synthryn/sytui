@@ -1,6 +1,6 @@
 //! Frame output options on the coordinator: profile, color depth and cursor admission.
 
-use sytui_engine::UnderlineSupport;
+use sytui_engine::{SentText, UnderlineSupport};
 
 use super::super::{
     AnsiCapabilities, AnsiColorDepth, BindingError, BindingResult, CommitContext,
@@ -24,7 +24,7 @@ pub(in crate::session) fn frame_color_depth(
 pub(crate) struct FrameEncoding {
     depth: AnsiColorDepth,
     own_background: Option<[u8; 3]>,
-    visual_order: bool,
+    sent_text: SentText,
 }
 
 impl FrameEncoding {
@@ -32,7 +32,7 @@ impl FrameEncoding {
         Self {
             depth: frame_color_depth(terminal, context),
             own_background: terminal.own_background_to_avoid(),
-            visual_order: terminal.shows_text_as_written(),
+            sent_text: terminal.sent_text(),
         }
     }
 
@@ -48,7 +48,8 @@ impl FrameEncoding {
                 .own_background
                 .zip(shown)
                 .is_some_and(|(color, screen)| screen.shows_background(color));
-        let turns = self.visual_order != earlier.visual_order
+        let turns = [self, earlier].map(|one| one.sent_text == SentText::AsSeen);
+        let turns = turns[0] != turns[1]
             && shown.is_some_and(sytui_engine::ScreenBuffer::holds_right_to_left);
         turns
             || (self.depth != AnsiColorDepth::Monochrome
@@ -105,7 +106,7 @@ pub(in crate::session) fn frame_options(
     options.profile = context.unicode_profile;
     options.selection = context.selection;
     options.one_image_per_cell = terminal.shows_one_image_per_cell();
-    options.visual_order = terminal.shows_text_as_written();
+    options.sent_text = terminal.sent_text();
     options.ansi.full_frame = context.full_frame;
     options.ansi.capabilities = AnsiCapabilities {
         color_depth,
@@ -312,7 +313,8 @@ pub(in crate::session) fn pixel_geometry_from_trusted(
 #[cfg(test)]
 mod tests {
     use super::{
-        FrameEncoding, cursor_capability, frame_options, snapshot_cursor_for_current_route,
+        FrameEncoding, SentText, cursor_capability, frame_options,
+        snapshot_cursor_for_current_route,
     };
     use crate::session::capability_value;
     use crate::session::types::parse_capability_snapshot;
@@ -525,9 +527,28 @@ mod tests {
         let context = crate::session::CommitContext::default();
         let turned = |answers: &[u8]| {
             let terminal = NativeTerminal::owning_screen_for_test(answers);
-            frame_options(&terminal, 80, &context).expect("options").visual_order
+            frame_options(&terminal, 80, &context).expect("options").sent_text == SentText::AsSeen
         };
         assert!(turned(b"\x1bP>|XTerm(390)\x1b\\\x1b[?64;1;2c"));
         assert!(!turned(b"\x1bP>|Konsole 23.08.5\x1b\\\x1b[?62;1;4c"));
+    }
+
+    #[test]
+    fn words_are_hidden_only_on_request_in_a_terminal_that_fits_text_into_cells() {
+        let hides = |asked: bool, version: &str, behind_tmux: bool| {
+            let mut terminal = NativeTerminal::new_injected(10, 6, 4 * 1024 * 1024).expect("new");
+            terminal
+                .install_trusted_graphics_for_test(7, "kitty", 10, 6, 8, 16, 80, 96)
+                .expect("trusted evidence");
+            terminal.receive_for_test(format!("\x1bP>|{version}\x1b\\").as_bytes());
+            terminal.hide_words_for_test(asked, behind_tmux);
+            assert!(terminal.draws_pixel_text());
+            terminal.sent_text() == SentText::UnderPictures
+        };
+        assert!(hides(true, "kitty(0.51.1)", false));
+        assert!(!hides(false, "kitty(0.51.1)", false));
+        assert!(!hides(true, "kitty(0.51.1)", true));
+        assert!(!hides(true, "kitty(0.32.2)", false));
+        assert!(!hides(true, "WezTerm 20240203", false), "it was not asked and is not known");
     }
 }

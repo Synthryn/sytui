@@ -112,6 +112,22 @@ impl NativeTerminal {
             && !self.draws_pictures()
     }
 
+    /// How the text of the cells is sent to this terminal.
+    pub(crate) fn sent_text(&self) -> sytui_engine::SentText {
+        if self.shows_text_as_written() {
+            sytui_engine::SentText::AsSeen
+        } else if self.hides_words
+            && !self.behind_tmux
+            && !self.inside_pane
+            && self.identity.fits_text_into_cells()
+            && self.draws_pixel_text()
+        {
+            sytui_engine::SentText::UnderPictures
+        } else {
+            sytui_engine::SentText::AsRead
+        }
+    }
+
     /// Whether committed frames can currently lower rich paint to Kitty graphics.
     ///
     /// Mirrors the frame bridge's minimum static proof so the reported backend

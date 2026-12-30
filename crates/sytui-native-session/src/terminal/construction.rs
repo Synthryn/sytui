@@ -193,6 +193,7 @@ impl NativeTerminal {
         );
         terminal.dcs_passes_through = crate::config::is_present("STY");
         terminal.draws_own_screen = split_footer.is_none();
+        terminal.hides_words = crate::config::hidden_text_opt_in();
         terminal.inside_pane = terminal.dcs_passes_through || crate::config::is_present("ZELLIJ");
         terminal.note_input_before_questions();
         if let Err(error) = terminal.start_real_graphics_probes() {
@@ -281,6 +282,7 @@ impl NativeTerminal {
             prints_apc: false,
             margin_colour: None,
             draws_own_screen: false,
+            hides_words: false,
             inside_pane: false,
             dcs_passes_through: false,
             kitty_opt_in: false,
@@ -334,6 +336,11 @@ impl NativeTerminal {
         // As if the identity question's device-attributes reply had already arrived.
         terminal.unanswered_da1_probes.pop_front();
         terminal
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hide_words_for_test(&mut self, asked: bool, behind_tmux: bool) {
+        (self.hides_words, self.behind_tmux) = (asked, behind_tmux);
     }
 
     /// A terminal whose whole screen the app draws, after it sent `answers`.

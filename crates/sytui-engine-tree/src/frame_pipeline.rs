@@ -1,6 +1,7 @@
 mod cell_backend;
 mod cell_border;
 mod cell_text;
+mod hidden_words;
 
 use std::collections::BTreeSet;
 
@@ -12,6 +13,7 @@ pub(crate) use cell_text::{
     CellSidecar, TextFrameCache, TextRoom, build_cell_sidecar, has_source_text, shared_rows,
     text_frame_for_node, text_run_for_node,
 };
+pub(crate) use hidden_words::hide_words;
 
 const STYLE_UNSUPPORTED_PROPERTY_CODE: &str = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
 

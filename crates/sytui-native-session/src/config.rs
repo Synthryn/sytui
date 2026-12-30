@@ -75,6 +75,11 @@ pub(crate) fn file_links_opt_in() -> bool {
     std::env::var_os("SYTUI_FILE_LINKS").is_some_and(|value| value == "1")
 }
 
+/// `SYTUI_HIDDEN_TEXT=1`: the words of pictures of text are put into the cells under them.
+pub(crate) fn hidden_text_opt_in() -> bool {
+    std::env::var_os("SYTUI_HIDDEN_TEXT").is_some_and(|value| value == "1")
+}
+
 /// Whether the tmux server around this process carries images to the terminals attached to it, or
 /// what stands in the way; `None` when it does not say.
 pub(crate) fn tmux_graphics() -> Option<Result<(), &'static str>> {

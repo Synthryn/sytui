@@ -9,6 +9,10 @@ use super::{
     SHOW_CURSOR, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code,
     fmt, push_underline_style, readable_pair, sgr, style_sequence, text_scale,
 };
+use super::{
+    compact::is_hidden_word,
+    sizing::{push_hidden_word, push_sized_text},
+};
 
 /// Encode a frame diff with default ANSI capabilities.
 ///
@@ -471,6 +475,7 @@ fn may_draw_narrower(patch: &SpanPatch, style: AnsiStyle) -> bool {
     if patch.width < 2
         || style.conceal
         || text_scale(patch.style) > 1
+        || is_hidden_word(patch.style)
         || patch.text.is_ascii()
         || draws_nothing(&patch.text)
     {
@@ -613,7 +618,9 @@ fn close_link(output: &mut String, open: &mut u32) {
 // drawn as cells is laid out at terminal widths upstream, so only a proportional layout reaches
 // the truncation.
 fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
-    if text_scale(patch.style) > 1 && !style.conceal && !draws_nothing(&patch.text) {
+    if is_hidden_word(patch.style) {
+        push_hidden_word(output, &patch.text, patch.width);
+    } else if text_scale(patch.style) > 1 && !style.conceal && !draws_nothing(&patch.text) {
         // Kitty text sizing: the terminal draws the text in a block twice as wide and tall.
         push_sized_text(output, &patch.text);
     } else if style.conceal || draws_nothing(&patch.text) {
@@ -627,18 +634,6 @@ fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
         output.push_str(&patch.text);
     } else {
         push_fitting_clusters(output, &patch.text, patch.width);
-    }
-}
-
-/// Kitty text sizing with the width of every cluster stated, so the terminal does not have to
-/// agree with this library about how wide an emoji or a joined script is. `w=` is at most 7.
-fn push_sized_text(output: &mut String, text: &str) {
-    let profile = sytui_engine_text::default_unicode_profile();
-    for cluster in sytui_engine_text::segment_utf8(text.as_bytes(), profile).clusters() {
-        let width = cluster.width.clamp(1, 7);
-        for part in ["\x1b]66;s=2:w=", &width.to_string(), ";", &cluster.text, "\x1b\\"] {
-            output.push_str(part);
-        }
     }
 }
 

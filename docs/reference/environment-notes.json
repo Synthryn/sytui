@@ -35,6 +35,11 @@
       "default": "off: the terminal keeps Shift+click for its own selection",
       "effect": "Asks the terminal to report Shift+click to the app (XTSHIFTESCAPE), so it extends a selection in a text field. Shift then no longer selects terminal text. xterm and Ghostty honour it; Kitty cannot be changed."
     },
+    "SYTUI_HIDDEN_TEXT": {
+      "values": "`1`",
+      "default": "off",
+      "effect": "Puts the words of text drawn as pictures into the cells under them, unseen, so the terminal's own selection and copy find them. Works where the terminal answers Kitty's text sizing query, and never inside tmux. See [Text drawn as pixels](../limitations.md#text-drawn-as-pixels)."
+    },
     "SYTUI_LAYOUT": {
       "values": "`cells`, `pixels`",
       "default": "`cells`",
