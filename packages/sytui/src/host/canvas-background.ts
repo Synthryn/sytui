@@ -23,16 +23,22 @@ export function completeFrameBackground(frame: Uint8Array): string | undefined {
 
 const STYLE = /\p{Cc}\[([\d:;]*)m/gu;
 
+function withoutLeadingZeros(code: string): string {
+  return code.replace(/^0+/u, "");
+}
+
 /** Whether style parameters leave the terminal's own background set. */
 function endsOnDefaultBackground(style: string): boolean {
   let unset = false;
   const codes = style.split(";").values();
-  for (const code of codes) {
-    if (code === "" || code === "0" || code === "49") unset = true;
+  for (const written of codes) {
+    // `00` is the reset and `049` is `49`.
+    const code = withoutLeadingZeros(written);
+    if (code === "" || code === "49") unset = true;
     else if (code === "38" || code === "48" || code === "58") {
       if (code === "48") unset = false;
       // The colour's own numbers are not codes.
-      const numbers = codes.next().value === "2" ? 3 : 1;
+      const numbers = withoutLeadingZeros(codes.next().value ?? "") === "2" ? 3 : 1;
       for (let number = 0; number < numbers; number += 1) codes.next();
     } else if (/^(?:48:.*|4[0-7]|10[0-7])$/u.test(code)) unset = false;
   }

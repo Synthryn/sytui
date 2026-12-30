@@ -274,6 +274,7 @@ describe("inline split-footer", () => {
         "\u001b[0;39;49mtext\u001b[0m",
         "\u001b[31mred\u001b[m tail",
         "\u001b[0;38;5;49mtext\u001b[0;48;5;0mown\u001b[0;48:2::0:0:0mown\u001b[0;42mown",
+        "\u001b[01;34mdir\u001b[00m file\u001b[042mown\u001b[049mpage\u001b[00;048;02;0;49;0mown",
       ]);
       const written = output.writes.slice(before).map((bytes) => new TextDecoder().decode(bytes));
       const printed = written.join("");
@@ -281,6 +282,9 @@ describe("inline split-footer", () => {
       expect(printed).toContain(`\u001b[31mred\u001b[m${canvas} tail`);
       expect(printed).toContain(
         `\u001b[0;38;5;49m${canvas}text\u001b[0;48;5;0mown\u001b[0;48:2::0:0:0mown\u001b[0;42mown`,
+      );
+      expect(printed).toContain(
+        `\u001b[00m${canvas} file\u001b[042mown\u001b[049m${canvas}page\u001b[00;048;02;0;49;0mown`,
       );
     },
   );
