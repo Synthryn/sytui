@@ -48,13 +48,23 @@ impl SolveContext<'_, '_> {
             + i64::from(node.border.bottom)
             + i64::from(node.padding.bottom)
             + i64::from(scrollbar_rows);
+        // The scrollbar stands at the end of the inline axis.
+        let gutter_left = if node.rtl { i64::from(scrollbar_columns) } else { 0 };
         let content = NodeBox {
-            x: node_box.x + i64::from(node.border.left) + i64::from(node.padding.left),
+            x: node_box.x
+                + i64::from(node.border.left)
+                + i64::from(node.padding.left)
+                + gutter_left,
             y: node_box.y + i64::from(node.border.top) + i64::from(node.padding.top),
             width: (node_box.width - horizontal).max(0),
             height: (node_box.height - vertical).max(0),
         };
-        let content = NodeBox { width: content.width.max(self.line_width(node)?), ..content };
+        let past = (self.line_width(node)? - content.width).max(0);
+        let content = NodeBox {
+            x: if node.rtl { content.x - past } else { content.x },
+            width: content.width + past,
+            ..content
+        };
         let content_rect = rect_of(content)?;
         let clipped_rect = intersect(inherited_clip, shown_rect(rect, content_rect));
         Ok(NodeGeometry { rect, content_rect, clipped_rect, content })
@@ -71,7 +81,7 @@ impl SolveContext<'_, '_> {
         {
             return Ok(0);
         }
-        self.tree.line_width(node.id)
+        self.tree.line_width(node.id, node.rtl)
     }
 
     /// A box whose only child fills its content box's rows surrounds what that child centres, so it

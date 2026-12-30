@@ -89,8 +89,3 @@ export function I18nProvider(props: I18nProviderProps): ReactNode {
 export function useLocale(): Locale {
   return useContext(LocaleContext);
 }
-
-/** A horizontal row's default classes in `direction`: the engine does not mirror rows, so right to left is `flex-row-reverse`. */
-export function mirrorRow(className: string, direction: Direction): string {
-  return direction === "rtl" ? className.replace("flex-row", "flex-row-reverse") : className;
-}

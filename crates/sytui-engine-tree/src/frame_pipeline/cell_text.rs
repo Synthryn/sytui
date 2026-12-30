@@ -34,7 +34,7 @@ use overlay_budget::{
     estimate_overlay_frame_bytes, overlay_memory_limit_error, overlay_metadata_bytes,
 };
 pub(crate) use run::{has_source_text, text_run_for_node};
-use run::{painted_flow_text, painted_run, shared_line_text, text_alignment};
+use run::{painted_flow_text, painted_run, shared_line_text};
 
 /// Shaped text and overlay membership for every visible placement of one frame.
 #[derive(Debug, Default)]
@@ -290,27 +290,23 @@ fn shared_lines_frame(
     let rows = shared_rows(node, text, parts, profile)?;
     let edge = placement.content_rect.x.abs_diff(placement.rect.x);
     let above = placement.content_rect.y.abs_diff(placement.rect.y);
-    let seats: Vec<RowSeat> = parts
-        .iter()
-        .map(|part| RowSeat {
-            row: usize::try_from(part.y.saturating_sub(above)).unwrap_or(usize::MAX),
-            column: usize::try_from((part.x + part.inset).saturating_sub(edge))
-                .unwrap_or(usize::MAX),
-            lead: f32::saturating_from(part.lead) / 64.0,
-        })
-        .collect();
+    let seats: Vec<RowSeat> = parts.iter().map(|part| seat_of(part, (edge, above))).collect();
     let size = (width, height);
     if node.resolved_text_scale {
         // The terminal draws each grapheme as a 2x2 block.
         let rows = rows.scaled(2, rows.columns().saturating_mul(2), |style| style)?;
         return Ok(Some(rows.seated(size, 2, &seats, None)?));
     }
+    let phrases = shape.as_ref().and_then(|shape| shape.style.left_to_right());
     Ok(Some(match shape.filter(|shape| !shape.proportional.is_one_per_cell()) {
         Some(shape) => rows.seated(
             size,
             1,
             &seats,
-            Some(&mut |row, offsets| shape.proportional.boundary_cells(row, offsets, &shape.style)),
+            Some(&mut |part, row, offsets| {
+                let phrase = phrases.as_ref().filter(|_| parts[part].ltr);
+                shape.proportional.boundary_cells(row, offsets, phrase.unwrap_or(&shape.style))
+            }),
         )?,
         None => rows.seated(size, 1, &seats, None)?,
     }))
@@ -329,23 +325,62 @@ fn lay_out_cells(
         return Ok(None);
     }
     let painted = painted_flow_text(node, text, width, None)?;
+    let alignment = node.text_side();
+    if node.resolved_rtl
+        && input.is_none()
+        && !has_source_text(node)
+        && !node.properties.contains_key("value")
+        && !node.properties.contains_key("inputFocused")
+    {
+        let shown = painted.as_deref().unwrap_or(text);
+        return right_to_left_frame(node, text, (shown, alignment), width, profile).map(Some);
+    }
     let run = painted_run(node, text, painted.as_deref())?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
-    let alignment = text_alignment(node)?;
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
     let frame = if let Some((height, (top_line, left_column, wrap))) = input {
         buffer.layout_with_input_viewport(
-            width,
-            height,
+            (width, height),
             top_line,
             left_column,
             wrap,
             layout_options,
+            alignment,
         )?
     } else {
         buffer.layout_with_alignment(width, layout_options, alignment)?
     };
     Ok(Some(frame))
+}
+
+/// The lines `shown` of a right-to-left node's text, their words in the order they are read in.
+fn right_to_left_frame(
+    node: &crate::node::RetainedNode,
+    text: &str,
+    (shown, alignment): (&str, TextAlign),
+    width: usize,
+    profile: UnicodeProfile,
+) -> Result<TextFrame, FramePipelineError> {
+    let align = match alignment {
+        TextAlign::Start => crate::LayoutTextAlign::Start,
+        TextAlign::Center => crate::LayoutTextAlign::Center,
+        TextAlign::End | TextAlign::EndBeforeCaret => crate::LayoutTextAlign::End,
+    };
+    let parts = crate::right_to_left_parts(shown, width, align, node.resolved_ascii);
+    let seats: Vec<RowSeat> = parts.iter().map(|part| seat_of(part, (0, 0))).collect();
+    let rows = shown.split('\n').count();
+    Ok(shared_rows(node, text, &parts, profile)?.seated((width, rows), 1, &seats, None)?)
+}
+
+/// Where a part of a text sits in its content, which starts `edge` columns and `above` rows into
+/// the box of the text.
+fn seat_of(part: &InlineFragment, (edge, above): (u32, u32)) -> RowSeat {
+    let cells = |cells: u32| usize::try_from(cells).unwrap_or(usize::MAX);
+    RowSeat {
+        row: cells(part.y.saturating_sub(above)),
+        column: cells((part.x + part.inset).saturating_sub(edge)),
+        lead: f32::saturating_from(part.lead) / 64.0,
+    }
 }
 
 /// One node's proportional text: its shaped face and the fonts that shape it.
@@ -378,7 +413,7 @@ impl<'a> ProportionalShape<'a> {
         let shown = painted.as_deref().unwrap_or(text);
         let run = painted_run(node, text, painted.as_deref())?;
         let buffer = TextRunBuffer::new(&[run], profile)?;
-        let alignment = text_alignment(node)?;
+        let alignment = node.text_side();
         let options = if row_limit.is_some() {
             TextLayoutOptions::default()
         } else {
@@ -386,12 +421,12 @@ impl<'a> ProportionalShape<'a> {
         };
         let unit = if let Some((top_line, left_column, wrap)) = input_viewport(node)? {
             buffer.layout_with_input_viewport(
-                width,
-                height,
+                (width, height),
                 top_line,
                 left_column,
                 wrap,
                 options,
+                TextAlign::Start,
             )?
         } else {
             // Lines are already broken by shaped width; one grapheme per cell must not wrap them.
@@ -553,7 +588,7 @@ fn plan_overlay_paint(
             generation: node.handle.generation().get(),
             width,
             profile_id: profile.id,
-            alignment: text_alignment(node)?,
+            alignment: node.text_side(),
             proportional: 0,
         };
         let entry = plans.entry(key).or_insert(OverlayPaintPlan {
@@ -649,7 +684,7 @@ fn overlay_paint_key(
         generation: node.handle.generation().get(),
         width,
         profile_id: profile.id,
-        alignment: text_alignment(node)?,
+        alignment: node.text_side(),
         proportional: 0,
     })
 }

@@ -5,7 +5,7 @@ use sytui_protocol::PropertyValue;
 use super::FramePipelineError;
 use super::input::input_viewport;
 use super::source_map::{parse_source_map, source_blanks};
-use crate::{EngineError, InlineFragment, TextAlign, TextRun};
+use crate::{EngineError, InlineFragment, TextRun};
 
 const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
 const NATIVE_SOURCE_MAP: &str = "nativeSourceMap";
@@ -59,33 +59,6 @@ pub(super) fn painted_flow_text(
         && crate::layout_mapping::text_cells(text).is_ok_and(|(widest, _)| widest <= width);
     Ok((!fits && (flows || policy.is_authored() || proportional.is_some()))
         .then(|| crate::paint_text(text, &policy, width, ascii, proportional)))
-}
-
-pub(super) fn text_alignment(
-    node: &crate::node::RetainedNode,
-) -> Result<TextAlign, FramePipelineError> {
-    if let Some(align) = &node.resolved_type.align {
-        match align.as_str() {
-            "center" => return Ok(TextAlign::Center),
-            "end" => return Ok(TextAlign::End),
-            "start" => return Ok(TextAlign::Start),
-            _ => {}
-        }
-    }
-    match node.styles.get("text-align").or_else(|| node.styles.get("textAlign")) {
-        None => Ok(TextAlign::Start),
-        Some(PropertyValue::Text(value)) => match value.as_str() {
-            "start" => Ok(TextAlign::Start),
-            "center" => Ok(TextAlign::Center),
-            "end" => Ok(TextAlign::End),
-            _ => Err(FramePipelineError::Engine(EngineError::invalid_input(
-                "textAlign must be start, center, or end",
-            ))),
-        },
-        Some(_) => {
-            Err(FramePipelineError::Engine(EngineError::invalid_input("textAlign must be text")))
-        }
-    }
 }
 
 pub(crate) fn text_run_for_node(

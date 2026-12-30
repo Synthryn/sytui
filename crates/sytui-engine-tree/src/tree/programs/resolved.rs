@@ -22,6 +22,8 @@ pub(super) struct ResolvedStyles {
     pub(super) container: Option<String>,
     /// The winners only a flex or grid container reads, with the program each came from.
     pub(super) flex_only: Vec<(&'static str, u32)>,
+    /// Whether the programs declare a `direction`.
+    pub(super) directs: bool,
 }
 
 impl ResolvedStyles {
@@ -41,7 +43,8 @@ impl ResolvedStyles {
             .into_iter()
             .filter_map(|key| Some((key, winner(key)?.program_id)))
             .collect();
-        Self { diagnostics, projection, container, flex_only }
+        let directs = winner("direction").is_some();
+        Self { diagnostics, projection, container, flex_only, directs }
     }
 }
 
@@ -50,6 +53,8 @@ pub(super) type Lookup = (String, Option<String>);
 
 #[derive(Debug)]
 struct Variant {
+    /// The direction the node had before its own `direction`.
+    rtl: bool,
     lookups: Vec<Lookup>,
     styles: Rc<ResolvedStyles>,
 }
@@ -62,8 +67,8 @@ struct ProgramSet {
     variants: Vec<Variant>,
 }
 
-/// Resolved styles by program set. Lowering reads the records and the variables it looks up and
-/// nothing else, so a result holds wherever every lookup it made finds the same value again.
+/// Resolved styles by program set. Lowering reads the records, the direction and the variables it
+/// looks up and nothing else, so a result holds wherever every lookup it made finds the same value again.
 #[derive(Debug, Default)]
 pub(in super::super) struct ResolvedStyleCache {
     sets: HashMap<Vec<usize>, ProgramSet>,
@@ -79,6 +84,7 @@ impl ResolvedStyleCache {
     pub(super) fn get(
         &self,
         records: &[Arc<OwnedProgramRecord>],
+        rtl: bool,
         start: impl Fn(),
         lookup: impl Fn(&str) -> Option<String>,
     ) -> Option<Rc<ResolvedStyles>> {
@@ -88,7 +94,8 @@ impl ResolvedStyleCache {
             .iter()
             .find(|variant| {
                 start();
-                variant.lookups.iter().all(|(name, found)| lookup(name) == *found)
+                variant.rtl == rtl
+                    && variant.lookups.iter().all(|(name, found)| lookup(name) == *found)
             })
             .map(|variant| Rc::clone(&variant.styles))
     }
@@ -96,6 +103,7 @@ impl ResolvedStyleCache {
     pub(super) fn insert(
         &mut self,
         records: Vec<Arc<OwnedProgramRecord>>,
+        rtl: bool,
         lookups: Vec<Lookup>,
         styles: Rc<ResolvedStyles>,
     ) {
@@ -110,6 +118,6 @@ impl ResolvedStyleCache {
         if set.variants.len() >= MAX_VARIANTS {
             set.variants.remove(0);
         }
-        set.variants.push(Variant { lookups, styles });
+        set.variants.push(Variant { rtl, lookups, styles });
     }
 }

@@ -114,6 +114,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `display: inline`, `inline-block` and `inline-flex` place an element in the line of text around it.
 - `ScrollPanel` takes `autoFocus`; the focused panel scrolls with the keys.
 - Cell charts draw in sextants (`mode="sextants"`), by default on terminals known to draw them.
+- Right-to-left layout: `dir="rtl"`, CSS `direction` and a right-to-left locale mirror flex rows, grid columns, logical sides and alignment, and mixed text stands in the order a browser gives it.
 
 ### Changed
 
@@ -153,6 +154,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native module, and the CJK font licence opens with its copyright line.
 - Links, code, bold and italic text wrap together with the text around them, word by word. A link on two lines stays one link.
 - Tailwind snapshots carry style records ready to use, so an app that has one starts faster. Regenerate snapshots to get it.
+- Breaking: remove `rtl:flex-row-reverse` where it mirrored a row; the row now reverses twice.
 
 ### Fixed
 
@@ -378,6 +380,8 @@ All notable changes to SyTUI are documented here. The format follows
 - `tailwind.theme` may use `prefix(...)`, `--*: initial` and colour resets without breaking the built-in components.
 - With a split footer, a printed line is no longer lost when a WezTerm pane gets narrower.
 - An app that calls `process.exit()` right after its start no longer leaves terminal answers at the shell prompt.
+- Percentage and `calc()` heights, and minimum and maximum heights, work on inputs, text areas and inline boxes in a plain block. A text area with `h-full` stays in its box and scrolls to the caret.
+- Selecting or reading text with a tab in it no longer throws.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

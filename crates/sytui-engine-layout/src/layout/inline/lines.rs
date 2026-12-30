@@ -14,7 +14,7 @@ use crate::default_unicode_profile;
 /// A hair of slack that keeps an exact fit from breaking or taking a whole extra cell.
 const HAIR: f32 = 1e-3;
 
-/// One piece of a line: a token, with the text it shows and where it starts.
+/// One piece of a line, from left to right: a token, with the text it shows and where it starts.
 #[derive(Clone, Debug)]
 pub(super) struct Piece {
     pub(super) token: Token,
@@ -23,6 +23,8 @@ pub(super) struct Piece {
     pub(super) cut: Option<Rc<str>>,
     /// Exact start, in cells from the content's left edge.
     pub(super) start: f32,
+    /// Whether it is text of a left-to-right phrase of a right-to-left line.
+    pub(super) ltr: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -105,6 +107,9 @@ impl InlineContent {
                 if marked && ((hidden && index == last) || line.columns as usize > columns) {
                     self.cut(&mut line, columns);
                 }
+                if let Some(bidi) = &self.bidi {
+                    line = self.left_to_right(bidi, &line);
+                }
                 line.columns = columns_to(line.end);
                 self.align(&mut line, columns);
                 line
@@ -164,7 +169,7 @@ impl InlineContent {
         breaker.lines
     }
 
-    fn text_of(&self, token: Token) -> &str {
+    pub(super) fn text_of(&self, token: Token) -> &str {
         match token {
             Token::Text { start, end, .. } => &self.text[start..end],
             _ => "",
@@ -201,7 +206,7 @@ impl InlineContent {
 
     /// Where `token` starts when the tokens before it end at `at`. Text the terminal draws in
     /// cells, and any box, starts on a whole cell.
-    fn before(&self, at: f32, token: Token) -> f32 {
+    pub(super) fn before(&self, at: f32, token: Token) -> f32 {
         let whole = match token {
             Token::Open(item) => self.items[item].edge.0 > 0,
             Token::Close(_) => false,
@@ -211,7 +216,7 @@ impl InlineContent {
         if whole { (at - HAIR).ceil() } else { at }
     }
 
-    fn width_at(&self, at: f32, token: Token, text: &str) -> f32 {
+    pub(super) fn width_at(&self, at: f32, token: Token, text: &str) -> f32 {
         let signed = |cells: i32| {
             if cells < 0 {
                 -f32::saturating_from(cells.unsigned_abs())
@@ -245,6 +250,7 @@ impl InlineContent {
 
     /// Where the line is after `token`, which its last token left at `at`.
     fn after(&self, at: f32, token: Token) -> f32 {
+        let token = self.physical(token);
         let start = self.before(at, token);
         start + self.width_at(start, token, self.text_of(token))
     }
@@ -264,9 +270,10 @@ impl InlineContent {
         let mut line =
             Line { pieces: Vec::new(), end: 0.0, mark: None, columns: 0, above: 1, below: 0 };
         for token in whole {
-            let start = self.before(line.end, token);
-            line.end = start + self.width_at(start, token, self.text_of(token));
-            line.pieces.push(Piece { token, cut: None, start });
+            let drawn = self.physical(token);
+            let start = self.before(line.end, drawn);
+            line.end = start + self.width_at(start, drawn, self.text_of(token));
+            line.pieces.push(Piece { token, cut: None, start, ltr: false });
         }
         self.set_height(&mut line);
         line.columns = columns_to(line.end);
@@ -288,6 +295,10 @@ impl InlineContent {
     /// The ellipsis of a cut line.
     pub(super) const fn marker(&self) -> &'static str {
         if self.flow.ascii { "..." } else { "\u{2026}" }
+    }
+
+    pub(super) fn marker_cells(&self) -> f32 {
+        f32::saturating_from(text_flow::cells(self.marker()))
     }
 
     /// End the line with an ellipsis inside `columns`: in the last text, or after the last box,
@@ -346,7 +357,7 @@ impl InlineContent {
         let Some(&Token::Text { item, start, .. }) =
             after.iter().find(text).or_else(|| before.iter().rev().find(text))
         else {
-            let end = at + f32::saturating_from(text_flow::cells(self.marker()));
+            let end = at + self.marker_cells();
             if end > room {
                 return false;
             }
@@ -363,7 +374,7 @@ impl InlineContent {
         }
         line.end = end;
         self.drop_from(line, index + 1);
-        let shown = |token, cut: &str| Piece { token, cut: Some(cut.into()), start };
+        let shown = |token, cut: &str| Piece { token, cut: Some(cut.into()), start, ltr: false };
         let marked = [
             shown(Token::Open(item), ""),
             shown(token, self.marker()),
@@ -378,13 +389,16 @@ impl InlineContent {
     /// to the cell before it where the line holds anything that sits on whole cells.
     fn align(&self, line: &mut Line, columns: usize) {
         let free = f32::saturating_from(columns) - line.end;
+        // A right-to-left line that does not fit runs out of the block on the left.
+        let runs_out = free < 0.0 && self.bidi.is_some();
         let share = match self.flow.align {
+            _ if runs_out => free,
             LayoutTextAlign::Start => return,
             LayoutTextAlign::Center => free / 2.0,
             LayoutTextAlign::End => free,
         };
         // An unbounded width has no edge to align to.
-        if free <= 0.0 || columns >= crate::MAX_LINE_COLUMNS {
+        if (free <= 0.0 && !runs_out) || columns >= crate::MAX_LINE_COLUMNS {
             return;
         }
         let shaped = line.pieces.iter().all(|piece| match piece.token {

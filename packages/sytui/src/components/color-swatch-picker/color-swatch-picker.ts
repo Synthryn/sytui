@@ -17,7 +17,7 @@ import type { KeyboardEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useFocusManagerRef, type FocusManager } from "../shared/focus-scope.ts";
 import { useHover } from "../shared/hover.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { useKeyboard } from "../shared/keyboard.ts";
 import { usePress } from "../shared/press.ts";
 import { usePixelRoute } from "../shared/route.ts";
@@ -159,7 +159,7 @@ export function ColorSwatchPicker(props: ColorSwatchPickerProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values: { layout, isDisabled },
-    defaultClassName: mirrorRow(LAYOUT_CLASS_NAMES[layout], direction),
+    defaultClassName: LAYOUT_CLASS_NAMES[layout],
   });
   return createElement(
     PickerStateContext.Provider,

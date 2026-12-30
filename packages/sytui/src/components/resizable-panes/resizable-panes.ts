@@ -19,7 +19,7 @@ import { Separator } from "../separator/separator.ts";
 import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { defineStrings } from "../shared/strings.ts";
 import {
   toIntrinsicProps,
@@ -154,7 +154,6 @@ const GROUP_CLASS_NAMES = {
  */
 export function ResizablePanelGroup(props: ResizablePanelGroupProps): ReactElement {
   const { orientation = "horizontal", keyboardResizeBy = 10, onLayout } = watchHandlerProps(props);
-  const { direction } = useLocale();
   const base = useId();
   const { handles, refOf } = useKeyedHandles();
   const panels: ResizablePanelProps[] = [];
@@ -210,7 +209,7 @@ export function ResizablePanelGroup(props: ResizablePanelGroupProps): ReactEleme
   const resolved = useRenderProps({
     ...props,
     values: { orientation },
-    defaultClassName: mirrorRow(GROUP_CLASS_NAMES[orientation], direction),
+    defaultClassName: GROUP_CLASS_NAMES[orientation],
     children: placed,
   });
   const refProp = useRefProp(props);

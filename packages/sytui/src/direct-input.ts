@@ -341,7 +341,7 @@ class Input implements DirectInput {
 
   /**
    * Where the pointer is in the text. Inside the box the applied frame says which character is
-   * drawn there: it knows the real advances of proportional text. Outside it (a drag past an edge)
+   * drawn there, or nearest in its line: it knows the real advances of proportional text. Outside it (a drag past an edge)
    * and without an answer the controller counts cells from its viewport, which scrolls it.
    */
   #pointerPosition(
@@ -365,21 +365,10 @@ class Input implements DirectInput {
     // A masked field shows one bullet per grapheme, so a hit counts graphemes of the value.
     const clear = controller.masked ? graphemeBoundaries(value) : undefined;
     const shown = clear === undefined ? value : "\u2022".repeat(clear.length - 1);
-    const at = (x: number): InputCaretHit | null => {
-      const hit = this.#caretAt?.(node, box.column + x, box.row + row, shown) ?? null;
-      if (hit === null || clear === undefined) return hit;
-      return { offset: clear[hit.offset] ?? value.length, affinity: hit.affinity };
-    };
-    const hit = at(column);
-    if (hit !== null) return { column, row, ...hit };
-    // Blank: past the end of the line, or before the start of an aligned one.
-    for (let x = column - 1; x >= 0; x -= 1) {
-      if (at(x) !== null) return { column: Number.MAX_SAFE_INTEGER, row };
-    }
-    for (let x = column + 1; x < box.width; x += 1) {
-      if (at(x) !== null) return { column: 0, row };
-    }
-    return { column, row };
+    const hit = this.#caretAt(node, box.column + column, box.row + row, shown);
+    if (hit === null) return { column, row };
+    const offset = clear === undefined ? hit.offset : (clear[hit.offset] ?? value.length);
+    return { column, row, offset, affinity: hit.affinity };
   }
 
   focus(node: bigint): void {

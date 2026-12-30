@@ -27,6 +27,8 @@ pub(crate) struct InlinePlaced {
 
 /// A part before the rectangle it is relative to is known.
 struct Part {
+    /// The line it is on.
+    line: usize,
     left: i64,
     top: i64,
     right: i64,
@@ -34,6 +36,7 @@ struct Part {
     text_left: i64,
     lead: i32,
     text: Arc<str>,
+    ltr: bool,
 }
 
 /// The parts of every item, filled line by line.
@@ -46,6 +49,7 @@ struct Seats<'a> {
     /// The first column no piece of this line covers yet.
     free: i64,
     top: i64,
+    line: usize,
 }
 
 fn nearest(cells: f32) -> i64 {
@@ -61,14 +65,22 @@ impl InlineContent {
             open: Vec::new(),
             free: 0,
             top: 0,
+            line: 0,
         };
         let mut end = (0, 0);
         for line in self.lines(columns).iter() {
             seats.line(line);
             end = (seats.free, seats.top);
             seats.top += i64::from(line.height());
+            seats.line += 1;
         }
-        let parts = seats.parts;
+        let mut parts = seats.parts;
+        if self.bidi.is_some() {
+            // The parts of a node follow its text: what is right comes first.
+            for parts in &mut parts {
+                parts.chunk_by_mut(|one, next| one.line == next.line).for_each(<[Part]>::reverse);
+            }
+        }
         self.items
             .iter()
             .zip(parts)
@@ -90,6 +102,7 @@ impl InlineContent {
                     inset: 0,
                     lead: 0,
                     text: text.into(),
+                    ltr: false,
                 });
             }
             top += line.height();
@@ -113,6 +126,7 @@ fn placed(id: u64, atomic: bool, parts: Vec<Part>, end: (i64, i64)) -> InlinePla
         inset: from(part.left, part.text_left),
         lead: part.lead,
         text: part.text,
+        ltr: part.ltr,
     };
     InlinePlaced {
         id,
@@ -190,10 +204,13 @@ impl Seats<'_> {
     fn part(&mut self, line: &Line, item: usize, (left, right, rows): (i64, i64, u32)) {
         let rows = rows.max(1);
         let top = self.top + i64::from(line.above - rows.min(line.above));
-        if let Some(held) = self.parts[item].last_mut().filter(|part| part.top == top) {
+        // One that is on this line twice has other text between its parts.
+        let held = self.parts[item].last_mut();
+        if let Some(held) = held.filter(|part| part.top == top && part.right >= left) {
             held.right = right;
         } else if right > left {
             self.parts[item].push(Part {
+                line: self.line,
                 left,
                 top,
                 right,
@@ -201,6 +218,7 @@ impl Seats<'_> {
                 text_left: left,
                 lead: 0,
                 text: Arc::default(),
+                ltr: false,
             });
         }
     }
@@ -222,6 +240,7 @@ impl Seats<'_> {
         };
         let lead = (piece.start - f32::saturating_from(text_left)) * FRACTION;
         self.parts[item].push(Part {
+            line: self.line,
             left,
             top: self.top + i64::from(line.above - rows),
             right,
@@ -233,7 +252,11 @@ impl Seats<'_> {
             } else {
                 shown.into()
             },
+            ltr: piece.ltr,
         });
+        if let Some(open) = self.open.last_mut() {
+            open.1 = right;
+        }
     }
 
     fn atom(&mut self, line: &Line, item: usize, start: f32) {
@@ -242,6 +265,7 @@ impl Seats<'_> {
         let left = nearest(start).max(self.free) + i64::from(held.margin.0);
         let right = left + i64::from(atom.size.width);
         self.parts[item].push(Part {
+            line: self.line,
             left,
             top: self.top + i64::from(line.above) - i64::from(atom.size.height)
                 + i64::from(atom.below),
@@ -250,6 +274,7 @@ impl Seats<'_> {
             text_left: left,
             lead: 0,
             text: Arc::default(),
+            ltr: false,
         });
         self.free = right + i64::from(held.margin.1);
     }

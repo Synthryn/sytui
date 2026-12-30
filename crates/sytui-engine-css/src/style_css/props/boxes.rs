@@ -1,3 +1,5 @@
+//! Lowers the properties with a value per side or corner: padding, margin, insets, borders, radii.
+
 use super::{
     Fields, Length, LengthExpr, LengthSum, LoweredValue, RADIUS, Res, SIGNED_AUTO,
     SIGNED_NO_PERCENT, Tok, UNSIGNED, UNSIGNED_NO_PERCENT, invalid, keyword, parse_color,
@@ -46,7 +48,8 @@ const fn side_keys(family: Family) -> [&'static str; 4] {
     }
 }
 
-/// Side indexes (0 top, 1 right, 2 bottom, 3 left) addressed by a property suffix; LTR/horizontal-tb.
+/// Side indexes (0 top, 1 right, 2 bottom, 3 left) addressed by a property suffix in a
+/// left-to-right box; `mirrored` turns the declarations of a right-to-left one.
 fn sides_of(rest: &str) -> Option<&'static [usize]> {
     Some(match rest {
         "" => &[0, 1, 2, 3],

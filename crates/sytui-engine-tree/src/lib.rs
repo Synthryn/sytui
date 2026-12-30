@@ -65,7 +65,8 @@ use sytui_engine_layout::{
     LayoutWorkStats, LineMeasure, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
     MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES, MappingBase,
     PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, ScrollAxis, ScrollCommand, ScrollFeel,
-    ScrollOffsetRequest, ScrollRevealMove, TextMeasure, paint_text,
+    ScrollOffsetRequest, ScrollRevealMove, TextMeasure, mirrored_mark, paint_text,
+    right_to_left_parts,
 };
 #[cfg(test)]
 use sytui_engine_paint::*;
@@ -105,8 +106,8 @@ use sytui_engine_style_runtime::{
     SHADOW_KEYS, StyleAuthoringContext, StyleAuthoringNode, StyleAuthoringState,
     StyleAuthoringTheme, StyleCacheContext, StyleCacheNodeIdentity, StyleDiagnostic,
     StyleDynamicClassCompiler, StyleProgram, StyleProgramId, StyleRelationshipKind,
-    StyleRelationshipMutation, StyleRelationshipPredicate, activate_prefix, cascade_rank,
-    compile_style_authoring, compile_style_relationship_variants, condition_evidence,
+    StyleRelationshipMutation, StyleRelationshipPredicate, WRITING_DIRECTION, activate_prefix,
+    cascade_rank, compile_style_authoring, compile_style_relationship_variants, condition_evidence,
     project_winners,
 };
 use sytui_engine_text::{

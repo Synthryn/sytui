@@ -14,7 +14,7 @@ use super::super::style::{
 use super::super::{LayoutAdapter, LayoutCache, LayoutRequest, LayoutResult, LayoutViewport};
 use super::LayoutTextAlign;
 
-fn text(id: u64, content: &str) -> LayoutNode {
+pub(super) fn text(id: u64, content: &str) -> LayoutNode {
     let mut node = LayoutNode::new(id);
     node.display = LayoutDisplay::Inline;
     node.text = Some(LayoutText {
@@ -26,14 +26,17 @@ fn text(id: u64, content: &str) -> LayoutNode {
     node
 }
 
-fn with_policy(mut node: LayoutNode, edit: impl Fn(&mut super::LayoutTextPolicy)) -> LayoutNode {
+pub(super) fn with_policy(
+    mut node: LayoutNode,
+    edit: impl Fn(&mut super::LayoutTextPolicy),
+) -> LayoutNode {
     if let Some(text) = node.text.as_mut() {
         edit(&mut text.policy);
     }
     node
 }
 
-fn span(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
+pub(super) fn span(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
     let mut node = LayoutNode::new(id);
     node.display = LayoutDisplay::Inline;
     for child in children {
@@ -43,7 +46,7 @@ fn span(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
 }
 
 /// An inline-block of a fixed size that holds no text.
-fn picture(id: u64, columns: u32, rows: u32) -> LayoutNode {
+pub(super) fn picture(id: u64, columns: u32, rows: u32) -> LayoutNode {
     let mut node = LayoutNode::new(id);
     node.display = LayoutDisplay::Block;
     node.shrink_to_fit = true;
@@ -52,7 +55,7 @@ fn picture(id: u64, columns: u32, rows: u32) -> LayoutNode {
     node
 }
 
-fn block(children: Vec<LayoutNode>) -> LayoutNode {
+pub(super) fn block(children: Vec<LayoutNode>) -> LayoutNode {
     let mut node = LayoutNode::new(1);
     node.display = LayoutDisplay::Block;
     for child in children {
@@ -63,22 +66,22 @@ fn block(children: Vec<LayoutNode>) -> LayoutNode {
 
 const VIEWPORT_ROWS: u32 = 12;
 
-fn page(block: LayoutNode, columns: u32) -> LayoutRequest {
+pub(super) fn page(block: LayoutNode, columns: u32) -> LayoutRequest {
     let mut root = LayoutNode::new(100);
     root.push_child(block);
     LayoutRequest::new(LayoutViewport { columns, rows: VIEWPORT_ROWS }, root)
 }
 
-fn solve(block: LayoutNode, columns: u32) -> LayoutResult {
+pub(super) fn solve(block: LayoutNode, columns: u32) -> LayoutResult {
     LayoutAdapter::new().solve(&page(block, columns)).expect("layout")
 }
 
-fn rect(result: &LayoutResult, id: u64) -> LayoutRect {
+pub(super) fn rect(result: &LayoutResult, id: u64) -> LayoutRect {
     result.placements.iter().find(|placement| placement.id == id).expect("placement").rect
 }
 
 /// The text of every leaf on its cells, `#` where an atomic box is, without trailing blanks.
-fn rows(result: &LayoutResult, atoms: &[u64]) -> Vec<String> {
+pub(super) fn rows(result: &LayoutResult, atoms: &[u64]) -> Vec<String> {
     let mut grid: Vec<Vec<char>> = Vec::new();
     let mut put = |x: i64, y: i64, character: char| {
         let (x, y) = (usize::try_from(x).expect("column"), usize::try_from(y).expect("row"));
@@ -545,7 +548,7 @@ fn words_added_to_one_paragraph_solve_that_paragraph_alone() {
 }
 
 /// `next` after `before`, which must be what a fresh solve gives.
-fn updated(before: &LayoutRequest, next: &LayoutRequest, dirty: u64) -> LayoutResult {
+pub(super) fn updated(before: &LayoutRequest, next: &LayoutRequest, dirty: u64) -> LayoutResult {
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();
     adapter.solve_incremental(before, &mut cache, &[]).expect("before");
@@ -554,7 +557,7 @@ fn updated(before: &LayoutRequest, next: &LayoutRequest, dirty: u64) -> LayoutRe
     result
 }
 
-fn inline_flex(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
+pub(super) fn inline_flex(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
     let mut node = LayoutNode::new(id);
     node.display = LayoutDisplay::Flex;
     node.shrink_to_fit = true;
@@ -580,13 +583,20 @@ fn a_percentage_in_a_box_follows_the_box_becoming_a_flex_item() {
 
 #[test]
 fn text_breaks_again_in_a_box_that_loses_half_a_column() {
-    let bounded = |max_width: Option<u32>| {
-        let mut outer = inline_flex(2, vec![inline_flex(3, vec![text(4, "word three")])]);
-        outer.percent_bounds.max_width = max_width;
-        page(block(vec![outer]), 19)
+    let halves = |columns| {
+        let half = |id, content| {
+            let mut node = with_display(id, LayoutDisplay::Flex, vec![text(id + 1, content)]);
+            (node.shrink_to_fit, node.flex_grow) = (false, 1);
+            node.flex_basis = LayoutLength::Fixed(0);
+            node
+        };
+        let mut row = block(vec![half(3, "word three"), half(5, "")]);
+        (row.display, row.direction) = (LayoutDisplay::Flex, LayoutAxis::Row);
+        (row.width, row.height) = (LayoutLength::fixed(columns), LayoutLength::fixed(3));
+        page(row, 30)
     };
     // 9.5 columns also round to 10, and hold one word less.
-    let result = updated(&bounded(None), &bounded(Some(5_000)), 2);
+    let result = updated(&halves(20), &halves(19), 1);
     assert_eq!((rect(&result, 3).width, rect(&result, 4).height), (10, 2));
 }
 
@@ -672,4 +682,12 @@ fn a_cut_line_of_boxes_ends_with_a_mark_of_the_block() {
     assert_eq!(cut(11, LayoutTextAlign::Start), ["     ####", " ########\u{2026}"]);
     assert_eq!(cut(12, LayoutTextAlign::End), ["       ####", "   ########\u{2026}"]);
     assert_eq!(cut(13, LayoutTextAlign::Start), ["     ####", " ############"]);
+}
+
+pub(super) fn with_display(
+    id: u64,
+    display: LayoutDisplay,
+    children: Vec<LayoutNode>,
+) -> LayoutNode {
+    LayoutNode { display, ..inline_flex(id, children) }
 }

@@ -115,6 +115,8 @@ export function TaskMark({ isSelected }: { readonly isSelected: boolean }): Reac
     {
       key: "indicator",
       "aria-hidden": true,
+      // The tick moves half a cell from the left edge to the middle, in every language.
+      dir: "ltr",
       className: `flex shrink-0 flex-row w-[2ch] justify-start ${corners}${paint}`,
     },
     createElement("span", { className: "translate-x-[0.5ch]" }, isSelected ? tick : " "),

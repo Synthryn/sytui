@@ -41,7 +41,7 @@ export function selectionAt(
     });
   }
   if (granularity === "word") {
-    const row = selectionRow(frame, point.row);
+    const row = readRow(selectionRow(frame, point.row));
     const unit = unitAt(row.units, point.column);
     if (unit !== undefined) {
       const range = wordRangeAt(
@@ -54,7 +54,7 @@ export function selectionAt(
         const selected = row.units.filter(
           (candidate) => candidate.start < range.end && range.start < candidate.end,
         );
-        if (selected.length > 0) return rangeForUnits(selected, range, point);
+        if (selected.length > 0) return rangeForUnits(selected, range, readsLeftward(row, unit));
       }
     }
   }
@@ -101,24 +101,75 @@ function wordOffset(text: string, { textStart, textEnd }: TextSelectionPoint): n
 function rangeForUnits(
   units: readonly SelectionRowUnit[],
   range: Readonly<{ start: number; end: number }>,
-  fallback: TextSelectionPoint,
+  leftward: boolean,
 ): TextSelectionRange {
   const first = units[0];
   const last = units.at(-1);
-  if (first === undefined || last === undefined)
-    return Object.freeze({ anchor: fallback, extent: fallback });
+  const row = first?.unit.row ?? 0;
+  const left = Math.min(...units.map(({ unit }) => unit.column));
+  const right = Math.max(...units.map(({ unit }) => unit.column + unit.width - 1));
+  const start =
+    first !== undefined && range.start > first.start
+      ? { textStart: range.start - first.start }
+      : {};
+  const end = last !== undefined && range.end < last.end ? { textEnd: range.end - last.start } : {};
   return Object.freeze({
-    anchor: Object.freeze({
-      column: first.unit.column,
-      row: first.unit.row,
-      ...(range.start > first.start ? { textStart: range.start - first.start } : {}),
-    }),
-    extent: Object.freeze({
-      column: last.unit.column + last.unit.width - 1,
-      row: last.unit.row,
-      ...(range.end < last.end ? { textEnd: range.end - last.start } : {}),
-    }),
+    anchor: Object.freeze({ column: left, row, ...(leftward ? end : start) }),
+    extent: Object.freeze({ column: right, row, ...(leftward ? start : end) }),
   });
+}
+
+/** Whether the text at `unit` is read from right to left: its neighbour in the text says. */
+function readsLeftward(row: SelectionRow, unit: SelectionRowUnit): boolean {
+  const at = row.units.indexOf(unit);
+  const next = row.units[at + 1];
+  const previous = row.units[at - 1];
+  if (next !== undefined && next.unit.span.sourceNode === unit.unit.span.sourceNode)
+    return next.unit.column < unit.unit.column;
+  return previous !== undefined && previous.unit.column > unit.unit.column;
+}
+
+const startOf = ({ unit }: SelectionRowUnit): number => unit.span.sourceStart ?? 0;
+
+/** `row` with the graphemes of each text in the order they are read in, where that is another. */
+function readRow(row: SelectionRow): SelectionRow {
+  const texts = Map.groupBy(
+    row.units.keys(),
+    (place) => row.units[place]?.unit.span.sourceNode ?? null,
+  );
+  const units = [...row.units];
+  let moved = false;
+  for (const [node, places] of texts) {
+    if (node === null) continue;
+    const members = places.flatMap((place) => row.units[place] ?? []);
+    const read = members.toSorted((left, right) => startOf(left) - startOf(right));
+    for (const [index, place] of places.entries()) {
+      const unit = read[index];
+      if (unit === undefined || unit === units[place]) continue;
+      units[place] = unit;
+      moved = true;
+    }
+  }
+  if (!moved) return row;
+  let text = "";
+  let previous: SelectionUnit | undefined;
+  const placed = units.map(({ unit }) => {
+    if (previous !== undefined && columnsBetween(previous, unit) > 0) text += " ";
+    const start = text.length;
+    text += unit.text;
+    previous = unit;
+    return Object.freeze({ unit, start, end: text.length });
+  });
+  return Object.freeze({ text, units: Object.freeze(placed) });
+}
+
+/** The columns between two graphemes of a row, whichever is the left one. */
+function columnsBetween(one: SelectionUnit, other: SelectionUnit): number {
+  return Math.max(
+    0,
+    one.column - other.column - other.width,
+    other.column - one.column - one.width,
+  );
 }
 
 function wholeSpan(length: number): Readonly<{
@@ -227,13 +278,15 @@ export function extractSelection(
     const left = Math.max(row === start.row ? start.column : 0, selection.left ?? 0);
     const last = row === end.row ? end.column : frame.columns - 1;
     const right = Math.min(last, selection.right ?? last);
-    for (const { unit } of selectionRow(frame, row).units) {
-      if (!unit.selectable || unit.column + unit.width <= left || unit.column > right) continue;
+    const taken = selectionRow(frame, row)
+      .units.map(({ unit }) => unit)
+      .filter((unit) => unit.selectable && unit.column + unit.width > left && unit.column <= right);
+    for (const unit of reader.inReadingOrder(taken)) {
       const tab = reader.isTab(unit.span);
       if (tab && previous?.span === unit.span) continue;
       if (previous !== undefined && previous.span !== unit.span)
-        text += reader.between(previous.span, unit.span) ?? layoutGap(previous, unit);
-      text += tab ? "\t" : textWithin(unit, start, end);
+        text += reader.between(previous.span, unit.span) ?? layoutGap(previous, unit, taken);
+      text += tab ? "\t" : reader.written(unit.span, textWithin(unit, start, end));
       previous = unit;
     }
   }
@@ -247,22 +300,35 @@ function textWithin(
   start: TextSelectionPoint,
   end: TextSelectionPoint,
 ): string {
-  const holds = (point: TextSelectionPoint): boolean =>
-    point.row === unit.row &&
-    point.column >= unit.column &&
-    point.column < unit.column + unit.width;
+  const held = [start, end].filter(
+    (point) =>
+      point.row === unit.row &&
+      point.column >= unit.column &&
+      point.column < unit.column + unit.width,
+  );
   return unit.text.slice(
-    holds(start) ? start.textStart : undefined,
-    holds(end) ? end.textEnd : undefined,
+    held.find((point) => point.textStart !== undefined)?.textStart,
+    held.find((point) => point.textEnd !== undefined)?.textEnd,
   );
 }
 
 const noSource: TextSelectionSourceLookup = () => undefined;
 
-/** Between two texts with nothing in common but the screen: line breaks for rows, blanks for columns. */
-function layoutGap(left: SelectionUnit, right: SelectionUnit): string {
-  if (left.row !== right.row) return "\n".repeat(right.row - left.row);
-  return " ".repeat(Math.max(0, right.column - left.column - left.width));
+/**
+ * Between two texts with nothing in common but the screen: line breaks for rows, blanks for the
+ * columns none of the `taken` graphemes of the row is on.
+ */
+function layoutGap(
+  before: SelectionUnit,
+  after: SelectionUnit,
+  taken: readonly SelectionUnit[],
+): string {
+  if (before.row !== after.row) return "\n".repeat(after.row - before.row);
+  const from = Math.min(before.column + before.width, after.column + after.width);
+  const to = Math.max(before.column, after.column);
+  let blanks = columnsBetween(before, after);
+  for (const { column, width } of taken) if (column >= from && column < to) blanks -= width;
+  return " ".repeat(Math.max(0, blanks));
 }
 
 /**

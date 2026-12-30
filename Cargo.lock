@@ -1076,6 +1076,7 @@ dependencies = [
  "sytui-engine-text",
  "sytui-protocol",
  "taffy",
+ "unicode-bidi",
 ]
 
 [[package]]

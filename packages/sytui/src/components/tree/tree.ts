@@ -20,7 +20,7 @@ import {
   useCollectionSource,
   type CollectionSelectionManager,
 } from "../shared/collections/index.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import {
   content,
   isWithin,
@@ -134,7 +134,7 @@ const TreeRow = memo(function TreeRow(props: {
   dnd: CollectionDnd;
 }): ReactElement {
   const { node, manager, isExpanded, dnd } = props;
-  const { direction, locale } = useLocale();
+  const { locale } = useLocale();
   const itemProps = propsOf<TreeItemProps>(node);
   const row = useRef<DirectHandle | null>(null);
   const ref = useMergedRefs<DirectHandle>(row, props.itemRef);
@@ -178,7 +178,7 @@ const TreeRow = memo(function TreeRow(props: {
     className: itemProps.className,
     style: itemProps.style,
     values,
-    defaultClassName: mirrorRow(TREE_ITEM_CLASS_NAME, direction),
+    defaultClassName: TREE_ITEM_CLASS_NAME,
   });
   const inner = useRenderProps({ children: body.children, values });
   const { className, style, children: _children, ...data } = resolved;

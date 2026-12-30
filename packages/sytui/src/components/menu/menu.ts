@@ -19,7 +19,7 @@ import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { HeaderContext, useSelectableItem } from "../shared/collections/index.ts";
 import type { LayoutEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useHover } from "../shared/hover.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import {
   content,
   propsOf,
@@ -398,7 +398,7 @@ function OwnedMenu<T>(props: {
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: mirrorRow(MENU_CLASS_NAME, direction),
+    defaultClassName: MENU_CLASS_NAME,
   });
   // A popover places its content after mounting, when native focus can first reach an item.
   const placed = useRef(false);

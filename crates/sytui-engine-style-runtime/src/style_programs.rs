@@ -409,4 +409,4 @@ pub use findings::validate_programs;
 pub use limits::Limit;
 pub(crate) use motion::ProgramMotion;
 pub use project::SHADOW_KEYS;
-pub use project::{Projection, project_winners};
+pub use project::{Projection, WRITING_DIRECTION, project_winners};

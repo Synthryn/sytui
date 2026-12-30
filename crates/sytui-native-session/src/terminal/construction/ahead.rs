@@ -21,6 +21,10 @@ pub(in crate::terminal) struct AskedAhead {
     fence: Option<u64>,
 }
 
+fn setup_failed(error: impl std::fmt::Display) -> BindingError {
+    BindingError::invalid_state(format!("native Kitty probe setup failed: {error}"))
+}
+
 /// A question already written.
 pub(super) struct OnTheWire {
     /// The number of the DA1 request that went out behind it, when it got its own.
@@ -76,15 +80,19 @@ impl NativeTerminal {
         true
     }
 
-    /// Write every question that is left once the cursor is proven, in the order the probes start,
-    /// for a terminal that reads graphics commands. One that answers every question gets a single
-    /// device-attributes request at the end, which makes an exit wait for the answers and marks
-    /// the size reports a resize makes stale; any other gets one behind each question.
+    /// Write every question that is left once the cursor is proven, in the order the probes start.
+    /// A terminal that answers every question gets a single device-attributes request at the end,
+    /// which makes an exit wait for the answers and marks the size reports a resize makes stale;
+    /// any other gets one behind each question.
     pub(super) fn ask_ahead(&mut self) -> BindingResult<()> {
         let every = self.answers_every_question();
-        // tmux and the Windows console host answer DA1 themselves, ahead of the terminal.
-        let fenced =
-            !every && !self.behind_tmux && !cfg!(windows) && self.identity.speaks_graphics();
+        let graphics = every || self.identity.speaks_graphics();
+        // tmux and the Windows console host answer DA1 themselves, ahead of the terminal. Any
+        // other that draws no pictures must have answered one before its questions go together.
+        let fenced = !every
+            && !self.behind_tmux
+            && !cfg!(windows)
+            && (graphics || self.identity.device_attributes().is_some());
         if !(every || fenced)
             || self.sync_probe.as_ref().is_some_and(SynchronizedOutputProbe::is_active)
         {
@@ -115,18 +123,25 @@ impl NativeTerminal {
                 BindingError::invalid_state("native graphics probe generation is invalid")
                     .with_source(&cause)
             })?;
-        // Frames carry RGBA, so its answer alone decides the route.
-        let route = self.graphics_route.evidence(current.session());
-        let mut kitty = Self::new_kitty_probe(route, GraphicsEncoding::RawRgba)?;
-        let request = kitty.start(generation.clone()).map_err(|error| {
-            BindingError::invalid_state(format!("native Kitty probe setup failed: {error}"))
-        })?;
-        queries.push_back(request.query.clone());
-        self.kitty_probe = Some(kitty);
-        self.release_static_probe();
-        let mut proof = self.new_static_probe(generation)?;
-        queries.extend(proof.queries_ahead());
-        self.kitty_static_probe = Some(proof);
+        let request = if graphics {
+            // Frames carry RGBA, so its answer alone decides the route.
+            let route = self.graphics_route.evidence(current.session());
+            let mut kitty = Self::new_kitty_probe(route, GraphicsEncoding::RawRgba)?;
+            let request = kitty.start(generation.clone()).map_err(setup_failed)?;
+            queries.push_back(request.query.clone());
+            self.kitty_probe = Some(kitty);
+            self.release_static_probe();
+            let mut proof = self.new_static_probe(generation)?;
+            queries.extend(proof.queries_ahead());
+            self.kitty_static_probe = Some(proof);
+            request
+        } else {
+            // It gets the one graphics question it would be asked in turn.
+            let Some(kitty) = self.kitty_probe.as_mut() else { return Ok(()) };
+            let request = kitty.start(generation).map_err(setup_failed)?;
+            queries.push_back(request.query.clone());
+            request
+        };
 
         let mut bytes = Vec::new();
         for query in &queries {

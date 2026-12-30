@@ -103,7 +103,7 @@ export const MARKDOWN_CLASSES: MarkdownClasses = Object.freeze({
   inlineCode: "font-mono bg-secondary text-secondary-foreground rounded-md px-1",
   link: "text-ring underline",
   image: "text-muted-foreground italic",
-  blockQuote: "border-l pl-2 text-muted-foreground flex flex-col",
+  blockQuote: "border-s ps-2 text-muted-foreground flex flex-col",
   alertTitle: "font-bold",
   alertNote: "text-ring",
   alertTip: "text-ring",

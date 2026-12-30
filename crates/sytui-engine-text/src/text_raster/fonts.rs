@@ -67,19 +67,34 @@ pub struct FontRequest {
     pub italic: bool,
     /// Give every digit the same width (OpenType `tnum`).
     pub tabular_figures: bool,
+    /// Lay the text out as part of a right-to-left paragraph, whatever its first letter is;
+    /// otherwise that letter decides.
+    pub rtl: bool,
 }
 
 impl FontRequest {
     /// Regular-weight upright bundled sans.
     #[must_use]
     pub fn sans() -> Self {
-        Self { family: FontFamily::Sans, weight: 400, italic: false, tabular_figures: false }
+        Self {
+            family: FontFamily::Sans,
+            weight: 400,
+            italic: false,
+            tabular_figures: false,
+            rtl: false,
+        }
     }
 
     /// Regular-weight upright bundled mono.
     #[must_use]
     pub fn mono() -> Self {
-        Self { family: FontFamily::Mono, weight: 400, italic: false, tabular_figures: false }
+        Self {
+            family: FontFamily::Mono,
+            weight: 400,
+            italic: false,
+            tabular_figures: false,
+            rtl: false,
+        }
     }
 
     /// Same request at another weight.

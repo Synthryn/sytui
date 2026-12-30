@@ -486,6 +486,10 @@ impl SolveContext<'_, '_> {
             Some((prior, previous_placement(previous, prior)?))
         });
         let Some((prior, owner)) = shown else { return along(node.scroll) == 0 };
+        // The other direction starts at the other edge.
+        if axis == LayoutAxis::Row && prior.rtl != node.rtl {
+            return along(owner.scroll_offset) == 0;
+        }
         let (extent, port) = match axis {
             LayoutAxis::Row => (owner.scroll_extent.width, owner.content_rect.width),
             LayoutAxis::Column => (owner.scroll_extent.height, owner.content_rect.height),

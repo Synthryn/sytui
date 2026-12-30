@@ -12,11 +12,12 @@ use super::super::style::{
 };
 use super::super::text_flow::{collapsible, transformed, wraps};
 use super::lines::Line;
+use super::visual::Bidi;
 use super::{LayoutInlineFlow, Level, level};
 use crate::{break_segments, default_unicode_profile, is_line_break, segment_utf8};
 
 /// What stands in the text for an atomic box, which a line may end before and after.
-const OBJECT: char = '\u{fffc}';
+pub(super) const OBJECT: char = '\u{fffc}';
 
 /// The columns and rows an atomic box takes on its line.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -44,7 +45,9 @@ impl Atom {
 pub(super) struct Item {
     pub(super) id: u64,
     /// The element of the group it is in; none for a child of the block.
-    parent: Option<usize>,
+    pub(super) parent: Option<usize>,
+    /// Whether it is right-to-left in a right-to-left block, and so begins at its right edge.
+    pub(super) rtl: bool,
     /// Margin outside the left and right edge.
     pub(super) margin: (i32, i32),
     /// Border and padding inside the left and right edge.
@@ -57,11 +60,12 @@ pub(super) struct Item {
 }
 
 impl Item {
-    fn of(node: &LayoutNode, parent: Option<usize>, atom: Option<Atom>) -> Self {
+    fn of(node: &LayoutNode, parent: Option<usize>, rtl: bool, atom: Option<Atom>) -> Self {
         let text = node.text.as_ref();
         Self {
             id: node.id,
             parent,
+            rtl: rtl && node.rtl,
             margin: (node.margin.left, node.margin.right),
             // The edges of an atomic box are inside its size.
             edge: if atom.is_some() {
@@ -131,6 +135,8 @@ pub(crate) struct InlineContent {
     pub(super) text: String,
     pub(super) tokens: Vec<Token>,
     pub(super) words: Vec<Word>,
+    /// How the lines are ordered in a right-to-left block.
+    pub(super) bidi: Option<Rc<Bidi>>,
     /// A hash of all of the above.
     key: u64,
     /// The lines last made, with the columns they were made for.
@@ -145,6 +151,7 @@ impl PartialEq for InlineContent {
             && self.text == other.text
             && self.tokens == other.tokens
             && self.words == other.words
+            && self.bidi.is_some() == other.bidi.is_some()
     }
 }
 
@@ -161,6 +168,10 @@ struct Builder {
     forced: Vec<usize>,
     /// Whether a space now would follow another one that collapses, or start the text.
     after_space: bool,
+    /// Whether the block is right-to-left.
+    rtl: bool,
+    /// The text of the outermost left-to-right elements of a right-to-left block.
+    isolates: Vec<(std::ops::Range<usize>, usize)>,
 }
 
 impl Builder {
@@ -168,7 +179,7 @@ impl Builder {
         let item = self.items.len();
         match level(node) {
             Level::Atomic => {
-                self.items.push(Item::of(node, self.parent, Some(atom_of(node))));
+                self.items.push(Item::of(node, self.parent, self.rtl, Some(atom_of(node))));
                 self.tokens.push(Token::Atom(item));
                 let start = self.text.len();
                 self.text.push(OBJECT);
@@ -176,8 +187,9 @@ impl Builder {
                 self.after_space = false;
             }
             Level::Text | Level::Span => {
-                self.items.push(Item::of(node, self.parent, None));
+                self.items.push(Item::of(node, self.parent, self.rtl, None));
                 self.tokens.push(Token::Open(item));
+                let start = self.text.len();
                 if let Some(text) = &node.text {
                     self.leaf(item, text);
                 }
@@ -186,6 +198,11 @@ impl Builder {
                     self.node(child, atom_of);
                 }
                 self.parent = parent;
+                if self.rtl && !node.rtl && start < self.text.len() {
+                    // Those inside it are part of its own text.
+                    self.isolates.retain(|(range, _)| range.start < start);
+                    self.isolates.push((start..self.text.len(), item));
+                }
                 self.tokens.push(Token::Close(item));
             }
             Level::Block | Level::OutOfFlow => {}
@@ -236,9 +253,10 @@ impl Builder {
 }
 
 impl InlineContent {
-    /// The content of `children`, whose atomic boxes take what `atom_of` says.
+    /// The content of `children` in a block that is `rtl` or not. Its atomic boxes take what
+    /// `atom_of` says.
     pub(crate) fn new<'a>(
-        flow: LayoutInlineFlow,
+        (flow, rtl): (LayoutInlineFlow, bool),
         children: impl Iterator<Item = &'a LayoutNode>,
         atom_of: &dyn Fn(&LayoutNode) -> Atom,
     ) -> Self {
@@ -250,17 +268,25 @@ impl InlineContent {
             parent: None,
             forced: Vec::new(),
             after_space: true,
+            rtl,
+            isolates: Vec::new(),
         };
         for child in children {
             built.node(child, atom_of);
         }
-        let Builder { items, text, tokens, spans, forced, .. } = built;
+        let Builder { items, text, tokens, spans, forced, isolates, .. } = built;
+        let bidi = rtl.then(|| {
+            let boxes = spans.iter().filter(|(_, item)| items[*item].atom.is_some());
+            let objects = boxes.map(|(range, item)| (*item, range.start)).collect();
+            Rc::new(Bidi::new(&text, isolates, objects))
+        });
         let mut content = Self {
             flow,
             items,
             text,
             tokens: Vec::new(),
             words: Vec::new(),
+            bidi,
             key: 0,
             laid: RefCell::default(),
         };
@@ -272,7 +298,7 @@ impl InlineContent {
 
     fn hash_all(&self) -> u64 {
         let mut hasher = IdHasher::default();
-        (self.flow, &self.items, &self.text, &self.tokens).hash(&mut hasher);
+        (self.flow, &self.items, &self.text, &self.tokens, self.bidi.is_some()).hash(&mut hasher);
         hasher.finish()
     }
 

@@ -35,9 +35,9 @@ mod content_bounds;
 const MAX_PASSES: usize = 5;
 
 /// What the solver has to revisit about one node.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Refine {
-    calc: Option<Arc<[LayoutCalc]>>,
+    pub(super) calc: Option<Arc<[LayoutCalc]>>,
     row: bool,
     /// Bounds taken from the content.
     bounds: LayoutContentSizes,
@@ -76,7 +76,7 @@ impl Refine {
         .then_some(Self { calc, row, bounds, content_width, holds_calc })
     }
 
-    fn calc(&self) -> &[LayoutCalc] {
+    pub(super) fn calc(&self) -> &[LayoutCalc] {
         self.calc.as_deref().unwrap_or_default()
     }
 
@@ -139,6 +139,89 @@ fn share(length: &LayoutCalcLength, basis: f32) -> f32 {
     }
 }
 
+/// What the shares in the `calc()` lengths of one node refer to.
+pub(super) struct CalcBasis {
+    /// The containing block.
+    pub(super) containing: Size<f32>,
+    /// What the node's own size is a share of.
+    pub(super) area: Size<f32>,
+    pub(super) own_width: f32,
+    /// None when it follows the content.
+    pub(super) own_height: Option<f32>,
+    /// Whether the flex container it is in is a row; none in any other container.
+    pub(super) main_is_row: Option<bool>,
+    pub(super) basis_auto: bool,
+    /// Whether the height of the containing block is known without its content. A percentage of an
+    /// indefinite height is `auto`.
+    pub(super) definite: bool,
+    /// Whether a width of nothing becomes one column.
+    pub(super) keeps_column: bool,
+}
+
+impl CalcBasis {
+    /// Write the lengths `calcs` come to into `style`.
+    pub(super) fn write(&self, calcs: &[LayoutCalc], style: &mut Style) {
+        for calc in calcs {
+            use LayoutCalcProperty as P;
+            let cells = |basis: f32| share(&calc.length, basis).round();
+            let size = |basis: f32| Dimension::length(cells(basis).max(0.0));
+            let bound = |basis: f32| LengthPercentageAuto::length(cells(basis).max(0.0));
+            let tall = |basis: f32| {
+                if self.definite { bound(basis) } else { LengthPercentageAuto::auto() }
+            };
+            let offset = |basis: f32| LengthPercentageAuto::length(cells(basis));
+            let padding = |basis: f32| LengthPercentage::length(cells(basis).max(0.0));
+            let width = self.containing.width;
+            match calc.property {
+                P::Width => {
+                    style.size.width = size(self.area.width);
+                    if style.size.width.value() < 1.0 && self.area.width >= 1.0 && self.keeps_column
+                    {
+                        style.size.width = Dimension::length(1.0);
+                    }
+                    if self.main_is_row == Some(true) && self.basis_auto {
+                        style.flex_basis = style.size.width;
+                    }
+                }
+                P::Height if self.definite => {
+                    style.size.height = size(self.area.height);
+                    if self.main_is_row == Some(false) && self.basis_auto {
+                        style.flex_basis = style.size.height;
+                    }
+                }
+                P::Height => style.size.height = Dimension::auto(),
+                P::MinWidth => style.min_size.width = bound(width),
+                P::MaxWidth => style.max_size.width = bound(width),
+                P::MinHeight => style.min_size.height = tall(self.containing.height),
+                P::MaxHeight => style.max_size.height = tall(self.containing.height),
+                P::FlexBasis => {
+                    style.flex_basis = match self.main_is_row {
+                        Some(true) => size(width),
+                        Some(false) if self.definite => size(self.containing.height),
+                        _ => Dimension::auto(),
+                    };
+                }
+                P::MarginTop => style.margin.top = offset(width),
+                P::MarginRight => style.margin.right = offset(width),
+                P::MarginBottom => style.margin.bottom = offset(width),
+                P::MarginLeft => style.margin.left = offset(width),
+                P::PaddingTop => style.padding.top = padding(width),
+                P::PaddingRight => style.padding.right = padding(width),
+                P::PaddingBottom => style.padding.bottom = padding(width),
+                P::PaddingLeft => style.padding.left = padding(width),
+                P::Left => style.inset.left = offset(width),
+                P::Right => style.inset.right = offset(width),
+                P::Top if self.definite => style.inset.top = offset(self.containing.height),
+                P::Bottom if self.definite => style.inset.bottom = offset(self.containing.height),
+                P::Top => style.inset.top = LengthPercentageAuto::auto(),
+                P::Bottom => style.inset.bottom = LengthPercentageAuto::auto(),
+                P::ColumnGap => style.gap.width = padding(self.own_width),
+                P::RowGap => style.gap.height = padding(self.own_height.unwrap_or(0.0)),
+            }
+        }
+    }
+}
+
 /// What one pass writes for one node.
 struct Target {
     id: u64,
@@ -166,11 +249,15 @@ impl LayoutTree {
         Some(depth)
     }
 
-    fn style_of(&self, node: NodeId) -> Result<&Style, LayoutError> {
+    pub(super) fn style_of(&self, node: NodeId) -> Result<&Style, LayoutError> {
         Self::runtime(self.tree.style(node))
     }
 
-    fn set_if_changed(&mut self, node: NodeId, style: Style) -> Result<bool, LayoutError> {
+    pub(super) fn set_if_changed(
+        &mut self,
+        node: NodeId,
+        style: Style,
+    ) -> Result<bool, LayoutError> {
         if self.style_of(node)? == &style {
             return Ok(false);
         }
@@ -180,19 +267,22 @@ impl LayoutTree {
 
     /// Whether CSS knows the height of `node` without looking at its content, which is what
     /// a percentage height below it needs.
-    fn definite_height(&self, root: NodeId, node: NodeId) -> Result<bool, LayoutError> {
-        let Some(parent) = self.tree.parent(node).filter(|_| node != root) else {
-            return Ok(true);
-        };
+    pub(super) fn definite_height(&self, node: NodeId) -> Result<bool, LayoutError> {
         let style = self.style_of(node)?;
         let height = style.size.height;
+        if height == Dimension::length(height.value()) {
+            return Ok(true);
+        }
+        let Some(parent) = self.parent_of(node) else {
+            // A box on a line has its share of the block written as a length.
+            return Ok(!self.on_line.contains_key(&u64::from(node)));
+        };
         // A height named after the content is as unknown as an automatic one.
         if height.is_sizing_keyword() {
             return Ok(false);
         }
         if !height.is_auto() {
-            return Ok(height == Dimension::length(height.value())
-                || self.definite_height(root, parent)?);
+            return self.definite_height(parent);
         }
         if style.position == Position::Absolute {
             return Ok(!style.inset.top.is_auto() && !style.inset.bottom.is_auto());
@@ -203,7 +293,7 @@ impl LayoutTree {
             Display::Flex if is_row(container) => stretched,
             Display::Flex => {
                 (style.flex_grow > 0.0 || !style.flex_basis.is_auto())
-                    && self.definite_height(root, parent)?
+                    && self.definite_height(parent)?
             }
             Display::Grid => stretched,
             _ => false,
@@ -267,6 +357,20 @@ impl LayoutTree {
         Ok(true)
     }
 
+    /// Fix the width of `root` as [`Self::pin_width`] does when it is a box on a line, which is as
+    /// wide as its content.
+    fn pin_line_box(&mut self, root: NodeId) -> Result<(), LayoutError> {
+        let holds_calc = |id: u64| self.refined.get(&id).is_some_and(|refine| refine.holds_calc);
+        let holder = self.on_line.get(&u64::from(root)).copied().is_some_and(holds_calc);
+        if holder && self.style_of(root)?.size.width.is_auto() {
+            let edges = self.box_edges(root)?.width;
+            let mut style = self.style_of(root)?.clone();
+            style.size.width = Dimension::length(self.layout_of(root).size.width - edges);
+            Self::runtime(self.tree.set_style(root, style))?;
+        }
+        Ok(())
+    }
+
     /// Whether `node` or a node above it is in `changed`, so that its layout is out of date.
     fn is_stale(&self, root: NodeId, node: NodeId, changed: &[NodeId]) -> bool {
         let mut at = Some(node);
@@ -280,7 +384,7 @@ impl LayoutTree {
     }
 
     /// Content-box size of a solved node.
-    fn inner_size(&self, node: NodeId) -> Size<f32> {
+    pub(super) fn inner_size(&self, node: NodeId) -> Size<f32> {
         let layout = self.layout_of(node);
         Size {
             width: (layout.size.width
@@ -400,76 +504,20 @@ impl LayoutTree {
             containing.width += padding.left + padding.right;
             containing.height += padding.top + padding.bottom;
         }
-        // A grid item's own size is measured against its area.
-        let area = target.area.unwrap_or(containing);
         let own = self.inner_size(target.node);
         let container = self.style_of(parent)?;
-        let main_is_row = (container.display == Display::Flex).then(|| is_row(container));
-        // A percentage of an indefinite height is `auto`.
-        let definite = absolute || self.definite_height(root, parent)?;
-        for calc in target.refine.calc() {
-            use LayoutCalcProperty as P;
-            let cells = |basis: f32| share(&calc.length, basis).round();
-            let size = |basis: f32| Dimension::length(cells(basis).max(0.0));
-            let bound = |basis: f32| LengthPercentageAuto::length(cells(basis).max(0.0));
-            let tall = |basis: f32| {
-                if definite { bound(basis) } else { LengthPercentageAuto::auto() }
-            };
-            let offset = |basis: f32| LengthPercentageAuto::length(cells(basis));
-            let padding = |basis: f32| LengthPercentage::length(cells(basis).max(0.0));
-            let width = containing.width;
-            match calc.property {
-                P::Width => {
-                    style.size.width = size(area.width);
-                    if style.size.width.value() < 1.0
-                        && area.width >= 1.0
-                        && content_sized.contains(&parent)
-                    {
-                        style.size.width = Dimension::length(1.0);
-                    }
-                    if main_is_row == Some(true) && target.basis_auto {
-                        style.flex_basis = style.size.width;
-                    }
-                }
-                P::Height if definite => {
-                    style.size.height = size(area.height);
-                    if main_is_row == Some(false) && target.basis_auto {
-                        style.flex_basis = style.size.height;
-                    }
-                }
-                P::Height => style.size.height = Dimension::auto(),
-                P::MinWidth => style.min_size.width = bound(width),
-                P::MaxWidth => style.max_size.width = bound(width),
-                P::MinHeight => style.min_size.height = tall(containing.height),
-                P::MaxHeight => style.max_size.height = tall(containing.height),
-                P::FlexBasis => {
-                    style.flex_basis = match main_is_row {
-                        Some(true) => size(width),
-                        Some(false) if definite => size(containing.height),
-                        _ => Dimension::auto(),
-                    };
-                }
-                P::MarginTop => style.margin.top = offset(width),
-                P::MarginRight => style.margin.right = offset(width),
-                P::MarginBottom => style.margin.bottom = offset(width),
-                P::MarginLeft => style.margin.left = offset(width),
-                P::PaddingTop => style.padding.top = padding(width),
-                P::PaddingRight => style.padding.right = padding(width),
-                P::PaddingBottom => style.padding.bottom = padding(width),
-                P::PaddingLeft => style.padding.left = padding(width),
-                P::Left => style.inset.left = offset(width),
-                P::Right => style.inset.right = offset(width),
-                P::Top if definite => style.inset.top = offset(containing.height),
-                P::Bottom if definite => style.inset.bottom = offset(containing.height),
-                P::Top => style.inset.top = LengthPercentageAuto::auto(),
-                P::Bottom => style.inset.bottom = LengthPercentageAuto::auto(),
-                P::ColumnGap => style.gap.width = padding(own.width),
-                P::RowGap => {
-                    let tall = self.definite_height(root, target.node)?;
-                    style.gap.height = padding(if tall { own.height } else { 0.0 });
-                }
-            }
-        }
+        let basis = CalcBasis {
+            containing,
+            // A grid item's own size is measured against its area.
+            area: target.area.unwrap_or(containing),
+            own_width: own.width,
+            own_height: self.definite_height(target.node)?.then_some(own.height),
+            main_is_row: (container.display == Display::Flex).then(|| is_row(container)),
+            basis_auto: target.basis_auto,
+            definite: absolute || self.definite_height(parent)?,
+            keeps_column: content_sized.contains(&parent),
+        };
+        basis.write(target.refine.calc(), &mut style);
         self.set_if_changed(target.node, style)
     }
 
@@ -609,6 +657,7 @@ impl LayoutTree {
         }
         let mut targets = self.reset_refined(root)?;
         self.solve_runtime(root, available, measure)?;
+        self.pin_line_box(root)?;
         self.read_areas(&mut targets)?;
         if self.bound_widths(root, &mut targets, measure)? {
             self.solve_runtime(root, available, measure)?;

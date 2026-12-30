@@ -57,7 +57,7 @@ fn condition_text() -> impl Strategy<Value = String> {
 }
 
 fn lower(record: &ProgramRecord<'_>) {
-    let _lowered = lower_programs(&[record], None);
+    let _lowered = lower_programs(&[record], None, false);
 }
 
 proptest! {

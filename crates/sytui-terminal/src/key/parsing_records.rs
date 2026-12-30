@@ -34,11 +34,11 @@ impl InputParser {
             Some(parsed)
                 if final_byte == 'y'
                     && self.csi_intermediates.as_slice() == *b"$"
-                    && parsed.private_marker == Some('?')
-                    && parsed
-                        .parameters
-                        .first()
-                        .is_some_and(|parameter| matches!(parameter, Some(69 | 1016 | 2026 | 2031 | 5522)))
+                    && matches!(
+                        (parsed.private_marker, parsed.parameters.first()),
+                        (Some('?'), Some(Some(69 | 1016 | 2026 | 2031 | 5522)))
+                            | (None, Some(Some(8)))
+                    )
                     && parsed.subparameters.iter().all(|field| field.len() == 1)
         );
         self.abort_pending();
@@ -63,7 +63,7 @@ impl InputParser {
                 InputEvent::Reply {
                     kind: InputReplyKind::Csi,
                     command: final_byte.to_string(),
-                    payload: raw.chars().skip(1).collect(),
+                    payload: raw.trim_start_matches('?').to_owned(),
                 },
             );
             return true;

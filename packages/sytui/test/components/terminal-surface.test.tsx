@@ -8,6 +8,7 @@ import { TerminalSurface } from "../../src/components/index.ts";
 import doc from "../../../../showcase/src/docs/terminal-surface/terminal-surface.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mountedInstances, spokenValue } from "./media-support.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { mount } from "./support.ts";
 
 const DIGEST = "0".repeat(64);
@@ -202,5 +203,22 @@ describe("TerminalSurface", () => {
     const styles = mountedInstances().map((instance) => JSON.stringify(instance.props.style));
     expect(styles).toContainEqual(expect.stringContaining('"color":"green"'));
     expect(styles).toContainEqual(expect.stringContaining('"color":"yellow"'));
+  });
+
+  it("keeps its columns from the left in a right-to-left locale", async () => {
+    const view = await mount(
+      h(
+        I18nProvider,
+        { locale: "he-IL" },
+        h(
+          "view",
+          { className: "flex flex-col w-full" },
+          h(TerminalSurface, { label: "T", frame: frame(["$ ls -a", "b  (12)"]) }),
+        ),
+      ),
+      { columns: 20, rows: 4 },
+    );
+    expect(view.frame()).toContain("$ ls -a");
+    expect(view.frame()).toContain("b  (12)");
   });
 });

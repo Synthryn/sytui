@@ -460,12 +460,13 @@ fn lower_text(property: &str, tokens: &[Tok]) -> Res<Fields> {
             tokens,
             &[
                 ("start", "start"),
-                ("left", "start"),
+                ("left", "left"),
                 ("center", "center"),
                 ("end", "end"),
-                ("right", "end"),
+                ("right", "right"),
             ],
         ),
+        "direction" => kw("direction", tokens, &[("ltr", "ltr"), ("rtl", "rtl")]),
         "text-decoration" => text_decoration_shorthand(tokens),
         "text-decoration-line" => {
             one("text-decoration", LoweredValue::Keyword(text_decoration(tokens)?))

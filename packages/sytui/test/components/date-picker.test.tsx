@@ -212,7 +212,8 @@ describe("DatePicker behaviour", () => {
       view.getByRole("dialog", { name: "לוח שנה Date" });
       expect(focusedDay(view)).toBe("10");
       await view.user.keyboard("{ArrowLeft}{Enter}");
-      expect(firstLine(view)).toBe("[11].6.2026");
+      // The button follows the date, so it stands at its left.
+      expect(firstLine(view)).toMatch(/^\S +\[11\]\.6\.2026$/u);
     });
   });
 

@@ -47,7 +47,7 @@ export interface ColumnResize {
 export const ColumnResizeContext = createContext<ColumnResize | null>(null);
 
 const COLUMN_RESIZER_CLASS_NAME =
-  "ml-auto shrink-0 text-border data-[hovered]:text-foreground data-[resizing]:text-ring";
+  "ms-auto shrink-0 text-border data-[hovered]:text-foreground data-[resizing]:text-ring";
 
 /**
  * The handle at the end of a column header: drag it to resize the column. With the header focused,

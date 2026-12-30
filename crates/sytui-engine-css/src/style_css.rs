@@ -9,6 +9,7 @@ mod grid;
 mod length;
 mod lower;
 mod math;
+mod mirror;
 mod paint;
 mod props;
 mod supports;

@@ -27,6 +27,8 @@ struct FeatureQuestion {
 const COLOR_SCHEME_REPORTS: u8 = 1;
 const PIXEL_MOUSE: u8 = 2;
 const SIDE_MARGINS: u8 = 4;
+/// The terminal can lay out right-to-left text and said that it does not at present.
+const BIDI_LAYOUT_OFF: u8 = 8;
 
 /// Which of the optional identity questions one session may write.
 #[derive(Clone, Copy, Debug, Default)]
@@ -105,6 +107,8 @@ const POINTER_SHAPE_QUERY: &[u8] = b"\x1b]22;?__current__\x1b\\";
 const PIXEL_MOUSE_QUERY: &[u8] = b"\x1b[?1016$p";
 /// Ask whether the terminal has left and right margins (DECRQM 69).
 const SIDE_MARGINS_QUERY: &[u8] = b"\x1b[?69$p";
+/// Ask whether the terminal reorders right-to-left text itself (DECRQM of the ANSI mode 8).
+const BIDI_LAYOUT_QUERY: &[u8] = b"\x1b[8$p";
 
 impl TerminalIdentity {
     /// The version, secondary-attributes, keyboard and default-colour questions, plus the
@@ -118,6 +122,7 @@ impl TerminalIdentity {
         query.extend_from_slice(POINTER_SHAPE_QUERY);
         query.extend_from_slice(PIXEL_MOUSE_QUERY);
         query.extend_from_slice(SIDE_MARGINS_QUERY);
+        query.extend_from_slice(BIDI_LAYOUT_QUERY);
         if questions.settings {
             query.extend_from_slice(TRUE_COLOR_QUERY);
             query.extend_from_slice(WAVY_UNDERLINE_QUERY);
@@ -199,10 +204,12 @@ impl TerminalIdentity {
                     "1016" => PIXEL_MOUSE,
                     "2031" => COLOR_SCHEME_REPORTS,
                     "69" => SIDE_MARGINS,
+                    "8" => BIDI_LAYOUT_OFF,
                     _ => return false,
                 };
                 // Set or reset: the mode exists and can be switched.
-                if matches!(state.trim_end_matches('$'), "1" | "2") {
+                let state = state.trim_end_matches('$');
+                if state == "2" || (state == "1" && mode != BIDI_LAYOUT_OFF) {
                     self.switchable_modes |= mode;
                 } else {
                     self.switchable_modes &= !mode;
@@ -389,6 +396,13 @@ impl TerminalIdentity {
     #[must_use]
     pub const fn pixel_mouse(&self) -> bool {
         self.switchable_modes & PIXEL_MOUSE != 0
+    }
+
+    /// Whether the terminal can lay out right-to-left text and has to be asked to. One that does
+    /// so already is left alone: it could not be put back without knowing what it showed.
+    #[must_use]
+    pub const fn bidi_layout_off(&self) -> bool {
+        self.switchable_modes & BIDI_LAYOUT_OFF != 0
     }
 
     /// Whether the terminal can scroll a block between a left and a right margin.
@@ -663,6 +677,23 @@ mod identity_tests {
             let mut identity = TerminalIdentity::default();
             observe(&mut identity, reply);
             assert_eq!(identity.side_margins(), switched, "{}", String::from_utf8_lossy(reply));
+        }
+    }
+
+    #[test]
+    fn only_a_terminal_whose_bidi_layout_is_off_is_asked_to_switch_it_on() {
+        for (reply, off) in [
+            (&b"\x1b[8;2$y"[..], true),
+            (b"\x1b[8;1$y", false),
+            (b"\x1b[8;0$y", false),
+            (b"\x1b[8;3$y", false),
+            (b"\x1b[8;4$y", false),
+            (b"\x1b[?8;2$y", false),
+            (b"", false),
+        ] {
+            let mut identity = TerminalIdentity::default();
+            observe(&mut identity, reply);
+            assert_eq!(identity.bidi_layout_off(), off, "{}", String::from_utf8_lossy(reply));
         }
     }
 

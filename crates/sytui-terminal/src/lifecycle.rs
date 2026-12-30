@@ -1,3 +1,4 @@
+mod bidi;
 mod control;
 mod model;
 mod modes;

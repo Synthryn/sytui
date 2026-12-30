@@ -6,7 +6,7 @@ import { useAscii } from "../../react/root-context.ts";
 import { Icon } from "../icon/icon.ts";
 import { Link } from "../link/link.ts";
 import { CENTRED, focusRing, useControl, type TextSize } from "../shared/control.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import {
   forwardedAttributes,
   toIntrinsicProps,
@@ -77,10 +77,7 @@ export function Pagination(given: PaginationProps): ReactElement {
     control.drawing === "cells" && control.size === "small"
       ? " data-[current]:data-[focus-visible]:bg-ring data-[current]:data-[focus-visible]:text-ring-foreground"
       : "";
-  const linkClassName = mirrorRow(
-    `${LINK_CLASS_NAME} ${focusRing(control)}${currentRing} ${control.box}`,
-    direction,
-  );
+  const linkClassName = `${LINK_CLASS_NAME} ${focusRing(control)}${currentRing} ${control.box}`;
   const ascii = useAscii();
   const link = (options: {
     key: string;
@@ -124,7 +121,7 @@ export function Pagination(given: PaginationProps): ReactElement {
     className: props.className,
     style: props.style,
     values: { isDisabled },
-    defaultClassName: mirrorRow(PAGINATION_CLASS_NAME, direction),
+    defaultClassName: PAGINATION_CLASS_NAME,
   });
   const { children: _children, ...rest } = resolved;
   return createElement(

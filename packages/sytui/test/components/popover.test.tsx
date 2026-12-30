@@ -78,7 +78,7 @@ function page(options: PageOptions): ReactElement {
       { className: "flex flex-row" },
       h(
         "view",
-        { style: { marginLeft: `${indent * 8}px` } },
+        { style: { marginInlineStart: `${indent * 8}px` } },
         h(
           DialogTrigger,
           null,

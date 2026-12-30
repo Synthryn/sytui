@@ -365,6 +365,9 @@ pub struct LayoutNode {
     pub inset: LayoutPositionInsets,
     /// Lay out children from the trailing edge when set.
     pub reverse: bool,
+    /// Whether the inline axis runs from right to left (`direction: rtl`): rows, grid columns and
+    /// the start and end of alignment are mirrored; every `left` and `right` stays physical.
+    pub rtl: bool,
     /// Allow children to form multiple lines when the main axis is full.
     pub wrap: bool,
     /// Place wrapped lines from the trailing cross-axis edge.
@@ -519,6 +522,7 @@ impl LayoutNode {
             position: LayoutPosition::default(),
             inset: LayoutPositionInsets::default(),
             reverse: false,
+            rtl: false,
             wrap: false,
             wrap_reverse: false,
             width: LayoutLength::default(),
@@ -719,8 +723,8 @@ impl LayoutPlacement {
         if self.is_overlay { self.owner_id } else { Some(self.id) }
     }
 
-    /// The cells the box shows in where nothing clips it: its border box, and its text past the
-    /// right edge of that.
+    /// The cells the box shows in where nothing clips it: its border box, and its text past a side
+    /// of that.
     #[must_use]
     pub fn shown_rect(&self) -> LayoutRect {
         super::helpers::shown_rect(self.rect, self.content_rect)

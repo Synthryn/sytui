@@ -24,6 +24,36 @@ pub(super) struct TextAtom {
     pub(super) glyph: GlyphId,
 }
 
+impl TextAtom {
+    /// Whether a blank that stands for nothing at `at` of the source is the rest of this one: a tab
+    /// is laid out as several blanks, and only the first of them stands for it.
+    fn takes_blank(&self, at: usize, range: &TextStyleRange, owner: Option<u64>) -> bool {
+        self.source_utf16_start < self.source_utf16_end
+            && self.source_utf16_end == at
+            && self.style == range.style
+            && self.source_owner == owner
+            && !self.text.is_empty()
+            && self.text.bytes().all(|byte| byte == b' ')
+    }
+
+    /// Widen a tab by one blank, which ends at `end` of the drawn text.
+    fn add_blank(&mut self, end: usize, profile: UnicodeProfile, run_index: usize) {
+        self.text.push(' ');
+        self.width += 1;
+        self.source_end = end;
+        let input = GlyphIdentityInput {
+            style: self.style,
+            run_index,
+            source_range: (self.source_start, self.source_end),
+            source_utf16_range: (self.source_utf16_start, self.source_utf16_end),
+            source_tracked: self.source_tracked,
+            source_owner: self.source_owner,
+            text: &self.text,
+        };
+        self.glyph = GlyphId::new(profile, &input);
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct TextStyleRange {
     pub(super) start: usize,
@@ -347,6 +377,16 @@ pub(super) fn materialize_atoms(
         }
         let (source_start, source_utf16_start) =
             unseen_start.take().unwrap_or((source_start, source_utf16_start));
+        let is_made = cluster.text == " " && source_utf16_start == source_utf16_end;
+        if is_made
+            && let Some(tab) = atoms.last_mut()
+            && tab.takes_blank(source_utf16_start, style_range, source_owner)
+        {
+            tab.add_blank(source_end, profile, style_range.run_index);
+            continue;
+        }
+        // A blank the layout made without one of the source beside it comes from no source.
+        let source_tracked = style_range.source_tracked && !is_made;
         atoms.push(TextAtom {
             text: if cluster.kind == UnicodeClusterKind::HardBreak {
                 String::new()
@@ -357,7 +397,7 @@ pub(super) fn materialize_atoms(
             source_end,
             source_utf16_start,
             source_utf16_end,
-            source_tracked: style_range.source_tracked,
+            source_tracked,
             source_owner,
             width: if cluster.kind == UnicodeClusterKind::HardBreak { 0 } else { cluster.width },
             kind: if replacement { UnicodeClusterKind::Replacement } else { cluster.kind },
@@ -370,7 +410,7 @@ pub(super) fn materialize_atoms(
                     run_index: style_range.run_index,
                     source_range: (source_start, source_end),
                     source_utf16_range: (source_utf16_start, source_utf16_end),
-                    source_tracked: style_range.source_tracked,
+                    source_tracked,
                     source_owner,
                     text: &cluster.text,
                 },

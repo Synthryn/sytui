@@ -6,15 +6,21 @@ use super::model::{
 };
 use super::style::LayoutDisplay;
 
-/// The cells a box shows in where nothing clips it: its border box, and its text past the right
-/// edge of that.
+/// The cells a box shows in where nothing clips it: its border box, and its text past a side of
+/// that: the right one, or the left one where the text runs from right to left.
 pub(crate) fn shown_rect(rect: LayoutRect, content: LayoutRect) -> LayoutRect {
     let past =
         i64::from(content.x) + i64::from(content.width) - i64::from(rect.x) - i64::from(rect.width);
-    if content.width == 0 || past <= 0 {
+    if content.width == 0 || (past <= 0 && content.x >= rect.x) {
         return rect;
     }
-    LayoutRect { width: rect.width.saturating_add(u32::try_from(past).unwrap_or(u32::MAX)), ..rect }
+    let x = rect.x.min(content.x);
+    let more = past.max(0) + i64::from(rect.x) - i64::from(x);
+    LayoutRect {
+        x,
+        width: rect.width.saturating_add(u32::try_from(more).unwrap_or(u32::MAX)),
+        ..rect
+    }
 }
 
 pub(crate) fn intersect(left: Option<LayoutRect>, right: LayoutRect) -> Option<LayoutRect> {
@@ -311,13 +317,13 @@ pub(crate) fn user_scroll_axes(node: &LayoutNode) -> LayoutScrollAxes {
     }
 }
 
-/// The scrolling axes whose main start is their far edge: such a container opens scrolled to
-/// that edge.
+/// The scrolling axes whose start is their far edge, by a reversed main axis or a right-to-left
+/// direction: such a container opens scrolled to that edge.
 pub(crate) fn reversed_axes(node: &LayoutNode) -> LayoutScrollAxes {
     let reversed = node.reverse && node.display == LayoutDisplay::Flex;
     let scrolls = scroll_axes(node);
     LayoutScrollAxes {
-        columns: reversed && node.direction == LayoutAxis::Row && scrolls.columns,
+        columns: (reversed && node.direction == LayoutAxis::Row) != node.rtl && scrolls.columns,
         rows: reversed && node.direction == LayoutAxis::Column && scrolls.rows,
     }
 }
@@ -342,16 +348,18 @@ pub(crate) fn scrollbar_gutters(node: &LayoutNode) -> (u32, u32) {
 }
 
 /// The CSS clip rectangle of an `overflow` container: its padding box. `content` is the node's
-/// content rectangle; padding is added back on each side, except the far side of an axis that
-/// reserves a scrollbar gutter, where the gutter takes the padding's place.
+/// content rectangle; padding is added back on each side, except the side of an axis that
+/// reserves a scrollbar gutter, where the gutter takes the padding's place: the far one, or the
+/// left one where the inline axis starts at the right.
 pub(crate) fn padding_clip_rect(content: LayoutRect, node: &LayoutNode) -> LayoutRect {
     let (gutter_columns, gutter_rows) = scrollbar_gutters(node);
     let padding = node.padding;
     let far = |gutter: u32, pad: u32| if gutter == 0 { i64::from(pad) } else { 0 };
-    let left = i64::from(content.x) - i64::from(padding.left);
+    let (left_gutter, right_gutter) =
+        if node.rtl { (gutter_columns, 0) } else { (0, gutter_columns) };
+    let left = i64::from(content.x) - far(left_gutter, padding.left);
     let top = i64::from(content.y) - i64::from(padding.top);
-    let right =
-        i64::from(content.x) + i64::from(content.width) + far(gutter_columns, padding.right);
+    let right = i64::from(content.x) + i64::from(content.width) + far(right_gutter, padding.right);
     let bottom =
         i64::from(content.y) + i64::from(content.height) + far(gutter_rows, padding.bottom);
     let clamp =

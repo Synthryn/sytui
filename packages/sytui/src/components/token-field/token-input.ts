@@ -8,7 +8,6 @@ import { ControlSizeContext, useControl, type TextSize } from "../shared/control
 import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
 import { FieldGroupContext, fieldBox } from "../shared/field-surface.ts";
 import { useHover } from "../shared/hover.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -81,7 +80,6 @@ export function TokenInput(props: TokenInputProps): ReactElement {
   if (state === null) throw new Error("A TokenInput belongs inside a TokenField");
   const form = useContext(FormStateContext);
   const control = useControl(props.size);
-  const { direction } = useLocale();
   const [typing, setTyping] = useState(false);
   const tags = useHandleRef();
   const [within, setWithin] = useState(false);
@@ -102,10 +100,7 @@ export function TokenInput(props: TokenInputProps): ReactElement {
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: mirrorRow(
-      `${fieldBox({ ...control, box }, textAway ? "data-[focus-visible]" : "focus-within")} flex flex-row flex-wrap gap-1 min-w-[12ch]`,
-      direction,
-    ),
+    defaultClassName: `${fieldBox({ ...control, box }, textAway ? "data-[focus-visible]" : "focus-within")} flex flex-row flex-wrap gap-1 min-w-[12ch]`,
     hasCaret: true,
   });
   const onKeyDown = (event: KeyboardEvent): void => {

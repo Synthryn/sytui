@@ -71,7 +71,7 @@ pub(crate) fn record<'a>(id: u32, declarations: &[(&'a str, &'a str)]) -> Progra
 
 pub(crate) fn lower(declarations: &[(&str, &str)]) -> LoweredSet {
     let program = record(1, declarations);
-    lower_programs(&[&program], None)
+    lower_programs(&[&program], None, false)
 }
 
 pub(crate) fn value<'a>(set: &'a LoweredSet, key: &str) -> Result<&'a LoweredValue, String> {
