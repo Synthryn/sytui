@@ -117,6 +117,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Right-to-left layout: `dir="rtl"`, CSS `direction` and a right-to-left locale mirror flex rows, grid columns, logical sides and alignment, and mixed text stands in the order a browser gives it.
 - `tailwind: { preset: "web" }` mounts a page written for a browser with its HTML tags and classes.
 - The `required` attribute type-checks on HTML form elements.
+- `layout: "pixels"` (or `SYTUI_LAYOUT=pixels`) places boxes at their CSS pixels where Kitty graphics draw the text. The default stays whole cells.
 
 ### Changed
 

@@ -14,6 +14,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `SYTUI_ESCAPE_TIMEOUT_MS` | typescript | positive whole milliseconds | 50; 1000 where the Kitty keyboard protocol is on | How long a lone Escape byte waits for the rest of a key sequence. Raise it over a slow SSH link when arrow or function keys turn into Escape and letters. |
 | `SYTUI_FILE_LINKS` | rust, typescript | `1` | off: a `file:` address is plain text | Writes local `file:` addresses as links. A click then opens whatever the address names on the machine of the terminal. |
 | `SYTUI_SHIFT_CLICK` | rust, typescript | `1` | off: the terminal keeps Shift+click for its own selection | Asks the terminal to report Shift+click to the app (XTSHIFTESCAPE), so it extends a selection in a text field. Shift then no longer selects terminal text. xterm and Ghostty honour it; Kitty cannot be changed. |
+| `SYTUI_LAYOUT` | typescript | `cells`, `pixels` | `cells` | `pixels` places boxes at their CSS pixels instead of on whole cells where Kitty graphics draw the text. |
 | `SYTUI_TEXT` | typescript | `pixel`, `terminal` | `pixel` | `terminal` draws all text with the terminal's font, also over Kitty graphics, which sends far fewer bytes over a slow link. |
 | `SYTUI_COLOR_SCHEME` | typescript | `dark`, `light` | what the terminal reports | Picks the colour scheme. `run()` and app options rank above it. |
 | `SYTUI_CONTRAST` | typescript | `more`, `less`, `no-preference` | the desktop setting, else no preference | Drives the `contrast-more:` and `contrast-less:` variants. |
