@@ -1,5 +1,8 @@
 /** The values of the theme's colour tokens, for what draws with colour channels instead of classes. */
-import { createContext, useContext, useSyncExternalStore } from "react";
+// A namespace import: React 17 has no `useSyncExternalStore`, and a named import of it would fail to
+// link before the version check can say so.
+import * as React from "react";
+import { createContext, useContext } from "react";
 import { useThemeScope } from "./theme-provider.ts";
 
 export interface ThemeColorSource {
@@ -18,5 +21,5 @@ export function useThemeValues(names: readonly string[]): string {
   const source = useContext(ThemeColorContext);
   const { scopeId } = useThemeScope();
   const read = (): string => names.map((name) => source?.read(scopeId, name) ?? "").join("\n");
-  return useSyncExternalStore(source?.subscribe ?? unsubscribed, read, read);
+  return React.useSyncExternalStore(source?.subscribe ?? unsubscribed, read, read);
 }
