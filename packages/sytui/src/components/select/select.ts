@@ -339,14 +339,12 @@ export function Select(props: SelectProps): ReactElement {
   const { isInvalid } = validation.displayValidation;
   const triggerProps: typeof trigger = {
     ...trigger,
+    ...(isInvalid ? { "aria-invalid": true } : {}),
+    ...(merged.isRequired === true ? { "aria-required": true } : {}),
     // The trigger is a field: the value on the left, whatever follows it (an arrow) at the right edge.
     ...(merged.size === undefined ? {} : { size: merged.size }),
     // The box follows the size in force on the trigger: its own, else the Select's.
-    look: (control) =>
-      cn(
-        `gap-2 min-w-[12ch] ${fieldBox(control, "data-[focus-visible]")}`,
-        isInvalid && invalidLook(control),
-      ),
+    look: triggerLook(isInvalid),
   };
   const valueProps: SelectValueProps = {
     id: valueId,
@@ -438,6 +436,14 @@ function readChildren(merged: SelectProps): unknown {
     isFocused: false,
     defaultChildren: undefined,
   });
+}
+
+function triggerLook(isInvalid: boolean): (control: Control) => string {
+  return (control) =>
+    cn(
+      `gap-2 min-w-[12ch] ${fieldBox(control, "data-[focus-visible]")}`,
+      isInvalid && invalidLook(control),
+    );
 }
 
 /** Focus keeps the border on a tall cell field and the error moves into the fill; one row has only its fill. */

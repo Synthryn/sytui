@@ -13,6 +13,7 @@ import type { Key, ListState, Node } from "react-stately";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
+import { itemPosition } from "../shared/collections/positions.ts";
 import type { CollectionSourceProps } from "../shared/collections/index.ts";
 import { useLocale } from "../shared/i18n.ts";
 import {
@@ -118,6 +119,7 @@ function TagRow(props: {
       "aria-label": tagProps["aria-label"] ?? (node.textValue || undefined),
       "aria-selected":
         state.selectionManager.selectionMode === "none" ? undefined : item.values.isSelected,
+      ...itemPosition(state.collection, node.key),
       ...resolved,
       // Focus on the remove button (a click) makes its tag the collection's focused one.
       onFocusWithin: () => {

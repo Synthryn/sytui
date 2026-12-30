@@ -13,42 +13,57 @@ export interface Preferences {
 /** Makes the caller's own error for a switch with a wrong value. */
 export type InvalidPreference = (name: string, expected: string) => Error;
 
+/** The value of an environment switch with a fixed set of values; unset and empty are absent. */
+function choice<const Value extends string>(
+  name: string,
+  value: string | undefined,
+  allowed: readonly Value[],
+  invalid: InvalidPreference,
+): Value | undefined {
+  if (value === undefined || value === "") return undefined;
+  const found = allowed.find((candidate) => candidate === value);
+  if (found === undefined)
+    throw invalid(name, `expected one of ${allowed.map((v) => `"${v}"`).join(", ")}`);
+  return found;
+}
+
+const SWITCH_VALUES = ["1", "0", "true", "false"] as const;
+
+/** An on/off switch such as `SYTUI_SCREEN_READER`; undefined when unset. */
+export function environmentSwitch(
+  env: Environment,
+  name: string,
+  invalid: InvalidPreference,
+): boolean | undefined {
+  const value = choice(name, env[name], SWITCH_VALUES, invalid);
+  return value === undefined ? undefined : value === "1" || value === "true";
+}
+
 /**
  * The `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST`, `SYTUI_COLOR_SCHEME` and `SYTUI_SCREEN_READER`
  * switches. A screen reader reads only terminal text, so its switch also stops animations and
  * draws with ASCII.
  */
 export function environmentPreferences(env: Environment, invalid: InvalidPreference): Preferences {
-  const choice = <const Value extends string>(
-    name: string,
-    value: string | undefined,
-    allowed: readonly Value[],
-  ): Value | undefined => {
-    if (value === undefined || value === "") return undefined;
-    const found = allowed.find((candidate) => candidate === value);
-    if (found === undefined)
-      throw invalid(name, `expected one of ${allowed.map((v) => `"${v}"`).join(", ")}`);
-    return found;
-  };
-  const motion = choice("SYTUI_REDUCED_MOTION", env.SYTUI_REDUCED_MOTION, [
-    "1",
-    "0",
-    "true",
-    "false",
-  ]);
-  const contrast = choice("SYTUI_CONTRAST", env.SYTUI_CONTRAST, ["more", "less", "no-preference"]);
-  const colorScheme = choice("SYTUI_COLOR_SCHEME", env.SYTUI_COLOR_SCHEME, ["dark", "light"]);
-  const reader = choice("SYTUI_SCREEN_READER", env.SYTUI_SCREEN_READER, [
-    "1",
-    "0",
-    "true",
-    "false",
-  ]);
+  const motion = environmentSwitch(env, "SYTUI_REDUCED_MOTION", invalid);
+  const contrast = choice(
+    "SYTUI_CONTRAST",
+    env.SYTUI_CONTRAST,
+    ["more", "less", "no-preference"],
+    invalid,
+  );
+  const colorScheme = choice(
+    "SYTUI_COLOR_SCHEME",
+    env.SYTUI_COLOR_SCHEME,
+    ["dark", "light"],
+    invalid,
+  );
+  const reader = environmentSwitch(env, "SYTUI_SCREEN_READER", invalid);
   return {
-    ...(motion === undefined ? {} : { reducedMotion: motion === "1" || motion === "true" }),
+    ...(motion === undefined ? {} : { reducedMotion: motion }),
     ...(contrast === undefined ? {} : { contrast }),
     ...(colorScheme === undefined ? {} : { colorScheme }),
-    ...(reader === "1" || reader === "true" ? { ascii: true, reducedMotion: true } : {}),
+    ...(reader === true ? { ascii: true, reducedMotion: true } : {}),
   };
 }
 

@@ -1,42 +1,76 @@
 import { environmentValue } from "./env/env.ts";
 import { fieldEcho, type LinearFieldSource } from "./linear-echo.ts";
 import type { SytuiFrameAccessibility, SytuiOutputStream } from "./facade-types.ts";
+import {
+  describeNode,
+  errorWords,
+  focusLine,
+  rowLine,
+  rowWords,
+  spokenValue,
+  validated,
+  type FrameNode,
+} from "./linear-speech.ts";
 import type { RunOptions } from "./react-app.ts";
+import { startTimer, type Timer } from "./runtime/timers.ts";
 
-type FrameNode = SytuiFrameAccessibility["accessibility"]["nodes"][number];
 type FrameObserver = (frame: SytuiFrameAccessibility) => void;
-
-/** `name, role[, state]`, what a screen reader says of a control. */
-function describeNode(node: FrameNode): string {
-  const { state } = node;
-  return [
-    node.name,
-    node.role,
-    state.disabled ? "disabled" : "",
-    state.pressed === true ? "pressed" : "",
-    state.checked === true ? "checked" : "",
-    state.selected ? "selected" : "",
-    state.expanded === true ? "expanded" : "",
-  ]
-    .filter((part) => part !== "")
-    .join(", ");
-}
+/** A frame observer that may have a line waiting; `stop` drops it. */
+type FrameSpeaker = FrameObserver & { stop(): void };
 
 /** Echoes the focused text field between the spoken lines. */
 type FieldEcho = Pick<ReturnType<typeof fieldEcho>, "focus" | "say" | "draw">;
 
+/** How long a focused control's value rests before it is said, so a held key gives one line. */
+const VALUE_QUIET_MS = 250;
+
+/** Says a value once it stops changing; `flush` says one still resting, `stop` drops it. */
+function restingValue(say: (text: string) => void) {
+  let timer: Timer | undefined;
+  let held = "";
+  const stop = (): void => {
+    timer?.cancel();
+    timer = undefined;
+  };
+  const flush = (): void => {
+    if (timer === undefined) return;
+    stop();
+    say(held);
+  };
+  return {
+    stop,
+    flush,
+    rest(text: string): void {
+      stop();
+      held = text;
+      timer = startTimer(flush, VALUE_QUIET_MS, { unref: true });
+    },
+  };
+}
+
+/** What the last frame left said, so that only a change of it is said again. */
+interface Said {
+  focus: string;
+  value: string;
+  error: string;
+  row: string;
+}
+
 /**
  * Turns committed frames into plain lines: the focused control when focus or its state changes, a
- * dialog's name and its description or text when it opens, and each live region's new text. A live text that only grew is spoken from where it was left. With an
- * `echo`, the focused text field stays on the last line, shown once per frame.
+ * changed value once it rests, the error of an invalid control once, the row its
+ * `aria-activedescendant` names when another one is named or its state changes, a dialog's name
+ * and its description or text when it opens, and each live region's new text. A live text that
+ * only grew is spoken from where it was left. With an `echo`, the focused text field stays on the
+ * last line, or returns to it after a quiet moment.
  */
 export function frameSpeaker(
   emit: (line: string) => void,
   echo?: FieldEcho,
   fields?: () => LinearFieldSource | undefined,
-): FrameObserver {
+): FrameSpeaker {
   const spoken = new Map<string, string>();
-  let focus = "";
+  const said: Said = { focus: "", value: "", error: "", row: "" };
   let dialogs: readonly string[] = [];
   const say = (text: string): void => {
     // Application text never reaches the terminal as control sequences.
@@ -45,31 +79,74 @@ export function frameSpeaker(
     if (echo === undefined) emit(line);
     else echo.say(line);
   };
-  return ({ accessibility }) => {
-    const focused = accessibility.nodes.find((node) => node.id === accessibility.focusedNodeId);
-    const described = focused === undefined ? "" : describeNode(focused);
-    const node = focused === undefined ? null : BigInt(focused.id);
-    const field = node === null ? null : (fields?.()?.field(node) ?? null);
-    echo?.focus(node, focused?.name.replace(/[\p{Cc}\s]+/gu, " ").trim() ?? "", field);
+  const resting = restingValue((text) => {
+    say(text);
+    echo?.draw();
+  });
+
+  /** Says the dialogs that opened; true when one of them holds the focus itself. */
+  const openDialogs = (nodes: readonly FrameNode[], focused: FrameNode | undefined): boolean => {
     const open: string[] = [];
     let announced = false;
-    for (const dialog of accessibility.nodes) {
+    for (const dialog of nodes) {
       if (dialog.role !== "dialog" && dialog.role !== "alertdialog") continue;
       open.push(dialog.id);
       if (dialogs.includes(dialog.id)) continue;
+      resting.flush();
       say(describeNode(dialog));
       say(dialog.description ?? fields?.()?.dialogBody(BigInt(dialog.id)) ?? "");
-      // A dialog that holds the focus itself has just been said.
-      if (dialog === focused) announced = true;
+      if (dialog.id === focused?.id) announced = true;
     }
     // Where the focus returns is said even when it reads like the last control in the dialog.
-    if (dialogs.some((id) => !open.includes(id))) focus = "";
+    if (dialogs.some((id) => !open.includes(id))) said.focus = "";
     dialogs = open;
-    if (described !== focus) {
-      focus = described;
-      if (!announced) say(described);
+    return announced;
+  };
+  /** The focused control when it reads differently; a changed value alone once it rests. */
+  const focusChange = (focused: FrameNode | undefined, echoed: boolean, announced: boolean) => {
+    const described = focused === undefined ? "" : describeNode(focused);
+    const value = focused === undefined ? "" : spokenValue(focused, echoed);
+    if (described !== said.focus) {
+      resting.flush();
+      said.focus = described;
+      said.value = value;
+      if (!announced && focused !== undefined) say(focusLine(focused, value));
+    } else if (value !== said.value) {
+      said.value = value;
+      resting.rest(value);
     }
-    for (const update of accessibility.liveUpdates) {
+  };
+  /** The row the focused control highlights without leaving it. */
+  const rowChange = (nodes: readonly FrameNode[], focused: FrameNode | undefined): void => {
+    const id = focused?.state.activeDescendant;
+    const active = id === undefined ? undefined : nodes.find((node) => node.id === id);
+    const row = active === undefined ? "" : `${focused?.id} ${active.id} ${rowWords(active)}`;
+    if (row === said.row) return;
+    said.row = row;
+    if (active === undefined) return;
+    resting.flush();
+    say(rowLine(active));
+  };
+  const speak = ({ accessibility }: SytuiFrameAccessibility): void => {
+    const { nodes, liveUpdates } = accessibility;
+    const found = nodes.find((node) => node.id === accessibility.focusedNodeId);
+    const focused = found === undefined ? undefined : validated(found, nodes);
+    const node = focused === undefined ? null : BigInt(focused.id);
+    const field = node === null ? null : (fields?.()?.field(node) ?? null);
+    echo?.focus(node, focused?.name.replace(/[\p{Cc}\s]+/gu, " ").trim() ?? "", field);
+    const announced = openDialogs(nodes, focused);
+    focusChange(focused, field !== null, announced);
+    const error =
+      focused?.state.invalid === true ? `${focused.id} ${focused.description ?? ""}` : "";
+    if (error !== said.error) {
+      said.error = error;
+      // A dialog's own description has just been said with its name.
+      if (focused !== undefined && error !== "" && !announced) {
+        say(errorWords(focused, liveUpdates));
+      }
+    }
+    rowChange(nodes, focused);
+    for (const update of liveUpdates) {
       const before = spoken.get(update.nodeId);
       spoken.set(update.nodeId, update.text);
       const grown = before !== undefined && update.text.startsWith(before);
@@ -79,6 +156,7 @@ export function frameSpeaker(
     }
     echo?.draw();
   };
+  return Object.assign(speak, { stop: resting.stop });
 }
 
 const PASTE_MODE_ON = "\u001b[?2004h";
@@ -146,7 +224,10 @@ export function linearOptions(options: RunOptions, terminal: SytuiOutputStream):
     columns: () => terminal.columns ?? 80,
     field: (node) => fields?.field(node) ?? null,
   });
-  const followPasteMode = pasteModeFollower(terminal, echo.close);
+  const followPasteMode = pasteModeFollower(terminal, () => {
+    speak.stop();
+    echo.close();
+  });
   let fields: LinearFieldSource | undefined;
   const speak = frameSpeaker(
     (line) => void terminal.write(`${line}\r\n`),

@@ -1,5 +1,6 @@
 import { graphemeBoundaries } from "./controllers/text-input-graphemes.ts";
 import { DEFAULT_UNICODE_PROFILE, unicodeProfileCellWidth } from "./core/unicode-profile.ts";
+import { startTimer, type Timer } from "./runtime/timers.ts";
 
 /** What a focused text field holds; a masked field's value is never given. */
 export interface LinearField {
@@ -35,6 +36,9 @@ interface Field {
   readonly masked: boolean;
 }
 
+/** How long nothing is said before a line that speech ended is written again. */
+const QUIET_MS = 1000;
+
 /** Application text never reaches the terminal as control sequences. */
 function printable(text: string): string {
   return text.replace(/[\p{Cc}\u2028\u2029]/gu, " ");
@@ -52,7 +56,8 @@ function cells(text: string): number {
 
 /**
  * The line of the focused text field, `name: value`, as a shell prompt shows what is typed: every
- * other line ends it first and `draw` shows it again.
+ * other line ends it first. `draw` writes it again when the value has changed since, else only once
+ * nothing has been said for a moment: a screen reader would read it after every line.
  */
 export function fieldEcho(output: FieldEchoOutput) {
   let current: Field | null = null;
@@ -60,6 +65,14 @@ export function fieldEcho(output: FieldEchoOutput) {
   let shown: string | null = null;
   /** The value a pipe was last given; a masked field's notice counts as given. */
   let sent: string | null = null;
+  /** The value on the line that speech ended; null once the line is written again or left. */
+  let ended: string | null = null;
+  let quiet: Timer | undefined;
+
+  const hold = (): void => {
+    quiet?.cancel();
+    quiet = undefined;
+  };
 
   const end = (): void => {
     if (shown === null) return;
@@ -67,6 +80,8 @@ export function fieldEcho(output: FieldEchoOutput) {
     shown = null;
   };
   const say = (line: string): void => {
+    if (shown !== null) ended = shown;
+    hold();
     end();
     output.write(`${line}\r\n`);
   };
@@ -84,7 +99,8 @@ export function fieldEcho(output: FieldEchoOutput) {
     output.write(onOneRow && output.rewrites ? "\r\u001b[K" : "\r\n");
     output.write(prompt + to);
   };
-  const draw = (): void => {
+  /** `now` writes the line even though its value is the one speech ended. */
+  const draw = (now = false): void => {
     if (current === null) return;
     const { name, value, masked } = current;
     if (masked) {
@@ -95,6 +111,13 @@ export function fieldEcho(output: FieldEchoOutput) {
     if (!output.terminal) return;
     const prompt = `${name}: `;
     const text = printable(value);
+    if (shown === null && ended === text && !now) {
+      // Not restarted by later frames: an animating screen commits them without a pause.
+      quiet ??= startTimer(() => draw(true), QUIET_MS, { unref: true });
+      return;
+    }
+    hold();
+    ended = null;
     if (shown === null) output.write(prompt + text);
     else if (text !== shown) update(prompt, shown, text);
     shown = text;
@@ -105,12 +128,15 @@ export function fieldEcho(output: FieldEchoOutput) {
       const value = output.field(node)?.value ?? current.value;
       current = { ...current, value };
       if (output.terminal) {
-        draw();
+        // Only what was typed since the line was last on the terminal is shown once more.
+        if (printable(value) !== (shown ?? ended)) draw(true);
         end();
       } else if (value !== "" && value !== sent) say(`${name}: ${printable(value)}`);
     }
+    hold();
     current = null;
     sent = null;
+    ended = null;
   };
   return {
     /** The focused field of a frame; it ends the line of the field focus has left. */
@@ -126,7 +152,7 @@ export function fieldEcho(output: FieldEchoOutput) {
       if (current?.node !== node || current.masked || field.masked) return;
       current = { ...current, value: field.value };
       if (output.terminal) {
-        draw();
+        draw(true);
         end();
         return;
       }
@@ -134,7 +160,7 @@ export function fieldEcho(output: FieldEchoOutput) {
       sent = field.value;
     },
     say,
-    draw,
+    draw: (): void => draw(),
     close: leave,
   };
 }
