@@ -254,4 +254,39 @@ describe("Sidebar", () => {
     await view.user.press(view.getByRole("button", { name: "Toggle Sidebar" }));
     await vi.waitFor(() => expect(errors).toHaveLength(1));
   });
+
+  it("keeps the id and data attributes of SidebarContent", async () => {
+    const attributes: object = { id: "middle", "data-testid": "content" };
+    const view = await mount(
+      h(SidebarProvider, null, h(Sidebar, null, h(SidebarContent, attributes, h("span", null, "x")))),
+    );
+    view.getByTestId("content");
+  });
+
+  it("names a group by its label only when it has one, and lets the caller's name win", async () => {
+    const own: object = { "aria-labelledby": "theirs" };
+    const view = await mount(
+      h(
+        SidebarProvider,
+        null,
+        h(
+          Sidebar,
+          null,
+          h(
+            SidebarContent,
+            null,
+            h(SidebarGroup, null, h(SidebarGroupLabel, null, "Heading"), h("span", null, "a")),
+            h(SidebarGroup, null, h("span", null, "Bare")),
+            h(SidebarGroup, own, h(SidebarGroupLabel, null, "Other"), h("span", null, "c")),
+            h("span", { id: "theirs" }, "Theirs"),
+          ),
+        ),
+      ),
+    );
+    const groups = view
+      .accessibility()
+      .nodes.filter((node) => node.role === "group")
+      .map((node) => node.name);
+    expect(groups).toEqual(["Heading", "Bare", "Theirs"]);
+  });
 });
