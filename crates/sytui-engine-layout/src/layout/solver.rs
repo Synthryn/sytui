@@ -198,6 +198,8 @@ pub(crate) struct LayoutTree {
     inline: IdMap<u64, Vec<InlineKid>>,
     /// Those with an atomic box in a group.
     atom_holders: IdSet<u64>,
+    /// The runtime nodes of those boxes.
+    on_line: IdSet<u64>,
 }
 
 fn parent_context(node: &LayoutNode) -> ParentContext {
@@ -241,6 +243,7 @@ impl LayoutTree {
             no_stack: 0,
             inline: IdMap::default(),
             atom_holders: IdSet::default(),
+            on_line: IdSet::default(),
         })
     }
 

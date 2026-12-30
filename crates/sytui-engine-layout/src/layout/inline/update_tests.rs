@@ -9,7 +9,8 @@ use super::super::model::{
     LayoutPosition,
 };
 use super::super::style::{
-    LayoutDisplay, LayoutOverflowWrap, LayoutText, LayoutWhiteSpace, LayoutWordBreak,
+    LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutDisplay, LayoutOverflowWrap,
+    LayoutText, LayoutWhiteSpace, LayoutWordBreak,
 };
 use super::super::{LayoutAdapter, LayoutCache, LayoutRequest, LayoutResult, LayoutViewport};
 use super::{LayoutTextAlign, LayoutTextPolicy};
@@ -76,7 +77,7 @@ fn set_class(rng: &mut Rng, node: &mut LayoutNode) {
         set_policy(rng, policy);
         return;
     }
-    match rng.below(11) {
+    match rng.below(12) {
         0 => node.padding = edge(rng),
         1 => {
             node.border = edge(rng);
@@ -96,7 +97,15 @@ fn set_class(rng: &mut Rng, node: &mut LayoutNode) {
             let of = [LayoutLength::Auto, LayoutLength::Fixed(4), LayoutLength::Percent(5_000)];
             node.width = rng.one(&of);
         }
-        5 => node.height = rng.one(&[LayoutLength::Auto, LayoutLength::Fixed(2)]),
+        5 => {
+            node.height = rng.one(&[
+                LayoutLength::Auto,
+                LayoutLength::Fixed(2),
+                LayoutLength::Fixed(6),
+                LayoutLength::Percent(5_000),
+                LayoutLength::Percent(10_000),
+            ]);
+        }
         6 => {
             let of = [LayoutTextAlign::Start, LayoutTextAlign::Center, LayoutTextAlign::End];
             node.inline_flow.align = rng.one(&of);
@@ -104,7 +113,28 @@ fn set_class(rng: &mut Rng, node: &mut LayoutNode) {
         7 => node.overflow = rng.one(&[LayoutOverflow::Visible, LayoutOverflow::Clip]),
         8 => node.direction = rng.one(&[LayoutAxis::Row, LayoutAxis::Column]),
         9 => node.align = rng.one(&[LayoutAlign::Stretch, LayoutAlign::Center]),
-        _ => node.percent_bounds.max_width = rng.one(&[None, Some(5_000), Some(10_000)]),
+        10 => set_bound(rng, node),
+        _ => {
+            use LayoutCalcProperty as P;
+            let property = rng.one(&[P::Width, P::Height, P::MinHeight, P::MaxHeight]);
+            node.calc.retain(|calc| calc.property != property);
+            if rng.chance(70) {
+                let offset = -LayoutCalcLength::OFFSET_SCALE;
+                let length = LayoutCalcLength::Sum { basis_points: 10_000, offset };
+                node.calc.push(LayoutCalc { property, length });
+            }
+        }
+    }
+}
+
+fn set_bound(rng: &mut Rng, node: &mut LayoutNode) {
+    let share = rng.one(&[None, Some(5_000), Some(10_000)]);
+    let bounds = &mut node.percent_bounds;
+    match rng.below(4) {
+        0 => bounds.min_width = share,
+        1 => bounds.max_width = share,
+        2 => bounds.min_height = share,
+        _ => bounds.max_height = share,
     }
 }
 
@@ -364,7 +394,7 @@ fn an_updated_page_equals_a_fresh_one() {
     // Small pages first: they show a fault in the fewest nodes. The last ones have blocks enough
     // for the root to recognise its children in one pass.
     for (seeds, breadth, blocks, steps) in
-        [(0..200, 1, 1, 6), (400..700, 3, 2, 10), (1000..1010, 2, 24, 12)]
+        [(15000..23000, 3, 2, 12), (30000..30150, 2, 24, 12)]
     {
         failed.extend(seeds.filter_map(|seed| first_difference(seed, breadth, blocks, steps)));
     }
