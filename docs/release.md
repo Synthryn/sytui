@@ -50,7 +50,7 @@ For a terminal nobody has recorded, ask a user to run
 
 ## Cut a release
 
-1. `node scripts/version.mjs set <version>`. It also updates `Cargo.lock`, the dependency inventory
+1. `node scripts/version.mjs set <version>`. It also updates both `Cargo.lock` files, the dependency inventory
    and `THIRD-PARTY-NOTICES`.
 2. `pnpm run changelog`. It turns the written "Unreleased" section into the version section; with
    none written, git-cliff writes it from the commits since the last `v*` tag.
