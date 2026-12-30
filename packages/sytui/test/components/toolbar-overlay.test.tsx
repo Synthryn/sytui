@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Dialog } from "../../src/components/dialog/index.ts";
 import { DialogTrigger, Popover } from "../../src/components/popover/index.ts";
+import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
+import { Menu, MenuItem, MenuTrigger } from "../../src/components/menu/index.ts";
+import { Select, SelectValue } from "../../src/components/select/index.ts";
 import { Text } from "../../src/components/text/index.ts";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
 import { Toolbar } from "../../src/components/toolbar/index.ts";
@@ -71,6 +74,60 @@ describe("keys inside a Toolbar", () => {
     await waitFor(() => expect(view.queryByText("only words")).toBeNull());
     expect(focusedName(view)).toBe("Open");
   });
+
+  it.each([
+    [
+      "Menu",
+      h(
+        MenuTrigger,
+        null,
+        h(Button, null, "Open"),
+        h(
+          Popover,
+          null,
+          h(Menu, null, h(MenuItem, { id: "one" }, "one"), h(MenuItem, { id: "two" }, "two")),
+        ),
+      ),
+    ],
+    [
+      "Select",
+      h(
+        Select,
+        { "aria-label": "Open" },
+        h(Button, null, h(SelectValue)),
+        h(
+          Popover,
+          null,
+          h(
+            ListBox,
+            null,
+            h(ListBoxItem, { id: "one" }, "one"),
+            h(ListBoxItem, { id: "two" }, "two"),
+          ),
+        ),
+      ),
+    ],
+  ])(
+    "stay in the list of a %s, and work in the toolbar again once it closes",
+    async (_, control) => {
+      const view = await mount(
+        h(Toolbar, { "aria-label": "Tools" }, control, h(Button, null, "behind")),
+        { columns: 40, rows: 12 },
+      );
+      // The first Tab only shows the focus ring.
+      await view.user.keyboard("{Tab}{ArrowDown}");
+      await view.findByText("two");
+      expect(focusedName(view)).toBe("one");
+      await view.user.keyboard("{ArrowRight}");
+      expect(focusedName(view)).toBe("one");
+      await view.user.keyboard("{ArrowDown}");
+      expect(focusedName(view)).toBe("two");
+      await view.user.keyboard("{Escape}");
+      await waitFor(() => expect(view.queryByText("two")).toBeNull());
+      await view.user.keyboard("{ArrowRight}");
+      expect(focusedName(view)).toBe("behind");
+    },
+  );
 
   it("chooses a radio with an arrow without also moving past it", async () => {
     const view = await mount(
