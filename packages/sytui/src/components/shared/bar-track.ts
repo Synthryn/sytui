@@ -201,12 +201,14 @@ export function BarTrack(props: BarTrackProps): ReactElement {
         ? wholeCells(percentage / 100, barWidth)
         : trackGlyphs(percentage / 100, barWidth, ascii ? "ascii" : "block");
   const lead = percentage === undefined ? (ascii ? "-" : " ").repeat(before) : "";
+  // Without colour the track's fill is gone: a light line shows how far the bar goes.
+  const bare = (text: string): string => (noColor ? text.replaceAll(" ", "─") : text);
   const restClass = cn(ascii ? ASCII_REST_CLASS_NAME : BAR_TRACK_CLASS_NAME, props.className);
   const fillClass = cn(ascii ? ASCII_FILL_CLASS_NAME : BAR_FILL_CLASS_NAME, props.fillClassName);
   const parts = [
-    createElement("span", { key: "lead", className: restClass }, lead),
+    createElement("span", { key: "lead", className: restClass }, bare(lead)),
     createElement("span", { key: "fill", className: fillClass }, filled),
-    createElement("span", { key: "rest", className: restClass }, rest),
+    createElement("span", { key: "rest", className: restClass }, bare(rest)),
   ];
   return createElement(
     "div",

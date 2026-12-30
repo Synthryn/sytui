@@ -166,7 +166,7 @@ describe("field size", () => {
     expect([edge(0), edge(2)]).toEqual([focused, focused]);
   });
 
-  it("a tall field on cells is a solid fill at rest, and stops inside its line when focused or invalid", async () => {
+  it("a tall field on cells is a solid fill in every state, with a line over it when focused or invalid", async () => {
     const view = await mount(
       column(
         h(Input, { "aria-label": "Name", defaultValue: "abc" }),
@@ -180,11 +180,12 @@ describe("field size", () => {
     const inside = (row: number): unknown => view.cellAt(row, 3).background;
     const fill = inside(1);
     expect([edge(0), edge(1), edge(2)]).toEqual([fill, fill, fill]);
-    expect(edge(3)).not.toEqual(inside(4));
-    expect(edge(4)).toEqual(edge(3));
+    expect([edge(3), edge(4)]).toEqual([inside(4), inside(4)]);
+    const line = (row: number): unknown => view.cellAt(row, 0).foreground;
+    expect(line(4)).not.toEqual(edge(4));
     await view.user.keyboard("{Tab}{Tab}");
-    expect(edge(1)).not.toEqual(inside(1));
-    expect(edge(0)).toEqual(edge(1));
+    expect([edge(0), edge(1), edge(2)]).toEqual([inside(1), inside(1), inside(1)]);
+    expect(line(1)).not.toEqual(edge(1));
   });
 
   it("a field's Group is the three-row box: the steppers sit on the text row and a click on one steps", async () => {

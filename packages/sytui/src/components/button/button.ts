@@ -2,6 +2,7 @@ import { cn } from "../../jsx/class-names.ts";
 import { FieldGroupContext } from "../shared/field-surface.ts";
 import { createElement, useContext, type ReactElement, type ReactNode, type Ref } from "react";
 import { SpinnerGlyph } from "../spinner/spinner.ts";
+import { useNoColor } from "../../react/root-context.ts";
 import { useNoColorBrackets } from "../shared/no-color-brackets.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
@@ -45,7 +46,7 @@ function joinedText(children: ReactNode): ReactNode {
 
 /**
  * A pending button keeps its label and width: the spinner turns just before the label, in the padding.
- * `tight`: that padding is one column, so the spinner leaves no gap before the label.
+ * `tight`: the spinner leaves no gap before the label, where the padding has no column to spare.
  */
 function pendingContent(label: ReactNode, tight: boolean): ReactNode {
   return createElement(
@@ -140,7 +141,7 @@ const STATES =
 
 /** The look of a button by variant (theme tokens only); height and padding come from `useControl`. */
 const buttonVariants = variants({
-  base: `${CENTRED} w-fit gap-2 ${STATES}`,
+  base: `${CENTRED} relative w-fit gap-2 ${STATES}`,
   variants: {
     variant: {
       primary:
@@ -211,8 +212,14 @@ export function Button(props: ButtonProps): ReactElement {
       ),
   });
   const { children, ...rest } = resolved;
-  // The brackets stand a gap away from the label.
-  const labelled = useNoColorBrackets(joinedText(children), "");
+  const label = joinedText(children);
+  const noColor = useNoColor();
+  // Around the pending wrapper, which is positioned itself: the brackets stand at the button's edges.
+  const labelled = useNoColorBrackets(
+    // Without colour the spinner stands close to the label, clear of the bracket.
+    isPending ? pendingContent(label, tight || noColor) : label,
+    merged.look === undefined && typeof merged.className !== "function",
+  );
   return createElement(
     "div",
     toIntrinsicProps({
@@ -235,6 +242,6 @@ export function Button(props: ButtonProps): ReactElement {
       role: merged.role ?? "button",
       ref: focusRef,
     }),
-    isPending ? pendingContent(labelled, tight) : labelled,
+    labelled,
   );
 }

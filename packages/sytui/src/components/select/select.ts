@@ -342,12 +342,12 @@ export function Select(props: SelectProps): ReactElement {
   const { isInvalid } = validation.displayValidation;
   const triggerProps: typeof trigger = {
     ...trigger,
-    ...(isInvalid ? { "aria-invalid": true } : {}),
+    ...(isInvalid ? { "aria-invalid": true, "data-invalid": "true" } : {}),
     ...(merged.isRequired === true ? { "aria-required": true } : {}),
     // The trigger is a field: the value on the left, whatever follows it (an arrow) at the right edge.
     ...(merged.size === undefined ? {} : { size: merged.size }),
     // The box follows the size in force on the trigger: its own, else the Select's.
-    look: triggerLook(isInvalid),
+    look: triggerLook,
   };
   const valueProps: SelectValueProps = {
     id: valueId,
@@ -441,20 +441,13 @@ function readChildren(merged: SelectProps): unknown {
   });
 }
 
-function triggerLook(isInvalid: boolean): (control: Control) => string {
-  return (control) =>
-    cn(
-      `gap-2 min-w-[12ch] ${fieldBox(control, "data-[focus-visible]")}`,
-      isInvalid && invalidLook(control),
-    );
-}
-
-/** Focus keeps the border on a tall cell field and the error moves into the fill; one row has only its fill. */
-function invalidLook({ drawing, size }: Control): string {
-  if (drawing !== "cells") return "inset-ring-destructive";
-  return size === "small"
-    ? "bg-destructive text-destructive-foreground data-[focus-visible]:bg-destructive data-[focus-visible]:text-destructive-foreground data-[hovered]:data-[focus-visible]:bg-destructive data-[hovered]:data-[focus-visible]:text-destructive-foreground data-[focus-visible]:underline"
-    : "border-destructive data-[focus-visible]:border-ring data-[focus-visible]:bg-destructive/25";
+function triggerLook(control: Control): string {
+  const placeholder =
+    control.drawing === "cells" && control.size === "small"
+      ? // The fill of a focused or invalid row carries the placeholder, as it carries a value.
+        "data-[focus-visible]:**:data-[empty]:text-ring-foreground data-[invalid]:**:data-[empty]:text-destructive-foreground data-[invalid]:data-[focus-visible]:**:data-[empty]:text-ring-foreground"
+      : "";
+  return cn(`gap-2 min-w-[12ch] ${fieldBox(control, "data-[focus-visible]")}`, placeholder);
 }
 
 function widthOf(handle: RefObject<DirectHandle | null>): number | undefined {

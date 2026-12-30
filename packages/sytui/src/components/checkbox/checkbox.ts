@@ -1,6 +1,5 @@
 import type { ToggleState } from "react-stately/useToggleState";
 import type { FormValidation } from "../form/form-validation.ts";
-import { REQUIRED_MARKER } from "../label/label.ts";
 import { useValueField } from "../form/use-value-field.ts";
 import type { ValidationBehavior } from "../form/form-context.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
@@ -17,6 +16,7 @@ import {
   useSelectionControl,
   type SelectionControl,
   useSelectionRoot,
+  useStateMarker,
   type SelectionGlyphSet,
   type SelectionInteractionProps,
 } from "../shared/selection-control.ts";
@@ -184,7 +184,7 @@ export function Checkbox(props: CheckboxProps): ReactElement {
         ? createElement("span", { key: "indicator", className: tone }, glyph)
         : checkboxMark(values, isIndeterminate, drawing),
     control,
-    marker: merged.isRequired === true ? REQUIRED_MARKER : undefined,
+    marker: useStateMarker(merged.isRequired === true, isInvalid),
     state: {
       // The host publishes a boolean `checked`; "mixed" is kept for the React tree and style evidence.
       "aria-checked": isIndeterminate ? "mixed" : isSelected,

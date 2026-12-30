@@ -252,6 +252,14 @@ export interface SliderTrackProps extends RenderProps<SliderTrackRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
+/** Without colour the cells of the bar and its fill are blank: a line shows where the thumb can go. */
+const bareLine = (horizontal: boolean, ascii: boolean): ReactElement =>
+  createElement(
+    "div",
+    { className: "absolute top-0 left-0 right-0 bottom-0 overflow-hidden", "aria-hidden": true },
+    horizontal ? (ascii ? "-" : "─").repeat(512) : (ascii ? "|\n" : "│\n").repeat(128),
+  );
+
 /** A press moves the nearest thumb, which then follows the pointer until release, wherever it is. */
 export function SliderTrack(props: SliderTrackProps): ReactElement {
   const { state, orientation, isDisabled, mirrored, thumbs, paint } = useParts("SliderTrack");
@@ -323,6 +331,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
         fill,
       )
     : null;
+  const line = noColor && !pixelRoute ? bareLine(horizontal, ascii) : null;
   return createElement(
     "div",
     toIntrinsicProps({
@@ -338,6 +347,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
       ref,
     }),
     ...(pixel ? [rail] : paint === undefined ? [fill] : []),
+    line,
     thumbsBox,
   );
 }

@@ -53,7 +53,7 @@ export interface SwitchProps extends SelectionInteractionProps, RenderProps<Swit
 export const SwitchContext = createSlotContext<SwitchProps, DirectHandle>();
 
 const SWITCH_CLASS_NAME =
-  "inline-flex flex-row gap-1 text-foreground data-[focus-visible]:underline data-[disabled]:text-muted-foreground";
+  "inline-flex flex-row items-center gap-1 text-foreground data-[focus-visible]:underline data-[disabled]:text-muted-foreground";
 
 export function Switch(props: SwitchProps): ReactElement {
   const [merged, ref] = useContextProps(props, SwitchContext);

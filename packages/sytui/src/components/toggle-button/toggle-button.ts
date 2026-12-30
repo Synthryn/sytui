@@ -1,4 +1,5 @@
 import { omitUndefined } from "../../runtime/optional.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { createElement, useContext, type ReactElement, type Ref } from "react";
 import { useToggleState } from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
@@ -114,10 +115,16 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: `${TOGGLE_BUTTON_CLASS_NAME} ${focusRing(control)} ${control.box} ${control.padding}`,
+    // Merged so that the width of an `icon` box wins over `w-fit`.
+    defaultClassName: cn(
+      TOGGLE_BUTTON_CLASS_NAME,
+      focusRing(control),
+      control.box,
+      control.padding,
+    ),
   });
   const { children, ...rest } = resolved;
-  const labelled = useNoColorBrackets(children);
+  const labelled = useNoColorBrackets(children, typeof merged.className !== "function");
   return createElement(
     "div",
     toIntrinsicProps({

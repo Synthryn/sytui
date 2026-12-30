@@ -559,6 +559,9 @@ function htmlOptions(preflight: boolean | undefined, preset: AppTailwindOptions[
   return { preflight: preflight ?? true, onRewrite };
 }
 
+const hasFewColors = (depth: string | undefined): boolean =>
+  depth === "ansi16" || depth === "monochrome";
+
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
@@ -580,6 +583,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
       return styleEnvironment?.noColor === true || styleEnvironment?.colorDepth === "monochrome";
     },
     ascii,
+    fewColors: () => hasFewColors(style().styleEnvironment?.colorDepth),
   });
 
   const profiler = options.profile === undefined ? undefined : new FrameProfiler(options.profile);

@@ -157,6 +157,8 @@ export function TokenInput(props: TokenInputProps): ReactElement {
         Input,
         omitUndefined({
           ...field.fieldProps,
+          // The box's size: a small one fills for focus and error, which its placeholder must be read on.
+          size: control.size === "icon" ? "default" : control.size,
           value: state.draft,
           onChange: state.edit,
           onKeyDown,
