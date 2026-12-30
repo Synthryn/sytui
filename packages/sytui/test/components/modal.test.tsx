@@ -511,4 +511,18 @@ describe("Modal and Dialog", () => {
       view.getByText("more");
     });
   });
+
+  it("draws a paragraph of several elements as on the page", async () => {
+    const paragraph = h(
+      "div",
+      { className: "w-[10ch]" },
+      "aaaa ",
+      h("span", { className: "font-bold" }, "bbbb cccc"),
+      " dd",
+    );
+    const view = await mount(page({ modal: { isOpen: true }, body: paragraph }), SIZE);
+    const lines = view.frame().split("\n").map((line) => line.replaceAll(/[│ ]+/gu, " ").trim());
+    expect(lines).toContain("aaaa bbbb");
+    expect(lines).toContain("cccc dd");
+  });
 });
