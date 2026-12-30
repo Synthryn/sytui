@@ -164,7 +164,45 @@ describe("graphics", () => {
     expect(detect({ TERM: "xterm-256color" }).graphics.renderer.value).toBe("unknown");
   });
 
-  it("keeps a Rex session on cells by default and probes Kitty when opted in", () => {
+  it.each([
+    [{ TERM_PROGRAM_VERSION: "1.0.1" }, null, "rex", "direct", "kitty"],
+    [{ TERM_PROGRAM_VERSION: "1.1.0-preview.1" }, null, "rex", "direct", "kitty"],
+    [{ TERM_PROGRAM_VERSION: "1.0.0" }, null, "rex", "multiplexer", "cell"],
+    [{ TERM_PROGRAM_VERSION: "0.12.3" }, null, "rex", "multiplexer", "cell"],
+    [{}, null, "rex", "multiplexer", "cell"],
+    [{}, "rex 1.0.1", "rex", "direct", "kitty"],
+    [{ TERM_PROGRAM_VERSION: "1.0.1" }, "rex 0.9.0", "rex", "multiplexer", "cell"],
+    [{ TERM_PROGRAM_VERSION: "1.0.1" }, "kitty(0.51.1)", null, "direct", "kitty"],
+  ])("reads Rex with %j answering %s", (variables, version, multiplexer, route, renderer) => {
+    const rex = detectEnvironment({
+      environment: { REX_BLOCK: "b1", TERM_PROGRAM: "rex", ...variables },
+      replies: {
+        version,
+        keyboardProtocol: true,
+        primaryAttributes: null,
+        secondaryAttributes: null,
+        graphicsAttributes: null,
+        colorScheme: null,
+      },
+    });
+    expect(rex.graphics.route.value).toBe(route);
+    expect(rex.graphics.renderer.value).toBe(renderer);
+    expect(rex.multiplexer.value).toBe(multiplexer);
+  });
+
+  it("keeps cells in Rex when they are asked for, and in a tmux inside it", () => {
+    const pane = { REX_BLOCK: "b1", TERM_PROGRAM: "rex", TERM_PROGRAM_VERSION: "1.0.1" };
+    expect(detect({ ...pane, SYTUI_RENDERER: "cell" }).graphics).toMatchObject({
+      route: { value: "cell-override" },
+      renderer: { value: "cell" },
+    });
+    expect(detect({ ...pane, TMUX: "x", TERM_PROGRAM: "tmux" }).graphics.renderer.value).toBe(
+      "cell",
+    );
+    expect(detect({ ...pane, SSH_TTY: "x" }).graphics.route.value).toBe("ssh");
+  });
+
+  it("keeps a Rex without a version on cells and probes Kitty when opted in", () => {
     const rex = detectEnvironment({
       environment: { REX_SESSION: "s", REX_SERVER: "unix://x", TERM: "xterm-256color" },
       capabilities: { get: () => record("unknown") },

@@ -598,6 +598,7 @@ impl NativeTerminal {
             return runtime_error.map_or(Ok(()), Err);
         }
         self.settle_awaited_tmux_name();
+        self.rule_out_pictures();
         if self.geometry_probe.is_none()
             && self.cursor_probe.is_none()
             && self.sync_probe.is_none()

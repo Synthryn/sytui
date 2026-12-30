@@ -22,7 +22,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `SYTUI_REDUCED_MOTION` | typescript | `1`, `0`, `true`, `false` | the desktop setting, else off | Stops animations; drives the `motion-reduce:` variant. |
 | `SYTUI_SCREEN_READER` | typescript | `1`, `0`, `true`, `false` | off | Draws every character as terminal text a screen reader can reach: the cell renderer, ASCII borders and icons, and no animations. |
 | `SYTUI_LOCALE` | typescript | BCP 47 tag | derived from `LC_ALL`, `LC_MESSAGES`, `LANG` | Locale components format with. |
-| `SYTUI_GRAPHICS` | rust, typescript | `kitty` | unset | Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it or `SYTUI_RENDERER=kitty`. |
+| `SYTUI_GRAPHICS` | rust, typescript | `kitty` | unset | Declares that the terminal behind tmux shows Kitty graphics. It also asks for them in a Rex before 1.0.1, which stays on the cell renderer without it or `SYTUI_RENDERER=kitty`. |
 | `SYTUI_IMAGE_COLOR_SPACE` | rust | `srgb`, `display-p3` | Display P3 on Ghostty on macOS, otherwise sRGB | Color space of uploaded image samples. |
 | `SYTUI_SETTLED_FD` | typescript | a file descriptor, 3 or above | unset | The app writes the line `settled` to it once its first screen is final: pictures proven or ruled out, the screen painted and no image upload outstanding. For recorders. |
 | `SYTUI_DEV` | typescript | `1` | unset | Set by `sytui dev` on the app it restarts; apps can read it to know they run under the dev command. |
@@ -34,7 +34,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `COLORTERM` | rust, typescript | `truecolor`, `24bit`, ... | unset | Color depth evidence. |
 | `FORCE_COLOR` | rust | `3`; other values are ignored | unset | States that the terminal shows 24-bit colour, also under GNU screen. |
 | `TERM_PROGRAM` | rust, typescript | terminal program name | unset | Terminal identity evidence for capability decisions and `useEnvironment()`; `tmux` names the multiplexer, not the terminal; `rex` names Rex. |
-| `TERM_PROGRAM_VERSION` | typescript | version | unset | tmux version evidence: hyperlinks are forwarded from tmux 3.4. |
+| `TERM_PROGRAM_VERSION` | rust, typescript | version | unset | tmux version evidence: hyperlinks are forwarded from tmux 3.4. In Rex, whether it is a version that draws pictures, until it has answered. |
 | `LC_ALL` | rust, typescript | locale such as `de_DE.UTF-8` | unset | First choice for the locale and the character-set evidence. |
 | `LC_CTYPE` | rust | locale | unset | Character-set evidence. |
 | `LC_MESSAGES` | typescript | locale | unset | Locale fallback after `LC_ALL`. |

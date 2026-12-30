@@ -194,7 +194,7 @@ pub use kitty_probe::{
     KittyQueryId, KittyQueryIdAllocator, KittyStaticProbe, KittyStaticProbeRequest,
     MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, TerminalIdentity,
     is_device_attributes, kitty_static_probe_deadline_ms, parse_device_attributes,
-    parse_kitty_reply, parse_kitty_reply_payload,
+    parse_kitty_reply, parse_kitty_reply_payload, rex_draws_pictures,
 };
 pub use kitty_profile::{KittyStaticFeature, KittyStaticProfile};
 pub use kitty_stacking::{

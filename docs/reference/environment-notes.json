@@ -78,7 +78,7 @@
     "SYTUI_GRAPHICS": {
       "values": "`kitty`",
       "default": "unset",
-      "effect": "Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it or `SYTUI_RENDERER=kitty`."
+      "effect": "Declares that the terminal behind tmux shows Kitty graphics. It also asks for them in a Rex before 1.0.1, which stays on the cell renderer without it or `SYTUI_RENDERER=kitty`."
     },
     "SYTUI_IMAGE_COLOR_SPACE": {
       "values": "`srgb`, `display-p3`",
@@ -138,7 +138,7 @@
     "TERM_PROGRAM_VERSION": {
       "values": "version",
       "default": "unset",
-      "effect": "tmux version evidence: hyperlinks are forwarded from tmux 3.4."
+      "effect": "tmux version evidence: hyperlinks are forwarded from tmux 3.4. In Rex, whether it is a version that draws pictures, until it has answered."
     },
     "LC_ALL": {
       "values": "locale such as `de_DE.UTF-8`",
