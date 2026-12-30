@@ -465,6 +465,13 @@ describe("page contents", () => {
     }
   });
 
+  it("draws each example whole inside its card", async () => {
+    const view = await mount(120, 160, "checkbox");
+    // Words that only the example cards hold.
+    for (const word of ["Accept the terms", "Required consent", "Notify me by", "Push"])
+      expect(view.frame(), word).toContain(word);
+  });
+
   it("shows a fallback for a preview that fails, and the preview again once repaired", async () => {
     const view = await mount(120, 60, "error-boundary");
     await view.user.press(view.getByRole("button", { name: "Break the preview" }));

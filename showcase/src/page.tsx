@@ -257,7 +257,7 @@ function Gallery({
             <Panel key={label} label={label} className="flex-1 min-w-0">
               <PanelHead title={title} />
               <div
-                className={`flex flex-col flex-1 overflow-hidden px-4 py-4 ${pixels ? "m-1 rounded-lg" : ""} ${STAGE}`}
+                className={`flex flex-col grow overflow-hidden px-4 py-4 ${pixels ? "m-1 rounded-lg" : ""} ${STAGE}`}
               >
                 <Demo />
               </div>
