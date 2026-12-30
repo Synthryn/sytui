@@ -101,11 +101,7 @@ describe("HTML element vocabulary", () => {
       </div>,
     );
     h.take();
-    expect(primed.flat().toSorted()).toEqual([
-      "block",
-      "break-words font-bold p-1",
-      "hidden",
-    ]);
+    expect(primed.flat().toSorted()).toEqual(["block", "break-words font-bold p-1", "hidden"]);
   });
 
   it.each(Object.entries(REJECTED))(
