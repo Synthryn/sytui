@@ -729,3 +729,20 @@ fn a_footer_whose_picture_caret_left_still_knows_the_rows_above_it() {
     assert!(footer.caret.is_none());
     assert!(!matches!(footer.above, super::super::Above::Unknown), "{:?}", footer.above);
 }
+
+/// The first rows of the footer are blank, so its frame goes from the clear to a cursor address.
+#[test]
+fn a_footer_with_blank_first_rows_erases_no_written_line() {
+    each(|inline| {
+        inline.write(12);
+        for rows in [4_u16, 10] {
+            inline.set_rows(rows);
+            let frame =
+                format!("\x1b[2J\x1b[H\x1b[{rows};1H\x1b[0;39;48;2;47;47;53m{FOOTER}input\x1b[0m");
+            inline.paint_changes(&frame);
+            inline.write(1);
+            inline.paint_changes(&frame);
+            inline.check();
+        }
+    });
+}
