@@ -451,6 +451,7 @@ All notable changes to SyTUI are documented here. The format follows
 - A split footer in Rex no longer leaves old footer rows in the scrollback when the window gets narrower.
 - A Kitty window opened from a Rex pane is treated as Kitty.
 - VS Code's terminal and older versions of Rex keep synchronized frames while they are drawn as cells.
+- In Rex, a rounded scrollbar or footer at the window's edge no longer shows a coloured strip beside it.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
