@@ -48,8 +48,8 @@ grid. It has no pixels to blend, blur or place images in.
 
 | Id                                  | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                    | Why                                                                                                                                                                                                                                                                                                                                                                    |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SYTUI_LIMIT_CELL_QUANTIZATION`     | On the cell route every length snaps to whole cells (`1ch` wide, one row high); the Kitty route lays out in the same cells, so both routes have the same layout.                                                                                                                                                                                                                                                             | One layout for both routes; a half-cell has no cell representation.                                                                                                                                                                                                                                                                                                    |
-| `SYTUI_LIMIT_CELL_TEXT_STYLE`       | `text-xs` to `text-9xl`, `font-sans`, `font-mono`, `tracking-*`, `leading-*` and other font-size, family, letter-spacing and line-height utilities are accepted and have no effect on the cell route: no text size changes layout or drawing there. The terminal chooses the font.                                                                                                                                           | Text in cells has the terminal's one font and one size. On the Kitty route the default family is the bundled sans and the text sizes work; `font-mono`, the terminal's default foreground, reverse video, source-mapped text, `textPolicy` `required` and terminal graphics glyphs stay on cells (see Typeface and Text sizes below).                                  |
+| `SYTUI_LIMIT_CELL_QUANTIZATION`     | On the cell route every length snaps to whole cells (`1ch` wide, one row high); the Kitty route lays out in the same cells, so both routes have the same layout, except with `layout: "pixels"` (`SYTUI_LAYOUT`), where boxes on the Kitty route stand between cells.                                                                                                                                                                                                                                                             | One layout for both routes; a half-cell has no cell representation.                                                                                                                                                                                                                                                                                                    |
+| `SYTUI_LIMIT_CELL_TEXT_STYLE`       | `text-xs` to `text-9xl`, `font-sans`, `font-mono`, `tracking-*`, `leading-*` and other font-size, family, letter-spacing and line-height utilities are accepted and have no effect on the cell route: no text size changes layout or drawing there. The terminal chooses the font.                                                                                                                                           | Text in cells has the terminal's one font and one size. On the Kitty route the default family is the bundled sans and the text sizes work; `font-mono`, the terminal's default foreground until the terminal has reported its colour, reverse video, source-mapped text, `textPolicy` `required` and terminal graphics glyphs stay on cells (see Typeface and Text sizes below).                                  |
 | `SYTUI_LIMIT_HIT_TARGET`            | Checkbox, radio, switch, every button (tree and disclosure arrows, tag remove, combo box and stepper buttons), tree, list and grid rows reach the pointer through a 48 x 48 CSS px engine hit slop around their drawn size; tags and menu items draw 48 px tall. A slop is clipped to its parent's visible rectangle, so rows that tile their parent gain width, not height, and a neighbour's visible bounds win the click. | WCAG 2.2 AA asks for 24 x 24, AAA 44 x 44; SyTUI follows the 48 px of Material and Android. Pixels convert to whole cells with the measured cell size (8 x 16 on the cell route), rounded up.                                                                                                                                                                          |
 | `SYTUI_LIMIT_HIT_OVERLAP`           | A hit slop never reaches past its parent's visible rectangle or into a neighbour's visible bounds.                                                                                                                                                                                                                                                                                                                           | The engine resolves visible bounds first and slop second, and clips slop to the parent, so a row that tiles its parent gains no height.                                                                                                                                                                                                                                |
 | `SYTUI_LIMIT_DESIGN_SHADOW_DROP`    | `drop-shadow-*`                                                                                                                                                                                                                                                                                                                                                                                                              | The engine has no alpha silhouette to cast from, so the shadow is a box-shadow layer that follows the element's box, not the shape of what it paints. Both routes approximate it; the development warning is raised on the cell route only.                                                                                                                            |
@@ -216,7 +216,7 @@ cover is not listed or tested. Text in cells uses the terminal's fonts.
 ## Behaviour notes
 
 - **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a
-  render error. Decoded pictures are kept within 64 MiB. Put long content in `VirtualFeed` or a
+  render error. Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
   `Virtualizer`, which mount only the visible rows.
 
 Behaviour the components and engine guarantee, or do not.
@@ -314,10 +314,10 @@ is the input that follows, until input is silent for 5 s or Ctrl+C is pressed.
   rows.
 - An anchored or owner-relative overlay in a scrolled container follows the
   engine's scroll (the overlay plan is made again from the commit that moved it).
-- Scrolling moves rows only. Wheel reports, navigation keys and `scrollTo`
-  move a scroller vertically; there is no column scroll, so content wider than
-  its container is clipped. To reach long lines, keep a column offset in state
-  and render the visible slice, as the showcase editor page does.
+- A box with `overflow-y-auto` also scrolls sideways when its content is too wide: a sideways wheel,
+  Shift+wheel, Left and Right on the focused box and `scrollTo({ column })` move it, and
+  `getScroll()` reports `column`. `overflow-x-hidden` turns that off; wrapping content needs no
+  sideways scrolling.
 
 ### Live restyle and container queries
 
@@ -356,9 +356,10 @@ an authored `cellFallback` are text only and carry no margin labels.
   (`whitespace-pre`, `whitespace-pre-wrap`) stays on the grid, as logs should; so do `CodeBlock`,
   `DiffView` and `TerminalSurface`.
 - Text that stays on cells without `font-mono`, and why:
-  - Text in the terminal's default foreground, or in reverse video: only the terminal knows those
-    colours (the engine is never told them), so pixels could only approximate them and would
-    clash with the terminal's theme. Give the text an explicit colour to draw it as sans.
+  - Text in reverse video, and text in the terminal's default foreground while the terminal has
+    not reported that colour: only the terminal knows it, so pixels could only approximate it.
+    Give the text an explicit colour to draw it as sans. Default-coloured text is drawn as sans once
+    the terminal reports its foreground.
   - Text that carries a separate source text or a source map (a rendering of other text, such
     as highlighted code): its copy text is not what is shown, so the cells keep the pairing.
   - Text whose `textPolicy` is `required` (the author demands native cells).
@@ -413,9 +414,10 @@ an authored `cellFallback` are text only and carry no margin labels.
 ### Shadows
 
 - `shadow-*` (box shadow): a blurred, offset layer under the box on the Kitty route, clipped by
-  its radius; hit testing ignores it. On the cell route it is quantised to whole cells (the box
-  moved by its offset, at least one cell when the offset is not zero, minus the box, at no less
-  than 25% alpha).
+  its radius; hit testing ignores it. On the cell route the blur is dropped and the shadow is the box
+  moved by its offset (at least one cell when the offset is not zero) and grown by its spread, minus
+  the box, at no less than 25% alpha. The edge of an outer shadow is half a cell wide, drawn with
+  half blocks; with ASCII borders or one colour (monochrome) it takes whole cells.
 - `drop-shadow-*` (DESIGN, approximation): lowered to a box-shadow layer after the box's own
   shadows (at most five layers in all). The engine has no alpha silhouette to cast from, so the
   shadow follows the element's box, not the shape of what it paints. Spread and `inset` are not
