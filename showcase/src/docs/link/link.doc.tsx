@@ -10,6 +10,10 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Address
+const Address = () => <Link href="https://example.com">example.com</Link>;
+// #endregion
+
 // #region variant: Disabled
 const Disabled = () => <Link isDisabled>Unavailable</Link>;
 // #endregion
@@ -23,6 +27,11 @@ const doc: ComponentDoc = {
   Demo,
   variants: [
     {
+      title: "Address",
+      Demo: Address,
+      source: `const Address = () => <Link href="https://example.com">example.com</Link>;`,
+    },
+    {
       title: "Disabled",
       Demo: Disabled,
       source: `const Disabled = () => <Link isDisabled>Unavailable</Link>;`,
@@ -30,6 +39,12 @@ const doc: ComponentDoc = {
   ],
   props: [
     { name: "id", type: "string", description: "Element id." },
+    {
+      name: "href",
+      type: "string",
+      description:
+        "The address. A terminal that opens hyperlinks gets it with the text. Where text is drawn as pixels, a press without an onPress opens an http, https or mailto address, never over SSH.",
+    },
     {
       name: "isDisabled",
       type: "boolean",
@@ -151,7 +166,7 @@ const doc: ComponentDoc = {
     states: ["current"],
     notes: [
       "`aria-current` (a token such as `page`, or bare) is published as the link's `current` state; the disabled state is not published.",
-      "The link has no href: a terminal has nowhere to navigate, so onPress does the work.",
+      "A press calls onPress. Without one, a link with an href drawn as pixels opens an http, https or mailto address in the desktop's opener; nothing opens over SSH.",
     ],
   },
   source: `const Demo = () => (
