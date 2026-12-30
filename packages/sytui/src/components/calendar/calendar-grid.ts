@@ -61,9 +61,9 @@ const CALENDAR_CELL_CLASS_NAME =
  */
 const CELL_FOCUS_CLASS_NAME =
   "data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:font-bold data-[today]:data-[focus-visible]:bg-ring data-[today]:data-[focus-visible]:text-ring-foreground data-[today]:data-[selected]:data-[focus-visible]:bg-ring data-[today]:data-[selected]:data-[focus-visible]:text-ring-foreground";
-/** With pixels focus is an outline, so it does not read as a second selected day. */
+/** With pixels focus is a ring; a chosen day keeps its fill and shows a gap of page colour inside it. */
 const PIXEL_FOCUS_CLASS_NAME =
-  "data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[selected]:data-[focus-visible]:bg-background data-[selected]:data-[focus-visible]:text-foreground data-[selected]:data-[focus-visible]:font-bold data-[selected]:data-[focus-visible]:ring-primary data-[today]:data-[selected]:data-[focus-visible]:bg-background data-[today]:data-[selected]:data-[focus-visible]:text-foreground";
+  "data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[selected]:data-[focus-visible]:inset-ring-2 data-[selected]:data-[focus-visible]:inset-ring-background data-[selected]:data-[focus-visible]:font-bold";
 /** A day's text spans its block and centres inside it, down to the part of a cell its width leaves over. */
 const centred = (children: ReactNode): ReactElement =>
   createElement("span", { className: "text-center" }, children);
