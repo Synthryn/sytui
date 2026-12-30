@@ -141,21 +141,22 @@ pub fn right_to_left_parts(
     parts.map(|part| InlineFragment { x: part.x + left, ..part }).collect()
 }
 
-/// The character that shows `text`, one side of a pair, in right-to-left text.
-fn mirrored(text: &str) -> Option<&'static str> {
-    Some(match text {
-        "(" => ")",
-        ")" => "(",
-        "[" => "]",
-        "]" => "[",
-        "{" => "}",
-        "}" => "{",
-        "<" => ">",
-        ">" => "<",
-        "\u{ab}" => "\u{bb}",
-        "\u{bb}" => "\u{ab}",
-        "\u{2039}" => "\u{203a}",
-        "\u{203a}" => "\u{2039}",
+/// The character that shows `mark`, one side of a pair, in right-to-left text.
+#[must_use]
+pub const fn mirrored_mark(mark: char) -> Option<char> {
+    Some(match mark {
+        '(' => ')',
+        ')' => '(',
+        '[' => ']',
+        ']' => '[',
+        '{' => '}',
+        '}' => '{',
+        '<' => '>',
+        '>' => '<',
+        '\u{ab}' => '\u{bb}',
+        '\u{bb}' => '\u{ab}',
+        '\u{2039}' => '\u{203a}',
+        '\u{203a}' => '\u{2039}',
         _ => return None,
     })
 }
@@ -324,7 +325,8 @@ impl InlineContent {
                 units.extend(segmented.clusters().iter().map(|cluster| {
                     let range = at..cluster.source_end;
                     at = cluster.source_end;
-                    let cut = mirrored(&text[range.clone()]).map(Rc::from);
+                    let mark = text[range.clone()].chars().next().and_then(mirrored_mark);
+                    let cut = mark.map(|mark| Rc::from(String::from(mark)));
                     Unit { token: token(from + range.start..from + range.end), cut, order }
                 }));
             } else {

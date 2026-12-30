@@ -25,7 +25,7 @@ mod visual_tests;
 pub(crate) use content::{Atom, InlineContent};
 pub(crate) use fragments::InlinePlaced;
 pub(crate) use placing::{LineFrame, LinePlans};
-pub use visual::right_to_left_parts;
+pub use visual::{mirrored_mark, right_to_left_parts};
 
 /// The side of the block each line of inline content is at, whatever the direction of the block.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]

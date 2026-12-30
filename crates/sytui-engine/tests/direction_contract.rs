@@ -430,3 +430,26 @@ fn text_of_its_own_box_orders_its_words_too() {
     assert_eq!([page.row(1), page.row(2)], ["!one two", "     אבג"]);
     assert_eq!(page.rect(long).3, 2);
 }
+
+#[test]
+fn each_word_and_mark_of_a_right_to_left_line_keeps_its_place_in_the_source() {
+    let source = "(אב) cd  !";
+    let mut scene = Scene::default();
+    let own = scene.text(1, source, &[&[("width", "96px"), ("direction", "rtl")]]);
+    let block = scene.add(1, &[&[("display", "block"), ("width", "96px"), ("direction", "rtl")]]);
+    let shared = scene.text(block, source, &[&[("display", "inline"), ("white-space", "pre")]]);
+    let mut page = scene.build();
+    let columns = u16::try_from(VIEWPORT.columns).expect("columns");
+    let frame = page.engine.commit_frame(columns).expect("frame");
+    for (row, id) in [own, shared].into_iter().enumerate() {
+        let mut spans: Vec<_> = (0..12)
+            .filter_map(|column| frame.screen().glyph_at(row, column))
+            .filter(|glyph| glyph.source_owner() == Some(handle(id).node().get()))
+            .map(sytui_engine::ScreenGlyph::source_utf16_range)
+            .collect();
+        spans.sort_unstable();
+        // Every character is one UTF-16 unit.
+        let expected: Vec<_> = (0..source.chars().count()).map(|at| (at, at + 1)).collect();
+        assert_eq!(spans, expected);
+    }
+}
