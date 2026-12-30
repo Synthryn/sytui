@@ -67,7 +67,7 @@ void test(
       t.signal,
       "colorslider",
       "ColorSlider",
-      "Changes one channel",
+      "\u25c6",
     );
     await app.eventually(() => {
       const lines = rows();

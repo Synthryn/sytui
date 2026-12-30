@@ -14,6 +14,7 @@ import {
   filterDocs,
   type Entry,
 } from "../src/index.tsx";
+import { Footer } from "../src/shell.tsx";
 
 const SIZES = [40, 80, 150] as const;
 const LETTERS = Array.from({ length: 26 }, (_, index) => String.fromCodePoint(97 + index));
@@ -410,5 +411,94 @@ describe("the wait for the terminal's answer", () => {
     expect(view.frame()).toContain("page");
     expect(draws).toBe(shown);
     await view.unmount();
+  });
+});
+
+describe("page chrome", () => {
+  it('opens search on "/" from a page button, and types it in a text field', async () => {
+    const view = await mount(100, 40, "button");
+    await view.user.press(view.getByRole("button", { name: "Copy Button code" }));
+    await view.user.keyboard("/");
+    expect(view.focused()?.name).toBe("Search components");
+
+    const form = await mount(100, 40, "input");
+    const [field] = form.getAllByRole("textbox", { name: "Name" });
+    if (field === undefined) throw new Error("no Name field");
+    await form.user.press(field);
+    await form.user.keyboard("/");
+    expect(form.focused()?.name).toBe("Name");
+  });
+
+  it("builds a new specimen when the playground's choice changes", async () => {
+    const view = await mount(120, 60, "disclosure");
+    const open = () => view.queryAllByText("Hidden until open.").length;
+    const before = open();
+    // The playground's choice; the grid below has no such control.
+    await view.user.press(view.getByRole("radio", { name: "Open" }));
+    expect(open()).toBe(before + 1);
+  });
+
+  it("leaves out the grid that would only repeat the playground", async () => {
+    const view = await mount(120, 60, "card");
+    expect(view.queryByRole("region", { name: "Example" })).not.toBeNull();
+    expect(view.queryByRole("region", { name: "All sizes and states" })).toBeNull();
+  });
+});
+
+describe("page contents", () => {
+  it("finds a component by its everyday names", () => {
+    expect(
+      ["callout", "banner", "divider", "splitter", "snackbar", "context menu"].map(
+        (query) => filterDocs(ENTRIES, query)[0]?.name,
+      ),
+    ).toEqual(["Notice", "Notice", "Separator", "ResizablePanelGroup", "Toast", "Menu"]);
+    expect(
+      ["loader", "chips", "pager", "theme"].map((query) => filterDocs(ENTRIES, query)[0]?.name),
+    ).toEqual(["Spinner", "Chip", "Pagination", "Token editor"]);
+    expect(filterDocs(ENTRIES, "colour").map((doc) => doc.name)).toContain("ColorPicker");
+  });
+
+  it("lays no sample toast over the window before something is pressed", async () => {
+    for (const slug of ["toast", "toast-region"]) {
+      const view = await mount(120, 60, slug);
+      expect(view.queryAllByRole("alert"), slug).toEqual([]);
+    }
+  });
+
+  it("draws each example whole inside its card", async () => {
+    const view = await mount(120, 160, "checkbox");
+    // Words that only the example cards hold.
+    for (const word of ["Accept the terms", "Required consent", "Notify me by", "Push"])
+      expect(view.frame(), word).toContain(word);
+  });
+
+  it("shows a fallback for a preview that fails, and the preview again once repaired", async () => {
+    const view = await mount(120, 60, "error-boundary");
+    await view.user.press(view.getByRole("button", { name: "Break the preview" }));
+    expect(view.queryByText("The preview could not be drawn")).not.toBeNull();
+    await view.user.press(view.getByRole("button", { name: "Repair the preview" }));
+    expect(view.queryByText("The preview could not be drawn")).toBeNull();
+    expect(view.queryByText("The preview is drawn.")).not.toBeNull();
+  });
+
+  it("keeps the footer's size in the window beside the note about cells", async () => {
+    const view = await render(
+      <Footer
+        columns={104}
+        rows={40}
+        environment={undefined}
+        route={null}
+        reason="This terminal cannot show pictures, and here is a long account of why that is"
+      />,
+      { columns: 104, rows: 3, tailwind: { theme: componentThemeCss() } },
+    );
+    mounted.push(view);
+    expect(view.frame()).toContain("104 × 40");
+  });
+
+  it('answers "New release" on the dashboard', async () => {
+    const view = await mount(150, 60, "dashboard");
+    await view.user.press(view.getByRole("button", { name: "New release" }));
+    expect(view.frame()).toContain("1 draft release saved");
   });
 });

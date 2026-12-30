@@ -25,10 +25,10 @@ import {
   type SytuiEnvironment,
   type SytuiNotify,
 } from "@synthryn/sytui";
-import { isLow, type AppPage, type AppPageProps } from "./app-page.ts";
+import { isLow, pageWidth, type AppPage, type AppPageProps } from "./app-page.ts";
 import { LookContext, QuietScroll, ROLE, Segments, useLook } from "./chrome.tsx";
 import { filterDocs } from "./filter.ts";
-import { DocPage, PAGE_MAX, PageHead, PageTabs } from "./page.tsx";
+import { DocPage, PageHead, PageTabs } from "./page.tsx";
 import { APP_PAGES } from "./pages.tsx";
 import {
   Footer,
@@ -90,7 +90,7 @@ export interface ShowcaseProps {
   environment?: SytuiEnvironment;
   /** Sends the Terminal environment page's test notification; without one it says it needs a terminal. */
   notify?: SytuiNotify;
-  /** The `slug` of the page shown first; the first component by default. */
+  /** The `slug` of the page shown first; the start page by default. */
   initialSlug?: string;
   initialMode?: ThemeMode;
   /** The token values to start from, for both modes; the defaults otherwise. */
@@ -187,7 +187,21 @@ function useNavigation(initialSlug: string | undefined) {
     const first = ENTRIES.find((entry) => placeOf(entry) === target);
     if (first !== undefined) open(first);
   };
+  // "/" with the focus on a control of the page; a text field keeps the character it was typed.
+  const slashKey = (event: {
+    readonly key: string;
+    readonly modifiers: readonly string[];
+    readonly target: { readonly kind: string };
+    preventDefault: () => void;
+  }): void => {
+    if (event.key !== "/" || event.modifiers.some((name) => name !== "shift")) return;
+    if (event.target.kind === "input" || event.target.kind === "textarea") return;
+    event.preventDefault();
+    search("");
+    searchField.current?.focus();
+  };
   return {
+    slashKey,
     doc,
     slug,
     query,
@@ -243,6 +257,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
     pageKey,
     searchField,
     navKey,
+    slashKey,
     open,
     openSlug,
     go,
@@ -298,7 +313,10 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
               />
             ) : null}
             {/* Hidden, not removed: the menu must not throw away what was typed on the page. */}
-            <div className={`${showMenu ? "hidden" : "flex"} flex-col flex-1 min-w-0`}>
+            <div
+              className={`${showMenu ? "hidden" : "flex"} flex-col flex-1 min-w-0`}
+              onKeyDown={slashKey}
+            >
               <QuietScroll
                 theme={theme}
                 thumb={theme["--color-secondary"] ?? ""}
@@ -362,7 +380,7 @@ function usePageKey(page: RefObject<DirectHandle | null>): PageKey {
 function cellsReason(props: ShowcaseProps): string | null {
   const route = props.environment?.graphics.renderer;
   if (props.renderer === "cell" || route === undefined || route.value === "kitty") return null;
-  return `Drawn on cells: ${route.source}`;
+  return "This terminal cannot show pictures";
 }
 
 function PageBody(props: {
@@ -415,7 +433,7 @@ function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
   const { page, ...rest } = props;
   const look = useLook();
   const { columns, rows } = useRenderContext().viewport;
-  const width = page.group === "Tools" ? Math.min(PAGE_MAX, columns - 6) : columns - 6;
+  const width = pageWidth(columns);
   const siblings = APP_PAGES.filter((entry) => entry.group === page.group);
   return (
     <LookContext.Provider value={{ ...look, width }}>

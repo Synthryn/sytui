@@ -17,11 +17,18 @@ const Demo = () => (
 
 // #region variant: Stack
 const StackExample = () => (
-  <ColorSwatchPicker aria-label="Accent" defaultValue="#30a46c" layout="stack">
-    {PALETTE.map((color) => (
-      <ColorSwatchPickerItem key={color} color={color} />
+  <div className="flex flex-row gap-[4ch]">
+    {(["grid", "stack"] as const).map((layout) => (
+      <div key={layout} className="flex flex-col gap-1 w-[16ch] overflow-hidden">
+        <span>{layout}</span>
+        <ColorSwatchPicker aria-label={`Accent ${layout}`} defaultValue="#30a46c" layout={layout}>
+          {[...PALETTE, "#00a2c7", "#d6409f", "#978365"].map((color) => (
+            <ColorSwatchPickerItem key={color} color={color} />
+          ))}
+        </ColorSwatchPicker>
+      </div>
     ))}
-  </ColorSwatchPicker>
+  </div>
 );
 // #endregion
 
@@ -51,11 +58,18 @@ const doc: ComponentDoc = {
       title: "Stack",
       Demo: StackExample,
       source: `const StackExample = () => (
-  <ColorSwatchPicker aria-label="Accent" defaultValue="#30a46c" layout="stack">
-    {PALETTE.map((color) => (
-      <ColorSwatchPickerItem key={color} color={color} />
+  <div className="flex flex-row gap-[4ch]">
+    {(["grid", "stack"] as const).map((layout) => (
+      <div key={layout} className="flex flex-col gap-1 w-[16ch] overflow-hidden">
+        <span>{layout}</span>
+        <ColorSwatchPicker aria-label={\`Accent \${layout}\`} defaultValue="#30a46c" layout={layout}>
+          {[...PALETTE, "#00a2c7", "#d6409f", "#978365"].map((color) => (
+            <ColorSwatchPickerItem key={color} color={color} />
+          ))}
+        </ColorSwatchPicker>
+      </div>
     ))}
-  </ColorSwatchPicker>
+  </div>
 );`,
     },
     {

@@ -22,7 +22,7 @@ const States = () => (
     </TokenField>
     <TokenField isRequired isInvalid>
       <Label>Labels</Label>
-      <TokenInput size="large" />
+      <TokenInput />
       <FieldError>Add at least one label</FieldError>
     </TokenField>
   </div>
@@ -51,7 +51,7 @@ const doc: ComponentDoc = {
     </TokenField>
     <TokenField isRequired isInvalid>
       <Label>Labels</Label>
-      <TokenInput size="large" />
+      <TokenInput />
       <FieldError>Add at least one label</FieldError>
     </TokenField>
   </div>

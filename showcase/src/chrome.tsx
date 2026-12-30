@@ -51,6 +51,12 @@ export function Hairline({ edge }: { edge: keyof typeof LINES }): ReactElement |
   return pixels ? <div className={LINES[edge]} aria-hidden /> : null;
 }
 
+/**
+ * Where a component is shown inside a `Panel`: the page's own colour. Lists, menus, popovers and
+ * code blocks are filled like the panel and would have no edge on it.
+ */
+export const STAGE = "bg-background";
+
 /** The one raised surface of the app: a hairline and a fill with pixels, a fill on cells. */
 export function Panel(props: {
   children: ReactNode;

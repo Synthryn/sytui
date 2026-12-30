@@ -21,7 +21,7 @@ const FitExample = () => (
         <span>{fit}</span>
         <Image
           alt={`Lake at dusk, ${fit}`}
-          bounds={{ columns: 20, rows: 4 }}
+          bounds={{ columns: 18, rows: 4 }}
           fit={fit}
           source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
         />
@@ -41,7 +41,7 @@ const SizesExample = () => (
     />
     <Image
       alt="Lake at dusk, large"
-      bounds={{ columns: 60, rows: 20 }}
+      bounds={{ columns: 36, rows: 12 }}
       source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
     />
   </div>
@@ -77,7 +77,7 @@ const doc: ComponentDoc = {
         <span>{fit}</span>
         <Image
           alt={\`Lake at dusk, \${fit}\`}
-          bounds={{ columns: 20, rows: 4 }}
+          bounds={{ columns: 18, rows: 4 }}
           fit={fit}
           source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
         />
@@ -98,7 +98,7 @@ const doc: ComponentDoc = {
     />
     <Image
       alt="Lake at dusk, large"
-      bounds={{ columns: 60, rows: 20 }}
+      bounds={{ columns: 36, rows: 12 }}
       source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
     />
   </div>

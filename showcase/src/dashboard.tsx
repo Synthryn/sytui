@@ -25,7 +25,7 @@ import {
   type ChartPointInput,
   type IconProps,
 } from "@synthryn/sytui";
-import { Hairline, NavLink, Panel, Pill, Segments, useLook, type Tone } from "./chrome.tsx";
+import { Hairline, NavLink, Panel, Pill, ROLE, Segments, useLook, type Tone } from "./chrome.tsx";
 
 const RANGES = [
   { id: "day", label: "24 hours" },
@@ -160,7 +160,11 @@ function Nav(props: { place: string; go: (place: string) => void }): ReactElemen
               <>
                 <Icon name={icon} />
                 <span className={`flex-1 ${pixels ? "text-sm" : ""}`}>{name}</span>
-                <span className={pixels ? "text-xs text-muted-foreground" : ""}>{count}</span>
+                <span
+                  className={`w-[3ch] text-right ${pixels ? "text-xs text-muted-foreground" : ""}`}
+                >
+                  {count}
+                </span>
               </>
             }
             isCurrent={name === props.place}
@@ -368,6 +372,7 @@ export function Dashboard(): ReactElement {
   const { width, pixels } = useLook();
   const [range, setRange] = useState<Range>("day");
   const [place, setPlace] = useState("Overview");
+  const [drafts, setDrafts] = useState(0);
   const period = PERIODS[range];
   const nav = width >= NAV_FROM;
   const inner = width - (nav ? 26 : 0) - 4;
@@ -397,7 +402,9 @@ export function Dashboard(): ReactElement {
             value={range}
             onChange={(next) => setRange(RANGES.find(({ id }) => id === next)?.id ?? "day")}
           />
-          <Button size={pixels ? "default" : "small"}>New release</Button>
+          <Button size={pixels ? "default" : "small"} onPress={() => setDrafts(drafts + 1)}>
+            New release
+          </Button>
         </div>
         {rows.map((stats, at) => (
           <div key={at} className="flex flex-row gap-[2ch]">
@@ -410,6 +417,11 @@ export function Dashboard(): ReactElement {
           <Traffic period={period} width={side === 0 ? inner : inner - side - GAP} />
           {side === 0 ? null : <Regions width={side} />}
         </div>
+        {drafts === 0 ? null : (
+          <span className="text-muted-foreground" {...ROLE.status}>
+            {`${String(drafts)} draft ${drafts === 1 ? "release" : "releases"} saved`}
+          </span>
+        )}
         <Releases width={inner} />
       </div>
     </Panel>

@@ -7,6 +7,7 @@ import type { StateAxes, StateValue } from "../src/docs/shared/axes.ts";
 import type { ReactElement } from "react";
 import { Playground } from "../src/playground.tsx";
 import { countOf, StateGrid } from "../src/state-grid.tsx";
+import { AXES } from "../src/docs/axes/index.ts";
 
 /** Props whose every value belongs in the grid. */
 const LOOKS = ["variant", "size"];
@@ -24,6 +25,18 @@ afterEach(async () => {
 });
 
 describe("state grids", () => {
+  it("copies whole code from every playground, with nothing left out", () => {
+    const partial = Object.entries(AXES).flatMap(([name, axes]) =>
+      axes.rows.flatMap((row) =>
+        axes.states.flatMap((state) => {
+          const code = axes.code({ row: row.id, size: "default" }, state.props);
+          return /…|\/\*/u.test(code) ? [`${name} ${row.id}/${state.id}`] : [];
+        }),
+      ),
+    );
+    expect(partial).toEqual([]);
+  });
+
   it("count a plural name once, not with a second s", () => {
     const one = [{ id: "a", label: "A" }];
     const axes = {

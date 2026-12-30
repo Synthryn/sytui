@@ -48,10 +48,26 @@ const ALIASES: Readonly<Record<string, readonly string[]>> = {
   collapsible: ["Disclosure"],
   drawer: ["Sheet"],
   scrollarea: ["ScrollPanel"],
+  contextmenu: ["Menu"],
+  callout: ["Notice"],
+  banner: ["Notice"],
+  alert: ["Notice", "Dialog"],
+  divider: ["Separator"],
+  splitter: ["ResizablePanelGroup"],
+  snackbar: ["Toast"],
+  loader: ["Spinner"],
+  chips: ["Chip"],
+  pager: ["Pagination"],
+  theme: ["Token editor"],
+  color: ["Token editor"],
 };
 
 /** Names are written without separators, so "scroll area" and "scroll-area" are "scrollarea". */
-const needleOf = (query: string): string => query.toLowerCase().replace(/[\s-]+/gu, "");
+const needleOf = (query: string): string =>
+  query
+    .toLowerCase()
+    .replace(/[\s-]+/gu, "")
+    .replace("colour", "color");
 
 /** A match by the letters in order alone; this many better matches leave it out. */
 const SCATTERED = 4;

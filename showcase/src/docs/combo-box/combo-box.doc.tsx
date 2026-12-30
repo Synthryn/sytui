@@ -139,7 +139,7 @@ const TokenField = (): ReactElement => {
     setText("");
   };
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-1">
       <TagGroup
         aria-label="Chosen fruit"
         onRemove={(keys: Set<Key>) =>
@@ -291,7 +291,7 @@ const TokenField = (): ReactElement => {
     setText("");
   };
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-1">
       <TagGroup
         aria-label="Chosen fruit"
         onRemove={(keys: Set<Key>) =>

@@ -247,7 +247,10 @@ const CODE: Readonly<Record<Kind, (flags: string, size: string) => string>> = {
       "</Select>",
       "<Label>Priority</Label>",
       "<Button><SelectValue /></Button>",
-      "<Popover><ListBox>…</ListBox></Popover>",
+      "<Popover><ListBox>",
+      '  <ListBoxItem id="high">High</ListBoxItem>',
+      '  <ListBoxItem id="low">Low</ListBoxItem>',
+      "</ListBox></Popover>",
     ),
   combo: (flags, size) =>
     lines(
@@ -255,7 +258,10 @@ const CODE: Readonly<Record<Kind, (flags: string, size: string) => string>> = {
       "</ComboBox>",
       "<Label>Nearest office</Label>",
       `<Group${size}><Input /><Button /></Group>`,
-      "<Popover><ListBox>…</ListBox></Popover>",
+      "<Popover><ListBox>",
+      '  <ListBoxItem id="berlin">Berlin</ListBoxItem>',
+      '  <ListBoxItem id="lisbon">Lisbon</ListBoxItem>',
+      "</ListBox></Popover>",
     ),
 };
 

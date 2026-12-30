@@ -1,11 +1,19 @@
 import { useState, type ReactElement } from "react";
 import { Switch } from "@synthryn/sytui";
 import type { StateAxes, StateProps } from "./docs/shared/axes.ts";
-import { Hairline, Panel, Segments, CopyButton, useLook, type Clipboard } from "./chrome.tsx";
+import {
+  Hairline,
+  Panel,
+  Segments,
+  CopyButton,
+  useLook,
+  STAGE,
+  type Clipboard,
+} from "./chrome.tsx";
 import { Code } from "./code.tsx";
+import { sizesOn } from "./state-grid.tsx";
 
 const SPLIT_FROM = 100;
-/** Columns of the controls beside the stage: four choices on one line. */
 
 /** One live specimen, a control for every axis, and the code that makes it. */
 export function Playground(props: {
@@ -22,6 +30,7 @@ export function Playground(props: {
   const [on, setOn] = useState<Readonly<Record<string, boolean>>>({});
   const [open, setOpen] = useState(false);
   const held = axes.opens === true ? { isOpen: open, onOpenChange: setOpen } : {};
+  const sizes = sizesOn(axes, pixels);
   const flags = axes.states.filter((state) => state.kind === "prop");
   let set: StateProps = {};
   for (const flag of flags) if (on[flag.id] === true) set = { ...set, ...flag.props };
@@ -36,14 +45,19 @@ export function Playground(props: {
   const code = axes.code(at, set);
   const split = width >= SPLIT_FROM;
   const controls =
-    axes.rows.length > 1 || axes.sizes.length > 1 || flags.length > 0 || axes.opens === true;
+    axes.rows.length > 1 || sizes.length > 1 || flags.length > 0 || axes.opens === true;
   const label = pixels ? "text-xs text-muted-foreground" : "text-muted-foreground";
   return (
     <Panel label={props.label ?? "Example"} className="overflow-hidden">
       <div className={`flex ${split ? "flex-row" : "flex-col"}`}>
         <div className="flex flex-col flex-1 min-w-0">
-          <div className="flex flex-col flex-1 justify-center min-h-[8lh] px-4 py-4">
-            <div className="flex flex-row justify-center">{specimen}</div>
+          <div
+            className={`flex flex-col flex-1 justify-center min-h-[8lh] px-4 py-4 ${pixels ? "m-1 rounded-lg" : ""} ${STAGE}`}
+          >
+            {/* A new choice is a new specimen: a `default…` prop is read only as it mounts. */}
+            <div key={JSON.stringify([row, size, set])} className="flex flex-row justify-center">
+              {specimen}
+            </div>
           </div>
           <div className="relative flex flex-row items-start px-4 py-4 gap-4">
             <Hairline edge="top" />
@@ -76,12 +90,12 @@ export function Playground(props: {
                 />
               </div>
             )}
-            {axes.sizes.length < 2 ? null : (
+            {sizes.length < 2 ? null : (
               <div className="flex flex-col">
                 <span className={label}>{axes.sizeName ?? "Size"}</span>
                 <Segments
                   label={axes.sizeName ?? "Size"}
-                  choices={axes.sizes}
+                  choices={sizes}
                   value={size}
                   onChange={setSize}
                   wrap

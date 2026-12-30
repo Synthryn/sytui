@@ -9,6 +9,7 @@ import {
   SelectionIndicator,
   Tab,
   TabList,
+  CodeBlock,
   TabPanel,
   Tabs,
   Tree,
@@ -21,8 +22,7 @@ import {
 } from "@synthryn/sytui";
 import { pageWidth, screenRows } from "./app-page.ts";
 import { Hairline, useLook } from "./chrome.tsx";
-import { highlightLine } from "./highlight.ts";
-import { CODE_COLOR, ROLE } from "./page.tsx";
+import { ROLE } from "./page.tsx";
 
 const FILES: Readonly<Record<string, string>> = {
   "src/main.ts": [
@@ -183,15 +183,18 @@ function CodePane(props: { source: string }): ReactElement {
             className="flex flex-col flex-1 min-w-0 items-start overflow-x-auto"
             {...{ ref: setCode, onLayoutChange: track, onScroll: track }}
           >
-            {lines.map((line, index) => (
-              <div key={index} className="flex flex-row h-4 shrink-0">
-                {highlightLine(line).map((token, at) => (
-                  <span key={at} className={`font-mono whitespace-pre ${CODE_COLOR[token.kind]}`}>
-                    {token.text}
-                  </span>
-                ))}
-              </div>
-            ))}
+            <CodeBlock
+              code={props.source}
+              language="tsx"
+              copyButton={false}
+              showLanguage={false}
+              maxLines={lines.length}
+              classes={{
+                root: "flex flex-col shrink-0",
+                code: "shrink-0",
+                codeClipped: "whitespace-pre",
+              }}
+            />
           </div>
         </div>
       </div>

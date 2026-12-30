@@ -4,7 +4,6 @@ import { Button, Icon, Text, Toast, ToastContent, ToastQueue, ToastRegion } from
 
 // #region demo
 const queue = new ToastQueue<{ title: string; body: string }>({ maxVisibleToasts: 2 });
-queue.add({ title: "Changes saved", body: "Your profile was updated." });
 
 const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }) => (
   <Toast<{ title: string; body: string }> toast={toast}>
@@ -64,7 +63,6 @@ const doc: ComponentDoc = {
     notes: ['Described by Text slot="description"; published as a polite live region.'],
   },
   source: `const queue = new ToastQueue<{ title: string; body: string }>({ maxVisibleToasts: 2 });
-queue.add({ title: "Changes saved", body: "Your profile was updated." });
 
 const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }) => (
   <Toast<{ title: string; body: string }> toast={toast}>

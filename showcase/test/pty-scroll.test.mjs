@@ -137,7 +137,9 @@ void test(
         skeleton += fresh.replace(pixelPayload, "$1\u001b\\");
         current = replayGraphics(skeleton)
           .livePlacements.filter(({ content, col }) => content && col >= 42)
-          .map(({ id, row, col, c, r }) => `${row},${col},${c}x${r},${shows(id)}`)
+          // A glyph placed at its own size is a spinner as often as a letter: its turning
+          // frames say nothing about where the page is, so only its place counts.
+          .map(({ id, row, col, c, r }) => `${row},${col},${c}x${r},${c === 0 ? "" : shows(id)}`)
           .toSorted()
           .join("\n");
         return current;

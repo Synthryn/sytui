@@ -9,6 +9,7 @@ import {
   type SytuiNotifyReceipt,
 } from "@synthryn/sytui";
 import { pageWidth, type AppPageProps } from "./app-page.ts";
+import { Panel } from "./chrome.tsx";
 import { ROLE } from "./page.tsx";
 import { IconLabel } from "./icon-label.tsx";
 
@@ -86,8 +87,8 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
   };
   return (
     <div className="flex flex-col gap-1 w-full" {...ROLE.region} aria-label="Terminal environment">
-      <section className="flex flex-col gap-1 bg-background rounded-xl border border-border px-4 py-[16px]">
-        <Heading level={2} className="text-foreground font-bold">
+      <Panel className="gap-1 px-4 py-4">
+        <Heading level={2} className="text-foreground font-semibold">
           Detected environment
         </Heading>
         <span className={PROSE}>
@@ -105,7 +106,7 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
             className={`flex flex-row gap-x-2 ${wide ? "" : "flex-wrap"}`}
             role="row"
           >
-            <span className="w-[20ch] shrink-0 text-foreground font-bold">{field}</span>
+            <span className="w-[20ch] shrink-0 text-foreground font-semibold">{field}</span>
             <span className="w-[14ch] shrink-0 text-foreground">{String(detection.value)}</span>
             <span className={`w-[12ch] shrink-0 ${CONFIDENCE_TONE[detection.confidence]}`}>
               {detection.confidence}
@@ -117,7 +118,7 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
             </span>
           </div>
         ))}
-      </section>
+      </Panel>
       <div className="flex flex-row gap-2 items-center">
         <Button onPress={() => void copy()} aria-label="Copy report">
           <IconLabel icon="copy" label="Copy report" />

@@ -67,7 +67,10 @@ export const buttonAxes: StateAxes = {
     isPending: "Pending",
   }),
   cell: 13,
-  render: (at) => button(at, at.state.props),
+  // Every turning spinner costs processor time while the page rests; the other variants spin the
+  // same way, so only the first one does here. The playground spins each of them.
+  render: (at) =>
+    at.state.id === "isPending" && at.row !== "primary" ? null : button(at, at.state.props),
   stage: button,
   code: ({ row, size }, props) => {
     const flags = [

@@ -95,6 +95,22 @@ const UNAVAILABLE: StateValue = {
 const HELD_DAY = 18;
 
 /** The month, its weekday names and the arrows: the same parts as the examples. */
+/** `monthParts` as the code samples write them, indented for a place inside `<Calendar>`. */
+const monthCode = (indent: string): string =>
+  [
+    '<Button slot="previous"><Icon name="chevron-left" /></Button>',
+    "<Heading />",
+    '<Button slot="next"><Icon name="chevron-right" /></Button>',
+    "<CalendarGrid>",
+    "  <CalendarGridHeader>",
+    "    {(name) => <CalendarHeaderCell>{name}</CalendarHeaderCell>}",
+    "  </CalendarGridHeader>",
+    "  <CalendarGridBody>{(date) => <CalendarCell date={date} />}</CalendarGridBody>",
+    "</CalendarGrid>",
+  ]
+    .map((line) => indent + line)
+    .join("\n");
+
 const monthParts = (marks: StateProps): ReactElement => (
   <>
     <div className="flex items-center">
@@ -139,10 +155,7 @@ export const calendarAxes = axesOf({
     </Calendar>
   ),
   code: (_row, _size, props) => `<Calendar${flagsOf(props)}>
-  <Button slot="previous" /> <Heading /> <Button slot="next" />
-  <CalendarGrid>
-    <CalendarGridBody>{(date) => <CalendarCell date={date} />}</CalendarGridBody>
-  </CalendarGrid>
+${monthCode("  ")}
 </Calendar>`,
 });
 
@@ -160,10 +173,7 @@ export const rangeCalendarAxes = axesOf({
     </RangeCalendar>
   ),
   code: (_row, _size, props) => `<RangeCalendar${flagsOf(props)}>
-  <Button slot="previous" /> <Heading /> <Button slot="next" />
-  <CalendarGrid>
-    <CalendarGridBody>{(date) => <CalendarCell date={date} />}</CalendarGridBody>
-  </CalendarGrid>
+${monthCode("  ")}
 </RangeCalendar>`,
 });
 
@@ -264,7 +274,9 @@ export const datePickerAxes = axesOf({
     <Button><Icon name="chevron-down" /></Button>
   </Group>
   <Popover>
-    <Calendar>…</Calendar>
+    <Calendar>
+${monthCode("      ")}
+    </Calendar>
   </Popover>
 </DatePicker>`,
 });
@@ -305,7 +317,9 @@ export const dateRangePickerAxes = axesOf({
     <Button><Icon name="chevron-down" /></Button>
   </Group>
   <Popover>
-    <RangeCalendar>…</RangeCalendar>
+    <RangeCalendar>
+${monthCode("      ")}
+    </RangeCalendar>
   </Popover>
 </DateRangePicker>`,
 });

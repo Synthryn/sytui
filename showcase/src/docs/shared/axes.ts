@@ -30,6 +30,8 @@ export interface OpenProps {
 export interface AxisValue {
   readonly id: string;
   readonly label: string;
+  /** A way to draw on cells: with pixels it is the same picture as the default, and is left out. */
+  readonly cellsOnly?: true;
 }
 
 export interface StateValue extends AxisValue {
