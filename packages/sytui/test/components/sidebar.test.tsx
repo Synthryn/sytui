@@ -155,6 +155,29 @@ describe("Sidebar", () => {
     expect(view.frame()).toContain("Home");
   });
 
+  it.each([
+    ["left", "before", ["Menu", "Page"]],
+    ["left", "after", ["Menu", "Page"]],
+    ["right", "before", ["Page", "Menu"]],
+    ["right", "after", ["Page", "Menu"]],
+  ] as const)(
+    "stands on the %s in a right-to-left locale, written %s the content",
+    async (side, place, order) => {
+      const bar = h(Sidebar, { side, key: "bar" }, h("text", null, "Menu"));
+      const page = h(SidebarInset, { key: "page" }, h("text", null, "Page"));
+      const children = { before: [bar, page], after: [page, bar] }[place];
+      const view = await mount(
+        h(I18nProvider, { locale: "he-IL" }, h(SidebarProvider, null, children)),
+        { columns: 60, rows: 4 },
+      );
+      expect(
+        lineOf(view, "Menu")
+          .trim()
+          .split(/[\s│]+/u),
+      ).toEqual(order);
+    },
+  );
+
   it("tells the hovered current item from another hovered item", async () => {
     const view = await mount(app(), { columns: 60, rows: 14, painted: true });
     await view.user.hover(view.getByText("An inbox", { exact: false }));

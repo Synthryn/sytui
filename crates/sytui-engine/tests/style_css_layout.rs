@@ -539,7 +539,7 @@ fn cascade_metadata_is_carried_through_shorthand_expansion() {
     program.declarations[0].important = true;
     program.declarations[0].rule_order = 42;
     program.declarations[0].specificity = [1, 2, 3];
-    let set = lower_programs(&[&program], None);
+    let set = lower_programs(&[&program], None, false);
     assert_eq!(set.declarations.len(), 4);
     for declaration in &set.declarations {
         assert_eq!(declaration.program_id, 7);

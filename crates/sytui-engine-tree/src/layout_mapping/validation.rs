@@ -644,11 +644,13 @@ pub(super) fn parse_align(value: &PropertyValue) -> Result<LayoutAlign, LayoutMa
 
 pub(super) fn parse_text_align(value: &PropertyValue) -> Result<(), LayoutMappingError> {
     match value {
-        PropertyValue::Text(value) if matches!(value.as_str(), "start" | "center" | "end") => {
+        PropertyValue::Text(value)
+            if matches!(value.as_str(), "start" | "center" | "end" | "left" | "right") =>
+        {
             Ok(())
         }
         PropertyValue::Text(_) => {
-            Err(LayoutMappingError::invalid("textAlign must be start, center, or end"))
+            Err(LayoutMappingError::invalid("textAlign must be start, center, end, left, or right"))
         }
         _ => Err(LayoutMappingError::invalid("textAlign must be text")),
     }

@@ -5,9 +5,9 @@ import { isThemeVariableName } from "../theme-provider/scope-host.ts";
 import { parseCss } from "../runtime/css-parse.ts";
 import { at } from "../runtime/indexed.ts";
 import { atRuleConditions, UnsupportedError, mapSelectors } from "./conditions.ts";
-import { type Declared, inDirection, physical } from "./direction.ts";
 import {
   type Condition,
+  type Declaration,
   type ProgramRecord,
   RECORD_LIMITS,
   RecordContractError,
@@ -23,6 +23,8 @@ import {
 import { type Specificity, unescapeIdent } from "./selector.ts";
 
 const CLASS_TOKEN = /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[^\s.#[\]:>+~,()*&\\])+)/gu;
+
+type Declared = Pick<Declaration, "property" | "value" | "important">;
 
 export interface Branch {
   id: number;
@@ -354,29 +356,18 @@ export function derive(
               });
             }
           }
-          const push = (list: readonly Declared[], when: readonly Condition[]): void => {
-            if (list.length === 0) return;
+          if (declarations.length > 0) {
             branches.push({
               id: reuse[branches.length]?.id ?? nextId(),
               slot,
               selector: ref.rule.selector,
-              conditions: { kind: "and", children: [...mapped.conditions, ...walk.extra, ...when] },
+              conditions: { kind: "and", children: [...mapped.conditions, ...walk.extra] },
               subject: mapped.subject,
               filter: { kind: "and", children: mapped.filter },
               layer: walk.layer,
               specificity: mapped.specificity,
-              declarations: list,
+              declarations,
             });
-          };
-          const split = declarations.map((declared) => physical(declared));
-          if (split.every((sides) => sides === undefined)) push(declarations, []);
-          else {
-            for (const direction of ["ltr", "rtl"] as const) {
-              const list = declarations.map(
-                (declared, index) => split[index]?.[direction] ?? declared,
-              );
-              push(list, [inDirection(direction)]);
-            }
           }
           for (const child of node.nodes) {
             if (child.type !== "atrule") continue;

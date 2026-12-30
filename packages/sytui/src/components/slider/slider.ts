@@ -304,9 +304,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     "div",
     {
       className: horizontal
-        ? mirrored
-          ? `absolute top-0 left-[${String(inset)}px] bottom-0 right-0`
-          : `absolute top-0 left-0 bottom-0 right-[${String(inset)}px]`
+        ? `absolute top-0 start-0 bottom-0 end-[${String(inset)}px]`
         : `absolute top-0 left-0 right-0 bottom-[${String(inset)}px]`,
       onLayoutChange: fine
         ? (event: LayoutEvent): void => setTravel(Math.round(event.contentRect.width))
@@ -453,7 +451,8 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
         : { "aria-describedby": fieldProps["aria-describedby"] }),
       ...props,
       ...resolved,
-      ...(split === null ? {} : { children: split }),
+      // The two cells of a split thumb are its left and its right one.
+      ...(split === null ? {} : { children: split, dir: "ltr" }),
       className: `absolute ${split === null ? "" : "flex flex-row "}${resolved.className ?? ""}`,
       style: { ...resolved.style, ...position },
       ...focusableProps,

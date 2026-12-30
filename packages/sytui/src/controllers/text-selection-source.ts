@@ -4,11 +4,10 @@ import type { TextSelectionFrame } from "./text-selection-frame.ts";
 interface TextSelectionSource {
   readonly text: string;
   readonly line: string | null;
-  /**
-   * The leaves of nothing but blanks that follow it in that line, by node id. A line break swallows
-   * the blanks it is made at, so a frame can show none of them.
-   */
-  readonly blanksAfter: () => ReadonlyMap<string, string>;
+  /** The node whose texts are read one after another: its line, its table row or its block. */
+  readonly flow: string;
+  /** The texts of that flow by node id, in the order they are read in. */
+  readonly texts: () => ReadonlyMap<string, string>;
   /** The `data-selection-box` it is in: a drag within one box copies that box only. */
   readonly box: string | null;
   /** The table cell it is in: cells of one row are copied tab-separated, rows line-separated. */
@@ -30,6 +29,7 @@ interface SourceRange {
 /** Reads what a selection copies out of the source: a frame only knows where graphemes were drawn. */
 export class SelectionSourceReader {
   readonly #ranges = new Map<Span, SourceRange>();
+  readonly #texts = new Map<string, ReadonlyMap<string, string>>();
 
   /** `spans` are those of the whole frame: a line above the selection can shift the offsets below. */
   constructor(
@@ -57,10 +57,66 @@ export class SelectionSourceReader {
     }
   }
 
+  #textsOf({ flow, texts }: TextSelectionSource): ReadonlyMap<string, string> {
+    const known = this.#texts.get(flow) ?? texts();
+    this.#texts.set(flow, known);
+    return known;
+  }
+
+  /**
+   * The units of one row, given from left to right, in the order they are read in. Each flow keeps
+   * the places its units have in the row: a right-to-left line is drawn in another order than its
+   * text, while two columns beside each other stay as they are.
+   */
+  inReadingOrder<Unit extends { readonly span: Span }>(units: readonly Unit[]): readonly Unit[] {
+    const flows = new Map<string, { places: number[]; nodes: Set<string>; units: Unit[] }>();
+    for (const [place, unit] of units.entries()) {
+      const range = this.#ranges.get(unit.span);
+      if (range === undefined) continue;
+      let flow = flows.get(range.source.flow);
+      if (flow === undefined) {
+        flow = { places: [], nodes: new Set(), units: [] };
+        flows.set(range.source.flow, flow);
+      }
+      flow.places.push(place);
+      flow.nodes.add(range.node);
+      flow.units.push(unit);
+    }
+    const ordered = [...units];
+    for (const { places, nodes, units: members } of flows.values()) {
+      const [first] = members;
+      const source = first === undefined ? undefined : this.#ranges.get(first.span)?.source;
+      if (source === undefined) continue;
+      const order = nodes.size < 2 ? [...nodes] : [...this.#textsOf(source).keys()];
+      const rank = new Map(order.map((node, index) => [node, index]));
+      const at = ({ span }: Unit): readonly [node: number, start: number] => {
+        const range = this.#ranges.get(span);
+        return [rank.get(range?.node ?? "") ?? 0, range?.start ?? 0];
+      };
+      const read = members.toSorted((left, right) => {
+        const [leftNode, leftStart] = at(left);
+        const [rightNode, rightStart] = at(right);
+        return leftNode - rightNode || leftStart - rightStart;
+      });
+      for (const [index, place] of places.entries()) {
+        const unit = read[index];
+        if (unit !== undefined) ordered[place] = unit;
+      }
+    }
+    return ordered;
+  }
+
   /** Whether the span is a tab, which is drawn as blanks. */
   isTab(span: Span): boolean {
     const range = this.#ranges.get(span);
     return range?.source.text.slice(range.start, range.end) === "\t";
+  }
+
+  /** What stands for `text` of the span in the source: a mark can be drawn mirrored. */
+  written(span: Span, text: string): string {
+    const range = this.#ranges.get(span);
+    const source = range?.source.text.slice(range.start, range.end);
+    return source !== undefined && MIRRORED.has(source) ? source : text;
   }
 
   /** The text between two graphemes, or `undefined` when only the layout can tell. */
@@ -76,12 +132,17 @@ export class SelectionSourceReader {
     if (before.source === after.source) {
       if (after.start < before.end) return undefined;
       gap = before.source.text.slice(before.end, after.start);
+      // Where directions meet, a selection can skip words of the line: a blank parts the rest.
+      if (left.row === right.row && /\S/u.test(gap)) return /\s/u.exec(gap)?.[0];
     } else {
       if (before.source.line === null || before.source.line !== after.source.line) return undefined;
       gap = before.source.text.slice(before.end);
-      for (const [node, blanks] of before.source.blanksAfter()) {
-        if (node === after.node) break;
-        gap += blanks;
+      // A line break swallows the blanks it is made at, so a frame can show none of them.
+      let passed = false;
+      for (const [node, text] of this.#textsOf(before.source)) {
+        if (node === after.node || (passed && /\S/u.test(text))) break;
+        if (passed) gap += text;
+        passed ||= node === before.node;
       }
       gap += after.source.text.slice(0, after.start);
     }
@@ -95,5 +156,17 @@ function offsetOf(value: unknown): number {
 }
 
 function isDrawnAs(slice: string, span: Span): boolean {
-  return slice === span.text || (slice === "\t" && /^ +$/u.test(span.text));
+  return (
+    slice === span.text ||
+    (slice === "\t" && /^ +$/u.test(span.text)) ||
+    (slice !== "" && MIRRORED.get(slice) === span.text)
+  );
 }
+
+/** Marks that cells show as their mirror image in right-to-left text. */
+const MIRRORED: ReadonlyMap<string, string> = new Map(
+  ["()", "[]", "{}", "<>", "«»", "‹›"].flatMap(([open = "", close = ""]) => [
+    [open, close],
+    [close, open],
+  ]),
+);

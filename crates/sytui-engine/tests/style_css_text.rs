@@ -119,10 +119,10 @@ fn font_family_lists_are_canonical_and_bounded() -> TestResult {
 #[test]
 fn alignment_decoration_and_transform() -> TestResult {
     for (css, expected) in [
-        ("left", "start"),
+        ("left", "left"),
         ("start", "start"),
         ("center", "center"),
-        ("right", "end"),
+        ("right", "right"),
         ("end", "end"),
     ] {
         assert_eq!(value(&lower(&[("text-align", css)]), "text-align")?, &kw(expected), "{css}");
@@ -314,7 +314,7 @@ fn external_theme_values_override_defaults_but_not_the_candidate_set() -> TestRe
         "--local" => Some("1px".to_owned()),
         _ => None,
     };
-    let set = lower_programs(&[&program], Some(&theme));
+    let set = lower_programs(&[&program], Some(&theme), false);
     assert_eq!(value(&set, "padding-left")?, &px(8.0), "live theme value replaces the default");
     assert_eq!(
         value(&set, "margin-left")?,
@@ -323,10 +323,10 @@ fn external_theme_values_override_defaults_but_not_the_candidate_set() -> TestRe
     );
     let program = record(1, &[("width", "var(--brand-width)")]);
     let theme = |name: &str| (name == "--brand-width").then(|| "12rem".to_owned());
-    let set = lower_programs(&[&program], Some(&theme));
+    let set = lower_programs(&[&program], Some(&theme), false);
     assert_eq!(value(&set, "width")?, &px(192.0));
     // without the theme the same candidate set reports the missing variable
-    let set = lower_programs(&[&program], None);
+    let set = lower_programs(&[&program], None, false);
     assert_eq!(set.diagnostics[0].reason, Reason::UnresolvedVariable);
     Ok(())
 }
@@ -335,8 +335,8 @@ fn external_theme_values_override_defaults_but_not_the_candidate_set() -> TestRe
 fn lowering_is_deterministic_and_ordered_by_program() {
     let first = record(10, &[("display", "flex"), ("width", "10px")]);
     let second = record(20, &[("display", "grid")]);
-    let a = lower_programs(&[&first, &second], None);
-    let b = lower_programs(&[&first, &second], None);
+    let a = lower_programs(&[&first, &second], None, false);
+    let b = lower_programs(&[&first, &second], None, false);
     assert_eq!(a, b);
     let ids: Vec<_> = a.declarations.iter().map(|d| (d.program_id, d.key)).collect();
     assert_eq!(ids, [(10, "display"), (10, "width"), (20, "display")]);

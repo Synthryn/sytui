@@ -6,6 +6,8 @@ use super::{
 };
 use crate::default_unicode_profile;
 
+mod right_to_left;
+
 fn run(value: &str, style: u64) -> TextRun {
     TextRun::new(value, TextStyle::new(style)).expect("bounded run")
 }
@@ -101,7 +103,7 @@ fn wrapped_input_viewport_slices_visual_rows_with_native_cursor_mapping() {
         cursor: Some(TextCursor::new(7, CursorShape::Bar, true)),
     };
     let frame = buffer
-        .layout_with_input_viewport(3, 2, 1, 0, InputWrap::Char, options)
+        .layout_with_input_viewport((3, 2), 1, 0, InputWrap::Char, options, super::TextAlign::Start)
         .expect("wrapped input layout");
 
     assert_eq!(frame.rows(), 2);
@@ -116,8 +118,7 @@ fn wrapped_input_viewport_slices_visual_rows_with_native_cursor_mapping() {
 
     let boundary = buffer
         .layout_with_input_viewport(
-            3,
-            2,
+            (3, 2),
             0,
             0,
             InputWrap::Char,
@@ -125,6 +126,7 @@ fn wrapped_input_viewport_slices_visual_rows_with_native_cursor_mapping() {
                 cursor: Some(TextCursor::new(3, CursorShape::Bar, true)),
                 ..TextLayoutOptions::default()
             },
+            super::TextAlign::Start,
         )
         .expect("wrapped boundary layout")
         .cursor()
@@ -134,8 +136,7 @@ fn wrapped_input_viewport_slices_visual_rows_with_native_cursor_mapping() {
 
     let lower = buffer
         .layout_with_input_viewport(
-            3,
-            3,
+            (3, 3),
             0,
             0,
             InputWrap::Char,
@@ -143,6 +144,7 @@ fn wrapped_input_viewport_slices_visual_rows_with_native_cursor_mapping() {
                 cursor: Some(TextCursor::new(3, CursorShape::Bar, true).starting_row(true)),
                 ..TextLayoutOptions::default()
             },
+            super::TextAlign::Start,
         )
         .expect("wrapped boundary layout")
         .cursor()
@@ -161,7 +163,14 @@ fn wrapped_input_viewport_matches_controller_tab_and_overflow_rows() {
         let buffer =
             TextRunBuffer::new(&[run(value, 1)], default_unicode_profile()).expect("buffer");
         let frame = buffer
-            .layout_with_input_viewport(4, 2, 0, 0, InputWrap::Char, TextLayoutOptions::default())
+            .layout_with_input_viewport(
+                (4, 2),
+                0,
+                0,
+                InputWrap::Char,
+                TextLayoutOptions::default(),
+                super::TextAlign::Start,
+            )
             .expect("wrapped input layout");
         let rows = (0..2)
             .map(|row| {
@@ -182,7 +191,14 @@ fn input_viewport_continues_with_later_rows_after_over_width_line() {
     let buffer =
         TextRunBuffer::new(&[run("界a\nb", 1)], default_unicode_profile()).expect("buffer");
     let frame = buffer
-        .layout_with_input_viewport(1, 2, 0, 0, InputWrap::Off, TextLayoutOptions::default())
+        .layout_with_input_viewport(
+            (1, 2),
+            0,
+            0,
+            InputWrap::Off,
+            TextLayoutOptions::default(),
+            super::TextAlign::Start,
+        )
         .expect("input layout");
 
     assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
@@ -201,12 +217,12 @@ fn word_wrapped_input_moves_straddling_words_and_breaks_overlong_ones() {
             TextRunBuffer::new(&[run(value, 1)], default_unicode_profile()).expect("buffer");
         let frame = buffer
             .layout_with_input_viewport(
-                columns,
-                4,
+                (columns, 4),
                 0,
                 0,
                 InputWrap::Word,
                 TextLayoutOptions::default(),
+                super::TextAlign::Start,
             )
             .expect("word wrapped input layout");
         let rows = (0..expected_rows.len())
@@ -228,7 +244,14 @@ fn input_viewport_scrolls_to_requested_logical_line() {
     let buffer =
         TextRunBuffer::new(&[run("a\nb\nc", 1)], default_unicode_profile()).expect("buffer");
     let frame = buffer
-        .layout_with_input_viewport(1, 1, 1, 0, InputWrap::Off, TextLayoutOptions::default())
+        .layout_with_input_viewport(
+            (1, 1),
+            1,
+            0,
+            InputWrap::Off,
+            TextLayoutOptions::default(),
+            super::TextAlign::Start,
+        )
         .expect("input layout");
 
     assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
@@ -240,7 +263,14 @@ fn input_viewport_scrolls_to_requested_logical_line() {
 fn input_viewport_clips_left_graphemes_without_changing_source_offsets() {
     let buffer = TextRunBuffer::new(&[run("abc", 1)], default_unicode_profile()).expect("buffer");
     let frame = buffer
-        .layout_with_input_viewport(2, 1, 0, 1, InputWrap::Off, TextLayoutOptions::default())
+        .layout_with_input_viewport(
+            (2, 1),
+            0,
+            1,
+            InputWrap::Off,
+            TextLayoutOptions::default(),
+            super::TextAlign::Start,
+        )
         .expect("input layout");
 
     assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b", "c"]);
@@ -258,7 +288,7 @@ fn input_viewport_resolves_cursor_at_the_visible_source_boundary() {
         ..TextLayoutOptions::default()
     };
     let frame = buffer
-        .layout_with_input_viewport(2, 1, 0, 1, InputWrap::Off, options)
+        .layout_with_input_viewport((2, 1), 0, 1, InputWrap::Off, options, super::TextAlign::Start)
         .expect("input layout");
 
     let cursor = frame.cursor().expect("visible cursor");
@@ -458,12 +488,12 @@ fn caret_at_end(value: &str, columns: usize, rows: usize, wrap: bool) -> Vec<(us
     let flat = buffer.layout(columns, options).expect("flat layout");
     let viewport = buffer
         .layout_with_input_viewport(
-            columns,
-            rows,
+            (columns, rows),
             0,
             0,
             if wrap { InputWrap::Char } else { InputWrap::Off },
             options,
+            super::TextAlign::Start,
         )
         .expect("viewport layout");
     [flat, viewport]
@@ -506,8 +536,8 @@ fn shaped_stops(text: &str, offsets: &[usize]) -> Vec<f32> {
     stops
 }
 
-fn shaped() -> impl FnMut(&str, &[usize]) -> Option<Vec<f32>> {
-    |text, offsets| Some(shaped_stops(text, offsets))
+fn shaped() -> impl FnMut(&str, &[usize]) -> Option<super::RowShape> {
+    |text, offsets| Some(shaped_stops(text, offsets).into())
 }
 
 fn unit_frame(value: &str, columns: usize, options: TextLayoutOptions) -> super::TextFrame {
@@ -579,6 +609,10 @@ fn a_proportional_row_wider_than_its_box_is_scaled_down_to_fit_it() {
     );
 }
 
+fn seat_shaped() -> impl FnMut(usize, &str, &[usize]) -> Option<super::RowShape> {
+    |_, text, offsets| Some(shaped_stops(text, offsets).into())
+}
+
 fn seat(row: usize, column: usize, lead: f32) -> super::RowSeat {
     super::RowSeat { row, column, lead }
 }
@@ -589,7 +623,7 @@ fn text_on_shared_lines_seats_its_graphemes_where_the_whole_line_puts_them() {
     // two share a cell. The second row starts on column 3, 0.4 cells early: 2.6, 4.6 and 5.0.
     let frame = unit_frame("WiW\nWiW", 16, TextLayoutOptions::default());
     let seats = [seat(0, 0, 0.6), seat(2, 3, -0.4)];
-    let seated_frame = frame.seated((8, 3), 1, &seats, Some(&mut shaped()));
+    let seated_frame = frame.seated((8, 3), 1, &seats, Some(&mut seat_shaped()));
     assert_eq!(
         seated(&seated_frame.expect("seated")),
         [
@@ -610,7 +644,7 @@ fn a_caret_in_text_on_shared_lines_moves_with_the_letter_it_stands_before() {
     };
     let frame = unit_frame("WiW\nWiW", 16, options);
     let seats = [seat(0, 0, 0.6), seat(2, 3, -0.4)];
-    let seated = frame.seated((8, 3), 1, &seats, Some(&mut shaped())).expect("seated");
+    let seated = frame.seated((8, 3), 1, &seats, Some(&mut seat_shaped())).expect("seated");
     let caret = seated.cursor().expect("caret");
     assert_eq!((caret.row(), caret.column()), (2, 5));
 }
@@ -620,7 +654,7 @@ fn text_on_a_shared_line_is_not_scaled_down_where_it_runs_past_its_box() {
     // Rounding left its box a cell short of 4.9: the letters keep their places and the cells
     // past the box go to the last one, instead of every position shrinking.
     let frame = unit_frame("WiW", 16, TextLayoutOptions::default());
-    let run = frame.seated((4, 1), 1, &[seat(0, 0, 0.5)], Some(&mut shaped()));
+    let run = frame.seated((4, 1), 1, &[seat(0, 0, 0.5)], Some(&mut seat_shaped()));
     assert_eq!(
         seated(&run.expect("seated")),
         [(0, 0, 3, "W".to_owned()), (0, 3, 1, "iW".to_owned())]
@@ -700,22 +734,4 @@ fn a_press_and_a_selection_land_on_the_cells_the_shaped_glyphs_cover() {
     // Selecting the last `W` selects the cells that own it, and no others.
     let selected: Vec<_> = cells[..6].iter().map(super::TextCell::selected).collect();
     assert_eq!(selected, [false, false, true, true, true, false]);
-}
-
-#[test]
-fn a_right_to_left_row_keeps_every_letter_in_a_box_narrower_than_its_cells() {
-    // Arabic text: each boundary lies left of the one before it.
-    let frame = unit_frame("\u{645}\u{631}\u{62d}\u{628}\u{627}", 16, TextLayoutOptions::default());
-    let mut positions = |_: &str, offsets: &[usize]| {
-        let last = u16::try_from(offsets.len()).ok()?;
-        Some((0..last).rev().map(|boundary| f32::from(boundary) / 2.0).collect())
-    };
-    let seated_frame = frame.proportional(3, 1, super::TextAlign::Start, false, &mut positions);
-    let text: String = seated_frame
-        .expect("proportional")
-        .spans()
-        .iter()
-        .map(super::model::CellSpan::text)
-        .collect();
-    assert_eq!(text, "\u{645}\u{631}\u{62d}\u{628}\u{627}");
 }

@@ -519,7 +519,9 @@ impl LayoutMapper {
                     node.aspect_ratio = lowered::aspect_ratio(text_of(value, key)?, low.context)?;
                 }
                 STYLE_REVERSE => node.reverse = parse_bool(value, key)?,
-                "background"
+                // Resolved with inheritance, which gives `LayoutNode::rtl`.
+                crate::WRITING_DIRECTION
+                | "background"
                 | "border"
                 // Line styles and outlines are painted only; they reserve no layout space.
                 | "border-style"

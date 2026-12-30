@@ -105,6 +105,7 @@ where
             keyboard_confirmed: false,
             focus_reporting: false,
             color_scheme_reports: false,
+            bidi_layout: false,
             pixel_mouse: false,
             pointer_shape: "",
             control_retry: 0,
@@ -219,6 +220,7 @@ where
             keyboard_confirmed: false,
             focus_reporting: false,
             color_scheme_reports: false,
+            bidi_layout: false,
             pixel_mouse: false,
             pointer_shape: "",
             control_retry: 0,
@@ -644,6 +646,9 @@ where
         }
         if snapshot.input_modes.color_scheme_reports {
             self.acquire_color_scheme_reports()?;
+        }
+        if snapshot.input_modes.bidi_layout {
+            self.acquire_bidi_layout()?;
         }
         if snapshot.input_lease {
             self.acquire_input_lease()?;

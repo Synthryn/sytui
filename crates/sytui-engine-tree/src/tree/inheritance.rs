@@ -1,4 +1,4 @@
-//! Inherited and subtree-wide retained styles: `color`, `filter`, text emphasis and the glyph profile.
+//! Inherited and subtree-wide retained styles: `color`, `filter`, text emphasis, the direction and the glyph profile.
 //!
 //! Every node keeps its resolved foreground (`RetainedNode::resolved_foreground`): its own
 //! `foreground` unless that is absent or `inherit`, then its parent's. It also keeps the `filter`
@@ -65,6 +65,14 @@ fn own_filter(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
 fn own_ascii(styles: &BTreeMap<String, PropertyValue>) -> Option<bool> {
     match styles.get("glyphProfile") {
         Some(PropertyValue::Text(value)) => Some(value.as_str() == "ascii"),
+        _ => None,
+    }
+}
+
+/// Whether the node's own CSS `direction` is `rtl`; `None` without one.
+fn own_rtl(styles: &BTreeMap<String, PropertyValue>) -> Option<bool> {
+    match styles.get(crate::WRITING_DIRECTION) {
+        Some(PropertyValue::Text(value)) => Some(value.as_str() == "rtl"),
         _ => None,
     }
 }
@@ -162,6 +170,32 @@ fn compose_flow(
 }
 
 impl EngineState {
+    /// Whether `id` runs from right to left where it says so itself, by its CSS `direction` or its
+    /// `dir`.
+    fn stated_rtl(&self, id: NodeId) -> Option<bool> {
+        let styled = self.nodes.get(&id).and_then(|node| own_rtl(&node.styles));
+        styled.or_else(|| self.style_evidence.rtl(id))
+    }
+
+    /// Whether `id` runs from right to left before its own CSS `direction`: by its `dir`, else as
+    /// its parent does.
+    pub(super) fn rtl_before_styles(&self, id: NodeId) -> bool {
+        if !self.style_evidence.mirrors() {
+            return false;
+        }
+        if let Some(rtl) = self.style_evidence.rtl(id) {
+            return rtl;
+        }
+        let mut next = self.nodes.get(&id).and_then(|node| node.parent);
+        while let Some(id) = next {
+            if let Some(rtl) = self.stated_rtl(id) {
+                return rtl;
+            }
+            next = self.nodes.get(&id).and_then(|node| node.parent);
+        }
+        false
+    }
+
     /// Whether the node or one of its ancestors asks for `textScale` 2.
     pub(super) fn scale_requested_above(&self, id: NodeId) -> bool {
         let mut next = Some(id);
@@ -207,6 +241,10 @@ impl EngineState {
             );
             let ascii = own_ascii(&node.styles)
                 .unwrap_or_else(|| parent.is_some_and(|parent| parent.resolved_ascii));
+            let rtl = self.style_evidence.mirrors()
+                && self
+                    .stated_rtl(id)
+                    .unwrap_or_else(|| parent.is_some_and(|parent| parent.resolved_rtl));
             let link = resolve_link(&node.properties, parent.map(|parent| parent.resolved_link));
             let text_scale = self.text_sizing == super::TextSizing::On
                 && (wants_text_scale(&node.properties)
@@ -229,6 +267,7 @@ impl EngineState {
                 && node.resolved_text_scale == text_scale
                 && node.resolved_flow == flow
                 && node.resolved_ascii == ascii
+                && node.resolved_rtl == rtl
             {
                 continue;
             }
@@ -237,6 +276,7 @@ impl EngineState {
             // The marker of a cut line takes part in its layout.
             let flags = if node.resolved_flow == flow
                 && node.resolved_ascii == ascii
+                && node.resolved_rtl == rtl
                 && node.resolved_text_scale == text_scale
                 && node.resolved_type == resolved_type
             {
@@ -254,6 +294,7 @@ impl EngineState {
                 node.resolved_text_scale = text_scale;
                 node.resolved_flow = flow;
                 node.resolved_ascii = ascii;
+                node.resolved_rtl = rtl;
                 node.resolved_type = resolved_type;
             }
             *pending_dirty.entry(key).or_insert(DirtyFlags::NONE) |= flags;

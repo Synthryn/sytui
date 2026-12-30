@@ -3,7 +3,6 @@ import { createContext, createElement, useId, useState, type ReactElement, type 
 import type { Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import { SharedElementTransition } from "../shared-element-transition/index.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -53,7 +52,6 @@ export function Tabs(given: TabsProps): ReactElement {
   const props = watchHandlerProps(given);
   const refProp = useRefProp(props);
   const orientation = props.orientation ?? "horizontal";
-  const { direction } = useLocale();
   const generated = useId();
   const base = props.id ?? generated;
   const [published, publish] = useState<Key | null>(
@@ -70,7 +68,7 @@ export function Tabs(given: TabsProps): ReactElement {
   const resolved = useRenderProps({
     ...props,
     values: { orientation },
-    defaultClassName: mirrorRow(TABS_CLASS_NAMES[orientation], direction),
+    defaultClassName: TABS_CLASS_NAMES[orientation],
   });
   return createElement(
     SharedElementTransition,

@@ -66,7 +66,7 @@ pub fn validate_programs<'p>(
     for packet in packets {
         let record = decode_program_record(packet)
             .map_err(|error| EngineError::invalid_input(error.code()))?;
-        let mut set = lower_programs(&[&record], None);
+        let mut set = lower_programs(&[&record], None, false);
         set.diagnostics.retain(|diagnostic| {
             matches!(diagnostic.reason, Reason::UnsupportedProperty | Reason::RouteLimited)
                 || !diagnostic.value.contains("var(")

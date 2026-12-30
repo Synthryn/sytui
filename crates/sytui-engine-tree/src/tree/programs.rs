@@ -156,6 +156,13 @@ impl EngineState {
         budget: &mut Option<&mut dyn RichStyleBudget>,
         new_frame: bool,
     ) -> EngineResult<()> {
+        self.prune_style_state_evidence();
+        let redirected = self.style_evidence.take_redirected();
+        for id in &redirected {
+            if let Some(handle) = self.nodes.get(id).map(|node| node.handle) {
+                self.collect_dirty(handle, DirtyFlags::LAYOUT | DirtyFlags::PAINT, pending_dirty);
+            }
+        }
         if !self.programs.any_attached() && self.program_eval.projected.is_empty() {
             // Nothing consumes the topology yet: rebuild it when programs first attach.
             self.program_eval.topology_stale |= !self.program_eval.topology_log.is_empty();
@@ -164,8 +171,14 @@ impl EngineState {
             self.programs.take_restyle();
             return Ok(());
         }
-        self.prune_style_state_evidence();
         let mut forced = self.programs.take_restyle();
+        // The sides of logical properties follow the direction.
+        for id in redirected {
+            if self.nodes.contains_key(&id) {
+                forced.insert(id);
+                self.program_nodes_below(id, &mut forced);
+            }
+        }
         let mut dirty = BTreeSet::new();
         let mut rebuilt = self.program_eval.topology_stale;
         let mut moved = false;
@@ -215,7 +228,7 @@ impl EngineState {
             }
         }
         targeted.retain(|id| !forced.contains(id));
-        // Ancestors first: a changed custom property restyles the programs below it.
+        // Ancestors first: a changed custom property or direction restyles the programs below it.
         let mut queue: BTreeMap<(usize, NodeId), bool> = BTreeMap::new();
         for node in targeted {
             queue.insert((self.node_depth(node), node), false);

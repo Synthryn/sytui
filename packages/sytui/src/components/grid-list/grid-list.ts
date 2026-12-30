@@ -13,7 +13,7 @@ import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import { CheckboxContext } from "../checkbox/checkbox.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { usePixelRoute } from "../shared/route.ts";
 import {
   content,
@@ -90,7 +90,7 @@ function GridListRow(props: {
 }): ReactElement {
   const { node, state, dnd } = props;
   const manager = state.selectionManager;
-  const { direction, locale } = useLocale();
+  const { locale } = useLocale();
   const itemProps = propsOf<GridListItemProps>(node);
   const row = useRef<DirectHandle | null>(null);
   const ref = useMergedRefs<DirectHandle>(row, props.itemRef);
@@ -106,7 +106,7 @@ function GridListRow(props: {
     focus: () => {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
-    defaultClassName: mirrorRow(GRID_LIST_ITEM_CLASS_NAME, direction),
+    defaultClassName: GRID_LIST_ITEM_CLASS_NAME,
     dnd: dnd.enabled
       ? {
           hostProps: dnd.itemProps(node.key),
@@ -159,7 +159,7 @@ function GridListRow(props: {
     }),
     createElement(
       "div",
-      { role: "gridcell", className: mirrorRow(GRID_CELL_CLASS_NAME, direction) },
+      { role: "gridcell", className: GRID_CELL_CLASS_NAME },
       createElement(Provider, { values: contexts }, content(children)),
     ),
   );

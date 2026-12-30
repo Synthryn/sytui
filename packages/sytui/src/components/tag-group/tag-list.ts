@@ -14,7 +14,7 @@ import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { CollectionSourceProps } from "../shared/collections/index.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import {
   content,
   isWithin,
@@ -75,7 +75,7 @@ function TagRow(props: {
   removeOne: ((key: Key) => void) | undefined;
 }): ReactElement {
   const { node, state } = props;
-  const { direction, locale } = useLocale();
+  const { locale } = useLocale();
   const tagProps = propsOf<TagProps>(node);
   const row = useRef<DirectHandle | null>(null);
   const ref = useMergedRefs<DirectHandle>(row, props.itemRef);
@@ -96,10 +96,7 @@ function TagRow(props: {
     focus: () => {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
-    defaultClassName: mirrorRow(
-      `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box.replace(` ${control.radius}`, "")} ${control.padding} rounded-full${selectedRing}`,
-      direction,
-    ),
+    defaultClassName: `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box.replace(` ${control.radius}`, "")} ${control.padding} rounded-full${selectedRing}`,
   });
   const { children, ...resolved } = item.resolved;
   const { remove } = props;
@@ -138,7 +135,7 @@ function TagRow(props: {
     }),
     createElement(
       "div",
-      { role: "gridcell", className: mirrorRow(TAG_CELL_CLASS_NAME, direction) },
+      { role: "gridcell", className: TAG_CELL_CLASS_NAME },
       createElement(Provider, { values: [buttons] }, content(children)),
     ),
   );
@@ -165,7 +162,6 @@ function TagListView<T>(props: {
   group: TagGroupValue;
 }): ReactElement {
   const { props: merged, state, group } = props;
-  const { direction } = useLocale();
   const manager = state.selectionManager;
   const settings = group.props;
   const behavior = useListBehavior(
@@ -192,7 +188,7 @@ function TagListView<T>(props: {
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: mirrorRow(TAG_LIST_CLASS_NAME, direction),
+    defaultClassName: TAG_LIST_CLASS_NAME,
   });
   const { children: _children, ...rest } = resolved;
   const { onRemove } = settings;

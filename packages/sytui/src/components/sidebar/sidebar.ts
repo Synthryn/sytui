@@ -21,7 +21,7 @@ import { focusRing, useControl, type ControlSize } from "../shared/control.ts";
 import type { PressEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { usePress } from "../shared/press.ts";
 import { ROW_STATES } from "../shared/row.ts";
 import { defineStrings } from "../shared/strings.ts";
@@ -176,20 +176,22 @@ const SIDEBAR_CLASS_NAME =
 export function Sidebar(props: SidebarProps): ReactElement {
   const { side = "left", collapsible = "offcanvas" } = props;
   const provider = useProvider("Sidebar");
+  const { locale, direction } = useLocale();
+  // The sides are physical, while the row beside the content starts at the right in right-to-left.
+  const isFirst = (side === "left") === (direction === "ltr");
   const isExpanded = collapsible === "none" || provider.isExpanded;
   const isIconOnly = !isExpanded && collapsible === "icon";
   const state = isExpanded ? "expanded" : "collapsed";
   const resolved = useRenderProps({
     ...props,
     values: { isExpanded, state },
-    defaultClassName: `${SIDEBAR_CLASS_NAME} ${isIconOnly ? "w-[8ch]" : "w-[28ch]"} ${side === "left" ? "border-r" : "border-l order-last"}`,
+    defaultClassName: `${SIDEBAR_CLASS_NAME} ${isIconOnly ? "w-[8ch]" : "w-[28ch]"} ${side === "left" ? "border-r" : "border-l"} ${isFirst ? "order-first" : "order-last"}`,
   });
   const refProp = useRefProp(props);
   const ownId = useId();
   const id = props.id ?? ownId;
   const { register } = provider;
   useEffect(() => register(id), [register, id]);
-  const { locale } = useLocale();
   // Off the screen it stays mounted, so what it holds keeps its state.
   const isHidden = !isExpanded && collapsible === "offcanvas";
   return createElement(
@@ -337,21 +339,17 @@ export function SidebarItem(props: SidebarItemProps): ReactElement {
     isSelected: isCurrent,
     isIconOnly,
   };
-  const { direction } = useLocale();
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: mirrorRow(
-      cn(
-        ITEM_CLASS_NAME,
-        ROW_STATES,
-        SIDEBAR_STATES,
-        focusRing(control),
-        SIDEBAR_FOCUS,
-        control.box,
-        isIconOnly ? "justify-center px-0" : "px-1",
-      ),
-      direction,
+    defaultClassName: cn(
+      ITEM_CLASS_NAME,
+      ROW_STATES,
+      SIDEBAR_STATES,
+      focusRing(control),
+      SIDEBAR_FOCUS,
+      control.box,
+      isIconOnly ? "justify-center px-0" : "px-1",
     ),
   });
   const name =

@@ -10,8 +10,8 @@ use super::{
     STYLE_CLASS_DIRTY_FLAGS, Subject, ThemeScopeId, cascade_rank, declared_custom_properties,
     lower_programs, project_winners, rebuild_styles, release_rich, reserve_rich, rich_map_bytes,
 };
-use crate::ThemeRead;
 use crate::style_css::Diagnostic;
+use crate::{ThemeRead, WRITING_DIRECTION};
 use sytui_engine_style_runtime::Projection;
 
 /// The inherited programs that applied (owner, program) and whether each is active here.
@@ -196,7 +196,7 @@ impl EngineState {
             {
                 continue;
             }
-            let mut set = lower_programs(&[record], None);
+            let mut set = lower_programs(&[record], None, false);
             set.diagnostics.retain(|diagnostic| {
                 matches!(diagnostic.reason, Reason::UnsupportedProperty | Reason::RouteLimited)
             });
@@ -237,7 +237,7 @@ impl EngineState {
     }
 
     /// Without `force`, only programs in `dirty` are re-evaluated and nothing is recomputed when
-    /// none of their outcomes changed.
+    /// none of their outcomes changed. Returns whether what the programs below inherit changed.
     pub(super) fn restyle_program_node(
         &mut self,
         node_id: NodeId,
@@ -318,6 +318,7 @@ impl EngineState {
         self.report_findings(handle, &parsed, &inherited, &resolved.diagnostics, projection);
         self.report_inactive(handle, &parsed, &active);
 
+        let redirected = self.follow_direction(node_id, &resolved);
         let mut styles = projection.styles.clone();
         self.apply_css_initial_flow(node_id, &mut styles);
         self.report_flex_only(handle, &parsed, &inherited, &styles, &resolved.flex_only);
@@ -329,7 +330,23 @@ impl EngineState {
             pending_dirty,
             budget,
         )?;
-        Ok(custom_changed)
+        Ok(custom_changed || redirected)
+    }
+
+    /// Whether the CSS `direction` of `node_id` changes with `resolved`.
+    fn follow_direction(&mut self, node_id: NodeId, resolved: &ResolvedStyles) -> bool {
+        if !resolved.directs && !self.style_evidence.mirrors() {
+            return false;
+        }
+        let shown =
+            self.nodes.get(&node_id).and_then(|node| node.class_styles.get(WRITING_DIRECTION));
+        let next = resolved.projection.styles.get(WRITING_DIRECTION);
+        let changed = shown != next;
+        if matches!(next, Some(sytui_protocol::PropertyValue::Text(word)) if word.as_str() == "rtl")
+        {
+            self.style_evidence.note_rtl();
+        }
+        changed
     }
 
     /// The styles of the active `groups` on `node_id`, and the theme variables they read. They are
@@ -363,7 +380,8 @@ impl EngineState {
             resolution.value
         };
         let restart = || mode_reads.clone_into(&mut reads.borrow_mut());
-        let held = self.resolved_styles.borrow().get(&records, restart, lookup);
+        let rtl = self.rtl_before_styles(node_id);
+        let held = self.resolved_styles.borrow().get(&records, rtl, restart, lookup);
         if let Some(styles) = held {
             return (styles, reads.into_inner());
         }
@@ -374,7 +392,7 @@ impl EngineState {
             lookups.borrow_mut().insert(name.to_owned(), found.clone());
             found
         };
-        let set = lower_programs(&members, Some(&recorded));
+        let set = lower_programs(&members, Some(&recorded), rtl);
         let group_of = |program_id: u32| {
             groups
                 .iter()
@@ -395,6 +413,7 @@ impl EngineState {
         let reads = reads.into_inner();
         self.resolved_styles.borrow_mut().insert(
             records,
+            rtl,
             lookups.into_inner().into_iter().collect(),
             Rc::clone(&styles),
         );

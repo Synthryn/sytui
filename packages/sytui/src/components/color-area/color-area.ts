@@ -322,9 +322,7 @@ export function ColorArea(props: ColorAreaProps): ReactElement {
   const thumbsBox = createElement(
     "div",
     {
-      className: mirrored
-        ? `absolute top-0 left-[${String(inset)}px] right-0 bottom-[16px]`
-        : `absolute top-0 left-0 right-[${String(inset)}px] bottom-[16px]`,
+      className: `absolute top-0 start-0 end-[${String(inset)}px] bottom-[16px]`,
     },
     createElement(ColorThumbHostContext.Provider, { value: host }, resolved.children),
   );

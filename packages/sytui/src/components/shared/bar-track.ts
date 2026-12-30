@@ -211,7 +211,7 @@ export function BarTrack(props: BarTrackProps): ReactElement {
   return createElement(
     "div",
     { ...(props.id === undefined ? {} : { id: props.id }), className: "flex flex-row" },
-    ...(rtl ? parts.toReversed() : parts),
+    ...parts,
     probe,
   );
 }

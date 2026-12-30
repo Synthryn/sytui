@@ -14,9 +14,25 @@ use super::TextAlign;
 use super::model::{CellGrid, CellSpan, TextFrame, TextStyle};
 use super::validation::{TextRunError, validate_dimensions};
 
+/// Where the graphemes of one row are drawn, in cells from the left end of its line.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RowShape {
+    /// The caret at each byte offset asked for.
+    pub carets: Vec<f32>,
+    /// The left and right edge of the grapheme at each offset but the last, where some of them
+    /// read from right to left; empty for a row that only reads from left to right.
+    pub edges: Vec<(f32, f32)>,
+}
+
+impl From<Vec<f32>> for RowShape {
+    fn from(carets: Vec<f32>) -> Self {
+        Self { carets, edges: Vec::new() }
+    }
+}
+
 /// Shapes one row's text and gives the position in cells of each byte offset; see
 /// [`TextFrame::proportional`].
-type Positions<'a> = &'a mut dyn FnMut(&str, &[usize]) -> Option<Vec<f32>>;
+type Positions<'a> = &'a mut dyn FnMut(&str, &[usize]) -> Option<RowShape>;
 
 /// Where a row of text goes in the frame of a text that shares its lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,13 +45,17 @@ pub struct RowSeat {
     pub lead: f32,
 }
 
+/// The same for the row at an index of its seats.
+type SeatPositions<'a> = &'a mut dyn FnMut(usize, &str, &[usize]) -> Option<RowShape>;
+
 impl TextFrame {
     /// Re-seat every row's graphemes by their shaped positions.
     ///
     /// `positions(text, offsets)` shapes one row's `text` on a single line and returns, in
-    /// cells from the line start, the position of each byte offset in `offsets` (ascending,
-    /// the first 0 and the last `text.len()`). `None`, or positions that run backwards (a
-    /// reordered line), keep the row's cells as they were.
+    /// cells from the left end of the line, the position of each byte offset in `offsets`
+    /// (ascending, the first 0 and the last `text.len()`). `None` keeps the row's cells as they
+    /// were. The graphemes of a row with right-to-left text take the cells they are drawn on, so
+    /// its spans are not in the order of the text.
     ///
     /// A grapheme owns the cells from where its start rounds to up to where the next one's does;
     /// graphemes that start in the same cell share one span, so every cell of a row belongs to
@@ -89,9 +109,12 @@ impl TextFrame {
                     spans.push(moved);
                 }
                 if let Some(location) = cursor.filter(|cursor| cursor.row == row) {
-                    cursor = Some(
-                        location.translated(row * row_scale, location.column.min(columns - 1)),
-                    );
+                    let column = if row_spans.is_empty() {
+                        alignment.offset(columns, 0)
+                    } else {
+                        location.column
+                    };
+                    cursor = Some(location.translated(row * row_scale, column.min(columns - 1)));
                 }
             }
         }
@@ -107,7 +130,7 @@ impl TextFrame {
     /// text that shares its lines with other text shows a part of itself on each. A row of
     /// `row_scale` cells takes one seat.
     ///
-    /// `positions` shapes a row as for [`Self::proportional`]. Such a row may run past the right
+    /// `positions` shapes a row as for [`Self::proportional`], given the index of its seat. Such a row may run past the right
     /// edge by what rounding its line left over, instead of being scaled down to fit.
     ///
     /// # Errors
@@ -118,7 +141,7 @@ impl TextFrame {
         (columns, rows): (usize, usize),
         row_scale: usize,
         seats: &[RowSeat],
-        mut positions: Option<Positions<'_>>,
+        mut positions: Option<SeatPositions<'_>>,
     ) -> Result<Self, TextRunError> {
         validate_dimensions(columns, rows)?;
         let row_scale = row_scale.max(1);
@@ -138,9 +161,11 @@ impl TextFrame {
             let at = seat.row + row % row_scale;
             let room = columns - seat.column;
             row_spans.sort_by_key(|span| span.column);
-            let placed = positions
-                .as_deref_mut()
-                .and_then(|positions| Row::new(row_spans, room, Some(seat.lead), positions));
+            let placed = positions.as_deref_mut().and_then(|positions| {
+                let mut of_row =
+                    |text: &str, offsets: &[usize]| positions(row / row_scale, text, offsets);
+                Row::new(row_spans, room, Some(seat.lead), &mut of_row)
+            });
             if let Some(location) = self.cursor.filter(|cursor| cursor.row == row) {
                 let column = placed.as_ref().map_or(location.column, |placed| {
                     placed.cursor_column(row_spans, location.column)
@@ -159,6 +184,8 @@ impl TextFrame {
                 spans.push(moved);
             }
         }
+        // The rows of a right-to-left text are seated from the right.
+        spans.sort_by_key(|span| (span.row, span.column));
         let mut grid = CellGrid::new(columns, rows)?;
         for span in &spans {
             grid.write_span(span)?;
@@ -211,8 +238,8 @@ struct Row {
     total: usize,
     /// First cell of each group and the spans it holds.
     groups: Vec<(usize, Range<usize>)>,
-    /// Position of every span boundary, in cells.
-    positions: Vec<f32>,
+    /// The caret at every span boundary, in cells.
+    carets: Vec<f32>,
 }
 
 impl Row {
@@ -222,34 +249,39 @@ impl Row {
         lead: Option<f32>,
         positions: Positions<'_>,
     ) -> Option<Self> {
-        let mut positions = shaped(spans, positions)?;
-        if !ordered(&positions) {
-            // shortcut: a right-to-left row is seated on one span, so every letter is drawn but the
-            // row takes the first span's style; seat by visual slots when styled or selected
-            // right-to-left text has to show.
-            let end = positions.iter().copied().fold(0.0_f32, f32::max);
-            let total = usize::saturating_from(f64::from(end - 1e-3).ceil().max(1.0)).min(columns);
-            for position in &mut positions {
-                *position += lead.unwrap_or(0.0);
-            }
-            return Some(Self { total, groups: vec![(0, 0..spans.len())], positions });
-        }
-        let end = positions.last().copied().unwrap_or(0.0);
+        let RowShape { mut carets, mut edges } = shaped(spans, positions)?;
+        let end = carets.iter().copied().fold(0.0_f32, f32::max);
         let columns_f = f32::saturating_from(columns);
         let (shift, scale) = match lead {
             Some(lead) => (lead, 1.0),
             None if end > columns_f => (0.0, columns_f / end),
             None => (0.0, 1.0),
         };
-        for position in &mut positions {
+        for position in carets.iter_mut().chain(edges.iter_mut().flat_map(|(lo, hi)| [lo, hi])) {
             *position = *position * scale + shift;
         }
         let end = end * scale + shift;
         // A hair of slack keeps an exact multiple of a cell from rounding up a whole cell.
         let mut total = usize::saturating_from(f64::from(end - 1e-3).ceil().max(1.0)).min(columns);
+        let groups = if edges.is_empty() {
+            Self::in_text_order(spans, &carets, (total, columns))
+        } else {
+            Self::in_drawn_order(spans, &edges, (total, columns))
+        };
+        if let Some((last, _)) = groups.last() {
+            total = total.max(last + 1);
+        }
+        Some(Self { total, groups, carets })
+    }
+
+    fn in_text_order(
+        spans: &[&CellSpan],
+        carets: &[f32],
+        (total, columns): (usize, usize),
+    ) -> Vec<(usize, Range<usize>)> {
         let mut groups: Vec<(usize, Range<usize>)> = Vec::new();
         for (index, span) in spans.iter().enumerate() {
-            let cell = rounded(positions[index]).min(total - 1);
+            let cell = rounded(carets[index]).min(total - 1);
             let Some((start, members)) = groups.last_mut() else {
                 groups.push((0, index..index + 1));
                 continue;
@@ -265,10 +297,47 @@ impl Row {
                 groups.push((next, index..index + 1));
             }
         }
-        if let Some((last, _)) = groups.last() {
-            total = total.max(last + 1);
+        groups
+    }
+
+    /// The groups of a row with right-to-left text, from left to right. Graphemes share a cell only
+    /// with their neighbours in the text, so a group is one piece of it.
+    fn in_drawn_order(
+        spans: &[&CellSpan],
+        edges: &[(f32, f32)],
+        (total, columns): (usize, usize),
+    ) -> Vec<(usize, Range<usize>)> {
+        let mut order: Vec<usize> = (0..spans.len()).collect();
+        order.sort_by(|a, b| edges[*a].0.total_cmp(&edges[*b].0));
+        let mut groups: Vec<(usize, Range<usize>)> = Vec::new();
+        for index in order {
+            let cell = rounded(edges[index].0).min(total - 1);
+            let Some((start, members)) = groups.last_mut() else {
+                groups.push((0, index..index + 1));
+                continue;
+            };
+            if cell <= *start && joins(spans[members.start], spans[index]) {
+                if members.end == index {
+                    members.end += 1;
+                    continue;
+                }
+                if index + 1 == members.start {
+                    members.start = index;
+                    continue;
+                }
+            }
+            let next = cell.max(*start + 1);
+            groups.push((next, index..index + 1));
         }
-        Some(Self { total, groups, positions })
+        if groups.len() > columns {
+            return vec![(0, 0..spans.len())];
+        }
+        // Where the directions meet a group can take a cell more than it covers: the last ones
+        // move back into the row.
+        for (from_end, (start, _)) in groups.iter_mut().rev().enumerate() {
+            *start = (*start).min(columns - 1 - from_end);
+        }
+        groups
     }
 
     fn append(&self, spans: &[&CellSpan], row: usize, offset: usize, out: &mut Vec<CellSpan>) {
@@ -295,12 +364,12 @@ impl Row {
     /// The cell a cursor placed on the unit column `column` of `spans` belongs on.
     fn cursor_column(&self, spans: &[&CellSpan], column: usize) -> usize {
         let boundary = spans.iter().position(|span| span.column >= column).unwrap_or(spans.len());
-        rounded(self.positions[boundary])
+        rounded(self.carets[boundary])
     }
 }
 
-/// The position in cells of every span boundary of a row, from its shaped text.
-fn shaped(spans: &[&CellSpan], positions: Positions<'_>) -> Option<Vec<f32>> {
+/// Where the spans of a row are drawn, from its shaped text.
+fn shaped(spans: &[&CellSpan], positions: Positions<'_>) -> Option<RowShape> {
     if spans.is_empty() {
         return None;
     }
@@ -311,13 +380,10 @@ fn shaped(spans: &[&CellSpan], positions: Positions<'_>) -> Option<Vec<f32>> {
         text.push_str(&span.text);
         offsets.push(text.len());
     }
-    let positions = positions(&text, &offsets)?;
-    (positions.len() == spans.len() + 1).then_some(positions)
-}
-
-/// Whether the text runs left to right from end to end.
-fn ordered(positions: &[f32]) -> bool {
-    positions.windows(2).all(|pair| pair[0] <= pair[1])
+    let shape = positions(&text, &offsets)?;
+    let whole = shape.carets.len() == spans.len() + 1
+        && (shape.edges.is_empty() || shape.edges.len() == spans.len());
+    whole.then_some(shape)
 }
 
 /// Keep the graphemes of a row that fit `columns` at their shaped size, scrolled from the
@@ -328,7 +394,11 @@ fn clip_row(
     cursor: Option<usize>,
     positions: Positions<'_>,
 ) {
-    let Some(at) = shaped(spans, positions).filter(|at| ordered(at)) else { return };
+    let Some(RowShape { carets: at, .. }) =
+        shaped(spans, positions).filter(|shape| shape.edges.is_empty())
+    else {
+        return;
+    };
     // A hair of slack, as in seating, keeps an exact fit.
     let room = f32::saturating_from(columns) + 1e-3;
     let first = cursor.map_or(0, |column| {

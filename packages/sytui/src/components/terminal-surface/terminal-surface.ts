@@ -305,6 +305,8 @@ export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
         onInputRefused: undefined,
         ...resolved,
         ...hosted?.handlers,
+        // The columns of a terminal count from the left in every language.
+        dir: "ltr",
         role: "region",
         "aria-label": label,
         "aria-valuetext": valueText(state, frame, history),

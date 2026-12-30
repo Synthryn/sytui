@@ -22,6 +22,12 @@ pub(super) use border::*;
 pub(super) use context::*;
 use node_paint::NodePaint;
 
+/// Whether an inline box begins at its right edge: a right-to-left one in right-to-left text.
+fn begins_at_right(state: &crate::EngineState, node: &crate::node::RetainedNode) -> bool {
+    let parent = || node.parent.and_then(|parent| state.nodes.get(&parent));
+    node.resolved_rtl && parent().is_some_and(|parent| parent.resolved_rtl)
+}
+
 pub(super) fn build_paint_nodes(
     state: &crate::EngineState,
     records: &[PlacementPaint],
@@ -41,7 +47,7 @@ pub(super) fn build_paint_nodes(
         ))
     })?;
     let bounds = record.bounds;
-    let lines = record.line_boxes();
+    let lines = record.line_boxes(begins_at_right(state, node));
     // A box on several lines is no shape to clip its content to.
     let radii =
         if lines.is_empty() { corner_radii(node, record) } else { crate::CornerRadii::default() };

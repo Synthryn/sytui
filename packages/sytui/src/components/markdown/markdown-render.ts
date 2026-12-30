@@ -289,7 +289,7 @@ function listElement(
   // proportional digits differ in width, so without it the bodies of items 9 and 10 start apart.
   const markerClass = joined(
     classes.itemMarker,
-    `w-[${String(markerCells(node, depth, options.markers))}ch] shrink-0 text-right`,
+    `w-[${String(markerCells(node, depth, options.markers))}ch] shrink-0 text-end`,
   );
   const place = `${String(depth)} ${String(levels)} ${markerClass}`;
   const items = node.children.map((item, index) =>

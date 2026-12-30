@@ -18,7 +18,7 @@ import {
 } from "../shared/selection-control.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import type { RenderProps, RenderValues } from "../shared/props-render.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { useAscii, useDrawing } from "../../react/root-context.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { chain } from "../shared/utils.ts";
@@ -143,16 +143,13 @@ export function Radio(props: RadioProps): ReactElement {
       : isSelected
         ? "text-primary"
         : "text-foreground";
-  const { direction } = useLocale();
   return useSelectionRoot({
     role: "radio",
     props: merged,
     values,
     // On pixels the mark wears a ring; an underline there would run through its dot.
-    defaultClassName: mirrorRow(
+    defaultClassName:
       drawing === "cells" ? `${RADIO_CLASS_NAME} data-[focus-visible]:underline` : RADIO_CLASS_NAME,
-      direction,
-    ),
     indicator:
       glyphSet === "ascii"
         ? createElement(

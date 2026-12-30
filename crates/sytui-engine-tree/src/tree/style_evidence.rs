@@ -18,6 +18,10 @@ pub(super) struct StyleEvidence {
     /// Nodes whose evidence, or whose place in the tree, changed since the condition engine
     /// last read it.
     unfed: BTreeSet<NodeId>,
+    /// Whether any node was ever right to left; until then no node looks for its direction.
+    mirrors: bool,
+    /// Nodes whose `dir` changed since the styles last followed it.
+    redirected: BTreeSet<NodeId>,
 }
 
 impl StyleEvidence {
@@ -48,12 +52,38 @@ impl StyleEvidence {
         } else {
             self.containers.remove(&id);
         }
+        let (before, rtl) = (self.rtl(id), context.rtl());
+        self.mirrors |= rtl == Some(true);
+        if self.mirrors && before != rtl {
+            self.redirected.insert(id);
+        }
         self.entries.insert(id, (generation, context));
         self.unchecked.push(id);
         self.unfed.insert(id);
     }
 
+    /// Whether the node's own `dir` is `rtl`; `None` without one.
+    pub(super) fn rtl(&self, id: NodeId) -> Option<bool> {
+        self.entries.get(&id).and_then(|(_, context)| context.rtl())
+    }
+
+    pub(super) const fn mirrors(&self) -> bool {
+        self.mirrors
+    }
+
+    /// Note a node whose CSS `direction` is `rtl`.
+    pub(super) const fn note_rtl(&mut self) {
+        self.mirrors = true;
+    }
+
+    pub(super) fn take_redirected(&mut self) -> BTreeSet<NodeId> {
+        std::mem::take(&mut self.redirected)
+    }
+
     pub(super) fn remove(&mut self, id: NodeId) {
+        if self.rtl(id).is_some() && self.mirrors {
+            self.redirected.insert(id);
+        }
         if self.entries.remove(&id).is_some() {
             self.containers.remove(&id);
             self.unfed.insert(id);

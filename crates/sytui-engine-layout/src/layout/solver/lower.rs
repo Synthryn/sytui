@@ -6,8 +6,8 @@ use taffy::prelude::{
     JustifyContent, LengthPercentageAuto, Position, Rect, Size, Style,
 };
 use taffy::{
-    GridTemplateArea, GridTemplateAreas, GridTemplateComponent, GridTemplateRepetition, Line,
-    RepetitionCount,
+    Direction, GridTemplateArea, GridTemplateAreas, GridTemplateComponent, GridTemplateRepetition,
+    Line, RepetitionCount,
 };
 
 use super::super::helpers::{authored_overflow, fills_its_box, overflow_axes};
@@ -36,6 +36,9 @@ pub(super) fn lower_style(
         LayoutDisplay::None => Display::None,
     };
     let mut style = Style { display, ..Style::default() };
+    if node.rtl {
+        style.direction = Direction::Rtl;
+    }
     style.box_sizing = if node.content_box { BoxSizing::ContentBox } else { BoxSizing::BorderBox };
     let (computed_x, computed_y) = overflow_axes(node);
     let (authored_x, authored_y) = authored_overflow(node);

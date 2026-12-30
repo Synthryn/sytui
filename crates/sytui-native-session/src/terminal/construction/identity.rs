@@ -120,6 +120,13 @@ impl NativeTerminal {
                 BindingError::invalid_state(format!("native color reports failed: {error}"))
             })?;
         }
+        if self.identity.bidi_layout_off()
+            && let NativeTerminalBackend::Physical { session, .. } = &mut self.backend
+        {
+            session.acquire_bidi_layout().map_err(|error| {
+                BindingError::invalid_state(format!("native bidi layout failed: {error}"))
+            })?;
+        }
         if self.identity.keyboard_protocol() {
             match &mut self.backend {
                 NativeTerminalBackend::Physical { session, .. } => {

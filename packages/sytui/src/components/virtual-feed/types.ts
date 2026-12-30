@@ -9,7 +9,7 @@ export const VIRTUAL_FEED_DEFAULTS = {
   followTail: true,
   // A bar, not a ring: on cells a ring is painted under the rows that fill the feed.
   className:
-    "flex flex-col h-full w-full border-l-2 border-transparent data-[focus-visible]:border-ring",
+    "flex flex-col h-full w-full border-s-2 border-transparent data-[focus-visible]:border-ring",
 } as const;
 
 export type VirtualFeedAlign = "start" | "center" | "end" | "nearest";

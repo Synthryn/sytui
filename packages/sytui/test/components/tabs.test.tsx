@@ -9,6 +9,7 @@ import listDoc from "../../../../showcase/src/docs/tabs/tab-list.doc.tsx";
 import tabDoc from "../../../../showcase/src/docs/tabs/tab.doc.tsx";
 import panelDoc from "../../../../showcase/src/docs/tabs/tab-panel.doc.tsx";
 import { checkDoc } from "./check-doc.ts";
+import { find } from "./centering-support.ts";
 import { focusAfter, mountList, selectedNames } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { unmountAll, type Mounted } from "./support.ts";
@@ -158,6 +159,19 @@ describe("Tabs", () => {
     expect(await focusAfter(view, "{ArrowLeft}")).toBe("Beta");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Gamma");
+  });
+
+  it("draws right-to-left tabs from the right, and selects the one drawn under a press", async () => {
+    const view = await mountList(h(I18nProvider, { locale: "ar-EG" }, tabsOf()));
+    expect(find(view, "Gamma").column).toBeLessThan(find(view, "Beta").column);
+    expect(find(view, "Beta").column).toBeLessThan(find(view, "Alpha").column);
+    await view.user.pointer(find(view, "Gamma"));
+    expect(selectedNames(view, "tab")).toEqual(["Gamma"]);
+
+    await view.rerender(h(I18nProvider, { locale: "en-US" }, tabsOf()));
+    expect(find(view, "Alpha").column).toBeLessThan(find(view, "Beta").column);
+    await view.user.pointer(find(view, "Beta"));
+    expect(selectedNames(view, "tab")).toEqual(["Beta"]);
   });
 
   it("skips a disabled tab and cannot select it with a press", async () => {

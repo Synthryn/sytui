@@ -25,6 +25,17 @@ async function active(
 const checkedCard = (checked: boolean): ReactElement =>
   h("view", { className: "has-[:checked]:pl-8" }, h("text", null, "P"), h("view", { checked }));
 
+// Text stands at the right in a right-to-left box, so a direction variant hides it instead.
+const hiding = (variant: string): ReactElement =>
+  h("view", { className: `${variant}:hidden` }, h("text", null, "P"));
+
+const hides = async (tree: ReactElement): Promise<boolean> => {
+  const mounted = await render(tree, { columns: 40, rows: 6 });
+  const hidden = !mounted.frame().includes("P");
+  await mounted.unmount();
+  return hidden;
+};
+
 describe("terminal user agent variants", () => {
   it("min-[60ch] activates at exactly 60 columns", async () => {
     expect(await active(probe("min-[60ch]"), { columns: 59, rows: 6 })).toBe(false);
@@ -52,14 +63,14 @@ describe("terminal user agent variants", () => {
   });
 
   it("ltr: and rtl: follow the nearest dir attribute, ltr by default", async () => {
-    expect(await active(probe("ltr"))).toBe(true);
-    expect(await active(probe("rtl"))).toBe(false);
+    expect(await hides(hiding("ltr"))).toBe(true);
+    expect(await hides(hiding("rtl"))).toBe(false);
     const inside = (dir: string, variant: string): ReactElement =>
-      h("view", { dir }, h("view", null, probe(variant)));
-    expect(await active(inside("rtl", "rtl"))).toBe(true);
-    expect(await active(inside("rtl", "ltr"))).toBe(false);
-    const nested = h("view", { dir: "rtl" }, h("view", { dir: "ltr" }, probe("ltr")));
-    expect(await active(nested)).toBe(true);
+      h("view", { dir }, h("view", null, hiding(variant)));
+    expect(await hides(inside("rtl", "rtl"))).toBe(true);
+    expect(await hides(inside("rtl", "ltr"))).toBe(false);
+    const nested = h("view", { dir: "rtl" }, h("view", { dir: "ltr" }, hiding("ltr")));
+    expect(await hides(nested)).toBe(true);
   });
 
   it("has-[:checked] holds while a descendant is checked, and tracks it", async () => {

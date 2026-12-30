@@ -16,7 +16,6 @@ import {
   type CollectionSelectionManager,
   type CollectionSourceProps,
 } from "../shared/collections/index.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { content, propsOf, useListBehavior, useListItem } from "../shared/list-collection.ts";
 import { isolated, selectionScope } from "../shared/selection-scope.ts";
 import {
@@ -111,7 +110,6 @@ function TabListView<T extends object>(props: {
   const { props: merged, tabs } = props;
   const settings = tabs.props;
   const { orientation } = tabs;
-  const { direction } = useLocale();
   const source = useCollectionSource<T>(merged);
   // Automatic activation is "selection follows focus", which the collection does for `replace`.
   const options = {
@@ -143,7 +141,7 @@ function TabListView<T extends object>(props: {
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: mirrorRow(TAB_LIST_CLASS_NAMES[orientation], direction),
+    defaultClassName: TAB_LIST_CLASS_NAMES[orientation],
   });
   const { children: _children, ...rest } = resolved;
   const rows: ReactElement[] = [];

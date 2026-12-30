@@ -45,8 +45,12 @@ pub(super) fn source_blanks(source: &str, painted: &str) -> (usize, Vec<(usize, 
     let mut before = 0;
     let mut shown: Vec<(usize, usize)> = Vec::new();
     let mut rest = source;
-    for (at, character) in painted.char_indices() {
-        if let Some(after) = rest.strip_prefix(character) {
+    let mut characters = painted.char_indices().peekable();
+    while let Some((at, character)) = characters.next() {
+        // Right-to-left text shows the other side of a pair.
+        let same =
+            |shown: char| shown == character || crate::mirrored_mark(shown) == Some(character);
+        if let Some(after) = rest.strip_prefix(same) {
             rest = after;
             if blank(character) {
                 shown.push((at, 1));
@@ -54,7 +58,9 @@ pub(super) fn source_blanks(source: &str, painted: &str) -> (usize, Vec<(usize, 
             continue;
         }
         if matches!(character, ' ' | '\n') {
-            let after = rest.strip_prefix(blank);
+            // A break before the blank itself, which is a part of its own, stands for nothing.
+            let is_next = characters.peek().is_some_and(|(_, next)| rest.starts_with(*next));
+            let after = rest.strip_prefix(blank).filter(|_| !(character == '\n' && is_next));
             shown.push((at, usize::from(after.is_some())));
             rest = after.unwrap_or(rest);
             continue;
@@ -84,6 +90,11 @@ mod tests {
         // A cut word adds a break the source does not have; two swallowed blanks are two.
         assert_eq!(source_blanks("abcdef  gh", "abc\ndef\ngh"), (0, vec![(3, 0), (7, 2)]));
         assert_eq!(source_blanks("abcdef", "ABC\ndef"), (0, vec![]));
+        // Each blank and mark of a right-to-left line is a part, with a break between the parts.
+        assert_eq!(
+            source_blanks("a (b)", "a\n \n)\nb\n("),
+            (0, vec![(1, 0), (3, 0), (5, 0), (7, 0)])
+        );
     }
 
     #[test]
