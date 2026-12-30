@@ -52,7 +52,10 @@ test(
     const lines = () => tmux("capture-pane", "-p", "-S", "-", "-t", "app").split("\n");
     const summary = () => lines().join("\n");
     const frames = () => (existsSync(log) ? readFileSync(log, "utf8").split(FRAME_END).length : 0);
-    await until(t.signal, () => lines().some((line) => line.startsWith("footer 35")), summary);
+    // A line printed while the footer is taller than the pane goes below the rows tmux put away, so
+    // both lines have to be there before the first resize.
+    const shows = (name) => lines().some((line) => line.startsWith(name));
+    await until(t.signal, () => shows("item two") && shows("footer 35"), summary);
 
     for (const rows of ["24", "40", "20", "40", "28", "40"]) {
       const seen = frames();
