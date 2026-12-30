@@ -122,6 +122,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `pixelRect` on `onFrameAccessibility` nodes and `getByTestId` matches: the box in device pixels, or `null` with the cell layout.
 - `@synthryn/sytui/testing/pixels`: `capture` runs an app behind a scripted Kitty terminal, `pixelGolden` and `diffPixels` compare its pictures, `renderToSvg` writes them. It needs the optional peer `node-pty` and does not run on Windows.
 - `SYTUI_SETTLED_FD=N`: the app writes `settled` to that file descriptor once its first screen is final.
+- `SYTUI_HIDDEN_TEXT=1` puts the words of text drawn as pictures into the cells under them, unseen, so Kitty's own selection and copy find them. Off by default, needs Kitty 0.40 or newer, never inside tmux.
 
 ### Changed
 
@@ -418,6 +419,8 @@ All notable changes to SyTUI are documented here. The format follows
 - With pixel graphics, a filled child meets the border of its rounded parent, and a very tall box keeps its border and corners.
 - With a split footer, a window that gets narrower no longer erases printed lines in Kitty, WezTerm, tmux and terminals that cut lines, and the footer is drawn again after a line taller than the room above it.
 - Scrolling a translucent panel sends only the parts at the edges of the view again, not the whole panel.
+- A box in the terminal's own background colour stays opaque where the terminal makes its own background translucent: the colour is sent one level off.
+- Right-to-left text on terminal cells reads correctly in xterm and Alacritty, which do not reorder it, and the pointer follows the order shown.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
