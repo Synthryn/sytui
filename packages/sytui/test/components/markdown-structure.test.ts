@@ -230,7 +230,7 @@ describe("Markdown element structure", () => {
     const [element] = build("| a | b |\n|:-:|--:|\n| 1 | 2 |");
     const table = expanded(element);
     expect(table?.type).toBe("table");
-    const [thead, tbody] = elementsOf(table);
+    const [, thead, tbody] = elementsOf(table);
     expect([thead?.type, tbody?.type]).toEqual(["thead", "tbody"]);
     const headCells = elementsOf(elementsOf(thead)[0]);
     expect(headCells.map((cell) => cell.type)).toEqual(["th", "th"]);

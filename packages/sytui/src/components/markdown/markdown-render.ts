@@ -165,12 +165,23 @@ function Table({
     );
   };
   const [head, ...body] = node.children;
+  const gaps = Math.max(0, shares.length - 1) * COLUMN_GAP;
   // Below this, a column is too narrow for a short word.
-  const needed = shares.length * MIN_SHARE + Math.max(0, shares.length - 1) * COLUMN_GAP;
+  const needed = shares.length * MIN_SHARE + gaps;
+  // The cells of a row start from no width, so a box as wide as its content would measure none for
+  // them: the stacked form, wider than that, would take the rows' place and give it back for ever.
+  const natural = shares.reduce((sum, share) => sum + share, gaps);
   const stacked = head !== undefined && body.length > 0 && width !== null && width < needed;
   return createElement(
     "table",
     { className: classes.table, "data-markdown": "table", onLayoutChange },
+    // Draws nothing and takes no row: blanks that make the table as wide as its columns ask, and
+    // break wherever there is less room, so this asks for no more than there is in either form.
+    createElement(
+      "div",
+      { key: "width", className: "h-0 min-w-0 overflow-hidden break-words", "aria-hidden": true },
+      "\u00a0".repeat(natural),
+    ),
     head === undefined || stacked
       ? null
       : createElement("thead", { key: "head", className: classes.tableHead }, row(head, 0)),

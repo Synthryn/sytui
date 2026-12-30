@@ -2,6 +2,7 @@ import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Markdown } from "../../src/components/markdown/index.ts";
 import { render, type RenderResult } from "../../src/testing.ts";
+import { mount, unmountAll } from "./support.ts";
 
 const open: RenderResult[] = [];
 const TABLE = [
@@ -30,16 +31,30 @@ describe("a Markdown table", () => {
   });
 });
 
-describe("zz probe", () => {
-  it("probe", async () => {
-    const src = "| Size | Value |\n|---|---|\n| small | 22 |\n";
-    const r = await render(h("div", { className: "w-fit border" }, h(Markdown, { source: src })), {
-      columns: 60,
-    });
-    for (let i = 0; i < 6; i++) {
-      console.log(r.frame().trimEnd());
-      await r.user.advanceTime(100);
-    }
-    await r.unmount();
+const boxed = (columns: number): Promise<{ frames: () => number; text: () => string }> => {
+  let frames = 0;
+  return mount(
+    h(
+      "div",
+      { className: "w-fit border" },
+      h(Markdown, { source: "| Size | Value |\n|---|---|\n| small | 22 |\n" }),
+    ),
+    { columns, onFrameAccessibility: () => (frames += 1) },
+  ).then((result) => ({ frames: () => frames, text: () => result.frame().trimEnd() }));
+};
+
+describe("a Markdown table in a box as wide as its content", () => {
+  afterEach(unmountAll);
+
+  it.each([
+    [60, "│Size    Value│"],
+    [12, "│Size:     │"],
+  ])("comes to rest at %i columns", { timeout: 10_000 }, async (columns, line) => {
+    const box = await boxed(columns);
+    expect(box.text()).toContain(line);
+    const settled = box.frames();
+    expect(settled).toBeLessThan(6);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(box.frames()).toBe(settled);
   });
 });
