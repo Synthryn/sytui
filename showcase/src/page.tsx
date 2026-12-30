@@ -27,7 +27,6 @@ import { countOf, hasGrid, StateGrid } from "./state-grid.tsx";
 import { pageWidth } from "./app-page.ts";
 
 export { ROLE, type Clipboard } from "./chrome.tsx";
-export { CODE_COLOR } from "./code.tsx";
 
 /** The widest page; a wider terminal keeps it in the middle. */
 const PAGE_MAX = 132;
@@ -258,7 +257,7 @@ function Gallery({
             <Panel key={label} label={label} className="flex-1 min-w-0">
               <PanelHead title={title} />
               <div
-                className={`flex flex-col flex-1 px-4 py-4 ${pixels ? "m-1 rounded-lg" : ""} ${STAGE}`}
+                className={`flex flex-col flex-1 overflow-hidden px-4 py-4 ${pixels ? "m-1 rounded-lg" : ""} ${STAGE}`}
               >
                 <Demo />
               </div>
@@ -319,7 +318,7 @@ function Preview({
         <>
           <Playground axes={axes} name={doc.name} clipboard={clipboard} />
           {hasGrid(axes) ? (
-            <Section title="All sizes and states" note={countOf(axes)}>
+            <Section title="All sizes and states" note={countOf(axes, pixels)}>
               <StateGrid axes={axes} name={doc.name} />
             </Section>
           ) : null}
@@ -330,7 +329,7 @@ function Preview({
           <Section
             key={part.slug}
             title={hasGrid(part.axes) ? `${part.name} sizes and states` : part.name}
-            {...(hasGrid(part.axes) ? { note: countOf(part.axes) } : {})}
+            {...(hasGrid(part.axes) ? { note: countOf(part.axes, pixels) } : {})}
           >
             <div className="flex flex-col gap-4">
               {/* A grid cannot show a layer open, so a part that has one gets an example of its own. */}
@@ -463,7 +462,11 @@ export function PageTabs<Id extends string>(props: {
           if (next !== undefined) props.onChange(next.id);
         }}
       >
-        <TabList aria-label={props.label} size={pixels ? "default" : "small"} className="gap-0">
+        <TabList
+          aria-label={props.label}
+          size={pixels ? "default" : "small"}
+          className="flex-wrap gap-0"
+        >
           {props.tabs.map((tab) => (
             <Tab
               key={tab.id}

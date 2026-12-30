@@ -1,16 +1,6 @@
 import type { ReactElement } from "react";
 import { CodeBlock } from "@synthryn/sytui";
-import type { CodeToken } from "./highlight.ts";
 import { CopyButton, Panel, PanelHead, type Clipboard } from "./chrome.tsx";
-
-export const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
-  plain: "text-foreground",
-  keyword: "text-pink-800 dark:text-pink-300",
-  string: "text-emerald-800 dark:text-emerald-300",
-  tag: "text-indigo-800 dark:text-indigo-300",
-  number: "text-sky-800 dark:text-sky-300",
-  comment: "text-muted-foreground",
-};
 
 /** Sample code in the library's own block, so samples are coloured like the CodeBlock page. */
 export function Code({ source }: { source: string }): ReactElement {
