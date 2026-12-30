@@ -478,6 +478,11 @@ pub trait LineMeasure: std::fmt::Debug {
 
     /// Identity of the measure: equal keys measure every text equally.
     fn key(&self) -> u64;
+
+    /// How far the words of a line may add up past its room before it breaks.
+    fn slack(&self) -> f32 {
+        1e-3
+    }
 }
 
 /// A shared [`LineMeasure`], compared and hashed by its key.

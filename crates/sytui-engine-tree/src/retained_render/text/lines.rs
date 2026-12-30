@@ -41,6 +41,8 @@ pub(super) struct SeatedLine {
     pub(super) width: i64,
     /// Where its first glyph stands on the baseline.
     pub(super) origin: (i32, i32),
+    /// How far the run is drawn from the cells that stand for it.
+    pub(super) off: (i64, i64),
 }
 
 /// What a surface needs to know of a text it draws.
@@ -180,6 +182,7 @@ impl TextRaster<'_> {
                 (false, true) => Face::PerCell,
                 (false, false) => Face::Cells,
             },
+            solved: self.solved(node, placement),
         };
         let mono_advance = f32::saturating_from(cell.0) * ratio / device_scale;
         let sizes = (mono_advance, LOGICAL_CELL_HEIGHT * glyph);
@@ -224,7 +227,7 @@ impl TextRaster<'_> {
             // wider than the cells that hold (and conceal) its text, so its
             // glyphs stay over their own cells.
             let wide = line.shaped.advance() * ink_scale;
-            let RunSeat { left, top, inset, room } = grid.seat(&run, wide);
+            let RunSeat { left, top, inset, room, off } = grid.seat(&run, wide);
             if wide > room && room > 0.0 {
                 let fitted = line.fitted * room / wide;
                 let (system, _) = fonts.parts();
@@ -239,6 +242,7 @@ impl TextRaster<'_> {
                     i32::try_from(left + inset).unwrap_or(i32::MAX),
                     i32::saturating_from(baseline.round()),
                 ),
+                off,
                 run,
                 line,
             });

@@ -21,15 +21,37 @@ impl TextRaster<'_> {
         let end = node.properties.get("inputSelectionEnd")?;
         (start != end).then_some((start, end, self.options.ansi.selection_colors))
     }
+}
 
+/// Take an area that starts or ends with the cells of a line, `width` from `left`, out to the first
+/// or last pixel of its glyphs: a line off the cell grid starts part of a cell beside its cells.
+pub(super) fn reach_glyph_ends(
+    areas: &mut [(i64, i64, i64, i64)],
+    (left, width): (i64, i64),
+    (from, across): (i64, i64),
+) {
+    for (x, _, wide, _) in areas {
+        let (mut start, mut end) = (*x, *x + *wide);
+        if start == left {
+            start = start.min(from);
+        }
+        if end == left + width {
+            end = end.max(from + across);
+        }
+        (*x, *wide) = (start, end - start);
+    }
+}
+
+impl TextRaster<'_> {
     /// The device rectangles of `run` that are selected, by the input that holds it or by the
-    /// screen selection, for a run at `left`, `top` whose frame cells are `cell` pixels. An
+    /// screen selection, for a run at `left`, `top`, `off` its cells on the screen (see
+    /// [`super::RunSeat`]), whose frame cells are `cell` pixels. An
     /// input's selection covers the run's own row; the screen selection covers screen rows.
     pub(super) fn selected_areas(
         &self,
         frame: &TextFrame,
         run: &Run,
-        (left, top): (i64, i64),
+        (left, top, off): (i64, i64, (i64, i64)),
         (cell_width, cell_height): (i64, i64),
         box_height: i64,
     ) -> Vec<(i64, i64, i64, i64)> {
@@ -52,19 +74,24 @@ impl TextRaster<'_> {
         }
         let Some(selection) = self.options.selection else { return areas };
         let (width, height) = (i64::from(self.cell.width()), i64::from(self.cell.height()));
+        // The selection is made of cells: the run is asked for where they stand for it.
+        let cell_top = top - off.1;
         // A tall run has its cells on its first row only: that row selects the whole box.
         let tall = box_height > cell_height;
-        let end = if tall { top / height + 1 } else { (top + cell_height + height - 1) / height };
-        for row in top / height..end {
+        let first = cell_top / height;
+        let end = if tall { first + 1 } else { (cell_top + cell_height + height - 1) / height };
+        for row in first..end {
             let Ok(screen_row) = usize::try_from(row) else { continue };
             for span in spans.iter().filter(|span| span.selectable()) {
                 let (from, wide) = across(span.column(), span.width());
-                let selected = (from / width..(from + wide + width - 1) / width).any(|column| {
+                let left = from - off.0;
+                let selected = (left / width..(left + wide + width - 1) / width).any(|column| {
                     usize::try_from(column)
                         .is_ok_and(|column| selection.contains(screen_row, column))
                 });
                 if selected {
-                    let area = if tall { (top, box_height) } else { (row * height, height) };
+                    let area =
+                        if tall { (top, box_height) } else { (row * height + off.1, height) };
                     push_area(&mut areas, (from, area.0, wide, area.1));
                 }
             }

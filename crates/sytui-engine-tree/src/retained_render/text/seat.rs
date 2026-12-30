@@ -4,6 +4,7 @@ use sytui_engine_core::SaturatingFrom;
 
 use super::{Run, cell_runs, runs};
 use crate::layout_mapping::proportional_request;
+use crate::retained_render::OffGrid;
 use crate::retained_render::transform::inherited_scale;
 use crate::{EngineState, InlineFragment, LayoutPlacement, NativeTextAnchor, TextAlign, TextFrame};
 
@@ -35,6 +36,8 @@ pub(super) struct RunGrid<'a> {
     pub(super) cell: (i64, i64),
     pub(super) scale: (f32, f32),
     pub(super) face: Face,
+    /// The text's placement as it was solved; `None` where that is cells.
+    pub(super) solved: Option<OffGrid<'a>>,
 }
 
 /// Where one run goes, in device pixels.
@@ -46,6 +49,8 @@ pub(super) struct RunSeat {
     pub(super) inset: i64,
     /// The width its glyphs may take.
     pub(super) room: f32,
+    /// How far the run is drawn from the cells that stand for it.
+    pub(super) off: (i64, i64),
 }
 
 impl RunGrid<'_> {
@@ -75,8 +80,14 @@ impl RunGrid<'_> {
         let column = i64::try_from(run.column).unwrap_or(0) * self.cell.0;
         let row = i64::try_from(run.row).unwrap_or(0);
         let (part_x, top) = self.part_origin(run).unwrap_or((0, row * self.cell.1));
-        let left = i64::from(bounds.x) + self.overhang + self.across(part_x + column);
-        let top = i64::from(bounds.y) + self.down(top);
+        // The frame counts columns from the first cell of the content. A shaped line is told from
+        // there where it starts; cells begin where the content does.
+        let (start_x, start_y) = self.start();
+        let back = if self.face == Face::Shaped { start_x } else { 0 };
+        let left = i64::from(bounds.x) + self.overhang + self.across(part_x + column - back);
+        let solved_top = self.solved_top(run).unwrap_or(top);
+        let off = (self.across(start_x - back), self.down(start_y + solved_top - top));
+        let top = i64::from(bounds.y) + self.down(solved_top);
         let cells = f32::saturating_from(run.width) * f32::saturating_from(self.cell.0);
         let room = cells * self.scale.0;
         let (inset, room) = match (self.face, self.parts) {
@@ -86,6 +97,7 @@ impl RunGrid<'_> {
             (Face::Shaped, Some(parts)) => {
                 (self.across(lead_pixels(self.part_at(parts, run), self.cell.0)), wide)
             }
+            (Face::Shaped, None) if self.solved.is_some() => self.solved_inset(run, wide, left),
             // Its box is its shaped width, not a cell per character.
             (Face::Shaped, None) => {
                 let free = i64::from(bounds.x) + i64::from(bounds.width) - left;
@@ -95,7 +107,40 @@ impl RunGrid<'_> {
                 (inset, f32::saturating_from(free))
             }
         };
-        RunSeat { left, top, inset, room }
+        RunSeat { left, top, inset, room, off }
+    }
+
+    fn start(&self) -> (i64, i64) {
+        self.solved
+            .map_or((0, 0), |solved| solved.start(self.placement.content_rect, self.layout_cell))
+    }
+
+    /// Pixels from the top of the content to the part of a shared line that `run` is.
+    fn solved_top(&self, run: &Run) -> Option<i64> {
+        let index = if self.cell == self.layout_cell {
+            self.part_index(self.parts?, run)?
+        } else {
+            run.row
+        };
+        self.solved?.part_top(index, self.layout_cell.1)
+    }
+
+    /// How far from `left` the glyphs of a line in an exact box start, and the width they may
+    /// take: the line begins at the box or is aligned in it, whatever cells it is seated on.
+    fn solved_inset(&self, run: &Run, wide: f32, left: i64) -> (i64, f32) {
+        let bounds = self.anchor.bounds;
+        let width = f32::saturating_from(bounds.width);
+        let share = align_share(self.node);
+        let place = place_in_row(self.frame, run);
+        let starts_box = share.is_none() && place.first;
+        if !(place.lone || starts_box) {
+            let end = i64::from(bounds.x) + i64::from(bounds.width);
+            return (0, f32::saturating_from(end - left));
+        }
+        let slack = (width - wide).max(0.0) * share.unwrap_or(0.0);
+        let inset = i64::from(bounds.x) + i64::saturating_from(slack.round()) - left;
+        // Rounding the edges of a box can take a pixel off the width its line was solved in.
+        (inset, if wide <= width + 1.0 { wide } else { width })
     }
 
     /// Where the part `run` is starts in the content of its text, in layout pixels, when the frame
@@ -137,6 +182,10 @@ impl RunGrid<'_> {
     /// The part `run`, in the rows and columns of the text's content, is in: a line cut after a box
     /// has a second part of the text before the box.
     fn part_at<'a>(&self, parts: &'a [InlineFragment], run: &Run) -> Option<&'a InlineFragment> {
+        parts.get(self.part_index(parts, run)?)
+    }
+
+    fn part_index(&self, parts: &[InlineFragment], run: &Run) -> Option<usize> {
         let (row, column) = self.in_box(run.row, run.column)?;
         // The parts of one line all start on its first row.
         let through_row = self.starts.partition_point(|(y, ..)| *y <= row);
@@ -144,7 +193,7 @@ impl RunGrid<'_> {
         let before = self.starts.partition_point(|(y, x, _)| (*y, *x) <= (line, column));
         let (y, _, index) = self.starts[..before].last()?;
         let part = parts.get(*index)?;
-        (*y == line && row < line + part.height).then_some(part)
+        (*y == line && row < line + part.height).then_some(*index)
     }
 }
 
@@ -167,16 +216,28 @@ fn aligned_inset(
     (wide, cell_width): (f32, i64),
     (frame, run): (&TextFrame, &Run),
 ) -> Option<i64> {
-    // `runs` joins the touching spans of a row, so the row holds one run when its spans touch.
-    let mut row: Vec<_> = frame.spans().iter().filter(|span| span.row() == run.row).collect();
-    row.sort_by_key(|span| span.column());
-    let lone = row.windows(2).all(|pair| pair[0].column() + pair[0].width() == pair[1].column());
     let mut slack = f32::saturating_from(anchor.bounds.width) - wide;
     if node.text_side() == TextAlign::EndBeforeCaret {
         slack -= f32::saturating_from(cell_width);
     }
-    (lone && slack > 0.0).then_some(())?;
+    (place_in_row(frame, run).lone && slack > 0.0).then_some(())?;
     Some(i64::saturating_from((slack * align_share(node)?).round()))
+}
+
+struct PlaceInRow {
+    /// The row has no other run.
+    lone: bool,
+    first: bool,
+}
+
+fn place_in_row(frame: &TextFrame, run: &Run) -> PlaceInRow {
+    // `runs` joins the touching spans of a row, so the row holds one run when its spans touch.
+    let mut row: Vec<_> = frame.spans().iter().filter(|span| span.row() == run.row).collect();
+    row.sort_by_key(|span| span.column());
+    PlaceInRow {
+        lone: row.windows(2).all(|pair| pair[0].column() + pair[0].width() == pair[1].column()),
+        first: row.first().is_some_and(|span| span.column() == run.column),
+    }
 }
 
 /// The share of its slack a line sits in from the left of its box: half for centred text, all of

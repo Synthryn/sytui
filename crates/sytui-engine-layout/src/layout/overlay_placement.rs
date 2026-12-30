@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use super::limits::LayoutError;
 use super::model::{LayoutPlacement, LayoutRect};
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
+use super::units::LayoutUnits;
 
 /// Side of its anchor an overlay is placed on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -113,7 +114,7 @@ type Origin = (i64, i64);
 pub(super) fn placed_origins<'a>(
     overlays: &[LayoutOverlay],
     natural: impl Fn(u64) -> Option<&'a LayoutPlacement>,
-    viewport: LayoutRect,
+    (viewport, units): (LayoutRect, LayoutUnits),
     shifts: &IdMap<u64, LayoutShift>,
 ) -> Result<BTreeMap<u64, (i32, i32)>, LayoutError> {
     let mut rules = BTreeMap::new();
@@ -130,6 +131,7 @@ pub(super) fn placed_origins<'a>(
         shifts,
         root_of,
         viewport: viewport.into(),
+        units: (units.columns.into(), units.rows.into()),
         origins: BTreeMap::new(),
     };
     rules
@@ -152,6 +154,8 @@ struct Solver<'a, F> {
     /// The overlay root each projected node belongs to.
     root_of: BTreeMap<u64, u64>,
     viewport: Cells,
+    /// How many units a cell of a rule is wide and tall.
+    units: (i64, i64),
     /// `None` while the origin is being solved.
     origins: BTreeMap<u64, Option<Origin>>,
 }
@@ -212,8 +216,8 @@ impl<'a, F: Fn(u64) -> Option<&'a LayoutPlacement>> Solver<'_, F> {
                 if owner.is_some_and(|owner| !self.shown(owner)) {
                     return Ok(outside);
                 }
-                let x = inset(within.x, within.width, size.width, column);
-                let y = inset(within.y, within.height, size.height, row);
+                let x = inset(within.x, within.width, size.width, column, self.units.0);
+                let y = inset(within.y, within.height, size.height, row, self.units.1);
                 Ok((
                     clamp(x, size.width, self.viewport.width, 0),
                     clamp(y, size.height, self.viewport.height, 0),
@@ -232,31 +236,37 @@ impl<'a, F: Fn(u64) -> Option<&'a LayoutPlacement>> Solver<'_, F> {
                 if !self.shown(anchor) {
                     return Ok(outside);
                 }
+                let vertical = matches!(side, LayoutOverlaySide::Top | LayoutOverlaySide::Bottom);
+                let (across, down) = self.units;
+                let (main, cross) = if vertical { (down, across) } else { (across, down) };
                 let beside = Beside {
                     trigger,
                     size,
                     viewport: self.viewport,
-                    offset: offset.into(),
-                    padding: padding.into(),
+                    offset: i64::from(offset) * main,
+                    padding: (i64::from(padding) * across, i64::from(padding) * down),
                 };
-                Ok(beside.origin(side, align, cross_offset.into(), flip))
+                Ok(beside.origin(side, align, i64::from(cross_offset) * cross, flip))
             }
             LayoutOverlayRule::Arrow { overlay, anchor, side, gap } => {
                 let trigger = self.rect(anchor)?;
                 if !self.shown(anchor) {
                     return Ok(outside);
                 }
-                let placed = self.rect(overlay)?;
-                Ok(arrow_cell(placed, trigger, placed_side(placed, trigger, side), gap))
+                let popup = self.rect(overlay)?;
+                let facing = placed_side(popup, trigger, side);
+                Ok(arrow_cell(popup, trigger, facing, gap, self.units))
             }
         }
     }
 }
 
-fn inset(start: i64, extent: i64, size: i64, inset: LayoutOverlayInset) -> i64 {
+fn inset(start: i64, extent: i64, size: i64, inset: LayoutOverlayInset, unit: i64) -> i64 {
     match inset {
-        LayoutOverlayInset::Leading(leading) => start + i64::from(leading),
-        LayoutOverlayInset::Trailing(trailing) => start + extent - size - i64::from(trailing),
+        LayoutOverlayInset::Leading(leading) => start + i64::from(leading) * unit,
+        LayoutOverlayInset::Trailing(trailing) => {
+            start + extent - size - i64::from(trailing) * unit
+        }
     }
 }
 
@@ -270,7 +280,8 @@ struct Beside {
     size: Cells,
     viewport: Cells,
     offset: i64,
-    padding: i64,
+    /// Kept free at the left and right, and at the top and bottom of the viewport.
+    padding: (i64, i64),
 }
 
 impl Beside {
@@ -299,8 +310,8 @@ impl Beside {
             };
         let (x, y) = if vertical { (cross, main) } else { (main, cross) };
         (
-            clamp(x, size.width, viewport.width, padding),
-            clamp(y, size.height, viewport.height, padding),
+            clamp(x, size.width, viewport.width, padding.0),
+            clamp(y, size.height, viewport.height, padding.1),
         )
     }
 
@@ -309,13 +320,13 @@ impl Beside {
         let Self { trigger, viewport, offset, padding, .. } = *self;
         match side {
             LayoutOverlaySide::Bottom => {
-                viewport.height - padding - (trigger.y + trigger.height + offset)
+                viewport.height - padding.1 - (trigger.y + trigger.height + offset)
             }
-            LayoutOverlaySide::Top => trigger.y - offset - padding,
+            LayoutOverlaySide::Top => trigger.y - offset - padding.1,
             LayoutOverlaySide::Right => {
-                viewport.width - padding - (trigger.x + trigger.width + offset)
+                viewport.width - padding.0 - (trigger.x + trigger.width + offset)
             }
-            LayoutOverlaySide::Left => trigger.x - offset - padding,
+            LayoutOverlaySide::Left => trigger.x - offset - padding.0,
         }
     }
 
@@ -364,19 +375,27 @@ fn placed_side(overlay: Cells, trigger: Cells, requested: LayoutOverlaySide) -> 
 
 /// The border cell of `overlay` facing the centre of `trigger`, off the corners where a glyph
 /// would replace a corner piece; with `gap`, the free cell between the two instead.
-fn arrow_cell(overlay: Cells, trigger: Cells, side: LayoutOverlaySide, gap: bool) -> Origin {
+fn arrow_cell(
+    overlay: Cells,
+    trigger: Cells,
+    side: LayoutOverlaySide,
+    gap: bool,
+    (across, down): (i64, i64),
+) -> Origin {
     let gap = i64::from(gap);
-    let along = |start: i64, extent: i64, centre: i64| {
-        let lowest = 1.min(extent - 1);
-        start + (centre - start).min(lowest.max(extent - 2)).max(lowest)
+    let along = |start: i64, extent: i64, centre: i64, cell: i64| {
+        let lowest = cell.min(extent - cell);
+        // The middle of the arrow's cell faces the centre.
+        let wanted = centre - start - cell.div_euclid(2);
+        start + wanted.min(lowest.max(extent - 2 * cell)).max(lowest)
     };
-    let row = along(overlay.y, overlay.height, trigger.y + trigger.height.div_euclid(2));
-    let column = along(overlay.x, overlay.width, trigger.x + trigger.width.div_euclid(2));
+    let row = along(overlay.y, overlay.height, trigger.y + trigger.height.div_euclid(2), down);
+    let column = along(overlay.x, overlay.width, trigger.x + trigger.width.div_euclid(2), across);
     match side {
-        LayoutOverlaySide::Bottom => (column, overlay.y - gap),
-        LayoutOverlaySide::Top => (column, overlay.y + overlay.height - 1 + gap),
-        LayoutOverlaySide::Right => (overlay.x - gap, row),
-        LayoutOverlaySide::Left => (overlay.x + overlay.width - 1 + gap, row),
+        LayoutOverlaySide::Bottom => (column, overlay.y - gap * down),
+        LayoutOverlaySide::Top => (column, overlay.y + overlay.height - down + gap * down),
+        LayoutOverlaySide::Right => (overlay.x - gap * across, row),
+        LayoutOverlaySide::Left => (overlay.x + overlay.width - across + gap * across, row),
     }
 }
 

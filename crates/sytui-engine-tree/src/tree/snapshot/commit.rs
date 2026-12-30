@@ -344,7 +344,8 @@ impl Engine {
             std::rc::Rc::clone(&self.text_fonts),
             geometry.identity().cell_dimensions(),
             self.state.foreground_known(),
-        );
+        )
+        .in_units(self.state.layout_units());
         self.diagnostics.enter(crate::FramePhase::Composition);
         let layer = if under_graphics {
             crate::frame_pipeline::CellLayer::UnderGraphics {

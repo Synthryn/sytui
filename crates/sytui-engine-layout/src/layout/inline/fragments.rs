@@ -8,7 +8,7 @@ use super::super::text_flow;
 use super::super::types::NodeBox;
 use super::InlineFragment;
 use super::content::{InlineContent, Token};
-use super::lines::{Line, without_tabs};
+use super::lines::Line;
 
 /// Fractions of a cell [`InlineFragment::lead`] counts in.
 const FRACTION: f32 = 64.0;
@@ -96,9 +96,11 @@ impl InlineContent {
                 let text = self.marker();
                 return Some(InlineFragment {
                     x: u32::saturating_from(f64::from(at).round()),
-                    y: top + line.above - 1,
-                    width: u32::try_from(text_flow::cells(text)).unwrap_or(u32::MAX),
-                    height: 1,
+                    y: top + line.above - self.units.rows,
+                    width: u32::try_from(text_flow::cells(text))
+                        .unwrap_or(u32::MAX)
+                        .saturating_mul(self.units.columns),
+                    height: self.units.rows,
                     inset: 0,
                     lead: 0,
                     text: text.into(),
@@ -202,7 +204,7 @@ impl Seats<'_> {
 
     /// Note the part of `item` on this line. The text of a leaf has already noted its own.
     fn part(&mut self, line: &Line, item: usize, (left, right, rows): (i64, i64, u32)) {
-        let rows = rows.max(1);
+        let rows = rows.max(self.content.units.rows);
         let top = self.top + i64::from(line.above - rows.min(line.above));
         // One that is on this line twice has other text between its parts.
         let held = self.parts[item].last_mut();
@@ -224,7 +226,8 @@ impl Seats<'_> {
     }
 
     fn text(&mut self, line: &Line, item: usize, piece: &super::lines::Piece, ends: i64) {
-        let rows = self.content.items[item].size;
+        let units = self.content.units;
+        let rows = self.content.items[item].size * units.rows;
         for open in &mut self.open {
             open.2 = open.2.max(rows);
         }
@@ -238,7 +241,12 @@ impl Seats<'_> {
             (None, Token::Text { start, end, .. }) => &self.content.text[start..end],
             _ => "",
         };
-        let lead = (piece.start - f32::saturating_from(text_left)) * FRACTION;
+        // In finer units the start is exact, and the view in cells tells the lead.
+        let lead = if units.is_cell() {
+            (piece.start - f32::saturating_from(text_left)) * FRACTION
+        } else {
+            0.0
+        };
         self.parts[item].push(Part {
             line: self.line,
             left,
@@ -248,7 +256,7 @@ impl Seats<'_> {
             text_left,
             lead: i32::saturating_from(lead.round()),
             text: if self.content.items[item].measure.is_none() {
-                without_tabs(shown, piece.start).into()
+                self.content.without_tabs(shown, piece.start).into()
             } else {
                 shown.into()
             },

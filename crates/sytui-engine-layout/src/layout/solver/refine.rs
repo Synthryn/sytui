@@ -26,6 +26,7 @@ use super::super::style::{
     LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutContentSize, LayoutContentSizes,
     LayoutDisplay,
 };
+use super::convert::float;
 use super::{LayoutTree, Measure};
 
 mod content_bounds;
@@ -154,8 +155,8 @@ pub(super) struct CalcBasis {
     /// Whether the height of the containing block is known without its content. A percentage of an
     /// indefinite height is `auto`.
     pub(super) definite: bool,
-    /// Whether a width of nothing becomes one column.
-    pub(super) keeps_column: bool,
+    /// The column a narrower width becomes, where the content decides the container's.
+    pub(super) kept_column: Option<f32>,
 }
 
 impl CalcBasis {
@@ -175,9 +176,11 @@ impl CalcBasis {
             match calc.property {
                 P::Width => {
                     style.size.width = size(self.area.width);
-                    if style.size.width.value() < 1.0 && self.area.width >= 1.0 && self.keeps_column
+                    if let Some(column) =
+                        self.kept_column.filter(|column| self.area.width >= *column)
                     {
-                        style.size.width = Dimension::length(1.0);
+                        let width = style.size.width.value().max(column);
+                        style.size.width = Dimension::length(width);
                     }
                     if self.main_is_row == Some(true) && self.basis_auto {
                         style.flex_basis = style.size.width;
@@ -515,7 +518,7 @@ impl LayoutTree {
             main_is_row: (container.display == Display::Flex).then(|| is_row(container)),
             basis_auto: target.basis_auto,
             definite: absolute || self.definite_height(parent)?,
-            keeps_column: content_sized.contains(&parent),
+            kept_column: content_sized.contains(&parent).then_some(float(self.units.columns)),
         };
         basis.write(target.refine.calc(), &mut style);
         self.set_if_changed(target.node, style)

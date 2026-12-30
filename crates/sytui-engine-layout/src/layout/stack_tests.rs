@@ -333,9 +333,13 @@ fn stacked_columns_solve_like_columns_without_stacks() {
     let adapter = LayoutAdapter::new();
     let mut stacked_steps = 0_usize;
     let mut steps = 0_usize;
-    for seed in 1..=400_u64 {
+    for seed in 1..=500_u64 {
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let mut scene = build(&mut rng);
+        if seed > 400 {
+            // The small lengths of a scene are fractions of such a cell.
+            scene.request.units = LayoutUnits { columns: 2, rows: 3 };
+        }
         let mut cache = LayoutCache::new();
         let mut plain = LayoutCache::new();
         let mut dirty = Vec::new();

@@ -35,7 +35,9 @@ impl LayoutMapper {
         axis: StyleUnitAxis,
     ) -> Result<LayoutLength, LayoutMappingError> {
         match value {
-            PropertyValue::Integer(value) => Ok(LayoutLength::fixed(self.integer(*value, key)?)),
+            PropertyValue::Integer(value) => {
+                Ok(LayoutLength::fixed(self.on(axis, self.integer(*value, key)?)))
+            }
             PropertyValue::Text(value) => {
                 let value = value.as_str();
                 if value == "auto" {
@@ -79,7 +81,7 @@ impl LayoutMapper {
                 }
                 let number = Self::token_integer(encoded, key)?;
                 match kind {
-                    "cells" => Ok(LayoutLength::fixed(self.bound_dimension(number))),
+                    "cells" => Ok(LayoutLength::fixed(self.on(axis, number))),
                     "percent" if number <= 100_000 => Ok(LayoutLength::percent(number)),
                     "percent" => Err(LayoutMappingError::limit(format!(
                         "style {key:?} percentage exceeds 100000 basis points"
@@ -136,9 +138,10 @@ impl LayoutMapper {
         Ok(lowered::resolve(&parsed, basis))
     }
 
-    /// Whole cells of a lowered or authored length on `axis`; `None` for `auto` and sizing keywords,
-    /// zero where a percentage has no basis yet.
+    /// A lowered or authored length on `axis`; `None` for `auto` and sizing keywords, zero where a
+    /// percentage has no basis yet.
     fn signed_cells(
+        &self,
         value: &PropertyValue,
         key: &str,
         context: &StyleResolutionContext,
@@ -146,7 +149,7 @@ impl LayoutMapper {
         containing_available: KnownAxes,
     ) -> Result<Option<i64>, LayoutMappingError> {
         let cells = match value {
-            PropertyValue::Integer(value) => Some(*value),
+            PropertyValue::Integer(value) => Some(self.signed_on(axis, *value)),
             PropertyValue::Text(text) if lowered::is_lowered(text.as_str()) => {
                 let basis = Basis::new(context, axis, containing_available)
                     .or_zero()
@@ -163,7 +166,7 @@ impl LayoutMapper {
         Ok(cells)
     }
 
-    /// Non-negative whole cells on `axis` (padding, border, gap).
+    /// A non-negative length on `axis` (padding, border, gap).
     pub(super) fn cells(
         &self,
         value: &PropertyValue,
@@ -173,9 +176,10 @@ impl LayoutMapper {
         containing_available: KnownAxes,
     ) -> Result<u32, LayoutMappingError> {
         if let PropertyValue::Integer(_) = value {
-            return self.dimension(value, key);
+            return self.dimension(value, key).map(|cells| self.on(axis, cells));
         }
-        let cells = Self::signed_cells(value, key, context, axis, containing_available)?
+        let cells = self
+            .signed_cells(value, key, context, axis, containing_available)?
             .ok_or_else(|| {
                 LayoutMappingError::invalid(format!("style {key:?} expects a non-negative length"))
             })?;
@@ -183,7 +187,7 @@ impl LayoutMapper {
         let cells = u32::try_from(cells.max(0)).map_err(|_| {
             LayoutMappingError::limit(format!("style {key:?} length is out of range"))
         })?;
-        Ok(self.bound_dimension(cells))
+        Ok(self.bound_dimension(self.whole_pixels(key, cells)))
     }
 
     /// Minimum or maximum size as `(cells, basis points)`. A pure percentage is left to the
@@ -198,7 +202,9 @@ impl LayoutMapper {
         containing_available: KnownAxes,
     ) -> Result<(Option<u32>, Option<u32>), LayoutMappingError> {
         match value {
-            PropertyValue::Integer(_) => Ok((Some(self.dimension(value, key)?), None)),
+            PropertyValue::Integer(_) => {
+                Ok((Some(self.on(axis, self.dimension(value, key)?)), None))
+            }
             PropertyValue::Text(text) if lowered::is_lowered(text.as_str()) => {
                 let mut basis = Basis::new(context, axis, containing_available);
                 if key.starts_with("max") {
@@ -233,7 +239,7 @@ impl LayoutMapper {
         axis: StyleUnitAxis,
         containing_available: KnownAxes,
     ) -> Result<MarginSide, LayoutMappingError> {
-        match Self::signed_cells(value, key, context, axis, containing_available)? {
+        match self.signed_cells(value, key, context, axis, containing_available)? {
             None => Ok(MarginSide::Auto),
             Some(cells) => {
                 let cells = i32::try_from(cells).map_err(|_| {
@@ -254,12 +260,14 @@ impl LayoutMapper {
     ) -> Result<LayoutInset, LayoutMappingError> {
         match value {
             PropertyValue::Integer(value) if *value < 0 => {
-                let cells = i32::try_from(*value).map_err(|_| {
+                let cells = i32::try_from(self.signed_on(axis, *value)).map_err(|_| {
                     LayoutMappingError::limit(format!("style {key:?} offset is out of range"))
                 })?;
                 Ok(LayoutInset::Signed(self.bound_offset(cells)))
             }
-            PropertyValue::Integer(value) => Ok(LayoutInset::Fixed(self.integer(*value, key)?)),
+            PropertyValue::Integer(value) => {
+                Ok(LayoutInset::Fixed(self.on(axis, self.integer(*value, key)?)))
+            }
             PropertyValue::Text(value) => {
                 let value = value.as_str();
                 if value == "auto" {
@@ -299,7 +307,7 @@ impl LayoutMapper {
                 })?;
                 let number = Self::token_integer(encoded, key)?;
                 match kind {
-                    "cells" => Ok(LayoutInset::Fixed(self.bound_dimension(number))),
+                    "cells" => Ok(LayoutInset::Fixed(self.on(axis, number))),
                     "percent" if number <= 100_000 => {
                         Ok(LayoutInset::Percent(number.cast_signed()))
                     }
@@ -388,12 +396,10 @@ impl LayoutMapper {
             )));
         }
         let resolved = length
-            .resolve_cells(context, axis)
+            .resolve_cells(&self.in_cells(context), axis)
             .map_err(|error| style_unit_error(error.kind(), error.message(), key))?;
         match resolved {
-            ResolvedStyleLength::Cells(value) => {
-                Ok(LayoutLength::fixed(self.bound_dimension(value)))
-            }
+            ResolvedStyleLength::Cells(value) => Ok(LayoutLength::fixed(self.on(axis, value))),
             ResolvedStyleLength::Pixels(_) => Err(LayoutMappingError::invalid(format!(
                 "style {key:?} resolved to native pixels at a cell layout boundary"
             ))),
@@ -403,22 +409,26 @@ impl LayoutMapper {
         }
     }
 
+    /// A property that counts cells along `axis`, or `fallback`.
     pub(super) fn property_dimension(
         &self,
         properties: &BTreeMap<String, PropertyValue>,
-        key: &str,
+        (key, axis): (&str, StyleUnitAxis),
         fallback: u32,
     ) -> Result<u32, LayoutMappingError> {
-        properties.get(key).map_or(Ok(fallback), |value| self.dimension(value, key))
+        properties
+            .get(key)
+            .map_or(Ok(fallback), |value| Ok(self.on(axis, self.dimension(value, key)?)))
     }
 
+    /// A number of cells.
     pub(super) fn integer(&self, value: i64, key: &str) -> Result<u32, LayoutMappingError> {
         let value = u32::try_from(value).map_err(|_| {
             LayoutMappingError::invalid(format!(
                 "style {key:?} expects a non-negative 32-bit integer"
             ))
         })?;
-        Ok(self.bound_dimension(value))
+        Ok(value.min(self.limits.max_dimension))
     }
 
     pub(super) fn token_integer(value: &str, key: &str) -> Result<u32, LayoutMappingError> {
@@ -430,11 +440,11 @@ impl LayoutMapper {
     /// A length past the largest dimension is cut to it, as a browser cuts a huge one: a very
     /// tall box must not fail the frame.
     pub(super) fn bound_dimension(&self, value: u32) -> u32 {
-        value.min(self.limits.max_dimension)
+        value.min(self.longest())
     }
 
     fn bound_offset(&self, cells: i32) -> i32 {
-        let most = i32::try_from(self.limits.max_dimension).unwrap_or(i32::MAX);
+        let most = i32::try_from(self.longest()).unwrap_or(i32::MAX);
         cells.clamp(-most, most)
     }
 

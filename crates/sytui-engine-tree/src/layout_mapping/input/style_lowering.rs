@@ -366,7 +366,7 @@ impl LayoutMapper {
             STYLE_OVERFLOW_X | "overflowX" => low.overflow_x = Some(parse_overflow(value)?),
             STYLE_OVERFLOW_Y | "overflowY" => low.overflow_y = Some(parse_overflow(value)?),
             STYLE_SCROLLBAR_WIDTH | "scrollbar-width" => {
-                node.scrollbar_width = self.dimension(value, key)?;
+                node.scrollbar_width = self.on(Width, self.dimension(value, key)?);
             }
             STYLE_PADDING => {
                 node.padding = uniform_insets(self.cells_on(value, key, low, Width)?);

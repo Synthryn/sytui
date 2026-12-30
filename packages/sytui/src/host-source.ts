@@ -112,7 +112,7 @@ export interface FrameSource<State> {
 /** The per-app options of the native session. */
 export type NativeSettings = Pick<
   NativeLoaderOptions,
-  "renderer" | "log" | "splitFooterRows" | "terminalText"
+  "renderer" | "log" | "splitFooterRows" | "terminalText" | "pixelLayout"
 >;
 
 /** Host options plus the frame producer the internal source host drives. */

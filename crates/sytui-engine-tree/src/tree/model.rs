@@ -249,6 +249,14 @@ impl EngineState {
         self.cell_pixel_metrics.or(self.reported_cell)
     }
 
+    /// What layout counts lengths in: fractions of a device pixel where pixels draw all of it
+    /// and the host asked for them, cells everywhere else.
+    pub(crate) fn layout_units(&self) -> crate::LayoutUnits {
+        self.display_font_cell()
+            .filter(|_| self.layout_grid == super::LayoutGrid::Pixels)
+            .map_or(crate::LayoutUnits::CELL, crate::LayoutUnits::pixels)
+    }
+
     /// The device cell the display fonts lay text out on; `None` where cells draw all text.
     pub(crate) fn display_font_cell(&self) -> Option<crate::PixelDimensions> {
         self.cell_pixel_metrics.filter(|_| self.pixel_text)
@@ -276,6 +284,7 @@ impl EngineState {
             reported_cell: None,
             default_colors: [None; 2],
             pixel_text: true,
+            layout_grid: super::LayoutGrid::Cells,
             frame_route: super::FrameRoute::Graphics,
             text_sizing: super::TextSizing::Off,
             render_cache: RenderCache::default(),

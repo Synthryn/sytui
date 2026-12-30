@@ -265,12 +265,8 @@ fn holds_input(
         })
 }
 
-/// Whether the caret can stand in this box: it only stands on whole cells.
 fn is_input(state: &crate::EngineState, record: &PlacementPaint) -> bool {
-    // An uncontrolled input has no `value`, only the focus marker.
-    state.nodes.get(&record.node_id).is_some_and(|node| {
-        node.properties.contains_key("value") || node.properties.contains_key("inputFocused")
-    })
+    state.nodes.get(&record.node_id).is_some_and(|node| super::off_grid::is_input(node))
 }
 
 fn shifted(rect: PaintRect, rows: i32) -> PaintRect {

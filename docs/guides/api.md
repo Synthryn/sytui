@@ -794,6 +794,7 @@ export default defineConfig({
   strictUtilities: true,
   renderer: "auto", // auto | kitty | cell
   text: "pixel", // pixel | terminal (terminal: all text uses the terminal's font, also over Kitty graphics)
+  layout: "cells", // cells | pixels (pixels: boxes stand at their CSS pixels where graphics draw the text)
   locale: "de-DE", // BCP 47; components format with it. Default: from LC_ALL, LC_MESSAGES, LANG
   colorDepth: "truecolor", // monochrome | ansi16 | ansi256 | truecolor
   colorScheme: "auto", // auto | dark | light (auto follows the terminal's background)
@@ -809,7 +810,7 @@ export default defineConfig({
 
 Precedence per setting: the `run()` argument, then `SYTUI_LOG`
 (`<level>[,file=<path>]`), `SYTUI_PROFILE` (`1`, `0` or a budget in ms),
-`SYTUI_RENDERER`, `SYTUI_TEXT`, `SYTUI_COLOR_SCHEME` and `SYTUI_LOCALE`, then the file, then
+`SYTUI_RENDERER`, `SYTUI_TEXT`, `SYTUI_LAYOUT`, `SYTUI_COLOR_SCHEME` and `SYTUI_LOCALE`, then the file, then
 defaults. `SYTUI_PROFILE` also takes `file=<path>`.
 `TERM` and `COLORTERM` are always respected. `NO_COLOR` removes colour and, unless `SYTUI_RENDERER`
 is set, selects the cell renderer: pictures and pixel text are not drawn, because the Kitty route
@@ -1361,6 +1362,7 @@ on diagnostics; keep them out of application code unless you are debugging a ter
 | `renderer`                 | `run()` option, `sytui.config.ts`                    | `"auto"` (default), `"kitty"` or `"cell"` forces a route.                                                                                                                                                                                                                                                                               |
 | `SYTUI_RENDERER`           | environment                                          | The same choice as `renderer`, below the `run()` argument and above the config file.                                                                                                                                                                                                                                                    |
 | `SYTUI_TEXT`               | environment                                          | `pixel` or `terminal`: the same choice as `text`, below the `run()` argument and above the config file.                                                                                                                                                                                                                                 |
+| `SYTUI_LAYOUT`             | environment                                          | `cells` or `pixels`: the same choice as `layout`, below the `run()` argument and above the config file.                                                                                                                                                                                                                                 |
 | `SYTUI_GRAPHICS=kitty`     | environment                                          | Declares that the terminal behind tmux or Rex shows Kitty graphics; see [tmux](../getting-started.md#tmux) for `allow-passthrough all` and the `terminal-features` line it needs.                                                                                                                                                       |
 | `cellFallback`             | prop on `Image`, `Chart` and `Canvas`                | Text the cell route draws instead of pixels. Only an override: leave it out and the engine draws the cell form itself.                                                                                                                                                                                                                  |
 | `profile`, `SYTUI_PROFILE` | `sytui.config.ts`, environment                       | The per-frame profiler (`enabled`, `budgetMs`, `overlayKey`); it measures frames and does not change a route.                                                                                                                                                                                                                           |

@@ -86,6 +86,14 @@ pub fn engine_state_clone_count_for_test() -> usize {
     ENGINE_STATE_CLONE_COUNT.with(std::cell::Cell::get)
 }
 
+/// Whether layout is solved in cells or fractions of a pixel; see `Engine::set_pixel_layout`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum LayoutGrid {
+    #[default]
+    Cells,
+    Pixels,
+}
+
 /// Whether the terminal draws `textScale` text itself; see `Engine::set_text_sizing`.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum TextSizing {
@@ -130,6 +138,8 @@ pub struct EngineState {
     /// Whether frames draw display typography as pixels, so layout reserves its shaped widths.
     /// Off, every text is laid out one column per character, as cells draw it.
     pub(crate) pixel_text: bool,
+    /// What layout is solved in where pixels draw the text.
+    pub(crate) layout_grid: LayoutGrid,
     /// Whether `textScale` text is drawn by the terminal at twice the size, so layout reserves
     /// two rows and doubled columns for it. Off, it is laid out at one cell like other text.
     pub(crate) text_sizing: TextSizing,

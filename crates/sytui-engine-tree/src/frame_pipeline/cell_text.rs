@@ -15,7 +15,7 @@ use sytui_protocol::{NodeId, PropertyValue};
 
 use super::{FramePipelineError, FramePipelineOptions, drawn_text, text_for_node};
 use crate::layout_mapping::{display_size, line_glyph, proportional_request};
-use crate::retained_render::{LineStyle, ProportionalText};
+use crate::retained_render::{LineStyle, OffGrid, ProportionalText};
 use crate::{
     EngineError, EngineState, InlineFragment, LayoutRect, LayoutResult, NodeKind, RowSeat,
     TextAlign, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile,
@@ -25,6 +25,7 @@ use crate::{
 mod input;
 mod memo;
 mod overlay_budget;
+mod room;
 mod run;
 mod source_map;
 
@@ -33,6 +34,7 @@ pub(crate) use memo::TextFrameCache;
 use overlay_budget::{
     estimate_overlay_frame_bytes, overlay_memory_limit_error, overlay_metadata_bytes,
 };
+pub(crate) use room::TextRoom;
 pub(crate) use run::{has_source_text, text_run_for_node};
 use run::{painted_flow_text, painted_run, shared_line_text};
 
@@ -106,7 +108,8 @@ pub(crate) fn build_cell_sidecar(
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     let mut sidecar = CellSidecar::default();
     let mut memo = text_frames.borrow_mut().begin();
-    for (placement, visibility) in layout.placements.iter().zip(&visibilities) {
+    for (index, (placement, visibility)) in layout.placements.iter().zip(&visibilities).enumerate()
+    {
         if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
             continue;
         }
@@ -147,6 +150,7 @@ pub(crate) fn build_cell_sidecar(
             sidecar.overlay_layers.insert(order, overlay_visual_layer(placement.z_index));
         }
         let parts = layout.placements.fragments(placement.id);
+        let room = TextRoom::of(placement, OffGrid::of(layout, index));
         // An edited input needs its caret, selection and scroll offset, and text on shared lines
         // its parts, which the shared overlay frames leave out.
         let is_shared = placement.is_overlay
@@ -163,7 +167,7 @@ pub(crate) fn build_cell_sidecar(
             text.map(|text| {
                 overlay_text_frame(
                     node,
-                    placement,
+                    room,
                     text,
                     options.profile,
                     &overlay_plans,
@@ -176,12 +180,12 @@ pub(crate) fn build_cell_sidecar(
         } else {
             memo.frame(
                 node,
-                (placement, parts),
+                (room, parts),
                 (visibility.is_some(), options.profile, proportional),
                 || {
                     text_frame_for_node(
                         node,
-                        (placement, parts.map(|parts| &**parts)),
+                        (placement, room, parts.map(|parts| &**parts)),
                         visibility.is_some(),
                         options.profile,
                         proportional,
@@ -199,7 +203,7 @@ pub(crate) fn build_cell_sidecar(
 
 pub(crate) fn text_frame_for_node(
     node: &crate::node::RetainedNode,
-    (placement, parts): (&crate::LayoutPlacement, Option<&[InlineFragment]>),
+    (placement, room, parts): (&crate::LayoutPlacement, TextRoom, Option<&[InlineFragment]>),
     visible: bool,
     profile: UnicodeProfile,
     proportional: Option<&ProportionalText>,
@@ -223,40 +227,36 @@ pub(crate) fn text_frame_for_node(
     if placement.content_rect.width == 0 || placement.content_rect.height == 0 {
         return Ok(None);
     }
-    let width = usize::try_from(placement.content_rect.width).map_err(|_| {
-        FramePipelineError::Engine(EngineError::invalid_input(
-            "layout placement width cannot be represented by the frame pipeline",
-        ))
-    })?;
-    let height = usize::try_from(placement.content_rect.height).map_err(|_| {
-        FramePipelineError::Engine(EngineError::invalid_input(
-            "layout placement height cannot be represented by the frame pipeline",
-        ))
-    })?;
     let shape = proportional
         .filter(|_| !node.resolved_text_scale)
         .and_then(|proportional| ProportionalShape::of(node, proportional));
     if let Some(parts) = parts {
-        return shared_lines_frame(node, text, (placement, parts), (width, height), profile, shape);
+        let size = (room.width, room.height);
+        return shared_lines_frame(node, text, (placement, parts), size, profile, shape);
     }
     if let Some(shape) = shape {
-        return shape.frame(node, text, (width, height), profile, None).map(Some);
+        return shape.frame(node, text, room, profile, None).map(Some);
     }
+    let TextRoom { width, columns, height, .. } = room;
     let viewport = input_viewport(node)?;
     if node.resolved_text_scale && viewport.is_none() {
         // The terminal draws each grapheme as a 2x2 block, so the text is laid out in half
         // the columns. Text that would wrap does not fit and is drawn at the normal size.
-        if let Some(frame) = lay_out_cells(node, text, width / 2, profile, None)?
+        if let Some(frame) = lay_out_cells(node, text, columns / 2, profile, None)?
             && frame.rows() == 1
         {
-            return Ok(Some(frame.scaled(2, width, |style| style)?));
+            return Ok(Some(frame.scaled(2, columns, |style| style)?));
         }
-        let frame = lay_out_cells(node, text, width, profile, None)?;
+        let frame = lay_out_cells(node, text, columns, profile, None)?;
         return Ok(frame
-            .map(|frame| frame.scaled(1, width, crate::without_text_scale))
+            .map(|frame| frame.scaled(1, columns, crate::without_text_scale))
             .transpose()?);
     }
-    lay_out_cells(node, text, width, profile, viewport.map(|viewport| (height, viewport)))
+    match viewport {
+        // A field scrolls and wraps in the cells the host is told it has.
+        Some(viewport) => lay_out_cells(node, text, width, profile, Some((height, viewport))),
+        None => lay_out_cells(node, text, columns, profile, None),
+    }
 }
 
 /// The text of a node that shares its lines, one row for each part.
@@ -399,17 +399,19 @@ impl<'a> ProportionalShape<'a> {
 
     /// Lay `text` out on the pixel route: lines break where shaped widths run out, each line is
     /// laid one grapheme per cell, then re-seated on the cells its glyphs cover.
-    /// `(width, height)` is the box in cells; `row_limit` bounds an overlay's rows.
+    /// `row_limit` bounds an overlay's rows.
     fn frame(
         &self,
         node: &crate::node::RetainedNode,
         text: &str,
-        (width, height): (usize, usize),
+        room: TextRoom,
         profile: UnicodeProfile,
         row_limit: Option<usize>,
     ) -> Result<TextFrame, FramePipelineError> {
+        let TextRoom { width, height, .. } = room;
+        let flow = usize::try_from(room.flow).unwrap_or(usize::MAX);
         let measure = self.proportional.measure(&self.style);
-        let painted = painted_flow_text(node, text, width, Some(&measure))?;
+        let painted = painted_flow_text(node, text, flow, Some(&measure))?;
         let shown = painted.as_deref().unwrap_or(text);
         let run = painted_run(node, text, painted.as_deref())?;
         let buffer = TextRunBuffer::new(&[run], profile)?;
@@ -448,6 +450,10 @@ impl<'a> ProportionalShape<'a> {
         let rows_per_line = usize::try_from(display_size(node)).unwrap_or(1);
         // A field's value keeps its glyph size and scrolls under its box.
         let clip = node.properties.contains_key("inputFocused");
+        let units = self.proportional.units();
+        if !units.is_cell() && !clip {
+            return self.seat_off_grid(&unit, (room, units), rows_per_line, alignment);
+        }
         Ok(unit.proportional(width, rows_per_line, alignment, clip, &mut |row, offsets| {
             self.proportional.boundary_cells(row, offsets, &self.style)
         })?)
@@ -464,7 +470,7 @@ impl<'a> ProportionalShape<'a> {
 #[expect(clippy::too_many_arguments, reason = "one overlay frame needs its whole paint plan")]
 fn overlay_text_frame(
     node: &crate::node::RetainedNode,
-    placement: &crate::LayoutPlacement,
+    room: TextRoom,
     text: &str,
     profile: UnicodeProfile,
     overlay_plans: &BTreeMap<OverlayPaintKey, OverlayPaintPlan>,
@@ -473,7 +479,7 @@ fn overlay_text_frame(
     (metadata_bytes, proportional): (usize, Option<&ProportionalText>),
 ) -> Result<TextFrame, FramePipelineError> {
     let shape = proportional.and_then(|proportional| ProportionalShape::of(node, proportional));
-    let plan_key = overlay_paint_key(node, placement, profile)?;
+    let plan_key = overlay_paint_key(node, room, profile);
     let key = OverlayPaintKey {
         proportional: shape.as_ref().map_or(0, ProportionalShape::key),
         ..plan_key
@@ -487,14 +493,13 @@ fn overlay_text_frame(
         Ok(frame.clone())
     } else {
         let frame = if let Some(shape) = &shape {
-            let height = usize::try_from(placement.content_rect.height).unwrap_or(usize::MAX);
-            shape.frame(node, text, (plan.width, height), profile, Some(plan.max_rows))?
+            shape.frame(node, text, room, profile, Some(plan.max_rows))?
         } else {
-            let painted = painted_flow_text(node, text, plan.width, None)?;
+            let painted = painted_flow_text(node, text, room.columns, None)?;
             let run = painted_run(node, text, painted.as_deref())?;
             let buffer = TextRunBuffer::new(&[run], profile)?;
             buffer.layout_with_row_limit_and_alignment(
-                plan.width,
+                room.columns,
                 TextLayoutOptions::default(),
                 plan.max_rows,
                 key.alignment,
@@ -531,6 +536,8 @@ struct OverlayPaintKey {
     source_id: u64,
     generation: u64,
     width: usize,
+    /// The width shaped lines break at and where it starts, in layout units.
+    flow: (u32, i32),
     profile_id: &'static str,
     alignment: TextAlign,
     /// The face and cell proportional text was laid out in; 0 for unit text.
@@ -577,20 +584,10 @@ fn plan_overlay_paint(
         if text.is_empty() {
             continue;
         }
-        let width = usize::try_from(placement.content_rect.width).map_err(|_| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "overlay paint width cannot be represented by the frame pipeline",
-            ))
-        })?;
+        let room = TextRoom::of(placement, OffGrid::of(layout, index));
+        let width = room.width;
         let max_rows = materialization_rows(placement, content_clip)?;
-        let key = OverlayPaintKey {
-            source_id: node.handle.node().get(),
-            generation: node.handle.generation().get(),
-            width,
-            profile_id: profile.id,
-            alignment: node.text_side(),
-            proportional: 0,
-        };
+        let key = overlay_paint_key(node, room, profile);
         let entry = plans.entry(key).or_insert(OverlayPaintPlan {
             width,
             max_rows,
@@ -671,22 +668,18 @@ fn retained_paint_source<'state>(
 
 fn overlay_paint_key(
     node: &crate::node::RetainedNode,
-    placement: &crate::LayoutPlacement,
+    room: TextRoom,
     profile: UnicodeProfile,
-) -> Result<OverlayPaintKey, FramePipelineError> {
-    let width = usize::try_from(placement.content_rect.width).map_err(|_| {
-        FramePipelineError::Engine(EngineError::invalid_input(
-            "overlay paint width cannot be represented by the frame pipeline",
-        ))
-    })?;
-    Ok(OverlayPaintKey {
+) -> OverlayPaintKey {
+    OverlayPaintKey {
         source_id: node.handle.node().get(),
         generation: node.handle.generation().get(),
-        width,
+        width: room.width,
+        flow: (room.flow, room.start),
         profile_id: profile.id,
         alignment: node.text_side(),
         proportional: 0,
-    })
+    }
 }
 
 fn materialization_rows(

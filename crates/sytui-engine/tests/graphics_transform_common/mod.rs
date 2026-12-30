@@ -128,6 +128,17 @@ pub(crate) fn kitty_frame_of(
     cell: (u32, u32),
     deferral: &dyn GraphicsDeferral,
 ) -> CommittedFrame {
+    kitty_frame_with(engine, layout, cell, FramePipelineOptions::new(COLUMNS), deferral)
+}
+
+/// [`kitty_frame_of`] with `options`.
+pub(crate) fn kitty_frame_with(
+    engine: &mut Engine,
+    layout: &LayoutResult,
+    cell: (u32, u32),
+    options: FramePipelineOptions,
+    deferral: &dyn GraphicsDeferral,
+) -> CommittedFrame {
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
     let observed = |width, height| {
         PixelGeometryEvidence::observed(
@@ -146,12 +157,7 @@ pub(crate) fn kitty_frame_of(
         .expect("geometry")
         .expect("observed geometry");
     engine
-        .commit_frame_with_rich_budget(
-            FramePipelineOptions::new(COLUMNS),
-            Some(&geometry),
-            &mut Unlimited,
-            deferral,
-        )
+        .commit_frame_with_rich_budget(options, Some(&geometry), &mut Unlimited, deferral)
         .expect("graphics frame")
 }
 

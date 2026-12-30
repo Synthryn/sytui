@@ -19,6 +19,7 @@ mod solver;
 mod style;
 mod text_flow;
 mod types;
+mod units;
 mod work;
 
 pub use adapter::LayoutAdapter;
@@ -58,6 +59,7 @@ pub use style::{
     LayoutWhiteSpace, LayoutWordBreak, LineMeasure, TextMeasure,
 };
 pub use text_flow::paint_text;
+pub use units::LayoutUnits;
 pub use work::MappingBase;
 pub use work::{LayoutCache, LayoutShift, LayoutWorkStats};
 

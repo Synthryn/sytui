@@ -6,8 +6,8 @@ use super::{
     BTreeMap, CommittedFrame, DirtyFlags, DirtyState, Engine, EngineError, EngineResult,
     EngineState, FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
     HitRegion, HitTestIndex, HitTestResult, HostHandle, IntrinsicMeasurementStats, LayoutAdapter,
-    LayoutError, LayoutLimits, LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult,
-    LayoutViewport, LayoutVisibleChildAnchor, LayoutWorkStats, NodeId, NodeSnapshot,
+    LayoutError, LayoutGrid, LayoutLimits, LayoutMapper, LayoutOverlay, LayoutRequest,
+    LayoutResult, LayoutViewport, LayoutVisibleChildAnchor, LayoutWorkStats, NodeId, NodeSnapshot,
     NodeSnapshotRef, PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats,
     TextSizing,
 };
@@ -213,6 +213,18 @@ impl Engine {
     #[must_use]
     pub fn text_sizing(&self) -> bool {
         self.state.text_sizing == TextSizing::On
+    }
+
+    /// Set whether layout is solved in fractions of a device pixel where graphics draw the frames
+    /// and their text; elsewhere it stays on the cell grid. A change drops the retained layout.
+    pub fn set_pixel_layout(&mut self, pixel_layout: bool) {
+        let layout_grid = if pixel_layout { LayoutGrid::Pixels } else { LayoutGrid::Cells };
+        if self.state.layout_grid == layout_grid {
+            return;
+        }
+        self.state.layout_grid = layout_grid;
+        self.state.layout_cache.clear_snapshot();
+        self.state.render_cache.clear();
     }
 
     /// Whether text is laid out and drawn as pixels where it needs them; see [`Self::set_pixel_text`].

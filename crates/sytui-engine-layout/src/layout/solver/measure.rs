@@ -5,6 +5,7 @@ use super::super::limits::LayoutError;
 use super::super::measurement::{IntrinsicMeasurementCache, IntrinsicMeasurementKey};
 use super::super::model::LayoutSize;
 use super::super::text_flow;
+use super::super::units::LayoutUnits;
 use super::Leaf;
 use super::convert::float;
 use super::inline::whole_columns;
@@ -21,9 +22,12 @@ fn known_code(value: Option<f32>) -> u64 {
     value.map_or(1 << 40, |value| u64::from(value.to_bits()))
 }
 
-fn shape_code(leaf: &Leaf) -> u64 {
+fn shape_code(leaf: &Leaf, units: LayoutUnits) -> u64 {
     let mut hash = 14_695_981_039_346_656_037_u64;
     let mut mix = |value: u64| fingerprint_u64(&mut hash, value);
+    if !units.is_cell() {
+        mix(fingerprint_hashed_value(&units));
+    }
     match leaf.intrinsic {
         Some(size) => {
             mix(1);
@@ -48,6 +52,7 @@ fn shape_code(leaf: &Leaf) -> u64 {
 
 pub(super) struct Measure<'cache> {
     pub(super) cache: &'cache mut IntrinsicMeasurementCache,
+    pub(super) units: LayoutUnits,
     pub(super) visits: usize,
     pub(super) error: Option<LayoutError>,
 }
@@ -64,7 +69,7 @@ impl Measure<'_> {
             leaf.generation,
             leaf.content_revision,
             leaf.profile,
-            shape_code(leaf),
+            shape_code(leaf, self.units),
             [known_code(known.width), known_code(known.height)],
             [space_code(available.width), space_code(available.height)],
         );
@@ -83,16 +88,16 @@ impl Measure<'_> {
             LayoutSize { width, height }
         } else if let Some(text) = &leaf.text {
             // A display size lays text out as if each cell were `size` cells; proportional text
-            // is measured in layout cells already and only its rows are `size` tall.
+            // is measured in layout units already and only its rows are `size` tall.
             let size = text.size.max(1);
-            let scale = if text.measure.is_some() { 1 } else { size };
+            let scale = if text.measure.is_some() { 1 } else { size * self.units.columns };
             let columns = room.map_or(usize::MAX, |room| room / scale as usize);
             let (width, height) =
                 text_flow::measure(&text.content, &text.policy, columns, text.measure.as_ref());
             let cells = |value: usize, scale: u32| {
                 u32::try_from(value).unwrap_or(u32::MAX).saturating_mul(scale)
             };
-            LayoutSize { width: cells(width, scale), height: cells(height, size) }
+            LayoutSize { width: cells(width, scale), height: cells(height, size * self.units.rows) }
         } else {
             leaf.intrinsic.unwrap_or_default()
         };

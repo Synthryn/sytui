@@ -11,6 +11,7 @@ use unicode_bidi::{BidiInfo, Level};
 
 use super::super::model::LayoutNode;
 use super::super::style::{LayoutDisplay, LayoutText, LayoutTextPolicy, LayoutWhiteSpace};
+use super::super::units::LayoutUnits;
 use super::content::{Atom, InlineContent, OBJECT, Token};
 use super::lines::{Line, Piece};
 use super::{InlineFragment, LayoutInlineFlow, LayoutTextAlign};
@@ -134,7 +135,8 @@ pub fn right_to_left_parts(
     text.rtl = true;
     text.text = Some(LayoutText { content: lines.into(), policy, size: 1, measure: None });
     let flow = LayoutInlineFlow { policy, align, ascii };
-    let content = InlineContent::new((flow, true), [&text].into_iter(), &|_| Atom::default());
+    let block = (flow, true, LayoutUnits::CELL);
+    let content = InlineContent::new(block, [&text].into_iter(), &|_| Atom::default());
     let placed = content.place(columns);
     let left = placed.first().map_or(0, |text| u32::try_from(text.rect.x).unwrap_or(0));
     let parts = placed.iter().flat_map(|text| text.parts.iter().cloned());

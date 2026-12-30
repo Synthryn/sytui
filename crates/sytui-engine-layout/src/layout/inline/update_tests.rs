@@ -12,7 +12,9 @@ use super::super::style::{
     LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutDisplay, LayoutOverflowWrap,
     LayoutText, LayoutWhiteSpace, LayoutWordBreak,
 };
-use super::super::{LayoutAdapter, LayoutCache, LayoutRequest, LayoutResult, LayoutViewport};
+use super::super::{
+    LayoutAdapter, LayoutCache, LayoutRequest, LayoutResult, LayoutUnits, LayoutViewport,
+};
 use super::{LayoutTextAlign, LayoutTextPolicy};
 
 /// A small deterministic generator, so a failing case reproduces from its seed.
@@ -352,8 +354,16 @@ fn differences(kept: &LayoutResult, fresh: &LayoutResult) -> String {
     out
 }
 
+/// A cell of a few units, so that the small lengths of a page are fractions of it.
+const FINE: LayoutUnits = LayoutUnits { columns: 3, rows: 5 };
+
 /// Edit one page `steps` times; the first update that differs from a fresh solve, described.
-fn first_difference(seed: u64, breadth: u32, blocks: usize, steps: u32) -> Option<String> {
+fn first_difference(
+    (seed, units): (u64, LayoutUnits),
+    breadth: u32,
+    blocks: usize,
+    steps: u32,
+) -> Option<String> {
     let mut page = Page::new(seed, breadth, blocks);
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();
@@ -361,7 +371,8 @@ fn first_difference(seed: u64, breadth: u32, blocks: usize, steps: u32) -> Optio
     let mut done = String::new();
     let mut before = page.root.clone();
     for _ in 0..steps {
-        let request = LayoutRequest::new(LayoutViewport { columns, rows: 40 }, page.root.clone());
+        let viewport = LayoutViewport { columns, rows: 40 };
+        let request = LayoutRequest { units, ..LayoutRequest::new(viewport, page.root.clone()) };
         let kept = adapter.solve_incremental(&request, &mut cache, &page.dirty).expect("update");
         let fresh = LayoutAdapter::new().solve(&request).expect("fresh");
         if kept != fresh {
@@ -370,7 +381,7 @@ fn first_difference(seed: u64, breadth: u32, blocks: usize, steps: u32) -> Optio
             outline(&page.root, 0, &mut now);
             let what = differences(&kept, &fresh);
             return Some(format!(
-                "seed {seed}, {columns} columns, {done}\nbefore\n{old}after\n{now}{what}"
+                "seed {seed}, {units:?}, {columns} columns, {done}\nbefore\n{old}after\n{now}{what}"
             ));
         }
         before.clone_from(&page.root);
@@ -396,7 +407,13 @@ fn an_updated_page_equals_a_fresh_one() {
     for (seeds, breadth, blocks, steps) in
         [(0..200, 1, 1, 6), (400..700, 3, 2, 10), (1000..1010, 2, 24, 12)]
     {
-        failed.extend(seeds.filter_map(|seed| first_difference(seed, breadth, blocks, steps)));
+        for units in [LayoutUnits::CELL, FINE] {
+            failed.extend(
+                seeds
+                    .clone()
+                    .filter_map(|seed| first_difference((seed, units), breadth, blocks, steps)),
+            );
+        }
     }
     failed.sort_by_key(String::len);
     assert!(

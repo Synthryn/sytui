@@ -221,6 +221,40 @@ fn undeclared_foreground(state: &EngineState, pixels: bool) -> crate::PaintColor
     }
 }
 
+/// The box, content box and clip a placement paints in, in pixels where it has a `pixel` placement
+/// and in cells elsewhere; `None` when it paints nothing. With `on_cells` its content keeps to the
+/// cells of that geometry: the caret stands on whole cells, and so does the text around it.
+fn placement_boxes(
+    placement: &crate::LayoutPlacement,
+    pixel: Option<&crate::PixelPlacement>,
+    on_cells: Option<&crate::PixelGeometry>,
+) -> Option<[PaintRect; 3]> {
+    let cells = |rect: crate::LayoutRect| PaintRect::new(rect.x, rect.y, rect.width, rect.height);
+    // Shadows extend past the node and are clipped only by the viewport
+    // and ancestor overflow, as in CSS.
+    let (bounds, content, clip) = match pixel {
+        Some(pixel) => (
+            paint_rect(pixel.rect().device()),
+            paint_rect(pixel.content_rect().device()),
+            pixel.inherited_clip().map(|clip| paint_rect(clip.device())),
+        ),
+        None => (
+            cells(placement.rect),
+            cells(placement.content_rect),
+            placement.inherited_clip.map(cells),
+        ),
+    };
+    let content = on_cells.map_or(content, |geometry| {
+        let cell = geometry.identity().cell_dimensions();
+        super::off_grid::cells_in_pixels(placement.content_rect, cell)
+    });
+    if bounds.width == 0 || bounds.height == 0 {
+        return None;
+    }
+    let clip = clip?;
+    Some([fit_paint_rect(bounds, clip)?, fit_paint_rect(content, clip)?, clip])
+}
+
 /// The paint record of one placement, and whether it needs rich-style accounting; `None` when the
 /// placement paints nothing.
 fn placement_record(
@@ -258,27 +292,11 @@ fn placement_record(
     } {
         return Ok(None);
     }
-    let cell_rect =
-        |rect: crate::LayoutRect| PaintRect::new(rect.x, rect.y, rect.width, rect.height);
-    let content_bounds = pixel_placement.map_or_else(
-        || cell_rect(placement.content_rect),
-        |pixel| paint_rect(pixel.content_rect().device()),
-    );
-    let bounds = pixel_placement
-        .map_or_else(|| cell_rect(placement.rect), |pixel| paint_rect(pixel.rect().device()));
-    if bounds.width == 0 || bounds.height == 0 {
-        return Ok(None);
-    }
-    // Shadows extend past the node and are clipped only by the viewport
-    // and ancestor overflow, as in CSS.
-    let Some(clip) = pixel_placement.map_or_else(
-        || placement.inherited_clip.map(cell_rect),
-        |pixel| pixel.inherited_clip().map(|value| paint_rect(value.device())),
-    ) else {
-        return Ok(None);
-    };
-    let (Some(bounds), Some(content_bounds)) =
-        (fit_paint_rect(bounds, clip), fit_paint_rect(content_bounds, clip))
+    let solved = geometry.and_then(|_| super::OffGrid::of(layout, placement.source_order));
+    let moved = solved.map_or(super::model::Moved::No, |solved| solved.moved());
+    let on_cells = geometry.filter(|_| solved.is_some() && super::off_grid::is_input(node));
+    let Some([bounds, content_bounds, clip]) =
+        placement_boxes(placement, pixel_placement, on_cells)
     else {
         return Ok(None);
     };
@@ -321,7 +339,7 @@ fn placement_record(
         PlacementPaint {
             pixel: geometry.is_some(),
             hidden: is_hidden(&state.nodes, node),
-            moved: super::model::Moved::No,
+            moved,
             placement: *placement,
             parts: layout.placements.fragments(placement.id).cloned(),
             cut_corners: [false; 4],

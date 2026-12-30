@@ -32,6 +32,7 @@ impl LayoutMapper {
         }
     }
 
+    /// The size of a leaf's content and its baseline, in the units of the layout.
     pub(super) fn measured_intrinsic(
         &self,
         id: NodeId,
@@ -41,14 +42,14 @@ impl LayoutMapper {
         let measured = match measurements.get(&id).copied() {
             Some(size) => {
                 self.validate_size(size, "intrinsic measurement")?;
-                Some(MeasuredIntrinsic { size, baseline: None })
+                Some(MeasuredIntrinsic { size: self.size_on(size), baseline: None })
             }
             // Text the engine measures follows what the user typed or pasted, so a size past the
             // layout limit is cut to the limit instead of refusing the frame.
             None => self.measurement(retained)?.map(|measured| MeasuredIntrinsic {
                 size: LayoutSize {
-                    width: measured.size.width.min(self.limits.max_dimension),
-                    height: measured.size.height.min(self.limits.max_dimension),
+                    width: self.bound_dimension(measured.size.width),
+                    height: self.bound_dimension(measured.size.height),
                 },
                 baseline: measured.baseline,
             }),
@@ -103,7 +104,8 @@ impl LayoutMapper {
         match (width, height) {
             (None, None) => self.text_measurement(node),
             (Some(width), Some(height)) => {
-                Ok(Some(MeasuredIntrinsic { size: LayoutSize { width, height }, baseline: None }))
+                let size = self.size_on(LayoutSize { width, height });
+                Ok(Some(MeasuredIntrinsic { size, baseline: None }))
             }
             _ => Err(LayoutMappingError::invalid(
                 "measurement width and height tokens must be supplied together",
@@ -131,7 +133,8 @@ impl LayoutMapper {
                 std::rc::Rc::clone(fonts),
                 *cell,
                 self.foreground_known,
-            ),
+            )
+            .in_units(self.units),
         ))
     }
 
@@ -140,11 +143,11 @@ impl LayoutMapper {
         self.proportional_text(node).map(|(style, text)| text.measure(&style))
     }
 
-    /// Cells the widest line of proportional `text` reserves.
+    /// How wide the widest line of proportional `text` is, in the units of the layout.
     fn display_width(&self, node: &RetainedNode, text: &str) -> Option<u32> {
         let (style, proportional) = self.proportional_text(node)?;
         // A face the shaper refuses is also refused at paint, which then draws nothing.
-        proportional.display_cells(text, &style).ok()
+        proportional.display_width(text, &style).ok()
     }
 
     pub(crate) fn node_text(node: &RetainedNode) -> Option<&str> {
@@ -203,12 +206,10 @@ impl LayoutMapper {
             // A focused empty input keeps one cell for its caret.
             let focused =
                 matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
+            let columns = if has_columns { FIELD_COLUMNS } else { u32::from(is_input && focused) };
             return Ok(Some(MeasuredIntrinsic {
-                size: LayoutSize {
-                    width: if has_columns { FIELD_COLUMNS } else { u32::from(is_input && focused) },
-                    height: u32::from(is_input),
-                },
-                baseline: is_input.then_some(1),
+                size: self.size_on(LayoutSize { width: columns, height: u32::from(is_input) }),
+                baseline: is_input.then(|| self.on(StyleUnitAxis::Height, 1)),
             }));
         }
         let (width, height) = text_cells(text)?;
@@ -219,17 +220,19 @@ impl LayoutMapper {
             LayoutMappingError::limit("text measurement height exceeds native bounds")
         })?;
         let size = self.text_size(node);
+        let cells = |columns: u32| self.on(StyleUnitAxis::Width, columns);
         let width = if has_columns {
-            FIELD_COLUMNS
+            cells(FIELD_COLUMNS)
         } else {
-            self.display_width(node, text).unwrap_or_else(|| width.saturating_mul(size))
+            self.display_width(node, text).unwrap_or_else(|| cells(width.saturating_mul(size)))
         };
+        let height = self.on(StyleUnitAxis::Height, height.saturating_mul(size));
         Ok(Some(MeasuredIntrinsic {
-            size: LayoutSize { width, height: height.saturating_mul(size) },
+            size: LayoutSize { width, height },
             // Text is measured in rows of its display size. The baseline is
             // therefore the first row for both single-line and multiline
             // text; opaque/non-text measurements intentionally omit it.
-            baseline: Some(size),
+            baseline: Some(self.on(StyleUnitAxis::Height, size)),
         }))
     }
 }

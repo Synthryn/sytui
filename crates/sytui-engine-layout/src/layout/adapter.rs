@@ -23,7 +23,8 @@ use super::paths::{build_node_paths, build_placement_ranges};
 use super::placements::LayoutPlacements;
 use super::solver::LayoutTree;
 use super::types::{ContainingBlock, NodeBox, NodePlacement, SolveOutput, SolveWork};
-use super::work::{LayoutCache, LayoutSnapshot};
+use super::units::LayoutUnits;
+use super::work::{CellView, LayoutCache, LayoutSnapshot};
 use crate::ScrollAxis;
 
 /// Solves layout requests within fixed limits.
@@ -90,7 +91,7 @@ impl LayoutAdapter {
     /// Returns an error when the request violates layout limits or cannot be solved.
     pub fn solve(&self, request: &LayoutRequest) -> Result<LayoutResult, LayoutError> {
         let mut cache = self.measurement_cache.borrow_mut();
-        let mut tree = LayoutTree::new()?;
+        let mut tree = LayoutTree::new(request.units)?;
         self.solve_internal(
             request,
             &mut cache,
@@ -105,7 +106,14 @@ impl LayoutAdapter {
                 skipping: false,
             },
         )
-        .map(|output| presentation_result(output.result, &request.overlays))
+        .map(|output| {
+            let result = if request.units.is_cell() {
+                output.result
+            } else {
+                request.units.cell_view(&output.result)
+            };
+            presentation_result(result, &request.overlays)
+        })
     }
 
     /// Incrementally solve one request against a retained layout result.
@@ -194,6 +202,10 @@ impl LayoutAdapter {
         measurement_cache: &mut IntrinsicMeasurementCache,
         scratch: &mut SolveScratch,
     ) -> Result<LayoutResult, LayoutError> {
+        // Nothing solved in other units is of use.
+        if layout_cache.tree.as_ref().is_some_and(|tree| tree.units() != request.units) {
+            layout_cache.clear();
+        }
         if scroll_intents.is_empty()
             && !dirty_ids.is_empty()
             && let Some(result) = layout_cache.unchanged_result_for_dirty(&request, dirty_ids)
@@ -235,7 +247,7 @@ impl LayoutAdapter {
         // solve leaves behind are still correct; it is updated in place instead of cloned per solve.
         let tree = match &mut layout_cache.tree {
             Some(tree) => tree,
-            None => layout_cache.tree.insert(Rc::new(LayoutTree::new()?)),
+            None => layout_cache.tree.insert(Rc::new(LayoutTree::new(request.units)?)),
         };
         // The tree is shared with the engine this one was cloned from until a solve edits it.
         let tree = Rc::make_mut(tree);
@@ -264,13 +276,17 @@ impl LayoutAdapter {
         output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
         output.work.snapshot_nodes = validated_nodes;
         output.work.result_copy_nodes = output.result.placements.len();
-        let visible_scroll_anchors = committed_scroll_anchors(
-            &request.root,
-            &output.result.placements,
-            &placement_ranges,
-            &node_paths,
-            &request.overlays,
-        )?;
+        let anchors_of = |placements: &[LayoutPlacement]| {
+            committed_scroll_anchors(
+                &request.root,
+                placements,
+                &placement_ranges,
+                &node_paths,
+                &request.overlays,
+            )
+        };
+        let visible_scroll_anchors = anchors_of(&output.result.placements)?;
+        let cells = cell_view(request.units, &output.result, anchors_of)?;
         let rebuilt_metadata = if stable_topology {
             None
         } else {
@@ -282,6 +298,7 @@ impl LayoutAdapter {
             node_paths,
             placement_ranges,
             visible_scroll_anchors,
+            cells,
             rebuilt_metadata,
         };
         let (result, work) = store_snapshot(layout_cache, scratch, request, output, parts)?;
@@ -479,21 +496,23 @@ impl LayoutAdapter {
         self.limits.validate()?;
         cache.limits().validate()?;
         let previous_root = reuse.previous.map(|snapshot| &snapshot.request.root);
+        let units = request.units;
         let mut context =
-            SolveContext::new(self.limits, cache, tree, request.viewport, reuse, scratch)?;
+            SolveContext::new((self.limits, units), cache, tree, request.viewport, reuse, scratch)?;
         context.validate_node(&request.root, previous_root, 0)?;
         context.validate_conditions(&request.conditions)?;
         context.validate_overlays(&request.overlays)?;
-        context.tree.sync(&request.root, request.viewport, context.skipping)?;
-        let visits = context.tree.compute(request.viewport, context.measurement_cache)?;
+        let mut viewport = context.viewport;
+        context.tree.sync(&request.root, viewport, context.skipping)?;
+        let visits = context.tree.compute(viewport, context.measurement_cache)?;
         context.measurement_visits = context.measurement_visits.saturating_add(visits);
         let root = context.tree.solved(request.root.id)?;
-        let mut viewport = request.viewport;
         if request.root.fit_height {
             // The frame is the content's height, or the reach of an open overlay, never more
             // than the rows offered.
             let used = root.height.max(context.tree.overlay_bottom());
-            viewport.rows = u32::try_from(used).unwrap_or(0).clamp(1, viewport.rows.max(1));
+            let rows = u32::try_from(used).unwrap_or(0).div_ceil(units.rows);
+            viewport.rows = rows.clamp(1, request.viewport.rows.max(1)) * units.rows;
         }
         let viewport_clip =
             Some(LayoutRect { x: 0, y: 0, width: viewport.columns, height: viewport.rows });
@@ -551,12 +570,27 @@ fn requested_scroll_axes(
 /// Clip rectangles and boxes rebuilt for a changed topology.
 type RebuiltMetadata = (IdMap<u64, Option<LayoutRect>>, IdMap<u64, Option<ContainingBlock>>);
 
+/// `solved` as cells, with its scroll anchors in cells; `None` where its units are cells.
+fn cell_view(
+    units: LayoutUnits,
+    solved: &LayoutResult,
+    anchors_of: impl Fn(&[LayoutPlacement]) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError>,
+) -> Result<Option<CellView>, LayoutError> {
+    if units.is_cell() {
+        return Ok(None);
+    }
+    let result = units.cell_view(solved);
+    let anchors = anchors_of(&result.placements)?;
+    Ok(Some(CellView { result, anchors }))
+}
+
 /// Solve products that outlive one `solve_incremental_in` call.
 struct SnapshotParts {
     stable_topology: bool,
     node_paths: Arc<IdMap<(u64, u64), Vec<usize>>>,
     placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
     visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
+    cells: Option<CellView>,
     rebuilt_metadata: Option<RebuiltMetadata>,
 }
 
@@ -573,6 +607,7 @@ fn store_snapshot(
         node_paths,
         placement_ranges,
         visible_scroll_anchors,
+        cells,
         rebuilt_metadata,
     } = parts;
     let SolveOutput {
@@ -586,6 +621,7 @@ fn store_snapshot(
         inherited_clips,
         containing_blocks,
     } = output;
+    let shown = cells.as_ref().map_or(&result, |cells| &cells.result).clone();
     if stable_topology {
         let Some(snapshot) = layout_cache.snapshot.as_mut() else {
             return Err(LayoutError::invalid("layout snapshot disappeared during solve"));
@@ -593,7 +629,8 @@ fn store_snapshot(
         snapshot.request = request.into_owned();
         // The placements are shared by reference count, not copied; the array this replaces
         // goes back to the scratch when no result holds it.
-        let old = std::mem::replace(&mut snapshot.result, result.clone());
+        let old = std::mem::replace(&mut snapshot.result, result);
+        snapshot.cells = cells;
         if let Some(placements) = old.placements.into_unique() {
             scratch.placements = placements;
         }
@@ -622,7 +659,8 @@ fn store_snapshot(
         }
         layout_cache.snapshot = Some(LayoutSnapshot {
             request: request.into_owned(),
-            result: result.clone(),
+            result,
+            cells,
             fingerprints,
             counts,
             sticky,
@@ -635,7 +673,7 @@ fn store_snapshot(
             containing_blocks,
         });
     }
-    Ok((result, work))
+    Ok((shown, work))
 }
 
 fn rebuilt_node_metadata(

@@ -39,8 +39,8 @@ use sytui_engine_graphics::{
     CellInterior, CrossPlaneClipChain, CrossPlaneLogicalVisibility, GraphicsBudget,
     GraphicsBudgetArithmetic, GraphicsBudgetError, GraphicsDeferral, GraphicsFramePlacement,
     GraphicsFramePlan, GraphicsFramePlanError, GraphicsFrameResource,
-    MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, NoGraphicsDeferral, PixelGeometry, PixelRect, RgbaSurface,
-    plan_cross_plane_damage,
+    MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, NoGraphicsDeferral, PixelGeometry, PixelPlacement,
+    PixelRect, RgbaSurface, plan_cross_plane_damage,
 };
 use sytui_engine_inspection::StyleMergeInspection;
 #[cfg(test)]
@@ -63,11 +63,11 @@ use sytui_engine_layout::{
     LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult,
     LayoutScrollAxes, LayoutScrollIntent, LayoutScrollSnap, LayoutShift, LayoutSize,
     LayoutSnapAlign, LayoutText, LayoutTextAlign, LayoutTextPolicy, LayoutTextTransform,
-    LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak,
-    LayoutWorkStats, LineMeasure, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
-    MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES, MappingBase,
-    PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, ScrollAxis, ScrollCommand, ScrollFeel,
-    ScrollOffsetRequest, ScrollRevealMove, TextMeasure, mirrored_mark, paint_text,
+    LayoutTextWrap, LayoutUnits, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace,
+    LayoutWordBreak, LayoutWorkStats, LineMeasure, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH,
+    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES,
+    MappingBase, PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, ScrollAxis, ScrollCommand,
+    ScrollFeel, ScrollOffsetRequest, ScrollRevealMove, TextMeasure, mirrored_mark, paint_text,
     right_to_left_parts,
 };
 #[cfg(test)]

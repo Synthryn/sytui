@@ -17,11 +17,11 @@ pub(super) fn wraps(node: &RetainedNode) -> bool {
     matches!(node.properties.get("inputWrap"), Some(PropertyValue::Bool(true)))
 }
 
-/// An input too low for its border, padding and one line of text gives up padding first and then
-/// height, so the text never disappears.
-pub(super) fn keep_a_text_row(node: &mut LayoutNode) {
+/// An input too low for its border, padding and one line of text, which is `row` tall, gives up
+/// padding first and then height, so the text never disappears.
+pub(super) fn keep_a_text_row(node: &mut LayoutNode, row: u32) {
     let LayoutLength::Fixed(rows) = node.height else { return };
-    let needed = node.border.top + node.border.bottom + 1;
+    let needed = node.border.top + node.border.bottom + row;
     let spare = rows.saturating_sub(needed);
     node.padding.top = node.padding.top.min(spare);
     node.padding.bottom = node.padding.bottom.min(spare - node.padding.top);

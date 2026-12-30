@@ -7,6 +7,7 @@ use sytui_engine_core::SaturatingFrom;
 
 use super::super::style::LayoutTextWrap;
 use super::super::text_flow::{self, WORD_BREAK_AFTER, chunk_ends, ellipsize, fewest_columns};
+use super::super::units::LayoutUnits;
 use super::LayoutTextAlign;
 use super::content::{InlineContent, Item, Token};
 use crate::default_unicode_profile;
@@ -126,7 +127,8 @@ impl InlineContent {
 
     /// The width of the widest piece no line can end inside.
     fn fewest_columns(&self) -> usize {
-        let mut widest = 1.0_f32;
+        let cell = self.cell_width();
+        let mut widest = cell;
         for word in &self.words {
             let mut at = 0.0;
             for token in self.trimmed(&self.tokens[word.tokens.clone()]) {
@@ -134,7 +136,7 @@ impl InlineContent {
                     Token::Text { item, .. }
                         if self.items[item].shrinks() && self.wraps_lines() =>
                     {
-                        widest = widest.max(at + 1.0);
+                        widest = widest.max(at + cell);
                         at = 0.0;
                     }
                     _ => at = self.after(at, token),
@@ -150,7 +152,7 @@ impl InlineContent {
         let mut breaker = Breaker {
             content: self,
             columns,
-            room: f32::saturating_from(columns) + HAIR,
+            room: f32::saturating_from(columns) + self.hair(),
             lines: Vec::new(),
             line: Open::default(),
         };
@@ -204,8 +206,28 @@ impl InlineContent {
         }
     }
 
-    /// Where `token` starts when the tokens before it end at `at`. Text the terminal draws in
-    /// cells, and any box, starts on a whole cell.
+    /// The units a cell is wide.
+    pub(super) fn cell_width(&self) -> f32 {
+        f32::saturating_from(self.units.columns)
+    }
+
+    const fn hair(&self) -> f32 {
+        if self.units.is_cell() { HAIR } else { LayoutUnits::SLACK }
+    }
+
+    /// How many units a column of `item` is wide in what [`text_flow`] counts its widths in:
+    /// shaped text is measured in units already.
+    const fn column_units(&self, item: &Item) -> usize {
+        if item.measure.is_some() { 1 } else { item.size as usize * self.units.columns as usize }
+    }
+
+    /// `text`, which starts at `at`, with blanks for its tabs.
+    pub(super) fn without_tabs<'t>(&self, text: &'t str, at: f32) -> Cow<'t, str> {
+        without_tabs(text, at / self.cell_width())
+    }
+
+    /// Where `token` starts when the tokens before it end at `at`. On the cell grid, text the
+    /// terminal draws in cells and any box start on a whole cell.
     pub(super) fn before(&self, at: f32, token: Token) -> f32 {
         let whole = match token {
             Token::Open(item) => self.items[item].edge.0 > 0,
@@ -213,7 +235,7 @@ impl InlineContent {
             Token::Atom(_) => true,
             Token::Text { item, .. } => self.items[item].measure.is_none(),
         };
-        if whole { (at - HAIR).ceil() } else { at }
+        if whole && self.units.is_cell() { (at - HAIR).ceil() } else { at }
     }
 
     pub(super) fn width_at(&self, at: f32, token: Token, text: &str) -> f32 {
@@ -236,14 +258,11 @@ impl InlineContent {
             }
             Token::Text { item, .. } => {
                 let item = &self.items[item];
-                match &item.measure {
-                    Some(measure) => measure.0.advance(text),
-                    None => {
-                        cells(item.size) * {
-                            f32::saturating_from(text_flow::cells(&without_tabs(text, at)))
-                        }
-                    }
+                if let Some(measure) = &item.measure {
+                    return measure.0.advance(text);
                 }
+                let columns = text_flow::cells(&self.without_tabs(text, at));
+                cells(item.size) * f32::saturating_from(columns) * self.cell_width()
             }
         }
     }
@@ -268,7 +287,7 @@ impl InlineContent {
             }
         }
         let mut line =
-            Line { pieces: Vec::new(), end: 0.0, mark: None, columns: 0, above: 1, below: 0 };
+            Line { pieces: Vec::new(), end: 0.0, mark: None, columns: 0, above: 0, below: 0 };
         for token in whole {
             let drawn = self.physical(token);
             let start = self.before(line.end, drawn);
@@ -281,9 +300,10 @@ impl InlineContent {
     }
 
     fn set_height(&self, line: &mut Line) {
+        let row = self.units.rows;
         (line.above, line.below) =
-            line.pieces.iter().fold((1, 0), |(above, below), piece| match piece.token {
-                Token::Text { item, .. } => (above.max(self.items[item].size), below),
+            line.pieces.iter().fold((row, 0), |(above, below), piece| match piece.token {
+                Token::Text { item, .. } => (above.max(self.items[item].size * row), below),
                 Token::Atom(item) => {
                     let atom = self.items[item].atom.unwrap_or_default();
                     (above.max(atom.rows_above()), below.max(atom.rows_below()))
@@ -298,14 +318,14 @@ impl InlineContent {
     }
 
     pub(super) fn marker_cells(&self) -> f32 {
-        f32::saturating_from(text_flow::cells(self.marker()))
+        f32::saturating_from(text_flow::cells(self.marker())) * self.cell_width()
     }
 
     /// End the line with an ellipsis inside `columns`: in the last text, or after the last box,
     /// that leaves room for it.
     fn cut(&self, line: &mut Line, columns: usize) {
         let marker = self.marker();
-        let room = f32::saturating_from(columns) + HAIR;
+        let room = f32::saturating_from(columns) + self.hair();
         for index in (0..line.pieces.len()).rev() {
             let (token, start) = (line.pieces[index].token, line.pieces[index].start);
             let Token::Text { item, .. } = token else {
@@ -318,13 +338,13 @@ impl InlineContent {
             // The marker follows a letter, unless there is no text before it to follow.
             let first =
                 !line.pieces[..index].iter().any(|piece| matches!(piece.token, Token::Text { .. }));
-            let needed = self.width_at(start, token, marker) + if first { 0.0 } else { 1.0 };
+            let needed =
+                self.width_at(start, token, marker) + if first { 0.0 } else { self.cell_width() };
             if left < needed {
                 continue;
             }
             let item = &self.items[item];
-            let scale = if item.measure.is_some() { 1 } else { item.size as usize };
-            let columns = usize::saturating_from(f64::from(left).floor()) / scale;
+            let columns = usize::saturating_from(f64::from(left).floor()) / self.column_units(item);
             let shown =
                 ellipsize(self.text_of(token), columns, marker, true, item.measure.as_ref());
             line.end = start + self.width_at(start, token, &shown);
@@ -398,7 +418,8 @@ impl InlineContent {
             LayoutTextAlign::End => free,
         };
         // An unbounded width has no edge to align to.
-        if (free <= 0.0 && !runs_out) || columns >= crate::MAX_LINE_COLUMNS {
+        let widest = crate::MAX_LINE_COLUMNS.saturating_mul(self.units.columns as usize);
+        if (free <= 0.0 && !runs_out) || columns >= widest {
             return;
         }
         let shaped = line.pieces.iter().all(|piece| match piece.token {
@@ -406,7 +427,8 @@ impl InlineContent {
             Token::Open(item) | Token::Close(item) => self.items[item].edge == (0, 0),
             Token::Atom(_) => false,
         });
-        let by = if shaped { share } else { (share + HAIR).floor() };
+        let exact = shaped || !self.units.is_cell();
+        let by = if exact { share } else { (share + HAIR).floor() };
         line.end += by;
         line.mark = line.mark.map(|at| at + by);
         for piece in &mut line.pieces {
@@ -416,7 +438,7 @@ impl InlineContent {
 }
 
 /// `text`, which starts `at` cells into its line, with blanks up to the next stop for each tab.
-pub(super) fn without_tabs(text: &str, at: f32) -> Cow<'_, str> {
+fn without_tabs(text: &str, at: f32) -> Cow<'_, str> {
     if !text.contains('\t') {
         return Cow::Borrowed(text);
     }
@@ -493,7 +515,7 @@ impl Breaker<'_> {
             self.push(token);
             return;
         }
-        let scale = if item.measure.is_some() { 1 } else { item.size as usize };
+        let scale = content.column_units(item);
         let left = usize::saturating_from(f64::from(self.room - from).floor().max(0.0)) / scale;
         // A line that has something on it leaves the first letter to the next one.
         let first = if self.has_content() { left } else { left.max(1) };

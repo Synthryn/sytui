@@ -187,6 +187,7 @@ fn prepare_candidate(
     let (foreground, background) = terminal.default_colors();
     candidate.set_default_colors(foreground, background);
     candidate.set_pixel_text(terminal.draws_pixel_text());
+    candidate.set_pixel_layout(terminal.lays_out_in_pixels());
     candidate.set_pixel_route(terminal.lays_out_for_pictures());
     candidate
         .set_text_sizing(terminal.draws_scaled_text() && text_sizing_enabled(&pending.context));
@@ -479,6 +480,7 @@ fn requires_physical_cursor_proof(
 #[cfg(test)]
 mod tests {
     use super::{commit_frame_for, prepare_candidate, requires_physical_cursor_proof};
+    use crate::config::PixelSettings;
     use crate::session::{CommitContext, NativeTerminal, PendingCommit, types::ViewportSnapshot};
     use sytui_engine::{Engine, EngineResult, LayoutViewport, RichStyleBudget};
     use sytui_protocol::{
@@ -618,6 +620,23 @@ mod tests {
         let (frame, pixel_text) = commit(&terminal);
         assert!(!pixel_text);
         assert!(!conceals(&frame));
+    }
+
+    #[test]
+    fn layout_is_in_pixels_where_the_host_asks_and_the_terminal_shows_them() {
+        let solved_in_pixels = |proof: Option<bool>, pixel_layout: bool| {
+            let mut terminal = terminal(proof);
+            terminal.set_pixels_for_test(PixelSettings { pixel_layout, terminal_text: false });
+            let mut candidate = Engine::new();
+            let pending = promoting_scene();
+            prepare_candidate(&mut candidate, &pending, &terminal, &mut Unlimited, &mut None)
+                .expect("prepared");
+            let layout = candidate.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+            layout.placements.exact().is_some()
+        };
+        assert!(solved_in_pixels(Some(true), true));
+        assert!(!solved_in_pixels(Some(true), false));
+        assert!(!solved_in_pixels(None, true));
     }
 
     #[test]

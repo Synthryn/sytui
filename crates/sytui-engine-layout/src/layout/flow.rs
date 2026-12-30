@@ -426,8 +426,9 @@ impl SolveContext<'_, '_> {
         } else {
             bounds.min_y = 0;
         }
+        let scroll = self.kept_scroll(node);
         let mut geometry =
-            bounds.geometry(node.scroll, content.width, content.height, scroll_axes(node))?;
+            bounds.geometry(scroll, content.width, content.height, scroll_axes(node))?;
         // An axis the host has just scrolled stands where it was told to.
         let named =
             self.scroll_intents.get(&(node.id, node.generation)).copied().unwrap_or_default();
@@ -498,11 +499,41 @@ impl SolveContext<'_, '_> {
             && along(owner.scroll_offset) >= extent.saturating_sub(port)
     }
 
+    /// The scroll offset `node` asks for. A host is told offsets in cells; one that gives back
+    /// what it was told keeps the exact offset that stood for.
+    fn kept_scroll(&self, node: &LayoutNode) -> LayoutScroll {
+        if self.units.is_cell() {
+            return node.scroll;
+        }
+        let shown = self.previous.and_then(|previous| previous_placement(previous, node));
+        let Some(exact) = shown.map(|owner| owner.scroll_offset) else { return node.scroll };
+        let named =
+            self.scroll_intents.get(&(node.id, node.generation)).copied().unwrap_or_default();
+        let (told_columns, told_rows) = {
+            let told = self.units.scroll_cells(exact);
+            (told.columns * self.units.columns, told.rows * self.units.rows)
+        };
+        LayoutScroll {
+            columns: if !named.columns && node.scroll.columns == told_columns {
+                exact.columns
+            } else {
+                node.scroll.columns
+            },
+            rows: if !named.rows && node.scroll.rows == told_rows {
+                exact.rows
+            } else {
+                node.scroll.rows
+            },
+        }
+    }
+
     fn previous_scroll_anchor(&self, node: &LayoutNode) -> Option<ScrollAnchor> {
         let previous = self.previous?;
         let path = previous.node_paths.get(&(node.id, node.generation))?;
         let previous_node = node_at_path(&previous.request.root, path)?;
-        if previous_node.scroll.rows != node.scroll.rows || !scroll_axes(node).rows {
+        let moved = previous_node.scroll.rows != node.scroll.rows
+            && self.kept_scroll(node).rows == node.scroll.rows;
+        if moved || !scroll_axes(node).rows {
             return None;
         }
         let previous_owner = previous_placement(previous, previous_node)?;

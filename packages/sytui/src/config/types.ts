@@ -31,6 +31,9 @@ export type SytuiRendererPreference = "auto" | "kitty" | "cell";
 /** The font that draws text over Kitty graphics: SyTUI's own or the terminal's. */
 export type SytuiTextFont = "pixel" | "terminal";
 
+/** What layout counts in where pixels draw text: terminal cells or fractions of a device pixel. */
+export type SytuiLayoutGrid = "cells" | "pixels";
+
 /**
  * Project configuration: `sytui.config.ts|mts|js|mjs` default-exports this,
  * and `run(app, config)` accepts the same keys. Precedence per setting is the
@@ -55,6 +58,14 @@ export interface SytuiConfig {
    * fewer bytes over a slow link. `SYTUI_TEXT` overrides it for one run.
    */
   readonly text?: SytuiTextFont;
+  /**
+   * What layout counts in where Kitty graphics draw text as pixels. `cells` (default) rounds every
+   * box to whole terminal cells; `pixels` places boxes at their CSS pixels, so a gap of 2 px is
+   * 2 px. Input fields keep their text on whole cells, a line keeps whole rows, and pointer events
+   * stay in cells. Elsewhere, and with `text: "terminal"`, layout is always in cells.
+   * `SYTUI_LAYOUT` overrides it for one run.
+   */
+  readonly layout?: SytuiLayoutGrid;
   /** Cap the colour depth the terminal reports; a depth with colour outranks `NO_COLOR`. */
   readonly colorDepth?: SytuiColorDepth;
   /**
@@ -105,6 +116,7 @@ export interface SytuiResolvedConfig {
   readonly strictUtilities: boolean;
   readonly renderer: SytuiRendererPreference;
   readonly text: SytuiTextFont;
+  readonly layout: SytuiLayoutGrid;
   readonly colorDepth?: SytuiColorDepth;
   readonly colorScheme: SytuiColorSchemePreference;
   readonly frameBudgetMs: number;
