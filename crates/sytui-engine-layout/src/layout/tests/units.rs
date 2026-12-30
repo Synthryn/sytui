@@ -62,7 +62,7 @@ fn a_box_thinner_than_half_a_cell_still_covers_one() {
     assert_eq!((cells(&result, 3).width, cells(&result, 3).height), (0, 0));
 }
 
-/// The text of a cell font wraps where a whole column no longer fits.
+/// The text of a cell font wraps where the next whole column does not fit.
 #[test]
 fn cell_text_wraps_at_whole_columns() {
     let rows = |width: u32| {
