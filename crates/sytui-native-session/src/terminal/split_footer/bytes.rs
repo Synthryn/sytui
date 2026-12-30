@@ -21,6 +21,11 @@ pub(super) fn to_foot(out: &mut Vec<u8>) {
     csi(out, EDGE, 'B');
 }
 
+/// Delete the cursor's row and all below it.
+pub(super) fn delete_below(out: &mut Vec<u8>) {
+    csi(out, EDGE, 'M');
+}
+
 /// From the footer's row `row` to the first column of its top row.
 pub(super) fn to_top(out: &mut Vec<u8>, row: u16) {
     out.push(b'\r');

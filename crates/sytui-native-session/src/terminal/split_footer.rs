@@ -102,6 +102,9 @@ pub(crate) struct SplitFooter {
     /// terminal that cannot take lines back out of its scrollback. Written lines and a taller
     /// footer take them first.
     spare: u16,
+    /// Rows of the footer, at least, that a shorter tmux screen moved into the scrollback, right
+    /// above the spare rows. A taller one shows them again.
+    stale: u16,
     reflow: Reflow,
     above: Above,
     drawing: FooterDrawing,
@@ -227,6 +230,9 @@ impl SplitFooter {
     ) -> Vec<u8> {
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
         self.settle(&mut out, size);
+        if std::mem::take(&mut self.stale) > 0 {
+            self.above = self.above.max(Above::LinesFurtherUp);
+        }
         let height = self.height(size.1);
         let room = usize::from(size.1 - height);
         // A long line wraps: rows are counted as the screen takes them.
@@ -242,7 +248,7 @@ impl SplitFooter {
             self.home(&mut out, size.1);
             csi(&mut out, u32::from(self.spare), 'A');
             out.extend_from_slice(b"\x1b[0m");
-            out.extend_from_slice(CLEAR_BELOW);
+            self.clear_below(&mut out);
             bytes::print_lines(&mut out, lines, &self.background);
             let bottom = self.at_bottom || !self.settings.anchor_cursor;
             bytes::reserve(&mut out, height, bottom);
@@ -317,6 +323,9 @@ impl SplitFooter {
         if moved.is_some() && self.loses_track(size) {
             self.above = Above::Unknown;
         }
+        if self.stale > 0 {
+            self.above = self.above.max(Above::LinesFurtherUp);
+        }
         match self.above {
             Above::Lines => {}
             Above::LinesFurtherUp => return self.replace_scrollback(size, lines),
@@ -352,7 +361,7 @@ impl SplitFooter {
         self.place(size);
         csi(&mut out, u32::try_from(above).unwrap_or(u32::MAX), 'A');
         out.extend_from_slice(b"\x1b[0m");
-        out.extend_from_slice(CLEAR_BELOW);
+        self.clear_below(&mut out);
         bytes::print_lines(&mut out, fresh, &self.background);
         let bottom = !self.settings.anchor_cursor;
         if bottom && foot_gap.is_none() && blank > 0 {
@@ -394,6 +403,7 @@ impl SplitFooter {
         self.cursor = Cell::default();
         self.painted.clear();
         self.spare = 0;
+        self.stale = 0;
         self.above = Above::Lines;
         self.repaint = true;
         out.extend_from_slice(b"\x1b[0m");
@@ -429,7 +439,7 @@ impl SplitFooter {
         csi(&mut out, u32::from(spare), 'A');
         csi(&mut out, u32::from(spare), 'M');
         if clear {
-            out.extend_from_slice(CLEAR_BELOW);
+            self.clear_below(&mut out);
         } else {
             // A row the terminal wrapped goes on below: what is written over that would be part of it.
             csi(&mut out, u32::from(taken - 1), 'B');

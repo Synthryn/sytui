@@ -393,6 +393,28 @@ fn a_footer_drawn_on_a_shorter_screen_than_told_leaves_no_copy_in_the_scrollback
 }
 
 #[test]
+fn a_footer_as_tall_as_every_screen_leaves_no_copy_when_the_height_changes() {
+    for caret in [None, Some(8), Some(6)] {
+        let mut inline = Inline::new(false, 30, Emulated::Tmux);
+        inline.write(6);
+        inline.set_rows(10);
+        inline.paint(10, caret);
+        for rows in [6, 20, 8, 5, ROWS] {
+            inline.screen.resize(COLUMNS, rows);
+            inline.paint(10, caret);
+            inline.terminal.resize(COLUMNS, rows).expect("resize");
+            let shown = rows.min(10);
+            inline.paint(shown, caret.map(|row| row.min(shown - 1)));
+            inline.paint(shown, None);
+        }
+        let all = inline.screen.text();
+        let rows = all.iter().filter(|line| line.starts_with(FOOTER)).count();
+        assert_eq!(rows, 10, "caret {caret:?}: {all:#?}");
+        assert_eq!(names(&inline.screen), inline.written, "caret {caret:?}");
+    }
+}
+
+#[test]
 fn heights_the_app_hears_of_too_late_lose_no_line() {
     each(|inline| {
         inline.write(10);

@@ -119,7 +119,7 @@ mod split_footer {
         terminal.rewrite_above(&old, &new, 1, &AtomicBool::new(false)).expect("rewrite");
         let output = written(&mut terminal);
 
-        assert!(output.contains("\x1b[2A\x1b[0m\x1b[J"), "{output:?}");
+        assert!(output.contains("\x1b[2A\x1b[0m\x1b[9999M"), "{output:?}");
         assert!(!output.contains("\x1b[2J") && !output.contains("kept"), "{output:?}");
     }
 
