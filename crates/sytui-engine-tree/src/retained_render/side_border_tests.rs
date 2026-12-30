@@ -134,3 +134,36 @@ fn a_one_sided_opaque_border_is_drawn_with_the_fill_in_the_graphics_image() {
         }
     }
 }
+
+#[test]
+fn a_transparent_side_does_not_hide_the_others() {
+    let sides = |engine: &mut Engine| {
+        let mut mutations = vec![word(2, "border", "transparent")];
+        for (side, color) in [("right", "#00ff00"), ("bottom", "#0000ff")] {
+            mutations.push(word(2, &format!("border-{side}-color"), color));
+        }
+        for side in ["top", "right", "bottom", "left"] {
+            mutations.push(style(2, &format!("border-{side}-width"), PropertyValue::Integer(1)));
+        }
+        mutations
+            .push(Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") });
+        engine
+            .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+            .expect("batch applies");
+    };
+    let mut drawn = engine("top", "transparent");
+    sides(&mut drawn);
+    let frame = pixels(&mut drawn);
+    assert_eq!(pixel(&frame, BOX - 1, 24), Some([0, 255, 0, 255]), "right");
+    assert_eq!(pixel(&frame, 24, BOX - 1), Some([0, 0, 255, 255]), "bottom");
+    assert_eq!(pixel(&frame, 24, 0), Some([255, 0, 0, 255]), "top");
+    assert_eq!(pixel(&frame, 0, 24), Some([255, 0, 0, 255]), "left");
+
+    let mut cells = engine("top", "transparent");
+    sides(&mut cells);
+    cells.layout(LayoutViewport { columns: u32::from(COLUMNS), rows: ROWS }).expect("layout");
+    let frame = cells.commit_frame(COLUMNS).expect("cell frame");
+    let text = |row, column| frame.screen().text_at(row, column);
+    assert_eq!((text(1, 5), text(2, 2)), (Some("│"), Some("─")));
+    assert_eq!((text(0, 2), text(1, 0)), (None, None));
+}

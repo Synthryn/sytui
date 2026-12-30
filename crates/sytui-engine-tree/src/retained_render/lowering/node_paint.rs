@@ -6,8 +6,9 @@ use super::super::model::{Moved, PlacementPaint, contains_rect};
 use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
-    border_line_styles, border_nodes, cell_line_styles, cells_of, drawn_text, native_text_source,
-    outline_nodes, pixel_border_colors, pixel_outline_node, ring_nodes, rounded_corners,
+    border_colors, border_line_styles, border_nodes, cell_line_styles, cells_of, drawn_text,
+    native_text_source, outline_nodes, pixel_border_colors, pixel_outline_node, ring_nodes,
+    rounded_corners,
 };
 use crate::style_color::resolved_paint_color;
 use crate::{
@@ -394,6 +395,7 @@ impl NodePaint<'_> {
             }
         }
         if !record.hidden {
+            let painted = record.pixel.then(|| pixel_border_colors(node, &record.style)).flatten();
             for border in border_nodes(
                 &record.style,
                 (bounds, self.box_radii()),
@@ -404,7 +406,10 @@ impl NodePaint<'_> {
                     if record.pixel { border_line_styles(node) } else { cell_line_styles(node)? },
                 ),
                 record.moved.is_surface(),
-                record.pixel.then(|| pixel_border_colors(node, &record.style)).flatten(),
+                painted.map_or_else(
+                    || (border_colors(node, &record.style), false),
+                    |colors| (colors, true),
+                ),
             ) {
                 body.push(border, rich_budget)?;
             }
