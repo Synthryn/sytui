@@ -15,7 +15,8 @@ import type {
 } from "../../direct-event-types.ts";
 import { useRenderContext, type DirectWheelEvent } from "../../react/index.ts";
 import { useHandlerErrorReporter } from "../../react/root-context.ts";
-import { containCallbacks, type HandlerErrorReporter } from "../../handler-errors.ts";
+import { containCallbacks } from "../../handler-errors.ts";
+import type { HandlerErrorReporter } from "../../runtime/handler-error-reporter.ts";
 import { columnsWide, IN_CELLS, rowsHigh } from "../shared/cell-fallback.ts";
 import { useContentStable, useEvent } from "../shared/utils.ts";
 import {

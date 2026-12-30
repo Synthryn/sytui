@@ -21,7 +21,8 @@ import {
   type NativeStyleProblem,
 } from "./react/index.ts";
 import { hasHandler, isDisabled, isFocusable, propFunction } from "./direct-interaction-props.ts";
-import { watchHandlerResult, type HandlerErrorReporter } from "./handler-errors.ts";
+import { watchHandlerResult } from "./handler-errors.ts";
+import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { hasArea, reachable, topModal, topModalScopeId } from "./direct-focus.ts";
 import { buildSnapshot, instanceTarget, type SnapshotMemo } from "./direct-interaction-snapshot.ts";
 

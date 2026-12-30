@@ -1,4 +1,4 @@
-import type { HandlerErrorReporter } from "./handler-errors.ts";
+import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { suspendWithRows } from "./host/captured-output.ts";
 import { appTerminalLoan } from "./app-terminal-loan.ts";
 import { createSelectionInputRelay } from "./selection-paint.ts";
