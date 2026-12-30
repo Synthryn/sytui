@@ -214,6 +214,19 @@ describe("Toast", () => {
     view.getByText("First", { exact: false });
   });
 
+  it("draws only the toasts the window has rows for, and counts the rest on screen", async () => {
+    const queue = new ToastQueue<Content>();
+    const view = await mount(app(queue), { columns: 40, rows: 20 });
+    for (const title of ["one", "two", "three", "four", "five"]) {
+      queue.add({ title, description: "d" });
+    }
+    await view.rerender(app(queue));
+    await view.rerender(app(queue));
+    expect(view.frame()).toContain("five");
+    expect(view.frame()).toMatch(/\+3 more/u);
+    expect(view.frame()).not.toContain("three");
+  });
+
   it("moves focus into the region on F6 and back out on the next F6", async () => {
     const queue = new ToastQueue<Content>();
     const page = (): ReactElement =>

@@ -14,6 +14,7 @@ import type { QueuedToast } from "react-stately";
 import {
   focusHostOf,
   instanceOfHandle,
+  useRenderContext,
   latestFocusHost,
   publicInstanceOf,
   type DirectHandle,
@@ -78,6 +79,49 @@ const TOAST_STACK_CLASS_NAME = "flex flex-col gap-1 pointer-events-auto";
 
 /** Toasts drawn at once; the rest wait, their time not running, behind a count of them. */
 const MAX_TOASTS = 5;
+/** A toast not yet measured is taken to be small: it is then drawn, measured, and hidden if need be. */
+const ASSUMED_TOAST_ROWS = 3;
+
+/** How many of `toasts` fit in `rows`, one row apart, with the count of the rest under them. */
+function fitting(
+  toasts: readonly { readonly key: string }[],
+  heights: ReadonlyMap<string, number>,
+  rows: number,
+): number {
+  // The row the region keeps free between itself and the edge.
+  let left = rows - 1;
+  const most = Math.min(toasts.length, MAX_TOASTS);
+  for (let count = 0; count < most; count += 1) {
+    const height = heights.get(toasts[count]?.key ?? "") ?? ASSUMED_TOAST_ROWS;
+    left -= count === 0 ? height : height + 1;
+    // The line that counts the rest takes a row and a gap, unless none are left.
+    if (left < (count + 1 < toasts.length ? 2 : 0)) return Math.max(1, count);
+  }
+  return most;
+}
+
+/** The measured rows of the drawn toasts: what `fitting` decides from. */
+function useToastHeights(
+  region: RefObject<DirectHandle | null>,
+  shown: RefObject<readonly { readonly key: string }[]>,
+) {
+  const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const measure = useEvent((): void => {
+    const own = region.current;
+    if (own === null) return;
+    const drawn = toastsIn(own);
+    let next: Map<string, number> | null = null;
+    for (const [at, toast] of drawn.entries()) {
+      const key = shown.current?.[at]?.key;
+      const height = publicInstanceOf(toast).getRect()?.height;
+      if (key === undefined || height === undefined || height === heights.get(key)) continue;
+      next ??= new Map(heights);
+      next.set(key, height);
+    }
+    if (next !== null) setHeights(next);
+  });
+  return { heights, measure };
+}
 
 const regionString = defineStrings("toast", {
   en: { label: "Notifications", more: "+{count} more" },
@@ -112,6 +156,7 @@ function giveBack(handle: DirectHandle | null): boolean {
 function useToastFocus<Content>(
   region: RefObject<DirectHandle | null>,
   visibleToasts: readonly QueuedToast<Content>[],
+  drawn: number,
 ) {
   /** Where the focus came into the region from: by F6, Tab or a press. */
   const origin = useRef<DirectHandle | null>(null);
@@ -128,11 +173,11 @@ function useToastFocus<Content>(
       return;
     }
     // A new toast leaves the focus where it is.
-    if (visibleToasts.slice(0, MAX_TOASTS).some((toast) => toast.key === held.key)) return;
+    if (visibleToasts.slice(0, drawn).some((toast) => toast.key === held.key)) return;
     const toasts = toastsIn(own);
     const next = toasts[Math.min(held.at, toasts.length - 1)];
     if (next !== undefined) focusFirst(publicInstanceOf(next));
-  }, [region, visibleToasts]);
+  }, [region, visibleToasts, drawn]);
   const shown = visibleToasts.length > 0;
   // F6 is the landmark key: from outside it moves focus into the region, from inside it returns
   // to where it came from. After each frame and before each key, what holds focus outside the
@@ -187,7 +232,8 @@ function useToastFocus<Content>(
 
 /**
  * Render it directly in the application root. Hover or focus inside pauses every toast's timeout.
- * Shows at most five toasts and counts the rest; `new ToastQueue({ maxVisibleToasts })` sets a lower cap.
+ * Shows at most five toasts, fewer where the window has no room for them, and counts the rest;
+ * `new ToastQueue({ maxVisibleToasts })` sets a lower cap.
  */
 export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactElement | null {
   const [merged, contextRef] = useContextProps(props, ToastRegionContext);
@@ -202,10 +248,14 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   const [hovered, setHovered] = useState(false);
   const [within, setWithin] = useState(false);
   const { visibleToasts } = state;
-  const toastsOnScreen = visibleToasts.slice(0, MAX_TOASTS);
+  const shownToasts = useRef<readonly QueuedToast<Content>[]>([]);
+  const { heights, measure } = useToastHeights(region, shownToasts);
+  const fits = fitting(visibleToasts, heights, useRenderContext().viewport.rows);
+  const toastsOnScreen = visibleToasts.slice(0, fits);
+  shownToasts.current = toastsOnScreen;
   const held = hovered || within;
   useToastTimers(toastsOnScreen, held, (key) => state.close(key));
-  const { track, forget } = useToastFocus(region, visibleToasts);
+  const { track, forget } = useToastFocus(region, visibleToasts, fits);
   const onHoverStart = useEvent((): void => {
     setHovered(true);
   });
@@ -252,6 +302,7 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
         ...attributes,
         ...(centred ? {} : pointerProps),
         layer: "system",
+        onLayoutChange: measure,
         ...(vertical === "top" ? { placementRow: 1 } : { placementBottom: 1 }),
         ...(centred ? {} : trailing ? { placementRight: 1 } : { placementColumn: 1 }),
         role: "region",
