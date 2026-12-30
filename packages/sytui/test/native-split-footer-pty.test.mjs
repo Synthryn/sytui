@@ -114,6 +114,7 @@ for (const settings of CASES) {
   const environment = { ANCHOR: anchor, FOOTER_ROWS: String(footerRows), EXIT_FOOTER: exitFooter };
   const name = `anchor ${anchor}, ${footerRows} footer rows, ${exitFooter}`;
 
+  // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
   void test(`${name}: the shell goes on below an exit`, { skip, timeout: HANG_MS }, async (t) => {
     await inShell(t, { ...environment, ENDING: "exit" }, async ({ screen, shows, pid }) => {
       process.kill(pid, "SIGUSR2");
@@ -125,6 +126,7 @@ for (const settings of CASES) {
 
   void test(
     `${name}: the shell goes on below a failed app`,
+    // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
     { skip, timeout: HANG_MS },
     async (t) => {
       await inShell(t, { ...environment, ENDING: "error" }, async ({ screen, shows, pid }) => {
@@ -144,6 +146,7 @@ for (const settings of CASES) {
 
   void test(
     `${name}: the shell goes on below a signalled app`,
+    // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
     { skip, timeout: HANG_MS },
     async (t) => {
       await inShell(t, { ...environment, ENDING: "exit" }, async ({ screen, shows, pid }) => {
@@ -158,6 +161,7 @@ for (const settings of CASES) {
 
   void test(
     `${name}: the shell goes on below a suspended app`,
+    // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
     { skip, timeout: HANG_MS },
     async (t) => {
       await inShell(t, { ...environment, ENDING: "suspend" }, async (app) => {
@@ -196,6 +200,7 @@ for (const settings of CASES) {
 for (const anchor of ["bottom", "cursor"]) {
   void test(
     `anchor ${anchor}: a row printed as the app ends leaves the kept footer whole`,
+    // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
     { skip, timeout: HANG_MS },
     async (t) => {
       const environment = {
@@ -236,6 +241,7 @@ async function stallAndSignal({ terminal, screen, shows, pid }) {
 // reader is away.
 void test(
   "a signal that cuts a frame leaves autowrap on",
+  // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
   { skip, timeout: HANG_MS },
   async (t) => {
     const environment = {
