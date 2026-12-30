@@ -423,8 +423,16 @@ function renderBraille(
     drawPixelAxes(pixels, geometry);
     drawPixelTicks(pixels, geometry);
   }
+  const marks: { x: number; y: number; glyph: string; series: number }[] = [];
   for (const [index, series] of model.series.entries()) {
-    const points = chartPointSequence(series, model, geometry).map((point) =>
+    const cells = chartPointSequence(series, model, geometry);
+    const marker = series.kind === "bar" ? undefined : chartSeriesMarker(model, index);
+    if (marker !== undefined) {
+      for (const at of cells) {
+        if (at !== null) marks.push({ x: at.x, y: at.y, glyph: marker, series: index });
+      }
+    }
+    const points = cells.map((point) =>
       point === null ? null : { value: point.value, x: point.x * 2, y: point.y * 4 },
     );
     const layer = blankDots(width * 2, height * 4);
@@ -457,18 +465,21 @@ function renderBraille(
       }
     }
   }
-  return Array.from({ length: height }, (_row, row) =>
-    cellRuns(
-      Array.from({ length: width }, (_column, column) => {
-        let mask = 0;
-        for (const [x, y, bit] of BRAILLE_DOTS) {
-          if (pixels[row * 4 + y]?.[column * 2 + x]) mask |= bit;
-        }
-        return String.fromCodePoint(0x2800 + mask);
-      }),
-      owners[row] ?? [],
-    ),
+  const grid = Array.from({ length: height }, (_row, row) =>
+    Array.from({ length: width }, (_column, column) => {
+      let mask = 0;
+      for (const [x, y, bit] of BRAILLE_DOTS) {
+        if (pixels[row * 4 + y]?.[column * 2 + x]) mask |= bit;
+      }
+      return String.fromCodePoint(0x2800 + mask);
+    }),
   );
+  // The marks of the legend, over the dots, tell the series apart without colour.
+  for (const mark of marks) {
+    paintCell(grid, mark.y, mark.x, mark.glyph);
+    paintCell(owners, mark.y, mark.x, mark.series);
+  }
+  return grid.map((row, y) => cellRuns(row, owners[y] ?? []));
 }
 
 function cellRuns(glyphs: readonly string[], owners: readonly (number | null)[]): ChartCellRun[] {

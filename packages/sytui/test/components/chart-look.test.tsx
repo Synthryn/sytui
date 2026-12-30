@@ -68,6 +68,26 @@ describe("area charts", () => {
   });
 });
 
+describe("braille charts", () => {
+  it("draw the legend's marks on their series", () => {
+    const series = ["a", "b"].map((id, index) => ({
+      id,
+      kind: "line" as const,
+      points: [
+        { x: 0, value: index },
+        { x: 1, value: index + 1 },
+      ],
+    }));
+    const rows = renderChartCells(normalizeChart(series), {
+      width: 16,
+      height: 6,
+      mode: "braille",
+    });
+    expect(rows.join("")).toContain("●");
+    expect(rows.join("")).toContain("◆");
+  });
+});
+
 describe("chart axes", () => {
   it.each(["blocks", "sextants"] as const)(
     "keep their own cells under a line at the lowest value (%s)",
