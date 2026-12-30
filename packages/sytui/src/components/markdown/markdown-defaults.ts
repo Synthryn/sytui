@@ -117,8 +117,9 @@ export const MARKDOWN_CLASSES: MarkdownClasses = Object.freeze({
   itemBody: "flex flex-col flex-1",
   thematicBreak: "border-border",
   table: "flex flex-col",
-  tableHead: "flex flex-col border-b border-border",
-  tableBody: "flex flex-col",
+  // With pixels the line is drawn at the foot of its row: the text moves half a row down, as in Table.
+  tableHead: "flex flex-col border-b border-border pixel:*:translate-y-[0.5lh]",
+  tableBody: "flex flex-col pixel:*:translate-y-[0.5lh]",
   tableRow: "flex flex-row items-start gap-3",
   tableStackedRow: "flex flex-col pb-1",
   tableHeaderCell: "basis-0 font-bold",

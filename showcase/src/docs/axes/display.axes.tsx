@@ -43,7 +43,7 @@ export const groupAxes = axesOf({
     <Group
       aria-label="Format"
       size={size === "small" || size === "large" ? size : "default"}
-      className={row === "vertical" ? "flex flex-col" : "flex gap-1"}
+      {...(row === "vertical" ? { className: "flex flex-col gap-1" } : {})}
     >
       <Button>Bold</Button>
       <Button>Italic</Button>
@@ -198,7 +198,7 @@ export const virtualFeedAxes = axesOf({
       />
     </div>
   ),
-  code: () => "<VirtualFeed items={messages} … />",
+  code: () => "<VirtualFeed items={messages} /* … */ />",
 });
 
 export const sharedElementAxes = axesOf({
@@ -220,7 +220,10 @@ const kinds = every<"line" | "bar" | "area">()({ line: "Line", bar: "Bar", area:
 export const chartAxes = axesOf({
   rowName: "Kind",
   rows: kinds,
-  sizes: every<"blocks" | "braille" | "text" | "table">()({
+  // Without a mode the chart takes the finest plot the terminal draws.
+  sizeName: "Mode",
+  sizes: every<"default" | "blocks" | "braille" | "text" | "table">()({
+    default: "Auto",
     blocks: "Blocks",
     braille: "Braille",
     text: "Text",
@@ -230,7 +233,9 @@ export const chartAxes = axesOf({
   draw: (row, size) => (
     <Chart
       aria-label={`${row} chart`}
-      mode={size === "braille" || size === "text" || size === "table" ? size : "blocks"}
+      {...(size === "blocks" || size === "braille" || size === "text" || size === "table"
+        ? { mode: size }
+        : {})}
       series={[
         {
           id: "s",
@@ -241,7 +246,8 @@ export const chartAxes = axesOf({
       ]}
     />
   ),
-  code: (row, size) => `<Chart mode="${size}" series={[{ kind: "${row}", … }]} />`,
+  code: (row, size) =>
+    `<Chart${size === "default" ? "" : ` mode="${size}"`} series={[{ kind: "${row}", … }]} />`,
 });
 
 export const codeBlockAxes = axesOf({
@@ -276,7 +282,7 @@ export const diffViewAxes = axesOf({
       newText={'const name = "SyTUI";\n'}
     />
   ),
-  code: (row) => `<DiffView mode="${row}" … />`,
+  code: (row) => `<DiffView mode="${row}" /* … */ />`,
 });
 
 export const markdownAxes = axesOf({
@@ -312,7 +318,7 @@ export const imageAxes = axesOf({
   cell: 28,
   draw: (row) => picture(row === "wide" ? "wide" : "small"),
   code: (row) =>
-    `<Image bounds={{ columns: ${row === "wide" ? "24, rows: 8" : "12, rows: 4"} }} … />`,
+    `<Image bounds={{ columns: ${row === "wide" ? "24, rows: 8" : "12, rows: 4"} }} /* … */ />`,
 });
 
 export const canvasAxes = axesOf({
@@ -334,7 +340,7 @@ export const canvasAxes = axesOf({
       ]}
     />
   ),
-  code: (row) => `<Canvas shapes={[{ path, ${row}: "#8b5cf6" }]} … />`,
+  code: (row) => `<Canvas shapes={[{ path, ${row}: "#8b5cf6" }]} /* … */ />`,
 });
 
 export const terminalSurfaceAxes = axesOf({

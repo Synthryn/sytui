@@ -178,10 +178,11 @@ const ROW_SIZE: Readonly<Record<TableSize, string>> = {
 
 /**
  * On the pixel route a row's line is drawn at the foot of its own row of cells, not through the
- * middle of it: the content moves half a row down to stand in the middle between two lines.
+ * middle of it: the content moves half a row down to stand in the middle between two lines. The
+ * last row's lower line is the table's own border, which takes a row of its own, so it has none.
  * The terminal's own text stays on its row, so nothing moves around it.
  */
-const ROW_CENTRED = "pixel:*:translate-y-[0.5lh]";
+const ROW_CENTRED = "pixel:*:translate-y-[0.5lh] pixel:last:border-b-0";
 
 export interface RowViewProps {
   size: TableSize;

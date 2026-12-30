@@ -60,7 +60,13 @@ export const LinkContext = createSlotContext<LinkProps, DirectHandle>();
 
 /** Default utilities (theme tokens only). */
 const LINK_CLASS_NAME =
-  "inline text-ring underline data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[current]:font-bold data-[current]:no-underline data-[disabled]:text-muted-foreground";
+  "inline text-ring underline data-[current]:font-bold data-[current]:no-underline data-[disabled]:text-muted-foreground";
+/** Text in cells is as wide as its cells, so a fill behind it fits the words. */
+const CELL_STATES_CLASS_NAME =
+  "data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground";
+/** Pixel text is narrower than its cells: a fill would stick out past the words, so only the words are marked. */
+const PIXEL_STATES_CLASS_NAME =
+  "data-[hovered]:text-foreground data-[pressed]:text-muted-foreground data-[focus-visible]:underline data-[focus-visible]:decoration-double data-[focus-visible]:font-bold data-[focus-visible]:text-foreground";
 
 /** A pressable `link`: Enter or a click presses it, Space does not. */
 export function Link(props: LinkProps): ReactElement {
@@ -97,7 +103,11 @@ export function Link(props: LinkProps): ReactElement {
     isDisabled,
     isCurrent,
   };
-  const resolved = useRenderProps({ ...merged, values, defaultClassName: LINK_CLASS_NAME });
+  const resolved = useRenderProps({
+    ...merged,
+    values,
+    defaultClassName: `${LINK_CLASS_NAME} ${drawsText ? PIXEL_STATES_CLASS_NAME : CELL_STATES_CLASS_NAME}`,
+  });
   // A disabled link keeps no address, so the terminal cannot open it either.
   const href = isDisabled ? undefined : merged.href;
   return createElement(

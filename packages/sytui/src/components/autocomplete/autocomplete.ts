@@ -91,6 +91,7 @@ export function Autocomplete(given: AutocompleteProps): ReactElement {
       provide(VirtualFocusContext, virtual),
       provide(CollectionFilterContext, matches),
     ],
-    children: createElement("div", { className: FORM_STACK }, props.children),
+    // With pixels a list drawn as a card brings its own row of padding: that is the space under the input.
+    children: createElement("div", { className: `${FORM_STACK} pixel:gap-0` }, props.children),
   });
 }

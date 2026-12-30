@@ -155,7 +155,7 @@ export const toggleButtonGroupAxes = axesOf({
   sizes: [{ id: "default", label: "Default" }],
   states: [
     ...statesOf<{ isDisabled: boolean }>()({ isDisabled: "Disabled" }),
-    { id: "vertical", label: "Vertical", kind: "prop", props: {} },
+    { id: "vertical", label: "Vertical", kind: "prop", props: { orientation: "vertical" } },
   ],
   cell: 24,
   draw: (row, _size, props) => (

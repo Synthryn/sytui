@@ -315,7 +315,7 @@ function Releases({ width }: { width: number }): ReactElement {
           <TableHeader>
             {columns.map((column) => (
               <Column key={column.id} id={column.id} isRowHeader={column.id === "service"}>
-                <span className={pixels ? "text-xs" : ""}>{column.name}</span>
+                <span className={pixels ? "text-xs translate-y-[0.5lh]" : ""}>{column.name}</span>
               </Column>
             ))}
           </TableHeader>
@@ -326,9 +326,10 @@ function Releases({ width }: { width: number }): ReactElement {
           >
             {rows.map((entry) => (
               <Row
+                // These rows have no lines to stand between, so their words stay on their rows.
                 key={entry.id}
                 id={entry.id}
-                className={`border-0 ${pixels ? "min-h-8" : "min-h-4"}`}
+                className={`border-0 ${pixels ? "min-h-8 pixel:*:translate-y-0" : "min-h-4"}`}
               >
                 {columns.map((column) => (
                   <Cell key={column.id} textValue={entry[column.id]}>

@@ -1,5 +1,6 @@
 import type { ComponentDoc } from "../shared/doc.ts";
 import {
+  Icon,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -22,14 +23,14 @@ const Demo = () => (
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel>Workspace</SidebarGroupLabel>
-          <SidebarItem icon="⌂" aria-current="page">
+          <SidebarItem icon={<Icon name="folder" />} aria-current="page">
             Home
           </SidebarItem>
-          <SidebarItem icon="✉">Inbox</SidebarItem>
+          <SidebarItem icon={<Icon name="file" />}>Inbox</SidebarItem>
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
-        <SidebarItem icon="⚙">Settings</SidebarItem>
+        <SidebarItem icon={<Icon name="settings" />}>Settings</SidebarItem>
       </SidebarFooter>
     </Sidebar>
     <SidebarInset>
@@ -44,10 +45,10 @@ const IconRailExample = () => (
   <SidebarProvider defaultExpanded={false} className="h-[96px]">
     <Sidebar collapsible="icon">
       <SidebarContent>
-        <SidebarItem icon="⌂" aria-current="page">
+        <SidebarItem icon={<Icon name="folder" />} aria-current="page">
           Home
         </SidebarItem>
-        <SidebarItem icon="✉">Inbox</SidebarItem>
+        <SidebarItem icon={<Icon name="file" />}>Inbox</SidebarItem>
       </SidebarContent>
     </Sidebar>
     <SidebarInset>
@@ -89,10 +90,10 @@ const doc: ComponentDoc = {
   <SidebarProvider defaultExpanded={false} className="h-[96px]">
     <Sidebar collapsible="icon">
       <SidebarContent>
-        <SidebarItem icon="⌂" aria-current="page">
+        <SidebarItem icon={<Icon name="folder" />} aria-current="page">
           Home
         </SidebarItem>
-        <SidebarItem icon="✉">Inbox</SidebarItem>
+        <SidebarItem icon={<Icon name="file" />}>Inbox</SidebarItem>
       </SidebarContent>
     </Sidebar>
     <SidebarInset>
@@ -176,14 +177,14 @@ const doc: ComponentDoc = {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel>Workspace</SidebarGroupLabel>
-          <SidebarItem icon="⌂" aria-current="page">
+          <SidebarItem icon={<Icon name="folder" />} aria-current="page">
             Home
           </SidebarItem>
-          <SidebarItem icon="✉">Inbox</SidebarItem>
+          <SidebarItem icon={<Icon name="file" />}>Inbox</SidebarItem>
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
-        <SidebarItem icon="⚙">Settings</SidebarItem>
+        <SidebarItem icon={<Icon name="settings" />}>Settings</SidebarItem>
       </SidebarFooter>
     </Sidebar>
     <SidebarInset>

@@ -6,9 +6,12 @@
 //! the inner curve of a rounded border. Only its paint grows: its text, its children's places and
 //! the cells a pointer hits stay where layout put them.
 //!
+//! A border box that cuts what it holds cuts it at the line too: what is moved into the border's
+//! cell and stays inside the line shows.
+//!
 //! A box grows only when it lies against both ends of an axis: a row, a column or the whole of its
 //! parent. A badge in a corner would change its shape, and so would a box with rounded corners of
-//! its own, like the highlight of a menu item, unless it fills its parent.
+//! its own, like the highlight of a menu item, unless it fills a parent with a line on every side.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,7 +93,7 @@ pub(super) fn close(
     let mut seen = BTreeSet::new();
     for index in 0..records.len() {
         if border_widths(&records[index]) != [0; 4] && !seen.contains(&index) {
-            descend(state, geometry, records, (children, &mut seen, &mut met), (index, None));
+            descend(state, geometry, records, (children, &mut seen, &mut met), (index, None, None));
         }
     }
     met
@@ -106,20 +109,49 @@ fn descend(
     geometry: &PixelGeometry,
     records: &mut [PlacementPaint],
     (children, seen, met): (&BTreeMap<u64, Vec<usize>>, &mut BTreeSet<usize>, &mut MetBorders),
-    (index, around): (usize, Option<Inner>),
+    (index, around, cut): (usize, Option<Inner>, Option<Inner>),
 ) {
     let Some(record) = records.get_mut(index) else { return };
     let id = record.placement.id;
     if border_widths(record) != [0; 4] {
         seen.insert(index);
     }
+    if let Some(cut) = cut {
+        cut_at_line(record, &cut);
+    }
     let (extended, inner) = extend(state, geometry, record, around);
     if let Some(extended) = extended {
         met.insert(index, extended);
     }
-    let Some(inner) = inner else { return };
+    let cut = inner.filter(|_| border_widths(record) != [0; 4]).or(cut);
+    if inner.is_none() && cut.is_none() {
+        return;
+    }
     for &child in children.get(&id).map_or(&[][..], Vec::as_slice) {
-        descend(state, geometry, records, (children, &mut *seen, &mut *met), (child, Some(inner)));
+        descend(state, geometry, records, (children, &mut *seen, &mut *met), (child, inner, cut));
+    }
+}
+
+/// Move a clip that the bordered box `around` set to its line, for a box that would end between
+/// the two. What runs further, as scrolled lines do, stays cut where it was.
+fn cut_at_line(record: &mut PlacementPaint, around: &Inner) {
+    let Some(mut clip) = record.clip.map(edges) else { return };
+    let bounds = edges(record.bounds);
+    let limit = around.clip.map(edges);
+    let mut moved = false;
+    for side in [TOP, RIGHT, BOTTOM, LEFT] {
+        let Some(line) = around.line[side] else { continue };
+        if clip[side] == around.layout[side]
+            && outside(side, bounds[side], clip[side]) > 0
+            && outside(side, bounds[side], line) <= 0
+            && limit.is_none_or(|limit| outside(side, line, limit[side]) <= 0)
+        {
+            clip[side] = line;
+            moved = true;
+        }
+    }
+    if moved {
+        record.clip = rect_between(clip).or(record.clip);
     }
 }
 
@@ -155,7 +187,9 @@ fn extend(
                     .is_none_or(|line| (0..=far).contains(&outside(side, line, shown[side])))
         };
         let spans = (touched[TOP] && touched[BOTTOM]) || (touched[LEFT] && touched[RIGHT]);
-        if !spans || (touched != [true; 4] && !radii.is_zero()) {
+        // Against an unbordered side a box fills only a wrapper of its own size, not the border.
+        let fills = touched == [true; 4] && around.line.iter().all(Option::is_some);
+        if !spans || (!fills && !radii.is_zero()) {
             touched = [false; 4];
         }
         for (corner, sides) in CORNERS.into_iter().enumerate() {

@@ -48,9 +48,9 @@ import {
   type GridParts,
 } from "./calendar-shared.ts";
 
-const CALENDAR_GRID_CLASS_NAME = "flex-col gap-1";
+const CALENDAR_GRID_CLASS_NAME = "flex flex-col";
 const CALENDAR_GRID_HEADER_CLASS_NAME = "flex";
-const CALENDAR_GRID_BODY_CLASS_NAME = "flex-col";
+const CALENDAR_GRID_BODY_CLASS_NAME = "flex flex-col";
 /** One day column: a square of five cells by three rows (a cell is 8px by 16px), so the one-row number sits centred. */
 const CALENDAR_HEADER_CELL_CLASS_NAME = "flex flex-col items-stretch w-[5ch] text-muted-foreground";
 const CALENDAR_CELL_CLASS_NAME =

@@ -590,6 +590,23 @@ fn a_grapheme_no_face_covers_draws_no_missing_glyph_box() {
 }
 
 #[test]
+fn braille_draws_its_raised_dots_in_one_cell() {
+    let mut system = FontSystem::new();
+    let mut atlas = GlyphAtlas::default();
+    let cell = shape(&mut system, "a", &FontRequest::mono(), SANS_16).advance();
+    let mut draw = |text| {
+        let shaped = shape(&mut system, text, &FontRequest::mono(), SANS_16);
+        assert!((shaped.advance() - cell).abs() < 0.01, "{text:?} is not one cell wide");
+        ink(&rasterize(&mut atlas, &shaped, [255; 4], 2.0).expect("raster"))
+    };
+    let (none, one, all) = (draw("\u{2800}"), draw("\u{2801}"), draw("\u{28ff}"));
+    assert_eq!(none, 0);
+    assert!(one > 0);
+    // Eight equal dots, give or take the rounding of their edges.
+    assert!(all.abs_diff(8 * one) < one / 2, "{all} against {one}");
+}
+
+#[test]
 fn tabular_figures_give_every_digit_one_width() {
     let mut system = FontSystem::new();
     let mut width = |text, tabular_figures| {

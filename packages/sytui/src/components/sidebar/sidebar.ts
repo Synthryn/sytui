@@ -356,12 +356,13 @@ export function SidebarItem(props: SidebarItemProps): ReactElement {
     props.textValue ?? (typeof resolved.children === "string" ? resolved.children : undefined);
   const content = isIconOnly
     ? // Without an icon the rail shows the first letter of the name.
-      createElement("span", null, props.icon ?? Array.from(name ?? "")[0])
+      createElement("div", null, props.icon ?? Array.from(name ?? "")[0])
     : [
         props.icon === undefined
           ? null
           : createElement(
-              "span",
+              // A box, not text: an `Icon` is one.
+              "div",
               // Decoration beside the label, which alone names the item.
               { key: "icon", className: "shrink-0", "aria-hidden": true },
               props.icon,

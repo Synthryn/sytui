@@ -46,7 +46,7 @@ export interface GroupProps extends RenderProps<GroupRenderProps> {
 
 export const GroupContext = createSlotContext<GroupProps, DirectHandle>();
 
-export const GROUP_CLASS_NAME = "flex";
+export const GROUP_CLASS_NAME = "flex gap-1";
 
 /**
  * Lays out related controls as one `group`; tracks hover and focus-within for its styling.

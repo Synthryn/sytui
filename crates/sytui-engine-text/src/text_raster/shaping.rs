@@ -248,6 +248,10 @@ impl FontSystem {
         chain: &[Arc<LoadedFace>],
         request: &FontRequest,
     ) -> Arc<LoadedFace> {
+        // Braille is drawn as dots, not from a font: the requested face only gives its cell.
+        if braille_dots(grapheme).is_some() {
+            return Arc::clone(&chain[0]);
+        }
         // Neither needs a glyph, so neither may start the search through the installed fonts.
         let probe: Vec<char> =
             grapheme.chars().filter(|c| !c.is_control() && !is_default_ignorable(*c)).collect();
@@ -303,6 +307,17 @@ fn prefers_emoji(grapheme: &str) -> bool {
                 | '\u{2757}' | '\u{2795}'..='\u{2797}' | '\u{27B0}' | '\u{27BF}' | '\u{2B1B}'
                 | '\u{2B1C}' | '\u{2B50}' | '\u{2B55}')
         })
+}
+
+/// The raised dots of a grapheme that is one braille pattern, as Unicode numbers them: bit 0 to 2
+/// the left column from the top, 3 to 5 the right one, 6 and 7 the fourth row.
+fn braille_dots(grapheme: &str) -> Option<u8> {
+    let mut chars = grapheme.chars();
+    let first = u32::from(chars.next()?);
+    if chars.next().is_some() {
+        return None;
+    }
+    u8::try_from(first.checked_sub(0x2800)?).ok()
 }
 
 pub(super) fn is_default_ignorable(c: char) -> bool {
@@ -463,6 +478,13 @@ impl ShapedText {
     pub fn cluster_glyph_count(&self, glyph: &ShapedGlyph) -> usize {
         let range = &self.clusters[glyph.cluster].glyphs;
         range.end - range.start
+    }
+
+    /// The dots and the advance of the braille character `glyph` stands for, if it is one.
+    pub(super) fn braille_cell(&self, glyph: &ShapedGlyph) -> Option<(u8, f32)> {
+        let cluster = &self.clusters[glyph.cluster];
+        braille_dots(&self.source[cluster.bytes.clone()])
+            .map(|dots| (dots, cluster.x1 - cluster.x0))
     }
 
     pub(super) fn faces(&self) -> &[Arc<LoadedFace>] {

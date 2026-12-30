@@ -6,7 +6,7 @@ use sytui_engine_core::SaturatingFrom;
 
 use skrifa::GlyphId;
 use skrifa::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
-use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
+use tiny_skia::{FillRule, Paint, Path, PathBuilder, Pixmap, Transform};
 
 use super::color::color_glyph;
 use super::fonts::{FaceKey, LoadedFace};
@@ -20,6 +20,8 @@ const DEFAULT_BUDGET: usize = 4 << 20;
 const MAX_DEVICE_SIZE: f32 = 1024.0;
 /// Largest composed image edge in pixels.
 const MAX_IMAGE_EDGE: i32 = 16_384;
+/// Marks the atlas key of a braille pattern: no face has that many glyphs.
+const BRAILLE_GLYPH: u32 = 1 << 31;
 /// Blank pixels kept on each side of an outline's bitmap.
 const OUTLINE_MARGIN: i32 = 1;
 
@@ -120,15 +122,14 @@ impl GlyphAtlas {
         self.counters
     }
 
-    fn get(&mut self, key: GlyphKey, face: &LoadedFace, px: f32) -> Arc<GlyphBitmap> {
+    fn get(&mut self, key: GlyphKey, draw: impl FnOnce() -> GlyphBitmap) -> Arc<GlyphBitmap> {
         self.tick += 1;
         if let Some(entry) = self.entries.get_mut(&key) {
             entry.used = self.tick;
             self.counters.hits += 1;
             return Arc::clone(&entry.bitmap);
         }
-        let bitmap =
-            Arc::new(raster_glyph(face, key.glyph, px, f32::from(key.phase) / f32::from(PHASES)));
+        let bitmap = Arc::new(draw());
         self.counters.misses += 1;
         self.bytes += bitmap.pixels.len();
         self.entries.insert(key, Entry { bitmap: Arc::clone(&bitmap), used: self.tick });
@@ -214,7 +215,11 @@ fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitm
     if outline.draw(&DrawOptions::new(), DrawMemory::Scratch, &mut sink).is_err() {
         return empty_bitmap();
     }
-    let Some(path) = sink.0.finish() else { return empty_bitmap() };
+    sink.0.finish().map_or_else(empty_bitmap, |path| fill_outline(&path))
+}
+
+/// The coverage of a filled path, in the pixels around it.
+fn fill_outline(path: &Path) -> GlyphBitmap {
     let b = path.bounds();
     let left = i32::saturating_from(b.left().floor()) - OUTLINE_MARGIN;
     let top = i32::saturating_from(b.top().floor()) - OUTLINE_MARGIN;
@@ -228,7 +233,7 @@ fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitm
     paint.set_color_rgba8(255, 255, 255, 255);
     paint.anti_alias = true;
     pixmap.fill_path(
-        &path,
+        path,
         &paint,
         FillRule::Winding,
         Transform::from_translate(-(f32::saturating_from(left)), -(f32::saturating_from(top))),
@@ -236,6 +241,28 @@ fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitm
     );
     let pixels = pixmap.data().as_chunks::<4>().0.iter().map(|px| px[3]).collect();
     GlyphBitmap { left, top, width, height, pixels, color: false }
+}
+
+/// A braille pattern as round dots on the 2 by 4 grid of its cell, `width` wide and from the
+/// face's ascent to its descent: no bundled face has these glyphs.
+fn raster_braille(face: &LoadedFace, dots: u8, width: f32, px: f32, phase: f32) -> GlyphBitmap {
+    let scale = px / face.units_per_em;
+    let (ascent, descent) = (face.ascent * scale, face.descent * scale);
+    let (column, row) = (width / 2.0, (ascent + descent) / 4.0);
+    let radius = column.min(row) * 0.32;
+    let mut path = PathBuilder::new();
+    // Column and row of bit 0 upwards.
+    let places = [(0u8, 0u8), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3)].into_iter();
+    for (bit, (x, y)) in places.enumerate() {
+        if dots & (1 << bit) != 0 {
+            path.push_circle(
+                phase + column * (f32::from(x) + 0.5),
+                row * (f32::from(y) + 0.5) - ascent,
+                radius,
+            );
+        }
+    }
+    path.finish().map_or_else(empty_bitmap, |path| fill_outline(&path))
 }
 
 /// Premultiplied RGBA text image positioned relative to the line origin
@@ -343,8 +370,9 @@ fn place(
     let quant = |v: f32| u32::saturating_from((v * 64.0).round());
     let mut placed = Vec::with_capacity(text.glyphs().len());
     for glyph in text.glyphs() {
+        let braille = text.braille_cell(glyph);
         // A grapheme no face covers draws nothing rather than a missing-glyph box.
-        if glyph.glyph == 0 {
+        if glyph.glyph == 0 && braille.is_none() {
             continue;
         }
         let face = text.faces().get(glyph.face)?;
@@ -354,12 +382,16 @@ fn place(
         let phase = (u8::saturating_from((x - ix) * f32::from(PHASES))).min(PHASES - 1);
         let key = GlyphKey {
             face: face.key,
-            glyph: glyph.glyph,
+            glyph: braille.map_or(glyph.glyph, |(dots, _)| BRAILLE_GLYPH | u32::from(dots)),
             size: quant(text.size()),
             scale: quant(scale),
             phase,
         };
-        let bitmap = atlas.get(key, face, px);
+        let offset = f32::from(phase) / f32::from(PHASES);
+        let bitmap = atlas.get(key, || match braille {
+            Some((dots, width)) => raster_braille(face, dots, width * scale, px, offset),
+            None => raster_glyph(face, glyph.glyph, px, offset),
+        });
         if bitmap.width == 0 {
             continue;
         }

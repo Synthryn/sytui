@@ -160,7 +160,7 @@ const doc: ComponentDoc = {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex-col overflow-hidden"',
+      default: '"w-full overflow-hidden"',
       description: "Replaces the default utilities.",
     },
     {
