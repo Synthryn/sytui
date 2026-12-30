@@ -105,8 +105,9 @@ describe("page grouping", () => {
     const view = await mount(110, 60, "menu");
     // The first "Actions" button is the playground's trigger; the grid repeats the name below.
     const [trigger] = view.getAllByRole("button", { name: "Actions" });
+    if (trigger === undefined) throw new Error("no trigger");
     expect(view.queryByRole("menuitem", { name: "Rename" })).toBeNull();
-    await view.user.press(trigger!);
+    await view.user.press(trigger);
     expect(view.queryByRole("menuitem", { name: "Rename" })).not.toBeNull();
   });
 });

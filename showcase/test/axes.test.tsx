@@ -31,6 +31,8 @@ describe("state grids", () => {
       sizes: [...one, { id: "b", label: "B" }],
       states: one,
       render: () => null,
+      cell: 1,
+      code: () => "",
     };
     expect(countOf(axes)).toBe("2 extras · 2 bounds · 1 state");
   });
