@@ -317,7 +317,7 @@ void test("runs both runtimes' packed consumers in the declared CI job", () => {
   const full = workflowSection(readFileSync(CI_WORKFLOW, "utf8"), "full", "docs-site");
   assert.match(
     full,
-    /if: matrix\.shard == 'runtime-bun'\n +run: npm install --global bun@1\.3\.\d+\n/u,
+    /if: matrix\.shard == 'runtime-bun' \|\| matrix\.shard == 'pty'\n +run: npm install --global bun@1\.3\.\d+\n/u,
   );
   assert.match(full, /- \{ tier: heavy, shard: runtime-bun, /u);
   assert.match(
