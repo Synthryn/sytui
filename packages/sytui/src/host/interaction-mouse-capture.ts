@@ -5,6 +5,7 @@ import type {
   PointerEventMetadata,
 } from "../core/interaction-shared.ts";
 import type { PointerOutcome } from "../core/interaction-pointer.ts";
+import { overColumn } from "../core/pointer-column.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 import { invokeCommandAsync, invokeCommandSync } from "./interaction-handlers.ts";
 import { dispatchPointerCommand } from "./interaction-dispatch-support.ts";
@@ -29,7 +30,7 @@ export function captureDragPointer<Receipt>(
 ): InteractionResult<boolean> {
   const activePointer = options.activePointer;
   if (activePointer === null || button === null) return success(false);
-  const hit = options.hitTester.hitTest(event.column, event.row);
+  const hit = options.hitTester.hitTest(overColumn(event), event.row);
   if (!hit.ok) return hit;
   if (hit.value?.ownerId === activePointer.ownerId) return success(false);
   if (

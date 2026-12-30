@@ -1,6 +1,7 @@
 import { MULTI_CLICK_MS } from "./controllers/shared.ts";
+import { overColumn } from "./core/pointer-column.ts";
 import type { NativePointer } from "./direct-event-records.ts";
-import { pointerInside, type PointerPlace } from "./react/index.ts";
+import { pointerInside, type PointerPlace, type PointerPoint } from "./react/index.ts";
 
 const BUTTON_BITS: Readonly<Record<string, number>> = { primary: 1, secondary: 2, middle: 4 };
 
@@ -68,6 +69,11 @@ export class ClickCount {
 }
 
 /** Whether the pointer is on an element; true for one with no placement yet. */
-export function underPointer(place: PointerPlace | null): boolean {
-  return place === null || pointerInside(place);
+export function underPointer(
+  place: (node: bigint, point: PointerPoint) => PointerPlace | null,
+  node: bigint,
+  input: NativePointer,
+): boolean {
+  const at = place(node, { ...input, column: overColumn(input) });
+  return at === null || pointerInside(at);
 }
