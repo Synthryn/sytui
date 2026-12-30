@@ -345,15 +345,20 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   });
   // The focused date moved here (a key, a page) while the calendar holds focus: follow it. Only the
   // move triggers this, not the calendar gaining focus, so a press that focuses another cell is left alone.
+  // In a popup lower than the calendar, the day focus moves to is scrolled into view as well.
+  const takeFocus = (): void => {
+    handle.current?.focus();
+    handle.current?.scrollIntoView({ block: "nearest" });
+  };
   const followFocusedDate = React.useEffectEvent(() => {
-    if (!isDisabled && state.isFocused) handle.current?.focus();
+    if (!isDisabled && state.isFocused) takeFocus();
   });
   useLayoutEffect(() => {
     if (isTabStop) followFocusedDate();
   }, [isTabStop]);
   // A calendar in an overlay mounts before the host placed it, which drops the focus above: take it on the first placement.
   const onLayoutChange = useEvent(() => {
-    if (isTabStop && !isDisabled && state.isFocused && !isFocused) handle.current?.focus();
+    if (isTabStop && !isDisabled && state.isFocused && !isFocused) takeFocus();
   });
 
   const isToday = isSameDay(date, today(timeZone));
