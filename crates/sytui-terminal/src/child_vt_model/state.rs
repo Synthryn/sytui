@@ -29,7 +29,7 @@ impl ChildVtScreen {
     }
 
     fn clear(&mut self, style: ChildVtStyleId, clear_scrollback: bool) {
-        self.cells.fill(ChildVtCell::blank(style));
+        blank(&mut self.cells, style);
         self.cursor_row = 0;
         self.cursor_column = 0;
         self.saved_cursor = None;
@@ -94,14 +94,14 @@ impl ChildVtModel {
         if operations.is_empty() {
             return Ok(());
         }
-        let (cells, bytes) = match self.preflight(operations) {
-            Ok(bounds) => bounds,
+        let bytes = match self.preflight(operations) {
+            Ok(bytes) => bytes,
             Err(error) => self.admit_recounted(operations, error)?,
         };
         for operation in operations {
             self.apply_unchecked(operation);
         }
-        (self.retained_cells, self.retained_bytes) = (cells, bytes);
+        self.retained_bytes = bytes;
         Ok(())
     }
 
@@ -546,7 +546,7 @@ impl ChildVtModel {
             }
             ChildVtErase::Display(2) => {
                 let screen = self.active_mut();
-                screen.cells.fill(ChildVtCell::blank(style));
+                blank(&mut screen.cells, style);
             }
             ChildVtErase::Display(3) => {
                 Arc::make_mut(&mut self.active_mut().scrollback).clear();

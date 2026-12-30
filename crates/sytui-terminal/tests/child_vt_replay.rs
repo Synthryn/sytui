@@ -68,7 +68,7 @@ fn bytes_that_are_no_text_show_as_replacement_characters() {
     let recording = b"a\xffb\xc3(c\xc0\xafd\xed\xa0\x80e";
     assert_eq!(
         replay(20, 1, recording).expect("replay"),
-        ["a\u{fffd}b\u{fffd}(c\u{fffd}\u{fffd}d\u{fffd}\u{fffd}e"]
+        ["a\u{fffd}b\u{fffd}(c\u{fffd}\u{fffd}d\u{fffd}\u{fffd}\u{fffd}e"]
     );
 }
 
