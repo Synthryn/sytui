@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createProbeResponder } from "./probes.mjs";
+import { createProbeResponder } from "../../../packages/sytui/src/testing-kitty-responder.ts";
 import { checkBudget, inputFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
 
 void test("summarize reports n, p50, p95 and max over unsorted input", () => {

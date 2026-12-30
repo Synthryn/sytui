@@ -229,6 +229,7 @@ test("keeps the facade export map on its canonical public roots", () => {
     ".",
     "./starter",
     "./testing",
+    "./testing/pixels",
     "./bundler",
     "./lint",
     "./jsx-runtime",
@@ -246,6 +247,12 @@ test("keeps the facade export map on its canonical public roots", () => {
     module: "./dist/testing.js",
     require: "./dist/testing.body.js",
     import: "./dist/testing.bundle.js",
+  });
+  assert.deepEqual(facade.exports["./testing/pixels"], {
+    types: "./dist/testing-pixels.d.ts",
+    module: "./dist/testing-pixels.js",
+    require: "./dist/testing-pixels.body.js",
+    import: "./dist/testing-pixels.bundle.js",
   });
   assert.deepEqual(facade.exports["./jsx-runtime"], {
     types: "./dist/jsx-runtime.d.ts",

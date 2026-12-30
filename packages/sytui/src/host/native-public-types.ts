@@ -86,6 +86,8 @@ export interface NativeTerminalObservation {
   readonly paintedBackend?: NativeRenderBackend | null;
   /** The `graphicsReuploadGeneration` of that paint. */
   readonly paintedReuploadGeneration?: string | null;
+  /** The last frame left pictures as cells; frames that upload them are still to come. */
+  readonly picturesPending?: boolean;
   /** Why pixels stopped being drawn; `null` while they are, and before they ever were. */
   readonly graphicsLossReason: string | null;
   /** `cells` once the terminal settled on cells: no proof of pixels is running or to be retried. */

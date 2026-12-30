@@ -80,6 +80,11 @@
       "default": "Display P3 on Ghostty on macOS, otherwise sRGB",
       "effect": "Color space of uploaded image samples."
     },
+    "SYTUI_SETTLED_FD": {
+      "values": "a file descriptor, 3 or above",
+      "default": "unset",
+      "effect": "The app writes the line `settled` to it once its first screen is final: pictures proven or ruled out, the screen painted and no image upload outstanding. For recorders."
+    },
     "SYTUI_DEV": {
       "values": "`1`",
       "default": "unset",

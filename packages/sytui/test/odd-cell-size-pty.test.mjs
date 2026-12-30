@@ -9,7 +9,7 @@ import process from "node:process";
 import test from "node:test";
 import { setImmediate } from "node:timers";
 import { fileURLToPath } from "node:url";
-import { createProbeResponder } from "../../../scripts/bench/pty-latency/probes.mjs";
+import { createProbeResponder } from "../src/testing-kitty-responder.ts";
 import {
   createOwnedDirectory,
   removeOwnedDirectory,

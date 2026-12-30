@@ -46,6 +46,7 @@ fn state(headless: bool) -> SessionState {
         render_backend: String::from("cell"),
         painted_backend: None,
         painted_reupload_generation: None,
+        pictures_pending: false,
         terminal_version: None,
         keyboard_protocol: false,
         device_attributes: None,

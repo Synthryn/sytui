@@ -31,6 +31,7 @@ function optionalFields(value: Record<string, unknown>) {
     graphicsLossReason: value.graphicsLossReason ?? null,
     paintedBackend: value.paintedBackend ?? null,
     paintedReuploadGeneration: value.paintedReuploadGeneration ?? null,
+    picturesPending: value.picturesPending ?? false,
     keyboardProtocol: value.keyboardProtocol ?? false,
     colorScheme: value.colorScheme ?? null,
   };
@@ -67,6 +68,7 @@ export function nativeTerminalObservation(
     "graphicsLossReason",
     "paintedBackend",
     "paintedReuploadGeneration",
+    "picturesPending",
     "keyboardProtocol",
     "colorScheme",
     ...REPLY_KEYS,
@@ -84,6 +86,7 @@ export function nativeTerminalObservation(
     graphicsLossReason,
     paintedBackend,
     paintedReuploadGeneration,
+    picturesPending,
     keyboardProtocol,
     colorScheme,
   } = optionalFields(value);
@@ -109,6 +112,7 @@ export function nativeTerminalObservation(
       graphicsProof !== "cells") ||
     !isNullableField(graphicsLossReason) ||
     typeof keyboardProtocol !== "boolean" ||
+    typeof picturesPending !== "boolean" ||
     !isColorScheme(colorScheme) ||
     !areReplies(replies) ||
     !isRenderBackend(renderBackend) ||
@@ -141,6 +145,7 @@ export function nativeTerminalObservation(
     renderBackend,
     paintedBackend,
     paintedReuploadGeneration,
+    picturesPending,
     terminalVersion,
     keyboardProtocol,
     deviceAttributes,

@@ -31,7 +31,7 @@ const BASE_COLORS = [
   .split(" ");
 const CUBE_LEVELS = [0, 95, 135, 175, 215, 255];
 
-function cssColor(color: VirtualCell["foreground"]): string | null {
+export function cssColor(color: VirtualCell["foreground"]): string | null {
   if (typeof color !== "number") return color;
   if (color < 16) return BASE_COLORS[color] ?? null;
   if (color < 232) {

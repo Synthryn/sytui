@@ -1,3 +1,5 @@
+import { usePixelRoute } from "./route.ts";
+
 /** Label, control, description and error of one field, with no gap rows. */
 export const FIELD_STACK = "flex flex-col";
 
@@ -12,3 +14,12 @@ export const FORM_STACK = "flex flex-col gap-[16px]";
 
 /** Rows between a trigger and its popup, so the popup never sits on the focus ring. */
 export const POPUP_OFFSET = 1;
+
+/**
+ * Space above the first and below the last row of a list drawn as a card, so their highlight stays
+ * clear of the rounded corners: 4px where layout is in pixels, one row on the Kitty route where it
+ * is in cells. Cells draw no corner to clear, and a row there would be an empty one.
+ */
+export function useCardPadding(applies = true): string {
+  return usePixelRoute() && applies ? " py-1" : "";
+}
