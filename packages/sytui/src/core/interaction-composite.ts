@@ -176,7 +176,10 @@ export class CompositeKeyRouter {
     return success(true);
   }
 
-  /** All or nothing: a bad contract keeps the previous keymap. */
+  /**
+   * All or nothing: a bad contract keeps the previous keymap. Strokes already waiting stay while a
+   * new contract still starts with them.
+   */
   replace(contracts: readonly CompositeKeyContract[]): InteractionResult<boolean> {
     const candidate = new CompositeKeyRouter({
       maxContracts: this.#maxContracts,
@@ -190,8 +193,20 @@ export class CompositeKeyRouter {
     }
     this.#contracts = candidate.#contracts;
     this.#derived = null;
-    this.clearPending();
+    if (!this.#awaited()) this.clearPending();
     return success(true);
+  }
+
+  /** Whether a contract goes on from the pending strokes. */
+  #awaited(): boolean {
+    if (this.#pending.length === 0) return false;
+    const signature = keySignature(this.#pending);
+    if (!signature.ok) return false;
+    const prefix = `${signature.value}>`;
+    for (const entry of this.#contracts.values()) {
+      if (entry.signature.startsWith(prefix)) return true;
+    }
+    return false;
   }
 
   resolve(
