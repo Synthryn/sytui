@@ -11,6 +11,7 @@ mod placeholder_tint;
 mod prepared_uploads;
 mod probes;
 mod recorded_terminals;
+mod rex;
 mod split_footer_graphics;
 mod start_batch;
 mod static_probe_retry;

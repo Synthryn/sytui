@@ -145,20 +145,26 @@ pub(crate) fn term() -> Option<String> {
 
 /// Whether the environment names a terminal that draws Kitty graphics, as the host reads it.
 pub(crate) fn names_picture_terminal() -> bool {
-    picture_terminal(terminal_program().as_deref(), term().as_deref(), is_present)
+    let version = std::env::var("TERM_PROGRAM_VERSION").ok();
+    picture_terminal(
+        terminal_program().as_deref(),
+        version.as_deref(),
+        term().as_deref(),
+        is_present,
+    )
 }
 
 fn picture_terminal(
     program: Option<&str>,
+    program_version: Option<&str>,
     term: Option<&str>,
     present: impl FnMut(&str) -> bool,
 ) -> bool {
     match program.map(str::to_ascii_lowercase).as_deref() {
         Some("ghostty" | "wezterm") => true,
+        Some("rex") => program_version.is_some_and(sytui_terminal::rex_draws_pictures),
         // These name themselves over markers inherited from the terminal that started them.
-        Some(
-            "apple_terminal" | "iterm.app" | "rex" | "rio" | "vscode" | "warpterminal" | "zed",
-        ) => false,
+        Some("apple_terminal" | "iterm.app" | "rio" | "vscode" | "warpterminal" | "zed") => false,
         _ => {
             ["KITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR", "WEZTERM_PANE", "WEZTERM_EXECUTABLE"]
                 .into_iter()
@@ -203,10 +209,14 @@ mod tests {
     fn only_a_named_picture_terminal_is_taken_for_one() {
         let none = |_: &str| false;
         let kitty_marker = |name: &str| name == "KITTY_WINDOW_ID";
-        assert!(!picture_terminal(None, Some("xterm-256color"), none));
-        assert!(picture_terminal(None, Some("xterm-kitty"), none));
-        assert!(picture_terminal(Some("WezTerm"), Some("xterm-256color"), none));
-        assert!(picture_terminal(Some("tmux"), Some("screen"), kitty_marker));
-        assert!(!picture_terminal(Some("vscode"), Some("xterm-256color"), kitty_marker));
+        let xterm = Some("xterm-256color");
+        assert!(!picture_terminal(None, None, xterm, none));
+        assert!(picture_terminal(None, None, Some("xterm-kitty"), none));
+        assert!(picture_terminal(Some("WezTerm"), None, xterm, none));
+        assert!(picture_terminal(Some("tmux"), Some("3.7"), Some("screen"), kitty_marker));
+        assert!(!picture_terminal(Some("vscode"), None, xterm, kitty_marker));
+        assert!(picture_terminal(Some("rex"), Some("1.0.1"), xterm, none));
+        assert!(!picture_terminal(Some("rex"), Some("1.0.0"), xterm, kitty_marker));
+        assert!(!picture_terminal(Some("rex"), None, xterm, none));
     }
 }

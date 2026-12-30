@@ -193,6 +193,8 @@ impl NativeTerminal {
         );
         terminal.behind_tmux = super::process_behind_tmux();
         terminal.dcs_passes_through = crate::config::is_present("STY");
+        terminal.rex_variables =
+            ["REX_BLOCK", "REX_SESSION", "REX_SERVER"].into_iter().any(crate::config::is_present);
         terminal.draws_own_screen = split_footer.is_none();
         terminal.hides_words = crate::config::hidden_text_opt_in();
         terminal.inside_pane = terminal.dcs_passes_through || crate::config::is_present("ZELLIJ");
@@ -288,6 +290,7 @@ impl NativeTerminal {
             inside_pane: false,
             dcs_passes_through: false,
             kitty_opt_in: false,
+            rex_variables: false,
             expects_pictures: false,
             kitty_probe: None,
             kitty_static_probe: None,

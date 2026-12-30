@@ -100,8 +100,14 @@ or 11 columns. Without a reported size a column is 8.
 - **Platforms.** Native packages are built for macOS (arm64, x64), Linux glibc (arm64, x64), Linux
   musl (x64) and Windows (x64). The terminal test matrix is incomplete: see [Platforms](platforms.md) for the
   evidence per platform and terminal.
-- **Rex and xterm.js (VS Code).** Both answer the graphics query but hide text beside pictures, so
-  they stay on cells. In a local Rex window `SYTUI_GRAPHICS=kitty` asks for pixels.
+- **xterm.js (VS Code).** It answers the graphics query but hides text beside pictures, so it stays
+  on cells.
+- **Rex.** Rex gets pictures from version 1.0.1 on, the oldest one seen to draw them right; an older
+  one, or one that does not say its version, stays on cells unless `SYTUI_GRAPHICS=kitty` asks for
+  pixels. The Rex server answers for itself, also while no window shows the session; a window opened
+  later gets every picture. `rex capture` sees only the text that is still in cells, as described
+  below. Rex continues the colour of the last column to the edge of its window, so a scrollbar there
+  looks wider than it is, on cells as well.
 - **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
   terminal's own selection, copy, links, scrollback search and screen reader, and tmux copy mode, do
   not see it. `SYTUI_RENDERER=cell` draws all of it as terminal text, and `SYTUI_SCREEN_READER=1`

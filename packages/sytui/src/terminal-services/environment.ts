@@ -117,9 +117,26 @@ function terminalFromTerm(term: string): SytuiTerminalName | undefined {
   return undefined;
 }
 
+/** The oldest Rex seen to draw text beside, over and under pictures; the native session has the same. */
+const REX_WITH_PICTURES = [1, 0, 1] as const;
+
+/** Whether Rex draws pictures, by its version reply or else by the version in its variables. */
+function rexDrawsPictures(environment: Environment, version: string | null): boolean {
+  const program = environment["TERM_PROGRAM"]?.toLowerCase() === "rex";
+  const named = version ?? (program ? `rex ${environment["TERM_PROGRAM_VERSION"] ?? ""}` : "");
+  const release = /^rex\s*(\d+)\.(\d+)\.(\d+)(?:[-+ ]|$)/iu.exec(named)?.slice(1).map(Number);
+  if (release === undefined) return false;
+  const [older] = release.flatMap((part, index) => {
+    const difference = part - (REX_WITH_PICTURES[index] ?? 0);
+    return difference === 0 ? [] : [difference < 0];
+  });
+  return older !== true;
+}
+
 /**
- * tmux answers the version question itself, so its answer decides over the variables: a window
- * opened from a tmux shell inherits them, and an SSH login from a tmux pane may not carry them.
+ * tmux and Rex answer the version question themselves, so the answer decides over the variables: a
+ * window opened from one of their shells inherits them, and an SSH login from a tmux pane may not
+ * carry them.
  */
 function detectMultiplexer(
   environment: Environment,
@@ -128,6 +145,7 @@ function detectMultiplexer(
   const inTmux = version?.toLowerCase().startsWith("tmux");
   for (const [name, variables] of MULTIPLEXER_MARKERS) {
     if (name === "tmux" && inTmux === false) continue;
+    if (name === "rex" && version !== null && terminalFromVersion(version) !== "rex") continue;
     const marker = firstSet(environment, variables);
     if (marker !== undefined) return declared(name, marker);
   }
@@ -198,6 +216,7 @@ const OSC52_UNAVAILABLE: readonly SytuiTerminalName[] = ["apple", "vte"];
 function detectRenderer(
   terminal: SytuiTerminalName,
   route: SytuiDetection<SytuiGraphicsRoute>,
+  rexPictures: boolean,
   capabilities: DetectEnvironmentOptions["capabilities"],
 ): SytuiDetection<"cell" | "kitty" | "unknown"> {
   const images = capabilities?.get("images").state;
@@ -218,6 +237,9 @@ function detectRenderer(
   if (route.value !== "direct" && route.value !== "ssh") {
     return inferred("cell", `${route.value} route stays on cells without proof`);
   }
+  if (terminal === "rex" && !rexPictures) {
+    return inferred("cell", "this version of Rex is not known to draw pictures");
+  }
   if (KITTY_GRAPHICS.includes(terminal)) {
     return inferred("kitty", `${terminal} speaks the Kitty graphics protocol`);
   }
@@ -233,10 +255,12 @@ function detectGraphics(
   multiplexer: SytuiMultiplexer | null,
   mosh: boolean,
   ssh: boolean,
+  version: string | null,
   capabilities: DetectEnvironmentOptions["capabilities"],
 ): SytuiEnvironment["graphics"] {
   const kittyOptIn =
     environment["SYTUI_GRAPHICS"] === "kitty" || environment["SYTUI_RENDERER"] === "kitty";
+  const rexPictures = kittyOptIn || rexDrawsPictures(environment, version);
   let route: SytuiDetection<SytuiGraphicsRoute>;
   if (environment["SYTUI_RENDERER"] === "cell") {
     route = declared("cell-override", "SYTUI_RENDERER=cell");
@@ -252,6 +276,8 @@ function detectGraphics(
     route = ssh
       ? declared("ssh", "REX_* with SYTUI_GRAPHICS or SYTUI_RENDERER=kitty over SSH")
       : declared("direct", "REX_* with SYTUI_GRAPHICS or SYTUI_RENDERER=kitty");
+  } else if (multiplexer === "rex" && rexPictures) {
+    route = inferred(ssh ? "ssh" : "direct", "a version of Rex that draws pictures");
   } else if (
     multiplexer === "tmux" ||
     multiplexer === "screen" ||
@@ -264,7 +290,10 @@ function detectGraphics(
   } else {
     route = inferred("direct", "no multiplexer, Mosh or SSH marker");
   }
-  return Object.freeze({ renderer: detectRenderer(terminal, route, capabilities), route });
+  return Object.freeze({
+    renderer: detectRenderer(terminal, route, rexPictures, capabilities),
+    route,
+  });
 }
 
 function legacyKeyboard(source: string): Pick<SytuiEnvironment, "keyboardProtocol" | "superKey"> {
@@ -391,6 +420,7 @@ export function detectEnvironment(options: DetectEnvironmentOptions = {}): Sytui
       multiplexer.value,
       mosh.value,
       ssh.value,
+      replies?.version ?? null,
       capabilities,
     ),
     ...(replies?.keyboardProtocol

@@ -174,18 +174,16 @@ impl NativeGraphicsRoute {
         Self::from_environment(present, kitty_opt_in)
     }
 
-    /// `kitty_opt_in` declares that the terminal behind tmux or Rex shows Kitty graphics.
+    /// `kitty_opt_in` declares that the terminal behind tmux shows Kitty graphics.
     pub(super) fn from_environment(
         mut present: impl FnMut(&str) -> bool,
         kitty_opt_in: bool,
     ) -> Self {
-        let rex = ["REX_BLOCK", "REX_SESSION", "REX_SERVER"].into_iter().any(&mut present);
         if ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(&mut present) {
             Self::Mosh
         } else if present("TMUX") && kitty_opt_in {
             Self::TmuxKitty
-        } else if ["TMUX", "ZELLIJ", "STY"].into_iter().any(&mut present) || (rex && !kitty_opt_in)
-        {
+        } else if ["TMUX", "ZELLIJ", "STY"].into_iter().any(&mut present) {
             Self::Multiplexer
         } else if ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"].into_iter().any(present) {
             Self::Ssh
@@ -219,9 +217,8 @@ impl NativeGraphicsRoute {
 
     /// Graphics are probed only where positioned Kitty placements are known to
     /// land: a direct terminal or one reached over SSH. Multiplexers re-render
-    /// the screen and Mosh drops escape sequences, so they stay on cells. A Rex
-    /// server answers graphics queries itself, but its remote viewers do not draw
-    /// the placements, so an OK reply there proves nothing about the screen.
+    /// the screen and Mosh drops escape sequences, so they stay on cells. Rex is
+    /// asked: it passes its viewers what it is sent, and a later viewer every image.
     pub(super) const fn allows_graphics_probe(self) -> bool {
         matches!(self, Self::Direct | Self::Ssh)
     }
@@ -396,8 +393,10 @@ pub(super) struct NativeTerminal {
     draws_own_screen: bool,
     /// GNU screen hands DCS queries to the terminal around it, whose answer is not screen's own.
     dcs_passes_through: bool,
-    /// The user declared that pictures show behind tmux or Rex.
+    /// The user declared that pictures show behind tmux or in a Rex not known to draw them.
     kitty_opt_in: bool,
+    /// Rex set its variables: the terminal is Rex, or was started from one.
+    rex_variables: bool,
     /// The environment names a terminal that draws pictures, so frames ahead of its proof are
     /// laid out for them.
     expects_pictures: bool,
