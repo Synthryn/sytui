@@ -163,13 +163,18 @@ describe("Sidebar", () => {
         ["he-IL", "ltr"],
       ] as const
     ).flatMap(([locale, dir]) =>
-      (["left", "right"] as const).flatMap((side) =>
-        (["before", "after"] as const).map((place) => ({ locale, dir, side, place })),
+      (
+        [
+          ["left", ["Menu", "Page"]],
+          ["right", ["Page", "Menu"]],
+        ] as const
+      ).flatMap(([side, order]) =>
+        (["before", "after"] as const).map((place) => ({ locale, dir, side, place, order })),
       ),
     ),
   )(
     "stands on the $side in $locale with dir $dir, written $place the content",
-    async ({ locale, dir, side, place }) => {
+    async ({ locale, dir, side, place, order }) => {
       const bar = h(Sidebar, { side, key: "bar" }, h("text", null, "Menu"));
       const page = h(SidebarInset, { key: "page" }, h("text", null, "Page"));
       const children = { before: [bar, page], after: [page, bar] }[place];
@@ -179,7 +184,7 @@ describe("Sidebar", () => {
         { columns: 60, rows: 4 },
       );
       const words = lineOf(view, "Menu").trim();
-      expect(words.split(/[\s│]+/u)).toEqual(side === "left" ? ["Menu", "Page"] : ["Page", "Menu"]);
+      expect(words.split(/[\s│]+/u)).toEqual(order);
     },
   );
 
