@@ -52,7 +52,7 @@ function code(hunk: DiffHunk, line: DiffLine, side: Side, context: RowContext): 
       className: `${classes.code} ${wrap ? classes.codeWrapped : classes.codeClipped}`,
       "data-text-line": "",
     },
-    ...cut(tokensOf(context.highlighted, hunk, line, side), changedWords(hunk).get(line) ?? []).map(
+    ...cut(tokensOf(context.highlighted, hunk, line, side), changedWords(hunk, line)).map(
       ({ token, text, changed }, index) =>
         createElement(
           "span",

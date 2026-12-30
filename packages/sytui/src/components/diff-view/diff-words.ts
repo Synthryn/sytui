@@ -9,13 +9,17 @@ const MAX_WORDS = 400;
 /** A pair sharing less than this part of its text is two different lines, not one edited line. */
 const MIN_SHARED = 0.3;
 
-const cache = new WeakMap<DiffHunk, ReadonlyMap<DiffLine, Changed>>();
+type Pair = readonly [removed: DiffLine, added: DiffLine];
 
-/** The changed words of every edited line of a hunk: a run of removals against as many additions. */
-export function changedWords(hunk: DiffHunk): ReadonlyMap<DiffLine, Changed> {
-  let found = cache.get(hunk);
+const paired = new WeakMap<DiffHunk, ReadonlyMap<DiffLine, Pair>>();
+const marked = new WeakMap<DiffLine, Changed>();
+const NONE: Changed = [];
+
+/** The edited lines of a hunk: a run of removals against as many additions, line by line. */
+function pairsOf(hunk: DiffHunk): ReadonlyMap<DiffLine, Pair> {
+  let found = paired.get(hunk);
   if (found !== undefined) return found;
-  const out = new Map<DiffLine, Changed>();
+  const out = new Map<DiffLine, Pair>();
   const { lines } = hunk;
   for (let at = 0; at < lines.length;) {
     let add = at;
@@ -27,17 +31,29 @@ export function changedWords(hunk: DiffHunk): ReadonlyMap<DiffLine, Changed> {
         const left = lines[at + k];
         const right = lines[add + k];
         if (left === undefined || right === undefined) continue;
-        const pair = compare(left.text, right.text);
-        if (pair === null) continue;
-        out.set(left, pair[0]);
-        out.set(right, pair[1]);
+        const pair: Pair = [left, right];
+        out.set(left, pair);
+        out.set(right, pair);
       }
     }
     at = Math.max(end, at + 1);
   }
   found = out;
-  cache.set(hunk, found);
+  paired.set(hunk, found);
   return found;
+}
+
+/** The changed words of one line. Only the pairs asked for are compared, each once. */
+export function changedWords(hunk: DiffHunk, line: DiffLine): Changed {
+  const known = marked.get(line);
+  if (known !== undefined) return known;
+  const pair = pairsOf(hunk).get(line);
+  if (pair === undefined) return NONE;
+  const [left, right] = pair;
+  const found = compare(left.text, right.text);
+  marked.set(left, found?.[0] ?? NONE);
+  marked.set(right, found?.[1] ?? NONE);
+  return marked.get(line) ?? NONE;
 }
 
 function compare(left: string, right: string): [Changed, Changed] | null {
