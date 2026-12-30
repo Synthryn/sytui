@@ -5,6 +5,7 @@ import { Button } from "../../src/components/button/index.ts";
 import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
 import { useDragAndDrop, type DropTarget } from "../../src/components/shared/dnd/index.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
 import { Cell } from "../../src/components/table/cell.ts";
 import { Column } from "../../src/components/table/column.ts";
@@ -322,5 +323,50 @@ describe("drag and drop onto one-row items", () => {
     const view = await mount(h(Files, { drops }), { columns: 30, rows: 8 });
     await drag(view, "dir", "child", 10);
     expect(drops).toEqual([]);
+  });
+
+  it("counts the leading columns from the right in a right-to-left list", async () => {
+    const drops: string[] = [];
+    const view = await mount(h(I18nProvider, { locale: "he-IL" }, h(Files, { drops })), {
+      columns: 30,
+      rows: 8,
+    });
+    await drag(view, "file", "dir", 3);
+    await drag(view, "child", "file", 28);
+    expect(drops).toEqual(["on dir", "before file"]);
+  });
+
+  it("drops onto a two-row item past its leading columns", async () => {
+    const drops: string[] = [];
+    function Described(): ReactElement {
+      const { dragAndDropHooks } = useDragAndDrop({
+        getItems: (keys) => [...keys].map((key) => ({ "text/plain": String(key) })),
+        onReorder: ({ target }) => drops.push(`${target.dropPosition} ${String(target.key)}`),
+        onItemDrop: ({ target }) => drops.push(`${target.dropPosition} ${String(target.key)}`),
+      });
+      return h(
+        ListBox,
+        { "aria-label": "Files", dragAndDropHooks },
+        ...["file", "dir", "log"].map((name) =>
+          h(
+            ListBoxItem,
+            { id: name, key: name, textValue: name },
+            h("view", { className: "flex flex-col" }, h("text", null, name), h("text", null, "-")),
+          ),
+        ),
+      );
+    }
+    const view = await mount(h(Described), { columns: 30, rows: 8 });
+    for (const [column, row] of [
+      [10, 2],
+      [10, 3],
+      [1, 2],
+      [1, 3],
+    ] as const) {
+      await view.user.pointer({ column: 2, row: 0, action: "down" });
+      await view.user.pointer({ column, row, action: "move" });
+      await view.user.pointer({ column, row, action: "up" });
+    }
+    expect(drops).toEqual(["on dir", "on dir", "before dir", "before log"]);
   });
 });

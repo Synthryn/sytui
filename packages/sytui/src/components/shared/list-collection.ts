@@ -505,7 +505,7 @@ export function useListDnd<Item>(
     scrollToKey?: ((key: Key) => void) | undefined;
   },
 ): CollectionDnd {
-  const { locale } = useLocale();
+  const { locale, direction } = useLocale();
   return useCollectionDnd({
     hooks: input.hooks,
     keys: input.keys ?? ((): readonly Key[] => itemKeys(state.collection)),
@@ -526,5 +526,6 @@ export function useListDnd<Item>(
     orientation: input.orientation ?? "vertical",
     label: input.label ?? "",
     locale,
+    direction,
   });
 }

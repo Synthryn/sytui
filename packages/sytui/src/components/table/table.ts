@@ -163,7 +163,7 @@ function useTableDnd(
   props: TableProps,
   virtual: VirtualCollection<object> | undefined,
 ): CollectionDnd {
-  const { locale } = useLocale();
+  const { locale, direction } = useLocale();
   const { collection } = state;
   return useCollectionDnd({
     hooks: props.dragAndDropHooks,
@@ -190,6 +190,7 @@ function useTableDnd(
     orientation: "vertical",
     label: props["aria-label"] ?? "",
     locale,
+    direction,
   });
 }
 

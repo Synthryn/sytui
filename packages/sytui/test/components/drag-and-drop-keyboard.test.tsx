@@ -121,4 +121,25 @@ describe("a keyboard drag scrolls to its target", () => {
     await view.user.keyboard("{Tab}{Enter}{Tab}{Enter}");
     expect(log[0]).toMatch(/^before n2\d$/u);
   });
+
+  it("pages by the rows shown, not by the drop targets", async () => {
+    const log: string[] = [];
+    function Both(): ReactElement {
+      const { dragAndDropHooks } = useDragAndDrop({
+        getItems: (keys) => [...keys].map((key) => ({ "text/plain": String(key) })),
+        onReorder: ({ target }) => log.push(`${target.dropPosition} ${String(target.key)}`),
+        onItemDrop: ({ target }) => log.push(`${target.dropPosition} ${String(target.key)}`),
+      });
+      return h(
+        ListBox,
+        { "aria-label": "Rows", dragAndDropHooks, className: "h-full overflow-y-auto" },
+        ...ROWS.map(({ id }) => h(ListBoxItem, { id, key: id }, id)),
+      );
+    }
+    const view = await mount(h(Both), { columns: 24, rows: 8 });
+    await view.user.keyboard("{Tab}{Tab}{Alt+Enter}");
+    // The drag starts before n1; eight rows show, and the drop line takes none of the count.
+    await view.user.keyboard("{PageDown}{PageDown}{PageUp}{Enter}");
+    expect(log).toEqual(["before n9"]);
+  });
 });
