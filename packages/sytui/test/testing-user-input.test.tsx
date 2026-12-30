@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { render, waitFor, type RenderResult } from "../src/testing.ts";
 import { Input } from "../src/components/text-field/input.ts";
@@ -32,6 +32,10 @@ function Keys() {
     </Button>
   );
 }
+
+/** What the calls of a spied function returned. */
+const returned = <Result,>(spy: MockInstance<(...args: never[]) => Result>): Result[] =>
+  spy.mock.results.flatMap((result) => (result.type === "return" ? [result.value] : []));
 
 describe("testing: waiting and input", () => {
   afterEach(async () => {
@@ -171,9 +175,8 @@ describe("testing: waiting and input", () => {
     const starts = [vi.spyOn(globalThis, "setTimeout"), vi.spyOn(globalThis, "setInterval")];
     try {
       view = await render(<span>left mounted</span>);
-      const started = starts.flatMap((start) => start.mock.results.map(({ value }) => value));
       // Neither a cleared timer nor one that has run holds the process.
-      expect(started.filter((timer) => timer.hasRef())).toEqual([]);
+      expect(starts.flatMap(returned).filter((timer) => timer.hasRef())).toEqual([]);
     } finally {
       for (const start of starts) start.mockRestore();
     }
