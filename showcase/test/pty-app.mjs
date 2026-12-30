@@ -17,13 +17,13 @@ export const START_HEADING = "Components for terminal apps";
 /** Written once by every terminal session the app starts. */
 export const ALT_ON = "\u001b[?1049h";
 
-/** Well past any healthy wait and well before the runner's limit. */
-const STUCK_MS = 120_000;
+/** One wait: well past any healthy one on a loaded machine, and well before the runner's limit. */
+export const WAIT_MS = 30_000;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const skip = nodePty === null ? "node-pty unavailable" : false;
 
-/** The test's own limit (`signal`, the test context's) is the only deadline: it also ends the app. */
+/** A wait fails after `WAIT_MS` with what was missing, and ends the app, as the test's limit does. */
 export function launch(
   signal,
   env = {},
@@ -77,39 +77,27 @@ export function launch(
       resolve(event);
     }),
   );
-  // At its limit the runner drops whatever this file still prints, so say earlier what is missing.
-  let missing = null;
-  const stuck = setTimeout(() => {
-    if (missing !== null) process.stderr.write(`still waiting: ${missing}\n`);
-  }, STUCK_MS);
-  stuck.unref();
-  signal.addEventListener(
-    "abort",
-    () => {
-      clearTimeout(stuck);
-      terminal.kill();
-    },
-    { once: true },
-  );
+  signal.addEventListener("abort", () => terminal.kill(), { once: true });
   const snapshot = () => {
     replayPending();
     return model.snapshot();
   };
   const screen = () => snapshot().join("\n");
-  /** Retries until `check` passes. Only the app ending or the test's own limit gives up. */
+  /** Retries until `check` passes, the app ends or the wait has lasted `WAIT_MS`. */
   const eventually = async (check) => {
+    const deadline = performance.now() + WAIT_MS;
     for (;;) {
       // Read before the check: output that arrived with the exit is still checked once.
       const over = ended || signal.aborted;
+      const late = performance.now() > deadline;
       try {
-        const value = check();
-        missing = null;
-        return value;
+        return check();
       } catch (error) {
-        if (over) throw error;
-        missing = String(error);
+        // A failed wait must not leave the app holding the test file open.
+        if (late) terminal.kill();
+        if (over || late) throw error;
       }
-      // lint-tests-allow no-real-sleep: the poll interval of every wait here; only the test's limit ends it
+      // lint-tests-allow no-real-sleep: the poll interval of every wait here
       await wait(25);
     }
   };
@@ -170,14 +158,21 @@ export function launch(
   };
   /**
    * Opens a page through the search field, on the cell route: types `query` and presses Enter once
-   * the list offers `title` as the chosen result.
+   * the list offers `title` as the chosen result, told by its fill.
    */
   const open = async (query, title) => {
+    const fills = new Map();
+    const styled = createTerminalModel(size.columns, size.rows, {
+      onCell: (cell) => fills.set(cell.row * size.columns + cell.column, cell.style.background),
+    });
+    const fill = (row, column) => fills.get(row * size.columns + column);
+    let replayed = 0;
     for (const key of query) terminal.write(key);
     await eventually(() => {
-      const shown = screen();
-      if (!shown.includes("Enter opens") || !shown.includes(`▐${title}`))
-        throw new Error(`the search never offered ${title}: ${shown}`);
+      styled.replay(output.slice(replayed));
+      replayed = output.length;
+      if (!offered(snapshot(), fill, title))
+        throw new Error(`the search never chose ${title}: ${screen()}`);
     });
     terminal.write("\r");
   };
@@ -193,7 +188,8 @@ export function launch(
   };
   /** Wheel the page down a few lines at a time until `text` is on screen, then click it. */
   const scrollAndClick = async (text) => {
-    while (!screen().includes(text) && !signal.aborted) {
+    const deadline = performance.now() + WAIT_MS;
+    while (!screen().includes(text) && !signal.aborted && performance.now() < deadline) {
       terminal.write("\u001b[<65;60;15M".repeat(4));
       await settled(0, 200);
     }
@@ -213,12 +209,12 @@ export function launch(
       if (now > sessions) press();
       sessions = now;
     });
-    missing = `the app to end after Ctrl+C: ${output.slice(-400)}`;
     press();
-    const exit = await exited;
+    await eventually(() => {
+      if (!ended) throw new Error(`the app did not end after Ctrl+C: ${output.slice(-400)}`);
+    });
     watch.dispose();
-    missing = null;
-    return exit;
+    return exited;
   };
   return {
     terminal,
@@ -239,6 +235,24 @@ export function launch(
     quit,
     exited,
   };
+}
+
+/**
+ * Whether the result list shows `title` chosen: its row is filled unlike the list around it, here
+ * the line that counts the results.
+ */
+function offered(lines, fill, title) {
+  const count = lines.findIndex((line) => line.includes("Enter opens"));
+  if (count < 0) return false;
+  const counted = /\d+ found/u.exec(lines[count])?.index ?? -1;
+  // A result starts a cell before the count, which is padded one cell wider.
+  const start = new RegExp(`[ ▐]${title}(?= {2}|▌)`, "u");
+  return lines.slice(0, count).some((line, row) => {
+    const column = counted - 1;
+    return (
+      start.exec(line.slice(column - 1))?.index === 0 && fill(row, column) !== fill(count, column)
+    );
+  });
 }
 
 export const kittyTerminal = () =>
