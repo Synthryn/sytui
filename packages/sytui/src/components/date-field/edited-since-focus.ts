@@ -6,6 +6,8 @@ export interface EditedSinceFocus {
   readonly enter: () => void;
   /** Focus left: whether `shown` changed while it was inside, even if it changed back. */
   readonly leave: () => boolean;
+  /** Forget the edits so far: the value shown next is the starting one. */
+  readonly forget: () => void;
 }
 
 /**
@@ -27,5 +29,9 @@ export function useEditedSinceFocus(shown: string): EditedSinceFocus {
     edited.current = false;
     return changed;
   });
-  return { enter, leave };
+  const forget = useEvent((): void => {
+    atFocus.current = null;
+    edited.current = false;
+  });
+  return { enter, leave, forget };
 }

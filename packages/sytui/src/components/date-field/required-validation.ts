@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { DateFieldState } from "react-stately/useDateFieldState";
 import { useFormValidationState, type FormValidation } from "../form/form-validation.ts";
 import type { ValidationBehavior } from "../form/form-context.ts";
@@ -91,4 +92,20 @@ export function useRequired<S extends ValidatedState>(state: S, input: RequiredI
       required.resetValidation();
     },
   };
+}
+
+/**
+ * An edit under a shown error commits at once, as a choice does in the other fields: the next
+ * submit then judges the new value, not a server's verdict on the old one.
+ */
+export function useRecommitOnEdit(
+  state: { readonly displayValidation: { readonly isInvalid: boolean }; commitValidation(): void },
+  value: string,
+): void {
+  const last = useRef(value);
+  useEffect(() => {
+    if (last.current === value) return;
+    last.current = value;
+    if (state.displayValidation.isInvalid) state.commitValidation();
+  });
 }

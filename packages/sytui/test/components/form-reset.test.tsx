@@ -4,7 +4,7 @@ import type { Key, TimeValue } from "react-stately";
 import { afterEach, describe, expect, it } from "vitest";
 import * as C from "../../src/components/index.ts";
 import { FormStateContext } from "../../src/components/form/index.ts";
-import { mount, unmountAll } from "./support.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
 
 function noop(): void {}
 
@@ -170,5 +170,160 @@ describe("a form reset of a controlled field", () => {
     resetForm();
     await view.user.advanceTime(20);
     expect(asked).toEqual([[]]);
+  });
+});
+
+let submitForm: () => void = noop;
+function GrabSubmit(): null {
+  const form = useContext(FormStateContext);
+  submitForm = () => form?.submit();
+  return null;
+}
+
+/** A required field that starts empty; the app empties it again in `onSubmit`. */
+interface Required {
+  readonly app: () => ReactElement;
+  readonly fill: () => void;
+}
+
+function required<V>(
+  empty: V,
+  filled: V,
+  field: (value: V, onChange: (next: V) => void, error: ReactElement) => ReactNode,
+): () => Required {
+  return () => {
+    let fill: () => void = noop;
+    function App(): ReactElement {
+      const [value, setValue] = useState(empty);
+      fill = () => setValue(() => filled);
+      return h(
+        C.Form,
+        { "aria-label": "F", onSubmit: () => setValue(() => empty) },
+        field(value, (next) => setValue(() => next), h(C.FieldError)),
+        h(Grab),
+        h(GrabSubmit),
+      );
+    }
+    return { app: () => h(App), fill: () => fill() };
+  };
+}
+
+const must = { ...named, isRequired: true };
+
+const REQUIRED: Readonly<Record<string, () => Required>> = {
+  Checkbox: required<boolean>(false, true, (isSelected, onChange) =>
+    h(C.Checkbox, { ...must, isSelected, onChange }, "c"),
+  ),
+  RadioGroup: required<string | null>(null, "a", (value, onChange, error) =>
+    h(C.RadioGroup, { ...must, value, onChange }, ...radios, error),
+  ),
+  CheckboxGroup: required<string[]>([], ["a"], (value, onChange, error) =>
+    h(C.CheckboxGroup, { ...must, value, onChange }, ...boxes, error),
+  ),
+  TextField: required<string>("", "one", (value, onChange, error) =>
+    h(C.TextField, { ...must, value, onChange }, h(C.Input), error),
+  ),
+  NumberField: required<number>(Number.NaN, 3, (value, onChange, error) =>
+    h(C.NumberField, { ...must, value, onChange }, h(C.Input), error),
+  ),
+  Select: required<Key | null>(null, "a", (selectedKey, onSelectionChange, error) =>
+    h(
+      C.Select,
+      { ...must, selectedKey, onSelectionChange },
+      h(C.Button, null, h(C.SelectValue)),
+      error,
+      list,
+    ),
+  ),
+  ComboBox: required<Key | null>(null, "a", (selectedKey, onSelectionChange, error) =>
+    h(C.ComboBox, { ...must, selectedKey, onSelectionChange }, h(C.Input), error, list),
+  ),
+  DateField: required<DateValue | null>(null, day, (value, onChange, error) =>
+    h(C.DateField, { ...must, value, onChange }, h(C.DateInput), error),
+  ),
+  DatePicker: required<DateValue | null>(null, day, (value, onChange, error) =>
+    h(C.DatePicker, { ...must, value, onChange }, h(C.Group, null, h(C.DateInput)), error),
+  ),
+  TokenField: required<readonly string[]>([], ["a"], (value, onChange, error) =>
+    h(C.TokenField, { ...must, value, onChange }, h(C.TokenInput), error),
+  ),
+};
+
+/** Whether an error shows once the field has settled. */
+const shown = async (view: Mounted): Promise<boolean> => {
+  await view.user.advanceTime(20);
+  return (
+    view.queryByText(/Please fill out/) !== null ||
+    view.accessibility().nodes.some((node) => node.state.invalid)
+  );
+};
+
+describe("a required field the app or a reset empties", () => {
+  afterEach(unmountAll);
+
+  it.each(Object.entries(REQUIRED))("%s shows no error after a reset", async (_name, make) => {
+    const scene = make();
+    const view = await mount(scene.app());
+    scene.fill();
+    await view.user.advanceTime(20);
+    resetForm();
+    expect(await shown(view)).toBe(false);
+  });
+
+  it.each(Object.entries(REQUIRED))("%s shows none after a good submit", async (_name, make) => {
+    const scene = make();
+    const view = await mount(scene.app());
+    scene.fill();
+    await view.user.advanceTime(20);
+    submitForm();
+    expect(await shown(view)).toBe(false);
+  });
+});
+
+/** A date field whose first submit the server turns down. */
+function Refused(props: { picker: boolean; sent: unknown[] }): ReactElement {
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  return h(
+    C.Form,
+    {
+      "aria-label": "F",
+      validationErrors: errors,
+      onSubmit: ({ data }) => {
+        props.sent.push(data["day"]);
+        setErrors(props.sent.length === 1 ? { day: "Taken" } : {});
+      },
+    },
+    props.picker
+      ? h(
+          C.DatePicker,
+          { ...named, name: "day", defaultValue: day },
+          h(C.Group, null, h(C.DateInput)),
+          h(C.FieldError),
+        )
+      : h(
+          C.DateField,
+          { ...named, name: "day", defaultValue: day },
+          h(C.DateInput),
+          h(C.FieldError),
+        ),
+    h(GrabSubmit),
+  );
+}
+
+describe("a date the server turned down", () => {
+  afterEach(unmountAll);
+
+  it.each([
+    ["DateField", false],
+    ["DatePicker", true],
+  ])("%s submits at once after an edit", async (_name, picker) => {
+    const sent: unknown[] = [];
+    const view = await mount(h(Refused, { picker, sent }));
+    submitForm();
+    await view.user.advanceTime(20);
+    await view.user.keyboard("{Tab}{ArrowUp}");
+    submitForm();
+    await view.user.advanceTime(20);
+    expect(sent).toEqual(["2026-01-05", "2026-02-05"]);
   });
 });

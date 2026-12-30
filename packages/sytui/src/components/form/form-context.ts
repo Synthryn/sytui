@@ -22,6 +22,8 @@ export interface FormField {
   readonly commit: () => { isInvalid: boolean; validationErrors: readonly string[] };
   /** Restores the field's default value and clears its validation. */
   readonly reset: () => void;
+  /** A submit went through: what the app now sets, such as an emptied field, is not judged. */
+  readonly settle?: () => void;
   readonly focus: () => void;
   /** Where the field's control is; an invalid submit focuses the topmost one. */
   readonly element?: () => DirectHandle | null;
@@ -62,6 +64,7 @@ export function useFormField(form: FormStateValue | null, field: FormField): voi
       value: () => latest.current.value(),
       commit: () => latest.current.commit(),
       reset: () => latest.current.reset(),
+      settle: () => latest.current.settle?.(),
       focus: () => latest.current.focus(),
       element: () => latest.current.element?.() ?? null,
     }),

@@ -297,8 +297,11 @@ function useComboBoxValidation(
     reset: () => {
       state.setSelectedKey(state.defaultSelectedKey);
       state.setInputValue(state.defaultInputValue);
+      // The reset's own change is no choice of the user's.
+      takeDirty();
       validation.resetValidation();
     },
+    settle: () => validation.resetValidation(),
     focus,
     element: () => control.current,
   });

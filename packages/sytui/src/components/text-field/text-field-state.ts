@@ -105,6 +105,10 @@ export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
       setValue(props.defaultValue ?? initialValue);
       validation.resetValidation();
     },
+    settle: () => {
+      dirty.current = false;
+      validation.resetValidation();
+    },
     focus: props.focus,
     element: props.element,
   });

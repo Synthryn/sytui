@@ -114,6 +114,8 @@ export function Form(props: FormProps): ReactElement {
       const value = field.value();
       if (field.name !== undefined && value !== undefined) data[field.name] = value;
     }
+    // Before the handler: an error it brings back must still show.
+    for (const field of judged) field.settle?.();
     merged.onSubmit?.({ type: "submit", data });
   });
   const reset = useEvent((): void => {
