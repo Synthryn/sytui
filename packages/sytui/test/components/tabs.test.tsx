@@ -235,6 +235,20 @@ describe("Tabs", () => {
     view.getByText("Body");
   });
 
+  it("shows tabs whose keys end in half an emoji", async () => {
+    const half = "smile \ud83d";
+    const view = await mountList(
+      h(
+        Tabs,
+        null,
+        h(TabList, { "aria-label": "Cut" }, h(Tab, { id: half }, "Cut")),
+        h(TabPanel, { id: half }, h("text", null, "Body")),
+      ),
+    );
+    expect(selectedNames(view, "tab")).toEqual(["Cut"]);
+    expect(view.queryByText("Body")).not.toBeNull();
+  });
+
   it("shows a panel without an id for whichever tab is selected", async () => {
     const view = await mountList(
       h(
