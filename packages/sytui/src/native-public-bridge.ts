@@ -23,6 +23,7 @@ import type {
 import {
   attachNativeFacade,
   createNativeFacadeBridge,
+  type FinishOutput,
   type NativeFacadeBridge,
   type trackNativeRoot,
 } from "./native-facade.ts";
@@ -563,6 +564,8 @@ export interface PublicNativeAppOptions<State> {
   readonly nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
+  /** Awaited before the app closes. */
+  readonly finishOutput?: FinishOutput;
   /** Called once the app holds its native session lease. */
   readonly onSessionLease?: (session: NativeSessionHandle) => void;
   readonly textSelection?: TextSelectionController;
@@ -689,7 +692,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     onError: (cause) => rejectWhileActive(options.assembled, cause),
   });
   return Object.freeze({
-    app: attachNativeFacade(options.interaction, bridge),
+    app: attachNativeFacade(options.interaction, bridge, options.finishOutput),
     requestSelectionPaint: bridge.requestSelectionPaint.bind(bridge),
     forceNativeFullFrameAfterNextRoot: (): void => {
       // Job-control resume: the terminal may be another one, so the color proof is made again.

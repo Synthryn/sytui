@@ -171,6 +171,7 @@ function directCommit(
   state: FacadeState<unknown>,
 ): {
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
+  readonly finishOutput?: InlineBridge["finishOutput"];
 } {
   const interaction = state.current;
   if (direct === undefined || interaction === undefined) return {};
@@ -189,6 +190,7 @@ function directCommit(
       direct.events.syncFocus();
       inline?.onApplied(commit);
     },
+    ...(inline === undefined ? {} : { finishOutput: (draw) => inline.finishOutput(draw) }),
   };
 }
 

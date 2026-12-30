@@ -1,5 +1,5 @@
 import { hostname } from "node:os";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { InlineBridge } from "../src/inline-bridge.ts";
 import type { ScrollbackMark, ScrollbackSource } from "../src/react/index.ts";
 import type { InlineScreen } from "../src/host/inline-screen.ts";
@@ -60,6 +60,7 @@ function harness(retain: number, limit = text.length, marks: readonly Scrollback
   let claimed = 0;
   let floor = 0;
   const source: ScrollbackSource = {
+    rendered: () => limit,
     pending: () =>
       Array.from({ length: Math.max(0, limit - claimed) }, (_, offset) => ({
         index: claimed + offset,
@@ -185,5 +186,36 @@ describe("InlineBridge shell integration", () => {
     expect(reports).toEqual([`\u001b]7;file://${hostname()}/tmp/a%20b;c\u001b\\`]);
     expect(() => bridge.setWorkingDirectory("/tmp/\u001b]0;x")).toThrow(TypeError);
     expect(reports).toHaveLength(1);
+  });
+});
+
+describe("InlineBridge finishOutput", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("waits until the items that the last draw brought are written", async () => {
+    const { bridge, commit, log } = harness(0);
+    await bridge.finishOutput(() => {
+      setTimeout(() => commit(40), 5);
+      return Promise.resolve();
+    });
+    expect(log).toEqual(["alpha beta gamma delta", "two", "three"]);
+  });
+
+  it("gives up on items that are never written", async () => {
+    vi.useFakeTimers();
+    const { bridge, log } = harness(0);
+    const finished = bridge.finishOutput(() => Promise.resolve());
+    await vi.advanceTimersByTimeAsync(1000);
+    await finished;
+    expect(log).toEqual([]);
+  });
+
+  it("does not hold up an app whose draw fails after its items were written", async () => {
+    const { bridge, commit, log } = harness(0);
+    commit(40);
+    await bridge.finishOutput(() => Promise.reject(new Error("no frame")));
+    expect(log).toHaveLength(3);
   });
 });

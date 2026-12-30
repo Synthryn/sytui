@@ -343,6 +343,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly onAssembled: (assembled: NodeTerminalApp<State, PublicTypes.UIElement>) => void;
   readonly onInteractionApp: (app: SytuiApp<State>) => void;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
+  readonly finishOutput?: PublicNativeAppOptions<State>["finishOutput"];
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
   readonly onStalledInterrupt: (() => void) | undefined;
@@ -356,6 +357,12 @@ export interface PublicAppAssemblyRequest<State> {
   readonly textSelection: TextSelectionController;
   readonly ownsTextSelection: boolean;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
+}
+
+/** What the assembled app tells its owner about the output, and what it awaits before it closes. */
+function outputCallbacks<State>(request: PublicAppAssemblyRequest<State>) {
+  const { finishOutput, onAcceptedAppliedCommit, onAcceptedMotionCommit } = request;
+  return { finishOutput, onAcceptedAppliedCommit, onAcceptedMotionCommit };
 }
 
 export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State>): Readonly<{
@@ -455,8 +462,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         trackedRoot: request.trackedRoot,
         textSelection: request.textSelection,
         nativeVectorGraphicsEvidence,
-        onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
-        onAcceptedMotionCommit: request.onAcceptedMotionCommit,
+        ...outputCallbacks(request),
         onSessionLease: leaseNativeSession(lease, nativeSession, request),
       }),
     );
