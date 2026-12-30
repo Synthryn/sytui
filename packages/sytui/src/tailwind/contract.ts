@@ -315,8 +315,25 @@ const KINDS = [
 ] as const;
 /** "SYTP", then the packet revision. */
 const PACKET_HEADER = [83, 89, 84, 80, 0, 0, 4, 0];
+/** Where the program id stands in a packet, after the header. */
+const PROGRAM_ID_AT = PACKET_HEADER.length;
+/** The packets records were decoded from, so that encoding one of them costs nothing. */
+const prepared = new WeakMap<object, Uint8Array>();
+
+/** The record of a packet encoded ahead, under `programId`. */
+export function decodePreparedRecord(packet: string, programId: number): ProgramRecord {
+  const bytes = new Uint8Array(Buffer.from(packet, "base64"));
+  if (bytes.length < PROGRAM_ID_AT + 4) fail("tailwind_record.value");
+  new DataView(bytes.buffer).setUint32(PROGRAM_ID_AT, programId, true);
+  const record = decodeProgramRecord(bytes);
+  prepared.set(record, bytes);
+  return record;
+}
+
 /** Fixed-field little-endian packet; no JSON parser or serde in the native hot path. */
 export function encodeProgramRecord(input: unknown): Uint8Array {
+  const ready = typeof input === "object" && input !== null ? prepared.get(input) : undefined;
+  if (ready !== undefined) return ready;
   const v = validateProgramRecord(input),
     bytes = [...PACKET_HEADER];
   const u32 = (n: number): void => {

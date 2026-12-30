@@ -2,9 +2,6 @@
 import { cancelExitSave, saveAtExit } from "../core/exit-saves.ts";
 import { logEvent, logSuppressedFailure } from "../core/logging.ts";
 import { at } from "../runtime/indexed.ts";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { UnsupportedError } from "./conditions.ts";
 import {
   RECORD_LIMITS,
@@ -12,6 +9,8 @@ import {
   validateProgramRecord,
   type ProgramRecord,
 } from "./contract.ts";
+import { preparedRecords, readPreparedTable, type PreparedTable } from "./prepared-table.ts";
+import { COMPILER, tailwindSource, type TailwindSource } from "./source.ts";
 import { isProduction } from "../env/env.ts";
 import {
   isAsync,
@@ -36,7 +35,6 @@ import { wireOf, type TreeNode } from "./rule-tree.ts";
 import {
   isTailwindSnapshot,
   readSnapshotFile,
-  snapshotKey,
   writeSnapshotFile,
   type TailwindSnapshot,
 } from "./snapshot.ts";
@@ -129,16 +127,6 @@ export interface TailwindCompiler {
   readonly stats: TailwindCompilerStats;
 }
 
-const COMPILER = "tailwindcss@4.3.5";
-/** SyTUI terminal emphasis: Tailwind has no `inverse` or `dim`; the engine lowers these properties. */
-const SYTUI_UTILITIES = [
-  "@utility inverse { text-inverse: inverse; }",
-  "@utility dim { text-intensity: dim; }",
-  // The route frames are drawn on: terminal cells, or pixels.
-  "@custom-variant cell (@media (grid));",
-  "@custom-variant pixel (@media not (grid));",
-].join("\n");
-const UTILITIES = "@layer utilities { @tailwind utilities; }";
 const DEFAULT_MAX_CANDIDATES = 1024;
 const DEFAULT_MAX_STRINGS = 512;
 /** Quiet time after the last uncovered class before the snapshot file is rewritten. */
@@ -172,36 +160,6 @@ interface CachedString {
   readonly result: TailwindCompileResult;
 }
 
-/** The prelude of an `@theme` or `tailwindcss` import up to its `prefix()`, and the prefix. */
-const THEME_PREFIX = /(@(?:import|theme)\b[^;{]*?)\s*\bprefix\(\s*([\w-]+)\s*\)/g;
-
-/**
- * The app's theme without its `tailwindcss` imports, whose theme and utilities are already part of
- * the compiled source (there is no preflight). Other files and modules cannot be loaded.
- *
- * A `prefix(tw)` becomes a variant that changes nothing: the app may write `tw:flex`, and the
- * unprefixed classes of SyTUI's components keep their meaning, as they would beside a second sheet.
- */
-function appTheme(theme: string): string {
-  const bare = theme.replaceAll(/\/\*[\s\S]*?\*\//g, "");
-  const prefixes = new Set(Array.from(bare.matchAll(THEME_PREFIX), (found) => found[2]));
-  const variants = Array.from(prefixes, (name) => `@custom-variant ${String(name)} (&);`);
-  const own = bare
-    .replaceAll(THEME_PREFIX, "$1")
-    .replaceAll(/@import\s+(?:url\()?["']tailwindcss(?:\/[\w.-]+)?["']\)?[^;]*;/g, "");
-  const unsupported = /@(?:import|plugin|config)\s[^;{]*/.exec(own);
-  if (unsupported !== null) {
-    throw new RangeError(
-      `tailwind.theme cannot use "${unsupported[0].trim()}": only tailwindcss can be imported`,
-    );
-  }
-  return variants.length === 0 ? own : `${own}\n${variants.join("\n")}`;
-}
-
-function hash(text: string): string {
-  return createHash("sha256").update(text).digest("hex").slice(0, 8);
-}
-
 class Session implements TailwindCompiler {
   readonly stylesheet: string;
   private official: Official;
@@ -212,6 +170,8 @@ class Session implements TailwindCompiler {
   private readonly base: readonly string[];
   private readonly baseTokens: ReadonlySet<string>;
   private unseeded: boolean;
+  /** Records prepared for the snapshot's sheet. */
+  private readonly table: PreparedTable | undefined;
   /** Classes a background build was asked for and has not answered: they render unstyled meanwhile. */
   private readonly pending = new Set<string>();
   /** Theme variables asked for by name; the sheet keeps them like candidates. */
@@ -261,6 +221,7 @@ class Session implements TailwindCompiler {
       this.sheet = snapshot.css;
       this.index = indexOfSheet(snapshot.css, snapshot.tree);
       this.generation = 1;
+      this.table = readPreparedTable(snapshot.table);
     }
   }
 
@@ -320,7 +281,23 @@ class Session implements TailwindCompiler {
     entry.generation = this.generation;
   }
 
+  /** The records a build step prepared for `name`; they hold until the sheet is built again. */
+  private prepared(name: string): Entry | undefined {
+    if (this.generation !== 1) return undefined;
+    const records = preparedRecords(this.table, name, this.nextId);
+    if (records === undefined) return undefined;
+    const entry = this.hold(name, "records");
+    entry.records = records;
+    return entry;
+  }
+
+  private retire(entry: Entry): void {
+    for (const record of entry.records) this.retired.push(record.programId);
+  }
+
   private build(name: string, previous?: Entry): Entry {
+    const ready = previous === undefined ? this.prepared(name) : undefined;
+    if (ready !== undefined) return ready;
     const refs = this.index.byClass.get(name);
     if (refs === undefined) return this.hold(name, "unknown");
     let entry: Entry;
@@ -362,6 +339,8 @@ class Session implements TailwindCompiler {
       this.materialize(entry);
       return entry;
     }
+    // A prepared entry has no branches to take its ids from: they all change.
+    if (entry.branches.length === 0) this.retire(entry);
     const next = this.build(entry.name, entry);
     next.pins = entry.pins;
     return next;
@@ -372,7 +351,7 @@ class Session implements TailwindCompiler {
       if (this.candidates.size <= this.maxCandidates) break;
       if (entry.pins > 0) continue;
       this.candidates.delete(name);
-      for (const b of entry.branches) this.retired.push(b.id);
+      this.retire(entry);
       this.epoch++;
     }
     for (const [source, cached] of this.strings) {
@@ -679,35 +658,11 @@ class Session implements TailwindCompiler {
   }
 }
 
-/** The complete CSS source and its provenance label for `options`; the snapshot key hashes it. */
-export function tailwindSource(options: TailwindCompilerOptions): {
-  readonly source: string;
-  readonly stylesheet: string;
-  readonly key: string;
-} {
-  const themeCss = readFileSync(
-    createRequire(import.meta.url).resolve("tailwindcss/theme.css"),
-    "utf8",
-  );
-  const variants = Object.entries(options.customVariants ?? {})
-    .map(([name, definition]) => `@custom-variant ${name} (${definition});`)
-    .join("\n");
-  const extras = [appTheme(options.theme ?? ""), variants].filter((part) => part !== "");
-  const stylesheet = [
-    "theme.css",
-    ...(options.theme === undefined ? [] : [`theme[${hash(options.theme)}]`]),
-    ...(variants === "" ? [] : [`variants[${hash(variants)}]`]),
-    UTILITIES,
-  ].join(" + ");
-  const source = [themeCss, SYTUI_UTILITIES, ...extras, UTILITIES].join("\n");
-  return { source, stylesheet, key: snapshotKey(COMPILER, source) };
-}
-
 /** The worker-backed compiler for a matching snapshot, or undefined to compile live. */
 function snapshotSession(
   snapshot: TailwindSnapshot | undefined,
   bounds: readonly [number, number],
-  { source, stylesheet, key }: ReturnType<typeof tailwindSource>,
+  { source, stylesheet, key }: TailwindSource,
   store: SnapshotStore | undefined,
 ): Session | undefined {
   if (!isTailwindSnapshot(snapshot) || snapshot.key !== key) return undefined;
