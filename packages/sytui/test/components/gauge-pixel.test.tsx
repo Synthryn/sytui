@@ -12,11 +12,11 @@ const routed = (pixel: boolean, gauge: ReactElement): ReactElement =>
 const meter = h(Meter, { "aria-label": "Disk", value: 50, barWidth: 10, locale: "en-US" });
 const busy = h(ProgressBar, { "aria-label": "Busy", isIndeterminate: true, barWidth: 12 });
 
-const redFill = (value: number): ReactElement =>
-  h(Meter, { "aria-label": "Disk", value, barWidth: 10, fillClassName: "bg-destructive" });
+const bar = (value: number): ReactElement =>
+  h(Meter, { "aria-label": "Disk", value, barWidth: 10 });
 
 const colours = async (value: number): Promise<VirtualCell["background"][]> => {
-  const view = await mount(routed(true, redFill(value)), {
+  const view = await mount(routed(true, bar(value)), {
     columns: 30,
     rows: 4,
     painted: true,

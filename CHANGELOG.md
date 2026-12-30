@@ -112,6 +112,7 @@ All notable changes to SyTUI are documented here. The format follows
 - On Windows the mouse and bracketed paste are requested by default, and an app follows a window resize in Windows Terminal and WezTerm.
 - A guide with three complete apps: a to-do list, a chat and a dashboard.
 - `display: inline`, `inline-block` and `inline-flex` place an element in the line of text around it.
+- `ScrollPanel` takes `autoFocus`; the focused panel scrolls with the keys.
 
 ### Changed
 
@@ -366,6 +367,9 @@ All notable changes to SyTUI are documented here. The format follows
 - Pictures no longer disappear on a terminal that does not answer status queries.
 - Controls keep their size at start on a terminal that shows no pictures.
 - `user.press` in tests presses the words of an element that spans several lines.
+- In tmux, see-through text and dialogs over pictures no longer cut holes or turn the page black.
+- A terminal resized while the app is suspended is followed when it resumes.
+- With pixel graphics, `ProgressBar` and `Meter` fill from the start of the track, and an empty bar shows no fill.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
