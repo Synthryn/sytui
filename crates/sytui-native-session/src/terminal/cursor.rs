@@ -56,6 +56,11 @@ impl NativeTerminal {
         if !probe.is_pending() {
             return Ok(false);
         }
+        // One question is out at a time, and a refused one is not asked again.
+        if self.sync_probe.as_ref().is_some_and(sytui_terminal::SynchronizedOutputProbe::is_active)
+        {
+            return Ok(true);
+        }
         let Ok(submission) = probe.submission() else {
             self.clear_cursor_probe();
             return Ok(false);

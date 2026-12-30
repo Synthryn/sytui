@@ -214,25 +214,13 @@ pub(super) fn cursor_challenge_child() {
     std::process::exit(code);
 }
 
+/// The host reads terminal input before the first frame; this thread stands in for it.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The PTY child polls its nonblocking terminal and gives the probe chain real time."
-)]
-pub(super) fn run_cursor_challenge_child_body() -> Result<(), String> {
-    use rustix::termios::{OptionalActions, tcgetattr, tcsetattr};
+#[expect(clippy::disallowed_methods, reason = "The PTY child polls its nonblocking terminal.")]
+pub(super) fn feed_terminal_input(session: &Arc<NativeSession>) {
     use std::io::Read;
 
-    // The host puts the terminal in raw mode; a cooked line discipline
-    // would hold the cursor report back for a newline.
-    let mut raw = tcgetattr(rustix::stdio::stdin()).map_err(|error| error.to_string())?;
-    raw.make_raw();
-    tcsetattr(rustix::stdio::stdin(), OptionalActions::Now, &raw)
-        .map_err(|error| error.to_string())?;
-    let session = Arc::new(NativeSession::with_event_limit_and_physical_terminal(8));
-    // The host reads terminal input before the first frame; the reader
-    // stands in for it.
-    let input = Arc::clone(&session);
+    let input = Arc::clone(session);
     std::thread::spawn(move || {
         let mut chunk = [0_u8; 256];
         let mut stdin = std::io::stdin();
@@ -254,6 +242,24 @@ pub(super) fn run_cursor_challenge_child_body() -> Result<(), String> {
             }
         }
     });
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The PTY child polls its nonblocking terminal and gives the probe chain real time."
+)]
+pub(super) fn run_cursor_challenge_child_body() -> Result<(), String> {
+    use rustix::termios::{OptionalActions, tcgetattr, tcsetattr};
+
+    // The host puts the terminal in raw mode; a cooked line discipline
+    // would hold the cursor report back for a newline.
+    let mut raw = tcgetattr(rustix::stdio::stdin()).map_err(|error| error.to_string())?;
+    raw.make_raw();
+    tcsetattr(rustix::stdio::stdin(), OptionalActions::Now, &raw)
+        .map_err(|error| error.to_string())?;
+    let session = Arc::new(NativeSession::with_event_limit_and_physical_terminal(8));
+    feed_terminal_input(&session);
     // Without a host route only the challenge can admit positioned output.
     let host_route = crate::config::test_variable("SYTUI_TEST_CURSOR_HOST").is_some();
     if host_route {

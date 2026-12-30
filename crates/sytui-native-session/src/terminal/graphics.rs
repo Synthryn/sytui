@@ -488,6 +488,9 @@ impl NativeTerminal {
         if self.graphics_route != NativeGraphicsRoute::TmuxKitty || self.graphics_evidence_closed {
             return;
         }
+        if self.await_tmux_name() {
+            return;
+        }
         let cell = declared_cell_dimensions(self.session_size());
         self.install_graphics_evidence(
             cell,

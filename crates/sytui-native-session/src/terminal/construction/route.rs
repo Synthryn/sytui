@@ -14,7 +14,8 @@ impl NativeTerminal {
     /// Whether startup can still prove the pixel route.
     pub(crate) fn graphics_probe_in_flight(&self) -> bool {
         !self.renders_kitty_graphics()
-            && (self.cursor_probe_in_flight()
+            && (self.awaits_tmux_name()
+                || self.cursor_probe_in_flight()
                 || self.geometry_probe.as_ref().is_some_and(|probe| {
                     probe.has_pending_queries()
                         || probe.is_active(GeometryProbeKind::CellDimensions)
@@ -39,14 +40,12 @@ impl NativeTerminal {
     /// Whether the first commit still waits for the startup probes, so that the screen is painted
     /// once, also over SSH: at most [`Self::first_frame_hold_ms`] from the first time it asked.
     pub(crate) fn holds_first_frame(&self) -> bool {
-        if self.painted_route.is_some()
-            || !matches!(
-                self.graphics_route,
-                crate::terminal::NativeGraphicsRoute::Direct
-                    | crate::terminal::NativeGraphicsRoute::Ssh
-            )
-            || !self.startup_probe_in_flight()
-        {
+        let waits = match self.graphics_route {
+            crate::terminal::NativeGraphicsRoute::Direct
+            | crate::terminal::NativeGraphicsRoute::Ssh => self.startup_probe_in_flight(),
+            _ => self.awaits_tmux_name(),
+        };
+        if self.painted_route.is_some() || !waits {
             return false;
         }
         let now = self.runtime_kitty_clock.now_ms();

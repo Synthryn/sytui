@@ -13,7 +13,12 @@ fn answer_like_kitty(terminal: &mut NativeTerminal, written: &str) {
 }
 
 /// Answer as a terminal called `name` that ignores the question `ignored`.
-fn answer_as(terminal: &mut NativeTerminal, written: &str, name: &str, ignored: Option<&str>) {
+pub(super) fn answer_as(
+    terminal: &mut NativeTerminal,
+    written: &str,
+    name: &str,
+    ignored: Option<&str>,
+) {
     use std::fmt::Write as _;
 
     let mut replies = String::new();
@@ -47,9 +52,17 @@ fn answer_as(terminal: &mut NativeTerminal, written: &str, name: &str, ignored: 
                 // Kitty repeats the keys of a feature question, which is how it says it knows them.
                 let feature = keys.split_once(",e=").map(|(_, keys)| format!(",e={keys}"));
                 let feature = feature.unwrap_or_default();
+                let frame = if keys.starts_with("a=f") { ",r=1" } else { "" };
                 let answer = if deleted && keys.starts_with("a=p") { "ENOENT" } else { "OK" };
-                write!(replies, "\x1b_Gi={}{placement}{feature};{answer}\x1b\\", &image[2..])
-                    .expect("reply");
+                if answer == "OK" && key("q=").is_some() {
+                    continue;
+                }
+                write!(
+                    replies,
+                    "\x1b_Gi={}{placement}{frame}{feature};{answer}\x1b\\",
+                    &image[2..]
+                )
+                .expect("reply");
             }
         }
     }

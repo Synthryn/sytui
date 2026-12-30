@@ -40,7 +40,7 @@ impl NativeTerminal {
         Ok(())
     }
 
-    pub(super) fn arm_colors_again(&mut self) {
+    pub(in crate::terminal) fn arm_colors_again(&mut self) {
         if self.behind_tmux && self.identity_asked {
             self.colors_again_ms = Some(self.runtime_kitty_clock.now_ms() + TMUX_COLORS_WAIT_MS);
         }
@@ -151,6 +151,7 @@ impl NativeTerminal {
         {
             session.set_reported_cursor_shape(shape);
         }
+        self.follow_terminal_name()?;
         // Over SSH nothing but its answers tells Apple Terminal, so the first graphics question
         // is dropped here, before it is written.
         if self.identity.prints_apc() {
@@ -187,4 +188,11 @@ pub(super) fn colors_may_have_changed(record: &TerminalInputEvent) -> bool {
         InputEvent::Focus(focused) => *focused,
         _ => false,
     }
+}
+
+/// Apple Terminal prints APC commands as text, the graphics question included.
+/// Kitty and Ghostty draw pictures; one started from Apple Terminal can inherit `TERM_PROGRAM`.
+pub(super) fn prints_apc(terminal_program: Option<&str>, term: Option<&str>) -> bool {
+    terminal_program == Some("Apple_Terminal")
+        && !matches!(term, Some("xterm-kitty" | "xterm-ghostty"))
 }
