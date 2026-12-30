@@ -46,7 +46,7 @@ export function selectionAt(
     if (unit !== undefined) {
       const range = wordRangeAt(
         row.text,
-        unit.start + wordOffset(unit.unit.text),
+        unit.start + wordOffset(unit.unit.text, point),
         undefined,
         policy,
       );
@@ -77,17 +77,24 @@ export function selectionBetween(
   const reached = nearestSelectable(frame, point);
   if (reached === null) return base;
   const target = selectionAt(frame, reached, granularity, policy);
-  if (comparePoint(target.extent, base.anchor) < 0) {
+  // Two words can share a cell, so a word is past another when it reaches further, not when
+  // it starts after the other ends.
+  if (comparePoint(target.anchor, base.anchor) < 0) {
     return Object.freeze({ anchor: base.extent, extent: target.anchor });
   }
-  if (comparePoint(target.anchor, base.extent) > 0) {
+  if (comparePoint(target.extent, base.extent) > 0) {
     return Object.freeze({ anchor: base.anchor, extent: target.extent });
   }
   return base;
 }
 
-/** Where to look for the word in a cell: at its first letter, when several graphemes share it. */
-function wordOffset(text: string): number {
+/**
+ * Where to look for the word in a cell several graphemes share: where the end of a selection
+ * stands inside it, else at its first letter.
+ */
+function wordOffset(text: string, { textStart, textEnd }: TextSelectionPoint): number {
+  if (textStart !== undefined) return textStart;
+  if (textEnd !== undefined) return textEnd - 1;
   return Math.max(0, text.search(/[\p{L}\p{N}]/u));
 }
 
