@@ -533,7 +533,7 @@ fn a_terminal_that_hides_text_beside_pictures_stays_on_cells() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     answer_with(&mut terminal, b"\x1bP>|xterm.js(5.6.0-beta)\x1b\\");
     assert_eq!(terminal.graphics_route, NativeGraphicsRoute::TerminalLimit);
-    assert!(!terminal.graphics_probe_in_flight());
+    assert!(terminal.kitty_probe.is_none() && terminal.kitty_static_probe.is_none());
     assert!(!terminal.renders_kitty_graphics());
 
     answer_with(&mut terminal, b"\x1b[?62;22c");
@@ -559,19 +559,6 @@ fn tmux_keeps_its_declared_pictures_after_a_suspend_with_a_question_open() {
     terminal.suspend(&std::sync::atomic::AtomicBool::new(false)).expect("suspend");
     terminal.resume().expect("resume");
     assert!(terminal.renders_kitty_graphics());
-}
-
-#[test]
-fn rex_stays_on_cells_until_pixels_are_asked_for() {
-    for (opt_in, route) in
-        [(false, NativeGraphicsRoute::TerminalLimit), (true, NativeGraphicsRoute::Direct)]
-    {
-        let mut terminal = NativeTerminal::new_probing_for_test();
-        terminal.kitty_opt_in = opt_in;
-        answer_with(&mut terminal, b"\x1bP>|rex 0.9.0\x1b\\");
-        assert_eq!(terminal.graphics_route, route);
-        assert_eq!(terminal.graphics_probe_in_flight(), opt_in);
-    }
 }
 
 fn asks_background(terminal: &mut NativeTerminal) -> bool {

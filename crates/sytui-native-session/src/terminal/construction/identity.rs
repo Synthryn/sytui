@@ -167,13 +167,29 @@ impl NativeTerminal {
             self.graphics =
                 std::mem::take(&mut self.graphics).with_virtual_placements_on_upload(true);
         }
-        let cells = self.identity.draws_no_text_beside_pictures()
-            || (self.identity.is_rex() && !self.kitty_opt_in);
-        if cells && self.graphics_route.allows_graphics_probe() {
-            self.graphics_route = NativeGraphicsRoute::TerminalLimit;
-            self.disable_graphics_probes();
-        }
+        self.rule_out_pictures();
         Ok(())
+    }
+
+    /// Keeps cells in a terminal that answers the graphics questions and is known to draw text
+    /// beside pictures wrongly, or is a Rex that is not known to draw it right: an old one, or one
+    /// that has answered without its version.
+    pub(super) fn rule_out_pictures(&mut self) {
+        if !self.graphics_route.allows_graphics_probe() {
+            return;
+        }
+        let unnamed_rex = self.rex_variables
+            && self.identity.version().is_none()
+            && self.identity.device_attributes().is_some();
+        let old_rex = unnamed_rex || self.identity.is_rex_before_pictures();
+        if self.identity.draws_no_text_beside_pictures() || (old_rex && !self.kitty_opt_in) {
+            self.graphics_route = NativeGraphicsRoute::TerminalLimit;
+            // The cursor and frame-mark questions go on: cells use both answers.
+            self.geometry_probe = None;
+            self.kitty_probe = None;
+            self.release_static_probe();
+            self.trusted_graphics = None;
+        }
     }
 }
 

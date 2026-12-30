@@ -12,7 +12,7 @@ pub(super) enum Reflow {
     /// It may cut rows at the new width as well as wrap them.
     #[default]
     Unknown,
-    /// Ghostty wraps a row as far as it was written, blanks included.
+    /// Ghostty, and Rex, which is built on it, wrap a row as far as it was written, blanks included.
     Ghostty,
     /// As `Ghostty`. The rows that wrapping adds push the first ones off the screen, also where
     /// blank ones follow the last.
@@ -30,9 +30,10 @@ pub(super) enum Reflow {
 impl Reflow {
     /// What the terminal that gave `version` as its name does.
     pub(super) fn of(version: &str) -> Self {
-        const KNOWN: [(&str, Reflow); 5] = [
+        const KNOWN: [(&str, Reflow); 6] = [
             ("kitty", Reflow::Kitty),
             ("ghostty", Reflow::Ghostty),
+            ("rex", Reflow::Ghostty),
             ("tmux", Reflow::Tmux),
             ("WezTerm", Reflow::WezTerm),
             ("xterm.js(", Reflow::XtermJs),

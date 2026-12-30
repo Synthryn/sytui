@@ -33,18 +33,18 @@ fn route_markers() -> [(NativeGraphicsRoute, TransferRoute, bool); 15] {
         ),
         (
             NativeGraphicsRoute::from_environment(|name| name == "REX_BLOCK", false),
-            TransferRoute::Multiplexer,
-            false,
+            TransferRoute::Local,
+            true,
         ),
         (
             NativeGraphicsRoute::from_environment(|name| name == "REX_SESSION", false),
-            TransferRoute::Multiplexer,
-            false,
+            TransferRoute::Local,
+            true,
         ),
         (
             NativeGraphicsRoute::from_environment(|name| name == "REX_SERVER", false),
-            TransferRoute::Multiplexer,
-            false,
+            TransferRoute::Local,
+            true,
         ),
         (
             NativeGraphicsRoute::from_environment(|name| name == "REX_BLOCK", true),

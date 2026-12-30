@@ -1,7 +1,10 @@
 // What the terminal says about itself at start-up. The answers only choose which proof runs; a
 // proof still decides the route.
 
+mod rex;
 mod text_sizing;
+
+pub use rex::rex_draws_pictures;
 
 use crate::PointerShapeNames;
 
@@ -469,12 +472,6 @@ impl TerminalIdentity {
     pub fn draws_no_text_beside_pictures(&self) -> bool {
         self.version().is_some_and(|version| version.starts_with("xterm.js("))
     }
-
-    /// Whether this is Rex, which keeps cells unless the user asks for pixels.
-    #[must_use]
-    pub fn is_rex(&self) -> bool {
-        self.version().is_some_and(|version| version.starts_with("rex"))
-    }
 }
 
 impl Drop for TerminalIdentity {
@@ -588,7 +585,7 @@ mod identity_tests {
         assert_eq!(identity.version(), Some("xterm.js(5.6.0-beta)"));
         assert!(identity.keyboard_protocol());
         assert!(identity.draws_no_text_beside_pictures());
-        assert!(!identity.is_rex());
+        assert!(!identity.is_rex_before_pictures());
     }
 
     #[test]
