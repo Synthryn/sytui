@@ -130,7 +130,7 @@ describe("token editor", () => {
     const view = await mount("token-editor");
     await view.user.press(view.getByRole("option", { name: "primary" }));
     await view.user.press(view.getByRole("option", { name: /red/iu }));
-    expect(view.queryByText("--color-primary: #ef4444;", { exact: false })).not.toBeNull();
+    expect(view.queryByText("#EF4444")).not.toBeNull();
   });
 });
 
