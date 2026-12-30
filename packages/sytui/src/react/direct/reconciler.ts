@@ -26,6 +26,7 @@ import { collectComponentTimings, type ComponentTiming } from "./fiber-timings.t
 import { classStringNaming, contextOf } from "./class-origin.ts";
 import { DirectSink } from "./sink.ts";
 import type { StyleEvidenceMap } from "./style-evidence.ts";
+import type { WebRewrite } from "./web-preset.ts";
 
 assertReactCompatibility();
 
@@ -123,6 +124,8 @@ export interface DirectRootOptions {
   readonly gate?: ReactHostFrameGate;
   /** Lower HTML tags as under Tailwind's reset, on a screen in the theme's page colours. */
   readonly preflight?: boolean;
+  /** See `hostElementOf`. */
+  readonly onRewrite?: ((rewrite: WebRewrite) => void) | undefined;
   /** Told why a text over the byte limit was replaced by a notice. */
   readonly onTextCut?: (message: string) => void;
   /** React's uncaught-error callback. Defaults to rethrowing on a microtask. */
@@ -348,6 +351,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     fitHeight: options.fitHeight,
     ascii: options.ascii,
     preflight: options.preflight ?? false,
+    onRewrite: options.onRewrite,
     onTextCut: options.onTextCut ?? noop,
   });
   const listeners = new Set<() => void>();

@@ -68,6 +68,7 @@ import {
   profiledTree,
   type ResolvedProfile,
 } from "./profile/index.ts";
+import type { WebRewrite } from "./react/direct/web-preset.ts";
 
 export interface DirectAppAssemblyOptions {
   /** `run`'s `actions`: a registry the application owns or a handler map. */
@@ -540,12 +541,25 @@ function sourceTextOf(graph: ReturnType<typeof createHostLink>["graph"], node: s
   return { text: instance.text, line, blanksAfter: () => blanksAfter(instance), box, cell };
 }
 
+/** How HTML tags are lowered; the web preset implies `preflight` and logs each rewrite once. */
+function htmlOptions(preflight: boolean | undefined, preset: AppTailwindOptions["preset"]) {
+  if (preset !== "web") return preflight === undefined ? {} : { preflight };
+  const logged = new Set<string>();
+  const onRewrite = ({ tag, removed }: WebRewrite): void => {
+    const key = `${tag} ${removed}`;
+    if (logged.has(key)) return;
+    logged.add(key);
+    logEvent("info", "sytui.preset.rewrite", { tag, removed });
+  };
+  return { preflight: preflight ?? true, onRewrite };
+}
+
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
   const nodeAllocator = createNodeAllocator();
-  const { preflight, ...compilerOptions } = options.tailwind ?? {};
-  // Alone, `preflight` changes no class: the shared default compiler serves.
+  const { preflight, preset, ...compilerOptions } = options.tailwind ?? {};
+  // Alone, `preflight` and `preset` change no class: the shared default compiler serves.
   const tailwind = Object.keys(compilerOptions).length === 0 ? undefined : compilerOptions;
   const themed = themedOptions(tailwind);
   const compilers = createCompilerSlot(themed.options);
@@ -575,7 +589,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     nodeAllocator,
     transactionAllocator,
     ascii,
-    ...(preflight === undefined ? {} : { preflight }),
+    ...htmlOptions(preflight, preset),
     onTextCut: (message) => logEvent("warn", "sytui.react.text-over-limit", { message }),
     ...(options.fitHeight === undefined ? {} : { fitHeight: options.fitHeight }),
     classPolicy: createDirectClassPolicy(

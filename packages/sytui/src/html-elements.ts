@@ -62,6 +62,7 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly defaultValue?: string;
   readonly checked?: boolean;
   readonly placeholder?: string;
+  readonly required?: boolean;
   readonly min?: number;
   readonly max?: number;
   readonly multiline?: boolean;

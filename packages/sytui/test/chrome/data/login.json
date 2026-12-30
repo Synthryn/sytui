@@ -1,0 +1,12 @@
+{
+  "source": "Chrome, shadcn login-01, dark, a 1000 by 640 window at 10 by 20 pixels a cell",
+  "cell": { "width": 10, "height": 20 },
+  "card": { "width": 480, "height": 533 },
+  "fills": {
+    "page": "rgb(10,10,10)",
+    "card": "rgb(23,23,23)",
+    "input": "rgb(33,33,33)",
+    "primaryButton": "rgb(229,229,229)",
+    "outlineButton": "rgb(33,33,33)"
+  }
+}

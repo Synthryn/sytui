@@ -30,7 +30,7 @@ export function createDirectHostMethods(sink: DirectSink) {
       _context: unknown,
       fiber: unknown,
     ): DirectInstance {
-      const host = hostElementOf(type, props, sink.preflight);
+      const host = hostElementOf(type, props, sink.preflight, sink.onRewrite);
       return sink.create(host.type, host.props, ownerStackOf(fiber), type);
     },
     createTextInstance(text: string): DirectInstance {
@@ -47,7 +47,7 @@ export function createDirectHostMethods(sink: DirectSink) {
       publicInstanceOf(instance).focus();
     },
     shouldSetTextContent(type: string, props: Props): boolean {
-      const host = hostElementOf(type, props, sink.preflight);
+      const host = hostElementOf(type, props, sink.preflight, sink.onRewrite);
       return sink.ownsText(host.type, host.props);
     },
     getRootHostContext(): DirectHostContext {
@@ -86,13 +86,17 @@ export function createDirectHostMethods(sink: DirectSink) {
       sink.updateText(instance, next);
     },
     commitUpdate(instance: DirectInstance, type: string, previous: Props, next: Props): void {
-      const host = hostElementOf(type, next, sink.preflight);
+      const host = hostElementOf(type, next, sink.preflight, sink.onRewrite);
       if (host.type !== instance.type) {
         throw new ReactHostError(
           `<${type}> cannot change between ${instance.type} and ${host.type} while mounted; give it a different key.`,
         );
       }
-      sink.update(instance, hostElementOf(type, previous, sink.preflight).props, host.props);
+      sink.update(
+        instance,
+        hostElementOf(type, previous, sink.preflight, sink.onRewrite).props,
+        host.props,
+      );
     },
     hideInstance: hide,
     hideTextInstance: hide,
