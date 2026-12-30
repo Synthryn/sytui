@@ -124,6 +124,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `SYTUI_SETTLED_FD=N`: the app writes `settled` to that file descriptor once its first screen is final.
 - `SYTUI_HIDDEN_TEXT=1` puts the words of text drawn as pictures into the cells under them, unseen, so Kitty's own selection and copy find them. Off by default, needs Kitty 0.40 or newer, never inside tmux.
 - `render()` of `@synthryn/sytui/testing` takes `renderer: "kitty"` to test `pixel:` classes and code for the pixel route without a terminal.
+- `SidebarItem` accepts an `Icon`.
 
 ### Changed
 
@@ -176,6 +177,8 @@ All notable changes to SyTUI are documented here. The format follows
 - `TextArea` and `<textarea>` wrap before whole words, as on the web. `wordWrap={false}` breaks lines at the edge of the box.
 - Programs in a terminal pane can no longer send control sequences as raw 8-bit C1 bytes; the `ESC` forms work as before.
 - Rex 1.0.1 and newer gets pictures by default. Older versions stay on cells; `SYTUI_RENDERER=cell` still forces cells.
+- A `Group` leaves a one-cell gap between its controls.
+- With pixel text, a `Link` shows hover, press and focus by colour and underline instead of a fill.
 
 ### Fixed
 
@@ -452,6 +455,13 @@ All notable changes to SyTUI are documented here. The format follows
 - A Kitty window opened from a Rex pane is treated as Kitty.
 - VS Code's terminal and older versions of Rex keep synchronized frames while they are drawn as cells.
 - In Rex, a rounded scrollbar or footer at the window's edge no longer shows a coloured strip beside it.
+- Braille characters are drawn as dots where text is drawn as pixels, instead of a missing-glyph box.
+- The select-all checkbox of a multiple-selection table no longer stretches to the header's height.
+- Table rows, including the last, and Markdown tables stand evenly between their lines where text is drawn as pixels.
+- Invalid date and time fields keep normal text; the red edge marks them.
+- A pressed, selected `ToggleButton` darkens its own colour instead of turning grey.
+- `Keyboard` centres its words.
+- `color: inherit` (`text-inherit`) no longer warns, and library classes no longer raise style warnings.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
