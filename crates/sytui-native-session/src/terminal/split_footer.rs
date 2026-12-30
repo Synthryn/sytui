@@ -573,23 +573,26 @@ impl NativeTerminal {
     }
 
     /// Retire the footer's Kitty placements before an operation that scrolls or clears the
-    /// screen under them, so none reaches scrollback or lingers at a stale row.
-    pub(super) fn retire_footer_graphics(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+    /// screen under them, so none reaches scrollback or lingers at a stale row. Whatever becomes
+    /// of the pictures, the operation goes on: the app hands over what it prints only once.
+    pub(super) fn retire_footer_graphics(&mut self, cancel: &AtomicBool) {
         if !self.has_graphics_state() {
-            return Ok(());
+            return;
         }
-        self.replace_footer_graphics(&[], cancel)
+        if let Err(error) = self.replace_footer_graphics(&[], cancel) {
+            tracing::debug!(event = "sytui.terminal.images-kept", reason = error.message());
+        }
+        if let Some(footer) = &mut self.split_footer {
+            footer.repaint = true;
+        }
     }
 
     /// Retire the footer's Kitty placements before a frame that puts the footer in a new place,
     /// which scrolls the screen: the terminal moves a placement along, and one whose row is the
     /// same as before would not be sent again.
     pub(crate) fn retire_moved_footer_graphics(&mut self, cancel: &AtomicBool) {
-        if self.split_footer_needs_repaint()
-            && let Err(error) = self.retire_footer_graphics(cancel)
-        {
-            // The deletes are kept, and the next write starts with them.
-            tracing::debug!(event = "sytui.terminal.images-kept", reason = error.message());
+        if self.split_footer_needs_repaint() {
+            self.retire_footer_graphics(cancel);
         }
     }
 
@@ -705,7 +708,7 @@ impl NativeTerminal {
     /// Change the footer height, clamped to the terminal; the next frame is a complete one.
     pub(crate) fn set_footer_rows(&mut self, rows: u16, cancel: &AtomicBool) -> BindingResult<()> {
         if self.footer_region().is_some_and(|(height, _)| height != rows) {
-            self.retire_footer_graphics(cancel)?;
+            self.retire_footer_graphics(cancel);
         }
         self.footer_operation(cancel, |footer, size| footer.set_rows(size, rows))
     }
@@ -720,32 +723,26 @@ impl NativeTerminal {
         // Rows that leave no room beside the footer are printed over it. A footer that takes a new
         // place, and a terminal of another size than the images were placed for, show them on
         // other rows.
-        let guard = if self.split_footer_needs_repaint()
+        let moves = self.split_footer_needs_repaint()
             || size != self.terminal_dimensions()
             || room == 0
-            || rows.iter().any(|row| bytes::screen_rows(row, size.0) > room)
-        {
-            self.retire_footer_graphics(cancel)?;
-            KittyScrollGuard::default()
-        } else {
-            self.footer_scroll_guard()?
-        };
+            || rows.iter().any(|row| bytes::screen_rows(row, size.0) > room);
+        let guard = if moves { None } else { self.footer_scroll_guard() };
+        if guard.is_none() {
+            self.retire_footer_graphics(cancel);
+        }
+        let guard = guard.unwrap_or_default();
         self.footer_operation(cancel, |footer, size| footer.write_above(size, rows, &guard))
     }
 
-    fn footer_scroll_guard(&self) -> BindingResult<KittyScrollGuard> {
-        self.trusted_graphics_evidence().map_or_else(
-            || Ok(KittyScrollGuard::default()),
-            |evidence| {
-                self.graphics.scroll_guard(&evidence.geometry, &evidence.graphics).map_err(
-                    |error| {
-                        BindingError::invalid_input(format!(
-                            "placing the footer images again failed: {error}"
-                        ))
-                    },
-                )
-            },
-        )
+    /// What keeps the footer's pictures in place, or `None` when they cannot be placed again: they
+    /// were drawn before a resize or a change of font size, or the proof has not come back since.
+    fn footer_scroll_guard(&self) -> Option<KittyScrollGuard> {
+        if !self.has_graphics_state() {
+            return Some(KittyScrollGuard::default());
+        }
+        let evidence = self.trusted_graphics_evidence()?;
+        self.graphics.scroll_guard(&evidence.geometry, &evidence.graphics).ok()
     }
 
     /// Lay the rows above the footer out again after the width changed.
@@ -756,14 +753,14 @@ impl NativeTerminal {
         kept: usize,
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
-        self.retire_footer_graphics(cancel)?;
+        self.retire_footer_graphics(cancel);
         self.footer_operation(cancel, |footer, size| {
             footer.rewrite_above(size, replaced, rows, kept)
         })
     }
 
     pub(crate) fn clear_scrollback(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
-        self.retire_footer_graphics(cancel)?;
+        self.retire_footer_graphics(cancel);
         self.footer_operation(cancel, SplitFooter::clear_scrollback)
     }
 

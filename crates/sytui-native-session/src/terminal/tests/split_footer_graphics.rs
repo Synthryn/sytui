@@ -215,3 +215,41 @@ fn a_suspended_footer_leaves_no_picture_for_the_shell_to_scroll_under() {
     shown.draw();
     assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "only the new footer's");
 }
+
+/// Prints a row and expects it on the screen once, with no picture left at a stale place.
+fn assert_prints(mut shown: Shown, case: &str) {
+    shown
+        .terminal
+        .write_above(&["done".to_owned()], &AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{case}: {error}"));
+    shown.drain();
+    let printed = shown.screen.text().iter().filter(|line| *line == "done").count();
+    assert_eq!(printed, 1, "{case}");
+    assert!(shown.terminal.kept_footer_needs_redraw(false), "{case}: an exit now draws it");
+    assert_eq!(shown.screen.picture_rows(), [0_isize; 0], "{case}");
+}
+
+#[test]
+fn a_row_printed_between_a_resize_and_the_next_frame_is_not_lost() {
+    for (columns, rows) in [(12, 8), (10, 10), (10, 8)] {
+        for proven in [false, true] {
+            let mut shown = Shown::new();
+            shown.terminal.resize(columns, rows).expect("resize");
+            shown.screen.resize(columns, rows);
+            if proven {
+                shown.terminal.refresh_trusted_graphics_for_worker().expect("proof");
+            }
+            assert_prints(shown, &format!("{columns}x{rows}, proven: {proven}"));
+        }
+    }
+}
+
+#[test]
+fn a_row_printed_after_a_change_of_font_size_is_not_lost() {
+    let mut shown = Shown::new();
+    shown
+        .terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 8, 10, 20, 100, 160)
+        .expect("proof");
+    assert_prints(shown, "larger cells");
+}

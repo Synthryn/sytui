@@ -25,7 +25,8 @@ impl KittyFrameBridge {
     ///
     /// # Errors
     ///
-    /// Returns an error when a retained placement no longer fits the given evidence.
+    /// Returns an error when a retained placement was made for another session generation or cell
+    /// size than the given evidence.
     pub fn scroll_guard(
         &self,
         geometry: &TerminalTextGeometryCapabilities,
@@ -43,6 +44,12 @@ impl KittyFrameBridge {
             let Some(result) = self.placement_geometry.get(id) else {
                 continue;
             };
+            if geometry.observed.cell_dimensions != Some(result.cell) {
+                return Err(KittyFramePlanError::new(
+                    KittyFramePlanErrorKind::Geometry,
+                    "the image was placed for another cell size",
+                ));
+            }
             let delete = KittyDeletePlan::for_placement(*token)
                 .map_err(|error| invalid(error.to_string()))?;
             push_frees(&delete.commands().cloned().collect::<Vec<_>>(), &mut before)?;

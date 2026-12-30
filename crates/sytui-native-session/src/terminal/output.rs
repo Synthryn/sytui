@@ -96,7 +96,7 @@ impl NativeTerminal {
     /// prompt do not overwrite it. Its pictures would stay where they are while the shell scrolls.
     pub(crate) fn suspend(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         if self.split_footer.is_some() {
-            self.retire_footer_graphics(cancel)?;
+            self.retire_footer_graphics(cancel);
         }
         self.write_split_footer_exit(true, cancel)?;
         self.drop_open_probes_for_suspend();
