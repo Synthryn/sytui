@@ -1,4 +1,5 @@
 import { logEvent } from "./core/logging.ts";
+import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 
 /** What was thrown, as text: `String` itself throws for an object without a usable conversion. */
 export function errorText(error: unknown): string {
@@ -9,9 +10,6 @@ export function errorText(error: unknown): string {
     return "[unprintable error]";
   }
 }
-
-/** Takes what an event handler threw, or rejected with, so the app keeps running. */
-export type HandlerErrorReporter = (error: unknown) => void;
 
 export function handlerErrorReporter(
   onError: ((error: unknown) => void) | undefined,

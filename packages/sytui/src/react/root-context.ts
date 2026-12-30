@@ -1,4 +1,4 @@
-import type { HandlerErrorReporter } from "../handler-errors.ts";
+import type { HandlerErrorReporter } from "../runtime/handler-error-reporter.ts";
 import * as React from "react";
 import type { ReactElement, ReactNode } from "react";
 import type {

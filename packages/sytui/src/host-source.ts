@@ -1,4 +1,4 @@
-import type { HandlerErrorReporter } from "./handler-errors.ts";
+import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import type { InputCaretQuery } from "./direct-input.ts";
 import type { NativeStyleProblem, StyleEvidenceMap } from "./react/index.ts";
 import type { InlineBridge } from "./inline-bridge.ts";

@@ -14,7 +14,7 @@ import {
   type ReactActionScope,
 } from "../root-context.ts";
 import type { DirectRoot } from "./reconciler.ts";
-import type { HandlerErrorReporter } from "../../handler-errors.ts";
+import type { HandlerErrorReporter } from "../../runtime/handler-error-reporter.ts";
 
 export interface DirectEnvironmentOptions {
   /** Commands the application registers up front, beside the ones its components own. */
