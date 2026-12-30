@@ -369,6 +369,18 @@ describe("detectEnvironment with the terminal's answers", () => {
     expect(detected.graphics.route.value).toBe(route);
   });
 
+  it.each([
+    ["another terminal", "1;95;0", null, "direct"],
+    ["tmux", "84;0;0", "tmux", "tmux-kitty"],
+  ])("tells %s without a version by its secondary attributes", (_, attributes, name, route) => {
+    const detected = detectEnvironment({
+      environment: inherited,
+      replies: { ...replies, version: null, secondaryAttributes: attributes },
+    });
+    expect(detected.multiplexer.value).toBe(name);
+    expect(detected.graphics.route.value).toBe(route);
+  });
+
   it("reports the keyboard protocol VS Code confirms, and unknown before it answers", () => {
     const variables = { TERM_PROGRAM: "vscode" };
     expect(detectEnvironment({ environment: variables }).keyboardProtocol.confidence).toBe(

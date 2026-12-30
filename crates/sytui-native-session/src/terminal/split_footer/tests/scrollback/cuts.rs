@@ -2,7 +2,7 @@
 //! leaves the screen as it would be if the terminal had taken all of it.
 
 use super::*;
-use crate::terminal::split_footer::cut::rest_of;
+use crate::terminal::split_footer::cut::{leave_lost, rest_of};
 use sytui_terminal::CutOutput;
 
 const TERMINALS: [Emulated; 6] = [
@@ -187,4 +187,59 @@ fn what_is_owed_goes_on_where_the_terminal_stopped() {
         "bc"
     );
     assert_eq!(rest("\x1b[1ma", 5), "");
+}
+
+/// A terminal that keeps reading, but slowly, gets no more of a print than the exit has time for.
+/// The shell goes on below what it has, and the exit still writes all that restores the terminal.
+#[test]
+fn closing_on_a_slow_terminal_ends_in_time_with_the_prompt_below_everything() {
+    let slow_exit = |clear: bool, redrawn: bool| {
+        let mut inline = app(Emulated::Kitty, false, clear, 9);
+        inline.stall_after(Some(400));
+        let lines: Vec<String> = (0..400).map(|line| format!("late {line}")).collect();
+        inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect_err("cut");
+        inline.accept();
+        inline.drain();
+        let clock = inline.terminal.runtime_kitty_clock.clone();
+        let NativeTerminalBackend::Injected { io, .. } = &inline.terminal.backend else {
+            panic!("an injected terminal");
+        };
+        io.read_slowly(16, clock.clone());
+        let started = clock.now_ms();
+        let frame = format!("\x1b[2J\x1b[H{FOOTER}1");
+        let redraw = redrawn.then(|| {
+            inline.terminal.redraw_split_footer(frame.as_bytes(), &AtomicBool::new(false))
+        });
+        inline.terminal.leave_split_footer(false, &AtomicBool::new(false)).expect("exit");
+        let took = clock.now_ms() - started;
+        inline.drain();
+        inline.screen.apply(b"$ prompt\r\n");
+        (redraw, took, inline.screen.text())
+    };
+    for (clear, redrawn) in [(true, false), (false, true), (false, false)] {
+        let (redraw, took, screen) = slow_exit(clear, redrawn);
+        assert_eq!(redraw.map(|redraw| redraw.is_err()), redrawn.then_some(true));
+        assert!((500..700).contains(&took), "{clear}, {redrawn}: {took} ms");
+        let last = screen.iter().rfind(|line| !line.trim_end().is_empty());
+        assert_eq!(last.map(|line| line.trim_end()), Some("$ prompt"), "{screen:#?}");
+        assert!(screen.iter().any(|line| line.starts_with("late 9")), "{screen:#?}");
+        assert!(!screen.iter().any(|line| line.starts_with("late 399")), "{screen:#?}");
+    }
+}
+
+/// A write cut between a resize and the app hearing of it does not carry an older rest over.
+#[test]
+fn an_older_rest_is_dropped_when_the_terminal_has_another_size_by_the_next_cut() {
+    let mut inline = app(Emulated::Kitty, false, false, 9);
+    inline.stall_after(Some(20));
+    print(&mut inline, 5);
+    inline.accept();
+    inline.drain();
+    let cut = CutOutput { bytes: b"\x1b[1mpicture".to_vec(), taken: 6 };
+    let footer = inline.terminal.split_footer.as_mut().expect("footer");
+    let owed = footer.rest.as_ref().map(|(size, _)| *size);
+    assert_eq!(owed, Some((COLUMNS, ROWS)));
+    footer.owe((COLUMNS - 10, ROWS), &cut);
+    assert_eq!(footer.take_rest((COLUMNS - 10, ROWS)), b"");
+    assert_eq!(footer.leave((COLUMNS - 10, ROWS), false), leave_lost());
 }

@@ -346,6 +346,8 @@ pub(super) struct NativeTerminal {
     cancel: Arc<AtomicBool>,
     runtime_kitty_frames: VecDeque<RuntimeKittyFrame>,
     runtime_kitty_clock: RuntimeKittyClock,
+    /// When writes are given up, however steadily the terminal takes them.
+    write_until_ms: Option<u64>,
     /// When the terminal last accepted a graphics command.
     last_kitty_answer_ms: u64,
     /// Until when an overdue reply may still be on its way through the host.

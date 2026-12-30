@@ -5,12 +5,16 @@
 //! next, the exit included. That holds however often a write is cut, and for every operation. Between
 //! the two only bytes go out that move no cursor. It ends when something else changes the screen: a
 //! resize moves half a write in ways nobody can tell. The rest is dropped then and the footer is at an
-//! unknown row, from which nothing may be erased.
+//! unknown row, from which nothing may be erased. A terminal that takes the rest too slowly for an
+//! app that is leaving does not get all of it either.
+
+use std::sync::atomic::AtomicBool;
 
 use sytui_terminal::CutOutput;
 
 use super::bytes::{self, text_width, token_length, without_leading_zeros};
 use super::{Above, NativeTerminal, SplitFooter};
+use crate::BindingResult;
 
 /// The bytes that make up for what the terminal has not taken, from where it stands after the
 /// controls and the style left open were reset.
@@ -110,12 +114,20 @@ impl SplitFooter {
         self.repaint = true;
     }
 
-    /// The terminal has `size` now; a rest laid out for another one is of no use.
-    pub(super) fn lose_rest(&mut self, size: (u16, u16)) {
-        if self.rest.as_ref().is_some_and(|(laid_out_for, _)| *laid_out_for != size) {
-            self.displace();
-            self.lost = true;
+    /// The rest will not go out, so nobody can tell which row the footer is on.
+    fn lose(&mut self) {
+        self.displace();
+        self.lost = true;
+    }
+
+    /// The terminal has `size` now; a rest laid out for another one is of no use. Whether there was
+    /// one.
+    pub(super) fn lose_rest(&mut self, size: (u16, u16)) -> bool {
+        let stale = self.rest.as_ref().is_some_and(|(laid_out_for, _)| *laid_out_for != size);
+        if stale {
+            self.lose();
         }
+        stale
     }
 
     /// What has to go out ahead of anything else written on a screen of `size`.
@@ -125,7 +137,10 @@ impl SplitFooter {
     }
 
     /// The last write was cut short on a screen of `size`.
-    fn owe(&mut self, size: (u16, u16), cut: &CutOutput) {
+    pub(super) fn owe(&mut self, size: (u16, u16), cut: &CutOutput) {
+        if self.lose_rest(size) {
+            return;
+        }
         // An older rest is still here when the write went out without it.
         let older = self.rest.take().map_or_else(Vec::new, |(_, rest)| rest);
         self.rest = Some((size, joined(older, rest_of(cut))));
@@ -157,6 +172,57 @@ impl NativeTerminal {
                 _ => self.split_footer = before,
             }
         }
+        written
+    }
+    /// Leave the footer before the terminal is given back. The rest of a cut write goes out first if
+    /// the terminal takes it in time; otherwise the cursor is left below everything on the screen.
+    pub(crate) fn leave_split_footer(
+        &mut self,
+        suspending: bool,
+        cancel: &AtomicBool,
+    ) -> BindingResult<()> {
+        if self.split_footer.as_ref().is_some_and(|footer| footer.rest.is_some())
+            && self
+                .end_footer_rest(|terminal| terminal.write_split_footer_exit(suspending, cancel))
+                .is_ok()
+        {
+            return Ok(());
+        }
+        if self.split_footer.as_ref().is_some_and(|footer| footer.lost) {
+            return self
+                .in_exit_time(|terminal| terminal.write_split_footer_exit(suspending, cancel));
+        }
+        self.write_split_footer_exit(suspending, cancel)
+    }
+
+    /// Run `write`, which starts with the rest of a cut write if there is one, as the app leaves
+    /// the terminal: what is not taken in time is dropped.
+    pub(super) fn end_footer_rest(
+        &mut self,
+        write: impl FnOnce(&mut Self) -> BindingResult<()>,
+    ) -> BindingResult<()> {
+        if self.split_footer.as_ref().is_none_or(|footer| footer.rest.is_none()) {
+            return write(self);
+        }
+        let written = self.in_exit_time(write);
+        if written.is_err()
+            && let Some(footer) = &mut self.split_footer
+        {
+            footer.lose();
+        }
+        written
+    }
+
+    /// Run `write` with a limit on all of it. The host thread waits for the terminal to be restored
+    /// and handles no signal meanwhile, so two such writes and the restore fit in that wait.
+    fn in_exit_time(
+        &mut self,
+        write: impl FnOnce(&mut Self) -> BindingResult<()>,
+    ) -> BindingResult<()> {
+        let limit = crate::config::write_retry_deadline_ms() / 3;
+        self.write_until_ms = Some(self.runtime_kitty_clock.now_ms().saturating_add(limit));
+        let written = write(self);
+        self.write_until_ms = None;
         written
     }
 }

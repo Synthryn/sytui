@@ -616,13 +616,15 @@ impl NativeTerminal {
         frame: &[u8],
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
-        self.follow_footer_write(|terminal| {
-            let bytes = terminal.split_footer_frame(frame).unwrap_or_default();
-            if !terminal.has_graphics_state() {
-                return terminal.write_split_bytes(bytes, cancel);
-            }
-            terminal.graphics.invalidate_cell_cache();
-            terminal.replace_footer_graphics(&bytes, cancel)
+        self.end_footer_rest(|terminal| {
+            terminal.follow_footer_write(|terminal| {
+                let bytes = terminal.split_footer_frame(frame).unwrap_or_default();
+                if !terminal.has_graphics_state() {
+                    return terminal.write_split_bytes(bytes, cancel);
+                }
+                terminal.graphics.invalidate_cell_cache();
+                terminal.replace_footer_graphics(&bytes, cancel)
+            })
         })
     }
 
