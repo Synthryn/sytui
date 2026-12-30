@@ -332,3 +332,38 @@ fn an_updated_layout_is_the_one_a_fresh_tree_gets() {
         }
     }
 }
+
+/// A row that grows above a scrolled view by a part of a cell moves nothing that shows.
+#[test]
+fn content_growing_above_a_scrolled_view_leaves_what_it_shows_on_its_pixels() {
+    let mut mutations = root(&[("overflow-y", text("scroll"))]);
+    mutations.push(Mutation::SetProperty {
+        handle: handle(1),
+        name: BoundedText::try_from_str("offsetRow", MAX_TEXT_BYTES).expect("name"),
+        value: PropertyValue::Integer(5),
+    });
+    for row in 2..12 {
+        mutations.extend([
+            Mutation::CreateView { handle: handle(row), parent: handle(1) },
+            style(handle(row), "height", px(40)),
+            style(handle(row), "flex-shrink", PropertyValue::Integer(0)),
+            Mutation::Append { parent: handle(1), child: handle(row) },
+        ]);
+    }
+    let mut engine = engine(mutations, true);
+    let tops = |layout: &LayoutResult| {
+        let (_, exact) = layout.placements.exact().expect("solved in pixels");
+        exact.iter().filter(|box_| (4..12).contains(&box_.id)).map(|box_| box_.rect.y).collect()
+    };
+    let before: Vec<i32> = tops(&engine.layout(viewport()).expect("layout"));
+    // 110 pixels are scrolled away and a row is 55 high, so the third row is the first to show.
+    assert_eq!(before.first(), Some(&0));
+    for (step, height) in [(2, 45), (3, 33), (4, 61)] {
+        let transaction = TransactionId::new(step).expect("transaction");
+        let grown = vec![style(handle(2), "height", px(height)), Mutation::Commit { transaction }];
+        let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, grown).expect("batch");
+        engine.apply_batch(&batch).expect("batch applies");
+        let after: Vec<i32> = tops(&engine.layout(viewport()).expect("layout"));
+        assert_eq!(after, before, "the first row is {height} CSS pixels high");
+    }
+}
