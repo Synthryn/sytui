@@ -27,6 +27,8 @@ pub(super) struct Screen {
     column: usize,
     /// DEC private mode 7: off, what runs past the last column overwrites it.
     autowrap: bool,
+    /// As `WezTerm` does, a change of width moves a cursor in the first column one row up.
+    pub(super) lifts_first_column: bool,
 }
 
 impl Screen {
@@ -38,6 +40,7 @@ impl Screen {
             row: 0,
             column: 0,
             autowrap: true,
+            lifts_first_column: false,
         }
     }
 
@@ -176,6 +179,7 @@ impl Screen {
     /// scrollback.
     pub(super) fn resize(&mut self, columns: u16, rows: u16) {
         let (columns, rows) = (usize::from(columns), usize::from(rows));
+        let lifted = self.lifts_first_column && self.column == 0 && columns != self.columns;
         let cursor = self.history.len() + self.row;
         let mut old: Vec<Line> = self.history.drain(..).chain(self.lines.drain(..)).collect();
         while old.len() > cursor + 1 && old.last().is_some_and(Line::is_blank) {
@@ -214,6 +218,10 @@ impl Screen {
         self.lines = new;
         self.row = self.row.saturating_sub(first);
         self.columns = columns;
+        if lifted && self.row > 0 {
+            self.row -= 1;
+            self.column = columns;
+        }
     }
 }
 

@@ -115,12 +115,30 @@ impl SplitFooter {
         })
     }
 
+    /// Keep the resting cursor out of the first column: `WezTerm` moves a cursor there one row up
+    /// when the width changes, and what is erased from it would take the line above the footer.
+    fn park(&mut self, out: &mut Vec<u8>) {
+        if self.placed.is_some() && self.cursor.column == 0 {
+            out.extend_from_slice(b"\x1b[2G");
+            self.cursor.column = 1;
+        }
+    }
+
     /// Move to the top of a footer the terminal reflowed to `columns`.
     fn home_after_resize(&mut self, out: &mut Vec<u8>, columns: u16) {
         let row = self
             .reflowed(self.cursor.row, columns)
             .saturating_add(self.cursor.column / columns.max(1));
         bytes::to_top(out, row);
+        // Only a caret can rest in the first column (see `park`). Unless the terminal is known to
+        // keep it on its row, the clear starts a row lower: a footer row may be left behind,
+        // never a written line erased.
+        if self.cursor.column == 0
+            && self.freed_rows != FreedRows::Unscrolled
+            && self.placed.is_some_and(|(old_columns, _)| old_columns != columns)
+        {
+            csi(out, 1, 'B');
+        }
         self.cursor = Cell::default();
         self.at_bottom = false;
         self.pushed = 0;
@@ -219,6 +237,7 @@ impl SplitFooter {
         if !caret || drawn.clipped {
             bytes::to_top(&mut out, self.cursor.row);
             self.cursor = Cell::default();
+            self.park(&mut out);
         }
         self.repaint = false;
         out
@@ -622,7 +641,8 @@ impl NativeTerminal {
         let footer = self
             .footer_mut()
             .ok_or_else(|| BindingError::invalid_state("native terminal is not a split footer"))?;
-        let bytes = operation(footer, size);
+        let mut bytes = operation(footer, size);
+        footer.park(&mut bytes);
         self.write_split_bytes(bytes, cancel)
     }
 
