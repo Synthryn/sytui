@@ -9,6 +9,8 @@ import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./pointer-shape-pty-child.mjs", import.meta.url));
 const QUERY = "\u001b]22;?__current__\u001b\\";
+/** Primary device attributes, which ends each batch of questions the app asks. */
+const ATTRIBUTES = "\u001b[c";
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 test(
@@ -35,13 +37,19 @@ test(
     });
     let output = "";
     let answered = false;
+    let attributes = 0;
     let exited = false;
     terminal.onData((chunk) => {
       output += chunk;
       if (!answered && output.includes(QUERY)) {
         answered = true;
-        terminal.write("\u001b]22:0\u001b\\\u001b[?62;22c");
+        terminal.write("\u001b]22:0\u001b\\");
       }
+      // A terminal answers every one, also when it knows none of the questions before it. One left
+      // unanswered keeps the graphics proof open: the first frames are then laid out for pixels,
+      // with shorter controls, and the rows move under the pointer when the proof times out.
+      const asked = output.split(ATTRIBUTES).length - 1;
+      for (; attributes < asked; attributes += 1) terminal.write("\u001b[?62;22c");
     });
     terminal.onExit(() => {
       exited = true;
