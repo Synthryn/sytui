@@ -38,6 +38,12 @@ const doc: ComponentDoc = {
   ],
   props: [
     {
+      name: "size",
+      type: '"small" | "default" | "large" | "icon"',
+      default: '"default"',
+      description: "The height of its controls.",
+    },
+    {
       name: "id",
       type: "string",
       description: "Element id; inside a ToggleButtonGroup it is the button's key and is required.",

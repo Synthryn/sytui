@@ -2,6 +2,8 @@ import type { StateAxes } from "../shared/axes.ts";
 import * as choice from "./choice.axes.tsx";
 import * as collections from "./collections.axes.tsx";
 import * as display from "./display.axes.tsx";
+import * as layout from "./layout.axes.tsx";
+import * as fields from "../text-field/text-field.axes.tsx";
 import * as overlay from "./overlay.axes.tsx";
 import * as values from "./values.axes.tsx";
 
@@ -23,7 +25,7 @@ export const AXES: Readonly<Record<string, StateAxes>> = {
   "color-slider": values.colorSliderAxes,
   "color-swatch": values.colorSwatchAxes,
   "color-swatch-picker": values.colorSwatchPickerAxes,
-  "combo-box": values.comboBoxAxes,
+  "combo-box": fields.comboBoxAxes,
   "command-palette": overlay.commandPaletteAxes,
   "date-field": values.dateFieldAxes,
   "date-picker": values.datePickerAxes,
@@ -36,6 +38,7 @@ export const AXES: Readonly<Record<string, StateAxes>> = {
   "grid-list": collections.gridListAxes,
   group: display.groupAxes,
   heading: display.headingAxes,
+  "hover-card": overlay.hoverCardAxes,
   icon: display.iconAxes,
   image: display.imageAxes,
   keyboard: display.keyboardAxes,
@@ -47,17 +50,21 @@ export const AXES: Readonly<Record<string, StateAxes>> = {
   "menu-trigger": overlay.menuTriggerAxes,
   meter: values.meterAxes,
   modal: overlay.modalAxes,
-  "number-field": values.numberFieldAxes,
+  "number-field": fields.numberFieldAxes,
   popover: overlay.popoverAxes,
   "progress-bar": values.progressBarAxes,
   "radio-group": choice.radioGroupAxes,
   "range-calendar": values.rangeCalendarAxes,
+  "resizable-panel-group": layout.resizableAxes,
   "scroll-panel": display.scrollPanelAxes,
-  "search-field": values.searchFieldAxes,
+  "search-field": fields.searchFieldAxes,
   "selection-indicator": display.selectionIndicatorAxes,
   separator: collections.separatorAxes,
   "shared-element-transition": display.sharedElementAxes,
   sheet: overlay.sheetAxes,
+  sidebar: layout.sidebarAxes,
+  "sidebar-item": layout.sidebarItemAxes,
+  "sidebar-trigger": layout.sidebarTriggerAxes,
   skeleton: display.skeletonAxes,
   slider: values.sliderAxes,
   spinner: display.spinnerAxes,
@@ -70,6 +77,7 @@ export const AXES: Readonly<Record<string, StateAxes>> = {
   "text-area": values.textAreaAxes,
   "time-field": values.timeFieldAxes,
   toast: overlay.toastAxes,
+  "token-field": layout.tokenFieldAxes,
   "toggle-button": choice.toggleButtonAxes,
   "toggle-button-group": choice.toggleButtonGroupAxes,
   toolbar: collections.toolbarAxes,

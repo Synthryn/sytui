@@ -121,6 +121,7 @@ const doc: ComponentDoc = {
     },
   ],
   props: [
+    { name: "isExpanded", type: "boolean", description: "On SidebarProvider: whether it is open." },
     { name: "id", type: "string", description: "Element id." },
     {
       name: "side",

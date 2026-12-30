@@ -27,6 +27,7 @@ function Block(props: {
   down: readonly AxisValue[];
   columns: Columns;
   first: boolean;
+  tall: number | undefined;
   specimen: (size: AxisValue, across: AxisValue, down: AxisValue) => ReactElement | null;
 }): ReactElement {
   const { size, across, down, columns } = props;
@@ -37,7 +38,9 @@ function Block(props: {
   return (
     <div className="relative flex flex-col">
       {props.first ? null : <Hairline edge="top" />}
-      <div className={`relative flex flex-row items-center px-4 ${pixels ? "h-8" : "h-12"}`}>
+      <div
+        className={`relative flex flex-row items-center px-4 ${pixels ? "min-h-8" : "min-h-12"}`}
+      >
         <Hairline edge="bottom" />
         <div className="shrink-0" style={ch(columns.row)}>
           <span className={`font-medium text-foreground ${small}`}>{props.title}</span>
@@ -50,7 +53,13 @@ function Block(props: {
       </div>
       <div className={`flex flex-col px-4 ${gap} ${pixels ? "py-4" : "pb-4"}`}>
         {down.map((line) => (
-          <div key={line.id} className="flex flex-row items-center">
+          <div
+            key={line.id}
+            className="flex flex-row items-center"
+            {...(props.tall === undefined
+              ? {}
+              : { style: { minHeight: `${String(props.tall)}lh` } })}
+          >
             <div className="shrink-0" style={ch(columns.row)}>
               <span className={`text-muted-foreground ${small}`}>
                 {down.length > 1 ? line.label : ""}
@@ -78,8 +87,9 @@ function Block(props: {
 export function StateGrid({ axes, name }: { axes: StateAxes; name: string }): ReactElement {
   const { width } = useLook();
   const turned = axes.across === "rows";
-  const across = turned ? axes.rows : axes.states;
-  const down = turned ? axes.states : axes.rows;
+  const states = axes.states.filter((state) => state.playOnly !== true);
+  const across = turned ? axes.rows : states;
+  const down = turned ? states : axes.rows;
   const row = Math.max(longest(axes.sizes), down.length > 1 ? longest(down) : 0) + 4;
   const room = width - 4 - row;
   const bands = bandsOf(across, Math.floor(room / axes.cell));
@@ -91,22 +101,27 @@ export function StateGrid({ axes, name }: { axes: StateAxes; name: string }): Re
       : axes.render({ row: (turned ? head : line).id, size: at.id, state });
   };
   return (
-    <Panel label={`${name} states`}>
-      {axes.sizes.flatMap((size, order) =>
-        bands.map((columns, at) => (
-          <Block
-            key={`${size.id}-${String(at)}`}
-            title={at === 0 ? size.label : ""}
-            size={size}
-            across={columns}
-            down={down}
-            columns={{ row, cell }}
-            first={order === 0 && at === 0}
-            specimen={specimen}
-          />
-        )),
-      )}
-    </Panel>
+    // The specimens are pictures of states, so Tab passes them all. The mark is what the library's
+    // own one-stop widgets set; it has no public name yet.
+    <div className="flex flex-col" data-content-out-of-tab-order="true">
+      <Panel label={`${name} states`}>
+        {axes.sizes.flatMap((size, order) =>
+          bands.map((columns, at) => (
+            <Block
+              key={`${size.id}-${String(at)}`}
+              title={at === 0 ? size.label : ""}
+              size={size}
+              across={columns}
+              down={down}
+              columns={{ row, cell }}
+              first={order === 0 && at === 0}
+              tall={axes.tall}
+              specimen={specimen}
+            />
+          )),
+        )}
+      </Panel>
+    </div>
   );
 }
 
@@ -123,6 +138,6 @@ export function countOf(axes: StateAxes): string {
     // A row or size name such as "Keys" is already a plural.
     ...(axes.rows.length === 1 ? [] : [part(axes.rows.length, row, plural(row))]),
     part(axes.sizes.length, size, plural(size)),
-    part(axes.states.length, "state", "states"),
+    part(axes.states.filter((state) => state.playOnly !== true).length, "state", "states"),
   ].join(" · ");
 }

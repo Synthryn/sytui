@@ -28,6 +28,7 @@ import {
   type StateProps,
   type StateValue,
 } from "../shared/axes.ts";
+import { useFieldHeld } from "../shared/held.ts";
 import { useLook } from "../../chrome.tsx";
 
 type Kind = "text" | "search" | "number" | "select" | "combo";
@@ -58,38 +59,22 @@ const FIELD_FLAGS = statesOf<InputRenderProps>()({
   isRequired: { omit: "Only the label shows it." },
 });
 const [EMPTY, ...REST] = FIELD_FLAGS;
-const fieldStates: readonly StateValue[] = [
-  ...(EMPTY === undefined ? [] : [{ ...EMPTY, id: "empty", label: "Empty" }]),
-  FILLED,
-  ...REST,
-];
-
 const PRESSED: StateValue = {
   id: "isPressed",
   label: "Pressed",
   kind: "held",
   props: { "data-pressed": "true" },
 };
+const fieldStates: readonly StateValue[] = [
+  ...(EMPTY === undefined ? [] : [{ ...EMPTY, id: "empty", label: "Empty" }]),
+  FILLED,
+  ...REST.flatMap((state) => (state.id === "isHovered" ? [state, PRESSED] : [state])),
+];
 
 const kindOf = (row: string): Kind =>
   row === "search" || row === "number" || row === "select" || row === "combo" ? row : "text";
 const sizeOf = (size: string): FieldSize =>
   size === "small" || size === "large" ? size : "default";
-
-/**
- * A field draws its focus from the real one (`focus:`, `focus-within:`), which one field at a time
- * can have. These are the same classes without the condition.
- */
-function useHeld(size: FieldSize, props: StateProps): string {
-  const { pixels } = useLook();
-  if (props["data-hovered"] === "true")
-    return pixels
-      ? "bg-hover"
-      : `bg-hover text-foreground ${size === "small" ? "" : "border-hover"}`;
-  if (props["data-focus-visible"] !== "true") return "";
-  if (pixels) return "inset-ring-2 inset-ring-ring";
-  return size === "small" ? "bg-ring text-ring-foreground underline" : "border-ring";
-}
 
 const WORDS = {
   text: { value: "Ada Moreno", hint: "Your name", label: "Display name" },
@@ -129,7 +114,7 @@ function Field(props: {
   const { kind, size, filled, state } = props;
   const { pixels } = useLook();
   const live = props.live === true;
-  const held = useHeld(size, state);
+  const held = useFieldHeld(size !== "small", state);
   const { value, hint, label } = WORDS[kind];
   const width = live ? "w-[36ch]" : "w-[17ch]";
   const box = `flex flex-col ${width}`;
@@ -139,7 +124,6 @@ function Field(props: {
     ...(live ? {} : { "aria-label": props.name ?? label }),
   };
   const readOnly = state.isReadOnly === true ? { isReadOnly: true } : {};
-  const tab = { excludeFromTabOrder: !live };
   const caption: ReactNode = live ? <Label>{label}</Label> : null;
   // On cells a focused or invalid field is a bright fill: there the icon takes the field's own colour.
   const icon = (name: "search" | "chevron-down"): ReactElement => (
@@ -149,6 +133,7 @@ function Field(props: {
     return (
       <Select
         {...flags}
+        {...readOnly}
         {...props.open}
         size={size}
         placeholder={hint}
@@ -156,7 +141,7 @@ function Field(props: {
         className={box}
       >
         {caption}
-        <Button {...state} {...tab} className="w-full">
+        <Button {...state} className="w-full">
           <SelectValue />
           {icon("chevron-down")}
         </Button>
@@ -173,8 +158,8 @@ function Field(props: {
       >
         {caption}
         <Group size={size} className={held}>
-          <Input placeholder={hint} {...tab} />
-          <Button size="small" variant="quiet" excludeFromTabOrder className="px-0">
+          <Input placeholder={hint} />
+          <Button size="small" variant="quiet" excludeFromTabOrder={!live} className="px-0">
             {icon("chevron-down")}
           </Button>
         </Group>
@@ -192,7 +177,7 @@ function Field(props: {
       >
         {caption}
         <Group size={size} className={held}>
-          <Input placeholder={hint} {...tab} />
+          <Input placeholder={hint} />
           <Button slot="decrement" className="px-0">
             <Icon name="minus" />
           </Button>
@@ -208,14 +193,14 @@ function Field(props: {
         {caption}
         <Group size={size} className={held}>
           {icon("search")}
-          <Input placeholder={hint} {...tab} />
+          <Input placeholder={hint} />
         </Group>
       </SearchField>
     );
   return (
     <TextField {...flags} {...readOnly} defaultValue={filled ? value : ""} className={box}>
       {caption}
-      <Input size={size} placeholder={hint} {...tab} className={held} />
+      <Input size={size} placeholder={hint} className={held} />
       {live ? (
         <Text slot="description" className={pixels ? "text-sm text-muted-foreground" : ""}>
           Shown next to your comments.
@@ -225,17 +210,15 @@ function Field(props: {
   );
 }
 
-const render = ({ row, size, state }: Specimen): ReactElement | null =>
-  // A Select has no read-only state.
-  row === "select" && state.props.isReadOnly === true ? null : (
-    <Field
-      kind={kindOf(row)}
-      size={sizeOf(size)}
-      filled={state.id !== "empty" && state.id !== "default"}
-      state={state.props}
-      name={`${WORDS[kindOf(row)].label}, ${size}, ${state.label.toLowerCase()}`}
-    />
-  );
+const render = ({ row, size, state }: Specimen): ReactElement => (
+  <Field
+    kind={kindOf(row)}
+    size={sizeOf(size)}
+    filled={state.id !== "empty" && state.id !== "default"}
+    state={state.props}
+    name={`${WORDS[kindOf(row)].label}, ${size}, ${state.label.toLowerCase()}`}
+  />
+);
 
 /** One tag a line, as an editor would format it. */
 const lines = (open: string, close: string, ...inside: readonly string[]): string =>
@@ -301,13 +284,13 @@ const axesFor = (rows: readonly AxisValue[], states: readonly StateValue[]): Sta
 /** Every one-line field of the library in one grid: they share their heights, edges and states. */
 export const fieldAxes: StateAxes = axesFor(kinds, fieldStates);
 
-/** `Select` alone: it can be pressed, and it has no read-only state. */
-export const selectAxes: StateAxes = {
-  ...axesFor(
-    kinds.filter((kind) => kind.id === "select"),
-    fieldStates.flatMap((state) =>
-      state.id === "isReadOnly" ? [] : state.id === "isHovered" ? [state, PRESSED] : [state],
-    ),
-  ),
-  opens: true,
-};
+const only = (kind: Kind): StateAxes =>
+  axesFor(
+    kinds.filter(({ id }) => id === kind),
+    fieldStates,
+  );
+
+export const searchFieldAxes: StateAxes = only("search");
+export const numberFieldAxes: StateAxes = only("number");
+export const comboBoxAxes: StateAxes = only("combo");
+export const selectAxes: StateAxes = { ...only("select"), opens: true };

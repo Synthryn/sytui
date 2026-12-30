@@ -92,6 +92,7 @@ function boxOf(handle: TestHandle): Box {
 async function draw(axes: StateAxes, size: AxisValue) {
   const cells = axes.rows.flatMap((row) =>
     axes.states.flatMap((state) => {
+      if (state.playOnly === true) return [];
       const node = axes.render({ row: row.id, size: size.id, state });
       return node === null ? [] : [{ id: `${row.id}/${state.id}`, row: row.id, state, node }];
     }),
@@ -120,7 +121,7 @@ async function draw(axes: StateAxes, size: AxisValue) {
     </div>,
     {
       columns: axes.cell + UNBOUND + 4,
-      rows: cells.length * 18 + 8,
+      rows: cells.length * 24 + 8,
       tailwind: { theme: componentThemeCss() },
     },
   );
@@ -250,17 +251,19 @@ describe.each(pages)("%s", (_name, axes) => {
     const changed: string[] = [];
     for (const size of axes.sizes) {
       const { drawn, view } = await draw(axes, size);
-      const heights = (cell: Drawn): string =>
-        cell.controls
-          .map((control) => `${control.role ?? ""}:${String(boxOf(control).height)}`)
-          .join(" ");
+      const heights = (cell: Drawn): string[] =>
+        cell.controls.map((control) => `${control.role ?? ""}:${String(boxOf(control).height)}`);
       const rest = new Map(
         drawn.filter((cell) => cell.state.kind === "rest").map((cell) => [cell.row, heights(cell)]),
       );
+      // A state may take a control away, as read-only does a token's remove button; none may
+      // change a height.
       for (const cell of drawn) {
         const expected = rest.get(cell.row);
-        if (expected !== undefined && heights(cell) !== expected)
-          changed.push(`${size.id} ${cell.id}: ${heights(cell)} instead of ${expected}`);
+        if (expected !== undefined && heights(cell).some((height) => !expected.includes(height)))
+          changed.push(
+            `${size.id} ${cell.id}: ${heights(cell).join(" ")} instead of ${expected.join(" ")}`,
+          );
       }
       await view.unmount();
     }
@@ -268,7 +271,14 @@ describe.each(pages)("%s", (_name, axes) => {
   });
 });
 
-const sized = pages.filter(([, axes]) => axes.sizes.some((size) => size.id === "small"));
+/**
+ * Specimens that are more than controls: rows of a table, the panel under a tab list, several
+ * lines of text, a box that grows with its tokens. Their controls are still checked above.
+ */
+const GROWS = ["Table", "Tabs", "TextArea", "TokenField"];
+const sized = pages.filter(
+  ([name, axes]) => !GROWS.includes(name) && axes.sizes.some((size) => size.id === "small"),
+);
 
 describe("one height per size name", () => {
   it.each(sized)("%s is built from controls of that height", async (_name, axes) => {

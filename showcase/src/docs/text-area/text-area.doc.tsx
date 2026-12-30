@@ -85,6 +85,13 @@ const doc: ComponentDoc = {
     },
   ],
   props: [
+    {
+      name: "size",
+      type: '"small" | "default" | "large"',
+      default: '"default"',
+      description: "The height of the box while the text fits one line.",
+    },
+    { name: "isRequired", type: "boolean", default: "false", description: "Needs a value." },
     { name: "value", type: "string", description: "The controlled value." },
     { name: "defaultValue", type: "string", description: "The initial value when uncontrolled." },
     {

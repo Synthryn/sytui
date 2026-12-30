@@ -4,6 +4,8 @@ import {
   CalendarCell,
   CalendarGrid,
   CalendarGridBody,
+  CalendarGridHeader,
+  CalendarHeaderCell,
   ColorArea,
   ColorField,
   ColorPicker,
@@ -12,25 +14,21 @@ import {
   ColorSwatchPicker,
   ColorSwatchPickerItem,
   ColorThumb,
-  ComboBox,
   DateField,
   DateInput,
   DatePicker,
   DateRangePicker,
+  DateSegment,
   FieldError,
   Group,
   Heading,
   Icon,
   Input,
   Label,
-  ListBox,
-  ListBoxItem,
   Meter,
-  NumberField,
   Popover,
   ProgressBar,
   RangeCalendar,
-  SearchField,
   Slider,
   SliderTrack,
   SliderThumb,
@@ -40,223 +38,296 @@ import {
   type FieldSize,
 } from "@synthryn/sytui";
 import { CalendarDate, Time } from "@internationalized/date";
-import { axesOf, every, flagsOf, REST, type StateValue, PRESS_TO_OPEN } from "../shared/axes.ts";
+import type { ReactElement } from "react";
+import {
+  axesOf,
+  every,
+  propState,
+  flagsOf,
+  marksOf,
+  DISABLED,
+  POINTED,
+  REST,
+  PRESS_TO_OPEN,
+  type StateProps,
+  type StateValue,
+} from "../shared/axes.ts";
+import { useFieldHeld, useThumbHeld } from "../shared/held.ts";
 
-const prop = (id: "isDisabled" | "isInvalid" | "isReadOnly", label: string): StateValue => ({
-  id,
-  label,
-  kind: "prop",
-  props: { [id]: true },
-});
-const DISABLED = prop("isDisabled", "Disabled");
-const INVALID = prop("isInvalid", "Invalid");
-const READ_ONLY = prop("isReadOnly", "Read-only");
-const EDITABLE: readonly StateValue[] = [REST, DISABLED, INVALID, READ_ONLY];
+const INVALID = propState("isInvalid", "Invalid");
+const READ_ONLY = propState("isReadOnly", "Read-only");
+const REQUIRED = propState("isRequired", "Required");
+/** A state the component draws like rest: a switch in the playground, no column. */
+const unseen = (state: StateValue): StateValue => ({ ...state, playOnly: true });
+const CALENDAR_STATES: readonly StateValue[] = [
+  ...POINTED,
+  DISABLED,
+  unseen(INVALID),
+  unseen(READ_ONLY),
+];
+
+const [, HOVER, , FOCUS] = POINTED;
+/** A field takes the pointer and the keyboard as a whole; it has no press. */
+const FIELD_STATES: readonly StateValue[] = [
+  REST,
+  ...(HOVER === undefined ? [] : [HOVER]),
+  ...(FOCUS === undefined ? [] : [FOCUS]),
+  DISABLED,
+  INVALID,
+  READ_ONLY,
+];
 
 const sizes = every<FieldSize>()({ small: "Small", default: "Default", large: "Large" });
 const sizeOf = (id: string): FieldSize => (id === "small" || id === "large" ? id : "default");
 
-const day = new CalendarDate(2026, 6, 10);
+// The fourteenth of June 2026 is a Sunday, one of the days that cannot be picked.
+const day = new CalendarDate(2026, 6, 14);
 const weekend = (date: { day: number }): boolean => date.day % 7 < 2;
-const range = { start: day, end: day.add({ days: 3 }) };
+const range = { start: day.add({ days: -2 }), end: day.add({ days: 1 }) };
 const UNAVAILABLE: StateValue = {
   id: "isDateUnavailable",
   label: "Days that cannot be picked",
   kind: "prop",
-  props: {},
+  props: { isDateUnavailable: weekend },
 };
 
-const month = (
-  <Calendar aria-label="Day" className="flex flex-col w-fit">
-    <Heading />
+/** The day a held pointer or keyboard is on. */
+const HELD_DAY = 18;
+
+/** The month, its weekday names and the arrows: the same parts as the examples. */
+const monthParts = (marks: StateProps): ReactElement => (
+  <>
+    <div className="flex items-center">
+      <Button slot="previous">
+        <Icon name="chevron-left" />
+      </Button>
+      <div className="flex flex-1 justify-center">
+        <Heading className="font-bold" />
+      </div>
+      <Button slot="next">
+        <Icon name="chevron-right" />
+      </Button>
+    </div>
     <CalendarGrid>
-      <CalendarGridBody>{(date: CalendarDate) => <CalendarCell date={date} />}</CalendarGridBody>
+      <CalendarGridHeader>
+        {(name: string) => <CalendarHeaderCell>{name}</CalendarHeaderCell>}
+      </CalendarGridHeader>
+      <CalendarGridBody>
+        {(date: CalendarDate) => (
+          <CalendarCell date={date} {...(date.day === HELD_DAY ? marks : {})} />
+        )}
+      </CalendarGridBody>
     </CalendarGrid>
-  </Calendar>
+  </>
 );
 
+/** Only the authored props of a held or set state; the marks go to the part that shows them. */
+const authored = (props: StateProps): StateProps =>
+  Object.fromEntries(Object.entries(props).filter(([name]) => !name.startsWith("data-")));
+
 export const calendarAxes = axesOf({
-  states: [...EDITABLE, UNAVAILABLE],
+  states: [...CALENDAR_STATES, UNAVAILABLE],
   cell: 37,
   draw: (_row, _size, props) => (
-    <Calendar aria-label="Day" defaultValue={day} className="flex flex-col w-fit" {...props}>
-      <Heading />
-      <CalendarGrid>
-        <CalendarGridBody>{(date: CalendarDate) => <CalendarCell date={date} />}</CalendarGridBody>
-      </CalendarGrid>
+    <Calendar
+      aria-label="Day"
+      defaultValue={day.add({ days: -4 })}
+      className="flex flex-col w-fit"
+      {...authored(props)}
+    >
+      {monthParts(marksOf(props))}
     </Calendar>
   ),
-  code: (_row, _size, props) => `<Calendar${flagsOf(props)}>…</Calendar>`,
+  code: (_row, _size, props) => `<Calendar${flagsOf(props)}>
+  <Button slot="previous" /> <Heading /> <Button slot="next" />
+  <CalendarGrid>
+    <CalendarGridBody>{(date) => <CalendarCell date={date} />}</CalendarGridBody>
+  </CalendarGrid>
+</Calendar>`,
 });
 
 export const rangeCalendarAxes = axesOf({
-  states: EDITABLE,
+  states: [...CALENDAR_STATES, UNAVAILABLE],
   cell: 37,
   draw: (_row, _size, props) => (
     <RangeCalendar
       aria-label="Stay"
-      defaultValue={range}
+      defaultValue={{ start: day.add({ days: -5 }), end: day.add({ days: -3 }) }}
       className="flex flex-col w-fit"
-      {...props}
+      {...authored(props)}
     >
-      <Heading />
-      <CalendarGrid>
-        <CalendarGridBody>{(date: CalendarDate) => <CalendarCell date={date} />}</CalendarGridBody>
-      </CalendarGrid>
+      {monthParts(marksOf(props))}
     </RangeCalendar>
   ),
-  code: (_row, _size, props) => `<RangeCalendar${flagsOf(props)}>…</RangeCalendar>`,
+  code: (_row, _size, props) => `<RangeCalendar${flagsOf(props)}>
+  <Button slot="previous" /> <Heading /> <Button slot="next" />
+  <CalendarGrid>
+    <CalendarGridBody>{(date) => <CalendarCell date={date} />}</CalendarGridBody>
+  </CalendarGrid>
+</RangeCalendar>`,
 });
+
+/** The segments of a date or time; a held focus shows on the field and on one segment. */
+function Segments(props: { size: FieldSize; state: StateProps; slot?: string }): ReactElement {
+  const held = useFieldHeld(props.size !== "small", props.state);
+  const marks = marksOf(props.state);
+  return (
+    <DateInput
+      size={props.size}
+      className={held}
+      {...(props.slot === undefined ? {} : { slot: props.slot })}
+    >
+      {(segment) => (
+        <DateSegment
+          segment={segment}
+          {...(segment.type === "day" || segment.type === "minute" ? marks : {})}
+        />
+      )}
+    </DateInput>
+  );
+}
 
 export const dateFieldAxes = axesOf({
   sizes,
-  states: [...EDITABLE, UNAVAILABLE],
+  states: [...FIELD_STATES, UNAVAILABLE],
+  omitted: { isRequired: { omit: "Only the label shows it." } },
   cell: 22,
   draw: (_row, size, props) => (
-    <DateField aria-label="Day" defaultValue={day} isDateUnavailable={weekend} {...props}>
-      <DateInput size={sizeOf(size)} />
+    <DateField aria-label="Day" defaultValue={day} validationBehavior="aria" {...authored(props)}>
+      <Segments size={sizeOf(size)} state={props} />
       <FieldError />
     </DateField>
   ),
   code: (_row, size, props) =>
-    `<DateField${flagsOf(props)}><DateInput size="${size}" /></DateField>`,
+    `<DateField${flagsOf(props)}>\n  <DateInput${size === "default" ? "" : ` size="${size}"`} />\n</DateField>`,
 });
 
 export const timeFieldAxes = axesOf({
-  states: EDITABLE,
+  sizes,
+  states: FIELD_STATES,
+  omitted: { isRequired: { omit: "Only the label shows it." } },
   cell: 18,
-  draw: (_row, _size, props) => (
-    <TimeField aria-label="Alarm" defaultValue={new Time(14, 30)} {...props}>
-      <DateInput />
+  draw: (_row, size, props) => (
+    <TimeField aria-label="Alarm" defaultValue={new Time(14, 30)} {...authored(props)}>
+      <Segments size={sizeOf(size)} state={props} />
       <FieldError />
     </TimeField>
   ),
-  code: (_row, _size, props) => `<TimeField${flagsOf(props)}>…</TimeField>`,
+  code: (_row, size, props) =>
+    `<TimeField${flagsOf(props)}>\n  <DateInput${size === "default" ? "" : ` size="${size}"`} />\n</TimeField>`,
 });
 
+/** The bordered box of a picker: its segments and the button that opens the calendar. */
+function PickerGroup(props: {
+  size: FieldSize;
+  state: StateProps;
+  children: ReactElement;
+}): ReactElement {
+  const held = useFieldHeld(props.size !== "small", props.state);
+  return (
+    <Group size={props.size} className={held}>
+      {props.children}
+      <Button aria-label="Open the calendar">
+        <Icon name="chevron-down" />
+      </Button>
+    </Group>
+  );
+}
+
 export const datePickerAxes = axesOf({
-  omitted: PRESS_TO_OPEN,
+  omitted: { ...PRESS_TO_OPEN, isRequired: { omit: "Only the label shows it." } },
   opens: true,
-  states: [...EDITABLE, UNAVAILABLE],
+  sizes,
+  states: [...FIELD_STATES, UNAVAILABLE],
   cell: 28,
-  draw: (_row, _size, props, live, open) => (
+  draw: (_row, size, props, open) => (
     <DatePicker
       aria-label="Day"
       defaultValue={day}
-      isDateUnavailable={weekend}
-      {...props}
+      validationBehavior="aria"
+      {...authored(props)}
       {...open}
     >
-      <Group>
+      <PickerGroup size={sizeOf(size)} state={props}>
         <DateInput />
-        <Button excludeFromTabOrder={!live}>
-          <Icon name="chevron-down" />
-        </Button>
-      </Group>
-      <Popover>{month}</Popover>
+      </PickerGroup>
+      <Popover>
+        <Calendar aria-label="Day" className="flex flex-col gap-1 w-fit">
+          {monthParts({})}
+        </Calendar>
+      </Popover>
     </DatePicker>
   ),
-  code: (_row, _size, props) => `<DatePicker${flagsOf(props)}>…</DatePicker>`,
+  code: (_row, size, props) => `<DatePicker${flagsOf(props)}>
+  <Group${size === "default" ? "" : ` size="${size}"`}>
+    <DateInput />
+    <Button><Icon name="chevron-down" /></Button>
+  </Group>
+  <Popover>
+    <Calendar>…</Calendar>
+  </Popover>
+</DatePicker>`,
 });
 
 export const dateRangePickerAxes = axesOf({
-  omitted: PRESS_TO_OPEN,
+  omitted: { ...PRESS_TO_OPEN, isRequired: { omit: "Only the label shows it." } },
   opens: true,
-  states: [...EDITABLE, UNAVAILABLE],
+  sizes,
+  states: [...FIELD_STATES, UNAVAILABLE],
   cell: 40,
-  draw: (_row, _size, props, live, open) => (
+  draw: (_row, size, props, open) => (
     <DateRangePicker
       aria-label="Stay"
       defaultValue={range}
-      isDateUnavailable={weekend}
-      {...props}
+      validationBehavior="aria"
+      {...authored(props)}
       {...open}
     >
-      <Group>
-        <DateInput slot="start" />
-        <DateInput slot="end" />
-        <Button excludeFromTabOrder={!live}>
-          <Icon name="chevron-down" />
-        </Button>
-      </Group>
+      <PickerGroup size={sizeOf(size)} state={props}>
+        <>
+          <DateInput slot="start" />
+          <span>→</span>
+          <DateInput slot="end" />
+        </>
+      </PickerGroup>
       <Popover>
-        <RangeCalendar aria-label="Stay">
-          <Heading />
-          <CalendarGrid>
-            <CalendarGridBody>
-              {(date: CalendarDate) => <CalendarCell date={date} />}
-            </CalendarGridBody>
-          </CalendarGrid>
+        <RangeCalendar aria-label="Stay" className="flex flex-col gap-1 w-fit">
+          {monthParts({})}
         </RangeCalendar>
       </Popover>
     </DateRangePicker>
   ),
-  code: (_row, _size, props) => `<DateRangePicker${flagsOf(props)}>…</DateRangePicker>`,
+  code: (_row, size, props) => `<DateRangePicker${flagsOf(props)}>
+  <Group${size === "default" ? "" : ` size="${size}"`}>
+    <DateInput slot="start" />
+    <span>→</span>
+    <DateInput slot="end" />
+    <Button><Icon name="chevron-down" /></Button>
+  </Group>
+  <Popover>
+    <RangeCalendar>…</RangeCalendar>
+  </Popover>
+</DateRangePicker>`,
 });
 
-export const comboBoxAxes = axesOf({
-  states: EDITABLE,
-  cell: 24,
-  draw: (_row, _size, props, live) => (
-    <ComboBox aria-label="Fruit" defaultInputValue="Apple" {...props}>
-      <Group>
-        <Input excludeFromTabOrder={!live} />
-        <Button excludeFromTabOrder={!live}>
-          <Icon name="chevron-down" />
-        </Button>
-      </Group>
-      <FieldError />
-      <Popover>
-        <ListBox>
-          <ListBoxItem id="apple">Apple</ListBoxItem>
-          <ListBoxItem id="pear">Pear</ListBoxItem>
-        </ListBox>
-      </Popover>
-    </ComboBox>
-  ),
-  code: (_row, _size, props) => `<ComboBox${flagsOf(props)}>…</ComboBox>`,
-});
-
-export const searchFieldAxes = axesOf({
-  states: EDITABLE,
-  cell: 24,
-  draw: (_row, _size, props, live) => (
-    <SearchField aria-label="Search" defaultValue="kitty" {...props}>
-      <Input excludeFromTabOrder={!live} />
-    </SearchField>
-  ),
-  code: (_row, _size, props) => `<SearchField${flagsOf(props)}><Input /></SearchField>`,
-});
-
-export const numberFieldAxes = axesOf({
-  states: EDITABLE,
-  cell: 24,
-  draw: (_row, _size, props, live) => (
-    <NumberField aria-label="Quantity" defaultValue={3} {...props}>
-      <Group>
-        <Input excludeFromTabOrder={!live} />
-        <Button slot="decrement" excludeFromTabOrder={!live}>
-          <Icon name="minus" />
-        </Button>
-        <Button slot="increment" excludeFromTabOrder={!live}>
-          <Icon name="plus" />
-        </Button>
-      </Group>
-    </NumberField>
-  ),
-  code: (_row, _size, props) => `<NumberField${flagsOf(props)}>…</NumberField>`,
-});
-
-export const textAreaAxes = axesOf({
-  states: EDITABLE,
-  cell: 22,
-  draw: (_row, _size, props, live) => (
-    <TextField aria-label="Notes" defaultValue={"First\nSecond"} {...props}>
-      <TextArea excludeFromTabOrder={!live} />
+function Notes(props: { size: FieldSize; state: StateProps }): ReactElement {
+  const held = useFieldHeld(props.size !== "small", props.state);
+  return (
+    <TextField aria-label="Notes" defaultValue={"First\nSecond"} {...authored(props.state)}>
+      <TextArea size={props.size} className={held} />
       <FieldError>Too short</FieldError>
     </TextField>
-  ),
-  code: (_row, _size, props) => `<TextField${flagsOf(props)}><TextArea /></TextField>`,
+  );
+}
+
+export const textAreaAxes = axesOf({
+  sizes,
+  states: FIELD_STATES,
+  omitted: { isRequired: { omit: "Only the label shows it." } },
+  cell: 22,
+  draw: (_row, size, props) => <Notes size={sizeOf(size)} state={props} />,
+  code: (_row, size, props) =>
+    `<TextField${flagsOf(props)}>\n  <TextArea${size === "default" ? "" : ` size="${size}"`} />\n</TextField>`,
 });
 
 export const fieldErrorAxes = axesOf({
@@ -264,43 +335,58 @@ export const fieldErrorAxes = axesOf({
   cell: 24,
   draw: (_row, _size, props) => (
     <TextField aria-label="Email" defaultValue="ada@" {...props}>
-      <Input excludeFromTabOrder />
+      <Input />
       <FieldError>Not an email address</FieldError>
     </TextField>
   ),
-  code: (_row, _size, props) => `<TextField${flagsOf(props)}><FieldError /></TextField>`,
+  code: (_row, _size, props) =>
+    `<TextField${flagsOf(props)}>\n  <Input />\n  <FieldError>Not an email address</FieldError>\n</TextField>`,
 });
 
 export const labelAxes = axesOf({
-  states: [REST, DISABLED, INVALID],
+  states: [REST, DISABLED, INVALID, REQUIRED],
   cell: 24,
   draw: (_row, _size, props) => (
     <TextField {...props}>
       <Label>Email</Label>
-      <Input excludeFromTabOrder />
+      <Input />
     </TextField>
   ),
-  code: (_row, _size, props) => `<TextField${flagsOf(props)}><Label>Email</Label></TextField>`,
+  code: (_row, _size, props) =>
+    `<TextField${flagsOf(props)}>\n  <Label>Email</Label>\n  <Input />\n</TextField>`,
 });
 
-export const colorFieldAxes = axesOf({
-  states: EDITABLE,
-  cell: 22,
-  draw: (_row, _size, props) => (
+function AccentField(props: { size: FieldSize; state: StateProps }): ReactElement {
+  const held = useFieldHeld(props.size !== "small", props.state);
+  return (
     <ColorPicker defaultValue="#e5484d">
-      <ColorField aria-label="Accent" {...props}>
-        <Group>
+      <ColorField aria-label="Accent" {...authored(props.state)}>
+        <Group size={props.size} className={held}>
           <ColorSwatch />
-          <Input excludeFromTabOrder />
+          <Input />
         </Group>
         <FieldError />
       </ColorField>
     </ColorPicker>
-  ),
-  code: (_row, _size, props) => `<ColorField${flagsOf(props)}>…</ColorField>`,
+  );
+}
+
+export const colorFieldAxes = axesOf({
+  sizes,
+  states: FIELD_STATES,
+  omitted: { isRequired: { omit: "Only the label shows it." } },
+  cell: 22,
+  draw: (_row, size, props) => <AccentField size={sizeOf(size)} state={props} />,
+  code: (_row, size, props) => `<ColorField${flagsOf(props)}>
+  <Group${size === "default" ? "" : ` size="${size}"`}>
+    <ColorSwatch />
+    <Input />
+  </Group>
+</ColorField>`,
 });
 
 export const colorPickerAxes = axesOf({
+  gridless: true,
   cell: 24,
   draw: () => (
     <ColorPicker defaultValue="#30a46c">
@@ -314,11 +400,33 @@ export const colorPickerAxes = axesOf({
       </div>
     </ColorPicker>
   ),
-  code: () => "<ColorPicker>…</ColorPicker>",
+  code: () => `<ColorPicker defaultValue="#30a46c">
+  <ColorSwatch />
+  <ColorSlider channel="hue" colorSpace="hsl">
+    <SliderTrack>
+      <ColorThumb />
+    </SliderTrack>
+  </ColorSlider>
+</ColorPicker>`,
 });
 
+const THUMB_STATES: readonly StateValue[] = [
+  REST,
+  ...(FOCUS === undefined ? [] : [FOCUS]),
+  unseen(DISABLED),
+];
+const thumbOmitted = {
+  isHovered: { omit: "A colour thumb looks the same under the pointer." },
+  isPressed: { omit: "A colour thumb looks the same while pressed." },
+};
+
+function HeldThumb(props: { state: StateProps }): ReactElement {
+  return <ColorThumb className={useThumbHeld(props.state)} />;
+}
+
 export const colorAreaAxes = axesOf({
-  states: [REST, DISABLED],
+  states: THUMB_STATES,
+  omitted: thumbOmitted,
   cell: 24,
   draw: (_row, _size, props) => (
     <ColorArea
@@ -327,12 +435,13 @@ export const colorAreaAxes = axesOf({
       colorSpace="hsb"
       xChannel="saturation"
       yChannel="brightness"
-      {...props}
+      {...authored(props)}
     >
-      <ColorThumb />
+      <HeldThumb state={props} />
     </ColorArea>
   ),
-  code: (_row, _size, props) => `<ColorArea${flagsOf(props)}><ColorThumb /></ColorArea>`,
+  code: (_row, _size, props) =>
+    `<ColorArea${flagsOf(props)} xChannel="saturation" yChannel="brightness">\n  <ColorThumb />\n</ColorArea>`,
 });
 
 const channels = every<"hue" | "saturation" | "lightness" | "alpha">()({
@@ -345,22 +454,24 @@ const channels = every<"hue" | "saturation" | "lightness" | "alpha">()({
 export const colorSliderAxes = axesOf({
   rowName: "Channel",
   rows: channels,
-  states: [REST, DISABLED],
-  cell: 24,
+  states: THUMB_STATES,
+  omitted: thumbOmitted,
+  cell: 22,
   draw: (row, _size, props) => (
     <ColorSlider
       aria-label={row}
       channel={row === "saturation" || row === "lightness" || row === "alpha" ? row : "hue"}
       defaultValue="hsla(210, 80%, 50%, 0.6)"
       className="flex flex-col w-[18ch]"
-      {...props}
+      {...authored(props)}
     >
       <SliderTrack>
-        <ColorThumb />
+        <HeldThumb state={props} />
       </SliderTrack>
     </ColorSlider>
   ),
-  code: (row, _size, props) => `<ColorSlider channel="${row}"${flagsOf(props)}>…</ColorSlider>`,
+  code: (row, _size, props) =>
+    `<ColorSlider channel="${row}"${flagsOf(props)}>\n  <SliderTrack>\n    <ColorThumb />\n  </SliderTrack>\n</ColorSlider>`,
 });
 
 export const colorSwatchAxes = axesOf({
@@ -375,15 +486,26 @@ export const colorSwatchAxes = axesOf({
 });
 
 export const colorSwatchPickerAxes = axesOf({
-  states: [REST, DISABLED],
-  cell: 24,
-  draw: (_row, _size, props) => (
-    <ColorSwatchPicker aria-label="Accent" defaultValue="#30a46c">
-      <ColorSwatchPickerItem color="#e5484d" {...props} />
-      <ColorSwatchPickerItem color="#30a46c" />
-    </ColorSwatchPicker>
-  ),
-  code: (_row, _size, props) => `<ColorSwatchPickerItem color="#e5484d"${flagsOf(props)} />`,
+  states: THUMB_STATES,
+  omitted: {
+    isHovered: { omit: "A swatch looks the same under the pointer." },
+    isPressed: { omit: "A swatch looks the same while pressed." },
+  },
+  cell: 20,
+  draw: (_row, _size, props) => {
+    const off = props.isDisabled === true ? { isDisabled: true } : {};
+    return (
+      <ColorSwatchPicker aria-label="Accent" defaultValue="#30a46c">
+        <ColorSwatchPickerItem color="#e5484d" {...off} {...marksOf(props)} />
+        <ColorSwatchPickerItem color="#30a46c" {...off} />
+        <ColorSwatchPickerItem color="#3b82f6" {...off} />
+      </ColorSwatchPicker>
+    );
+  },
+  code: (_row, _size, props) => `<ColorSwatchPicker aria-label="Accent">
+  <ColorSwatchPickerItem color="#e5484d"${flagsOf(props)} />
+  <ColorSwatchPickerItem color="#30a46c"${flagsOf(props)} />
+</ColorSwatchPicker>`,
 });
 
 const orientations = every<"horizontal" | "vertical">()({
@@ -394,22 +516,28 @@ const orientations = every<"horizontal" | "vertical">()({
 export const sliderAxes = axesOf({
   rowName: "Orientation",
   rows: orientations,
-  states: [REST, DISABLED],
-  cell: 24,
+  states: [
+    ...POINTED.filter(({ id }) => id !== "isPressed"),
+    { id: "isDragging", label: "Dragging", kind: "held", props: { "data-dragging": "true" } },
+    DISABLED,
+  ],
+  omitted: { isPressed: { omit: "A press starts a drag." } },
+  cell: 22,
   draw: (row, _size, props) => (
     <Slider
       aria-label="Volume"
       orientation={row === "vertical" ? "vertical" : "horizontal"}
       defaultValue={40}
-      className={row === "vertical" ? "flex flex-col h-[6lh]" : "flex flex-col w-[20ch]"}
-      {...props}
+      className={row === "vertical" ? "flex flex-col h-[6lh]" : "flex flex-col w-[18ch]"}
+      {...authored(props)}
     >
       <SliderTrack>
-        <SliderThumb />
+        <SliderThumb {...marksOf(props)} />
       </SliderTrack>
     </Slider>
   ),
-  code: (row, _size, props) => `<Slider orientation="${row}"${flagsOf(props)}>…</Slider>`,
+  code: (row, _size, props) =>
+    `<Slider orientation="${row}"${flagsOf(props)}>\n  <SliderTrack>\n    <SliderThumb />\n  </SliderTrack>\n</Slider>`,
 });
 
 const values = [

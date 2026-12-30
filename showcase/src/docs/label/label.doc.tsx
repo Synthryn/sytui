@@ -19,6 +19,12 @@ const doc: ComponentDoc = {
   Demo,
   props: [
     {
+      name: "isRequired",
+      type: "boolean",
+      default: "false",
+      description: "Adds the required mark.",
+    },
+    {
       name: "id",
       type: "string",
       description: "Element id; a field sets it so the control can reference the label.",

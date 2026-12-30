@@ -2,6 +2,7 @@ import {
   Badge,
   Checkbox,
   CheckboxGroup,
+  Icon,
   Label,
   Link,
   Radio,
@@ -15,8 +16,19 @@ import {
   type RadioGroupRenderProps,
   type SwitchRenderProps,
   type ToggleButtonRenderProps,
+  type ControlSize,
 } from "@synthryn/sytui";
-import { axesOf, every, flagsOf, statesOf } from "../shared/axes.ts";
+import type { ReactElement } from "react";
+import {
+  axesOf,
+  every,
+  flagsOf,
+  marksOf,
+  statesOf,
+  POINTED,
+  type StateProps,
+} from "../shared/axes.ts";
+import { useMarkHeld } from "../shared/held.ts";
 
 const held = {
   isHovered: "Hover",
@@ -25,7 +37,53 @@ const held = {
   isFocused: { omit: "Focus by pointer looks like the default state." },
 } as const;
 
-const tab = (live: boolean): { excludeFromTabOrder: boolean } => ({ excludeFromTabOrder: !live });
+function HeldCheckbox(props: { row: string; state: StateProps }): ReactElement {
+  const selected = props.row !== "off";
+  const marked = useMarkHeld(selected, props.state);
+  return (
+    <Checkbox
+      {...props.state}
+      className={marked}
+      {...(props.row === "isSelected" ? { isSelected: true } : {})}
+      {...(props.row === "isIndeterminate" ? { isIndeterminate: true } : {})}
+    >
+      Email
+    </Checkbox>
+  );
+}
+
+function HeldSwitch(props: { row: string; state: StateProps }): ReactElement {
+  const selected = props.row === "isSelected";
+  const marked = useMarkHeld(selected, props.state);
+  return (
+    <Switch {...props.state} className={marked} {...(selected ? { isSelected: true } : {})}>
+      Wi-Fi
+    </Switch>
+  );
+}
+
+/** The pointer and focus are held on the radio that is not chosen. */
+function HeldRadios(props: { row: string; state: StateProps }): ReactElement {
+  const marked = useMarkHeld(false, props.state);
+  const { isDisabled, isInvalid, isReadOnly, isRequired } = props.state;
+  return (
+    <RadioGroup
+      aria-label="Plan"
+      defaultValue="free"
+      orientation={props.row === "horizontal" ? "horizontal" : "vertical"}
+      {...(isDisabled === true ? { isDisabled } : {})}
+      {...(isInvalid === true ? { isInvalid } : {})}
+      {...(isReadOnly === true ? { isReadOnly } : {})}
+      {...(isRequired === true ? { isRequired } : {})}
+    >
+      {isRequired === true ? <Label>Plan</Label> : null}
+      <Radio value="free">Free</Radio>
+      <Radio value="pro" className={marked} {...marksOf(props.state)}>
+        Pro
+      </Radio>
+    </RadioGroup>
+  );
+}
 
 export const checkboxAxes = axesOf({
   rows: [
@@ -44,16 +102,7 @@ export const checkboxAxes = axesOf({
     isIndeterminate: { omit: "A row of the grid." },
   }),
   cell: 16,
-  draw: (row, _size, props, live) => (
-    <Checkbox
-      {...tab(live)}
-      {...props}
-      {...(row === "isSelected" ? { isSelected: true } : {})}
-      {...(row === "isIndeterminate" ? { isIndeterminate: true } : {})}
-    >
-      Email
-    </Checkbox>
-  ),
+  draw: (row, _size, props) => <HeldCheckbox row={row} state={props} />,
   code: (row, _size, props) =>
     `<Checkbox${row === "off" ? "" : ` ${row}`}${flagsOf(props)}>Email</Checkbox>`,
 });
@@ -91,42 +140,42 @@ export const switchAxes = axesOf({
     isSelected: { omit: "A row of the grid." },
   }),
   cell: 14,
-  draw: (row, _size, props, live) => (
-    <Switch {...tab(live)} {...props} {...(row === "isSelected" ? { isSelected: true } : {})}>
-      Wi-Fi
-    </Switch>
-  ),
+  draw: (row, _size, props) => <HeldSwitch row={row} state={props} />,
   code: (row, _size, props) =>
     `<Switch${row === "off" ? "" : " isSelected"}${flagsOf(props)}>Wi-Fi</Switch>`,
 });
 
-const radioStates = statesOf<RadioGroupRenderProps>()({
-  isDisabled: "Disabled",
-  isReadOnly: "Read-only",
-  isInvalid: "Invalid",
-  isRequired: "Required",
-  isFocusWithin: { omit: "Each radio shows its own focus." },
-});
+const radioStates = [
+  ...POINTED,
+  ...statesOf<RadioGroupRenderProps>()({
+    isDisabled: "Disabled",
+    isReadOnly: "Read-only",
+    isInvalid: "Invalid",
+    isRequired: "Required",
+    isFocusWithin: { omit: "Each radio shows its own focus." },
+  }).slice(1),
+];
 
 export const radioGroupAxes = axesOf({
   rowName: "Orientation",
   rows: every<"horizontal" | "vertical">()({ horizontal: "Horizontal", vertical: "Vertical" }),
   states: radioStates,
-  cell: 24,
-  draw: (row, _size, props) => (
-    <RadioGroup
-      aria-label="Plan"
-      defaultValue="free"
-      orientation={row === "horizontal" ? "horizontal" : "vertical"}
-      {...props}
-    >
-      <Radio value="free">Free</Radio>
-      <Radio value="pro">Pro</Radio>
-    </RadioGroup>
-  ),
-  code: (row, _size, props) =>
-    `<RadioGroup orientation="${row}"${flagsOf(props)}><Radio value="free">Free</Radio></RadioGroup>`,
+  cell: 30,
+  draw: (row, _size, props) => <HeldRadios row={row} state={props} />,
+  code: (row, _size, props) => `<RadioGroup aria-label="Plan" orientation="${row}"${flagsOf(props)}>
+  <Radio value="free">Free</Radio>
+  <Radio value="pro">Pro</Radio>
+</RadioGroup>`,
 });
+
+const toggleSizes = every<ControlSize>()({
+  small: "Small",
+  default: "Default",
+  large: "Large",
+  icon: "Icon",
+});
+const toggleSizeOf = (size: string): ControlSize =>
+  size === "small" || size === "large" || size === "icon" ? size : "default";
 
 export const toggleButtonAxes = axesOf({
   rowName: "Value",
@@ -134,19 +183,29 @@ export const toggleButtonAxes = axesOf({
     { id: "off", label: "Off" },
     { id: "isSelected", label: "Selected" },
   ],
+  sizes: toggleSizes,
   states: statesOf<ToggleButtonRenderProps>()({
     ...held,
     isDisabled: "Disabled",
     isSelected: { omit: "A row of the grid." },
   }),
   cell: 12,
-  draw: (row, _size, props, live) => (
-    <ToggleButton {...tab(live)} {...props} {...(row === "isSelected" ? { isSelected: true } : {})}>
-      Bold
+  draw: (row, size, props) => (
+    <ToggleButton
+      size={toggleSizeOf(size)}
+      {...(size === "icon" ? { "aria-label": "Bold" } : {})}
+      {...props}
+      {...(row === "isSelected" ? { isSelected: true } : {})}
+    >
+      {size === "icon" ? <Icon name="plus" /> : "Bold"}
     </ToggleButton>
   ),
-  code: (row, _size, props) =>
-    `<ToggleButton${row === "off" ? "" : " isSelected"}${flagsOf(props)}>Bold</ToggleButton>`,
+  code: (row, size, props) => {
+    const flags = `${row === "off" ? "" : " isSelected"}${flagsOf(props)}`;
+    return size === "icon"
+      ? `<ToggleButton size="icon" aria-label="Bold"${flags}>\n  <Icon name="plus" />\n</ToggleButton>`
+      : `<ToggleButton${size === "default" ? "" : ` size="${size}"`}${flags}>Bold</ToggleButton>`;
+  },
 });
 
 export const toggleButtonGroupAxes = axesOf({
@@ -170,7 +229,10 @@ export const toggleButtonGroupAxes = axesOf({
     </ToggleButtonGroup>
   ),
   code: (row, _size, props) =>
-    `<ToggleButtonGroup selectionMode="${row}"${flagsOf(props)}><ToggleButton id="bold">Bold</ToggleButton></ToggleButtonGroup>`,
+    `<ToggleButtonGroup aria-label="Style" selectionMode="${row}"${flagsOf(props)}>
+  <ToggleButton id="bold">Bold</ToggleButton>
+  <ToggleButton id="italic">Italic</ToggleButton>
+</ToggleButtonGroup>`,
 });
 
 export const linkAxes = axesOf({
@@ -180,11 +242,7 @@ export const linkAxes = axesOf({
     isCurrent: { omit: "Breadcrumbs show the current link." },
   }),
   cell: 12,
-  draw: (_row, _size, props, live) => (
-    <Link {...tab(live)} {...props}>
-      Docs
-    </Link>
-  ),
+  draw: (_row, _size, props) => <Link {...props}>Docs</Link>,
   code: (_row, _size, props) => `<Link${flagsOf(props)}>Docs</Link>`,
 });
 

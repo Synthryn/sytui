@@ -35,18 +35,13 @@ const variantOf = (row: string): Variant =>
 const sizeOf = (size: string): ButtonSize =>
   size === "small" || size === "large" || size === "icon" ? size : "default";
 
-const button = (
-  at: Pick<Specimen, "row" | "size">,
-  props: StateProps,
-  tab: boolean,
-): ReactElement => {
+const button = (at: Pick<Specimen, "row" | "size">, props: StateProps): ReactElement => {
   const variant = variantOf(at.row);
   const size = sizeOf(at.size);
   return (
     <Button
       variant={variant}
       size={size}
-      excludeFromTabOrder={!tab}
       {...props}
       {...(size === "icon" ? { "aria-label": WORDS[variant] } : {})}
     >
@@ -72,8 +67,8 @@ export const buttonAxes: StateAxes = {
     isPending: "Pending",
   }),
   cell: 13,
-  render: (at) => button(at, at.state.props, false),
-  stage: (at, props) => button(at, props, true),
+  render: (at) => button(at, at.state.props),
+  stage: button,
   code: ({ row, size }, props) => {
     const flags = [
       row === "primary" ? "" : ` variant="${row}"`,

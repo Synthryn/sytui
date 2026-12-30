@@ -4,8 +4,12 @@ import {
   CommandPalette,
   Dialog,
   DialogTrigger,
+  FieldError,
   Form,
   Heading,
+  HoverCard,
+  HoverCardTrigger,
+  Link,
   Input,
   Menu,
   MenuItem,
@@ -23,26 +27,44 @@ import {
   TooltipTrigger,
   TextField,
   Label,
+  type ToastPlacement,
 } from "@synthryn/sytui";
 import { useState, type ReactElement, type ReactNode } from "react";
-import { axesOf, every, flagsOf, REST, PRESS_TO_OPEN, type OpenProps } from "../shared/axes.ts";
+import {
+  axesOf,
+  every,
+  flagsOf,
+  REST,
+  PRESS_TO_OPEN,
+  type OpenProps,
+  type StateValue,
+} from "../shared/axes.ts";
 
-// Overlays are drawn as their triggers: a grid of open layers would cover itself.
+// A grid holds the layers that leave the page alone open: it passes no `open`, so a specimen holds
+// itself open, beside a trigger in a cell with room for it. A modal layer covers the whole screen.
 const dialog = (title: string): ReactElement => (
   <Dialog>
     <Heading slot="title">{title}</Heading>
     <Button slot="close">Close</Button>
   </Dialog>
 );
-const opener = (live: boolean, label: string): ReactElement => (
-  <Button excludeFromTabOrder={!live}>{label}</Button>
-);
-const trigger = (live: boolean, open: OpenProps, layer: ReactNode): ReactElement => (
+const trigger = (open: OpenProps, layer: ReactNode): ReactElement => (
   <DialogTrigger {...open}>
-    {opener(live, "Open")}
+    <Button>Open</Button>
     {layer}
   </DialogTrigger>
 );
+/** A trigger in the middle of its cell, with room for its layer on every side. */
+const beside = (inside: ReactNode): ReactElement => (
+  <div className="flex flex-row justify-center w-[30ch]">{inside}</div>
+);
+const playOnly = (id: StateValue["id"], label: string): StateValue => ({
+  id,
+  label,
+  kind: "prop",
+  playOnly: true,
+  props: { [id]: true },
+});
 
 const dismissal = [
   { id: "isDismissable", label: "Closes outside" },
@@ -63,30 +85,47 @@ export const modalAxes = axesOf({
   rowName: "Dismissal",
   rows: dismissal,
   cell: 16,
-  draw: (row, _size, _props, live, open) =>
-    trigger(live, open, <Modal {...dismissProps(row)}>{dialog("Modal")}</Modal>),
-  code: (row) => `<Modal ${row === "modal" ? "" : row}>…</Modal>`,
+  draw: (row, _size, _props, open) =>
+    trigger(open, <Modal {...dismissProps(row)}>{dialog("Modal")}</Modal>),
+  code: (row) => `<DialogTrigger>
+  <Button>Open</Button>
+  <Modal${row === "modal" ? "" : ` ${row}`}>
+    <Dialog>
+      <Heading slot="title">Modal</Heading>
+      <Button slot="close">Close</Button>
+    </Dialog>
+  </Modal>
+</DialogTrigger>`,
 });
 
+const question = (row: string): ReactElement => (
+  <Dialog role={row === "alertdialog" ? "alertdialog" : "dialog"}>
+    <Heading slot="title">Delete the file?</Heading>
+    <Button slot="close">Close</Button>
+  </Dialog>
+);
+
 export const dialogAxes = axesOf({
-  gridless: true,
   omitted: PRESS_TO_OPEN,
   opens: true,
   rowName: "Role",
   rows: every<"dialog" | "alertdialog">()({ dialog: "Dialog", alertdialog: "Alert dialog" }),
-  cell: 16,
-  draw: (row, _size, _props, live, open) =>
-    trigger(
-      live,
-      open,
-      <Modal>
-        <Dialog role={row === "alertdialog" ? "alertdialog" : "dialog"}>
-          <Heading slot="title">Delete the file?</Heading>
-          <Button slot="close">Close</Button>
-        </Dialog>
-      </Modal>,
+  cell: 34,
+  // In the grid the dialog stands in a box of its own, as it does inside a `Modal`.
+  draw: (row, _size, _props, open) =>
+    open.isOpen === undefined ? (
+      <div className="flex flex-col w-[28ch] px-2 py-4 rounded-lg border border-border bg-background">
+        {question(row)}
+      </div>
+    ) : (
+      trigger(open, <Modal>{question(row)}</Modal>)
     ),
-  code: (row) => `<Dialog role="${row}">…</Dialog>`,
+  code: (row) => `<Modal>
+  <Dialog role="${row}">
+    <Heading slot="title">Delete the file?</Heading>
+    <Button slot="close">Close</Button>
+  </Dialog>
+</Modal>`,
 });
 
 const sides = every<"left" | "right" | "top" | "bottom">()({
@@ -114,9 +153,8 @@ export const sheetAxes = axesOf({
     },
   ],
   cell: 16,
-  draw: (row, _size, props, live, open) =>
+  draw: (row, _size, props, open) =>
     trigger(
-      live,
       open,
       <Sheet
         side={sideOf(row)}
@@ -126,7 +164,15 @@ export const sheetAxes = axesOf({
         {dialog("Sheet")}
       </Sheet>,
     ),
-  code: (row) => `<Sheet side="${row}">…</Sheet>`,
+  code: (row) => `<DialogTrigger>
+  <Button>Open</Button>
+  <Sheet side="${row}" isDismissable>
+    <Dialog>
+      <Heading slot="title">Sheet</Heading>
+      <Button slot="close">Close</Button>
+    </Dialog>
+  </Sheet>
+</DialogTrigger>`,
 });
 
 const placements = [
@@ -137,63 +183,112 @@ const placements = [
   { id: "right", label: "Right" },
 ];
 
-export const popoverAxes = axesOf({
-  gridless: true,
-  omitted: PRESS_TO_OPEN,
-  opens: true,
-  rowName: "Placement",
-  rows: [
-    ...placements,
-    { id: "isNonModal", label: "Non-modal" },
-    { id: "isKeyboardDismissDisabled", label: "Esc switched off" },
-  ],
-  cell: 16,
-  draw: (row, _size, _props, live, open) =>
-    trigger(
-      live,
-      open,
-      <Popover
-        placement={placements.some((place) => place.id === row) ? row : "bottom"}
-        isNonModal={row === "isNonModal"}
-        isKeyboardDismissDisabled={row === "isKeyboardDismissDisabled"}
-      >
-        <span className="px-1">Beside the trigger</span>
-      </Popover>,
-    ),
-  code: (row) =>
-    placements.some((place) => place.id === row)
-      ? `<Popover placement="${row}">…</Popover>`
-      : `<Popover ${row}>…</Popover>`,
-});
+/** A popover held open in a grid lets Escape and presses through to the page. */
+const inGrid = (open: OpenProps): { isNonModal?: true; isKeyboardDismissDisabled?: true } =>
+  open.isOpen === undefined ? { isNonModal: true, isKeyboardDismissDisabled: true } : {};
 
-export const tooltipAxes = axesOf({
-  gridless: true,
+export const popoverAxes = axesOf({
   omitted: PRESS_TO_OPEN,
   opens: true,
   rowName: "Placement",
   rows: placements,
   states: [
     REST,
-    { id: "isDisabled", label: "Disabled", kind: "prop", props: { isDisabled: true } },
+    playOnly("isNonModal", "Non-modal"),
+    playOnly("isKeyboardDismissDisabled", "Esc switched off"),
   ],
-  cell: 16,
-  draw: (row, _size, props, live, open) => (
-    <TooltipTrigger delay={0} {...props} {...open}>
-      {opener(live, "Hint")}
-      <Tooltip placement={row}>Writes the file</Tooltip>
-    </TooltipTrigger>
-  ),
-  code: (row, _size, props) =>
-    `<TooltipTrigger${flagsOf(props)}><Tooltip placement="${row}">…</Tooltip></TooltipTrigger>`,
+  across: "rows",
+  cell: 34,
+  tall: 8,
+  draw: (row, _size, props, open) =>
+    beside(
+      <DialogTrigger
+        isOpen={open.isOpen ?? true}
+        {...(open.onOpenChange ? { onOpenChange: open.onOpenChange } : {})}
+      >
+        <Button>Open</Button>
+        <Popover
+          placement={row}
+          shouldFlip={false}
+          {...(props.isNonModal === true ? { isNonModal: true } : {})}
+          {...(props.isKeyboardDismissDisabled === true ? { isKeyboardDismissDisabled: true } : {})}
+          {...inGrid(open)}
+        >
+          <span className="px-1">Popover</span>
+        </Popover>
+      </DialogTrigger>,
+    ),
+  code: (row, _size, props) => `<DialogTrigger>
+  <Button>Open</Button>
+  <Popover placement="${row}"${flagsOf(props)}>
+    <span>Popover</span>
+  </Popover>
+</DialogTrigger>`,
 });
 
-function Palette({ row, live }: { readonly row: string; readonly live: boolean }): ReactElement {
+export const tooltipAxes = axesOf({
+  omitted: PRESS_TO_OPEN,
+  opens: true,
+  rowName: "Placement",
+  rows: placements,
+  states: [REST, playOnly("isDisabled", "Disabled")],
+  across: "rows",
+  cell: 34,
+  tall: 6,
+  draw: (row, _size, props, open) =>
+    beside(
+      <TooltipTrigger
+        delay={0}
+        {...props}
+        isOpen={open.isOpen ?? true}
+        {...(open.onOpenChange ? { onOpenChange: open.onOpenChange } : {})}
+      >
+        <Button>Hint</Button>
+        <Tooltip placement={row}>Saves</Tooltip>
+      </TooltipTrigger>,
+    ),
+  code: (row, _size, props) => `<TooltipTrigger${flagsOf(props)}>
+  <Button>Hint</Button>
+  <Tooltip placement="${row}">Saves</Tooltip>
+</TooltipTrigger>`,
+});
+
+export const hoverCardAxes = axesOf({
+  omitted: PRESS_TO_OPEN,
+  opens: true,
+  rowName: "Placement",
+  rows: placements,
+  states: [REST, playOnly("isDisabled", "Disabled")],
+  across: "rows",
+  cell: 34,
+  tall: 8,
+  draw: (row, _size, props, open) =>
+    beside(
+      <HoverCardTrigger
+        delay={300}
+        {...props}
+        isOpen={open.isOpen ?? true}
+        {...(open.onOpenChange ? { onOpenChange: open.onOpenChange } : {})}
+      >
+        <Link>@ada</Link>
+        <HoverCard aria-label="Ada Lovelace" placement={row} shouldFlip={false}>
+          <span className="px-1">Profile</span>
+        </HoverCard>
+      </HoverCardTrigger>,
+    ),
+  code: (row, _size, props) => `<HoverCardTrigger${flagsOf(props)}>
+  <Link>@ada</Link>
+  <HoverCard aria-label="Ada Lovelace" placement="${row}">
+    <span>Profile</span>
+  </HoverCard>
+</HoverCardTrigger>`,
+});
+
+function Palette({ row }: { readonly row: string }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button excludeFromTabOrder={!live} onPress={() => setOpen(true)}>
-        Open
-      </Button>
+      <Button onPress={() => setOpen(true)}>Open</Button>
       <CommandPalette
         isOpen={open}
         onOpenChange={setOpen}
@@ -209,8 +304,13 @@ export const commandPaletteAxes = axesOf({
   rowName: "Dismissal",
   rows: dismissal.slice(0, 2),
   cell: 16,
-  draw: (row, _size, _props, live) => <Palette row={row} live={live} />,
-  code: (row) => `<CommandPalette isDismissable={${row === "isDismissable"}} />`,
+  draw: (row) => <Palette row={row} />,
+  code: (row) => `<CommandPalette
+  isOpen={open}
+  onOpenChange={setOpen}
+  isDismissable={${row === "isDismissable"}}
+  sources={[{ id: "commands", title: "Commands", items: [{ id: "new", label: "New file" }] }]}
+/>`,
 });
 
 export const autocompleteAxes = axesOf({
@@ -220,10 +320,10 @@ export const autocompleteAxes = axesOf({
     { id: "typed", label: "Filtering" },
   ],
   cell: 24,
-  draw: (row, _size, _props, live) => (
+  draw: (row) => (
     <Autocomplete defaultInputValue={row === "typed" ? "co" : ""}>
       <SearchField aria-label="Commands">
-        <Input excludeFromTabOrder={!live} />
+        <Input />
       </SearchField>
       <Menu aria-label="Commands">
         <MenuItem id="cut">Cut</MenuItem>
@@ -231,25 +331,48 @@ export const autocompleteAxes = axesOf({
       </Menu>
     </Autocomplete>
   ),
-  code: (row) =>
-    `<Autocomplete defaultInputValue="${row === "typed" ? "co" : ""}">…</Autocomplete>`,
+  code: (row) => `<Autocomplete defaultInputValue="${row === "typed" ? "co" : ""}">
+  <SearchField aria-label="Commands">
+    <Input />
+  </SearchField>
+  <Menu aria-label="Commands">
+    <MenuItem id="cut">Cut</MenuItem>
+    <MenuItem id="copy">Copy</MenuItem>
+  </Menu>
+</Autocomplete>`,
 });
 
 interface Note {
   readonly title: string;
 }
 
-function Toasts({ row, live }: { readonly row: string; readonly live: boolean }): ReactElement {
+const toastPlacements = every<ToastPlacement>()({
+  "bottom end": "Bottom end",
+  "bottom center": "Bottom",
+  "bottom start": "Bottom start",
+  "top start": "Top start",
+  "top center": "Top",
+  "top end": "Top end",
+});
+const toastPlacementOf = (row: string): ToastPlacement =>
+  row === "top start" ||
+  row === "top center" ||
+  row === "top end" ||
+  row === "bottom start" ||
+  row === "bottom center"
+    ? row
+    : "bottom end";
+
+function Toasts(props: { placement: ToastPlacement; timeout: boolean }): ReactElement {
   const [queue] = useState(() => new ToastQueue<Note>({ maxVisibleToasts: 3 }));
   return (
     <>
       <Button
-        excludeFromTabOrder={!live}
-        onPress={() => void queue.add({ title: row }, row === "timeout" ? { timeout: 5000 } : {})}
+        onPress={() => void queue.add({ title: "Saved" }, props.timeout ? { timeout: 5000 } : {})}
       >
-        Show
+        Show a toast
       </Button>
-      <ToastRegion<Note> queue={queue}>
+      <ToastRegion<Note> queue={queue} placement={props.placement}>
         {({ toast }) => (
           <Toast<Note> toast={toast}>
             <ToastContent>
@@ -265,14 +388,20 @@ function Toasts({ row, live }: { readonly row: string; readonly live: boolean })
 
 export const toastAxes = axesOf({
   gridless: true,
-  rowName: "Lifetime",
-  rows: [
-    { id: "stays", label: "Until closed" },
-    { id: "timeout", label: "Five seconds" },
-  ],
+  rowName: "Placement",
+  rows: toastPlacements,
+  states: [REST, playOnly("isDisabled", "Closes after five seconds")],
   cell: 16,
-  draw: (row, _size, _props, live) => <Toasts row={row} live={live} />,
-  code: (row) => (row === "timeout" ? "queue.add(note, { timeout: 5000 })" : "queue.add(note)"),
+  draw: (row, _size, props) => (
+    <Toasts placement={toastPlacementOf(row)} timeout={props.isDisabled === true} />
+  ),
+  code: (
+    row,
+    _size,
+    props,
+  ) => `queue.add(note${props.isDisabled === true ? ", { timeout: 5000 }" : ""});
+
+<ToastRegion queue={queue} placement="${row}">…</ToastRegion>`,
 });
 
 export const formAxes = axesOf({
@@ -281,13 +410,14 @@ export const formAxes = axesOf({
     { id: "isInvalid", label: "Rejected by the server", kind: "prop", props: { isInvalid: true } },
   ],
   cell: 28,
-  draw: (_row, _size, props, live) => (
+  draw: (_row, _size, props) => (
     <Form validationErrors={props.isInvalid === true ? { email: "Already taken" } : {}}>
       <TextField name="email" defaultValue="ada@example.com">
         <Label>Email</Label>
-        <Input excludeFromTabOrder={!live} />
+        <Input />
+        <FieldError />
       </TextField>
-      <Button type="submit" size="small" excludeFromTabOrder={!live}>
+      <Button type="submit" size="small">
         Join
       </Button>
     </Form>
@@ -298,20 +428,40 @@ export const formAxes = axesOf({
       : "<Form>…</Form>",
 });
 
+const actions = (open: OpenProps): ReactElement => (
+  <Popover {...inGrid(open)}>
+    <Menu aria-label="Actions">
+      <MenuItem id="rename">Rename</MenuItem>
+      <MenuItem id="delete">Delete</MenuItem>
+    </Menu>
+  </Popover>
+);
+
 export const menuTriggerAxes = axesOf({
   omitted: PRESS_TO_OPEN,
   opens: true,
-  cell: 16,
-  draw: (_row, _size, _props, live, open) => (
-    <MenuTrigger {...open}>
-      {opener(live, "Actions")}
-      <Popover>
-        <Menu aria-label="Actions">
-          <MenuItem id="rename">Rename</MenuItem>
-          <MenuItem id="delete">Delete</MenuItem>
-        </Menu>
-      </Popover>
-    </MenuTrigger>
-  ),
-  code: () => "<MenuTrigger>…</MenuTrigger>",
+  cell: 24,
+  tall: 8,
+  // Held open by a `DialogTrigger` in the grid: a `MenuTrigger` moves the focus into its menu.
+  draw: (_row, _size, _props, open) =>
+    open.isOpen === undefined ? (
+      <DialogTrigger isOpen>
+        <Button>Actions</Button>
+        {actions(open)}
+      </DialogTrigger>
+    ) : (
+      <MenuTrigger {...open}>
+        <Button>Actions</Button>
+        {actions(open)}
+      </MenuTrigger>
+    ),
+  code: () => `<MenuTrigger>
+  <Button>Actions</Button>
+  <Popover>
+    <Menu aria-label="Actions">
+      <MenuItem id="rename">Rename</MenuItem>
+      <MenuItem id="delete">Delete</MenuItem>
+    </Menu>
+  </Popover>
+</MenuTrigger>`,
 });
