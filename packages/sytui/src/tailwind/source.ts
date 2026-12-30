@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { TailwindCompilerOptions } from "./compiler.ts";
+import { logEvent } from "../core/logging.ts";
 import { snapshotKey } from "./snapshot.ts";
 
 export const COMPILER = "tailwindcss@4.3.5";
@@ -20,8 +21,8 @@ const UTILITIES = "@layer utilities { @tailwind utilities; }";
 const THEME_PREFIX = /(@(?:import|theme)\b[^;{]*?)\s*\bprefix\(\s*([\w-]+)\s*\)/g;
 
 /**
- * The app's theme without its `tailwindcss` imports, whose theme and utilities are already part of
- * the compiled source (there is no preflight). Other files and modules cannot be loaded.
+ * The app's theme without its imports. The `tailwindcss` theme and utilities are already part of the
+ * compiled source (there is no preflight); other files and modules cannot be loaded.
  *
  * A `prefix(tw)` becomes a variant that changes nothing: the app may write `tw:flex`, and the
  * unprefixed classes of SyTUI's components keep their meaning, as they would beside a second sheet.
@@ -32,11 +33,16 @@ function appTheme(theme: string): string {
   const variants = Array.from(prefixes, (name) => `@custom-variant ${String(name)} (&);`);
   const own = bare
     .replaceAll(THEME_PREFIX, "$1")
-    .replaceAll(/@import\s+(?:url\()?["']tailwindcss(?:\/[\w.-]+)?["']\)?[^;]*;/g, "");
-  const unsupported = /@(?:import|plugin|config)\s[^;{]*/.exec(own);
+    .replaceAll(/@import\s+(?:url\()?["']tailwindcss(?:\/[\w.-]+)?["']\)?[^;]*;/g, "")
+    // Another stylesheet cannot be loaded here: skipped and reported, as beside `:root`.
+    .replaceAll(/@import\s[^;{]*;?/g, (line) => {
+      logEvent("warn", "sytui.theme.skipped", { within: "", declaration: line.slice(0, 200) });
+      return "";
+    });
+  const unsupported = /@(?:plugin|config)\s[^;{]*/.exec(own);
   if (unsupported !== null) {
     throw new RangeError(
-      `tailwind.theme cannot use "${unsupported[0].trim()}": only tailwindcss can be imported`,
+      `tailwind.theme cannot use "${unsupported[0].trim()}": no plugins or config files are loaded`,
     );
   }
   return variants.length === 0 ? own : `${own}\n${variants.join("\n")}`;

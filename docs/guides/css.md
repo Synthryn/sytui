@@ -51,7 +51,8 @@ element (`hover:`, `group-hover:`, `data-[selected]:`, `has-[...]:`) instead of 
 ## What is refused or skipped
 
 - A rule whose selector has no class is logged at start as `sytui.tailwind.rule-never-applies`.
-- `@import`, `@plugin` and `@config` are refused, except imports of `tailwindcss`.
+- `@plugin` and `@config` are refused. An `@import` of anything but `tailwindcss` is skipped and
+  logged as `sytui.theme.skipped`.
 - `prefix(...)` and resets such as `--*: initial` leave the built-in components as they are: see
   [Themes](api.md#themes).
 - A `ThemeProvider` theme carries tokens: see [Themes](api.md#themes).

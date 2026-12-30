@@ -46,3 +46,13 @@ describe("a web stylesheet with :root", () => {
   });
 });
 
+describe("an @import the compiler cannot load", () => {
+  it.each(["", ":root { --x: 1px; }"])("is skipped with %j beside it", async (root) => {
+    const app = await render(createElement("view", { className: "w-[10ch]" }, "a"), {
+      strictUtilities: true,
+      tailwind: { theme: `@import "tw-animate-css";\n${root}` },
+    });
+    expect(app.frame()).toContain("a");
+    await app.unmount();
+  });
+});
