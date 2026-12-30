@@ -277,7 +277,8 @@ describe("one height per size name", () => {
       const { drawn, view } = await draw(axes, size);
       const unit = HEIGHT[size.id] ?? 0;
       units[size.id] = drawn
-        .filter((cell) => cell.state.kind === "rest")
+        // A column of controls has space between them, so it is not a whole number of them.
+        .filter((cell) => cell.state.kind === "rest" && cell.row !== "vertical")
         .map((cell) => `${cell.row}=${String(cell.box.height / unit)}`)
         .join(" ");
       await view.unmount();

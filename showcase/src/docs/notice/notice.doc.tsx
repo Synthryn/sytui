@@ -4,7 +4,7 @@ import { Notice, NoticeDescription, NoticeTitle, type NoticeProps } from "@synth
 
 // #region demo
 const Demo = () => (
-  <div className="flex w-full flex-col">
+  <div className="flex w-full flex-col gap-1">
     <Notice tone="info">
       <NoticeTitle>Update available</NoticeTitle>
       <NoticeDescription>Restart to install it.</NoticeDescription>
@@ -82,7 +82,7 @@ const doc: ComponentDoc = {
     notes: ["Say what happened in words; the colour and icon only repeat it."],
   },
   source: `const Demo = () => (
-  <div className="flex w-full flex-col">
+  <div className="flex w-full flex-col gap-1">
     <Notice tone="info">
       <NoticeTitle>Update available</NoticeTitle>
       <NoticeDescription>Restart to install it.</NoticeDescription>

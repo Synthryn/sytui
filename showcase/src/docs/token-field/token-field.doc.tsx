@@ -13,7 +13,7 @@ const Demo = () => (
 
 // #region variant: Read-only, disabled and invalid
 const States = () => (
-  <>
+  <div className="flex flex-col gap-1">
     <TokenField aria-label="Owners" isReadOnly defaultValue={["ada"]}>
       <TokenInput />
     </TokenField>
@@ -25,7 +25,7 @@ const States = () => (
       <TokenInput size="large" />
       <FieldError>Add at least one label</FieldError>
     </TokenField>
-  </>
+  </div>
 );
 // #endregion
 
@@ -42,7 +42,7 @@ const doc: ComponentDoc = {
       title: "Read-only, disabled and invalid",
       Demo: States,
       source: `const States = () => (
-  <>
+  <div className="flex flex-col gap-1">
     <TokenField aria-label="Owners" isReadOnly defaultValue={["ada"]}>
       <TokenInput />
     </TokenField>
@@ -54,7 +54,7 @@ const doc: ComponentDoc = {
       <TokenInput size="large" />
       <FieldError>Add at least one label</FieldError>
     </TokenField>
-  </>
+  </div>
 );`,
     },
   ],

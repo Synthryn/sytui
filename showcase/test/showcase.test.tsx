@@ -103,11 +103,10 @@ describe("page grouping", () => {
 
   it("opens the menu from the trigger on the Menu page", async () => {
     const view = await mount(110, 60, "menu");
-    // The first "Actions" drawn is the playground's trigger; the grid repeats the name below.
-    const lines = view.frame().split("\n");
-    const row = lines.findIndex((line) => line.includes("Actions▌"));
+    // The first "Actions" button is the playground's trigger; the grid repeats the name below.
+    const [trigger] = view.getAllByRole("button", { name: "Actions" });
     expect(view.queryByRole("menuitem", { name: "Rename" })).toBeNull();
-    await view.user.pointer({ action: "click", row, column: lines[row]?.indexOf("Actions▌") ?? 0 });
+    await view.user.press(trigger!);
     expect(view.queryByRole("menuitem", { name: "Rename" })).not.toBeNull();
   });
 });

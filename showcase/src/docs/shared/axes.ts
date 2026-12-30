@@ -11,6 +11,7 @@ export interface StateProps {
   readonly isReadOnly?: true;
   readonly isSelected?: true;
   readonly isKeyboardDismissDisabled?: true;
+  readonly orientation?: "vertical";
 }
 
 /** Holds the layer of an overlay or a picker open or shut; empty, the component decides. */
@@ -45,11 +46,15 @@ export interface StateAxes {
   readonly rowName: string;
   readonly rows: readonly AxisValue[];
   readonly sizes: readonly AxisValue[];
+  /** What `sizes` are, where they are not sizes: the chart's modes. */
+  readonly sizeName?: string;
   readonly states: readonly StateValue[];
   /** Documented values with no place in the grid, each with its reason. */
   readonly omitted?: Readonly<Record<string, Omitted>>;
   /** The component opens a layer, which the playground can hold open. */
   readonly opens?: true;
+  /** Every cell of a grid would show the same closed trigger, so the page has the playground alone. */
+  readonly gridless?: true;
   /** What runs across the grid. Default `"states"`; `"rows"` suits a few wide members with many states. */
   readonly across?: "states" | "rows";
   /** The narrowest column that shows a specimen whole. */
@@ -112,9 +117,9 @@ export const statesOf =
 
 /** The attributes that switch on a state, as they are written in code: ` isDisabled`. */
 export const flagsOf = (props: StateProps): string =>
-  Object.keys(props)
-    .filter((name) => !name.startsWith("data-"))
-    .map((name) => ` ${name}`)
+  Object.entries(props)
+    .filter(([name]) => !name.startsWith("data-"))
+    .map(([name, value]) => (typeof value === "string" ? ` ${name}="${value}"` : ` ${name}`))
     .join("");
 
 interface Plain {
@@ -123,10 +128,12 @@ interface Plain {
   readonly rows?: readonly AxisValue[];
   /** Default: one size. */
   readonly sizes?: readonly AxisValue[];
+  readonly sizeName?: string;
   /** Default: the resting state only. */
   readonly states?: readonly StateValue[];
   readonly omitted?: Readonly<Record<string, Omitted>>;
   readonly opens?: true;
+  readonly gridless?: true;
   readonly across?: "states" | "rows";
   readonly cell: number;
   /** One specimen; `live` on the playground's stage, where it takes the Tab key. */
@@ -147,6 +154,8 @@ export const axesOf = (plain: Plain): StateAxes => ({
   sizes: plain.sizes ?? [{ id: "default", label: "Default" }],
   states: plain.states ?? [REST],
   cell: plain.cell,
+  ...(plain.sizeName === undefined ? {} : { sizeName: plain.sizeName }),
+  ...(plain.gridless === undefined ? {} : { gridless: plain.gridless }),
   ...(plain.omitted === undefined ? {} : { omitted: plain.omitted }),
   ...(plain.opens === undefined ? {} : { opens: plain.opens }),
   ...(plain.across === undefined ? {} : { across: plain.across }),

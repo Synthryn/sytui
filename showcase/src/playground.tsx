@@ -35,6 +35,8 @@ export function Playground(props: {
         : axes.stage({ ...at, state: rest }, set, held);
   const code = axes.code(at, set);
   const split = width >= SPLIT_FROM;
+  const controls =
+    axes.rows.length > 1 || axes.sizes.length > 1 || flags.length > 0 || axes.opens === true;
   const label = pixels ? "text-xs text-muted-foreground" : "text-muted-foreground";
   return (
     <Panel label={props.label ?? "Example"} className="overflow-hidden">
@@ -57,51 +59,63 @@ export function Playground(props: {
             </div>
           </div>
         </div>
-        <div
-          className={`relative flex flex-col gap-4 px-4 py-4 ${split ? "w-[50ch] shrink-0" : ""}`}
-        >
-          <Hairline edge={split ? "left" : "top"} />
-          {axes.rows.length < 2 ? null : (
-            <div className="flex flex-col">
-              <span className={label}>{axes.rowName}</span>
-              <Segments
-                label={axes.rowName}
-                choices={axes.rows}
-                value={row}
-                onChange={setRow}
-                wrap
-              />
-            </div>
-          )}
-          {axes.sizes.length < 2 ? null : (
-            <div className="flex flex-col">
-              <span className={label}>Size</span>
-              <Segments label="Size" choices={axes.sizes} value={size} onChange={setSize} wrap />
-            </div>
-          )}
-          {flags.length === 0 && axes.opens !== true ? null : (
-            <div className="flex flex-col">
-              <span className={label}>State</span>
-              <div className="flex flex-row flex-wrap gap-x-4 gap-y-4">
-                {axes.opens === true ? (
-                  <Switch isSelected={open} onChange={setOpen} className={pixels ? "text-sm" : ""}>
-                    Open
-                  </Switch>
-                ) : null}
-                {flags.map((flag) => (
-                  <Switch
-                    key={flag.id}
-                    isSelected={on[flag.id] === true}
-                    onChange={(next) => setOn((current) => ({ ...current, [flag.id]: next }))}
-                    className={pixels ? "text-sm" : ""}
-                  >
-                    {flag.label}
-                  </Switch>
-                ))}
+        {controls ? (
+          <div
+            className={`relative flex flex-col gap-4 px-4 py-4 ${split ? "w-[50ch] shrink-0" : ""}`}
+          >
+            <Hairline edge={split ? "left" : "top"} />
+            {axes.rows.length < 2 ? null : (
+              <div className="flex flex-col">
+                <span className={label}>{axes.rowName}</span>
+                <Segments
+                  label={axes.rowName}
+                  choices={axes.rows}
+                  value={row}
+                  onChange={setRow}
+                  wrap
+                />
               </div>
-            </div>
-          )}
-        </div>
+            )}
+            {axes.sizes.length < 2 ? null : (
+              <div className="flex flex-col">
+                <span className={label}>{axes.sizeName ?? "Size"}</span>
+                <Segments
+                  label={axes.sizeName ?? "Size"}
+                  choices={axes.sizes}
+                  value={size}
+                  onChange={setSize}
+                  wrap
+                />
+              </div>
+            )}
+            {flags.length === 0 && axes.opens !== true ? null : (
+              <div className="flex flex-col">
+                <span className={label}>State</span>
+                <div className="flex flex-row flex-wrap gap-x-4 gap-y-4">
+                  {axes.opens === true ? (
+                    <Switch
+                      isSelected={open}
+                      onChange={setOpen}
+                      className={pixels ? "text-sm" : ""}
+                    >
+                      Open
+                    </Switch>
+                  ) : null}
+                  {flags.map((flag) => (
+                    <Switch
+                      key={flag.id}
+                      isSelected={on[flag.id] === true}
+                      onChange={(next) => setOn((current) => ({ ...current, [flag.id]: next }))}
+                      className={pixels ? "text-sm" : ""}
+                    >
+                      {flag.label}
+                    </Switch>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
       </div>
     </Panel>
   );

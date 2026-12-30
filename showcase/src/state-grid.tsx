@@ -113,12 +113,16 @@ export function StateGrid({ axes, name }: { axes: StateAxes; name: string }): Re
 const part = (count: number, one: string, many: string): string =>
   `${String(count)} ${count === 1 ? one : many}`;
 
+const plural = (noun: string): string => (noun.endsWith("s") ? noun : `${noun}s`);
+
 /** "4 variants, 4 sizes, 6 states": what the grid holds. */
 export function countOf(axes: StateAxes): string {
   const row = axes.rowName.toLowerCase();
+  const size = axes.sizeName?.toLowerCase() ?? "size";
   return [
-    ...(axes.rows.length === 1 ? [] : [part(axes.rows.length, row, `${row}s`)]),
-    part(axes.sizes.length, "size", "sizes"),
+    // A row or size name such as "Keys" is already a plural.
+    ...(axes.rows.length === 1 ? [] : [part(axes.rows.length, row, plural(row))]),
+    part(axes.sizes.length, size, plural(size)),
     part(axes.states.length, "state", "states"),
   ].join(" · ");
 }

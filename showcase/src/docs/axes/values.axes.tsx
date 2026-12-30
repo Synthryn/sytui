@@ -20,6 +20,7 @@ import {
   FieldError,
   Group,
   Heading,
+  Icon,
   Input,
   Label,
   ListBox,
@@ -148,7 +149,9 @@ export const datePickerAxes = axesOf({
     >
       <Group>
         <DateInput />
-        <Button excludeFromTabOrder={!live}>Pick</Button>
+        <Button excludeFromTabOrder={!live}>
+          <Icon name="chevron-down" />
+        </Button>
       </Group>
       <Popover>{month}</Popover>
     </DatePicker>
@@ -172,7 +175,9 @@ export const dateRangePickerAxes = axesOf({
       <Group>
         <DateInput slot="start" />
         <DateInput slot="end" />
-        <Button excludeFromTabOrder={!live}>Pick</Button>
+        <Button excludeFromTabOrder={!live}>
+          <Icon name="chevron-down" />
+        </Button>
       </Group>
       <Popover>
         <RangeCalendar aria-label="Stay">
@@ -196,7 +201,9 @@ export const comboBoxAxes = axesOf({
     <ComboBox aria-label="Fruit" defaultInputValue="Apple" {...props}>
       <Group>
         <Input excludeFromTabOrder={!live} />
-        <Button excludeFromTabOrder={!live}>▾</Button>
+        <Button excludeFromTabOrder={!live}>
+          <Icon name="chevron-down" />
+        </Button>
       </Group>
       <FieldError />
       <Popover>
@@ -223,16 +230,16 @@ export const searchFieldAxes = axesOf({
 
 export const numberFieldAxes = axesOf({
   states: EDITABLE,
-  cell: 20,
+  cell: 24,
   draw: (_row, _size, props, live) => (
     <NumberField aria-label="Quantity" defaultValue={3} {...props}>
       <Group>
         <Input excludeFromTabOrder={!live} />
         <Button slot="decrement" excludeFromTabOrder={!live}>
-          −
+          <Icon name="minus" />
         </Button>
         <Button slot="increment" excludeFromTabOrder={!live}>
-          +
+          <Icon name="plus" />
         </Button>
       </Group>
     </NumberField>

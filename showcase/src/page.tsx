@@ -314,20 +314,22 @@ function Preview({
       ) : (
         <>
           <Playground axes={axes} name={doc.name} clipboard={clipboard} />
-          <Section title="All sizes and states" note={countOf(axes)}>
-            <StateGrid axes={axes} name={doc.name} />
-          </Section>
+          {axes.gridless === true ? null : (
+            <Section title="All sizes and states" note={countOf(axes)}>
+              <StateGrid axes={axes} name={doc.name} />
+            </Section>
+          )}
         </>
       )}
       {(doc.parts ?? []).map((part) =>
         part.axes === undefined ? null : (
           <Section
             key={part.slug}
-            title={`${part.name} sizes and states`}
-            note={countOf(part.axes)}
+            title={part.axes.gridless === true ? part.name : `${part.name} sizes and states`}
+            {...(part.axes.gridless === true ? {} : { note: countOf(part.axes) })}
           >
             {/* A grid cannot show a layer open, so a part that has one gets an example of its own. */}
-            {part.axes.opens === true ? (
+            {part.axes.opens === true || part.axes.gridless === true ? (
               <Playground
                 axes={part.axes}
                 name={part.name}
@@ -335,7 +337,7 @@ function Preview({
                 clipboard={clipboard}
               />
             ) : null}
-            <StateGrid axes={part.axes} name={part.name} />
+            {part.axes.gridless === true ? null : <StateGrid axes={part.axes} name={part.name} />}
           </Section>
         ),
       )}

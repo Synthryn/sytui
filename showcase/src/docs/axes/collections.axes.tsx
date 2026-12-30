@@ -4,6 +4,7 @@ import {
   Cell,
   Column,
   Disclosure,
+  Icon,
   DisclosurePanel,
   Button,
   GridList,
@@ -248,8 +249,17 @@ export const disclosureAxes = axesOf({
   cell: 24,
   draw: (row, _size, props) => (
     <Disclosure defaultExpanded={row === "open"} {...props}>
-      <Button slot="trigger">Details</Button>
-      <DisclosurePanel>Hidden until open.</DisclosurePanel>
+      {({ isExpanded }) => (
+        <>
+          <Button slot="trigger">
+            <div className="flex flex-row gap-1">
+              <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
+              <span>Details</span>
+            </div>
+          </Button>
+          <DisclosurePanel className="pl-[5ch]">Hidden until open.</DisclosurePanel>
+        </>
+      )}
     </Disclosure>
   ),
   code: (row, _size, props) =>

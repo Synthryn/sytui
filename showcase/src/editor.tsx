@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
 import {
   Button,
+  Icon,
   Menu,
   MenuItem,
   MenuTrigger,
@@ -59,7 +60,7 @@ const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 const row = (label: string) => (values: TreeItemRenderProps) => [
   values.hasChildItems ? (
     <Button key="chevron" slot="chevron" className="flex w-[4ch] justify-center">
-      {values.isExpanded ? "▾" : "▸"}
+      <Icon name={values.isExpanded ? "chevron-down" : "chevron-right"} />
     </Button>
   ) : (
     <span key="chevron" className="w-[4ch]" />
@@ -310,7 +311,7 @@ export function EditorLayout(): ReactElement {
                   aria-label={`Close ${baseName(active)}`}
                   onPress={() => close(active)}
                 >
-                  ×
+                  <Icon name="close" />
                 </Button>
               </div>
               {openFiles.map((path) => (

@@ -22,6 +22,19 @@ afterEach(async () => {
 });
 
 describe("state grids", () => {
+  it("count a plural name once, not with a second s", () => {
+    const one = [{ id: "a", label: "A" }];
+    const axes = {
+      rowName: "Extras",
+      rows: [...one, { id: "b", label: "B" }],
+      sizeName: "Bounds",
+      sizes: [...one, { id: "b", label: "B" }],
+      states: one,
+      render: () => null,
+    };
+    expect(countOf(axes)).toBe("2 extras · 2 bounds · 1 state");
+  });
+
   it("cover every page with a variant or a size", () => {
     const missing = COMPONENT_DOCS.filter(
       (doc) => looksOf(doc).length > 0 && doc.axes === undefined,

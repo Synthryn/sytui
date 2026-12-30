@@ -35,9 +35,7 @@ const dialog = (title: string): ReactElement => (
   </Dialog>
 );
 const opener = (live: boolean, label: string): ReactElement => (
-  <Button size="small" excludeFromTabOrder={!live}>
-    {label}
-  </Button>
+  <Button excludeFromTabOrder={!live}>{label}</Button>
 );
 const trigger = (live: boolean, open: OpenProps, layer: ReactNode): ReactElement => (
   <DialogTrigger {...open}>
@@ -59,6 +57,7 @@ const dismissProps = (
 });
 
 export const modalAxes = axesOf({
+  gridless: true,
   omitted: PRESS_TO_OPEN,
   opens: true,
   rowName: "Dismissal",
@@ -70,6 +69,7 @@ export const modalAxes = axesOf({
 });
 
 export const dialogAxes = axesOf({
+  gridless: true,
   omitted: PRESS_TO_OPEN,
   opens: true,
   rowName: "Role",
@@ -99,6 +99,7 @@ const sideOf = (row: string): "left" | "right" | "top" | "bottom" =>
   row === "left" || row === "top" || row === "bottom" ? row : "right";
 
 export const sheetAxes = axesOf({
+  gridless: true,
   omitted: PRESS_TO_OPEN,
   opens: true,
   rowName: "Side",
@@ -137,6 +138,7 @@ const placements = [
 ];
 
 export const popoverAxes = axesOf({
+  gridless: true,
   omitted: PRESS_TO_OPEN,
   opens: true,
   rowName: "Placement",
@@ -165,6 +167,7 @@ export const popoverAxes = axesOf({
 });
 
 export const tooltipAxes = axesOf({
+  gridless: true,
   omitted: PRESS_TO_OPEN,
   opens: true,
   rowName: "Placement",
@@ -188,7 +191,7 @@ function Palette({ row, live }: { readonly row: string; readonly live: boolean }
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="small" excludeFromTabOrder={!live} onPress={() => setOpen(true)}>
+      <Button excludeFromTabOrder={!live} onPress={() => setOpen(true)}>
         Open
       </Button>
       <CommandPalette
@@ -202,6 +205,7 @@ function Palette({ row, live }: { readonly row: string; readonly live: boolean }
 }
 
 export const commandPaletteAxes = axesOf({
+  gridless: true,
   rowName: "Dismissal",
   rows: dismissal.slice(0, 2),
   cell: 16,
@@ -240,7 +244,6 @@ function Toasts({ row, live }: { readonly row: string; readonly live: boolean })
   return (
     <>
       <Button
-        size="small"
         excludeFromTabOrder={!live}
         onPress={() => void queue.add({ title: row }, row === "timeout" ? { timeout: 5000 } : {})}
       >
@@ -261,6 +264,7 @@ function Toasts({ row, live }: { readonly row: string; readonly live: boolean })
 }
 
 export const toastAxes = axesOf({
+  gridless: true,
   rowName: "Lifetime",
   rows: [
     { id: "stays", label: "Until closed" },
