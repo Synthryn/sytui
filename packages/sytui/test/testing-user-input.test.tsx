@@ -69,6 +69,12 @@ describe("testing: waiting and input", () => {
     expect(view.frame()).toContain("keys S-Enter C-Enter F1 F3 Insert S-");
   });
 
+  it("sends Ctrl with Shift, a sign or a digit as the keys the test names", async () => {
+    view = await render(<Keys />, { columns: 100 });
+    await view.user.keyboard("{Ctrl+Shift+k}{Ctrl+/}{Ctrl+1}{Ctrl+i}");
+    expect(view.frame()).toContain("keys C-S-k C-/ C-1 C-i");
+  });
+
   it("pastes into the focused field and reports it as focused", async () => {
     view = await render(<Input aria-label="Name" autoFocus />);
     await view.user.paste("Ada");
