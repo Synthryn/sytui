@@ -254,6 +254,24 @@ fn a_rounded_box_filling_a_wrapper_between_two_lines_keeps_its_size() {
     assert_eq!(shown(&frame, 40, BOTTOM - 2), PAGE);
 }
 
+/// The box of a checkbox without a label fills the control around it, and the control the frame.
+#[test]
+fn a_rounded_box_in_a_wrapper_that_fills_the_frame_keeps_its_size() {
+    let rounded = |parent| {
+        let mut inside = filled(4, parent, (10, 6));
+        inside.push(cells(4, "radius", 4));
+        inside
+    };
+    let mut wrapped = view(CHILD, FRAME, (10, 6));
+    wrapped.extend(rounded(CHILD));
+    let (wrapped, direct) = (framed(8, wrapped), framed(8, rounded(FRAME)));
+    assert_eq!([&wrapped, &direct].map(|frame| shown(frame, 48, 64)), [FILL; 2]);
+    for (x, y) in INSIDE {
+        assert_eq!(shown(&wrapped, x, y), PAGE, "in a wrapper: {x},{y}");
+        assert_eq!(shown(&direct, x, y), FILL, "in the frame itself: {x},{y}");
+    }
+}
+
 /// The cells keep the fill: only the strips between them and the line are pictures.
 #[test]
 fn the_gap_costs_only_its_own_pixels() {

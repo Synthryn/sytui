@@ -11,7 +11,7 @@
 //!
 //! A box grows only when it lies against both ends of an axis: a row, a column or the whole of its
 //! parent. A badge in a corner would change its shape, and so would a box with rounded corners of
-//! its own, like the highlight of a menu item, unless it fills a parent with a line on every side.
+//! its own, like the highlight of a menu item, unless it fills a parent with a border on every side.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -51,6 +51,8 @@ struct Inner {
     layout: Edges,
     /// The inner edge of the border line, on the sides that have one short of `layout`.
     line: [Option<i64>; 4],
+    /// Whether one of those lines is that of a border further out: the box itself has none there.
+    passed_on: bool,
     /// The inner curve of the border.
     radii: CornerRadii,
     /// What cuts the box itself.
@@ -187,8 +189,9 @@ fn extend(
                     .is_none_or(|line| (0..=far).contains(&outside(side, line, shown[side])))
         };
         let spans = (touched[TOP] && touched[BOTTOM]) || (touched[LEFT] && touched[RIGHT]);
-        // Against an unbordered side a box fills only a wrapper of its own size, not the border.
-        let fills = touched == [true; 4] && around.line.iter().all(Option::is_some);
+        // In a wrapper without a border of its own a box fills only that wrapper, not the border.
+        let fills =
+            touched == [true; 4] && !around.passed_on && around.line.iter().all(Option::is_some);
         if !spans || (!fills && !radii.is_zero()) {
             touched = [false; 4];
         }
@@ -208,6 +211,7 @@ fn extend(
     let mut inner = Inner {
         layout,
         line: [None; 4],
+        passed_on: false,
         radii: radii.inset(widths.map(|width| record.scale.px(width))),
         clip: record.clip,
     };
@@ -225,6 +229,7 @@ fn extend(
         {
             inner.layout[side] = around.layout[side];
             inner.line[side] = around.line[side];
+            inner.passed_on |= around.line[side].is_some();
         }
     }
     (met, inner.line.iter().any(Option::is_some).then_some(inner))
