@@ -17,8 +17,8 @@ describe("chunked frame edits", () => {
   });
 
   it("writes every chunk into the edited rectangle", () => {
-    expect([...(decodeRgbaUploads(output).get("7")?.rgba ?? [])]).toEqual([
-      0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8,
-    ]);
+    expect(decodeRgbaUploads(output).get("7")?.rgba).toEqual(
+      Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]),
+    );
   });
 });
