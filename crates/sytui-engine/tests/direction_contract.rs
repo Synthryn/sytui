@@ -416,3 +416,17 @@ fn a_wrapped_box_opens_with_its_right_border_and_closes_with_its_left_one() {
     let rows = [page.row(0), page.row(1)];
     assert_eq!(rows.map(|row| row.replace(['│', '▕', '▏', '┃'], "|")), ["  אב|", "  |גד"]);
 }
+
+#[test]
+fn text_of_its_own_box_orders_its_words_too() {
+    let mut scene = Scene::default();
+    let parent = scene.add(1, &[&[("display", "flex"), ("width", "96px"), ("direction", "rtl")]]);
+    let label = scene.text(parent, "שלום abc.", &[]);
+    let long = scene.text(1, "one two! אבג", &[&[("width", "64px"), ("direction", "rtl")]]);
+    let mut page = scene.build();
+    assert_eq!(page.row(0), "   .abc שלום");
+    assert_eq!(page.rect(label), (3, 0, 9, 1));
+    // Broken in the order of the text.
+    assert_eq!([page.row(1), page.row(2)], ["!one two", "     אבג"]);
+    assert_eq!(page.rect(long).3, 2);
+}

@@ -65,7 +65,7 @@ use sytui_engine_layout::{
     LayoutWorkStats, LineMeasure, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
     MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES, MappingBase,
     PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, ScrollAxis, ScrollCommand, ScrollFeel,
-    ScrollOffsetRequest, ScrollRevealMove, TextMeasure, paint_text,
+    ScrollOffsetRequest, ScrollRevealMove, TextMeasure, paint_text, right_to_left_parts,
 };
 #[cfg(test)]
 use sytui_engine_paint::*;

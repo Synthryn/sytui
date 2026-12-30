@@ -9,8 +9,11 @@ use std::rc::Rc;
 
 use unicode_bidi::{BidiInfo, Level};
 
-use super::content::{InlineContent, OBJECT, Token};
+use super::super::model::LayoutNode;
+use super::super::style::{LayoutDisplay, LayoutText, LayoutTextPolicy, LayoutWhiteSpace};
+use super::content::{Atom, InlineContent, OBJECT, Token};
 use super::lines::{Line, Piece};
+use super::{InlineFragment, LayoutInlineFlow, LayoutTextAlign};
 use crate::{default_unicode_profile, segment_utf8};
 
 /// The bidirectional levels of the text of a right-to-left block.
@@ -105,6 +108,34 @@ impl Bidi {
             Order::Leftward
         }
     }
+}
+
+/// The words and marks of `lines` where a right-to-left block of `columns` cells shows them.
+///
+/// The text is already broken into lines; one that is too long starts at the left edge. The parts
+/// are relative to the block and in the order of the text.
+#[must_use]
+pub fn right_to_left_parts(
+    lines: &str,
+    columns: usize,
+    align: LayoutTextAlign,
+    ascii: bool,
+) -> Vec<InlineFragment> {
+    let policy = LayoutTextPolicy {
+        white_space: LayoutWhiteSpace::Pre,
+        inline: true,
+        ..LayoutTextPolicy::default()
+    };
+    let mut text = LayoutNode::new(0);
+    text.display = LayoutDisplay::Inline;
+    text.rtl = true;
+    text.text = Some(LayoutText { content: lines.into(), policy, size: 1, measure: None });
+    let flow = LayoutInlineFlow { policy, align, ascii };
+    let content = InlineContent::new((flow, true), [&text].into_iter(), &|_| Atom::default());
+    let placed = content.place(columns);
+    let left = placed.first().map_or(0, |text| u32::try_from(text.rect.x).unwrap_or(0));
+    let parts = placed.iter().flat_map(|text| text.parts.iter().cloned());
+    parts.map(|part| InlineFragment { x: part.x + left, ..part }).collect()
 }
 
 /// The character that shows `text`, one side of a pair, in right-to-left text.

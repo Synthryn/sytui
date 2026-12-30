@@ -288,15 +288,7 @@ fn shared_lines_frame(
     let rows = shared_rows(node, text, parts, profile)?;
     let edge = placement.content_rect.x.abs_diff(placement.rect.x);
     let above = placement.content_rect.y.abs_diff(placement.rect.y);
-    let seats: Vec<RowSeat> = parts
-        .iter()
-        .map(|part| RowSeat {
-            row: usize::try_from(part.y.saturating_sub(above)).unwrap_or(usize::MAX),
-            column: usize::try_from((part.x + part.inset).saturating_sub(edge))
-                .unwrap_or(usize::MAX),
-            lead: f32::saturating_from(part.lead) / 64.0,
-        })
-        .collect();
+    let seats: Vec<RowSeat> = parts.iter().map(|part| seat_of(part, (edge, above))).collect();
     let size = (width, height);
     if node.resolved_text_scale {
         // The terminal draws each grapheme as a 2x2 block.
@@ -327,9 +319,17 @@ fn lay_out_cells(
         return Ok(None);
     }
     let painted = painted_flow_text(node, text, width, None)?;
+    let alignment = node.text_side();
+    if node.resolved_rtl
+        && input.is_none()
+        && !has_source_text(node)
+        && !node.properties.contains_key("value")
+    {
+        let shown = painted.as_deref().unwrap_or(text);
+        return right_to_left_frame(node, text, (shown, alignment), width, profile).map(Some);
+    }
     let run = painted_run(node, text, painted.as_deref())?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
-    let alignment = node.text_side();
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
     let frame = if let Some((height, (top_line, left_column, wrap))) = input {
         buffer.layout_with_input_viewport(
@@ -344,6 +344,36 @@ fn lay_out_cells(
         buffer.layout_with_alignment(width, layout_options, alignment)?
     };
     Ok(Some(frame))
+}
+
+/// The lines `shown` of a right-to-left node's text, their words in the order they are read in.
+fn right_to_left_frame(
+    node: &crate::node::RetainedNode,
+    text: &str,
+    (shown, alignment): (&str, TextAlign),
+    width: usize,
+    profile: UnicodeProfile,
+) -> Result<TextFrame, FramePipelineError> {
+    let align = match alignment {
+        TextAlign::Start => crate::LayoutTextAlign::Start,
+        TextAlign::Center => crate::LayoutTextAlign::Center,
+        TextAlign::End => crate::LayoutTextAlign::End,
+    };
+    let parts = crate::right_to_left_parts(shown, width, align, node.resolved_ascii);
+    let seats: Vec<RowSeat> = parts.iter().map(|part| seat_of(part, (0, 0))).collect();
+    let rows = shown.split('\n').count();
+    Ok(shared_rows(node, text, &parts, profile)?.seated((width, rows), 1, &seats, None)?)
+}
+
+/// Where a part of a text sits in its content, which starts `edge` columns and `above` rows into
+/// the box of the text.
+fn seat_of(part: &InlineFragment, (edge, above): (u32, u32)) -> RowSeat {
+    let cells = |cells: u32| usize::try_from(cells).unwrap_or(usize::MAX);
+    RowSeat {
+        row: cells(part.y.saturating_sub(above)),
+        column: cells((part.x + part.inset).saturating_sub(edge)),
+        lead: f32::saturating_from(part.lead) / 64.0,
+    }
 }
 
 /// One node's proportional text: its shaped face and the fonts that shape it.
