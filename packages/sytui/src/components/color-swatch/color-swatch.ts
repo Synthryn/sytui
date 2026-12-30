@@ -40,7 +40,7 @@ export interface ColorSwatchProps extends RenderProps<ColorSwatchRenderProps> {
 export const ColorSwatchContext = createSlotContext<ColorSwatchProps, DirectHandle>();
 
 /** Two cells wide and one tall: square on a terminal's cell shape. */
-const COLOR_SWATCH_CLASS_NAME = "w-[16px] h-[16px] flex items-center justify-center";
+const COLOR_SWATCH_CLASS_NAME = "w-[16px] h-[16px] flex items-center justify-center in-data-[disabled]:opacity-50";
 
 /** The two greys of the checkerboard a translucent colour is shown over. */
 const CHECKERS = [204, 102] as const;

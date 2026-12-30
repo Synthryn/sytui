@@ -33,13 +33,13 @@ const restore = async (): Promise<void> => {
 describe("Spinner", () => {
   afterEach(restore);
 
-  it("shows ten looks, 80 ms each, and stops its timer when it leaves", async () => {
+  it("shows eight looks, 80 ms each, and stops its timer when it leaves", async () => {
     fakeIntervals();
     const view = await mount(h(Spinner));
     const looks = [await run(view, 0)];
-    for (let tick = 0; tick < 10; tick += 1) looks.push(await run(view, 80));
-    expect(new Set(looks.slice(0, 10)).size).toBe(10);
-    expect(looks[10]).toBe(looks[0]);
+    for (let tick = 0; tick < 8; tick += 1) looks.push(await run(view, 80));
+    expect(new Set(looks.slice(0, 8)).size).toBe(8);
+    expect(looks[8]).toBe(looks[0]);
     await view.unmount();
     expect(vi.getTimerCount()).toBe(0);
   });

@@ -5,7 +5,7 @@ import { createElement, type ReactElement, type ReactNode } from "react";
  * theme's `secondary` may equal its `accent`, so a press has a tint of its own.
  */
 export const ROW_STATES =
-  "text-foreground data-[hovered]:bg-hover data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[selected]:data-[hovered]:bg-accent/80 data-[selected]:data-[pressed]:bg-accent/60 data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[hovered]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:font-bold data-[disabled]:text-muted-foreground";
+  "text-foreground data-[hovered]:bg-hover data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[selected]:data-[hovered]:bg-accent/80 data-[selected]:data-[pressed]:bg-accent/60 data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[pressed]:data-[focus-visible]:text-ring-foreground data-[pressed]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[hovered]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:font-bold data-[disabled]:text-muted-foreground";
 
 /** A row that can be dragged and dropped on. */
 export const ROW_DRAG_STATES =

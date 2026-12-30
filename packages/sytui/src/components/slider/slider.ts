@@ -69,7 +69,7 @@ const SLIDER_VERTICAL_CLASS_NAME = "flex flex-col w-full items-center";
 const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-border";
 const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
 const SLIDER_THUMB_CLASS_NAME =
-  "text-foreground data-[hovered]:text-ring data-[dragging]:text-ring data-[focus-visible]:text-ring";
+  "text-foreground data-[hovered]:text-ring data-[dragging]:text-ring data-[focus-visible]:text-ring data-[disabled]:text-foreground/60";
 const SLIDER_OUTPUT_CLASS_NAME = "text-foreground text-end";
 
 /**
@@ -435,6 +435,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     tone: thumbTone(values),
     // The default look only: an author's class or content keeps to whole cells.
     plain:
+      !isDisabled &&
       !ascii &&
       props.className === undefined &&
       props.children === undefined &&

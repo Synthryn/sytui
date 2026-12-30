@@ -2,6 +2,7 @@ import { watchHandlerProps } from "../../handler-errors.ts";
 import {
   Children,
   createContext,
+  cloneElement,
   createElement,
   isValidElement,
   useContext,
@@ -14,7 +15,7 @@ import {
   type Ref,
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { useAscii } from "../../react/root-context.ts";
+import { useAscii, useDrawing } from "../../react/root-context.ts";
 import { Separator } from "../separator/separator.ts";
 import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
@@ -264,6 +265,11 @@ const HANDLE_CLASS_NAMES = {
   vertical: "flex flex-col shrink-0 items-center self-stretch",
 } as const;
 
+/** The grip box of pixels, in the middle of its handle. */
+const GRIP_PLACE = "absolute inset-0 flex items-center justify-center";
+const GRIP_UPRIGHT = "w-[4px] h-[16px] rounded-full";
+const GRIP_FLAT = "w-[16px] h-[4px] rounded-full";
+
 /** The mark at the middle of a handle. It also shows keyboard focus where no colour can. */
 function gripGlyph(
   ascii: boolean,
@@ -275,6 +281,44 @@ function gripGlyph(
   if (!withHandle) return null;
   if (horizontal) return ascii ? "|" : "┃";
   return ascii ? "=" : "━";
+}
+
+/** The grip of a handle: a text glyph on cells, a box on pixels, where a glyph does not meet the line. */
+function useGrip(input: {
+  horizontal: boolean;
+  isFocusVisible: boolean;
+  withHandle: boolean;
+  lit: boolean;
+}): { readonly element: ReactElement | null; readonly boxed: boolean } {
+  const { horizontal, isFocusVisible, lit } = input;
+  const glyph = gripGlyph(useAscii(), horizontal, isFocusVisible, input.withHandle);
+  const drawing = useDrawing();
+  if (glyph === null) return { element: null, boxed: false };
+  if (drawing === "cells") {
+    const element = createElement(
+      "span",
+      { className: lit ? "text-ring" : "text-muted-foreground" },
+      glyph,
+    );
+    return { element, boxed: false };
+  }
+  const shape = horizontal ? GRIP_UPRIGHT : GRIP_FLAT;
+  const element = createElement("div", {
+    className: `${shape} ${lit ? "bg-ring" : "bg-muted-foreground"}`,
+  });
+  return { element, boxed: true };
+}
+
+/** The line in two halves round a glyph, or one whole line with a box lying over its middle. */
+function handleChildren(line: ReactElement, grip: ReturnType<typeof useGrip>): ReactElement[] {
+  if (grip.boxed) {
+    return [line, createElement("div", { key: "grip", className: GRIP_PLACE }, grip.element)];
+  }
+  return [
+    cloneElement(line, { key: "start" }),
+    ...(grip.element === null ? [] : [createElement("div", { key: "grip" }, grip.element)]),
+    cloneElement(line, { key: "end" }),
+  ];
 }
 
 /** The line between two panels: a `separator` that moves with the pointer and the arrow keys. */
@@ -363,20 +407,17 @@ export function ResizableHandle(props: ResizableHandleProps): ReactElement {
   });
   // Half of the line, stretched so the `Separator` inside fills it.
   const half = horizontal ? "flex flex-row flex-1 min-h-0" : "flex flex-col flex-1 min-w-0";
-  const glyph = gripGlyph(useAscii(), horizontal, isFocusVisible, props.withHandle === true);
-  const grip =
-    glyph === null
-      ? null
-      : createElement("span", { className: lit ? "text-ring" : "text-muted-foreground" }, glyph);
+  const grip = useGrip({ horizontal, isFocusVisible, withHandle: props.withHandle === true, lit });
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: HANDLE_CLASS_NAMES[line],
-    defaultChildren: [
-      createElement("div", { key: "start", className: half }, rule),
-      grip === null ? null : createElement("div", { key: "grip" }, grip),
-      createElement("div", { key: "end", className: half }, rule),
-    ],
+    defaultClassName: grip.boxed
+      ? `${HANDLE_CLASS_NAMES[line]} relative justify-center`
+      : HANDLE_CLASS_NAMES[line],
+    defaultChildren: handleChildren(
+      createElement("div", { key: "line", className: half }, rule),
+      grip,
+    ),
   });
   return createElement(
     "div",

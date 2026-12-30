@@ -4,7 +4,7 @@ import { useLocale } from "./i18n.ts";
 import { percent } from "./color.ts";
 import { usePixelRoute } from "./route.ts";
 import { useMotionFrame } from "./motion.ts";
-import { useAscii, useNoColor } from "../../react/root-context.ts";
+import { useAscii, useFewColors, useNoColor } from "../../react/root-context.ts";
 
 /** The glyphs of 1/8 to 7/8 of a cell, filling from the left. */
 export const PARTIAL_BLOCKS = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"] as const;
@@ -60,13 +60,21 @@ export interface BarTrackProps {
   fillClassName?: string;
 }
 
-// The border tone, not the muted one: the empty part has to show where the bar ends.
-const BAR_TRACK_CLASS_NAME = "bg-border";
-const BAR_FILL_CLASS_NAME = "text-primary bg-border";
+// Fainter than the border tone, so that the empty part is not taken for the filled one, yet shows
+// where the bar ends. In 16 colours such a tone is the page's: there the border stays.
+const BAR_TRACK = {
+  track: "bg-secondary",
+  fill: "text-primary bg-secondary",
+  /** The fill colour behind a glyph of the track colour: the first cell of a segment between columns. */
+  lead: "text-secondary bg-primary",
+} as const;
+const FEW_COLORS_BAR_TRACK = {
+  track: "bg-border",
+  fill: "text-primary bg-border",
+  lead: "text-border bg-primary",
+} as const;
 const ASCII_FILL_CLASS_NAME = "font-mono text-primary";
 const ASCII_REST_CLASS_NAME = "font-mono text-muted-foreground";
-/** The fill colour behind a glyph of the track colour: the first cell of a segment between columns. */
-const BAR_LEAD_CLASS_NAME = "text-border bg-primary";
 /** Eighths of a cell the indeterminate segment slides each motion frame: half a cell. */
 const SLIDE_EIGHTHS = 4;
 
@@ -95,24 +103,30 @@ function slideAt(frame: number, room: number, smooth: boolean) {
 /** An indeterminate segment that stands `between` eighths of a cell right of column `before`. */
 function slidingSegment(
   id: string | undefined,
-  at: { before: number; between: number; segment: number; barWidth: number },
+  at: {
+    before: number;
+    between: number;
+    segment: number;
+    barWidth: number;
+    colors: typeof BAR_TRACK | typeof FEW_COLORS_BAR_TRACK;
+  },
   probe: ReactElement | null,
 ): ReactElement {
-  const { before, between, segment, barWidth } = at;
+  const { before, between, segment, barWidth, colors } = at;
   const glyph = PARTIAL_BLOCKS[between - 1] ?? "";
   return createElement(
     "div",
     { ...(id === undefined ? {} : { id }), className: "flex flex-row" },
-    createElement("span", { key: "lead", className: BAR_TRACK_CLASS_NAME }, " ".repeat(before)),
-    createElement("span", { key: "head", className: BAR_LEAD_CLASS_NAME }, glyph),
+    createElement("span", { key: "lead", className: colors.track }, " ".repeat(before)),
+    createElement("span", { key: "head", className: colors.lead }, glyph),
     createElement(
       "span",
-      { key: "fill", className: BAR_FILL_CLASS_NAME },
+      { key: "fill", className: colors.fill },
       `${"█".repeat(segment - 1)}${glyph}`,
     ),
     createElement(
       "span",
-      { key: "rest", className: BAR_TRACK_CLASS_NAME },
+      { key: "rest", className: colors.track },
       " ".repeat(Math.max(0, barWidth - segment - before - 1)),
     ),
     probe,
@@ -132,6 +146,7 @@ export function BarTrack(props: BarTrackProps): ReactElement {
   const { frame, probe } = useMotionFrame(percentage === undefined);
   // The glyphs between columns need colour and fill from the left only.
   const noColor = useNoColor();
+  const colors = useFewColors() ? FEW_COLORS_BAR_TRACK : BAR_TRACK;
   const smooth =
     !ascii &&
     !pixel &&
@@ -168,7 +183,7 @@ export function BarTrack(props: BarTrackProps): ReactElement {
         createElement("div", {
           className: cn(
             "absolute top-0 left-0 right-0 bottom-0 rounded-full",
-            BAR_TRACK_CLASS_NAME,
+            colors.track,
             props.className,
           ),
         }),
@@ -188,7 +203,7 @@ export function BarTrack(props: BarTrackProps): ReactElement {
     );
   }
   if (percentage === undefined && between > 0) {
-    return slidingSegment(props.id, { before, between, segment, barWidth }, probe);
+    return slidingSegment(props.id, { before, between, segment, barWidth, colors }, probe);
   }
   // Indeterminate: a centred segment of the same glyphs a determinate fill uses.
   const { filled, rest } =
@@ -203,8 +218,8 @@ export function BarTrack(props: BarTrackProps): ReactElement {
   const lead = percentage === undefined ? (ascii ? "-" : " ").repeat(before) : "";
   // Without colour the track's fill is gone: a light line shows how far the bar goes.
   const bare = (text: string): string => (noColor ? text.replaceAll(" ", "─") : text);
-  const restClass = cn(ascii ? ASCII_REST_CLASS_NAME : BAR_TRACK_CLASS_NAME, props.className);
-  const fillClass = cn(ascii ? ASCII_FILL_CLASS_NAME : BAR_FILL_CLASS_NAME, props.fillClassName);
+  const restClass = cn(ascii ? ASCII_REST_CLASS_NAME : colors.track, props.className);
+  const fillClass = cn(ascii ? ASCII_FILL_CLASS_NAME : colors.fill, props.fillClassName);
   const parts = [
     createElement("span", { key: "lead", className: restClass }, bare(lead)),
     createElement("span", { key: "fill", className: fillClass }, filled),
