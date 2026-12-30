@@ -139,7 +139,7 @@ function TableCell(props: CellViewProps): ReactElement {
         [DEFAULT_SLOT]: { size: "small" },
         ...(props.drag === undefined
           ? {}
-          : { drag: { ...props.drag, variant: "quiet", size: "small" } }),
+          : { drag: { ...props.drag, variant: "quiet", size: "small", className: "self-center" } }),
       },
     }),
   ];

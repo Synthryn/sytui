@@ -75,7 +75,12 @@ export function Toast<Content>(props: ToastProps<Content>): ReactElement {
           provide(ButtonContext, {
             slots: {
               [DEFAULT_SLOT]: {},
-              close: { variant: "quiet", size: "small", onPress: () => state?.close(toast.key) },
+              close: {
+                variant: "quiet",
+                size: "small",
+                className: "self-center",
+                onPress: () => state?.close(toast.key),
+              },
             },
           }),
         ],

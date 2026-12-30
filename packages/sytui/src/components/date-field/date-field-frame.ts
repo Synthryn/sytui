@@ -85,7 +85,7 @@ function useDateSteppers(state: DateFieldState, root: { readonly current: Direct
   const button = (repeat: StepperRepeat, label: string, glyph: string): ButtonProps => ({
     ...repeat,
     variant: "quiet",
-    className: "text-inherit",
+    className: "self-center text-inherit",
     size: "small",
     "aria-label": label,
     children: glyph,

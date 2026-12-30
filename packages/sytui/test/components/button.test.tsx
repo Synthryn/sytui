@@ -339,3 +339,23 @@ describe("Button without colour", () => {
     expect(view.frame()).not.toContain("[");
   });
 });
+
+describe("Button in a column", () => {
+  afterEach(unmountAll);
+  it("a quiet small button stands where the other small buttons do", async () => {
+    const view = await mount(
+      h(
+        "div",
+        { className: "flex flex-col w-full" },
+        h(Button, { size: "small" }, "Filled"),
+        h(Button, { size: "small", variant: "quiet" }, "Quiet"),
+      ),
+      { columns: 30, rows: 4, painted: true },
+    );
+    const at = (row: number, label: string): number =>
+      Array.from({ length: 30 }, (_, column) => view.cellAt(row, column).text)
+        .join("")
+        .indexOf(label);
+    expect(at(1, "Quiet")).toBe(at(0, "Filled"));
+  });
+});
