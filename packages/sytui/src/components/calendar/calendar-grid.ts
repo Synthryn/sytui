@@ -61,9 +61,15 @@ const CALENDAR_CELL_CLASS_NAME =
  */
 const CELL_FOCUS_CLASS_NAME =
   "data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:font-bold data-[today]:data-[focus-visible]:bg-ring data-[today]:data-[focus-visible]:text-ring-foreground data-[today]:data-[selected]:data-[focus-visible]:bg-ring data-[today]:data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[invalid]:data-[focus-visible]:bg-ring data-[selected]:data-[invalid]:data-[focus-visible]:text-ring-foreground";
-/** With pixels focus is a ring; a chosen day keeps its fill and shows a gap of page colour inside it. */
+/**
+ * With pixels focus is a ring; a chosen day keeps its fill and shows a gap of page colour inside it.
+ * A picker's popup scrolls its calendar and would cut a ring round a day at its edge: there the ring
+ * runs inside the day.
+ */
 const PIXEL_FOCUS_CLASS_NAME =
   "data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[selected]:data-[focus-visible]:inset-ring-2 data-[selected]:data-[focus-visible]:inset-ring-background data-[selected]:data-[focus-visible]:font-bold";
+const PICKER_PIXEL_FOCUS_CLASS_NAME =
+  "data-[focus-visible]:inset-ring-2 data-[focus-visible]:inset-ring-ring data-[selected]:data-[focus-visible]:font-bold";
 /** A day's text spans its block and centres inside it, down to the part of a cell its width leaves over. */
 const centred = (children: ReactNode): ReactElement =>
   createElement("span", { className: "text-center" }, children);
@@ -301,6 +307,8 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   const { state, locale, beginDrag, dragTo } = useCalendarParts("CalendarCell");
   const rowHeight = useRowHeight();
   const cellRoute = useDrawing() === "cells";
+  const inPicker = useContext(CompactCalendarContext);
+  const pixelFocus = inPicker ? PICKER_PIXEL_FOCUS_CLASS_NAME : PIXEL_FOCUS_CLASS_NAME;
   const { startDate } = useGridParts("CalendarCell");
   const { date } = props;
   const { timeZone, visibleRange } = state;
@@ -383,7 +391,7 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: `${CALENDAR_CELL_CLASS_NAME} ${cellRoute ? CELL_FOCUS_CLASS_NAME : PIXEL_FOCUS_CLASS_NAME} ${rowHeight}`,
+    defaultClassName: `${CALENDAR_CELL_CLASS_NAME} ${cellRoute ? CELL_FOCUS_CLASS_NAME : pixelFocus} ${rowHeight}`,
     defaultChildren: formattedDate,
   });
   const name = describeDate(date, locale, timeZone);

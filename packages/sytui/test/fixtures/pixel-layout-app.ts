@@ -1,12 +1,22 @@
 // Components with a line between two parts, named by the environment, for
 // `pixel-layout-pictures.test.ts`: the lines are green and the text red (the swatch is blue, its dot white).
 import { createElement as h, type ReactElement } from "react";
+import { CalendarDate } from "@internationalized/date";
 import { Autocomplete } from "../../src/components/autocomplete/index.ts";
 import { Button } from "../../src/components/button/index.ts";
+import {
+  Calendar,
+  CalendarCell,
+  CalendarGrid,
+  CalendarGridBody,
+} from "../../src/components/calendar/index.ts";
 import {
   ColorSwatchPicker,
   ColorSwatchPickerItem,
 } from "../../src/components/color-swatch-picker/index.ts";
+import { DateInput, DateSegment } from "../../src/components/date-field/index.ts";
+import { DatePicker } from "../../src/components/date-picker/index.ts";
+import { Group } from "../../src/components/group/group.ts";
 import { Markdown } from "../../src/components/markdown/index.ts";
 import { Menu, MenuItem } from "../../src/components/menu/index.ts";
 import { Notice, NoticeTitle } from "../../src/components/notice/index.ts";
@@ -24,6 +34,35 @@ import { Input, TextField } from "../../src/components/text-field/index.ts";
 import { ThemeProvider } from "../../src/index.ts";
 
 const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
+  // August 31 2026 is the Monday of the last week: Left goes to its Sunday, in the grid's corner.
+  picker: () =>
+    h(
+      ThemeProvider,
+      { theme: { "--color-ring": "#0000ff", "--color-primary": "#ff00ff" } },
+      h(
+        DatePicker,
+        { "aria-label": "d", autoFocus: true, defaultValue: new CalendarDate(2026, 8, 31) },
+        h(
+          Group,
+          null,
+          h(DateInput, null, (segment) => h(DateSegment, { segment })),
+          h(Button, null, "v"),
+        ),
+        h(
+          Popover,
+          null,
+          h(
+            Calendar,
+            null,
+            h(
+              CalendarGrid,
+              null,
+              h(CalendarGridBody, null, (date) => h(CalendarCell, { date })),
+            ),
+          ),
+        ),
+      ),
+    ),
   table: () =>
     h(
       Table,
