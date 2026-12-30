@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -175,6 +176,30 @@ describe("tmux socket", () => {
     [undefined, null],
   ])("reads the socket of %s", (value, socket) => {
     expect(tmuxSocket(value)).toBe(socket);
+  });
+});
+
+describe("tmux buffer write without a tmux that takes the text", () => {
+  const received: NodeJS.Signals[] = [];
+  const receive = (signal: NodeJS.Signals): void => void received.push(signal);
+  afterEach(() => {
+    process.off("SIGPIPE", receive);
+    received.length = 0;
+  });
+
+  it.each([
+    ["is missing", "no-such-tmux-binary"],
+    ["stops before it reads the text", "false"],
+  ])("falls back without a signal that ends the app when tmux %s", async (_, binary) => {
+    const environment = { TMUX: "/nonexistent/sock,1,0", PATH: SEARCH_PATH };
+    process.on("SIGPIPE", receive);
+    // More than a pipe holds.
+    expect(await tmuxBufferWriter(() => environment, binary)("x".repeat(4_000_000))).toBe(false);
+    // Signals arrive in order, so one raised earlier has been received by then.
+    const last = once(process, "SIGWINCH");
+    process.kill(process.pid, "SIGWINCH");
+    await last;
+    expect(received).toEqual([]);
   });
 });
 

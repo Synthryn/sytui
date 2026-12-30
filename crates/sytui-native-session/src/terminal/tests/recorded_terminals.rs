@@ -400,7 +400,7 @@ fn a_terminal_that_refuses_pictures_after_a_page_over_a_limit_is_left_alone() {
 }
 
 /// A plan showing each `(resource, left pixel)` as one cell-sized image.
-fn plan(
+pub(super) fn plan(
     route: &ProbeGeneration,
     resize: u64,
     placements: &[(u32, i32)],

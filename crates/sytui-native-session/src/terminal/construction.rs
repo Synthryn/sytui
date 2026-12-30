@@ -103,6 +103,7 @@ impl NativeTerminal {
                     );
                 if tmux_declared {
                     terminal.declare_tmux_graphics();
+                    terminal.watch_tmux_losses(crate::config::tmux_discards());
                 }
                 if let Some(reason) = tmux_refusal {
                     terminal.note_graphics_lost(reason);
@@ -258,6 +259,7 @@ impl NativeTerminal {
             reply_grace_until_ms: 0,
             observed_at_ms: None,
             declared_tmux: super::tmux::DeclaredTmux::default(),
+            tmux_losses: super::tmux_losses::TmuxLosses::default(),
             input_before_questions: 0,
             probe_time_floor_ms: 0,
             graphics_uploads_in_flight: 0,

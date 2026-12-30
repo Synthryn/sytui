@@ -263,6 +263,7 @@ impl NativeTerminal {
             self.pending_frame_deadline(),
             self.colors_again_ms.map(|due| Duration::from_millis(due.saturating_sub(now))),
             self.tmux_clients_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
+            self.tmux_losses_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
         ]
         .into_iter()
         .flatten()
@@ -275,6 +276,7 @@ impl NativeTerminal {
         self.poll_overdue_probe_deadline();
         self.ask_due_default_colors()?;
         self.check_due_tmux_clients();
+        self.check_due_tmux_losses()?;
         self.retry_lost_graphics();
         if self.reply_may_be_unread() {
             return Ok(());
@@ -591,6 +593,7 @@ impl NativeTerminal {
     ) -> BindingResult<()> {
         // Behind tmux every command asks for no reply, because tmux types one into the focused pane.
         if self.behind_tmux {
+            self.note_pictures_through_tmux(envelope);
             return Ok(());
         }
         let mut expectations = runtime_kitty_reply_expectations(envelope.as_bytes())

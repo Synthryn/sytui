@@ -19,6 +19,15 @@ pub const SYNCHRONIZED_OUTPUT_START: &[u8] = b"\x1b[?2026h";
 /// CSI sequence that closes DEC synchronized output.
 pub const SYNCHRONIZED_OUTPUT_END: &[u8] = b"\x1b[?2026l";
 
+/// How many bytes a frame behind tmux writes at most before the next passthrough.
+const TMUX_PASSTHROUGH_SPACING: usize = 1024;
+const EMPTY_TMUX_PASSTHROUGH: &[u8] = b"\x1bPtmux;\x1b\\";
+
+/// The most bytes that open and close a synchronized update around an envelope.
+pub const SYNCHRONIZED_OUTPUT_CONTROLS: usize = SYNCHRONIZED_OUTPUT_START.len()
+    + SYNCHRONIZED_OUTPUT_END.len()
+    + 2 * EMPTY_TMUX_PASSTHROUGH.len();
+
 /// A complete cell update plus optional Kitty graphics updates.
 ///
 /// The bytes are retained in deterministic order: cell bytes first, followed
@@ -126,6 +135,58 @@ impl KittyFrameEnvelope {
             *boundary = boundary.saturating_add(prefix_len);
         }
         self.has_graphics = true;
+    }
+
+    /// Spreads empty passthroughs over the cells of a frame behind tmux.
+    ///
+    /// Once a terminal is behind by eight bytes for each of its cells, tmux throws away what it
+    /// has queued and what follows, pictures among it. It never does so between a passthrough and
+    /// the moment its queue is empty again. So one goes into every long run of cells, and one on
+    /// either side of the end of a synchronized update, where tmux writes every row that changed
+    /// at once: it may read the end together with only one of the two.
+    pub(crate) fn keep_queued_by_tmux(&mut self) {
+        if !self.tmux_passthrough {
+            return;
+        }
+        let source = &self.bytes;
+        let mut bytes = Vec::new();
+        let mut boundaries = self.non_final_graphics_boundaries.iter_mut().peekable();
+        let (mut copied, mut protected) = (0, 0);
+        for (at, _) in source.iter().enumerate().filter(|&(_, &byte)| byte == 0x1b) {
+            let rest = &source[at..];
+            if rest.starts_with(b"\x1bPtmux;") {
+                protected = at;
+                continue;
+            }
+            // Text and the start of a control sequence meet here. An escape doubled for tmux
+            // lies inside a passthrough.
+            let between = rest.get(1) == Some(&b'[')
+                && at.checked_sub(1).is_none_or(|before| source[before] != 0x1b);
+            let update_ends = rest.starts_with(SYNCHRONIZED_OUTPUT_END);
+            if !between || !(update_ends || at - protected >= TMUX_PASSTHROUGH_SPACING) {
+                continue;
+            }
+            while let Some(boundary) = boundaries.next_if(|boundary| **boundary <= at) {
+                *boundary += bytes.len() - copied;
+            }
+            bytes.extend_from_slice(&source[copied..at]);
+            bytes.extend_from_slice(EMPTY_TMUX_PASSTHROUGH);
+            copied = at;
+            if update_ends {
+                bytes.extend_from_slice(SYNCHRONIZED_OUTPUT_END);
+                bytes.extend_from_slice(EMPTY_TMUX_PASSTHROUGH);
+                copied += SYNCHRONIZED_OUTPUT_END.len();
+            }
+            protected = copied;
+        }
+        if bytes.is_empty() {
+            return;
+        }
+        for boundary in boundaries {
+            *boundary += bytes.len() - copied;
+        }
+        bytes.extend_from_slice(&source[copied..]);
+        self.bytes = bytes;
     }
 
     /// Return the unwrapped cell-plus-graphics bytes.
@@ -286,9 +347,7 @@ impl KittyFrameEnvelope {
                 Cow::Borrowed(&self.non_final_graphics_boundaries),
             );
         }
-        let mut bytes = Vec::with_capacity(
-            SYNCHRONIZED_OUTPUT_START.len() + self.bytes.len() + SYNCHRONIZED_OUTPUT_END.len(),
-        );
+        let mut bytes = Vec::with_capacity(self.bytes.len() + SYNCHRONIZED_OUTPUT_CONTROLS);
         bytes.extend_from_slice(SYNCHRONIZED_OUTPUT_START);
         let mut boundaries = Vec::with_capacity(self.non_final_graphics_boundaries.len());
         let mut pending = self.non_final_graphics_boundaries.iter().copied().peekable();
@@ -307,7 +366,11 @@ impl KittyFrameEnvelope {
         }
         boundaries.extend(pending.map(|boundary| bytes.len() + boundary - copied));
         bytes.extend_from_slice(&self.bytes[copied..]);
-        bytes.extend_from_slice(SYNCHRONIZED_OUTPUT_END);
+        // See [`Self::keep_queued_by_tmux`].
+        let keep = if self.tmux_passthrough { EMPTY_TMUX_PASSTHROUGH } else { &[] };
+        for control in [keep, SYNCHRONIZED_OUTPUT_END, keep] {
+            bytes.extend_from_slice(control);
+        }
         (Cow::Owned(bytes), Cow::Owned(boundaries))
     }
 }
@@ -387,6 +450,44 @@ mod tests {
             assert_eq!(after, before - SYNCHRONIZED_OUTPUT_END.len());
             assert!(bytes[..after].ends_with(b"\x1b\\"));
         }
+    }
+
+    #[test]
+    fn empty_passthroughs_leave_the_frame_and_its_chunks_whole() {
+        let cells = "\x1b[1mword".repeat(1_000);
+        let mut frame = KittyFrameEnvelope::new(cells.clone())
+            .with_tmux_passthrough(true)
+            .with_transfer(&chunked_transfer());
+        frame.push_cells_after_graphics(&cells);
+        let (before, chunks) = (frame.bytes.clone(), frame.non_final_graphics_boundaries.len());
+        frame.keep_queued_by_tmux();
+
+        let text = String::from_utf8(frame.bytes.clone()).expect("text");
+        let empty = "\x1bPtmux;\x1b\\";
+        assert!(text.matches(empty).count() >= 14, "{}", text.matches(empty).count());
+        assert_eq!(text.replace(empty, "").into_bytes(), before);
+        assert_eq!(frame.non_final_graphics_boundaries.len(), chunks);
+        for boundary in &frame.non_final_graphics_boundaries {
+            assert!(frame.bytes[..*boundary].ends_with(b"\x1b\x1b\\\x1b\\"));
+        }
+
+        let mut direct = KittyFrameEnvelope::new(cells.clone());
+        direct.keep_queued_by_tmux();
+        assert_eq!(direct.bytes, cells.into_bytes(), "only tmux needs them");
+    }
+
+    #[test]
+    fn behind_tmux_the_end_of_an_update_stands_between_two_empty_passthroughs() {
+        let end = "\x1bPtmux;\x1b\\\x1b[?2026l\x1bPtmux;\x1b\\";
+        let mut frame = KittyFrameEnvelope::new(b"\x1b[?2026hcells\x1b[?2026l".to_vec())
+            .with_tmux_passthrough(true);
+        frame.keep_queued_by_tmux();
+        assert_eq!(frame.bytes, format!("\x1b[?2026hcells{end}").into_bytes());
+
+        let frame = KittyFrameEnvelope::new(b"cells".to_vec()).with_tmux_passthrough(true);
+        let (bytes, _) = frame.serialized(true);
+        assert_eq!(&*bytes, format!("\x1b[?2026hcells{end}").as_bytes());
+        assert!(bytes.len() <= frame.len() + SYNCHRONIZED_OUTPUT_CONTROLS);
     }
 
     fn proven_capability() -> SynchronizedOutputCapability {
