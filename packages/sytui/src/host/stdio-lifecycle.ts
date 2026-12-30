@@ -15,6 +15,7 @@ import type {
   NodeTerminalHandleOpenResult,
 } from "./host-node-contracts.ts";
 import type { PlatformOpenPlan, PlatformTeardownPlan } from "./platform-adapter.ts";
+import { readSizeAgain } from "./resize-source.ts";
 import type { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
 import type { StalledInterruptWatch } from "./stalled-interrupt-watch.ts";
 import type { StdioInputFraming } from "./stdio-framing.ts";
@@ -216,6 +217,8 @@ export class StdioLifecycle {
     resumeOwner?.();
     this.#holdStderr();
     this.#input.resume();
+    // A stopped process is not told of a resize: the signal goes to the shell in the foreground.
+    readSizeAgain(this.#output);
     return null;
   }
 
