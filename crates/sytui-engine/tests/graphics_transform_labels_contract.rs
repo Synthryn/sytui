@@ -117,6 +117,31 @@ fn a_sans_label_is_pixels_at_rest_and_follows_its_box_when_it_moves() {
     assert_eq!((left - 16, top, right - 16, bottom), at_rest, "two cells right of where it was");
 }
 
+/// A two-row button centres its one-row label on a half row, also while its panel slides.
+#[test]
+fn a_label_centred_on_a_half_row_stays_in_the_middle_while_its_box_moves() {
+    let ink = |slide: Option<&str>| {
+        let sans = [("foreground", "truecolor:ffffff"), ("fontFamily", "sans")];
+        let card = [("direction", "row"), ("align-items", "center")];
+        let mut engine = styled_label_scene(&card, &sans);
+        let mut styles = vec![style(handle(3), "height", PropertyValue::Integer(2))];
+        styles.extend(slide.map(|slide| style(handle(1), "translate", text(slide))));
+        let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, {
+            styles.push(Mutation::Commit {
+                transaction: TransactionId::new(3).expect("transaction"),
+            });
+            styles
+        });
+        engine.apply_batch(&batch.expect("batch")).expect("styles");
+        label_ink(&kitty_frame(&mut engine)).expect("the label is drawn as pixels")
+    };
+    let rest = ink(None);
+    // The box is rows 0..2, 32 px: the ink of capitals is about its middle, not its first row's.
+    assert!(rest.1 > 8 && rest.3 > 16, "{rest:?}");
+    let (left, top, right, bottom) = ink(Some("16 0 0 0 0 0"));
+    assert_eq!((left - 16, top, right - 16, bottom), rest);
+}
+
 /// A panel that slides in starts here: its images are kept ready, and nothing of it shows.
 #[test]
 fn a_box_moved_out_of_the_window_leaves_no_trace_in_the_cells() {
