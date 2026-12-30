@@ -16,6 +16,8 @@ mod lines;
 mod placing;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod update_tests;
 
 pub(crate) use content::{Atom, InlineContent};
 pub(crate) use fragments::InlinePlaced;

@@ -70,6 +70,33 @@ impl<'previous> SolveContext<'_, 'previous> {
 }
 
 impl SolveContext<'_, '_> {
+    /// Whether `node` lays out its children in another way than in the previous solve. A child of
+    /// the same size can then hold its own children elsewhere: whether a percentage in it has a
+    /// width to refer to depends on how the parent sized it.
+    pub(crate) fn reframes(&self, node: &LayoutNode) -> bool {
+        let key = (node.id, node.generation);
+        let Some(previous) = self.previous else { return false };
+        if previous.fingerprints.get(&key) == self.subtree_fingerprints.get(&key) {
+            return false;
+        }
+        let frame = |node: &LayoutNode| {
+            (node.display, node.shrink_to_fit, node.direction, node.wrap, node.align)
+        };
+        previous
+            .node_paths
+            .get(&key)
+            .and_then(|path| node_at_path(&previous.request.root, path))
+            .is_none_or(|prior| frame(prior) != frame(node))
+    }
+
+    /// The exact size of the box of `id` when it is no whole number of cells, as bits. Two such
+    /// sizes can round to the same cells and still break the text in the box differently.
+    pub(crate) fn fraction_of(&self, id: u64) -> Option<[u32; 2]> {
+        let size = self.tree.layout_by_id(id).ok().filter(|_| !self.around.hidden)?.size;
+        (size.width.fract() != 0.0 || size.height.fract() != 0.0)
+            .then(|| [size.width.to_bits(), size.height.to_bits()])
+    }
+
     /// Append `previous_placements`, a reused subtree's placements, moved by `shift`. A scrolled
     /// container moves every box of an unchanged subtree alike, and each placement then differs
     /// from its earlier self by the shift and the clip it meets. `false`, with nothing appended,
@@ -161,6 +188,12 @@ impl SolveContext<'_, '_> {
                 .filter_map(|old| Some((old.id, Arc::clone(known.get(&old.id)?))));
             Arc::make_mut(&mut self.fragments).extend(kept);
         }
+        if !self.skipping && !previous.fractions.is_empty() {
+            let kept = previous_placements
+                .iter()
+                .filter_map(|old| Some((old.id, *previous.fractions.get(&old.id)?)));
+            Arc::make_mut(&mut self.fractions).extend(kept);
+        }
         true
     }
 
@@ -183,7 +216,7 @@ impl SolveContext<'_, '_> {
         placement: NodePlacement,
     ) -> Result<bool, LayoutError> {
         let prior = self.prior_node.take();
-        if !self.allow_reuse {
+        if !self.allow_reuse || self.around.reframed {
             return Ok(false);
         }
         let Some(previous) = self.previous else {
@@ -231,6 +264,7 @@ impl SolveContext<'_, '_> {
         if previous_placement.id != node.id
             || previous_placement.owner_id != placement.owner_id
             || !same_box(&previous_placement, &geometry, shift)
+            || previous.fractions.get(&node.id).copied() != self.fraction_of(node.id)
             || previous.inherited_clips.get(&node.id).copied() != Some(placement.inherited_clip)
             || !same_block(
                 previous.containing_blocks.get(&node.id),

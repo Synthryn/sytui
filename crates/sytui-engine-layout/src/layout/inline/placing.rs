@@ -103,7 +103,14 @@ impl SolveContext<'_, '_> {
             containing_block: Some(block),
         };
         if !matches!(level(node), Level::Text | Level::Span) {
-            return self.place_or_reuse(node, rect, placement);
+            // What a cut line dropped shows nothing, nor does anything in it.
+            let around = self.around;
+            self.around.hidden |= placed.is_some_and(|placed| !placed.shown);
+            let inherited_clip = clip.filter(|_| !self.around.hidden);
+            let done =
+                self.place_or_reuse(node, rect, NodePlacement { inherited_clip, ..placement });
+            self.around = around;
+            return done;
         }
         let parts = placed.map_or_else(Arc::default, |placed| Arc::clone(&placed.parts));
         let (right, down) = relative_offset(node);
@@ -142,9 +149,12 @@ impl SolveContext<'_, '_> {
             z_index: 0,
             source_order,
         });
+        let around = self.around;
+        self.around.reframed = self.reframes(node);
         for child in &node.children {
             self.place_inline(child, node.id, LineFrame { shift, ..frame })?;
         }
+        self.around = around;
         Ok(())
     }
 }

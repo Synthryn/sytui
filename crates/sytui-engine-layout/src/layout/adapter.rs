@@ -521,6 +521,7 @@ impl LayoutAdapter {
             counts: context.subtree_counts,
             sticky: context.subtree_sticky,
             unscrolled: context.unscrolled,
+            fractions: context.fractions,
             inherited_clips: context.inherited_clips,
             containing_blocks: context.containing_blocks,
         })
@@ -581,6 +582,7 @@ fn store_snapshot(
         counts,
         sticky,
         unscrolled,
+        fractions,
         inherited_clips,
         containing_blocks,
     } = output;
@@ -599,6 +601,7 @@ fn store_snapshot(
         scratch.counts = std::mem::replace(&mut snapshot.counts, counts);
         scratch.sticky = std::mem::replace(&mut snapshot.sticky, sticky);
         snapshot.unscrolled = unscrolled;
+        snapshot.fractions = fractions;
         snapshot.node_paths = node_paths;
         snapshot.placement_ranges = placement_ranges;
         snapshot.visible_scroll_anchors = visible_scroll_anchors;
@@ -624,6 +627,7 @@ fn store_snapshot(
             counts,
             sticky,
             unscrolled,
+            fractions,
             node_paths,
             placement_ranges,
             visible_scroll_anchors,

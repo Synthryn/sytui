@@ -86,7 +86,7 @@ impl LayoutTree {
     }
 
     /// The runtime parent of `node`: for a child kept out of the runtime tree, its column.
-    fn parent_of(&self, node: NodeId) -> Option<NodeId> {
+    pub(super) fn parent_of(&self, node: NodeId) -> Option<NodeId> {
         self.tree.parent(node).or_else(|| {
             let &(parent, _) = self.slots.get(&u64::from(node))?;
             self.entries.get(&parent).map(|entry| entry.node)

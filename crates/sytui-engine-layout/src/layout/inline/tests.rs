@@ -543,3 +543,60 @@ fn words_added_to_one_paragraph_solve_that_paragraph_alone() {
     // The page, the paragraph and the four nodes in it, whatever else the page holds.
     assert_eq!((solved(20), solved(200)), (6, 6));
 }
+
+/// `next` after `before`, which must be what a fresh solve gives.
+fn updated(before: &LayoutRequest, next: &LayoutRequest, dirty: u64) -> LayoutResult {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    adapter.solve_incremental(before, &mut cache, &[]).expect("before");
+    let result = adapter.solve_incremental(next, &mut cache, &[dirty]).expect("next");
+    assert_eq!(result, LayoutAdapter::new().solve(next).expect("fresh"));
+    result
+}
+
+fn inline_flex(id: u64, children: Vec<LayoutNode>) -> LayoutNode {
+    let mut node = LayoutNode::new(id);
+    node.display = LayoutDisplay::Flex;
+    node.shrink_to_fit = true;
+    node.set_children(children);
+    node
+}
+
+#[test]
+fn a_percentage_in_a_box_follows_the_box_becoming_a_flex_item() {
+    let share = || {
+        let mut half = text(5, "");
+        half.width = LayoutLength::Percent(5_000);
+        let mut row = inline_flex(4, vec![half, text(6, "seven c")]);
+        row.direction = LayoutAxis::Row;
+        row
+    };
+    let on_line = page(block(vec![span(3, vec![share()])]), 13);
+    let item = page(block(vec![inline_flex(3, vec![share()])]), 13);
+    // The box has seven columns both times, but only the item's are known to what is in it.
+    let result = updated(&on_line, &item, 3);
+    assert_eq!((rect(&result, 4).width, rect(&result, 5).width), (7, 2));
+}
+
+#[test]
+fn text_breaks_again_in_a_box_that_loses_half_a_column() {
+    let bounded = |max_width: Option<u32>| {
+        let mut outer = inline_flex(2, vec![inline_flex(3, vec![text(4, "word three")])]);
+        outer.percent_bounds.max_width = max_width;
+        page(block(vec![outer]), 19)
+    };
+    // 9.5 columns also round to 10, and hold one word less.
+    let result = updated(&bounded(None), &bounded(Some(5_000)), 2);
+    assert_eq!((rect(&result, 3).width, rect(&result, 4).height), (10, 2));
+}
+
+#[test]
+fn a_box_a_cut_line_drops_shows_nothing_of_what_is_in_it() {
+    let mut line = block(vec![text(2, "aaaa bbbb "), inline_flex(3, vec![text(4, "cccc")])]);
+    line.inline_flow.policy.truncate = true;
+    line.width = LayoutLength::fixed(8);
+    let result = solve(line, 20);
+    assert_eq!(rows(&result, &[]), ["aaaa bb\u{2026}"]);
+    let shown = result.placements.iter().filter(|placement| [3, 4].contains(&placement.id));
+    assert_eq!(shown.filter(|placement| placement.visible).count(), 0);
+}

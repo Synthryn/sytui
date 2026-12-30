@@ -187,6 +187,7 @@ impl SolveContext<'_, '_> {
         // Runs of children no change touched are copied whole from the previous result.
         let reusable = stacked.as_ref().filter(|stacked| {
             stacked.origin_whole
+                && !self.around.reframed
                 && self.skipping
                 && self.allow_reuse
                 && !self.subtree_sticky.contains(&(node.id, node.generation))
@@ -314,6 +315,9 @@ impl SolveContext<'_, '_> {
             column_shifts: Vec::new(),
             row_shifts: Vec::new(),
         };
+        if self.around.hidden {
+            return Ok(plans);
+        }
         let origin = self.tree.origin(node.id)?;
         if let Some(view) =
             self.tree.stack_view(node.id).filter(|view| view.layouts.len() == node.children.len())

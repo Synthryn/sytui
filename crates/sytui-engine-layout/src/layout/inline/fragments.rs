@@ -18,6 +18,8 @@ pub(crate) struct InlinePlaced {
     pub(crate) id: u64,
     /// The rectangle around all its parts; empty for a node on no line.
     pub(crate) rect: NodeBox,
+    /// Whether it is on a line: a cut line drops the boxes past the cut.
+    pub(crate) shown: bool,
     /// Its parts; none for an atomic box, which is laid out as a box of its own.
     pub(crate) parts: Arc<[InlineFragment]>,
 }
@@ -93,6 +95,7 @@ fn placed(id: u64, atomic: bool, parts: Vec<Part>, end: (i64, i64)) -> InlinePla
     InlinePlaced {
         id,
         rect: NodeBox { x: left, y: top, width: right - left, height: bottom - top },
+        shown: !parts.is_empty(),
         parts: if atomic { Arc::default() } else { parts.into_iter().map(relative).collect() },
     }
 }

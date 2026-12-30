@@ -13,7 +13,7 @@ use super::model::{
 use super::overlay::{matches_presentation, presentation_result};
 use super::paths::node_at_path;
 use super::solver::LayoutTree;
-use super::types::{ContainingBlock, SolveWork};
+use super::types::{ContainingBlock, Fractions, SolveWork};
 
 /// The previous mapping of a retained tree and the nodes that changed since it was made.
 #[derive(Clone, Copy, Debug)]
@@ -312,6 +312,8 @@ pub(crate) struct LayoutSnapshot {
     /// Absolute boxes that do not move with a scroll container around them: a subtree that holds
     /// one is never copied from an earlier solve.
     pub(crate) unscrolled: IdSet<u64>,
+    /// The exact sizes of the boxes that take no whole number of cells.
+    pub(crate) fractions: Fractions,
     pub(crate) node_paths: Arc<IdMap<(u64, u64), Vec<usize>>>,
     pub(crate) placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
