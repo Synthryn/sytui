@@ -29,7 +29,7 @@ describe("state grids", () => {
       rows: [...one, { id: "b", label: "B" }],
       sizeName: "Bounds",
       sizes: [...one, { id: "b", label: "B" }],
-      states: one,
+      states: [{ id: "a", label: "A", kind: "rest" as const, props: {} }],
       render: () => null,
       cell: 1,
       code: () => "",
