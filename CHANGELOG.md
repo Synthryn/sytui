@@ -118,7 +118,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `tailwind: { preset: "web" }` mounts a page written for a browser with its HTML tags and classes.
 - The `required` attribute type-checks on HTML form elements.
 - `layout: "pixels"` (or `SYTUI_LAYOUT=pixels`) places boxes at their CSS pixels where Kitty graphics draw the text. The default stays whole cells.
-- With `layout: "pixels"`, `font-mono` text stands where its box is and a click hits a box or popup exactly where it is drawn. Code keeps the terminal's cells.
+- With `layout: "pixels"`, `font-mono` text stands where its box is. Clicks, drags and the pointer shape follow a box or popup to its last pixel. Code keeps the terminal's cells.
 - `pixelRect` on `onFrameAccessibility` nodes and `getByTestId` matches: the box in device pixels, or `null` with the cell layout.
 - `@synthryn/sytui/testing/pixels`: `capture` runs an app behind a scripted Kitty terminal, `pixelGolden` and `diffPixels` compare its pictures, `renderToSvg` writes them. It needs the optional peer `node-pty` and does not run on Windows.
 - `SYTUI_SETTLED_FD=N`: the app writes `settled` to that file descriptor once its first screen is final.
