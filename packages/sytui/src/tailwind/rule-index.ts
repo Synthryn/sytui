@@ -119,20 +119,20 @@ function alternatives(selector: string): string[] {
   return out;
 }
 
-function isSelectorList(selector: string): boolean {
-  return alternatives(selector).length > 1;
-}
-
 function resolveSelector(rule: TreeRule): string {
   let parent = rule.parent;
   // Nesting reaches through at-rules: `&:focus` inside `&:hover { @media (hover) {` is one selector.
   while (parent?.type === "atrule") parent = parent.parent;
   if (parent?.type !== "rule") return rule.selector;
-  const outer = resolveSelector(parent);
-  if (isSelectorList(outer) || isSelectorList(rule.selector)) return rule.selector;
-  return rule.selector.includes("&")
-    ? rule.selector.replaceAll("&", outer)
-    : `${outer} ${rule.selector}`;
+  // One selector for each pair of an outer and an inner entry, as CSS nesting means it.
+  const outers = alternatives(resolveSelector(parent));
+  return alternatives(rule.selector)
+    .flatMap((inner) =>
+      outers.map((outer) =>
+        inner.includes("&") ? inner.replaceAll("&", outer) : `${outer} ${inner}`,
+      ),
+    )
+    .join(", ");
 }
 
 function hasClassRule(block: TreeBlock): boolean {
@@ -247,6 +247,47 @@ export function unmatchedRules(css: string): { selector: string; line: number }[
   return out;
 }
 
+/** The `font-variant-numeric` words that ask for figures nothing here draws differently. */
+const UNDRAWN_NUMERIC: ReadonlySet<string> = new Set([
+  "ordinal",
+  "slashed-zero",
+  "lining-nums",
+  "oldstyle-nums",
+  "diagonal-fractions",
+  "stacked-fractions",
+]);
+
+/** Tailwind's numeric utilities each set one of these and share one `font-variant-numeric` list. */
+const NUMERIC_PARTS: ReadonlySet<string> = new Set([
+  "--tw-ordinal",
+  "--tw-slashed-zero",
+  "--tw-numeric-figure",
+  "--tw-numeric-spacing",
+  "--tw-numeric-fraction",
+]);
+
+/**
+ * Only tabular figures are drawn and the engine takes one keyword: a list keeps `tabular-nums` and
+ * the other words are reported in `ignored`.
+ */
+function drawnNumeric(declaration: Declared, ignored: Set<string>): Declared {
+  const { property, value } = declaration;
+  if (NUMERIC_PARTS.has(property)) {
+    if (UNDRAWN_NUMERIC.has(value)) ignored.add(value);
+    // Proportional figures are what `normal` draws.
+    return value === "proportional-nums" ? { ...declaration, value: "normal" } : declaration;
+  }
+  if (property !== "font-variant-numeric") return declaration;
+  if (value.includes("var(--tw-numeric-spacing")) {
+    return { ...declaration, value: "var(--tw-numeric-spacing, normal)" };
+  }
+  const words = value.split(/\s+/u);
+  const undrawn = words.filter((word) => UNDRAWN_NUMERIC.has(word));
+  if (undrawn.length === 0) return declaration;
+  for (const word of undrawn) ignored.add(word);
+  return { ...declaration, value: words.includes("tabular-nums") ? "tabular-nums" : "normal" };
+}
+
 /** Official emitted order = document pre-order over every rule, exactly as postcss walks it. */
 function buildIndex(tree: readonly TreeNode[]): Index {
   const byClass = new Map<string, RuleRef[]>();
@@ -328,9 +369,11 @@ export function derive(
   nextId: () => number,
   reuse: Branch[],
   layers: LayerOrder,
-): { branches: Branch[]; refused: string[] } {
+): { branches: Branch[]; refused: string[]; ignored: string[]; inapplicable: boolean } {
   const branches: Branch[] = [];
   const refused: string[] = [];
+  const ignored = new Set<string>();
+  let inapplicable = false;
   const attempt = (work: () => void): void => {
     try {
       work();
@@ -341,19 +384,22 @@ export function derive(
   };
   refs.forEach((ref, slot) =>
     attempt(() => {
-      const { mapped: all, refused: skipped } = mapSelectors(ref.selector, name);
-      refused.push(...skipped);
+      const selectors = mapSelectors(ref.selector, name);
+      const all = selectors.mapped;
+      refused.push(...selectors.refused);
+      inapplicable ||= selectors.inapplicable;
       const outer = enclosing(ref.rule, layers);
       for (const mapped of all) {
         const emit = (node: TreeBlock, walk: Walk): void => {
           const declarations: Declared[] = [];
           for (const child of node.nodes) {
             if (child.type === "decl") {
-              declarations.push({
+              const declaration = {
                 property: child.prop,
                 value: child.value,
                 important: child.important,
-              });
+              };
+              declarations.push(drawnNumeric(declaration, ignored));
             }
           }
           if (declarations.length > 0) {
@@ -384,5 +430,5 @@ export function derive(
       }
     }),
   );
-  return { branches, refused };
+  return { branches, refused, ignored: [...ignored], inapplicable };
 }

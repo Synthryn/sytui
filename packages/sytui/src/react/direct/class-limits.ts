@@ -33,3 +33,21 @@ export function limitReason(reason: string): string {
   const found = CONDITION_LIMITS.find(([pattern]) => pattern.test(reason));
   return found === undefined ? reason : `${found[1]} (${reason})`;
 }
+
+/**
+ * The reason of a refused declaration, where the engine's own wording names the parser's trouble
+ * instead of what cannot be drawn.
+ */
+export function declarationReason(
+  candidate: string,
+  { property, value, reason }: { property: string; value: string; reason: string },
+): string {
+  // `-scale-x-100` reaches the engine as `calc(100% * -1)`.
+  if (property === "scale" && /(?:^|:)-scale-/u.test(candidate)) {
+    return "a negative scale mirrors the box, which is not drawn";
+  }
+  if (property.startsWith("grid-") && /\d(?:vmin|vmax)\b/u.test(value)) {
+    return "vmin and vmax cannot be used in grid tracks; use vw, vh, cells or fr";
+  }
+  return reason;
+}

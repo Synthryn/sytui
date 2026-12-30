@@ -41,6 +41,7 @@ interface ProgramCompileResult<Program extends ProgramIdentity> {
   readonly unsupported: readonly {
     readonly candidate: string;
     readonly reason: string;
+    readonly noEffect?: true;
   }[];
   readonly generation: number;
 }
@@ -357,9 +358,9 @@ function classProblems(result: ProgramCompileResult<ProgramIdentity>): ClassProb
         reason: UNKNOWN_REASON,
         remedy: UNKNOWN_REMEDY,
       })),
-    ...result.unsupported.map(({ candidate, reason }) => ({
+    ...result.unsupported.map(({ candidate, reason, noEffect }) => ({
       token: candidate,
-      code: UNREPRESENTABLE_CLASS_CODE,
+      code: noEffect === true ? NO_EFFECT_CLASS_CODE : UNREPRESENTABLE_CLASS_CODE,
       reason: limitReason(reason),
       remedy: UNSUPPORTED_REMEDY,
     })),

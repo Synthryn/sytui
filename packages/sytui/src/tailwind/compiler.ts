@@ -86,6 +86,8 @@ export interface AppTailwindOptions extends TailwindCompilerOptions {
 interface UnsupportedCandidate {
   readonly candidate: string;
   readonly reason: string;
+  /** Valid CSS of which a part changes nothing here: worth a warning, never a failure. */
+  readonly noEffect?: true;
 }
 
 interface TailwindCompileResult {
@@ -149,8 +151,11 @@ type SnapshotStore = (
 
 interface Entry {
   readonly name: string;
-  readonly status: "records" | "unknown" | "unsupported";
+  /** `inapplicable` is CSS that can match no element, such as a selector naming `svg`. */
+  readonly status: "records" | "unknown" | "unsupported" | "inapplicable";
   reason: string;
+  /** The `font-variant-numeric` words the records leave out. */
+  ignored: readonly string[];
   /** Resolved selectors of the candidate's rules when `branches` were derived. */
   selectors: string[];
   branches: Branch[];
@@ -256,6 +261,7 @@ class Session implements TailwindCompiler {
       name,
       status,
       reason,
+      ignored: [],
       selectors: [],
       branches: [],
       records: [],
@@ -308,7 +314,7 @@ class Session implements TailwindCompiler {
     if (refs === undefined) return this.hold(name, "unknown");
     let entry: Entry;
     try {
-      const { branches, refused } = derive(
+      const { branches, refused, ignored, inapplicable } = derive(
         name,
         refs,
         this.nextId,
@@ -316,9 +322,11 @@ class Session implements TailwindCompiler {
         this.index.layers,
       );
       // Official rules that only mention the class as a group/peer marker are not CSS for it.
-      const empty = refused.length > 0 ? "unsupported" : "unknown";
+      const unmatched = inapplicable ? "inapplicable" : "unknown";
+      const empty = refused.length > 0 ? "unsupported" : unmatched;
       entry = this.hold(name, branches.length === 0 ? empty : "records", refused.join("; "));
       entry.branches = branches;
+      entry.ignored = ignored;
       entry.selectors = refs.map((r) => r.selector);
       this.materialize(entry);
       entry.records = entry.records.map(validateProgramRecord);
@@ -627,6 +635,10 @@ class Session implements TailwindCompiler {
       } else {
         records.push(...entry.records);
         if (entry.reason !== "") unsupported.push({ candidate: token, reason: entry.reason });
+        if (entry.ignored.length > 0) {
+          const reason = `only tabular figures are drawn, so ${entry.ignored.join(" and ")} changes nothing`;
+          unsupported.push({ candidate: token, reason, noEffect: true });
+        }
       }
     }
     const generation = this.generation;

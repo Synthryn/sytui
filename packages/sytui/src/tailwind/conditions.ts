@@ -269,14 +269,18 @@ function holds(compound: Compound, candidate: string): boolean {
 export function mapSelectors(
   selector: string,
   candidate: string,
-): { mapped: MappedSelector[]; refused: string[] } {
+): { mapped: MappedSelector[]; refused: string[]; inapplicable: boolean } {
   const list = parseSelectorList(selector);
   const mapped: MappedSelector[] = [];
   const refused: string[] = [];
+  let inapplicable = false;
   for (const complex of list) {
     if (list.length > 1 && !mentions(complex, candidate)) continue;
     // A terminal tree holds no svg element: a selector that needs one matches nothing.
-    if (complex.parts.some((compound) => compound.some(isSvg))) continue;
+    if (complex.parts.some((compound) => compound.some(isSvg))) {
+      inapplicable = true;
+      continue;
+    }
     try {
       const one = mapComplex(complex, candidate);
       if (one !== undefined) mapped.push(one);
@@ -285,7 +289,7 @@ export function mapSelectors(
       refused.push(error.message);
     }
   }
-  return { mapped, refused };
+  return { mapped, refused, inapplicable };
 }
 
 const isSvg = (simple: Simple): boolean => simple.t === "type" && simple.name === "svg";
