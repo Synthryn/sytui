@@ -658,7 +658,7 @@ fn a_host_that_does_not_drain_is_woken_once_for_all_outcomes() {
     drain_ready_events(&session, 1);
     session.feed_input_handle(b"x").expect("input accepted");
     wait_for_ready_input_count(&session, 1);
-    wait_for_wake_count(&wake_count, 2);
+    wait_for_sent_wakes(&session);
     let woken = wake_count.load(Ordering::Acquire);
     for _ in 1..OUTCOMES {
         session.feed_input_handle(b"x").expect("input accepted");

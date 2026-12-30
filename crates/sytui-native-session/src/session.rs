@@ -162,7 +162,7 @@ pub struct NativeSession {
     worker: WorkerHandle,
     wake_count: Arc<AtomicU64>,
     pub(super) wake_handler: Arc<Mutex<Option<WakeHandler>>>,
-    wake_dispatch: Arc<Mutex<()>>,
+    pub(super) wake_dispatch: Arc<Mutex<()>>,
     /// Serializes commit-context admission; holds the sets delta contexts change.
     context_base: Mutex<ContextBase>,
     wake_cleanup_complete: Arc<AtomicBool>,
