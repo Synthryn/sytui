@@ -1,3 +1,4 @@
+import type { HandlerErrorReporter } from "../handler-errors.ts";
 import * as React from "react";
 import type { ReactElement, ReactNode } from "react";
 import type {
@@ -319,6 +320,17 @@ export function useAscii(): boolean {
   return React.useContext(AsciiContext)();
 }
 
+/** Takes what a handler threw outside an event delivery; null where the app asked for strict handlers. */
+const HandlerErrorContext = React.createContext<HandlerErrorReporter | null>(null);
+
+/**
+ * The app's handler error reporter, for a component that calls a handler from its own timer or
+ * stream, where no delivery guards it.
+ */
+export function useHandlerErrorReporter(): HandlerErrorReporter | null {
+  return React.useContext(HandlerErrorContext);
+}
+
 export function RenderContextProvider({
   store,
   actions,
@@ -326,6 +338,7 @@ export function RenderContextProvider({
   noColor,
   ascii,
   fewColors,
+  handlerError,
   children,
 }: {
   readonly store: RenderContextStore;
@@ -334,6 +347,7 @@ export function RenderContextProvider({
   readonly noColor: () => boolean;
   readonly ascii: () => boolean;
   readonly fewColors: () => boolean;
+  readonly handlerError: HandlerErrorReporter | null;
   readonly children?: ReactNode;
 }): ReactElement {
   return React.createElement(
@@ -351,7 +365,11 @@ export function RenderContextProvider({
           React.createElement(
             AsciiContext.Provider,
             { value: ascii },
-            React.createElement(FewColorsContext.Provider, { value: fewColors }, children),
+            React.createElement(
+              FewColorsContext.Provider,
+              { value: fewColors },
+              React.createElement(HandlerErrorContext.Provider, { value: handlerError }, children),
+            ),
           ),
         ),
       ),

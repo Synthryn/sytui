@@ -58,9 +58,10 @@ export const COMMAND_PALETTE_CLASSES: CommandPaletteClasses = Object.freeze({
   dialog: "flex flex-col gap-1 p-1",
   input: "w-full",
   list: "flex flex-col max-h-48 overflow-y-auto",
-  item: `flex flex-row gap-1 px-2 rounded-md ${ROW_STATES}`,
+  // One line: what does not fit beside the whole name wraps out of sight, the shortcut first.
+  item: `flex flex-row flex-wrap h-4 overflow-hidden gap-x-1 px-2 rounded-md ${ROW_STATES}`,
   header: "text-muted-foreground px-2 pt-1",
-  label: "flex-1 min-w-0 truncate",
+  label: "grow max-w-full truncate",
   match: "font-bold underline",
   description: "text-muted-foreground",
   owner: "text-muted-foreground italic",

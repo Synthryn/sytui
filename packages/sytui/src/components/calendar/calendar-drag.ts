@@ -22,7 +22,7 @@ export function useRangeDrag(state: AnyCalendarState): Pick<CalendarParts, "begi
   const beginDrag = useEvent((date: CalendarDate, target: DirectHandle): void => {
     const instance = instanceOfHandle(target);
     const host = instance === undefined ? undefined : focusHostOf(instance);
-    if (host === undefined || !("highlightDate" in state) || state.anchorDate !== null) return;
+    if (host === undefined || !("highlightDate" in state)) return;
     drag.current = { from: date, to: date, moved: false };
     const stop = host.subscribePointer((event) => {
       if (event.phase !== "release" && event.phase !== "cancel") return;

@@ -76,6 +76,7 @@ export function useScrollPanelWidth(): number | null {
 }
 
 export interface ScrollPanelProps {
+  id?: string;
   /** Adds to the classes of the scrolling column. */
   className?: string;
   /** A change starts the reader at the top, without remounting the content. */
@@ -163,6 +164,7 @@ export function ScrollPanel(props: ScrollPanelProps): ReactElement {
       "div",
       {
         ...forwardedAttributes(props),
+        id: props.id,
         key: "scroller",
         className: cn("flex flex-col flex-1 min-w-0 min-h-0 overflow-y-auto", className),
         scrollId,

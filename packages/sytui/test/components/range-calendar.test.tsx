@@ -81,6 +81,15 @@ describe("RangeCalendar", () => {
     expect(changes).toEqual([range(15, 18)]);
   });
 
+  it("ends a started range where a drag is released", async () => {
+    const changes: unknown[] = [];
+    const view = await open({ defaultValue: null, onChange: (value) => changes.push(value) });
+    await view.user.press(day(view, "22"));
+    const to = day(view, "26");
+    await view.user.pointer({ target: day(view, "24"), action: "drag", to: { target: to } });
+    expect(changes).toEqual([range(22, 26)]);
+  });
+
   it("orders the ends when the second press is before the first", async () => {
     const changes: unknown[] = [];
     const view = await open({ defaultValue: null, onChange: (value) => changes.push(value) });

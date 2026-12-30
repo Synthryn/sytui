@@ -169,7 +169,7 @@ function inNestedContain(root: DirectHandle | null, target: DirectHandle): boole
 export function inNestedOverlay(root: DirectHandle | null, target: DirectHandle): boolean {
   const rootInstance = root === null ? undefined : instanceOfHandle(root);
   for (
-    let node = instanceOfHandle(target)?.parent ?? null;
+    let node = instanceOfHandle(target) ?? null;
     node !== null && node !== rootInstance;
     node = node.parent
   ) {

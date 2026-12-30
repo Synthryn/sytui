@@ -120,6 +120,7 @@ function GridListRow(props: {
   });
   const { children, ...resolved } = item.resolved;
   const { isDisabled } = item.values;
+  const name = itemProps["aria-label"] ?? (node.textValue || undefined);
   const contexts = [
     provide(CheckboxContext, {
       slots: {
@@ -150,7 +151,7 @@ function GridListRow(props: {
     "div",
     toIntrinsicProps({
       ...item.hostProps,
-      "aria-label": itemProps["aria-label"] ?? (node.textValue || undefined),
+      "aria-label": name,
       "aria-selected": manager.selectionMode === "none" ? undefined : item.values.isSelected,
       ...itemPosition(state.collection, node.key),
       ...resolved,
@@ -163,7 +164,8 @@ function GridListRow(props: {
     }),
     createElement(
       "div",
-      { role: "gridcell", className: GRID_CELL_CLASS_NAME },
+      // Named like its row: the text of its buttons is theirs, not the cell's.
+      { role: "gridcell", "aria-label": name, className: GRID_CELL_CLASS_NAME },
       createElement(Provider, { values: contexts }, content(children)),
     ),
   );

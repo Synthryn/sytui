@@ -16,6 +16,10 @@ function alive(pid: number): boolean {
   }
 }
 
+const failingHandler = (): never => {
+  throw new Error("from the handler");
+};
+
 describe("TerminalSurface running a child process", () => {
   afterEach(unmountAll);
 
@@ -134,6 +138,23 @@ describe("TerminalSurface running a child process", () => {
     });
   });
 
+  it("hands what a handler throws to the app's onError and keeps running", async () => {
+    const onError = vi.fn<(error: unknown) => void>();
+    const script = "printf '\\033]2;build\\007'; printf '\\007'; echo READY; exit 0";
+    const view = await mount(
+      surface(script, {
+        onTitle: failingHandler,
+        onBell: failingHandler,
+        onExit: failingHandler,
+      }),
+      {
+        onError,
+      },
+    );
+    await eventually(() => expect(onError).toHaveBeenCalledTimes(3));
+    expect(view.frame()).toContain("READY");
+  });
+
   it("scrolls the history with the wheel and returns to the prompt on typing", async () => {
     const script = "for n in 1 2 3 4 5 6 7 8 9; do echo row$n; done; cat";
     const view = await mount(surface(script, { rows: 4 }));
@@ -146,6 +167,14 @@ describe("TerminalSurface running a child process", () => {
     await view.user.press(region);
     await view.user.keyboard("x");
     await eventually(() => expect(view.frame()).toContain("row9"));
+  });
+
+  it("turns the wheel into arrow keys on the alternate screen", async () => {
+    const script = "printf '\\033[?1049h'; echo READY; cat -v";
+    const view = await mount(surface(script));
+    await eventually(() => expect(view.frame()).toContain("READY"));
+    await view.user.scroll(view.getByRole("region", { name: "terminal" }), 1);
+    await eventually(() => expect(view.frame()).toContain("^[[B^[[B^[[B"));
   });
 
   it("sends Ctrl+C to the focused child", async () => {

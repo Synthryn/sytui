@@ -236,7 +236,13 @@ returns focus to the element that opened it. Give a text field `autoFocus` (or p
 at it) so a Close button above it does not take focus first.
 
 `Toast` renders inside a `ToastRegion` that reads a `ToastQueue`; add to the
-queue from any handler and the region announces and dismisses each notice.
+queue from any handler and the region announces and dismisses each notice. It draws at most five,
+fewer where the window has no room, and counts the rest.
+
+`ResizablePanelGroup` keeps the panel sizes itself, or takes them from `sizes` and proposes changes
+through `onLayout`. A double click on a handle goes back to the default sizes. A `collapsible` panel
+folds away when a handle is dragged past half of its `minSize`, and Enter on the handle folds and
+unfolds it.
 
 ## Diffs and the command palette
 
@@ -356,7 +362,8 @@ The child runs on its own pseudo-terminal, owned by the native engine. Its
 output goes through a Rust VT parser into a cell model and is drawn as text in
 the box; nothing it writes ever reaches the parent terminal, so it cannot move
 the cursor, switch the screen, enable mouse reporting or change modes of the
-host. Colours, the alternate screen, scroll regions, application cursor keys,
+host. On the alternate screen of a program that does not ask for the mouse,
+such as `less`, the wheel sends arrow keys. Colours, the alternate screen, scroll regions, application cursor keys,
 mouse reporting (SGR and legacy) and bracketed paste work. Images and other
 string protocols (OSC, DCS, APC) are consumed and dropped.
 
@@ -365,7 +372,8 @@ except the escape chord (`escapeChord`, default `ctrl+\`), which returns focus t
 the app and calls `onEscape`. A terminal without the Kitty keyboard protocol
 sends `ctrl+\` as the control byte 0x1c, which SyTUI also reports as that key.
 The box size is `columns` by `rows` (default 80 by 24); changing them resizes
-the child's PTY. `onExit` reports the exit code or signal once.
+the child's PTY. A narrower box cuts the lines and the history at its width;
+widening it again does not bring the cut text back. `onExit` reports the exit code or signal once.
 
 Unmounting the surface ends the child's whole process group: SIGHUP, then
 SIGKILL after 250 ms to whatever ignored it. When the child exits by itself the

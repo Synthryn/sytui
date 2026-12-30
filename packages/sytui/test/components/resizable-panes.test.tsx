@@ -99,6 +99,42 @@ describe("ResizablePanelGroup", () => {
     expect(separator(view).value).toBe("75");
   });
 
+  it("shows the sizes the app holds and only proposes a change", async () => {
+    const seen: number[][] = [];
+    const group = { sizes: [25, 75], onLayout: (sizes: number[]) => seen.push(sizes) };
+    const view = await open(group);
+    expect(rightColumn(view)).toBe(11);
+    await view.user.keyboard("{Tab}{ArrowRight}");
+    expect(seen).toEqual([[35, 65]]);
+    expect(separator(view).value).toBe("25");
+    await view.rerender(panes({ ...group, sizes: [50, 50] }));
+    expect(rightColumn(view)).toBe(21);
+  });
+
+  it("folds a collapsible panel with the keys and unfolds it to what it had", async () => {
+    const view = await open({}, { collapsible: true, minSize: 30, defaultSize: 40 });
+    await view.user.keyboard("{Tab}{ArrowLeft}");
+    expect(separator(view).value).toBe("30");
+    await view.user.keyboard("{ArrowLeft}");
+    expect(separator(view).value).toBe("0");
+    expect(rightColumn(view)).toBe(1);
+    await view.user.keyboard("{ArrowRight}");
+    expect(separator(view).value).toBe("30");
+    await view.user.keyboard("{Enter}");
+    expect(separator(view).value).toBe("0");
+    await view.user.keyboard("{Enter}");
+    expect(separator(view).value).toBe("30");
+  });
+
+  it("goes back to the default sizes on a double click of the handle", async () => {
+    const view = await open({}, { defaultSize: 25 });
+    await view.user.keyboard("{Tab}{ArrowRight}{ArrowRight}");
+    expect(separator(view).value).toBe("45");
+    const handle = view.getByRole("separator");
+    await view.user.dblClick(handle);
+    expect(separator(view).value).toBe("25");
+  });
+
   it("resizes a vertical group with the up and down keys", async () => {
     const view = await open({ orientation: "vertical" });
     expect(separator(view).state.orientation).toBe("horizontal");

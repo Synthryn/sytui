@@ -313,4 +313,43 @@ describe("CommandPalette", () => {
     const view = await mount(palette({ sources: [many], maxResults: 7 }), SIZE);
     expect(options(view)).toHaveLength(7);
   });
+
+  it("keeps the input on its line while the number of results changes", async () => {
+    const view = await mount(palette(), SIZE);
+    const before = view
+      .frame()
+      .split("\n")
+      .findIndex((line) => line.includes("Type a command"));
+    await view.user.keyboard("zzz");
+    await eventually(() => expect(view.frame()).toContain("No matching commands"));
+    const after = view
+      .frame()
+      .split("\n")
+      .findIndex((line) => line.includes("zzz"));
+    expect(after).toBe(before);
+  });
+
+  it("keeps the whole name and drops the shortcut where both do not fit", async () => {
+    const items = [1, 2].map((n) => ({
+      id: String(n),
+      label: `Command number ${String(n)}`,
+      shortcut: "Ctrl+Shift+K",
+    }));
+    const view = await mount(palette({ sources: [{ id: "c", items }] }), {
+      columns: 30,
+      rows: 14,
+    });
+    expect(view.frame()).toContain("Command number 1");
+    expect(view.frame()).toContain("Command number 2");
+    expect(view.frame()).not.toContain("Ctrl+");
+  });
+
+  it("draws the owner of the highlighted row in the colour of its name", async () => {
+    const view = await mount(palette(), { ...SIZE, painted: true });
+    await eventually(() => expect(view.frame()).toContain("core"));
+    await view.user.keyboard("{ArrowDown}{ArrowUp}");
+    await eventually(() =>
+      expect(view.cell("core").foreground).toEqual(view.cell("New session").foreground),
+    );
+  });
 });

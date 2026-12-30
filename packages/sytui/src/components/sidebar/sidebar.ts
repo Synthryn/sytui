@@ -5,6 +5,8 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
+  useMemo,
   useState,
   type ReactElement,
   type ReactNode,
@@ -123,7 +125,11 @@ interface SidebarContextValue extends SidebarState {
 const ProviderContext = createContext<SidebarContextValue | null>(null);
 /** `true` on a sidebar collapsed to its icons. */
 const IconOnlyContext = createContext(false);
-const GroupLabelContext = createContext<string | undefined>(undefined);
+/** What a `SidebarGroupLabel` takes from its group: the id to carry, and a way to say it is there. */
+const GroupLabelContext = createContext<{
+  readonly id: string;
+  readonly setMounted: (mounted: boolean) => void;
+} | null>(null);
 
 /** Whether the sidebar is open, and how to open or close it. */
 export function useSidebar(): SidebarState {
@@ -233,26 +239,28 @@ export function SidebarInset(props: SidebarSectionProps): ReactElement {
 
 /** The middle of the sidebar, which scrolls when its groups do not fit. */
 export function SidebarContent(props: SidebarSectionProps): ReactElement {
-  const refProp = useRefProp(props);
-  return createElement(
-    ScrollPanel,
-    { className: cn("gap-1 px-1", props.className), ...(refProp.ref ? { ref: refProp.ref } : {}) },
-    props.children,
-  );
+  return createElement(ScrollPanel, { ...props, className: cn("gap-1 px-1", props.className) });
 }
 
 /** Items that belong together, named by their `SidebarGroupLabel`. */
-export function SidebarGroup(props: SidebarSectionProps): ReactElement {
-  const labelId = useId();
+export function SidebarGroup(
+  props: SidebarSectionProps & { "aria-label"?: string; "aria-labelledby"?: string },
+): ReactElement {
+  const id = useId();
+  const [hasLabel, setHasLabel] = useState(false);
+  const label = useMemo(() => ({ id, setMounted: setHasLabel }), [id]);
+  // A caller's own name wins, and without a label there is nothing to point at.
+  const labelledBy =
+    props["aria-labelledby"] ?? (hasLabel && props["aria-label"] === undefined ? id : undefined);
   return createElement(
     GroupLabelContext.Provider,
-    { value: labelId },
+    { value: label },
     createElement(
       "div",
       toIntrinsicProps({
         ...props,
         role: "group",
-        "aria-labelledby": labelId,
+        "aria-labelledby": labelledBy,
         className: cn("flex flex-col shrink-0", props.className),
       }),
     ),
@@ -261,13 +269,18 @@ export function SidebarGroup(props: SidebarSectionProps): ReactElement {
 
 /** The heading of a `SidebarGroup`; a rail of icons has no room for it. */
 export function SidebarGroupLabel(props: Omit<SidebarSectionProps, "id">): ReactElement {
-  const labelId = useContext(GroupLabelContext);
+  const group = useContext(GroupLabelContext);
+  const setMounted = group?.setMounted;
+  useLayoutEffect(() => {
+    setMounted?.(true);
+    return () => setMounted?.(false);
+  }, [setMounted]);
   const isIconOnly = useContext(IconOnlyContext);
   return createElement(
     "span",
     toIntrinsicProps({
       ...props,
-      id: labelId,
+      id: group?.id,
       className: cn(
         "truncate px-1 text-muted-foreground",
         props.className,
