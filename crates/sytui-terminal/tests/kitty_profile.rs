@@ -249,7 +249,7 @@ fn query_formats_chunking_and_ids_use_bounded_protocol_vectors() {
 
 #[test]
 fn placement_frame_carries_crop_offset_and_signed_z() {
-    let plan = frame_plan(1, 10, 5, 80, 80, ClipRect::new(3, 2, 13, 9));
+    let plan = frame_plan(1, 10, 5, 80, 80, ClipRect::new(3, 2, 10, 6));
     let geometry = geometry_capabilities(7, TerminalSize::new(10, 5), WindowPixels::new(80, 80));
     let graphics = graphics_capabilities(7, true, false);
     let (mut bridge, frame) = KittyFrameBridge::new()
@@ -262,8 +262,7 @@ fn placement_frame_carries_crop_offset_and_signed_z() {
     assert!(contains(frame.as_bytes(), b"i=1"));
     assert!(contains(frame.as_bytes(), b"p=1"));
     assert!(contains(frame.as_bytes(), b"p=2"));
-    assert!(contains(frame.as_bytes(), b"x=2,y=1,w=10,h=6"));
-    assert!(contains(frame.as_bytes(), b"X=3,Y=2"));
+    assert!(contains(frame.as_bytes(), b"x=2,y=1,w=10,h=6,X=3,Y=2"));
     assert!(contains(frame.as_bytes(), b"z=1"));
     assert_eq!(bridge.residency_count(), 1);
     assert_eq!(bridge.placement_count(), 2);
