@@ -66,5 +66,5 @@ pub use rgba_surface::{
 
 // For sibling crates only; `sytui-engine` does not re-export these.
 pub use cross_plane_clip::{cell_span_fits, intersect_interaction_rects, intersect_layout_rects};
-pub use graphics_frame::CellInterior;
+pub use graphics_frame::{CellInterior, PictureCaret};
 pub use shared_pixels::SharedPixels;

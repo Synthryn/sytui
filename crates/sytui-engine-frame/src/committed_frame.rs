@@ -126,6 +126,7 @@ pub struct FramePaintSnapshot {
     /// Scratch bytes used while validating the paint list.
     pub validation_scratch: usize,
     geometry: Option<crate::PixelGeometryIdentity>,
+    canvas: Option<crate::AnsiColor>,
 }
 
 impl FramePaintSnapshot {
@@ -136,7 +137,14 @@ impl FramePaintSnapshot {
         validation_scratch: usize,
         geometry: Option<crate::PixelGeometryIdentity>,
     ) -> Self {
-        Self { paint: std::sync::Arc::new(paint), validation_scratch, geometry }
+        Self { paint: std::sync::Arc::new(paint), validation_scratch, geometry, canvas: None }
+    }
+
+    /// Set the page's own background; see [`AnsiEncodeOptions::canvas`].
+    #[must_use]
+    pub const fn with_canvas(mut self, canvas: Option<crate::AnsiColor>) -> Self {
+        self.canvas = canvas;
+        self
     }
 
     /// Return the immutable post-layout paint list.
@@ -317,18 +325,10 @@ pub fn finish_frame(
         composite.apply_selection(options.selection);
     }
     let recolored = composite.restyles_selection(options.ansi.selection_colors, previous);
-    let turned = |frame: &CompositeFrame| match options.sent_text {
-        SentText::AsRead => None,
-        SentText::AsSeen => frame.in_visual_order(),
-        SentText::UnderPictures => frame.with_words(),
-    };
+    composite.arrange_for(options.sent_text, previous);
     let same_screen = previous.is_some_and(|frame| frame.sends_the_cells_of(&composite));
-    let turned_previous = previous.and_then(turned);
-    let turned_next = turned(&composite);
-    let previous = turned_previous.as_ref().or(previous);
-    let shown = turned_next.as_ref().unwrap_or(&composite);
-    let previous_screen = previous.map(crate::CompositeFrame::screen);
-    let screen = shown.screen();
+    let previous_screen = previous.map(CompositeFrame::sent_screen);
+    let screen = composite.sent_screen();
     // Control-free output cannot seek back to a changed cell. Rebuild the
     // complete screen for plain or cursor-less routes so the stream remains a
     // usable snapshot instead of a sparse patch.
@@ -347,13 +347,10 @@ pub fn finish_frame(
             crate::frame_diff::diff_screens(previous_screen, screen, recolored)?
         }
     };
-    let caret_of = |frame: &crate::CompositeFrame| {
-        frame
-            .cursor()
-            .filter(|cursor| cursor.visible())
-            .map(|cursor| (cursor.row(), cursor.column()))
-    };
-    let diff = diff.with_caret(caret_of(shown), previous.and_then(caret_of));
+    let was = |visible| previous.and_then(|frame| frame.sent_caret(visible));
+    let diff = diff
+        .with_caret(composite.sent_caret(true), was(true))
+        .with_hidden_caret(composite.sent_caret(false), was(false));
     let repaints_blind =
         previous.is_none() && !options.ansi.plain_output && options.ansi.capabilities.cursor;
     let diff =
@@ -365,17 +362,22 @@ pub fn finish_frame(
             .filter(|cursor| cursor.visible())
             .and_then(sytui_engine_text::CursorLocation::color)
     };
-    let diff = diff.with_cursor_colors(color_of(shown), previous.and_then(color_of));
+    let diff = diff.with_cursor_colors(color_of(&composite), previous.and_then(color_of));
     diagnostics.enter(crate::FramePhase::Output);
     let _ansi_span = crate::Span::start(crate::Stage::Ansi);
     // A blank frame clears too: after a resize the terminal still shows the rows it kept.
-    let ansi = if previous.is_none()
+    let opens = previous.is_none()
         && !options.ansi.full_frame
         && !options.ansi.plain_output
-        && options.ansi.capabilities.cursor
-    {
+        && options.ansi.capabilities.cursor;
+    let resized = previous_screen
+        .is_some_and(|old| (old.columns(), old.rows()) != (screen.columns(), screen.rows()));
+    let clears = opens || resized || options.ansi.full_frame;
+    let canvas = paint_snapshot.canvas.filter(|_| clears);
+    let ansi = if opens || canvas.is_some() {
         let mut ansi_options = options.ansi.clone();
-        ansi_options.full_frame = true;
+        ansi_options.full_frame |= opens;
+        ansi_options.canvas = canvas;
         crate::encode_frame_diff_with_options(&diff, &ansi_options)?
     } else {
         crate::encode_frame_diff_with_options(&diff, &options.ansi)?

@@ -4,8 +4,6 @@
 //! scroll region (terminals ignore a one-line one) and no knowledge of where a resize left it.
 //! Between operations the cursor is always on the footer.
 
-use std::fmt::Write as _;
-
 use sytui_engine::{default_unicode_profile, segment_utf8};
 
 /// Far enough to reach any screen edge with a relative move, which stops there.
@@ -100,7 +98,11 @@ pub(super) fn insert_above(
         erase(out, u16::try_from(used).unwrap_or(spare), background);
     }
     print_lines(out, lines, background);
-    csi(out, u32::from(spare) - used, 'B');
+    // Line feeds go down on any screen: on one too short for the blank rows, moving down would stop
+    // at its foot, with fewer of them between the lines and the footer than are counted.
+    out.extend(std::iter::repeat_n(b'\n', (u32::from(spare) - used) as usize));
+    // On a screen that is shorter than it has told, the lines have taken the footer's rows.
+    reserve(out, footer_rows, false);
 }
 
 /// Print each line and step to the start of the next one, scrolling at the screen's end.
@@ -110,9 +112,49 @@ pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(background);
         out.push(b'\r');
-        out.extend_from_slice(line.as_bytes());
+        push_on_page(out, line.as_bytes(), background);
         out.extend_from_slice(b"\r\n");
     }
+}
+
+/// Append `line` with the page's `background` under every cell that names none of its own: a style
+/// that goes back to the terminal's background goes back to the page's.
+fn push_on_page(out: &mut Vec<u8>, line: &[u8], background: &[u8]) {
+    if background.is_empty() {
+        out.extend_from_slice(line);
+        return;
+    }
+    let mut rest = line;
+    while !rest.is_empty() {
+        let (token, after) = rest.split_at(token_length(rest));
+        out.extend_from_slice(token);
+        rest = after;
+        let style = token.strip_prefix(b"\x1b[").and_then(|body| body.strip_suffix(b"m"));
+        if !rest.is_empty() && style.is_some_and(ends_on_default_background) {
+            out.extend_from_slice(background);
+        }
+    }
+}
+
+/// Whether the style parameters `style` leave the terminal's own background set.
+fn ends_on_default_background(style: &[u8]) -> bool {
+    let mut default = false;
+    let mut codes = style.split(|&byte| byte == b';');
+    while let Some(code) = codes.next() {
+        match code {
+            b"" | b"0" | b"49" => default = true,
+            b"38" | b"48" | b"58" => {
+                default &= code != b"48";
+                // The colour's own numbers are not codes.
+                let numbers = if codes.next() == Some(b"2") { 3 } else { 1 };
+                codes.by_ref().take(numbers).for_each(drop);
+            }
+            _ if code.starts_with(b"48:") => default = false,
+            [b'4', b'0'..=b'7'] | [b'1', b'0', b'0'..=b'7'] => default = false,
+            _ => {}
+        }
+    }
+    default
 }
 
 /// A printed line without its escape sequences, which take no cells.
@@ -286,9 +328,7 @@ pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [PaintedRo
             if clipped {
                 continue;
             }
-            // Text drawn at twice the size states the width of each cluster.
-            let width = sized.get(6).map_or(1, |digit| u16::from(digit.saturating_sub(b'0')));
-            let columns = width.saturating_mul(2);
+            let columns = sized_width(sized);
             painted[usize::from(cell.row)].fill(usize::from(column), usize::from(columns), true);
             column = column.saturating_add(columns);
         } else if token.first() != Some(&0x1b) {
@@ -322,6 +362,31 @@ fn token_length(rest: &[u8]) -> usize {
     }
 }
 
+/// Columns a block of Kitty's text sizing takes: `s=` cells for each of the `w=` it states, or for
+/// each of its text where it states none.
+fn sized_width(block: &[u8]) -> u16 {
+    let block = std::str::from_utf8(block).unwrap_or_default();
+    let (keys, text) = block.split_once(';').unwrap_or((block, ""));
+    let value = |name: &str| {
+        let mut pairs = keys.split(':').filter_map(|pair| pair.split_once('='));
+        pairs.find(|(key, _)| *key == name).and_then(|(_, value)| value.parse::<u16>().ok())
+    };
+    let cells = value("w").filter(|cells| *cells > 0).unwrap_or_else(|| {
+        let text = text.strip_suffix("\x1b\\").or_else(|| text.strip_suffix('\x07'));
+        u16::try_from(text.map_or(0, text_width)).unwrap_or(u16::MAX)
+    });
+    value("s").unwrap_or(1).saturating_mul(cells)
+}
+
+/// Columns a run of printed text takes.
+fn text_width(text: &str) -> usize {
+    if text.is_ascii() {
+        return text.len();
+    }
+    let profile = default_unicode_profile();
+    segment_utf8(text.as_bytes(), profile).clusters().iter().map(|cluster| cluster.width).sum()
+}
+
 /// The zero-based cell of a cursor position parameter list; an omitted value is the first.
 fn address(parameters: &[u8]) -> Option<(u16, u16)> {
     let text = std::str::from_utf8(parameters).ok()?;
@@ -332,70 +397,27 @@ fn address(parameters: &[u8]) -> Option<(u16, u16)> {
     Some((value(row)?.saturating_sub(1), value(column)?.saturating_sub(1)))
 }
 
-/// Whether `frame` leaves the caret shown or hidden, or `None` when it does not touch it.
-pub(super) fn shows_caret(frame: &[u8]) -> Option<bool> {
+/// Whether `frame` leaves the cursor on a caret, or `None` when it does not touch it. A caret drawn
+/// as a picture has the cursor on its cell unseen: that frame ends in a cursor address.
+pub(super) fn rests_on_caret(frame: &[u8]) -> Option<bool> {
+    let body = frame.strip_suffix(super::END_SYNCHRONIZED).unwrap_or(frame);
+    let last = body.iter().rposition(|&byte| byte == 0x1b).map(|start| &body[start..]);
+    let parameters = last.and_then(|last| last.strip_prefix(b"\x1b[")?.strip_suffix(b"H"));
+    if parameters.and_then(address).is_some() {
+        return Some(true);
+    }
     let last = |needle: &[u8]| frame.windows(needle.len()).rposition(|window| window == needle);
     let (show, hide) = (last(b"\x1b[?25h"), last(b"\x1b[?25l"));
     (show.is_some() || hide.is_some()).then_some(show > hide)
 }
 
-/// The background SGR a complete frame paints its first cell with, or empty for the terminal
-/// default. Rows scrolled in or freed beside the footer take this background, so they match the
-/// painted canvas instead of showing the terminal's own colour.
-pub(super) fn leading_background(frame: &[u8]) -> Vec<u8> {
-    let mut background: Vec<String> = Vec::new();
-    let mut index = 0;
-    while index < frame.len() {
-        match frame[index] {
-            0x1b if frame.get(index + 1) == Some(&b'[') => {
-                let start = index + 2;
-                let Some(length) =
-                    frame[start..].iter().position(|byte| (0x40..=0x7e).contains(byte))
-                else {
-                    break;
-                };
-                if frame[start + length] == b'm' {
-                    apply_sgr(&frame[start..start + length], &mut background);
-                }
-                index = start + length + 1;
-            }
-            0x1b if frame.get(index + 1) == Some(&b']') => {
-                let rest = &frame[index + 2..];
-                let end = rest.iter().position(|&byte| byte == 0x07 || byte == 0x1b);
-                index += 2 + end.map_or(rest.len(), |end| end + usize::from(rest[end] == 0x07) + 1);
-            }
-            0x1b => index += 2,
-            byte if byte < 0x20 => index += 1,
-            _ => break,
-        }
-    }
-    let mut sequence = String::new();
-    if !background.is_empty() {
-        let _written = write!(sequence, "\x1b[{}m", background.join(";"));
-    }
-    sequence.into_bytes()
-}
-
-/// Fold one SGR parameter list into the active background parameters.
-fn apply_sgr(parameters: &[u8], background: &mut Vec<String>) {
-    let text = String::from_utf8_lossy(parameters);
-    let mut tokens = text.split(';');
-    while let Some(token) = tokens.next() {
-        match token.parse::<u16>().unwrap_or(0) {
-            0 | 49 => background.clear(),
-            code @ (40..=47 | 100..=107) => *background = vec![code.to_string()],
-            48 => {
-                let kind = tokens.next().unwrap_or_default();
-                let count = if kind == "2" { 3 } else { 1 };
-                let mut next = vec!["48".to_owned(), kind.to_owned()];
-                next.extend(tokens.by_ref().take(count).map(str::to_owned));
-                *background = next;
-            }
-            38 => {
-                let count = if tokens.next() == Some("2") { 3 } else { 1 };
-                tokens.by_ref().take(count).for_each(drop);
-            }
-            _ => {}
-        }
-    }
+/// The page's own background as a complete frame names it right after its clear, as the sequence
+/// that sets it; empty for the terminal's own. Rows scrolled in or freed beside the footer take it,
+/// so they match the page.
+pub(super) fn canvas(frame: &[u8]) -> &[u8] {
+    let Some(sequence) = frame.strip_prefix(b"\x1b[H") else { return &[] };
+    // The style of a first cell starts with a reset.
+    let names = sequence.starts_with(b"\x1b[4") || sequence.starts_with(b"\x1b[10");
+    let end = sequence.iter().position(|&byte| byte == b'm').filter(|_| names);
+    end.map_or(&[], |end| &sequence[..=end])
 }

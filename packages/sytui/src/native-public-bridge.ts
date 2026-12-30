@@ -65,6 +65,8 @@ export interface PublicNativeSessionConfiguration {
   readonly sessionOwnership: NativeSessionOwnership;
   readonly terminalOwnership: NodeTerminalOutputOwnership;
   readonly observation?: NativeTerminalObservation;
+  /** The session lays out for pictures it never draws: the app answers as on the pixel route. */
+  readonly previewsPixelRoute?: boolean;
   readonly disposeIfUnstarted?: () => void;
   readonly markHandedOff?: (session: NativeSessionHandle) => void;
 }
@@ -185,9 +187,13 @@ export function withDefaultNativeSession(
  */
 export function observedHeadlessNativeSession(
   onSession: (session: NativeSessionHandle) => void,
+  previewsPixelRoute: boolean,
 ): SytuiNativeSessionInjection {
   const sessionFactory = (): NativeSessionHandle => {
-    const session = createNativeSession({ headless: true });
+    const session = createNativeSession({
+      headless: true,
+      ...(previewsPixelRoute ? { previewPictureLayout: true } : {}),
+    });
     onSession(session);
     return session;
   };
@@ -196,6 +202,7 @@ export function observedHeadlessNativeSession(
       sessionFactory,
       sessionOwnership: "app" as const,
       terminalOwnership: "host" as const,
+      previewsPixelRoute,
     }),
   );
 }

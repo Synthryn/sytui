@@ -88,7 +88,7 @@ impl NativeTerminal {
                     split_footer,
                     Arc::clone(cancel),
                 )?;
-                terminal.behind_tmux = super::process_behind_tmux();
+                terminal.note_route_outside_tmux(NativeGraphicsRoute::outside_tmux(renderer));
                 terminal.pixels = pixels;
                 terminal.kitty_opt_in =
                     renderer == Renderer::Kitty || crate::config::graphics_kitty_opt_in();
@@ -128,6 +128,11 @@ impl NativeTerminal {
     ) -> BindingResult<Self> {
         Self::validate_configuration(columns, rows, maximum_output)?;
         Self::new_injected(columns, rows, maximum_output)
+    }
+
+    /// Lay every frame out for pictures, though none is drawn.
+    pub(crate) const fn preview_picture_layout(&mut self) {
+        self.previews_pictures = true;
     }
 
     pub(crate) fn from_physical(
@@ -187,10 +192,11 @@ impl NativeTerminal {
             cancel,
         );
         terminal.paces_motion = super::is_high_latency_route(crate::config::is_present);
-        terminal.prints_apc = probes::prints_apc(
+        terminal.prints_apc = identity::prints_apc(
             crate::config::terminal_program().as_deref(),
             crate::config::term().as_deref(),
         );
+        terminal.behind_tmux = super::process_behind_tmux();
         terminal.dcs_passes_through = crate::config::is_present("STY");
         terminal.draws_own_screen = split_footer.is_none();
         terminal.hides_words = crate::config::hidden_text_opt_in();
@@ -241,6 +247,7 @@ impl NativeTerminal {
             graphics_route,
             behind_tmux: false,
             pixels: PixelSettings::default(),
+            previews_pictures: false,
             vt_controls_allowed,
             host_route_witness: None,
             restoration_owner,

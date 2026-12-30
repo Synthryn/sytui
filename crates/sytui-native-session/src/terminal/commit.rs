@@ -32,6 +32,11 @@ impl NativeTerminal {
     /// Visible placements of `graphics` the per-frame upload budget defers if the plan is
     /// composed now: the surfaces a frame would paint with cells. The bands of one surface
     /// count apiece, so the count falls as they land.
+    /// Whether the last graphics frame left a picture for a later one.
+    pub(crate) const fn pictures_pending(&self) -> bool {
+        self.pictures_pending
+    }
+
     pub(crate) fn deferred_upload_count(
         &self,
         graphics: &sytui_engine::GraphicsFramePlan,
@@ -294,6 +299,27 @@ impl NativeTerminal {
     }
 
     pub(crate) fn write_committed_graphics_frame_checked(
+        &mut self,
+        cell_bytes: &[u8],
+        graphics: Option<&sytui_engine::GraphicsFramePlan>,
+        screen: Option<&sytui_engine::ScreenBuffer>,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+        cursor_requires_physical_proof: bool,
+    ) -> Result<WriteReceipt, CommittedFrameError> {
+        self.write_footer_frame(|terminal| {
+            terminal.write_graphics_frame(
+                cell_bytes,
+                graphics,
+                screen,
+                maximum_writes,
+                cancel,
+                cursor_requires_physical_proof,
+            )
+        })
+    }
+
+    fn write_graphics_frame(
         &mut self,
         cell_bytes: &[u8],
         graphics: Option<&sytui_engine::GraphicsFramePlan>,
@@ -595,23 +621,7 @@ fn placeholder_backdrop(
             let background = cell.map_or(sytui_engine::CellBackground::Default, |cell| {
                 sytui_engine::cell_background(cell.style())
             });
-            cells.push(match background {
-                sytui_engine::CellBackground::Default => {
-                    sytui_terminal::KittyPlaceholderBackground::Default
-                }
-                sytui_engine::CellBackground::Indexed(index) => {
-                    sytui_terminal::KittyPlaceholderBackground::Indexed(index)
-                }
-                sytui_engine::CellBackground::Rgb(red, green, blue) => {
-                    let color = [red, green, blue];
-                    let [red, green, blue] = if avoided == Some(color) {
-                        sytui_engine::one_level_off(color)
-                    } else {
-                        color
-                    };
-                    sytui_terminal::KittyPlaceholderBackground::Rgb(red, green, blue)
-                }
-            });
+            cells.push(placeholder_background(background, avoided));
         }
     }
     sytui_terminal::KittyPlaceholderBackdrop::new(
@@ -620,4 +630,46 @@ fn placeholder_backdrop(
     )
     .with_glyphs(glyphs)
     .with_glyph_writes(writes, write_ends)
+}
+
+/// The background of a placeholder cell, one level off where it would be the `avoided` one.
+fn placeholder_background(
+    background: sytui_engine::CellBackground,
+    avoided: Option<[u8; 3]>,
+) -> sytui_terminal::KittyPlaceholderBackground {
+    use sytui_engine::CellBackground;
+    use sytui_terminal::KittyPlaceholderBackground;
+
+    if let Some(own) = avoided.filter(|own| background.rgb() == Some(*own)) {
+        let [red, green, blue] = sytui_engine::one_level_off(own);
+        return KittyPlaceholderBackground::Rgb(red, green, blue);
+    }
+    match background {
+        CellBackground::Default => KittyPlaceholderBackground::Default,
+        CellBackground::Indexed(index) => KittyPlaceholderBackground::Indexed(index),
+        CellBackground::Rgb(red, green, blue) => KittyPlaceholderBackground::Rgb(red, green, blue),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sytui_engine::CellBackground;
+    use sytui_terminal::KittyPlaceholderBackground;
+
+    use super::placeholder_background;
+
+    #[test]
+    fn no_placeholder_cell_has_the_terminals_own_background() {
+        let black = Some([0, 0, 0]);
+        for background in [CellBackground::Indexed(0), CellBackground::Rgb(0, 0, 0)] {
+            assert_eq!(
+                placeholder_background(background, black),
+                KittyPlaceholderBackground::Rgb(0, 0, 1)
+            );
+        }
+        assert_eq!(
+            placeholder_background(CellBackground::Indexed(1), black),
+            KittyPlaceholderBackground::Indexed(1)
+        );
+    }
 }

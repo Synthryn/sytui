@@ -9,7 +9,7 @@
     "toolchain:gnu": "node scripts/build/fetch-gnu-toolchain.mjs",
     "showcase": "pnpm --filter=sytui-showcase run build && node showcase/dist/main.js",
     "showcase:fresh": "pnpm run build && pnpm run showcase",
-    "media": "node docs/media-src/render.mjs",
+    "media": "pnpm --filter=sytui-showcase run build && node docs/media-src/render.mjs",
     "build:typescript": "node scripts/build/build-typescript-packages.mjs",
     "test": "pnpm run test:release && pnpm run test:release:slow && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test",
     "test:ci-unit": "pnpm run test:release && pnpm run test:release:slow && pnpm run test:ci-unit:packages",
@@ -70,6 +70,7 @@
     "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
     "@synthryn/sytui": "0.1.0-alpha.1",
     "@types/node": "^22.20.5",
     "@types/react": "19.3.0",

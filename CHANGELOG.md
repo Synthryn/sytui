@@ -123,6 +123,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `@synthryn/sytui/testing/pixels`: `capture` runs an app behind a scripted Kitty terminal, `pixelGolden` and `diffPixels` compare its pictures, `renderToSvg` writes them. It needs the optional peer `node-pty` and does not run on Windows.
 - `SYTUI_SETTLED_FD=N`: the app writes `settled` to that file descriptor once its first screen is final.
 - `SYTUI_HIDDEN_TEXT=1` puts the words of text drawn as pictures into the cells under them, unseen, so Kitty's own selection and copy find them. Off by default, needs Kitty 0.40 or newer, never inside tmux.
+- `render()` of `@synthryn/sytui/testing` takes `renderer: "kitty"` to test `pixel:` classes and code for the pixel route without a terminal.
 
 ### Changed
 
@@ -169,6 +170,10 @@ All notable changes to SyTUI are documented here. The format follows
 - A `SearchField` with `onSubmit` no longer submits its `Form` on Enter.
 - Tab into a `ListBox` or `GridList` with replace selection selects the focused item.
 - Frames with large pictures that did not change cost far less time and memory. Small pictures are sent inline, and large ones first take the faster way through files.
+- `pnpm media` makes every documentation picture from the repository alone; the animation needs `ffmpeg`.
+- The documentation site has a description per page, a sitemap, a link preview picture and a picture on each component page.
+- Scrolling output in a terminal pane is drawn 3 to 30 times faster.
+- `TextArea` and `<textarea>` wrap before whole words, as on the web. `wordWrap={false}` breaks lines at the edge of the box.
 
 ### Fixed
 
@@ -420,7 +425,24 @@ All notable changes to SyTUI are documented here. The format follows
 - With a split footer, a window that gets narrower no longer erases printed lines in Kitty, WezTerm, tmux and terminals that cut lines, and the footer is drawn again after a line taller than the room above it.
 - Scrolling a translucent panel sends only the parts at the edges of the view again, not the whole panel.
 - A box in the terminal's own background colour stays opaque where the terminal makes its own background translucent: the colour is sent one level off.
-- Right-to-left text on terminal cells reads correctly in xterm and Alacritty, which do not reorder it, and the pointer follows the order shown.
+- Right-to-left text on terminal cells reads correctly in xterm and Alacritty, which do not reorder it; the caret, clicks and text selection follow the order shown.
+- A split footer keeps its place when the terminal refuses or cuts short a write: a refused print or height is asked again, and a very large print no longer blocks the ones after it.
+- `TMUX` in the environment alone is no longer taken for tmux, which could erase printed lines when the window was made narrower.
+- An app with a precompiled class snapshot no longer ends with "retired style program is still attached" when a new class appears while others are in use.
+- `@synthryn/sytui/testing/pixels`: `capture` no longer fails, or drops rows, on a redraw that edits more than one chunk of an image.
+- `SYTUI_SETTLED_FD` and `capture` report a settled screen after a picture that was sent late.
+- Fields line up with buttons, selects and labels in Kitty: they no longer stand half a row higher.
+- The caret of a field drawn in pixels stands exactly between two letters, in the caret colour. The terminal's cursor is hidden there and still follows for input methods.
+- Split footer: printed items are no longer lost when only the height of the terminal changes in quick succession, as in tmux.
+- Split footer: a filled first row of the footer no longer colours the rows printed above it.
+- Split footer: closing the app during a slow write clears or keeps the footer as configured, with the prompt outside it.
+- A terminal window opened from a tmux shell shows pictures again. The terminal's own name now decides whether an app runs in tmux, not the inherited `TMUX` variable.
+- With `SYTUI_GRAPHICS=kitty` or `SYTUI_RENDERER=kitty`, a window that only inherited `TMUX` no longer gets sequences meant for tmux.
+- `useEnvironment()` reports tmux over SSH, and no longer reports it for a window that only inherited `TMUX`.
+- Text printed above an inline footer has the page's background, like the rest of its row. Text with a background of its own keeps it.
+- A terminal pane no longer ends its program when output repeatedly clears the history and then sets or scrolls a region, or repeats the alignment pattern.
+- Malformed UTF-8 in the output of a terminal pane no longer hides everything after it, and text after many unreadable bytes in one read is kept.
+- With `text: "terminal"` on a Kitty terminal, `pixel:` classes apply to the pixel surfaces and `cell:` classes no longer do.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

@@ -85,6 +85,11 @@ export interface InputMouseEvent extends InputEventBase {
   readonly action: InputMouseAction;
   readonly button: InputMouseButton;
   readonly column: number;
+  /**
+   * The column in the layout of the text shown at `column`, where the terminal shows right-to-left
+   * text turned and the two differ. For finding a place in text; boxes stand at `column`.
+   */
+  readonly textColumn?: number;
   readonly row: number;
   /** Position inside the cell in 256ths; absent or zero when only the cell is known. */
   readonly offsetColumn?: number;

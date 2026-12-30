@@ -68,7 +68,7 @@ fn bytes_that_are_no_text_show_as_replacement_characters() {
     let recording = b"a\xffb\xc3(c\xc0\xafd\xed\xa0\x80e";
     assert_eq!(
         replay(20, 1, recording).expect("replay"),
-        ["a\u{fffd}b\u{fffd}(c\u{fffd}\u{fffd}d\u{fffd}\u{fffd}e"]
+        ["a\u{fffd}b\u{fffd}(c\u{fffd}\u{fffd}d\u{fffd}\u{fffd}\u{fffd}e"]
     );
 }
 
@@ -157,4 +157,38 @@ fn a_shorter_alternate_screen_keeps_its_top_rows() {
     surface.resize(8, 2).expect("resize");
     assert_eq!(surface.model().text_at(0, 0), Some("t"));
     assert_eq!(surface.model().cursor().row, 1);
+}
+
+#[test]
+fn rows_stay_in_place_however_far_the_screen_has_scrolled() {
+    let mut surface = ChildVtSurface::new(4, 5).expect("surface");
+    surface.feed(b"\x1b[1;1Htop\x1b[5;1Hbot\x1b[2;4r\x1b[4;1H").expect("region");
+    let mut held = None;
+    for line in 0..23 {
+        surface.feed(format!("\r\n{line}").as_bytes()).expect("line");
+        if line == 11 {
+            held = Some(surface.frame());
+        }
+    }
+    assert_eq!(surface.model().text(), "top\n20\n21\n22\nbot");
+    assert_eq!(held.expect("frame").text_at(3, 1), Some("1"), "a held frame does not move");
+    // Scroll the whole screen until its window has returned to the front, then change the size.
+    surface.feed(b"\x1b[r\x1b[5;1H").expect("full screen");
+    for line in 0..13 {
+        surface.feed(format!("\r\n{line}").as_bytes()).expect("line");
+    }
+    assert_eq!(surface.model().text(), "8\n9\n10\n11\n12");
+    surface.resize(4, 2).expect("resize");
+    assert_eq!(surface.model().text(), "11\n12");
+    assert_eq!(history(&surface).last().map(String::as_str), Some("10"));
+}
+
+#[test]
+fn a_run_of_text_clears_the_wide_graphemes_it_cuts_and_wraps_past_the_edge() {
+    let mut surface = ChildVtSurface::new(6, 3).expect("surface");
+    surface.feed("日日日\x1b[1;2Habc".as_bytes()).expect("run over wide graphemes");
+    assert_eq!(surface.model().text(), "abc日\n\n");
+    assert_eq!(surface.frame().text_at(0, 1), Some("a"));
+    surface.feed(b"\x1b[2;3H123456789").expect("run past two edges");
+    assert_eq!(surface.model().text(), "abc日\n1234\n56789");
 }

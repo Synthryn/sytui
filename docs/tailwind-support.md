@@ -293,8 +293,9 @@ A breakpoint `rem` is two columns, as for a width: `sm:` and `min-[40rem]:` appl
 follow the nearest `dir`; `supports-[...]` is decided by the supported-property catalogue; `has-[...]`
 tracks its descendants. See `docs/limitations.md`, "Media and environment variants".
 
-`cell:` applies while frames are drawn on terminal cells and `pixel:` while they are drawn as
-pixels, so `cell:h-3 pixel:h-2` follows the route, also when it changes during a session.
+`cell:` applies while surfaces are drawn on terminal cells and `pixel:` while they are drawn as
+pixels, so `cell:h-3 pixel:h-2` follows the route, also when it changes during a session. With
+`text: "terminal"` surfaces are pixels and `pixel:` applies, though the text stays on its cells.
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |

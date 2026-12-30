@@ -3,13 +3,15 @@
 use std::fmt::Write as _;
 use std::sync::atomic::AtomicBool;
 
-use sytui_terminal::TerminalSize;
+use sytui_terminal::{TerminalIoError, TerminalSize};
 
+use super::super::bytes::PaintedRow;
 use super::screen::{Emulated, Screen};
 use super::{SplitFooterSettings, answer, footer_of};
 use crate::terminal::{NativeTerminal, NativeTerminalBackend};
 
 mod random;
+mod refusals;
 mod resizes;
 
 const COLUMNS: u16 = 40;
@@ -332,22 +334,50 @@ fn a_shorter_screen_keeps_every_line_above_a_footer_of_pictures() {
 #[test]
 fn output_a_screen_reads_after_it_became_shorter_keeps_every_line() {
     // tmux drops rows of the footer below a caret then, and what comes late misses its place.
-    for terminal in [Emulated::Ghostty, Emulated::Kitty, Emulated::WezTerm] {
+    for terminal in [Emulated::Ghostty, Emulated::WezTerm] {
         for caret in [None, Some(0), Some(1), Some(2)] {
-            let mut inline = Inline::new(false, 30, terminal);
-            inline.write(6);
-            inline.paint_blank(caret);
-            let lines = [inline.line("item"), inline.line("item")];
-            inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
-            let on_the_way = inline.terminal.take_output(usize::MAX).expect("output");
-            inline.screen.resize(COLUMNS, 8);
-            inline.screen.apply(&on_the_way);
-            inline.terminal.resize(COLUMNS, 8).expect("resize");
-            inline.write(1);
-            inline.paint_blank(caret);
-            inline.check();
+            print_on_a_screen_that_became_shorter(terminal, caret).check();
         }
     }
+    for caret in [None, Some(2)] {
+        print_on_a_screen_that_became_shorter(Emulated::Kitty, caret).check();
+    }
+    // Kitty moves the footer up from under a caret above its last row: rows of it stay.
+    for caret in [Some(0), Some(1)] {
+        let inline = print_on_a_screen_that_became_shorter(Emulated::Kitty, caret);
+        assert_eq!(names(&inline.screen), inline.written);
+    }
+}
+
+fn print_on_a_screen_that_became_shorter(terminal: Emulated, caret: Option<u16>) -> Inline {
+    let mut inline = Inline::new(false, 30, terminal);
+    inline.write(6);
+    inline.paint_blank(caret);
+    let lines = [inline.line("item"), inline.line("item")];
+    inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+    let on_the_way = inline.terminal.take_output(usize::MAX).expect("output");
+    inline.screen.resize(COLUMNS, 8);
+    inline.screen.apply(&on_the_way);
+    inline.terminal.resize(COLUMNS, 8).expect("resize");
+    inline.write(1);
+    inline.paint_blank(caret);
+    inline
+}
+
+#[test]
+fn heights_the_app_hears_of_too_late_lose_no_line() {
+    each(|inline| {
+        inline.write(10);
+        inline.paint(3, None);
+        for rows in [24, 40, 20, 30] {
+            inline.screen.resize(COLUMNS, rows);
+            inline.write(4);
+        }
+        inline.terminal.resize(COLUMNS, 30).expect("resize");
+        inline.drain();
+        inline.paint(3, None);
+        assert_eq!(names(&inline.screen), inline.written);
+    });
 }
 
 #[test]
@@ -654,4 +684,48 @@ fn a_frame_on_its_way_while_the_terminal_narrows_scrolls_nothing() {
         inline.paint(8, None);
         inline.check();
     });
+}
+
+/// Words hidden under pictures take the cells their `w=` states, text at twice the size those of
+/// both, and a block that states none those of its text.
+#[test]
+fn a_footer_of_sized_text_keeps_every_line_when_the_terminal_narrows() {
+    for (row, columns) in [
+        ("~words ", 7),
+        ("\x1b]66;w=7;~words\x1b\\", 7),
+        ("\x1b]66;s=2:w=2;~w\x1b\\", 4),
+        ("\x1b]66;s=1;~word\x1b\\", 5),
+    ] {
+        for shell in STARTS {
+            let mut inline = Inline::new(false, shell, Emulated::Kitty);
+            inline.write(4);
+            let frame = format!("\x1b[2J\x1b[H\x1b[1;1H{row}\x1b[2;1H{row}\x1b[3;1H{row}\x1b[?25l");
+            inline.paint_changes(&frame);
+            let painted = &inline.terminal.split_footer.as_ref().expect("footer").painted;
+            let widths: Vec<u16> = painted.iter().map(PaintedRow::written).collect();
+            assert_eq!(widths, [columns; 3], "{row:?}");
+            inline.check();
+            inline.resize(30, ROWS);
+            inline.paint(3, None);
+            inline.check();
+        }
+    }
+}
+
+/// A field whose caret was a picture loses the focus: the frame hides the cursor once more, though
+/// it was hidden all along. The footer then has no caret, and a resize finds the rows above it as
+/// it does after a caret of the terminal.
+#[test]
+fn a_footer_whose_picture_caret_left_still_knows_the_rows_above_it() {
+    let mut inline = Inline::new(false, 5, Emulated::Kitty);
+    inline.write(3);
+    inline.paint(3, None);
+    inline.paint_changes("\x1b[?2026h\x1b[0m\x1b[1;3H\x1b[?2026l");
+    assert!(inline.terminal.split_footer.as_ref().expect("footer").caret.is_some());
+    inline.paint_changes("\x1b[?2026h\x1b[0m\x1b[?25l\x1b[0 q\x1b[?2026l");
+    inline.resize(60, 8);
+    inline.paint(3, None);
+    let footer = inline.terminal.split_footer.as_ref().expect("footer");
+    assert!(footer.caret.is_none());
+    assert!(!matches!(footer.above, super::super::Above::Unknown), "{:?}", footer.above);
 }

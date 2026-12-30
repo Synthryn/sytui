@@ -334,8 +334,8 @@ Where the terminal reports window focus, `onFocus` is told of each change.
 An input method composes in the terminal, not in the application. The terminal draws the pre-edit
 text in its own font over the field, at the terminal cursor, which every frame leaves on the caret
 cell of the focused field; the candidate window follows it. The application receives only the
-committed text. On the pixel route the caret is a cell edge, so it can stand apart from
-proportional text.
+committed text. On the pixel route the caret is an image and the terminal cursor is hidden on the
+cell nearest to it, so the pre-edit text can start up to half a cell and half a row beside it.
 
 Composition events (`start`, `update`, `end`, `cancel`) exist only for hosts that embed SyTUI and
 send them. A pre-edit is limited to 16,384 UTF-16 units.
@@ -855,7 +855,8 @@ A terminal that stops reading (a sleeping laptop, a stalled SSH link, output pau
 pauses the app and never ends it. Frames, probe queries and terminal controls wait while the
 terminal stays open and go on where they stopped. Set `SYTUI_WRITE_RETRY_MS=<milliseconds>` to end
 the run with an error instead after that long with zero bytes drained; every drained byte renews
-the wait. A closed terminal or an I/O error ends the run at once. Ctrl+C, SIGTERM and closing the
+the wait. In split-footer mode, scrollback rows and footer heights of which the terminal took nothing
+are sent again instead; rows it took in part end the run. A closed terminal or an I/O error ends the run at once. Ctrl+C, SIGTERM and closing the
 app still end it within a few seconds while the terminal is stopped, unless the app turned the
 interrupt key off. Closing then waits half a second for the last frame and drops the rest of it, also
 on a link that is slow but still reading. Suspending (SIGTSTP) waits up to 5 seconds for the terminal
@@ -1274,6 +1275,10 @@ holds keys, and `action: "tap"` taps. `render` also takes `keymap`, `keymapOptio
 `styleEnvironment` (`colorDepth: "truecolor"` for exact colours), `scrollFeel`, `onError`, and
 `screenMode: "split-footer"` with `footerHeight` and `footerMaxHeight` (read `view.scrollback()` and
 `view.footerRows()`). `view.ansi()` and `view.html()` give the frame with its colours.
+`renderer: "kitty"` makes the app answer as on the pixel route while the frames stay text: `pixel:`
+applies and `cell:` does not, `useEnvironment().graphics.renderer` says `kitty` and components draw
+as they do there. No pictures are drawn and `translate` moves nothing;
+[`testing/pixels`](#pictures-and-pixels) captures those.
 `expectUsable(view)` tabs through the view and fails on a control without a name, one that shows no
 focus or cannot be reached, and similar faults. `npx sytui test` runs `*.test.ts(x)` files; see
 [testing in CI](testing-ci.md). As under `run()`, a frame is published before its layout
@@ -1431,7 +1436,8 @@ not accepted as high-level terminal options.
 - `<Scrollback items={items}>{(item, index) => node}</Scrollback>` writes each finished item above the footer once, in order, at the full terminal width; it then leaves the live tree. `items` is append-only: changing or removing an item that was already written has no effect. Outside split-footer the items render in normal flow.
 - `useApp().clearScrollback()` clears the screen and scrollback and repaints the footer. It rejects outside split-footer.
 - Resizing preserves the scrollback already written. With `advanced.resizeScrollback: "rebuild"`, a width change clears the screen and scrollback and writes the most recent `<Scrollback>` items again, laid out at the new width, then repaints the footer. `advanced.resizeScrollbackLimit` caps the items kept and replayed (default 500); older items stay cleared. A height-only change never rebuilds, and `clearScrollback()` drops the kept items.
-- An item written in the moment the window changes its width can lose rows, because the terminal may read it after it has wrapped the footer. It is rare, and more likely where the footer is drawn from cells. In a terminal SyTUI does not know, a row of the old footer can stay on screen after the window gets narrower.
+- An item written in the moment the window changes its width can lose rows, because the terminal may read it after it has wrapped the footer. It is rare, and more likely where the footer is drawn from cells and in tmux, which reports a change up to a quarter of a second late. A change of the height alone keeps the items; rows of the old footer can then stay between them. In a terminal SyTUI does not know, a row of the old footer can stay on screen after the window gets narrower.
+- Items take the background of the page: the root's, or that of your app's outermost element where it is as wide as the terminal. A filled row inside it does not colour them.
 - A clean exit leaves the footer on screen; `advanced.exitFooter: "clear"` erases it.
-- `advanced.footerAnchor: "cursor"` starts the footer under the shell prompt instead of at the bottom.
+- `advanced.footerAnchor: "cursor"` starts the footer under the shell prompt instead of at the bottom. In WezTerm, narrowing the window before the footer is drawn, at start or right after `fg`, can then erase the last line above it.
 - On a Kitty-graphics terminal the footer takes the same pixel route as full-screen mode (rounded fills, rings, half-row lifts). Its images sit at the footer rows and are removed before the footer resizes, rows are written above it or scrollback is cleared, so none reaches scrollback. Cells-only terminals draw the footer from cells.

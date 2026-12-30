@@ -18,7 +18,7 @@ use super::super::{
     text_sizing_enabled,
 };
 use super::dispatch::WakeNotifier;
-use super::input::refresh_native_graphics_evidence;
+use super::input::{publish_terminal_observation, refresh_native_graphics_evidence};
 use super::rich_budget::RichExecutionBudget;
 use super::runtime::WorkerRuntime;
 use crate::BindingError;
@@ -79,6 +79,17 @@ impl DeferredUploads {
     )]
     pub(crate) fn wait(&self) -> Duration {
         self.due.saturating_duration_since(Instant::now())
+    }
+
+    /// The output of a follow-up frame, queued as part of the commit that deferred the uploads.
+    fn record(&self, bytes: Vec<u8>) -> OutputRecord {
+        OutputRecord {
+            transaction: self.transaction,
+            frame: self.frame.clone(),
+            root_epoch: self.root_epoch,
+            bytes,
+            offset: 0,
+        }
     }
 }
 
@@ -190,6 +201,7 @@ fn follow_up_frame(
         deferred.cursor_requires_physical_proof,
     );
     refresh_native_graphics_evidence(state, runtime);
+    publish_terminal_observation(state, runtime);
     match written {
         Ok(_) => {}
         Err(CommittedFrameError::Preparation(_)) => {
@@ -220,13 +232,7 @@ fn follow_up_frame(
         return Step::End;
     }
     if !output.is_empty() {
-        guard.output.push_back(OutputRecord {
-            transaction: deferred.transaction,
-            frame: deferred.frame.clone(),
-            root_epoch: deferred.root_epoch,
-            bytes: output,
-            offset: 0,
-        });
+        guard.output.push_back(deferred.record(output));
     }
     guard.last_frame_revision = Some(frame.revision());
     #[cfg(test)]
@@ -254,6 +260,7 @@ pub(super) fn compose_committed_scene(
 ) -> Option<CommittedFrame> {
     candidate.set_pixel_text(runtime.terminal.draws_pixel_text());
     candidate.set_pixel_layout(runtime.terminal.lays_out_in_pixels());
+    candidate.set_pixel_route(runtime.terminal.lays_out_for_pictures());
     candidate.set_text_sizing(runtime.terminal.draws_scaled_text() && text_sizing_enabled(context));
     let layout = solve_layout(candidate, viewport, context).ok()?;
     let (frame, _) = commit_frame_for(
@@ -296,11 +303,15 @@ fn fail_closed(
 }
 
 #[cfg(test)]
-mod tests {
+pub(in crate::session::worker) mod tests {
     use super::super::scheduling::timed_duties;
     use super::*;
     use crate::TestValueExt;
-    use crate::terminal::NativeTerminalMode;
+    use crate::terminal::{NativeTerminal, NativeTerminalMode};
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation,
+        MutationBatch, NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    };
 
     #[expect(
         clippy::disallowed_methods,
@@ -360,6 +371,135 @@ mod tests {
             owed(1, 2).next(Step::Wait).expect("an undrained frame never spends the bound");
         assert_eq!(waiting.remaining, 1);
         assert!(owed(1, 2).next(Step::Retry).is_none(), "retries are bounded");
+    }
+
+    /// Two translucent 128x64 cell panels: one upload frame of 4 MiB holds only one of them.
+    fn two_large_panels() -> MutationBatch {
+        let handle = |node: u64| {
+            HostHandle::new(
+                SessionId::new(1).assert_value("session"),
+                NodeId::new(node).assert_value("node"),
+                NodeGeneration::new(1).assert_value("generation"),
+            )
+        };
+        let text = |value: &str| {
+            BoundedText::try_from_str(value, MAX_TEXT_BYTES).assert_value("bounded text")
+        };
+        let style = |node: u64, name: &str, value: PropertyValue| Mutation::SetStyle {
+            handle: handle(node),
+            name: text(name),
+            value,
+        };
+        let mut operations = vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            style(1, "direction", PropertyValue::Text(text("column"))),
+            style(1, "width", PropertyValue::Integer(128)),
+            style(1, "height", PropertyValue::Integer(128)),
+        ];
+        for (node, color) in [(10, "#0000ffcc"), (11, "#00ff00cc")] {
+            operations.extend([
+                Mutation::CreateView { handle: handle(node), parent: handle(1) },
+                style(node, "width", PropertyValue::Integer(128)),
+                style(node, "height", PropertyValue::Integer(64)),
+                style(node, "radius", PropertyValue::Integer(8)),
+                style(node, "background", PropertyValue::Text(text(color))),
+                Mutation::Append { parent: handle(1), child: handle(node) },
+            ]);
+        }
+        operations.push(Mutation::Commit { transaction: TransactionId::new(1).assert_value("id") });
+        MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).assert_value("batch")
+    }
+
+    pub(in crate::session::worker) const PANELS_VIEWPORT: ViewportSnapshot =
+        ViewportSnapshot { columns: 128, rows: 128 };
+
+    /// A session whose scene is two panels, of which one frame uploads only the first.
+    pub(in crate::session::worker) fn two_panel_session()
+    -> (WorkerRuntime, Arc<Mutex<SessionState>>, CommitContext) {
+        let mut runtime = WorkerRuntime::new(
+            NativeTerminalMode::Headless,
+            Arc::new(Mutex::new(None)),
+            &Arc::new(AtomicBool::new(false)),
+            None,
+            None,
+            None,
+            None,
+            None,
+            false,
+        )
+        .assert_value("headless runtime");
+        runtime.terminal =
+            NativeTerminal::new_injected(128, 128, DEFAULT_OUTPUT_BYTES).assert_value("terminal");
+        runtime
+            .terminal
+            .install_trusted_graphics_for_test(7, "kitty", 128, 128, 8, 16, 1024, 2048)
+            .assert_value("graphics evidence");
+        runtime.engine.apply_batch(&two_large_panels()).assert_value("scene");
+        let context = CommitContext {
+            color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
+            ..CommitContext::default()
+        };
+        (runtime, Arc::new(Mutex::new(SessionState::default())), context)
+    }
+
+    /// The committed scene as the next commit would draw it.
+    pub(in crate::session::worker) fn draw_panels(
+        runtime: &mut WorkerRuntime,
+        state: &Arc<Mutex<SessionState>>,
+        context: &CommitContext,
+    ) -> CommittedFrame {
+        let mut budget = RichExecutionBudget::new(state, 0);
+        let mut drawn = runtime.engine.try_fork_rich_for_commit(&mut budget).assert_value("fork");
+        compose_committed_scene(&mut drawn, runtime, context, PANELS_VIEWPORT, &mut budget)
+            .assert_value("frame")
+    }
+
+    pub(in crate::session::worker) fn host_sees_pending_pictures(
+        state: &Arc<Mutex<SessionState>>,
+    ) -> bool {
+        crate::lock::lock(state)
+            .terminal_observation
+            .as_ref()
+            .assert_value("observation")
+            .pictures_pending
+    }
+
+    #[test]
+    fn the_follow_up_that_lands_the_last_picture_publishes_that_none_is_pending() {
+        let (mut runtime, state, context) = two_panel_session();
+        let signal = Arc::new(Condvar::new());
+        let notifier =
+            WakeNotifier { handler: Arc::default(), dispatch: Arc::default(), hook: None };
+        let cancel = Arc::new(AtomicBool::new(false));
+
+        // What a commit leaves behind: a written frame, its observation and the owed follow-up.
+        let frame = draw_panels(&mut runtime, &state, &context);
+        let mut follow_up = owed(MAX_DEFERRED_UPLOAD_FRAMES, 0);
+        follow_up.context = context;
+        follow_up.viewport = PANELS_VIEWPORT;
+        follow_up.deferred = runtime.terminal.deferred_upload_count(frame.graphics());
+        assert_eq!(follow_up.deferred, 1, "the second panel waits for a later frame");
+        runtime
+            .terminal
+            .write_committed_graphics_frame(
+                frame.ansi().bytes(),
+                Some(frame.graphics()),
+                DEFAULT_OUTPUT_BYTES,
+                &cancel,
+            )
+            .assert_value("written");
+        runtime.terminal.take_output(usize::MAX).assert_value("drained");
+        publish_terminal_observation(&state, &runtime);
+        assert!(host_sees_pending_pictures(&state));
+        runtime.deferred_uploads = Some(follow_up);
+
+        execute_deferred_uploads(&state, &signal, &notifier, &mut runtime, &cancel);
+
+        assert!(runtime.deferred_uploads.is_none(), "nothing is owed any more");
+        assert!(
+            !host_sees_pending_pictures(&state),
+            "the host still waits for pictures the screen already shows"
+        );
     }
 
     #[test]

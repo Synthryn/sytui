@@ -292,6 +292,20 @@ fn a_resize_does_not_refuse_a_waiting_print() {
     }
 }
 
+/// Every item is gone after a clear; a change of width then lays none of them out.
+#[test]
+fn laying_out_no_rows_is_admitted() {
+    let session = NativeSession::with_event_limit(4);
+    mark_test_terminal_physical(&session);
+    let operation = crate::SplitFooterOp::RewriteAbove {
+        replaced: Some(Vec::new()),
+        rows: Vec::new(),
+        kept: 0,
+    };
+    let result = session.split_footer_handle(operation);
+    assert!(result.is_ok(), "{:?}", result.err());
+}
+
 #[test]
 fn a_print_over_two_megabytes_is_admitted() {
     let session = NativeSession::with_event_limit(4);

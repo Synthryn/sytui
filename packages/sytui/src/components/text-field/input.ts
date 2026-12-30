@@ -212,7 +212,7 @@ function useInputParts(
         defaultValue: undefined,
         onChange: isReadOnly ? undefined : setValue,
         multiline: options.multiline ? true : undefined,
-        wordWrap: options.multiline && options.wordWrap ? true : undefined,
+        wordWrap: options.multiline && options.wordWrap === false ? false : undefined,
         readOnly: isReadOnly ? true : undefined,
         inputMask: props.type === "password" ? true : undefined,
         isInvalid: isInvalid ? true : undefined,

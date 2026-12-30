@@ -3,7 +3,10 @@
 //! No terminal is asked anything: tmux types the answer to a wrapped question into whichever pane
 //! has the focus. What tmux itself learned when a client attached decides instead.
 
-use super::{NativeGraphicsRoute, NativeTerminal, graphics::KittyGraphicsCleanup};
+use super::{
+    NativeGraphicsRoute, NativeTerminal, graphics::KittyGraphicsCleanup, loss::GraphicsLoss,
+    tmux_losses::TmuxLosses,
+};
 use crate::{BindingError, BindingResult};
 
 /// After a start, a resize, an attach or a resume, tmux has heard from the terminals by then.
@@ -15,9 +18,78 @@ const CLIENTS_ANSWER_MS: u64 = 2_000;
 pub(super) struct DeclaredTmux {
     declared: bool,
     check_at_ms: Option<u64>,
+    /// The pictures wait for the terminal's name.
+    awaits_name: bool,
+    /// The route to take where the terminal turns out not to be tmux.
+    route_outside: Option<NativeGraphicsRoute>,
 }
 
+/// tmux answers the version question itself, whatever terminal is around it.
+const TMUX_NAME: &str = "tmux";
+
 impl NativeTerminal {
+    pub(super) fn note_route_outside_tmux(&mut self, route: NativeGraphicsRoute) {
+        self.declared_tmux.route_outside = Some(route);
+    }
+
+    /// Whether declared pictures have to wait: `TMUX` alone does not tell tmux from a window opened
+    /// from one of its shells, where a passthrough must not be written. A tmux too old to give its
+    /// name answers the device-attributes request behind the question.
+    pub(super) fn await_tmux_name(&mut self) -> bool {
+        self.declared_tmux.awaits_name = self.behind_tmux
+            && self.identity_asked
+            && self.identity.version().is_none()
+            && self.identity.device_attributes().is_none();
+        self.declared_tmux.awaits_name
+    }
+
+    pub(super) const fn awaits_tmux_name(&self) -> bool {
+        self.declared_tmux.awaits_name
+    }
+
+    /// Shows the declared pictures once the terminal has answered and is not known to be another.
+    pub(super) fn settle_awaited_tmux_name(&mut self) {
+        if core::mem::take(&mut self.declared_tmux.awaits_name) {
+            self.install_declared_graphics();
+            self.log_route_change();
+        }
+    }
+
+    /// The terminal's own name decides whether this is tmux, over `TMUX`: a window opened from a
+    /// tmux shell inherits the variable, and an SSH login from a tmux pane does not carry it.
+    pub(super) fn follow_terminal_name(&mut self) -> BindingResult<()> {
+        let Some(version) = self.identity.version() else { return Ok(()) };
+        if version.starts_with(TMUX_NAME) {
+            if !self.behind_tmux && self.graphics_route.allows_graphics_probe() {
+                self.behind_tmux = true;
+                self.kitty_probe = None;
+                self.release_static_probe();
+                self.arm_colors_again();
+            }
+            self.settle_awaited_tmux_name();
+            return Ok(());
+        }
+        let Some(route) = self.declared_tmux.route_outside.filter(|_| self.behind_tmux) else {
+            return Ok(());
+        };
+        tracing::info!(event = "sytui.terminal.tmux-inherited", route = route.generation_name());
+        self.behind_tmux = false;
+        self.colors_again_ms = None;
+        self.declared_tmux = DeclaredTmux::default();
+        self.tmux_losses = TmuxLosses::default();
+        self.graphics_loss = GraphicsLoss::default();
+        self.trusted_graphics = None;
+        self.graphics = std::mem::take(&mut self.graphics).with_virtual_placements_on_upload(
+            crate::config::term().as_deref() == Some("xterm-kitty"),
+        );
+        self.graphics_route = route;
+        if !route.allows_graphics_probe() {
+            return Ok(());
+        }
+        let generation = self.probe_generation();
+        self.start_picture_proof(&generation)
+    }
+
     pub(super) fn declare_tmux_graphics(&mut self) {
         self.declared_tmux.declared = true;
         self.expect_tmux_clients();

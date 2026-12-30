@@ -15,6 +15,26 @@ type Props = Parameters<typeof TextField>[0];
 const area = (props: Props = {}, input: ReactElement = h(TextArea)): ReactElement =>
   h(TextField, props, h(Label, null, "Notes"), input);
 
+/** The rows a `TextArea` with twelve columns for text shows. */
+const lines = async (props: { wordWrap?: boolean }): Promise<string[]> => {
+  const view = await mount(
+    h(TextArea, {
+      "aria-label": "Notes",
+      className: "w-[12ch] px-0 border-0",
+      defaultValue: "the quick browner fox",
+      ...props,
+    }),
+    { columns: 40, rows: 8 },
+  );
+  const shown = view
+    .frame()
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  await unmountAll();
+  return shown;
+};
+
 describe("TextArea", () => {
   defineLeafCells({
     doc,
@@ -134,5 +154,10 @@ describe("TextArea", () => {
     await view.user.resize(10, 12);
     await view.user.type("b");
     expect(String(inputProps().value).endsWith("b")).toBe(true);
+  });
+
+  it("wraps before whole words unless `wordWrap` is false", async () => {
+    expect(await lines({})).toEqual(["the quick", "browner fox"]);
+    expect(await lines({ wordWrap: false })).toEqual(["the quick br", "owner fox"]);
   });
 });

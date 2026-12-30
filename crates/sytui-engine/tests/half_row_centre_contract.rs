@@ -348,7 +348,8 @@ fn a_one_row_box_beside_a_two_row_one_is_in_its_middle() {
 }
 
 #[test]
-fn an_input_beside_a_two_row_box_stays_on_its_caret_row() {
+fn an_input_beside_a_two_row_box_is_in_its_middle() {
+    let label = surfaces(&kitty_frame(&mut beside(vec![])));
     // Controlled inputs carry `value`, uncontrolled ones only the focus marker.
     for (name, value) in [("value", text("M")), ("inputFocused", PropertyValue::Bool(false))] {
         let mut engine = beside(vec![Mutation::SetProperty {
@@ -356,66 +357,99 @@ fn an_input_beside_a_two_row_box_stays_on_its_caret_row() {
             name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
             value,
         }]);
-        assert_eq!(surfaces(&kitty_frame(&mut engine)), vec![], "{name}");
+        assert_eq!(surfaces(&kitty_frame(&mut engine)), label, "{name}");
     }
 }
 
-/// The device rows `top..bottom` in which a surface shows the red of the field's box.
-fn red_rows(frame: &sytui_engine::CommittedFrame) -> (i32, i32) {
-    let mut rows: Option<(i32, i32)> = None;
-    for placement in frame.graphics().placements() {
-        let resources = frame.graphics().resources();
-        let resource = resources
-            .iter()
-            .find(|resource| resource.resource() == placement.resource())
-            .expect("surface resource");
-        let width = resource.width() as usize;
-        for (index, pixel) in resource.rgba().as_chunks::<4>().0.iter().enumerate() {
-            if *pixel == [0xcc, 0x44, 0x22, 255] {
-                let y = placement.destination().y + i32::try_from(index / width).expect("row");
-                let (top, bottom) = rows.unwrap_or((y, y + 1));
-                rows = Some((top.min(y), bottom.max(y + 1)));
-            }
+/// A field, a button and a select of two rows in the middle of a header of three.
+#[test]
+fn a_field_a_button_and_a_select_stand_on_one_line() {
+    let int = PropertyValue::Integer;
+    let (root, header) = (handle(1), handle(3));
+    let bounded = |value| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text");
+    let mut engine = flat_scene(&[]);
+    let mut mutations = vec![
+        style(root, "align-items", text("start")),
+        style(handle(2), "width", int(0)),
+        style(header, "width", int(30)),
+        style(header, "height", int(3)),
+        style(header, "direction", text("row")),
+        style(header, "align-items", text("center")),
+    ];
+    // The select is a box with a value and a mark, the field a box around an edited text.
+    for (control, words) in [(10, &["Find"][..]), (20, &["Send"]), (30, &["Small", "v"])] {
+        let shell = handle(control);
+        mutations.extend([
+            Mutation::CreateView { handle: shell, parent: header },
+            style(shell, "width", int(10)),
+            style(shell, "height", int(2)),
+            style(shell, "direction", text("row")),
+            style(shell, "align-items", text("center")),
+            style(shell, "background", text("truecolor:cc4422")),
+            Mutation::Append { parent: header, child: shell },
+        ]);
+        for (label, word) in (control + 1..).map(handle).zip(words) {
+            mutations.extend([
+                Mutation::CreateText { handle: label, parent: shell, text: bounded(word) },
+                style(label, "foreground", text("truecolor:ffffff")),
+                Mutation::Append { parent: shell, child: label },
+            ]);
         }
     }
-    rows.expect("the box is pixels")
+    mutations.push(Mutation::SetProperty {
+        handle: handle(11),
+        name: bounded("value"),
+        value: text("Find"),
+    });
+    amend(&mut engine, mutations);
+    let drawn = surfaces(&kitty_frame(&mut engine));
+    // Rows 0..3 are 0..48: the boxes are 8..40 and each line is 16..32.
+    let (boxes, words): (Vec<_>, Vec<_>) = drawn.into_iter().partition(|surface| surface.3 == 32);
+    let rows = |of: Vec<(i32, i32, u32, u32)>| of.into_iter().map(|at| (at.1, at.3)).collect();
+    let (boxes, words): (Vec<_>, Vec<_>) = (rows(boxes), rows(words));
+    assert_eq!(boxes, vec![(8, 32); 3]);
+    assert_eq!(words, vec![(16, 16); 4]);
 }
 
-/// The box of a field rises half a row to stand around its text, but not over the row above.
+/// The box of a labelled field starts below its label, as that of a select does.
 #[test]
-fn a_field_does_not_paint_over_the_words_above_it() {
-    let field = |above: &str, slide: &str| {
+fn a_labelled_field_keeps_its_rows_below_the_label() {
+    let control = |is_field: bool, slide: &str| {
         let int = PropertyValue::Integer;
         let bounded = |value| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text");
         let (root, spacer, card, label, value) =
             (handle(1), handle(2), handle(3), handle(4), handle(5));
         let mut engine = flat_scene(&[]);
-        amend(
-            &mut engine,
-            vec![
-                style(root, "direction", text("column")),
-                style(root, "align-items", text("start")),
-                style(root, "translate", text(slide)),
-                style(spacer, "height", int(1)),
-                Mutation::CreateText { handle: label, parent: spacer, text: bounded(above) },
-                style(label, "fontFamily", text("mono")),
-                Mutation::Append { parent: spacer, child: label },
-                style(card, "height", int(2)),
-                style(card, "background", text("truecolor:cc4422")),
-                style(card, "direction", text("row")),
-                style(card, "align-items", text("center")),
-                Mutation::CreateText { handle: value, parent: card, text: bounded("M") },
-                style(value, "fontFamily", text("mono")),
-                Mutation::SetProperty { handle: value, name: bounded("value"), value: text("M") },
-                Mutation::Append { parent: card, child: value },
-            ],
-        );
-        red_rows(&kitty_frame(&mut engine))
+        let mut mutations = vec![
+            style(root, "direction", text("column")),
+            style(root, "align-items", text("start")),
+            style(root, "translate", text(slide)),
+            style(spacer, "height", int(1)),
+            Mutation::CreateText { handle: label, parent: spacer, text: bounded("Name") },
+            style(label, "fontFamily", text("mono")),
+            Mutation::Append { parent: spacer, child: label },
+            style(card, "height", int(2)),
+            style(card, "background", text("truecolor:cc4422")),
+            style(card, "direction", text("row")),
+            style(card, "align-items", text("center")),
+            Mutation::CreateText { handle: value, parent: card, text: bounded("M") },
+            style(value, "fontFamily", text("mono")),
+            Mutation::Append { parent: card, child: value },
+        ];
+        if is_field {
+            let value =
+                Mutation::SetProperty { handle: value, name: bounded("value"), value: text("M") };
+            mutations.push(value);
+        }
+        amend(&mut engine, mutations);
+        let frame = kitty_frame(&mut engine);
+        (surfaces(&frame), filled_rows(&frame))
     };
-    // Rows 1..3 are 16..48; the text is on row 1, whose middle is 24.
     let still = "0 0 0 0 0 0";
-    assert_eq!(field(" ", still), (8, 40));
-    assert_eq!(field("Name", still), (16, 40));
+    // Rows 1..3 are 16..48, and the text is in their middle.
+    assert_eq!(control(true, still), (vec![(0, 24, 8, 16)], vec![1, 2]));
     // A slide moves it as it stands.
-    assert_eq!(field("Name", "0 0 0 16 0 0"), (32, 56));
+    for slide in [still, "0 0 0 16 0 0"] {
+        assert_eq!(control(true, slide), control(false, slide), "{slide}");
+    }
 }

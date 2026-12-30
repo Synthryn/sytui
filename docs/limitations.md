@@ -222,8 +222,9 @@ Behaviour the components and engine guarantee, or do not.
 
 The terminal is the user agent, and the engine evaluates these against it.
 
-- `cell:` and `pixel:` follow the route frames are drawn on (`@media (grid)` in hand-written CSS),
-  also when it changes during a session.
+- `cell:` and `pixel:` follow the route surfaces are drawn on (`@media (grid)` in hand-written CSS),
+  also when it changes during a session. The terminal's own text (`text: "terminal"`) does not
+  change them.
 - `print:` never applies. `portrait:` and `landscape:` compare the viewport in pixels (default
   cell 1:2), so they follow a resize. `min-[60ch]:` and `max-[60ch]:` switch at 60 columns.
 - `pointer-fine:` and `any-pointer-fine:` hold while the terminal reports the mouse; `pointer-none:`
@@ -356,12 +357,12 @@ an authored `cellFallback` are text only and carry no margin labels.
   face, size and text.
 - Every cell of a sans row belongs to exactly one selection unit: a glyph owns the cells from
   the cell its start rounds to up to the cell where the next glyph's start rounds to, and
-  glyphs that start in the same cell share one unit. Hit testing, pointer selection, copy and
-  the caret (the terminal's cursor, which sits on cells) follow those units: a caret at a
-  glyph boundary sits on the cell that boundary rounds to. A press inside a unit resolves to
-  the unit's head.
-- The caret keeps to whole rows. On the Kitty route the text of an input with an even number of
-  rows is centred between two of them, so the caret stands half a row above the text.
+  glyphs that start in the same cell share one unit. Hit testing, pointer selection and copy
+  follow those units. A press inside a unit resolves to the unit's head.
+- The caret of a field whose text is pixels is a thin image exactly between two letters, in the
+  caret colour. It does not blink. The terminal's cursor is hidden and waits on the cell nearest to
+  it. Where cells draw the text, the terminal's cursor is the caret. Selected text is marked from
+  cell to cell, so the edge of the mark can stand up to half a cell beside the caret.
 - Underline and strike-through of sans text are drawn as rules in the text colour.
 - `decoration-double`, `decoration-wavy`, `decoration-dotted` and `decoration-dashed` show on cells
   only where the terminal draws them: Kitty, Ghostty, Konsole, WezTerm, VS Code, the VTE terminals

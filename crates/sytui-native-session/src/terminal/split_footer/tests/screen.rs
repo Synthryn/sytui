@@ -102,14 +102,16 @@ impl Screen {
     }
 
     pub(crate) fn apply(&mut self, bytes: &[u8]) {
-        let text = std::str::from_utf8(bytes).expect("terminal bytes are text");
-        let mut characters = text.chars();
+        // What a stalled terminal took can end inside a character.
+        let text = String::from_utf8_lossy(bytes);
+        let mut characters = text.chars().peekable();
         while let Some(character) = characters.next() {
             match character {
-                '\x1b' => match characters.next() {
+                // A sequence cut short ends where the next one starts.
+                '\x1b' => match characters.next_if(|&next| next != '\x1b') {
                     Some('[') => {
                         let mut parameters = String::new();
-                        for next in characters.by_ref() {
+                        while let Some(next) = characters.next_if(|&next| next != '\x1b') {
                             if ('@'..='~').contains(&next) {
                                 self.control(&parameters, next);
                                 break;
@@ -127,9 +129,30 @@ impl Screen {
                     Some('8') => (self.row, self.column) = self.saved,
                     // A command string ends at BEL or `ESC \`.
                     Some(']' | 'P' | '^') => {
-                        let end = characters.find(|next| matches!(next, '\x07' | '\x1b'));
+                        let mut body = String::new();
+                        let mut end = None;
+                        for next in characters.by_ref() {
+                            if matches!(next, '\x07' | '\x1b') {
+                                end = Some(next);
+                                break;
+                            }
+                            body.push(next);
+                        }
                         if end == Some('\x1b') {
                             characters.next();
+                        }
+                        // A block of text sizing takes the cells its `w=` states.
+                        if let Some((keys, words)) =
+                            body.strip_prefix("66;w=").and_then(|rest| rest.split_once(';'))
+                        {
+                            let cells: usize = keys
+                                .split(':')
+                                .next()
+                                .and_then(|width| width.parse().ok())
+                                .expect("width");
+                            for character in format!("{words:<cells$}").chars().take(cells) {
+                                self.print(character);
+                            }
                         }
                     }
                     _ => {}
@@ -299,7 +322,7 @@ impl Screen {
             let below = old.len() - cursor - 1;
             old.truncate(old.len() - below.min(height.saturating_sub(rows)));
         } else {
-            let held = if kitty { 1 } else { cursor + 1 };
+            let held = if kitty { scrolled.max(1) } else { cursor + 1 };
             while old.len() > held && old.last().is_some_and(|line| line.is_blank(self.terminal)) {
                 old.pop();
             }
@@ -330,7 +353,7 @@ impl Screen {
         }
         // The end of the content stays on screen; a cursor whose line left it stops at the top.
         let first = new.len().saturating_sub(rows).max(if kitty { scrolled } else { 0 });
-        self.history = new.drain(..first).collect();
+        self.history = new.drain(..first.min(new.len())).collect();
         new.resize(rows, Line::default());
         self.lines = new;
         self.row = if kitty { row } else { self.row.saturating_sub(first) }.min(rows - 1);

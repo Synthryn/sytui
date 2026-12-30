@@ -54,7 +54,12 @@ impl NativeSession {
     #[must_use]
     pub fn new_headless_handle_with_settings(settings: &SessionSettings) -> Self {
         crate::logging::initialize(settings.log.as_deref());
-        Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, NativeTerminalMode::Headless)
+        let mode = if settings.preview_picture_layout {
+            NativeTerminalMode::HeadlessPictureLayout
+        } else {
+            NativeTerminalMode::Headless
+        };
+        Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, mode)
     }
 
     #[cfg(test)]

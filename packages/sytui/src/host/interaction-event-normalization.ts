@@ -53,11 +53,13 @@ export function pointerInput(
   activeButton?: InputMouseEvent["button"],
 ): Extract<InteractionInput, { readonly kind: "pointer" | "wheel" }> {
   const button = normalizedInputButton(event, activeButton);
+  const text = event.textColumn === undefined ? {} : { textColumn: event.textColumn };
   return event.action === "wheel"
     ? {
         kind: "wheel",
         pointerId: event.pointerId ?? 0,
         column: event.column,
+        ...text,
         row: event.row,
         deltaColumn: pointer.deltaColumn,
         deltaRow: pointer.deltaRow,
@@ -68,6 +70,7 @@ export function pointerInput(
         pointerId: event.pointerId ?? 0,
         phase: event.action,
         column: event.column,
+        ...text,
         row: event.row,
         gesture: normalizedPointerGesture(event, button),
         button: button === "none" ? null : button === "middle" ? "auxiliary" : button,

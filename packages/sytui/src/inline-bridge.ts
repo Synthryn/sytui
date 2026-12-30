@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { logEvent } from "./core/logging.ts";
 import { SytuiAppError } from "./errors.ts";
+import { isNativePermanentRefusal } from "./host/native-messages.ts";
 import { settlesWithin } from "./runtime/settle-within.ts";
 import type { InlineScreen } from "./host/inline-screen.ts";
 import type { NativeAppliedCommit, NativeSessionHandle } from "./host/native-public-types.ts";
@@ -16,7 +17,7 @@ import type {
 /** The host side of an inline app: its terminal controls and the native session that paints. */
 export interface InlineHostLink {
   readonly screen: InlineScreen;
-  readonly session: () => Pick<NativeSessionHandle, "paintDetached"> | null;
+  readonly session: () => Pick<NativeSessionHandle, "isDisposed" | "paintDetached"> | null;
 }
 
 /** Items a rebuild keeps and replays when `resizeScrollbackLimit` is not given. */
@@ -33,6 +34,9 @@ export interface InlineBridgeOptions {
   /** Stands in for the host's terminal controls, which a headless session cannot drive; for `@synthryn/sytui/testing`. */
   readonly screen?: InlineScreen;
 }
+
+/** `refused`: the session will never take it. `dropped`: it is not wanted any more, or the session is gone. */
+type WriteOutcome = "written" | "refused" | "dropped";
 
 /**
  * Connects `<Scrollback>` and `useApp().clearScrollback` to the split-footer host: after each
@@ -157,8 +161,10 @@ export class InlineBridge implements InlineScrollback {
     const rows = commit.contentRows;
     if (this.#auto && rows !== undefined && rows !== this.#footerRows) {
       this.#footerRows = rows;
+      const wanted = (): boolean => this.#footerRows === rows;
       this.#enqueue(async () => {
-        await this.#screen(link).setFooterRows(Math.max(1, rows));
+        const resize = () => this.#screen(link).setFooterRows(Math.max(1, rows));
+        if (wanted()) await this.#write(link, wanted, resize);
       }).catch(reportFailure);
     }
     if (!this.#announced) {
@@ -199,12 +205,12 @@ export class InlineBridge implements InlineScrollback {
     this.#columns = columns;
     for (const [index, lines] of painted) this.#painted.set(index, lines);
     const [head = [], ...tail] = rowBatches(items);
-    const clears = this.#clears;
+    const wanted = this.#untilCleared();
     this.#enqueue(async () => {
       const screen = this.#screen(link);
       let cleared = false;
       // One operation clears and writes, so nothing is erased unless the rows to follow are taken.
-      const taken = await this.#write(link, clears, () => {
+      const outcome = await this.#write(link, wanted, () => {
         // Only one history's items can be swapped in place, and only while nothing else moved them.
         const swap =
           tail.length === 0 &&
@@ -214,11 +220,14 @@ export class InlineBridge implements InlineScrollback {
         if (swap) return screen.rewriteAbove(replaced, head, 0);
         return head.length === 0 ? screen.clearScrollback() : screen.rewriteAbove(null, head, 0);
       });
-      if (!taken) return;
+      if (outcome !== "written") return;
+      let whole = true;
       for (const batch of tail) {
-        if (!(await this.#write(link, clears, () => screen.writeAbove(batch)))) return;
+        const next = await this.#write(link, wanted, () => screen.writeAbove(batch));
+        if (next === "dropped") return;
+        whole &&= next === "written";
       }
-      if (cleared) this.#undisturbed = screen.disturbances();
+      if (cleared && whole) this.#undisturbed = screen.disturbances();
     }).catch(reportFailure);
   }
 
@@ -257,20 +266,22 @@ export class InlineBridge implements InlineScrollback {
     batches: readonly (readonly string[])[],
     first: boolean,
   ): void {
-    const clears = this.#clears;
+    const wanted = this.#untilCleared();
     this.#enqueue(async () => {
       const screen = this.#screen(link);
       // Rows written before the first item never sit between items.
       let clean = first || screen.disturbances() === this.#undisturbed;
       let seen = screen.disturbances();
       for (const batch of batches) {
-        const taken = await this.#write(link, clears, () => {
+        const outcome = await this.#write(link, wanted, () => {
           clean &&= first || screen.disturbances() === seen;
           const writing = screen.writeAbove(batch);
           seen = screen.disturbances();
           return writing;
         });
-        if (!taken) break;
+        if (outcome === "dropped") break;
+        // Without these rows the screen does not hold every item's.
+        clean &&= outcome === "written";
         if (clean) this.#undisturbed = seen;
       }
       this.#written.set(source, claimed);
@@ -280,25 +291,32 @@ export class InlineBridge implements InlineScrollback {
     }).catch(reportFailure);
   }
 
+  /** Whether the scrollback has not been cleared since now. */
+  #untilCleared(): () => boolean {
+    const clears = this.#clears;
+    return () => clears === this.#clears;
+  }
+
   /**
    * Run one write until the terminal takes it; later writes wait behind it, which keeps the order.
-   * `false` when it is given up: the session is gone, or the scrollback was cleared meanwhile.
+   * One that would be refused for ever is given up, or nothing after it would ever be written.
    */
   async #write(
     link: InlineHostLink,
-    clears: number,
+    wanted: () => boolean,
     operation: () => Promise<void>,
-  ): Promise<boolean> {
+  ): Promise<WriteOutcome> {
     for (let attempt = 0; ; attempt += 1) {
       try {
         await operation();
-        return true;
+        return "written";
       } catch (cause: unknown) {
         if (attempt === 0) reportFailure(cause);
+        if (isNativePermanentRefusal(cause) || cause instanceof TypeError) return "refused";
         const wait = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)] ?? 0;
         // Unreferenced: a terminal that never takes the rows does not keep the process alive.
         await delay(wait, undefined, { ref: false });
-        if (clears !== this.#clears || link.session() === null) return false;
+        if (!wanted() || (link.session()?.isDisposed() ?? true)) return "dropped";
       }
     }
   }

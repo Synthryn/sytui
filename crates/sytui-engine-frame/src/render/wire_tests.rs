@@ -508,5 +508,78 @@ fn a_changed_letter_and_the_caret_go_where_turned_text_is_shown() {
     let mut terminal = Terminal::showing(&["a \u{5d2}\u{5d1}\u{5d0}".to_owned()], 8);
     terminal.write(&strip_modes(sent.ansi().as_str()));
     assert_eq!(terminal.lines(), ["a \u{5d3}\u{5d1}\u{5d0}   "]);
-    assert_eq!(terminal.cursor, (0, 3));
+    // Left of the first letter, where one typed now goes.
+    assert_eq!(terminal.cursor, (0, 4));
+}
+
+/// A palette colour is sent as 24-bit too, so it must not be the terminal's own background either.
+#[test]
+fn a_palette_cell_in_the_terminals_own_background_is_sent_one_level_off() {
+    for (fill, own) in
+        [(CompactColor::Ansi16(0), [0, 0, 0]), (CompactColor::Ansi256(232), [8, 8, 8])]
+    {
+        let page = screen(
+            &["word".to_owned()],
+            6,
+            compact_style_from_parts(None, CompactColor::Default, fill),
+        );
+        let options =
+            AnsiEncodeOptions { own_background: Some(own), ..AnsiEncodeOptions::default() };
+        let sent = wire(None, page, options);
+        let [red, green, blue] = own;
+        assert!(!sent.contains(&format!("48;2;{red};{green};{blue}")), "{sent:?}");
+    }
+}
+
+/// The caret of a field is a bar at the left edge of its cell.
+#[test]
+fn the_caret_beside_turned_text_is_where_the_next_letter_goes() {
+    let page = |text: &str, before: usize| {
+        let caret = TextCursor::new(before, CursorShape::Block, true);
+        let run = TextRun::new(text, TextStyle::default()).expect("text run");
+        let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("text buffer")
+            .layout(8, TextLayoutOptions { cursor: Some(caret), ..TextLayoutOptions::default() })
+            .expect("text frame");
+        compose(8, 1, &[PaintSurface::new(frame, VisualLayer::Content, 0)]).expect("composite")
+    };
+    let options =
+        FramePipelineOptions { sent_text: crate::SentText::AsSeen, ..FramePipelineOptions::new(8) };
+    let shown = |text: &str, before: usize| {
+        let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
+        let page = page(text, before);
+        let sent = finish_frame(None, 1, page, &options, paint, &mut FrameDiagnostics::default())
+            .expect("frame");
+        let mut terminal = Terminal::showing(&[String::new()], 8);
+        terminal.write(&strip_modes(sent.ansi().as_str()));
+        (terminal.lines().concat().trim_end().to_owned(), terminal.cursor.1)
+    };
+    let mixed = "a \u{5d0}\u{5d1}\u{5d2}";
+    let seen = "a \u{5d2}\u{5d1}\u{5d0}".to_owned();
+    assert_eq!(shown(mixed, mixed.len()), (seen.clone(), 2));
+    assert_eq!(shown(mixed, 1), (seen, 1));
+    // The start of a line of such text is its right end.
+    assert_eq!(shown("\u{5d0}\u{5d1}\u{5d2}", 0), ("\u{5d2}\u{5d1}\u{5d0}".to_owned(), 3));
+    // Text of the other direction beside it keeps its own.
+    let followed = "\u{5d0}\u{5d1} ab";
+    let seen = "\u{5d1}\u{5d0} ab".to_owned();
+    assert_eq!(shown(followed, 4), (seen.clone(), 0));
+    assert_eq!(shown(followed, followed.len()), (seen, 5));
+}
+
+#[test]
+fn a_screen_that_did_not_change_is_turned_once() {
+    let options =
+        FramePipelineOptions { sent_text: crate::SentText::AsSeen, ..FramePipelineOptions::new(8) };
+    let finish = |previous: Option<&CompositeFrame>, page: CompositeFrame| {
+        let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
+        finish_frame(previous, 1, page, &options, paint, &mut FrameDiagnostics::default())
+            .expect("frame")
+    };
+    let page = screen(&["\u{5d0}\u{5d1}".to_owned()], 8, TextStyle::default());
+    let first = finish(None, page.clone());
+    let again = finish(Some(first.composite()), page);
+    assert!(again.diff().is_noop());
+    let [first, again] = [&first, &again].map(|frame| frame.composite().sent_screen());
+    assert!(again.shares_storage_with(first));
 }

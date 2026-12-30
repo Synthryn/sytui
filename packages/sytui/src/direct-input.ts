@@ -362,7 +362,9 @@ class Input implements DirectInput {
     const node = instance.handle.node;
     const box = this.#contentRect?.(node);
     if (box === null || box === undefined) return { column: 0, row: 0 };
-    let column = input.column - box.column;
+    // Past the edges only the place on the screen says how far the drag went.
+    const textColumn = this.#outside(instance, input) ? undefined : input.textColumn;
+    let column = (textColumn ?? input.column) - box.column;
     let row = input.row - box.row;
     // A press in the padding belongs to the nearest text; only a drag reaches past the edges.
     if (input.phase === "press") {
@@ -472,7 +474,7 @@ class Input implements DirectInput {
 
   #controller(instance: DirectInstance): TextInputController {
     const multiline = instance.props.multiline === true;
-    const wordWrap = multiline && instance.props.wordWrap === true;
+    const wordWrap = multiline && instance.props.wordWrap !== false;
     const masked = instance.props.inputMask === true;
     let controller = this.#controllers.get(instance);
     // The line model is fixed at construction: a flipped `multiline` or `wordWrap` starts over from the current text.

@@ -19,7 +19,7 @@ use crate::frame_pipeline::{
     text_frame_for_node,
 };
 use crate::layout_mapping::{display_size, glyph_scale, paint_policy, proportional_request};
-use crate::retained_render::off_grid::{OffGrid, is_input};
+use crate::retained_render::off_grid::OffGrid;
 use crate::retained_render::transform::inherited_scale;
 use crate::{
     AnsiColor, AnsiStyle, AnsiStyleTable, CellSpan, EngineError, EngineState, FontFamily,
@@ -28,6 +28,7 @@ use crate::{
     PaintRect, PixelDimensions, RasterPromotionReason, ScreenSelection, SelectionColors,
     ShapeError, ShapedText, TextFrame, pixels_draw, rasterize,
 };
+mod caret;
 mod cut;
 mod fonts;
 mod lines;
@@ -35,6 +36,7 @@ mod rules;
 mod seat;
 mod selection;
 
+pub(super) use caret::Caret;
 pub(super) use cut::needs_pixels;
 use fonts::fitted_size;
 pub(crate) use fonts::{LineStyle, ProportionalText, ShapedLine, TextFonts};
@@ -234,7 +236,6 @@ pub(super) fn mono_leaves_cells(state: &EngineState, node: &crate::node::Retaine
     if !matches!(node.resolved_type.family.as_deref(), Some("mono" | "monospace"))
         || matches!(node.resolved_flow.white_space, Pre | PreWrap)
         || matches!(node.properties.get(IN_CELLS), Some(PropertyValue::Bool(true)))
-        || is_input(node)
     {
         return false;
     }
@@ -378,7 +379,7 @@ impl<'a> TextRaster<'a> {
                 self.cell,
                 inherited_scale(self.state, node),
                 self.parts(placement),
-                self.solved(node, placement)
+                self.solved(placement)
                     .map(|solved| { solved.offsets(placement.content_rect, self.cell) }),
                 self.selection_across(anchor),
                 self.input_selection(node),
@@ -406,13 +407,9 @@ impl<'a> TextRaster<'a> {
         self.layout.placements.fragments(placement.id).map(|parts| &**parts)
     }
 
-    /// The placement as it was solved, unless its text keeps to whole cells.
-    fn solved(
-        &self,
-        node: &crate::node::RetainedNode,
-        placement: &LayoutPlacement,
-    ) -> Option<OffGrid<'a>> {
-        OffGrid::of(self.layout, placement.source_order).filter(|_| !is_input(node))
+    /// The placement as it was solved, where that is off the cell grid.
+    fn solved(&self, placement: &LayoutPlacement) -> Option<OffGrid<'a>> {
+        OffGrid::of(self.layout, placement.source_order)
     }
 
     fn frame_for(
@@ -442,7 +439,7 @@ impl<'a> TextRaster<'a> {
                 .map(|text| shared_rows(node, text, parts, self.options.profile))
                 .transpose();
         }
-        let room = TextRoom::of(placement, self.solved(node, placement)).in_glyphs(paint.size);
+        let room = TextRoom::of(placement, self.solved(placement)).in_glyphs(paint.size);
         text_frame_for_node(node, (placement, room, None), true, self.options.profile, None)
     }
 
@@ -453,7 +450,7 @@ impl<'a> TextRaster<'a> {
         mask: Option<&Mask>,
     ) -> Result<(), FramePipelineError> {
         let Some(text) = self.seated(anchor)? else { return Ok(()) };
-        let SeatedText { paint, frame, cell, box_height, ink_scale, lines } = text;
+        let SeatedText { paint, frame, cell, box_height, ink_scale, lines, .. } = text;
         let mut fonts = self.proportional.fonts.borrow_mut();
         let (_, atlas) = fonts.parts();
         for SeatedLine { run, line, left, top, width, origin: (x, y), off } in &lines {

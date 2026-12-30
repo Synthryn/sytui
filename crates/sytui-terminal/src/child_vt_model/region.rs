@@ -1,10 +1,10 @@
 //! Scroll region, line and character edits of the child VT model.
 
-use std::sync::Arc;
-
 use crate::{ChildVtEdit, ChildVtModel};
 
-use super::{ChildVtCell, ChildVtCellRole, state::normalize_row, validation::as_usize};
+use super::{
+    ChildVtCell, ChildVtCellRole, cells::blank, state::normalize_row, validation::as_usize,
+};
 
 impl ChildVtModel {
     pub(super) fn apply_edit(&mut self, edit: ChildVtEdit) {
@@ -66,16 +66,14 @@ impl ChildVtModel {
         if amount == 0 {
             return;
         }
-        let cells = &mut Arc::make_mut(&mut screen.cells)
-            [from * columns..(screen.scroll_bottom + 1) * columns];
-        let moved = amount * columns;
+        let to = screen.scroll_bottom + 1;
         if up {
-            cells.rotate_left(moved);
-            let end = cells.len();
-            cells[end - moved..].fill(ChildVtCell::blank(style));
+            screen.cells.scroll_up(columns, from, to, amount, style);
         } else {
+            let cells = &mut screen.cells[from * columns..to * columns];
+            let moved = amount * columns;
             cells.rotate_right(moved);
-            cells[..moved].fill(ChildVtCell::blank(style));
+            blank(&mut cells[..moved], style);
         }
     }
 
@@ -85,14 +83,15 @@ impl ChildVtModel {
         let amount = amount.min(columns - column);
         self.clear_span_range(row, column, column + amount, style);
         let screen = self.active_mut();
-        let line = &mut Arc::make_mut(&mut screen.cells)[row * columns..(row + 1) * columns];
+        let line = &mut screen.cells[row * columns..(row + 1) * columns];
         line[column..].rotate_left(amount);
         line[columns - amount..].fill(ChildVtCell::blank(style));
         // A wide grapheme that moved keeps its head and continuations in step.
         for head in 0..columns {
             if let ChildVtCellRole::Head { width } = line[head].role() {
                 for offset in 1..width.min(columns - head) {
-                    line[head + offset].role = ChildVtCellRole::Continuation { head_column: head };
+                    line[head + offset]
+                        .set_role(ChildVtCellRole::Continuation { head_column: head });
                 }
             }
         }

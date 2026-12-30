@@ -622,6 +622,91 @@ mod tests {
         assert!(!conceals(&frame));
     }
 
+    /// The packets of `cell:flex` (program 1) and `pixel:p-4` (program 2) as the package's
+    /// compiler encodes them.
+    const CELL_FLEX: &str = concat!(
+        "53595450000004000100000005000000636c6173730900000063656c6c3a666c657801000000070000006469",
+        "73706c617904000000666c657800090000007574696c69746965730000000001000000000000000100000000",
+        "01000000060400000067726964010000000400000073656c66000000000000000000110000007461696c7769",
+        "6e6463737340342e332e35350000007468656d652e637373202b20406c61796572207574696c697469657320",
+        "7b20407461696c77696e64207574696c69746965733b207d0b0000002e63656c6c5c3a666c6578",
+    );
+    const PIXEL_P4: &str = concat!(
+        "53595450000004000200000005000000636c61737309000000706978656c3a702d3401000000070000007061",
+        "6464696e671800000063616c6328766172282d2d73706163696e6729202a20342900090000007574696c6974",
+        "6965730000000001000000000000000200000000010000000206040000006772696401000000040000007365",
+        "6c66000000000001000000090000002d2d73706163696e6707000000302e323572656d01110000007461696c",
+        "77696e6463737340342e332e35350000007468656d652e637373202b20406c61796572207574696c69746965",
+        "73207b20407461696c77696e64207574696c69746965733b207d0b0000002e706978656c5c3a702d34",
+    );
+
+    fn packet(hex: &str) -> Vec<u8> {
+        (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("hex digit"))
+            .collect()
+    }
+
+    /// Commits `operations` as the session does and says whether `cell:` and `pixel:` apply.
+    fn variants(
+        engine: &mut Engine,
+        terminal: &NativeTerminal,
+        transaction: u64,
+        mut operations: Vec<Mutation>,
+    ) -> (bool, bool) {
+        operations.push(Mutation::Commit {
+            transaction: TransactionId::new(transaction).expect("transaction"),
+        });
+        let mut pending = promoting_scene();
+        pending.batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch");
+        prepare_candidate(engine, &pending, terminal, &mut Unlimited, &mut None).expect("prepared");
+        applied_variants(engine)
+    }
+
+    fn applied_variants(engine: &Engine) -> (bool, bool) {
+        let view = engine.node(handle(2)).expect("view");
+        let styles = view.styles();
+        (
+            styles.get("display") == Some(&PropertyValue::Text(text("flex"))),
+            styles.get("padding-top").is_some(),
+        )
+    }
+
+    #[test]
+    fn class_variants_follow_the_surfaces_whatever_draws_the_text() {
+        let scene = || {
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateView { handle: handle(2), parent: handle(1) },
+                Mutation::RegisterPrograms { packets: vec![packet(CELL_FLEX), packet(PIXEL_P4)] },
+                Mutation::AttachPrograms {
+                    handle: handle(2),
+                    program_ids: vec![1, 2],
+                    theme_scope_id: 0,
+                },
+            ]
+        };
+        for terminal_text in [false, true] {
+            let mut pictures = terminal(Some(true));
+            pictures.set_pixels_for_test(PixelSettings { terminal_text, pixel_layout: false });
+            let mut engine = Engine::new();
+            assert_eq!(variants(&mut engine, &pictures, 1, scene()), (false, true));
+            assert_eq!(engine.pixel_text(), !terminal_text);
+            // The route is lost, then proven again, in the middle of the session.
+            pictures.drop_static_proof_for_test();
+            assert_eq!(variants(&mut engine, &pictures, 2, vec![]), (true, false));
+            let mut proven = terminal(Some(true));
+            proven.set_pixels_for_test(PixelSettings { terminal_text, pixel_layout: false });
+            assert_eq!(variants(&mut engine, &proven, 3, vec![]), (false, true));
+            // A follow-up draws the committed scene again without a batch.
+            engine.set_pixel_route(false);
+            engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+            assert_eq!(applied_variants(&engine), (true, false));
+        }
+        let mut engine = Engine::new();
+        assert_eq!(variants(&mut engine, &terminal(None), 1, scene()), (true, false));
+    }
+
     #[test]
     fn layout_is_in_pixels_where_the_host_asks_and_the_terminal_shows_them() {
         let solved_in_pixels = |proof: Option<bool>, pixel_layout: bool| {

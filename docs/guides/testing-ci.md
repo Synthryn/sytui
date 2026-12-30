@@ -46,5 +46,7 @@ npx sytui test src/app.test.tsx -- --test-reporter=spec
 4. Assert what a person can read or operate. A golden screen changes with every restyle, so keep few.
 5. Always `unmount()` in a `finally` block.
 
-The testing route is cells. To test what Kitty graphics draws, use
+The testing route is cells. `render(<App />, { renderer: "kitty" })` answers as on the pixel
+route instead, with the frames still text: `pixel:` classes apply, `useEnvironment()` says `kitty`
+and components draw as they do there. It draws no pictures; to test what Kitty graphics draws, use
 [`capture`](api.md#pictures-and-pixels) from `@synthryn/sytui/testing/pixels`.

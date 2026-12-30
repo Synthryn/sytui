@@ -320,7 +320,14 @@ impl TextCursor {
     }
 
     pub(super) const fn located(self, row: usize, column: usize) -> CursorLocation {
-        CursorLocation { row, column, shape: self.shape, visible: self.visible, color: self.color }
+        CursorLocation {
+            row,
+            column,
+            offset: self.offset,
+            shape: self.shape,
+            visible: self.visible,
+            color: self.color,
+        }
     }
 
     /// Return the requested cursor shape.

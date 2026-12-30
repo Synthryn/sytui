@@ -390,6 +390,12 @@ function packetEncoder<Program extends object>(
   };
 }
 
+/** The distinct `ids` no entry names: a program released and admitted again before a flush is still attached. */
+function unnamed(ids: readonly number[], entries: readonly Retained[]): number[] {
+  const live = new Set(entries.flatMap((entry) => entry.ids));
+  return [...new Set(ids)].filter((id) => !live.has(id));
+}
+
 export function createClassPolicy<Program extends ProgramIdentity>(
   options: ClassPolicyOptions<Program>,
 ): ClassPolicy {
@@ -406,6 +412,8 @@ export function createClassPolicy<Program extends ProgramIdentity>(
   let seenGeneration = 0;
   /** The official sheet grew after some retained source was compiled. */
   let stale = false;
+  /** Retained sources whose programs changed on a later admission: earlier nodes still hold the old ones. */
+  const moved = new Set<string>();
   compiler.onChange?.(() => {
     stale = true;
     requestFrame?.();
@@ -446,6 +454,7 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       if (entry === undefined) retained.set(source, { count: 1, ids, context });
       else {
         entry.count += 1;
+        if (!sameIds(ids, entry.ids)) moved.add(source);
         entry.ids = ids;
       }
       return ids;
@@ -483,7 +492,8 @@ export function createClassPolicy<Program extends ProgramIdentity>(
     },
 
     flush(): ClassFlush {
-      const changed = new Set<string>();
+      const changed = new Set(moved);
+      moved.clear();
       if (stale) {
         // The official sheet grew: rule order (and defaults) of live programs may have moved.
         for (const [source, entry] of retained) {
@@ -500,21 +510,15 @@ export function createClassPolicy<Program extends ProgramIdentity>(
         // The sheet may now declare a theme variable that was asked for while it was building.
         declareVariables?.([]);
       }
-      // A program released and admitted again before this flush is still attached: keep it registered.
-      const live = new Set<number>();
-      for (const entry of [...retained.values(), ...inline.values()]) {
-        for (const id of entry.ids) live.add(id);
-      }
-      const dead = [...compiler.takeRetired(), ...retiredInline.splice(0)].filter(
-        (id) => !live.has(id),
+      const dead = unnamed(
+        [...compiler.takeRetired(), ...retiredInline.splice(0)],
+        [...retained.values(), ...inline.values()],
       );
       const owed = [...pending];
       for (const [id, bytes] of owed) registered.set(id, bytes);
       pending.clear();
       // Registered first even when retired right away: an attach of this commit may still name it.
-      const retire = dead.filter(
-        (id, index) => dead.indexOf(id) === index && registered.delete(id),
-      );
+      const retire = dead.filter((id) => registered.delete(id));
       return {
         register: registerOperations(owed.map(([, bytes]) => bytes)),
         retire: retireOperations(retire),

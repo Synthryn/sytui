@@ -358,8 +358,8 @@ pub struct CompositeFrame {
     pub(crate) cursor: Option<CursorLocation>,
     warnings: Vec<crate::FrameWarning>,
     selection_colors: crate::SelectionColors,
-    /// The cells with the words hidden under pictures, where there are any.
-    pub(crate) words: Option<ScreenBuffer>,
+    /// The cells as the terminal is sent them.
+    pub(crate) sent: crate::screen::SentCells,
 }
 
 impl CompositeFrame {
@@ -399,7 +399,7 @@ impl CompositeFrame {
         self
     }
 
-    /// Return the composed cursor, if one is visible.
+    /// Return the composed cursor, if the frame has one.
     #[must_use]
     pub const fn cursor(&self) -> Option<CursorLocation> {
         self.cursor
@@ -534,7 +534,8 @@ pub fn compose(
         }
     }
     let selection_colors = crate::SelectionColors::default();
-    Ok(CompositeFrame { screen, cursor, warnings: Vec::new(), selection_colors, words: None })
+    let sent = crate::screen::SentCells::AsRead;
+    Ok(CompositeFrame { screen, cursor, warnings: Vec::new(), selection_colors, sent })
 }
 
 fn composite_surface_spans(

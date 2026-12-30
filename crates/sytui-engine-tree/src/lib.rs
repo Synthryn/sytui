@@ -39,8 +39,8 @@ use sytui_engine_graphics::{
     CellInterior, CrossPlaneClipChain, CrossPlaneLogicalVisibility, GraphicsBudget,
     GraphicsBudgetArithmetic, GraphicsBudgetError, GraphicsDeferral, GraphicsFramePlacement,
     GraphicsFramePlan, GraphicsFramePlanError, GraphicsFrameResource,
-    MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, NoGraphicsDeferral, PixelGeometry, PixelPlacement,
-    PixelRect, RgbaSurface, plan_cross_plane_damage,
+    MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, NoGraphicsDeferral, PictureCaret, PixelGeometry,
+    PixelPlacement, PixelRect, RgbaSurface, plan_cross_plane_damage,
 };
 use sytui_engine_inspection::StyleMergeInspection;
 #[cfg(test)]

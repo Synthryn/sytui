@@ -51,22 +51,24 @@ fn submit_frame(
             None,
         )
     } else if frame.graphics().is_empty() && !runtime.terminal.has_graphics_state() {
-        let mut bytes = runtime
-            .terminal
-            .frame_cells(frame.ansi().bytes())
-            .unwrap_or_else(|| frame.ansi().bytes().to_vec());
-        let asks =
-            context.animated && !bytes.is_empty() && runtime.terminal.asks_after_cell_frames();
-        if asks {
-            bytes.extend_from_slice(sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY);
-        }
-        let envelope = KittyFrameEnvelope::new(bytes);
-        let maximum_writes = envelope.len().max(1);
-        let written = runtime.terminal.write_envelope(&envelope, None, maximum_writes, cancel);
-        if asks && written.is_ok() {
-            runtime.terminal.note_cell_status_query();
-        }
-        (written.map_err(CommittedFrameError::Output), Some(envelope.len()))
+        let mut length = 0;
+        let written = runtime.terminal.write_footer_frame(|terminal| {
+            let mut bytes = terminal
+                .frame_cells(frame.ansi().bytes())
+                .unwrap_or_else(|| frame.ansi().bytes().to_vec());
+            let asks = context.animated && !bytes.is_empty() && terminal.asks_after_cell_frames();
+            if asks {
+                bytes.extend_from_slice(sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY);
+            }
+            let envelope = KittyFrameEnvelope::new(bytes);
+            length = envelope.len();
+            let written = terminal.write_envelope(&envelope, None, length.max(1), cancel);
+            if asks && written.is_ok() {
+                terminal.note_cell_status_query();
+            }
+            written.map_err(CommittedFrameError::Output)
+        });
+        (written, Some(length))
     } else {
         (
             runtime.terminal.write_committed_graphics_frame_checked(
@@ -169,7 +171,13 @@ pub(crate) fn write_commit_output(
             }
             // A route lost in this frame is told along with it: the host lays out the next one.
             let painted = runtime.terminal.note_painted_frame(route, complete);
-            if painted || runtime.terminal.graphics_route() != route {
+            // A commit can land the pictures an earlier one left to the follow-up it dropped.
+            let pending = runtime.terminal.pictures_pending();
+            let outdated = crate::lock::lock(state)
+                .terminal_observation
+                .as_ref()
+                .is_some_and(|observation| observation.pictures_pending != pending);
+            if painted || outdated || runtime.terminal.graphics_route() != route {
                 publish_terminal_observation(state, runtime);
             }
             Ok((output, receipt.bytes))
@@ -209,5 +217,51 @@ pub(super) fn log_frame_commit(transaction: u64, receipt: &NativeWorkerCompletio
     let total_micros = receipt.total_micros();
     if total_micros > SLOW_FRAME_MICROS {
         tracing::debug!(event = "sytui.frame.slow", transaction, total_micros);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::deferred_uploads::tests::{
+        draw_panels, host_sees_pending_pictures, two_panel_session,
+    };
+    use super::*;
+    use crate::TestValueExt;
+
+    #[test]
+    fn a_commit_that_overtakes_the_follow_up_publishes_that_no_picture_is_pending() {
+        let (mut runtime, state, context) = two_panel_session();
+        let signal = Arc::new(Condvar::new());
+        let notifier =
+            WakeNotifier { handler: Arc::default(), dispatch: Arc::default(), hook: None };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let commit = |runtime: &mut WorkerRuntime, full_frame| {
+            let frame = draw_panels(runtime, &state, &context);
+            let output = CommitOutputContext {
+                full_frame,
+                transaction: 1,
+                resident_bytes: 0,
+                cursor_requires_physical_proof: false,
+                animated: false,
+            };
+            write_commit_output(&state, &signal, &notifier, runtime, &frame, &cancel, output)
+                .assert_value("written");
+        };
+        commit(&mut runtime, true);
+        assert!(host_sees_pending_pictures(&state), "the second panel waits");
+
+        // The next commit drops the owed follow-up and uploads that panel itself.
+        commit(&mut runtime, false);
+        assert!(!host_sees_pending_pictures(&state), "the host still waits for the second panel");
+
+        // A commit that changes neither the route nor what is pending publishes nothing.
+        crate::lock::lock(&state)
+            .terminal_observation
+            .as_mut()
+            .assert_value("observation")
+            .columns = 1;
+        commit(&mut runtime, false);
+        let observed = crate::lock::lock(&state).terminal_observation.clone();
+        assert_eq!(observed.assert_value("observation").columns, 1);
     }
 }

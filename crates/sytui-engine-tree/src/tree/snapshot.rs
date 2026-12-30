@@ -170,11 +170,19 @@ impl Engine {
         self.state.has_cell_fallback_node() || self.state.has_picture_node()
     }
 
-    /// Set whether graphics draw this terminal's frames. Limits of the cell route are reported
-    /// where they do not, though the cell size is known.
-    pub const fn set_pixel_route(&mut self, pixel_route: bool) {
-        self.state.frame_route =
+    /// Set whether graphics draw this terminal's surfaces, whatever draws its text: `pixel:`
+    /// applies where they do, `cell:` and `@media (grid)` where they do not. Limits of the cell
+    /// route are reported there, though the cell size is known. A change drops the retained
+    /// layout.
+    pub fn set_pixel_route(&mut self, pixel_route: bool) {
+        let frame_route =
             if pixel_route { super::FrameRoute::Graphics } else { super::FrameRoute::Cells };
+        if self.state.frame_route == frame_route {
+            return;
+        }
+        self.state.frame_route = frame_route;
+        self.state.layout_cache.clear_snapshot();
+        self.state.render_cache.clear();
     }
 
     /// Set whether committed frames draw display typography as pixels.
@@ -289,6 +297,17 @@ impl Engine {
     #[must_use]
     pub fn shown_screen(&self) -> Option<&sytui_engine_frame::ScreenBuffer> {
         self.state.last_composite.as_ref().map(crate::CompositeFrame::screen)
+    }
+
+    /// The column of the text that the terminal shows at `column` of `row`: another one where the
+    /// last frame was sent with its right-to-left text turned.
+    #[must_use]
+    pub fn text_column(&self, column: i64, row: i64) -> i64 {
+        let Some(frame) = self.state.last_composite.as_ref() else { return column };
+        let (Ok(from_left), Ok(from_top)) = (usize::try_from(column), usize::try_from(row)) else {
+            return column;
+        };
+        i64::try_from(frame.text_column(from_top, from_left)).unwrap_or(column)
     }
 
     /// The record of the last presented frame that the next frame diffs against.

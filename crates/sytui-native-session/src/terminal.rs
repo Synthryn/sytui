@@ -73,6 +73,8 @@ pub(super) enum NativeTerminalMode {
     /// A physical terminal whose frames render in a footer of this many rows on the main screen.
     PhysicalSplitFooter(Renderer, SplitFooterSettings, PixelSettings),
     Headless,
+    /// Headless, laid out as for pictures: frames stay text. For the test harness.
+    HeadlessPictureLayout,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -156,13 +158,22 @@ pub(crate) fn motion_frame_interval_ms(present: impl FnMut(&str) -> bool) -> u64
 
 impl NativeGraphicsRoute {
     pub(super) fn from_process_environment(renderer: Renderer) -> Self {
+        Self::from_process(renderer, config::is_present)
+    }
+
+    /// The route of a terminal that is not tmux itself and has only inherited `TMUX`.
+    pub(super) fn outside_tmux(renderer: Renderer) -> Self {
+        Self::from_process(renderer, |name| name != "TMUX" && config::is_present(name))
+    }
+
+    fn from_process(renderer: Renderer, present: impl Fn(&str) -> bool) -> Self {
         // Mosh drops the questions as well, so it stays its own route with the cell look forced.
-        let mosh = ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(config::is_present);
+        let mosh = ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(&present);
         if renderer == Renderer::Cell && !mosh {
             return Self::CellOverride;
         }
         let kitty_opt_in = renderer == Renderer::Kitty || config::graphics_kitty_opt_in();
-        Self::from_environment(config::is_present, kitty_opt_in)
+        Self::from_environment(present, kitty_opt_in)
     }
 
     /// `kitty_opt_in` declares that the terminal behind tmux or Rex shows Kitty graphics.
@@ -311,6 +322,8 @@ pub(super) struct NativeTerminal {
     behind_tmux: bool,
     /// What the host lets pixels draw, whatever graphics the route shows.
     pixels: PixelSettings,
+    /// Lay frames out for pictures that are never drawn; see `NativeTerminalMode`.
+    previews_pictures: bool,
     vt_controls_allowed: bool,
     host_route_witness: Option<crate::NativeHostRouteWitness>,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,

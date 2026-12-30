@@ -31,6 +31,9 @@ pub struct NativeSessionOptions {
     pub terminal_text: Option<bool>,
     /// Solve layout in fractions of a device pixel where pixels draw the text, not in cells.
     pub pixel_layout: Option<bool>,
+    /// Lay a headless session's frames out for pictures that are never drawn, so `pixel:`
+    /// applies to its text frames. For tests.
+    pub preview_picture_layout: Option<bool>,
 }
 
 /// Bounded output profile selected by the owning host for one native frame.

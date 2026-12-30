@@ -249,6 +249,8 @@ pub struct HitTestResult {
     target: HostHandle,
     owner: HostHandle,
     column: i64,
+    /// The column of the text shown there; another one where the terminal shows it turned.
+    text_column: i64,
     row: i64,
     visible_rect: InteractionRect,
     layer: VisualLayer,
@@ -277,6 +279,19 @@ impl HitTestResult {
     #[must_use]
     pub const fn column(&self) -> i64 {
         self.column
+    }
+
+    /// Returns the column of the text shown at the queried column.
+    #[must_use]
+    pub const fn text_column(&self) -> i64 {
+        self.text_column
+    }
+
+    /// Records that the text the hit was looked up by is shown at `column`.
+    #[must_use]
+    pub const fn shown_at(mut self, column: i64) -> Self {
+        self.column = column;
+        self
     }
 
     /// Returns the queried row.
@@ -606,6 +621,7 @@ impl HitTestIndex {
                         target: region.target,
                         owner: region.owner,
                         column,
+                        text_column: column,
                         row,
                         visible_rect,
                         layer: region.layer,
@@ -638,6 +654,7 @@ impl HitTestIndex {
                 target: region.target,
                 owner: region.owner,
                 column,
+                text_column: column,
                 row,
                 visible_rect,
                 layer: region.layer,
@@ -708,6 +725,7 @@ impl HitTestIndex {
                     target: region.target,
                     owner: region.owner,
                     column,
+                    text_column: column,
                     row,
                     visible_rect,
                     layer: region.layer,

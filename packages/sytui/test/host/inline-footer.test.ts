@@ -236,10 +236,13 @@ describe("inline split-footer", () => {
     expect(view.lines().slice(0, 5)).toContain("r3");
   });
 
-  it("scrolls in and frees rows with the background the footer frame painted", async () => {
+  it("scrolls in and frees rows with the page's background, not the first cell's", async () => {
     const { output, terminal, flush, frame } = setup(10, 3);
     const canvas = "\u001b[48;2;19;19;22m";
-    await terminal.sink.write(textBytes(`\u001b[2J\u001b[H\u001b[0;${canvas.slice(2)}f1`), 0);
+    await terminal.sink.write(
+      textBytes(`\u001b[2J\u001b[H${canvas}\u001b[0m\u001b[0;48;2;128;128;128mf1`),
+      0,
+    );
     flush();
     const chunks = async (action: () => Promise<void>): Promise<string[]> => {
       const before = output.writes.length;
@@ -258,6 +261,29 @@ describe("inline split-footer", () => {
       canvas,
     ]);
   });
+
+  it.each([3, 9])(
+    "prints text on the page's background unless it has one of its own, footer of %i",
+    async (height) => {
+      const { output, terminal, flush } = setup(10, height);
+      const canvas = "\u001b[48;2;19;19;22m";
+      await terminal.sink.write(textBytes(`\u001b[2J\u001b[H${canvas}\u001b[0mf1`), 0);
+      flush();
+      const before = output.writes.length;
+      await terminal.handle.writeAbove([
+        "\u001b[0;39;49mtext\u001b[0m",
+        "\u001b[31mred\u001b[m tail",
+        "\u001b[0;38;5;49mtext\u001b[0;48;5;0mown\u001b[0;48:2::0:0:0mown\u001b[0;42mown",
+      ]);
+      const written = output.writes.slice(before).map((bytes) => new TextDecoder().decode(bytes));
+      const printed = written.join("");
+      expect(printed).toContain(`\u001b[0;39;49m${canvas}text\u001b[0m`);
+      expect(printed).toContain(`\u001b[31mred\u001b[m${canvas} tail`);
+      expect(printed).toContain(
+        `\u001b[0;38;5;49m${canvas}text\u001b[0;48;5;0mown\u001b[0;48:2::0:0:0mown\u001b[0;42mown`,
+      );
+    },
+  );
 
   it("clamps the footer to the terminal rows", async () => {
     const { terminal, view, flush, frame } = setup(6, 2);

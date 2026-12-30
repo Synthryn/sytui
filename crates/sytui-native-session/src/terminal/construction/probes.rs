@@ -42,6 +42,14 @@ impl NativeTerminal {
             self.arm_cursor_probe(&generation);
             return self.start_next_graphics_probe();
         }
+        self.start_picture_proof(&generation)
+    }
+
+    /// Ask everything the pixel route rests on, from the cursor on.
+    pub(in crate::terminal) fn start_picture_proof(
+        &mut self,
+        generation: &ProbeGeneration,
+    ) -> BindingResult<()> {
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
             .map_err(|error| {
                 BindingError::invalid_state(format!("native geometry probe setup failed: {error}"))
@@ -49,7 +57,7 @@ impl NativeTerminal {
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
         self.kitty_probe = self.first_graphics_question(route)?;
-        self.arm_cursor_probe(&generation);
+        self.arm_cursor_probe(generation);
         self.release_static_probe();
         self.static_probe_retries = 0;
         self.start_next_graphics_probe()
@@ -148,12 +156,12 @@ impl NativeTerminal {
         Ok(())
     }
 
-    /// The first graphics question; none for a terminal that would print it.
+    /// The first graphics question; none for a terminal that would print it, or for tmux.
     fn first_graphics_question(
         &self,
         route: sytui_terminal::TransferRouteEvidence,
     ) -> BindingResult<Option<KittyGraphicsProbe>> {
-        (!self.prints_apc)
+        (!self.prints_apc && !self.behind_tmux)
             .then(|| Self::new_kitty_probe(route, GraphicsEncoding::RawRgb))
             .transpose()
     }
@@ -589,6 +597,7 @@ impl NativeTerminal {
             self.apply_terminal_identity()?;
             return runtime_error.map_or(Ok(()), Err);
         }
+        self.settle_awaited_tmux_name();
         if self.geometry_probe.is_none()
             && self.cursor_probe.is_none()
             && self.sync_probe.is_none()
@@ -785,11 +794,4 @@ impl NativeTerminal {
             self.disable_graphics_probes_after(&error);
         }
     }
-}
-
-/// Apple Terminal prints APC commands as text, the graphics question included.
-/// Kitty and Ghostty draw pictures; one started from Apple Terminal can inherit `TERM_PROGRAM`.
-pub(super) fn prints_apc(terminal_program: Option<&str>, term: Option<&str>) -> bool {
-    terminal_program == Some("Apple_Terminal")
-        && !matches!(term, Some("xterm-kitty" | "xterm-ghostty"))
 }

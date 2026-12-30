@@ -410,6 +410,7 @@ impl TextFrame {
 pub struct CursorLocation {
     pub(in crate::text_runs) row: usize,
     pub(in crate::text_runs) column: usize,
+    pub(in crate::text_runs) offset: usize,
     pub(in crate::text_runs) shape: CursorShape,
     pub(in crate::text_runs) visible: bool,
     pub(in crate::text_runs) color: Option<[u8; 3]>,
@@ -426,6 +427,12 @@ impl CursorLocation {
     #[must_use]
     pub const fn column(self) -> usize {
         self.column
+    }
+
+    /// Return the source byte the cursor stands before.
+    #[must_use]
+    pub const fn offset(self) -> usize {
+        self.offset
     }
 
     /// Return the cursor shape.
@@ -449,7 +456,13 @@ impl CursorLocation {
     /// Return the cursor moved to a new row and column.
     #[must_use]
     pub const fn translated(self, row: usize, column: usize) -> Self {
-        Self { row, column, shape: self.shape, visible: self.visible, color: self.color }
+        Self { row, column, ..self }
+    }
+
+    /// Return the cursor where it is, not painted.
+    #[must_use]
+    pub const fn hidden(self) -> Self {
+        Self { visible: false, ..self }
     }
 
     /// Return the cursor with `color` where it has no colour of its own.

@@ -19,6 +19,7 @@ import {
   type NodeId,
   type PointerButton,
 } from "./interaction-shared.ts";
+import { overColumn } from "./pointer-column.ts";
 import { patchedPositions } from "../runtime/array-patch.ts";
 import { success, failure } from "../runtime/result.ts";
 import { compareOrdinal } from "../runtime/text.ts";
@@ -479,7 +480,7 @@ export class PointerRouter {
   private hitTest(
     input: Extract<InteractionInput, { readonly kind: "pointer" | "wheel" }>,
   ): InteractionResult<HitTestResult | null> {
-    return this.#resolveHitTest?.(input) ?? this.#hitTester.hitTest(input.column, input.row);
+    return this.#resolveHitTest?.(input) ?? this.#hitTester.hitTest(overColumn(input), input.row);
   }
 
   press(

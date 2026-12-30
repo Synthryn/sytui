@@ -26,8 +26,8 @@ pub use sytui_engine_graphics::{
     GraphicsBudgetLimit, GraphicsDeferral, GraphicsFrameCrop, GraphicsFramePlacement,
     GraphicsFramePlan, GraphicsFramePlanErrorKind, GraphicsFrameResource, MAX_GRAPHICS_HEIGHT,
     MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES,
-    MAX_GRAPHICS_WIDTH, MAX_PIXEL_GEOMETRY_PLACEMENTS, NoGraphicsDeferral, PixelGeometry,
-    PixelGeometryConfidence, PixelGeometryEvidence, PixelGeometryEvidenceSource,
+    MAX_GRAPHICS_WIDTH, MAX_PIXEL_GEOMETRY_PLACEMENTS, NoGraphicsDeferral, PictureCaret,
+    PixelGeometry, PixelGeometryConfidence, PixelGeometryEvidence, PixelGeometryEvidenceSource,
     PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, RgbaSurface,
     RgbaSurfaceLimits, SharedPixels, damage_regions, plan_cross_plane_damage,
 };

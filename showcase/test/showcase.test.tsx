@@ -1,10 +1,19 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult } from "@synthryn/sytui/testing";
 import { componentThemeCss } from "@synthryn/sytui";
 import { ALL_COMPONENT_DOCS, COMPONENT_DOCS, GROUP_ORDER } from "../src/docs/docs-registry.ts";
-import { ENTRIES, Showcase, THEME_IDS, THEME_INFO, filterDocs, type Entry } from "../src/index.tsx";
+import {
+  AfterProof,
+  ENTRIES,
+  Showcase,
+  THEME_IDS,
+  THEME_INFO,
+  filterDocs,
+  type Entry,
+} from "../src/index.tsx";
 
 const SIZES = [40, 80, 150] as const;
 const LETTERS = Array.from({ length: 26 }, (_, index) => String.fromCodePoint(97 + index));
@@ -379,5 +388,26 @@ describe("samples", () => {
   it("import what they use", () => {
     for (const doc of ALL_COMPONENT_DOCS)
       expect(doc.source, doc.name).toMatch(/^import \{ [^}]+ \} from "/u);
+  });
+});
+
+describe("the wait for the terminal's answer", () => {
+  it("ends without drawing a page that is already shown again", async () => {
+    let draws = 0;
+    const Page = (): ReactElement => {
+      draws += 1;
+      return <span>page</span>;
+    };
+    const view = await render(
+      <AfterProof asked="cell">
+        <Page />
+      </AfterProof>,
+    );
+    const shown = draws;
+    // Past the longest the gate waits.
+    await view.user.advanceTime(1_700);
+    expect(view.frame()).toContain("page");
+    expect(draws).toBe(shown);
+    await view.unmount();
   });
 });

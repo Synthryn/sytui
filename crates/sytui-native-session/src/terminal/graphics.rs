@@ -183,6 +183,12 @@ impl NativeTerminal {
         self.painted_route.is_some_and(|painted| painted != self.graphics_route())
     }
 
+    /// Has the host paint the whole page again, for a screen the last frame was written to in
+    /// another way than the terminal takes it.
+    pub(crate) fn ask_for_repaint(&mut self) {
+        self.graphics_reupload_generation += 1;
+    }
+
     /// Whether a frame with cell fallbacks painted now should leave them blank: the first frames
     /// of a local terminal whose startup can still prove graphics, which would replace them.
     /// The window opens with the first frame and is bounded, so a terminal that never answers
@@ -209,9 +215,13 @@ impl NativeTerminal {
 
     /// Whether the next frame is laid out for pictures: they are drawn, or a terminal known to
     /// draw them is still proving it, so that its page is laid out once. Any other terminal keeps
-    /// the cell layout until the proof. Opens the pending window with the first frame.
+    /// the cell layout until the proof. Opens the pending window with the first frame. This
+    /// decides `pixel:` and `cell:`, and matches the route the host is told.
     pub(crate) fn lays_out_for_pictures(&self) -> bool {
-        self.renders_kitty_graphics() || (self.graphics_pending_window() && self.expects_pictures)
+        self.previews_pictures
+            || (self.places_pictures()
+                && (self.renders_kitty_graphics()
+                    || (self.graphics_pending_window() && self.expects_pictures)))
     }
 
     /// Records that a frame left its fallbacks blank: the host repaints when the window ends.
@@ -480,6 +490,9 @@ impl NativeTerminal {
     /// types a reply into the focused pane, which may be another program's.
     pub(super) fn install_declared_graphics(&mut self) {
         if self.graphics_route != NativeGraphicsRoute::TmuxKitty || self.graphics_evidence_closed {
+            return;
+        }
+        if self.await_tmux_name() {
             return;
         }
         let cell = declared_cell_dimensions(self.session_size());

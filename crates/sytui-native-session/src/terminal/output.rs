@@ -201,10 +201,29 @@ impl NativeTerminal {
         maximum_writes: usize,
         cancel: &AtomicBool,
     ) -> BindingResult<WriteReceipt> {
-        let maximum_bytes = match &self.backend {
-            NativeTerminalBackend::Physical { maximum_output, .. } => *maximum_output,
-            NativeTerminalBackend::Injected { io, .. } => io.maximum_output()?,
-        };
+        let maximum_bytes = self.maximum_output()?;
+        self.write_envelope_of(envelope, capability, maximum_bytes, maximum_writes, cancel)
+    }
+
+    /// As [`Self::write_envelope`], for what cannot be made smaller and goes out as it is, however
+    /// long it is.
+    pub(super) fn write_whole_envelope(
+        &mut self,
+        envelope: &KittyFrameEnvelope,
+        cancel: &AtomicBool,
+    ) -> BindingResult<WriteReceipt> {
+        let length = envelope.len();
+        self.write_envelope_of(envelope, None, length, length.max(1), cancel)
+    }
+
+    fn write_envelope_of(
+        &mut self,
+        envelope: &KittyFrameEnvelope,
+        capability: Option<sytui_terminal::SynchronizedOutputCapability>,
+        maximum_bytes: usize,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> BindingResult<WriteReceipt> {
         if envelope.len() > maximum_bytes || maximum_writes == 0 {
             return Err(BindingError::invalid_state(
                 "native terminal output write budget exhausted",
@@ -239,9 +258,13 @@ impl NativeTerminal {
             // Cleaning up after a failed write resets the background: the next frame sets it again.
             self.margin_colour = None;
         }
-        let output_fenced = match &self.backend {
-            NativeTerminalBackend::Physical { session, .. } => session.output_is_fenced(),
-            NativeTerminalBackend::Injected { session, .. } => session.output_is_fenced(),
+        let (output_fenced, output_cut) = match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                (session.output_is_fenced(), session.output_was_cut())
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                (session.output_is_fenced(), session.output_was_cut())
+            }
         };
         if matches!(
             result,
@@ -253,7 +276,7 @@ impl NativeTerminal {
                 NativeTerminalBackend::Injected { session, .. } => session.report_output_stalled(),
             }
         }
-        let receipt = result.map_err(|error| match error {
+        let written = result.map_err(|error| match error {
             SessionError::Io(TerminalIoError::WouldBlock) if policy.retry_deadline_ms > 0 => {
                 stalled_output(policy.retry_deadline_ms, output_fenced)
             }
@@ -273,7 +296,8 @@ impl NativeTerminal {
                 BindingError::invalid_state("native terminal output made no progress")
             }
             error => BindingError::invalid_state(format!("native terminal output failed: {error}")),
-        })?;
+        });
+        let receipt = written.map_err(|error| error.with_output_cut(output_cut))?;
         if receipt.bytes != envelope.len() {
             return Err(BindingError::invalid_state(
                 "native terminal output byte count did not match the prepared frame",

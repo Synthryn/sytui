@@ -7,7 +7,7 @@ use super::{
 };
 use sytui_engine_css::style_css::{Rgba, css_color};
 
-use crate::{ROOT_THEME_SCOPE, SelectionColors, ansi_text_color};
+use crate::{PictureCaret, ROOT_THEME_SCOPE, SelectionColors, ansi_text_color};
 
 /// Rasterized surfaces (`None` for a cell fallback) with the plan that places them.
 type PlannedFrame = (
@@ -356,7 +356,7 @@ impl Engine {
         } else {
             crate::frame_pipeline::CellLayer::Complete
         };
-        let composite = crate::frame_pipeline::build_composite(
+        let mut composite = crate::frame_pipeline::build_composite(
             &self.state,
             options,
             layer,
@@ -364,6 +364,13 @@ impl Engine {
             sidecar,
             ((under_graphics && self.state.pixel_text).then_some(&proportional), &self.text_frames),
         )?;
+        // The picture of the caret takes over from the terminal's cursor, unless the terminal does
+        // not show it yet.
+        if graphics.caret().is_some_and(
+            |caret| !matches!(caret, PictureCaret::Drawn(order) if deferred.contains(&order)),
+        ) {
+            composite.hide_cursor();
+        }
         if cached {
             self.state.render_cache.insert(key, composite.clone());
         }
@@ -433,11 +440,16 @@ impl Engine {
         // A graphics plan that fell back to cells needs the complete cell layer.
         let under_graphics = !graphics.is_cell_only_fallback();
         // Placements the terminal will not display this frame are drawn by cells.
-        let deferred = if under_graphics {
+        let mut deferred = if under_graphics {
             deferral.deferred_source_orders(&graphics)
         } else {
             BTreeSet::new()
         };
+        if let Some(caret) = graphics.release_caret(&deferred) {
+            // What it leaves may let another image go.
+            deferred = deferral.deferred_source_orders(&graphics);
+            deferred.insert(caret);
+        }
         let mut composite = match composite.filter(|_| deferred.is_empty()) {
             Some(composite) => composite,
             None => self.cell_composite(

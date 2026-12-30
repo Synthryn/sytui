@@ -443,7 +443,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       () => requestSuspend(request.jobControlOptions, platform),
       () => repaint?.(),
       request.ownsTextSelection,
-      nativeSession.terminalOwnership === "native",
+      nativeSession.previewsPixelRoute === true ? "preview" : nativeSession.terminalOwnership,
     );
     request.onInteractionApp(interactionApp);
     if (hasDeferredAdmissionFailure) throw deferredAdmissionFailure;

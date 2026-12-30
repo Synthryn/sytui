@@ -6,7 +6,7 @@ pub(super) fn merge_style(current: &ChildVtStyle, params: &[u32]) -> ChildVtStyl
     if params.is_empty() {
         return ChildVtStyle::default();
     }
-    let mut active = units(&current.params);
+    let mut active: Vec<&[u32]> = units(&current.params).collect();
     for unit in units(params) {
         let code = unit[0];
         let (cleared, kept): (&[u32], bool) = match code {
@@ -47,20 +47,17 @@ pub(super) fn merge_style(current: &ChildVtStyle, params: &[u32]) -> ChildVtStyl
 }
 
 /// Splits parameters into single codes and whole colours; every unit has at least one parameter.
-fn units(params: &[u32]) -> Vec<Vec<u32>> {
-    let mut out = Vec::new();
-    let mut index = 0;
-    while index < params.len() {
-        let length = match (params[index], params.get(index + 1)) {
+fn units(mut params: &[u32]) -> impl Iterator<Item = &[u32]> {
+    std::iter::from_fn(move || {
+        let length = match (*params.first()?, params.get(1)) {
             (38 | 48 | 58, Some(5)) => 3,
             (38 | 48 | 58, _) => 5,
             _ => 1,
         };
-        let end = index.saturating_add(length).min(params.len());
-        out.push(params[index..end].to_vec());
-        index = end;
-    }
-    out
+        let (unit, rest) = params.split_at(length.min(params.len()));
+        params = rest;
+        Some(unit)
+    })
 }
 
 fn style_group_key(parameter: u32) -> u32 {

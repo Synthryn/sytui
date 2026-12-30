@@ -14,8 +14,8 @@ mod encode;
 mod sizing;
 pub(crate) use color::draws_shapes;
 use color::{
-    ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, push_underline_style,
-    readable_pair, sgr, style_sequence,
+    ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, push_clear,
+    push_underline_style, readable_pair, sgr, style_sequence,
 };
 pub use color::{ansi_rgb, one_level_off};
 pub use compact::*;
@@ -271,6 +271,9 @@ pub struct AnsiEncodeOptions {
     /// The background the terminal draws unstyled cells in, where cells the app fills with that
     /// very colour must not be taken for unstyled ones.
     pub own_background: Option<[u8; 3]>,
+    /// The page's own background. A complete frame names it right after it clears the screen, for
+    /// whoever writes rows beside the frame.
+    pub canvas: Option<AnsiColor>,
     /// Maximum encoded bytes admitted for this operation.
     pub maximum_bytes: usize,
 }
@@ -316,6 +319,7 @@ impl Default for AnsiEncodeOptions {
             caret_color: false,
             scroll_grid: None,
             own_background: None,
+            canvas: None,
             maximum_bytes: crate::MAX_TEXT_BUFFER_BYTES,
         }
     }

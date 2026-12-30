@@ -11,6 +11,7 @@ import {
   type InteractionResult,
   type PointerEventMetadata,
 } from "../core/interaction-shared.ts";
+import { overColumn } from "../core/pointer-column.ts";
 import type {
   InputInteractionArtifactPreparation,
   InputInteractionArtifactSnapshot,
@@ -315,7 +316,7 @@ export class InputInteractionHostOperations {
   }
 
   authorizeWheel(event: InputMouseEvent): WheelAuthorization | null {
-    const hit = this.#options.hitTester.hitTest(event.column, event.row);
+    const hit = this.#options.hitTester.hitTest(overColumn(event), event.row);
     if (!hit.ok || hit.value === null) return null;
     return authorizedWheel(
       hit.value.targetId,

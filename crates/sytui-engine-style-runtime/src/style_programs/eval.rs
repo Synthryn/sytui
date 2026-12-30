@@ -182,6 +182,8 @@ pub struct ProgramEval {
     pub environment: ProgramEnvironment,
     /// Environment and viewport last fed to the condition engine.
     pub environment_fed: Option<(Option<u32>, ProgramEnvironment)>,
+    /// The `grid` media feature last fed: whether cells draw the surfaces.
+    pub grid_fed: Option<bool>,
     /// Container width in columns for each container node.
     pub container_columns: BTreeMap<NodeId, u32>,
     /// Container width last fed for each container node.
@@ -226,6 +228,7 @@ impl Default for ProgramEval {
             lifted_states: BTreeMap::new(),
             environment: ProgramEnvironment::default(),
             environment_fed: None,
+            grid_fed: None,
             container_columns: BTreeMap::new(),
             container_fed: BTreeMap::new(),
             css_containers: BTreeMap::new(),

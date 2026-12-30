@@ -1,3 +1,5 @@
+//! What the session worker owns between commits: the engine, the terminal and their pending copies.
+
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -5,7 +7,8 @@ use std::sync::atomic::AtomicBool;
 #[cfg(test)]
 use std::sync::atomic::Ordering;
 
-use super::super::types::NATIVE_ENGINE_MAX_RECORDS;
+use super::super::coordinator::FrameEncoding;
+use super::super::types::{CommitContext, NATIVE_ENGINE_MAX_RECORDS};
 use super::super::{
     AuthoritySnapshot, HostHandle, Limits, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES,
     MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_TEXT_BYTES,
@@ -103,6 +106,15 @@ impl WorkerRuntime {
             NativeTerminalMode::Headless => {
                 NativeTerminal::new_headless(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?
             }
+            NativeTerminalMode::HeadlessPictureLayout => {
+                let mut terminal = NativeTerminal::new_headless(
+                    DEFAULT_COLUMNS,
+                    DEFAULT_ROWS,
+                    DEFAULT_OUTPUT_BYTES,
+                )?;
+                terminal.preview_picture_layout();
+                terminal
+            }
         };
         #[cfg(test)]
         let terminal = if trusted_graphics {
@@ -167,6 +179,14 @@ impl WorkerRuntime {
         if let Some(pending) = self.pending_engine.as_mut() {
             pending.reset_frame_baseline();
         }
+    }
+
+    /// Whether the terminal takes the cells of the last frame in another way than they were
+    /// written, because it answered in the meantime.
+    pub(crate) fn last_frame_needs_rewriting(&self, context: &CommitContext) -> bool {
+        self.encoded_as.is_some_and(|earlier| {
+            FrameEncoding::of(&self.terminal, context).repaints(earlier, self.engine.shown_screen())
+        })
     }
 
     #[cfg(test)]

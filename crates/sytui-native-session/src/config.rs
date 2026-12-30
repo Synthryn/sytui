@@ -58,6 +58,8 @@ pub struct SessionSettings {
     pub split_footer: Option<SplitFooterSettings>,
     /// What pixels may draw where Kitty graphics show pixel surfaces.
     pub pixels: PixelSettings,
+    /// A headless session lays frames out for pictures it never draws.
+    pub preview_picture_layout: bool,
 }
 
 /// A variable is set to a non-empty value.

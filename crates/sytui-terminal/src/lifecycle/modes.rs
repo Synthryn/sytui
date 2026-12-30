@@ -115,6 +115,7 @@ where
             output: OutputState::default(),
             reported_cursor_shape: None,
             output_fenced: false,
+            output_cut: false,
             suspend_snapshot: None,
             restore_on_drop: true,
             probes,
@@ -230,6 +231,7 @@ where
             output: OutputState::default(),
             reported_cursor_shape: None,
             output_fenced: false,
+            output_cut: false,
             suspend_snapshot: None,
             restore_on_drop: true,
             probes,
@@ -458,6 +460,7 @@ where
         F: FnMut() -> bool,
         C: FnMut(usize),
     {
+        self.output_cut = false;
         self.ensure_output_ready(Operation::Write)?;
         if bytes.len() > policy.maximum_bytes || policy.maximum_writes == 0 {
             return Err(SessionError::WriteLimitExceeded { bytes: 0, writes: 0 });

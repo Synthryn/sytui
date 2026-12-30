@@ -3,6 +3,7 @@
 pub(crate) mod block_picture;
 mod border_gap;
 mod canvas_producer;
+mod caret;
 mod corner_split;
 mod damage;
 mod flatten;
@@ -31,6 +32,8 @@ mod block_picture_tests;
 #[cfg(test)]
 mod icon_tests;
 
+#[cfg(test)]
+mod page_background_tests;
 #[cfg(test)]
 mod side_border_tests;
 #[cfg(test)]
