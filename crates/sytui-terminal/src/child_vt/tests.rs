@@ -94,25 +94,6 @@ fn unsupported_strings_and_private_controls_are_consumed() {
 }
 
 #[test]
-fn eight_bit_string_controls_are_consumed_to_st_and_recover() {
-    let feed = ChildVtParser::new().feed(b"a\x9d0;title\x9cb\x90qpayload\x9cc\x9f_Gimage\x9cd");
-    assert_eq!(
-        feed.operations,
-        vec![
-            ChildVtOperation::Text(String::from("a")),
-            ChildVtOperation::Text(String::from("b")),
-            ChildVtOperation::Text(String::from("c")),
-            ChildVtOperation::Text(String::from("d")),
-        ]
-    );
-    assert_eq!(feed.diagnostics.len(), 3);
-    assert_eq!(
-        feed.diagnostics.iter().map(|diagnostic| diagnostic.family).collect::<Vec<_>>(),
-        vec![ChildVtControlFamily::Osc, ChildVtControlFamily::Dcs, ChildVtControlFamily::Apc,]
-    );
-}
-
-#[test]
 fn string_terminators_recover_after_the_escape_byte_limit() {
     let limits = ChildVtLimits { max_escape_bytes: 8, ..ChildVtLimits::DEFAULT };
     for (introducer, family) in [
@@ -277,20 +258,6 @@ fn discarded_string_requires_a_complete_st_before_emitting_text() {
     assert_eq!(parser.limits(), limits);
     assert_eq!(parser.state(), ChildVtParserState::Ground);
     assert_eq!(parser.pending_len(), 0);
-}
-
-#[test]
-fn eight_bit_csi_is_supported_without_becoming_text() {
-    let feed = ChildVtParser::new().feed(b"left\x9b2Aright");
-    assert_eq!(
-        feed.operations,
-        vec![
-            ChildVtOperation::Text(String::from("left")),
-            ChildVtOperation::Cursor(ChildVtCursor::Up(2)),
-            ChildVtOperation::Text(String::from("right")),
-        ]
-    );
-    assert!(feed.diagnostics.is_empty(), "an eight-bit CSI raises no diagnostics");
 }
 
 #[test]

@@ -49,9 +49,10 @@ impl ChildVtModel {
     ) -> Result<usize, ChildVtModelError> {
         let mut state = Admission::new(self);
         for operation in operations {
-            self.admit_operation(&mut state, operation)?;
+            admit_operation(&mut state, operation)?;
         }
-        // A scroll moves a row into history, so only the batch's own text can add bytes.
+        // A scroll moves a row into history, so only the batch's own text can add bytes, but for
+        // the alignment pattern.
         let actual = self.retained_bytes.saturating_add(state.additional_bytes);
         if actual > self.limits.max_bytes {
             return Err(ChildVtModelError::ByteLimitExceeded {
@@ -61,51 +62,44 @@ impl ChildVtModel {
         }
         Ok(actual)
     }
+}
 
-    fn admit_operation(
-        &self,
-        state: &mut Admission,
-        operation: &ChildVtOperation,
-    ) -> Result<(), ChildVtModelError> {
-        match operation {
-            ChildVtOperation::Text(text) => admit_text(state, text)?,
-            ChildVtOperation::Style(style) => admit_style(state, style)?,
-            ChildVtOperation::Mode(mode) => admit_mode(state, *mode)?,
-            ChildVtOperation::AlternateScreen { enabled } => {
-                state.active = if *enabled {
-                    ChildVtScreenKind::Alternate
-                } else {
-                    ChildVtScreenKind::Primary
-                };
-                if *enabled {
-                    state.alternate_style = ChildVtStyle::default();
-                }
-            }
-            ChildVtOperation::Reset => {
-                state.primary_style = ChildVtStyle::default();
+fn admit_operation(
+    state: &mut Admission,
+    operation: &ChildVtOperation,
+) -> Result<(), ChildVtModelError> {
+    match operation {
+        ChildVtOperation::Text(text) => admit_text(state, text)?,
+        ChildVtOperation::Style(style) => admit_style(state, style)?,
+        ChildVtOperation::Mode(mode) => admit_mode(state, *mode)?,
+        ChildVtOperation::AlternateScreen { enabled } => {
+            state.active = if *enabled {
+                ChildVtScreenKind::Alternate
+            } else {
+                ChildVtScreenKind::Primary
+            };
+            if *enabled {
                 state.alternate_style = ChildVtStyle::default();
-                state.modes.clear();
-                state.active = ChildVtScreenKind::Primary;
             }
-            ChildVtOperation::SoftReset => *state.style() = ChildVtStyle::default(),
-            // Each pattern replaces the last, so a screen holds its bytes once.
-            ChildVtOperation::AlignmentTest => {
-                if !std::mem::replace(&mut state.aligned[screen_index(state.active)], true) {
-                    state.additional_bytes = state
-                        .additional_bytes
-                        .saturating_add(self.columns().saturating_mul(self.rows()));
-                }
-            }
-            ChildVtOperation::Control(_)
-            | ChildVtOperation::Cursor(_)
-            | ChildVtOperation::Tab(_)
-            | ChildVtOperation::Erase(_)
-            | ChildVtOperation::Edit(_)
-            | ChildVtOperation::Report(_)
-            | ChildVtOperation::ScrollRegion { .. } => {}
         }
-        Ok(())
+        ChildVtOperation::Reset => {
+            state.primary_style = ChildVtStyle::default();
+            state.alternate_style = ChildVtStyle::default();
+            state.modes.clear();
+            state.active = ChildVtScreenKind::Primary;
+        }
+        ChildVtOperation::SoftReset => *state.style() = ChildVtStyle::default(),
+        ChildVtOperation::Control(_)
+        | ChildVtOperation::Cursor(_)
+        | ChildVtOperation::Tab(_)
+        | ChildVtOperation::Erase(_)
+        | ChildVtOperation::Edit(_)
+        | ChildVtOperation::Report(_)
+        | ChildVtOperation::ScrollRegion { .. }
+        // Counted when done: how often it fills rows that scroll away is not known before.
+        | ChildVtOperation::AlignmentTest => {}
     }
+    Ok(())
 }
 
 fn admit_text(state: &mut Admission, text: &str) -> Result<(), ChildVtModelError> {
@@ -148,13 +142,6 @@ fn admit_style(state: &mut Admission, style: &ChildVtStyle) -> Result<(), ChildV
 }
 
 const MAX_GRAPHEME_BYTES: usize = 4 * 1024;
-
-fn screen_index(screen: ChildVtScreenKind) -> usize {
-    match screen {
-        ChildVtScreenKind::Primary => 0,
-        ChildVtScreenKind::Alternate => 1,
-    }
-}
 
 pub(super) fn checked_dimensions(
     columns: usize,
@@ -209,8 +196,6 @@ struct Admission {
     alternate_style: ChildVtStyle,
     modes: Vec<ChildVtMode>,
     additional_bytes: usize,
-    /// The screens an alignment pattern of this batch has been counted on.
-    aligned: [bool; 2],
 }
 
 impl Admission {
@@ -221,7 +206,6 @@ impl Admission {
             alternate_style: model.styles[model.alternate.style.0].clone(),
             modes: model.modes.clone(),
             additional_bytes: 0,
-            aligned: [false; 2],
         }
     }
 
