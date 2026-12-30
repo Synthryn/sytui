@@ -12,6 +12,7 @@ use super::super::validation::{
     lower_plan_placement, resource_identity, supports_in_place_update,
 };
 use super::placeholder_cells::PlaceholderPlacement;
+use super::tint::color_beneath;
 use super::uploads::{KittyPreparedUploads, transfer_payload};
 use super::{KittyFrameBridge, KittyUploadSlots};
 use crate::kitty_crop::KittyCropResult;
@@ -168,8 +169,9 @@ impl KittyFrameBridge {
         envelope =
             self.upload_transfers(&frame, &staged, uploads, maximum_encoded_bytes, envelope)?;
 
+        placed.tint_sources.sort_by_key(|(key, _, _)| *key);
         let (untint, tint) =
-            self.retint(placed.tint_sources, &staged.desired, cells_changed, clears_screen);
+            self.retint(&placed.tint_sources, &staged.desired, cells_changed, clears_screen);
         envelope.push_cells_after_graphics(untint);
         if cells_changed && !clears_screen {
             envelope.push_cells_after_graphics(cell_bytes);
@@ -196,8 +198,14 @@ impl KittyFrameBridge {
             envelope.push_graphics(KITTY_CURSOR_RESTORE);
         }
         let touched = TouchedCells::in_frame(cell_bytes, cells_changed, clears_screen);
-        let placeholder_cells =
-            self.encode_touched_placeholders(&placed.placeholders, &shown_before, touched)?;
+        let placeholder_cells = self.encode_touched_placeholders(
+            &placed.placeholders,
+            &shown_before,
+            |key, column, row| {
+                color_beneath(&placed.tint_sources, &staged.desired, key, column, row)
+            },
+            touched,
+        )?;
         self.push_placeholder_cells(&mut envelope, &shown_before, placeholder_cells, tint);
         // Answered after every command before it. Nothing comes back through tmux.
         if has_puts && !self.tmux_passthrough {

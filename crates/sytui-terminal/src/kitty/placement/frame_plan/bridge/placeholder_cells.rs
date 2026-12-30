@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use super::super::validation::{KittyFramePlanError, KittyFramePlanErrorKind};
 use super::KittyFrameBridge;
 use crate::kitty_placeholder::{PlaceholderRect, TouchedCells, encode_placeholder_cells};
-use crate::{KittyStackingKey, TerminalPlacement};
+use crate::{KittyPlaceholderBackground, KittyStackingKey, TerminalPlacement};
 
 /// One placement to show through placeholder cells.
 pub(super) struct PlaceholderPlacement {
@@ -37,6 +37,7 @@ impl KittyFrameBridge {
         &self,
         placements: &[PlaceholderPlacement],
         before: &[(u32, PlaceholderRect)],
+        beneath: impl Fn(KittyStackingKey, u32, u32) -> Option<KittyPlaceholderBackground>,
         mut touched: TouchedCells,
     ) -> Result<Vec<(KittyStackingKey, Vec<u8>)>, KittyFramePlanError> {
         let kept =
@@ -56,6 +57,7 @@ impl KittyFrameBridge {
                 placement.rect,
                 placement.origin,
                 self.placeholder_backdrop.as_deref(),
+                |column, row| beneath(placement.key, column, row),
                 &touched,
             )
             .map_err(|reason| {

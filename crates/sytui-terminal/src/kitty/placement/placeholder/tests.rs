@@ -22,7 +22,8 @@ fn diacritic_table_matches_kittys_published_order() {
 fn small_ids_use_the_palette_colour_and_large_ids_use_rgb() {
     let rect = PlaceholderRect { column: 0, row: 0, columns: 1, rows: 1 };
     let small = text(
-        &encode_placeholder_cells(7, 3, rect, (0, 0), None, &TouchedCells::all()).expect("cells"),
+        &encode_placeholder_cells(7, 3, rect, (0, 0), None, |_, _| None, &TouchedCells::all())
+            .expect("cells"),
     );
     assert!(small.starts_with("\x1b[38;5;7;58;2;0;0;3m"), "{small:?}");
     let large = text(
@@ -32,6 +33,7 @@ fn small_ids_use_the_palette_colour_and_large_ids_use_rgb() {
             rect,
             (0, 0),
             None,
+            |_, _| None,
             &TouchedCells::all(),
         )
         .expect("cells"),
@@ -43,8 +45,16 @@ fn small_ids_use_the_palette_colour_and_large_ids_use_rgb() {
 fn top_id_byte_travels_as_a_third_diacritic() {
     let rect = PlaceholderRect { column: 0, row: 0, columns: 1, rows: 1 };
     let cells = text(
-        &encode_placeholder_cells(0x0200_0005, 1, rect, (0, 0), None, &TouchedCells::all())
-            .expect("cells"),
+        &encode_placeholder_cells(
+            0x0200_0005,
+            1,
+            rect,
+            (0, 0),
+            None,
+            |_, _| None,
+            &TouchedCells::all(),
+        )
+        .expect("cells"),
     );
     let expected = format!("{KITTY_PLACEHOLDER}{}{}{}", mark(0), mark(0), mark(2));
     assert!(cells.contains(&expected), "{cells:?}");
@@ -55,7 +65,8 @@ fn top_id_byte_travels_as_a_third_diacritic() {
 fn multi_row_image_numbers_each_row_and_column() {
     let rect = PlaceholderRect { column: 4, row: 9, columns: 3, rows: 2 };
     let cells = text(
-        &encode_placeholder_cells(9, 1, rect, (0, 0), None, &TouchedCells::all()).expect("cells"),
+        &encode_placeholder_cells(9, 1, rect, (0, 0), None, |_, _| None, &TouchedCells::all())
+            .expect("cells"),
     );
     let cell =
         |row: usize, column: usize| format!("{KITTY_PLACEHOLDER}{}{}", mark(row), mark(column));
@@ -75,7 +86,8 @@ fn multi_row_image_numbers_each_row_and_column() {
 fn columns_past_the_table_continue_without_marks() {
     let rect = PlaceholderRect { column: 0, row: 0, columns: 299, rows: 1 };
     let cells = text(
-        &encode_placeholder_cells(1, 1, rect, (0, 0), None, &TouchedCells::all()).expect("cells"),
+        &encode_placeholder_cells(1, 1, rect, (0, 0), None, |_, _| None, &TouchedCells::all())
+            .expect("cells"),
     );
     let tail = format!(
         "{KITTY_PLACEHOLDER}{}{}{KITTY_PLACEHOLDER}{KITTY_PLACEHOLDER}\x1b[39;49;59m",
@@ -89,9 +101,11 @@ fn columns_past_the_table_continue_without_marks() {
 #[test]
 fn unrepresentable_rectangles_are_rejected() {
     let tall = PlaceholderRect { column: 0, row: 0, columns: 1, rows: 298 };
-    encode_placeholder_cells(1, 1, tall, (0, 0), None, &TouchedCells::all()).unwrap_err();
+    encode_placeholder_cells(1, 1, tall, (0, 0), None, |_, _| None, &TouchedCells::all())
+        .unwrap_err();
     let rect = PlaceholderRect { column: 0, row: 0, columns: 1, rows: 1 };
-    encode_placeholder_cells(1, 0x0100_0000, rect, (0, 0), None, &TouchedCells::all()).unwrap_err();
+    encode_placeholder_cells(1, 0x0100_0000, rect, (0, 0), None, |_, _| None, &TouchedCells::all())
+        .unwrap_err();
 }
 
 #[test]
@@ -112,8 +126,16 @@ fn each_cell_repeats_the_background_that_was_under_it() {
     );
     let rect = PlaceholderRect { column: 1, row: 1, columns: 3, rows: 1 };
     let cells = text(
-        &encode_placeholder_cells(9, 1, rect, (0, 0), Some(&backdrop), &TouchedCells::all())
-            .expect("cells"),
+        &encode_placeholder_cells(
+            9,
+            1,
+            rect,
+            (0, 0),
+            Some(&backdrop),
+            |_, _| None,
+            &TouchedCells::all(),
+        )
+        .expect("cells"),
     );
     let cell = |column: usize| format!("{KITTY_PLACEHOLDER}{}{}", mark(0), mark(column));
     let expected = format!(
