@@ -69,10 +69,12 @@ export function ContextMenuTrigger(given: ContextMenuTriggerProps): ReactElement
       ...(props.isDisabled === true
         ? {}
         : {
-            onContextMenu: (event: DirectPointerEvent): void =>
-              openAt({ column: event.column, row: event.row, width: 1, height: 1 }, null),
+            // A dialog or menu drawn over the area is not the area: its clicks and keys are its own.
+            onContextMenu: (event: DirectPointerEvent): void => {
+              if (inNestedOverlay(box.current, event.target)) return;
+              openAt({ column: event.column, row: event.row, width: 1, height: 1 }, null);
+            },
             onKeyDown: (event: DirectKeyEvent): void => {
-              // A dialog or menu drawn over the area is not the area: its keys are its own.
               if (inNestedOverlay(box.current, event.target)) return;
               const key = event.key.toLowerCase();
               const menuKey =

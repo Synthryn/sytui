@@ -754,16 +754,10 @@ class Events implements DirectInputHooks {
     this.#batch(() => handler(event));
   }
 
-  /** The nearest element at or above the native target with one of the handlers, up to `edge`. */
-  #pointerReceiver(
-    node: bigint | null,
-    names: readonly string[],
-    edge?: DirectInstance["kind"],
-  ): DirectInstance | null {
+  /** The nearest element at or above the native target with one of the handlers. */
+  #pointerReceiver(node: bigint | null, names: readonly string[]): DirectInstance | null {
     let at = node === null ? undefined : this.#graph.resolve(node);
-    while (at !== undefined && !hasHandler(at, names)) {
-      at = at.kind === edge ? undefined : (at.parent ?? undefined);
-    }
+    while (at !== undefined && !hasHandler(at, names)) at = at.parent ?? undefined;
     return at ?? null;
   }
 
@@ -843,8 +837,7 @@ class Events implements DirectInputHooks {
   /** A secondary press opens a context menu; a primary one the route took as a press starts it. */
   #pressDown(input: NativePointer, receipt: InputInteractionReceipt | null): void {
     if (input.button === "secondary") {
-      // A right click in a dialog or menu is its own: what opened it has no menu for it.
-      const menu = this.#pointerReceiver(input.target, ["onContextMenu"], "overlay");
+      const menu = this.#pointerReceiver(input.target, ["onContextMenu"]);
       if (menu !== null) this.#sendPointer(menu, "contextmenu", "onContextMenu", input);
     }
     if (input.button === "primary" && receipt?.route === "pointer") this.#presses.start(input);
