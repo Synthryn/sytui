@@ -2,7 +2,6 @@ import type { ComponentDoc } from "./docs/shared/doc.ts";
 import { useState, type ReactElement, type ReactNode } from "react";
 import {
   Heading,
-  SelectionIndicator,
   Tab,
   TabList,
   Tabs,
@@ -18,19 +17,20 @@ import {
   PanelHead,
   PROSE,
   ROLE,
+  STAGE,
   useLook,
   type Clipboard,
 } from "./chrome.tsx";
 import { CodePanel } from "./code.tsx";
 import { Playground } from "./playground.tsx";
-import { countOf, StateGrid } from "./state-grid.tsx";
+import { countOf, hasGrid, StateGrid } from "./state-grid.tsx";
 import { pageWidth } from "./app-page.ts";
 
 export { ROLE, type Clipboard } from "./chrome.tsx";
 export { CODE_COLOR } from "./code.tsx";
 
 /** The widest page; a wider terminal keeps it in the middle. */
-export const PAGE_MAX = 132;
+const PAGE_MAX = 132;
 
 const clamp = (value: number, low: number, high: number): number =>
   Math.max(low, Math.min(high, value));
@@ -121,7 +121,7 @@ const linesOf = (text: string, width: number, pixels: boolean): number =>
   Math.max(1, Math.ceil((text.length * (pixels ? 0.74 : 1.04)) / Math.max(1, width)));
 
 /** Names, types and descriptions in columns that every row shares; narrow pages stack each entry. */
-function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
+export function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
   const { width, pixels } = useLook();
   const small = pixels ? "text-sm" : "";
   if (width < TABLE_FROM) {
@@ -153,9 +153,9 @@ function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
   const text = width - 4 - names - types;
   return (
     <Panel>
-      <div
-        className={`flex flex-row items-center px-4 ${pixels ? "h-8 border-b border-border/30" : "pt-4 pb-4"}`}
-      >
+      {/* Lines are hairlines: a border would take a row and push the text off centre. */}
+      <div className={`relative flex flex-row items-center px-4 ${pixels ? "h-8" : "pt-4 pb-4"}`}>
+        <Hairline edge="bottom" />
         <div className="shrink-0" style={column(names)}>
           <span className={caption}>Name</span>
         </div>
@@ -166,7 +166,7 @@ function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
         ) : null}
         <span className={caption}>Description</span>
       </div>
-      {rows.map((row) => {
+      {rows.map((row, at) => {
         const fallback = row.default === undefined ? "" : ` Default ${row.default}.`;
         const lines = Math.max(
           linesOf(row.description + fallback, text, pixels),
@@ -175,9 +175,10 @@ function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
         return (
           <div
             key={row.name}
-            className={`flex flex-row px-4 ${pixels ? "items-center border-b border-border/30 last:border-b-0" : ""}`}
+            className={`relative flex flex-row px-4 ${pixels ? "items-center" : ""}`}
             style={{ minHeight: `${String(lines + 1)}lh` }}
           >
+            {at === 0 ? null : <Hairline edge="top" />}
             <div className="shrink-0 pr-2" style={column(names)}>
               <span className={`font-medium text-foreground whitespace-normal ${small}`}>
                 {row.name}
@@ -244,7 +245,7 @@ function Gallery({
   items: readonly { title: string; label: string; Demo: () => ReactElement }[];
   fill: boolean;
 }): ReactElement {
-  const { width } = useLook();
+  const { width, pixels } = useLook();
   const perRow = fill || items.length === 1 ? 1 : clamp(Math.floor(width / 56), 1, 2);
   const rows = Array.from({ length: Math.ceil(items.length / perRow) }, (_, at) =>
     items.slice(at * perRow, (at + 1) * perRow),
@@ -256,7 +257,9 @@ function Gallery({
           {row.map(({ title, label, Demo }) => (
             <Panel key={label} label={label} className="flex-1 min-w-0">
               <PanelHead title={title} />
-              <div className="flex flex-col flex-1 justify-center px-4 py-4">
+              <div
+                className={`flex flex-col flex-1 px-4 py-4 ${pixels ? "m-1 rounded-lg" : ""} ${STAGE}`}
+              >
                 <Demo />
               </div>
             </Panel>
@@ -275,6 +278,7 @@ function Preview({
   doc: ComponentDoc;
   clipboard: Clipboard | undefined;
 }): ReactElement {
+  const { pixels } = useLook();
   const { axes } = doc;
   const fill = doc.stage === "fill";
   const examples = [
@@ -295,7 +299,7 @@ function Preview({
       {axes === undefined ? (
         <Panel label="Example">
           <div
-            className={`flex flex-col justify-center min-h-[9lh] px-4 py-4 ${fill ? "" : "items-center"}`}
+            className={`flex flex-col justify-center min-h-[9lh] px-4 py-4 ${fill ? "" : "items-center"} ${pixels ? "m-1 rounded-lg" : ""} ${STAGE}`}
           >
             {doc.stage === "wide" ? (
               <div className="flex flex-col w-full max-w-[56ch]">
@@ -314,30 +318,32 @@ function Preview({
       ) : (
         <>
           <Playground axes={axes} name={doc.name} clipboard={clipboard} />
-          {axes.gridless === true ? null : (
+          {hasGrid(axes) ? (
             <Section title="All sizes and states" note={countOf(axes)}>
               <StateGrid axes={axes} name={doc.name} />
             </Section>
-          )}
+          ) : null}
         </>
       )}
       {(doc.parts ?? []).map((part) =>
         part.axes === undefined ? null : (
           <Section
             key={part.slug}
-            title={part.axes.gridless === true ? part.name : `${part.name} sizes and states`}
-            {...(part.axes.gridless === true ? {} : { note: countOf(part.axes) })}
+            title={hasGrid(part.axes) ? `${part.name} sizes and states` : part.name}
+            {...(hasGrid(part.axes) ? { note: countOf(part.axes) } : {})}
           >
-            {/* A grid cannot show a layer open, so a part that has one gets an example of its own. */}
-            {part.axes.opens === true || part.axes.gridless === true ? (
-              <Playground
-                axes={part.axes}
-                name={part.name}
-                label={`${part.name} playground`}
-                clipboard={clipboard}
-              />
-            ) : null}
-            {part.axes.gridless === true ? null : <StateGrid axes={part.axes} name={part.name} />}
+            <div className="flex flex-col gap-4">
+              {/* A grid cannot show a layer open, so a part that has one gets an example of its own. */}
+              {part.axes.opens === true || !hasGrid(part.axes) ? (
+                <Playground
+                  axes={part.axes}
+                  name={part.name}
+                  label={`${part.name} playground`}
+                  clipboard={clipboard}
+                />
+              ) : null}
+              {hasGrid(part.axes) ? <StateGrid axes={part.axes} name={part.name} /> : null}
+            </div>
           </Section>
         ),
       )}
@@ -439,7 +445,7 @@ const SHORT_VIEWS = VIEWS.map((view) =>
   view.id === "access" ? { id: view.id, label: "Keys", name: view.label } : view,
 );
 
-/** The tabs of a page: a line under the chosen one with pixels, a fill on cells. */
+/** The tabs of a page, drawn as the library draws tabs. */
 export function PageTabs<Id extends string>(props: {
   label: string;
   /** `name`: what the tab is called when the label is a short form of it. */
@@ -449,8 +455,7 @@ export function PageTabs<Id extends string>(props: {
 }): ReactElement {
   const { pixels } = useLook();
   return (
-    <div className="relative flex flex-row">
-      <Hairline edge="bottom" />
+    <div className="flex flex-row">
       <Tabs
         selectedKey={props.value}
         onSelectionChange={(key) => {
@@ -465,15 +470,7 @@ export function PageTabs<Id extends string>(props: {
               id={tab.id}
               textValue={tab.label}
               {...(tab.name === undefined ? {} : { "aria-label": tab.name })}
-              className={
-                pixels
-                  ? "px-4 text-muted-foreground data-[hovered]:bg-transparent data-[hovered]:text-foreground data-[selected]:bg-transparent data-[selected]:text-foreground data-[selected]:font-medium"
-                  : "text-muted-foreground data-[selected]:bg-secondary data-[selected]:text-secondary-foreground"
-              }
             >
-              {pixels ? (
-                <SelectionIndicator className="absolute inset-x-0 bottom-0 h-4 border-b-2 border-primary" />
-              ) : null}
               <span>{tab.label}</span>
             </Tab>
           ))}

@@ -1,7 +1,15 @@
 import { useState, type ReactElement } from "react";
 import { Switch } from "@synthryn/sytui";
 import type { StateAxes, StateProps } from "./docs/shared/axes.ts";
-import { Hairline, Panel, Segments, CopyButton, useLook, type Clipboard } from "./chrome.tsx";
+import {
+  Hairline,
+  Panel,
+  Segments,
+  CopyButton,
+  useLook,
+  STAGE,
+  type Clipboard,
+} from "./chrome.tsx";
 import { Code } from "./code.tsx";
 
 const SPLIT_FROM = 100;
@@ -42,8 +50,13 @@ export function Playground(props: {
     <Panel label={props.label ?? "Example"} className="overflow-hidden">
       <div className={`flex ${split ? "flex-row" : "flex-col"}`}>
         <div className="flex flex-col flex-1 min-w-0">
-          <div className="flex flex-col flex-1 justify-center min-h-[8lh] px-4 py-4">
-            <div className="flex flex-row justify-center">{specimen}</div>
+          <div
+            className={`flex flex-col flex-1 justify-center min-h-[8lh] px-4 py-4 ${pixels ? "m-1 rounded-lg" : ""} ${STAGE}`}
+          >
+            {/* A new choice is a new specimen: a `default…` prop is read only as it mounts. */}
+            <div key={JSON.stringify([row, size, set])} className="flex flex-row justify-center">
+              {specimen}
+            </div>
           </div>
           <div className="relative flex flex-row items-start px-4 py-4 gap-4">
             <Hairline edge="top" />

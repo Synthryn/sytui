@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import type { AxisValue, StateAxes } from "./docs/shared/axes.ts";
-import { CAPTION, Hairline, Panel, useLook } from "./chrome.tsx";
+import { CAPTION, Hairline, Panel, STAGE, useLook } from "./chrome.tsx";
 
 const longest = (values: readonly AxisValue[]): number =>
   values.reduce((most, value) => Math.max(most, value.label.length), 0);
@@ -51,7 +51,9 @@ function Block(props: {
           </div>
         ))}
       </div>
-      <div className={`flex flex-col px-4 ${gap} ${pixels ? "py-4" : "pb-4"}`}>
+      <div
+        className={`flex flex-col px-4 ${gap} ${pixels ? "mx-1 mb-1 rounded-lg py-4" : "py-4"} ${STAGE}`}
+      >
         {down.map((line) => (
           <div
             key={line.id}
@@ -129,6 +131,14 @@ const part = (count: number, one: string, many: string): string =>
   `${String(count)} ${count === 1 ? one : many}`;
 
 const plural = (noun: string): string => (noun.endsWith("s") ? noun : `${noun}s`);
+
+/** A grid of one cell would only repeat the playground's specimen. */
+export const hasGrid = (axes: StateAxes): boolean =>
+  axes.gridless !== true &&
+  axes.rows.length *
+    axes.sizes.length *
+    axes.states.filter((state) => state.playOnly !== true).length >
+    1;
 
 /** "4 variants, 4 sizes, 6 states": what the grid holds. */
 export function countOf(axes: StateAxes): string {

@@ -26,6 +26,7 @@ import {
   Icon,
 } from "@synthryn/sytui";
 import { pageWidth, type AppPageProps } from "./app-page.ts";
+import { Panel } from "./chrome.tsx";
 import { ROLE } from "./page.tsx";
 import { THEME_IDS, THEME_INFO } from "./theme.ts";
 
@@ -43,18 +44,18 @@ function Card(props: {
   children: ReactNode;
 }): ReactElement {
   return (
-    <section
-      aria-label={props.title}
-      className={`flex ${props.wide ? "flex-row gap-4" : "flex-col gap-[16px]"} bg-background rounded-xl border border-border px-4 py-[16px]`}
+    <Panel
+      label={props.title}
+      className={`px-4 py-4 ${props.wide ? "flex-row gap-4" : "gap-[16px]"}`}
     >
       <div className={`flex flex-col ${props.wide ? "w-[26ch] shrink-0" : ""}`}>
-        <Heading level={2} className="text-base text-foreground font-bold">
+        <Heading level={2} className="text-base text-foreground font-semibold">
           {props.title}
         </Heading>
         <span className={PROSE}>{props.description}</span>
       </div>
       <div className="flex flex-col gap-[16px] flex-1 min-w-0">{props.children}</div>
-    </section>
+    </Panel>
   );
 }
 
@@ -75,7 +76,7 @@ function textField(props: {
       {...(props.validate === undefined ? {} : { validate: props.validate })}
       className="flex flex-col flex-1 min-w-[24ch]"
     >
-      <Label className="text-foreground font-bold">{props.label}</Label>
+      <Label>{props.label}</Label>
       <Input {...(props.placeholder === undefined ? {} : { placeholder: props.placeholder })} />
       <Text slot="description" className={PROSE}>
         {props.hint}
@@ -129,7 +130,7 @@ function ThemeCard(props: {
         }}
         className="flex flex-col"
       >
-        <Label className="text-foreground font-bold">Colour theme</Label>
+        <Label>Colour theme</Label>
         <Button>
           <SelectValue />
           <Icon name="chevron-down" />
@@ -165,7 +166,7 @@ export function SettingsForm(props: AppPageProps): ReactElement {
   const [saved, setSaved] = useState("Nothing saved yet");
   const wide = pageWidth(useRenderContext().viewport.columns) >= 70;
   return (
-    <div className="flex flex-col gap-[16px] w-full max-w-[112ch]">
+    <div className="flex flex-col gap-[16px] w-full">
       <Form
         aria-label="Account settings"
         className="flex flex-col gap-[16px]"
@@ -207,7 +208,7 @@ export function SettingsForm(props: AppPageProps): ReactElement {
             validate: url,
           })}
           <TextField name="bio" defaultValue="Wrote the first program." className="flex flex-col">
-            <Label className="text-foreground font-bold">Bio</Label>
+            <Label>Bio</Label>
             <TextArea />
             <Text slot="description" className={PROSE}>
               A line or two about you.

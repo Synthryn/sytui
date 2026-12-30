@@ -412,3 +412,34 @@ describe("the wait for the terminal's answer", () => {
     await view.unmount();
   });
 });
+
+describe("page chrome", () => {
+  it('opens search on "/" from a page button, and types it in a text field', async () => {
+    const view = await mount(100, 40, "button");
+    await view.user.press(view.getByRole("button", { name: "Copy Button code" }));
+    await view.user.keyboard("/");
+    expect(view.focused()?.name).toBe("Search components");
+
+    const form = await mount(100, 40, "input");
+    const [field] = form.getAllByRole("textbox", { name: "Name" });
+    if (field === undefined) throw new Error("no Name field");
+    await form.user.press(field);
+    await form.user.keyboard("/");
+    expect(form.focused()?.name).toBe("Name");
+  });
+
+  it("builds a new specimen when the playground's choice changes", async () => {
+    const view = await mount(120, 60, "disclosure");
+    const open = () => view.queryAllByText("Hidden until open.").length;
+    const before = open();
+    // The playground's choice; the grid below has no such control.
+    await view.user.press(view.getByRole("radio", { name: "Open" }));
+    expect(open()).toBe(before + 1);
+  });
+
+  it("leaves out the grid that would only repeat the playground", async () => {
+    const view = await mount(120, 60, "card");
+    expect(view.queryByRole("region", { name: "Example" })).not.toBeNull();
+    expect(view.queryByRole("region", { name: "All sizes and states" })).toBeNull();
+  });
+});

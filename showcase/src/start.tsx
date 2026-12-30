@@ -393,7 +393,7 @@ function Confirm(): ReactElement {
 }
 
 const SHORTCUTS = [
-  ["Search", "Ctrl K"],
+  ["Search", "/"],
   ["New issue", "C"],
   ["Go to inbox", "G I"],
 ] as const;
