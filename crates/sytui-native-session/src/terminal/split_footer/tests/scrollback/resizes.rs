@@ -1,0 +1,123 @@
+//! What a resize does to a footer in terminals that differ in it.
+
+use super::*;
+
+const CARETS: [u16; 4] = [1, 21, 31, 40];
+
+#[test]
+fn a_caret_past_the_new_width_keeps_the_line_above_a_footer_of_pictures() {
+    for terminal in [Emulated::Kitty, Emulated::Tmux, Emulated::Ghostty, Emulated::WezTerm] {
+        for caret_column in CARETS {
+            let mut inline = Inline::new(false, 0, terminal);
+            inline.write(12);
+            inline.caret_column = caret_column;
+            inline.paint_blank(Some(1));
+            inline.resize(20, ROWS);
+            inline.paint_blank(Some(1));
+            assert_eq!(names(&inline.screen), inline.written, "{terminal:?}, caret {caret_column}");
+        }
+    }
+}
+
+#[test]
+fn a_caret_right_after_a_row_as_wide_as_the_new_screen_leaves_one_footer() {
+    for terminal in [Emulated::Kitty, Emulated::Tmux] {
+        let mut inline = Inline::new(false, 0, terminal);
+        inline.write(12);
+        let field = "t".repeat(29);
+        inline.paint(3, None);
+        inline.paint_changes(&format!(
+            "\x1b[2J\x1b[H\x1b[1;1H{FOOTER}a\x1b[2;1H{FOOTER}{field}\x1b[3;1H{FOOTER}b\x1b[2;31H\x1b[?25h"
+        ));
+        inline.resize(30, ROWS);
+        inline.paint(3, None);
+        inline.check();
+        inline.assert_one_footer();
+    }
+}
+
+#[test]
+fn a_terminal_that_cuts_its_rows_keeps_every_line_above_the_footer() {
+    for caret in [None, Some(0), Some(2)] {
+        let mut inline = Inline::new(false, 0, Emulated::Xterm);
+        inline.write(12);
+        inline.paint(3, caret);
+        inline.resize(30, ROWS);
+        inline.paint(3, caret);
+        inline.check();
+        inline.assert_one_footer();
+    }
+}
+
+#[test]
+fn a_row_that_became_short_counts_as_the_terminal_wraps_it() {
+    for terminal in [Emulated::WezTerm, Emulated::Kitty, Emulated::Tmux] {
+        let mut inline = Inline::new(false, 0, terminal);
+        inline.write(12);
+        inline.paint(3, None);
+        let blank = " ".repeat(35);
+        inline.paint_changes(&format!("\x1b[1;1H{FOOTER}done{blank}\x1b[2;1H{FOOTER}done{blank}"));
+        inline.resize(20, ROWS);
+        inline.paint(3, None);
+        inline.check();
+        inline.assert_one_footer();
+    }
+}
+
+#[test]
+fn a_caret_in_the_first_column_keeps_every_line_while_the_window_is_dragged_narrower() {
+    for caret in [0, 1, 2] {
+        let mut inline = Inline::new(false, 0, Emulated::WezTerm);
+        inline.write(12);
+        inline.caret_column = 1;
+        inline.paint(3, Some(caret));
+        for columns in [38, 35, 32, 30] {
+            inline.resize(columns, ROWS);
+        }
+        inline.paint(3, Some(caret));
+        inline.check();
+        inline.assert_one_footer();
+    }
+}
+
+#[test]
+fn a_screen_that_got_shorter_and_taller_again_shows_one_footer() {
+    for caret in [None, Some(0), Some(2)] {
+        let mut inline = Inline::new(false, 0, Emulated::Kitty);
+        inline.write(12);
+        inline.paint(3, caret);
+        inline.resize(COLUMNS, 6);
+        inline.resize(COLUMNS, 9);
+        inline.paint(3, caret);
+        inline.check();
+        inline.assert_one_footer();
+    }
+}
+
+#[test]
+fn leaving_between_a_shorter_screen_and_its_first_frame_keeps_the_whole_footer() {
+    let mut inline = Inline::new(false, 0, Emulated::Ghostty);
+    inline.write(12);
+    inline.size(8);
+    inline.size(3);
+    inline.resize(COLUMNS, 7);
+    inline.terminal.write_split_footer_exit(false, &AtomicBool::new(false)).expect("exit");
+    inline.drain();
+    inline.shell("after", 1);
+    assert_eq!(names(&inline.screen), inline.written);
+    let all = inline.screen.text();
+    assert_eq!(all.iter().filter(|line| line.starts_with(FOOTER)).count(), 3, "{all:#?}");
+}
+
+#[test]
+fn a_rewrite_leaves_alone_what_the_terminal_may_have_cut() {
+    let mut inline = Inline::new(false, 0, Emulated::Xterm);
+    inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
+    inline.write(6);
+    inline.resize(30, ROWS);
+    inline.paint(3, None);
+    let replaced = inline.written[3..].to_vec();
+    inline.rewrite(&replaced);
+    inline.paint(3, None);
+    inline.check();
+}

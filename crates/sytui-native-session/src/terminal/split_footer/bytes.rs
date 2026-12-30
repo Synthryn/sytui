@@ -18,6 +18,11 @@ pub(super) fn csi(out: &mut Vec<u8>, count: u32, final_byte: char) {
     }
 }
 
+/// To the last screen row.
+pub(super) fn to_foot(out: &mut Vec<u8>) {
+    csi(out, EDGE, 'B');
+}
+
 /// From the footer's row `row` to the first column of its top row.
 pub(super) fn to_top(out: &mut Vec<u8>, row: u16) {
     out.push(b'\r');
@@ -89,6 +94,11 @@ pub(super) fn insert_above(
     out.extend_from_slice(background);
     csi(out, needed, 'L');
     csi(out, u32::from(spare), 'A');
+    // A resize may have left rows of an old footer there, and a terminal that wrapped one would
+    // wrap the line written over it into what follows.
+    if used > 0 {
+        erase(out, u16::try_from(used).unwrap_or(spare), background);
+    }
     print_lines(out, lines, background);
     csi(out, u32::from(spare) - used, 'B');
 }
@@ -105,9 +115,8 @@ pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]
     }
 }
 
-/// Screen rows a printed line takes at `columns`: escape sequences take no cells, and a wide
-/// character that does not fit starts the next row.
-pub(super) fn screen_rows(line: &str, columns: u16) -> usize {
+/// A printed line without its escape sequences, which take no cells.
+fn plain(line: &str) -> String {
     let mut text = String::with_capacity(line.len());
     let mut characters = line.chars();
     while let Some(character) = characters.next() {
@@ -128,6 +137,21 @@ pub(super) fn screen_rows(line: &str, columns: u16) -> usize {
             _ => {}
         }
     }
+    text
+}
+
+/// Screen rows a printed line takes at `columns`.
+pub(super) fn screen_rows(line: &str, columns: u16) -> usize {
+    wrapped_rows(&plain(line), columns)
+}
+
+/// As [`screen_rows`], without the blanks at the line's end.
+pub(super) fn text_rows(line: &str, columns: u16) -> usize {
+    wrapped_rows(plain(line).trim_end_matches(' '), columns)
+}
+
+/// A wide character that does not fit starts the next row.
+fn wrapped_rows(text: &str, columns: u16) -> usize {
     let columns = usize::from(columns.max(1));
     let mut rows = 1;
     let mut used = 0;
@@ -139,6 +163,60 @@ pub(super) fn screen_rows(line: &str, columns: u16) -> usize {
         used += cluster.width;
     }
     rows
+}
+
+/// The cells written on a footer row, from its first one.
+#[derive(Clone, Debug, Default)]
+pub(super) struct PaintedRow {
+    /// Whether each of them shows something other than a blank.
+    cells: Vec<bool>,
+}
+
+impl PaintedRow {
+    /// Columns written, blanks included.
+    pub(super) fn written(&self) -> u16 {
+        u16::try_from(self.cells.len()).unwrap_or(u16::MAX)
+    }
+
+    /// Columns up to the last one that shows something.
+    pub(super) fn text(&self) -> u16 {
+        let last = self.cells.iter().rposition(|&shown| shown);
+        last.map_or(0, |last| u16::try_from(last + 1).unwrap_or(u16::MAX))
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.cells.clear();
+    }
+
+    /// Forget what is past `columns`.
+    pub(super) fn cut(&mut self, columns: u16) {
+        self.cells.truncate(usize::from(columns));
+    }
+
+    /// Record `text` written from `column` on, and return its columns.
+    pub(super) fn write(&mut self, column: u16, text: &str) -> u16 {
+        if text.is_ascii() {
+            for (at, byte) in (usize::from(column)..).zip(text.bytes()) {
+                self.fill(at, 1, byte != b' ');
+            }
+            return u16::try_from(text.len()).unwrap_or(u16::MAX);
+        }
+        let mut at = usize::from(column);
+        for cluster in segment_utf8(text.as_bytes(), default_unicode_profile()).clusters() {
+            self.fill(at, cluster.width, cluster.text != " ");
+            at += cluster.width;
+        }
+        u16::try_from(at - usize::from(column)).unwrap_or(u16::MAX)
+    }
+
+    /// Record `count` cells from `column` on.
+    fn fill(&mut self, column: usize, count: usize, shown: bool) {
+        let end = column + count;
+        if self.cells.len() < end {
+            self.cells.resize(end, false);
+        }
+        self.cells[column..end].fill(shown);
+    }
 }
 
 /// Where a frame left the cursor, as footer-relative zero-based cells.
@@ -158,10 +236,10 @@ pub(super) struct Placed {
 /// Append `frame` with its absolute cursor addresses (`CSI row ; column H`) turned into moves
 /// relative to the footer's top row, where the cursor starts.
 ///
-/// `painted` holds one entry for each footer row: the columns written on it so far. A frame laid
+/// `painted` holds one entry for each footer row: what is written on it so far. A frame laid
 /// out for a taller footer draws nothing below the last of them, where it would land on rows that
 /// are not the footer's.
-pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [u16]) -> Placed {
+pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [PaintedRow]) -> Placed {
     let mut cell = Cell::default();
     let mut column = 0_u16;
     let mut clipped = false;
@@ -210,25 +288,19 @@ pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [u16]) -> 
             }
             // Text drawn at twice the size states the width of each cluster.
             let width = sized.get(6).map_or(1, |digit| u16::from(digit.saturating_sub(b'0')));
-            column = column.saturating_add(width.saturating_mul(2));
-            paint(painted, cell.row, column);
+            let columns = width.saturating_mul(2);
+            painted[usize::from(cell.row)].fill(usize::from(column), usize::from(columns), true);
+            column = column.saturating_add(columns);
         } else if token.first() != Some(&0x1b) {
             if clipped {
                 continue;
             }
-            let width = std::str::from_utf8(token).map_or(token.len(), text_width);
-            column = column.saturating_add(u16::try_from(width).unwrap_or(u16::MAX));
-            paint(painted, cell.row, column);
+            let text = String::from_utf8_lossy(token);
+            column = column.saturating_add(painted[usize::from(cell.row)].write(column, &text));
         }
         out.extend_from_slice(token);
     }
     Placed { cursor: cell, clipped }
-}
-
-fn paint(painted: &mut [u16], row: u16, column: u16) {
-    if let Some(width) = painted.get_mut(usize::from(row)) {
-        *width = (*width).max(column);
-    }
 }
 
 /// Bytes of the control sequence, command string, or run of text that `rest` starts with.
@@ -248,15 +320,6 @@ fn token_length(rest: &[u8]) -> usize {
             .map_or(rest.len(), |end| end + 3 + usize::from(rest[end + 2] == 0x1b)),
         _ => rest.len().min(2),
     }
-}
-
-/// Columns a run of printed text takes.
-fn text_width(text: &str) -> usize {
-    if text.is_ascii() {
-        return text.len();
-    }
-    let profile = default_unicode_profile();
-    segment_utf8(text.as_bytes(), profile).clusters().iter().map(|cluster| cluster.width).sum()
 }
 
 /// The zero-based cell of a cursor position parameter list; an omitted value is the first.
