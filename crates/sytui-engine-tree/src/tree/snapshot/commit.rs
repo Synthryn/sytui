@@ -276,6 +276,7 @@ impl Engine {
             crate::retained_render::SurfaceGrid {
                 geometry,
                 whole_cells: options.one_image_per_cell,
+                edge_cells_fill_margin: options.edge_cells_fill_margin,
             },
             profile,
             self.state.revision,

@@ -106,8 +106,9 @@ or 11 columns. Without a reported size a column is 8.
   one, or one that does not say its version, stays on cells unless `SYTUI_GRAPHICS=kitty` asks for
   pixels. The Rex server answers for itself, also while no window shows the session; a window opened
   later gets every picture. `rex capture` sees only the text that is still in cells, as described
-  below. Rex continues the colour of the last column to the edge of its window, so a scrollbar there
-  looks wider than it is, on cells as well.
+  below. Rex continues the colour of the first and last column to the edge of its window. With
+  pictures a rounded box there keeps its shape; a square one, and every box on cells, runs on to
+  the window's edge.
 - **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
   terminal's own selection, copy, links, scrollback search and screen reader, and tmux copy mode, do
   not see it. `SYTUI_RENDERER=cell` draws all of it as terminal text, and `SYTUI_SCREEN_READER=1`

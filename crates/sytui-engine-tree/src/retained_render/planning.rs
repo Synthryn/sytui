@@ -623,6 +623,8 @@ pub(crate) struct SurfaceGrid<'g> {
     /// The terminal shows an image in whole cells and takes no pixel offset (Kitty's placeholder
     /// cells, behind tmux).
     pub(crate) whole_cells: bool,
+    /// The terminal continues the colour of the first and last column into its window margin.
+    pub(crate) edge_cells_fill_margin: bool,
 }
 
 impl SurfaceGrid<'_> {
@@ -634,6 +636,13 @@ impl SurfaceGrid<'_> {
     /// moved by a pixel stays the same image, or the whole cells they reach into.
     pub(super) fn surface(self, bounds: PaintRect) -> Result<PaintRect, FramePipelineError> {
         if self.whole_cells { align_to_cells(bounds, self.cell()) } else { Ok(bounds) }
+    }
+
+    /// Whether the terminal continues cells of `bounds` into its window margin.
+    pub(super) fn reaches_margin(self, bounds: PaintRect) -> bool {
+        let window = paint_rect(self.geometry.device_bounds());
+        let right = |rect: PaintRect| i64::from(rect.x) + i64::from(rect.width);
+        self.edge_cells_fill_margin && (bounds.x <= window.x || right(bounds) >= right(window))
     }
 }
 

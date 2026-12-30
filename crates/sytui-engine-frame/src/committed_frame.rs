@@ -62,6 +62,8 @@ pub struct FramePipelineOptions {
     /// A screen cell shows one image, not a stack of them (Kitty's placeholder cells, behind
     /// tmux): every image then holds what the images beneath it show.
     pub one_image_per_cell: bool,
+    /// The terminal continues the colour of the first and last column into its window margin.
+    pub edge_cells_fill_margin: bool,
     /// How the text of the cells is sent.
     pub sent_text: SentText,
 }
@@ -90,6 +92,7 @@ impl FramePipelineOptions {
             selection: None,
             graphics_pending: false,
             one_image_per_cell: false,
+            edge_cells_fill_margin: false,
             sent_text: SentText::AsRead,
         }
     }
