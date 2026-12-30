@@ -112,11 +112,12 @@ function TagRow(props: {
       },
     },
   });
+  const name = tagProps["aria-label"] ?? (node.textValue || undefined);
   return createElement(
     "div",
     toIntrinsicProps({
       ...item.hostProps,
-      "aria-label": tagProps["aria-label"] ?? (node.textValue || undefined),
+      "aria-label": name,
       "aria-selected":
         state.selectionManager.selectionMode === "none" ? undefined : item.values.isSelected,
       ...itemPosition(state.collection, node.key),
@@ -132,7 +133,8 @@ function TagRow(props: {
     }),
     createElement(
       "div",
-      { role: "gridcell", className: TAG_CELL_CLASS_NAME },
+      // Named like its tag: the sign of its remove button is the button's, not the cell's.
+      { role: "gridcell", "aria-label": name, className: TAG_CELL_CLASS_NAME },
       createElement(Provider, { values: [buttons] }, content(children)),
     ),
   );

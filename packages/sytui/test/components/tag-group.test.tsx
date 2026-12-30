@@ -211,6 +211,15 @@ describe("TagGroup", () => {
     expect(focusedText()).toContain("Cherry");
   });
 
+  it("names a cell by its tag, without the sign of the remove button", async () => {
+    const view = await mount(h(Removable, {}), { columns: 60, rows: 8 });
+    const names = view
+      .accessibility()
+      .nodes.filter((node) => node.role === "gridcell")
+      .map((node) => node.name);
+    expect(names[0]).toBe(FRUIT[0]);
+  });
+
   it("without onRemove Backspace does nothing", async () => {
     const view = await mountList(
       h(TagGroup, { "aria-label": "Fruit" }, h(TagList, null, ...tags())),
