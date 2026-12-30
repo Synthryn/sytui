@@ -75,7 +75,9 @@ const alignClass = (classes: MarkdownClasses, align: string | undefined): string
     ? classes.alignCenter
     : align === "right"
       ? classes.alignRight
-      : classes.alignLeft;
+      : align === "left"
+        ? classes.alignLeft
+        : classes.alignStart;
 
 /** Column shares follow their text, within bounds that keep a short column readable. */
 const MIN_SHARE = 4;
@@ -110,6 +112,7 @@ function stackedRow(
   const cells = row.children.map((cell, column) => {
     const heading = plainText(head.children[column]?.children ?? []);
     const text: MarkdownNode = { ...cell, kind: "text", text: `${heading}: `, children: [] };
+    const label = heading === "" ? [] : [{ ...text, kind: "strong" as const, children: [text] }];
     return createElement(
       "td",
       {
@@ -118,7 +121,7 @@ function stackedRow(
         "data-markdown": "tableCell",
         "data-text-line": "",
       },
-      ...inline([{ ...text, kind: "strong", children: [text] }, ...cell.children], options),
+      ...inline([...label, ...cell.children], options),
     );
   });
   return createElement(
