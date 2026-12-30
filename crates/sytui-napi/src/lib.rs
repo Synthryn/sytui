@@ -335,7 +335,10 @@ pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSessi
                         rebuilds: options.split_footer_rebuild == Some(true),
                     }
                 }),
-                terminal_text: options.terminal_text == Some(true),
+                pixels: core::config::PixelSettings {
+                    terminal_text: options.terminal_text == Some(true),
+                    pixel_layout: options.pixel_layout == Some(true),
+                },
             },
         ),
         None => (false, None, core::config::SessionSettings::default()),

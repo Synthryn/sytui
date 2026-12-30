@@ -118,6 +118,7 @@ describe("config", () => {
         strictUtilities: false,
         renderer: "auto",
         text: "pixel",
+        layout: "cells",
         frameBudgetMs: 16,
         mouse: "auto",
         locale: "en-US",
@@ -167,8 +168,17 @@ describe("config", () => {
       expect(resolveConfig({ argument: { text: "pixel" }, env: layer }).text).toBe("pixel");
       expect(configFromEnvironment({ SYTUI_TEXT: "" }).text).toBeUndefined();
     });
+    it("SYTUI_LAYOUT picks the layout grid below run() and above the file", () => {
+      const layer = configFromEnvironment({ SYTUI_LAYOUT: "pixels" });
+      expect(resolveConfig({ env: layer, file: { layout: "cells" } }).layout).toBe("pixels");
+      expect(resolveConfig({ argument: { layout: "cells" }, env: layer }).layout).toBe("cells");
+      expect(configFromEnvironment({ SYTUI_LAYOUT: "" }).layout).toBeUndefined();
+    });
     it("rejects malformed environment values", () => {
       expect(() => configFromEnvironment({ SYTUI_TEXT: "serif" })).toThrow(/SYTUI_TEXT/u);
+      expect(() => configFromEnvironment({ SYTUI_LAYOUT: "grid" })).toThrow(
+        /SYTUI_LAYOUT: expected one of "cells", "pixels"/u,
+      );
       expect(() => configFromEnvironment({ SYTUI_LOG: "loud" })).toThrow(/SYTUI_LOG: expected/u);
       expect(() => configFromEnvironment({ SYTUI_PROFILE: "fast" })).toThrow(/SYTUI_PROFILE/u);
       expect(() => configFromEnvironment({ SYTUI_RENDERER: "gpu" })).toThrow(/SYTUI_RENDERER/u);

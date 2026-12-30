@@ -6,7 +6,8 @@ import { isRecord } from "../runtime/guards.ts";
 
 export const LOG_LEVELS = ["off", "error", "warn", "info", "debug", "trace"] as const;
 const RENDERERS = ["auto", "kitty", "cell"] as const;
-const TEXT_FONTS = ["pixel", "terminal"] as const;
+export const TEXT_FONTS = ["pixel", "terminal"] as const;
+export const LAYOUT_GRIDS = ["cells", "pixels"] as const;
 const COLOR_DEPTHS = ["monochrome", "ansi16", "ansi256", "truecolor"] as const;
 const COLOR_SCHEMES = ["auto", "dark", "light"] as const;
 const MOUSE_POLICIES = ["auto", "capture", "passthrough"] as const;
@@ -22,6 +23,7 @@ const CONFIG_KEYS = [
   "strictUtilities",
   "renderer",
   "text",
+  "layout",
   "colorDepth",
   "colorScheme",
   "frameBudgetMs",
@@ -70,7 +72,7 @@ function object(
   return value;
 }
 
-function oneOf<T extends string>(value: unknown, path: string, allowed: readonly T[]): T {
+export function oneOf<T extends string>(value: unknown, path: string, allowed: readonly T[]): T {
   const match = allowed.find((item) => item === value);
   if (match !== undefined) return match;
   throw configError(path, `expected one of ${allowed.map((item) => `"${item}"`).join(", ")}`);
@@ -110,15 +112,17 @@ function keyChord(value: unknown, path: string): string {
   return source;
 }
 
+function theme(value: unknown, path: string): SytuiTheme {
+  if (isPromise(value)) throw configError(path, "got a promise; await it first");
+  if (!isTheme(value)) throw configError(path, "expected a theme object");
+  return value;
+}
+
 /** Validate an authored config object; `root` prefixes error key paths. Unknown keys are errors. */
 export function validateConfig(value: unknown, root = "config"): SytuiConfig {
   const input = object(value, root, CONFIG_KEYS);
   const out: { -readonly [K in keyof SytuiConfig]: SytuiConfig[K] } = {};
-  if (input.theme !== undefined) {
-    if (isPromise(input.theme)) throw configError(`${root}.theme`, "got a promise; await it first");
-    if (!isTheme(input.theme)) throw configError(`${root}.theme`, "expected a theme object");
-    out.theme = input.theme;
-  }
+  if (input.theme !== undefined) out.theme = theme(input.theme, `${root}.theme`);
   if (input.logging !== undefined) {
     const logging = object(input.logging, `${root}.logging`, ["level", "file"]);
     const result: { -readonly [K in keyof SytuiLoggingConfig]: SytuiLoggingConfig[K] } = {};
@@ -151,6 +155,7 @@ export function validateConfig(value: unknown, root = "config"): SytuiConfig {
   if (input.renderer !== undefined)
     out.renderer = oneOf(input.renderer, `${root}.renderer`, RENDERERS);
   if (input.text !== undefined) out.text = oneOf(input.text, `${root}.text`, TEXT_FONTS);
+  if (input.layout !== undefined) out.layout = oneOf(input.layout, `${root}.layout`, LAYOUT_GRIDS);
   if (input.colorDepth !== undefined)
     out.colorDepth = oneOf(input.colorDepth, `${root}.colorDepth`, COLOR_DEPTHS);
   if (input.colorScheme !== undefined)

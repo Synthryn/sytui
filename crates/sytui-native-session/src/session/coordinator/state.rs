@@ -12,7 +12,7 @@ use super::super::{
     WakeDispatchHook,
 };
 
-use crate::config::SessionSettings;
+use crate::config::{PixelSettings, Renderer, SessionSettings};
 
 impl NativeSession {
     /// Create a session attached to the physical terminal with automatic renderer selection.
@@ -20,7 +20,7 @@ impl NativeSession {
     pub fn new_handle() -> Self {
         Self::with_event_limit_and_mode(
             DEFAULT_EVENT_LIMIT,
-            NativeTerminalMode::Physical(crate::config::Renderer::Auto, false),
+            NativeTerminalMode::Physical(Renderer::Auto, PixelSettings::default()),
         )
     }
 
@@ -32,12 +32,12 @@ impl NativeSession {
         Self::with_event_limit_and_mode(
             DEFAULT_EVENT_LIMIT,
             settings.split_footer.map_or(
-                NativeTerminalMode::Physical(settings.renderer, settings.terminal_text),
+                NativeTerminalMode::Physical(settings.renderer, settings.pixels),
                 |footer| {
                     NativeTerminalMode::PhysicalSplitFooter(
                         settings.renderer,
                         footer,
-                        settings.terminal_text,
+                        settings.pixels,
                     )
                 },
             ),
@@ -66,7 +66,7 @@ impl NativeSession {
     pub(crate) fn with_event_limit_and_physical_terminal(event_limit: usize) -> Self {
         Self::with_event_limit_and_mode(
             event_limit,
-            NativeTerminalMode::Physical(crate::config::Renderer::Auto, false),
+            NativeTerminalMode::Physical(Renderer::Auto, PixelSettings::default()),
         )
     }
 
@@ -333,7 +333,7 @@ impl NativeSession {
         restoration_hook: Arc<crate::terminal::RestorationHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
-            NativeTerminalMode::Physical(crate::config::Renderer::Auto, false),
+            NativeTerminalMode::Physical(Renderer::Auto, PixelSettings::default()),
             event_limit,
             None,
             None,

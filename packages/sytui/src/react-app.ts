@@ -89,6 +89,7 @@ const RUN_OPTION_NAMES: Readonly<Record<keyof RunOptions, true>> = {
   keymap: true,
   keymapOptions: true,
   linear: true,
+  layout: true,
   locale: true,
   logging: true,
   mouse: true,
@@ -217,6 +218,7 @@ function nativeSettings(config: SytuiResolvedConfig): NativeSettings {
   return {
     ...(config.renderer === "auto" ? {} : { renderer: config.renderer }),
     ...(config.text === "terminal" ? { terminalText: true } : {}),
+    ...(config.layout === "pixels" ? { pixelLayout: true } : {}),
     ...(log === "" ? {} : { log }),
   };
 }

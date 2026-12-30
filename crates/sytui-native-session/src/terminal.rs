@@ -37,7 +37,7 @@ pub use sytui_terminal::{
 use sytui_terminal::{GeometryProbe, KittyFrameBridge, KittyGraphicsProbe, TransferRoute};
 
 use crate::BindingError;
-use crate::config::{self, Renderer};
+use crate::config::{self, PixelSettings, Renderer};
 
 use backend::NativeTerminalBackend;
 use graphics::{KittyGraphicsCleanup, TrustedGraphicsEvidence};
@@ -69,10 +69,9 @@ const MAX_RUNTIME_KITTY_COMMAND_BYTES: usize = 256;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum NativeTerminalMode {
-    /// A physical terminal; the flag keeps all text on the terminal's font over graphics too.
-    Physical(Renderer, bool),
+    Physical(Renderer, PixelSettings),
     /// A physical terminal whose frames render in a footer of this many rows on the main screen.
-    PhysicalSplitFooter(Renderer, SplitFooterSettings, bool),
+    PhysicalSplitFooter(Renderer, SplitFooterSettings, PixelSettings),
     Headless,
 }
 
@@ -310,8 +309,8 @@ pub(super) struct NativeTerminal {
     graphics_route: NativeGraphicsRoute,
     /// Kitty placements are wrapped for tmux (see [`behind_tmux`]).
     behind_tmux: bool,
-    /// All text is drawn with the terminal's font, whatever graphics the route shows.
-    terminal_text: bool,
+    /// What the host lets pixels draw, whatever graphics the route shows.
+    pixels: PixelSettings,
     vt_controls_allowed: bool,
     host_route_witness: Option<crate::NativeHostRouteWitness>,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,

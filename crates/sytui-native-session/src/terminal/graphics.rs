@@ -120,7 +120,12 @@ impl NativeTerminal {
     /// Whether glyphs may be drawn as pixels: frames are drawn with pictures and the host has not
     /// asked for the terminal's own font everywhere.
     pub(crate) fn draws_pixel_text(&self) -> bool {
-        !self.terminal_text && self.draws_pictures()
+        !self.pixels.terminal_text && self.draws_pictures()
+    }
+
+    /// Whether the host asked for layout in fractions of a device pixel where pixels draw text.
+    pub(crate) const fn lays_out_in_pixels(&self) -> bool {
+        self.pixels.pixel_layout
     }
 
     pub(crate) fn draws_scaled_text(&self) -> bool {
@@ -389,6 +394,11 @@ impl NativeTerminal {
             host_route_witness: self.host_route_witness.clone(),
         });
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn set_pixels_for_test(&mut self, pixels: crate::config::PixelSettings) {
+        self.pixels = pixels;
     }
 
     /// A terminal whose capability queries were answered but whose placement was never proven.

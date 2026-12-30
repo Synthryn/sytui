@@ -19,7 +19,7 @@ use super::{
     NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend, NativeTerminalRestorationOwner,
     PendingFrame, RuntimeKittyClock, SplitFooterSettings, TrustedGraphicsEvidence,
 };
-use crate::config::Renderer;
+use crate::config::{PixelSettings, Renderer};
 use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
 
 mod ahead;
@@ -67,7 +67,7 @@ impl NativeTerminal {
         maximum_output: usize,
         renderer: Renderer,
         split_footer: Option<SplitFooterSettings>,
-        terminal_text: bool,
+        pixels: PixelSettings,
         cancel: &Arc<AtomicBool>,
     ) -> BindingResult<Self> {
         Self::validate_configuration(columns, rows, maximum_output)?;
@@ -89,7 +89,7 @@ impl NativeTerminal {
                     Arc::clone(cancel),
                 )?;
                 terminal.behind_tmux = super::process_behind_tmux();
-                terminal.terminal_text = terminal_text;
+                terminal.pixels = pixels;
                 terminal.kitty_opt_in =
                     renderer == Renderer::Kitty || crate::config::graphics_kitty_opt_in();
                 terminal.expects_pictures =
@@ -239,7 +239,7 @@ impl NativeTerminal {
             backend,
             graphics_route,
             behind_tmux: false,
-            terminal_text: false,
+            pixels: PixelSettings::default(),
             vt_controls_allowed,
             host_route_witness: None,
             restoration_owner,

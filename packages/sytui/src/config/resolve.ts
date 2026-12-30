@@ -1,7 +1,14 @@
 import { environmentPreferences } from "../env/preferences.ts";
 import { DEFAULT_LOCALE } from "../components/shared/i18n.ts";
 import type { SytuiConfig, SytuiProfileConfig, SytuiResolvedConfig } from "./types.ts";
-import { configError, LOG_LEVELS, validateConfig } from "./validate.ts";
+import {
+  configError,
+  LAYOUT_GRIDS,
+  LOG_LEVELS,
+  oneOf,
+  TEXT_FONTS,
+  validateConfig,
+} from "./validate.ts";
 import type { Environment } from "../env/env.ts";
 import type { SytuiMultiplexer } from "../react/index.ts";
 
@@ -50,8 +57,20 @@ export function localeFromSystem(
   return platformLocale?.();
 }
 
+/** `SYTUI_TEXT` and `SYTUI_LAYOUT`: what pixels do where graphics show them. */
+function pixelsFromEnvironment(env: Environment): Pick<SytuiConfig, "text" | "layout"> {
+  const text = env.SYTUI_TEXT;
+  const layout = env.SYTUI_LAYOUT;
+  return {
+    ...(text === undefined || text === "" ? {} : { text: oneOf(text, "SYTUI_TEXT", TEXT_FONTS) }),
+    ...(layout === undefined || layout === ""
+      ? {}
+      : { layout: oneOf(layout, "SYTUI_LAYOUT", LAYOUT_GRIDS) }),
+  };
+}
+
 /**
- * The one-off `SYTUI_LOG`, `SYTUI_PROFILE`, `SYTUI_RENDERER`, `SYTUI_TEXT`, `SYTUI_COLOR_SCHEME` and `SYTUI_LOCALE`
+ * The one-off `SYTUI_LOG`, `SYTUI_PROFILE`, `SYTUI_RENDERER`, `SYTUI_TEXT`, `SYTUI_LAYOUT`, `SYTUI_COLOR_SCHEME` and `SYTUI_LOCALE`
  * overrides as a config layer. `SYTUI_SCREEN_READER` selects the cell renderer, where all text is
  * terminal text. `NO_COLOR` selects it too unless `SYTUI_RENDERER` says otherwise: the
  * Kitty route would still rasterize the authored colours that `NO_COLOR` strips from the cells,
@@ -98,12 +117,7 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
       throw configError("SYTUI_LOCALE", 'expected a BCP 47 language tag such as "de-DE"', cause);
     }
   }
-  const text = env.SYTUI_TEXT;
-  if (text !== undefined && text !== "") {
-    if (text !== "pixel" && text !== "terminal")
-      throw configError("SYTUI_TEXT", 'expected one of "pixel", "terminal"');
-    layer.text = text;
-  }
+  Object.assign(layer, pixelsFromEnvironment(env));
   const { colorScheme, ascii: screenReader } = environmentPreferences(env, configError);
   if (colorScheme !== undefined) layer.colorScheme = colorScheme;
   if (screenReader === true) layer.renderer = "cell";
@@ -157,6 +171,7 @@ export function resolveConfig(layers: {
     strictUtilities: pick((layer) => layer.strictUtilities) ?? false,
     renderer: pick((layer) => layer.renderer) ?? "auto",
     text: pick((layer) => layer.text) ?? "pixel",
+    layout: pick((layer) => layer.layout) ?? "cells",
     ...(colorDepth === undefined ? {} : { colorDepth }),
     colorScheme: pick((layer) => layer.colorScheme) ?? "auto",
     frameBudgetMs: pick((layer) => layer.frameBudgetMs) ?? DEFAULT_BUDGET_MS,

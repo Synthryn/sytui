@@ -37,6 +37,16 @@ impl Renderer {
     }
 }
 
+/// What the host lets pixels do where Kitty graphics show them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PixelSettings {
+    /// Draw every glyph with the terminal's own font: boxes, borders and images stay pixels, all
+    /// text stays cells.
+    pub terminal_text: bool,
+    /// Solve layout in fractions of a device pixel where pixels draw the text, not in cells.
+    pub pixel_layout: bool,
+}
+
 /// Settings the host passes when it creates a session.
 #[derive(Debug, Clone, Default)]
 pub struct SessionSettings {
@@ -46,9 +56,8 @@ pub struct SessionSettings {
     pub log: Option<String>,
     /// Set when the terminal is a split footer on the main screen.
     pub split_footer: Option<SplitFooterSettings>,
-    /// Draw every glyph with the terminal's own font, also where Kitty graphics show pixel
-    /// surfaces: boxes, borders and images stay pixels, all text stays cells.
-    pub terminal_text: bool,
+    /// What pixels may draw where Kitty graphics show pixel surfaces.
+    pub pixels: PixelSettings,
 }
 
 /// A variable is set to a non-empty value.

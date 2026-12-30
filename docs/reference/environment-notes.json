@@ -35,6 +35,11 @@
       "default": "off: the terminal keeps Shift+click for its own selection",
       "effect": "Asks the terminal to report Shift+click to the app (XTSHIFTESCAPE), so it extends a selection in a text field. Shift then no longer selects terminal text. xterm and Ghostty honour it; Kitty cannot be changed."
     },
+    "SYTUI_LAYOUT": {
+      "values": "`cells`, `pixels`",
+      "default": "`cells`",
+      "effect": "`pixels` places boxes at their CSS pixels instead of on whole cells where Kitty graphics draw the text."
+    },
     "SYTUI_TEXT": {
       "values": "`pixel`, `terminal`",
       "default": "`pixel`",
