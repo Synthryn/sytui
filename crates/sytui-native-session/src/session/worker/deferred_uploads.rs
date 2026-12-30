@@ -10,7 +10,7 @@ use crate::session::types::lock_state;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
-use sytui_engine::{CommittedFrame, Engine};
+use sytui_engine::{CommittedFrame, Engine, RichStyleBudget};
 
 use super::super::types::{OutputRecord, PendingCommit, SessionState, ViewportSnapshot};
 use super::super::{
@@ -159,11 +159,17 @@ fn follow_up_frame(
     let Ok(mut candidate) = runtime.engine.try_fork_rich_for_commit(&mut rich_budget) else {
         return Step::Retry;
     };
-    let composed =
-        compose_follow_up(&mut candidate, runtime, deferred, &mut rich_budget).and_then(|frame| {
-            let guard = lock_state(state).ok()?;
-            Some((frame, rich_budget.prepare_candidate(&guard, &candidate).ok()?))
-        });
+    let composed = compose_committed_scene(
+        &mut candidate,
+        runtime,
+        &deferred.context,
+        deferred.viewport,
+        &mut rich_budget,
+    )
+    .and_then(|frame| {
+        let guard = lock_state(state).ok()?;
+        Some((frame, rich_budget.prepare_candidate(&guard, &candidate).ok()?))
+    });
     // The screen shows pictures that such a frame would take away.
     if runtime.terminal.composed_without_pictures() {
         runtime.engine.reclaim_layout(candidate);
@@ -239,22 +245,21 @@ fn follow_up_frame(
 }
 
 /// The committed scene drawn again by `candidate`, or `None` when it cannot be drawn now.
-fn compose_follow_up(
+pub(super) fn compose_committed_scene(
     candidate: &mut Engine,
     runtime: &WorkerRuntime,
-    deferred: &DeferredUploads,
-    rich_budget: &mut RichExecutionBudget,
+    context: &CommitContext,
+    viewport: ViewportSnapshot,
+    rich_budget: &mut dyn RichStyleBudget,
 ) -> Option<CommittedFrame> {
     candidate.set_pixel_text(runtime.terminal.draws_pixel_text());
-    candidate.set_text_sizing(
-        runtime.terminal.draws_scaled_text() && text_sizing_enabled(&deferred.context),
-    );
-    let layout = solve_layout(candidate, deferred.viewport, &deferred.context).ok()?;
+    candidate.set_text_sizing(runtime.terminal.draws_scaled_text() && text_sizing_enabled(context));
+    let layout = solve_layout(candidate, viewport, context).ok()?;
     let (frame, _) = commit_frame_for(
         candidate,
         &runtime.terminal,
-        deferred.viewport.columns,
-        &deferred.context,
+        viewport.columns,
+        context,
         &layout,
         rich_budget,
     )

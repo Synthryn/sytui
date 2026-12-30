@@ -107,7 +107,7 @@ fn region_pixels(rgba: &[u8], width: u32, region: Region) -> Option<Vec<u8>> {
 }
 
 impl KittyFrameBridge {
-    /// The held resources that `wanted` no longer names.
+    /// The held resources that `wanted` does not name.
     pub(in super::super) fn retiring_resources(
         &self,
         wanted: &BTreeSet<(u64, u64)>,

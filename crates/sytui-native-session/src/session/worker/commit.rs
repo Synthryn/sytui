@@ -73,6 +73,7 @@ pub(crate) fn execute_commit(
     }
 
     runtime.detached_context = Some(pending.context.clone());
+    runtime.committed_viewport = Some(pending.viewport);
 
     #[cfg(test)]
     runtime.wait_for_render_release();

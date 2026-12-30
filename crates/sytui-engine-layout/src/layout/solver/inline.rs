@@ -43,7 +43,7 @@ struct AtomKid {
 enum Room {
     /// As much as its content asks for.
     Natural,
-    /// That of its line.
+    /// As wide as the line it stands in.
     Line(f32),
 }
 
@@ -206,7 +206,7 @@ impl LayoutTree {
         Ok(InlineKid { node: runtime, leaf, content, children, atoms })
     }
 
-    /// Drop the groups of a container that no longer has any.
+    /// Drop the groups of a container that has none now.
     pub(super) fn forget_inline(&mut self, id: u64) -> Result<(), LayoutError> {
         self.atom_holders.remove(&id);
         for group in self.inline.remove(&id).unwrap_or_default() {

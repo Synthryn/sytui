@@ -1,3 +1,5 @@
+//! Converts a node's layout values to the solver's style types.
+
 use super::{
     AlignContent, AlignItems, Dimension, GridPlacement, JustifyContent, LayoutAlign,
     LayoutAspectRatio, LayoutContentSize, LayoutGridBound, LayoutGridLine, LayoutGridTrack,

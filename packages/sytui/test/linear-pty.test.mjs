@@ -11,7 +11,7 @@ const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 
 test(
   "a linear app takes and echoes each key as typed and restores the terminal",
-  { skip, timeout: 60_000 },
+  { skip },
   async (t) => {
     assert.ok(nodePty, "node-pty is required");
     const command = `before=$(stty -g); ${quote(process.execPath)} ${quote(child)}; result=$?; after=$(stty -g); [ "$before" = "$after" ] && printf 'TERMIOS_RESTORED\\n'; exit "$result"`;

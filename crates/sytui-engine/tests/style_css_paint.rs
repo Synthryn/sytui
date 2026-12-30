@@ -5,8 +5,8 @@ use style_css_common::{
     TestResult, assert_close, color, keys, lower, px, record, rgba, sum, value,
 };
 use sytui_engine::style_css::{
-    Color, Gradient, GradientKind, InterpolationSpace, Length, LinearDirection, LoweredValue,
-    RadialRadius, RadialShape, Reason, Rgba, lower_programs,
+    Color, Gradient, GradientKind, InterpolationSpace, Length, LinearDirection, LoweredDeclaration,
+    LoweredValue, RadialRadius, RadialShape, Reason, Rgba, lower_programs,
 };
 
 #[test]
@@ -633,7 +633,8 @@ fn filters_lower_colour_functions_and_report_route_limited_effects() -> TestResu
 
 #[test]
 fn gradient_mixes_like_a_browser_and_is_cut_at_the_ends_of_its_line() -> TestResult {
-    let stops = |css: &str| -> Result<Vec<(u8, u8, u8, u8, f64)>, Box<dyn std::error::Error>> {
+    type Stops = Vec<(u8, u8, u8, u8, f64)>;
+    let stops = |css: &str| -> Result<Stops, Box<dyn std::error::Error>> {
         let set = lower(&[("background-image", css)]);
         Ok(grad(&set)?
             .stops
@@ -707,14 +708,14 @@ fn transition_shorthand_gives_each_property_its_own_timing() {
             text("linear(0 0,0.5 0.25,0.5 0.75,1 1);linear(0 0,0.2 0.5,1 1)")
         )]
     );
-    assert!(
-        lower(&[("transition-timing-function", "steps(1, jump-none)")]).declarations.is_empty()
+    assert_eq!(
+        lower(&[("transition-timing-function", "steps(1, jump-none)")]).declarations,
+        [] as [LoweredDeclaration; 0]
     );
     // An invalid curve drops its whole list, so no curve moves to another property.
-    assert!(
-        lower(&[("transition-timing-function", "cubic-bezier(2, 0, 1, 1), linear")])
-            .declarations
-            .is_empty()
+    assert_eq!(
+        lower(&[("transition-timing-function", "cubic-bezier(2, 0, 1, 1), linear")]).declarations,
+        [] as [LoweredDeclaration; 0]
     );
 }
 

@@ -39,7 +39,7 @@ pub struct SplitFooterSettings {
     pub rebuilds: bool,
 }
 
-/// What happens to rows a footer at the foot of the screen no longer needs.
+/// What happens to rows a footer at the foot of the screen gives up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum FreedRows {
     /// They stay blank above the footer until something takes them.
@@ -326,7 +326,7 @@ impl SplitFooter {
     }
 
     /// Swap the `replaced` rows right above the footer for `lines[kept..]`, leaving history alone.
-    /// Rows the terminal no longer shows cannot be reached, so then everything is cleared and all
+    /// Rows scrolled out of view cannot be reached, so then everything is cleared and all
     /// of `lines` written again. After something else wrote to the terminal the rows above the
     /// footer are not known to be the replaced ones, so they stay as they are.
     fn rewrite_above(
@@ -564,6 +564,26 @@ impl NativeTerminal {
             usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
         let rest = frame[synchronized..].strip_prefix(CLEAR_SCREEN)?;
         Some([&frame[..synchronized], b"\x1b[H", CLEAR_BELOW, rest].concat())
+    }
+
+    /// Whether a footer that is to stay on screen was erased and no frame has drawn it since.
+    pub(crate) fn kept_footer_is_erased(&self, suspending: bool) -> bool {
+        !self.released
+            && self.split_footer.as_ref().is_some_and(|footer| {
+                footer.repaint
+                    && footer.placed.is_some()
+                    && (suspending || !footer.settings.clear_on_exit)
+            })
+    }
+
+    /// Draw `frame` on the footer's rows now, ahead of leaving the terminal.
+    pub(crate) fn redraw_split_footer(
+        &mut self,
+        frame: &[u8],
+        cancel: &AtomicBool,
+    ) -> BindingResult<()> {
+        let bytes = self.split_footer_frame(frame).unwrap_or_default();
+        self.write_split_bytes(bytes, cancel)
     }
 
     /// Whether the footer rows hold something other than the last frame, so a sparse diff would

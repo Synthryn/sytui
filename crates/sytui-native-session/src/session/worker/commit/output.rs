@@ -1,3 +1,5 @@
+//! The output side of a commit: the frame's warnings, its write to the terminal and its log.
+
 use super::{
     Arc, AtomicBool, BindingError, CommittedFrameError, Condvar, DEFAULT_OUTPUT_BYTES,
     KittyFrameEnvelope, Mutex, NativeWorkerCompletionReceipt, SessionState, WakeNotifier,

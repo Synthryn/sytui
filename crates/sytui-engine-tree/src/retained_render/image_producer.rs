@@ -1,3 +1,5 @@
+//! Decodes image sources, keeps their pixels between frames and fits them into their boxes.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use sytui_engine_core::SaturatingFrom;
@@ -278,7 +280,7 @@ mod tests {
         cache.fail(node, b"broken");
         assert_eq!(cache.take_failures(), [node]);
         cache.fail(node, b"broken");
-        assert!(cache.take_failures().is_empty());
+        assert_eq!(cache.take_failures(), [] as [NodeId; 0]);
     }
 
     #[test]

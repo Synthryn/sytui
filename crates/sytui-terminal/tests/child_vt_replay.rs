@@ -1,37 +1,42 @@
 //! Recordings of what full-screen programs write, replayed against the screen a terminal shows.
 
+use std::error::Error;
+
 use sytui_terminal::{ChildVtStyle, ChildVtSurface};
 
 /// The rows of the screen after `recording`, without trailing blanks.
-fn replay(columns: usize, rows: usize, recording: &[u8]) -> Vec<String> {
-    let mut surface = ChildVtSurface::new(columns, rows).expect("surface");
-    surface.feed(recording).expect("recording");
+fn replay(columns: usize, rows: usize, recording: &[u8]) -> Result<Vec<String>, Box<dyn Error>> {
+    let mut surface = ChildVtSurface::new(columns, rows)?;
+    surface.feed(recording)?;
     let frame = surface.frame();
-    (0..rows)
+    Ok((0..rows)
         .map(|row| {
             let cells = (0..columns).map(|column| frame.text_at(row, column).unwrap_or(" "));
             cells.collect::<String>().trim_end().to_owned()
         })
-        .collect()
+        .collect())
 }
 
 #[test]
 fn an_ncurses_dialog_draws_its_box_on_the_alternate_screen() {
     let recording =
         b"\x1b[?1049h\x1b[H\x1b[2J\x1b(0lqqqk\x1b[2;1Hx\x1b[3Cx\x1b[3;1Hmqqqj\x1b(B\x1b[2;2HOK";
-    assert_eq!(replay(10, 3, recording), ["┌───┐", "│OK │", "└───┘"]);
+    assert_eq!(replay(10, 3, recording).expect("replay"), ["┌───┐", "│OK │", "└───┘"]);
 }
 
 #[test]
 fn a_pager_scrolls_only_its_region_and_addresses_rows_from_its_top() {
     let recording = b"top\x1b[5;1Hbottom\x1b[2;4r\x1b[?6h\x1b[1;1Ha\r\nb\r\nc\r\nd\x1b[?6l\x1b[r";
-    assert_eq!(replay(10, 5, recording), ["top", "b", "c", "d", "bottom"]);
+    assert_eq!(replay(10, 5, recording).expect("replay"), ["top", "b", "c", "d", "bottom"]);
 }
 
 #[test]
 fn tabs_autowrap_off_and_relative_moves_place_text_where_a_terminal_would() {
     let recording = b"a\tb\r\n\x1b[?7labcdefghijklmnop\x1b[?7h\r\n1\x1b[2a2\x1b[1e3";
-    assert_eq!(replay(12, 4, recording), ["a       b", "abcdefghijkp", "1  2", "    3"]);
+    assert_eq!(
+        replay(12, 4, recording).expect("replay"),
+        ["a       b", "abcdefghijkp", "1  2", "    3"]
+    );
 }
 
 #[test]

@@ -1,3 +1,5 @@
+//! The retained node tree and the engine that owns it.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{

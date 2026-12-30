@@ -151,7 +151,7 @@ fn a_box_translated_past_the_viewport_is_not_visible() {
 #[test]
 fn an_exiting_box_with_nothing_to_play_is_settled() {
     let mut engine = scene(&[]);
-    assert!(engine.settled_exits().is_empty());
+    assert_eq!(engine.settled_exits(), [] as [sytui_protocol::NodeId; 0]);
     amend(
         &mut engine,
         vec![Mutation::SetProperty {

@@ -29,6 +29,23 @@ fn localize_pointer(rows_above: Option<u16>, pending: &mut PendingInput) {
     }
 }
 
+/// Keep the focused node in step with a focus report, and publish it with the last commit.
+fn follow_terminal_focus(
+    state: &Arc<Mutex<SessionState>>,
+    runtime: &mut WorkerRuntime,
+    focused: bool,
+    target: Option<HostHandle>,
+) {
+    if !focused {
+        runtime.focused_node = None;
+    } else if target.is_some() {
+        runtime.focused_node = target;
+    }
+    if let Some(applied) = crate::lock::lock(state).last_applied_commit.as_mut() {
+        applied.observables.set_focus(runtime.focused_node);
+    }
+}
+
 pub(crate) fn execute_input(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -106,16 +123,7 @@ pub(crate) fn execute_input(
     };
     follow_pointer(runtime, pending.protocol_event.as_ref());
     if let Some(ProtocolSemanticEvent::Focus { focused, .. }) = pending.protocol_event.as_ref() {
-        if *focused {
-            if let Some(target) = native_focus_target {
-                runtime.focused_node = Some(target);
-            }
-        } else {
-            runtime.focused_node = None;
-        }
-        if let Some(applied) = crate::lock::lock(state).last_applied_commit.as_mut() {
-            applied.observables.set_focus(runtime.focused_node);
-        }
+        follow_terminal_focus(state, runtime, *focused, native_focus_target);
     }
     let dispatch = match native_input_dispatch(state, &runtime.input_dispatcher, &pending) {
         Ok(dispatch) => dispatch,

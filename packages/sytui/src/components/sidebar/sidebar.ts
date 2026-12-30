@@ -48,7 +48,7 @@ export interface SidebarState {
 
 export interface SidebarProviderProps {
   isExpanded?: boolean;
-  /** Default `true`. */
+  /** Whether the sidebar starts open while `isExpanded` is not given. Default `true`. */
   defaultExpanded?: boolean;
   onExpandedChange?: (isExpanded: boolean) => void;
   /** Adds to the classes of the row that holds the sidebar and the content beside it. */
