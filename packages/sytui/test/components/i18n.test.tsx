@@ -406,10 +406,10 @@ describe("what keeps its sides in a right-to-left locale", () => {
         h(Slider, { "aria-label": "S", defaultValue: 40 }, h(SliderTrack, null, h(SliderThumb))),
       ),
     );
-    const [left, right, ...others] = row.filter(({ text }) => /[▏▎▍▌▋▊▉]/u.test(text));
-    expect(others).toEqual([]);
+    const thumb = row.filter(({ text }) => /[▏▎▍▌▋▊▉]/u.test(text));
+    expect(thumb).toHaveLength(2);
+    const [left, right] = thumb;
     // The left cell shows the thumb behind its glyph, the right one in it.
-    expect(left?.background).toBeDefined();
     expect(left?.background).toEqual(right?.foreground);
     expect(left?.background).not.toEqual(right?.background);
   });

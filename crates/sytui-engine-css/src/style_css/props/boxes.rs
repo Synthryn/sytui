@@ -1,3 +1,5 @@
+//! Lowers the properties with a value per side or corner: padding, margin, insets, borders, radii.
+
 use super::{
     Fields, Length, LengthExpr, LengthSum, LoweredValue, RADIUS, Res, SIGNED_AUTO,
     SIGNED_NO_PERCENT, Tok, UNSIGNED, UNSIGNED_NO_PERCENT, invalid, keyword, parse_color,
