@@ -105,8 +105,8 @@ use sytui_engine_style_runtime::{
     SHADOW_KEYS, StyleAuthoringContext, StyleAuthoringNode, StyleAuthoringState,
     StyleAuthoringTheme, StyleCacheContext, StyleCacheNodeIdentity, StyleDiagnostic,
     StyleDynamicClassCompiler, StyleProgram, StyleProgramId, StyleRelationshipKind,
-    StyleRelationshipMutation, StyleRelationshipPredicate, activate_prefix, cascade_rank,
-    compile_style_authoring, compile_style_relationship_variants, condition_evidence,
+    StyleRelationshipMutation, StyleRelationshipPredicate, WRITING_DIRECTION, activate_prefix,
+    cascade_rank, compile_style_authoring, compile_style_relationship_variants, condition_evidence,
     project_winners,
 };
 use sytui_engine_text::{

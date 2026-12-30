@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use super::{
     contract::{Declaration, ProgramRecord},
+    mirror::mirrored,
     props::{DISCRETE_DROPPED, lower_property},
     tokens::{Tok, Vars, fold_case, tokenize},
     value::{
@@ -72,6 +73,7 @@ fn environment(programs: &[&ProgramRecord<'_>]) -> BTreeMap<String, String> {
 fn lower_one(
     vars: &mut Vars<'_>,
     declaration: &Declaration<'_>,
+    rtl: bool,
 ) -> Result<super::props::Fields, Fail> {
     // An image needs the graphics protocol; the tokenizer has no unquoted `url(...)` form.
     if declaration.property.eq_ignore_ascii_case("background-image")
@@ -93,7 +95,28 @@ fn lower_one(
             detail: format!("CSS-wide keyword `{word}` has no terminal cascade meaning"),
         });
     }
+    let property = if rtl { mirrored(property, &mut tokens) } else { property };
     lower_property(&property, &tokens)
+}
+
+/// Whether the winning `direction` declaration of the set says `rtl`; `None` without one.
+fn declared_rtl(programs: &[&ProgramRecord<'_>], vars: &mut Vars<'_>) -> Option<bool> {
+    let (_, winner) = programs
+        .iter()
+        .enumerate()
+        .flat_map(|(p, program)| {
+            program
+                .declarations
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| d.property.eq_ignore_ascii_case("direction"))
+                .map(move |(i, d)| (cascade_key(p, i, d, program.origin), d))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0))?;
+    match lower_one(vars, winner, false).ok()?.first() {
+        Some((_, LoweredValue::Keyword(word))) => Some(*word == "rtl"),
+        _ => None,
+    }
 }
 
 /// Lower every non-custom declaration of one candidate set.
@@ -103,6 +126,8 @@ fn lower_one(
 /// environment, so intermediate variables written by one branch are seen by all of them.
 /// `external` supplies late-bound values (inherited custom properties, then theme scope),
 /// overriding `customPropertyDefaults` but never a variable declared by the set itself.
+/// `rtl` is the direction the node has when the set declares none: logical sides are resolved to
+/// physical ones with it.
 ///
 /// Every declaration either appears in [`LoweredSet::declarations`] (shorthands expand to
 /// several entries) or yields exactly one [`Diagnostic`]. Two do both (route-limited): a `filter`
@@ -112,6 +137,7 @@ fn lower_one(
 pub fn lower_programs(
     programs: &[&ProgramRecord<'_>],
     external: Option<ThemeVariables<'_>>,
+    rtl: bool,
 ) -> LoweredSet {
     let mut env = environment(programs);
     if let Some(lookup) = external {
@@ -130,6 +156,7 @@ pub fn lower_programs(
         }
     }
     let mut vars = Vars::new(env, external);
+    let rtl = declared_rtl(programs, &mut vars).unwrap_or(rtl);
     let mut set = LoweredSet::default();
     for program in programs {
         let mut order = 0_u32;
@@ -137,7 +164,7 @@ pub fn lower_programs(
             if declaration.property.starts_with("--") {
                 continue;
             }
-            match lower_one(&mut vars, declaration) {
+            match lower_one(&mut vars, declaration, rtl) {
                 Ok(fields) => {
                     for (key, value) in fields {
                         if key == "transition-behavior" {

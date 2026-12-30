@@ -14,7 +14,7 @@ use crate::{
     LayoutLength, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
     LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextAlign, LayoutTextPolicy,
     LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
-    PERCENT_BASIS_POINTS_PER_HUNDRED,
+    PERCENT_BASIS_POINTS_PER_HUNDRED, TextAlign,
 };
 use crate::{
     MAX_UNICODE_INPUT_BYTES, UnicodeClusterKind, default_unicode_profile, try_segment_utf8,
@@ -323,6 +323,7 @@ impl LayoutMapper {
             node.display = LayoutDisplay::Inline;
         }
         node.generation = retained.handle.generation().get();
+        node.rtl = retained.resolved_rtl;
         node.content_revision =
             retained.dirty.layout_revision().max(retained.dirty.text_revision());
         let measured = self.measured_intrinsic(id, measurements, retained)?;
@@ -388,10 +389,10 @@ impl LayoutMapper {
         if matches!(node.display, LayoutDisplay::Block | LayoutDisplay::Inline) {
             node.inline_flow = LayoutInlineFlow {
                 policy: retained.resolved_flow,
-                align: match retained.resolved_type.align.as_deref() {
-                    Some("center") => LayoutTextAlign::Center,
-                    Some("end") => LayoutTextAlign::End,
-                    _ => LayoutTextAlign::Start,
+                align: match retained.text_side() {
+                    TextAlign::Start => LayoutTextAlign::Start,
+                    TextAlign::Center => LayoutTextAlign::Center,
+                    TextAlign::End => LayoutTextAlign::End,
                 },
                 ascii: retained.resolved_ascii,
             };

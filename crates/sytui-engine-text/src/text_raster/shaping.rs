@@ -5,7 +5,7 @@ use std::sync::Arc;
 use sytui_engine_core::SaturatingFrom;
 
 use harfrust::{Buffer, Direction, Feature, ShapeOptions, ShaperFont, Tag};
-use unicode_bidi::BidiInfo;
+use unicode_bidi::{BidiInfo, Level};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::fonts::{FaceKey, FontError, FontRequest, FontSystem, LoadedFace};
@@ -202,7 +202,7 @@ impl FontSystem {
         // UAX #9: resolve embedding levels, then lay the level runs out in
         // visual order. Each run is shaped in its own direction; faces split a
         // run in logical order, which an odd level then mirrors.
-        let bidi = BidiInfo::new(text, None);
+        let bidi = BidiInfo::new(text, request.rtl.then(Level::rtl));
         out.rtl = bidi.paragraphs.first().is_some_and(|paragraph| paragraph.level.is_rtl());
         for paragraph in &bidi.paragraphs {
             let (levels, level_runs) = bidi.visual_runs(paragraph, paragraph.range.clone());

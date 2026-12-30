@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use sytui_protocol::{CallbackToken, HostHandle, NodeId, PropertyValue};
 
-use crate::DirtyState;
+use crate::{DirtyState, TextAlign};
 
 /// The type of a retained node.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -248,6 +248,9 @@ pub(crate) struct RetainedNode {
     /// Whether the node draws with the `ascii` glyph profile: its own `glyphProfile`, else its
     /// parent's. Maintained with `resolved_foreground`.
     pub(crate) resolved_ascii: bool,
+    /// Whether the node's direction is right to left: its own CSS `direction`, else its own `dir`,
+    /// else its parent's. Maintained with `resolved_foreground`.
+    pub(crate) resolved_rtl: bool,
     /// Font size, weight, family and alignment after inheritance. Maintained with
     /// `resolved_foreground`.
     pub(crate) resolved_type: ResolvedType,
@@ -279,6 +282,7 @@ impl RetainedNode {
             resolved_text_scale: false,
             resolved_flow: crate::LayoutTextPolicy::default(),
             resolved_ascii: false,
+            resolved_rtl: false,
             resolved_type: ResolvedType::default(),
             dirty: DirtyState::default(),
         }
@@ -289,6 +293,16 @@ impl RetainedNode {
 pub(crate) const MASK_GLYPH: &str = "\u{2022}";
 
 impl RetainedNode {
+    /// The side the lines of this node's text are on, where [`TextAlign::Start`] is the left one.
+    pub(crate) fn text_side(&self) -> TextAlign {
+        match (self.resolved_type.align.as_deref(), self.resolved_rtl) {
+            (Some("center"), _) => TextAlign::Center,
+            (Some("left"), _) | (Some("end"), true) => TextAlign::Start,
+            (Some("right"), _) | (Some("end"), false) | (_, true) => TextAlign::End,
+            (_, false) => TextAlign::Start,
+        }
+    }
+
     /// The text this node displays: its own, or bullets for a masked field.
     pub(crate) fn shown_text(&self) -> Option<&str> {
         self.mask.as_deref().or(self.text.as_deref())

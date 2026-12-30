@@ -196,11 +196,13 @@ fn inner_width(column: &Layout) -> f32 {
 }
 
 /// Whether a node with this style, below `parent`, lays out its children as a plain column:
-/// one line from the start, no reversal, and nothing that reads a child's baseline.
+/// one line from the start, no reversal, and nothing that reads a child's baseline. A spacer
+/// stands for what its children reach to the right of it, so the column starts at the left.
 pub(super) fn parent_fits(node: &LayoutNode, parent: ParentContext) -> bool {
     node.display == LayoutDisplay::Flex
         && node.direction == LayoutAxis::Column
         && !node.reverse
+        && !node.rtl
         && !node.wrap
         && matches!(node.justify, LayoutJustify::Start | LayoutJustify::Stretch)
         && node.align != LayoutAlign::Baseline

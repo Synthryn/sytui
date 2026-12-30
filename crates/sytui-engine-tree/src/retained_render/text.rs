@@ -240,6 +240,7 @@ pub(crate) fn font_request(
         weight,
         italic: style.italic,
         tabular_figures: node.resolved_type.tabular_figures,
+        rtl: node.resolved_rtl,
     }
 }
 

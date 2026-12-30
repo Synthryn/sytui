@@ -55,7 +55,7 @@ impl<'a> StaticPosition<'a> {
 impl StaticPosition<'_> {
     fn x(self, node: &LayoutNode, width: i64) -> i64 {
         let parent = self.parent;
-        let place = match parent.display {
+        let mut place = match parent.display {
             LayoutDisplay::Flex if parent.direction == LayoutAxis::Row => {
                 Place::of_line(parent.justify, parent.reverse)
             }
@@ -63,6 +63,9 @@ impl StaticPosition<'_> {
             LayoutDisplay::Grid => Place::of(node.justify_self.unwrap_or(parent.justify_items)),
             LayoutDisplay::Block | LayoutDisplay::Inline | LayoutDisplay::None => Place::Start,
         };
+        if parent.rtl {
+            place = place.flipped();
+        }
         let sides = (i64::from(node.margin.left), i64::from(node.margin.right));
         place.start((self.content.x, self.content.width), width, sides)
     }
@@ -113,10 +116,14 @@ impl Place {
                 Self::Start
             }
         };
-        match place {
-            Self::Start if reverse => Self::End,
-            Self::End if reverse => Self::Start,
-            place => place,
+        if reverse { place.flipped() } else { place }
+    }
+
+    const fn flipped(self) -> Self {
+        match self {
+            Self::Start => Self::End,
+            Self::Center => Self::Center,
+            Self::End => Self::Start,
         }
     }
 

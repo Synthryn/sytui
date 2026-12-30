@@ -5,7 +5,7 @@ use sytui_engine_core::SaturatingFrom;
 use super::Run;
 use crate::layout_mapping::proportional_request;
 use crate::retained_render::transform::inherited_scale;
-use crate::{EngineState, InlineFragment, LayoutPlacement, NativeTextAnchor, TextFrame};
+use crate::{EngineState, InlineFragment, LayoutPlacement, NativeTextAnchor, TextAlign, TextFrame};
 
 /// How the glyphs of a text fill the cells of its frame.
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -123,13 +123,13 @@ fn aligned_inset(
     Some(i64::saturating_from((slack * align_share(node)?).round()))
 }
 
-/// The share of its slack a line sits in from the box's start: half for `text-center`, all of
-/// it for `text-end`; `None` for start-aligned text, which keeps the cell grid.
+/// The share of its slack a line sits in from the left of its box: half for centred text, all of
+/// it for text at the right; `None` for text at the left, which keeps the cell grid.
 pub(super) fn align_share(node: &crate::node::RetainedNode) -> Option<f32> {
-    match node.resolved_type.align.as_deref() {
-        Some("center") => Some(0.5),
-        Some("end") => Some(1.0),
-        _ => None,
+    match node.text_side() {
+        TextAlign::Center => Some(0.5),
+        TextAlign::End => Some(1.0),
+        TextAlign::Start => None,
     }
 }
 

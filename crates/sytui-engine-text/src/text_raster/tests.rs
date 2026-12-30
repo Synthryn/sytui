@@ -267,6 +267,7 @@ fn user_font_file_is_loaded_and_preferred_by_family_name() {
         weight: 400,
         italic: false,
         tabular_figures: false,
+        rtl: false,
     };
     let shaped = shape(&mut system, "iW", &named, SANS_16);
     let advance = shaped.glyphs()[1].x - shaped.glyphs()[0].x;
@@ -524,6 +525,7 @@ fn colr_v0_layers_paint_with_their_cpal_colors() {
         weight: 400,
         italic: false,
         tabular_figures: false,
+        rtl: false,
     };
     let shaped = shape(&mut system, "\u{E000}", &request, 20.0);
     let image =

@@ -191,10 +191,16 @@ impl LayoutTree {
         Ok(self.layout_of(self.entry(id)?.node))
     }
 
-    /// The columns the lines of a text leaf were measured at, which may be more than it has.
-    pub(crate) fn line_width(&self, id: u64) -> Result<i64, LayoutError> {
+    /// The columns the lines of a text leaf were measured at, which may be more than it has. Lines
+    /// that run from right to left and stay inside the leaf count as none.
+    pub(crate) fn line_width(&self, id: u64, rtl: bool) -> Result<i64, LayoutError> {
         let layout = self.layout_by_id(id)?;
-        Ok(cells(layout.scrollable_overflow_rect.right() - layout.padding.left))
+        let reach = layout.scrollable_overflow_rect;
+        Ok(cells(match rtl {
+            false => reach.right() - layout.padding.left,
+            true if reach.left() < 0.0 => reach.right() - reach.left() - layout.padding.right,
+            true => 0.0,
+        }))
     }
 
     pub(super) fn entry(&self, id: u64) -> Result<&Entry, LayoutError> {

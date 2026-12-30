@@ -265,11 +265,16 @@ const fn length_key(key: &str) -> Option<&'static str> {
     })
 }
 
+/// Retained key of the CSS `direction` property.
+pub const WRITING_DIRECTION: &str = "writing-direction";
+
 /// Retained key of a lowered keyword retained as canonical text.
 const fn keyword_key(key: &str) -> Option<&'static str> {
     Some(match key.as_bytes() {
         b"display" => "display",
         b"box-sizing" => "box-sizing",
+        // `direction` is the retained name of the flex axis.
+        b"direction" => WRITING_DIRECTION,
         b"flex-direction" => "flex-direction",
         b"flex-wrap" => "flex-wrap",
         b"justify-content" => "justify-content",

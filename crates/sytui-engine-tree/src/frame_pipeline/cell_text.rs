@@ -34,7 +34,7 @@ use overlay_budget::{
     estimate_overlay_frame_bytes, overlay_memory_limit_error, overlay_metadata_bytes,
 };
 pub(crate) use run::{has_source_text, text_run_for_node};
-use run::{painted_flow_text, painted_run, shared_line_text, text_alignment};
+use run::{painted_flow_text, painted_run, shared_line_text};
 
 /// Shaped text and overlay membership for every visible placement of one frame.
 #[derive(Debug, Default)]
@@ -328,7 +328,7 @@ fn lay_out_cells(
     let painted = painted_flow_text(node, text, width, None)?;
     let run = painted_run(node, text, painted.as_deref())?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
-    let alignment = text_alignment(node)?;
+    let alignment = node.text_side();
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
     let frame = if let Some((height, (top_line, left_column, wrap))) = input {
         buffer.layout_with_input_viewport(
@@ -375,7 +375,7 @@ impl<'a> ProportionalShape<'a> {
         let shown = painted.as_deref().unwrap_or(text);
         let run = painted_run(node, text, painted.as_deref())?;
         let buffer = TextRunBuffer::new(&[run], profile)?;
-        let alignment = text_alignment(node)?;
+        let alignment = node.text_side();
         let options = if row_limit.is_some() {
             TextLayoutOptions::default()
         } else {
@@ -550,7 +550,7 @@ fn plan_overlay_paint(
             generation: node.handle.generation().get(),
             width,
             profile_id: profile.id,
-            alignment: text_alignment(node)?,
+            alignment: node.text_side(),
             proportional: 0,
         };
         let entry = plans.entry(key).or_insert(OverlayPaintPlan {
@@ -646,7 +646,7 @@ fn overlay_paint_key(
         generation: node.handle.generation().get(),
         width,
         profile_id: profile.id,
-        alignment: text_alignment(node)?,
+        alignment: node.text_side(),
         proportional: 0,
     })
 }

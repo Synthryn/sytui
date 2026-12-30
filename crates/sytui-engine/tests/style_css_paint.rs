@@ -440,7 +440,7 @@ fn tailwind_gradient_candidate_set_resolves_variables_across_programs() -> TestR
     );
     let mut oklab = oklab;
     oklab.declarations[0].rule_order = 100; // the supports branch is emitted later and wins
-    let set = lower_programs(&[&utility, &oklab, &from, &to], None);
+    let set = lower_programs(&[&utility, &oklab, &from, &to], None, false);
     assert_eq!(set.diagnostics, []);
     let gradient = grad(&set)?;
     assert_eq!(gradient.kind, GradientKind::Linear(LinearDirection::Angle(90.0)));
@@ -455,10 +455,10 @@ fn tailwind_gradient_candidate_set_resolves_variables_across_programs() -> TestR
     assert_close(first, [0xfb, 0x2c, 0x36, 255], 1);
     assert_close(last, [0x2b, 0x7f, 0xff, 255], 1);
 
-    let set = lower_programs(&[&utility, &from, &to], None);
+    let set = lower_programs(&[&utility, &from, &to], None, false);
     assert_eq!(grad(&set)?.space, InterpolationSpace::Srgb);
 
-    let set = lower_programs(&[&utility, &to], None);
+    let set = lower_programs(&[&utility, &to], None, false);
     let gradient = grad(&set)?;
     // A transparent start takes the visible hue, as a premultiplied mix does.
     assert_eq!(gradient.stops[0].color, Color::Rgba(Rgba { r: 0x2b, g: 0x7f, b: 0xff, a: 0 }));
@@ -470,19 +470,19 @@ fn cascade_winner_decides_custom_property_value() -> TestResult {
     let mut a = record(1, &[("--x", "10px"), ("width", "var(--x)")]);
     let mut b = record(2, &[("--x", "20px")]);
     b.declarations[0].rule_order = 50;
-    let set = lower_programs(&[&a, &b], None);
+    let set = lower_programs(&[&a, &b], None, false);
     assert_eq!(value(&set, "width")?, &px(20.0));
     b.declarations[0].rule_order = 1;
-    let set = lower_programs(&[&a, &b], None);
+    let set = lower_programs(&[&a, &b], None, false);
     assert_eq!(value(&set, "width")?, &px(10.0));
     a.declarations[0].important = true;
     b.declarations[0].rule_order = 90;
-    let set = lower_programs(&[&a, &b], None);
+    let set = lower_programs(&[&a, &b], None, false);
     assert_eq!(value(&set, "width")?, &px(10.0));
     a.declarations[0].important = false;
     b.declarations[0].css_layer = "";
     a.declarations[0].rule_order = 99;
-    let set = lower_programs(&[&a, &b], None);
+    let set = lower_programs(&[&a, &b], None, false);
     assert_eq!(value(&set, "width")?, &px(20.0), "unlayered normal declarations beat layered ones");
     Ok(())
 }
