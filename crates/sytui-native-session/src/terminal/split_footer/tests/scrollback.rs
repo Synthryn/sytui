@@ -746,3 +746,21 @@ fn a_footer_with_blank_first_rows_erases_no_written_line() {
         }
     });
 }
+
+/// A child process that has the app's error stream writes a line while the caret is on the footer's
+/// first row.
+#[test]
+fn the_footer_is_whole_again_once_the_row_another_program_wrote_over_is_drawn() {
+    for terminal in [Emulated::Ghostty, Emulated::Kitty, Emulated::WezTerm] {
+        let mut inline = Inline::new(false, 0, terminal);
+        inline.write(12);
+        inline.paint(3, Some(0));
+        inline.screen.apply(b"warning\r\n");
+        for row in [2, 0] {
+            let text = footer_row(row, 3, COLUMNS);
+            inline.paint_changes(&format!("\x1b[{};1H{FOOTER}{text}", row + 1));
+        }
+        inline.assert_one_footer();
+        inline.check();
+    }
+}

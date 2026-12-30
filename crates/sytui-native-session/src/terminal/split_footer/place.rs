@@ -185,10 +185,20 @@ impl SplitFooter {
     /// No row is addressed outright: the terminal can have another height than it has told. tmux
     /// tells a pane of a resize a quarter of a second later, and not before the last of several.
     pub(super) fn home(&mut self, out: &mut Vec<u8>, terminal_rows: u16) {
-        // The cursor stays on its row, or in Kitty the row moves up from under it: then an old row
-        // of the footer stays. Rows below the cursor can be gone from a shorter screen.
         bytes::to_top(out, self.cursor.row);
-        bytes::reserve(out, self.height(terminal_rows), false);
+        let height = self.height(terminal_rows);
+        if matches!(self.reflow, Reflow::Unknown | Reflow::Tmux) {
+            // Rows below the cursor can be gone from a shorter screen.
+            bytes::reserve(out, height, false);
+        } else {
+            // The footer's last row is still on the screen (see `hold_last_row`). Where the cursor
+            // is further down than its own row, the foot of the screen stops it, and the way up from
+            // there leads to the top: in Kitty the rows of a shorter screen move up from under it,
+            // and another program may have written a line.
+            let below = u32::from(height - 1);
+            csi(out, below, 'B');
+            csi(out, below, 'A');
+        }
         self.cursor = Cell::default();
     }
 
