@@ -306,7 +306,7 @@ describe("InlineBridge shell integration", () => {
     commit(12);
     await tick();
     expect(log).toEqual([
-      "\u001b]133;A\u001b\\alpha beta",
+      "\u001b]133;A;redraw=0\u001b\\alpha beta",
       "gamma delta",
       "\u001b]133;C\u001b\\two",
       "\u001b]133;D;1\u001b\\three",
@@ -323,6 +323,51 @@ describe("InlineBridge shell integration", () => {
     expect(reports).toEqual([`\u001b]7;file://${hostname()}/tmp/a%20b;c\u001b\\`]);
     expect(() => bridge.setWorkingDirectory("/tmp/\u001b]0;x")).toThrow(TypeError);
     expect(reports).toHaveLength(1);
+  });
+});
+
+describe("InlineBridge captured rows", () => {
+  it("writes them in turn with Scrollback rows, those that wait in one write", async () => {
+    const { bridge, log, commit, screen } = harness(0);
+    const written: (readonly string[])[] = [];
+    const writeAbove = screen.writeAbove.bind(screen);
+    Object.assign(screen, {
+      writeAbove: (rows: readonly string[]) => {
+        written.push(rows);
+        return writeAbove(rows);
+      },
+    });
+    refuse(screen, 2);
+    commit(40);
+    await Promise.all([bridge.writeRows(["first"]), bridge.writeRows(["second"])]);
+    expect(log).toEqual([...text, "first", "second"]);
+    expect(written.at(-1)).toEqual(["first", "second"]);
+  });
+
+  it("keeps at most a mebibyte waiting and says what it dropped", async () => {
+    const { bridge, log, screen } = harness(0);
+    const half = "x".repeat(600_000);
+    refuse(screen, 1);
+    const all = [`0${half}`, `1${half}`, `2${half}`, `3${half}`].map((row) =>
+      bridge.writeRows([row]),
+    );
+    await Promise.all(all);
+    // The first was already on its way; of those that waited behind it only the newest fits.
+    expect(log.map((row) => row.replace(/x+$/u, ""))).toEqual([
+      "0",
+      "[2 earlier lines dropped: more than 1 MiB waited for the terminal]",
+      "3",
+    ]);
+  });
+
+  it("gives rows back when the terminal takes none as the app closes", async () => {
+    const { bridge, screen } = harness(0);
+    refuse(screen, Number.POSITIVE_INFINITY);
+    const first = bridge.writeRows(["one"]);
+    const second = bridge.writeRows(["two"]);
+    const refused = Promise.allSettled([first, second]);
+    await bridge.finishRows(refused.then(() => undefined));
+    expect((await refused).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
   });
 });
 

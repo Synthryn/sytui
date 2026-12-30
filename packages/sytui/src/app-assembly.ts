@@ -344,6 +344,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly onInteractionApp: (app: SytuiApp<State>) => void;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly finishOutput?: PublicNativeAppOptions<State>["finishOutput"];
+  readonly capturedRows?: PublicNativeAppOptions<State>["capturedRows"];
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
   readonly onStalledInterrupt: (() => void) | undefined;
@@ -361,8 +362,8 @@ export interface PublicAppAssemblyRequest<State> {
 
 /** What the assembled app tells its owner about the output, and what it awaits before it closes. */
 function outputCallbacks<State>(request: PublicAppAssemblyRequest<State>) {
-  const { finishOutput, onAcceptedAppliedCommit, onAcceptedMotionCommit } = request;
-  return { finishOutput, onAcceptedAppliedCommit, onAcceptedMotionCommit };
+  const { capturedRows, finishOutput, onAcceptedAppliedCommit, onAcceptedMotionCommit } = request;
+  return { capturedRows, finishOutput, onAcceptedAppliedCommit, onAcceptedMotionCommit };
 }
 
 export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State>): Readonly<{
