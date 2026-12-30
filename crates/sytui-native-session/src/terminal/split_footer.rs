@@ -134,20 +134,21 @@ impl SplitFooter {
         out.extend_from_slice(AUTOWRAP);
         out.extend_from_slice(b"\x1b[0m");
         let caret = bytes::shows_caret(frame);
-        if caret && drawn.clipped {
+        if caret == Some(true) && drawn.clipped {
             // Its cell is below the footer; the frame that follows the resize shows it.
             out.extend_from_slice(b"\x1b[?25l");
         }
-        if !caret || drawn.clipped {
-            bytes::to_top(&mut out, self.cursor.row);
-            self.cursor = Cell::default();
-            self.caret = None;
-            self.park(&mut out);
-        } else {
+        self.repaint = false;
+        if caret == Some(true) && !drawn.clipped {
             self.caret = Some(self.cursor);
             self.hold_last_row(&mut out, size.1);
+        } else {
+            // A frame that does not touch the caret, such as an empty one, leaves it where it is.
+            self.caret = self.caret.filter(|_| caret.is_none() && complete.is_none());
+            bytes::to_top(&mut out, self.cursor.row);
+            self.cursor = Cell::default();
+            self.park(&mut out);
         }
-        self.repaint = false;
         out
     }
 
