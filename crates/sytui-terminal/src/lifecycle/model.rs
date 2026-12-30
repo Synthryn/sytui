@@ -472,6 +472,10 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) pixel_mouse: bool,
     /// The DECSCUSR number of the cursor shape the terminal showed before the app drew.
     pub(super) reported_cursor_shape: Option<u8>,
+    /// The background to write back; `None` for the terminal's configured one.
+    pub(super) outer_background: Option<[u8; 3]>,
+    /// The Kitty keyboard flags to write back.
+    pub(super) outer_key_flags: u8,
     /// The OSC 22 name the terminal holds; empty while it shows its own pointer.
     pub(super) pointer_shape: &'static str,
     pub(super) control_retry: u16,

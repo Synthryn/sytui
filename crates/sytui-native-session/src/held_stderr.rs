@@ -26,7 +26,8 @@ const LIMIT: u64 = 1_048_576;
 const FILE_LIMIT: u64 = 8 * LIMIT;
 const TRIM_INTERVAL: Duration = Duration::from_secs(2);
 
-// The restore bytes go out first: the shell may already be drawing its next prompt. Then, at once,
+// Each line it reads replaces what this process has changed on the terminal since the last one; one
+// cut short by the death does not count. The restore bytes go out first: the shell may already be drawing its next prompt. Then, at once,
 // the line mode, and last the held bytes, their lines ending in CR LF in case the mode stays.
 //
 // The line mode is touched only where no shell's line editor can be waiting for input: the app
@@ -40,9 +41,9 @@ const TRIM_INTERVAL: Duration = Duration::from_secs(2);
 // shortcut: `dash -i` does not put back the modes of its own killed job, and nothing here does;
 // tell it from shells with a line editor if that matters.
 const WATCHER: &str = r#"
-read -r _
+while IFS= read -r line; do HELD_CHANGES=$line; done
 trap '' TTOU
-printf '%s' "$HELD_RESTORE"
+printf '%s%s' "$HELD_RESTORE" "$HELD_CHANGES"
 # The pipe is done with. `stty` asks its standard input, and inside `$(…)` standard output is no
 # longer the terminal.
 exec <&1
@@ -81,6 +82,20 @@ struct Moved {
 
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
 
+/// The controls that undo what the session has changed on the terminal. Locked before `HELD`.
+static CHANGES: Mutex<String> = Mutex::new(String::new());
+
+/// Has `bytes`, which are controls without a line feed, written after the restore bytes should the
+/// process die, in place of the ones given before.
+pub(crate) fn note_changes(bytes: &[u8]) {
+    let mut changes = lock(&CHANGES);
+    *changes = String::from_utf8_lossy(bytes).into_owned();
+    if let Some(pipe) = lock(&HELD).as_mut().and_then(|held| held.watcher.stdin.as_mut()) {
+        // A watcher that is gone writes nothing either way.
+        drop(pipe.write_all(format!("{changes}\n").as_bytes()));
+    }
+}
+
 /// Watches for the process dying while its standard output is a terminal, and points descriptor 2
 /// at a file when it is that same terminal.
 ///
@@ -92,6 +107,7 @@ static HELD: Mutex<Option<Held>> = Mutex::new(None);
 /// Returns the operating-system error when the file or the watcher cannot be started or the
 /// descriptor moved.
 pub fn hold_stderr(restore: String) -> io::Result<bool> {
+    let changes = lock(&CHANGES);
     let mut held = lock(&HELD);
     if let Some(held) = held.as_ref() {
         return Ok(held.stderr.is_some());
@@ -101,7 +117,7 @@ pub fn hold_stderr(restore: String) -> io::Result<bool> {
     }
     let terminal = rustix::io::fcntl_dupfd_cloexec(rustix::stdio::stdout(), 3)?;
     if !stderr_is_output_terminal()? {
-        let watcher = watch(restore, terminal, Stdio::null())?;
+        let watcher = watch(restore, &changes, terminal, Stdio::null())?;
         *held = Some(Held { watcher, stderr: None });
         return Ok(false);
     }
@@ -114,7 +130,7 @@ pub fn hold_stderr(restore: String) -> io::Result<bool> {
             drop(trim(&growing));
         }
     })?;
-    let mut watcher = watch(restore, terminal.try_clone()?, reader.into())?;
+    let mut watcher = watch(restore, &changes, terminal.try_clone()?, reader.into())?;
     if let Err(error) = rustix::stdio::dup2_stderr(&file) {
         stop(&mut watcher);
         return Err(error.into());
@@ -124,13 +140,14 @@ pub fn hold_stderr(restore: String) -> io::Result<bool> {
 }
 
 /// The shell process that gives `terminal` back once this process's end of its pipe closes.
-fn watch(restore: String, terminal: OwnedFd, held: Stdio) -> io::Result<Child> {
+fn watch(restore: String, changes: &str, terminal: OwnedFd, held: Stdio) -> io::Result<Child> {
     Command::new("/bin/sh")
         .args(["-c", WATCHER])
         .env("PATH", "/usr/bin:/bin")
         .env("LC_ALL", "C")
         .env("HELD_LIMIT", LIMIT.to_string())
         .env("HELD_RESTORE", restore)
+        .env("HELD_CHANGES", changes)
         .env("HELD_GROUP", group_shared_with_parent())
         .stdin(Stdio::piped())
         .stdout(terminal)

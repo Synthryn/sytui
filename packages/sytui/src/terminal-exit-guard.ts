@@ -2,6 +2,7 @@ import { writeSync } from "node:fs";
 import {
   LEAVE_ALTERNATE_SCREEN,
   releaseHeldOutput,
+  RESET_CHANGES,
   RESTORE_MODES,
   terminalLent,
 } from "./host/held-output.ts";
@@ -35,7 +36,11 @@ export function guardTerminalUntilExit(
       writeRestore(RESTORE_MODES);
       // The session leaves the screen it entered. Leaving a screen that was never entered would
       // move the cursor of an inline app.
-      if (!closeSession(ownedSession()) && alternateScreen) writeRestore(LEAVE_ALTERNATE_SCREEN);
+      const session = ownedSession();
+      if (session === null || !closeSession(session)) {
+        if (session !== null) writeRestore(RESET_CHANGES);
+        if (alternateScreen) writeRestore(LEAVE_ALTERNATE_SCREEN);
+      }
     }
     // After the bytes: the console needs its changed modes to read them.
     try {
@@ -65,8 +70,7 @@ function writeRestore(bytes: string): void {
 }
 
 /** Whether the session gave the terminal back. */
-function closeSession(session: { dispose(): void } | null): boolean {
-  if (session === null) return false;
+function closeSession(session: { dispose(): void }): boolean {
   try {
     disposeNativeSessionWithRetry(session, DISPOSE_WINDOW_MS);
     return true;

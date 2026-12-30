@@ -327,6 +327,25 @@ fn restore_writes_back_the_cursor_shape_the_terminal_named_and_resets_its_backgr
 }
 
 #[test]
+fn restore_puts_back_what_a_program_had_set_before() {
+    const BACK: &[u8] = b"\x1b]11;#203050\x1b\\\x1b[2 q";
+    let io = FakeTerminalIo::default();
+    let platform = FakeTerminalPlatform::default();
+    let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+    session.set_reported_cursor_shape(2);
+    session.set_outer_background(Some([0x20, 0x30, 0x50]));
+    assert_eq!(session.changed_settings().restore_bytes(), b"", "nothing is changed yet");
+    // The first frame gives the cursor its configured shape, which is not the one found.
+    session.write_frame(b"\x1b[0 q\x1b]11;#101418\x1b\\").expect("frame");
+    assert_eq!(session.changed_settings().restore_bytes(), BACK);
+    let written = session.io().output().len();
+    session.restore().expect("restore");
+    let restored = &session.io().output()[written..];
+    assert!(restored.windows(BACK.len()).any(|bytes| bytes == BACK), "{restored:?}");
+    assert_eq!(session.changed_settings().restore_bytes(), b"");
+}
+
+#[test]
 fn restore_releases_a_scroll_region_a_cut_frame_left() {
     let released = |frame: &[u8]| {
         let io = FakeTerminalIo::default();

@@ -1,6 +1,7 @@
 //! Mouse mode acquisition, release and terminal restoration.
 
 use super::bidi::BIDI_LAYOUT_ENABLE;
+use super::changed::{background_bytes, cursor_shape_bytes};
 use super::model::{
     CutOutput, LifecycleState, Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR,
     RETRY_FOCUS_REPORTING, RETRY_INPUT_LEASE, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
@@ -10,9 +11,8 @@ use super::model::{
 use super::mouse_encoding::mouse_tracking_bytes;
 use crate::config::shift_click_reported;
 use crate::output::{
-    ENABLE_AUTOWRAP, END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_BACKGROUND_COLOR,
-    RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_SCROLL_REGION, RESET_SIDE_MARGINS, RESET_STYLE,
-    SHOW_CURSOR, STRING_TERMINATOR,
+    ENABLE_AUTOWRAP, END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR,
+    RESET_SCROLL_REGION, RESET_SIDE_MARGINS, RESET_STYLE, SHOW_CURSOR, STRING_TERMINATOR,
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
@@ -27,7 +27,6 @@ use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 const PASTE_ENABLE: &[u8] = b"\x1b[?2004h\x1b[>4;1m";
 const PASTE_DISABLE: &[u8] = b"\x1b[?2004l\x1b[>4m";
 const PASTE_AND_KEYS_ENABLE: &[u8] = b"\x1b[?2004h\x1b[=5;1u";
-const PASTE_AND_KEYS_DISABLE: &[u8] = b"\x1b[?2004l\x1b[=0;1u";
 const KEYBOARD_DISAMBIGUATE: &[u8] = b"\x1b[>4m\x1b[=5;1u";
 /// DEC focus reporting (`?1004h` / `?1004l`).
 const FOCUS_REPORTING_ENABLE: &[u8] = b"\x1b[?1004h";
@@ -157,7 +156,7 @@ where
         if self.input_lease && self.control_retry & RETRY_INPUT_LEASE == 0 {
             return Ok(());
         }
-        match self.write_control_for(self.input_lease_bytes(true), true) {
+        match self.write_control_for(self.input_lease_bytes(), true) {
             Ok(()) => {
                 self.input_lease = true;
                 self.control_retry &= !RETRY_INPUT_LEASE;
@@ -195,12 +194,17 @@ where
         self.keyboard_confirmed && self.input_lease
     }
 
-    const fn input_lease_bytes(&self, enabled: bool) -> &'static [u8] {
-        match (enabled, self.keyboard_confirmed) {
-            (true, true) => PASTE_AND_KEYS_ENABLE,
-            (true, false) => PASTE_ENABLE,
-            (false, true) => PASTE_AND_KEYS_DISABLE,
-            (false, false) => PASTE_DISABLE,
+    const fn input_lease_bytes(&self) -> &'static [u8] {
+        if self.keyboard_confirmed { PASTE_AND_KEYS_ENABLE } else { PASTE_ENABLE }
+    }
+
+    /// The main screen's keyboard flags may belong to the program that started this one, so the ones
+    /// found at start are written back.
+    fn input_release_bytes(&self) -> Vec<u8> {
+        if self.keyboard_confirmed {
+            format!("\x1b[?2004l\x1b[={};1u", self.outer_key_flags).into_bytes()
+        } else {
+            PASTE_DISABLE.to_vec()
         }
     }
 
@@ -220,7 +224,7 @@ where
             (self.intent.cursor_hidden, &b"\x1b[?25l"[..]),
             (self.mouse_tracking, mouse_tracking_bytes(true, shift_click_reported())),
             (self.sgr_mouse, self.sgr_mouse_bytes(true)),
-            (self.input_lease, self.input_lease_bytes(true)),
+            (self.input_lease, self.input_lease_bytes()),
             (self.focus_reporting, FOCUS_REPORTING_ENABLE),
             (self.color_scheme_reports, COLOR_SCHEME_REPORTS_ENABLE),
             (self.bidi_layout, BIDI_LAYOUT_ENABLE),
@@ -572,7 +576,7 @@ where
             }
         }
         if self.pending_input_lease() {
-            match self.write_control(self.input_lease_bytes(false)) {
+            match self.write_control(&self.input_release_bytes()) {
                 Ok(()) => {
                     self.input_lease = false;
                     self.control_retry &= !RETRY_INPUT_LEASE;
@@ -650,8 +654,7 @@ where
             || self.output.cursor_hidden()
             || self.output.cursor_colored()
             || self.output.background_colored()
-            || self.output.cursor_shaped()
-            || (self.reported_cursor_shape.is_some() && self.output.cursor_reshaped())
+            || self.shape_to_restore().is_some()
             || self.output.scroll_region()
             || self.output.side_margins()
             || self.output.autowrap_off()
@@ -691,11 +694,12 @@ where
                 }
             }
         }
-        if self.output.background_colored()
-            && let Err(error) = self.write_control(RESET_BACKGROUND_COLOR)
-        {
-            self.control_retry |= RETRY_OUTPUT;
-            return Err(error.error);
+        if self.output.background_colored() {
+            if let Err(error) = self.write_control(&background_bytes(self.outer_background)) {
+                self.control_retry |= RETRY_OUTPUT;
+                return Err(error.error);
+            }
+            self.output.background_restored();
         }
         if self.output.cursor_colored()
             && let Err(error) = self.write_control(RESET_CURSOR_COLOR)
@@ -703,15 +707,8 @@ where
             self.control_retry |= RETRY_OUTPUT;
             return Err(error.error);
         }
-        if self.output.cursor_shaped()
-            || (self.reported_cursor_shape.is_some() && self.output.cursor_reshaped())
-        {
-            // The shape the terminal named at start, else the one it is configured with.
-            let reset = match self.reported_cursor_shape {
-                Some(shape) => [0x1b, b'[', b'0' + shape, b' ', b'q'],
-                None => RESET_CURSOR_SHAPE,
-            };
-            if let Err(error) = self.write_control(&reset) {
+        if let Some(shape) = self.shape_to_restore() {
+            if let Err(error) = self.write_control(&cursor_shape_bytes(shape)) {
                 self.control_retry |= RETRY_OUTPUT;
                 return Err(error.error);
             }

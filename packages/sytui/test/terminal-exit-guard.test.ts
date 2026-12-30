@@ -13,18 +13,21 @@ vi.mock("node:fs", async (importOriginal) => ({
 vi.mock("../src/host/native-loader.ts", () => ({ restoreNativeConsole: gone }));
 
 /** The listener `guardTerminalUntilExit` would run when the process exits. */
-function exitRestore(alternateScreen: boolean): NodeJS.ExitListener | undefined {
+function exitRestore(
+  alternateScreen: boolean,
+  session: { dispose(): void } | null = null,
+): NodeJS.ExitListener | undefined {
   const before = process.listeners("exit");
-  const release = guardTerminalUntilExit(alternateScreen);
+  const release = guardTerminalUntilExit(alternateScreen, () => session);
   const [restore] = process.listeners("exit").filter((listener) => !before.includes(listener));
   release();
   return restore;
 }
 
 /** What the listener writes to the terminal. */
-function restored(alternateScreen: boolean): string {
+function restored(alternateScreen: boolean, session: { dispose(): void } | null = null): string {
   write.mockReset();
-  exitRestore(alternateScreen)?.call(process, 0);
+  exitRestore(alternateScreen, session)?.call(process, 0);
   return write.mock.calls
     .filter(([descriptor]) => descriptor === 1)
     .map(([, text]) => text)
@@ -41,11 +44,19 @@ describe("the exit guard", () => {
   });
 
   // Freeing the scroll region homes the cursor, which would move an inline app's.
-  it("gives back the background, and the margins and scroll region only on the alternate screen", () => {
+  it("gives back the margins and scroll region only on the alternate screen", () => {
     const inline = restored(false);
-    expect(inline).toContain("\u001b]111\u001b\\");
     expect(inline).not.toContain("\u001b[r");
     // A pane scroll cut short leaves side margins; they go before the region that homes the cursor.
     expect(restored(true)).toContain("\u001b[?69l\u001b[r\u001b[?1049l");
+  });
+
+  // The session puts back what the shell had set, which the settings may not say.
+  it("resets colours and the cursor's shape only for a session that could not", () => {
+    const reset = "\u001b[0 q\u001b]112\u001b\\\u001b]111\u001b\\";
+    for (const alternateScreen of [false, true]) {
+      expect(restored(alternateScreen, { dispose: () => undefined })).not.toContain(reset);
+      expect(restored(alternateScreen, { dispose: gone })).toContain(reset);
+    }
   });
 });

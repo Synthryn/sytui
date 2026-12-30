@@ -14,7 +14,7 @@ const LEAVE_ALT = "\u001b[?1049l";
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
-async function start(t, mode, nodeOptions = []) {
+async function start(t, mode, nodeOptions = [], onStart = () => undefined) {
   assert.ok(nodePty, "node-pty is required");
   // Under a shell, as a user runs it: a process that leads the terminal's session takes the
   // terminal with it when it dies, and nothing can be printed afterwards.
@@ -30,6 +30,7 @@ async function start(t, mode, nodeOptions = []) {
       name: "xterm-256color",
     },
   );
+  onStart(terminal);
   const run = { output: "", exited: false };
   terminal.onData((chunk) => {
     run.output += chunk;
@@ -41,6 +42,33 @@ async function start(t, mode, nodeOptions = []) {
     if (!run.exited) terminal.kill("SIGKILL");
   });
   return run;
+}
+
+/** Answers as a terminal whose shell has set colours, a steady cursor and keyboard flags. */
+function answerAsThemed(terminal) {
+  const answers = [
+    ["\u001b]11;?\u001b\\", () => `\u001b]11;${background}\u001b\\`],
+    ["\u001b[?u", () => "\u001b[?9u"],
+    ["\u001bP$q q\u001b\\", () => "\u001bP1$r2 q\u001b\\"],
+    ["\u001b[c", () => "\u001b[?62;22c"],
+    ["\u001b]111\u001b\\", () => ((background = "rgb:0000/0000/0000"), "")],
+  ];
+  let background = "rgb:2020/3030/5050";
+  let pending = "";
+  terminal.onData((chunk) => {
+    pending += chunk;
+    for (;;) {
+      const found = answers
+        .map(([question, answer]) => ({ at: pending.indexOf(question), question, answer }))
+        .filter(({ at }) => at !== -1)
+        .toSorted((a, b) => a.at - b.at)[0];
+      if (found === undefined) break;
+      pending = pending.slice(found.at + found.question.length);
+      const answer = found.answer();
+      if (answer !== "") terminal.write(answer);
+    }
+    pending = pending.slice(-16);
+  });
 }
 
 async function seen(t, run, text) {
@@ -111,6 +139,40 @@ test("a killed app leaves no mode on and the line mode as it was", { skip }, asy
     assert.match(restored, new RegExp(`(^|\\s)${flag}(\\s|$)`, "m"), `${flag} is off`);
   }
 });
+
+// What a shell theme had set is not what the terminal's settings say.
+for (const [mode, ending] of [
+  ["close", "a normal exit"],
+  ["exit", "process.exit()"],
+  ["kill", "a kill"],
+  ["split-exit", "process.exit() in a split footer"],
+  ["split-kill", "a kill in a split footer"],
+]) {
+  test(
+    `the shell's colours, cursor and keyboard flags are back after ${ending}`,
+    { skip },
+    async (t) => {
+      const run = await start(t, mode, [], answerAsThemed);
+      await until(
+        t.signal,
+        () => run.exited,
+        () => "no exit",
+      );
+      const last = (pattern) =>
+        [...run.output.replaceAll("\u001b", "<ESC>").matchAll(pattern)].at(-1)?.[0];
+      if (!mode.startsWith("split")) {
+        assert.ok(run.output.includes("\u001b]11;#1014"), "the page set no background");
+        assert.equal(last(/<ESC>\]11(?:1|;#\w+)/g), "<ESC>]11;#203050");
+      } else {
+        assert.ok(!run.output.includes("\u001b]111"), "the background was never changed");
+      }
+      assert.ok(!run.output.includes("\u001b]112"), "the cursor colour was never changed");
+      assert.equal(last(/<ESC>\[\d q/g), "<ESC>[2 q");
+      assert.equal(last(/<ESC>\[=\d+;1u/g), "<ESC>[=9;1u");
+      assert.ok(!run.output.includes("\u001b[<u"), "nothing was pushed");
+    },
+  );
+}
 
 // A script that starts the app again shares its process group with it, like the killed one did.
 test("a killed app that a script starts again keeps its raw mode", { skip }, async (t) => {

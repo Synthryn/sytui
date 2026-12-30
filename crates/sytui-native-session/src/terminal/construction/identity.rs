@@ -79,6 +79,11 @@ impl NativeTerminal {
         self.write_envelope(&envelope, None, envelope.len().max(1), &cancel).map(|_| ())
     }
 
+    /// Take in an answer about the terminal itself; returns whether it was one.
+    pub(super) fn take_identity_answer(&mut self, record: &TerminalInputEvent) -> bool {
+        self.take_configured_background(record) || self.identity.observe(record)
+    }
+
     /// Whether `record` says the terminal's colours may have changed: its own report, or the
     /// window coming back into focus where the terminal has no such report.
     pub(super) fn may_change_default_colors(&self, record: &TerminalInputEvent) -> bool {
@@ -127,12 +132,14 @@ impl NativeTerminal {
                 BindingError::invalid_state(format!("native bidi layout failed: {error}"))
             })?;
         }
-        if self.identity.keyboard_protocol() {
+        if let Some(flags) = self.identity.keyboard_flags() {
             match &mut self.backend {
                 NativeTerminalBackend::Physical { session, .. } => {
+                    session.set_outer_key_flags(flags);
                     session.confirm_keyboard_protocol()
                 }
                 NativeTerminalBackend::Injected { session, .. } => {
+                    session.set_outer_key_flags(flags);
                     session.confirm_keyboard_protocol()
                 }
             }
@@ -151,6 +158,7 @@ impl NativeTerminal {
         {
             session.set_reported_cursor_shape(shape);
         }
+        self.follow_own_background();
         self.follow_terminal_name()?;
         // Over SSH nothing but its answers tells Apple Terminal, so the first graphics question
         // is dropped here, before it is written.
