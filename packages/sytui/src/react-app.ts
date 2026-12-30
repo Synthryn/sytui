@@ -393,7 +393,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       if (running.textSelection !== undefined) {
         const answered = { capabilities: running.capabilities };
         stopCopyOnSelect = installCopyOnSelect(running.textSelection, running.clipboard, () =>
-          copiesOnSelect(config.copyOnSelect, config.copyHosts, detectEnvironment(answered)),
+          copiesOnSelect(config, detectEnvironment(answered)),
         );
       }
       // Render once the app exists: the first effects may already use the hooks.
