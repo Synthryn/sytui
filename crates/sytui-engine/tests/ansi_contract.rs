@@ -558,12 +558,12 @@ fn caret_color_sets_the_cursor_colour_after_the_cursor_is_shown() {
 }
 
 #[test]
-fn caret_color_is_restated_with_the_caret_and_reset_when_dropped() {
+fn caret_color_is_said_on_change_and_reset_when_dropped() {
     let before = screen("ab", 4, 1, caret(0));
     let after = screen("ac", 4, 1, caret(0));
     let orange = Some([0xff, 0x88, 0x00]);
-    let restated = encode_colored(&before, &after, (orange, orange), true);
-    assert_eq!(restated.matches("\x1b]12;#ff8800\x1b\\").count(), 1, "{restated:?}");
+    let unchanged = encode_colored(&before, &after, (orange, orange), true);
+    assert!(unchanged.contains("\x1b[?25h") && !unchanged.contains("\x1b]12;"), "{unchanged:?}");
     let dropped = encode_colored(&before, &after, (None, orange), true);
     assert!(dropped.contains("\x1b]112\x1b\\"), "{dropped:?}");
     let hidden = screen("ac", 4, 1, TextLayoutOptions::default());
