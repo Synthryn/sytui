@@ -115,7 +115,7 @@ where
             output: OutputState::default(),
             reported_cursor_shape: None,
             output_fenced: false,
-            output_cut: false,
+            output_cut: None,
             suspend_snapshot: None,
             restore_on_drop: true,
             probes,
@@ -231,7 +231,7 @@ where
             output: OutputState::default(),
             reported_cursor_shape: None,
             output_fenced: false,
-            output_cut: false,
+            output_cut: None,
             suspend_snapshot: None,
             restore_on_drop: true,
             probes,
@@ -460,7 +460,7 @@ where
         F: FnMut() -> bool,
         C: FnMut(usize),
     {
-        self.output_cut = false;
+        self.output_cut = None;
         self.ensure_output_ready(Operation::Write)?;
         if bytes.len() > policy.maximum_bytes || policy.maximum_writes == 0 {
             return Err(SessionError::WriteLimitExceeded { bytes: 0, writes: 0 });
@@ -474,11 +474,11 @@ where
         let waits = policy.retry_deadline_ms > 0;
         while offset < bytes.len() {
             if cancelled() {
-                self.abort_interrupted_output(offset > 0);
+                self.cut_frame_short(bytes, offset);
                 return Err(SessionError::WriteCancelled);
             }
             if writes >= policy.maximum_writes {
-                self.abort_interrupted_output(offset > 0);
+                self.cut_frame_short(bytes, offset);
                 return Err(SessionError::WriteLimitExceeded { bytes: offset, writes });
             }
             let result = self.io.write(&bytes[offset..]);
@@ -488,12 +488,12 @@ where
                 Ok(_) => {
                     self.output.observe(&bytes[offset..]);
                     progress(bytes.len());
-                    self.abort_interrupted_output(true);
+                    self.cut_frame_short(bytes, bytes.len());
                     return Err(SessionError::Io(TerminalIoError::Failed));
                 }
                 Err(TerminalIoError::WouldBlock) => {
                     if cancelled() {
-                        self.abort_interrupted_output(offset > 0);
+                        self.cut_frame_short(bytes, offset);
                         return Err(SessionError::WriteCancelled);
                     }
                     writes -= usize::from(waits);
@@ -507,17 +507,17 @@ where
                     if waits {
                         self.report_output_stalled();
                     }
-                    self.abort_interrupted_output(offset > 0);
+                    self.cut_frame_short(bytes, offset);
                     return Err(SessionError::Io(TerminalIoError::WouldBlock));
                 }
                 Err(error) => {
-                    self.abort_interrupted_output(offset > 0);
+                    self.cut_frame_short(bytes, offset);
                     return Err(SessionError::Io(error));
                 }
             };
             if written == 0 {
                 if cancelled() {
-                    self.abort_interrupted_output(offset > 0);
+                    self.cut_frame_short(bytes, offset);
                     return Err(SessionError::WriteCancelled);
                 }
                 writes -= usize::from(waits);
@@ -529,7 +529,7 @@ where
                 if waits {
                     self.report_output_stalled();
                 }
-                self.abort_interrupted_output(offset > 0);
+                self.cut_frame_short(bytes, offset);
                 return Err(SessionError::Io(TerminalIoError::WouldBlock));
             }
             self.output.observe(&bytes[offset..offset + written]);
@@ -538,11 +538,11 @@ where
             retry_deadline = super::model::retry_deadline(policy.retry_deadline_ms);
         }
         if cancelled() {
-            self.abort_interrupted_output(offset > 0);
+            self.cut_frame_short(bytes, offset);
             return Err(SessionError::WriteCancelled);
         }
         if let Err(error) = self.io.flush() {
-            self.abort_interrupted_output(true);
+            self.cut_frame_short(bytes, bytes.len());
             return Err(SessionError::Io(error));
         }
         Ok(WriteReceipt { bytes: offset, writes })

@@ -352,7 +352,7 @@ pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [PaintedRo
 }
 
 /// Bytes of the control sequence, command string, or run of text that `rest` starts with.
-fn token_length(rest: &[u8]) -> usize {
+pub(super) fn token_length(rest: &[u8]) -> usize {
     if rest.first() != Some(&0x1b) {
         return rest.iter().position(|&byte| byte == 0x1b).unwrap_or(rest.len());
     }
@@ -366,6 +366,14 @@ fn token_length(rest: &[u8]) -> usize {
             .iter()
             .position(|&byte| byte == 0x07 || byte == 0x1b)
             .map_or(rest.len(), |end| end + 3 + usize::from(rest[end + 2] == 0x1b)),
+        // Any other string goes on over BEL. One wrapped for tmux has each ESC in it twice.
+        Some(b'_' | b'P' | b'^') => {
+            let mut end = 2;
+            while end < rest.len() && !rest[end..].starts_with(b"\x1b\\") {
+                end += 1 + usize::from(rest[end..].starts_with(b"\x1b\x1b"));
+            }
+            rest.len().min(end + 2)
+        }
         _ => rest.len().min(2),
     }
 }
@@ -387,7 +395,7 @@ fn sized_width(block: &[u8]) -> u16 {
 }
 
 /// Columns a run of printed text takes.
-fn text_width(text: &str) -> usize {
+pub(super) fn text_width(text: &str) -> usize {
     if text.is_ascii() {
         return text.len();
     }

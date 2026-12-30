@@ -258,14 +258,16 @@ impl NativeTerminal {
             // Cleaning up after a failed write resets the background: the next frame sets it again.
             self.margin_colour = None;
         }
-        let (output_fenced, output_cut) = match &self.backend {
+        let (output_fenced, cut) = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
-                (session.output_is_fenced(), session.output_was_cut())
+                (session.output_is_fenced(), session.take_cut_output())
             }
             NativeTerminalBackend::Injected { session, .. } => {
-                (session.output_is_fenced(), session.output_was_cut())
+                (session.output_is_fenced(), session.take_cut_output())
             }
         };
+        let output_cut = cut.is_some();
+        self.cut_output = cut.filter(|_| self.split_footer.is_some());
         if matches!(
             result,
             Err(SessionError::Io(TerminalIoError::WouldBlock) | SessionError::OutputFenced)

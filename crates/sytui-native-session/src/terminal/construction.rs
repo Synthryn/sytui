@@ -303,6 +303,7 @@ impl NativeTerminal {
             logged_route: None,
             resize_generation: 0,
             split_footer: None,
+            cut_output: None,
             released: false,
             graphics_reupload_generation: 0,
             painted_route: None,

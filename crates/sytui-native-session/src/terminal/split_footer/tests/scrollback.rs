@@ -10,6 +10,7 @@ use super::screen::{Emulated, Screen};
 use super::{SplitFooterSettings, answer, footer_of};
 use crate::terminal::{NativeTerminal, NativeTerminalBackend};
 
+mod cuts;
 mod random;
 mod refusals;
 mod resizes;
