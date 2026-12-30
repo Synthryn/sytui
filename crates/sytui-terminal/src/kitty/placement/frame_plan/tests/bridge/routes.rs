@@ -4,6 +4,9 @@ use super::*;
 fn fresh_visibility_recomputes_subcell_offset_even_when_footprint_is_unchanged() {
     let (text, graphics) = interactive_proof();
     let mut initial = bridge_plan(ClipRect::new(0, 0, 16, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    initial.resources[0].width = 16;
+    initial.resources[0].height = 16;
+    initial.resources[0].rgba = vec![255; 16 * 16 * 4];
     let mut bridge = KittyFrameBridge::new();
     let (next, first) =
         bridge.prepare(b"", &initial, Some(&text), Some(&graphics)).expect("initial frame");

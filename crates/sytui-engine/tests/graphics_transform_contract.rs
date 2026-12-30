@@ -213,17 +213,17 @@ fn a_flat_box_moves_as_one_surface_and_leaves_no_cells_behind() {
     assert_eq!(surfaces(&moved), [(CARD_LEFT + 16, 0, CARD_WIDTH, 64)]);
     assert!(!cells_fill_the_layout_box(&moved), "the cell fill stayed at the layout box");
 
-    // 5 px right, half as wide about the moved centre (x 117): pixels 101..133, on a
-    // surface that spans the whole cells they touch (96..136).
+    // 5 px right, half as wide about the moved centre (x 117): pixels 101..133.
     let scaled = kitty_frame(&mut flat_scene(&[("translate", "5 0 0 0 0 0"), ("scale", "0.5 1")]));
-    assert_eq!(surfaces(&scaled), [(96, 0, 40, 64)]);
+    assert_eq!(surfaces(&scaled), [(101, 0, 32, 64)]);
     assert!(!cells_fill_the_layout_box(&scaled), "the cell fill stayed at the layout box");
     let [surface] = scaled.graphics().resources() else {
         panic!("{:?}", scaled.graphics().resources().len())
     };
-    let opaque: Vec<usize> =
-        (0..40).filter(|x| surface.rgba().get(x * 4 + 3) == Some(&u8::MAX)).collect();
-    assert_eq!(opaque, (5..37).collect::<Vec<_>>(), "the fill sits at pixels 101..133");
+    assert!(
+        surface.rgba().iter().skip(3).step_by(4).all(|alpha| *alpha == u8::MAX),
+        "the fill takes every pixel of its surface"
+    );
 }
 
 #[test]
@@ -261,10 +261,34 @@ fn a_transform_that_moves_no_pixel_leaves_a_flat_box_cells() {
 }
 
 #[test]
+fn a_box_moved_pixel_by_pixel_keeps_its_images_and_looks_like_a_fresh_drawing() {
+    let images = |frame: &CommittedFrame| {
+        frame
+            .graphics()
+            .resources()
+            .iter()
+            .map(sytui_engine::GraphicsFrameResource::resource)
+            .collect::<BTreeSet<_>>()
+    };
+    let mut engine = scene_with_child(&[("translate", "1 1 0 0 0 0")], true);
+    let first = images(&kitty_frame(&mut engine));
+    assert_eq!(first.len(), 2, "the card and its child");
+    for step in 2..=61 {
+        let translate = format!("{step} 0 0 {step} 0 0");
+        amend(&mut engine, vec![style(handle(3), "translate", text(&translate))]);
+        let moved = kitty_frame(&mut engine);
+        assert_eq!(images(&moved), first, "step {step} needs no new image");
+        let fresh = kitty_frame(&mut scene_with_child(&[("translate", &translate)], true));
+        assert_eq!(moved.graphics().placements(), fresh.graphics().placements(), "step {step}");
+        assert_eq!(moved.screen(), fresh.screen(), "step {step}");
+    }
+}
+
+#[test]
 fn a_one_pixel_move_makes_a_flat_box_a_surface() {
-    // Pixels 81..145, on the whole cells they touch.
+    // Pixels 81..145.
     let frame = kitty_frame(&mut flat_scene(&[("translate", "1 0 0 0 0 0")]));
-    assert_eq!(surfaces(&frame), [(CARD_LEFT, 0, CARD_WIDTH + 8, 64)]);
+    assert_eq!(surfaces(&frame), [(CARD_LEFT + 1, 0, CARD_WIDTH, 64)]);
     assert!(!cells_fill_the_layout_box(&frame), "the cell fill stayed at the layout box");
 }
 

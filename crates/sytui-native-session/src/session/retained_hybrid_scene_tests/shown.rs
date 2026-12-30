@@ -37,6 +37,8 @@ impl ShownPictures {
             let fields: BTreeMap<&str, &str> =
                 control.split(',').filter_map(|field| field.split_once('=')).collect();
             let number = |name| fields[name].parse::<i32>().expect("number");
+            // Kitty takes a source offset that is left out as zero.
+            let offset = |name| if fields.contains_key(name) { number(name) } else { 0 };
             let image = number("i");
             match (fields["a"], fields.get("d").copied()) {
                 ("t", _) => {
@@ -56,7 +58,7 @@ impl ShownPictures {
                     let shown = Shown {
                         resource: self.images[&image],
                         cursor: (row.parse().expect("row"), column.parse().expect("column")),
-                        source: (number("x"), number("y"), number("w"), number("h")),
+                        source: (offset("x"), offset("y"), number("w"), number("h")),
                     };
                     self.placements.insert(number("p"), (number("z"), shown));
                 }

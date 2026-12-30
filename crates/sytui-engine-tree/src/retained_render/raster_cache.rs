@@ -1,12 +1,15 @@
 use std::collections::BTreeMap;
 
 use super::raster_key::RasterKey;
+use super::text::Outset;
 use crate::{CacheCounters, GraphicsFrameResource};
 
 /// Decoded bytes the cache may retain across frames.
 pub(crate) const RASTER_CACHE_MAX_BYTES: usize = 32 * 1024 * 1024;
 /// Groups the cache may retain across frames, including blank ones.
 pub(crate) const RASTER_CACHE_MAX_ENTRIES: usize = 512;
+/// Texts whose ink the cache remembers before it starts over.
+const MAX_OUTSETS: usize = 4_096;
 
 /// Raster cache counters and current residency.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -71,6 +74,8 @@ struct Slot {
 pub(crate) struct RasterCache {
     slots: BTreeMap<RasterKey, Slot>,
     recency: BTreeMap<u64, RasterKey>,
+    /// How far the ink of texts reaches past their boxes, by what they draw.
+    outsets: BTreeMap<RasterKey, Outset>,
     tick: u64,
     max_bytes: usize,
     max_entries: usize,
@@ -88,6 +93,7 @@ impl RasterCache {
         Self {
             slots: BTreeMap::new(),
             recency: BTreeMap::new(),
+            outsets: BTreeMap::new(),
             tick: 0,
             max_bytes,
             max_entries,
@@ -97,6 +103,17 @@ impl RasterCache {
 
     pub(crate) const fn stats(&self) -> RasterCacheStats {
         self.stats
+    }
+
+    pub(super) fn outset(&self, text: RasterKey) -> Option<Outset> {
+        self.outsets.get(&text).copied()
+    }
+
+    pub(super) fn keep_outset(&mut self, text: RasterKey, outset: Outset) {
+        if self.outsets.len() >= MAX_OUTSETS {
+            self.outsets.clear();
+        }
+        self.outsets.insert(text, outset);
     }
 
     /// Return the cached output for `key` and mark it most recently used.

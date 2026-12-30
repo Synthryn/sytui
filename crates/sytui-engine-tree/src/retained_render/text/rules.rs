@@ -13,6 +13,26 @@ pub(super) struct Rules {
     pub(super) strikethrough: bool,
 }
 
+impl Rules {
+    fn thickness(device_scale: f32) -> i64 {
+        i64::saturating_from(device_scale.round()).max(1)
+    }
+
+    /// Rows from the baseline to the top of the underline.
+    fn drop(device_scale: f32) -> i64 {
+        i64::saturating_from((device_scale * 1.5).round()).max(1)
+    }
+
+    /// Rows from the baseline to the end of the underline, if there is one.
+    pub(super) fn depth(self, device_scale: f32) -> Option<i64> {
+        let bars = match self.underline? {
+            UnderlineStyle::Double | UnderlineStyle::Wavy => 3,
+            UnderlineStyle::Solid | UnderlineStyle::Dotted | UnderlineStyle::Dashed => 1,
+        };
+        Some(Self::drop(device_scale) + bars * Self::thickness(device_scale))
+    }
+}
+
 /// `baseline` is the glyph baseline row and `left`, `across` the span of the run.
 pub(super) fn draw_rules(
     canvas: &mut RasterCanvas,
@@ -22,13 +42,13 @@ pub(super) fn draw_rules(
     (left, baseline, across): (i64, i64, i64),
     mask: Option<&Mask>,
 ) -> Result<(), FramePipelineError> {
-    let thickness = i64::saturating_from(device_scale.round()).max(1);
+    let thickness = Rules::thickness(device_scale);
     if paint.rules.strikethrough {
         let above = i64::saturating_from(shaped.ascent() * device_scale * 0.3);
         fill_run_cells(canvas, paint.color, (left, baseline - above, across, thickness), mask)?;
     }
     let Some(style) = paint.rules.underline else { return Ok(()) };
-    let top = baseline + i64::saturating_from((device_scale * 1.5).round()).max(1);
+    let top = baseline + Rules::drop(device_scale);
     for (x, y, width) in marks(style, (left, across), thickness) {
         fill_run_cells(canvas, paint.color, (x, top + y, width, thickness), mask)?;
     }

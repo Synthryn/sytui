@@ -202,16 +202,38 @@ fn stale_resize_plan_preserves_the_published_graphics_candidate() {
 #[test]
 fn subcell_scroll_reissues_the_placement_for_a_changed_pixel_offset() {
     let (text, graphics) = proof();
-    let initial = bridge_plan(ClipRect::new(0, 0, 7, 16), Some(ClipRect::new(0, 0, 7, 16)));
+    let surface = |x| {
+        let bounds = ClipRect::new(x, 0, 7, 16);
+        let mut plan = bridge_plan(bounds, Some(bounds));
+        plan.resources[0].width = 7;
+        plan.resources[0].height = 16;
+        plan.resources[0].rgba = vec![255; 7 * 16 * 4];
+        plan
+    };
     let (bridge, _) = KittyFrameBridge::new()
-        .prepare(b"", &initial, Some(&text), Some(&graphics))
+        .prepare(b"", &surface(0), Some(&text), Some(&graphics))
         .expect("initial subcell placement");
-    let moved = bridge_plan(ClipRect::new(1, 0, 7, 16), Some(ClipRect::new(1, 0, 7, 16)));
     let (_, frame) =
-        bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("subcell movement");
+        bridge.prepare(b"", &surface(1), Some(&text), Some(&graphics)).expect("subcell movement");
     assert_eq!(
         frame.as_bytes(),
-        b"\x1b7\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,X=1,c=1,r=1,C=1,z=-1024\x1b\\\x1b8\x1b[5n"
+        b"\x1b7\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,w=7,h=16,X=1,C=1,z=-1024\x1b\\\x1b8\x1b[5n"
+    );
+}
+
+#[test]
+fn a_scaled_image_off_the_cell_grid_fills_its_cells_without_an_offset() {
+    let (text, graphics) = proof();
+    let bounds = ClipRect::new(1, 5, 7, 16);
+    let (_, frame) = KittyFrameBridge::new()
+        .prepare(b"", &bridge_plan(bounds, Some(bounds)), Some(&text), Some(&graphics))
+        .expect("frame");
+    let placement =
+        b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=2,C=1,z=-1024\x1b\\\x1b8\x1b[5n";
+    assert!(
+        frame.as_bytes().ends_with(placement),
+        "{:?}",
+        String::from_utf8_lossy(frame.as_bytes())
     );
 }
 
@@ -227,7 +249,7 @@ fn an_unscaled_surface_cut_inside_a_cell_is_placed_at_its_own_size() {
     let (_, frame) =
         KittyFrameBridge::new().prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
     let placement =
-        b"\x1b[1;3H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=5,w=16,h=16,Y=5,C=1,z=-1024\x1b\\\x1b8\x1b[5n";
+        b"\x1b[1;3H\x1b_Ga=p,q=1,i=1,p=1,y=5,w=16,h=16,Y=5,C=1,z=-1024\x1b\\\x1b8\x1b[5n";
     assert!(
         frame.as_bytes().ends_with(placement),
         "{:?}",

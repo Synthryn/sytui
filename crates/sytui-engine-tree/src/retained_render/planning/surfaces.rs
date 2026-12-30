@@ -17,7 +17,9 @@ use super::direct_groups::{
     DirectGroups, direct_group_opacity_coverage, direct_raster_groups,
     opacity_orders_covered_by_context,
 };
-use super::{align_to_cells, context_entries, drawn_text_orders, first_painter_position};
+use super::{
+    SurfaceGrid, context_entries, context_surface, drawn_text_orders, first_painter_position,
+};
 use crate::{
     EngineError, FramePipelineError, GraphicsBudget, GraphicsFramePlacement, GraphicsFramePlan,
     PaintOrder, PaintRect, PixelGeometry,
@@ -30,13 +32,12 @@ pub(super) fn direct_groups_within_budget<'a>(
     promotion: &crate::RasterPromotionPlan,
     promoted_source_orders: &BTreeSet<usize>,
     text: &TextRaster<'_>,
-    (geometry, budget): (&PixelGeometry, GraphicsBudget),
+    (grid, budget): (SurfaceGrid<'_>, GraphicsBudget),
 ) -> Result<DirectGroups<'a>, FramePipelineError> {
-    let split =
-        direct_raster_groups(order, promotion, promoted_source_orders, text, (geometry, true))?;
+    let split = direct_raster_groups(order, promotion, promoted_source_orders, text, (grid, true))?;
     let count = promotion.promotions().len().saturating_add(split.0.len());
     if count > budget.max_placements.min(budget.max_resources).min(budget.max_surfaces) {
-        direct_raster_groups(order, promotion, promoted_source_orders, text, (geometry, false))
+        direct_raster_groups(order, promotion, promoted_source_orders, text, (grid, false))
     } else {
         Ok(split)
     }
@@ -49,7 +50,7 @@ pub(super) fn raster_candidates<'p, 'o>(
     order: &PaintOrder<'o>,
     direct_graphics: &'p [DirectRasterGroup<'o>],
     text: &TextRaster<'_>,
-    cell: crate::PixelDimensions,
+    grid: SurfaceGrid<'_>,
 ) -> Result<Vec<Candidate<'p, 'o>>, FramePipelineError> {
     let mut candidates = Vec::new();
     for context in promotion.promotions() {
@@ -63,7 +64,7 @@ pub(super) fn raster_candidates<'p, 'o>(
         if !super::super::lowering::context_has_raster_output(context, order, text) {
             continue;
         }
-        let bounds = align_to_cells(context.bounds(), cell)?;
+        let bounds = context_surface(context, order, text, grid)?;
         let holes = holes(direct_graphics, order, context.context(), bounds);
         let key = raster_key(
             context_entries(context, order),
@@ -71,13 +72,13 @@ pub(super) fn raster_candidates<'p, 'o>(
             bounds,
             order,
             Some(text),
-            cell,
+            grid.cell(),
             Shared { corner: false, holes: &holes },
         );
         candidates.push(Candidate { source: Source::Context(context), bounds, key, holes });
     }
     for group in direct_graphics {
-        let bounds = align_to_cells(group.bounds, cell)?;
+        let bounds = grid.surface(group.bounds)?;
         let holes = holes(direct_graphics, order, group.context, bounds);
         let key = raster_key(
             group.drawn(order).iter(),
@@ -85,7 +86,7 @@ pub(super) fn raster_candidates<'p, 'o>(
             bounds,
             order,
             Some(text),
-            cell,
+            grid.cell(),
             Shared { corner: !group.inside.is_empty(), holes: &holes },
         );
         candidates.push(Candidate { source: Source::Group(group), bounds, key, holes });

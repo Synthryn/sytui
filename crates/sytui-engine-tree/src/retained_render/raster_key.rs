@@ -127,12 +127,23 @@ fn clip_shape(hasher: &mut KeyHasher, shape: &RasterClipShape<'_>, origin: (i32,
     }
 }
 
+/// Identify what a text draws in its box; `fingerprint` is [`TextRaster::fingerprint`].
+pub(super) fn text_key(anchor: &crate::NativeTextAnchor, fingerprint: &str) -> RasterKey {
+    let mut hasher = KeyHasher::new();
+    hasher.write_u32(anchor.bounds.width);
+    hasher.write_u32(anchor.bounds.height);
+    anchor.baseline.hash(&mut hasher);
+    hasher.debug(&anchor.policy);
+    hasher.debug(&anchor.source);
+    fingerprint.hash(&mut hasher);
+    hasher.key()
+}
+
 /// Hash what one painted node contributes to the pixels. Nodes the rasterizer
 /// does not draw contribute nothing.
 fn node(
     hasher: &mut KeyHasher,
     entry: &PaintOrderEntry<'_>,
-    order: &PaintOrder<'_>,
     origin: (i32, i32),
     text: Option<&TextRaster<'_>>,
 ) {
@@ -192,17 +203,10 @@ fn node(
         }
         PaintNode::NativeTextAnchor(anchor) => {
             // Text the surface does not draw (cells show it) is not its pixels.
-            if let Some(text) = text.filter(|text| text.will_draw(order, entry)) {
+            if let Some(drawn) = text.and_then(|text| text.drawn(entry)) {
                 hasher.write_u8(16);
                 hasher.rect(anchor.bounds, origin);
-                anchor.baseline.hash(hasher);
-                hasher.debug(&anchor.policy);
-                hasher.debug(&anchor.source);
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "formatting into an in-memory buffer cannot fail"
-                )]
-                let _ = write!(hasher, "{}", text.fingerprint(anchor));
+                drawn.key.hash(hasher);
             }
         }
         PaintNode::Custom(_)
@@ -261,7 +265,7 @@ pub(super) fn raster_key<'a, 'b: 'a>(
             scope.key().id
         });
         hasher.write_u64(scope);
-        node(&mut hasher, entry, order, origin, text);
+        node(&mut hasher, entry, origin, text);
     }
     hasher.key()
 }

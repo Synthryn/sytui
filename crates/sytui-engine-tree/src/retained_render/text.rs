@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use sytui_engine_core::SaturatingFrom;
 
@@ -16,9 +17,7 @@ use crate::RasterCanvas;
 use crate::frame_pipeline::{
     CellSidecar, TextFrameCache, build_cell_sidecar, drawn_text, shared_rows, text_frame_for_node,
 };
-use crate::layout_mapping::{
-    display_size, glyph_scale, line_glyph, paint_policy, proportional_request,
-};
+use crate::layout_mapping::{display_size, glyph_scale, paint_policy, proportional_request};
 use crate::retained_render::transform::inherited_scale;
 use crate::{
     AnsiColor, AnsiStyle, AnsiStyleTable, CellSpan, EngineError, EngineState, FontFamily,
@@ -29,6 +28,7 @@ use crate::{
 };
 mod cut;
 mod fonts;
+mod lines;
 mod rules;
 mod seat;
 mod selection;
@@ -36,9 +36,11 @@ mod selection;
 pub(super) use cut::needs_pixels;
 use fonts::fitted_size;
 pub(crate) use fonts::{LineStyle, ProportionalText, ShapedLine, TextFonts};
+pub(super) use lines::{DrawnText, Outset};
+use lines::{SeatedLine, SeatedText};
 use rules::{Rules, draw_rules};
+use seat::align_share;
 pub(super) use seat::run_overhang;
-use seat::{Face, RunGrid, RunSeat, align_share, part_starts};
 
 /// Logical pixels of one cell's height; shaped text is fitted to it and
 /// scaled by the device's pixels per cell height.
@@ -87,6 +89,16 @@ struct TextPaint {
     size: u32,
     /// `text-shadow`: logical-pixel offset and color of one hard-edged copy under the glyphs.
     shadow: Option<(i32, i32, [u8; 4])>,
+}
+
+impl TextPaint {
+    /// The shadow with its offset in device pixels.
+    fn shadow_pixels(&self, device_scale: f32) -> Option<(i32, i32, [u8; 4])> {
+        let offset = |logical: i32| {
+            i32::saturating_from((f32::saturating_from(logical) * device_scale).round())
+        };
+        self.shadow.map(|(x, y, color)| (offset(x), offset(y), color))
+    }
 }
 
 /// The terminal's default foreground and background as pixels draw them.
@@ -266,6 +278,8 @@ pub(crate) struct TextRaster<'a> {
     proportional: ProportionalText,
     cell: PixelDimensions,
     sidecar: Option<CellSidecar>,
+    /// The texts surfaces draw this frame, by source order; see [`TextRaster::find_drawn`].
+    drawn: BTreeMap<usize, DrawnText>,
     text_frames: &'a RefCell<TextFrameCache>,
 }
 
@@ -278,7 +292,8 @@ impl<'a> TextRaster<'a> {
         cell: PixelDimensions,
     ) -> Self {
         let proportional = ProportionalText::new(Rc::clone(fonts), cell, state.foreground_known());
-        Self { state, layout, options, proportional, cell, sidecar: None, text_frames }
+        let (sidecar, drawn) = (None, BTreeMap::new());
+        Self { state, layout, options, proportional, cell, sidecar, drawn, text_frames }
     }
 
     /// The cell text layout built for this frame, for the cell backend to reuse.
@@ -405,120 +420,30 @@ impl<'a> TextRaster<'a> {
         anchor: &NativeTextAnchor,
         mask: Option<&Mask>,
     ) -> Result<(), FramePipelineError> {
-        if !self.can_draw(anchor) {
-            return Ok(());
-        }
-        let Some((node, placement)) = self.resolve(anchor) else { return Ok(()) };
-        let paint = text_paint(self.state, node);
-        let Some(frame) = self.frame_for(node, placement, &paint)? else { return Ok(()) };
-        let size = i64::from(paint.size);
-        let proportional = paint.proportional;
-        // A proportional frame counts layout cells and rows; any other counts glyph cells,
-        // each `size` layout cells wide and tall.
-        let unit = if proportional { 1 } else { size };
-        let parts = self.parts(placement);
-        let cell_width = i64::from(self.cell.width()) * unit;
-        let cell_height = i64::from(self.cell.height()) * unit;
-        let box_height = i64::from(self.cell.height()) * size;
-        let device_scale = f32::saturating_from(self.cell.height()) / LOGICAL_CELL_HEIGHT;
-        // A transform scales the text with its box about the box's centre: the anchor's bounds
-        // are already the scaled box, so only cells and glyphs grow here.
-        // shortcut: glyphs scale by the geometric mean of the axes, so a non-uniform scale
-        // stretches the cells but not the glyphs; draw through a transformed pixmap to stretch them.
-        let (scale_x, scale_y) = inherited_scale(self.state, node);
-        let ink_scale = device_scale * (scale_x * scale_y).sqrt();
-        let glyph = glyph_scale(node);
-        // The glyph's height as a fraction of the cells layout reserved for it: below one for
-        // `text-xs`, `text-sm` and the sizes whose glyph is smaller than their whole rows.
-        let ratio = glyph / f32::from(u8::try_from(paint.size).unwrap_or(1));
-        let nominal = LOGICAL_CELL_HEIGHT * glyph;
-        let style = LineStyle::new(paint.request.clone(), line_glyph(node, self.cell));
-        let phrases = style.left_to_right();
+        let Some(text) = self.seated(anchor)? else { return Ok(()) };
+        let SeatedText { paint, frame, cell, box_height, ink_scale, lines } = text;
         let mut fonts = self.proportional.fonts.borrow_mut();
-        let mono_size = mono_font_size(
-            &mut fonts,
-            &paint.request,
-            f32::saturating_from(cell_width) * ratio / device_scale,
-        )?;
-        // A glyph smaller than its cells keeps the column grid: each grapheme is drawn alone,
-        // centered in its own cells, instead of a run squeezed back to its cells' width.
-        // Proportional text reserved its shaped width, so its run stays whole.
-        let per_cell = !proportional && !is_unit_scale(ratio);
-        let grid = RunGrid {
-            node,
-            anchor,
-            placement,
-            frame: &frame,
-            parts,
-            starts: part_starts(parts),
-            overhang: i64::from(run_overhang(self.state, node, parts, self.cell.width())),
-            layout_cell: (i64::from(self.cell.width()), i64::from(self.cell.height())),
-            cell: (cell_width, cell_height),
-            scale: (scale_x, scale_y),
-            face: match (proportional, per_cell) {
-                (true, _) => Face::Shaped,
-                (false, true) => Face::PerCell,
-                (false, false) => Face::Cells,
-            },
-        };
-        let box_height = grid.down(box_height);
-        for run in grid.runs() {
-            // A monospace face is sized so its advance is the cell width, so
-            // columns land on cell boundaries; other faces fit their line
-            // height to the cell box.
-            let phrase = phrases.as_ref().filter(|_| grid.is_phrase(&run));
-            let style = phrase.unwrap_or(&style);
-            let mut line = if proportional {
-                fonts.line(&run.text, style).map_err(|error| shape_error(&error))?
-            } else {
-                let (system, _) = fonts.parts();
-                let fitted = match mono_size {
-                    Some(size) => size,
-                    None => fitted_size(system, &paint.request, nominal)
-                        .map_err(|error| shape_error(&error))?,
-                };
-                shape_line(system, &run.text, style.request(), fitted)?
-            };
-            // The face is proportional, the cells are not: a run never draws
-            // wider than the cells that hold (and conceal) its text, so its
-            // glyphs stay over their own cells.
-            let wide = line.shaped.advance() * ink_scale;
-            let RunSeat { left, top, inset, room } = grid.seat(&run, wide);
-            if wide > room && room > 0.0 {
-                let fitted = line.fitted * room / wide;
-                let (system, _) = fonts.parts();
-                line = shape_line(system, &run.text, style.request(), fitted)?;
-            }
+        let (_, atlas) = fonts.parts();
+        for SeatedLine { run, line, left, top, width, origin: (x, y) } in &lines {
             if let Some(fill) = paint.fill {
-                let width = grid.across(i64::try_from(run.width).unwrap_or(0) * cell_width);
-                fill_run_cells(canvas, fill, (left, top, width, box_height), mask)?;
+                fill_run_cells(canvas, fill, (*left, *top, *width, box_height), mask)?;
             }
-            let (_, atlas) = fonts.parts();
             let shaped = &line.shaped;
             let Some(image) = rasterize(atlas, shaped, paint.color, ink_scale) else {
                 continue;
             };
-            let baseline = baseline_y(top, box_height, shaped, ink_scale);
-            let x = i32::try_from(left + inset).unwrap_or(i32::MAX);
-            let y = i32::saturating_from(baseline.round());
-            draw_shadow(canvas, atlas, shaped, &paint, ink_scale, (x, y), mask);
+            draw_shadow(canvas, atlas, shaped, &paint, ink_scale, (*x, *y), mask);
             canvas.draw_text(
                 &image,
                 x.saturating_add(image.origin_x),
                 y.saturating_add(image.origin_y),
                 mask,
             );
-            let areas = self.selected_areas(
-                &frame,
-                &run,
-                (left, top),
-                (cell_width, cell_height),
-                box_height,
-            );
-            self.draw_selected(canvas, atlas, (shaped, ink_scale, x, y), &areas, mask)?;
+            let areas = self.selected_areas(&frame, run, (*left, *top), cell, box_height);
+            self.draw_selected(canvas, atlas, (shaped, ink_scale, *x, *y), &areas, mask)?;
             // Glyph pixels carry no decoration the cells would have drawn.
             let across = i64::saturating_from((shaped.advance() * ink_scale).round());
-            let span = (left + inset, i64::from(y), across);
+            let span = (i64::from(*x), i64::from(*y), across);
             draw_rules(canvas, &paint, shaped, ink_scale, span, mask)?;
         }
         Ok(())
@@ -549,14 +474,12 @@ fn draw_shadow(
     (x, y): (i32, i32),
     mask: Option<&Mask>,
 ) {
-    let offset =
-        |logical: i32| i32::saturating_from((f32::saturating_from(logical) * device_scale).round());
-    let Some((dx, dy, color)) = paint.shadow else { return };
+    let Some((offset_x, offset_y, color)) = paint.shadow_pixels(device_scale) else { return };
     if let Some(layer) = rasterize(atlas, shaped, color, device_scale) {
         canvas.draw_text(
             &layer,
-            x.saturating_add(offset(dx)).saturating_add(layer.origin_x),
-            y.saturating_add(offset(dy)).saturating_add(layer.origin_y),
+            x.saturating_add(offset_x).saturating_add(layer.origin_x),
+            y.saturating_add(offset_y).saturating_add(layer.origin_y),
             mask,
         );
     }

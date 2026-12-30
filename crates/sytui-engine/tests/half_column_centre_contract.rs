@@ -75,9 +75,9 @@ fn pixels_centre_the_text_on_the_half_column() {
     let spans = |engine: &mut Engine| -> Vec<(i32, u32)> {
         surfaces(&kitty_frame(engine)).into_iter().map(|(x, _, width, _)| (x, width)).collect()
     };
-    // Cells are 8 pixels wide. The picture's two cells straddle the middle of the box,
-    // which spans pixels 80 to 144.
-    assert_eq!(spans(&mut row(8, "center", &["M"])), vec![(104, 16)]);
+    // Cells are 8 pixels wide. The picture's middle is the middle of the box, which spans
+    // pixels 80 to 144.
+    assert_eq!(spans(&mut row(8, "center", &["M"])), vec![(108, 8)]);
     // Whole free columns, or a text at the start: nothing moves off the cells.
     assert_eq!(spans(&mut row(9, "center", &["M"])), vec![]);
     assert_eq!(spans(&mut row(8, "start", &["M"])), vec![]);

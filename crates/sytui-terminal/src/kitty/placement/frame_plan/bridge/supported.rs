@@ -65,8 +65,8 @@ fn placement_command(
         .with_field(KittyField::Quiet(KittyQuiet::SuppressSuccess)))
 }
 
-/// The command that places `token` on the screen, scaled to whole cells unless it shows the image
-/// at its own size.
+/// The command that places `token` on the screen: at its own size with pixel offsets, or scaled
+/// to whole cells without any. Kitty and Ghostty size a placement with both differently.
 pub(super) fn direct_placement(
     token: TerminalPlacement,
     result: KittyCropResult,
@@ -74,11 +74,17 @@ pub(super) fn direct_placement(
     graphics: &KittyProbeCapabilities,
 ) -> Result<KittyCommand, KittyFramePlanError> {
     let mut command = placement_command(token, result, geometry, graphics)?;
-    if result.shows_at_source_size() {
-        command
-            .fields
-            .retain(|field| !matches!(field, KittyField::Columns(_) | KittyField::Rows(_)));
-    }
+    let own_size = result.shows_at_source_size();
+    command.fields.retain(|field| match field {
+        // A moving box sends one of these for every image in it, so the source offsets that say
+        // nothing stay out: Kitty's default is zero.
+        KittyField::Columns(_)
+        | KittyField::Rows(_)
+        | KittyField::SourceX(0)
+        | KittyField::SourceY(0) => !own_size,
+        KittyField::OffsetX(_) | KittyField::OffsetY(_) => own_size,
+        _ => true,
+    });
     Ok(command)
 }
 

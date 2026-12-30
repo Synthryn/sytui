@@ -21,8 +21,8 @@ pub use line_layout::{
 pub use links::{MAX_LINK_BYTES, MAX_LINK_TARGETS, intern_link, link_target, set_file_links};
 pub use text_raster::{
     CacheCounters, FontError, FontFamily, FontFeature, FontRequest, FontSystem, GlyphAtlas,
-    LoadedFace, RasterText, SearchMatch, ShapeError, ShapedGlyph, ShapedText, bundled_covers,
-    pixels_draw, rasterize,
+    InkBounds, LoadedFace, RasterText, SearchMatch, ShapeError, ShapedGlyph, ShapedText,
+    bundled_covers, ink_bounds, pixels_draw, rasterize,
 };
 pub use text_runs::{
     CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, InputWrap,

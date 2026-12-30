@@ -39,8 +39,9 @@ function placements(output) {
     placed.push({
       width: Number(keys.w ?? image.s),
       height: Number(keys.h ?? image.v),
-      columns: Number(keys.c),
-      rows: Number(keys.r),
+      columns: keys.c,
+      rows: keys.r,
+      offset: keys.X !== undefined || keys.Y !== undefined,
     });
   }
   return placed;
@@ -124,10 +125,14 @@ for (const [width, height] of [
   test(`at ${width}x${height} cells no picture is scaled`, { skip }, async () => {
     const placed = await draw(width, height);
     assert.ok(placed.length > 0, "no picture was drawn: the run stayed on the cell route");
-    for (const picture of placed)
+    for (const picture of placed) {
+      // Without columns and rows the terminal draws the pixels as they are.
+      if (picture.columns === undefined && picture.rows === undefined) continue;
+      assert.equal(picture.offset, false, "terminals size a scaled picture with an offset apart");
       assert.deepEqual(
         { width: picture.width, height: picture.height },
-        { width: picture.columns * width, height: picture.rows * height },
+        { width: Number(picture.columns) * width, height: Number(picture.rows) * height },
       );
+    }
   });
 }

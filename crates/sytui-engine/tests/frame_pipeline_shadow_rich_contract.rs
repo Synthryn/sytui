@@ -66,10 +66,10 @@ fn shadow_paints_past_a_parent_that_does_not_clip_overflow() {
     // The card covers pixel rows 0..16; its shadow is offset to 8..24 with a
     // 4-pixel blur, so it shows below the card and below the one-row parent.
     assert!(alpha(16, 20) > 100, "shadow below the card is visible");
-    // The blur ends at pixel 28; the surface is padded to the cell grid so
-    // Kitty displays it unscaled.
-    assert_eq!(origin.y + i32::try_from(origin.height).expect("height"), 32, "cell-aligned extent");
-    assert_eq!((origin.x % 8, origin.y % 16, origin.width % 8, origin.height % 16), (0, 0, 0, 0));
+    // The surface is exactly the shadow's outset, so the terminal need not scale it.
+    let (top, bottom) = (origin.y, origin.y + i32::try_from(origin.height).expect("height"));
+    assert_eq!((top, bottom), (1, 31));
+    assert_eq!((resource.width(), resource.height()), (origin.width, origin.height));
 }
 
 #[test]
