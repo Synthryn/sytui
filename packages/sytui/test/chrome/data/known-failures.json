@@ -92,9 +92,6 @@
     "tailwind: max-breakpoint",
     "tailwind: min-arbitrary-vs-named",
     "tailwind: plugin",
-    "tailwind: prefix-builtin",
-    "tailwind: prefix-theme",
-    "tailwind: prefix-variant",
     "tailwind: two-breakpoints",
     "tailwind: two-breakpoints-swapped",
     "tailwind: variant-block-md"

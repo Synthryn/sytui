@@ -596,3 +596,22 @@ fn a_gradient_down_a_box_shows_two_colours_in_a_cell() {
     assert_eq!(row(&frame, 0), "\u{2580}\u{2580}\u{2580}\u{2580}      ");
     assert_eq!(row(&frame, 1), "\u{2580}\u{2580}\u{2580}\u{2580}      ");
 }
+
+#[test]
+fn a_ring_moved_onto_a_fill_that_hides_it_is_drawn_in_a_colour_that_shows() {
+    for (fill, ink) in [((20_u8, 30_u8, 40_u8), 255_u8), ((10, 20, 30), 255), ((0, 90, 0), 255)] {
+        let mut nodes = vec![
+            PaintNode::Rect(Rect::new(
+                PaintRect::new(0, 0, 6, 5),
+                PaintColor::rgb(fill.0, fill.1, fill.2),
+            ))
+            .with_stacking(StackingMetadata::new(0, 0, false)),
+        ];
+        nodes.extend(outline_ring(PaintRect::new(-1, 0, 8, 5), 1, false));
+        let frame = lower(nodes);
+        assert_eq!(
+            style_of(&frame, 1, 1).foreground,
+            AnsiColor::TrueColor { red: ink, green: ink, blue: ink }
+        );
+    }
+}

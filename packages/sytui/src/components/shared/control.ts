@@ -54,10 +54,7 @@ const PADDING: Readonly<Record<ControlSize, string>> = {
 export const focusRing = ({ drawing, size }: Control): string =>
   drawing === "cells" && size === "small"
     ? "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[focus-visible]:**:text-ring-foreground data-[focus-visible]:**:data-[slot=keyboard]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline"
-    : `data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring${
-        // On cells the ring is drawn on the control's own fill, so a filled one rings in its text colour.
-        drawing === "cells" ? " data-[selected]:data-[focus-visible]:ring-primary-foreground" : ""
-      }`;
+    : "data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring";
 
 /** A control whose label stands in the middle, whatever height or width the author gives it. */
 export const CENTRED = "inline-flex shrink-0 flex-row items-center justify-center text-center";

@@ -635,8 +635,9 @@ The built-in components keep their classes whatever the app's theme does to its 
 Under `prefix(tw)` you may write `tw:flex`; unprefixed classes still work, as they
 would beside a second stylesheet. After a reset such as `--*: initial` or
 `--color-*: initial`, the component tokens and Tailwind's spacing, type, radius and
-other scales stay as defaults that your own values override. A colour reset keeps
-Tailwind's palette removed.
+other scales the components use stay as defaults that your own values override, for
+your classes too. Tailwind's palette and container widths (`w-md`, `max-w-lg`) stay
+removed after a reset: no component uses them.
 
 ### A web stylesheet
 

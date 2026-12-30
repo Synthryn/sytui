@@ -101,6 +101,8 @@ pub(super) struct BorderBox {
     z_index: i32,
     /// A ring or outline: decoration that never covers content text.
     yields: bool,
+    /// The colour the box itself is filled with, which a ring drawn inside it stands on.
+    fill: Option<(u8, u8, u8)>,
 }
 
 impl BorderBox {
@@ -121,6 +123,7 @@ impl BorderBox {
             clip,
             z_index,
             yields: false,
+            fill: None,
         }
     }
 
@@ -136,6 +139,23 @@ impl BorderBox {
         let mut border = Self::new(PaintColor::rgba(0, 0, 0, 0), None, clip, z_index);
         border.terminal_default = true;
         border
+    }
+
+    /// Tells a ring what its box is filled with: `fill_at` reads the box's left edge as far as
+    /// the clip shows it.
+    pub(super) fn stands_on(
+        &mut self,
+        fill_at: impl Fn(PaintRect, PaintRect) -> Option<(u8, u8, u8)>,
+    ) {
+        self.fill = self.bounds().and_then(|bounds| {
+            let surrounded = PaintRect::new(
+                bounds.x.checked_add(1)?,
+                bounds.y.checked_add(1)?,
+                1,
+                bounds.height.checked_sub(2)?,
+            );
+            fill_at(self.clip, surrounded)
+        });
     }
 
     pub(super) fn set_edge(&mut self, edge: BorderEdge, rect: PaintRect, style: BorderLineStyle) {
@@ -201,6 +221,15 @@ impl BorderBox {
         );
         let mut inside = *self;
         inside.yields = false;
+        // The ring's colour is chosen against the page: on the box's fill it may not show.
+        if let Some(fill) = self.fill
+            && contrast((self.color.red, self.color.green, self.color.blue), fill) < 3.0
+        {
+            let white = contrast((255, 255, 255), fill) >= contrast((0, 0, 0), fill);
+            let level = if white { 255 } else { 0 };
+            inside.color = PaintColor::rgb(level, level, level);
+            inside.palette = None;
+        }
         inside.set_ring(inner, 1, self.radii, self.styles[0]);
         Some(inside)
     }
@@ -396,6 +425,19 @@ impl BorderBox {
             u32::try_from(bottom - top).ok()?,
         ))
     }
+}
+
+/// The WCAG contrast ratio of two colours, from 1 to 21.
+fn contrast(one: (u8, u8, u8), other: (u8, u8, u8)) -> f32 {
+    let luminance = |(red, green, blue): (u8, u8, u8)| {
+        let linear = |channel: u8| {
+            let value = f32::from(channel) / 255.0;
+            if value <= 0.040_45 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    };
+    let (one, other) = (luminance(one), luminance(other));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
 }
 
 /// The rows of `edge` that lie inside the clip.

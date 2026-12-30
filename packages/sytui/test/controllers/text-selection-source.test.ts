@@ -112,24 +112,29 @@ const code = frame(24, 7, [
 ]);
 
 /** "all if (five) or": narrow letters share a cell with their neighbours. */
-const narrow: TextSelectionFrame = {
-  unicodeProfile: UNICODE_PROFILE_ID,
-  columns: 10,
-  rows: 1,
-  spans: ["a", "ll", " if", " (f", "iv", "e) ", "or"].map((text, column, all) => {
-    const start = all.slice(0, column).join("").length;
-    return {
-      row: 0,
-      column,
-      width: 1,
-      text,
-      selectable: true,
-      sourceNode: "narrow",
-      sourceStart: start,
-      sourceEnd: start + text.length,
-    };
-  }),
-};
+const narrow = shared(["a", "ll", " if", " (f", "iv", "e) ", "or"]);
+
+/** One text drawn a cell to each piece. */
+function shared(pieces: readonly string[]): TextSelectionFrame {
+  return {
+    unicodeProfile: UNICODE_PROFILE_ID,
+    columns: 10,
+    rows: 1,
+    spans: pieces.map((text, column, all) => {
+      const start = all.slice(0, column).join("").length;
+      return {
+        row: 0,
+        column,
+        width: 1,
+        text,
+        selectable: true,
+        sourceNode: "narrow",
+        sourceStart: start,
+        sourceEnd: start + text.length,
+      };
+    }),
+  };
+}
 
 function doubleClick(selection: TextSelectionController, column: number): string {
   const at = { button: "primary", column, row: 0, clickCount: 2 } as const;
@@ -234,6 +239,37 @@ describe("a line of right-to-left text", () => {
 });
 
 describe("a double click where letters share a cell", () => {
+  it("takes the word clicked on when it starts in the cell the word before it ends in", () => {
+    const selection = controller(shared(["fo", "x", "tr", "o", "t g", "o", "lf"]));
+
+    expect(doubleClick(selection, 5)).toBe("golf");
+    expect(doubleClick(selection, 1)).toBe("foxtrot");
+  });
+
+  it("keeps the word marked when the same frame is delivered again", () => {
+    const drawn = shared(["fo", "x", "tr", "o", "t g", "o", "lf"]);
+    const selection = controller(drawn);
+    doubleClick(selection, 5);
+
+    selection.setFrame({ ...drawn });
+
+    expect(selection.copy()).toBe("golf");
+  });
+
+  it("is dragged from a word into the one that shares its last cell, and back", () => {
+    const selection = controller(shared(["fo", "x", "tr", "o", "t g", "o", "lf"]));
+    const dragged = (from: number, to: number): string => {
+      const at = { button: "primary", row: 0, clickCount: 2 } as const;
+      selection.pointer({ ...at, column: from, action: "press" });
+      selection.pointer({ ...at, column: to, action: "move" });
+      selection.pointer({ ...at, column: to, action: "release" });
+      return selection.copy();
+    };
+
+    expect(dragged(1, 5)).toBe("foxtrot golf");
+    expect(dragged(5, 1)).toBe("foxtrot golf");
+  });
+
   it("copies the blank between two elements once, drawn or swallowed by a line break", () => {
     const together = frame(20, 1, [
       { node: "bold", row: 0, column: 0, text: "bold" },
