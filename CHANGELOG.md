@@ -468,6 +468,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Printed rows take the background of a translucent page on terminal cells, and styles such as `ESC[00m` go back to the page's background.
 - A terminal without a version that was opened from a tmux shell is no longer taken for tmux.
 - Copy on select works in a Kitty opened from a tmux or Rex shell.
+- Closing an app during a large print on a slow terminal takes no longer than before and always restores the terminal's modes.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
