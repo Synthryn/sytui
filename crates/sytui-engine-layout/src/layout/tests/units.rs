@@ -124,7 +124,9 @@ fn a_scroll_offset_told_in_rows_keeps_its_exact_value() {
         pane.overflow = LayoutOverflow::Scroll;
         pane.scroll.rows = offset;
         // 30 pixels more than the pane holds: a row and eight pixels.
-        pane.push_child(sized(3, 10 * UNITS.columns, 2 * UNITS.rows + 30 * PIXEL));
+        let mut tall = sized(3, 10 * UNITS.columns, 2 * UNITS.rows + 30 * PIXEL);
+        tall.flex_shrink = 0;
+        pane.push_child(tall);
         let mut root = LayoutNode::new(1);
         root.push_child(pane);
         request((10, 4), root)

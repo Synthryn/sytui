@@ -5,6 +5,7 @@ use super::measurement::IntrinsicMeasurementKey;
 use super::*;
 
 mod refine;
+mod shrink;
 mod units;
 
 fn collision_request(child_width: u32) -> LayoutRequest {
@@ -371,14 +372,16 @@ fn text_with_no_flow_style_wraps_at_words_and_its_content_shrinks_to_the_box() {
         text_flow::flow_lines(text, &policy, 20, None),
         ["alpha beta gamma", "delta epsilon zeta"]
     );
-    // A box of its own never narrows below its longest word, nor does the content of a parent
-    // box unless the author lets words break; then one long token breaks at the parent's width.
+    // Text never narrows below its longest word unless it may break anywhere; `break-words` only
+    // breaks a long token where the room it is given is too narrow.
     let token = "abcdefghijklmnopqrstuvwxyz ok";
     assert!(text_flow::measure(token, &policy, 0, None).0 >= 26);
     let inline = LayoutTextPolicy { inline: true, ..policy };
     assert!(text_flow::measure(token, &inline, 0, None).0 >= 26);
     let breaking = LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::BreakWord, ..inline };
-    assert!(text_flow::measure(token, &breaking, 0, None).0 <= 2);
+    assert!(text_flow::measure(token, &breaking, 0, None).0 >= 26);
+    let anywhere = LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::Anywhere, ..policy };
+    assert_eq!(text_flow::measure(token, &anywhere, 0, None).0, 1);
     assert_eq!(
         text_flow::flow_lines(token, &breaking, 10, None),
         ["abcdefghij", "klmnopqrst", "uvwxyz ok"]

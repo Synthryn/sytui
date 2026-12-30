@@ -640,7 +640,7 @@ impl LayoutTree {
 
     /// What a length of `node` leaves out of its border box: padding and border in the content
     /// box model, nothing otherwise.
-    fn box_edges(&self, node: NodeId) -> Result<Size<f32>, LayoutError> {
+    pub(super) fn box_edges(&self, node: NodeId) -> Result<Size<f32>, LayoutError> {
         if self.style_of(node)?.box_sizing == BoxSizing::BorderBox {
             return Ok(Size::ZERO);
         }

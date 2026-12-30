@@ -73,13 +73,27 @@ struct Breaker<'a> {
 impl InlineContent {
     /// The columns and rows the lines take when `columns` are available; none takes the fewest
     /// columns that cut no word its author does not let be cut.
+    ///
+    /// A box on a line counts with the width its content asks for in that room, whatever width it
+    /// has now.
     pub(crate) fn measure(&self, columns: usize) -> (u32, u32) {
-        let columns = if columns == 0 { self.fewest_columns() } else { columns };
+        let columns = if columns == 0 { self.fewest_columns(true) } else { columns };
         let lines = self.lines(columns);
-        (
-            lines.iter().map(|line| line.columns).max().unwrap_or(0),
-            lines.iter().map(Line::height).sum(),
-        )
+        let room = u32::saturating_from(columns);
+        let wanted = |line: &Line| {
+            line.pieces.iter().fold(line.columns, |width, piece| match piece.token {
+                Token::Atom(item) => {
+                    let atom = self.items[item].atom.unwrap_or_default();
+                    (width + atom.most.min(atom.least.max(room))).saturating_sub(atom.size.width)
+                }
+                _ => width,
+            })
+        };
+        let mut width = lines.iter().map(wanted).max().unwrap_or(0);
+        if width > room && self.items.iter().any(|item| item.atom.is_some()) {
+            width = width.min(room.max(u32::saturating_from(self.fewest_columns(true))));
+        }
+        (width, lines.iter().map(Line::height).sum())
     }
 
     /// The lines at `columns`, clamped, cut and aligned as the block asks.
@@ -89,7 +103,7 @@ impl InlineContent {
         }
         let mut broken = self.broken(columns);
         if self.flow.policy.wrap == LayoutTextWrap::Balance {
-            broken = fewest_columns(self.fewest_columns(), columns, broken, |narrower| {
+            broken = fewest_columns(self.fewest_columns(false), columns, broken, |narrower| {
                 self.broken(narrower)
             });
         }
@@ -125,8 +139,9 @@ impl InlineContent {
         lines
     }
 
-    /// The width of the widest piece no line can end inside.
-    fn fewest_columns(&self) -> usize {
+    /// The width of the widest piece no line can end inside, with the boxes as wide as they are or
+    /// as `narrow` as their content gets.
+    fn fewest_columns(&self, narrow: bool) -> usize {
         let cell = self.cell_width();
         let mut widest = cell;
         for word in &self.words {
@@ -138,6 +153,11 @@ impl InlineContent {
                     {
                         widest = widest.max(at + cell);
                         at = 0.0;
+                    }
+                    Token::Atom(item) if narrow => {
+                        let atom = self.items[item].atom.unwrap_or_default();
+                        at = self.after(at, token) - f32::saturating_from(atom.size.width)
+                            + f32::saturating_from(atom.least);
                     }
                     _ => at = self.after(at, token),
                 }

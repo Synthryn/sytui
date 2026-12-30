@@ -15,7 +15,7 @@
 
 use std::rc::Rc;
 
-use taffy::prelude::{AlignItems, Dimension, Layout, NodeId, Size, Style};
+use taffy::prelude::{AlignItems, BoxSizing, Dimension, Layout, NodeId, Size, Style};
 
 use super::super::helpers::{overflow_axes, overflow_escapes};
 use super::super::limits::LayoutError;
@@ -56,7 +56,8 @@ fn stacks_enabled() -> bool {
 pub(super) struct Stack {
     /// Unrounded layout of every child, relative to the column's border box.
     layouts: Vec<Layout>,
-    /// Whether each child may shrink.
+    /// Whether each child may shrink. One that a column too short for its children left at its
+    /// full height cannot.
     shrinks: Vec<bool>,
     shrinkers: usize,
     /// The width the column's children are laid out in when the layouts were taken.
@@ -309,13 +310,13 @@ impl LayoutTree {
         kids: &[NodeId],
         resynced: &[usize],
     ) -> Result<(), LayoutError> {
-        // Shrink flags of the changed children, from the styles this walk just lowered.
+        // Of the changed children, from the styles this walk just lowered.
         for index in resynced {
             let shrinks = node
                 .children
                 .get(*index)
                 .and_then(|child| self.entries.get(&child.id))
-                .is_some_and(|entry| entry.style.flex_shrink > 0.0);
+                .is_some_and(|entry| may_shrink(&entry.style));
             if let Some(stack) =
                 self.entries.get_mut(&node.id).and_then(|entry| entry.stack.as_deref_mut())
                 && let Some(slot) = stack.shrinks.get_mut(*index)
@@ -514,6 +515,7 @@ impl LayoutTree {
         let keeps = keeps_overflow(source);
         let walked = stack.epoch == self.epoch && stack.attached.is_some();
         let mut layouts = None;
+        let mut rigid = Vec::new();
         if walked {
             let mut fresh_layouts = stack.layouts.clone();
             let mut moved = 0.0;
@@ -536,7 +538,19 @@ impl LayoutTree {
             let end = fresh_layouts.len();
             shift(&mut fresh_layouts, next..end, moved);
             if stack.shrinkers > 0 && !fits_without_shrinking(&fresh_layouts, &column) {
-                return false;
+                // The spacers keep their height, so only the children solved this time could give.
+                let could = stack.attached.iter().flatten().copied();
+                rigid = could.filter(|index| stack.shrinks.get(*index) == Some(&true)).collect();
+                let shrank = |index: &usize| {
+                    cache.sources.get(*index).zip(fresh_layouts.get(*index)).is_none_or(
+                        |(child, layout)| {
+                            self.entries.get(&child.id).is_none_or(|entry| shrank(entry, layout))
+                        },
+                    )
+                };
+                if rigid.len() < stack.shrinkers || rigid.iter().any(shrank) {
+                    return false;
+                }
             }
             layouts = Some(fresh_layouts);
         }
@@ -544,6 +558,10 @@ impl LayoutTree {
         {
             if let Some(layouts) = layouts {
                 stack.layouts = layouts;
+            }
+            for index in rigid {
+                stack.shrinks[index] = false;
+                stack.shrinkers -= 1;
             }
             stack.pending = false;
         }
@@ -566,15 +584,20 @@ impl LayoutTree {
             && cache.sources.iter().all(|child| item_fits(child, source));
         let layouts: Vec<Layout> =
             entry.kids.iter().map(|kid| *self.tree.unrounded_layout(*kid)).collect();
-        let shrinks: Vec<bool> = cache
-            .sources
-            .iter()
-            .map(|child| {
-                self.entries.get(&child.id).is_some_and(|entry| entry.style.flex_shrink > 0.0)
-            })
-            .collect();
-        let shrinkers = shrinks.iter().filter(|shrinks| **shrinks).count();
         let column = *self.layout_of(entry.node);
+        let has_room = fits_without_shrinking(&layouts, &column);
+        let flexible = |child: &Rc<LayoutNode>| {
+            self.entries.get(&child.id).filter(|entry| may_shrink(&entry.style))
+        };
+        // Where the column is too short, a child that kept its height is one that cannot give.
+        let nothing_shrank =
+            has_room
+                || cache.sources.iter().zip(&layouts).all(|(child, layout)| {
+                    flexible(child).is_none_or(|entry| !shrank(entry, layout))
+                });
+        let shrinks: Vec<bool> =
+            cache.sources.iter().map(|child| has_room && flexible(child).is_some()).collect();
+        let shrinkers = shrinks.iter().filter(|shrinks| **shrinks).count();
         let kids = entry.kids.clone();
         let stackable = fits
             && (keeps_overflow(source)
@@ -584,7 +607,7 @@ impl LayoutTree {
                     .zip(&layouts)
                     .all(|(child, layout)| starts_within(child, layout)))
             && layouts.iter().all(layout_is_exact)
-            && (shrinkers == 0 || fits_without_shrinking(&layouts, &column))
+            && nothing_shrank
             && layouts.windows(2).all(|pair| outer_top(&pair[1]) >= outer_bottom(&pair[0]));
         if !stackable {
             self.block_stack(id);
@@ -651,6 +674,22 @@ fn shift(layouts: &mut [Layout], range: std::ops::Range<usize>, by: f32) {
             layout.location.y += by;
         }
     }
+}
+
+/// Whether an item that [`item_fits`] can get lower than it asks for: one with no height of its
+/// own is as high as its content, which is also its minimum.
+fn may_shrink(style: &Style) -> bool {
+    style.flex_shrink > 0.0 && !style.flex_basis.is_auto()
+}
+
+/// Whether `layout` is lower than the height `entry` asks for.
+fn shrank(entry: &Entry, layout: &Layout) -> bool {
+    let edges = if entry.style.box_sizing == BoxSizing::ContentBox {
+        (layout.padding + layout.border).sum_axes().height
+    } else {
+        0.0
+    };
+    layout.size.height < entry.style.flex_basis.value() + edges
 }
 
 /// Whether the children fill no more of the column than it holds, so none of them shrank.

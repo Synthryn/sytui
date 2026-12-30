@@ -137,7 +137,8 @@ struct ParentContext {
     flex: bool,
     block: bool,
     axis: LayoutAxis,
-    scrolls_main: bool,
+    /// Whether it is a flex column a person can scroll.
+    scrolling_column: bool,
     align: LayoutAlign,
 }
 
@@ -145,7 +146,7 @@ const FRAME: ParentContext = ParentContext {
     flex: false,
     block: false,
     axis: LayoutAxis::Column,
-    scrolls_main: false,
+    scrolling_column: false,
     align: LayoutAlign::Stretch,
 };
 
@@ -206,16 +207,13 @@ pub(crate) struct LayoutTree {
 }
 
 fn parent_context(node: &LayoutNode) -> ParentContext {
-    let (horizontal, vertical) = super::helpers::authored_overflow(node);
     ParentContext {
         flex: node.display == LayoutDisplay::Flex,
         block: matches!(node.display, LayoutDisplay::Block | LayoutDisplay::Inline),
         axis: node.direction,
-        scrolls_main: match node.direction {
-            LayoutAxis::Row => horizontal,
-            LayoutAxis::Column => vertical,
-        }
-        .contains(),
+        scrolling_column: node.display == LayoutDisplay::Flex
+            && node.direction == LayoutAxis::Column
+            && super::helpers::authored_overflow(node).1 == LayoutOverflow::Scroll,
         align: node.align,
     }
 }

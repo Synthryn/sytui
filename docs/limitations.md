@@ -56,6 +56,12 @@ grid. It has no pixels to blend, blur or place images in.
 | `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` | `scale-*`                                                                                                                                                                                                                                                                                                                                                                                                                    | The Kitty route resizes the box by pixels; the cell route keeps the layout box, so the classes change nothing there, with or without a `transition`. `translate-*` moves the box on both routes, by whole cells on the cell route, so a move under half a cell (`translate-y-1`) shows nothing there. The development warning is for `scale-*` on the cell route only. |
 | `SYTUI_LIMIT_DESIGN_WEB_HINT`       | `appearance-*`, `resize`, `select-none`, `touch-*`, `will-change-*`                                                                                                                                                                                                                                                                                                                                                          | Hints for a browser engine or its form-control chrome. SyTUI components own control appearance, and text selection is the `selectable` prop. The class is accepted and does nothing.                                                                                                                                                                                   |
 
+### Clipped boxes in a scrolling column
+
+In a `flex-col` box with `overflow-y-auto`, a child with `overflow-hidden` keeps the height of its
+content, so the column scrolls to all of it. A browser squeezes such a child and hides its last
+rows. Give the child `min-h-0` to let it shrink as in a browser.
+
 ### Cell size
 
 The pixel route sizes everything from the terminal's reported cell size in pixels, which varies

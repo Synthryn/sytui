@@ -12,10 +12,10 @@ use taffy::{
 
 use super::super::helpers::{authored_overflow, fills_its_box, overflow_axes};
 use super::super::model::{
-    LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow, LayoutPosition,
-    LayoutViewport,
+    LayoutAlign, LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow,
+    LayoutPosition, LayoutViewport,
 };
-use super::super::style::LayoutDisplay;
+use super::super::style::{LayoutCalcProperty, LayoutDisplay};
 use super::super::{LayoutGridAreas, LayoutGridTemplate, LayoutGridTrack};
 use super::ParentContext;
 use super::convert::{
@@ -97,6 +97,7 @@ pub(super) fn lower_style(
     };
     style.flex_wrap = match (node.wrap, node.wrap_reverse) {
         (false, _) => FlexWrap::NoWrap,
+        (true, false) if is_one_line_column(node, parent) => FlexWrap::NoWrap,
         (true, false) => FlexWrap::Wrap,
         (true, true) => FlexWrap::WrapReverse,
     };
@@ -120,6 +121,31 @@ pub(super) fn lower_style(
 
     lower_root_or_intrinsic(&mut style, node, root);
     style
+}
+
+/// Whether `node` is a wrapping column with room for all of its content, so that it never wraps. The
+/// runtime takes the smallest height of a wrapping column to be that of its highest item.
+fn is_one_line_column(node: &LayoutNode, parent: ParentContext) -> bool {
+    let grows_with_content = node.height == LayoutLength::Auto
+        && node.content_sizes.height.is_none()
+        && node.max_height.is_none()
+        && node.percent_bounds.max_height.is_none()
+        && node.content_sizes.max_height.is_none()
+        && node.is_in_flow()
+        && !node.calc.iter().any(|calc| {
+            matches!(calc.property, LayoutCalcProperty::Height | LayoutCalcProperty::MaxHeight)
+        });
+    let keeps_content = parent.block
+        || (parent.flex
+            && parent.axis == LayoutAxis::Column
+            && node.min_height.is_none()
+            && node.percent_bounds.min_height.is_none()
+            && !overflow_axes(node).1.contains());
+    node.display == LayoutDisplay::Flex
+        && node.direction == LayoutAxis::Column
+        && node.align_content == LayoutAlign::Stretch
+        && grows_with_content
+        && keeps_content
 }
 
 fn lower_box_model(style: &mut Style, node: &LayoutNode) {
@@ -247,8 +273,7 @@ fn lower_root_or_intrinsic(style: &mut Style, node: &LayoutNode, root: Option<La
     }
 }
 
-/// Flex item rules that are not plain CSS: fractions, percentage minimums and how a
-/// scroll container's items shrink.
+/// The flex factors, basis and minimum of an item, with the fractions CSS does not have.
 fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) {
     let main_length = match parent.axis {
         LayoutAxis::Row => node.width,
@@ -280,29 +305,24 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
         style.flex_shrink = 0.0;
         return;
     }
-    let (child_x, child_y) = overflow_axes(node);
-    let child_scrolls_main = match parent.axis {
-        LayoutAxis::Row => child_x,
-        LayoutAxis::Column => child_y,
-    }
-    .contains();
     let (minimum, percent_minimum) = match parent.axis {
         LayoutAxis::Row => (node.min_width, node.percent_bounds.min_width),
         LayoutAxis::Column => (node.min_height, node.percent_bounds.min_height),
     };
-    let fills_container = matches!(main_length, LayoutLength::Flex { .. })
-        && (minimum.is_some() || percent_minimum.is_some());
-    if parent.scrolls_main && !fills_container {
+    // Unlike in CSS, a box in a scrolling column that only clips keeps its height: squeezed, it
+    // would hide rows the column could have scrolled to. A minimum of its own lets it shrink.
+    if parent.scrolling_column
+        && overflow_axes(node).1.contains()
+        && authored_overflow(node).1 != LayoutOverflow::Scroll
+        && minimum.is_none()
+        && percent_minimum.is_none()
+    {
         shrink = 0;
     }
     // CSS Flexbox 4.5: the automatic minimum is the content size capped by the specified size. The
     // runtime computes it while `min_size` stays `auto`, so a fixed size is not its own minimum.
-    // Fractions and percentages are the flexible part of a line and yield completely.
-    let automatic = match main_length {
-        LayoutLength::Percent(_) | LayoutLength::Flex { .. } => Some(0),
-        LayoutLength::Fixed(_) | LayoutLength::Auto if child_scrolls_main => Some(0),
-        LayoutLength::Fixed(_) | LayoutLength::Auto => None,
-    };
+    // Fractions are the flexible part of a line and yield completely.
+    let automatic = matches!(main_length, LayoutLength::Flex { .. }).then_some(0);
     if let Some(minimum) = minimum.or(automatic).filter(|_| percent_minimum.is_none()) {
         let value = LengthPercentageAuto::length(float(minimum));
         match parent.axis {

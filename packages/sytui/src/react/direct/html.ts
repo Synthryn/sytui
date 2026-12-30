@@ -19,12 +19,9 @@ const inline = (className = "", props?: Props): Entry => ({
   className: className === "" ? "inline" : `inline ${className}`,
   ...(props === undefined ? {} : { props }),
 });
-/**
- * A block of text. As a flex item it may shrink below its longest word, which then breaks: a
- * terminal cannot scroll sideways to the rest of it.
- */
+/** A block of text. A word longer than the block breaks: a terminal cannot scroll sideways to the rest of it. */
 const prose = (className = "", props?: Props): Entry =>
-  block(`min-w-0 break-words${className === "" ? "" : ` ${className}`}`, props);
+  block(`break-words${className === "" ? "" : ` ${className}`}`, props);
 const block = (className = "", props?: Props): Entry => ({
   host: "view",
   className,
@@ -52,8 +49,8 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["tbody", block("flex flex-col", { role: "rowgroup" })],
   ["tfoot", block("flex flex-col", { role: "rowgroup" })],
   ["tr", block("flex flex-row", { role: "row" })],
-  ["th", prose("flex-1", { role: "columnheader" })],
-  ["td", prose("flex-1", { role: "cell" })],
+  ["th", prose("flex-1 max-w-full", { role: "columnheader" })],
+  ["td", prose("flex-1 max-w-full", { role: "cell" })],
   ["details", block("", { role: "group" })],
   ["summary", prose("font-bold")],
   ["dialog", block("", { role: "dialog" })],
