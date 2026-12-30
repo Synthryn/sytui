@@ -234,17 +234,6 @@ pub(super) struct SavedCursor {
     pub(super) origin: bool,
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct AdmissionCursor {
-    pub(super) row: usize,
-    pub(super) column: usize,
-    pub(super) wrap_pending: bool,
-}
-
-impl AdmissionCursor {
-    pub(super) const HOME: Self = Self { row: 0, column: 0, wrap_pending: false };
-}
-
 /// One isolated child screen, including its own cursor, wrap state, and scrollback.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChildVtScreen {
@@ -302,7 +291,6 @@ pub struct ChildVtModel {
     pub(super) modes: Vec<ChildVtMode>,
     pub(super) tabs: TabStops,
     pub(super) styles: Arc<Vec<ChildVtStyle>>,
-    pub(super) retained_cells: usize,
     pub(super) retained_bytes: usize,
 }
 
@@ -331,7 +319,7 @@ impl ChildVtModel {
         checked_dimensions(columns, rows, limits)?;
         let primary = ChildVtScreen::new(columns, rows);
         let alternate = ChildVtScreen::new(columns, rows);
-        let mut model = Self {
+        Ok(Self {
             limits,
             primary,
             alternate,
@@ -340,11 +328,7 @@ impl ChildVtModel {
             modes: Vec::new(),
             tabs: TabStops::new(columns),
             styles: Arc::new(vec![ChildVtStyle::default()]),
-            retained_cells: 0,
             retained_bytes: 0,
-        };
-        model.recount();
-        model.admit_totals()?;
-        Ok(model)
+        })
     }
 }

@@ -46,17 +46,24 @@ impl ChildVtParser {
                 }
                 return;
             }
+            self.utf8_broken = self.utf8_expected.saturating_sub(self.utf8_len);
             self.utf8_len = 0;
             self.utf8_expected = 0;
             self.state = ChildVtParserState::Ground;
-            result.diagnose(
-                ChildVtDiagnosticKind::MalformedUtf8,
-                ChildVtControlFamily::Utf8,
-                Some(byte),
-            );
-            self.text('\u{fffd}', result);
+            self.unreadable(byte, result);
             self.process_byte(byte, result);
             return;
+        }
+
+        // What is left of a broken character is unreadable too, never the C1 control of the same
+        // value, which could open a string that swallows the output. Kitty shows each byte.
+        if self.utf8_broken != 0 {
+            if (0x80..=0xBF).contains(&byte) {
+                self.utf8_broken -= 1;
+                self.unreadable(byte, result);
+                return;
+            }
+            self.utf8_broken = 0;
         }
 
         match self.state {
@@ -101,18 +108,20 @@ impl ChildVtParser {
                 Some(byte),
             ),
             // Not a control and not the start of a character: a terminal shows that it was there.
-            0xA0..=0xC1 | 0xF5..=0xFF => {
-                result.diagnose(
-                    ChildVtDiagnosticKind::MalformedUtf8,
-                    ChildVtControlFamily::Utf8,
-                    Some(byte),
-                );
-                self.text('\u{fffd}', result);
-            }
+            0xA0..=0xC1 | 0xF5..=0xFF => self.unreadable(byte, result),
             0xC2..=0xDF => self.begin_utf8(byte, 2),
             0xE0..=0xEF => self.begin_utf8(byte, 3),
             0xF0..=0xF4 => self.begin_utf8(byte, 4),
         }
+    }
+
+    fn unreadable(&mut self, byte: u8, result: &mut ChildVtFeed) {
+        result.diagnose(
+            ChildVtDiagnosticKind::MalformedUtf8,
+            ChildVtControlFamily::Utf8,
+            Some(byte),
+        );
+        self.text('\u{fffd}', result);
     }
 
     fn process_c0(&mut self, byte: u8, result: &mut ChildVtFeed) {
