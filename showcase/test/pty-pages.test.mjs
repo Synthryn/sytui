@@ -63,7 +63,12 @@ void test(
   "the ColorSlider page replays through the terminal model with a gradient track",
   { skip },
   async (t) => {
-    const { app, rows, rowCells } = await openPage(t.signal, "colorslider", "ColorSlider", "Hue");
+    const { app, rows, rowCells } = await openPage(
+      t.signal,
+      "colorslider",
+      "ColorSlider",
+      "Changes one channel",
+    );
     await app.eventually(() => {
       const lines = rows();
       const row = lines.findIndex((line) => line.includes("\u25c6"));
