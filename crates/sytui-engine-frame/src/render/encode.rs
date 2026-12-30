@@ -109,9 +109,10 @@ pub fn encode_frame_diff_with_options(
                     replacement_context.output.output.push_str(CARET_SHAPE_BAR);
                     replacement_context.output.output.push_str(&cursor_position(row, column));
                     replacement_context.output.output.push_str(SHOW_CURSOR);
-                    // Restated while unchanged: a terminal's own theme change replaces the
-                    // cursor colour without telling the application.
-                    if options.caret_color && (diff.cursor_color().is_some() || recolors_caret) {
+                    // Said when it changes and with a complete repaint. The terminal session says
+                    // it again when the terminal reports that it may have replaced it.
+                    let repainted = full_frame && diff.cursor_color().is_some();
+                    if options.caret_color && (recolors_caret || repainted) {
                         push_cursor_color(replacement_context.output.output, diff.cursor_color());
                     }
                 }

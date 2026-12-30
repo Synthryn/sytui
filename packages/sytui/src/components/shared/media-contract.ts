@@ -106,7 +106,7 @@ export function createMediaSource(input: MediaSource): MediaSource {
       "media-payload-too-large",
       `at most ${String(MAX_MEDIA_PAYLOAD_BYTES)} decoded bytes`,
       `${String(bytes)} decoded bytes`,
-      "resize or compress the image before passing it to SyTUI",
+      `resize or compress the image to at most ${String(MAX_MEDIA_PAYLOAD_BYTES)} decoded bytes`,
     );
   }
   if (!validResourceDimensions(width, height)) {

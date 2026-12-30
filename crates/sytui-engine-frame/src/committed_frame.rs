@@ -332,12 +332,14 @@ pub fn finish_frame(
         previous.is_none() && !options.ansi.plain_output && options.ansi.capabilities.cursor;
     let diff =
         if options.ansi.full_frame || repaints_blind { diff.with_unknown_cursor() } else { diff };
-    let diff = diff.with_cursor_colors(
-        composite.cursor().and_then(sytui_engine_text::CursorLocation::color),
-        previous
-            .and_then(super::compositor::CompositeFrame::cursor)
-            .and_then(sytui_engine_text::CursorLocation::color),
-    );
+    // A hidden cursor's colour was reset, so showing it again says the colour anew.
+    let color_of = |frame: &CompositeFrame| {
+        frame
+            .cursor()
+            .filter(|cursor| cursor.visible())
+            .and_then(sytui_engine_text::CursorLocation::color)
+    };
+    let diff = diff.with_cursor_colors(color_of(&composite), previous.and_then(color_of));
     diagnostics.enter(crate::FramePhase::Output);
     let _ansi_span = crate::Span::start(crate::Stage::Ansi);
     // A blank frame clears too: after a resize the terminal still shows the rows it kept.

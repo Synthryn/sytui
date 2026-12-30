@@ -105,7 +105,7 @@ export function ColumnResizer(props: ColumnResizerProps): ReactElement {
   );
 }
 
-/** Cells a resized column keeps at the least, unless its `minWidth` says more or less. */
+/** Cells a resized column keeps: its padding and the handle. Its `minWidth` can only ask for more. */
 const MINIMUM_CELLS = 3;
 
 /** The width limit in cells; a percentage is a share of a header row `row` cells wide. */
@@ -121,6 +121,8 @@ export interface ColumnLimits {
   readonly min: unknown;
   readonly max: unknown;
   readonly row: number | null;
+  /** Cells the column can take with its handle still on the row. */
+  readonly room: number | null;
 }
 
 /** The widths users gave columns, and the way to give one. */
@@ -139,8 +141,10 @@ export function useColumnWidths(
   const resize = useEvent((column: Key, cells: number, limits: ColumnLimits): void => {
     const least = limitCells(limits.min, limits.row);
     const most = limitCells(limits.max, limits.row);
-    let next = Math.max(Number.isNaN(least) ? MINIMUM_CELLS : least, Math.round(cells));
+    let next = Math.round(cells);
     if (!Number.isNaN(most)) next = Math.min(next, most);
+    if (limits.room !== null) next = Math.min(next, limits.room);
+    next = Math.max(MINIMUM_CELLS, Number.isNaN(least) ? 0 : least, next);
     if (latest.current.get(column) === next) return;
     latest.current = new Map(latest.current).set(column, next);
     setWidths(latest.current);
@@ -164,11 +168,26 @@ export function columnResize(options: {
   readonly min: unknown;
   readonly max: unknown;
   readonly resize: (cells: number, limits: ColumnLimits) => void;
+  /** The columns run from right to left. */
+  readonly rtl: boolean;
+  /** The least cells each column after this one takes. */
+  readonly following: readonly number[];
 }): ColumnResize {
   const width = (): number | null => options.handle()?.getRect()?.width ?? null;
   const resize = (cells: number): void => {
-    const row = options.row.current?.getRect()?.width ?? null;
-    options.resize(cells, { min: options.min, max: options.max, row });
+    const row = options.row.current?.getRect() ?? null;
+    const own = options.handle()?.getRect() ?? null;
+    let room: number | null = null;
+    if (row !== null && own !== null) {
+      const ahead = options.rtl
+        ? own.column + own.width - row.column
+        : row.column + row.width - own.column;
+      room = options.following.reduce(
+        (left, least) => left - Math.max(MINIMUM_CELLS, least),
+        ahead,
+      );
+    }
+    options.resize(cells, { min: options.min, max: options.max, row: row?.width ?? null, room });
   };
   return {
     label: options.label,
@@ -179,6 +198,13 @@ export function columnResize(options: {
       if (from !== null) resize(from + cells);
     },
   };
+}
+
+/** What a header draws beside its resizers: the text gives way, however narrow the column. */
+export function besideResizers(resizers: readonly ReactNode[], text: ReactNode): ReactNode {
+  return resizers.length === 0
+    ? text
+    : createElement("div", { className: "flex min-w-0 flex-1 flex-row truncate" }, text);
 }
 
 /** The resizers among a header's children, and the keys that resize from the focused header. */

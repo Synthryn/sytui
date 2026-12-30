@@ -8,6 +8,7 @@ import {
   useRef,
   type CSSProperties,
   type ReactElement,
+  type ReactNode,
   type Ref,
 } from "react";
 import type { Key, Node, SortDescriptor } from "react-stately";
@@ -37,6 +38,7 @@ import { COLUMN_CLASS_NAME, type ColumnProps, type ColumnRenderProps } from "./c
 import {
   ColumnResizeContext,
   columnResize,
+  besideResizers,
   headerResizing,
   type ColumnLimits,
 } from "./column-resizer.ts";
@@ -174,6 +176,12 @@ const ROW_SIZE: Readonly<Record<TableSize, string>> = {
   large: "py-4",
 };
 
+/**
+ * On the pixel route a row's line is drawn at the foot of its own row of cells, not through the
+ * middle of it: the content moves half a row down to stand in the middle between two lines.
+ */
+const ROW_CENTRED = "pixel:*:translate-y-[0.5lh]";
+
 export interface RowViewProps {
   size: TableSize;
   node: Node<unknown>;
@@ -202,7 +210,11 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     isTabStop: props.tabStopKey === node.key,
     onAction: props.onAction,
     ref: props.rowRef,
-    defaultClassName: cn(ROW_CLASS_NAME, ROW_SIZE[props.size]),
+    defaultClassName: cn(
+      ROW_CLASS_NAME,
+      ROW_SIZE[props.size],
+      props.height === null && props.size !== "small" && ROW_CENTRED,
+    ),
     dnd:
       dnd?.enabled === true
         ? {
@@ -260,6 +272,21 @@ interface HeaderCellProps {
 const SORT_ARROWS = { ascending: "▲", descending: "▼" } as const;
 const ASCII_SORT_ARROWS = { ascending: "^", descending: "v" } as const;
 
+/** A sorted text header shows its direction; a render-function header draws its own from `sortDirection`. */
+function sortMarked(
+  text: ReactNode,
+  direction: keyof typeof SORT_ARROWS | undefined,
+  arrows: typeof SORT_ARROWS | typeof ASCII_SORT_ARROWS,
+): ReactNode {
+  if (direction === undefined || typeof text !== "string") return text;
+  return createElement(
+    "div",
+    { className: "flex flex-row gap-1" },
+    createElement("span", null, text),
+    createElement("span", { "aria-hidden": true }, arrows[direction]),
+  );
+}
+
 function HeaderCell(props: HeaderCellProps): ReactElement {
   const { node, manager } = props;
   const { locale, direction: writing } = useLocale();
@@ -280,6 +307,10 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     min: columnProps.minWidth,
     max: columnProps.maxWidth,
     resize: (cells, limits) => props.resize(node.key, cells, limits),
+    rtl: writing === "rtl",
+    following: props.sizings
+      .slice(columnStart(node) + columnSpan(node))
+      .map((sizing) => Math.max(sizing.cells, Number.parseInt(sizing.minWidth ?? "0", 10))),
   });
   // A header with a `ColumnResizer` beside its text.
   const { resizers, label, onKeyDown } = headerResizing(
@@ -332,21 +363,14 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     defaultClassName: selection ? SELECTION_CELL_CLASS_NAME : COLUMN_CLASS_NAME,
   });
   const { className, style, children, ...data } = resolved;
-  // A sorted text header shows its direction; a render-function header draws its own from `sortDirection`.
   // With a resizer beside them, the other children are drawn without it; plain words stay one text.
   const words = label.every((part) => typeof part === "string" || typeof part === "number");
   const text = resizers.length === 0 ? children : words ? label.join("") : label;
-  const marked =
-    direction !== undefined &&
-    typeof columnProps.children !== "function" &&
-    typeof text === "string"
-      ? createElement(
-          "div",
-          { className: "flex flex-row gap-1" },
-          createElement("span", null, text),
-          createElement("span", { "aria-hidden": true }, sortArrows[direction]),
-        )
-      : text;
+  const marked = sortMarked(
+    text,
+    typeof columnProps.children === "function" ? undefined : direction,
+    sortArrows,
+  );
   const contexts = [
     provide(CheckboxContext, {
       slots: {
@@ -376,7 +400,9 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     createElement(
       Provider,
       { values: contexts },
-      select ? createElement(Checkbox, { slot: "selection" }) : content(marked),
+      select
+        ? createElement(Checkbox, { slot: "selection" })
+        : besideResizers(resizers, content(marked)),
       resizers.length === 0
         ? null
         : createElement(ColumnResizeContext, { value: column }, ...resizers),
