@@ -174,6 +174,7 @@ All notable changes to SyTUI are documented here. The format follows
 - The documentation site has a description per page, a sitemap, a link preview picture and a picture on each component page.
 - Scrolling output in a terminal pane is drawn 3 to 30 times faster.
 - `TextArea` and `<textarea>` wrap before whole words, as on the web. `wordWrap={false}` breaks lines at the edge of the box.
+- Programs in a terminal pane can no longer send control sequences as raw 8-bit C1 bytes; the `ESC` forms work as before.
 
 ### Fixed
 
@@ -443,6 +444,9 @@ All notable changes to SyTUI are documented here. The format follows
 - A terminal pane no longer ends its program when output repeatedly clears the history and then sets or scrolls a region, or repeats the alignment pattern.
 - Malformed UTF-8 in the output of a terminal pane no longer hides everything after it, and text after many unreadable bytes in one read is kept.
 - With `text: "terminal"` on a Kitty terminal, `pixel:` classes apply to the pixel surfaces and `cell:` classes no longer do.
+- An inline footer whose first rows are blank no longer erases printed lines.
+- A stray high byte in the output of a terminal pane, for example from `cat` on a binary, no longer hides everything after it; it shows as `�`.
+- Resizing a terminal pane near its memory limit drops the oldest history instead of failing.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

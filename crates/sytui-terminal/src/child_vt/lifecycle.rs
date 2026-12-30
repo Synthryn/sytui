@@ -53,7 +53,6 @@ impl ChildVtParser {
             utf8: [0; 4],
             utf8_len: 0,
             utf8_expected: 0,
-            utf8_broken: 0,
             text: String::new(),
             feed_text_bytes: 0,
             last_character: None,
@@ -144,7 +143,6 @@ impl ChildVtParser {
         self.reset_sequence_fields();
         self.utf8_len = 0;
         self.utf8_expected = 0;
-        self.utf8_broken = 0;
     }
 
     pub(super) fn reset_sequence_fields(&mut self) {

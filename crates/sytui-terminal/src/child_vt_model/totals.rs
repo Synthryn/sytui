@@ -37,9 +37,18 @@ impl ChildVtModel {
         self.preflight(operations)
     }
 
+    /// Counts after a batch with an alignment pattern, whose bytes the estimate leaves out.
+    pub(super) fn shed_after_alignment(&mut self) {
+        self.recount();
+        let maximum = self.limits.max_bytes;
+        if self.retained_bytes > maximum {
+            self.shed_bytes(maximum - maximum / 4);
+        }
+    }
+
     /// Drops the oldest history rows until at most `target` bytes are retained, and after them
     /// the marks of the screens' cells.
-    fn shed_bytes(&mut self, target: usize) {
+    pub(super) fn shed_bytes(&mut self, target: usize) {
         for screen in [&mut self.primary, &mut self.alternate] {
             while self.retained_bytes > target && !screen.scrollback.is_empty() {
                 let Some(row) = Arc::make_mut(&mut screen.scrollback).pop_front() else { break };

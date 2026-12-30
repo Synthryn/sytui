@@ -159,6 +159,17 @@ fn the_byte_limit_rejects_an_operation_before_mutating() {
 }
 
 #[test]
+fn a_resize_over_the_byte_limit_drops_the_oldest_history() {
+    let mut model = model(2, 1);
+    model.apply(ChildVtOperation::Text("ab\r\ncd\r\nef".into())).expect("text");
+    model.limits.max_bytes = 4;
+    model.resize(2, 1).expect("resize");
+    assert_eq!(model.retained_bytes(), 4);
+    assert_eq!(model.scrollback_len(), 1);
+    assert_eq!(model.scrollback()[0][0].text(), Some("c"));
+}
+
+#[test]
 fn erase_display_three_clears_scrollback_but_not_visible_cells() {
     let mut model = model(2, 1);
     model.apply(ChildVtOperation::Text("ab\r\ncd".into())).expect("text");

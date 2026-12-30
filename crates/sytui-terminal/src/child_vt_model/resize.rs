@@ -8,7 +8,6 @@ use std::sync::Arc;
 use super::{
     ChildVtCell, ChildVtModel, ChildVtModelError, ChildVtScreen,
     state::{cell_index, normalize_row, row_range},
-    totals::screens_bytes,
     validation::checked_dimensions,
 };
 
@@ -64,11 +63,12 @@ impl ChildVtModel {
     /// Resize both isolated screens. Columns are cut or padded; a shorter primary screen keeps
     /// the rows around the cursor and sends those above to the history.
     ///
+    /// At the byte limit the oldest history goes.
+    ///
     /// # Errors
     ///
-    /// Returns an error when the requested dimensions exceed configured
-    /// dimension, cell, or byte bounds; a size whose screens fit leaves room
-    /// for the history kept.
+    /// Returns an error when the requested dimensions exceed the configured
+    /// dimension or cell bounds.
     pub fn resize(&mut self, columns: usize, rows: usize) -> Result<(), ChildVtModelError> {
         checked_dimensions(columns, rows, self.limits)?;
         let mut primary = self.primary.resized(columns, rows, true);
@@ -79,17 +79,13 @@ impl ChildVtModel {
             let excess = scrollback.len().saturating_sub(keep);
             scrollback.drain(..excess);
         }
-        let retained_bytes = screens_bytes(&primary, &alternate);
-        if retained_bytes > self.limits.max_bytes {
-            return Err(ChildVtModelError::ByteLimitExceeded {
-                actual: retained_bytes,
-                maximum: self.limits.max_bytes,
-            });
-        }
         self.primary = primary;
         self.alternate = alternate;
         self.tabs.resize(columns);
-        self.retained_bytes = retained_bytes;
+        self.recount();
+        if self.retained_bytes > self.limits.max_bytes {
+            self.shed_bytes(self.limits.max_bytes);
+        }
         Ok(())
     }
 }

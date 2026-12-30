@@ -102,6 +102,9 @@ impl ChildVtModel {
             self.apply_unchecked(operation);
         }
         self.retained_bytes = bytes;
+        if operations.contains(&ChildVtOperation::AlignmentTest) {
+            self.shed_after_alignment();
+        }
         Ok(())
     }
 

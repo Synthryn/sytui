@@ -62,3 +62,28 @@ fn text_after_malformed_bytes_in_one_read_is_kept() {
     surface.feed(&bytes).expect("feed");
     assert!(surface.model().text().contains("done"));
 }
+
+#[test]
+fn a_pane_with_alignment_patterns_in_its_history_can_be_resized() {
+    let mut surface = ChildVtSurface::new(200, 50).expect("surface");
+    let row = format!("a{}", "\u{301}".repeat(31)).repeat(200);
+    for _ in 0..330 {
+        surface.feed(format!("{row}\r\n").as_bytes()).expect("row");
+    }
+    surface.feed(b"\x1b[50S").expect("scroll");
+    surface.feed(&b"\x1b#8\x1b[50S".repeat(5)).expect("patterns");
+    assert!(surface.model().retained_bytes() <= surface.limits().model.max_bytes);
+    surface.resize(200, 49).expect("a smaller screen fits");
+}
+
+#[test]
+fn a_lone_eight_bit_control_shows_as_one_and_hides_nothing() {
+    for bad in [0x80, 0x90, 0x98, 0x9b, 0x9c, 0x9d, 0x9e, 0x9f] {
+        for lead in [&b""[..], b"\xc0", b"\xf5"] {
+            let mut surface = ChildVtSurface::new(40, 3).expect("surface");
+            surface.feed(&[b"a", lead, &[bad], b"visible"].concat()).expect("feed");
+            let expected = format!("a{}visible\n\n", "\u{fffd}".repeat(lead.len() + 1));
+            assert_eq!(surface.model().text(), expected, "{lead:x?} {bad:x}");
+        }
+    }
+}

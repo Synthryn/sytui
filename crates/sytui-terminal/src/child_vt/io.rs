@@ -46,24 +46,12 @@ impl ChildVtParser {
                 }
                 return;
             }
-            self.utf8_broken = self.utf8_expected.saturating_sub(self.utf8_len);
             self.utf8_len = 0;
             self.utf8_expected = 0;
             self.state = ChildVtParserState::Ground;
             self.unreadable(byte, result);
             self.process_byte(byte, result);
             return;
-        }
-
-        // What is left of a broken character is unreadable too, never the C1 control of the same
-        // value, which could open a string that swallows the output. Kitty shows each byte.
-        if self.utf8_broken != 0 {
-            if (0x80..=0xBF).contains(&byte) {
-                self.utf8_broken -= 1;
-                self.unreadable(byte, result);
-                return;
-            }
-            self.utf8_broken = 0;
         }
 
         match self.state {
@@ -81,20 +69,6 @@ impl ChildVtParser {
     fn process_ground(&mut self, byte: u8, result: &mut ChildVtFeed) {
         match byte {
             0x1B => self.begin_escape(result),
-            0x90 => self.begin_string_with_len(StringKind::Dcs, 1, result),
-            0x98 => self.begin_string_with_len(StringKind::Sos, 1, result),
-            0x9B => {
-                self.flush_text(result);
-                self.begin_csi(1);
-            }
-            0x9C => result.diagnose(
-                ChildVtDiagnosticKind::Unsupported,
-                ChildVtControlFamily::Escape,
-                Some(byte),
-            ),
-            0x9D => self.begin_string_with_len(StringKind::Osc, 1, result),
-            0x9E => self.begin_string_with_len(StringKind::Pm, 1, result),
-            0x9F => self.begin_string_with_len(StringKind::Apc, 1, result),
             0x00..=0x1F => self.process_c0(byte, result),
             0x20..=0x7E => self.text(char::from(byte), result),
             0x7F => result.diagnose(
@@ -102,13 +76,10 @@ impl ChildVtParser {
                 ChildVtControlFamily::C0,
                 Some(byte),
             ),
-            0x80..=0x8F | 0x91..=0x9A => result.diagnose(
-                ChildVtDiagnosticKind::MalformedUtf8,
-                ChildVtControlFamily::Utf8,
-                Some(byte),
-            ),
-            // Not a control and not the start of a character: a terminal shows that it was there.
-            0xA0..=0xC1 | 0xF5..=0xFF => self.unreadable(byte, result),
+            // Not a control and not the start of a character: a terminal shows that it was
+            // there. The input is UTF-8, so a lone byte of an eight-bit control is one of these
+            // and opens nothing that would swallow what follows.
+            0x80..=0xC1 | 0xF5..=0xFF => self.unreadable(byte, result),
             0xC2..=0xDF => self.begin_utf8(byte, 2),
             0xE0..=0xEF => self.begin_utf8(byte, 3),
             0xF0..=0xF4 => self.begin_utf8(byte, 4),
@@ -189,7 +160,7 @@ impl ChildVtParser {
             0x30..=0x7E if self.escape_intermediate_len != 0 => {
                 self.finish_intermediate_escape(byte, result);
             }
-            b'[' => self.begin_csi(2),
+            b'[' => self.begin_csi(),
             b']' => self.begin_string(StringKind::Osc, result),
             b'_' => self.begin_string(StringKind::Apc, result),
             b'P' => self.begin_string(StringKind::Dcs, result),
@@ -284,10 +255,10 @@ impl ChildVtParser {
         self.saved_charset = ([false; 2], false);
     }
 
-    fn begin_csi(&mut self, sequence_len: usize) {
+    fn begin_csi(&mut self) {
         self.reset_sequence_fields();
         self.state = ChildVtParserState::Csi;
-        self.sequence_len = sequence_len;
+        self.sequence_len = 2;
     }
 
     fn process_csi(&mut self, byte: u8, result: &mut ChildVtFeed) {
@@ -414,15 +385,6 @@ impl ChildVtParser {
     }
 
     fn begin_string(&mut self, kind: StringKind, result: &mut ChildVtFeed) {
-        self.begin_string_with_len(kind, 2, result);
-    }
-
-    fn begin_string_with_len(
-        &mut self,
-        kind: StringKind,
-        sequence_len: usize,
-        result: &mut ChildVtFeed,
-    ) {
         self.flush_text(result);
         self.reset_sequence_fields();
         self.state = kind.state();
@@ -431,7 +393,7 @@ impl ChildVtParser {
             ChildVtParserState::Discard => Some(DiscardKind::String(kind)),
             _ => None,
         };
-        self.sequence_len = sequence_len;
+        self.sequence_len = 2;
         result.diagnose(ChildVtDiagnosticKind::Unsupported, kind.family(), None);
     }
 

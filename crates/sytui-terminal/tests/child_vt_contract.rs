@@ -99,12 +99,9 @@ fn encoded_c1_scalars_are_rejected_before_text_operations() {
 
 #[test]
 fn sos_and_pm_remain_discarded_across_split_terminators() {
-    for (start, terminator) in [
-        (b"\x1bX".as_slice(), b"\x1b\\".as_slice()),
-        (b"\x1b^".as_slice(), b"\x1b\\".as_slice()),
-        (b"\x98".as_slice(), b"\x9C".as_slice()),
-        (b"\x9E".as_slice(), b"\x9C".as_slice()),
-    ] {
+    for (start, terminator) in
+        [(b"\x1bX".as_slice(), b"\x1b\\".as_slice()), (b"\x1b^".as_slice(), b"\x1b\\".as_slice())]
+    {
         let mut parser = ChildVtParser::new();
         assert_eq!(parser.feed(start).operations, [] as [sytui_terminal::ChildVtOperation; 0]);
         assert_eq!(parser.state(), ChildVtParserState::Discard);
