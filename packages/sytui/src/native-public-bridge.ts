@@ -516,7 +516,9 @@ function routeSplitFooterOutput<State>(
   sink: CapturedRowsSink | undefined,
 ): (() => Promise<void>) | null {
   if (assembled.session.snapshot.screenMode !== "split-footer") return null;
-  const end = routeCapturedOutput(sink === undefined ? assembled.inline.writeAbove : sink.write);
+  const end = routeCapturedOutput(
+    sink?.write ?? ((rows, underway) => assembled.inline.writeAbove(rows, underway)),
+  );
   return sink === undefined ? end : () => sink.finish(end());
 }
 
