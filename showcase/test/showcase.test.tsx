@@ -14,6 +14,7 @@ import {
   filterDocs,
   type Entry,
 } from "../src/index.tsx";
+import { Footer } from "../src/shell.tsx";
 
 const SIZES = [40, 80, 150] as const;
 const LETTERS = Array.from({ length: 26 }, (_, index) => String.fromCodePoint(97 + index));
@@ -441,5 +442,56 @@ describe("page chrome", () => {
     const view = await mount(120, 60, "card");
     expect(view.queryByRole("region", { name: "Example" })).not.toBeNull();
     expect(view.queryByRole("region", { name: "All sizes and states" })).toBeNull();
+  });
+});
+
+describe("page contents", () => {
+  it("finds a component by its everyday names", () => {
+    expect(
+      ["callout", "banner", "divider", "splitter", "snackbar", "context menu"].map(
+        (query) => filterDocs(ENTRIES, query)[0]?.name,
+      ),
+    ).toEqual(["Notice", "Notice", "Separator", "ResizablePanelGroup", "Toast", "Menu"]);
+    expect(
+      ["loader", "chips", "pager", "theme"].map((query) => filterDocs(ENTRIES, query)[0]?.name),
+    ).toEqual(["Spinner", "Chip", "Pagination", "Token editor"]);
+    expect(filterDocs(ENTRIES, "colour").map((doc) => doc.name)).toContain("ColorPicker");
+  });
+
+  it("lays no sample toast over the window before something is pressed", async () => {
+    for (const slug of ["toast", "toast-region"]) {
+      const view = await mount(120, 60, slug);
+      expect(view.queryAllByRole("alert"), slug).toEqual([]);
+    }
+  });
+
+  it("shows a fallback for a preview that fails, and the preview again once repaired", async () => {
+    const view = await mount(120, 60, "error-boundary");
+    await view.user.press(view.getByRole("button", { name: "Break the preview" }));
+    expect(view.queryByText("The preview could not be drawn")).not.toBeNull();
+    await view.user.press(view.getByRole("button", { name: "Repair the preview" }));
+    expect(view.queryByText("The preview could not be drawn")).toBeNull();
+    expect(view.queryByText("The preview is drawn.")).not.toBeNull();
+  });
+
+  it("keeps the footer's size in the window beside the note about cells", async () => {
+    const view = await render(
+      <Footer
+        columns={104}
+        rows={40}
+        environment={undefined}
+        route={null}
+        reason="This terminal cannot show pictures, and here is a long account of why that is"
+      />,
+      { columns: 104, rows: 3, tailwind: { theme: componentThemeCss() } },
+    );
+    mounted.push(view);
+    expect(view.frame()).toContain("104 × 40");
+  });
+
+  it('answers "New release" on the dashboard', async () => {
+    const view = await mount(150, 60, "dashboard");
+    await view.user.press(view.getByRole("button", { name: "New release" }));
+    expect(view.frame()).toContain("1 draft release saved");
   });
 });

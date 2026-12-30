@@ -90,7 +90,7 @@ export interface ShowcaseProps {
   environment?: SytuiEnvironment;
   /** Sends the Terminal environment page's test notification; without one it says it needs a terminal. */
   notify?: SytuiNotify;
-  /** The `slug` of the page shown first; the first component by default. */
+  /** The `slug` of the page shown first; the start page by default. */
   initialSlug?: string;
   initialMode?: ThemeMode;
   /** The token values to start from, for both modes; the defaults otherwise. */
@@ -380,7 +380,7 @@ function usePageKey(page: RefObject<DirectHandle | null>): PageKey {
 function cellsReason(props: ShowcaseProps): string | null {
   const route = props.environment?.graphics.renderer;
   if (props.renderer === "cell" || route === undefined || route.value === "kitty") return null;
-  return `Drawn on cells: ${route.source}`;
+  return "This terminal cannot show pictures";
 }
 
 function PageBody(props: {

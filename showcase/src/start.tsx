@@ -118,7 +118,7 @@ const SYMBOLS = ["plus", "copy", "folder", "settings", "trash"] as const;
 function Buttons(): ReactElement {
   const { pixels } = useLook();
   return (
-    <Tile title="Buttons" hint="Four variants, four sizes.">
+    <Tile title="Buttons" hint="Three of the variants, and square ones for icons.">
       <div className="flex flex-row gap-1">
         <Button>Save</Button>
         <Button variant="secondary">Cancel</Button>

@@ -177,7 +177,7 @@ export function TokenEditor(props: AppPageProps): ReactElement {
   return (
     <div className="flex flex-col gap-[16px]">
       <span className="whitespace-pre-wrap text-muted-foreground">
-        {`Pick a token and change its colour: every component re-themes at once. Editing the ${THEME_INFO[mode].name} theme. Only colours can be edited here; popover, sidebar, input and some chart colours follow the tokens listed.`}
+        {`Pick a token and change its colour: every component re-themes at once. Editing the ${THEME_INFO[mode].name} theme. Only colours can be edited here. Popover, sidebar, input, chart-3, chart-4 and scrim are not listed: they follow the listed tokens or keep their default.`}
       </span>
       <div className={`flex ${wide ? "flex-row gap-4" : "flex-col gap-[16px]"}`}>
         <ListBox
@@ -189,15 +189,24 @@ export function TokenEditor(props: AppPageProps): ReactElement {
             const next = keys === "all" ? undefined : TOKEN_NAMES.find((name) => keys.has(name));
             if (next !== undefined) setToken(next);
           }}
-          className={`flex flex-col ${wide ? "w-[26ch] shrink-0" : ""}`}
+          className={`flex flex-col ${wide ? "w-[30ch] shrink-0" : ""}`}
         >
           {TOKEN_NAMES.map((name) => (
             <ListBoxItem key={name} id={name} textValue={label(name)}>
               <div className="flex flex-row gap-1 items-center">
-                <ColorSwatch
-                  color={tokens[name]}
-                  className="w-[3ch] h-1 rounded-md ring-1 ring-border"
-                />
+                {/* Cells have no ring: half blocks give a dark swatch its edge there. */}
+                <div className="flex flex-row shrink-0 items-center">
+                  <span className="cell:text-border pixel:hidden" aria-hidden>
+                    ▕
+                  </span>
+                  <ColorSwatch
+                    color={tokens[name]}
+                    className="w-[3ch] h-1 pixel:h-3 rounded-md pixel:ring-1 ring-border"
+                  />
+                  <span className="cell:text-border pixel:hidden" aria-hidden>
+                    ▏
+                  </span>
+                </div>
                 <span>{label(name)}</span>
               </div>
             </ListBoxItem>

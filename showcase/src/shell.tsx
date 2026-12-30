@@ -376,7 +376,10 @@ export function Footer(props: {
       ))}
       <div className="flex-1" />
       {props.reason === null || props.columns < 90 ? null : (
-        <span className={small}>{props.reason}</span>
+        // The note gives way first: the switch and the size stay in the window.
+        <span className={`min-w-0 truncate text-muted-foreground ${pixels ? "text-sm" : ""}`}>
+          {props.reason}
+        </span>
       )}
       {props.columns < FULL_BAR_FROM && props.columns >= TINY_BELOW ? props.route : null}
       {props.columns < TINY_BELOW ? null : (

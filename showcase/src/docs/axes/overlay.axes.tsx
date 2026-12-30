@@ -401,7 +401,15 @@ export const toastAxes = axesOf({
     props,
   ) => `queue.add(note${props.isDisabled === true ? ", { timeout: 5000 }" : ""});
 
-<ToastRegion queue={queue} placement="${row}">…</ToastRegion>`,
+<ToastRegion queue={queue} placement="${row}">
+  {({ toast }) => (
+    <Toast toast={toast}>
+      <ToastContent>
+        <Text slot="title">{toast.content.title}</Text>
+      </ToastContent>
+    </Toast>
+  )}
+</ToastRegion>`,
 });
 
 export const formAxes = axesOf({
@@ -422,10 +430,20 @@ export const formAxes = axesOf({
       </Button>
     </Form>
   ),
-  code: (_row, _size, props) =>
-    props.isInvalid === true
-      ? '<Form validationErrors={{ email: "Already taken" }}>…</Form>'
-      : "<Form>…</Form>",
+  code: (
+    _row,
+    _size,
+    props,
+  ) => `<Form${props.isInvalid === true ? ' validationErrors={{ email: "Already taken" }}' : ""}>
+  <TextField name="email" defaultValue="ada@example.com">
+    <Label>Email</Label>
+    <Input />
+    <FieldError />
+  </TextField>
+  <Button type="submit" size="small">
+    Join
+  </Button>
+</Form>`,
 });
 
 const actions = (open: OpenProps): ReactElement => (

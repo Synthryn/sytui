@@ -40,6 +40,7 @@ import {
   DISABLED,
   POINTED,
   REST,
+  type AxisValue,
   type StateProps,
 } from "../shared/axes.ts";
 import { useFieldHeld } from "../shared/held.ts";
@@ -247,7 +248,11 @@ export const scrollPanelAxes = axesOf({
       </ScrollPanel>
     </div>
   ),
-  code: () => "<ScrollPanel>…</ScrollPanel>",
+  code: (row) => `<ScrollPanel>
+  {Array.from({ length: ${row} }, (_, line) => (
+    <span key={line}>Line {line + 1}</span>
+  ))}
+</ScrollPanel>`,
 });
 
 const lines = Array.from({ length: 200 }, (_, id) => ({ id, text: `Message ${id}` }));
@@ -265,7 +270,12 @@ export const virtualFeedAxes = axesOf({
       />
     </div>
   ),
-  code: () => "<VirtualFeed items={messages} /* … */ />",
+  code: () => `<VirtualFeed
+  aria-label="Messages"
+  items={messages}
+  getKey={(message) => message.id}
+  renderItem={(message) => <div>{message.text}</div>}
+/>`,
 });
 
 export const sharedElementAxes = axesOf({
@@ -277,7 +287,11 @@ export const sharedElementAxes = axesOf({
       </SharedElement>
     </SharedElementTransition>
   ),
-  code: () => '<SharedElement name="chip" id="chip">…</SharedElement>',
+  code: () => `<SharedElementTransition>
+  <SharedElement name="chip" id="chip">
+    Shared chip
+  </SharedElement>
+</SharedElementTransition>`,
 });
 
 const points = [3, 8, 5, 12, 9].map((value, at) => ({ id: `d${at}`, label: `${at + 1}`, value }));
@@ -296,7 +310,9 @@ export const chartAxes = axesOf({
     braille: "Braille",
     text: "Text",
     table: "Table",
-  }),
+  }).map((mode): AxisValue =>
+    mode.id === "blocks" || mode.id === "braille" ? { ...mode, cellsOnly: true } : mode,
+  ),
   cell: 36,
   draw: (row, size) => (
     <Chart
@@ -318,8 +334,10 @@ export const chartAxes = axesOf({
       ]}
     />
   ),
-  code: (row, size) =>
-    `<Chart${size === "default" ? "" : ` mode="${size}"`} series={[{ kind: "${row}", … }]} />`,
+  code: (row, size) => `<Chart
+  aria-label="Visits"${size === "default" ? "" : `\n  mode="${size}"`}
+  series={[{ id: "visits", label: "Visits", kind: "${row}", points }]}
+/>`,
 });
 
 export const codeBlockAxes = axesOf({
@@ -354,7 +372,12 @@ export const diffViewAxes = axesOf({
       newText={'const name = "SyTUI";\n'}
     />
   ),
-  code: (row) => `<DiffView mode="${row}" /* … */ />`,
+  code: (row) => `<DiffView
+  mode="${row}"
+  fileName="greet.ts"
+  oldText={'const name = "world";\\n'}
+  newText={'const name = "SyTUI";\\n'}
+/>`,
 });
 
 export const markdownAxes = axesOf({
@@ -377,7 +400,6 @@ const picture = (fit: "wide" | "small"): ReactElement => (
     alt="A lake at dusk"
     bounds={fit === "wide" ? { columns: 24, rows: 8 } : { columns: 12, rows: 4 }}
     source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
-    cellFallback="[lake]"
   />
 );
 
@@ -389,8 +411,11 @@ export const imageAxes = axesOf({
   ],
   cell: 28,
   draw: (row) => picture(row === "wide" ? "wide" : "small"),
-  code: (row) =>
-    `<Image bounds={{ columns: ${row === "wide" ? "24, rows: 8" : "12, rows: 4"} }} /* … */ />`,
+  code: (row) => `<Image
+  alt="A lake at dusk"
+  bounds={{ columns: ${row === "wide" ? "24, rows: 8" : "12, rows: 4"} }}
+  source={{ mimeType: "image/jpeg", data, width: 960, height: 640 }}
+/>`,
 });
 
 export const canvasAxes = axesOf({
@@ -412,7 +437,12 @@ export const canvasAxes = axesOf({
       ]}
     />
   ),
-  code: (row) => `<Canvas shapes={[{ path, ${row}: "#8b5cf6" }]} /* … */ />`,
+  code: (row) => `<Canvas
+  alt="A triangle"
+  width={16}
+  height={4}
+  shapes={[{ path: "M 4 60 L 64 4 L 124 60 Z", ${row === "stroke" ? 'stroke: "#8b5cf6", strokeWidth: 3' : 'fill: "#8b5cf6"'} }]}
+/>`,
 });
 
 export const terminalSurfaceAxes = axesOf({
