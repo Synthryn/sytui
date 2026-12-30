@@ -58,14 +58,17 @@ fn same_block(
 
 impl<'previous> SolveContext<'_, 'previous> {
     /// The previous solve's children of `node`, looked up once for a node with enough children
-    /// that matching each by position beats finding each by its path.
-    pub(crate) fn prior_children(
-        &self,
-        node: &LayoutNode,
-    ) -> Option<&'previous [std::rc::Rc<LayoutNode>]> {
-        let previous = self.previous.filter(|_| self.allow_reuse && node.children.len() >= 16)?;
-        let path = previous.node_paths.get(&(node.id, node.generation))?;
-        node_at_path(&previous.request.root, path).map(|prior| prior.children.as_slice())
+    /// that matching each by position beats finding each by its path; empty for any other node.
+    // Behind an `Option`, the optimizer compares an index with the length before it looks whether
+    // there are children. The result is right, but memcheck reports a branch on uninitialised memory.
+    pub(crate) fn prior_children(&self, node: &LayoutNode) -> &'previous [std::rc::Rc<LayoutNode>] {
+        self.previous
+            .filter(|_| self.allow_reuse && node.children.len() >= 16)
+            .and_then(|previous| {
+                let path = previous.node_paths.get(&(node.id, node.generation))?;
+                node_at_path(&previous.request.root, path)
+            })
+            .map_or(&[], |prior| prior.children.as_slice())
     }
 }
 

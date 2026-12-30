@@ -209,10 +209,10 @@ impl SolveContext<'_, '_> {
                 index += 1;
                 continue;
             }
-            if let (Some(stacked), Some(prior)) = (reusable, prior_children) {
+            if let Some(stacked) = reusable {
                 let run = Run {
                     node,
-                    prior,
+                    prior: prior_children,
                     plans: &plans,
                     changed: stacked.changed.as_deref(),
                     shift: (shift_x, shift_y),
@@ -233,8 +233,7 @@ impl SolveContext<'_, '_> {
             }
             let child_block;
             (placed, child_block) = self.unscroll(child, placed, child_containing_block);
-            self.prior_node =
-                prior_children.and_then(|prior| prior.get(index)).map(|prior| &**prior);
+            self.prior_node = prior_children.get(index).map(|prior| &**prior);
             let at = self.placements.len();
             self.place_or_reuse(
                 child,
