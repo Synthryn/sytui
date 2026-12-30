@@ -1,8 +1,8 @@
 //! Text cells over a placeholder image, written again over the image's colour.
 //!
 //! A cell that holds a glyph shows no placeholder, so its own background would cut a hole into
-//! the image under it. Where one opaque colour covers most of the cell, the bridge
-//! writes the glyph again over that colour. The engine still believes the cell has its own
+//! the image under it. Where one colour covers most of the cell, the bridge writes the glyph
+//! again over that colour. The engine still believes the cell has its own
 //! background, so the bridge keeps the bytes that put it back and writes them before the cell
 //! bytes of the frame in which the cell stops being tinted.
 
@@ -24,35 +24,6 @@ const RESET_STYLE: &str = "\x1b[0m";
 pub(super) struct PlaceholderTint {
     color: (u8, u8, u8),
     restore: Box<str>,
-}
-
-/// The placeholder pictures of a frame in paint order, and what they show.
-pub(super) type PaintedPictures<'a> = (
-    &'a [(KittyStackingKey, KittyCropResult, KittyFramePlacement)],
-    &'a BTreeMap<(u64, u64), &'a KittyFrameResource>,
-);
-
-/// The colour of the picture under paint order `key` at a screen cell: the highest of the
-/// `placements` below it, given in paint order, that shows one opaque colour there.
-pub(super) fn color_beneath(
-    placements: &[(KittyStackingKey, KittyCropResult, KittyFramePlacement)],
-    resources: &BTreeMap<(u64, u64), &KittyFrameResource>,
-    key: KittyStackingKey,
-    column: u32,
-    row: u32,
-) -> Option<KittyPlaceholderBackground> {
-    let below = placements.partition_point(|(other, _, _)| *other < key);
-    placements.get(..below)?.iter().rev().find_map(|(_, result, placement)| {
-        let rect = PlaceholderRect::of(result.footprint).ok()?;
-        let (column, row) = (column.checked_sub(rect.column)?, row.checked_sub(rect.row)?);
-        if column >= rect.columns || row >= rect.rows {
-            return None;
-        }
-        let resource = resources.get(&(placement.resource_id, placement.resource_generation))?;
-        let own = KittyPlaceholderBackground::Default;
-        let (red, green, blue) = cell_color(resource, result, column, row, own)?;
-        Some(KittyPlaceholderBackground::Rgb(red, green, blue))
-    })
 }
 
 /// Bracket cell writes so the cursor the cell stream relies on survives them.
@@ -181,8 +152,9 @@ fn restore_all(tints: &BTreeMap<(u32, u32), PlaceholderTint>) -> Vec<u8> {
 }
 
 /// The colour most of `resource` shows over one cell of the footprint of `result`, when it is
-/// opaque and not the cell's `own` background. A cell without one colour, such as the edge of a
-/// border or button, takes the colour that covers more than half of it.
+/// known and not the cell's `own` background: a translucent one is seen over that. A cell without
+/// one colour, such as the edge of a border or button, takes the colour that covers more than half
+/// of it.
 fn cell_color(
     resource: &KittyFrameResource,
     result: &KittyCropResult,
@@ -232,6 +204,21 @@ fn cell_color(
         return None;
     }
     let [red, green, blue, alpha] = main;
-    (alpha == u8::MAX && own != KittyPlaceholderBackground::Rgb(red, green, blue))
-        .then_some((red, green, blue))
+    let shown = match (alpha, own) {
+        (0, _) => return None,
+        (u8::MAX, _) => (red, green, blue),
+        // A scrim dims the cells it covers.
+        (_, KittyPlaceholderBackground::Rgb(own_red, own_green, own_blue)) => {
+            let (alpha, rest) = (u32::from(alpha), u32::from(u8::MAX - alpha));
+            let blend = |sample: u8, own: u8| {
+                let mixed = u32::from(sample) * alpha + u32::from(own) * rest;
+                u8::try_from((mixed + 127) / 255).unwrap_or(u8::MAX)
+            };
+            (blend(red, own_red), blend(green, own_green), blend(blue, own_blue))
+        }
+        // The colour of the terminal itself is not known here.
+        _ => return None,
+    };
+    let (red, green, blue) = shown;
+    (own != KittyPlaceholderBackground::Rgb(red, green, blue)).then_some(shown)
 }

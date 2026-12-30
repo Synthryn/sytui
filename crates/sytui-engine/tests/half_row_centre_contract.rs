@@ -359,3 +359,63 @@ fn an_input_beside_a_two_row_box_stays_on_its_caret_row() {
         assert_eq!(surfaces(&kitty_frame(&mut engine)), vec![], "{name}");
     }
 }
+
+/// The device rows `top..bottom` in which a surface shows the red of the field's box.
+fn red_rows(frame: &sytui_engine::CommittedFrame) -> (i32, i32) {
+    let mut rows: Option<(i32, i32)> = None;
+    for placement in frame.graphics().placements() {
+        let resources = frame.graphics().resources();
+        let resource = resources
+            .iter()
+            .find(|resource| resource.resource() == placement.resource())
+            .expect("surface resource");
+        let width = resource.width() as usize;
+        for (index, pixel) in resource.rgba().as_chunks::<4>().0.iter().enumerate() {
+            if *pixel == [0xcc, 0x44, 0x22, 255] {
+                let y = placement.destination().y + i32::try_from(index / width).expect("row");
+                let (top, bottom) = rows.unwrap_or((y, y + 1));
+                rows = Some((top.min(y), bottom.max(y + 1)));
+            }
+        }
+    }
+    rows.expect("the box is pixels")
+}
+
+/// The box of a field rises half a row to stand around its text, but not over the row above.
+#[test]
+fn a_field_does_not_paint_over_the_words_above_it() {
+    let field = |above: &str, slide: &str| {
+        let int = PropertyValue::Integer;
+        let bounded = |value| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text");
+        let (root, spacer, card, label, value) =
+            (handle(1), handle(2), handle(3), handle(4), handle(5));
+        let mut engine = flat_scene(&[]);
+        amend(
+            &mut engine,
+            vec![
+                style(root, "direction", text("column")),
+                style(root, "align-items", text("start")),
+                style(root, "translate", text(slide)),
+                style(spacer, "height", int(1)),
+                Mutation::CreateText { handle: label, parent: spacer, text: bounded(above) },
+                style(label, "fontFamily", text("mono")),
+                Mutation::Append { parent: spacer, child: label },
+                style(card, "height", int(2)),
+                style(card, "background", text("truecolor:cc4422")),
+                style(card, "direction", text("row")),
+                style(card, "align-items", text("center")),
+                Mutation::CreateText { handle: value, parent: card, text: bounded("M") },
+                style(value, "fontFamily", text("mono")),
+                Mutation::SetProperty { handle: value, name: bounded("value"), value: text("M") },
+                Mutation::Append { parent: card, child: value },
+            ],
+        );
+        red_rows(&kitty_frame(&mut engine))
+    };
+    // Rows 1..3 are 16..48; the text is on row 1, whose middle is 24.
+    let still = "0 0 0 0 0 0";
+    assert_eq!(field(" ", still), (8, 40));
+    assert_eq!(field("Name", still), (16, 40));
+    // A slide moves it as it stands.
+    assert_eq!(field("Name", "0 0 0 16 0 0"), (32, 56));
+}

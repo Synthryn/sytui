@@ -197,12 +197,8 @@ impl KittyFrameBridge {
             envelope.push_graphics(KITTY_CURSOR_RESTORE);
         }
         let touched = TouchedCells::in_frame(cell_bytes, cells_changed, clears_screen);
-        let placeholder_cells = self.encode_touched_placeholders(
-            &placed.placeholders,
-            &shown_before,
-            (&placed.tint_sources, &staged.desired),
-            touched,
-        )?;
+        let placeholder_cells =
+            self.encode_touched_placeholders(&placed.placeholders, &shown_before, touched)?;
         self.push_placeholder_cells(&mut envelope, &shown_before, placeholder_cells, tint);
         // Answered after every command before it. Nothing comes back through tmux.
         if has_puts && !self.tmux_passthrough {

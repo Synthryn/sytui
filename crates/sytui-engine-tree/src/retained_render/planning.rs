@@ -143,17 +143,26 @@ impl PlannedRasters {
     pub(crate) fn finish(
         mut self,
         placed: GraphicsFramePlan,
-        (screen, styles): (&sytui_engine_frame::ScreenBuffer, &crate::AnsiStyleTable),
+        (screen, options): (&sytui_engine_frame::ScreenBuffer, &crate::FramePipelineOptions),
         cache: &mut super::RasterCache,
         previous: Option<&GraphicsFramePlan>,
         geometry: &PixelGeometry,
         (rich_budget, scratch): (&mut Option<&mut dyn crate::RichStyleBudget>, usize),
     ) -> Result<GraphicsFramePlan, FramePipelineError> {
         let cell = geometry.identity().cell_dimensions();
-        let cells =
-            super::flatten::CellBackgrounds::new(screen, styles, (cell.width(), cell.height()));
+        let cells = super::flatten::CellBackgrounds::new(
+            screen,
+            &options.ansi.styles,
+            (cell.width(), cell.height()),
+        );
         let window = paint_rect(geometry.device_bounds());
-        let blended = super::flatten::over_own_paint(&mut self.items, window, Some(&cells), cache)?;
+        let blended = super::flatten::over_own_paint(
+            &mut self.items,
+            window,
+            Some(&cells),
+            options.one_image_per_cell.then(|| (cell.width(), cell.height())),
+            cache,
+        )?;
         let plan = if blended {
             let mut plan = self.base;
             place_rasters(&mut plan, &self.items, &self.interiors)?;
