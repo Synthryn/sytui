@@ -189,6 +189,10 @@ impl SolveContext<'_, '_> {
         let Some(previous) = self.previous else {
             return Ok(false);
         };
+        // Text that shared its lines until now has parts a box of its own does not.
+        if previous.result.placements.fragments(node.id).is_some() {
+            return Ok(false);
+        }
         let key = (node.id, node.generation);
         if self.subtree_dirty.get(&key).copied().unwrap_or(!self.skipping) {
             return Ok(false);
@@ -278,11 +282,9 @@ impl SolveContext<'_, '_> {
         let (Some(changed), Some(previous)) = (run.changed, self.previous) else { return Ok(0) };
         let children = &run.node.children;
         let clean = |index: usize| {
-            run.prior
-                .get(index)
-                .zip(children.get(index))
-                .is_some_and(|(prior, child)| Rc::ptr_eq(prior, child))
-                && changed.binary_search(&index).is_err()
+            run.prior.get(index).zip(children.get(index)).is_some_and(|(prior, child)| {
+                Rc::ptr_eq(prior, child) && previous.result.placements.fragments(child.id).is_none()
+            }) && changed.binary_search(&index).is_err()
         };
         let mut end = start;
         while end < children.len() && clean(end) {
