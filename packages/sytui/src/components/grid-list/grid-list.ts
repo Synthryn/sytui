@@ -40,6 +40,7 @@ import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { EMPTY_CLASS_NAME } from "../shared/row.ts";
 import { useMergedRefs } from "../shared/utils.ts";
+import { useCardPadding } from "../shared/spacing.ts";
 import { GRID_LIST_ITEM_CLASS_NAME, type GridListItemProps } from "./grid-list-item.ts";
 import { VirtualFocusContext } from "../shared/collections/virtual-focus.ts";
 
@@ -172,6 +173,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
   const { direction } = useLocale();
   // Pixel boxes in neighbouring rows would read as one column; cells draw `[ ]`, and a gap would be a blank row.
   const rowGap = usePixelRoute() ? " gap-[2px]" : "";
+  const cardPadding = useCardPadding();
   const manager = state.selectionManager;
   const behavior = useListBehavior(
     state,
@@ -203,7 +205,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: `${GRID_LIST_CLASS_NAME}${rowGap}`,
+    defaultClassName: `${GRID_LIST_CLASS_NAME}${rowGap}${cardPadding}`,
   });
   const { children: _children, ...rest } = resolved;
   // Left and Right walk the focused row's own focusable content, mirrored in right-to-left.

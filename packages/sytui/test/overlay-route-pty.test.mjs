@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { createProbeResponder } from "../../../scripts/bench/pty-latency/probes.mjs";
+import { createProbeResponder } from "../src/testing-kitty-responder.ts";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
-import { replayGraphics } from "./support/kitty-model.mjs";
+import { replayGraphics } from "../src/testing-kitty-model.ts";
 import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./overlay-route-pty-child.mjs", import.meta.url));

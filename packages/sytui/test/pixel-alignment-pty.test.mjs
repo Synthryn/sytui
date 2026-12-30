@@ -7,7 +7,7 @@ import process from "node:process";
 import test from "node:test";
 import { clearTimeout, setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
-import { createProbeResponder } from "../../../scripts/bench/pty-latency/probes.mjs";
+import { createProbeResponder } from "../src/testing-kitty-responder.ts";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { Model } from "./support/render-property/model.mjs";

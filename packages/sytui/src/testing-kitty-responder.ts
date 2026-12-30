@@ -1,9 +1,40 @@
-/** Terminal-probe replies for the PTY latency harness. */
+/** Terminal-probe replies of a scripted Kitty, for captures and the pseudo-terminal harnesses. */
 
 const CSI = new RegExp(String.raw`\x1b\[([?>=]?)([0-9;]*)(\$?)([a-zA-Z])`, "gu");
 const KITTY = new RegExp(String.raw`\x1b_G([^\x1b]*)\x1b\\`, "gu");
 const OSC = new RegExp(String.raw`\x1b\](\d+);([^\x07\x1b]*)(\x07|\x1b\\)`, "gu");
 const SAVE = new RegExp(String.raw`\x1b([78])`, "gu");
+
+export interface ProbeResponderOptions {
+  readonly cols: number;
+  readonly rows: number;
+  readonly cellPixelWidth: number;
+  readonly cellPixelHeight: number;
+  readonly statusAnswers?: boolean;
+}
+
+export interface ProbeResponder {
+  /** The terminal changed size: later size queries report the new grid. */
+  resize(columns: number, rows: number): void;
+  /** The reply bytes for the complete queries in `text`. */
+  feed(text: string): string;
+}
+
+interface Chunk {
+  image: string;
+  action: string;
+  quiet: string;
+  placement: string | undefined;
+}
+
+function controlPairs(control: string): Map<string, string> {
+  return new Map(
+    control
+      .split(",")
+      .filter((pair) => pair.includes("="))
+      .map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]),
+  );
+}
 
 /**
  * A scripted Kitty-class terminal. `feed(text)` returns the reply bytes for every
@@ -17,21 +48,16 @@ export function createProbeResponder({
   cellPixelWidth,
   cellPixelHeight,
   statusAnswers = true,
-}) {
-  const images = new Set();
+}: ProbeResponderOptions): ProbeResponder {
+  const images = new Set<string>();
   let pending = "";
-  let cursor = [1, 1];
-  let saved = [1, 1];
-  let chunk = null;
-  const replies = [];
+  let cursor: [number, number] = [1, 1];
+  let saved: [number, number] = [1, 1];
+  let chunk: Chunk | null = null;
+  const replies: string[] = [];
 
-  const kitty = (control) => {
-    const pairs = new Map(
-      control
-        .split(",")
-        .filter((pair) => pair.includes("="))
-        .map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]),
-    );
+  const kitty = (control: string): void => {
+    const pairs = controlPairs(control);
     let action = pairs.get("a") ?? "t";
     let image = pairs.get("i");
     let quiet = pairs.get("q") ?? "0";
@@ -75,7 +101,7 @@ export function createProbeResponder({
     if ("qtTp".includes(action) && quiet === "0") replies.push(`\x1b_G${ident};OK\x1b\\`);
   };
 
-  const csi = (prefix, params, dollar, final) => {
+  const csi = (prefix: string, params: string, dollar: string, final: string): void => {
     if (final === "H" && prefix === "") {
       const [row, column] = params.split(";");
       cursor = [Number(row || 1), Number(column || 1)];
@@ -104,13 +130,13 @@ export function createProbeResponder({
     },
     feed(text) {
       const data = pending + text;
-      const found = [];
+      const found: { at: number; kind: string; match: RegExpExecArray }[] = [];
       for (const [pattern, kind] of [
         [CSI, "csi"],
         [KITTY, "kitty"],
         [OSC, "osc"],
         [SAVE, "save"],
-      ]) {
+      ] as const) {
         for (const match of data.matchAll(pattern)) found.push({ at: match.index, kind, match });
       }
       found.sort((left, right) => left.at - right.at);
@@ -119,11 +145,12 @@ export function createProbeResponder({
       for (const { at, kind, match } of found) {
         if (at < consumed) continue;
         consumed = at + match[0].length;
-        if (kind === "csi") csi(match[1], match[2], match[3], match[4]);
-        else if (kind === "kitty") kitty(match[1].split(";")[0]);
+        const [, first = "", second = "", third = "", fourth = ""] = match;
+        if (kind === "csi") csi(first, second, third, fourth);
+        else if (kind === "kitty") kitty(first.split(";")[0] ?? "");
         else if (kind === "osc") {
-          if (match[2].endsWith("?")) replies.push(`\x1b]${match[1]};rgb:1e1e/1e1e/2e2e\x1b\\`);
-        } else if (match[1] === "7") saved = [...cursor];
+          if (second.endsWith("?")) replies.push(`\x1b]${first};rgb:1e1e/1e1e/2e2e\x1b\\`);
+        } else if (first === "7") saved = [...cursor];
         else cursor = [...saved];
       }
       const rest = data.slice(consumed);

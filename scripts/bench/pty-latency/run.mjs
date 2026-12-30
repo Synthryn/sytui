@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadNodePty } from "../../../packages/sytui/test/pty/node-pty-test-helper.mjs";
-import { createProbeResponder } from "./probes.mjs";
+import { createProbeResponder } from "../../../packages/sytui/src/testing-kitty-responder.ts";
 import { appEnv, createScreen } from "./screen.mjs";
 import { checkBudget, inputFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
 

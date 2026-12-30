@@ -404,6 +404,8 @@ pub(super) struct NativeTerminal {
     graphics_reupload_generation: u64,
     /// The route the whole screen was last painted for; the host repaints when it is another one.
     painted_route: Option<GraphicsRoute>,
+    /// The last graphics frame left surfaces on cells for want of upload budget.
+    pictures_pending: bool,
     /// When the first commit was first held for the startup probes.
     first_frame_held_ms: std::cell::Cell<Option<u64>>,
     graphics_loss: loss::GraphicsLoss,

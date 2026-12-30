@@ -331,6 +331,7 @@ impl NativeTerminal {
             trusted_graphics.transfer.supports(sytui_terminal::TransferMedia::TemporaryFile),
         );
         let source = self.graphics.clone();
+        let deferred = source.deferred_placement_count(&plan) > 0;
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
         let prepared = match uploads.as_ref() {
             Some(uploads) => self.graphics.prepare_with_uploads(
@@ -394,6 +395,7 @@ impl NativeTerminal {
                     }
                 };
             self.graphics = candidate;
+            self.pictures_pending = deferred;
             self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
                 .map_err(CommittedFrameError::Output)?;
             Ok(receipt)
@@ -410,6 +412,7 @@ impl NativeTerminal {
         maximum_writes: usize,
         cancel: &AtomicBool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
+        self.pictures_pending = false;
         let source = self.graphics.clone();
         let generation = self.probe_generation();
         let (candidate, mut envelope) = self

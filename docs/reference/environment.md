@@ -23,6 +23,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `SYTUI_LOCALE` | typescript | BCP 47 tag | derived from `LC_ALL`, `LC_MESSAGES`, `LANG` | Locale components format with. |
 | `SYTUI_GRAPHICS` | rust, typescript | `kitty` | unset | Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it or `SYTUI_RENDERER=kitty`. |
 | `SYTUI_IMAGE_COLOR_SPACE` | rust | `srgb`, `display-p3` | Display P3 on Ghostty on macOS, otherwise sRGB | Color space of uploaded image samples. |
+| `SYTUI_SETTLED_FD` | typescript | a file descriptor, 3 or above | unset | The app writes the line `settled` to it once its first screen is final: pictures proven or ruled out, the screen painted and no image upload outstanding. For recorders. |
 | `SYTUI_DEV` | typescript | `1` | unset | Set by `sytui dev` on the app it restarts; apps can read it to know they run under the dev command. |
 | `SYTUI_DEVTOOLS` | typescript | `1` | unset | With `sytui dev`, `1` or a port connects react-devtools-core to the child. |
 | `NO_COLOR` | typescript | any non-empty value | unset | Removes colour and, unless `SYTUI_RENDERER` is set, selects the cell renderer: pictures and pixel text are not drawn. |

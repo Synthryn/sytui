@@ -46,6 +46,7 @@ import {
   useContextProps,
 } from "../shared/slots.ts";
 import { emptyRow } from "../shared/row.ts";
+import { useCardPadding } from "../shared/spacing.ts";
 import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import {
   VirtualRows,
@@ -246,6 +247,8 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
     hasAction: merged.onAction !== undefined,
   });
   const onAction = useEvent(merged.onAction);
+  // A windowed list takes its end spacing from the layout's `padding`, which its row offsets count.
+  const cardPadding = useCardPadding(virtual === undefined && orientation === "vertical");
   const isEmpty = state.collection.size === 0;
   const driver = useContext(VirtualFocusContext);
   const values: ListBoxRenderProps = {
@@ -260,7 +263,7 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: LIST_BOX_CLASS_NAME[orientation],
+    defaultClassName: `${LIST_BOX_CLASS_NAME[orientation]}${cardPadding}`,
   });
   const { children: _children, ...rest } = virtual === undefined ? resolved : scrollable(resolved);
   const option = (node: Node<unknown>, height: number | null): ReactElement => {

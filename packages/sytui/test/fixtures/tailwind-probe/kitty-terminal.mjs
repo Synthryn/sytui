@@ -7,8 +7,8 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { createProbeResponder } from "../../../../../scripts/bench/pty-latency/probes.mjs";
-import { decodeRgbaUploads, replayGraphics } from "../../support/kitty-model.mjs";
+import { createProbeResponder } from "../../../src/testing-kitty-responder.ts";
+import { decodeRgbaUploads, replayGraphics } from "../../../src/testing-kitty-model.ts";
 import { supportsCanonicalNodeVersion } from "../../../../../scripts/release/release-package-contract.mjs";
 import {
   createOwnedDirectory,

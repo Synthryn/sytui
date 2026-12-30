@@ -62,6 +62,12 @@
       "require": "./dist/testing.body.js",
       "import": "./dist/testing.bundle.js"
     },
+    "./testing/pixels": {
+      "types": "./dist/testing-pixels.d.ts",
+      "module": "./dist/testing-pixels.js",
+      "require": "./dist/testing-pixels.body.js",
+      "import": "./dist/testing-pixels.bundle.js"
+    },
     "./bundler": {
       "types": "./dist/bundler.d.ts",
       "module": "./dist/bundler.js",
@@ -157,11 +163,15 @@
     "vitest": "^5.1.0"
   },
   "peerDependencies": {
+    "node-pty": ">=1.1.0 <2",
     "oxc-transform": ">=0.159.0",
     "react": ">=19.3.0 <20",
     "react-refresh": ">=0.18.0 <1"
   },
   "peerDependenciesMeta": {
+    "node-pty": {
+      "optional": true
+    },
     "oxc-transform": {
       "optional": true
     },
