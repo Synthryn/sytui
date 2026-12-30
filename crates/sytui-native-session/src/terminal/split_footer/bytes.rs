@@ -208,9 +208,7 @@ pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [u16]) -> 
             if clipped {
                 continue;
             }
-            // Text drawn at twice the size states the width of each cluster.
-            let width = sized.get(6).map_or(1, |digit| u16::from(digit.saturating_sub(b'0')));
-            column = column.saturating_add(width.saturating_mul(2));
+            column = column.saturating_add(sized_width(sized));
             paint(painted, cell.row, column);
         } else if token.first() != Some(&0x1b) {
             if clipped {
@@ -248,6 +246,22 @@ fn token_length(rest: &[u8]) -> usize {
             .map_or(rest.len(), |end| end + 3 + usize::from(rest[end + 2] == 0x1b)),
         _ => rest.len().min(2),
     }
+}
+
+/// Columns a block of Kitty's text sizing takes: `s=` cells for each of the `w=` it states, or for
+/// each of its text where it states none.
+fn sized_width(block: &[u8]) -> u16 {
+    let block = std::str::from_utf8(block).unwrap_or_default();
+    let (keys, text) = block.split_once(';').unwrap_or((block, ""));
+    let value = |name: &str| {
+        let mut pairs = keys.split(':').filter_map(|pair| pair.split_once('='));
+        pairs.find(|(key, _)| *key == name).and_then(|(_, value)| value.parse::<u16>().ok())
+    };
+    let cells = value("w").filter(|cells| *cells > 0).unwrap_or_else(|| {
+        let text = text.strip_suffix("\x1b\\").or_else(|| text.strip_suffix('\x07'));
+        u16::try_from(text.map_or(0, text_width)).unwrap_or(u16::MAX)
+    });
+    value("s").unwrap_or(1).saturating_mul(cells)
 }
 
 /// Columns a run of printed text takes.
