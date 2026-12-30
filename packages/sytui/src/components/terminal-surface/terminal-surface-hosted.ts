@@ -215,10 +215,38 @@ function send(session: ChildSession, screen: ChildScreen, pointer: ChildPointer)
   if (bytes !== null) session.write(bytes);
 }
 
+/**
+ * The 16 ANSI colours, which the native screen names: CSS does not know the bright ones, and its own
+ * `blue` or `yellow` is hardly readable as text. The hues read at 3:1 or better on black and white.
+ */
+const ANSI_COLORS: Readonly<Record<string, string>> = {
+  black: "#000000",
+  red: "#d0393e",
+  green: "#1d8a3a",
+  yellow: "#996f00",
+  blue: "#2f74dd",
+  magenta: "#b04ac0",
+  cyan: "#0e8592",
+  white: "#d0d0d0",
+  "bright-black": "#767676",
+  "bright-red": "#ee4c50",
+  "bright-green": "#27a346",
+  "bright-yellow": "#b58900",
+  "bright-blue": "#4a8ef0",
+  "bright-magenta": "#d060dd",
+  "bright-cyan": "#1a9cab",
+  "bright-white": "#ffffff",
+};
+
+/** `color` as CSS; undefined for the terminal's default. */
+function paneColor(color: string): string | undefined {
+  return color === "default" ? undefined : (ANSI_COLORS[color] ?? color);
+}
+
 function styleOf(style: ChildScreenStyle | undefined): CSSProperties | undefined {
   if (style === undefined) return undefined;
-  const foreground = style.foreground === "default" ? undefined : style.foreground;
-  const background = style.background === "default" ? undefined : style.background;
+  const foreground = paneColor(style.foreground);
+  const background = paneColor(style.background);
   const out: CSSProperties = {
     color: style.inverse ? (background ?? "black") : foreground,
     backgroundColor: style.inverse ? (foreground ?? "white") : background,

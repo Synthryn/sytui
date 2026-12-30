@@ -22,6 +22,7 @@ import type {
   TransactionAllocator,
 } from "./contract.ts";
 import { createDirectHostMethods, type DirectHostContext } from "./host-config.ts";
+import { declarationReason } from "./class-limits.ts";
 import { collectComponentTimings, type ComponentTiming } from "./fiber-timings.ts";
 import { classStringNaming, contextOf } from "./class-origin.ts";
 import { DirectSink } from "./sink.ts";
@@ -409,8 +410,9 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       for (const { handle, candidate: token, ...rest } of problems) {
         const node = sink.classNodes.get(BigInt(handle));
         const source = node === undefined ? undefined : classStringNaming(node, token);
+        const reason = declarationReason(token, rest);
         classPolicy.report(
-          { token, ...rest, ...(source === undefined ? {} : { source }) },
+          { token, ...rest, reason, ...(source === undefined ? {} : { source }) },
           node === undefined ? UNKNOWN_CONTEXT : contextOf(node),
         );
       }

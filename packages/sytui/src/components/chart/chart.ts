@@ -1,9 +1,24 @@
 import { useAscii, useSextantGlyphs } from "../../react/root-context.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
-import { createElement, useState, type ReactElement, type ReactNode, type Ref } from "react";
+import {
+  createElement,
+  useMemo,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
 import type { LayoutEvent } from "../shared/events.ts";
 import type { DirectHandle } from "../../react/index.ts";
-import { chartCanvas, chartSeriesColor, type ChartCanvasLabel } from "./chart-canvas.ts";
+import {
+  CHART_COLOR_TOKENS,
+  chartCanvas,
+  chartColors,
+  chartSeriesColor,
+  type ChartCanvasLabel,
+} from "./chart-canvas.ts";
+import type { CanvasColorObject } from "../shared/canvas-codec.ts";
+import { useThemeValues } from "../../theme-provider/theme-colors.ts";
 import { textWidth } from "./chart-axes-labels.ts";
 import {
   padChartText,
@@ -140,7 +155,11 @@ function barRows(
 }
 
 /** A cell row, each series' run in the colour of its legend entry. */
-function seriesRow(runs: readonly ChartCellRun[], row: number): ReactElement {
+function seriesRow(
+  runs: readonly ChartCellRun[],
+  row: number,
+  colors: readonly CanvasColorObject[],
+): ReactElement {
   return createElement(
     "div",
     { key: row, className: "flex flex-row" },
@@ -152,7 +171,7 @@ function seriesRow(runs: readonly ChartCellRun[], row: number): ReactElement {
           : {
               key: index,
               className: "shrink-0 whitespace-pre",
-              style: { color: chartSeriesColor(run.series) },
+              style: { color: chartSeriesColor(colors, run.series) },
             },
         run.text,
       ),
@@ -203,7 +222,13 @@ function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
 function paintedPlot(
   model: ChartModel,
   props: ChartProps,
-  box: { label: string; width: number; height: number; marginTop: number },
+  box: {
+    label: string;
+    width: number;
+    height: number;
+    marginTop: number;
+    colors: readonly CanvasColorObject[];
+  },
   fallback: ReactNode,
   labelled: boolean,
 ): ReactElement {
@@ -216,6 +241,7 @@ function paintedPlot(
     height,
     omitUndefined({
       marginTop: box.marginTop,
+      colors: box.colors,
       showAxes: props.showAxes,
       showLegend: props.showLegend,
     }),
@@ -256,6 +282,8 @@ export function Chart(props: ChartProps): ReactElement {
   const status = statusText(state, emptyLabel, invalidLabel);
   const mode = useChartMode(props.mode);
   const ascii = useAscii();
+  const themed = useThemeValues(CHART_COLOR_TOKENS);
+  const colors = useMemo(() => chartColors(themed), [themed]);
   const glyphs = props.unicodeProfile ?? (ascii ? "ascii" : undefined);
   const height = props.height ?? (mode === "rows" ? 1 : DEFAULT_PLOT_HEIGHT);
   const plotCells = Number.isInteger(height) && height >= 1 && height <= MAX_CANVAS_CELLS;
@@ -285,7 +313,7 @@ export function Chart(props: ChartProps): ReactElement {
   const spans =
     status !== undefined
       ? textRows([status])
-      : (plot?.map(seriesRow) ??
+      : (plot?.map((runs, row) => seriesRow(runs, row, colors)) ??
         textRows([
           ...barRows(model, props, width, suffix),
           ...(state === "filtered" ? [filteredLabel] : []),
@@ -347,7 +375,7 @@ export function Chart(props: ChartProps): ReactElement {
           : undefined,
     }),
     painted
-      ? paintedPlot(model, props, { label, width, height, marginTop }, fallback, labelled)
+      ? paintedPlot(model, props, { label, width, height, marginTop, colors }, fallback, labelled)
       : (props.cellFallback ?? notice ?? fallback),
   );
 }

@@ -1,6 +1,7 @@
 import { DEFAULT_COMPONENT_THEME, LIGHT_COMPONENT_THEME } from "./components/shared/tokens.ts";
 import { readableTextOn } from "./core/style-contrast.ts";
 import type { ThemeScopeUpdate } from "./theme-provider/index.ts";
+import type { ThemeColorSource } from "./theme-provider/theme-colors.ts";
 
 export type ColorScheme = "dark" | "light";
 
@@ -9,12 +10,16 @@ const SCHEME_VARIABLE = "--sytui-color-scheme";
 const RING = "--color-ring";
 const RING_TEXT = "--color-ring-foreground";
 const REFERENCE = /var\(\s*(--[^\s,()]+)/gu;
+/** A whole `var()` call: its name and fallback, which may call a colour function. */
+const VAR_CALL = /var\(\s*(--[^\s,()]+)\s*(?:,((?:[^()]|\([^()]*\))*))?\)/gu;
 
 type Variables = Readonly<Record<string, string>>;
 
 interface Scope {
   readonly update: ThemeScopeUpdate;
   sent: string;
+  /** What the scope declares natively, as last resolved. */
+  values: Variables;
 }
 
 /** The custom properties an `@theme` source declares. */
@@ -148,7 +153,7 @@ export function createComponentScheme(
   rootVariables: Readonly<Record<string, string>> = {},
   application: (scheme: ColorScheme) => Readonly<Record<string, string>> = () => ({}),
   themeValues: (names: readonly string[]) => Variables = () => ({}),
-): {
+): ThemeColorSource & {
   readonly follow: (scheme: ColorScheme) => void;
   readonly apply: (update: ThemeScopeUpdate) => void;
   readonly release: (scopeId: number) => void;
@@ -218,6 +223,7 @@ export function createComponentScheme(
   const send = (scope: Scope, always: boolean): void => {
     const { scopeId, parentScopeId } = scope.update;
     const variables = variablesOf(scope.update);
+    scope.values = variables;
     const sent = JSON.stringify(variables);
     if (!always && sent === scope.sent) return;
     scope.sent = sent;
@@ -227,28 +233,87 @@ export function createComponentScheme(
     if (themed.refresh()) target.set(ROOT_SCOPE, ROOT_SCOPE, rootOf(rootScheme));
   };
 
+  const colors = colorReads(scopes, () => rootScheme, { declaredBy, source, tokens, themeValues });
   return {
+    ...colors.source,
     follow: (scheme) => {
       if (scheme === rootScheme) return;
       rootScheme = scheme;
       target.set(ROOT_SCOPE, ROOT_SCOPE, rootOf(scheme));
       for (const scope of scopes.values()) send(scope, false);
       refreshThemed();
+      colors.changed();
     },
     apply: (update) => {
-      const scope: Scope = { update, sent: "" };
+      const scope: Scope = { update, sent: "", values: {} };
       scopes.set(update.scopeId, scope);
       send(scope, true);
       // A provider that starts or stops declaring a token changes what its descendants may default.
       for (const other of scopes.values()) if (other !== scope) send(other, false);
       refreshThemed();
+      colors.changed();
     },
     release: (scopeId) => {
       scopes.delete(scopeId);
       target.remove(scopeId);
+      colors.changed();
     },
     declare: (names) => {
       if (themed.add(names)) refreshThemed();
+    },
+  };
+}
+
+/** The theme values as a component reads them, and the telling of those who did that they changed. */
+function colorReads(
+  scopes: ReadonlyMap<number, Scope>,
+  rootScheme: () => ColorScheme,
+  root: {
+    readonly declaredBy: (scheme: ColorScheme) => Variables;
+    /** What the application's `@theme` source declares. */
+    readonly source: ReadonlyMap<string, string>;
+    readonly tokens: (scheme: ColorScheme) => readonly [string, string][];
+    readonly themeValues: (names: readonly string[]) => Variables;
+  },
+): { readonly source: ThemeColorSource; readonly changed: () => void } {
+  const listeners = new Set<() => void>();
+  // The root's declarations of each scheme, kept for reads.
+  const roots = new Map<ColorScheme, Variables>();
+  const lookup = (scopeId: number, name: string): string | undefined => {
+    for (let at = scopes.get(scopeId); at !== undefined; at = scopes.get(at.update.parentScopeId)) {
+      const value = at.values[name];
+      if (value !== undefined) return value;
+    }
+    const scheme = rootScheme();
+    let declared = roots.get(scheme);
+    if (declared === undefined) {
+      // The compiled defaults are the dark set, which the root does not declare again.
+      const defaults = Object.fromEntries(root.tokens(scheme));
+      declared = { ...defaults, ...Object.fromEntries(root.source), ...root.declaredBy(scheme) };
+      roots.set(scheme, declared);
+    }
+    // Tailwind's palette and the like are only in the compiled sheet.
+    return declared[name] ?? root.themeValues([name])[name];
+  };
+  const read = (scopeId: number, name: string, depth = 0): string | undefined => {
+    // The bound ends a cycle.
+    if (depth > 8) return undefined;
+    return lookup(scopeId, name)?.replaceAll(
+      VAR_CALL,
+      (_call, inner: string, fallback: string | undefined) =>
+        read(scopeId, inner, depth + 1) ?? fallback?.trim() ?? "",
+    );
+  };
+  return {
+    source: {
+      read,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    changed: () => {
+      for (const listener of listeners) listener();
     },
   };
 }

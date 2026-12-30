@@ -1,6 +1,6 @@
 import { parseTerminalColor, type Ansi16ColorName } from "./style-validation-primitives.ts";
 import { CSS_NAMED_COLORS } from "./css-named-colors.ts";
-import { oklchToTruecolor } from "./tailwind-colors.ts";
+import { linearToByte, oklchToTruecolor } from "./tailwind-colors.ts";
 
 type Rgb = Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>;
 type Rgba = Rgb & Readonly<{ readonly alpha: number }>;
@@ -17,8 +17,9 @@ export interface StyleContrastResult {
 }
 
 /**
- * Takes `#rgb`, `#rrggbb` (with alpha), named colors, `rgb()`, `hsl()`, `oklab()`, `oklch()`,
- * `color-mix()` in `srgb` or `oklab`, and terminal color literals. A translucent
+ * Takes `#rgb`, `#rrggbb` (with alpha), CSS named colors, `rgb()`, `hsl()`, `hwb()`, `lab()`,
+ * `lch()`, `oklab()`, `oklch()`, `color-mix()` in `srgb` or `oklab`, and terminal color literals
+ * such as `ansi16:red`: a bare name is the CSS color, as the engine draws it. A translucent
  * foreground is mixed over the background. A translucent background, a terminal-default or semantic
  * color and any other value give `null`.
  */
@@ -134,11 +135,13 @@ export function assessThemeContrast(
   return Object.freeze(results);
 }
 
-function colorForContrast(value: string): Rgba | null {
+/** The channels of a CSS or terminal colour; `alpha` is 0 to 1. `null` when not known. */
+export function colorForContrast(value: string): Rgba | null {
   const normalized = value.trim().toLowerCase();
   if (normalized === "transparent") return { red: 0, green: 0, blue: 0, alpha: 0 };
   if (normalized.startsWith("color-mix(")) return colorMix(normalized);
-  const parsed = parseTerminalColor(normalized) ?? cssColor(normalized);
+  const parsed =
+    parseTerminalColor(CSS_NAMED_COLORS.get(normalized) ?? normalized) ?? cssColor(normalized);
   if (parsed === null || parsed.kind === "default") return null;
   if (parsed.kind === "ansi16") return { ...ANSI16_PALETTE[parsed.name], alpha: 1 };
   if (parsed.kind === "ansi256") return { ...xtermColor(parsed.index), alpha: 1 };
@@ -217,9 +220,7 @@ function cssColor(value: string): ReturnType<typeof parseTerminalColor> {
   if (/^#[0-9a-f]{3,4}$/u.test(value)) {
     return parseTerminalColor(value.replace(/[0-9a-f]/gu, "$&$&"));
   }
-  const named = CSS_NAMED_COLORS.get(value);
-  if (named !== undefined) return parseTerminalColor(named);
-  const call = /^(rgba?|hsla?|oklab|oklch)\(([^()]*)\)$/u.exec(value);
+  const call = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(([^()]*)\)$/u.exec(value);
   if (call === null) return null;
   const parts = (call[2] ?? "").split(/[\s,/]+/u).filter(Boolean);
   if (parts.length !== 3 && parts.length !== 4) return null;
@@ -251,22 +252,95 @@ function opaqueColor(
     );
     return literal === null ? null : parseTerminalColor(literal);
   }
+  if (name === "lab" || name === "lch") return cieColor(name, first, second, third);
+  if (name === "hwb") {
+    const hue = hueDegrees(first);
+    const white = cssNumber(second, 1);
+    const black = cssNumber(third, 1);
+    if (hue === null || white === null || black === null) return null;
+    const mixed = hslChannels(hue, 1, 0.5).map((channel) =>
+      white + black >= 1
+        ? Math.round((white / (white + black)) * 255)
+        : Math.round(channel * (1 - white - black) + white * 255),
+    );
+    const [red = 0, green = 0, blue = 0] = mixed;
+    return { kind: "truecolor", red, green, blue };
+  }
   if (name.startsWith("hsl")) {
-    const hue = Number(first.replace(/deg$/u, ""));
+    const hue = hueDegrees(first);
     const saturation = cssNumber(second.replace(/%$/u, ""), 100);
     const lightness = cssNumber(third.replace(/%$/u, ""), 100);
-    if (!Number.isFinite(hue) || saturation === null || lightness === null) return null;
-    const [red, green, blue] = hslChannels(
-      ((hue % 360) + 360) % 360,
-      saturation / 100,
-      lightness / 100,
-    );
+    if (hue === null || saturation === null || lightness === null) return null;
+    const [red, green, blue] = hslChannels(hue, saturation / 100, lightness / 100);
     return { kind: "truecolor", red, green, blue };
   }
   const [red = null, green = null, blue = null] = parts
     .slice(0, 3)
     .map((part) => cssNumber(part, 255));
   if (red === null || green === null || blue === null) return null;
+  return { kind: "truecolor", red, green, blue };
+}
+
+const HUE_UNITS: Readonly<Record<string, number>> = {
+  "": 1,
+  deg: 1,
+  grad: 0.9,
+  rad: 180 / Math.PI,
+  turn: 360,
+};
+
+/** A CSS hue as degrees in `[0, 360)`. */
+function hueDegrees(part: string): number | null {
+  const unit = /(?:deg|grad|rad|turn)$/u.exec(part)?.[0] ?? "";
+  const number = part.slice(0, part.length - unit.length);
+  const degrees = Number(number) * (HUE_UNITS[unit] ?? 1);
+  return number === "" || !Number.isFinite(degrees) ? null : ((degrees % 360) + 360) % 360;
+}
+
+/** An axis of `lab()` or `lch()`, where a percentage is of `whole`. */
+function cieAxis(part: string, whole: number): number {
+  return part.endsWith("%") ? (Number(part.slice(0, -1)) / 100) * whole : Number(part);
+}
+
+/** The inverse of CIE Lab's compression of one axis. */
+function unfoldCie(value: number): number {
+  return value ** 3 > 216 / 24389 ? value ** 3 : (116 * value - 16) / (24389 / 27);
+}
+
+/** CIE `lab()` or `lch()`, relative to D50, as sRGB (CSS Color 4). */
+function cieColor(
+  name: "lab" | "lch",
+  first: string,
+  second: string,
+  third: string,
+): ReturnType<typeof parseTerminalColor> {
+  const lightness = cssNumber(first, 100);
+  let a: number;
+  let b: number;
+  if (name === "lab") {
+    a = cieAxis(second, 125);
+    b = cieAxis(third, 125);
+  } else {
+    const hue = hueDegrees(third);
+    if (hue === null) return null;
+    const chroma = Math.max(0, cieAxis(second, 150));
+    a = chroma * Math.cos((hue * Math.PI) / 180);
+    b = chroma * Math.sin((hue * Math.PI) / 180);
+  }
+  if (lightness === null || !Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const middle = (lightness + 16) / 116;
+  const x50 = unfoldCie(middle + a / 500) * (0.3457 / 0.3585);
+  const y50 = unfoldCie(middle);
+  const z50 = unfoldCie(middle - b / 200) * ((1 - 0.3457 - 0.3585) / 0.3585);
+  // Bradford adaptation from D50 to the D65 white of sRGB.
+  const x = 0.9554734 * x50 - 0.0230985 * y50 + 0.0632593 * z50;
+  const y = -0.0283697 * x50 + 1.009995 * y50 + 0.0210414 * z50;
+  const z = 0.012314 * x50 - 0.0205077 * y50 + 1.3303659 * z50;
+  const [red = 0, green = 0, blue = 0] = [
+    3.2409699 * x - 1.5373832 * y - 0.4986108 * z,
+    -0.9692436 * x + 1.8759675 * y + 0.0415551 * z,
+    0.0556301 * x - 0.203977 * y + 1.0569715 * z,
+  ].map(linearToByte);
   return { kind: "truecolor", red, green, blue };
 }
 

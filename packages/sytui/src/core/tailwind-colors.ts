@@ -179,7 +179,7 @@ export function oklchToTruecolor(value: string): string | null {
   return truecolor(linearToByte(red), linearToByte(green), linearToByte(blue));
 }
 
-function linearToByte(value: number): number {
+export function linearToByte(value: number): number {
   const encoded =
     Math.abs(value) <= 0.0031308
       ? 12.92 * value

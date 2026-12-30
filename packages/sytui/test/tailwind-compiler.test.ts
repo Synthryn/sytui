@@ -624,6 +624,7 @@ describe("selectors that name svg", () => {
       "[&_svg]:p-1 [&>svg]:hidden [&_svg:not([class*='size-'])]:flex",
     );
     expect(result.unsupported).toEqual([]);
+    expect(result.unknown).toEqual([]);
     expect(result.records).toEqual([]);
   });
 });

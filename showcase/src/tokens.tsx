@@ -177,7 +177,7 @@ export function TokenEditor(props: AppPageProps): ReactElement {
   return (
     <div className="flex flex-col gap-[16px]">
       <span className="whitespace-pre-wrap text-muted-foreground">
-        {`Pick a token and change its colour: every component re-themes at once. Editing the ${THEME_INFO[mode].name} theme. Only colours can be edited here; popover, sidebar, input and some chart colours follow the tokens listed.`}
+        {`Pick a token and change its colour: every component re-themes at once. Editing the ${THEME_INFO[mode].name} theme. Only colours can be edited here; popover, sidebar and input follow the tokens listed.`}
       </span>
       <div className={`flex ${wide ? "flex-row gap-4" : "flex-col gap-[16px]"}`}>
         <ListBox

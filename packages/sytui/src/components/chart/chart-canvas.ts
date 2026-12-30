@@ -4,6 +4,7 @@ import {
   type CanvasCommand,
   type CanvasShape,
 } from "../shared/canvas-codec.ts";
+import { colorForContrast } from "../../core/style-contrast.ts";
 import { at } from "../../runtime/indexed.ts";
 import {
   chartLabelColumn,
@@ -38,7 +39,7 @@ const TICK_COLOR = rgb(128, 128, 138);
 const GRID_ALPHA = 48;
 const AREA_ALPHA = 40;
 
-/** Each keeps 3:1 against both the dark and the light default surface. */
+/** For a chart outside an app or with the chart tokens cleared; each keeps 3:1 on dark and light. */
 const SERIES_COLORS: readonly CanvasColorObject[] = Object.freeze([
   rgb(99, 102, 241),
   rgb(12, 142, 130),
@@ -47,13 +48,27 @@ const SERIES_COLORS: readonly CanvasColorObject[] = Object.freeze([
   rgb(2, 132, 199),
 ]);
 
-function seriesColor(index: number): CanvasColorObject {
-  return at(SERIES_COLORS, index % SERIES_COLORS.length);
+/** The theme tokens the series take in turn. */
+export const CHART_COLOR_TOKENS: readonly string[] = [1, 2, 3, 4, 5].map(
+  (series) => `--color-chart-${String(series)}`,
+);
+
+/** The colour of each series from the values of `CHART_COLOR_TOKENS`, one per line. */
+export function chartColors(values: string): readonly CanvasColorObject[] {
+  return values.split("\n").map((value, index) => {
+    const color = value === "" ? null : colorForContrast(value);
+    if (color === null) return at(SERIES_COLORS, index % SERIES_COLORS.length);
+    return { ...rgb(color.red, color.green, color.blue), alpha: Math.round(color.alpha * 255) };
+  });
+}
+
+function seriesColor(colors: readonly CanvasColorObject[], index: number): CanvasColorObject {
+  return at(colors, index % colors.length);
 }
 
 /** The `#rrggbb` of the series at `index`, for cell text that goes with the plot. */
-export function chartSeriesColor(index: number): string {
-  return hex(seriesColor(index));
+export function chartSeriesColor(colors: readonly CanvasColorObject[], index: number): string {
+  return hex(seriesColor(colors, index));
 }
 
 /** One chart may spend at most this many path commands; the canvas payload cap is the binding limit. */
@@ -68,6 +83,8 @@ export interface ChartCanvasOptions extends Pick<ChartGeometryOptions, "marginTo
   readonly showAxes?: boolean;
   /** One swatch and label per series on the row above the plot; needs a top margin of one row. */
   readonly showLegend?: boolean;
+  /** The colours the series take in turn. */
+  readonly colors?: readonly CanvasColorObject[];
 }
 
 /** One run of cell text beside the plot, at a cell position from the chart's top-left corner. */
@@ -116,6 +133,7 @@ export function chartCanvas(
   const geometry = createChartGeometry(model, { ...options, height, width });
   const plot = plotPixels(geometry);
   const shapes: CanvasShape[] = [];
+  const colors = options.colors ?? SERIES_COLORS;
   const axes = options.showAxes !== false;
   const grid = axes ? gridCommands(geometry, plot) : [];
   if (grid.length > 0) {
@@ -136,10 +154,10 @@ export function chartCanvas(
   const ticks = axes ? tickCommands(geometry, plot) : [];
   if (ticks.length > 0) shapes.push({ path: ticks, stroke: TICK_COLOR, strokeWidth: 1 });
   for (const [index, series] of model.series.entries()) {
-    shapes.push(...seriesShapes(series, index, model, geometry, plot));
+    shapes.push(...seriesShapes(series, seriesColor(colors, index), index, model, geometry, plot));
   }
   const labels = [
-    ...(options.showLegend === true ? legendLabels(model, geometry) : []),
+    ...(options.showLegend === true ? legendLabels(model, geometry, colors) : []),
     ...(axes ? [...valueLabels(geometry), ...categoryLabels(geometry)] : []),
   ];
   return Object.freeze({ geometry, labels: Object.freeze(labels), shapes: Object.freeze(shapes) });
@@ -151,7 +169,11 @@ function hex(color: CanvasColorObject): string {
 }
 
 /** Swatch and label per series on the row above the plot, while whole entries fit. */
-function legendLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvasLabel[] {
+function legendLabels(
+  model: ChartModel,
+  geometry: ChartGeometry,
+  colors: readonly CanvasColorObject[],
+): ChartCanvasLabel[] {
   const labels: ChartCanvasLabel[] = [];
   const row = geometry.plot.top - 1;
   if (row < 0) return labels;
@@ -160,7 +182,12 @@ function legendLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvasLa
     const end = column + 2 + textWidth(series.label);
     if (end > geometry.width) break;
     labels.push(
-      { color: chartSeriesColor(index), column, row, text: chartSeriesMarker(model, index) ?? "■" },
+      {
+        color: chartSeriesColor(colors, index),
+        column,
+        row,
+        text: chartSeriesMarker(model, index) ?? "■",
+      },
       { column: column + 2, row, text: series.label },
     );
     column = end + 2;
@@ -282,13 +309,13 @@ function gridCommands(geometry: ChartGeometry, plot: Plot): CanvasCommand[] {
 /** A line is a stroke, a bar a fill, an area a translucent fill under a stroke of its colour. */
 function seriesShapes(
   series: ChartSeries,
+  color: CanvasColorObject,
   index: number,
   model: ChartModel,
   geometry: ChartGeometry,
   plot: Plot,
 ): CanvasShape[] {
   const sequence = series.points.map((point) => samplePoint(point, model, geometry));
-  const color = seriesColor(index);
   const outline = polylineCommands(sequence);
   const stroke = (line: CanvasColorObject): CanvasShape => ({
     cap: "round",
