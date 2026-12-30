@@ -294,7 +294,7 @@ impl LayoutTree {
         Ok(())
     }
 
-    /// Give the boxes of `atoms` that are no longer among `kept` the style they were lowered to.
+    /// Give the boxes of `atoms` that are not among `kept` the style they were lowered to.
     fn release_atoms(&mut self, atoms: &[AtomKid], kept: &[AtomKid]) -> Result<(), LayoutError> {
         for atom in atoms.iter().filter(|atom| kept.iter().all(|kept| kept.id != atom.id)) {
             let Some(entry) = self.entries.get(&atom.id) else { continue };
