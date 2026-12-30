@@ -405,6 +405,7 @@ All notable changes to SyTUI are documented here. The format follows
 - With a split footer, lines printed while the window gets shorter are kept, and no old footer row stays behind.
 - On cells, the focus ring is visible in the light theme.
 - With pixel graphics, a double click selects the word under the pointer.
+- A form reset calls a `CheckboxGroup`'s `onChange` once, with its first value.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
