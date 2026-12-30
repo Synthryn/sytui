@@ -365,6 +365,33 @@ fn print_on_a_screen_that_became_shorter(terminal: Emulated, caret: Option<u16>)
     inline
 }
 
+/// tmux tells of a resize a quarter of a second late, and the footer of a long reply is drawn many
+/// times until then.
+#[test]
+fn a_footer_drawn_on_a_shorter_screen_than_told_leaves_no_copy_in_the_scrollback() {
+    for terminal in [Emulated::Tmux, Emulated::Xterm] {
+        for caret in [None, Some(8), Some(6)] {
+            let mut inline = Inline::new(false, 30, terminal);
+            inline.write(6);
+            inline.set_rows(10);
+            inline.paint(10, caret);
+            for rows in [6, 20, 8, ROWS] {
+                inline.screen.resize(COLUMNS, rows);
+                for _ in 0..5 {
+                    inline.paint(10, caret);
+                    inline.paint_changes("\x1b[2;1H~changed\x1b[6;1H~changed");
+                }
+            }
+            inline.terminal.resize(COLUMNS, ROWS).expect("resize");
+            inline.paint(10, caret);
+            let all = inline.screen.text();
+            let rows = all.iter().filter(|line| line.starts_with(FOOTER)).count();
+            assert_eq!(rows, 10, "{terminal:?}, caret {caret:?}: {all:#?}");
+            assert_eq!(names(&inline.screen), inline.written, "{terminal:?}, caret {caret:?}");
+        }
+    }
+}
+
 #[test]
 fn heights_the_app_hears_of_too_late_lose_no_line() {
     each(|inline| {

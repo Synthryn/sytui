@@ -167,12 +167,15 @@ impl SplitFooter {
     /// No row is addressed outright: the terminal can have another height than it has told. tmux
     /// tells a pane of a resize a quarter of a second later, and not before the last of several.
     pub(super) fn home(&mut self, out: &mut Vec<u8>, terminal_rows: u16) {
-        bytes::to_top(out, self.cursor.row);
         let height = self.height(terminal_rows);
-        if matches!(self.reflow, Reflow::Unknown | Reflow::Tmux) {
-            // Rows below the cursor can be gone from a shorter screen.
-            bytes::reserve(out, height, false);
+        if self.drops_rows_below_the_cursor() {
+            // Line feeds from the cursor's own row bring back the rows a shorter screen dropped and
+            // scroll nothing otherwise, also where the footer is taller than the screen (see
+            // `hold_foot`). From its top they would scroll a part of that one away with each write.
+            out.extend(std::iter::repeat_n(b'\n', usize::from(self.rows_below(height))));
+            bytes::to_top(out, height - 1);
         } else {
+            bytes::to_top(out, self.cursor.row);
             // The footer's last row is still on the screen (see `hold_last_row`). Where the cursor
             // is further down than its own row, the foot of the screen stops it, and the way up from
             // there leads to the top: in Kitty the rows of a shorter screen move up from under it,
@@ -182,6 +185,26 @@ impl SplitFooter {
             csi(out, below, 'A');
         }
         self.cursor = Cell::default();
+    }
+
+    /// Whether a shorter screen drops the rows below the cursor before it scrolls.
+    fn drops_rows_below_the_cursor(&self) -> bool {
+        matches!(self.reflow, Reflow::Unknown | Reflow::Tmux)
+    }
+
+    /// Rows of a footer of `height` rows below the one the cursor rests on.
+    fn rows_below(&self, height: u16) -> u16 {
+        (height - 1).saturating_sub(self.cursor.row)
+    }
+
+    /// Leave the cursor as far above the footer's last row as its cell is. On a screen shorter than
+    /// the footer, which has not told so yet, the moves from the top stop at the foot.
+    pub(super) fn hold_foot(&self, out: &mut Vec<u8>, terminal_rows: u16) {
+        if self.drops_rows_below_the_cursor() {
+            let below = u32::from(self.rows_below(self.height(terminal_rows)));
+            csi(out, below, 'B');
+            csi(out, below, 'A');
+        }
     }
 
     /// Blank rows between the footer and the foot of the screen, when it is known to have been
@@ -222,6 +245,7 @@ impl SplitFooter {
             csi(out, u32::from(self.cursor.row), 'B');
             csi(out, u32::from(self.cursor.column) + 1, 'G');
         }
+        self.hold_foot(out, rows);
     }
 
     /// Write a space on the footer's last row where the frame left it blank, as one drawn with

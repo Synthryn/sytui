@@ -158,6 +158,7 @@ impl SplitFooter {
         if caret == Some(true) && !drawn.clipped {
             self.caret = Some(self.cursor);
             self.hold_last_row(&mut out, size.1);
+            self.hold_foot(&mut out, size.1);
         } else {
             // A frame that does not touch the caret, such as an empty one, leaves it where it is.
             self.caret = self.caret.filter(|_| caret.is_none() && complete.is_none());
@@ -277,6 +278,11 @@ impl SplitFooter {
                 );
                 self.spare = self.spare.saturating_sub(u16::try_from(count).unwrap_or(u16::MAX));
                 start = end;
+                if start < lines.len() {
+                    // The next lines are inserted from the footer's last row (see `home`).
+                    self.cursor.row = height - 1;
+                    csi(&mut out, u32::from(self.cursor.row), 'B');
+                }
             }
             if scrolls {
                 out.extend_from_slice(&images.after);
