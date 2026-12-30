@@ -170,8 +170,8 @@ export function columnResize(options: {
   readonly resize: (cells: number, limits: ColumnLimits) => void;
   /** The columns run from right to left. */
   readonly rtl: boolean;
-  /** Columns after this one, each of which keeps room for its own handle. */
-  readonly following: number;
+  /** The least cells each column after this one takes. */
+  readonly following: readonly number[];
 }): ColumnResize {
   const width = (): number | null => options.handle()?.getRect()?.width ?? null;
   const resize = (cells: number): void => {
@@ -182,7 +182,10 @@ export function columnResize(options: {
       const ahead = options.rtl
         ? own.column + own.width - row.column
         : row.column + row.width - own.column;
-      room = ahead - options.following * MINIMUM_CELLS;
+      room = options.following.reduce(
+        (left, least) => left - Math.max(MINIMUM_CELLS, least),
+        ahead,
+      );
     }
     options.resize(cells, { min: options.min, max: options.max, row: row?.width ?? null, room });
   };

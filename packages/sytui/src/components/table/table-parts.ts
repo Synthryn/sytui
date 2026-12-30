@@ -308,7 +308,9 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     max: columnProps.maxWidth,
     resize: (cells, limits) => props.resize(node.key, cells, limits),
     rtl: writing === "rtl",
-    following: props.sizings.length - columnStart(node) - columnSpan(node),
+    following: props.sizings
+      .slice(columnStart(node) + columnSpan(node))
+      .map((sizing) => Math.max(sizing.cells, Number.parseInt(sizing.minWidth ?? "0", 10))),
   });
   // A header with a `ColumnResizer` beside its text.
   const { resizers, label, onKeyDown } = headerResizing(

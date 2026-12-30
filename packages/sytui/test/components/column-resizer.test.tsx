@@ -75,7 +75,7 @@ describe("ColumnResizer", () => {
       const reached = handleIn(view.frame());
       expect(reached).toBeGreaterThan(0);
       // The column after it keeps room too.
-      expect(headerAt(view.frame()).slice(reached)).toContain("ki");
+      expect(headerAt(view.frame()).slice(reached)).toContain("kind");
       await view.user.pointer({
         column: reached,
         row: 1,
