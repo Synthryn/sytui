@@ -186,6 +186,8 @@ All notable changes to SyTUI are documented here. The format follows
 - A `Group` leaves a one-cell gap between its controls.
 - With pixel text, a `Link` shows hover, press and focus by colour and underline instead of a fill.
 - `copyOnSelect: "auto"` copies wherever text is drawn as pictures, also in hosts that copy a selection themselves, such as Rex.
+- The `target` of an `onContextMenu` event is the element that was hit, as in a browser, not the one with the handler.
+- Text in a tooltip can no longer be selected by dragging; a click on a tooltip reaches the control under it.
 
 ### Fixed
 
@@ -494,6 +496,13 @@ All notable changes to SyTUI are documented here. The format follows
 - A local bundle includes the templates, the coding-agent files and the docs, and can be made with npm 10 (Node 22).
 - The GitHub release shows the written changelog.
 - In inline mode in tmux, changing the height of the window while a reply is written leaves no copies of it in the scrollback.
+- A dialog taller than the window stays inside it. Its body scrolls, and `DialogHeader` and `DialogFooter` stay visible.
+- Moving focus inside a dialog, popover or other overlay scrolls the focused control into view, and a text input shows its whole box. A date picker's calendar scrolls to the focused day.
+- Forms no longer show errors after a reset or a successful submit that empties a field, and a date the server rejected can be submitted again after one edit.
+- Text typed in a `TokenField` becomes a token when you leave the field or submit.
+- Toast focus stays on its toast when another arrives, and returns where it came from after a mouse press, Tab or F6.
+- A right click or Shift+F10 in a dialog inside a `ContextMenuTrigger` no longer opens the area's menu behind it.
+- Invalid calendars show the chosen days in the error colour. Hovered and focused date parts, and selected and disabled items and tags, show the right colours whatever the class order.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
