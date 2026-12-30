@@ -462,7 +462,7 @@ fn red_rows(frame: &sytui_engine::CommittedFrame) -> (i32, i32) {
         let resource = resources.iter().find(|held| held.resource() == placement.resource());
         let resource = resource.expect("surface resource");
         for (row, line) in (0..).zip(resource.rgba().chunks_exact(resource.width() as usize * 4)) {
-            if line.as_chunks::<4>().0.iter().any(|pixel| *pixel == [0xcc, 0x44, 0x22, 255]) {
+            if line.as_chunks::<4>().0.contains(&[0xcc, 0x44, 0x22, 255]) {
                 let y = placement.destination().y + row;
                 let (top, bottom) = rows.unwrap_or((y, y + 1));
                 rows = Some((top.min(y), bottom.max(y + 1)));
