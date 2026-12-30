@@ -260,9 +260,9 @@ impl InlineContent {
         for piece in &line.pieces {
             match piece.token {
                 Token::Text { item, start, end } => {
-                    let marked = piece.cut.as_ref().map(|cut| cut.strip_suffix(marker));
+                    let ellipsized = piece.cut.as_ref().map(|cut| cut.strip_suffix(marker));
                     // A tab or another change of the text leaves it whole.
-                    let kept = marked.flatten().unwrap_or(piece.cut.as_deref().unwrap_or(""));
+                    let kept = ellipsized.flatten().unwrap_or(piece.cut.as_deref().unwrap_or(""));
                     let end = if piece.cut.is_some() { start + kept.len() } else { end };
                     if self
                         .text
@@ -287,7 +287,7 @@ impl InlineContent {
                         levels.push(Some(level));
                         from = to;
                     }
-                    if marked.flatten().is_some() {
+                    if ellipsized.flatten().is_some() {
                         let token = Token::Text { item, start: end, end };
                         units.push(Unit { token, cut: Some(marker.into()), turned: false });
                         levels.push(Some(Level::ltr()));
@@ -316,7 +316,7 @@ impl InlineContent {
                 before
             })
             .collect();
-        if levels.iter().all(|level| level.is_ltr()) && units.iter().all(|unit| !unit.turned) {
+        if levels.iter().all(Level::is_ltr) && units.iter().all(|unit| !unit.turned) {
             return None;
         }
         let mut units: Vec<_> = units.into_iter().map(Some).collect();

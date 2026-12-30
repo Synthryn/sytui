@@ -100,9 +100,9 @@ fn analyze_stacking(list: &PaintIR) -> Result<PaintOrder<'_>, PaintOrderError> {
                         if is_outline(node) {
                             // An outline lies over the content of its box, which comes before it.
                             let mut keys = items.iter().rev().map(|item| item.key());
-                            let last = keys.find(|key| key.z_index == entry.z_index);
+                            let below = keys.find(|key| key.z_index == entry.z_index);
                             entry.order =
-                                last.map_or(entry.order, |key| key.order.max(entry.order));
+                                below.map_or(entry.order, |key| key.order.max(entry.order));
                         }
                         items.push(PaintContextItem::Node(entry));
                     }

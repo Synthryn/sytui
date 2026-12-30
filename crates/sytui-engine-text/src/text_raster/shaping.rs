@@ -206,7 +206,7 @@ impl FontSystem {
         let base = if request.rtl { Level::rtl() } else { Level::ltr() };
         let bidi = BidiInfo::new(text, Some(base));
         // One of only right-to-left words also begins at their right.
-        out.rtl |= !text.is_empty() && bidi.levels.iter().all(|level| level.is_rtl());
+        out.rtl |= !text.is_empty() && bidi.levels.iter().all(Level::is_rtl);
         for paragraph in &bidi.paragraphs {
             let (levels, level_runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
             for run in level_runs {
