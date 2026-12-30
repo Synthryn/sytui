@@ -201,12 +201,12 @@ const SCENARIOS = {
   },
   "feed-10k": {
     command: ["scripts/bench/pty-latency/fixtures/feed-10k.mjs"],
-    ready: "msg 9999",
+    ready: "NEWEST",
     key: (index) => `\x1b[<${index % 40 < 20 ? 64 : 65};60;20M`.repeat(12),
   },
   "feed-100k": {
     command: ["scripts/bench/pty-latency/fixtures/feed-10k.mjs"],
-    ready: "msg 99999",
+    ready: "NEWEST",
     env: { SYTUI_BENCH_ITEMS: "100000" },
     key: (index) => `\x1b[<${index % 40 < 20 ? 64 : 65};60;20M`.repeat(12),
   },
