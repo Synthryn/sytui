@@ -2,9 +2,10 @@
 
 use std::rc::Rc;
 
-use super::super::LayoutResult;
 use super::super::model::{LayoutInsets, LayoutNode};
 use super::super::style::{LayoutOverflowWrap, LineMeasure, TextMeasure};
+use super::super::units::LayoutUnits;
+use super::super::{LayoutAdapter, LayoutRequest, LayoutResult};
 use super::LayoutTextAlign;
 use super::tests::{block, picture, rect, rows, solve, span, text, with_policy};
 
@@ -133,13 +134,13 @@ fn a_left_to_right_element_keeps_its_own_order() {
     assert_eq!(rows(&solve(paragraph, 12), &[]), [" 12:30. ! אב"]);
 }
 
-/// Letters half a cell wide.
+/// Letters all this wide.
 #[derive(Debug)]
-struct Halves;
+struct Letters(f32);
 
-impl LineMeasure for Halves {
+impl LineMeasure for Letters {
     fn advance(&self, text: &str) -> f32 {
-        f32::from(u16::try_from(text.chars().count()).expect("a short line")) / 2.0
+        f32::from(u16::try_from(text.chars().count()).expect("a short line")) * self.0
     }
 
     fn key(&self) -> u64 {
@@ -147,9 +148,13 @@ impl LineMeasure for Halves {
     }
 }
 
+/// Text with letters half a cell wide.
 fn shaped(id: u64, content: &str) -> LayoutNode {
-    let mut node = text(id, content);
-    node.text.as_mut().expect("text").measure = Some(TextMeasure(Rc::new(Halves)));
+    with_letters(text(id, content), 0.5)
+}
+
+fn with_letters(mut node: LayoutNode, wide: f32) -> LayoutNode {
+    node.text.as_mut().expect("text").measure = Some(TextMeasure(Rc::new(Letters(wide))));
     node
 }
 
@@ -197,6 +202,27 @@ fn a_left_to_right_line_turns_shaped_words_across_its_elements() {
         shown(line, 2..=8),
         [of("a ", false), of("!", false), of("abc", true), of("אב ", false), of(" z", false)]
     );
+}
+
+#[test]
+fn parts_narrower_than_a_cell_have_a_column_each() {
+    // The number is half a cell wide and starts at 1.5, the words right of it at 2.
+    let units = LayoutUnits { columns: 64, rows: 64 };
+    let words = with_letters(text(2, "אב 1 גד"), 32.0);
+    // A word before them keeps the line left to right.
+    let line = block(vec![with_letters(text(3, "ab"), 32.0), words]);
+    let request = LayoutRequest { units, ..super::tests::page(line, 12) };
+    let result = LayoutAdapter::new().solve(&request).expect("layout");
+    let parts = result.placements.fragments(2).expect("parts");
+    let mut columns: Vec<_> = parts
+        .iter()
+        .map(|part| (part.x + part.inset, f64::from(part.lead) / 64.0, &*part.text))
+        .collect();
+    columns.sort_by_key(|(column, ..)| *column);
+    let starts: Vec<_> =
+        columns.iter().map(|(column, lead, text)| (f64::from(*column) + lead, *text)).collect();
+    assert_eq!(starts, [(0.0, " גד"), (1.5, "1"), (2.0, "אב ")]);
+    assert!(columns.windows(2).all(|pair| pair[0].0 < pair[1].0), "{columns:?}");
 }
 
 #[test]

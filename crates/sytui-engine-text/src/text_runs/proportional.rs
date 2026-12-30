@@ -159,7 +159,15 @@ impl TextFrame {
                 continue;
             };
             let at = seat.row + row % row_scale;
-            let room = columns - seat.column;
+            // Rounding can leave the last letter of a part on the first cell of the one right of it,
+            // which is before it in the seats of a right-to-left line.
+            let index = row / row_scale;
+            let beside = [index.checked_sub(1), Some(index + 1)];
+            let beside = beside.into_iter().flatten().filter_map(|index| seats.get(index));
+            let right = beside
+                .filter(|other| other.row == seat.row && other.column > seat.column)
+                .fold(columns, |right, other| right.min(other.column));
+            let room = right - seat.column;
             row_spans.sort_by_key(|span| span.column);
             let placed = positions.as_deref_mut().and_then(|positions| {
                 let mut of_row =
