@@ -18,7 +18,7 @@ import { Checkbox, CheckboxContext } from "../checkbox/checkbox.ts";
 import { useSelectableItem, type CollectionSelectionManager } from "../shared/collections/index.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import type { CollectionDnd } from "../shared/dnd/index.ts";
 import { content, isWithin, propsOf, useListItem } from "../shared/list-collection.ts";
 import { usePress } from "../shared/press.ts";
@@ -194,7 +194,6 @@ export interface RowViewProps {
 /** Memoised: only rows whose signature changed render on a keypress. */
 export const TableRow = memo(function TableRow(props: RowViewProps): ReactElement {
   const { node, manager, dnd } = props;
-  const { direction } = useLocale();
   const rowProps = propsOf<RowProps>(node);
   const item = useListItem({
     manager,
@@ -203,7 +202,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     isTabStop: props.tabStopKey === node.key,
     onAction: props.onAction,
     ref: props.rowRef,
-    defaultClassName: cn(mirrorRow(ROW_CLASS_NAME, direction), ROW_SIZE[props.size]),
+    defaultClassName: cn(ROW_CLASS_NAME, ROW_SIZE[props.size]),
     dnd:
       dnd?.enabled === true
         ? {
@@ -397,7 +396,6 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
 }
 
 export function HeaderRow(props: HeaderRowProps): ReactElement {
-  const { direction } = useLocale();
   const { node, height, top, tabStopKey, className, size, ...rest } = props;
   const handle = useHandleRef();
   return createElement(
@@ -408,7 +406,7 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
       // A windowed header stays over rows that scroll under it, so only it needs a fill: elsewhere the
       // table shows what it lies on.
       className: cn(
-        mirrorRow(TABLE_HEADER_CLASS_NAME, direction),
+        TABLE_HEADER_CLASS_NAME,
         size === "large" && "py-4",
         height !== null && "bg-background",
         className,

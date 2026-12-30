@@ -16,7 +16,6 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { InToolbarContext, useRovingFocus } from "../shared/roving-focus.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useMergedRefs } from "../shared/utils.ts";
@@ -68,7 +67,6 @@ function isChecked(handle: DirectHandle): boolean {
 export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
   const [merged, ref] = useContextProps(props, ToggleButtonGroupContext);
   const orientation = merged.orientation ?? "horizontal";
-  const { direction } = useLocale();
   const state = useToggleGroupState(
     omitUndefined({
       selectionMode: merged.selectionMode,
@@ -91,7 +89,7 @@ export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: mirrorRow(TOGGLE_BUTTON_GROUP_CLASS_NAMES[orientation], direction),
+    defaultClassName: TOGGLE_BUTTON_GROUP_CLASS_NAMES[orientation],
   });
   return createElement(
     SharedElementTransition,

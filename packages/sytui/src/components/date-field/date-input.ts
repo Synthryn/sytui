@@ -15,7 +15,7 @@ import type { DateSegment as DateSegmentData, DateValue } from "react-stately/us
 import { FieldGroupContext, fieldBox, type FieldSize } from "../shared/field-surface.ts";
 import { useControl } from "../shared/control.ts";
 import { useHover } from "../shared/hover.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { useFocusManagerRef } from "../shared/focus-scope.ts";
 import {
   toIntrinsicProps,
@@ -113,7 +113,11 @@ function orderedParts(
   );
   // The segments of a run are the words of one line of text, so no gap opens between them.
   const line = (start: number, end: number): ReactElement =>
-    createElement("div", { key: start, className: "whitespace-pre" }, parts.slice(start, end));
+    createElement(
+      "div",
+      { key: start, dir: "ltr", className: "whitespace-pre" },
+      parts.slice(start, end),
+    );
   if (direction === "ltr") return [line(0, parts.length)];
   return leftToRightRuns(segments).map(([start, end]) => line(start, end));
 }
@@ -166,7 +170,7 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
   const resolved = useRenderProps({
     ...styling,
     values,
-    defaultClassName: mirrorRow(defaultClassName, direction),
+    defaultClassName,
   });
   const filled = useMemo(
     () => (control.drawing === "cells" && control.size === "small" ? { within } : null),

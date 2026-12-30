@@ -7,7 +7,6 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useMergedRefs } from "../shared/utils.ts";
 import { ControlSizeContext, useControl, type TextSize } from "../shared/control.ts";
@@ -40,7 +39,6 @@ const TOOLBAR_CLASS_NAMES = {
 export function Toolbar(props: ToolbarProps): ReactElement {
   const [merged, ref] = useContextProps(props, ToolbarContext);
   const orientation = merged.orientation ?? "horizontal";
-  const { direction } = useLocale();
   const root = useRef<DirectHandle | null>(null);
   const rootRef = useMergedRefs<DirectHandle>(root, ref);
   const roving = useRovingFocus(root, orientation);
@@ -48,7 +46,7 @@ export function Toolbar(props: ToolbarProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values: { orientation },
-    defaultClassName: mirrorRow(TOOLBAR_CLASS_NAMES[orientation], direction),
+    defaultClassName: TOOLBAR_CLASS_NAMES[orientation],
   });
   const bar = createElement(
     "div",

@@ -13,7 +13,6 @@ import {
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import { HeaderContext, type CollectionSelectionManager } from "../shared/collections/index.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import {
   content,
   itemSignature,
@@ -222,7 +221,6 @@ type ListBoxBodyProps<T> = ListBoxViewProps<T> & {
 
 function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
   const { props: merged, state, virtual } = props;
-  const { direction } = useLocale();
   const orientation = merged.orientation ?? "vertical";
   const behavior = useListBehavior(
     state,
@@ -260,7 +258,7 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: mirrorRow(LIST_BOX_CLASS_NAME[orientation], direction),
+    defaultClassName: LIST_BOX_CLASS_NAME[orientation],
   });
   const { children: _children, ...rest } = virtual === undefined ? resolved : scrollable(resolved);
   const option = (node: Node<unknown>, height: number | null): ReactElement => {

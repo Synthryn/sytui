@@ -88,7 +88,7 @@ export type Condition =
     }
   | { kind: "container"; name: string; minColumns: number; maxColumns: number }
   | { kind: "supports"; query: string };
-interface Declaration {
+export interface Declaration {
   readonly property: string;
   readonly value: string;
   readonly important: boolean;

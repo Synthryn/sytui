@@ -321,6 +321,8 @@ export function Chart(props: ChartProps): ReactElement {
     toIntrinsicProps({
       ...props,
       ...resolved,
+      // The axes keep their sides in every language.
+      dir: "ltr",
       role: "chart",
       "aria-label": label,
       "aria-valuetext": summary,

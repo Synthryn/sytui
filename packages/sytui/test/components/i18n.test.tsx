@@ -259,8 +259,8 @@ describe("right-to-left", () => {
         .join("");
     expect(row().indexOf("█")).toBe(0);
     await view.rerender(bar("ar"));
-    // 25% of the 20-cell bar: the five cells nearest the right edge.
-    expect([row().indexOf("█"), row().lastIndexOf("█")]).toEqual([15, 19]);
+    // 25% of the 20-cell bar, which stands at the right: the five cells nearest that edge.
+    expect([row().indexOf("█"), row().lastIndexOf("█")]).toEqual([35, 39]);
   });
 });
 
@@ -330,8 +330,9 @@ describe("logical edges and alignment", () => {
 
   it.each([
     ["en-US", "ps-[2ch]", "  ab"],
-    ["ar-EG", "ps-[2ch]", "ab"],
-    ["ar-EG", "pe-[2ch]", "  ab"],
+    ["ar-EG", "ps-[2ch]", "        ab"],
+    ["ar-EG", "pe-[2ch]", "          ab"],
+    ["ar-EG", "ps-[2ch] text-left", "ab"],
     ["en-US", "text-end", "          ab"],
     ["ar-EG", "text-end", "ab"],
     ["ar-EG", "text-start", "          ab"],
@@ -345,6 +346,6 @@ describe("logical edges and alignment", () => {
     const view = await mount(within("en-US", logicalRow("ps-[2ch]")), { columns: 20, rows: 3 });
     await view.rerender(within("ar-EG", logicalRow("ps-[2ch]")));
 
-    expect(view.frame().split("\n")[0]?.trimEnd()).toBe("ab");
+    expect(view.frame().split("\n")[0]?.trimEnd()).toBe("        ab");
   });
 });

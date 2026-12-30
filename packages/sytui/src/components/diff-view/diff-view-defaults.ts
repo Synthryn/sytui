@@ -108,7 +108,7 @@ export const DIFF_VIEW_CLASSES: DiffViewClasses = Object.freeze({
   file: "text-foreground font-bold",
   hunk: "text-muted-foreground",
   line: "flex flex-row",
-  side: "flex flex-row flex-1 min-w-0 pr-1",
+  side: "flex flex-row flex-1 min-w-0 pe-1",
   lineAdded: "bg-success/6",
   lineRemoved: "bg-destructive/6",
   sideEmpty: "bg-muted",

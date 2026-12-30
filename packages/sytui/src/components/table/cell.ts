@@ -25,7 +25,7 @@ export interface CellProps extends RenderProps<CellRenderProps> {
 export const CELL_CLASS_NAME =
   "flex flex-row items-center px-2 overflow-hidden data-[focus-visible]:underline";
 
-export const SELECTION_CELL_CLASS_NAME = "flex flex-row items-center pl-2 pr-1";
+export const SELECTION_CELL_CLASS_NAME = "flex flex-row items-center ps-2 pe-1";
 
 function textOf(props: CellProps): string {
   if (props.textValue !== undefined && props.textValue !== "") return props.textValue;

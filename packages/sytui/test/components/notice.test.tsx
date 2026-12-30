@@ -7,14 +7,21 @@ import { find } from "./centering-support.ts";
 import { boxOf } from "./layout-support.ts";
 import { mount, unmountAll } from "./support.ts";
 
-async function startOfTitle(locale: string): Promise<number> {
+/** How many columns right of the icon the title starts. */
+async function titleAfterIcon(locale: string): Promise<number> {
   const view = await mount(
     h(I18nProvider, { locale }, h(Notice, { tone: "success" }, h(NoticeTitle, null, "Saved"))),
     { columns: 40, rows: 6 },
   );
-  const { column } = find(view, "Saved");
+  const { row, column } = find(view, "Saved");
+  const icon =
+    view
+      .frame()
+      .split("\n")
+      [row]?.search(/[^\sSaved│]/u) ?? -1;
   await unmountAll();
-  return column;
+  expect(icon).toBeGreaterThanOrEqual(0);
+  return column - icon;
 }
 
 describe("Notice", () => {
@@ -51,6 +58,7 @@ describe("Notice", () => {
   });
 
   it("is mirrored in a right-to-left locale", async () => {
-    expect(await startOfTitle("he-IL")).toBeLessThan(await startOfTitle("en-US"));
+    expect(await titleAfterIcon("en-US")).toBeGreaterThan(0);
+    expect(await titleAfterIcon("he-IL")).toBeLessThan(0);
   });
 });

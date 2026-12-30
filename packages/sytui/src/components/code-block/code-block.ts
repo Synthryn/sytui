@@ -251,6 +251,8 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
       "div",
       {
         key,
+        // Code reads left to right in every language.
+        dir: "ltr",
         className: isMarked(number) ? `${classes.line} ${classes.lineHighlighted}` : classes.line,
         "data-line": number,
         ...(isMarked(number) ? { "data-highlighted": "true" } : {}),

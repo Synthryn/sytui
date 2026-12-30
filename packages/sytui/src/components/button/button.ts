@@ -52,7 +52,7 @@ function pendingContent(label: ReactNode, tight: boolean): ReactNode {
     "div",
     { className: "relative flex flex-row items-center justify-center gap-2" },
     createElement(SpinnerGlyph, {
-      className: tight ? "absolute right-full" : "absolute right-full mr-px",
+      className: tight ? "absolute end-full" : "absolute end-full me-px",
     }),
     label,
   );

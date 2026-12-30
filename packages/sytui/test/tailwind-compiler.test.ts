@@ -319,20 +319,16 @@ describe("candidate classification", () => {
     expect(result.unsupported.map((u) => u.candidate)).toEqual(["placeholder:p-1"]);
   });
 
-  it("states logical edges and alignment physically for each reading direction", () => {
-    expect(declaredBy("ps-2")[1]).toMatch(/^padding-right /u);
-    expect(declaredBy("start-0")[1]).toMatch(/^right /u);
-    expect(declaredBy("text-start")).toEqual(["text-align left", "text-align right"]);
-    expect(declaredBy("px-2")).toHaveLength(1);
+  it("leaves logical edges and alignment to the direction the engine computes", () => {
+    expect(declaredBy("ps-2")).toEqual([expect.stringMatching(/^padding-inline-start /u)]);
+    expect(declaredBy("start-0")).toEqual([expect.stringMatching(/^inset-inline-start /u)]);
+    expect(declaredBy("text-start")).toEqual(["text-align start"]);
   });
 
   it("maps child, descendant, ancestor and descendant-state selectors to subjects and relations", () => {
     const space = twRecord("space-x-2");
     expect(space.subject).toBe("child");
-    expect(space.conditions).toEqual({
-      kind: "and",
-      children: [{ kind: "attr", namespace: "html", name: "dir", op: "equal", value: "ltr" }],
-    });
+    expect(space.conditions).toEqual({ kind: "and", children: [] });
     expect(space.filter).toEqual({
       kind: "and",
       children: [{ kind: "not", inner: { kind: "state", name: "last" } }],

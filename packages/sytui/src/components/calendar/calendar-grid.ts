@@ -1,5 +1,4 @@
 import * as React from "react";
-import { mirrorRow } from "../shared/i18n.ts";
 import { useDrawing } from "../../react/root-context.ts";
 import {
   createContext,
@@ -172,7 +171,7 @@ export interface CalendarGridHeaderProps extends Omit<RenderProps<RenderValues>,
 /** The row of weekday names; `children` is called once per weekday. */
 export function CalendarGridHeader(props: CalendarGridHeaderProps): ReactElement {
   const refProp = useRefProp(props);
-  const { state, locale, direction, firstDayOfWeek } = useCalendarParts("CalendarGridHeader");
+  const { state, locale, firstDayOfWeek } = useCalendarParts("CalendarGridHeader");
   const { weekdayStyle } = useGridParts("CalendarGridHeader");
   const { timeZone } = state;
   const days = useMemo(() => {
@@ -189,7 +188,7 @@ export function CalendarGridHeader(props: CalendarGridHeaderProps): ReactElement
     className: props.className,
     style: props.style,
     values: {},
-    defaultClassName: mirrorRow(`flex-row ${CALENDAR_GRID_HEADER_CLASS_NAME}`, direction),
+    defaultClassName: `flex-row ${CALENDAR_GRID_HEADER_CLASS_NAME}`,
   });
   const cells = days.map(({ text, name }, index) =>
     createElement(HeaderNameContext.Provider, { key: index, value: name }, props.children?.(text)),
@@ -234,7 +233,7 @@ export interface CalendarGridBodyProps extends Omit<RenderProps<RenderValues>, "
 /** The weeks of the month: one `row` per week, `children` called per date. */
 export function CalendarGridBody(props: CalendarGridBodyProps): ReactElement {
   const refProp = useRefProp(props);
-  const { state, direction } = useCalendarParts("CalendarGridBody");
+  const { state } = useCalendarParts("CalendarGridBody");
   const { startDate } = useGridParts("CalendarGridBody");
   const rowHeight = useRowHeight();
   const resolved = useRenderProps({
@@ -247,7 +246,7 @@ export function CalendarGridBody(props: CalendarGridBodyProps): ReactElement {
   const weeks = Array.from({ length: state.getWeeksInMonth(startDate) }, (_, weekIndex) =>
     createElement(
       "div",
-      { key: weekIndex, role: "row", className: mirrorRow("flex flex-row", direction) },
+      { key: weekIndex, role: "row", className: "flex flex-row" },
       state.getDatesInWeek(weekIndex, startDate).map((date, index) =>
         date === null
           ? createElement("div", {

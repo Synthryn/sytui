@@ -243,6 +243,8 @@ export function DiffView(props: DiffViewProps): ReactElement {
     {
       ...(merged.id === undefined ? {} : { id: merged.id }),
       ref,
+      // Code reads left to right in every language, and so do its two sides.
+      dir: "ltr",
       className: rootClass,
       onLayoutChange,
       "data-diff-view": split ? "split" : "unified",

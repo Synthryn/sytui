@@ -78,7 +78,7 @@ export function Chip({
             isDisabled,
             onPress: onRemove,
             "aria-label": typeof children === "string" ? `${remove} ${children}` : remove,
-            look: `${PRESSABLE} pr-2 ${ring}`,
+            look: `${PRESSABLE} pe-2 ${ring}`,
           },
           createElement(Icon, { name: "close" }),
         ),

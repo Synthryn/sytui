@@ -6,7 +6,6 @@ import type { Key, Node } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import { LinkContext } from "../link/link.ts";
 import type { CollectionSourceProps } from "../shared/collections/index.ts";
-import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { content, propsOf, useListCollectionState } from "../shared/list-collection.ts";
 import {
   toIntrinsicProps,
@@ -53,7 +52,6 @@ function BreadcrumbItem(props: {
   onAction: ((key: Key) => void) | undefined;
 }): ReactElement {
   const { node, isCurrent, isDisabled } = props;
-  const { direction } = useLocale();
   const crumb = propsOf<BreadcrumbProps>(node);
   const values: BreadcrumbRenderProps = { isCurrent, isDisabled };
   const { children, ...resolved } = useRenderProps({
@@ -62,7 +60,7 @@ function BreadcrumbItem(props: {
     style: crumb.style,
     children: crumb.children,
     values,
-    defaultClassName: mirrorRow(BREADCRUMB_CLASS_NAME, direction),
+    defaultClassName: BREADCRUMB_CLASS_NAME,
   });
   const link = provide(
     LinkContext,
@@ -91,14 +89,13 @@ function BreadcrumbItem(props: {
 export function Breadcrumbs<T = object>(given: BreadcrumbsProps<T>): ReactElement {
   const props = watchHandlerProps(given);
   const refProp = useRefProp(props);
-  const { direction } = useLocale();
   const state = useListCollectionState<T>(props);
   const resolved = useRenderProps({
     ...forwardedAttributes(props),
     className: props.className,
     style: props.style,
     values: {},
-    defaultClassName: mirrorRow(BREADCRUMBS_CLASS_NAME, direction),
+    defaultClassName: BREADCRUMBS_CLASS_NAME,
   });
   const ascii = useAscii();
   const { children: _children, ...rest } = resolved;

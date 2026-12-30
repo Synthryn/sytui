@@ -226,7 +226,11 @@ The terminal is the user agent, and the engine evaluates these against it.
 - `supports-[prop:value]` holds when the property and value are in the supported-property
   catalogue, so `supports-[display:grid]` holds and `supports-[display:nope]` does not.
 - `ltr:` and `rtl:` follow the nearest `dir` attribute on the element or an ancestor, `ltr` when
-  there is none. They only select styles; text is not mirrored.
+  there is none; a CSS `direction` does not switch them, as in a browser.
+- `dir="rtl"`, CSS `direction: rtl` and a right-to-left `I18nProvider` locale lay out from the right:
+  flex rows, grid columns, `ms-`/`me-`, `ps-`/`pe-`, `start-`/`end-`, `border-s`/`border-e` and
+  `text-start`/`text-end`. `left`, `right`, `ml-`, `pr-` and the like stay physical. Remove
+  `rtl:flex-row-reverse` from an app that had it as a workaround: it now reverses twice.
 - `has-[...]:` holds while a descendant matches the selector and re-evaluates when that
   descendant's state changes. Only selectors made of state, `aria-*` and `data-*` conditions
   are evaluated; others are rejected with a diagnostic.
