@@ -1,5 +1,6 @@
 import { normalizeFrame, type TextSelectionFrame } from "./text-selection-frame.ts";
 import { MULTI_CLICK_MS } from "./shared.ts";
+import { overColumn } from "../core/pointer-column.ts";
 import {
   adjacentPoint,
   extractSelection,
@@ -246,11 +247,11 @@ export function dispatchTextSelectionPointer(
   });
 }
 
-function textPoint({ column, textColumn, row }: TextSelectionPointerInput): {
+function textPoint(input: TextSelectionPointerInput): {
   readonly column: number;
   readonly row: number;
 } {
-  return { column: textColumn ?? column, row };
+  return { column: overColumn(input), row: input.row };
 }
 
 function pressSelection(

@@ -430,6 +430,40 @@ describe("pointer capture publication invalidation", () => {
     expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "cancel"]);
   });
 
+  it.each([
+    { name: "keeps a drag for an overlay at its screen column", overlay: 20, end: [] },
+    { name: "cancels a drag for an overlay on its text", overlay: 0, end: ["cancel"] },
+  ])("on turned text, $name", ({ overlay, end }) => {
+    const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
+    const host = fixture(calls);
+    const targets = [target(1n), target(2n, { layer: "modal" })];
+    const background = region(1n, { rect: { column: 0, row: 0, width: 30, height: 2 } });
+    expect(host.replaceArtifacts(artifacts(targets, [background])).ok).toBe(true);
+    expect(host.dispatch({ ...mouse("press"), column: 20, textColumn: 1 }).ok).toBe(true);
+    expect(host.capturePointer(1n)).toEqual({ ok: true, value: true });
+    const above = region(2n, {
+      layer: "modal",
+      paintOrder: 1,
+      rect: { column: overlay, row: 0, width: 4, height: 2 },
+    });
+    expect(host.replaceArtifacts({ hitRegions: [background, above] }).ok).toBe(true);
+    expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", ...end]);
+  });
+
+  it("forgets the text column once a drag leaves turned text", () => {
+    const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
+    const host = fixture(calls);
+    const targets = [target(1n), target(2n, { layer: "modal" })];
+    const background = region(1n, { rect: { column: 0, row: 0, width: 30, height: 2 } });
+    expect(host.replaceArtifacts(artifacts(targets, [background])).ok).toBe(true);
+    expect(host.dispatch({ ...mouse("press"), column: 20, textColumn: 1 }).ok).toBe(true);
+    expect(host.capturePointer(1n)).toEqual({ ok: true, value: true });
+    expect(host.dispatch({ ...mouse("move"), column: 10 }).ok).toBe(true);
+    const above = region(2n, { layer: "modal", paintOrder: 1 });
+    expect(host.replaceArtifacts({ hitRegions: [background, above] }).ok).toBe(true);
+    expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "move"]);
+  });
+
   it("cancels before a full unmount removes the captured target", () => {
     const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
     const host = fixture(calls);

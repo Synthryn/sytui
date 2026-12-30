@@ -43,6 +43,8 @@ export type InteractionInput =
       readonly pointerId: number;
       readonly phase: Exclude<PointerPhase, "wheel">;
       readonly column: number;
+      /** The column of the text under the pointer, where the terminal shows it elsewhere. */
+      readonly textColumn?: number;
       readonly row: number;
       readonly gesture: PointerGesture;
       readonly button: PointerButton;
@@ -52,6 +54,7 @@ export type InteractionInput =
       readonly kind: "wheel";
       readonly pointerId: number;
       readonly column: number;
+      readonly textColumn?: number;
       readonly row: number;
       readonly deltaColumn: number;
       readonly deltaRow: number;

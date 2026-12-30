@@ -15,6 +15,8 @@ export interface ActivePointerState {
   /** Physical source; legacy mouse events default to `mouse`. */
   readonly device: InputPointerDevice;
   readonly column: number;
+  /** The column of the text under the pointer, where the terminal shows it elsewhere. */
+  readonly textColumn?: number | undefined;
   readonly row: number;
   readonly targetId: bigint;
   readonly ownerId: bigint;
@@ -77,6 +79,7 @@ export function nextActivePointerState(
           pointerId: event.pointerId ?? 0,
           device: pointerDevice(event),
           column: event.column,
+          textColumn: event.textColumn,
           row: event.row,
           targetId: outcome.targetId,
           ownerId: outcome.ownerId,
@@ -87,7 +90,12 @@ export function nextActivePointerState(
     activePointer !== null &&
     hasActivePointerForRoute(activePointer, event)
   ) {
-    return Object.freeze({ ...activePointer, column: event.column, row: event.row });
+    return Object.freeze({
+      ...activePointer,
+      column: event.column,
+      textColumn: event.textColumn,
+      row: event.row,
+    });
   }
   if (event.action === "release" || event.action === "cancel") {
     return activePointer !== null && !hasActivePointerForRoute(activePointer, event)

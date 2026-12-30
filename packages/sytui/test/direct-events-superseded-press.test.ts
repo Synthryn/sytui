@@ -169,14 +169,20 @@ function fixture() {
     setPending: () => undefined,
     directEvents: events,
   };
-  const mouse = (action: "press" | "release", sequence: number, rustHit: boolean) =>
+  /** `turned`: shown at column 32, where frame 2 has "under", as text that stands at column 12. */
+  const mouse = (
+    action: "press" | "release",
+    sequence: number,
+    rustHit: boolean,
+    turned: boolean,
+  ) =>
     nativeInputRecord(
       sequence,
       {
         type: "mouse",
         action,
         button: "primary",
-        column: 12,
+        ...(turned ? { column: 32, textColumn: 12 } : { column: 12 }),
         row: 2,
         delta: 0,
         modifiers: [],
@@ -186,7 +192,7 @@ function fixture() {
       rustHit
         ? {
             ...nativeHitTest(UNDER, sequence),
-            column: 12,
+            column: turned ? 32 : 12,
             visibleRect: { column: 12, row: 2, width: 1, height: 1 },
           }
         : undefined,
@@ -202,7 +208,12 @@ function fixture() {
     via: Via,
     action: "press" | "release",
     sequence: number,
-    options: { rustHit?: boolean; frame2?: "moved" | "modal"; failRoute?: boolean } = {},
+    options: {
+      rustHit?: boolean;
+      turned?: boolean;
+      frame2?: "moved" | "modal";
+      failRoute?: boolean;
+    } = {},
   ): Promise<void> => {
     const cancellation = new NativeInputRouteCancellation();
     const admission = nativeInputAdmission(sequence);
@@ -217,7 +228,7 @@ function fixture() {
         : null;
     let routing: Promise<void>;
     if (via === "records") {
-      const record = mouse(action, sequence, options.rustHit ?? true);
+      const record = mouse(action, sequence, options.rustHit ?? true, options.turned ?? false);
       attachNativeRecordRouteCancellation(record, cancellation);
       if (options.frame2 === "modal") openModalScope();
       else if (options.frame2 === "moved") publishMoved();
@@ -258,6 +269,15 @@ describe("a press admitted under a superseded commit through the direct hooks", 
     // An outside-press observer must see the modal, not nothing and not the old node.
     expect(observed).toEqual(["modal"]);
     expect(seen).toContain("modal:pointerdown");
+  });
+
+  it.each([
+    { name: "with a Rust hit receipt", rustHit: true },
+    { name: "without one", rustHit: false },
+  ])("reaches the element whose turned text is shown there, $name", async ({ rustHit }) => {
+    const { observed, send } = fixture();
+    await send("records", "press", 1, { rustHit, turned: true, frame2: "moved" });
+    expect(observed).toEqual(["modal"]);
   });
 
   it("reaches the modal through the semantic route too", async () => {

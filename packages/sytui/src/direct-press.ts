@@ -60,7 +60,7 @@ export class PointerPresses {
     const instance = this.#pressed.get(input.pointer);
     if (instance === undefined) return false;
     if (input.target !== null && !captured) return this.#target(input.target) === instance;
-    return underPointer(this.#options.place(instance.handle.node, input));
+    return underPointer(this.#options.place, instance.handle.node, input);
   }
 
   /** As in a browser with React Aria: leaving the element ends the press, returning starts it again. */

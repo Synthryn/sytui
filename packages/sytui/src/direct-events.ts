@@ -849,7 +849,9 @@ class Events implements DirectInputHooks {
     if (primary && this.#clicks.count !== 2) return;
     const name = primary ? "onDoubleClick" : "onAuxClick";
     const receiver = this.#pointerReceiver(down.target, [name]);
-    if (receiver === null || !underPointer(this.#scroll.place(receiver.handle.node, up))) return;
+    if (receiver === null) return;
+    const node = receiver.handle.node;
+    if (!underPointer((at, point) => this.#scroll.place(at, point), node, up)) return;
     this.#sendPointer(receiver, primary ? "dblclick" : "auxclick", name, up);
   }
 

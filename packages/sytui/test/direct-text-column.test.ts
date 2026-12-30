@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TextSelectionController } from "../src/controllers/index.ts";
 import type { DirectPointerEvent } from "../src/direct-event-types.ts";
 import type { InputInteractionReceipt, InputMouseEvent } from "../src/host/index.ts";
+import { pressCommandId } from "../src/direct-interaction-props.ts";
 import { nativeInputRecord } from "../src/host/native-input.ts";
 import { createFixture, h } from "./direct-events-helpers.ts";
 import { nativeHitTest } from "./host/native-interaction-fixtures.ts";
@@ -27,8 +28,45 @@ const PRESSED: InputInteractionReceipt = {
   viewport: null,
 };
 
+type Box = Readonly<{ column: number; row: number; width: number; height: number }>;
+
+/** A commit in which `node` stands at `rect`. */
+function commit(node: bigint, rect: Box) {
+  return {
+    ...WITNESS,
+    geometry: {
+      geometryHash: "1",
+      witness: WITNESS,
+      hitRegions: [],
+      placements: [
+        {
+          node: String(node),
+          generation: "1",
+          owner: null,
+          nativeNode: String(node),
+          nativeOwner: null,
+          rect,
+          contentRect: rect,
+          clippedRect: rect,
+          scrollExtent: { width: rect.width, height: rect.height },
+          scrollOffset: { columns: 0, rows: 0 },
+          visible: true,
+          isOverlay: false,
+          zIndex: 0,
+          sourceOrder: 0,
+        },
+      ],
+    },
+  };
+}
+
 /** A report of the first column as the native session gives it, on `target`. */
-function report(target: bigint, action: "press" | "release", textColumn?: number) {
+function report(
+  target: bigint,
+  action: "press" | "release",
+  textColumn?: number,
+  button: "primary" | "middle" = "primary",
+) {
   const hitTest = { ...nativeHitTest(target, 1), column: 0, row: 0 };
   return nativeInputRecord(
     {
@@ -41,7 +79,7 @@ function report(target: bigint, action: "press" | "release", textColumn?: number
       hitTest,
       pointerId: "1",
       action,
-      button: "primary",
+      button,
       column: 0,
       ...(textColumn === undefined ? {} : { textColumn }),
       row: 0,
@@ -76,36 +114,59 @@ describe("a pointer on right-to-left text the terminal shows turned", () => {
       ),
     );
     const node = fixture.node("in");
-    const rect = { column: 0, row: 0, width: 10, height: 1 };
-    fixture.events.acceptCommit({
-      ...WITNESS,
-      geometry: {
-        geometryHash: "1",
-        witness: WITNESS,
-        hitRegions: [],
-        placements: [
-          {
-            node: String(node),
-            generation: "1",
-            owner: null,
-            nativeNode: String(node),
-            nativeOwner: null,
-            rect,
-            contentRect: rect,
-            clippedRect: rect,
-            scrollExtent: { width: 10, height: 1 },
-            scrollOffset: { columns: 0, rows: 0 },
-            visible: true,
-            isOverlay: false,
-            zIndex: 0,
-            sourceOrder: 0,
-          },
-        ],
-      },
-    });
+    fixture.events.acceptCommit(commit(node, { column: 0, row: 0, width: 10, height: 1 }));
     fixture.events.postRouteRecord(report(node, "press", 2), PRESSED);
     fixture.events.postRouteRecord(report(node, "release", 2), null);
     expect(carets.at(-1)).toBe(2);
+    expect(columns).toEqual([0]);
+  });
+
+  it.each([
+    { name: "whose parent takes no pointer", parent: {} },
+    { name: "whose parent takes the pointer", parent: { onPointerDown: () => undefined } },
+  ])("clicks the link $name", ({ parent }) => {
+    const seen: string[] = [];
+    const columns: number[] = [];
+    const fixture = createFixture();
+    fixture.render(
+      h(
+        "view",
+        parent,
+        h(
+          "text",
+          {
+            id: "link",
+            onPress: () => seen.push("press"),
+            onDoubleClick: (event: DirectPointerEvent) => {
+              seen.push("double");
+              columns.push(event.column);
+            },
+            onAuxClick: () => seen.push("aux"),
+          },
+          "\u05d2",
+        ),
+      ),
+    );
+    const node = fixture.node("link");
+    fixture.events.acceptCommit(commit(node, { column: 2, row: 0, width: 1, height: 1 }));
+    const released: InputInteractionReceipt = {
+      ...PRESSED,
+      targetId: node,
+      command: {
+        commandId: pressCommandId(node),
+        actionId: null,
+        inputRoute: "pointer",
+        targetId: node,
+        arguments: {},
+      },
+    };
+    for (let click = 0; click < 2; click += 1) {
+      fixture.events.postRouteRecord(report(node, "press", 2), PRESSED);
+      fixture.events.postRouteRecord(report(node, "release", 2), released);
+    }
+    fixture.events.postRouteRecord(report(node, "press", 2, "middle"), PRESSED);
+    fixture.events.postRouteRecord(report(node, "release", 2, "middle"), PRESSED);
+    expect(seen).toEqual(["press", "press", "double", "aux"]);
     expect(columns).toEqual([0]);
   });
 

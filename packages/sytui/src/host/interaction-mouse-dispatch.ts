@@ -1,5 +1,6 @@
 import { type CommandInvocation, type InteractionResult } from "../core/interaction-shared.ts";
 import { type PointerOutcome, type PointerRouter } from "../core/interaction-pointer.ts";
+import { overColumn } from "../core/pointer-column.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 import { normalizedPointerCommandGesture } from "./interaction-event-normalization.ts";
 import {
@@ -115,7 +116,7 @@ function dispatchBareHover<Receipt>(
   event: InputMouseEvent,
   deferred: boolean,
 ): InteractionResult<Receipt> {
-  const hit = options.hitTester.hitTest(event.column, event.row);
+  const hit = options.hitTester.hitTest(overColumn(event), event.row);
   if (!hit.ok) return failure(hit.error);
   const target = hoverTarget(options, hit.value);
   const nextOwnerId = target?.ownerId ?? null;
