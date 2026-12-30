@@ -27,6 +27,8 @@ struct FeatureQuestion {
 const COLOR_SCHEME_REPORTS: u8 = 1;
 const PIXEL_MOUSE: u8 = 2;
 const SIDE_MARGINS: u8 = 4;
+/// The terminal can lay out right-to-left text and said that it does not at present.
+const BIDI_LAYOUT_OFF: u8 = 8;
 
 /// Which of the optional identity questions one session may write.
 #[derive(Clone, Copy, Debug, Default)]
@@ -69,8 +71,6 @@ pub struct TerminalIdentity {
     default_background: Option<[u8; 3]>,
     /// DEC private modes the terminal answered it can switch.
     switchable_modes: u8,
-    /// The terminal can reorder right-to-left text and said that it does not at present.
-    bidi_layout_off: bool,
     // Unicode placeholders, then placement relative to a parent below text.
     features: [FeatureQuestion; 2],
     /// Set by any answer to a feature question, a refusal included.
@@ -200,18 +200,16 @@ impl TerminalIdentity {
             }
             InputReplyKind::Csi if command == "y" => {
                 let Some((mode, state)) = payload.split_once(';') else { return false };
-                if mode == "8" {
-                    self.bidi_layout_off = state.trim_end_matches('$') == "2";
-                    return true;
-                }
                 let mode = match mode {
                     "1016" => PIXEL_MOUSE,
                     "2031" => COLOR_SCHEME_REPORTS,
                     "69" => SIDE_MARGINS,
+                    "8" => BIDI_LAYOUT_OFF,
                     _ => return false,
                 };
                 // Set or reset: the mode exists and can be switched.
-                if matches!(state.trim_end_matches('$'), "1" | "2") {
+                let state = state.trim_end_matches('$');
+                if state == "2" || (state == "1" && mode != BIDI_LAYOUT_OFF) {
                     self.switchable_modes |= mode;
                 } else {
                     self.switchable_modes &= !mode;
@@ -404,7 +402,7 @@ impl TerminalIdentity {
     /// so already is left alone: it could not be put back without knowing what it showed.
     #[must_use]
     pub const fn bidi_layout_off(&self) -> bool {
-        self.bidi_layout_off
+        self.switchable_modes & BIDI_LAYOUT_OFF != 0
     }
 
     /// Whether the terminal can scroll a block between a left and a right margin.
