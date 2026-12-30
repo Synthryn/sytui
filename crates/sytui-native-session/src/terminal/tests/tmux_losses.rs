@@ -54,7 +54,7 @@ impl Tmux {
                 self.print(cells);
                 read += cells.len();
                 if read >= size {
-                    read = 0;
+                    read -= size;
                     reads += 1;
                     self.write(if reads <= quick { usize::MAX } else { 64 });
                 }
