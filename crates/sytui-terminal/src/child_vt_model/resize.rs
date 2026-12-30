@@ -36,7 +36,7 @@ impl ChildVtScreen {
             for column in 0..self.columns.min(columns) {
                 let source =
                     &self.cells[cell_index(row.saturating_add(shift), self.columns, column)];
-                Arc::make_mut(&mut next.cells)[cell_index(row, columns, column)] = source.clone();
+                next.cells[cell_index(row, columns, column)] = source.clone();
             }
         }
         let shifted = self.cells.chunks(self.columns).take(shift);
@@ -50,7 +50,7 @@ impl ChildVtScreen {
     }
 
     fn normalize_all_rows(&mut self) {
-        let cells = Arc::make_mut(&mut self.cells);
+        let cells = &mut self.cells;
         for row in 0..self.rows {
             normalize_row(&mut cells[row_range(row, self.columns)]);
         }
