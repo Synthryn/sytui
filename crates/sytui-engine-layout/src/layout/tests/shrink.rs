@@ -76,3 +76,23 @@ fn an_item_keeps_its_content_whatever_size_it_was_given() {
     let result = solved(row);
     assert_eq!((rect_of(&result, 2).width, rect_of(&result, 3).width), (8, 15));
 }
+
+#[test]
+fn a_box_that_only_clips_keeps_its_rows_in_a_column_that_scrolls() {
+    let height = |parent, child, minimum| {
+        let mut column = container(LayoutAxis::Column, 4, parent);
+        let mut list = LayoutNode::new(2);
+        list.overflow = child;
+        list.min_height = minimum;
+        for id in 10..16 {
+            list.push_child(line(id, "row", LayoutTextPolicy::default()));
+        }
+        column.push_child(list);
+        rect_of(&solved(column), 2).height
+    };
+    assert_eq!(height(LayoutOverflow::Scroll, LayoutOverflow::Hidden, None), 6);
+    // Its rows are reached another way, or were given up by the author.
+    assert_eq!(height(LayoutOverflow::Scroll, LayoutOverflow::Scroll, None), 4);
+    assert_eq!(height(LayoutOverflow::Scroll, LayoutOverflow::Hidden, Some(0)), 4);
+    assert_eq!(height(LayoutOverflow::Visible, LayoutOverflow::Hidden, None), 4);
+}

@@ -267,7 +267,7 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
         content_dimension(node.flex_basis, basis_content)
     };
     let grow = if node.flex_grow == 0 { flex_length_grow } else { node.flex_grow };
-    let shrink = if matches!(main_length, LayoutLength::Flex { .. })
+    let mut shrink = if matches!(main_length, LayoutLength::Flex { .. })
         && node.flex_shrink == super::super::model::DEFAULT_FLEX_SHRINK
     {
         flex_length_shrink
@@ -283,6 +283,16 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
         LayoutAxis::Row => (node.min_width, node.percent_bounds.min_width),
         LayoutAxis::Column => (node.min_height, node.percent_bounds.min_height),
     };
+    // Unlike in CSS, a box in a scrolling column that only clips keeps its height: squeezed, it
+    // would hide rows the column could have scrolled to. A minimum of its own lets it shrink.
+    if parent.scrolling_column
+        && overflow_axes(node).1.contains()
+        && authored_overflow(node).1 != LayoutOverflow::Scroll
+        && minimum.is_none()
+        && percent_minimum.is_none()
+    {
+        shrink = 0;
+    }
     // CSS Flexbox 4.5: the automatic minimum is the content size capped by the specified size. The
     // runtime computes it while `min_size` stays `auto`, so a fixed size is not its own minimum.
     // Fractions are the flexible part of a line and yield completely.

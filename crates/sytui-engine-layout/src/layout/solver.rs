@@ -137,6 +137,8 @@ struct ParentContext {
     flex: bool,
     block: bool,
     axis: LayoutAxis,
+    /// Whether it is a flex column a person can scroll.
+    scrolling_column: bool,
     align: LayoutAlign,
 }
 
@@ -144,6 +146,7 @@ const FRAME: ParentContext = ParentContext {
     flex: false,
     block: false,
     axis: LayoutAxis::Column,
+    scrolling_column: false,
     align: LayoutAlign::Stretch,
 };
 
@@ -208,6 +211,9 @@ fn parent_context(node: &LayoutNode) -> ParentContext {
         flex: node.display == LayoutDisplay::Flex,
         block: matches!(node.display, LayoutDisplay::Block | LayoutDisplay::Inline),
         axis: node.direction,
+        scrolling_column: node.display == LayoutDisplay::Flex
+            && node.direction == LayoutAxis::Column
+            && super::helpers::authored_overflow(node).1 == LayoutOverflow::Scroll,
         align: node.align,
     }
 }
