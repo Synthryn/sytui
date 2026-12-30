@@ -219,6 +219,39 @@ fn is_first_half(text: &str, cell: u32, width: u32) -> bool {
     }
 }
 
+/// The end of the text of `native_node` a blank cell of its row is beside.
+fn blank_caret(
+    applied: &AppliedCommit,
+    native_node: &str,
+    hit: &NativeHitTestReceipt,
+) -> BindingResult<Option<(u32, &'static str)>> {
+    let row = (0..u32::from(applied.context.columns))
+        .map(|column| applied.applied.native_frame.caret_span_at(column, hit.row))
+        .collect::<BindingResult<Vec<_>>>()?;
+    let mut letters: Vec<_> = row
+        .iter()
+        .flatten()
+        .filter(|span| span.source_node.as_deref() == Some(native_node))
+        .filter_map(|span| Some((span, span.source_start?, span.source_end?)))
+        .collect();
+    // A letter on two cells is one.
+    letters.dedup_by_key(|(span, ..)| span.column);
+    let Some(near) =
+        (0..letters.len()).min_by_key(|index| letters[*index].0.column.abs_diff(hit.column))
+    else {
+        return Ok(None);
+    };
+    let (span, start, end) = letters[near];
+    let after = span.column < hit.column;
+    let inner = if after { near.checked_sub(1) } else { near.checked_add(1) };
+    // Whether the text is read towards the blank: its next letter says, or the letter itself.
+    let onwards = inner.and_then(|index| letters.get(index)).map_or_else(
+        || after != sytui_engine::reads_right_to_left(&span.text),
+        |(_, inner_start, _)| *inner_start < start,
+    );
+    Ok(Some(if onwards { (end, "trailing") } else { (start, "leading") }))
+}
+
 impl NativeSession {
     /// Resolve a structural source-map caret candidate from a same-frame hit receipt.
     ///
@@ -285,7 +318,10 @@ impl NativeSession {
             )));
         }
         let Some(span) = span else {
-            return Ok(None);
+            let beside = blank_caret(applied, &native_node, &query.hit_test)?;
+            return Ok(beside.map(|(offset, affinity)| {
+                input_caret_candidate(applied, query.expected_target.clone(), offset, affinity)
+            }));
         };
         let (Some(source_start), Some(source_end), Some(source_node)) =
             (span.source_start, span.source_end, span.source_node)
