@@ -12,7 +12,6 @@ use super::super::validation::{
     lower_plan_placement, resource_identity, supports_in_place_update,
 };
 use super::placeholder_cells::PlaceholderPlacement;
-use super::tint::color_beneath;
 use super::uploads::{KittyPreparedUploads, transfer_payload};
 use super::{KittyFrameBridge, KittyUploadSlots};
 use crate::kitty_crop::KittyCropResult;
@@ -201,9 +200,7 @@ impl KittyFrameBridge {
         let placeholder_cells = self.encode_touched_placeholders(
             &placed.placeholders,
             &shown_before,
-            |key, column, row| {
-                color_beneath(&placed.tint_sources, &staged.desired, key, column, row)
-            },
+            (&placed.tint_sources, &staged.desired),
             touched,
         )?;
         self.push_placeholder_cells(&mut envelope, &shown_before, placeholder_cells, tint);

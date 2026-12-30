@@ -26,6 +26,12 @@ pub(super) struct PlaceholderTint {
     restore: Box<str>,
 }
 
+/// The placeholder pictures of a frame in paint order, and what they show.
+pub(super) type PaintedPictures<'a> = (
+    &'a [(KittyStackingKey, KittyCropResult, KittyFramePlacement)],
+    &'a BTreeMap<(u64, u64), &'a KittyFrameResource>,
+);
+
 /// The colour of the picture under paint order `key` at a screen cell: the highest of the
 /// `placements` below it, given in paint order, that shows one opaque colour there.
 pub(super) fn color_beneath(
