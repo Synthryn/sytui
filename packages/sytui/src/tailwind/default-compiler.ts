@@ -29,14 +29,14 @@ export function withComponentTheme(options: TailwindCompilerOptions = {}): Tailw
 }
 
 /**
- * Tailwind's scales and the component tokens as default values. Tailwind's palette is left out:
- * no component names it, so an app that resets the colours keeps them reset.
+ * Tailwind's scales and the component tokens as default values. The palette and the container
+ * widths are left out: no component names them, so an app that resets them keeps them reset.
  */
 function componentLayer(): string {
   const scales = readFileSync(
     createRequire(import.meta.url).resolve("tailwindcss/theme.css"),
     "utf8",
-  ).replaceAll(/^\s*--color-[^;]*;\n/gm, "");
+  ).replaceAll(/^\s*--(?:color|container)-[^;]*;\n/gm, "");
   return `${scales}\n${componentThemeCss().replace("@theme {", "@theme default {")}`;
 }
 

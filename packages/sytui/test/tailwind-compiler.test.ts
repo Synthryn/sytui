@@ -476,6 +476,14 @@ describe("theme and custom variants", () => {
     ]);
   });
 
+  it.each(["@theme { --*: initial; }", "@theme { --container-*: initial; }"])(
+    "leaves an app's class of a scale no component names without a style under %s",
+    async (theme) => {
+      const themed = await createTailwindCompiler(withComponentTheme({ theme }));
+      expect(themed.compileClasses("w-md max-w-lg").unknown).toEqual(["w-md", "max-w-lg"]);
+    },
+  );
+
   it.each(["@theme { --*: initial; }", "@theme { --color-*: initial; }"])(
     "keeps the components' classes, and only theirs, under %s",
     async (theme) => {
