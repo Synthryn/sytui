@@ -629,8 +629,14 @@ A `ring` color set anywhere without `ring-foreground` gets black or white text,
 whichever reads better on it.
 
 Styles come from class names. A rule in `tailwind.theme` whose selector has none is logged at
-start as `sytui.tailwind.rule-never-applies`, with its selector and line. `prefix(...)` and
-`--*: initial` are refused, because the built-in components would lose their classes.
+start as `sytui.tailwind.rule-never-applies`, with its selector and line.
+
+The built-in components keep their classes whatever the app's theme does to its own.
+Under `prefix(tw)` you may write `tw:flex`; unprefixed classes still work, as they
+would beside a second stylesheet. After a reset such as `--*: initial` or
+`--color-*: initial`, the component tokens and Tailwind's spacing, type, radius and
+other scales stay as defaults that your own values override. A colour reset keeps
+Tailwind's palette removed.
 
 ### A web stylesheet
 
@@ -724,7 +730,9 @@ the thread is still booting). In development each such class is logged once as a
 precompiles (or let `snapshotFile` learn it). The thread starts on the next turn of the event loop,
 not before the first frame. The snapshot also
 carries the stylesheet's rules as plain data (`tree`), so a start does not parse the CSS; a
-snapshot without `tree`, or with one that does not read, parses its CSS instead.
+snapshot without `tree`, or with one that does not read, parses its CSS instead. It also carries
+the classes' style records, encoded ahead (`table`), so a start does not derive them; a table
+prepared by another SyTUI release is ignored.
 List every class string the first screens draw; tokens that produce no CSS belong in the list too,
 because a token the snapshot does not know is treated as new. Where worker threads are
 unavailable the snapshot is ignored.

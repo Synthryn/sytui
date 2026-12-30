@@ -8,12 +8,12 @@ import { loadNativeBinding } from "../host/native-loader.ts";
 import { leadsWithLimitId, limitReason } from "../react/direct/class-limits.ts";
 import {
   createTailwindCompiler,
-  tailwindSource,
   type TailwindCompiler,
   type TailwindCompilerOptions,
 } from "../tailwind/compiler.ts";
 import { encodeProgramRecord } from "../tailwind/contract.ts";
 import { withComponentTheme } from "../tailwind/default-compiler.ts";
+import { tailwindSource } from "../tailwind/source.ts";
 
 export interface ClassVerdict {
   /** `refused`: strict mode throws on it. `inert`: it is accepted and draws nothing different. */

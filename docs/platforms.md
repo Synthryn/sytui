@@ -73,5 +73,9 @@ tmux can opt in to Kitty graphics (see [Getting started](getting-started.md#tmux
 the opt-in: replies can be typed into the neighbouring pane, pixels are lost when the page changes
 behind another window, and images do not come back after attaching from another terminal.
 
+GNU screen 5 shows 24-bit colour with `truecolor on` and `term screen-256color` in `.screenrc`
+and `FORCE_COLOR=3` for the app. SyTUI does not trust `COLORTERM` under screen: screen passes on
+the outer terminal's value whether it draws those colours or not.
+
 See [Limitations](limitations.md) for what the cell route cannot draw and
 [Environment variables](reference/environment.md) for the settings that force a route.

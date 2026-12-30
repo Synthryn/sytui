@@ -13,6 +13,7 @@ import type {
   SytuiWriteSequence,
 } from "./app-controls.ts";
 import type { RenderContext, UIActionHandler, UIActionResult } from "../jsx/index.ts";
+import { drawsSextants } from "../terminal-services/environment.ts";
 
 const DEFAULT_CONTEXT: RenderContext = Object.freeze({
   viewport: Object.freeze({ columns: 80, rows: 24 }),
@@ -247,6 +248,18 @@ export function useKittyRoute(): boolean {
   return React.useSyncExternalStore(
     app?.capabilities.subscribe ?? noSubscribe,
     () => app?.environment().graphics.renderer.value === "kitty",
+  );
+}
+
+/**
+ * Whether the terminal of the running application has said it is one that draws the sextant
+ * characters itself, so they need no font; false until it answers and outside `run()`.
+ */
+export function useSextantGlyphs(): boolean {
+  const app = React.useContext(AppContext);
+  return React.useSyncExternalStore(
+    app?.capabilities.subscribe ?? noSubscribe,
+    () => app !== null && drawsSextants(app.environment().terminal),
   );
 }
 
