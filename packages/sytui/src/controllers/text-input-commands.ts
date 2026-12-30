@@ -13,7 +13,11 @@ export type MovementKind =
   | "document-home"
   | "document-end"
   | "up"
-  | "down";
+  | "down"
+  | "page-up"
+  | "page-down";
+
+export type VerticalKind = Extract<MovementKind, "up" | "down" | "page-up" | "page-down">;
 
 export type DeleteKind =
   | "delete-backward"
@@ -96,6 +100,10 @@ const COMMAND_KINDS: Readonly<
   "input.down": "down",
   "input.move-up": "up",
   "input.move-down": "down",
+  "input.page-up": "page-up",
+  "input.page-down": "page-down",
+  "input.select-page-up": "page-up",
+  "input.select-page-down": "page-down",
   "input.undo": "undo",
   "input.redo": "redo",
   "input.select-all": "select-all",
@@ -128,6 +136,8 @@ const COMMAND_IDS: Readonly<Record<CommandKind, string>> = Object.freeze({
   "document-end": "input.document-end",
   up: "input.up",
   down: "input.down",
+  "page-up": "input.page-up",
+  "page-down": "input.page-down",
   undo: "input.undo",
   redo: "input.redo",
   "select-all": "input.select-all",
@@ -145,6 +155,8 @@ const KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   end: "End",
   enter: "Enter",
   home: "Home",
+  pageup: "PageUp",
+  pagedown: "PageDown",
   left: "ArrowLeft",
   right: "ArrowRight",
   up: "ArrowUp",
@@ -174,9 +186,18 @@ export function isMovement(kind: TextCommand["kind"]): kind is MovementKind {
     kind === "end" ||
     kind === "document-home" ||
     kind === "document-end" ||
-    kind === "up" ||
-    kind === "down"
+    isVerticalMovement(kind)
   );
+}
+
+export function isVerticalMovement(kind: TextCommand["kind"]): kind is VerticalKind {
+  return kind === "up" || kind === "down" || kind === "page-up" || kind === "page-down";
+}
+
+/** Rows a vertical movement goes, down when positive; a page is what the box shows. */
+export function verticalRows(kind: VerticalKind, pageRows: number): number {
+  const rows = kind === "up" || kind === "down" ? 1 : Math.max(1, pageRows);
+  return kind === "up" || kind === "page-up" ? -rows : rows;
 }
 
 export function isDelete(kind: TextCommand["kind"]): kind is DeleteKind {
@@ -355,6 +376,10 @@ function keyboardNavigation(
       : key === "ArrowUp"
         ? "up"
         : "down";
+    return { kind, commandId: COMMAND_IDS[kind], extend: shift };
+  }
+  if (key === "PageUp" || key === "PageDown") {
+    const kind = key === "PageUp" ? "page-up" : "page-down";
     return { kind, commandId: COMMAND_IDS[kind], extend: shift };
   }
   // Ctrl+Home and Ctrl+End reach the ends of the text; the plain keys act on the line.

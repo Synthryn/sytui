@@ -21,6 +21,7 @@ import {
   lineIndexAt,
   moveVertically,
   moveVerticallyVisual,
+  type VerticalCursor,
   TextInputNavigationCache,
   visualLineIndexAt,
   visualLineRanges,
@@ -33,6 +34,8 @@ import {
   type DeleteKind,
   type MovementKind,
   type TextCommand,
+  isVerticalMovement,
+  verticalRows,
 } from "./text-input-commands.ts";
 import {
   snapshotComposition,
@@ -183,6 +186,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   #history: TextInputHistory;
   #viewport: TextInputViewport;
   readonly #wrap: TextInputWrap;
+  readonly #multiline: boolean;
   #composition: ActiveTextInputComposition | null = null;
   #pointerOrigin: TextInputPointerOrigin | undefined;
   #pointerDragging = false;
@@ -274,6 +278,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     this.#history = history;
     this.#metrics = metricsCache;
     this.#wrap = wrap;
+    this.#multiline = multiline;
     this.masked = options.masked === true;
     this.#anchor = cursor;
   }
@@ -508,7 +513,8 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const named =
       kind === "home" || kind === "end" || kind === "document-home" || kind === "document-end";
     if (!extend && hasSelection && !named) {
-      const collapseToStart = kind === "left" || kind === "word-left" || kind === "up";
+      const collapseToStart =
+        kind === "left" || kind === "word-left" || kind === "up" || kind === "page-up";
       const target = collapseToStart ? selectionStart : selectionEnd;
       this.#anchor = target;
       this.#preferredColumn = undefined;
@@ -516,7 +522,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     }
 
     const boundaries = this.#metrics.get(value).boundaries;
-    if (kind !== "up" && kind !== "down") this.#preferredColumn = undefined;
+    if (!isVerticalMovement(kind)) this.#preferredColumn = undefined;
     let target = cursor;
     // Left, Right and Home onto a wrap offset mean the lower row; Up and Down say which row they took.
     let startsRow = kind === "home" || kind === "left" || kind === "right";
@@ -542,8 +548,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     } else if (kind === "document-end") {
       target = value.length;
     } else {
-      const moved = this.verticalMove(kind === "up" ? -1 : 1, value, cursor);
-      target = moved.cursor;
+      const delta = verticalRows(kind, this.#viewport.height);
+      const moved = this.verticalMove(delta, value, cursor);
+      // As in a textarea, a move past the first or last line goes to that end of the text.
+      target = moved.past && this.#multiline ? (delta < 0 ? 0 : value.length) : moved.cursor;
       this.#preferredColumn = moved.column;
       startsRow = moved.startsRow;
     }
@@ -555,22 +563,22 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   }
 
   private verticalMove(
-    direction: -1 | 1,
+    delta: number,
     value: string,
     cursor: number,
-  ): { readonly cursor: number; readonly column: number; readonly startsRow: boolean } {
+  ): VerticalCursor & { readonly startsRow: boolean } {
     const { boundaries, widths } = this.#metrics.get(value);
     const column = this.#preferredColumn;
     if (!this.#wrap) {
       const lines = this.layoutLines(value);
-      return { ...moveVertically(lines, boundaries, cursor, direction, column), startsRow: false };
+      return { ...moveVertically(lines, boundaries, cursor, delta, column), startsRow: false };
     }
     return moveVerticallyVisual(
       this.visualRows(value),
       boundaries,
       widths,
       cursor,
-      direction,
+      delta,
       column,
       value,
       this.#viewport.width,

@@ -199,7 +199,7 @@ describe("TextInputController Unicode editing", () => {
     expect(controller.snapshot.value).toBe("😀e\u0301");
     expect(controller.snapshot.cursor).toBe("😀e\u0301".length);
 
-    const named = controller.dispatch({ kind: "keyboard", key: "pageup" });
+    const named = controller.dispatch({ kind: "keyboard", key: "f5" });
     expect(named).toMatchObject({
       ok: false,
       error: { code: "controller-invalid-input", operation: "input.keyboard" },
