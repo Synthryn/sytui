@@ -367,6 +367,9 @@ fn push_record(
         scale,
         levels: super::stacking::StackLevels::default(),
     });
+    if let Some(record) = records.list.last_mut() {
+        record.fit_to_text();
+    }
     Ok(())
 }
 
