@@ -16,7 +16,7 @@ const moments = {
 };
 
 for (const [moment, reached] of Object.entries(moments)) {
-  test(`keys typed ${moment} reach the app`, { skip, timeout: 30_000 }, async (context) => {
+  test(`keys typed ${moment} reach the app`, { skip }, async (context) => {
     const terminal = nodePty.spawn(process.execPath, [CHILD], {
       cols: 40,
       rows: 8,

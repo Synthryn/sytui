@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { ptySupport, toolSkip } from "./pty/node-pty-test-helper.mjs";
@@ -173,9 +172,16 @@ for (const { shell, args, interrupts } of [
       terminal.write("bindkey -e 2>/dev/null; PS1='rea''dy> '\r");
       await seen(t, run, "ready> ");
       terminal.write(`'${process.execPath}' '${CHILD}'\r`);
+      // The held bytes are printed after the watcher's look at the line mode, so it has had its turn.
       await seen(t, run, "held-42-child");
-      // Longer than the watcher waits before it looks at the line mode.
-      await delay(1500);
+      // A new prompt on Enter: the line editor is reading again.
+      const held = run.output.length;
+      terminal.write("\r");
+      await until(
+        t.signal,
+        () => run.output.slice(held).includes("ready> "),
+        () => "no prompt: " + JSON.stringify(run.output.slice(-600)),
+      );
       const prompt = run.output.length;
       terminal.write("echo x''ac\u001b[Db\r");
       await printed("xabc\n");

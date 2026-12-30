@@ -73,7 +73,7 @@ export function Counter() {
     edit('"two"', '"three"');
     await see(new RegExp(`"three ${born}"`, "u"));
     expect(starts).toBe(1);
-  }, 60_000);
+  });
 
   it("applies the good files of a batch once the broken one is fixed", async () => {
     directory = mkdtempSync(join(HERE, ".dev-refresh-"));
@@ -118,5 +118,5 @@ setInterval(() => {
     await seeBoth(/update failed/u);
     part("b.ts", "B", "b=3");
     await seeBoth(/a=2[^\n]*b=3/u);
-  }, 90_000);
+  });
 });

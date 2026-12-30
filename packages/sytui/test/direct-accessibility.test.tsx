@@ -44,8 +44,8 @@ describe("direct accessibility publication", () => {
         h("view", { role: "status" }, h("text", null, "cut \ud83d")),
       ),
     );
-    expect(view.getByRole("button", { name: "a\ufffd[31mb" })).toBeDefined();
-    expect(view.getByRole("status", { name: "cut \ufffd" })).toBeDefined();
+    expect(view.getByRole("button", { name: "a\ufffd[31mb" })).toMatchObject({ role: "button" });
+    expect(view.getByRole("status", { name: "cut \ufffd" })).toMatchObject({ role: "status" });
   });
 
   it("names an input from aria-labelledby, before its placeholder", async () => {

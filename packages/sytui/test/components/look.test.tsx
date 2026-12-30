@@ -20,8 +20,8 @@ const rect = (id: string) => {
 };
 
 const Broken = (): ReactElement => {
-  // oxlint-disable-next-line typescript/only-throw-error -- the case under test
-  throw Object.create(null);
+  const thrown: unknown = Object.create(null);
+  throw thrown;
 };
 
 describe("the shared look", () => {

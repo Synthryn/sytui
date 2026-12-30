@@ -159,7 +159,10 @@ describe("ColumnResizer header", () => {
   it("is no Tab stop and no part of the header's name", async () => {
     const view = await mount(table(ignore, {}, "Name"), SIZE);
     await view.user.keyboard("{Tab}{Tab}");
-    expect(view.getByRole("separator", { name: "Name" })).toBeDefined();
+    expect(view.getByRole("separator", { name: "Name" })).toMatchObject({
+      role: "separator",
+      name: "Name",
+    });
     expect(view.accessibility().nodes.filter((node) => node.role === "columnheader")[0]?.name).toBe(
       "Name",
     );
