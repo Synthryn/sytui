@@ -321,6 +321,7 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
     label: merged["aria-label"],
     hasAction: merged.onAction !== undefined,
     keys: () => rows.map((node) => node.key),
+    scrollToKey: virtual?.scrollToKey,
   });
   const positions = useMemo(() => treePositions(rows), [rows]);
   // Collapsing an ancestor of the focused row takes focus to the ancestor instead of dropping it.

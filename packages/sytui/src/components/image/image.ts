@@ -120,8 +120,11 @@ export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "childre
    * picture as blocks.
    */
   alt: string;
-  /** The box the image occupies; layout is the same on the graphics and the cell route. */
-  bounds: ImageBounds;
+  /**
+   * The box the image occupies. Omitted, the layout sizes it (`className`, `style` or the
+   * container). Layout is the same on the graphics and the cell route.
+   */
+  bounds?: ImageBounds;
   /** PNG or JPEG bytes as base64 (`createMediaSource` validates them). Absent while loading. */
   source?: MediaSource;
   /** Default `"contain"`. */
@@ -147,7 +150,7 @@ export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "childre
   ref?: Ref<DirectHandle>;
 }
 
-/** `shrink-0`: an image on a page keeps its size in a flex row that is too narrow. */
+/** `shrink-0`: an image of its own size keeps it in a flex row that is too narrow. */
 const IMAGE_CLASS_NAME = "shrink-0 overflow-hidden";
 
 const RAW_PROPS = [
@@ -234,6 +237,13 @@ function checkedBounds(bounds: ImageBounds): ImageBounds {
   return bounds;
 }
 
+/** The size `bounds` asks for; without them the layout gives it. */
+function boxStyle(bounds: ImageBounds | undefined): { width?: string; height?: string } {
+  return bounds === undefined
+    ? {}
+    : { width: columnsWide(bounds.columns), height: rowsHigh(bounds.rows) };
+}
+
 /** Whether the file stops before its end marker: the engine could only draw the alt text for it. */
 function cutShort({ data, mimeType }: MediaSource): boolean {
   // Some writers append bytes after the marker, so the last few kilobytes are searched.
@@ -266,7 +276,7 @@ function admittedSource(source: ImageProps["source"]): {
  */
 export function Image(props: ImageProps): ReactElement {
   const { loading = false, fit = "contain" } = props;
-  const bounds = checkedBounds(props.bounds);
+  const bounds = props.bounds === undefined ? undefined : checkedBounds(props.bounds);
   const admitted = admittedSource(props.source);
   const { source } = admitted;
   // `includes` compares identity; a key lookup would coerce `["cover"]` to "cover".
@@ -310,7 +320,7 @@ export function Image(props: ImageProps): ReactElement {
     ...props,
     children: undefined,
     values: { isPending: loading, isInvalid: failed },
-    defaultClassName: IMAGE_CLASS_NAME,
+    defaultClassName: bounds === undefined ? "overflow-hidden" : IMAGE_CLASS_NAME,
   });
   return createElement(
     "div",
@@ -322,11 +332,7 @@ export function Image(props: ImageProps): ReactElement {
           role: "region",
           "aria-label": alt,
           children: undefined,
-          style: {
-            ...resolved.style,
-            width: columnsWide(bounds.columns),
-            height: rowsHigh(bounds.rows),
-          },
+          style: { ...resolved.style, ...boxStyle(bounds) },
         },
         RAW_PROPS,
       ),

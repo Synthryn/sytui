@@ -187,12 +187,28 @@ function reconcileFocus(
             artifacts.targets.find((target) => target.nodeId === nodeId)?.parentId ===
               before.parentId,
         );
-  const sibling =
+  let near =
     siblings.length === 1
       ? siblings[0]
       : neighbour(before.order, previousFocusedNodeId, new Set(siblings));
-  const candidate = sibling ?? fallbackTarget(intent, artifacts, eligible);
-  if (sibling === undefined && candidate !== intent.defaultTarget) {
+  // A row removed with its own button leaves no sibling behind: the neighbour in the whole order
+  // keeps the place. A default target still wins, and so does the scope of a modal that opened.
+  if (
+    near === undefined &&
+    (intent.defaultTarget === null || !eligible(intent.defaultTarget)) &&
+    before.parentId !== null &&
+    !artifacts.targets.some(
+      (target) => target.nodeId === previousFocusedNodeId || target.nodeId === before.parentId,
+    )
+  ) {
+    near = neighbour(
+      before.order,
+      previousFocusedNodeId,
+      new Set(artifacts.focusOrder.filter(eligible)),
+    );
+  }
+  const candidate = near ?? fallbackTarget(intent, artifacts, eligible);
+  if (near === undefined && candidate !== intent.defaultTarget) {
     outcome.genericFallback = candidate;
   }
   const focused = registries.focus.focus(candidate);

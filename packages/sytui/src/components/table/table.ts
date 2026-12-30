@@ -40,6 +40,7 @@ import {
   type StyleProp,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import {
   TableLayout,
@@ -58,6 +59,7 @@ import {
   rowKeyOf,
   sizingOf,
   withHeaderMinimum,
+  naturalCells,
   type Sizing,
   type TableCollectionOf,
 } from "./table-collection.ts";
@@ -133,7 +135,7 @@ function sizingsOf(
     // A `width` of the column's own wins over what the user dragged.
     const cells = props.width === undefined ? resized.get(column.key) : undefined;
     const sizing = sizingOf(cells === undefined ? props : { ...props, width: cells });
-    return withHeaderMinimum(sizing, column.textValue);
+    return withHeaderMinimum(sizing, column.textValue, props.allowsSorting === true);
   });
 }
 
@@ -161,13 +163,20 @@ function useTableDnd(
   state: TableState<object>,
   behavior: ReturnType<typeof useTableBehavior>,
   props: TableProps,
+  virtual: VirtualCollection<object> | undefined,
 ): CollectionDnd {
-  const { locale } = useLocale();
+  const { locale, direction } = useLocale();
   const { collection } = state;
   return useCollectionDnd({
     hooks: props.dragAndDropHooks,
     keys: () => [...collection.body.childNodes].map((node) => node.key),
     handleOf: (key) => behavior.rows.get(key),
+    scrollToKey: virtual?.scrollToKey,
+    coveredRows: () =>
+      collection.headerRows.reduce(
+        (rows, node) => rows + (behavior.rows.get(node.key)?.getRect()?.height ?? 0),
+        0,
+      ),
     root: () => behavior.root.current,
     textOf: (key) => collection.getTextValue?.(key) ?? String(key),
     isDisabled: (key) => state.selectionManager.isDisabled(key),
@@ -183,6 +192,7 @@ function useTableDnd(
     orientation: "vertical",
     label: props["aria-label"] ?? "",
     locale,
+    direction,
   });
 }
 
@@ -200,6 +210,47 @@ function behaviorOptions(props: TableViewProps & { virtual?: VirtualCollection<o
   });
 }
 
+/** A flex item's width comes from its content, and cells that share the free space give none. */
+function widthKeeper(cells: number): ReactElement {
+  return createElement("div", {
+    key: "natural-width",
+    "aria-hidden": true,
+    style: { width: `${String(cells)}ch`, maxWidth: "100%", height: 0, flexShrink: 0 },
+  });
+}
+
+/** The empty state stands where a cell's text would. */
+function emptyState(state: ReactNode): ReactElement {
+  return createElement(
+    "div",
+    { key: "empty", className: "px-2 text-muted-foreground" },
+    content(state),
+  );
+}
+
+/** A windowed table is not measured: that would read every row, and its box gives it its size. */
+function useNaturalCells(
+  measured: boolean,
+  collection: TableCollectionOf<object>,
+  sizings: readonly Sizing[],
+): number {
+  return useMemo(
+    () => (measured ? naturalCells(collection, sizings) : 0),
+    [measured, collection, sizings],
+  );
+}
+
+/** A row with the places a drag can drop before and after it. */
+function betweenDropTargets(dnd: CollectionDnd, key: Key, row: ReactElement): ReactElement {
+  return createElement(
+    Fragment,
+    { key },
+    dnd.indicator(key, "before"),
+    row,
+    dnd.indicator(key, "after"),
+  );
+}
+
 function TableContent(
   props: TableViewProps & { virtual?: VirtualCollection<object> },
 ): ReactElement {
@@ -208,7 +259,7 @@ function TableContent(
   const behavior = useTableBehavior(state, behaviorOptions(props));
   const manager = useLiveManager(state.selectionManager);
   const onAction = useEvent(merged.onRowAction);
-  const dnd = useTableDnd(state, behavior, merged);
+  const dnd = useTableDnd(state, behavior, merged, virtual);
   const sort = useEvent((column: Key): void => {
     state.sort(column, undefined);
   });
@@ -217,6 +268,7 @@ function TableContent(
     () => sizingsOf(collection, columns.widths),
     [collection, columns.widths],
   );
+  const natural = useNaturalCells(virtual === undefined, collection, sizings);
   const body = propsOf<TableBodyProps>(collection.body);
   const isEmpty = collection.size === 0;
   const values: TableRenderProps = {
@@ -237,6 +289,8 @@ function TableContent(
   const focusRow = rowKeyOf(collection, focusedKey);
   const isOverRows = virtual !== undefined || SCROLLS_ROWS.test(resolved.className ?? "");
   const tabRow = rowKeyOf(collection, behavior.tabStopKey);
+  // Rows pass under a header that takes this fill: one colour for both, unless the classes name another.
+  if (isOverRows) rest.className = cn("bg-background", rest.className);
   const headerRow = (
     node: (typeof collection.headerRows)[number],
     index: number,
@@ -258,6 +312,7 @@ function TableContent(
       height,
       top: index * (height ?? 1),
       isOverRows,
+      rowRef: behavior.rowRef(node.key),
     });
   const row = (node: (typeof collection.headerRows)[number], height: number | null): ReactNode => {
     const hasFocus = focusRow === node.key;
@@ -276,14 +331,7 @@ function TableContent(
       height,
       dnd,
     });
-    if (!dnd.enabled) return element;
-    return createElement(
-      Fragment,
-      { key: node.key },
-      dnd.indicator(node.key, "before"),
-      element,
-      dnd.indicator(node.key, "after"),
-    );
+    return dnd.enabled ? betweenDropTargets(dnd, node.key, element) : element;
   };
   const nodes: ReactNode[] =
     virtual === undefined
@@ -301,8 +349,9 @@ function TableContent(
           }),
         ];
   if (isEmpty && body.renderEmptyState !== undefined) {
-    nodes.push(createElement("div", { key: "empty" }, content(body.renderEmptyState(values))));
+    nodes.push(emptyState(body.renderEmptyState(values)));
   }
+  if (natural > 0) nodes.unshift(widthKeeper(natural));
   return createElement(
     "div",
     toIntrinsicProps({
@@ -333,9 +382,15 @@ function WindowedTable(props: TableViewProps): ReactElement {
   const { state, forwardedRef } = props;
   const { collection, selectionManager: manager } = state;
   const focusRow = rowKeyOf(collection, manager.focusedKey);
+  const context = useVirtualizerContext();
   const virtual = useVirtualCollection<object>({
     collection,
-    layout: layoutOf(useVirtualizerContext()?.layout),
+    layout: layoutOf(context?.layout),
+    // The header's names and the line under them, as in a table that renders every row.
+    layoutOptions: {
+      ...context?.layoutOptions,
+      headingHeight: context?.layoutOptions?.headingHeight ?? 2,
+    },
     persistedKeys: [focusRow, manager.firstSelectedKey, collection.getFirstKey()],
   });
   // Only a move of the focused row scrolls; scrolling by hand must not snap back.

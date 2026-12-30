@@ -410,7 +410,7 @@ describe("Table in a Virtualizer", () => {
   it("mounts a bounded window of 10,000 rows, scrolls with the focus and keeps the header on top", async () => {
     const view = await mount(windowed({ selectionMode: "none" }), { columns: 30, rows: 10 });
     expect(lines(view)[1]).toContain("Name");
-    expect(lines(view)[2]).toContain("r0");
+    expect(lines(view)[3]).toContain("r0");
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
     // The host focuses the first tab stop, the first row; Right enters its cells.
     expect(focusedText()).toBe("r0R0");
@@ -426,7 +426,7 @@ describe("Table in a Virtualizer", () => {
     expect(rects("columnheader").every((rect) => rect.row === 1)).toBe(true);
     expect(await focusAfter(view, "{PageUp}")).toBe("R9992");
     expect(await focusAfter(view, "{Control>}{Home}{/Control}")).toBe("r0");
-    expect(lines(view)[2]).toContain("r0");
+    expect(lines(view)[3]).toContain("r0");
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
   });
 

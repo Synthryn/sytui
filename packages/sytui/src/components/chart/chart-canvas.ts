@@ -12,7 +12,7 @@ import {
   type ChartGeometry,
   type ChartGeometryOptions,
 } from "./chart-axes.ts";
-import { textWidth } from "./chart-axes-labels.ts";
+import { textWidth } from "../shared/utils.ts";
 import { chartBarSlot, truncateChartText } from "./chart-cell-renderer.ts";
 import {
   decimateChartModel,
@@ -79,7 +79,7 @@ const DOT_LENGTH_PX = 0.01;
 const MAX_SERIES_MARKERS = 12;
 const COMMANDS_PER_MARKER = 9;
 
-export interface ChartCanvasOptions extends Pick<ChartGeometryOptions, "marginTop"> {
+export interface ChartCanvasOptions extends Pick<ChartGeometryOptions, "marginTop" | "axisCells"> {
   readonly showAxes?: boolean;
   /** One swatch and label per series on the row above the plot; needs a top margin of one row. */
   readonly showLegend?: boolean;
@@ -158,7 +158,9 @@ export function chartCanvas(
   }
   const labels = [
     ...(options.showLegend === true ? legendLabels(model, geometry, colors) : []),
-    ...(axes ? [...valueLabels(geometry), ...categoryLabels(geometry)] : []),
+    ...(axes
+      ? [...valueLabels(geometry, options.axisCells === true), ...categoryLabels(geometry)]
+      : []),
   ];
   return Object.freeze({ geometry, labels: Object.freeze(labels), shapes: Object.freeze(shapes) });
 }
@@ -196,17 +198,19 @@ function legendLabels(
 }
 
 /** The value of each visible tick, right-aligned in the left margin on the tick's row. */
-function valueLabels(geometry: ChartGeometry): ChartCanvasLabel[] {
+function valueLabels(geometry: ChartGeometry, cells: boolean): ChartCanvasLabel[] {
   const { plot } = geometry;
+  // Text cells sit on rows; a picture's text stands level with its grid line.
+  const gutter = cells ? 2 : 1;
   const labels: ChartCanvasLabel[] = [];
   for (const tick of geometry.yAxis.ticks) {
     if (!tick.visible) continue;
-    const text = truncateChartText(tick.label, plot.left - 1);
+    const text = truncateChartText(tick.label, plot.left - gutter);
     if (text === "") continue;
     labels.push({
       align: "end",
-      column: plot.left - 1 - textWidth(text),
-      row: plot.top + tick.position,
+      column: plot.left - gutter - textWidth(text),
+      row: plot.top + (cells ? tick.position : (1 - tick.ratio) * Math.max(0, plot.height - 1)),
       text,
     });
   }
@@ -220,7 +224,7 @@ function categoryLabels(geometry: ChartGeometry): ChartCanvasLabel[] {
   return xAxis.ticks.map((tick) => ({
     align: "center",
     column: chartLabelColumn(plot.left + tick.position, textWidth(tick.label), geometry.width),
-    row: plot.top + plot.height,
+    row: geometry.axisRow + 1,
     text: tick.label,
   }));
 }
@@ -332,7 +336,7 @@ function seriesShapes(
     const bars = barCommands(sequence, series, plot, model, geometry);
     return bars.length === 0 ? [] : [{ fill: color, path: bars }];
   }
-  const area = areaCommands(sequence, plot);
+  const area = areaCommands(sequence, areaBase(model, geometry, plot));
   if (area.length === 0) return [];
   return [{ fill: translucent(color, AREA_ALPHA), path: area }, stroke(color), ...marks];
 }
@@ -406,8 +410,15 @@ function polylineCommands(points: readonly (PixelPoint | null)[]): CanvasCommand
   return commands;
 }
 
+/** Where an area ends: the line of zero, or the foot of the plot when zero is outside its range. */
+function areaBase(model: ChartModel, geometry: ChartGeometry, plot: Plot): number {
+  const { min, max } = model.domain.y;
+  const zero = min <= 0 && max >= 0 ? scaleChartValue(0, model.scales.y) : null;
+  return zero === null ? plot.bottom : tickY(zero, geometry);
+}
+
 /** One closed polygon per run of consecutive samples; the public model never invents data. */
-function areaCommands(points: readonly (PixelPoint | null)[], plot: Plot): CanvasCommand[] {
+function areaCommands(points: readonly (PixelPoint | null)[], base: number): CanvasCommand[] {
   const commands: CanvasCommand[] = [];
   let run: PixelPoint[] = [];
   const flush = (): void => {
@@ -417,8 +428,8 @@ function areaCommands(points: readonly (PixelPoint | null)[], plot: Plot): Canva
       commands.push(
         ["M", first.x, first.y],
         ...run.slice(1).map((point): CanvasCommand => ["L", point.x, point.y]),
-        ["L", last.x, plot.bottom],
-        ["L", first.x, plot.bottom],
+        ["L", last.x, base],
+        ["L", first.x, base],
         ["Z"],
       );
     }

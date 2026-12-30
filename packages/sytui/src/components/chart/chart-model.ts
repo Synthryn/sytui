@@ -33,7 +33,7 @@ export interface ChartPointInput {
 }
 
 interface ChartSeriesInputBase {
-  readonly id: ChartIdentity;
+  readonly id?: ChartIdentity;
   readonly label?: string;
   readonly points: readonly ChartPointInput[];
 }
@@ -172,7 +172,14 @@ export function normalizeChart(
     const accepted = Math.min(sourcePoints.length, limits.maxPointsPerSeries, remainingPoints);
     const points = sourcePoints
       .slice(0, accepted)
-      .map((point, pointIndex) => normalizePoint(point, pointIndex, sourceSeries.id, limits));
+      .map((point, pointIndex) =>
+        normalizePoint(
+          point,
+          pointIndex,
+          sourceSeries.id ?? `series-${String(seriesIndex)}`,
+          limits,
+        ),
+      );
     droppedPoints += sourcePoints.length - accepted;
     remainingPoints -= accepted;
     normalized.push(normalizeSeries(sourceSeries, points, seriesIndex, limits));
@@ -412,7 +419,8 @@ function normalizeSeries(
   const requestedKind = source.kind ?? source.type ?? "bar";
   const validKind = isChartSeriesKind(requestedKind);
   const kind = validKind ? requestedKind : "line";
-  const id = sanitizeChartText(String(source.id), limits.maxIdLength, `series-${String(index)}`);
+  const fallbackId = `series-${String(index)}`;
+  const id = sanitizeChartText(String(source.id ?? fallbackId), limits.maxIdLength, fallbackId);
   const label = sanitizeChartText(source.label, limits.maxLabelLength, id);
   const validPointCount = points.filter((point) => point.state === "valid").length;
   const missingPointCount = points.filter((point) => point.state === "missing").length;

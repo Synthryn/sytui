@@ -149,18 +149,19 @@ describe("chart renderer", () => {
     const { geometry, labels } = chartCanvas(weekModel(), 40, 8, {
       marginTop: 1,
       showLegend: true,
+      axisCells: true,
     });
 
-    expect(geometry.plot).toMatchObject({ height: 6, left: 4, top: 1 });
+    expect(geometry.plot).toMatchObject({ height: 5, left: 5, top: 1 });
     expect(labelRows(labels, 40, 8)).toEqual([
-      "    ● Visits  ◆ Sign-ups",
-      "",
+      "     ● Visits  ◆ Sign-ups",
       "300",
-      "200",
       "",
+      "200",
       "100",
       "",
-      "   Mon   Tue   Wed   Thu  Fri   Sat  Sun",
+      "",
+      "    Mon   Tue  Wed   Thu   Fri  Sat  Sun",
     ]);
     expect(labels.map((label) => label.color).filter(Boolean)).toEqual(["#6366f1", "#0c8e82"]);
   });
@@ -175,14 +176,18 @@ describe("chart renderer", () => {
   });
 
   it("drops the legend without its row, the point labels that would touch and the generated ones", () => {
-    const narrow = chartCanvas(weekModel(), 16, 8, { showLegend: true });
+    const narrow = chartCanvas(weekModel(), 16, 8, { showLegend: true, axisCells: true });
     expect(narrow.geometry.plot.top).toBe(0);
     expect(labelRows(narrow.labels, 16, 8)[1]).toBe("300");
-    expect(labelRows(narrow.labels, 16, 8).at(-1)).toBe("   Mon Wed  Sat");
+    expect(labelRows(narrow.labels, 16, 8).at(-1)).toBe("    Mon  Thu Sun");
 
-    const unlabelled = chartCanvas(chartModel(), 16, 6, { marginTop: 1, showLegend: true });
-    expect(labelRows(unlabelled.labels, 16, 6).at(-1)).toBe("");
-    expect(labelRows(unlabelled.labels, 16, 6)[0]).toBe("  ● line  ■ bars");
+    const unlabelled = chartCanvas(chartModel(), 17, 6, {
+      marginTop: 1,
+      showLegend: true,
+      axisCells: true,
+    });
+    expect(labelRows(unlabelled.labels, 17, 6).at(-1)).toBe("");
+    expect(labelRows(unlabelled.labels, 17, 6)[0]).toBe("   ● line  ■ bars");
   });
 
   it("breaks the line at a missing sample instead of inventing a value", () => {

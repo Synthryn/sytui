@@ -1,3 +1,4 @@
+import { textWidth } from "../shared/utils.ts";
 import type { CSSProperties } from "react";
 import type { Key, Node, TableState } from "react-stately";
 import {
@@ -263,10 +264,52 @@ export function sizingOf(props: ColumnProps): Sizing {
 const HEADER_MINIMUM_CELLS = 12;
 
 /** `sizing` with that minimum, unless the column says its own. */
-export function withHeaderMinimum(sizing: Sizing, header: string): Sizing {
+export function withHeaderMinimum(sizing: Sizing, header: string, sortable: boolean): Sizing {
   if (sizing.fr === 0 || sizing.minWidth !== undefined || header === "") return sizing;
-  const cells = Math.min(HEADER_MINIMUM_CELLS, header.length + 2);
+  const cells =
+    Math.min(HEADER_MINIMUM_CELLS, textWidth(header) + CELL_PADDING) +
+    (sortable ? SORT_MARK_CELLS : 0);
   return { ...sizing, minWidth: `${String(cells)}ch` };
+}
+
+/** The cells of padding beside a cell's text. */
+const CELL_PADDING = 2;
+/** A gap and the arrow a sorted header shows: kept free so that sorting does not cut the name. */
+const SORT_MARK_CELLS = 2;
+/** The most one column's values ask a table to be wide. */
+const VALUE_CELLS = 40;
+
+/**
+ * The cells a table needs to show its values: growing columns share the free space by their `fr`,
+ * so each must be given what the widest asks of its share. 0 when no column grows.
+ */
+export function naturalCells(
+  collection: TableCollectionOf<object>,
+  sizings: readonly Sizing[],
+): number {
+  const needs = sizings.map((sizing, index) =>
+    sizing.fr === 0
+      ? 0
+      : textWidth(collection.columns[index]?.textValue ?? "") + CELL_PADDING + SORT_MARK_CELLS,
+  );
+  for (const row of collection.body.childNodes) {
+    for (const cell of row.childNodes) {
+      const index = columnStart(cell);
+      if (columnSpan(cell) !== 1 || needs[index] === undefined || needs[index] === 0) continue;
+      needs[index] = Math.max(needs[index], textWidth(cell.textValue) + CELL_PADDING);
+    }
+  }
+  let fixed = 0;
+  let fr = 0;
+  let share = 0;
+  for (const [index, sizing] of sizings.entries()) {
+    fixed += sizing.cells;
+    fr += sizing.fr;
+    if (sizing.fr > 0) {
+      share = Math.max(share, Math.min(VALUE_CELLS, needs[index] ?? 0) / sizing.fr);
+    }
+  }
+  return fr === 0 ? 0 : Math.ceil(fixed + fr * share);
 }
 
 export const SELECTION_SIZING: Sizing = {

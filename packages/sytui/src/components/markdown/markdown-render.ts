@@ -1,3 +1,4 @@
+import { textWidth } from "../shared/utils.ts";
 import {
   Fragment,
   createElement,
@@ -85,7 +86,7 @@ function columnShares(rows: readonly MarkdownNode[], headScale: number): readonl
   const shares: number[] = [];
   for (const row of rows) {
     for (const [column, cell] of row.children.entries()) {
-      const written = plainText(cell.children).length;
+      const written = textWidth(plainText(cell.children));
       const length = Math.min(MAX_SHARE, row.flag ? Math.ceil(written * headScale) : written);
       shares[column] = Math.max(shares[column] ?? MIN_SHARE, length);
     }

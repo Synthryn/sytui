@@ -1,7 +1,7 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import type { UnicodeProfileId } from "../../core/unicode-profile.ts";
 import { graphemeMetrics } from "../../controllers/index.ts";
-import { textWidth } from "./chart-axes-labels.ts";
+import { textWidth } from "../shared/utils.ts";
 import {
   createChartGeometry,
   DEFAULT_CHART_HEIGHT,
@@ -156,7 +156,12 @@ export function renderChartRuns(
     );
     return padRows(tabular, width, height).map((text) => [{ series: null, text }]);
   }
-  const geometry = createChartGeometry(boundedModel, { ...options, height, width });
+  const geometry = createChartGeometry(boundedModel, {
+    ...options,
+    axisCells: true,
+    height,
+    width,
+  });
   const showAxes = options.showAxes !== false;
   if (mode === "braille") return renderBraille(boundedModel, geometry, width, height, showAxes);
   if (mode === "sextants") return renderSextants(boundedModel, geometry, width, height, showAxes);
@@ -188,6 +193,12 @@ export function padChartText(value: string, width: number): string {
 const ASCII_AXES = { bottomTick: "+", corner: "+", horizontal: "-", leftTick: "+", vertical: "|" };
 const LINE_AXES = { bottomTick: "┬", corner: "└", horizontal: "─", leftTick: "┤", vertical: "│" };
 
+/** The plot row an area ends at: that of zero, or the foot of the plot when zero is out of range. */
+function areaRow(model: ChartModel, geometry: ChartGeometry): number {
+  const { min, max } = model.domain.y;
+  return min <= 0 && max >= 0 ? zeroRow(model, geometry) : geometry.plot.bottom;
+}
+
 /** The plot row of value zero; the bottom row when zero is outside the domain. */
 function zeroRow(model: ChartModel, geometry: ChartGeometry): number {
   const ratio = scaleChartValue(0, model.scales.y) ?? 0;
@@ -204,10 +215,9 @@ function renderBlocks(
 ): ChartCellRun[][] {
   const grid = blankGrid(width, height);
   const owners = ownerGrid(width, height);
-  const plot = geometry.plot;
   const axes = ascii ? ASCII_AXES : LINE_AXES;
   if (showAxes) {
-    drawGridAxes(grid, plot, axes);
+    drawGridAxes(grid, geometry, axes);
     drawGridTicks(grid, geometry, axes);
   }
   const fill = ascii ? "." : "░";
@@ -218,8 +228,10 @@ function renderBlocks(
       drawSeriesBars(layer, sequence, series, model, geometry, ascii ? "#" : "█");
     } else {
       const point = ascii ? "*" : "•";
-      if (series.kind === "area") drawArea(layer, sequence, plot, point, fill);
-      else drawLines(layer, sequence, point);
+      if (series.kind === "area") {
+        drawLines(layer, sequence, point);
+        shadeTo(layer, areaRow(model, geometry), fill, point);
+      } else drawLines(layer, sequence, point);
       const marker = chartSeriesMarker(model, index);
       if (marker !== undefined) {
         const mark = ascii ? (ASCII_MARKERS[index % ASCII_MARKERS.length] ?? point) : marker;
@@ -298,7 +310,7 @@ function renderSextants(
   const owners = ownerGrid(width, height);
   const { plot } = geometry;
   if (showAxes) {
-    drawGridAxes(grid, plot, LINE_AXES);
+    drawGridAxes(grid, geometry, LINE_AXES);
     drawGridTicks(grid, geometry, LINE_AXES);
   }
   // A value stands on the middle dot of its cell row, so lines meet the labels beside them.
@@ -324,7 +336,11 @@ function renderSextants(
     } else {
       drawLines(line, points, true);
       drawLines(layer, points, true);
-      if (series.kind === "area") shadeBelow(layer, plot.bottom * 3 + 2);
+      if (series.kind === "area") {
+        const base = areaRow(model, geometry);
+        // The foot of the plot is the bottom dot of its last row; zero is a middle dot, as values are.
+        shadeTo(layer, base === plot.bottom ? base * 3 + 2 : base * 3 + 1, true, true, sparse);
+      }
       const marker = chartSeriesMarker(model, index);
       if (marker !== undefined) {
         for (const at of cells) {
@@ -388,17 +404,6 @@ function drawSextantBars(
   }
 }
 
-/** Every other dot under the highest dot of each column, down to `bottom`. */
-function shadeBelow(layer: boolean[][], bottom: number): void {
-  for (let x = 0; x < (layer[0]?.length ?? 0); x += 1) {
-    const top = layer.findIndex((row) => row[x] === true);
-    if (top === -1) continue;
-    for (let y = top + 1; y <= bottom; y += 1) {
-      if ((x + y) % 2 === 0) paintCell(layer, y, x, true);
-    }
-  }
-}
-
 function renderBraille(
   model: ChartModel,
   geometry: ChartGeometry,
@@ -415,11 +420,19 @@ function renderBraille(
     height: geometry.plot.height * 4,
   };
   if (showAxes) {
-    drawPixelAxes(pixels, plot);
-    drawPixelTicks(pixels, geometry, plot);
+    drawPixelAxes(pixels, geometry);
+    drawPixelTicks(pixels, geometry);
   }
+  const marks: { x: number; y: number; glyph: string; series: number }[] = [];
   for (const [index, series] of model.series.entries()) {
-    const points = chartPointSequence(series, model, geometry).map((point) =>
+    const cells = chartPointSequence(series, model, geometry);
+    const marker = series.kind === "bar" ? undefined : chartSeriesMarker(model, index);
+    if (marker !== undefined) {
+      for (const at of cells) {
+        if (at !== null) marks.push({ x: at.x, y: at.y, glyph: marker, series: index });
+      }
+    }
+    const points = cells.map((point) =>
       point === null ? null : { value: point.value, x: point.x * 2, y: point.y * 4 },
     );
     const layer = blankDots(width * 2, height * 4);
@@ -436,7 +449,14 @@ function renderBraille(
       );
       const bounds = { top: plot.y, bottom: plot.y + plot.height - 1 };
       drawBars(layer, columns, bounds, true, zeroRow(model, geometry) * 4);
-    } else drawLines(layer, points, true);
+    } else {
+      drawLines(layer, points, true);
+      if (series.kind === "area") {
+        const base = areaRow(model, geometry);
+        const dot = base === geometry.plot.bottom ? base * 4 + 3 : base * 4;
+        shadeTo(layer, dot, true, true, sparse);
+      }
+    }
     for (const [y, row] of layer.entries()) {
       for (const [x, lit] of row.entries()) {
         if (!lit) continue;
@@ -445,18 +465,21 @@ function renderBraille(
       }
     }
   }
-  return Array.from({ length: height }, (_row, row) =>
-    cellRuns(
-      Array.from({ length: width }, (_column, column) => {
-        let mask = 0;
-        for (const [x, y, bit] of BRAILLE_DOTS) {
-          if (pixels[row * 4 + y]?.[column * 2 + x]) mask |= bit;
-        }
-        return String.fromCodePoint(0x2800 + mask);
-      }),
-      owners[row] ?? [],
-    ),
+  const grid = Array.from({ length: height }, (_row, row) =>
+    Array.from({ length: width }, (_column, column) => {
+      let mask = 0;
+      for (const [x, y, bit] of BRAILLE_DOTS) {
+        if (pixels[row * 4 + y]?.[column * 2 + x]) mask |= bit;
+      }
+      return String.fromCodePoint(0x2800 + mask);
+    }),
   );
+  // The marks of the legend, over the dots, tell the series apart without colour.
+  for (const mark of marks) {
+    paintCell(grid, mark.y, mark.x, mark.glyph);
+    paintCell(owners, mark.y, mark.x, mark.series);
+  }
+  return grid.map((row, y) => cellRuns(row, owners[y] ?? []));
 }
 
 function cellRuns(glyphs: readonly string[], owners: readonly (number | null)[]): ChartCellRun[] {
@@ -496,9 +519,10 @@ function blankDots(wide: number, high: number): boolean[][] {
   return Array.from({ length: high }, () => Array<boolean>(wide).fill(false));
 }
 
-function drawGridAxes(grid: string[][], plot: ChartGeometry["plot"], axes: typeof LINE_AXES): void {
-  const bottom = Math.min(grid.length - 1, plot.bottom);
-  const left = Math.min((grid[0]?.length ?? 1) - 1, plot.left);
+function drawGridAxes(grid: string[][], geometry: ChartGeometry, axes: typeof LINE_AXES): void {
+  const { plot } = geometry;
+  const bottom = Math.min(grid.length - 1, geometry.axisRow);
+  const left = Math.min((grid[0]?.length ?? 1) - 1, geometry.axisColumn);
   for (let x = left; x <= Math.min((grid[0]?.length ?? 1) - 1, plot.right); x += 1) {
     paintCell(grid, bottom, x, axes.horizontal, (current) => current === " ");
   }
@@ -510,17 +534,17 @@ function drawGridAxes(grid: string[][], plot: ChartGeometry["plot"], axes: typeo
 
 function drawGridTicks(grid: string[][], geometry: ChartGeometry, axes: typeof LINE_AXES): void {
   const plot = geometry.plot;
-  const bottom = Math.min(grid.length - 1, plot.bottom);
+  const bottom = Math.min(grid.length - 1, geometry.axisRow);
   for (const tick of geometry.xAxis.ticks) {
     const x = plot.left + tick.position;
-    if (tick.visible && x !== plot.left) {
+    if (tick.visible && x !== geometry.axisColumn) {
       paintCell(grid, bottom, x, axes.bottomTick);
     }
   }
   for (const tick of geometry.yAxis.ticks) {
     const y = plot.top + tick.position;
     if (tick.visible && y !== bottom) {
-      paintCell(grid, y, plot.left, axes.leftTick);
+      paintCell(grid, y, geometry.axisColumn, axes.leftTick);
     }
   }
 }
@@ -558,20 +582,25 @@ function drawBars<T>(
   }
 }
 
-/** The line, and the fill under every column of it. */
-function drawArea(
-  grid: string[][],
-  points: readonly (Point | null)[],
-  plot: ChartGeometry["plot"],
-  line: string,
-  fill: string,
+/** Every other dot of a dotted plot. */
+const sparse = (x: number, y: number): boolean => (x + y) % 2 === 0;
+
+/** Fills each column between the drawn line (`line` cells) and the row `base`, above or below it. */
+function shadeTo<T>(
+  grid: T[][],
+  base: number,
+  fill: T,
+  line: T,
+  wanted: (x: number, y: number) => boolean = () => true,
 ): void {
-  drawLines(grid, points, line);
-  for (let x = plot.left; x <= plot.right; x += 1) {
+  for (let x = 0; x < (grid[0]?.length ?? 0); x += 1) {
     const top = grid.findIndex((row) => row[x] === line);
     if (top === -1) continue;
-    for (let y = top + 1; y <= plot.bottom; y += 1)
-      paintCell(grid, y, x, fill, (current) => current === " ");
+    const bottom = grid.findLastIndex((row) => row[x] === line);
+    const end = bottom > base ? bottom - 1 : base;
+    for (let y = top < base ? top + 1 : base; y <= end; y += 1) {
+      if (wanted(x, y)) paintCell(grid, y, x, fill, (current) => current !== line);
+    }
   }
 }
 
@@ -605,35 +634,26 @@ function rasterLine(
   return points;
 }
 
-function drawPixelAxes(
-  pixels: boolean[][],
-  plot: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
-): void {
-  const bottom = plot.y + plot.height - 1;
-  const right = plot.x + plot.width - 1;
-  for (let x = plot.x; x <= right; x += 1) paintCell(pixels, bottom, x, true);
-  for (let y = plot.y; y <= bottom; y += 1) paintCell(pixels, y, plot.x, true);
+function drawPixelAxes(pixels: boolean[][], geometry: ChartGeometry): void {
+  const bottom = geometry.axisRow * 4 + 3;
+  const left = geometry.axisColumn * 2 + 1;
+  const right = (geometry.plot.right + 1) * 2 - 1;
+  for (let x = left; x <= right; x += 1) paintCell(pixels, bottom, x, true);
+  for (let y = geometry.plot.top * 4; y <= bottom; y += 1) paintCell(pixels, y, left, true);
 }
 
-function drawPixelTicks(
-  pixels: boolean[][],
-  geometry: ChartGeometry,
-  plot: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
-): void {
-  const bottom = plot.y + plot.height - 1;
+function drawPixelTicks(pixels: boolean[][], geometry: ChartGeometry): void {
+  const { plot } = geometry;
+  const bottom = geometry.axisRow * 4 + 3;
+  const left = geometry.axisColumn * 2 + 1;
   for (const tick of geometry.xAxis.ticks) {
     if (!tick.visible) continue;
-    const x = plot.x + tick.position * 2;
-    for (let y = Math.max(plot.y, bottom - 1); y <= bottom; y += 1) {
-      paintCell(pixels, y, x, true);
-    }
+    const x = (plot.left + tick.position) * 2;
+    for (let y = bottom - 1; y <= bottom; y += 1) paintCell(pixels, y, x, true);
   }
   for (const tick of geometry.yAxis.ticks) {
     if (!tick.visible) continue;
-    const y = plot.y + tick.position * 4;
-    for (let x = plot.x; x <= Math.min(plot.x + 1, plot.x + plot.width - 1); x += 1) {
-      paintCell(pixels, y, x, true);
-    }
+    paintCell(pixels, (plot.top + tick.position) * 4, left - 1, true);
   }
 }
 

@@ -93,6 +93,10 @@ export interface DndAdapter {
   /** The keys of the rendered items in order. */
   keys(): readonly Key[];
   handleOf(key: Key): DirectHandle | undefined;
+  /** A windowed list: scrolls until the item `key`, which may not be mounted, is in view. */
+  scrollToKey: ((key: Key) => void) | undefined;
+  /** Rows at the top of the root that items scroll under: a table's sticky header. */
+  coveredRows(): number;
   root(): DirectHandle | null;
   textOf(key: Key): string;
   isDisabled(key: Key): boolean;
@@ -105,12 +109,13 @@ export interface DndAdapter {
   /** Enter runs an action on the item `key`, so it cannot also start a drag. */
   hasAction(key: Key): boolean;
   locale: string;
+  direction: "ltr" | "rtl";
 }
 
 type Mode = "pointer" | "keyboard";
 
 const EDGE_SCROLL_MS = 100;
-/** The leading columns of a one-row item that insert before it when it also takes a drop. */
+/** The leading columns of a one or two row item that insert beside it when it also takes a drop. */
 const INSERT_COLUMNS = 4;
 
 interface Session {
@@ -175,10 +180,8 @@ function dropWithin(
   }
   const before = find(hit.key, "before");
   if (hasOn && before === null) return find(hit.key, "on");
-  // One row offers both: its first columns insert before it, the rest drops on it.
-  if (hasOn && extent < 2 && hit.vertical) {
-    return hit.column < INSERT_COLUMNS ? before : find(hit.key, "on");
-  }
+  // Too short for three zones: the leading columns insert beside it, the rest drops on it.
+  if (hasOn && hit.vertical && hit.column >= INSERT_COLUMNS) return find(hit.key, "on");
   return inner < extent / 2 ? before : after();
 }
 
@@ -437,11 +440,12 @@ export class CollectionDnd {
       if (point >= start + extent) continue;
       // In the gap before this item.
       if (point < start) return find(key, "before") ?? list.find((t) => t.type === "root") ?? null;
+      const column = place.column - item.column;
       const hit = {
         key,
         inner: point - start,
         extent,
-        column: place.column - item.column,
+        column: this.adapter.direction === "rtl" ? item.width - 1 - column : column,
         vertical,
       };
       return dropWithin(hit, find, () => after(index));
@@ -487,7 +491,10 @@ export class CollectionDnd {
     announce(this, text);
     if (mode === "keyboard") {
       const first = [this, ...droppables]
-        .map((dnd) => ({ dnd, target: dnd.firstTarget(started, key) }))
+        .map((dnd) => ({
+          dnd,
+          target: dnd === this ? dnd.firstTarget(started, key) : dnd.entryTarget(started),
+        }))
         .find((entry) => entry.target !== undefined);
       if (first?.target !== undefined) {
         setOver(first.dnd, first.target, false);
@@ -501,11 +508,42 @@ export class CollectionDnd {
   /** Where a keyboard drag of `from` starts: the first target after it, so that nothing jumps far. */
   firstTarget(s: Session, from: Key): DropTarget | undefined {
     const list = this.targets(s);
-    if (s.source !== this) return list[0];
     const keys = this.adapter.keys();
     const origin = keys.indexOf(from);
     const next = list.find((t) => t.type === "item" && keys.indexOf(t.key) > origin);
     return next ?? list.at(-1);
+  }
+
+  /** How many items one page holds, judged by the item `key`; at least 1. */
+  pageSize(key: Key | undefined): number {
+    const box = this.adapter.root()?.getRect();
+    if (box === null || box === undefined) return 1;
+    const vertical = this.adapter.orientation === "vertical";
+    const item = key === undefined ? undefined : this.adapter.handleOf(key)?.getRect();
+    const view = vertical ? box.height - this.adapter.coveredRows() : box.width;
+    const size = (vertical ? item?.height : item?.width) ?? 1;
+    return Math.max(1, Math.floor(view / Math.max(1, size)));
+  }
+
+  /** Where a keyboard drag enters this collection from another: the first target now in view. */
+  entryTarget(s: Session): DropTarget | undefined {
+    const list = this.targets(s);
+    const box = this.adapter.root()?.getRect();
+    if (box === null || box === undefined) return list[0];
+    const top = box.row + this.adapter.coveredRows();
+    const shown = list.find((t) => {
+      if (t.type !== "item") return false;
+      const item = this.adapter.handleOf(t.key)?.getRect();
+      return (
+        item !== null &&
+        item !== undefined &&
+        item.row >= top &&
+        item.row < box.row + box.height &&
+        item.column >= box.column &&
+        item.column < box.column + box.width
+      );
+    });
+    return shown ?? list[0];
   }
 
   /** Scrolls the item beyond the edge the pointer is on into view; false when it is on none. */
@@ -539,7 +577,23 @@ export class CollectionDnd {
     const target = s?.mode === "keyboard" ? this.target : null;
     if (target?.type !== "item") return;
     const shown = this.indicatorRef.current ?? this.adapter.handleOf(target.key);
-    shown?.scrollIntoView({ block: "nearest" });
+    if (shown === undefined) {
+      // Not mounted: the commit that mounts it comes back here for its indicator.
+      this.adapter.scrollToKey?.(target.key);
+      return;
+    }
+    // The item the drop line is at shows with it, clear of anything that covers the top.
+    const before = target.dropPosition === "before" ? 1 : 0;
+    const after = target.dropPosition === "after" ? 1 : 0;
+    shown.scrollIntoView({
+      block: "nearest",
+      scrollMargin: {
+        top: this.adapter.coveredRows() + after,
+        bottom: before,
+        left: 1,
+        right: 1,
+      },
+    });
   }
 
   #pointerMove(event: PointerEvent): void {
@@ -701,6 +755,34 @@ function step(s: Session, delta: number): void {
   if (target !== undefined) setOver(dnd, target, true);
 }
 
+/** Moves the keyboard drag by the rows one page of the collection shows, to the same kind of drop there. */
+function stepPage(s: Session, direction: 1 | -1): void {
+  const over = s.over;
+  const dnd = over?.dnd ?? s.source;
+  const list = dnd.targets(s);
+  const keys = dnd.adapter.keys();
+  const indexOf = (t: DropTarget): number =>
+    t.type === "item" ? keys.indexOf(t.key) : keys.length;
+  const from = over === null ? 0 : indexOf(over.target);
+  const goal = from + direction * dnd.pageSize(keys[Math.min(from, keys.length - 1)]);
+  const reaches = (t: DropTarget): boolean => (indexOf(t) - goal) * direction >= 0;
+  const found = direction > 0 ? list.find(reaches) : list.findLast(reaches);
+  const end = direction > 0 ? list.at(-1) : list[0];
+  if (found === undefined) {
+    if (end !== undefined) setOver(dnd, end, true);
+    return;
+  }
+  const position = over?.target.type === "item" ? over.target.dropPosition : undefined;
+  const alike = list.find(
+    (t) =>
+      t.type === "item" &&
+      found.type === "item" &&
+      t.key === found.key &&
+      t.dropPosition === position,
+  );
+  setOver(dnd, alike ?? found, true);
+}
+
 /** Moves the keyboard drag to the first target of the next or previous collection that takes it. */
 function stepCollection(s: Session, delta: number): void {
   const all = [...droppables].filter((dnd) => dnd.targets(s).length > 0);
@@ -708,7 +790,7 @@ function stepCollection(s: Session, delta: number): void {
   const current = s.over?.dnd ?? s.source;
   const position = all.indexOf(current);
   const next = all[(Math.max(position, 0) + delta + all.length) % all.length];
-  const target = next?.targets(s)[0];
+  const target = next?.entryTarget(s);
   if (next !== undefined && target !== undefined) setOver(next, target, true);
 }
 
@@ -728,11 +810,10 @@ function onKey(event: DirectKeyObservation): void {
     if (event.phase === "press" && s.over !== null) drop(s);
     return;
   }
-  const page = (s.over?.dnd ?? s.source).adapter.root()?.getRect()?.height ?? 1;
   if (key === "arrowdown" || key === "arrowright") step(s, 1);
   else if (key === "arrowup" || key === "arrowleft") step(s, -1);
-  else if (key === "pagedown") step(s, page);
-  else if (key === "pageup") step(s, -page);
+  else if (key === "pagedown") stepPage(s, 1);
+  else if (key === "pageup") stepPage(s, -1);
   else if (key === "end") step(s, Number.MAX_SAFE_INTEGER);
   else if (key === "home") step(s, -Number.MAX_SAFE_INTEGER);
   else if (key === "tab") stepCollection(s, shift ? -1 : 1);

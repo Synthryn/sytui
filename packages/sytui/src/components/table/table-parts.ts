@@ -24,7 +24,7 @@ import { useLocale } from "../shared/i18n.ts";
 import type { CollectionDnd } from "../shared/dnd/index.ts";
 import { content, isWithin, propsOf, useListItem } from "../shared/list-collection.ts";
 import { usePress } from "../shared/press.ts";
-import { useHandleRef } from "../shared/utils.ts";
+import { useHandleRef, useMergedRefs } from "../shared/utils.ts";
 import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
@@ -181,7 +181,7 @@ const ROW_SIZE: Readonly<Record<TableSize, string>> = {
  * last row's lower line is the table's own border, which takes a row of its own, so it has none.
  * The terminal's own text stays on its row, so nothing moves around it.
  */
-const ROW_CENTRED = "pixel:*:translate-y-[0.5lh] pixel:last:border-b-0";
+const ROW_CENTRED = "pixel:*:translate-y-[0.5lh]";
 
 /** A utility, under no variant, that sets the width of the bottom line or hides it. */
 const BOTTOM_LINE = /(?<!\S)border(?:-[by])?(?:-(\d+|none|transparent))?(?!\S)/g;
@@ -448,16 +448,19 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
   top: number;
   /** Rows pass under the header: the table scrolls, by its windowing or by its own classes. */
   isOverRows: boolean;
+  /** Holds the mounted header row, as the body rows are held. */
+  rowRef: Ref<DirectHandle>;
 }
 
 export function HeaderRow(props: HeaderRowProps): ReactElement {
-  const { node, height, top, tabStopKey, className, size, isOverRows, ...rest } = props;
+  const { node, height, top, tabStopKey, className, size, isOverRows, rowRef, ...rest } = props;
   const handle = useHandleRef();
+  const ref = useMergedRefs<DirectHandle>(handle, rowRef);
   const pixelLayout = usePixelLayout();
   return createElement(
     "div",
     toIntrinsicProps({
-      ref: handle,
+      ref,
       role: "row",
       // Only a header that rows scroll under needs a fill: elsewhere the table shows what it lies on.
       className: cn(
@@ -471,15 +474,20 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
         position: "sticky",
         top: `${String(top)}lh`,
         zIndex: 1,
-        // The windowed layout gives the header exactly its rows; a border would take one of them.
+        // The windowed layout gives the header exactly its rows; a header of one row has none for a line.
         ...(height === null
           ? {}
-          : { ...cellHeight(height), borderBottomWidth: "0px", minHeight: "0px" }),
+          : {
+              ...cellHeight(height),
+              ...(height === 1 ? { borderBottomWidth: "0px" } : {}),
+              minHeight: "0px",
+            }),
       },
     }),
-    ...[...node.childNodes].map((cell) =>
+    ...[...node.childNodes].map((cell, index) =>
       createElement(HeaderCell, {
-        key: cell.key,
+        // The columns beside a group have placeholders above them, which share one key.
+        key: cell.type === "placeholder" ? `${String(cell.key)}:${String(index)}` : cell.key,
         node: cell,
         isTabStop: tabStopKey === cell.key,
         row: handle,
