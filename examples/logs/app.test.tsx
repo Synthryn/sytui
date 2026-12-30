@@ -19,3 +19,17 @@ void test("log viewer filters ten thousand lines", async () => {
     await app.unmount();
   }
 });
+
+void test("log viewer filters by the level it shows", async () => {
+  const app = await render(<LogViewer lines={sampleLines(100)} />, {
+    columns: 80,
+    rows: 20,
+    strictUtilities: true,
+  });
+  try {
+    await app.user.type("warn");
+    await app.screen.findByText("18 of 100 lines");
+  } finally {
+    await app.unmount();
+  }
+});

@@ -18,7 +18,7 @@ export function LogViewer({ lines }: { readonly lines: readonly LogLine[] }): Re
   const shown = lines.filter(
     (line) =>
       (!errorsOnly || line.level === "error") &&
-      (needle === "" || line.text.toLowerCase().includes(needle)),
+      (needle === "" || `${line.level} ${line.text}`.toLowerCase().includes(needle)),
   );
 
   return (
