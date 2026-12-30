@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { render, waitFor, type RenderResult } from "../src/testing.ts";
 import { Input } from "../src/components/text-field/input.ts";
@@ -32,9 +32,6 @@ function Keys() {
     </Button>
   );
 }
-
-const held = (): number =>
-  process.getActiveResourcesInfo().filter((kind) => kind === "Timeout").length;
 
 describe("testing: waiting and input", () => {
   afterEach(async () => {
@@ -170,9 +167,15 @@ describe("testing: waiting and input", () => {
   });
 
   it("does not keep the process alive for an app that was never unmounted", async () => {
-    const before = held();
-    view = await render(<span>left mounted</span>);
-    // Other timers may end meanwhile; none may be added.
-    expect(held()).toBeLessThanOrEqual(before);
+    // The process holds timers of the test runner too, so only those the render starts are judged.
+    const starts = [vi.spyOn(globalThis, "setTimeout"), vi.spyOn(globalThis, "setInterval")];
+    try {
+      view = await render(<span>left mounted</span>);
+      const started = starts.flatMap((start) => start.mock.results.map(({ value }) => value));
+      // Neither a cleared timer nor one that has run holds the process.
+      expect(started.filter((timer) => timer.hasRef())).toEqual([]);
+    } finally {
+      for (const start of starts) start.mockRestore();
+    }
   });
 });
