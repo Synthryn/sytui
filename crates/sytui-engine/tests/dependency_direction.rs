@@ -229,6 +229,7 @@ fn manifests_have_no_host_or_framework_dependencies() {
         }
         // Dev dependencies: the text crate verifies and property-tests the Unicode conformance
         // corpus; the CSS crate property-tests lowering; the facade's integration tests decode PNGs.
+        // A crate also names itself, to turn on its own test-only features.
         let allowed: &[&str] = match name {
             "sytui-engine-text" => &["sha2", "proptest"],
             "sytui-engine-css" => &["proptest"],
@@ -241,7 +242,9 @@ fn manifests_have_no_host_or_framework_dependencies() {
             .iter()
             .filter(|dependency| match dependency.kind.as_deref() {
                 None => false,
-                Some("dev") => !allowed.contains(&dependency.name.as_str()),
+                Some("dev") => {
+                    dependency.name != name && !allowed.contains(&dependency.name.as_str())
+                }
                 Some(_) => true,
             })
             .map(|dependency| dependency.name.as_str())
