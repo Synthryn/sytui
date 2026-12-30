@@ -474,7 +474,7 @@ class Input implements DirectInput {
 
   #controller(instance: DirectInstance): TextInputController {
     const multiline = instance.props.multiline === true;
-    const wordWrap = multiline && instance.props.wordWrap === true;
+    const wordWrap = multiline && instance.props.wordWrap !== false;
     const masked = instance.props.inputMask === true;
     let controller = this.#controllers.get(instance);
     // The line model is fixed at construction: a flipped `multiline` or `wordWrap` starts over from the current text.

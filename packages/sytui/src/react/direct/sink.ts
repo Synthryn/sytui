@@ -350,7 +350,7 @@ export class DirectSink {
       });
       next.set("inputWordWrap", {
         kind: "bool",
-        value: instance.props.multiline === true && instance.props.wordWrap === true,
+        value: instance.props.multiline === true && instance.props.wordWrap !== false,
       });
     }
     const sent = this.#sentCarets.get(instance) ?? new Map<string, SlicePropertyValue>();

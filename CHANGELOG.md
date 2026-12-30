@@ -172,6 +172,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `pnpm media` makes every documentation picture from the repository alone; the animation needs `ffmpeg`.
 - The documentation site has a description per page, a sitemap, a link preview picture and a picture on each component page.
 - Scrolling output in a terminal pane is drawn 3 to 30 times faster.
+- `TextArea` and `<textarea>` wrap before whole words, as on the web. `wordWrap={false}` breaks lines at the edge of the box.
 
 ### Fixed
 
@@ -431,6 +432,9 @@ All notable changes to SyTUI are documented here. The format follows
 - `SYTUI_SETTLED_FD` and `capture` report a settled screen after a picture that was sent late.
 - Fields line up with buttons, selects and labels in Kitty: they no longer stand half a row higher.
 - The caret of a field drawn in pixels stands exactly between two letters, in the caret colour. The terminal's cursor is hidden there and still follows for input methods.
+- Split footer: printed items are no longer lost when only the height of the terminal changes in quick succession, as in tmux.
+- Split footer: a filled first row of the footer no longer colours the rows printed above it.
+- Split footer: closing the app during a slow write clears or keeps the footer as configured, with the prompt outside it.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

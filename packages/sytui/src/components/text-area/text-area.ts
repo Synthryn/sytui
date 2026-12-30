@@ -4,8 +4,11 @@ import { fieldOutline, fieldPadding, useControl } from "../shared/control.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { continuingKeys, useInputElement, type InputProps } from "../text-field/input.ts";
 
-/** `wordWrap` wraps before whole words; a word wider than the box still breaks by cell. */
 export interface TextAreaProps extends InputProps {
+  /**
+   * Lines wrap before whole words, as on the web; a word wider than the box still breaks by cell.
+   * `false` breaks every line at the edge of the box. Default `true`.
+   */
   readonly wordWrap?: boolean;
 }
 
@@ -19,7 +22,7 @@ export function TextArea(props: TextAreaProps): ReactElement {
   const control = useControl(merged.size);
   return useInputElement(merged, ref, {
     multiline: true,
-    wordWrap: merged.wordWrap === true,
+    wordWrap: merged.wordWrap !== false,
     defaultClassName: `${TEXT_AREA_CLASS_NAME} ${fieldPadding(control)} ${control.drawing === "cells" ? "" : "py-4 "}${fieldOutline(control, "focus")}`,
   });
 }
