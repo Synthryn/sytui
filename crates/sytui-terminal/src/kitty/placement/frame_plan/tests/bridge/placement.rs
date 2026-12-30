@@ -249,7 +249,7 @@ fn an_unscaled_surface_cut_inside_a_cell_is_placed_at_its_own_size() {
     let (_, frame) =
         KittyFrameBridge::new().prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
     let placement =
-        b"\x1b[1;3H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=5,w=16,h=16,Y=5,C=1,z=-1024\x1b\\\x1b8\x1b[5n";
+        b"\x1b[1;3H\x1b_Ga=p,q=1,i=1,p=1,y=5,w=16,h=16,Y=5,C=1,z=-1024\x1b\\\x1b8\x1b[5n";
     assert!(
         frame.as_bytes().ends_with(placement),
         "{:?}",
