@@ -80,13 +80,13 @@ fn a_digest_computed_ahead_admits_the_resource_a_plain_admission_does() {
     let mut ahead = GraphicsResourceLedger::new();
     let mut plain = GraphicsResourceLedger::new();
     let supplied = Some(GraphicsContentHash::new(ABCD_DIGEST));
-    let key = ahead.insert_hashed(rgba(1, &bytes), supplied).expect("hashed insert");
-    assert_eq!(key, plain.insert(rgba(1, &bytes)).expect("insert"));
+    let key = ahead.insert_hashed(&rgba(1, &bytes), supplied).expect("hashed insert");
+    assert_eq!(key, plain.insert(&rgba(1, &bytes)).expect("insert"));
     assert_eq!(key.hash().as_bytes(), ABCD_DIGEST);
     let next = [5, 6, 7, 8];
     let supplied = GraphicsContentHash::from_bytes_until(&next, 3, &mut || false);
-    let key = ahead.replace_hashed(rgba(1, &next), supplied).expect("hashed replace");
-    assert_eq!(key, plain.replace(rgba(1, &next)).expect("replace"));
+    let key = ahead.replace_hashed(&rgba(1, &next), supplied).expect("hashed replace");
+    assert_eq!(key, plain.replace(&rgba(1, &next)).expect("replace"));
     assert_eq!(ahead.bytes(key).expect("bytes"), next);
 }
 
@@ -100,7 +100,7 @@ fn inserting_under_the_digest_of_other_bytes_is_caught() {
         clippy::let_underscore_must_use,
         reason = "the test asserts the resulting state, not the call result"
     )]
-    let _ = GraphicsResourceLedger::new().insert_hashed(rgba(1, &[5, 6, 7, 8]), Some(other));
+    let _ = GraphicsResourceLedger::new().insert_hashed(&rgba(1, &[5, 6, 7, 8]), Some(other));
 }
 
 #[cfg(debug_assertions)]
@@ -112,20 +112,20 @@ fn replacing_under_the_digest_of_other_bytes_is_caught() {
         clippy::let_underscore_must_use,
         reason = "the test asserts the resulting state, not the call result"
     )]
-    let _ = ledger.insert(rgba(1, &[5, 6, 7, 8]));
+    let _ = ledger.insert(&rgba(1, &[5, 6, 7, 8]));
     let stale = GraphicsContentHash::from_bytes(&[5, 6, 7, 8]);
     #[expect(
         clippy::let_underscore_must_use,
         reason = "the test asserts the resulting state, not the call result"
     )]
-    let _ = ledger.replace_hashed(rgba(1, &[9, 9, 9, 9]), Some(stale));
+    let _ = ledger.replace_hashed(&rgba(1, &[9, 9, 9, 9]), Some(stale));
 }
 
 fn id(value: u64) -> GraphicsResourceId {
     GraphicsResourceId::new(value).expect("id")
 }
 
-fn rgba(value: u64, bytes: &[u8]) -> GraphicsResourceInput<'_> {
+fn rgba(value: u64, bytes: &[u8]) -> GraphicsResourceInput {
     GraphicsResourceInput::new(
         id(value),
         GraphicsResourceKind::Media,
@@ -141,10 +141,10 @@ fn identical_content_deduplicates_without_terminal_identity() {
     let mut ledger = GraphicsResourceLedger::new();
     let mut source = [1, 2, 3, 4];
     let same = source;
-    let first = ledger.insert(rgba(1, &source)).expect("first");
+    let first = ledger.insert(&rgba(1, &source)).expect("first");
     source[0] = 9;
     assert_ne!(source, same, "the caller buffer changed after the first insert");
-    let second = ledger.insert(rgba(2, &same)).expect("second");
+    let second = ledger.insert(&rgba(2, &same)).expect("second");
 
     assert_ne!(first.id(), second.id());
     assert_eq!(first.hash(), second.hash());
@@ -163,9 +163,9 @@ fn replacement_fences_stale_generation_and_preserves_references() {
         GraphicsResourceLimits::with_bounds(2, 8, 8, 2, 2, 4).expect("limits"),
     )
     .expect("ledger");
-    let old = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("old");
+    let old = ledger.insert(&rgba(1, &[1, 2, 3, 4])).expect("old");
     ledger.retain(old).expect("retain");
-    let new = ledger.replace(rgba(1, &[5, 6, 7, 8])).expect("new");
+    let new = ledger.replace(&rgba(1, &[5, 6, 7, 8])).expect("new");
 
     assert_eq!(new.generation(), old.generation() + 1);
     assert!(matches!(ledger.lookup(old), Err(GraphicsResourceError::StaleGeneration { .. })));
@@ -177,8 +177,8 @@ fn replacement_fences_stale_generation_and_preserves_references() {
 #[test]
 fn release_and_clear_reclaim_only_ledger_owned_payloads() {
     let mut ledger = GraphicsResourceLedger::new();
-    let first = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("first");
-    let second = ledger.insert(rgba(2, &[1, 2, 3, 4])).expect("second");
+    let first = ledger.insert(&rgba(1, &[1, 2, 3, 4])).expect("first");
+    let second = ledger.insert(&rgba(2, &[1, 2, 3, 4])).expect("second");
     ledger.release(first).expect("release first");
     assert_eq!(ledger.resident_bytes(), 4);
     assert_eq!(ledger.bytes(second).expect("shared bytes"), [1, 2, 3, 4]);
@@ -191,9 +191,9 @@ fn release_and_clear_reclaim_only_ledger_owned_payloads() {
 #[test]
 fn remove_then_reinsert_never_reuses_generation() {
     let mut ledger = GraphicsResourceLedger::new();
-    let first = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("first");
+    let first = ledger.insert(&rgba(1, &[1, 2, 3, 4])).expect("first");
     ledger.release(first).expect("release");
-    let second = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("second");
+    let second = ledger.insert(&rgba(1, &[1, 2, 3, 4])).expect("second");
     assert!(second.generation() > first.generation());
     assert!(matches!(ledger.lookup(first), Err(GraphicsResourceError::StaleGeneration { .. })));
 }
@@ -203,13 +203,13 @@ fn hostile_bounds_and_identity_collisions_fail_closed() {
     let limits = GraphicsResourceLimits::with_bounds(1, 4, 4, 1, 1, 1).expect("limits");
     let mut ledger = GraphicsResourceLedger::with_limits(limits).expect("ledger");
     assert_eq!(
-        ledger.insert(rgba(1, &[1, 2, 3])).expect_err("raw length"),
+        ledger.insert(&rgba(1, &[1, 2, 3])).expect_err("raw length"),
         GraphicsResourceError::RawByteLengthMismatch { expected: 4, actual: 3 }
     );
     assert_eq!(ledger.len(), 0);
-    ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("first");
+    ledger.insert(&rgba(1, &[1, 2, 3, 4])).expect("first");
     assert_eq!(
-        ledger.insert(rgba(1, &[5, 6, 7, 8])).expect_err("identity collision").kind(),
+        ledger.insert(&rgba(1, &[5, 6, 7, 8])).expect_err("identity collision").kind(),
         GraphicsResourceErrorKind::IdentityCollision
     );
     assert_eq!(ledger.len(), 1);
@@ -225,7 +225,7 @@ fn generation_and_dimension_inputs_fail_before_retention() {
     let mut ledger = GraphicsResourceLedger::with_limits(limits).expect("ledger");
     assert_eq!(
         ledger
-            .insert(GraphicsResourceInput::new(
+            .insert(&GraphicsResourceInput::new(
                 id(1),
                 GraphicsResourceKind::Media,
                 GraphicsEncoding::RawRgba,

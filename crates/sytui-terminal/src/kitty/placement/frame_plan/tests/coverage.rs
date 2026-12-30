@@ -15,7 +15,8 @@ fn surface(
             let edge = column == 0 || row == 0 || column == width - 1 || row == height - 1;
             [1, 2, 3, if ring_only && !edge { 0 } else { 255 }]
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .into();
     plan.resources.push(KittyFrameResource { id, generation: 1, width, height, rgba });
     plan.placements.push(KittyFramePlacement {
         id,

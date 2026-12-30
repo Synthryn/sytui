@@ -1,3 +1,5 @@
+use sytui_engine::SharedPixels;
+
 use crate::{GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceKind};
 
 use super::model::{
@@ -6,9 +8,9 @@ use super::model::{
     MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES, MAX_GRAPHICS_RESOURCE_PIXELS,
 };
 
-/// Borrowed input used to admit one application-owned resource.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct GraphicsResourceInput<'a> {
+/// Input used to admit one application-owned resource.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GraphicsResourceInput {
     /// Stable application identity.
     pub id: GraphicsResourceId,
     /// Semantic kind of the resource.
@@ -17,21 +19,22 @@ pub struct GraphicsResourceInput<'a> {
     pub format: GraphicsEncoding,
     /// Pixel dimensions supplied by the caller.
     pub dimensions: GraphicsDimensions,
-    /// Borrowed payload bytes copied only after admission succeeds.
-    pub bytes: &'a [u8],
+    /// Payload bytes, which the ledger shares instead of copying.
+    pub bytes: SharedPixels,
 }
 
-impl<'a> GraphicsResourceInput<'a> {
-    /// Construct a borrowed resource description.
+impl GraphicsResourceInput {
+    /// Construct a resource description.
     #[must_use]
-    pub const fn new(
+    pub fn new(
         id: GraphicsResourceId,
         kind: GraphicsResourceKind,
         format: GraphicsEncoding,
         width: u32,
         height: u32,
-        bytes: &'a [u8],
+        bytes: impl Into<SharedPixels>,
     ) -> Self {
+        let bytes = bytes.into();
         Self { id, kind, format, dimensions: GraphicsDimensions { width, height }, bytes }
     }
 }

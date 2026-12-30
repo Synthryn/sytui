@@ -635,6 +635,8 @@ fn one_commit_lowers_its_graphics_once_and_the_write_releases_the_plan() {
     let verdict = terminal.lower_committed_graphics(&graphics).expect("plan for the verdict");
     let count = terminal.lower_committed_graphics(&graphics).expect("plan for the count");
     assert!(Arc::ptr_eq(&verdict, &count), "the same graphics lower to one shared plan");
+    let rasterized = graphics.resources()[0].pixels();
+    assert!(verdict.resources[0].rgba.is_same_buffer(rasterized), "the plan copied the pixels");
     drop(count);
 
     terminal

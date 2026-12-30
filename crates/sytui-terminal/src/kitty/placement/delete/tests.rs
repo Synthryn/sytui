@@ -14,7 +14,7 @@ struct Fixture {
 fn fixture() -> Fixture {
     let mut resources = GraphicsResourceLedger::new();
     let key = resources
-        .insert(GraphicsResourceInput::new(
+        .insert(&GraphicsResourceInput::new(
             GraphicsResourceId::new(1).expect("resource id"),
             GraphicsResourceKind::Media,
             GraphicsEncoding::RawRgba,

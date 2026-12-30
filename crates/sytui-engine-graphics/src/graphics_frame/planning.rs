@@ -204,7 +204,7 @@ impl GraphicsFramePlan {
             .enumerate()
             .find(|(_, existing)| existing.resource() == resource.resource())
         {
-            if !std::sync::Arc::ptr_eq(&existing.rgba, &resource.rgba) && existing != &resource {
+            if existing != &resource {
                 return Err(GraphicsFramePlanError::stale(
                     "graphics frame resource identity has different content",
                 ));

@@ -27,7 +27,7 @@ use crate::{
     TerminalPlacement, TerminalPlacementGeometry, TerminalPlacementSpec,
     TerminalTextGeometryCapabilities, TransferLimits,
 };
-use crate::{KittyQueryId, KittyTempFile, TransferMedia};
+use crate::{KittyQueryId, KittyTempFile};
 
 mod frame_edit;
 mod placements;
@@ -119,18 +119,12 @@ struct PlacedImages {
 }
 
 impl KittyFrameBridge {
-    /// Build a `t=t` transfer for one resource, or `None` when the file cannot be made or the
-    /// terminal still has too many files to read.
+    /// Build a `t=t` transfer for one resource, or `None` when the file cannot be made.
     fn temp_file_transfer(
         &self,
         resource: &KittyFrameResource,
         image_id: KittyQueryId,
     ) -> Option<KittyTransferFrame> {
-        let has_room =
-            self.temp_files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).has_room();
-        if !has_room {
-            return None;
-        }
         let object = KittyTempFile::create(&self.image_color_space.encode(&resource.rgba)).ok()?;
         let transfer = KittyTransferFrame::temp_file(&object, resource.width, resource.height)
             .and_then(|frame| frame.with_image_id(image_id))
@@ -504,6 +498,14 @@ impl KittyFrameBridge {
         mut envelope: KittyFrameEnvelope,
     ) -> Result<KittyFrameEnvelope, KittyFramePlanError> {
         let graphics = frame.graphics;
+        let by_file = self.file_uploads(
+            graphics,
+            staged
+                .images
+                .iter()
+                .filter(|(key, image)| !image.is_confirmed() && !staged.edits.contains_key(key))
+                .filter_map(|(key, _)| Some((*key, staged.desired.get(key)?.rgba.len()))),
+        );
         let mut upload_slots = KittyUploadSlots::default();
         let mut encoded_upload_bytes = 0_usize;
         for (&(id, generation), &image) in &staged.images {
@@ -539,7 +541,7 @@ impl KittyFrameBridge {
             let transfer = (|| -> Result<KittyTransferFrame, KittyFramePlanError> {
                 // The file holds raw pixels, so no zlib pass; any failure falls back to the
                 // in-band chunked transfer below.
-                if graphics.transfer.supports(TransferMedia::TemporaryFile)
+                if by_file.contains(&(id, generation))
                     && let Some(transfer) = self.temp_file_transfer(resource, image.image_id())
                 {
                     return Ok(transfer);
@@ -629,7 +631,7 @@ impl KittyFrameBridge {
             if key.format() == GraphicsEncoding::RawRgba
                 && key.dimensions()
                     == (GraphicsDimensions { width: resource.width, height: resource.height })
-                && self.resources.bytes(key).is_ok_and(|bytes| bytes == resource.rgba.as_slice())
+                && self.resources.pixels(key).is_ok_and(|pixels| *pixels == resource.rgba)
             {
                 return Ok(key);
             }
@@ -647,16 +649,16 @@ impl KittyFrameBridge {
             GraphicsEncoding::RawRgba,
             resource.width,
             resource.height,
-            &resource.rgba,
+            resource.rgba.clone(),
         );
         let has_old = self.resource_ids.contains(&id);
         let resources = Arc::make_mut(&mut self.resources);
         let key = if has_old {
-            resources.replace_hashed(input, hash).map_err(|error| {
+            resources.replace_hashed(&input, hash).map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::InvalidInput, error.to_string())
             })?
         } else {
-            resources.insert_hashed(input, hash).map_err(|error| {
+            resources.insert_hashed(&input, hash).map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::InvalidInput, error.to_string())
             })?
         };

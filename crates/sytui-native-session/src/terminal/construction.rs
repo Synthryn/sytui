@@ -245,6 +245,7 @@ impl NativeTerminal {
             restoration_owner,
             graphics: KittyFrameBridge::new(),
             lowered_graphics: Mutex::new(None),
+            picture_facts: Mutex::default(),
             prepared_uploads: None,
             trusted_graphics: None,
             positioned_output_committed: None,

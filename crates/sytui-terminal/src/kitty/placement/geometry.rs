@@ -267,7 +267,7 @@ mod tests {
     fn complete_assembly_does_not_duplicate_crop_or_footprint_fields() -> Result<(), String> {
         let mut resources = crate::GraphicsResourceLedger::new();
         let resource = resources
-            .insert(crate::GraphicsResourceInput::new(
+            .insert(&crate::GraphicsResourceInput::new(
                 crate::GraphicsResourceId::new(1).map_err(|error| error.to_string())?,
                 crate::GraphicsResourceKind::Media,
                 crate::GraphicsEncoding::RawRgba,

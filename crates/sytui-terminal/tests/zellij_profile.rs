@@ -465,7 +465,7 @@ fn forced_cell_plan() -> KittyFramePlan {
             generation: 1,
             width: 1,
             height: 1,
-            rgba: vec![255; 4],
+            rgba: vec![255; 4].into(),
         }],
         placements: vec![KittyFramePlacement {
             id: 1,
