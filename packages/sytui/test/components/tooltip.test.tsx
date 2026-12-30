@@ -1,4 +1,4 @@
-import { createElement as h } from "react";
+import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { OverlayArrow } from "../../src/components/popover/index.ts";
@@ -193,5 +193,39 @@ describe("Tooltip", () => {
     const tip = rowOf(view.getByText("tip", { exact: false }).row);
     const trigger = rowOf(view.getByText("alpha").row);
     expect(tip).toBeLessThan(trigger);
+  });
+});
+
+describe("A tooltip over a control", () => {
+  afterEach(unmountAll);
+
+  it("passes a press on to the control it covers and closes", async () => {
+    const pressed: string[] = [];
+    const row = (name: string, tip: string): ReactElement =>
+      h(
+        TooltipTrigger,
+        { delay: 0, closeDelay: 10_000 },
+        h(Button, { size: "small", onPress: () => pressed.push(name) }, name),
+        h(Tooltip, null, tip),
+      );
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex flex-col" },
+        row("Alpha", "tip Alpha"),
+        row("Bravo", "tip Bravo"),
+      ),
+      SIZE,
+    );
+    await view.user.hover(view.getByText("Bravo"));
+    const tip = view.getByText("tip Bravo");
+    const alpha = view.getByRole("button", { name: "Alpha" });
+    // The tooltip lies on the row above, over that row's button.
+    expect(tip.row).toBe(alpha.row);
+    const at = { column: Number(alpha.column), row: Number(alpha.row) };
+    await view.user.pointer({ ...at, action: "move" });
+    await view.user.pointer({ ...at, action: "click" });
+    expect(pressed).toEqual(["Alpha"]);
+    expect(view.queryByText("tip Bravo")).toBeNull();
   });
 });
