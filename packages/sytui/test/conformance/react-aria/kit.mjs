@@ -5,7 +5,10 @@ const sel = (entries, tag) => (keys) =>
 const submit = (entries, then) => (e) => {
   e.preventDefault?.();
   const data = e.data ?? Object.fromEntries(new FormData(e.currentTarget));
-  const pairs = Object.entries(data).filter(([, v]) => typeof v === "string");
+  // A list is what `FormData` repeats under one name; `fromEntries` keeps the last of those.
+  const pairs = Object.entries(data)
+    .map(([k, v]) => [k, Array.isArray(v) ? v.at(-1) : v])
+    .filter(([, v]) => typeof v === "string");
   entries.push(
     `submit ${pairs
       .map(([k, v]) => `${k}=${v}`)

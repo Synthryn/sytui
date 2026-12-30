@@ -74,7 +74,7 @@ export function CheckboxGroup(props: CheckboxGroupProps): ReactElement {
     isInvalid: merged.isInvalid,
     value: state.value.length === 0 ? undefined : state.value,
     reset: () => {
-      if (merged.value === undefined) state.setValue([...(merged.defaultValue ?? [])]);
+      state.setValue([...state.defaultValue]);
     },
     focus: () => {
       if (group.root.current !== null) focusFirst(group.root.current);

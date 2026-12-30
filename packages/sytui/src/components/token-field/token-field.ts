@@ -90,6 +90,8 @@ export function TokenField(given: TokenFieldProps): ReactElement {
     props.defaultValue ?? NO_TOKENS,
     (next) => props.onChange?.([...next]),
   );
+  // A reset of a controlled field asks for the tokens it started with through `onChange`.
+  const [initialTokens] = useState(tokens);
   const [draft, setDraft] = useState("");
   const field = useField({ ...props, ref: undefined });
   const inputRef = useMergedRefProp<DirectHandle>(field.fieldProps.ref, props);
@@ -103,7 +105,7 @@ export function TokenField(given: TokenFieldProps): ReactElement {
     value: tokens.length === 0 ? undefined : tokens,
     reset: () => {
       setDraft("");
-      if (props.value === undefined) setTokens(props.defaultValue ?? NO_TOKENS);
+      setTokens(props.defaultValue ?? initialTokens);
     },
     focus: field.context.focusControl,
     element: field.context.controlElement,

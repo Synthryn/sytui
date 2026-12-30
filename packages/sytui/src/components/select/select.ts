@@ -155,6 +155,8 @@ function useSelectTrigger(
   const { typeSelectProps } = useTypeSelect({
     keyboardDelegate: delegate,
     selectionManager: { focusedKey: selectedKey, setFocusedKey: () => undefined },
+    // As on the web's closed select: Space opens the list unless an option's name goes on with it.
+    unmatchedSpacePresses: true,
     onTypeSelect: (key) => {
       if (merged.isReadOnly !== true) state.setSelectedKey(key);
     },
@@ -276,7 +278,7 @@ function useSelectValidation(
       return validation.realtimeValidation;
     },
     reset: () => {
-      if (merged.selectedKey === undefined) state.setSelectedKey(state.defaultSelectedKey);
+      state.setSelectedKey(state.defaultSelectedKey);
       validation.resetValidation();
     },
     focus,
