@@ -15,7 +15,7 @@ const NEXT_LOOK_MS: u64 = 1_000;
 /// A look this long after the last picture is the last one.
 const SETTLED_MS: u64 = 1_500;
 /// How long the number has to stand still, for each time the pictures were lost again.
-const RESEND_PAUSES_MS: [u64; 4] = [250, 2_000, 10_000, 30_000];
+const RESEND_PAUSES_MS: [u64; 4] = [250, 1_000, 5_000, 30_000];
 
 #[derive(Debug, Default)]
 pub(super) struct TmuxLosses {
