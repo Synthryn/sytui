@@ -236,7 +236,13 @@ returns focus to the element that opened it. Give a text field `autoFocus` (or p
 at it) so a Close button above it does not take focus first.
 
 `Toast` renders inside a `ToastRegion` that reads a `ToastQueue`; add to the
-queue from any handler and the region announces and dismisses each notice.
+queue from any handler and the region announces and dismisses each notice. It draws at most five,
+fewer where the window has no room, and counts the rest.
+
+`ResizablePanelGroup` keeps the panel sizes itself, or takes them from `sizes` and proposes changes
+through `onLayout`. A double click on a handle goes back to the default sizes. A `collapsible` panel
+folds away when a handle is dragged past half of its `minSize`, and Enter on the handle folds and
+unfolds it.
 
 ## Diffs and the command palette
 
