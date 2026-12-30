@@ -1,0 +1,147 @@
+// With `layout: "pixels"` a line is one pixel wide and takes no row of its own, so what components
+// do to centre text and lines on the cell grid must not move them across one another.
+import { describe, expect, it } from "vitest";
+import { capture, type CapturedScreen } from "../src/testing-pixels.ts";
+import { ptySupport } from "./pty/node-pty-test-helper.mjs";
+import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+
+const APP = new URL("./fixtures/pixel-layout-app.ts", import.meta.url);
+const { nodePty } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
+const skip = nodePty === null || process.platform === "win32";
+
+/** The pictures of a screen laid over one another, as red, green and blue per device pixel. */
+function painted(screen: CapturedScreen): Uint8Array {
+  const width = screen.columns * screen.cellWidth;
+  const height = screen.rows * screen.cellHeight;
+  const out = new Uint8Array(width * height * 3);
+  for (const image of screen.images) {
+    const left = image.column * screen.cellWidth + image.offsetX;
+    const top = image.row * screen.cellHeight + image.offsetY;
+    for (let y = Math.max(0, top); y < Math.min(height, top + image.height); y += 1) {
+      for (let x = Math.max(0, left); x < Math.min(width, left + image.width); x += 1) {
+        const sourceX = Math.floor(((x - left) * image.sourceWidth) / image.width);
+        const sourceY = Math.floor(((y - top) * image.sourceHeight) / image.height);
+        const from = (sourceY * image.sourceWidth + sourceX) * 4;
+        const alpha = (image.rgba[from + 3] ?? 0) / 255;
+        for (let channel = 0; channel < 3; channel += 1) {
+          const to = (y * width + x) * 3 + channel;
+          out[to] = (image.rgba[from + channel] ?? 0) * alpha + (out[to] ?? 0) * (1 - alpha);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+interface Band {
+  readonly top: number;
+  readonly bottom: number;
+}
+
+const COLORS = {
+  red: [true, false, false],
+  green: [false, true, false],
+  blue: [false, false, true],
+  white: [true, true, true],
+} as const;
+
+/** The runs of pixel rows that hold `color`. */
+function bands(screen: CapturedScreen, color: keyof typeof COLORS): readonly Band[] {
+  const pixels = painted(screen);
+  const width = screen.columns * screen.cellWidth;
+  const found: { top: number; bottom: number }[] = [];
+  for (let y = 0; y < screen.rows * screen.cellHeight; y += 1) {
+    let holds = false;
+    for (let x = 0; x < width && !holds; x += 1) {
+      const at = (y * width + x) * 3;
+      holds = COLORS[color].every((full, channel) =>
+        full ? (pixels[at + channel] ?? 0) > 150 : (pixels[at + channel] ?? 0) < 90,
+      );
+    }
+    if (!holds) continue;
+    const last = found.at(-1);
+    if (last?.bottom === y) last.bottom = y + 1;
+    else found.push({ top: y, bottom: y + 1 });
+  }
+  return found;
+}
+
+/** The run of rows in `color` at `index`, counted from the end when negative. */
+function band(screen: CapturedScreen, color: keyof typeof COLORS, index = 0): Band {
+  const found = bands(screen, color).at(index);
+  if (found === undefined) throw new Error(`no ${color} run ${String(index)} on the screen`);
+  return found;
+}
+
+async function shown(component: string): Promise<CapturedScreen> {
+  const session = await capture(APP, {
+    columns: 30,
+    rows: 12,
+    cell: { width: 10, height: 20 },
+    nodeArguments: ["--import", "tsx"],
+    env: { SYTUI_TEST_COMPONENT: component, SYTUI_LAYOUT: "pixels" },
+    ...(nodePty === null ? {} : { pty: nodePty }),
+  });
+  try {
+    return session.screen();
+  } finally {
+    await session.close();
+  }
+}
+
+describe.skipIf(skip)('layout: "pixels"', () => {
+  it("keeps a table's text in the middle of its row, clear of the lines", async () => {
+    const screen = await shown("table");
+    expect(bands(screen, "green")).toHaveLength(2);
+    expect(bands(screen, "red")).toHaveLength(3);
+    const under = band(screen, "green");
+    const below = band(screen, "green", 1);
+    const ada = band(screen, "red", 1);
+    expect(under.top - band(screen, "red").bottom).toBeGreaterThanOrEqual(6);
+    expect(band(screen, "red", 2).top - below.bottom).toBeGreaterThanOrEqual(6);
+    const before = ada.top - under.bottom;
+    const after = below.top - ada.bottom;
+    expect(Math.min(before, after)).toBeGreaterThanOrEqual(6);
+    expect(Math.abs(before - after)).toBeLessThanOrEqual(5);
+  });
+
+  it("keeps a Markdown table's text clear of its line", async () => {
+    const screen = await shown("markdown");
+    const line = band(screen, "green");
+    expect(bands(screen, "red")).toHaveLength(2);
+    expect(line.top - band(screen, "red").bottom).toBeGreaterThanOrEqual(4);
+    expect(band(screen, "red", 1).top - line.bottom).toBeGreaterThanOrEqual(4);
+  });
+
+  it("draws a separator midway between what it parts", async () => {
+    const screen = await shown("separator");
+    const line = band(screen, "green");
+    expect(bands(screen, "red")).toHaveLength(2);
+    const before = line.top - band(screen, "red").bottom;
+    const after = band(screen, "red", 1).top - line.bottom;
+    expect(Math.min(before, after)).toBeGreaterThanOrEqual(6);
+    expect(Math.abs(before - after)).toBeLessThanOrEqual(5);
+  });
+
+  it.each(["notice", "popover"])("keeps a bordered %s's text off its border", async (component) => {
+    const screen = await shown(component);
+    const word = band(screen, "red");
+    expect(word.top - band(screen, "green").top).toBeGreaterThanOrEqual(10);
+    expect(band(screen, "green", -1).bottom - word.bottom).toBeGreaterThanOrEqual(10);
+  });
+
+  it("keeps a list off the input over it", async () => {
+    const screen = await shown("autocomplete");
+    // The caret is the first red thing, the item's words the last.
+    const word = band(screen, "red", -1);
+    expect(word.top - band(screen, "green", -1).bottom).toBeGreaterThanOrEqual(24);
+  });
+
+  it("keeps the dot of the picked colour inside its swatch", async () => {
+    const screen = await shown("swatch");
+    const swatch = band(screen, "blue");
+    expect(bands(screen, "white")).toHaveLength(1);
+    const dot = band(screen, "white");
+    expect(Math.abs(dot.top + dot.bottom - swatch.top - swatch.bottom)).toBeLessThanOrEqual(4);
+  });
+});

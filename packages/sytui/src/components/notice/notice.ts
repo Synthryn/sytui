@@ -1,4 +1,6 @@
 import { createElement, type ReactElement, type ReactNode } from "react";
+import { cn } from "../../jsx/class-names.ts";
+import { usePixelLayout } from "../../react/root-context.ts";
 import { part } from "../card/card.ts";
 import { Icon, type IconName } from "../icon/icon.ts";
 import { toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
@@ -38,11 +40,13 @@ export interface NoticeProps extends VariantProps<typeof notice> {
 
 /** A message that stays in the page. `warning` and `destructive` are announced as alerts, the rest as status. */
 export function Notice({ tone = "neutral", icon, className, children }: NoticeProps): ReactElement {
+  // With `layout: "pixels"` the border takes no row or column of its own: padding stands for them.
+  const room = usePixelLayout() ? " px-3 py-3" : "";
   const resolved = useRenderProps({
     className,
     children,
     values: {},
-    defaultClassName: notice({ tone }),
+    defaultClassName: cn(notice({ tone }), room),
   });
   const mark = MARKS[tone];
   const name = icon === undefined ? mark.icon : icon;

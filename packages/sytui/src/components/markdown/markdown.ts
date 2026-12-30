@@ -3,7 +3,7 @@ import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../..
 import { MarkupUnavailableError, type MarkdownNode } from "../../jsx/index.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { cn } from "../../jsx/class-names.ts";
-import { useDrawing } from "../../react/root-context.ts";
+import { useDrawing, usePixelLayout } from "../../react/root-context.ts";
 import { HEADING_CELL_CLASS } from "../heading/heading.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import type { CodeBlockProps } from "../code-block/index.ts";
@@ -244,19 +244,22 @@ export function Markdown(props: MarkdownProps): ReactElement {
   }, [onBlockCount, blockCount]);
   const markers: MarkdownMarkers = { ...MARKDOWN_DEFAULTS.markers, ...merged.markers };
   const drawing = useDrawing();
+  const pixelLayout = usePixelLayout();
   const named: MarkdownClasses = {
     ...(drawing === "cells" ? CELL_CLASSES : MARKDOWN_CLASSES),
     ...merged.classes,
   };
-  // The terminal's own text stays on its row, so a table's pictures move nothing around it.
-  const classes: MarkdownClasses =
-    drawing === "mixed"
-      ? {
-          ...named,
-          tableHead: cn(named.tableHead, "pixel:*:translate-y-0"),
-          tableBody: cn(named.tableBody, "pixel:*:translate-y-0"),
-        }
-      : named;
+  // The terminal's own text stays on its row, so a table's pictures move nothing around it. With
+  // `layout: "pixels"` no line takes a row of its own, so a table's text is not moved either: the
+  // head's padding and margin hold it clear of the line (a stacked table has no head).
+  const unmoved = drawing === "mixed" || pixelLayout;
+  const classes: MarkdownClasses = unmoved
+    ? {
+        ...named,
+        tableHead: cn(named.tableHead, "pixel:*:translate-y-0", pixelLayout && "py-2 mb-2"),
+        tableBody: cn(named.tableBody, "pixel:*:translate-y-0"),
+      }
+    : named;
   const shown = range === undefined ? 0 : Math.max(0, range.first);
   const drawn =
     range === undefined

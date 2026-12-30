@@ -358,9 +358,9 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     started,
     notifications: () => ({ route: notifications, bell }),
     inline,
-    terminalText: () => terminalText,
+    pixels: () => pixels,
   });
-  let terminalText = false;
+  let pixels: Pick<SytuiResolvedConfig, "text" | "layout"> = { text: "pixel", layout: "cells" };
   let notifications: SytuiResolvedConfig["notifications"] = "auto";
   let bell = true;
   const configured = Promise.withResolvers<SytuiResolvedConfig>();
@@ -380,7 +380,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     const settings = nativeSettings(config);
     notifications = config.notifications;
     bell = config.bell;
-    terminalText = config.text === "terminal";
+    pixels = config;
     const { root, restoreLog } = createLoggedRoot(id, settings.log ?? "", () =>
       createReactRoot(applyConfig(shown, config), { services, inline }, config.locale),
     );

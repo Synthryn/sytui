@@ -1,5 +1,6 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useContext, type ReactElement } from "react";
+import { usePixelLayout } from "../../react/root-context.ts";
 import { cn } from "../../jsx/class-names.ts";
 import { LinkContext } from "../link/link.ts";
 import { Popover, type PopoverProps } from "../popover/popover.ts";
@@ -33,10 +34,12 @@ export function HoverCard(props: HoverCardProps): ReactElement {
   const trigger = useContext(HoverCardContext);
   if (trigger === null) throw new Error("A HoverCard belongs inside a HoverCardTrigger");
   const { className } = props;
+  // With `layout: "pixels"` the popover's border gives the text no room of its own.
+  const own = usePixelLayout() ? `${HOVER_CARD_CLASS_NAME} py-2` : HOVER_CARD_CLASS_NAME;
   const popover: PopoverProps = omitUndefined({
     ...props,
     id: trigger.cardId,
-    className: typeof className === "function" ? className : cn(HOVER_CARD_CLASS_NAME, className),
+    className: typeof className === "function" ? className : cn(own, className),
     triggerRef: trigger.triggerRef,
     trigger: "HoverCardTrigger",
     isOpen: trigger.isOpen,
