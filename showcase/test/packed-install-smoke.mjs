@@ -23,6 +23,7 @@ import {
   packagedClosureArchives,
   resolveNpmInvocation,
 } from "../../scripts/release/packaged-closure.mjs";
+import { copyForPacking } from "../../packages/sytui/scripts/pack-registry.mjs";
 import {
   CANONICAL_NODE_ENGINE,
   supportsCanonicalNodeVersion,
@@ -816,9 +817,11 @@ async function main() {
     // The offline install has no registry, so the producer's copies of third-party packages are
     // packed and locked like the first-party closure.
     for (const [name, directory] of await thirdPartyClosure(exportRoot, candidateManifests)) {
+      const copy = path.join("third-party", name);
+      copyForPacking(path.join(exportRoot, directory), path.join(temporaryDirectory, copy));
       const archive = await pack(
-        exportRoot,
-        directory,
+        temporaryDirectory,
+        copy,
         path.join(freshDirectory, `node_modules-${name.replaceAll("/", "-")}`),
         environment,
         npm,

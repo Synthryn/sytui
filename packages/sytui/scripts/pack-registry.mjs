@@ -38,17 +38,20 @@ const PACK_SCRIPTS = ["prepack", "prepare", "postpack"];
 
 // pnpm hardlinks identical files and npm pack records them as tar hardlinks whose direction races,
 // so pack from a copy that shares no inodes with the install tree.
+export function copyForPacking(directory, staging) {
+  cpSync(directory, staging, { recursive: true });
+  const manifest = packageManifest(staging);
+  const scripts = Object.entries(manifest.scripts ?? {});
+  const kept = scripts.filter(([name]) => !PACK_SCRIPTS.includes(name));
+  if (kept.length === scripts.length) return;
+  manifest.scripts = Object.fromEntries(kept);
+  writeFileSync(join(staging, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
 export function withUnlinkedCopy(directory, run) {
   const staging = mkdtempSync(join(tmpdir(), "sytui-pack-external-"));
   try {
-    cpSync(directory, staging, { recursive: true });
-    const manifest = packageManifest(staging);
-    const scripts = Object.entries(manifest.scripts ?? {});
-    const kept = scripts.filter(([name]) => !PACK_SCRIPTS.includes(name));
-    if (kept.length < scripts.length) {
-      manifest.scripts = Object.fromEntries(kept);
-      writeFileSync(join(staging, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-    }
+    copyForPacking(directory, staging);
     return run(staging);
   } finally {
     rmSync(staging, { recursive: true, force: true });
