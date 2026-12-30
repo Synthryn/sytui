@@ -23,7 +23,6 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { useLocale, type Direction } from "../shared/i18n.ts";
 import { Provider, provide } from "../shared/slots.ts";
 import { useMergedRefProp } from "../shared/utils.ts";
 
@@ -46,18 +45,12 @@ export interface SheetProps
   ref?: Ref<DirectHandle>;
 }
 
-/** The sides are physical, while a row starts at the right in right-to-left. */
-function overlayClassName(side: SheetSide, direction: Direction): string {
-  const axis = side === "left" || side === "right" ? "flex-row" : "flex-col";
-  const first = side === "top" || side === (direction === "rtl" ? "right" : "left");
-  return `w-full h-full flex ${axis} ${first ? "justify-start" : "justify-end"}`;
-}
-
-const SPAN_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
-  left: "h-full",
-  right: "h-full",
-  top: "w-full",
-  bottom: "w-full",
+/** Insets, because a row starts at the right in right-to-left and the sides are physical. */
+const DOCK_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
+  left: "absolute top-0 left-0 h-full max-w-full",
+  right: "absolute top-0 right-0 h-full max-w-full",
+  top: "absolute top-0 left-0 w-full max-h-full",
+  bottom: "absolute bottom-0 left-0 w-full max-h-full",
 };
 
 const SIZE_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
@@ -121,7 +114,7 @@ function SheetPanel(props: SheetProps): ReactElement {
     toIntrinsicProps({
       id: props.id,
       ...resolved,
-      className: `${SPAN_CLASS_NAMES[side]} ${className ?? ""}`.trim(),
+      className: `${DOCK_CLASS_NAMES[side]} ${className ?? ""}`.trim(),
       "data-side": side,
       // The engine reports this box once its way out is over, however long the theme makes it.
       ...(isExiting ? { "data-exiting": true, onExitSettled: finishExit } : {}),
@@ -134,7 +127,6 @@ function SheetPanel(props: SheetProps): ReactElement {
 /** A `ModalOverlay` with a panel of its own, docked to one edge and half as deep by default. */
 export function Sheet(props: SheetProps): ReactElement | null {
   const { isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled } = props;
-  const { direction } = useLocale();
   return useModalOverlay(
     omitUndefined({
       isOpen,
@@ -144,7 +136,7 @@ export function Sheet(props: SheetProps): ReactElement | null {
       isKeyboardDismissDisabled,
       initialFocus: props.initialFocus,
       invokerId: props.invokerId,
-      className: overlayClassName(props.side ?? "right", direction),
+      className: "relative w-full h-full",
       children: createElement(SheetPanel, props),
     }),
     "transition",

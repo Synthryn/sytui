@@ -66,13 +66,19 @@ describe("Sheet", () => {
     expect(panelRect(refs)).toMatchObject(expected);
   });
 
-  it("keeps its left and right sides in a right-to-left locale", async () => {
+  it.each([
+    ["he-IL", {}],
+    ["en-US", { dir: "rtl" }],
+    ["he-IL", { dir: "ltr" }],
+    ["en-US", { style: { direction: "rtl" } }],
+  ] as const)("keeps its left and right sides in %s inside %j", async (locale, props) => {
     for (const [side, column] of [
       ["left", 0],
       ["right", SIZE.columns / 2],
     ] as const) {
       const refs: { panel?: DirectHandle | null } = {};
-      const view = await mount(h(I18nProvider, { locale: "he-IL" }, page(side, refs, [])), SIZE);
+      const scope = h("div", { ...props, className: "w-full h-full" }, page(side, refs, []));
+      const view = await mount(h(I18nProvider, { locale }, scope), SIZE);
       await view.user.press(view.getByText("open"));
       await elapse(view);
       expect(panelRect(refs)).toMatchObject({ column, width: SIZE.columns / 2 });
