@@ -254,6 +254,9 @@ pub(crate) struct RetainedNode {
     /// Font size, weight, family and alignment after inheritance. Maintained with
     /// `resolved_foreground`.
     pub(crate) resolved_type: ResolvedType,
+    /// CSS `caret-color` after inheritance: the node's own, else the parent's. Maintained with
+    /// `resolved_foreground`.
+    pub(crate) resolved_caret: Option<String>,
     pub(crate) dirty: DirtyState,
 }
 
@@ -275,6 +278,7 @@ impl RetainedNode {
             authoring: None,
             custom_paint: None,
             resolved_foreground: None,
+            resolved_caret: None,
             resolved_backdrop: None,
             resolved_filter: None,
             resolved_emphasis: None,
