@@ -310,7 +310,8 @@
           "removedHitRegions": 65536,
           "shifts": 65536,
           "scrollStyles": 65536,
-          "hitRegionParts": 65536
+          "hitRegionParts": 65536,
+          "pixelBoxes": 65536
         },
         "placement": {
           "words": 43,
@@ -410,6 +411,18 @@
         "hitRegionPart": {
           "words": 5,
           "layout": ["hitRegionIndex:u32", "part:rect"]
+        },
+        "pixelBox": {
+          "words": 7,
+          "layout": [
+            "placementIndex:u32",
+            "left:i32",
+            "top:i32",
+            "width:u32",
+            "height:u32",
+            "cellWidth:u32",
+            "cellHeight:u32"
+          ]
         }
       }
     }
