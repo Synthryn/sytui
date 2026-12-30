@@ -3,10 +3,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::super::model::intersect_rect;
 use super::super::raster_key::RasterKey;
 use super::super::rasterize::{Candidate, Source};
 use super::{
-    FramePipelineError, GraphicsBudget, PaintNode, PaintOrder, context_clip_until,
+    FramePipelineError, GraphicsBudget, PaintNode, PaintOrder, PaintRect, context_clip_until,
     graphics_node_bounds,
 };
 
@@ -230,18 +231,20 @@ fn candidate_cost(
         Source::Context(context) => {
             let work = surface_work(
                 pixels,
+                bounds,
                 super::context_entries(context, order).map(|entry| entry.node),
             )?;
             cost.add_work(work)?;
         }
         Source::Group(group) => {
-            let work = surface_work(pixels, group.entries.iter().map(|entry| entry.node))?;
+            let work = surface_work(pixels, bounds, group.entries.iter().map(|entry| entry.node))?;
             cost.add_work(work)?;
             for entry in &group.entries {
                 if context_clip_until(order, entry.context, Some(group.context))?.is_none() {
                     continue;
                 }
-                let Some(bounds) = graphics_node_bounds(entry.node)? else { continue };
+                let Some(own) = graphics_node_bounds(entry.node)? else { continue };
+                let Some(bounds) = intersect_rect(own, bounds) else { continue };
                 cost.charge_scratch(budget, bounds.width, bounds.height)?;
             }
         }
@@ -250,15 +253,17 @@ fn candidate_cost(
 }
 
 /// Work to raster one surface: clearing it once plus each node's own area.
-/// Nodes rasterize within their own bounds, so a surface spanning the screen
+/// Nodes rasterize within their own bounds and the surface, so a surface spanning the screen
 /// must not cost its full area per node.
 pub(super) fn surface_work<'a>(
     surface_pixels: usize,
+    surface: PaintRect,
     nodes: impl Iterator<Item = &'a PaintNode>,
 ) -> Result<usize, FramePipelineError> {
     let mut work = surface_pixels;
     for node in nodes {
-        let Some(own) = graphics_node_bounds(node)? else { continue };
+        let own = graphics_node_bounds(node)?.and_then(|own| intersect_rect(own, surface));
+        let Some(own) = own else { continue };
         let own_pixels =
             (own.width as usize).checked_mul(own.height as usize).ok_or_else(|| {
                 FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(

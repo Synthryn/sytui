@@ -754,3 +754,48 @@ fn an_opacity_in_a_retained_overlay_fades_the_boxes_inside_it() {
         assert_eq!(style.foreground, rgb((127, 128, 0)), "opacity on {faded}");
     }
 }
+
+#[test]
+fn the_opacity_around_an_overlay_leaves_the_overlay_as_it_is() {
+    // CSS draws the top layer beside the root, so the opacity of an element in the page around a
+    // dialog fades the page and not the dialog. A `fixed` box is not in the top layer: it fades.
+    for layer in [1, 2, 3] {
+        for (is_overlay, seen) in [(true, BLUE), (false, (127, 0, 128))] {
+            let mut mutations = root();
+            mutations.extend(view(2, 1));
+            mutations.push(fill(2, RED));
+            // The translucent box (3) has no fill of its own; what it holds (4) covers the row.
+            mutations.extend(pinned(3, 1));
+            mutations.push(style(3, "opacity", PropertyValue::Integer(128)));
+            mutations.extend(pinned(4, 3));
+            mutations.push(fill(4, BLUE));
+            let mut overlays = Vec::new();
+            if is_overlay {
+                mutations.push(Mutation::SetProperty {
+                    handle: handle(4),
+                    name: text("overlay"),
+                    value: PropertyValue::Bool(true),
+                });
+                overlays.push(LayoutOverlay::retained(90, 4, 4, 0, 0, layer));
+            } else {
+                mutations.push(word(4, "position", "fixed"));
+            }
+            let mut engine = engine(mutations);
+            let cells = cells_over(&mut engine, overlays.clone());
+            assert_eq!(background(&cells, 0), rgb(seen), "cells, layer {layer}, {is_overlay}");
+            let frame = pixels_over(&mut engine, overlays);
+            let order = frame.paint_snapshot().paint().analyze_stacking().expect("order");
+            let (red, green, blue) = BLUE;
+            let entry = order
+                .entries()
+                .iter()
+                .find(|entry| {
+                    matches!(entry.node, PaintNode::Rect(rect)
+                        if rect.fill == PaintColor::rgb(red, green, blue))
+                })
+                .expect("the box is painted");
+            let opacity = super::lowering::effective_context_opacity(&order, entry.context);
+            assert_eq!(opacity, if is_overlay { 255 } else { 128 }, "pixels, layer {layer}");
+        }
+    }
+}

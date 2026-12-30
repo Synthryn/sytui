@@ -11,8 +11,31 @@ use super::{
 pub(super) type DirectGroups<'a> = (Vec<DirectRasterGroup<'a>>, Vec<(u64, crate::CellInterior)>);
 
 /// What the entries of one group share: the owner context, its z-index and order hint, and
-/// the placement order of a moved flat box.
-pub(super) type GroupKey = (crate::PaintContextId, i32, u64, Option<u64>);
+/// the placement order of a moved flat box or of a strip beside its cells, with which strip it is.
+pub(super) type GroupKey = (crate::PaintContextId, i32, u64, Option<(u64, usize)>);
+
+/// What names a surface that holds only `entry`, or only the flat box it is a part of.
+///
+/// A flat box a transform moved (its paint has no arcs) is a surface of its own bounds. In a
+/// surface shared with its neighbours it would return to cells whenever the terminal defers that
+/// surface, and cells draw it where layout put it. A strip beside cells is one too, so that what
+/// lies between the strips costs nothing; a strip beside a fill that is pixels itself, one of the
+/// placement orders `pictured`, goes where that fill goes.
+fn alone(
+    entry: crate::PaintOrderEntry<'_>,
+    pictured: &std::cell::LazyCell<BTreeSet<u64>, impl FnOnce() -> BTreeSet<u64>>,
+) -> Option<(u64, usize)> {
+    let PaintNode::RoundedRect(rect) = entry.node else { return None };
+    let order = rect.stacking.order;
+    if rect.outline {
+        None
+    } else if rect.beside_cells {
+        (rect.fill.alpha == u8::MAX && !pictured.contains(&order))
+            .then_some((order, entry.source_order))
+    } else {
+        rect.radii.is_zero().then_some((order, 0))
+    }
+}
 
 /// Direct paint grouped into surfaces per owner context.
 ///
@@ -54,6 +77,12 @@ pub(super) fn direct_raster_groups<'a>(
         |entry| surface_bounds.get(&entry.source_order).copied(),
         |entry| text.will_draw(order, entry),
     )?;
+    // The placement orders whose flat fill is pixels.
+    let pictured = std::cell::LazyCell::new(|| {
+        let entries =
+            filled.raised.iter().filter_map(|&raised| order.entry_with_source_order(raised));
+        entries.map(|entry| entry.node.stacking().order).collect::<BTreeSet<u64>>()
+    });
     let mut groups: Vec<(GroupKey, Vec<crate::PaintOrderEntry<'a>>)> = Vec::new();
     // The group of the last surface met in painter order; `None` after a
     // promoted context.
@@ -78,16 +107,8 @@ pub(super) fn direct_raster_groups<'a>(
             context.kind() == crate::PaintStackingContextKind::Opacity
                 && context.opacity() != u8::MAX
         });
-        // A flat box a transform moved (its paint has no arcs) is a surface of its own bounds.
-        // In a surface shared with its neighbours it would return to cells whenever the
-        // terminal defers that surface, and cells draw it where layout put it.
-        let moved = match entry.node {
-            PaintNode::RoundedRect(rect) if rect.radii.is_zero() && !rect.outline && !whole => {
-                Some(rect.stacking.order)
-            }
-            _ => None,
-        };
-        let key = (owner, z_index, order_hint, moved);
+        let alone = if whole { None } else { alone(entry, &pictured) };
+        let key = (owner, z_index, order_hint, alone);
         let index = match last {
             Some(index) if groups[index].0 == key => index,
             _ => {

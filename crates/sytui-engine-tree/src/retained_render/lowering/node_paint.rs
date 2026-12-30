@@ -29,6 +29,8 @@ pub(super) struct NodePaint<'a> {
     pub(super) state: &'a crate::EngineState,
     pub(super) record: &'a PlacementPaint,
     pub(super) node: &'a crate::node::RetainedNode,
+    /// Set on a box that was extended to a border it lies against (pixel route only).
+    pub(super) met: Option<super::super::border_gap::MetBorder>,
     pub(super) radii: crate::CornerRadii,
     pub(super) stacking: StackingMetadata,
     pub(super) content: StackingMetadata,
@@ -122,6 +124,51 @@ impl NodePaint<'_> {
         !self.record.pixel && !self.node.resolved_ascii
     }
 
+    /// The corners of the box's own paint: where it meets a rounded border, those of its curve.
+    fn box_radii(&self) -> crate::CornerRadii {
+        self.met.map_or(self.radii, |met| met.radii)
+    }
+
+    /// Paint a flat fill that meets a border: the cells of the box as cells draw it anywhere, and
+    /// the strips between them and the border. `None` where the border's curve reaches into those
+    /// cells, which they cannot follow.
+    fn fill_to_border(&self) -> Option<Vec<PaintNode>> {
+        let met = self.met?;
+        let (all, cells, color) =
+            (self.record.bounds, met.cells, self.record.style.paint().background());
+        let top = cells.y.abs_diff(all.y);
+        let left = cells.x.abs_diff(all.x);
+        let bottom = all.height.checked_sub(cells.height)?.checked_sub(top)?;
+        let right = all.width.checked_sub(cells.width)?.checked_sub(left)?;
+        let [top_left, top_right, bottom_right, bottom_left] = met.radii.to_array();
+        if top_left.y.max(top_right.y) > top || bottom_left.y.max(bottom_right.y) > bottom {
+            return None;
+        }
+        let square = crate::CornerRadius::default();
+        let above =
+            crate::CornerRadii { top_left, top_right, bottom_right: square, bottom_left: square };
+        let below =
+            crate::CornerRadii { top_left: square, top_right: square, bottom_right, bottom_left };
+        let beside = crate::CornerRadii::default();
+        let after = |start: i32, length: u32| start.saturating_add_unsigned(length);
+        let strips = [
+            (PaintRect::new(all.x, all.y, all.width, top), above),
+            (PaintRect::new(all.x, cells.y, left, cells.height), beside),
+            (PaintRect::new(after(cells.x, cells.width), cells.y, right, cells.height), beside),
+            (PaintRect::new(all.x, after(cells.y, cells.height), all.width, bottom), below),
+        ];
+        let mut nodes = vec![PaintNode::rect(cells, color)];
+        nodes.extend(
+            strips.into_iter().filter(|(strip, _)| strip.width > 0 && strip.height > 0).map(
+                |(strip, radii)| {
+                    let strip = crate::RoundedRect::new(strip, 0, color).with_radii(radii);
+                    PaintNode::RoundedRect(strip.beside_cells())
+                },
+            ),
+        );
+        Some(nodes)
+    }
+
     /// The box a background paints and the radii of its corners, by `background-clip`: the
     /// border box, inside the borders, or the content box.
     fn background_box(&self) -> (PaintRect, crate::CornerRadii) {
@@ -143,13 +190,13 @@ impl NodePaint<'_> {
             Some(PropertyValue::Text(value)) if value.as_str() == "content-box" => {
                 record.content_bounds
             }
-            _ => return (bounds, self.radii),
+            _ => return (bounds, self.box_radii()),
         };
         let left = inside.x.abs_diff(bounds.x);
         let top = inside.y.abs_diff(bounds.y);
         let right = bounds.width.saturating_sub(inside.width).saturating_sub(left);
         let bottom = bounds.height.saturating_sub(inside.height).saturating_sub(top);
-        (inside, self.radii.inset([top, right, bottom, left]))
+        (inside, self.box_radii().inset([top, right, bottom, left]))
     }
 
     /// The shape of the node's gradient over `bounds`; an explicit radial size or extent is
@@ -254,7 +301,7 @@ impl NodePaint<'_> {
             )
             .with_stacking(stacking);
             // The box's own clip rounds the border box only; a smaller background has its own.
-            if clipped && record.pixel && !radii.is_zero() {
+            if (clipped || self.met.is_some()) && record.pixel && !radii.is_zero() {
                 let clip =
                     PaintClipChain::from_clip(PaintClip::rounded_rect_corners(bounds, radii))
                         .map_err(|error| FramePipelineError::Graphics(error.into()))?;
@@ -282,6 +329,18 @@ impl NodePaint<'_> {
             let square = radii.is_zero() || (clipped && !record.pixel);
             // A cell cannot end a fill inside itself, so pixels draw a clipped one.
             let flat = square && !(record.pixel && clipped);
+            if self.radii.is_zero()
+                && !clipped
+                && !record.moved.is_surface()
+                && !pixel_border
+                && let Some(nodes) = self.fill_to_border()
+            {
+                for node in nodes {
+                    body.push(node.with_stacking(stacking), rich_budget)?;
+                }
+                return Ok(());
+            }
+            let flat = flat && self.met.is_none();
             let background = if flat && !record.moved.is_surface() && !capped && !pixel_border {
                 PaintNode::rect(bounds, style.paint().background())
             } else {
@@ -337,7 +396,7 @@ impl NodePaint<'_> {
         if !record.hidden {
             for border in border_nodes(
                 &record.style,
-                (bounds, self.radii),
+                (bounds, self.box_radii()),
                 stacking,
                 record.scale,
                 (

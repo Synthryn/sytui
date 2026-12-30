@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use sytui_protocol::PropertyValue;
 
+use super::border_gap::MetBorders;
 use super::model::{DirectRasterGroup, PlacementPaint, Shared, intersect_rect};
 use super::text::TextRaster;
 use crate::StyleIR;
@@ -30,7 +31,7 @@ fn begins_at_right(state: &crate::EngineState, node: &crate::node::RetainedNode)
 
 pub(super) fn build_paint_nodes(
     state: &crate::EngineState,
-    records: &[PlacementPaint],
+    (records, met): (&[PlacementPaint], &MetBorders),
     children: &BTreeMap<u64, Vec<usize>>,
     index: usize,
     arcs: &mut Vec<(PaintRect, crate::CornerRadii)>,
@@ -57,6 +58,7 @@ pub(super) fn build_paint_nodes(
         state,
         record,
         node,
+        met: met.get(&index).copied(),
         radii,
         stacking: StackingMetadata::new(record.levels.own, order, false),
         content: StackingMetadata::new(record.levels.content, order, false),
@@ -90,7 +92,14 @@ pub(super) fn build_paint_nodes(
         }
         for child_index in child_indices {
             body.extend(
-                build_paint_nodes(state, records, children, *child_index, arcs, rich_budget)?,
+                build_paint_nodes(
+                    state,
+                    (records, met),
+                    children,
+                    *child_index,
+                    arcs,
+                    rich_budget,
+                )?,
                 rich_budget,
             )?;
         }

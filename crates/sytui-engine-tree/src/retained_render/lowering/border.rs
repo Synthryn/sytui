@@ -6,7 +6,7 @@ use super::{PaintNode, PaintRect, PropertyValue, StackingMetadata, StyleIR};
 /// The corner radii of a box: lengths, and percentages of its own width and height, scaled down
 /// together where neighbouring corners would overlap. Cells have no arc to size, so a rounded
 /// corner there only says it is one, within half the box's short side.
-pub(super) fn corner_radii(
+pub(in super::super) fn corner_radii(
     node: &crate::node::RetainedNode,
     record: &PlacementPaint,
 ) -> crate::CornerRadii {
@@ -172,7 +172,7 @@ fn curved_sides(
 }
 
 /// The side colours of a border the pixel route paints itself: at least one side visible.
-pub(super) fn pixel_border_colors(
+pub(in super::super) fn pixel_border_colors(
     node: &crate::node::RetainedNode,
     style: &StyleIR,
 ) -> Option<[crate::PaintColor; 4]> {

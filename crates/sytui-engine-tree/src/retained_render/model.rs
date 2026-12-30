@@ -192,9 +192,10 @@ pub(super) fn paint_rect(rect: crate::PixelRect) -> PaintRect {
 
 /// A box past the paint limit (a long list or tool output) keeps only the part near `clip`, so
 /// it still paints and scrolls instead of failing the frame. The margin keeps rounded corners,
-/// borders and shadows of the cut edges beyond what the clip shows. `None`: nothing of it is visible.
+/// borders and shadows of the cut edges beyond what the clip shows. A cut lies a whole number of
+/// margins from the start of the box, so scrolling by less leaves the paint as it was.
+/// `None`: nothing of it is visible.
 pub(super) fn fit_paint_rect(rect: PaintRect, clip: PaintRect) -> Option<PaintRect> {
-    const MARGIN: u32 = 2048;
     let limit = i64::from(sytui_engine_paint::MAX_PAINT_DIMENSION);
     let fits = rect.width <= sytui_engine_paint::MAX_PAINT_DIMENSION
         && rect.height <= sytui_engine_paint::MAX_PAINT_DIMENSION
@@ -206,17 +207,24 @@ pub(super) fn fit_paint_rect(rect: PaintRect, clip: PaintRect) -> Option<PaintRe
         ]
         .iter()
         .all(|edge| edge.abs() <= limit);
-    if fits {
-        return Some(rect);
-    }
-    let margin = i32::try_from(MARGIN).unwrap_or(i32::MAX);
-    let window = PaintRect::new(
-        clip.x.saturating_sub(margin),
-        clip.y.saturating_sub(margin),
-        clip.width.saturating_add(2 * MARGIN),
-        clip.height.saturating_add(2 * MARGIN),
-    );
-    intersect_rect(rect, window)
+    if fits { Some(rect) } else { part_near(rect, clip) }
+}
+
+/// The part of `rect` that [`fit_paint_rect`] keeps of a box past the paint limit.
+#[cold]
+fn part_near(rect: PaintRect, clip: PaintRect) -> Option<PaintRect> {
+    const MARGIN: u32 = 2048;
+    let margin = i64::from(MARGIN);
+    let near = |start: i32, clip: i32, length: u32| {
+        let (start, clip) = (i64::from(start), i64::from(clip));
+        let from = start + (clip - margin - start).div_euclid(margin) * margin;
+        let to = clip + i64::from(length) + margin;
+        let to = start + (to - start + margin - 1).div_euclid(margin) * margin;
+        Some((i32::try_from(from).ok()?, u32::try_from(to - from).ok()?))
+    };
+    let (x, width) = near(rect.x, clip.x, clip.width)?;
+    let (y, height) = near(rect.y, clip.y, clip.height)?;
+    intersect_rect(rect, PaintRect::new(x, y, width, height))
 }
 
 pub(super) fn intersect_rect(left: PaintRect, right: PaintRect) -> Option<PaintRect> {
@@ -281,10 +289,14 @@ mod tests {
         let small = PaintRect::new(0, 0, 100, 100);
         assert_eq!(fit_paint_rect(small, clip), Some(small));
         let fitted = fit_paint_rect(PaintRect::new(0, 0, 800, 60_000), clip).expect("top visible");
-        assert_eq!((fitted.x, fitted.y, fitted.width, fitted.height), (0, 0, 800, 600 + 2048));
-        // Scrolled so that its middle crosses the viewport, the cut stays around the clip.
-        let middle = fit_paint_rect(PaintRect::new(0, -30_000, 800, 60_000), clip).expect("middle");
-        assert_eq!((middle.y, middle.height), (-2048, 600 + 2 * 2048));
+        assert_eq!((fitted.x, fitted.y, fitted.width, fitted.height), (0, 0, 800, 2 * 2048));
+        // Scrolled so that its middle crosses the viewport, the cut stays around the clip and,
+        // from one row to the next, at the same place in the box.
+        for scrolled in [30_000, 30_038] {
+            let tall = PaintRect::new(0, -scrolled, 800, 60_000);
+            let middle = fit_paint_rect(tall, clip).expect("middle");
+            assert_eq!((middle.y + scrolled, middle.height), (13 * 2048, 3 * 2048));
+        }
         // Entirely above the viewport (and past the window): nothing to paint.
         assert_eq!(fit_paint_rect(PaintRect::new(0, -50_000, 800, 40_000), clip), None);
     }

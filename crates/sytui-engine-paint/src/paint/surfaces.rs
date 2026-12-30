@@ -264,6 +264,9 @@ pub struct RoundedRect {
     pub line_style: BorderLineStyle,
     /// Whether this ring belongs to the node's outline rather than its border.
     pub outline: bool,
+    /// Whether this fill only continues, up to a border, the fill cells draw beside it for the
+    /// same node.
+    pub beside_cells: bool,
     /// The corners (nonzero) a cell renderer rounds on a filled box with block caps. The
     /// radii may fit to nothing on a one-row box, so the caps follow the authored corners.
     pub cell_caps: CornerRadii,
@@ -285,6 +288,7 @@ impl RoundedRect {
             ascii_lines: false,
             line_style: BorderLineStyle::Solid,
             outline: false,
+            beside_cells: false,
             cell_caps: CornerRadii::uniform(0),
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
@@ -357,6 +361,13 @@ impl RoundedRect {
     #[must_use]
     pub const fn as_outline(mut self) -> Self {
         self.outline = true;
+        self
+    }
+
+    /// Mark this fill as the continuation of one that cells draw.
+    #[must_use]
+    pub const fn beside_cells(mut self) -> Self {
+        self.beside_cells = true;
         self
     }
 
