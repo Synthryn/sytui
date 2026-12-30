@@ -99,12 +99,13 @@ impl SplitFooter {
         self.settings.rows.min(terminal_rows).max(1)
     }
 
-    /// Move to the footer's first cell. At the foot of the screen the row is addressed outright, so
-    /// output that moved the cursor cannot shift the footer.
+    /// Move to the footer's first cell. At the foot of the screen it is found from the last row, so
+    /// output that moved the cursor cannot shift the footer. A screen that became shorter before it
+    /// read these bytes takes its own last row for that one, where the footer is by then.
     fn home(&mut self, out: &mut Vec<u8>, terminal_rows: u16) {
         if self.at_bottom {
-            let top = terminal_rows - self.height(terminal_rows) + 1;
-            out.extend_from_slice(format!("\x1b[{top};1H").as_bytes());
+            out.extend_from_slice(format!("\x1b[{terminal_rows};1H").as_bytes());
+            csi(out, u32::from(self.height(terminal_rows) - 1), 'A');
         } else {
             bytes::to_top(out, self.cursor.row);
         }

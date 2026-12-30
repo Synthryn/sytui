@@ -39,9 +39,10 @@ fn footer_image_is_placed_at_the_footer_origin_with_its_half_row_lift() {
     let output = write_fixture(&mut terminal, 5, 8);
 
     assert_eq!(count(&output, b"a=p,"), 1, "the footer takes the pixel route");
-    // The footer starts at terminal row 3 (zero-based): addressed once for its cells and once for
-    // the placement, whose half row of lift stays in the cell.
-    assert_eq!(count(&output, b"\x1b[4;1H"), 2);
+    // The footer starts at terminal row 3 (zero-based): its cells find it from the last row, and
+    // the placement, whose half row of lift stays in the cell, is addressed there.
+    assert_eq!(count(&output, b"\x1b[8;1H\x1b[4A"), 1);
+    assert_eq!(count(&output, b"\x1b[4;1H\x1b_Ga=p,"), 1);
     assert!(String::from_utf8_lossy(&output).contains("Y=8"));
 }
 
@@ -58,7 +59,8 @@ fn footer_resize_retires_the_placements_before_the_region_moves() {
 
     let output = write_fixture(&mut terminal, 6, 0);
     assert_eq!(count(&output, b"a=p,"), 1);
-    assert_eq!(count(&output, b"\x1b[3;1H"), 2, "re-placed at the grown footer's origin");
+    assert_eq!(count(&output, b"\x1b[8;1H\x1b[5A"), 1, "drawn at the grown footer's origin");
+    assert_eq!(count(&output, b"\x1b[3;1H\x1b_Ga=p,"), 1, "and its picture placed there");
 }
 
 #[test]
