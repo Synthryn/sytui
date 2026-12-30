@@ -260,13 +260,20 @@ export function useSelectableCollection(
     direction: props.direction ?? "ltr",
   };
   const virtual = useContext(VirtualFocusContext);
+  // Whether the person or the app has had a say in the selection since the list mounted.
+  const hasSelected = useRef(false);
+  useLayoutEffect(() => {
+    if (!manager.isEmpty) hasSelected.current = true;
+  });
   const { keyboardProps } = useKeyboard({
     onKeyDown: (event) => {
       // The first Tab only shows the focus the list has had since the start; for the person that
-      // is focus arriving, so a selection that follows focus follows it now.
+      // is focus arriving, so a selection that follows focus follows it now. A list whose selection
+      // someone has touched is not arriving: what they cleared stays cleared.
       if (
         focusReveals.has(event) &&
         selectOnFocus &&
+        !hasSelected.current &&
         manager.isEmpty &&
         manager.focusedKey !== null
       ) {

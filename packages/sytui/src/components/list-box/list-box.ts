@@ -56,6 +56,7 @@ import {
 } from "../shared/virtualizer/index.ts";
 import { LIST_BOX_ITEM_CLASS_NAME, type ListBoxItemProps } from "./list-box-item.ts";
 import { LIST_BOX_SECTION_CLASS_NAME, type ListBoxSectionProps } from "./list-box-section.ts";
+import { VirtualFocusContext } from "../shared/collections/virtual-focus.ts";
 
 export interface ListBoxRenderProps extends RenderValues {
   /** The collection has no items. */
@@ -246,6 +247,7 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
   });
   const onAction = useEvent(merged.onAction);
   const isEmpty = state.collection.size === 0;
+  const driver = useContext(VirtualFocusContext);
   const values: ListBoxRenderProps = {
     isEmpty,
     isDropTarget: dnd.target?.type === "root",
@@ -328,8 +330,8 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
       "aria-orientation": orientation === "horizontal" ? "horizontal" : undefined,
       ...rest,
       ...behavior.collectionProps,
-      // With no options the list is still a Tab stop, as in a browser.
-      ...(isEmpty ? { tabIndex: 0 } : {}),
+      // With no options the list is still a Tab stop, as in a browser; not one driven from a field.
+      ...(isEmpty && driver === null ? { tabIndex: 0 } : {}),
       ...(virtual === undefined ? {} : { onLayoutChange: virtual.scrollProps.onLayoutChange }),
       role: "listbox",
       ref: behavior.rootRef,

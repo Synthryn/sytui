@@ -3,6 +3,7 @@ import { FIELD_STACK } from "../shared/spacing.ts";
 import {
   createElement,
   useContext,
+  useState,
   useEffect,
   useId,
   useMemo,
@@ -266,6 +267,8 @@ function useSelectValidation(
     if (takeDirty()) validation.commitValidation();
   });
   useEffect(() => commit(selectedKey), [selectedKey, commit]);
+  // A reset asks a controlled select for the key it started with; stately keeps none without it.
+  const [initialKey] = useState(selectedKey);
   useFormField(form, {
     name: merged.name,
     isDisabled: merged.isDisabled === true,
@@ -278,7 +281,7 @@ function useSelectValidation(
       return validation.realtimeValidation;
     },
     reset: () => {
-      state.setSelectedKey(state.defaultSelectedKey);
+      state.setSelectedKey(merged.defaultSelectedKey ?? initialKey);
       validation.resetValidation();
     },
     focus,

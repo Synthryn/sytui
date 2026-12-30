@@ -6,6 +6,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  useContext,
 } from "react";
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
@@ -40,6 +41,7 @@ import { defineStrings } from "../shared/strings.ts";
 import { EMPTY_CLASS_NAME } from "../shared/row.ts";
 import { useMergedRefs } from "../shared/utils.ts";
 import { GRID_LIST_ITEM_CLASS_NAME, type GridListItemProps } from "./grid-list-item.ts";
+import { VirtualFocusContext } from "../shared/collections/virtual-focus.ts";
 
 export interface GridListRenderProps extends RenderValues {
   /** The list has no items. */
@@ -184,6 +186,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
     }),
   );
   const isEmpty = state.collection.size === 0;
+  const driver = useContext(VirtualFocusContext);
   const dnd = useListDnd(state, behavior, {
     hooks: merged.dragAndDropHooks,
     label: merged["aria-label"],
@@ -271,8 +274,8 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
       "aria-multiselectable": merged.selectionMode === "multiple" ? true : undefined,
       ...rest,
       ...behavior.collectionProps,
-      // With no rows the list is still a Tab stop, as in a browser.
-      ...(isEmpty ? { tabIndex: 0 } : {}),
+      // With no rows the list is still a Tab stop, as in a browser; not one driven from a field.
+      ...(isEmpty && driver === null ? { tabIndex: 0 } : {}),
       onKeyDown,
       role: "grid",
       ref: behavior.rootRef,
