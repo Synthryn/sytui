@@ -22,6 +22,9 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 
+// The cell size SyTUI draws at: the pixels of every picture but the link preview.
+const CELL = [12, 24];
+
 const root = resolve(import.meta.dirname, "../..");
 const media = join(root, "docs/public/media");
 const app = join(import.meta.dirname, "app.mjs");
@@ -136,7 +139,7 @@ async function still(file, picture, size, cell, pty, margin) {
 
 /** Opens the date field and the settings form from the editor layout by searching for them. */
 async function animation(pty) {
-  const session = await open("page:editor-layout", [100, 30], [10, 20], pty);
+  const session = await open("page:editor-layout", [100, 30], CELL, pty);
   const frames = [];
   const shot = (seconds) => {
     const file = join(work, `frame-${frames.length}.png`);
@@ -193,15 +196,15 @@ try {
   rmSync(components, { recursive: true, force: true });
   mkdirSync(components, { recursive: true });
 
-  await still("hero.png", "page:editor-layout", [120, 34], [10, 20], pty);
-  await still("date-picker.png", "page:date-picker", [120, 34], [10, 20], pty);
-  await still("settings-form.png", "page:settings-form", [120, 34], [10, 20], pty);
+  await still("hero.png", "page:editor-layout", [120, 34], CELL, pty);
+  await still("date-picker.png", "page:date-picker", [120, 34], CELL, pty);
+  await still("settings-form.png", "page:settings-form", [120, 34], CELL, pty);
   // 1200 x 630, the size link previews ask for.
   await still("social.png", "page:editor-layout", [120, 30], [10, 21], pty);
-  await still("sizing-right.png", "sizing:right", [70, 10], [10, 20], pty, 16);
-  await still("sizing-wrong.png", "sizing:wrong", [70, 10], [10, 20], pty, 16);
+  await still("sizing-right.png", "sizing:right", [70, 10], CELL, pty, 16);
+  await still("sizing-wrong.png", "sizing:wrong", [70, 10], CELL, pty, 16);
   for (const { slug } of COMPONENT_DOCS) {
-    await still(`components/${slug}.png`, `demo:${slug}`, [72, 48], [10, 20], pty, 16);
+    await still(`components/${slug}.png`, `demo:${slug}`, [72, 48], CELL, pty, 16);
   }
 
   if (spawnSync("ffmpeg", ["-version"]).status === 0) await animation(pty);
