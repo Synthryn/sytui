@@ -92,6 +92,8 @@ impl NativeTerminal {
                 terminal.terminal_text = terminal_text;
                 terminal.kitty_opt_in =
                     renderer == Renderer::Kitty || crate::config::graphics_kitty_opt_in();
+                terminal.expects_pictures =
+                    terminal.kitty_opt_in || crate::config::names_picture_terminal();
                 terminal.graphics = std::mem::take(&mut terminal.graphics)
                     .with_image_color_space(super::process_image_color_space())
                     // Behind tmux images already show through virtual placements.
@@ -280,6 +282,7 @@ impl NativeTerminal {
             inside_pane: false,
             dcs_passes_through: false,
             kitty_opt_in: false,
+            expects_pictures: false,
             kitty_probe: None,
             kitty_static_probe: None,
             static_probe_retries: 0,
