@@ -615,3 +615,33 @@ describe("Calendar", () => {
     );
   });
 });
+
+const days: CalendarCellProps["children"] = ({ formattedDate }) => formattedDate;
+
+describe("an invalid calendar", () => {
+  afterEach(unmountAll);
+
+  it.each(["cell", "kitty"] as const)("shows its chosen days as errors (%s)", async (renderer) => {
+    const fill = async (isInvalid: boolean): Promise<readonly string[]> => {
+      const view = await mount(
+        h(
+          Calendar,
+          { "aria-label": "c", defaultValue: new CalendarDate(2026, 6, 10), isInvalid },
+          h(
+            CalendarGrid,
+            null,
+            h(CalendarGridBody, {
+              children: (date) => h(CalendarCell, { date, children: days }),
+            }),
+          ),
+        ),
+        { renderer, columns: 40, rows: 24, painted: true },
+      );
+      // Unfocused, so that nothing but the choice colours the day.
+      const { foreground, background } = view.cell("10");
+      await unmountAll();
+      return [String(foreground), String(background)];
+    };
+    expect(await fill(true)).not.toEqual(await fill(false));
+  });
+});

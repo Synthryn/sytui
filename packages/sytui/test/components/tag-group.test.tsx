@@ -3,6 +3,7 @@ import type { Key } from "react-stately";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Label } from "../../src/components/label/index.ts";
+import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
 import { Text } from "../../src/components/text/index.ts";
@@ -231,5 +232,43 @@ describe("TagGroup", () => {
 
   it("needs a TagGroup", async () => {
     await expect(mountList(h(TagList, null, ...tags()))).rejects.toThrow(/TagGroup/);
+  });
+});
+
+describe("a selected and disabled item", () => {
+  afterEach(unmountAll);
+
+  const props = {
+    "aria-label": "Fruit",
+    selectionMode: "multiple" as const,
+    defaultSelectedKeys: ["Apple", "Berry"],
+    disabledKeys: ["Berry"],
+  };
+  const names = ["Apple", "Berry"];
+
+  it.each([
+    [
+      "Tag",
+      h(
+        TagGroup,
+        props,
+        h(
+          TagList,
+          null,
+          names.map((name) => h(Tag, { key: name, id: name }, name)),
+        ),
+      ),
+    ],
+    [
+      "ListBoxItem",
+      h(
+        ListBox,
+        props,
+        names.map((name) => h(ListBoxItem, { key: name, id: name }, name)),
+      ),
+    ],
+  ])("does not read as an enabled one (%s)", async (_name, element) => {
+    const view = await mount(element, { painted: true });
+    expect(view.cell("Berry").foreground).not.toBe(view.cell("Apple").foreground);
   });
 });

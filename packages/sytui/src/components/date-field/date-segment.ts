@@ -49,13 +49,14 @@ export interface DateSegmentProps extends RenderProps<DateSegmentRenderProps> {
 }
 
 const DATE_SEGMENT_CLASS_NAME =
-  "text-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-ring-foreground data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
+  "text-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-ring-foreground data-[hovered]:data-[focused]:bg-ring data-[hovered]:data-[focused]:text-ring-foreground data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
 
 /**
  * On the fill of a small field on cells the parts take the box's text colour (ring or invalid),
  * and the focused part is the ring pair reversed.
  */
-const FILLED_SEGMENT_CLASS_NAME = "data-[focused]:bg-ring-foreground data-[focused]:text-ring";
+const FILLED_SEGMENT_CLASS_NAME =
+  "data-[focused]:bg-ring-foreground data-[focused]:text-ring data-[hovered]:data-[focused]:bg-ring-foreground data-[hovered]:data-[focused]:text-ring";
 
 /** What a screen reader says for the segment: the month by name, the hour as a time, "Empty" while unfilled. */
 function spokenValue(
