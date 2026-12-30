@@ -32,6 +32,11 @@ impl NativeTerminal {
     /// Visible placements of `graphics` the per-frame upload budget defers if the plan is
     /// composed now: the surfaces a frame would paint with cells. The bands of one surface
     /// count apiece, so the count falls as they land.
+    /// Whether the last graphics frame left a picture for a later one.
+    pub(crate) const fn pictures_pending(&self) -> bool {
+        self.pictures_pending
+    }
+
     pub(crate) fn deferred_upload_count(
         &self,
         graphics: &sytui_engine::GraphicsFramePlan,
