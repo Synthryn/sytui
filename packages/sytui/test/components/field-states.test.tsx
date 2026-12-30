@@ -134,15 +134,15 @@ describe.each(FIELDS)("%s states", (_name, build) => {
     await idle.unmount();
   });
 
-  it("fills a read-only field quietly, and drops a disabled one's fill and dims its text", async () => {
+  it("fills a read-only and a disabled field quietly, and dims only the disabled text", async () => {
     const base = await paint(build, {});
     const readOnly = await paint(build, { isReadOnly: true });
     const disabled = await paint(build, { isDisabled: true });
     expect(readOnly.background).not.toEqual(base.background);
     expect(readOnly.foreground).toEqual(base.foreground);
     expect(disabled.foreground).not.toEqual(base.foreground);
-    expect(disabled.background).not.toEqual(base.background);
-    expect(disabled.background).not.toEqual(readOnly.background);
+    // A disabled field keeps its shape, as a disabled button does.
+    expect(disabled.background).toEqual(readOnly.background);
   });
 
   it("shows the error message of an invalid field", async () => {

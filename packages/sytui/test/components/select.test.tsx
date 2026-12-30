@@ -103,7 +103,7 @@ describe("Select", () => {
     expect((await checkDoc(valueDoc, docPath("select-value"))).size).toBeGreaterThanOrEqual(0);
   });
 
-  it("keeps the error fill on a focused invalid one-row trigger", async () => {
+  it("gives a focused invalid one-row trigger the focus fill between two error marks", async () => {
     const view = await mount(
       h(
         Select,
@@ -113,9 +113,12 @@ describe("Select", () => {
       ),
       { columns: 40, rows: 6, painted: true },
     );
-    const resting = view.cell("pick").background;
+    const error = view.cell("pick").background;
     await view.user.keyboard("{Tab}");
-    expect(view.cell("pick").background).toEqual(resting);
+    expect(view.cell("pick").background).not.toEqual(error);
+    const edge = view.cellAt(0, 0);
+    expect(edge.text).not.toBe(" ");
+    expect(edge.foreground).toEqual(error);
   });
 
   it("publishes a combobox named by its value and label, then a listbox when open", async () => {

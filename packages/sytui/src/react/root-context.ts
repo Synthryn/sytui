@@ -244,6 +244,7 @@ const AppContext = React.createContext<AppServices | null>(null);
 
 const NoColorContext = React.createContext<() => boolean>(() => false);
 const AsciiContext = React.createContext<() => boolean>(() => false);
+const FewColorsContext = React.createContext<() => boolean>(() => false);
 
 const noSubscribe = (): (() => void) => () => undefined;
 
@@ -308,6 +309,11 @@ export function useNoColor(): boolean {
   return React.useContext(NoColorContext)();
 }
 
+/** Whether the host draws in 16 colours or none: two close fills then paint as one, so an edge needs its own colour. */
+export function useFewColors(): boolean {
+  return React.useContext(FewColorsContext)();
+}
+
 /** Whether the root draws ASCII only (`styleEnvironment.ascii`): components then pick glyphs every font has, as `<icon>` does. */
 export function useAscii(): boolean {
   return React.useContext(AsciiContext)();
@@ -319,6 +325,7 @@ export function RenderContextProvider({
   app,
   noColor,
   ascii,
+  fewColors,
   children,
 }: {
   readonly store: RenderContextStore;
@@ -326,6 +333,7 @@ export function RenderContextProvider({
   readonly app: AppServices | null;
   readonly noColor: () => boolean;
   readonly ascii: () => boolean;
+  readonly fewColors: () => boolean;
   readonly children?: ReactNode;
 }): ReactElement {
   return React.createElement(
@@ -340,7 +348,11 @@ export function RenderContextProvider({
         React.createElement(
           NoColorContext.Provider,
           { value: noColor },
-          React.createElement(AsciiContext.Provider, { value: ascii }, children),
+          React.createElement(
+            AsciiContext.Provider,
+            { value: ascii },
+            React.createElement(FewColorsContext.Provider, { value: fewColors }, children),
+          ),
         ),
       ),
     ),
