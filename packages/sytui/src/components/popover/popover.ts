@@ -225,7 +225,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
         onHoverEnd: props.onHoverEnd,
         onFocusWithin: props.onFocusWithin,
         onBlurWithin: props.onBlurWithin,
-        ...(holdsFocus ? { tabIndex: -1 } : {}),
+        ...(holdsFocus ? { focusable: true, tabIndex: -1 } : {}),
         layer: "popover",
         role: "group",
         "data-placement": position.placement,

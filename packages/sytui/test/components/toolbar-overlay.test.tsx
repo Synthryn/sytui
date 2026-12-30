@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Dialog } from "../../src/components/dialog/index.ts";
 import { DialogTrigger, Popover } from "../../src/components/popover/index.ts";
+import { Text } from "../../src/components/text/index.ts";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
 import { Toolbar } from "../../src/components/toolbar/index.ts";
+import { waitFor } from "../../src/testing.ts";
 import { mount, unmountAll } from "./support.ts";
 
 function focusedName(view: Awaited<ReturnType<typeof mount>>): string | undefined {
@@ -45,6 +47,29 @@ describe("keys inside a Toolbar", () => {
     expect(focusedName(view)).toBe("two");
     await view.user.keyboard("{ArrowRight}");
     expect(focusedName(view)).not.toBe("behind");
+  });
+
+  it("stay in a popover that holds only text, which Escape then closes", async () => {
+    const view = await mount(
+      h(
+        Toolbar,
+        { "aria-label": "Tools" },
+        h(
+          DialogTrigger,
+          null,
+          h(Button, null, "Open"),
+          h(Popover, null, h(Text, null, "only words")),
+        ),
+        h(Button, null, "behind"),
+      ),
+      { columns: 40, rows: 12 },
+    );
+    // The first Tab only shows the focus ring.
+    await view.user.keyboard("{Tab}{Enter}");
+    await view.findByText("only words");
+    await view.user.keyboard("{ArrowRight}{Escape}");
+    await waitFor(() => expect(view.queryByText("only words")).toBeNull());
+    expect(focusedName(view)).toBe("Open");
   });
 
   it("chooses a radio with an arrow without also moving past it", async () => {
