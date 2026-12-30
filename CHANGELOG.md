@@ -49,6 +49,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `input` and `textarea` stay on the line of the text around them and are 20 columns wide unless a class sizes them. Use `w-full` to fill the row.
 - The class maps of `CodeBlock` and `DiffView` have no `tokenWrapped`. Use `codeWrapped`.
 - `SYTUI_LINEAR` with a value other than `1`, `0`, `true` or `false` is now an error; before, `true` was ignored without a word.
+- Tab passes every control in a table cell, not only buttons, so a table is one Tab stop; reach the controls with the arrow keys.
 
 ### Added
 
@@ -482,6 +483,11 @@ All notable changes to SyTUI are documented here. The format follows
 - An invalid exit code in `<Scrollback mark>` no longer stops later items from being written.
 - Linear mode no longer writes the field's prompt again after every spoken line.
 - Invalid checkboxes and selects, and required selects, are published as such.
+- A `<span>` may hold components, fragments and content that changes between text and elements; the app no longer ends.
+- A streamed Markdown table draws the same columns as the finished one.
+- A Markdown table in a box as wide as its content no longer redraws for ever, and shows as a table when there is room.
+- Rows no longer show through the header of a `Table` that scrolls by its own classes; the header has the page's background there.
+- On pixels, table rows without a bottom line stand on their hover and selection band.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
