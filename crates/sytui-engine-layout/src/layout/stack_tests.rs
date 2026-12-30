@@ -362,3 +362,36 @@ fn stacked_columns_solve_like_columns_without_stacks() {
     let runs = RUNS_REUSED.with(std::cell::Cell::get);
     assert!(runs > steps / 4, "{runs} runs copied whole in {steps} steps");
 }
+
+#[test]
+fn a_long_scrolling_list_stays_a_stack_until_a_row_of_it_can_shrink() {
+    // `content` rows of content in rows of a fixed height of two, in a box too short for them.
+    let list = |content: u32, changed: u32| {
+        let mut column = LayoutNode::new(COLUMN);
+        column.height = LayoutLength::fixed(10);
+        column.overflow_y = Some(LayoutOverflow::Scroll);
+        for id in 10..50 {
+            let mut row = LayoutNode::new(id);
+            row.height = LayoutLength::fixed(2);
+            row.intrinsic = Some(LayoutSize { width: 4, height: content });
+            if id == 20 {
+                row.content_revision = u64::from(changed);
+                row.intrinsic = Some(LayoutSize { width: 4 + changed, height: content });
+            }
+            column.push_child(row);
+        }
+        let mut root = LayoutNode::new(1);
+        root.push_child(column);
+        LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root)
+    };
+    let adapter = LayoutAdapter::new();
+    for (content, stacked) in [(2, 1), (1, 0)] {
+        let mut cache = LayoutCache::new();
+        for changed in 0..3 {
+            let request = list(content, changed);
+            let solved = adapter.solve_incremental(&request, &mut cache, &[20]).expect("layout");
+            assert_eq!(solved, adapter.solve(&request).expect("fresh"));
+            assert_eq!(cache.stacked_columns(), stacked, "{content} rows of content");
+        }
+    }
+}
