@@ -192,7 +192,9 @@ function useChildHandlers(
     const rows = event.deltaRow || (event.modifiers.includes("shift") ? event.deltaColumn : 0);
     if (session === undefined || screen === undefined || rows === 0) return;
     if (screen.mouse === 0) {
-      session.scrollBy(rows);
+      // The alternate screen has no history: a pager or an editor gets arrow keys instead.
+      if (screen.alternate) arrows(session, screen, rows);
+      else session.scrollBy(rows);
       return;
     }
     send(session, screen, {
@@ -224,6 +226,20 @@ function useChildHandlers(
     },
     onWheel,
   };
+}
+
+/** Cursor keys a wheel step stands for, as Kitty and VTE send them. */
+const WHEEL_ARROWS = 3;
+
+function arrows(session: ChildSession, screen: ChildScreen, rows: number): void {
+  const key = encodeChildKey(
+    { key: rows < 0 ? "ArrowUp" : "ArrowDown", text: null, modifiers: [] },
+    screen,
+  );
+  if (key === null) return;
+  const bytes = new Uint8Array(key.length * WHEEL_ARROWS * Math.abs(rows));
+  for (let at = 0; at < bytes.length; at += key.length) bytes.set(key, at);
+  session.write(bytes);
 }
 
 function send(session: ChildSession, screen: ChildScreen, pointer: ChildPointer): void {

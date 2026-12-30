@@ -161,6 +161,14 @@ describe("TerminalSurface running a child process", () => {
     await eventually(() => expect(view.frame()).toContain("row9"));
   });
 
+  it("turns the wheel into arrow keys on the alternate screen", async () => {
+    const script = "printf '\\033[?1049h'; echo READY; cat -v";
+    const view = await mount(surface(script));
+    await eventually(() => expect(view.frame()).toContain("READY"));
+    await view.user.scroll(view.getByRole("region", { name: "terminal" }), 1);
+    await eventually(() => expect(view.frame()).toContain("^[[B^[[B^[[B"));
+  });
+
   it("sends Ctrl+C to the focused child", async () => {
     const script = "trap 'echo CAUGHT' INT; echo READY; while :; do read line; done";
     const view = await mount(surface(script));
