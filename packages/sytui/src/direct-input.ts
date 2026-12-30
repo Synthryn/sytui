@@ -402,12 +402,11 @@ class Input implements DirectInput {
       const current = controlled(instance) ?? "";
       this.#restore(controller, current, current.length);
     } else {
-      // A multiline box laid out or resized since the last publish wraps anew: the view follows
-      // the caret into it.
-      if (instance.props.multiline !== true) return false;
+      // A box laid out or resized since the last publish wraps or scrolls anew: the view follows
+      // the caret into it. A first layout publishes even when the size did not change anything.
       const before = controller.snapshot.viewport;
-      this.#fit(instance, controller);
-      if (controller.snapshot.viewport === before) return false;
+      if (!this.#fit(instance, controller)) return false;
+      if (this.#drawnLine.has(instance) && controller.snapshot.viewport === before) return false;
     }
     this.#publish(instance, controller);
     return true;
