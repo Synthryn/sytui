@@ -1,3 +1,5 @@
+//! What the session worker owns between commits: the engine, the terminal and their pending copies.
+
 use std::sync::Arc;
 use std::sync::Mutex;
 

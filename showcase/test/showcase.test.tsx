@@ -405,7 +405,7 @@ describe("the wait for the terminal's answer", () => {
     );
     const shown = draws;
     // Past the longest the gate waits.
-    await new Promise((resolve) => setTimeout(resolve, 1_700));
+    await view.user.advanceTime(1_700);
     expect(view.frame()).toContain("page");
     expect(draws).toBe(shown);
     await view.unmount();
