@@ -587,19 +587,14 @@ fn patch_link(options: &AnsiEncodeOptions, patch: &SpanPatch, style: AnsiStyle) 
 }
 
 /// Make `want` the open OSC 8 link: close the one open, open the new one. An id missing from
-/// the table writes unlinked text. The id goes with the address, so a terminal takes the parts
-/// of a link that is on several lines, or was repainted in part, for one link.
+/// the table writes unlinked text. The id makes the parts of a link on several lines one link.
 fn write_link(output: &mut String, open: &mut u32, want: u32) {
     if *open == want {
         return;
     }
     close_link(output, open);
     if let Some(target) = sytui_engine_text::link_target(want) {
-        output.push_str("\x1b]8;id=");
-        output.push_str(&want.to_string());
-        output.push(';');
-        output.push_str(&target);
-        output.push_str("\x1b\\");
+        output.extend(["\x1b]8;id=", &want.to_string(), ";", &target, "\x1b\\"]);
         *open = want;
     }
 }

@@ -85,12 +85,21 @@ describe("testing: waiting and input", () => {
   it("returns every match to an AllBy query", async () => {
     view = await render(
       <div>
-        <span>row</span>
-        <span>row</span>
+        <p>row</p>
+        <p>row</p>
       </div>,
     );
     expect(view.getAllByText("row").map((handle) => handle.row)).toEqual([0, 1]);
     expect(() => view?.getByText("row")).toThrow(/matched 2 places/u);
+    // Elements that touch on a line are found each, and as the phrase they make.
+    await view.rerender(
+      <div>
+        <span className="font-bold">all</span>
+        <span>!</span>
+      </div>,
+    );
+    expect(view.getByText("all").bounds).toMatchObject({ row: 0, width: 3 });
+    expect(view.getByText("all!").bounds).toMatchObject({ row: 0, width: 4 });
   });
 
   it("refuses input that would pass without pressing anything", async () => {

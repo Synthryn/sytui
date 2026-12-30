@@ -154,6 +154,12 @@ interface Span {
   readonly column: number;
   readonly width: number;
   readonly text: string;
+  readonly sourceNode?: string | null;
+}
+
+/** A phrase, with the text each element on it shows. */
+interface Run extends Span {
+  readonly parts: readonly Span[];
 }
 
 /** Cells of text more than this far apart are separate items, not one phrase. */
@@ -166,24 +172,34 @@ const MAX_PHRASE_GAP = 1;
 const LINE_GLYPHS = /^[│┃┆┇┊┋║▐▌▄▀\u{E0B4}\u{E0B6}]+$/u;
 
 /** Graphemes joined into the phrases a user reads. */
-function runsOf(app: SytuiApp<null>): readonly Span[] {
+function runsOf(app: SytuiApp<null>): readonly Run[] {
   const ordered = (app.textSelection?.snapshot.frame?.spans ?? [])
     .filter((span) => !LINE_GLYPHS.test(span.text))
     .toSorted((a, b) => a.row - b.row || a.column - b.column);
-  const runs: Span[] = [];
+  const runs: Run[] = [];
   for (const span of ordered) {
     const last = runs.at(-1);
     const end = last === undefined ? 0 : last.column + last.width;
     if (last !== undefined && last.row === span.row && span.column - end <= MAX_PHRASE_GAP) {
-      const gap = " ".repeat(span.column - end);
-      runs[runs.length - 1] = {
-        ...last,
-        width: span.column + span.width - last.column,
-        text: `${last.text}${gap}${span.text}`,
-      };
-    } else runs.push(span);
+      const part = last.parts.at(-1);
+      const parts =
+        part !== undefined && part.sourceNode === span.sourceNode
+          ? [...last.parts.slice(0, -1), joined(part, span)]
+          : [...last.parts, span];
+      runs[runs.length - 1] = { ...joined(last, span), parts };
+    } else runs.push({ ...span, parts: [span] });
   }
   return runs;
+}
+
+/** `first` and the `next` span on its row as one. */
+function joined(first: Span, next: Span): Span {
+  const gap = " ".repeat(next.column - first.column - first.width);
+  return {
+    ...first,
+    width: next.column + next.width - first.column,
+    text: `${first.text}${gap}${next.text}`,
+  };
 }
 
 export function frameText(app: SytuiApp<null>): string {
@@ -237,8 +253,10 @@ function queryAllText(
   text: TextMatcher,
   options: TextQueryOptions = {},
 ): TestHandle[] {
+  const found = (span: Span): boolean => matches(span.text, text, options.exact ?? true);
+  // Elements that touch on a line read as one phrase; each still has a text of its own.
   return runsOf(app)
-    .filter((span) => matches(span.text, text, options.exact ?? true))
+    .flatMap((run): readonly Span[] => (found(run) ? [run] : run.parts.filter(found)))
     .map((span) =>
       Object.freeze({
         nodeId: null,

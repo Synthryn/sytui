@@ -11,7 +11,7 @@ const SIZE = { columns: 40, rows: 10 };
 function page(props: Record<string, unknown> = {}) {
   return h(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     h("text", null, " "),
     h(TooltipTrigger, props, h(Button, { id: "a" }, "alpha"), h(Tooltip, null, "tip-a")),
     h(TooltipTrigger, props, h(Button, { id: "b" }, "beta"), h(Tooltip, null, "tip-b")),
@@ -76,7 +76,7 @@ describe("Tooltip", () => {
     const text = "a tooltip long enough that one line of the screen cannot hold it";
     const element = h(
       "view",
-      { className: "flex-col" },
+      { className: "flex flex-col" },
       h("text", null, " "),
       h("text", null, " "),
       h("text", null, " "),
@@ -179,7 +179,7 @@ describe("Tooltip", () => {
     const view = await mount(
       h(
         "view",
-        { className: "flex-col" },
+        { className: "flex flex-col" },
         h("text", null, "row0"),
         h(
           TooltipTrigger,

@@ -32,7 +32,7 @@ const place = (handle: {
 
 /** The control has one empty row of its parent above and below it; a click on each is a click beside the glyph. */
 const around = (control: ReactElement): ReactElement =>
-  h("div", { className: "flex-col w-[40ch] py-1" }, control);
+  h("div", { className: "flex flex-col w-[40ch] py-1" }, control);
 
 async function clicksAround(
   control: ReactElement,
@@ -81,7 +81,7 @@ describe("hit target", () => {
     const counts = await clicksAround(
       h(
         RadioGroup,
-        { "aria-label": "Plan", className: "flex-col py-1" },
+        { "aria-label": "Plan", className: "flex flex-col py-1" },
         h(Radio, { value: "a", "aria-label": "A", onPress: () => log.push("press") }),
       ),
       filled,
@@ -180,7 +180,7 @@ describe("hit target", () => {
         name,
       );
     const view = await mount(
-      h("div", { className: "flex-col w-[40ch]" }, small("a"), small("b"), small("c")),
+      h("div", { className: "flex flex-col w-[40ch]" }, small("a"), small("b"), small("c")),
       { painted: true, tailwind: { theme: componentThemeCss() } },
     );
     for (const name of ["a", "b", "c"]) {
@@ -195,7 +195,7 @@ describe("hit target", () => {
     const view = await mount(
       h(
         "div",
-        { className: "flex-col w-[40ch]" },
+        { className: "flex flex-col w-[40ch]" },
         h("span", null, "above"),
         h(
           Button,
@@ -238,7 +238,7 @@ describe("hit target", () => {
     const view = await mount(
       h(
         "div",
-        { className: "flex-col w-[40ch]" },
+        { className: "flex flex-col w-[40ch]" },
         h(
           Menu,
           { "aria-label": "Edit", onAction: (key) => log.push(String(key)) },

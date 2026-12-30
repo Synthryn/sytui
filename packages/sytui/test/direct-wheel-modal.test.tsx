@@ -11,7 +11,7 @@ const SIZE = { columns: 40, rows: 14 };
 
 const rows = (prefix: string, count: number): ReactElement[] =>
   Array.from({ length: count }, (_, index) =>
-    h("text", { key: index }, `${prefix}${String(index).padStart(2, "0")}`),
+    h("text", { key: index, className: "block" }, `${prefix}${String(index).padStart(2, "0")}`),
   );
 
 interface PageOptions {
@@ -34,7 +34,7 @@ function page({ triggerInsideList = false, body = null }: PageOptions = {}): Rea
   );
   return h(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     triggerInsideList ? null : trigger,
     h(
       "view",

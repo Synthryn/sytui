@@ -1,5 +1,6 @@
 //! Lines worked out by hand from the CSS rules for inline formatting.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use super::super::model::{
@@ -462,6 +463,55 @@ fn a_word_no_line_holds_shows_past_the_block_it_is_in() {
     assert_eq!(content(LayoutOverflowWrap::BreakWord, false), 5);
     // `truncate` cuts the line inside the block.
     assert_eq!(content(LayoutOverflowWrap::Normal, true), 5);
+}
+
+#[test]
+fn text_left_alone_in_its_block_loses_the_lines_it_shared() {
+    let kept = Rc::new(text(4, "tails one two"));
+    let request = |bold: bool| {
+        let mut only = block(if bold { vec![span(2, vec![text(3, "bold ")])] } else { Vec::new() });
+        only.children.push(Rc::clone(&kept));
+        page(only, 10)
+    };
+    let (adapter, mut cache) = (LayoutAdapter::new(), LayoutCache::new());
+    let shared = adapter.solve_incremental(&request(true), &mut cache, &[]).expect("first");
+    assert!(shared.placements.fragments(4).is_some());
+    // "tails" stood behind "bold": the same box, on other cells than alone.
+    let alone = adapter.solve_incremental(&request(false), &mut cache, &[1]).expect("removed");
+    assert_eq!(rect(&alone, 4), rect(&shared, 4));
+    assert!(alone.placements.fragments(4).is_none());
+}
+
+/// Counts the letters it is asked to measure.
+#[derive(Debug, Default)]
+struct Counting(Cell<usize>);
+
+impl LineMeasure for Counting {
+    fn advance(&self, text: &str) -> f32 {
+        self.0.set(self.0.get() + text.len());
+        text.chars().map(|_| 1.0).sum()
+    }
+
+    fn key(&self) -> u64 {
+        8
+    }
+}
+
+#[test]
+fn a_long_line_is_measured_in_proportion_to_its_words() {
+    let measured = |words: usize| {
+        let counting = Rc::new(Counting::default());
+        let mut long = text(2, &"word ".repeat(words));
+        if let Some(text) = long.text.as_mut() {
+            text.measure = Some(TextMeasure(Rc::<Counting>::clone(&counting)));
+        }
+        // Wide enough for all of it, as a flex row asks for its widest line.
+        let columns = u32::try_from(6 * words).expect("columns");
+        solve(block(vec![long, span(3, vec![text(4, "end")])]), columns);
+        counting.0.get()
+    };
+    let (short, long) = (measured(100), measured(1000));
+    assert!(long <= 11 * short, "{short} letters for 100 words, {long} for 1000");
 }
 
 #[test]

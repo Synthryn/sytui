@@ -144,7 +144,7 @@ const doc: ComponentDoc = {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex-col w-full"',
+      default: '"flex flex-col w-full"',
       description: "Replaces the default utilities.",
     },
     {

@@ -13,7 +13,11 @@ async function mount(element: ReactElement, columns = 30, rows = 10): Promise<Re
 
 const rows = (count: number): ReactElement[] =>
   Array.from({ length: count }, (_, index) =>
-    createElement("text", { key: index }, `row${String(index).padStart(2, "0")}`),
+    createElement(
+      "text",
+      { key: index, className: "block" },
+      `row${String(index).padStart(2, "0")}`,
+    ),
   );
 
 const watched = (events: LayoutEvent[]): ReactElement =>

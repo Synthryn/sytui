@@ -354,7 +354,7 @@ describe("sytui public facade", () => {
       ...appOptions(input, output),
       element: createElement(
         "view",
-        { className: "flex-col" },
+        { className: "flex flex-col" },
         createElement(Button, { size: "small" }, "first"),
         createElement(Button, { size: "small" }, "second"),
       ),
@@ -460,7 +460,7 @@ describe("sytui public facade", () => {
       },
       element: createElement(
         "view",
-        { className: "flex-col" },
+        { className: "flex flex-col" },
         createElement(Button, { size: "small" }, "first"),
         createElement(Button, { size: "small" }, "second"),
       ),
