@@ -123,7 +123,28 @@ impl SplitFooter {
     /// The footer is on a screen of `size` now.
     pub(super) fn place(&mut self, size: (u16, u16)) {
         self.placed = Some(size);
+        self.cut = false;
         self.since = Since::only(size);
+    }
+
+    /// As `leave`, after a write that was cut short: the cursor is on some row of the footer, which
+    /// ends at the foot of the screen if it did before.
+    pub(super) fn leave_cut(&self, (_, rows): (u16, u16), clear: bool) -> Vec<u8> {
+        let height = self.height(rows);
+        let mut out = b"\x1b[0m".to_vec();
+        if self.at_bottom {
+            bytes::to_foot(&mut out);
+        }
+        if !clear {
+            // From any of its rows, these lead below it.
+            let below = if self.at_bottom { 1 } else { usize::from(height) };
+            out.push(b'\r');
+            out.extend(std::iter::repeat_n(b'\n', below));
+            return out;
+        }
+        bytes::to_top(&mut out, if self.at_bottom { height - 1 } else { 0 });
+        out.extend_from_slice(CLEAR_BELOW);
+        out
     }
 
     /// The terminal has `size` now. A print that found another screen than it was laid out for may

@@ -69,6 +69,9 @@ pub(crate) struct SplitFooter {
     settings: SplitFooterSettings,
     /// Terminal columns and rows of the last operation; `None` until the footer is on screen.
     placed: Option<(u16, u16)>,
+    /// Whether a write that was cut short left it at an unknown row, for an exit without a further
+    /// frame.
+    cut: bool,
     /// The sizes the terminal had since.
     since: Since,
     /// Whether the footer's top row is known to be `terminal rows - footer rows`.
@@ -400,7 +403,11 @@ impl SplitFooter {
     /// Leave the terminal below a kept footer, or on the erased rows of a cleared one.
     fn leave(&mut self, size: (u16, u16), clear: bool) -> Vec<u8> {
         let Some(placed) = self.placed else {
-            return Vec::new();
+            return if std::mem::take(&mut self.cut) {
+                self.leave_cut(size, clear)
+            } else {
+                Vec::new()
+            };
         };
         let mut out = b"\x1b[0m".to_vec();
         if !self.stands(size) {
@@ -642,7 +649,12 @@ impl NativeTerminal {
         if let Err(error) = &written {
             self.split_footer = before;
             if cut(error) {
+                let placed =
+                    self.split_footer.as_ref().is_some_and(|footer| footer.placed.is_some());
                 self.displace_split_footer();
+                if let Some(footer) = &mut self.split_footer {
+                    footer.cut |= placed;
+                }
             }
         }
         written
@@ -664,6 +676,7 @@ impl NativeTerminal {
                 footer.above = Above::Unknown;
             }
             footer.placed = None;
+            footer.cut = false;
             footer.repaint = true;
         }
     }
