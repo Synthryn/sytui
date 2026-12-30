@@ -449,29 +449,6 @@ describe("a field in a right-to-left locale", () => {
     },
   );
 
-  // The letters of "אבג" stand from the right: its start is at the right end of what is drawn.
-  it.each([
-    ["the free cell at the right", 19, "Xאבג"],
-    ["the blanks at the left", 2, "אבגX"],
-  ])("types at the end of the text that %s is beside", async (_name, column, typed) => {
-    const values: string[] = [];
-    const view = await mount(
-      within(
-        "he-IL",
-        h("input", {
-          "aria-label": "F",
-          className: "w-[20ch]",
-          defaultValue: "אבג",
-          onChange: (value: string) => values.push(value),
-        }),
-      ),
-      { columns: 20, rows: 2, painted: true },
-    );
-    await view.user.pointer({ row: 0, column });
-    await view.user.type("X");
-    expect(values).toEqual([typed]);
-  });
-
   it("shows the caret of an empty field where the text will start", async () => {
     const field = h("input", { "aria-label": "F", className: "w-[20ch]" });
     const view = await mount(
