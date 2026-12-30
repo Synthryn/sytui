@@ -108,13 +108,20 @@ const TOLERATED_ROUTE_REJECTIONS: ReadonlySet<string> = new Set([
 /**
  * An unroutable event is not fatal; record why in the SYTUI_LOG file, never on the TTY. A terminal
  * reply or resize that arrives before the first frame has nothing to route to and is not something
- * the user did, so it is a debug record; a rejected key, pointer or paste is a warning.
+ * the user did, and a release the host tracked no press for (an element's own pointer handlers
+ * took the press) dispatched nothing: both are debug records. A rejected key, pointer or paste is a
+ * warning.
  */
-export function tolerateNativeRouteRejection(error: InteractionError, input: string): void {
+export function tolerateNativeRouteRejection(
+  error: InteractionError,
+  input: string,
+  release = false,
+): void {
   if (!TOLERATED_ROUTE_REJECTIONS.has(error.code)) {
     throw interactionFailureOf(error);
   }
-  const level = input === "reply" || input === "resize" ? "debug" : "warn";
+  const untracked = release && error.received[0] === "none";
+  const level = untracked || input === "reply" || input === "resize" ? "debug" : "warn";
   logEvent(level, "sytui.native.route-rejected", {
     code: error.code,
     input,
@@ -146,7 +153,12 @@ function recordNativeRecordRouteReceipts(
     const sourceIndex = routableIndexes[index];
     if (sourceIndex === undefined) throw new Error("native input record route has no source index");
     if (!result.ok) {
-      tolerateNativeRouteRejection(result.error, records[index]?.event.type ?? "unknown");
+      const event = records[index]?.event;
+      tolerateNativeRouteRejection(
+        result.error,
+        event?.type ?? "unknown",
+        event?.type === "mouse" && event.action === "release",
+      );
     } else if (routableBelongsToRead[index]) {
       const entry = pendingEntries.find((candidate) => candidate.sourceIndex === sourceIndex);
       if (entry !== undefined) entry.receipt = result.value;

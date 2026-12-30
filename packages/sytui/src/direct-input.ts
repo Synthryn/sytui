@@ -96,7 +96,8 @@ export interface DirectInput extends LinearFieldSource {
   focus(node: bigint): void;
   /**
    * After a commit: the focused input whose app-controlled value was replaced since its last edit
-   * takes its caret to the end of the new text, as a DOM value assignment does. True when it moved.
+   * takes its caret to the end of the new text, as a DOM value assignment does, and a multiline one
+   * whose box was laid out at a new size scrolls to its caret. True when the input changed.
    */
   sync(): boolean;
   /** Ends any IME composition and drops the focus of the input that lost native focus. */
@@ -395,10 +396,18 @@ class Input implements DirectInput {
     const node = this.#graph.focusedNode();
     const instance = node === null ? null : this.#editable(node);
     const controller = instance === null ? undefined : this.#controllers.get(instance);
-    if (instance === null || controller === undefined || !this.#replaced(instance, controller))
-      return false;
-    const current = controlled(instance) ?? "";
-    this.#restore(controller, current, current.length);
+    if (instance === null || controller === undefined) return false;
+    if (this.#replaced(instance, controller)) {
+      const current = controlled(instance) ?? "";
+      this.#restore(controller, current, current.length);
+    } else {
+      // A multiline box laid out or resized since the last publish wraps anew: the view follows
+      // the caret into it.
+      if (instance.props.multiline !== true) return false;
+      const before = controller.snapshot.viewport;
+      this.#fit(instance, controller);
+      if (controller.snapshot.viewport === before) return false;
+    }
     this.#publish(instance, controller);
     return true;
   }

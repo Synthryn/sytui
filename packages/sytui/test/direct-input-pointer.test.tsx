@@ -343,11 +343,12 @@ describe("wheel over a TextArea", () => {
       },
     );
     mounted = view;
-    const line = view.getByText("line 0");
-    await view.user.scroll(line, 3);
-    expect(view.frame()).not.toContain("line 0");
-    expect(view.frame()).toContain("line 3");
-    await view.user.scroll(view.getByText("line 3"), -3);
-    expect(view.frame()).toContain("line 0");
+    // Focused at mount, so the view starts where the caret is: at the end of the value.
+    const line = view.getByText("line 11");
+    await view.user.scroll(line, -3);
+    expect(view.frame()).not.toContain("line 11");
+    expect(view.frame()).toContain("line 5");
+    await view.user.scroll(view.getByText("line 5"), 3);
+    expect(view.frame()).toContain("line 11");
   });
 });
