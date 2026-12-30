@@ -10,8 +10,14 @@ miri() { cargo +nightly-2026-09-21 miri test --locked --all-features "$@"; }
 
 miri -p sytui-frontend
 miri -p sytui-protocol --lib
-miri -p sytui-native-session --lib -- session::worker
-# The pure modules of the terminal crate.
+# Tests that lay out a scene stay out: taffy tags its pointers with plain integers, which strict
+# provenance refuses, and drawing the scene takes the interpreter too long.
+miri -p sytui-native-session --lib -- session::worker \
+  --skip worker::commit::output:: --skip worker::footer_redraw:: --skip worker::input:: \
+  --skip the_follow_up_that_lands_the_last_picture_publishes_that_none_is_pending
+# The pure modules of the terminal crate. The clipboard test stays out: it must send more than the
+# megabyte that is kept, and the interpreter needs more than ten minutes for that.
 miri -p sytui-terminal --lib -- capabilit capability_ child_vt cursor_position_probe:: \
   geometry_probe:: graphics_resource:: key:: motion:: passthrough:: probe_ route:: sha256:: \
-  terminal_placement:: terminal_residency::
+  terminal_placement:: terminal_residency:: \
+  --skip a_long_clipboard_write_is_kept_and_an_endless_one_is_dropped

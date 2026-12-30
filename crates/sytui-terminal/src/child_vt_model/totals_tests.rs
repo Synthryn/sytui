@@ -2,6 +2,12 @@ use super::totals::RECOUNTS;
 use super::{ChildVtModel, ChildVtModelLimits};
 use crate::{ChildVtParser, parse_child_vt};
 
+/// How much of `full` a test sends: Miri runs it thousands of times slower and gets `least`, which
+/// still passes the limit under test.
+const fn amount(full: usize, least: usize) -> usize {
+    if cfg!(miri) { least } else { full }
+}
+
 fn feed(model: &mut ChildVtModel, output: &str) {
     model.apply_feed(parse_child_vt(output.as_bytes())).expect("child output");
 }
@@ -19,13 +25,13 @@ fn repeated_marks_stop_growing_a_cell_and_the_child_goes_on() {
         model.apply_feed(parser.feed(output.as_bytes())).expect("child output");
     };
     send(&mut model, "a\u{301}");
-    for _ in 0..200 {
+    for _ in 0..amount(200, 2) {
         send(&mut model, "\x1b[512b");
     }
     assert_eq!(cell_text(&model, 0).len(), 63);
     feed(&mut model, "b");
     assert_eq!(cell_text(&model, 1), "b");
-    feed(&mut model, &format!("\x1b[1;3Hx{}", "\u{301}".repeat(1_000)));
+    feed(&mut model, &format!("\x1b[1;3Hx{}", "\u{301}".repeat(amount(1_000, 40))));
     assert_eq!(cell_text(&model, 2).len(), 63);
 }
 
@@ -46,7 +52,8 @@ fn at_the_byte_limit_old_history_goes_and_recounts_stay_rare() {
     let limits = ChildVtModelLimits { max_bytes: 4_096, ..ChildVtModelLimits::DEFAULT };
     let mut model = ChildVtModel::with_limits(8, 2, limits).expect("model");
     let line = format!("a{}\r\n", "\u{301}".repeat(30));
-    for _ in 0..200 {
+    // 67 lines reach the limit.
+    for _ in 0..amount(200, 80) {
         feed(&mut model, &line);
     }
     assert!(model.retained_bytes() <= 4_096);
@@ -63,9 +70,9 @@ fn at_the_byte_limit_old_history_goes_and_recounts_stay_rare() {
 fn scrolling_a_row_heavy_with_combining_marks_adds_no_bytes() {
     let limits = ChildVtModelLimits { max_bytes: 2_048, ..ChildVtModelLimits::DEFAULT };
     let mut model = ChildVtModel::with_limits(2, 2, limits).expect("visible cells");
-    feed(&mut model, &format!("a{}", "\u{301}".repeat(1_000)));
+    feed(&mut model, &format!("a{}", "\u{301}".repeat(amount(1_000, 40))));
     RECOUNTS.set(0);
-    feed(&mut model, &"\r\n".repeat(200));
+    feed(&mut model, &"\r\n".repeat(amount(200, 40)));
     assert_eq!(RECOUNTS.get(), 0, "scrolled rows were charged as new bytes");
     assert_eq!(model.retained_bytes(), 63, "the row moves into history whole");
 }
