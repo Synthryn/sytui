@@ -20,6 +20,8 @@ const DEFAULT_BUDGET: usize = 4 << 20;
 const MAX_DEVICE_SIZE: f32 = 1024.0;
 /// Largest composed image edge in pixels.
 const MAX_IMAGE_EDGE: i32 = 16_384;
+/// Blank pixels kept on each side of an outline's bitmap.
+const OUTLINE_MARGIN: i32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct GlyphKey {
@@ -214,10 +216,10 @@ fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitm
     }
     let Some(path) = sink.0.finish() else { return empty_bitmap() };
     let b = path.bounds();
-    let left = i32::saturating_from(b.left().floor()) - 1;
-    let top = i32::saturating_from(b.top().floor()) - 1;
-    let right = i32::saturating_from(b.right().ceil()) + 1;
-    let bottom = i32::saturating_from(b.bottom().ceil()) + 1;
+    let left = i32::saturating_from(b.left().floor()) - OUTLINE_MARGIN;
+    let top = i32::saturating_from(b.top().floor()) - OUTLINE_MARGIN;
+    let right = i32::saturating_from(b.right().ceil()) + OUTLINE_MARGIN;
+    let bottom = i32::saturating_from(b.bottom().ceil()) + OUTLINE_MARGIN;
     let (Ok(width), Ok(height)) = (u32::try_from(right - left), u32::try_from(bottom - top)) else {
         return empty_bitmap();
     };
@@ -265,18 +267,81 @@ pub fn rasterize(
     color: [u8; 4],
     scale: f32,
 ) -> Option<RasterText> {
-    let px = text.size() * scale;
-    if !scale.is_finite() || scale <= 0.0 || px > MAX_DEVICE_SIZE {
-        return None;
-    }
-    let quant = |v: f32| u32::saturating_from((v * 64.0).round());
-    let mut placed: Vec<(i32, i32, Arc<GlyphBitmap>)> = Vec::with_capacity(text.glyphs().len());
-    let mut bounds = (
+    let placed = place(atlas, text, scale)?;
+    let line = (
         0,
         i32::saturating_from((-text.ascent() * scale).floor()),
         i32::saturating_from((text.advance() * scale).ceil()),
         i32::saturating_from((text.descent() * scale).ceil()),
     );
+    let bounds = placed.iter().fold(line, |bounds, (gx, gy, bitmap)| {
+        (
+            bounds.0.min(*gx),
+            bounds.1.min(*gy),
+            bounds.2.max(gx + i32::saturating_from(bitmap.width)),
+            bounds.3.max(gy + i32::saturating_from(bitmap.height)),
+        )
+    });
+    let (w, h) = (bounds.2 - bounds.0, bounds.3 - bounds.1);
+    if w <= 0 || h <= 0 || w > MAX_IMAGE_EDGE || h > MAX_IMAGE_EDGE {
+        return None;
+    }
+    let (width, height) = (u32::try_from(w).ok()?, u32::try_from(h).ok()?);
+    let mut rgba = vec![0u8; width as usize * height as usize * 4];
+    for (gx, gy, bitmap) in &placed {
+        blend(&mut rgba, width, (gx - bounds.0, gy - bounds.1), bitmap, color);
+    }
+    Some(RasterText { origin_x: bounds.0, origin_y: bounds.1, width, height, rgba })
+}
+
+/// The device pixels the glyphs of a line touch, relative to its origin as in [`RasterText`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InkBounds {
+    /// First column with ink.
+    pub left: i32,
+    /// First row with ink (negative above the baseline).
+    pub top: i32,
+    /// The column after the last one with ink.
+    pub right: i32,
+    /// The row after the last one with ink.
+    pub bottom: i32,
+}
+
+/// Where [`rasterize`] draws the glyphs of `text`, without composing them; `None` when it draws
+/// none.
+pub fn ink_bounds(atlas: &mut GlyphAtlas, text: &ShapedText, scale: f32) -> Option<InkBounds> {
+    place(atlas, text, scale)?
+        .iter()
+        .map(|(gx, gy, bitmap)| {
+            let margin = if bitmap.color { 0 } else { OUTLINE_MARGIN };
+            InkBounds {
+                left: gx + margin,
+                top: gy + margin,
+                right: gx + i32::saturating_from(bitmap.width) - margin,
+                bottom: gy + i32::saturating_from(bitmap.height) - margin,
+            }
+        })
+        .reduce(|all, glyph| InkBounds {
+            left: all.left.min(glyph.left),
+            top: all.top.min(glyph.top),
+            right: all.right.max(glyph.right),
+            bottom: all.bottom.max(glyph.bottom),
+        })
+}
+
+/// The bitmap of each glyph of `text` that draws something, and its left and top edge relative to
+/// the line origin; `None` for a scale that cannot be drawn.
+fn place(
+    atlas: &mut GlyphAtlas,
+    text: &ShapedText,
+    scale: f32,
+) -> Option<Vec<(i32, i32, Arc<GlyphBitmap>)>> {
+    let px = text.size() * scale;
+    if !scale.is_finite() || scale <= 0.0 || px > MAX_DEVICE_SIZE {
+        return None;
+    }
+    let quant = |v: f32| u32::saturating_from((v * 64.0).round());
+    let mut placed = Vec::with_capacity(text.glyphs().len());
     for glyph in text.glyphs() {
         // A grapheme no face covers draws nothing rather than a missing-glyph box.
         if glyph.glyph == 0 {
@@ -300,24 +365,9 @@ pub fn rasterize(
         }
         let gx = i32::saturating_from(ix) + bitmap.left;
         let gy = i32::saturating_from((glyph.y * scale).round()) + bitmap.top;
-        bounds = (
-            bounds.0.min(gx),
-            bounds.1.min(gy),
-            bounds.2.max(gx + i32::saturating_from(bitmap.width)),
-            bounds.3.max(gy + i32::saturating_from(bitmap.height)),
-        );
         placed.push((gx, gy, bitmap));
     }
-    let (w, h) = (bounds.2 - bounds.0, bounds.3 - bounds.1);
-    if w <= 0 || h <= 0 || w > MAX_IMAGE_EDGE || h > MAX_IMAGE_EDGE {
-        return None;
-    }
-    let (width, height) = (u32::try_from(w).ok()?, u32::try_from(h).ok()?);
-    let mut rgba = vec![0u8; width as usize * height as usize * 4];
-    for (gx, gy, bitmap) in &placed {
-        blend(&mut rgba, width, (gx - bounds.0, gy - bounds.1), bitmap, color);
-    }
-    Some(RasterText { origin_x: bounds.0, origin_y: bounds.1, width, height, rgba })
+    Some(placed)
 }
 
 fn div255(v: u32) -> u32 {

@@ -17,7 +17,9 @@ use super::direct_groups::{
     DirectGroups, direct_group_opacity_coverage, direct_raster_groups,
     opacity_orders_covered_by_context,
 };
-use super::{SurfaceGrid, context_entries, drawn_text_orders, first_painter_position};
+use super::{
+    SurfaceGrid, context_entries, context_surface, drawn_text_orders, first_painter_position,
+};
 use crate::{
     EngineError, FramePipelineError, GraphicsBudget, GraphicsFramePlacement, GraphicsFramePlan,
     PaintOrder, PaintRect, PixelGeometry,
@@ -62,7 +64,7 @@ pub(super) fn raster_candidates<'p, 'o>(
         if !super::super::lowering::context_has_raster_output(context, order, text) {
             continue;
         }
-        let bounds = grid.surface(context.bounds())?;
+        let bounds = context_surface(context, order, text, grid)?;
         let holes = holes(direct_graphics, order, context.context(), bounds);
         let key = raster_key(
             context_entries(context, order),

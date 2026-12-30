@@ -79,6 +79,9 @@ pub(crate) fn derive_graphics_plan_with_budget(
         .flat_map(|context| context.source_orders().iter().copied())
         .collect::<BTreeSet<_>>();
     let geometry = grid.geometry;
+    if profile.raster.is_supported() {
+        resources.text.find_drawn(&order, resources.cache)?;
+    }
     let (direct_graphics, cell_interiors) = if profile.raster.is_supported() {
         direct_groups_within_budget(
             &order,
@@ -581,6 +584,19 @@ pub(super) fn align_to_cells(
         u32::try_from(right - left).map_err(|_| overflow())?,
         u32::try_from(bottom - top).map_err(|_| overflow())?,
     ))
+}
+
+/// The surface of a promoted context: its boxes and all the ink of the texts it draws.
+fn context_surface(
+    context: &RasterPromotionContext,
+    order: &PaintOrder<'_>,
+    text: &TextRaster<'_>,
+    grid: SurfaceGrid<'_>,
+) -> Result<PaintRect, FramePipelineError> {
+    let bounds = context_entries(context, order)
+        .filter_map(|entry| text.drawn(entry))
+        .fold(context.bounds(), |surface, drawn| drawn.grow(surface));
+    grid.surface(bounds)
 }
 
 /// Paint entries a promoted context owns, in stacking order.

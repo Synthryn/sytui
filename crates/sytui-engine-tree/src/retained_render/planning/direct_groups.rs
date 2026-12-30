@@ -2,7 +2,7 @@
 
 use super::{
     BTreeMap, BTreeSet, DirectRasterGroup, FramePipelineError, PaintNode, PaintOrder, PaintRect,
-    SurfaceGrid, TextRaster, cell_filled_boxes, direct_graphics_required,
+    SurfaceGrid, TextRaster, cell_filled_boxes, context_surface, direct_graphics_required,
     effective_context_opacity, graphics_node_bounds, opacity_owner_context, opacity_path,
     promotion_context_admitted, split_group, union_rect,
 };
@@ -39,7 +39,7 @@ pub(super) fn direct_raster_groups<'a>(
         .iter()
         .filter(|context| promotion_context_admitted(context, promotion, order, text))
     {
-        let bounds = grid.surface(context.bounds())?;
+        let bounds = context_surface(context, order, text, grid)?;
         surfaces.extend(context.source_orders().iter().copied());
         surface_bounds.extend(context.source_orders().iter().map(|source| (*source, bounds)));
     }
