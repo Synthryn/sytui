@@ -41,7 +41,8 @@ describe("focus and state colours on filled controls on cells", () => {
       column(
         h(
           Button,
-          { size: "small" },
+          // A secondary row takes the focus fill; a filled variant keeps its own.
+          { size: "small", variant: "secondary" },
           h("span", { className: "text-success" }, "ready"),
           h("span", null, "label"),
           h(Keyboard, null, "k"),

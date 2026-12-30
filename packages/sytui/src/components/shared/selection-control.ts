@@ -1,5 +1,5 @@
 import { REQUIRED_MARKER } from "../label/label.ts";
-import { useNoColor } from "../../react/root-context.ts";
+import { useNoColor, type Drawing } from "../../react/root-context.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "./events.ts";
@@ -78,6 +78,12 @@ export interface UseSelectionControlInput {
 }
 
 /**
+ * A state the author holds on the control, to show it: the mark is drawn from the render values, so
+ * the attribute has to reach them, as it reaches the `data-*` classes of other controls.
+ */
+const held = (props: object, attribute: string): boolean => Reflect.has(props, attribute);
+
+/**
  * Interaction of a selection control. The host presses on Enter as well as Space; a checkbox,
  * switch or radio activates on Space only (as in React Aria), so Enter is stopped here.
  */
@@ -123,10 +129,10 @@ export function useSelectionControl(input: UseSelectionControlInput): SelectionC
     hostProps: { ...focusable.focusableProps, ...pressProps, ...hoverProps },
     ref: focusable.ref,
     handle: focusable.handle,
-    isHovered,
-    isPressed,
+    isHovered: isHovered || held(props, "data-hovered"),
+    isPressed: isPressed || held(props, "data-pressed"),
     isFocused: focusable.isFocused,
-    isFocusVisible: focusable.isFocusVisible,
+    isFocusVisible: focusable.isFocusVisible || held(props, "data-focus-visible"),
   };
 }
 
@@ -153,6 +159,15 @@ export interface UseSelectionRootInput<Values extends RenderValues> {
   /** The corner class a `SelectionIndicator` follows. */
   indicatorRadius?: string;
 }
+
+/**
+ * Keyboard focus underlines the label where the mark wears no ring: on one row of cells, and where the
+ * mark is a text glyph.
+ */
+export const focusCue = (className: string, drawing: Drawing, glyphs: SelectionGlyphSet): string =>
+  drawing === "cells" || glyphs === "ascii"
+    ? `${className} data-[focus-visible]:underline`
+    : className;
 
 /**
  * The signs after a label: that of a required field, and without colour `!` for an invalid one,

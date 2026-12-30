@@ -8,6 +8,8 @@ import {
   SELECTION_GLYPHS,
   useSelectionControl,
   useSelectionRoot,
+  focusCue,
+  useStateMarker,
   type SelectionGlyphSet,
   type SelectionInteractionProps,
 } from "../shared/selection-control.ts";
@@ -23,6 +25,7 @@ export interface SwitchRenderProps extends RenderValues {
   isFocusVisible: boolean;
   isDisabled: boolean;
   isReadOnly: boolean;
+  isInvalid: boolean;
 }
 
 export interface SwitchProps extends SelectionInteractionProps, RenderProps<SwitchRenderProps> {
@@ -31,6 +34,8 @@ export interface SwitchProps extends SelectionInteractionProps, RenderProps<Swit
   defaultSelected?: boolean;
   isDisabled?: boolean;
   isReadOnly?: boolean;
+  /** Shows the switch in the error colour; a `Form` does not submit while it is set. */
+  isInvalid?: boolean;
   /** Takes focus when it mounts. */
   autoFocus?: boolean;
   /** Keeps it focusable by ref but off the Tab walk. */
@@ -53,7 +58,7 @@ export interface SwitchProps extends SelectionInteractionProps, RenderProps<Swit
 export const SwitchContext = createSlotContext<SwitchProps, DirectHandle>();
 
 const SWITCH_CLASS_NAME =
-  "inline-flex flex-row items-center gap-1 text-foreground data-[focus-visible]:underline data-[disabled]:text-muted-foreground";
+  "inline-flex flex-row items-center gap-1 text-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
 
 export function Switch(props: SwitchProps): ReactElement {
   const [merged, ref] = useContextProps(props, SwitchContext);
@@ -72,11 +77,12 @@ export function Switch(props: SwitchProps): ReactElement {
     onActivate: () => toggle.toggle(),
     ref,
   });
-  useValueField({
+  const validity = useValueField({
     name: merged.name,
     isDisabled,
     isReadOnly,
     isRequired: false,
+    isInvalid: merged.isInvalid,
     value: isSelected ? (merged.value ?? "on") : undefined,
     reset: () => {
       toggle.setSelected(toggle.defaultSelected);
@@ -84,6 +90,7 @@ export function Switch(props: SwitchProps): ReactElement {
     focus: () => control.handle.current?.focus(),
     element: () => control.handle.current,
   });
+  const isInvalid = merged.isInvalid === true || validity.isInvalid;
   const values: SwitchRenderProps = {
     isSelected,
     isHovered: control.isHovered,
@@ -92,6 +99,7 @@ export function Switch(props: SwitchProps): ReactElement {
     isFocusVisible: control.isFocusVisible,
     isDisabled,
     isReadOnly,
+    isInvalid,
   };
   const drawing = useDrawing();
   const ascii = useAscii();
@@ -99,14 +107,17 @@ export function Switch(props: SwitchProps): ReactElement {
   const glyphs = SELECTION_GLYPHS[glyphSet];
   const tone = isDisabled
     ? "text-muted-foreground"
-    : isSelected
-      ? "text-primary"
+    : isInvalid
+      ? "text-destructive"
+      : isSelected
+        ? "text-primary"
       : "text-foreground";
   return useSelectionRoot({
     role: "switch",
     props: merged,
     values,
-    defaultClassName: SWITCH_CLASS_NAME,
+    defaultClassName: focusCue(SWITCH_CLASS_NAME, drawing, glyphSet),
+    marker: useStateMarker(false, isInvalid),
     indicator:
       glyphSet === "ascii"
         ? createElement(
@@ -114,11 +125,12 @@ export function Switch(props: SwitchProps): ReactElement {
             { key: "indicator", className: tone },
             isSelected ? glyphs.switchOn : glyphs.switchOff,
           )
-        : switchMark({ ...values, isInvalid: false }, drawing),
+        : switchMark(values, drawing),
     control,
     state: {
       "aria-checked": isSelected,
       ...(isReadOnly ? { "aria-readonly": true } : {}),
+      ...(isInvalid ? { isInvalid: true, "aria-invalid": true } : {}),
     },
   });
 }

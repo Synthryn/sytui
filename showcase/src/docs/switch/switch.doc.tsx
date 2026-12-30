@@ -25,6 +25,10 @@ const Disabled = () => (
 const ReadOnly = () => <Switch isReadOnly>Managed by policy</Switch>;
 // #endregion
 
+// #region variant: Invalid
+const Invalid = () => <Switch isInvalid>Accept the terms</Switch>;
+// #endregion
+
 // #region variant: ASCII glyphs
 const ASCIIGlyphs = () => (
   <Switch glyphs="ascii" defaultSelected>
@@ -56,6 +60,11 @@ const doc: ComponentDoc = {
       title: "Read only",
       Demo: ReadOnly,
       source: `const ReadOnly = () => <Switch isReadOnly>Managed by policy</Switch>;`,
+    },
+    {
+      title: "Invalid",
+      Demo: Invalid,
+      source: `const Invalid = () => <Switch isInvalid>Accept the terms</Switch>;`,
     },
     {
       title: "ASCII glyphs",
@@ -91,6 +100,12 @@ const doc: ComponentDoc = {
       type: "boolean",
       default: "false",
       description: "Stays focusable but never changes.",
+    },
+    {
+      name: "isInvalid",
+      type: "boolean",
+      default: "false",
+      description: "Shows it in the error colour; a Form does not submit while it is set.",
     },
     {
       name: "glyphs",
@@ -166,6 +181,7 @@ const doc: ComponentDoc = {
     { name: "isFocusVisible", type: "boolean", description: "It holds focus by keyboard." },
     { name: "isDisabled", type: "boolean", description: "It is disabled." },
     { name: "isReadOnly", type: "boolean", description: "It is read only." },
+    { name: "isInvalid", type: "boolean", description: "It is invalid." },
   ],
   dataAttributes: [
     { name: "data-selected", description: "Present while the switch is on." },
@@ -174,6 +190,7 @@ const doc: ComponentDoc = {
     { name: "data-focus-visible", description: "Present while it holds focus by keyboard." },
     { name: "data-disabled", description: "Present while disabled." },
     { name: "data-readonly", description: "Present while read only." },
+    { name: "data-invalid", description: "Present while invalid." },
   ],
   keys: [
     { key: "Space", action: "Flips the switch." },

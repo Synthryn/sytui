@@ -7,7 +7,8 @@ import { useRefProp } from "../shared/utils.ts";
 import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { useMotionFrame } from "../shared/motion.ts";
 
-const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+// All four rows of dots: the ring stands level with the text and reads as round, not as three dots.
+const FRAMES = ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"] as const;
 const ASCII_FRAMES = ["|", "/", "-", "\\"] as const;
 
 function useFrameGlyph(): { glyph: string | undefined; probe: ReactNode } {

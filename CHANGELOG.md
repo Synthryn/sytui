@@ -140,6 +140,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `ResizablePanelGroup` takes `sizes`, a `ResizablePanel` can be `collapsible`, and a double click on a handle restores the default sizes.
 - `Chip` and `Notice` accept `id`, `ref`, `aria-label` and data attributes.
 - `MARKDOWN_CLASSES.alignStart`, and the notes of `DiffView` in every shipped language.
+- `Switch` takes `isInvalid`, with `data-invalid` and a render value.
 
 ### Changed
 
@@ -209,6 +210,8 @@ All notable changes to SyTUI are documented here. The format follows
 - Toasts that do not fit the window are counted instead of drawn off the screen.
 - Task boxes in Markdown are written `[ ]` and `[✓]` on cells.
 - The "more rows" note of `DiffView` is a button, and each press of the note under a long `CodeBlock` opens more lines.
+- A focused one-row primary or destructive button keeps its fill and shows brackets on cells. Large fields on cells have wider padding, and small controls on pixels have smaller corners.
+- The tracks of `ProgressBar` and `Meter`, skeletons and the spinner's frames are easier to see.
 
 ### Fixed
 
@@ -551,6 +554,10 @@ All notable changes to SyTUI are documented here. The format follows
 - `ErrorBoundary` reports one failure once.
 - `SidebarContent` keeps its id and data attributes, and a sidebar group is named only by a label it has.
 - Rows and tags no longer read their buttons as part of their name.
+- A focused `Switch` on cells keeps its knob, and states set with `data-*` attributes show on checkbox, radio and switch marks.
+- Selected toggles keep their width, a pending icon button shows its spinner, and the current page of a disabled `Pagination` is dimmed.
+- Disabled slider thumbs and colour swatches are dimmed, a narrow `NumberField` keeps both buttons, and a resize grip sits on an unbroken line.
+- A date part keeps its focus colour under the pointer, and a focused chosen day keeps its fill on pixels.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

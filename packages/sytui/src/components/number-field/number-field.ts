@@ -323,7 +323,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     onKeyDown,
     onBlur: () => state.commit(),
     // The text needs room in the group even when a className replaces the defaults.
-    style: { flexGrow: 1, minWidth: "8ch" },
+    style: { flexGrow: 1, minWidth: "4ch" },
   });
 
   // A press steps and leaves the caret in the text.

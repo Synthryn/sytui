@@ -52,7 +52,7 @@ describe("Button pending", () => {
     );
     expect(boxOf("button").width).toBe(idle.width);
     expect(boxOf("button").height).toBe(idle.height);
-    expect(view.frame()).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
+    expect(view.frame()).toMatch(/[\u2800-\u28ff]/u);
     expect(view.frame()).toContain("Saving");
     expect(attrs("button")["aria-busy"]).toBe("true");
     await view.user.press(view.getByRole("button"));
@@ -230,8 +230,9 @@ describe("Tag chip, keycap, toggle, breadcrumbs", () => {
     expect(toggle?.height).toBe(button?.height);
     const off = view.cell("Bold").background;
     await view.user.press(view.getByText("Bold"));
+    // Selection is the fill alone: a bold label would be wider and move its neighbours.
     expect(view.cell("Bold").background).not.toEqual(off);
-    expect(view.cell("Bold").bold).toBe(true);
+    expect(view.cell("Bold").bold).toBe(false);
   });
 
   it("breadcrumbs separate with a chevron by default", async () => {

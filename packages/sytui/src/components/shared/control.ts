@@ -17,16 +17,17 @@ export type TextSize = Exclude<ControlSize, "icon">;
  * - `mixed`: pixel surfaces around the terminal's own text, which can only stand on a row. The box is
  *   two rows drawn around the label's row; the margin is the row its upper half needs.
  * - `cells`: characters only. Three rows, the least that has a middle row.
+ * A small box is one row high: `rounded` is the theme's radius there and would make a pill of it.
  */
 const BOX: Readonly<Record<Drawing, Readonly<Record<ControlSize, string>>>> = {
   pixels: {
-    small: "h-4 rounded",
+    small: "h-4 rounded-sm",
     default: "h-8 rounded-md",
     large: "h-12 rounded-md",
     icon: "h-8 w-[4ch] rounded-md",
   },
   mixed: {
-    small: "h-4 rounded",
+    small: "h-4 rounded-sm",
     default: "mt-4 h-8 rounded-md",
     large: "h-12 rounded-md",
     icon: "mt-4 h-8 w-[4ch] rounded-md",
@@ -55,6 +56,15 @@ export const focusRing = ({ drawing, size }: Control): string =>
   drawing === "cells" && size === "small"
     ? "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[focus-visible]:**:text-ring-foreground data-[focus-visible]:**:data-[slot=keyboard]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline"
     : "data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring";
+
+/**
+ * A filled control one row tall has no room for a ring, and the focus fill would make a destructive
+ * button and a primary one alike: it keeps its fill and is marked by brackets, a line and weight.
+ */
+export const isFilledRow = ({ drawing, size }: Control, filled: boolean): boolean =>
+  filled && drawing === "cells" && size === "small";
+
+export const FILLED_ROW_FOCUS = "data-[focus-visible]:underline data-[focus-visible]:font-bold";
 
 /** A control whose label stands in the middle, whatever height or width the author gives it. */
 export const CENTRED = "inline-flex shrink-0 flex-row items-center justify-center text-center";
@@ -159,5 +169,7 @@ export function fieldOutline({ drawing, size, fewColors }: Control, focus: Field
 }
 
 /** Padding of a field: on cells the border already takes a column on each side. */
-export const fieldPadding = ({ drawing, size, padding }: Control): string =>
-  drawing === "cells" && size !== "small" ? "px-2" : padding;
+export const fieldPadding = ({ drawing, size, padding }: Control): string => {
+  if (drawing !== "cells" || size === "small") return padding;
+  return size === "large" ? "px-4" : "px-2";
+};
