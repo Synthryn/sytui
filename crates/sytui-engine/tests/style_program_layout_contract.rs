@@ -91,6 +91,7 @@ fn fixed_stays_at_viewport_coordinates_inside_a_scrolled_parent() {
         value: PropertyValue::Integer(3),
     });
     scene.extend(size(4, 20, 30));
+    scene.push(style(4, "flex-shrink", PropertyValue::Integer(0)));
     scene.extend(size(3, 4, 2));
     scene.push(style(3, "position", word("fixed")));
     scene.push(style(3, "top", PropertyValue::Integer(1)));
@@ -113,6 +114,9 @@ fn sticky_header_pins_to_the_top_of_a_scrolled_container() {
     });
     scene.extend(size(3, 20, 1));
     scene.extend(size(4, 20, 20));
+    for item in [3, 4] {
+        scene.push(style(item, "flex-shrink", PropertyValue::Integer(0)));
+    }
     let mut engine = engine(
         vec![
             record(100, "sticky", &[("position", "sticky")]),

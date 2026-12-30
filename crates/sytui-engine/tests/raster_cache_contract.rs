@@ -77,9 +77,22 @@ fn card(index: u64) -> HostHandle {
     handle(10 + index)
 }
 
+/// What keeps a card `CARD_ROWS` tall in a list with too little room.
+#[derive(Clone, Copy)]
+enum Card {
+    /// A given height that does not shrink.
+    Rigid,
+    /// Its own rows of text, as in an app.
+    Filled,
+}
+
+fn scene(count: u64, radius: impl Fn(u64) -> i64) -> Engine {
+    scene_of(Card::Rigid, count, radius)
+}
+
 /// A scrolling list of `count` cards, each `CARD_ROWS` tall with its own
 /// corner radius, so no two cards paint the same pixels unless told to.
-fn scene(count: u64, radius: impl Fn(u64) -> i64) -> Engine {
+fn scene_of(kind: Card, count: u64, radius: impl Fn(u64) -> i64) -> Engine {
     let root = handle(1);
     let list = handle(LIST);
     let mut operations = vec![
@@ -99,11 +112,30 @@ fn scene(count: u64, radius: impl Fn(u64) -> i64) -> Engine {
         operations.extend([
             Mutation::CreateView { handle: node, parent: list },
             style(node, "width", PropertyValue::Integer(i64::from(COLUMNS))),
-            style(node, "height", PropertyValue::Integer(CARD_ROWS)),
             style(node, "radius", PropertyValue::Integer(radius(index))),
             style(node, "background", text("blue")),
             Mutation::Append { parent: list, child: node },
         ]);
+        match kind {
+            Card::Rigid => operations.extend([
+                style(node, "height", PropertyValue::Integer(CARD_ROWS)),
+                style(node, "flex-shrink", PropertyValue::Integer(0)),
+            ]),
+            Card::Filled => {
+                operations.push(style(node, "direction", text("column")));
+                for line in 0..u64::try_from(CARD_ROWS).expect("rows") {
+                    let label = handle(100 + 10 * index + line);
+                    operations.extend([
+                        Mutation::CreateText {
+                            handle: label,
+                            parent: node,
+                            text: BoundedText::try_from_str("row", MAX_TEXT_BYTES).expect("label"),
+                        },
+                        Mutation::Append { parent: node, child: label },
+                    ]);
+                }
+            }
+        }
     }
     let mut engine = Engine::new();
     apply(&mut engine, 1, operations);
@@ -171,8 +203,13 @@ fn a_commit_candidate_cloned_from_the_presented_engine_paints_only_what_changed(
 
 #[test]
 fn scrolling_paints_only_the_card_that_enters_the_viewport() {
+    paints_only_the_card_that_enters(Card::Rigid);
+    paints_only_the_card_that_enters(Card::Filled);
+}
+
+fn paints_only_the_card_that_enters(kind: Card) {
     // Three cards fit; scrolling one card height drops card 0 and reveals card 3.
-    let mut engine = scene(5, distinct_radius);
+    let mut engine = scene_of(kind, 5, distinct_radius);
     let (first, _) = rasters_for(&mut engine);
     apply(&mut engine, 2, vec![property(handle(LIST), "offsetRow", CARD_ROWS)]);
     let (scrolled, painted) = rasters_for(&mut engine);
@@ -190,8 +227,13 @@ fn scrolling_paints_only_the_card_that_enters_the_viewport() {
 
 #[test]
 fn scrolling_under_a_rounded_viewport_paints_only_the_card_that_enters() {
+    paints_only_the_card_that_enters_under_arcs(Card::Rigid);
+    paints_only_the_card_that_enters_under_arcs(Card::Filled);
+}
+
+fn paints_only_the_card_that_enters_under_arcs(kind: Card) {
     // The list rounds its own corners and clips to them; padding keeps every card clear of the arcs.
-    let mut engine = scene(5, distinct_radius);
+    let mut engine = scene_of(kind, 5, distinct_radius);
     let mut rounded = vec![
         style(handle(LIST), "radius", PropertyValue::Integer(6)),
         style(handle(LIST), "padding-left", PropertyValue::Integer(2)),

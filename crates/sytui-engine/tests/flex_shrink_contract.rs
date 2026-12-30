@@ -69,21 +69,24 @@ fn basis_width(mut node: LayoutNode, columns: u32) -> LayoutNode {
 }
 
 #[test]
-fn fixed_marker_keeps_its_row_and_the_full_height_child_gives_way() {
-    // A one-row marker beside 40 rows of text at 100% height: the percentage is flexible, so
-    // the single overflowing row comes off the content.
+fn a_full_height_child_with_more_content_than_that_overflows_beside_a_marker() {
+    // CSS Flexbox 4.5: the automatic minimum of an item is the smaller of its given size and its
+    // content. Here that is 100% of 10 rows against 40 rows of text, so the child stays 10 rows
+    // high and the one-row marker pushes its last row out.
     let marker = fixed_height(leaf(2, 4, 1), 1);
     let mut content = leaf(3, 8, 40);
     content.height = LayoutLength::percent(10_000);
     let result = solve(container(LayoutAxis::Column, 8, 10, vec![marker, content]));
     assert_eq!(rect(&result, 2), LayoutRect { x: 0, y: 0, width: 8, height: 1 });
-    assert_eq!(rect(&result, 3), LayoutRect { x: 0, y: 1, width: 8, height: 9 });
+    assert_eq!(rect(&result, 3), LayoutRect { x: 0, y: 1, width: 8, height: 10 });
 }
 
 #[test]
 fn fixed_sibling_after_the_full_height_child_keeps_its_row() {
+    // `h-full min-h-0`: the authored minimum lets the child give the marker its row.
     let mut content = leaf(2, 8, 40);
     content.height = LayoutLength::percent(10_000);
+    content.min_height = Some(0);
     let marker = fixed_height(leaf(3, 4, 1), 1);
     let result = solve(container(LayoutAxis::Column, 8, 10, vec![content, marker]));
     assert_eq!(rect(&result, 2), LayoutRect { x: 0, y: 0, width: 8, height: 9 });
@@ -92,9 +95,12 @@ fn fixed_sibling_after_the_full_height_child_keeps_its_row() {
 
 #[test]
 fn siblings_on_both_sides_keep_their_rows() {
+    // Header and footer are as high as their content. The child between them has a minimum of
+    // zero and takes the seven rows they leave.
     let header = fixed_height(leaf(2, 4, 2), 2);
     let mut content = leaf(3, 8, 40);
     content.height = LayoutLength::percent(10_000);
+    content.min_height = Some(0);
     let footer = fixed_height(leaf(4, 4, 1), 1);
     let result = solve(container(LayoutAxis::Column, 8, 10, vec![header, content, footer]));
     assert_eq!(rect(&result, 2).height, 2);
@@ -208,35 +214,16 @@ fn scroll_container_item_has_no_content_minimum() {
 
 #[test]
 fn percent_items_shrink_proportionally() {
-    // 75% + 75% of 10 = 15 cells; each base 7.5 shrinks 2.5 to 5.
-    let mut first = leaf(2, 20, 1);
+    // 75% + 75% of 10 = 15 cells; each base 7.5 shrinks 2.5 to 5, more than its 3 cells of
+    // content.
+    let mut first = leaf(2, 3, 1);
     first.width = LayoutLength::percent(7_500);
-    let mut second = leaf(3, 20, 1);
+    let mut second = leaf(3, 3, 1);
     second.width = LayoutLength::percent(7_500);
     let result = solve(container(LayoutAxis::Row, 10, 1, vec![first, second]));
     assert_eq!(rect(&result, 2).width, 5);
     assert_eq!(rect(&result, 3).x, 5);
     assert_eq!(rect(&result, 3).width, 5);
-}
-
-#[test]
-fn main_axis_scroll_container_overflows_instead_of_squeezing_children() {
-    // Scrolling lists keep every row at its specified height.
-    let mut list = container(
-        LayoutAxis::Column,
-        8,
-        10,
-        vec![
-            fixed_height(leaf(2, 4, 1), 5),
-            fixed_height(leaf(3, 4, 1), 5),
-            fixed_height(leaf(4, 4, 1), 5),
-        ],
-    );
-    list.overflow = LayoutOverflow::Scroll;
-    let result = solve(list);
-    assert_eq!((rect(&result, 2).y, rect(&result, 2).height), (0, 5));
-    assert_eq!((rect(&result, 3).y, rect(&result, 3).height), (5, 5));
-    assert_eq!((rect(&result, 4).y, rect(&result, 4).height), (10, 5));
 }
 
 #[test]
@@ -305,28 +292,31 @@ fn fraction_with_zero_minimum_yields_to_a_fixed_sibling_in_a_hidden_parent() {
 }
 
 #[test]
-fn fraction_without_an_authored_minimum_keeps_its_content_in_a_hidden_parent() {
-    // Only the explicit `min-height` opts a fraction into shrinking inside a
-    // scroll container; a bare fraction row of a scrolling list keeps its rows.
-    let mut row = leaf(2, 8, 40);
-    row.height = LayoutLength::flex(1, 1);
-    let result = solve(hidden(container(LayoutAxis::Column, 8, 10, vec![row])));
-    assert_eq!(rect(&result, 2).height, 40);
+fn a_fraction_gives_way_completely_in_a_hidden_parent_as_in_an_open_one() {
+    // A fraction is not a CSS length but a share of the free space of a line. It has no size of
+    // its own to hold, so its automatic minimum is zero in every parent, and its 40 rows of
+    // content do not keep it open.
+    let page = || {
+        let mut row = leaf(2, 8, 40);
+        row.height = LayoutLength::flex(1, 1);
+        container(LayoutAxis::Column, 8, 10, vec![row])
+    };
+    assert_eq!(rect(&solve(page()), 2).height, 10);
+    assert_eq!(rect(&solve(hidden(page())), 2).height, 10);
 }
 
 #[test]
-fn fixed_rows_still_overflow_a_hidden_parent_beside_a_shrinkable_fraction() {
-    // Fixed rows keep their cells (scroll-container behavior), so with the
-    // 14 fixed rows exceeding the 10-row parent the fraction collapses to its
-    // authored zero minimum instead of pushing them out.
+fn rows_full_of_content_overflow_a_hidden_parent_beside_a_shrinkable_fraction() {
+    // The fixed rows are as high as their content and cannot shrink. Their 14 rows exceed the
+    // 10-row parent, so the fraction collapses to its authored zero minimum.
     let result = solve(hidden(container(
         LayoutAxis::Column,
         8,
         10,
         vec![
-            fixed_height(leaf(2, 4, 1), 7),
+            fixed_height(leaf(2, 4, 7), 7),
             fraction_min0(leaf(3, 8, 40)),
-            fixed_height(leaf(4, 4, 1), 7),
+            fixed_height(leaf(4, 4, 7), 7),
         ],
     )));
     assert_eq!(rect(&result, 2).height, 7);

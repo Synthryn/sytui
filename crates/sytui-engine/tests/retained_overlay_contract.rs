@@ -11,11 +11,18 @@ fn node(id: u64, width: u32, height: u32) -> LayoutNode {
     value
 }
 
+/// A box that keeps its size in a parent with too little room.
+fn rigid(id: u64, width: u32, height: u32) -> LayoutNode {
+    let mut value = node(id, width, height);
+    value.flex_shrink = 0;
+    value
+}
+
 fn request(offset: u32, natural_top: u32) -> LayoutRequest {
     let mut scroll = node(4, 20, 4);
     scroll.overflow = LayoutOverflow::Hidden;
     scroll.scroll.rows = offset;
-    scroll.push_child(node(5, 20, 100));
+    scroll.push_child(rigid(5, 20, 100));
     let mut modal = node(2, 20, 6);
     modal.overlay = true;
     modal.overflow = LayoutOverflow::Clip;
@@ -163,7 +170,7 @@ fn naturally_offscreen_scroll_reflow_uses_the_previous_presented_child_anchor() 
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();
     let mut initial = request(3, 20);
-    initial.root.child_mut(0).child_mut(1).set_children((100..104).map(|id| node(id, 20, 2)));
+    initial.root.child_mut(0).child_mut(1).set_children((100..104).map(|id| rigid(id, 20, 2)));
     initial.overlays = vec![
         retained(90, 2, 0, 0),
         retained(91, 4, 0, 0),
