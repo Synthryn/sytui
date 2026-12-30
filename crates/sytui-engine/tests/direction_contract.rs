@@ -19,6 +19,8 @@ use sytui_protocol::{
 
 type Css<'a> = &'a [(&'a str, &'a str)];
 type Cells = (i32, i32, u32, u32);
+/// The left edge and the width of a box.
+type Span = (i32, u32);
 
 const VIEWPORT: LayoutViewport = LayoutViewport { columns: 80, rows: 30 };
 /// 40 by 4 cells.
@@ -198,7 +200,7 @@ fn css_direction_works_like_the_attribute_and_wins_over_it() {
 #[test]
 fn logical_sides_follow_the_direction_and_physical_ones_stay() {
     // Property, then the left edge and width of a child in a 40-cell block, and in a mirrored one.
-    let inner: [(Css<'_>, (i32, u32), (i32, u32)); 9] = [
+    let inner: [(Css<'_>, Span, Span); 9] = [
         (&[("margin-inline-start", "16px")], (2, 38), (0, 38)),
         (&[("margin-left", "16px")], (2, 38), (2, 38)),
         (&[("margin-inline", "16px 32px")], (2, 34), (4, 34)),
