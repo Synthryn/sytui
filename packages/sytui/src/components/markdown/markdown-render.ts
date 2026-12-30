@@ -137,6 +137,8 @@ function Table({
   );
   const aligns = node.info === "" ? [] : node.info.split(",");
   const shares = columnShares(node.children);
+  // Every cell of a row takes its width from all of them.
+  const widths = shares.join(",");
   const row = (rowNode: MarkdownNode, index: number): ReactElement => {
     const header = rowNode.flag;
     const cells = rowNode.children.map((cell, column) =>
@@ -176,7 +178,7 @@ function Table({
       "tbody",
       { key: "body", className: classes.tableBody },
       ...body.map((rowNode, index) =>
-        part(rowNode, `${node.info} ${String(index)} ${String(stacked)}`, options, () =>
+        part(rowNode, `${node.info} ${String(index)} ${String(stacked)} ${widths}`, options, () =>
           stacked ? stackedRow(rowNode, head, index + 1, options) : row(rowNode, index + 1),
         ),
       ),
