@@ -1,3 +1,6 @@
+//! Which images of a frame go by temporary file or in band, and their payloads, worked out before
+//! the frame is prepared.
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
