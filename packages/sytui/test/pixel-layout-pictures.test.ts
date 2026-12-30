@@ -73,13 +73,13 @@ function band(screen: CapturedScreen, color: keyof typeof COLORS, index = 0): Ba
   return found;
 }
 
-async function shown(component: string): Promise<CapturedScreen> {
+async function shown(component: string, layout = "pixels"): Promise<CapturedScreen> {
   const session = await capture(APP, {
     columns: 30,
     rows: 12,
     cell: { width: 10, height: 20 },
     nodeArguments: ["--import", "tsx"],
-    env: { SYTUI_TEST_COMPONENT: component, SYTUI_LAYOUT: "pixels" },
+    env: { SYTUI_TEST_COMPONENT: component, SYTUI_LAYOUT: layout },
     ...(nodePty === null ? {} : { pty: nodePty }),
   });
   try {
@@ -143,5 +143,19 @@ describe.skipIf(skip)('layout: "pixels"', () => {
     expect(bands(screen, "white")).toHaveLength(1);
     const dot = band(screen, "white");
     expect(Math.abs(dot.top + dot.bottom - swatch.top - swatch.bottom)).toBeLessThanOrEqual(4);
+  });
+});
+
+describe.skipIf(skip)("table rows without a line on the pixel route", () => {
+  it("stand on their own cells, where their band is, the last one whole", async () => {
+    const screen = await shown("lineless", "cells");
+    // The header's words and its line take the first two rows of cells; the band of a body row is
+    // its row of cells.
+    const ada = band(screen, "red", 1);
+    const lin = band(screen, "red", 2);
+    expect(ada.top).toBeGreaterThanOrEqual(2 * screen.cellHeight);
+    expect(ada.bottom).toBeLessThanOrEqual(3 * screen.cellHeight);
+    expect(lin.bottom).toBeLessThanOrEqual(4 * screen.cellHeight);
+    expect(lin.bottom - lin.top).toBe(ada.bottom - ada.top);
   });
 });

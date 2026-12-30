@@ -184,6 +184,18 @@ const ROW_SIZE: Readonly<Record<TableSize, string>> = {
  */
 const ROW_CENTRED = "pixel:*:translate-y-[0.5lh] pixel:last:border-b-0";
 
+/** A utility, under no variant, that sets the width of the bottom line or hides it. */
+const BOTTOM_LINE = /(?<!\S)border(?:-[by])?(?:-(\d+|none|transparent))?(?!\S)/g;
+
+/** Whether the merged classes of a row draw its bottom line: the last word on it counts, as `cn` has it. */
+function drawsBottomLine(className: string): boolean {
+  let draws = false;
+  for (const [, value] of className.matchAll(BOTTOM_LINE)) {
+    draws = value !== "0" && value !== "none" && value !== "transparent";
+  }
+  return draws;
+}
+
 /**
  * With `layout: "pixels"` a line is one pixel wide and takes no row of its own: the half row that
  * the cell grid leaves on each side of a row's text is padding here.
@@ -213,13 +225,8 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
   const rowProps = propsOf<RowProps>(node);
   const drawing = useDrawing();
   const pixelLayout = usePixelLayout();
-  // How a row of a table that renders every row keeps its text clear of its line.
-  const spacing =
-    props.height !== null || props.size === "small"
-      ? false
-      : pixelLayout
-        ? props.size === "default" && ROW_PADDED
-        : drawing !== "mixed" && ROW_CENTRED;
+  // A row of a table that renders every row, at a size with lines, keeps its text clear of them.
+  const lined = props.height === null && props.size !== "small";
   const item = useListItem({
     manager,
     node,
@@ -227,7 +234,11 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     isTabStop: props.tabStopKey === node.key,
     onAction: props.onAction,
     ref: props.rowRef,
-    defaultClassName: cn(ROW_CLASS_NAME, ROW_SIZE[props.size], spacing),
+    defaultClassName: cn(
+      ROW_CLASS_NAME,
+      ROW_SIZE[props.size],
+      lined && pixelLayout && props.size === "default" && ROW_PADDED,
+    ),
     dnd:
       dnd?.enabled === true
         ? {
@@ -237,7 +248,13 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
           }
         : undefined,
   });
-  const { children: _children, className, style, ...data } = item.resolved;
+  const { children: _children, className: resolved = "", style, ...data } = item.resolved;
+  // Only a row that draws its line moves half a row away from it: without one, the hover and
+  // selection band would stand above the text. The row's own classes still win.
+  const className =
+    lined && !pixelLayout && drawing !== "mixed" && drawsBottomLine(resolved)
+      ? cn(ROW_CENTRED, resolved)
+      : resolved;
   return createElement(
     "div",
     toIntrinsicProps({
