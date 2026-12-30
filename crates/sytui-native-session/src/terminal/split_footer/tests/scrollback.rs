@@ -140,6 +140,12 @@ impl Inline {
         self.screen.apply(&bytes);
     }
 
+    /// A frame of what changed, which says nothing about the caret.
+    fn paint_changes(&mut self, frame: &str) {
+        let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
+        self.screen.apply(&bytes);
+    }
+
     fn set_rows(&mut self, rows: u16) {
         self.terminal.set_footer_rows(rows, &AtomicBool::new(false)).expect("footer rows");
         self.drain();
@@ -330,7 +336,9 @@ fn the_caret_stays_in_its_field_while_lines_are_written_above() {
         for row in [0, 1, 2] {
             inline.write(4);
             inline.paint(3, Some(row));
+            inline.paint_changes("");
             inline.write(2);
+            inline.paint_changes(&format!("\x1b[3;1H{FOOTER}"));
             let (at, column) = inline.screen.cursor();
             assert_eq!(column + 1, usize::from(inline.caret_column));
             let shown = &inline.screen.visible()[at];
