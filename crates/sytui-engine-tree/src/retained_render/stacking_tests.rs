@@ -757,8 +757,7 @@ fn an_opacity_in_a_retained_overlay_fades_the_boxes_inside_it() {
 
 #[test]
 fn the_opacity_around_an_overlay_leaves_the_overlay_as_it_is() {
-    // CSS draws the top layer beside the root, so the opacity of an element in the page around a
-    // dialog fades the page and not the dialog. A `fixed` box is not in the top layer: it fades.
+    // CSS draws the top layer beside the root, so opacity around it fades only a `fixed` box.
     for layer in [1, 2, 3] {
         for (is_overlay, seen) in [(true, BLUE), (false, (127, 0, 128))] {
             let mut mutations = root();

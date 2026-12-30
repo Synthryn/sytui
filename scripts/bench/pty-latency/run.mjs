@@ -42,13 +42,13 @@ const SIDEBAR_APP = ["showcase/dist/main.js", "button"];
 
 // Sidebar rows of seven pages, each with a tag only that page's demo source shows.
 const BURST_PAGES = [
-  [8, "<Link"],
-  [9, "<MenuTrigger"],
-  [10, "<ToggleButton"],
-  [11, "<Toolbar"],
-  [14, "<Checkbox"],
-  [15, "<GridList"],
-  [16, "<ListBox "],
+  [7, "<Link"],
+  [8, "<MenuTrigger"],
+  [9, "<ToggleButton"],
+  [10, "<Toolbar"],
+  [13, "<Checkbox"],
+  [14, "<GridList"],
+  [15, "<ListBox "],
 ];
 
 // The command-graphics transmissions and placements that put a picture on screen (not the probe queries).
@@ -66,7 +66,7 @@ const SCENARIOS = {
   "showcase-page": {
     command: SIDEBAR_APP,
     ready: SHOWCASE_READY,
-    key: (index, at) => clickAt(...(index % 2 === 0 ? at("Link", [5, 8]) : at("Button", [5, 7]))),
+    key: (index, at) => clickAt(...(index % 2 === 0 ? at("Link", [5, 7]) : at("Button", [5, 6]))),
   },
   // A page with nothing animated: what the showcase costs standing still.
   "showcase-idle": {
@@ -90,18 +90,21 @@ const SCENARIOS = {
     key: (index) => `\x1b[<35;5;${7 + (index % 10)}M`,
   },
   // A held key arrives as several repeats in one read, so each step types ten characters at once.
+  // Each step holds another key: a full field of one letter would draw the same again.
   "keyrepeat-text-field": {
     command: ["showcase/dist/main.js", "text-field"],
     ready: SHOWCASE_READY,
     key: (index, at) =>
-      index === 0 ? clickAt(...at("you@example.com", [80, 15])) : "a".repeat(10),
+      index === 0
+        ? clickAt(...at("Ada Moreno", [60, 15]))
+        : String.fromCodePoint(97 + (index % 26)).repeat(10),
   },
   "select-spam": {
     command: ["showcase/dist/main.js", "select"],
     ready: SHOWCASE_READY,
     // The first press opens the list at its trigger.
     key: (index, at) =>
-      index === 0 ? clickAt(...at("Medium", [48, 17])) : index % 2 === 1 ? "\x1b[B" : "\x1b[A",
+      index === 0 ? clickAt(...at("Medium", [48, 16])) : index % 2 === 1 ? "\x1b[B" : "\x1b[A",
   },
   // Press on the plane left of its thumb, then each step sweeps across it in one read.
   "colorarea-drag": {
