@@ -306,7 +306,7 @@ describe("InlineBridge shell integration", () => {
     commit(12);
     await tick();
     expect(log).toEqual([
-      "\u001b]133;A\u001b\\alpha beta",
+      "\u001b]133;A;redraw=0\u001b\\alpha beta",
       "gamma delta",
       "\u001b]133;C\u001b\\two",
       "\u001b]133;D;1\u001b\\three",

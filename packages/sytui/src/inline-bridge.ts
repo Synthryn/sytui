@@ -379,7 +379,9 @@ function reportFailure(cause: unknown): void {
 }
 
 function markSequence(mark: ScrollbackMark): string {
-  if (mark === "prompt") return "\u001b]133;A\u001b\\";
+  // `redraw=0`: these rows are not a shell's prompt, so a resize must not blank them for one to
+  // be drawn again, as Kitty would from this mark down to the cursor.
+  if (mark === "prompt") return "\u001b]133;A;redraw=0\u001b\\";
   if (mark === "output") return "\u001b]133;C\u001b\\";
   if (!Number.isInteger(mark.end) || mark.end < 0 || mark.end > 255) {
     throw new TypeError("Scrollback mark end must be an exit code from 0 to 255");
