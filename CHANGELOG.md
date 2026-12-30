@@ -384,6 +384,8 @@ All notable changes to SyTUI are documented here. The format follows
 - Percentage and `calc()` heights, and minimum and maximum heights, work on inputs, text areas and inline boxes in a plain block. A text area with `h-full` stays in its box and scrolls to the caret.
 - Selecting or reading text with a tab in it no longer throws.
 - With pixel graphics, a split footer no longer draws over printed lines, survives suspend and resize, and stays readable after exit.
+- Linear mode says a dialog's name and its description or text when it opens, and where focus returns when it closes.
+- `caret-*` on `Input`, or any element around a field, colours the terminal cursor.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
