@@ -16,6 +16,7 @@ use crate::{
 use super::{
     ChildVtCell, ChildVtCellRole, ChildVtModel, ChildVtModelError, ChildVtScreen,
     ChildVtScreenKind, ChildVtStyleId, MAX_CHILD_VT_OPERATIONS,
+    cells::blank,
     model::{AUTOWRAP_MODE, ORIGIN_MODE, SavedCursor},
     parsing::merge_style,
     tabs::TabStops,
@@ -28,7 +29,7 @@ impl ChildVtScreen {
     }
 
     fn clear(&mut self, style: ChildVtStyleId, clear_scrollback: bool) {
-        Arc::make_mut(&mut self.cells).fill(ChildVtCell::blank(style));
+        self.cells.fill(ChildVtCell::blank(style));
         self.cursor_row = 0;
         self.cursor_column = 0;
         self.saved_cursor = None;
@@ -170,13 +171,9 @@ impl ChildVtModel {
     }
 
     fn alignment_test(&mut self) {
-        let cell = ChildVtCell {
-            text: Some(String::from("E")),
-            style: ChildVtStyleId(0),
-            role: ChildVtCellRole::Head { width: 1 },
-        };
+        let cell = ChildVtCell::head("E", ChildVtStyleId(0), 1);
         let screen = self.active_mut();
-        Arc::make_mut(&mut screen.cells).fill(cell);
+        screen.cells.fill(cell);
         screen.scroll_top = 0;
         screen.scroll_bottom = screen.rows.saturating_sub(1);
         self.home_cursor();
@@ -190,33 +187,60 @@ impl ChildVtModel {
     }
 
     fn write_text(&mut self, text: &str) {
-        let mut printable = String::new();
-        for character in text.chars() {
-            if character.is_control() {
-                self.write_graphemes(&printable);
-                printable.clear();
-                match character {
-                    '\n' => self.apply_control(ChildVtControl::LineFeed),
-                    '\r' => self.apply_control(ChildVtControl::CarriageReturn),
-                    '\t' => self.apply_control(ChildVtControl::HorizontalTab),
-                    '\u{8}' => self.apply_control(ChildVtControl::Backspace),
-                    _ => {}
-                }
-            } else {
-                printable.push(character);
+        for part in text.split_inclusive(char::is_control) {
+            let control = part.chars().next_back().filter(|character| character.is_control());
+            let printable = part.len().saturating_sub(control.map_or(0, char::len_utf8));
+            self.write_graphemes(&part[..printable]);
+            match control {
+                Some('\n') => self.apply_control(ChildVtControl::LineFeed),
+                Some('\r') => self.apply_control(ChildVtControl::CarriageReturn),
+                Some('\t') => self.apply_control(ChildVtControl::HorizontalTab),
+                Some('\u{8}') => self.apply_control(ChildVtControl::Backspace),
+                _ => {}
             }
         }
-        self.write_graphemes(&printable);
     }
 
     fn write_graphemes(&mut self, text: &str) {
-        for grapheme in text.graphemes(true) {
-            self.write_grapheme(grapheme);
+        if text.is_ascii() {
+            self.write_ascii(text);
+        } else {
+            for grapheme in text.graphemes(true) {
+                self.write_grapheme(grapheme, grapheme.width());
+            }
         }
     }
 
-    fn write_grapheme(&mut self, grapheme: &str) {
-        let width = grapheme.width();
+    /// Writes ASCII without controls, where every byte is a grapheme one cell wide: what fits
+    /// before the last column of a row is written in one go.
+    fn write_ascii(&mut self, mut text: &str) {
+        while !text.is_empty() {
+            // The general way wraps, inserts and sets the waiting wrap.
+            self.write_grapheme(&text[..1], 1);
+            text = &text[1..];
+            let screen = self.active_screen();
+            let (row, column) = screen.cursor_position();
+            let room = self.columns().saturating_sub(column.saturating_add(1));
+            let run = room.min(text.len());
+            if run == 0 || screen.wrap_pending || self.mode(false, 4) {
+                continue;
+            }
+            let style = screen.style;
+            let end = column.saturating_add(run);
+            self.clear_span_range(row, column, end, style);
+            let columns = self.columns();
+            let screen = self.active_mut();
+            let cells =
+                &mut screen.cells[cell_index(row, columns, column)..cell_index(row, columns, end)];
+            for (index, cell) in cells.iter_mut().enumerate() {
+                *cell = ChildVtCell::head(&text[index..index.saturating_add(1)], style, 1);
+            }
+            screen.cursor_column = end;
+            text = &text[run..];
+        }
+    }
+
+    fn write_grapheme(&mut self, grapheme: &str, width: usize) {
         if width == 0 {
             self.append_combining(grapheme);
             return;
@@ -244,18 +268,11 @@ impl ChildVtModel {
         self.clear_span_range(row, column, column.saturating_add(width), style);
         let screen = self.active_mut();
         let head = cell_index(row, screen.columns, column);
-        let cells = Arc::make_mut(&mut screen.cells);
-        cells[head] = ChildVtCell {
-            text: Some(grapheme[..grapheme.floor_char_boundary(MAX_CELL_TEXT_BYTES)].to_owned()),
-            style,
-            role: ChildVtCellRole::Head { width },
-        };
+        let cells = &mut screen.cells;
+        let text = &grapheme[..grapheme.floor_char_boundary(MAX_CELL_TEXT_BYTES)];
+        cells[head] = ChildVtCell::head(text, style, width);
         for offset in 1..width {
-            cells[head.saturating_add(offset)] = ChildVtCell {
-                text: None,
-                style,
-                role: ChildVtCellRole::Continuation { head_column: column },
-            };
+            cells[head.saturating_add(offset)] = ChildVtCell::continuation(style, column);
         }
         if column.saturating_add(width) >= screen.columns {
             screen.cursor_column = screen.columns.saturating_sub(1);
@@ -289,7 +306,7 @@ impl ChildVtModel {
             next[destination] = shifted_cell(cell, width);
         }
         normalize_row(&mut next);
-        Arc::make_mut(&mut screen.cells)[row_range(row, columns)].clone_from_slice(&next);
+        screen.cells[row_range(row, columns)].clone_from_slice(&next);
     }
 
     fn append_combining(&mut self, grapheme: &str) {
@@ -305,14 +322,7 @@ impl ChildVtModel {
         let Some(head_column) = self.span_start(row, column) else { return };
         let index = cell_index(row, self.columns(), head_column);
         let screen = self.active_mut();
-        if let Some(text) = Arc::make_mut(&mut screen.cells)[index].text.as_mut() {
-            for mark in grapheme.chars() {
-                if text.len().saturating_add(mark.len_utf8()) > MAX_CELL_TEXT_BYTES {
-                    break;
-                }
-                text.push(mark);
-            }
-        }
+        screen.cells[index].push_marks(grapheme, MAX_CELL_TEXT_BYTES);
     }
 
     fn apply_control(&mut self, control: ChildVtControl) {
@@ -384,10 +394,17 @@ impl ChildVtModel {
         }
         let screen = &mut self.primary;
         let scrollback = Arc::make_mut(&mut screen.scrollback);
-        for row in screen.cells.chunks(screen.columns).take(amount) {
-            let excess = (scrollback.len().saturating_add(1)).saturating_sub(max_scrollback);
-            scrollback.drain(..excess);
-            scrollback.push_back(row.to_vec());
+        // The rows are about to be scrolled away, so their cells are taken, not copied: the row
+        // history gives up is swapped in and blanked by the scroll.
+        for row in screen.cells.chunks_mut(screen.columns).take(amount) {
+            let mut kept = None;
+            while scrollback.len() >= max_scrollback {
+                kept = scrollback.pop_front();
+            }
+            let mut kept = kept.unwrap_or_default();
+            kept.resize(row.len(), ChildVtCell::empty());
+            kept.swap_with_slice(row);
+            scrollback.push_back(kept);
         }
     }
 
@@ -529,7 +546,7 @@ impl ChildVtModel {
             }
             ChildVtErase::Display(2) => {
                 let screen = self.active_mut();
-                Arc::make_mut(&mut screen.cells).fill(ChildVtCell::blank(style));
+                screen.cells.fill(ChildVtCell::blank(style));
             }
             ChildVtErase::Display(3) => {
                 Arc::make_mut(&mut self.active_mut().scrollback).clear();
@@ -556,44 +573,30 @@ impl ChildVtModel {
         end: usize,
         style: ChildVtStyleId,
     ) {
+        let columns = self.columns();
+        let end = end.min(columns);
         if start >= end {
             return;
         }
-        let mut spans = Vec::new();
-        for column in start..end.min(self.columns()) {
-            if let Some(head) = self.span_start(row, column)
-                && !spans.contains(&head)
-            {
-                spans.push(head);
+        // A wide grapheme that reaches into the range is cleared whole.
+        let first = self.span_start(row, start).unwrap_or(start);
+        let last = end.saturating_sub(1);
+        let end = self.span_start(row, last).map_or(end, |head| {
+            match self.active_screen().cell(row, head).map(ChildVtCell::role) {
+                Some(ChildVtCellRole::Head { width }) => {
+                    head.saturating_add(width).clamp(end, columns)
+                }
+                _ => end,
             }
-        }
-        let columns = self.columns();
+        });
         let screen = self.active_mut();
-        for head in spans {
-            if head >= screen.columns {
-                continue;
-            }
-            let width = match screen.cells[cell_index(row, screen.columns, head)].role {
-                ChildVtCellRole::Head { width } => width,
-                _ => 1,
-            };
-            let end = (head.saturating_add(width)).min(screen.columns);
-            for column in head..end {
-                Arc::make_mut(&mut screen.cells)[cell_index(row, screen.columns, column)] =
-                    ChildVtCell::blank(style);
-            }
-        }
-        for column in start..end.min(columns) {
-            let index = cell_index(row, columns, column);
-            if matches!(screen.cells[index].role, ChildVtCellRole::Empty) {
-                Arc::make_mut(&mut screen.cells)[index] = ChildVtCell::blank(style);
-            }
-        }
+        let cleared = cell_index(row, columns, first)..cell_index(row, columns, end);
+        blank(&mut screen.cells[cleared], style);
     }
 
     fn span_start(&self, row: usize, column: usize) -> Option<usize> {
         let cell = self.active_screen().cell(row, column)?;
-        match cell.role {
+        match cell.role() {
             ChildVtCellRole::Empty => None,
             ChildVtCellRole::Head { .. } => Some(column),
             ChildVtCellRole::Continuation { head_column } => {
@@ -678,7 +681,7 @@ pub(super) fn normalize_row(row: &mut [ChildVtCell]) {
     let columns = row.len();
     let mut column = 0;
     while column < columns {
-        match row[column].role {
+        match row[column].role() {
             ChildVtCellRole::Empty => column = column.saturating_add(1),
             ChildVtCellRole::Head { width } => {
                 if width == 0 || column.saturating_add(width) > columns {
@@ -688,7 +691,7 @@ pub(super) fn normalize_row(row: &mut [ChildVtCell]) {
                     break;
                 }
                 let valid = (1..width).all(|offset| {
-                    matches!(row[column.saturating_add(offset)].role, ChildVtCellRole::Continuation { head_column } if head_column == column)
+                    matches!(row[column.saturating_add(offset)].role(), ChildVtCellRole::Continuation { head_column } if head_column == column)
                 });
                 if !valid {
                     for cell in &mut row[column..column.saturating_add(width)] {
@@ -707,9 +710,10 @@ pub(super) fn normalize_row(row: &mut [ChildVtCell]) {
 
 fn shifted_cell(cell: &ChildVtCell, offset: usize) -> ChildVtCell {
     let mut shifted = cell.clone();
-    if let ChildVtCellRole::Continuation { head_column } = shifted.role {
-        shifted.role =
-            ChildVtCellRole::Continuation { head_column: head_column.saturating_add(offset) };
+    if let ChildVtCellRole::Continuation { head_column } = shifted.role() {
+        shifted.set_role(ChildVtCellRole::Continuation {
+            head_column: head_column.saturating_add(offset),
+        });
     }
     shifted
 }

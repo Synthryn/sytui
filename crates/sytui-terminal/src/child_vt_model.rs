@@ -11,6 +11,8 @@ const _: () = assert!(unicode_width::UNICODE_VERSION.0 == 17);
 const _: () = assert!(unicode_width::UNICODE_VERSION.1 == 0);
 const _: () = assert!(unicode_width::UNICODE_VERSION.2 == 0);
 
+mod cell;
+mod cells;
 #[cfg(test)]
 mod mode_tests;
 mod model;
@@ -30,12 +32,13 @@ pub(crate) mod totals;
 mod totals_tests;
 mod validation;
 
+pub use cell::{ChildVtCell, ChildVtCellRole};
 pub use model::{
-    ChildVtCell, ChildVtCellFrame, ChildVtCellRole, ChildVtCursorState, ChildVtModel,
-    ChildVtModelError, ChildVtModelLimits, ChildVtScreen, ChildVtScreenKind, ChildVtStyleId,
-    DEFAULT_CHILD_VT_COLUMNS, DEFAULT_CHILD_VT_MAX_BYTES, DEFAULT_CHILD_VT_MAX_CELLS,
-    DEFAULT_CHILD_VT_MAX_SCROLLBACK, DEFAULT_CHILD_VT_MAX_STYLES, DEFAULT_CHILD_VT_ROWS,
-    MAX_CHILD_VT_BYTES, MAX_CHILD_VT_CELLS, MAX_CHILD_VT_COLUMNS, MAX_CHILD_VT_MODES,
-    MAX_CHILD_VT_OPERATIONS, MAX_CHILD_VT_ROWS, MAX_CHILD_VT_SCROLLBACK, MAX_CHILD_VT_STYLE_PARAMS,
-    MAX_CHILD_VT_STYLES, MAX_CHILD_VT_TEXT_BYTES,
+    ChildVtCellFrame, ChildVtCursorState, ChildVtModel, ChildVtModelError, ChildVtModelLimits,
+    ChildVtScreen, ChildVtScreenKind, ChildVtStyleId, DEFAULT_CHILD_VT_COLUMNS,
+    DEFAULT_CHILD_VT_MAX_BYTES, DEFAULT_CHILD_VT_MAX_CELLS, DEFAULT_CHILD_VT_MAX_SCROLLBACK,
+    DEFAULT_CHILD_VT_MAX_STYLES, DEFAULT_CHILD_VT_ROWS, MAX_CHILD_VT_BYTES, MAX_CHILD_VT_CELLS,
+    MAX_CHILD_VT_COLUMNS, MAX_CHILD_VT_MODES, MAX_CHILD_VT_OPERATIONS, MAX_CHILD_VT_ROWS,
+    MAX_CHILD_VT_SCROLLBACK, MAX_CHILD_VT_STYLE_PARAMS, MAX_CHILD_VT_STYLES,
+    MAX_CHILD_VT_TEXT_BYTES,
 };

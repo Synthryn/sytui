@@ -161,7 +161,8 @@ impl ChildVtModel {
                 maximum: MAX_CHILD_VT_TEXT_BYTES,
             });
         }
-        for grapheme in text.graphemes(true) {
+        // Only a text this long can hold a grapheme past the bound.
+        for grapheme in text.graphemes(true).take_while(|_| text.len() > MAX_GRAPHEME_BYTES) {
             if grapheme.len() > MAX_GRAPHEME_BYTES {
                 return Err(ChildVtModelError::ByteLimitExceeded {
                     actual: grapheme.len(),
@@ -290,8 +291,12 @@ impl ChildVtModel {
         autowrap: bool,
     ) -> usize {
         let mut cells: usize = 0;
-        for grapheme in text.graphemes(true) {
-            let width = grapheme.width();
+        // ASCII is one cell a byte, as when it is written.
+        let ascii = text.is_ascii();
+        let graphemes = (!ascii).then(|| text.graphemes(true));
+        let widths = std::iter::repeat_n(1, if ascii { text.len() } else { 0 })
+            .chain(graphemes.into_iter().flatten().map(UnicodeWidthStr::width));
+        for width in widths {
             if width == 0 || width > self.columns() {
                 continue;
             }

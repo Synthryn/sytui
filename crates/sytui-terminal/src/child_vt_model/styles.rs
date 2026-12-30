@@ -40,7 +40,7 @@ impl ChildVtModel {
                 used[saved.style.0] = true;
             }
             let cells = screen.cells.iter().chain(screen.scrollback.iter().flatten());
-            cells.for_each(|cell: &ChildVtCell| used[cell.style.0] = true);
+            cells.for_each(|cell: &ChildVtCell| used[cell.style().0] = true);
         }
         if used.iter().all(|used| *used) {
             return;
@@ -62,8 +62,8 @@ impl ChildVtModel {
                 saved.style = renumbered[saved.style.0];
             }
             let scrollback = Arc::make_mut(&mut screen.scrollback).iter_mut().flatten();
-            for cell in Arc::make_mut(&mut screen.cells).iter_mut().chain(scrollback) {
-                cell.style = renumbered[cell.style.0];
+            for cell in screen.cells.iter_mut().chain(scrollback) {
+                cell.set_style(renumbered[cell.style().0]);
             }
         }
     }

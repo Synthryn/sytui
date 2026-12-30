@@ -7,7 +7,8 @@ use crate::ChildVtStyle;
 
 use super::{
     ChildVtCell, ChildVtCellFrame, ChildVtCellRole, ChildVtCursorState, ChildVtModel,
-    ChildVtModelError, ChildVtScreen, ChildVtScreenKind, ChildVtStyleId, state::normalize_row,
+    ChildVtModelError, ChildVtScreen, ChildVtScreenKind, ChildVtStyleId, cells::Cells,
+    state::normalize_row,
 };
 
 impl ChildVtScreen {
@@ -26,7 +27,7 @@ impl ChildVtScreen {
     /// Return cells in row-major order.
     #[must_use]
     pub fn cells(&self) -> &[ChildVtCell] {
-        self.cells.as_slice()
+        &self.cells
     }
 
     /// Return one cell by zero-based row and column.
@@ -105,7 +106,7 @@ impl ChildVtCellFrame {
     /// Return row-major frame cells.
     #[must_use]
     pub fn cells(&self) -> &[ChildVtCell] {
-        self.cells.as_slice()
+        &self.cells
     }
 
     /// Return one frame cell.
@@ -175,7 +176,7 @@ impl ChildVtCellFrame {
         for source_row in row..bottom {
             for source_column in column..right {
                 let source = &self.cells[source_row * self.columns + source_column];
-                let copied = match source.role {
+                let copied = match source.role() {
                     ChildVtCellRole::Empty => source.clone(),
                     ChildVtCellRole::Head { width: span_width }
                         if source_column
@@ -188,7 +189,7 @@ impl ChildVtCellFrame {
                         if head_column >= column
                             && head_column < right
                             && matches!(
-                                self.cells[source_row * self.columns + head_column].role,
+                                self.cells[source_row * self.columns + head_column].role(),
                                 ChildVtCellRole::Head { width: span_width }
                                     if head_column
                                         .checked_add(span_width)
@@ -196,12 +197,13 @@ impl ChildVtCellFrame {
                             ) =>
                     {
                         let mut copied = source.clone();
-                        copied.role =
-                            ChildVtCellRole::Continuation { head_column: head_column - column };
+                        copied.set_role(ChildVtCellRole::Continuation {
+                            head_column: head_column - column,
+                        });
                         copied
                     }
                     ChildVtCellRole::Head { .. } | ChildVtCellRole::Continuation { .. } => {
-                        ChildVtCell::blank(source.style)
+                        ChildVtCell::blank(source.style())
                     }
                 };
                 cells.push(copied);
@@ -226,7 +228,7 @@ impl ChildVtCellFrame {
         Ok(Self {
             columns: width,
             rows: height,
-            cells: Arc::new(cells),
+            cells: Cells::new(cells),
             cursor,
             scrollback: Arc::new(VecDeque::new()),
             screen: self.screen,
@@ -370,7 +372,7 @@ impl ChildVtModel {
         ChildVtCellFrame {
             columns: screen.columns,
             rows: screen.rows,
-            cells: Arc::clone(&screen.cells),
+            cells: screen.cells.clone(),
             cursor: self.cursor(),
             scrollback: Arc::clone(&screen.scrollback),
             screen: self.active,

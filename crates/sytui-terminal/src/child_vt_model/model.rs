@@ -4,6 +4,8 @@ use std::{collections::VecDeque, fmt, sync::Arc};
 
 use crate::{ChildVtMode, ChildVtStyle};
 
+use super::ChildVtCell;
+use super::cells::Cells;
 use super::tabs::TabStops;
 
 use super::validation::checked_dimensions;
@@ -224,74 +226,6 @@ pub struct ChildVtCursorState {
     pub visible: bool,
 }
 
-/// Ownership role of one grapheme in a child cell grid.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ChildVtCellRole {
-    /// No grapheme occupies this cell.
-    Empty,
-    /// The first cell of a grapheme and its occupied width.
-    Head {
-        /// Occupied width in cells.
-        width: usize,
-    },
-    /// A continuation cell owned by the head at this row column.
-    Continuation {
-        /// Column of the head cell.
-        head_column: usize,
-    },
-}
-
-/// A single nested child terminal cell.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ChildVtCell {
-    pub(super) text: Option<String>,
-    pub(super) style: ChildVtStyleId,
-    pub(super) role: ChildVtCellRole,
-}
-
-impl ChildVtCell {
-    /// Return a default, empty cell.
-    #[must_use]
-    pub const fn empty() -> Self {
-        Self { text: None, style: ChildVtStyleId(0), role: ChildVtCellRole::Empty }
-    }
-
-    pub(super) fn blank(style: ChildVtStyleId) -> Self {
-        Self { text: None, style, role: ChildVtCellRole::Empty }
-    }
-
-    /// Return the display text in this cell. Continuation and empty cells have
-    /// no independent text.
-    #[must_use]
-    pub fn text(&self) -> Option<&str> {
-        self.text.as_deref()
-    }
-
-    /// Return the display text, or an empty string for blank cells.
-    #[must_use]
-    pub fn display_text(&self) -> &str {
-        self.text.as_deref().unwrap_or_default()
-    }
-
-    /// Return the interned style identity retained by this cell.
-    #[must_use]
-    pub const fn style(&self) -> ChildVtStyleId {
-        self.style
-    }
-
-    /// Return the cell's grapheme ownership role.
-    #[must_use]
-    pub const fn role(&self) -> ChildVtCellRole {
-        self.role
-    }
-
-    /// Return whether this cell has no grapheme text.
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        matches!(self.role, ChildVtCellRole::Empty)
-    }
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct SavedCursor {
     pub(super) row: usize,
@@ -316,7 +250,7 @@ impl AdmissionCursor {
 pub struct ChildVtScreen {
     pub(super) columns: usize,
     pub(super) rows: usize,
-    pub(super) cells: Arc<Vec<ChildVtCell>>,
+    pub(super) cells: Cells,
     pub(super) scrollback: Arc<VecDeque<Vec<ChildVtCell>>>,
     pub(super) cursor_row: usize,
     pub(super) cursor_column: usize,
@@ -333,7 +267,7 @@ impl ChildVtScreen {
         Self {
             columns,
             rows,
-            cells: Arc::new(vec![ChildVtCell::empty(); columns * rows]),
+            cells: Cells::new(vec![ChildVtCell::empty(); columns * rows]),
             scrollback: Arc::new(VecDeque::new()),
             cursor_row: 0,
             cursor_column: 0,
@@ -351,7 +285,7 @@ impl ChildVtScreen {
 pub struct ChildVtCellFrame {
     pub(super) columns: usize,
     pub(super) rows: usize,
-    pub(super) cells: Arc<Vec<ChildVtCell>>,
+    pub(super) cells: Cells,
     pub(super) cursor: ChildVtCursorState,
     pub(super) scrollback: Arc<VecDeque<Vec<ChildVtCell>>>,
     pub(super) screen: ChildVtScreenKind,

@@ -52,10 +52,8 @@ impl ChildVtModel {
             return;
         }
         for screen in [&mut self.primary, &mut self.alternate] {
-            for cell in Arc::make_mut(&mut screen.cells) {
-                if let Some(text) = &mut cell.text {
-                    text.truncate(text.chars().next().map_or(0, char::len_utf8));
-                }
+            for cell in screen.cells.iter_mut() {
+                cell.drop_marks();
             }
         }
         self.recount();
