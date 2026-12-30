@@ -45,6 +45,11 @@ export interface ResizablePanelGroupProps extends Omit<
   children?: ReactNode;
   /** How the panels are laid out: `"horizontal"` (side by side, the default) or `"vertical"`. */
   orientation?: Orientation;
+  /**
+   * The size of every panel in percent, one per panel: the app holds the sizes, and a resize by the
+   * user only moves them once `onLayout` has set them here.
+   */
+  sizes?: readonly number[];
   /** The size of every panel in percent, after a resize by the user. */
   onLayout?: (sizes: number[]) => void;
   /** Percentage points one arrow key moves a handle. Default 10. */
@@ -65,6 +70,11 @@ export interface ResizablePanelProps extends RenderProps<ResizablePanelRenderPro
   minSize?: number;
   /** Percent of the group. Default 100. */
   maxSize?: number;
+  /**
+   * The panel folds away to 0: a handle dragged past half of `minSize`, an arrow key pressed at
+   * `minSize`, or Enter on a handle beside it, which also unfolds it.
+   */
+  collapsible?: boolean;
   ref?: Ref<DirectHandle>;
 }
 
@@ -100,7 +110,11 @@ interface GroupValue {
   /** The range the panel before handle `index` can take. */
   readonly range: (index: number) => readonly [number, number];
   /** Gives the panel before handle `index` this size; the panel after takes the difference. */
-  readonly resize: (index: number, size: number) => void;
+  readonly resize: (index: number, size: number, by: "key" | "pointer") => void;
+  /** Folds or unfolds the collapsible panel beside handle `index`; false when neither is one. */
+  readonly toggle: (index: number) => boolean;
+  /** Back to the panels' default sizes. */
+  readonly reset: () => void;
 }
 
 const GroupContext = createContext<GroupValue | null>(null);
@@ -130,7 +144,10 @@ function initialSizes(panels: readonly ResizablePanelProps[]): number[] {
 
 /** Holds every panel to its limits and hands what that moved to the panels that still have room. */
 function withinLimits(panels: readonly ResizablePanelProps[], sizes: number[]): number[] {
-  const least = panels.map((panel) => panel.minSize ?? 0);
+  // A folded panel stays folded: its `minSize` holds it only while it is open.
+  const least = panels.map((panel, at) =>
+    panel.collapsible === true && sizes[at] === 0 ? 0 : (panel.minSize ?? 0),
+  );
   const most = panels.map((panel, at) => Math.max(panel.maxSize ?? 100, least[at] ?? 0));
   const held = sizes.map((size, at) => Math.min(Math.max(size, least[at] ?? 0), most[at] ?? 100));
   let spare = 100 - held.reduce((sum, size) => sum + size, 0);
@@ -141,6 +158,16 @@ function withinLimits(panels: readonly ResizablePanelProps[], sizes: number[]): 
     spare -= take;
   }
   return held;
+}
+
+/**
+ * `size` for a panel that now has `own`, when it lies between folded and `least`: an arrow key steps
+ * to the next of the two, a drag folds it past half of `least`.
+ */
+function snapped(size: number, own: number, least: number, by: "key" | "pointer"): number {
+  if (size >= least) return size;
+  if (by === "pointer") return size < least / 2 ? 0 : least;
+  return size < own && own <= least ? 0 : least;
 }
 
 const GROUP_CLASS_NAMES = {
@@ -171,9 +198,23 @@ export function ResizablePanelGroup(props: ResizablePanelGroupProps): ReactEleme
   });
   const signature = keys.join(" ");
   const [stored, setStored] = useState(() => ({ signature, sizes: initialSizes(panels) }));
+  const controlled = props.sizes;
+  if (controlled !== undefined && controlled.length !== panels.length) {
+    throw new TypeError(
+      `ResizablePanelGroup: sizes has ${String(controlled.length)} entries for ${String(panels.length)} panels`,
+    );
+  }
   // Panels came or went: the sizes start over from their defaults.
-  const sizes = stored.signature === signature ? stored.sizes : initialSizes(panels);
-  if (stored.signature !== signature) setStored({ signature, sizes });
+  const kept = stored.signature === signature ? stored.sizes : initialSizes(panels);
+  if (stored.signature !== signature) setStored({ signature, sizes: kept });
+  const sizes = controlled ?? kept;
+  /** What a folded panel had, by its place, so that unfolding gives it back. */
+  const folded = useRef(new Map<number, number>());
+  const commit = (next: number[]): void => {
+    if (next.every((size, at) => Math.abs(size - (sizes[at] ?? 0)) < 0.001)) return;
+    if (controlled === undefined) setStored({ signature, sizes: next });
+    onLayout?.(next);
+  };
   const range = (index: number): readonly [number, number] => {
     const before = panels[index];
     const after = panels[index + 1];
@@ -184,7 +225,47 @@ export function ResizablePanelGroup(props: ResizablePanelGroupProps): ReactEleme
     const total = own + next;
     const low = Math.max(before.minSize ?? 0, total - (after.maxSize ?? 100));
     const high = Math.min(before.maxSize ?? 100, total - (after.minSize ?? 0));
-    return [Math.max(0, Math.min(low, total)), Math.max(0, Math.min(high, total))];
+    return [
+      before.collapsible === true && total <= (after.maxSize ?? 100)
+        ? 0
+        : Math.max(0, Math.min(low, total)),
+      after.collapsible === true && total <= (before.maxSize ?? 100)
+        ? total
+        : Math.max(0, Math.min(high, total)),
+    ];
+  };
+  const resize = (index: number, size: number, by: "key" | "pointer"): void => {
+    const before = panels[index];
+    const after = panels[index + 1];
+    const own = sizes[index];
+    const next = sizes[index + 1];
+    if (before === undefined || after === undefined || own === undefined || next === undefined)
+      return;
+    const total = own + next;
+    const [low, high] = range(index);
+    let target = Math.max(low, Math.min(high, size));
+    if (before.collapsible === true) target = snapped(target, own, before.minSize ?? 0, by);
+    if (after.collapsible === true) {
+      target = total - snapped(total - target, next, after.minSize ?? 0, by);
+    }
+    commit(sizes.with(index, target).with(index + 1, total - target));
+  };
+  const toggle = (index: number): boolean => {
+    const at = panels[index]?.collapsible === true ? index : index + 1;
+    const panel = panels[at];
+    const own = sizes[at];
+    const other = sizes[at === index ? index + 1 : index];
+    if (panel?.collapsible !== true || own === undefined || other === undefined) return false;
+    let size = 0;
+    if (own > 0) folded.current.set(at, own);
+    else {
+      size = Math.min(
+        folded.current.get(at) ?? Math.max(panel.defaultSize ?? 0, panel.minSize ?? 0),
+        own + other,
+      );
+    }
+    commit(sizes.with(at, size).with(at === index ? index + 1 : index, own + other - size));
+    return true;
   };
   const group: GroupValue = {
     orientation,
@@ -194,17 +275,9 @@ export function ResizablePanelGroup(props: ResizablePanelGroupProps): ReactEleme
     panelRef: refOf,
     panel: (index) => handles.get(index),
     range,
-    resize: (index, size) => {
-      const own = sizes[index];
-      const next = sizes[index + 1];
-      if (own === undefined || next === undefined) return;
-      const [low, high] = range(index);
-      const clamped = Math.max(low, Math.min(high, size));
-      if (Math.abs(clamped - own) < 0.001) return;
-      const resized = sizes.with(index, clamped).with(index + 1, own + next - clamped);
-      setStored({ signature, sizes: resized });
-      onLayout?.(resized);
-    },
+    resize,
+    toggle,
+    reset: () => commit(initialSizes(panels)),
   };
   const resolved = useRenderProps({
     ...props,
@@ -299,12 +372,16 @@ export function ResizableHandle(props: ResizableHandleProps): ReactElement {
     else if (event.key === shrink) target = size - group.keyboardResizeBy;
     else if (event.key === "Home") target = low;
     else if (event.key === "End") target = high;
+    if (!modified && !isDisabled && event.key === "Enter" && group.toggle(index)) {
+      event.preventDefault();
+      return;
+    }
     if (modified || isDisabled || target === null) {
       event.continuePropagation();
       return;
     }
     event.preventDefault();
-    group.resize(index, target);
+    group.resize(index, target, "key");
   };
   const { ref: outer } = useRefProp(props);
   const { focusableProps, ref, handle, isFocused, isFocusVisible } = useFocusable({
@@ -324,6 +401,11 @@ export function ResizableHandle(props: ResizableHandleProps): ReactElement {
   };
   const onPointerDown = useEvent((event: PointerEvent): void => {
     if (isDisabled || event.button !== "primary") return;
+    // A double click puts the panels back to their default sizes.
+    if (event.clickCount === 2) {
+      group.reset();
+      return;
+    }
     const cells = lengthOf(index) + lengthOf(index + 1);
     if (cells <= 0) return;
     const total = size + (group.sizes[index + 1] ?? 0);
@@ -334,7 +416,8 @@ export function ResizableHandle(props: ResizableHandleProps): ReactElement {
   const onPointerMove = useEvent((event: PointerEvent): void => {
     const from = grab.current;
     if (from === null) return;
-    group.resize(index, from.size + (cellOf(event) - from.cell) * sign * from.perCell);
+    const size = from.size + (cellOf(event) - from.cell) * sign * from.perCell;
+    group.resize(index, size, "pointer");
   });
   const release = useEvent((): void => {
     grab.current = null;
