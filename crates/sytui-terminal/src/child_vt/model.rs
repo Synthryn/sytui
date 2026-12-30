@@ -422,8 +422,6 @@ pub struct ChildVtParser {
     pub(super) utf8: [u8; 4],
     pub(super) utf8_len: usize,
     pub(super) utf8_expected: usize,
-    /// Continuation bytes a broken character announced and may still send.
-    pub(super) utf8_broken: usize,
     pub(super) text: String,
     pub(super) feed_text_bytes: usize,
     pub(super) last_character: Option<char>,
