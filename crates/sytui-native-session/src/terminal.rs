@@ -384,6 +384,9 @@ pub(super) struct NativeTerminal {
     dcs_passes_through: bool,
     /// The user declared that pictures show behind tmux or Rex.
     kitty_opt_in: bool,
+    /// The environment names a terminal that draws pictures, so frames ahead of its proof are
+    /// laid out for them.
+    expects_pictures: bool,
     kitty_probe: Option<KittyGraphicsProbe>,
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     /// Quiet static proofs already started over in this resize generation.

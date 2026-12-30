@@ -177,13 +177,20 @@ impl NativeTerminal {
         }
     }
 
+    /// Whether the next frame is laid out for pictures: they are drawn, or a terminal known to
+    /// draw them is still proving it, so that its page is laid out once. Any other terminal keeps
+    /// the cell layout until the proof. Opens the pending window with the first frame.
+    pub(crate) fn lays_out_for_pictures(&self) -> bool {
+        self.renders_kitty_graphics() || (self.graphics_pending_window() && self.expects_pictures)
+    }
+
     /// Records that a frame left its fallbacks blank: the host repaints when the window ends.
     pub(crate) fn note_pending_fallbacks_hidden(&self) {
         self.pending_hid_fallbacks.set(true);
     }
 
     /// What the host is told about the proof, and with it how the next frame is laid out:
-    /// `pending` while frames are laid out for graphics ahead of it, `holding` before the first
+    /// `pending` while frames are laid out for graphics ahead of it (a picture terminal only), `holding` before the first
     /// frame while the graphics questions are out, `cells` once it settled on cells, else `open`.
     pub(crate) fn graphics_proof(&self) -> &'static str {
         // Where no picture can be placed, frames are cells whatever a proof says.
@@ -192,7 +199,7 @@ impl NativeTerminal {
         }
         if !self.renders_kitty_graphics() {
             match self.pending_frame.get() {
-                PendingFrame::Open { .. } => return "pending",
+                PendingFrame::Open { .. } if self.expects_pictures => return "pending",
                 PendingFrame::Unclaimed
                     if self.painted_route.is_none() && self.graphics_probe_in_flight() =>
                 {

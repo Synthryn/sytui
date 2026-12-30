@@ -123,6 +123,31 @@ pub(crate) fn term() -> Option<String> {
     std::env::var("TERM").ok()
 }
 
+/// Whether the environment names a terminal that draws Kitty graphics, as the host reads it.
+pub(crate) fn names_picture_terminal() -> bool {
+    picture_terminal(terminal_program().as_deref(), term().as_deref(), is_present)
+}
+
+fn picture_terminal(
+    program: Option<&str>,
+    term: Option<&str>,
+    present: impl FnMut(&str) -> bool,
+) -> bool {
+    match program.map(str::to_ascii_lowercase).as_deref() {
+        Some("ghostty" | "wezterm") => true,
+        // These name themselves over markers inherited from the terminal that started them.
+        Some(
+            "apple_terminal" | "iterm.app" | "rex" | "rio" | "vscode" | "warpterminal" | "zed",
+        ) => false,
+        _ => {
+            ["KITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR", "WEZTERM_PANE", "WEZTERM_EXECUTABLE"]
+                .into_iter()
+                .any(present)
+                || matches!(term, Some("xterm-kitty" | "xterm-ghostty" | "wezterm"))
+        }
+    }
+}
+
 pub(crate) fn state_home() -> Option<OsString> {
     std::env::var_os("XDG_STATE_HOME")
 }
@@ -148,4 +173,20 @@ pub(crate) fn input_arrival_stamped() -> bool {
     return test_variable("SYTUI_TEST_REAL_CLOCK").is_some();
     #[cfg(not(test))]
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::picture_terminal;
+
+    #[test]
+    fn only_a_named_picture_terminal_is_taken_for_one() {
+        let none = |_: &str| false;
+        let kitty_marker = |name: &str| name == "KITTY_WINDOW_ID";
+        assert!(!picture_terminal(None, Some("xterm-256color"), none));
+        assert!(picture_terminal(None, Some("xterm-kitty"), none));
+        assert!(picture_terminal(Some("WezTerm"), Some("xterm-256color"), none));
+        assert!(picture_terminal(Some("tmux"), Some("screen"), kitty_marker));
+        assert!(!picture_terminal(Some("vscode"), Some("xterm-256color"), kitty_marker));
+    }
 }

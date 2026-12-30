@@ -90,6 +90,7 @@ fn the_first_frames_hide_fallbacks_only_for_the_pending_window() {
 #[test]
 fn a_window_that_hid_nothing_owes_no_repaint() {
     let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.expects_pictures = true;
     assert_eq!(terminal.graphics_proof(), "holding", "nothing is painted yet");
     assert!(terminal.graphics_pending_window());
     assert_eq!(terminal.graphics_proof(), "pending");
@@ -660,4 +661,43 @@ fn apple_terminal_over_ssh_is_known_by_its_attributes_and_asked_no_graphics_ques
     let output = terminal.take_output(1 << 20).expect("rest of the chain");
     assert!(!String::from_utf8_lossy(&output).contains("\x1b_G"));
     assert!(!terminal.graphics_probe_in_flight());
+}
+
+/// How the frames of a start are laid out: before the first, in the window after it, once the
+/// window passed, and once the terminal answered yes, answered no or stayed silent.
+fn start_layouts(expects_pictures: bool, answer: Option<bool>) -> Vec<(&'static str, bool)> {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.expects_pictures = expects_pictures;
+    let layout = |terminal: &NativeTerminal| {
+        let pictures = terminal.lays_out_for_pictures();
+        (terminal.graphics_proof(), pictures)
+    };
+    let mut seen = vec![(terminal.graphics_proof(), false), layout(&terminal)];
+    let now = terminal.runtime_kitty_clock.now_ms();
+    terminal.set_runtime_kitty_time_for_test(now + 100);
+    terminal.settle_pending_frame();
+    seen.push(layout(&terminal));
+    match answer {
+        Some(true) => terminal
+            .install_trusted_graphics_for_test(7, "kitty", 80, 24, 8, 16, 640, 384)
+            .expect("late proof"),
+        Some(false) => terminal.disable_graphics_probes(),
+        None => {}
+    }
+    seen.push(layout(&terminal));
+    seen
+}
+
+#[test]
+fn a_terminal_without_a_sign_of_pictures_is_laid_out_in_cells_until_the_proof() {
+    let waiting = [("holding", false), ("open", false), ("open", false)];
+    assert_eq!(start_layouts(false, None), [&waiting[..], &[("open", false)]].concat());
+    assert_eq!(start_layouts(false, Some(true)), [&waiting[..], &[("open", true)]].concat());
+    assert_eq!(start_layouts(false, Some(false)), [&waiting[..], &[("cells", false)]].concat());
+}
+
+#[test]
+fn a_picture_terminal_is_laid_out_in_pixels_ahead_of_its_proof() {
+    let layouts = start_layouts(true, Some(true));
+    assert_eq!(layouts, [("holding", false), ("pending", true), ("open", false), ("open", true)]);
 }
