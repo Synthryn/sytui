@@ -12,4 +12,3 @@ export {
   type CodeBlockDefaults,
   type CodeCopyState,
 } from "./code-block-defaults.ts";
-export { useOpened } from "./use-opened.ts";

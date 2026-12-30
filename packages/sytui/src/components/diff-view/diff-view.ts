@@ -15,7 +15,7 @@ import { MarkupUnavailableError, type MarkupProvider } from "../../jsx/index.ts"
 import type { LayoutEvent } from "../shared/events.ts";
 import { cn } from "../../jsx/class-names.ts";
 import { Button } from "../button/index.ts";
-import { useOpened } from "../code-block/index.ts";
+import { useOpened } from "../code-block/use-opened.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import {
   DIFF_VIEW_CLASSES,
