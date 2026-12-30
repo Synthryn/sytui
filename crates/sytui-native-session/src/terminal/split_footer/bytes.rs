@@ -136,21 +136,29 @@ fn push_on_page(out: &mut Vec<u8>, line: &[u8], background: &[u8]) {
     }
 }
 
+/// A style code as it is compared: `00` is the reset and `049` is `49`.
+pub(super) fn without_leading_zeros(code: &[u8]) -> &[u8] {
+    let zeros = code.iter().take_while(|&&digit| digit == b'0').count();
+    &code[zeros..]
+}
+
 /// Whether the style parameters `style` leave the terminal's own background set.
 fn ends_on_default_background(style: &[u8]) -> bool {
     let mut default = false;
     let mut codes = style.split(|&byte| byte == b';');
     while let Some(code) = codes.next() {
-        match code {
-            b"" | b"0" | b"49" => default = true,
-            b"38" | b"48" | b"58" => {
+        match without_leading_zeros(code) {
+            b"" | b"49" => default = true,
+            code @ (b"38" | b"48" | b"58") => {
                 default &= code != b"48";
                 // The colour's own numbers are not codes.
-                let numbers = if codes.next() == Some(b"2") { 3 } else { 1 };
+                let numbers =
+                    if codes.next().map(without_leading_zeros) == Some(b"2") { 3 } else { 1 };
                 codes.by_ref().take(numbers).for_each(drop);
             }
-            _ if code.starts_with(b"48:") => default = false,
-            [b'4', b'0'..=b'7'] | [b'1', b'0', b'0'..=b'7'] => default = false,
+            [b'4', b'8', b':', ..] | [b'4', b'0'..=b'7'] | [b'1', b'0', b'0'..=b'7'] => {
+                default = false;
+            }
             _ => {}
         }
     }
@@ -344,7 +352,7 @@ pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [PaintedRo
 }
 
 /// Bytes of the control sequence, command string, or run of text that `rest` starts with.
-fn token_length(rest: &[u8]) -> usize {
+pub(super) fn token_length(rest: &[u8]) -> usize {
     if rest.first() != Some(&0x1b) {
         return rest.iter().position(|&byte| byte == 0x1b).unwrap_or(rest.len());
     }
@@ -358,6 +366,14 @@ fn token_length(rest: &[u8]) -> usize {
             .iter()
             .position(|&byte| byte == 0x07 || byte == 0x1b)
             .map_or(rest.len(), |end| end + 3 + usize::from(rest[end + 2] == 0x1b)),
+        // Any other string goes on over BEL. One wrapped for tmux has each ESC in it twice.
+        Some(b'_' | b'P' | b'^') => {
+            let mut end = 2;
+            while end < rest.len() && !rest[end..].starts_with(b"\x1b\\") {
+                end += 1 + usize::from(rest[end..].starts_with(b"\x1b\x1b"));
+            }
+            rest.len().min(end + 2)
+        }
         _ => rest.len().min(2),
     }
 }
@@ -379,7 +395,7 @@ fn sized_width(block: &[u8]) -> u16 {
 }
 
 /// Columns a run of printed text takes.
-fn text_width(text: &str) -> usize {
+pub(super) fn text_width(text: &str) -> usize {
     if text.is_ascii() {
         return text.len();
     }

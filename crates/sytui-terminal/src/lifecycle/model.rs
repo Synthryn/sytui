@@ -94,6 +94,15 @@ pub struct WriteReceipt {
     pub writes: usize,
 }
 
+/// A frame write the terminal took only the first bytes of.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CutOutput {
+    /// Everything that was to be written.
+    pub bytes: Vec<u8>,
+    /// How many of them the terminal took.
+    pub taken: usize,
+}
+
 #[cfg(not(test))]
 #[expect(
     clippy::disallowed_methods,
@@ -471,8 +480,8 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) control_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(super) output: OutputState,
     pub(super) output_fenced: bool,
-    /// The last frame write failed after the terminal had taken some of its bytes.
-    pub(super) output_cut: bool,
+    /// The last frame write, when it failed after the terminal had taken some of its bytes.
+    pub(super) output_cut: Option<CutOutput>,
     pub(super) suspend_snapshot: Option<SuspendSnapshot>,
     pub(super) restore_on_drop: bool,
     pub(super) probes: Box<ProbeReplyCoordinator>,

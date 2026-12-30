@@ -1,18 +1,21 @@
 import type { TextSelectionController } from "../controllers/text-selection.ts";
-import type { SytuiClipboard, SytuiEnvironment, SytuiMultiplexer } from "../capabilities.ts";
+import type { SytuiResolvedConfig } from "../config/types.ts";
+import type { SytuiClipboard, SytuiEnvironment } from "../capabilities.ts";
 
 /**
  * Whether a finished selection is copied: `true` and `false` decide outright; `auto` copies unless
- * the detected multiplexer or host is one that already copies a selection itself.
+ * the detected multiplexer or host is one that already copies a selection itself. Such a host reads
+ * the terminal's cells and finds no words drawn as pictures, so `auto` copies while
+ * text is drawn as them.
  */
 export function copiesOnSelect(
-  setting: boolean | "auto",
-  hosts: readonly SytuiMultiplexer[],
+  config: Pick<SytuiResolvedConfig, "copyOnSelect" | "copyHosts" | "text">,
   environment: SytuiEnvironment,
 ): boolean {
-  if (setting !== "auto") return setting;
+  if (config.copyOnSelect !== "auto") return config.copyOnSelect;
+  if (config.text === "pixel" && environment.graphics.renderer.value === "kitty") return true;
   const host = environment.multiplexer.value;
-  return host === null || !hosts.includes(host);
+  return host === null || !config.copyHosts.includes(host);
 }
 
 /**

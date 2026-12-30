@@ -1,10 +1,11 @@
 //! Bounded probes and input handling on a terminal session.
 
 use super::model::{
-    LifecycleState, MAX_PROBE_INPUT_BYTES, MAX_PROBE_INPUT_QUEUE, MAX_PROBE_INPUT_RECORD_BYTES,
-    Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR, RETRY_FOCUS_REPORTING, RETRY_INPUT_LEASE,
-    RETRY_MOUSE_TRACKING, RETRY_SGR_MOUSE, RETRY_SYNCHRONIZED_OUTPUT, RestoreIntent, SessionError,
-    TerminalSession, WritePolicy, WriteReceipt,
+    CutOutput, LifecycleState, MAX_PROBE_INPUT_BYTES, MAX_PROBE_INPUT_QUEUE,
+    MAX_PROBE_INPUT_RECORD_BYTES, Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR,
+    RETRY_FOCUS_REPORTING, RETRY_INPUT_LEASE, RETRY_MOUSE_TRACKING, RETRY_SGR_MOUSE,
+    RETRY_SYNCHRONIZED_OUTPUT, RestoreIntent, SessionError, TerminalSession, WritePolicy,
+    WriteReceipt,
 };
 use crate::{
     Key, ProbeEvent, ProbeLimitError, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalIo,
@@ -401,10 +402,9 @@ where
         self.output_fenced
     }
 
-    /// Whether the last frame write failed after the terminal had taken some of its bytes.
-    #[must_use]
-    pub const fn output_was_cut(&self) -> bool {
-        self.output_cut
+    /// The last frame write, when it failed after the terminal had taken some of its bytes.
+    pub const fn take_cut_output(&mut self) -> Option<CutOutput> {
+        self.output_cut.take()
     }
 
     pub(super) fn ensure_control_ready(

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { createCapabilityInspection, type DrawnRoute } from "../../src/capabilities.ts";
+import { CapabilityLedger } from "../../src/host/capability.ts";
 import { TextSelectionController } from "../../src/controllers/text-selection.ts";
 import { copiesOnSelect, installCopyOnSelect } from "../../src/terminal-services/copy-on-select.ts";
 import { UNAVAILABLE_CLIPBOARD } from "../../src/terminal-services/clipboard.ts";
@@ -6,8 +8,30 @@ import { detectEnvironment } from "../../src/terminal-services/environment.ts";
 import { resolveConfig } from "../../src/config/resolve.ts";
 import { validateConfig } from "../../src/config/validate.ts";
 
-const hosts = resolveConfig({}).copyHosts;
 const detect = (environment: Record<string, string>) => detectEnvironment({ environment });
+
+const REX = { REX_SESSION: "s", REX_PANE: "p" };
+
+/** The environment of a running app whose terminal calls itself `version` and that draws on `drawn.route`. */
+function running(version: string, drawn: { route: DrawnRoute }, environment = REX) {
+  const ledger = new CapabilityLedger({ route: "direct", routeGeneration: "1", epoch: "1" });
+  const replies = {
+    version,
+    keyboardProtocol: true,
+    primaryAttributes: "62;22",
+    secondaryAttributes: null,
+    graphicsAttributes: null,
+    colorScheme: null,
+  };
+  const capabilities = createCapabilityInspection(
+    ledger,
+    undefined,
+    undefined,
+    () => replies,
+    () => drawn.route,
+  );
+  return () => detectEnvironment({ environment, capabilities });
+}
 
 describe("copyOnSelect policy", () => {
   it("defaults to auto with rex and herdr as the hosts that copy", () => {
@@ -26,19 +50,44 @@ describe("copyOnSelect policy", () => {
     [{ STY: "1" }, true],
     [{ CMUX_SURFACE_ID: "s" }, true],
   ])("auto in %j copies: %s", (environment, copies) => {
-    expect(copiesOnSelect("auto", hosts, detect(environment))).toBe(copies);
+    expect(copiesOnSelect(resolveConfig({}), detect(environment))).toBe(copies);
   });
 
   it("true and false decide outright, whatever the host", () => {
-    expect(copiesOnSelect(true, hosts, detect({ REX_SESSION: "s" }))).toBe(true);
-    expect(copiesOnSelect(false, hosts, detect({}))).toBe(false);
+    expect(
+      copiesOnSelect(
+        resolveConfig({ argument: { copyOnSelect: true } }),
+        detect({ REX_SESSION: "s" }),
+      ),
+    ).toBe(true);
+    expect(copiesOnSelect(resolveConfig({ argument: { copyOnSelect: false } }), detect({}))).toBe(
+      false,
+    );
+  });
+
+  it("auto copies in a host that copies itself while text is drawn as pictures, and only then", () => {
+    const drawn: { route: DrawnRoute } = { route: "cells" };
+    const environment = running("rex 1.0.1", drawn);
+    const config = resolveConfig({});
+    expect(copiesOnSelect(config, environment())).toBe(false);
+    drawn.route = "pixels";
+    expect(copiesOnSelect(config, environment())).toBe(true);
+    expect(copiesOnSelect({ ...config, text: "terminal" }, environment())).toBe(false);
+    expect(copiesOnSelect({ ...config, copyOnSelect: false }, environment())).toBe(false);
+    drawn.route = "cells";
+    expect(copiesOnSelect(config, environment())).toBe(false);
+  });
+
+  it("auto copies in a terminal that only inherited the host's variables", () => {
+    const environment = running("kitty(0.51.1)", { route: "cells" });
+    expect(copiesOnSelect(resolveConfig({}), environment())).toBe(true);
   });
 
   it("copyHosts changes which hosts auto leaves alone", () => {
     const config = resolveConfig({ argument: { copyHosts: ["zellij"] } });
-    expect(copiesOnSelect("auto", config.copyHosts, detect({ ZELLIJ: "0" }))).toBe(false);
-    expect(copiesOnSelect("auto", config.copyHosts, detect({ TMUX: "x" }))).toBe(true);
-    expect(copiesOnSelect("auto", [], detect({ TMUX: "x" }))).toBe(true);
+    expect(copiesOnSelect(config, detect({ ZELLIJ: "0" }))).toBe(false);
+    expect(copiesOnSelect(config, detect({ TMUX: "x" }))).toBe(true);
+    expect(copiesOnSelect({ ...config, copyHosts: [] }, detect({ TMUX: "x" }))).toBe(true);
   });
 
   it("rejects an unknown notifications route", () => {

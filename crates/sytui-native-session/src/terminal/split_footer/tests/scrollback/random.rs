@@ -238,12 +238,58 @@ impl Run {
         }
     }
 
+    /// Close the app while the terminal takes only part of what is written, the exit's own bytes
+    /// included.
     fn leave(&mut self) {
-        self.steps.push("leave".to_owned());
+        let clear_on_exit = self.numbers.between(0, 1) == 0;
+        self.steps.push(format!("leave, clear {clear_on_exit}"));
+        let footer = self.inline.terminal.split_footer.as_mut().expect("footer");
+        footer.settings.clear_on_exit = clear_on_exit;
+        self.cut();
         let cancel = AtomicBool::new(false);
+        match self.numbers.between(0, 2) {
+            0 => {
+                let lines = [self.inline.line("item"), self.inline.line("item")];
+                let _cut = self.inline.terminal.write_above(&lines, &cancel);
+            }
+            1 => {
+                let rows = self.numbers.between(1, 8);
+                let _cut = self.inline.terminal.set_footer_rows(rows, &cancel);
+            }
+            _ => {
+                let frame = self.frame();
+                let _cut = self.inline.send_frame(&frame);
+            }
+        }
+        self.inline.accept();
+        for _ in 0..self.numbers.between(0, 3) {
+            self.cut();
+            let _cut = self.inline.terminal.write_split_footer_exit(false, &cancel);
+            self.inline.accept();
+        }
         self.inline.terminal.write_split_footer_exit(false, &cancel).expect("exit");
         self.inline.drain();
         self.inline.shell("after", 2);
+        let below: Vec<String> = self
+            .inline
+            .screen
+            .text()
+            .into_iter()
+            .skip_while(|line| line != &self.after())
+            .collect();
+        assert!(!below.iter().any(|line| line.contains(FOOTER)), "{:#?}\n{below:#?}", self.steps);
+    }
+
+    /// The first line the shell writes after the app has gone.
+    fn after(&self) -> String {
+        self.inline.written[self.inline.written.len() - 2].clone()
+    }
+
+    /// The terminal takes some bytes of the next write and no more.
+    fn cut(&mut self) {
+        let taken = usize::from(self.numbers.between(1, 200));
+        self.steps.push(format!("taken {taken}"));
+        self.inline.stall_after(Some(taken));
     }
 
     fn check(&self) {

@@ -187,8 +187,9 @@ Hyper is still refused before command matching: handle the raw key event instead
 
 On the Kitty route sans text is drawn as pictures, so the terminal's own selection, search and copy
 (its Shift+drag, its scrollback search, its hint and URL tools) do not find it. The app's own
-selection and copy work, because they read the source text. Set `SYTUI_TEXT=terminal` to draw all
-text as real terminal text.
+selection and copy work, because they read the source text, and with `copyOnSelect: "auto"` the app
+copies a selection there even in a host that copies by itself, such as Rex. Set
+`SYTUI_TEXT=terminal` to draw all text as real terminal text.
 
 `SYTUI_HIDDEN_TEXT=1` keeps the pictures and also writes their words, unseen, into the cells under
 them, so the terminal's own selection and copy find most of them. While they are selected they show

@@ -2,8 +2,8 @@
 
 use super::bidi::BIDI_LAYOUT_ENABLE;
 use super::model::{
-    LifecycleState, Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR, RETRY_FOCUS_REPORTING,
-    RETRY_INPUT_LEASE, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
+    CutOutput, LifecycleState, Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR,
+    RETRY_FOCUS_REPORTING, RETRY_INPUT_LEASE, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
     RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError, SuspendSnapshot,
     SuspendedInputModes, TerminalSession,
 };
@@ -497,8 +497,13 @@ where
         }
     }
 
+    /// A frame write failed after the terminal took `taken` of its `bytes`.
+    pub(super) fn cut_frame_short(&mut self, bytes: &[u8], taken: usize) {
+        self.output_cut = (taken > 0).then(|| CutOutput { bytes: bytes.to_vec(), taken });
+        self.abort_interrupted_output(taken > 0);
+    }
+
     pub(super) fn abort_interrupted_output(&mut self, made_progress: bool) {
-        self.output_cut = made_progress;
         if !made_progress && !self.output.needs_cleanup() {
             return;
         }

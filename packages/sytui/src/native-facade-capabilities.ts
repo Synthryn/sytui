@@ -6,6 +6,7 @@ import type {
   NativeOutputProfile,
   NativeSessionHandle,
 } from "./host/index.ts";
+import type { SytuiTerminalReplies } from "./react/index.ts";
 import type { StyleEnvironment } from "./core/style-types.ts";
 import {
   nativeFacadeCommitAuthority,
@@ -65,7 +66,14 @@ export class NativeFacadeCapabilities<State> {
       runtime.sessionOwnership === "app" ? session : null,
     );
     runtime.session = session;
-    if (runtime.nativeOutputOwnership === "native") runtime.stopAttachSignal = signalOnTmuxAttach();
+  }
+
+  /** `replies` tell whether this is tmux once they name the terminal or what it can do. */
+  terminalAnswered(replies: SytuiTerminalReplies | null): void {
+    const runtime = this.#runtime;
+    if (runtime.nativeOutputOwnership !== "native" || runtime.disposing) return;
+    if ((replies?.version ?? replies?.primaryAttributes ?? null) === null) return;
+    runtime.stopAttachSignal ??= signalOnTmuxAttach(replies);
   }
 
   hasSessionLease(): boolean {

@@ -415,6 +415,8 @@ pub(super) struct NativeTerminal {
     logged_route: Option<(&'static str, &'static str, &'static str)>,
     resize_generation: u64,
     split_footer: Option<split_footer::SplitFooter>,
+    /// What the last write was, with a split footer, when the terminal took only part of it.
+    cut_output: Option<sytui_terminal::CutOutput>,
     /// The terminal was given back and something else may be drawing on it.
     released: bool,
     graphics_reupload_generation: u64,

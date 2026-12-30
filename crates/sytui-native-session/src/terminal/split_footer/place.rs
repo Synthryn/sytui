@@ -124,33 +124,14 @@ impl SplitFooter {
     /// The footer is on a screen of `size` now.
     pub(super) fn place(&mut self, size: (u16, u16)) {
         self.placed = Some(size);
-        self.cut = false;
+        self.lost = false;
         self.since = Since::only(size);
-    }
-
-    /// As `leave`, after a write that was cut short: the cursor is on some row of the footer, which
-    /// ends at the foot of the screen if it did before.
-    pub(super) fn leave_cut(&self, (_, rows): (u16, u16), clear: bool) -> Vec<u8> {
-        let height = self.height(rows);
-        let mut out = b"\x1b[0m".to_vec();
-        if self.at_bottom {
-            bytes::to_foot(&mut out);
-        }
-        if !clear {
-            // From any of its rows, these lead below it.
-            let below = if self.at_bottom { 1 } else { usize::from(height) };
-            out.push(b'\r');
-            out.extend(std::iter::repeat_n(b'\n', below));
-            return out;
-        }
-        bytes::to_top(&mut out, if self.at_bottom { height - 1 } else { 0 });
-        out.extend_from_slice(CLEAR_BELOW);
-        out
     }
 
     /// The terminal has `size` now. A print that found another screen than it was laid out for may
     /// have scrolled the footer's rows away, and what is in their place is not known.
     pub(super) fn resized(&mut self, size: (u16, u16)) {
+        self.lose_rest(size);
         self.since.add(size);
         let Some((_, rows)) = self.placed else { return };
         if self.inserted == 0 || self.since.same_height() {
@@ -186,10 +167,20 @@ impl SplitFooter {
     /// No row is addressed outright: the terminal can have another height than it has told. tmux
     /// tells a pane of a resize a quarter of a second later, and not before the last of several.
     pub(super) fn home(&mut self, out: &mut Vec<u8>, terminal_rows: u16) {
-        // The cursor stays on its row, or in Kitty the row moves up from under it: then an old row
-        // of the footer stays. Rows below the cursor can be gone from a shorter screen.
         bytes::to_top(out, self.cursor.row);
-        bytes::reserve(out, self.height(terminal_rows), false);
+        let height = self.height(terminal_rows);
+        if matches!(self.reflow, Reflow::Unknown | Reflow::Tmux) {
+            // Rows below the cursor can be gone from a shorter screen.
+            bytes::reserve(out, height, false);
+        } else {
+            // The footer's last row is still on the screen (see `hold_last_row`). Where the cursor
+            // is further down than its own row, the foot of the screen stops it, and the way up from
+            // there leads to the top: in Kitty the rows of a shorter screen move up from under it,
+            // and another program may have written a line.
+            let below = u32::from(height - 1);
+            csi(out, below, 'B');
+            csi(out, below, 'A');
+        }
         self.cursor = Cell::default();
     }
 

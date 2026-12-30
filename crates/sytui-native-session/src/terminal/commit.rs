@@ -329,11 +329,12 @@ impl NativeTerminal {
         cursor_requires_physical_proof: bool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
         let uploads = self.prepared_uploads.take();
-        // The footer's cells go out confined to its region; its images are placed absolutely.
-        let rewritten_cells = self.frame_cells(cell_bytes);
-        let cell_bytes = rewritten_cells.as_deref().unwrap_or(cell_bytes);
         let maximum_output =
             self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof)?;
+        // The footer's cells go out confined to its region; its images are placed absolutely. They
+        // are laid out once nothing else goes ahead of them.
+        let rewritten_cells = self.frame_cells(cell_bytes);
+        let cell_bytes = rewritten_cells.as_deref().unwrap_or(cell_bytes);
         let maximum_encoded_bytes = graphics
             .map_or(sytui_terminal::MAX_KITTY_ENCODED_BYTES, |graphics| {
                 graphics.budget().max_encoded_bytes

@@ -1,6 +1,6 @@
 //! A complete frame names the page's own background, not what stands in its first cell.
 
-use super::stacking_tests::{cells, engine, fill, pixels, root, view};
+use super::stacking_tests::{cells, engine, fill, pixels, root, view, word};
 use sytui_protocol::Mutation;
 
 const PAGE: (u8, u8, u8) = (19, 19, 22);
@@ -32,5 +32,16 @@ fn a_filled_row_of_the_page_does_not_colour_it() {
         for frame in page([fill(3, BAR)], &boxes) {
             assert!(!frame.contains("\x1b[H\x1b[48;"), "{frame:?}");
         }
+    }
+}
+
+#[test]
+fn a_translucent_page_is_named_as_its_cells_show_it() {
+    let translucent = |alpha| word(1, "background", &format!("truecolor:131316{alpha}"));
+    for alpha in ["80", "01"] {
+        let [cells, pixels] = page([translucent(alpha)], &[(2, 1), (3, 2)]);
+        assert!(cells.contains("\x1b[2J\x1b[H\x1b[48;2;19;19;22m\x1b[0m"), "{cells:?}");
+        assert!(cells.contains("\x1b[0;39;48;2;19;19;22m"), "{cells:?}");
+        assert!(!pixels.contains("48;2;"), "{pixels:?}");
     }
 }

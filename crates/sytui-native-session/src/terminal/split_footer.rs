@@ -5,6 +5,7 @@
 //! supports synchronized output and ordered with frames on the worker.
 
 mod bytes;
+mod cut;
 mod place;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -69,9 +70,10 @@ pub(crate) struct SplitFooter {
     settings: SplitFooterSettings,
     /// Terminal columns and rows of the last operation; `None` until the footer is on screen.
     placed: Option<(u16, u16)>,
-    /// Whether a write that was cut short left it at an unknown row, for an exit without a further
-    /// frame.
-    cut: bool,
+    /// What the terminal has not taken of a write that was cut short, and its size then.
+    rest: Option<((u16, u16), Vec<u8>)>,
+    /// Whether that cannot go out any more, which leaves the footer at an unknown row.
+    lost: bool,
     /// The sizes the terminal had since.
     since: Since,
     /// Whether the footer's top row is known to be `terminal rows - footer rows`.
@@ -403,11 +405,7 @@ impl SplitFooter {
     /// Leave the terminal below a kept footer, or on the erased rows of a cleared one.
     fn leave(&mut self, size: (u16, u16), clear: bool) -> Vec<u8> {
         let Some(placed) = self.placed else {
-            return if std::mem::take(&mut self.cut) {
-                self.leave_cut(size, clear)
-            } else {
-                Vec::new()
-            };
+            return if std::mem::take(&mut self.lost) { cut::leave_lost() } else { Vec::new() };
         };
         let mut out = b"\x1b[0m".to_vec();
         if !self.stands(size) {
@@ -573,7 +571,8 @@ impl NativeTerminal {
         let live = self.live_dimensions();
         self.footer_mut().map(|footer| {
             if live == size {
-                return footer.frame(size, frame);
+                let rest = footer.take_rest(size);
+                return cut::joined(rest, footer.frame(size, frame));
             }
             // Laid out for a size the terminal no longer has: it would be drawn over rows the
             // terminal has since moved. The frame after the resize draws the footer.
@@ -617,7 +616,7 @@ impl NativeTerminal {
         frame: &[u8],
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
-        self.follow_footer_write(BindingError::is_output_cut, |terminal| {
+        self.follow_footer_write(|terminal| {
             let bytes = terminal.split_footer_frame(frame).unwrap_or_default();
             if !terminal.has_graphics_state() {
                 return terminal.write_split_bytes(bytes, cancel);
@@ -627,37 +626,12 @@ impl NativeTerminal {
         })
     }
 
-    /// Write a frame, which may be the footer's; see [`Self::follow_footer_write`].
+    /// Write a frame, which may be the footer's; see `follow_footer_write`.
     pub(crate) fn write_footer_frame<T>(
         &mut self,
         write: impl FnOnce(&mut Self) -> Result<T, super::CommittedFrameError>,
     ) -> Result<T, super::CommittedFrameError> {
-        let cut = |error: &super::CommittedFrameError| matches!(error, super::CommittedFrameError::Output(error) if error.is_output_cut());
-        self.follow_footer_write(cut, write)
-    }
-
-    /// Run `write`, which lays out bytes for the footer and sends them. When the terminal took none
-    /// of them, the footer is still where it was; when it took some, nobody knows where it is, and
-    /// the next frame places it again.
-    fn follow_footer_write<T, E>(
-        &mut self,
-        cut: impl FnOnce(&E) -> bool,
-        write: impl FnOnce(&mut Self) -> Result<T, E>,
-    ) -> Result<T, E> {
-        let before = self.split_footer.clone();
-        let written = write(self);
-        if let Err(error) = &written {
-            self.split_footer = before;
-            if cut(error) {
-                let placed =
-                    self.split_footer.as_ref().is_some_and(|footer| footer.placed.is_some());
-                self.displace_split_footer();
-                if let Some(footer) = &mut self.split_footer {
-                    footer.cut |= placed;
-                }
-            }
-        }
-        written
+        self.follow_footer_write(write)
     }
 
     /// Whether the footer rows hold something other than the last frame, so a sparse diff would
@@ -667,18 +641,6 @@ impl NativeTerminal {
         self.split_footer.as_ref().is_some_and(|footer| {
             footer.repaint || (footer.placed.is_some() && !footer.stands(size))
         })
-    }
-
-    /// Forget where the footer was: something else used the terminal.
-    pub(crate) fn displace_split_footer(&mut self) {
-        if let Some(footer) = &mut self.split_footer {
-            if footer.placed.is_some() {
-                footer.above = Above::Unknown;
-            }
-            footer.placed = None;
-            footer.cut = false;
-            footer.repaint = true;
-        }
     }
 
     fn write_split_bytes(&mut self, bytes: Vec<u8>, cancel: &AtomicBool) -> BindingResult<()> {
@@ -697,15 +659,16 @@ impl NativeTerminal {
         operation: impl FnOnce(&mut SplitFooter, (u16, u16)) -> Vec<u8>,
     ) -> BindingResult<()> {
         let size = self.live_dimensions();
-        self.follow_footer_write(BindingError::is_output_cut, |terminal| {
+        self.follow_footer_write(|terminal| {
             let footer = terminal.footer_mut().ok_or_else(|| {
                 BindingError::invalid_state("native terminal is not a split footer")
             })?;
+            let rest = footer.take_rest(size);
             let mut bytes = operation(footer, size);
             if !bytes.is_empty() {
                 footer.park(&mut bytes);
             }
-            terminal.write_split_bytes(bytes, cancel)
+            terminal.write_split_bytes(cut::joined(rest, bytes), cancel)
         })
         .map_err(|error| {
             if error.is_output_cut() { BindingError::output_fenced(error.message()) } else { error }
@@ -788,12 +751,13 @@ impl NativeTerminal {
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
         let size = self.live_dimensions();
-        self.follow_footer_write(BindingError::is_output_cut, |terminal| {
+        self.follow_footer_write(|terminal| {
             let Some(footer) = terminal.footer_mut() else {
                 return Ok(());
             };
             let clear = !suspending && footer.settings.clear_on_exit;
-            let bytes = footer.leave(size, clear);
+            let rest = footer.take_rest(size);
+            let bytes = cut::joined(rest, footer.leave(size, clear));
             terminal.write_split_bytes(bytes, cancel)
         })
     }

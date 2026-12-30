@@ -167,6 +167,9 @@ mod split_footer {
             ("\x1b[38;2;0;49;0mtext", "\x1b[38;2;0;49;0mtext"),
             ("\x1b[0;48;5;0mown\x1b[49mpage", "\x1b[0;48;5;0mown\x1b[49m{}page"),
             ("\x1b[0;48:2::0:0:0mown", "\x1b[0;48:2::0:0:0mown"),
+            ("\x1b[01;34mdir\x1b[00m file", "\x1b[01;34mdir\x1b[00m{} file"),
+            ("\x1b[042mown\x1b[049mpage", "\x1b[042mown\x1b[049m{}page"),
+            ("\x1b[00;048;02;0;49;0mown", "\x1b[00;048;02;0;49;0mown"),
             ("\x1b[0;42mown\x1b[0;103mown", "\x1b[0;42mown\x1b[0;103mown"),
         ] {
             for page in ["", PAGE] {

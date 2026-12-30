@@ -1,13 +1,10 @@
 //! A terminal that stops reading for as long as the app allows takes a write not at all or in
 //! part. What it refused is asked again and stands there once; what was cut is not repeated.
 
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
-
 use sytui_terminal::KittyFrameEnvelope;
 
 use super::*;
-use crate::terminal::{CommittedFrameError, OutputDelayHook};
+use crate::terminal::CommittedFrameError;
 
 impl Inline {
     /// A complete frame of three rows, sent as the worker sends it.
@@ -173,67 +170,5 @@ fn a_terminal_started_from_tmux_is_known_by_its_own_name() {
         inline.resize(30, ROWS);
         inline.paint(3, None);
         inline.check();
-    }
-}
-
-/// The screen after an app was closed while the terminal took `write`, and `taken` bytes of it, if any.
-fn closed_during(
-    clear_on_exit: bool,
-    taken: &[usize],
-    write: fn(&mut Inline, &AtomicBool) -> bool,
-) -> Vec<String> {
-    let mut inline = Inline::new(false, 5, Emulated::Ghostty);
-    inline.terminal.split_footer.as_mut().expect("footer").settings.clear_on_exit = clear_on_exit;
-    inline.write(4);
-    inline.paint(3, None);
-    let NativeTerminalBackend::Injected { io, .. } = &inline.terminal.backend else {
-        panic!("an injected terminal");
-    };
-    for &taken in taken {
-        io.queue_write_result(Ok(taken));
-    }
-    let hook = OutputDelayHook::new();
-    inline.terminal.set_output_delay_hook(Arc::clone(&hook));
-    let cancel = AtomicBool::new(false);
-    let written = std::thread::scope(|scope| {
-        let worker = scope.spawn(|| write(&mut inline, &cancel));
-        hook.entered.wait();
-        cancel.store(true, Ordering::Release);
-        hook.release.wait();
-        worker.join().expect("worker")
-    });
-    assert!(!written, "cut");
-    inline.terminal.write_split_footer_exit(false, &AtomicBool::new(false)).expect("exit");
-    inline.drain();
-    inline.screen.apply(b"$ prompt\r\n");
-    inline.screen.text()
-}
-
-#[test]
-fn closing_during_a_write_leaves_the_prompt_outside_the_footer() {
-    let print = |inline: &mut Inline, cancel: &AtomicBool| {
-        inline.terminal.write_above(&vec!["cut".to_owned(); 3], cancel).is_ok()
-    };
-    let frame = |inline: &mut Inline, cancel: &AtomicBool| {
-        let bytes = format!("\x1b[2J\x1b[H{FOOTER}one\x1b[2;1H{FOOTER}two\x1b[3;1H{FOOTER}three");
-        inline
-            .terminal
-            .write_footer_frame(|terminal| {
-                let bytes = terminal.frame_cells(bytes.as_bytes()).expect("split footer");
-                let envelope = KittyFrameEnvelope::new(bytes);
-                let written = terminal.write_envelope(&envelope, None, usize::MAX, cancel);
-                written.map_err(CommittedFrameError::Output)
-            })
-            .is_ok()
-    };
-    for write in [print, frame] {
-        for taken in [&[][..], &[40]] {
-            let cleared = closed_during(true, taken, write);
-            assert!(!cleared.iter().any(|line| line.contains(FOOTER)), "{cleared:#?}");
-            assert!(cleared.iter().any(|line| line == "$ prompt"), "{cleared:#?}");
-            let kept = closed_during(false, taken, write);
-            let prompt = kept.iter().position(|line| line == "$ prompt").expect("prompt");
-            assert!(!kept[prompt..].iter().any(|line| line.contains(FOOTER)), "{kept:#?}");
-        }
     }
 }

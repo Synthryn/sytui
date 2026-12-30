@@ -652,6 +652,8 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     onNativeWake: () => backendRepaint.check(),
     onSessionLease: options.onSessionLease,
   });
+  const answers = options.nativeVectorGraphicsEvidence;
+  answers.subscribe(() => bridge.terminalAnswered(answers.replies()));
   const pendingRefreshes = new Map<string, Promise<void>>();
   let styledColors: string | null = null;
   const refreshStyle = (colors: string | null = null): void => {
