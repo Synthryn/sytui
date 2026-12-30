@@ -239,6 +239,21 @@ fn a_scrolled_box_is_cut_at_the_border_line() {
     assert_eq!(shown(&frame, 1, BOTTOM - 1), PAGE);
 }
 
+/// A checkbox in a table's header cell fills the box around it, which stands away from the sides.
+#[test]
+fn a_rounded_box_filling_a_wrapper_between_two_lines_keeps_its_size() {
+    let mut inside = vec![style(FRAME, "direction", text("row"))];
+    inside.extend(view(CHILD, FRAME, (3, 6)));
+    inside.extend(view(4, FRAME, (2, 6)));
+    inside.extend(filled(5, 4, (2, 6)));
+    inside.push(cells(5, "radius", 4));
+    let frame = framed(8, inside);
+    // Column 4 to 5 are the box's: its fill in the middle, the page between it and the line.
+    assert_eq!(shown(&frame, 40, 64), FILL);
+    assert_eq!(shown(&frame, 40, 2), PAGE);
+    assert_eq!(shown(&frame, 40, BOTTOM - 2), PAGE);
+}
+
 /// The cells keep the fill: only the strips between them and the line are pictures.
 #[test]
 fn the_gap_costs_only_its_own_pixels() {
