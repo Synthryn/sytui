@@ -10,6 +10,7 @@ import {
   Input,
   run,
   Text,
+  useApp,
 } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { runSourceApp } from "../src/host-run.ts";
@@ -88,6 +89,9 @@ function appOptions(
 const withStop = (stop: () => void): { readonly jobControlStop: () => void } => ({
   jobControlStop: stop,
 });
+
+const ask = (suspend: () => void): void => suspend();
+const ignore = (): void => undefined;
 
 function visibleText(bytes: readonly number[]): string {
   return stripAnsiCsi(new TextDecoder().decode(Uint8Array.from(bytes)));
@@ -298,6 +302,46 @@ describe("sytui job-control lifecycle", () => {
     // A stop leaves raw mode and takes it again; a key left to the app does neither.
     expect(input.rawCalls).toEqual(rawCalls);
     await handle.whenIdle();
+    handle.exit();
+    await handle.waitUntilExit();
+  });
+
+  it.each<[string, (suspend: () => void) => void, (suspend: () => void) => void]>([
+    ["from onRead", ask, ignore],
+    ["later in the tick that read it", queueMicrotask, ignore],
+    ["from a key handler that only watches", ignore, ask],
+  ])("suspends once when the app asks for it %s", async (_name, onRead, onKeyDown) => {
+    const input = new TestInput();
+    const processHooks = new TestProcessHooks();
+    const stop = vi.fn<() => void>(() => processHooks.emit("SIGCONT"));
+    const read = vi.fn<() => void>();
+    let suspend: () => void = ignore;
+    function Own() {
+      const app = useApp();
+      suspend = () => app.suspend();
+      return createElement("button", { autoFocus: true, onKeyDown: () => onKeyDown(suspend) }, "z");
+    }
+    const handle = run(createElement(Own), {
+      advanced: {
+        ...appOptions(input, new TestOutput(), {
+          enabled: false,
+          jobControl: true,
+          jobControlSource: processHooks,
+          jobControlStop: stop,
+          process: processHooks,
+        }).advanced,
+        onRead: () => {
+          read();
+          onRead(suspend);
+        },
+      },
+    });
+    await handle.whenIdle();
+    await waitForInput(input);
+    input.emit("data", Buffer.from("\u001a"));
+    await eventually(() => expect(read).toHaveBeenCalled());
+    await handle.whenIdle();
+    expect(stop).toHaveBeenCalledTimes(1);
     handle.exit();
     await handle.waitUntilExit();
   });

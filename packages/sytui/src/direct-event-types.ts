@@ -41,6 +41,8 @@ export interface DirectInputHooks {
   preRouteRecord(record: NativeInputRecord, run?: KeyRun): boolean;
   /** `preRouteRecord` for a key stroke that `interaction.dispatch*` delivers instead of the terminal. */
   preRouteKey(event: InputKeyEvent): boolean;
+  /** Calls `listener` as Ctrl+Z goes down, before any handler sees it. */
+  watchSuspendKey(listener: () => void): void;
   /** Before text or a paste that `interaction.dispatch*` delivers to the focused control. */
   revealByText(): void;
   /** Runs press/hover/focus callbacks from what the host route decided; `receipt` is null when the route produced none. */
