@@ -39,7 +39,8 @@ npx sytui test src/app.test.tsx -- --test-reporter=spec
 
 Without file names it runs every `*.test.*` file below the folder you start it in, except those in
 `node_modules` and in the `dist`, `build`, `target` and `coverage` folders of that folder or of a
-package in it (one with a `package.json`).
+package in it (one with a `package.json`). `import.meta.url`, `dirname` and `filename` are those of
+your source file, so a test can open a fixture beside it.
 
 ## Five rules
 

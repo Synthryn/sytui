@@ -65,7 +65,8 @@ export async function runTests(options: SytuiTestOptions): Promise<number> {
         `test-${String(process.pid)}-${String(index)}`,
       );
       outDirectories.push(outDirectory);
-      const built = await buildEntry(source, outDirectory);
+      // A test opens its fixtures and golden files beside its own source.
+      const built = await buildEntry(source, outDirectory, { sourceMeta: true });
       if (typeof built === "string") throw new Error(`${source}: ${built}`);
       files.push(built.file);
     }

@@ -40,6 +40,31 @@ describe("sytui test", () => {
     expect(existsSync(join(directory, ".sytui-dev"))).toBe(false);
   });
 
+  it("gives each source its own import.meta, so that a test opens files beside it", async () => {
+    const directory = project(
+      `import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { fixture } from "./help/read.ts";
+test("reads beside itself", () => {
+  assert.equal(readFileSync(new URL("./golden.txt", import.meta.url), "utf8"), "golden");
+  assert.equal(import.meta.dirname, dirname(import.meta.filename));
+  assert.equal(fixture(), "helper's");
+});`,
+    );
+    mkdirSync(join(directory, "help"));
+    writeFileSync(join(directory, "golden.txt"), "golden");
+    writeFileSync(join(directory, "help", "golden.txt"), "helper's");
+    writeFileSync(
+      join(directory, "help", "read.ts"),
+      `import { readFileSync } from "node:fs";
+export const fixture = (): string =>
+  readFileSync(new URL("./golden.txt", import.meta.url), "utf8");`,
+    );
+    const { code, output } = await run(directory);
+    expect(output).not.toContain("ENOENT");
+    expect(code).toBe(0);
+  });
+
   it("leaves out only the output folders of the project and its packages", async () => {
     const directory = project(`test("top", () => {});`);
     const add = (path: string, name: string): void => {
