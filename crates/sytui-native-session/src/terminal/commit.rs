@@ -595,20 +595,19 @@ fn placeholder_backdrop(
             let background = cell.map_or(sytui_engine::CellBackground::Default, |cell| {
                 sytui_engine::cell_background(cell.style())
             });
-            cells.push(match background {
-                sytui_engine::CellBackground::Default => {
+            let moved = avoided.filter(|own| background.rgb() == Some(*own));
+            cells.push(match (moved, background) {
+                (Some(own), _) => {
+                    let [red, green, blue] = sytui_engine::one_level_off(own);
+                    sytui_terminal::KittyPlaceholderBackground::Rgb(red, green, blue)
+                }
+                (None, sytui_engine::CellBackground::Default) => {
                     sytui_terminal::KittyPlaceholderBackground::Default
                 }
-                sytui_engine::CellBackground::Indexed(index) => {
+                (None, sytui_engine::CellBackground::Indexed(index)) => {
                     sytui_terminal::KittyPlaceholderBackground::Indexed(index)
                 }
-                sytui_engine::CellBackground::Rgb(red, green, blue) => {
-                    let color = [red, green, blue];
-                    let [red, green, blue] = if avoided == Some(color) {
-                        sytui_engine::one_level_off(color)
-                    } else {
-                        color
-                    };
+                (None, sytui_engine::CellBackground::Rgb(red, green, blue)) => {
                     sytui_terminal::KittyPlaceholderBackground::Rgb(red, green, blue)
                 }
             });

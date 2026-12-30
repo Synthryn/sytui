@@ -497,12 +497,23 @@ pub fn cell_background(style: TextStyle) -> CellBackground {
     }
 }
 
-impl crate::ScreenBuffer {
-    /// Whether a cell of the screen is filled with `color`.
+impl CellBackground {
+    /// The colour in 24 bits; `None` for the terminal's own.
     #[must_use]
-    pub fn shows_background(&self, [red, green, blue]: [u8; 3]) -> bool {
-        let wanted = CellBackground::Rgb(red, green, blue);
-        self.cells().iter().any(|cell| cell_background(cell.style()) == wanted)
+    pub fn rgb(self) -> Option<[u8; 3]> {
+        match self {
+            Self::Default => None,
+            Self::Indexed(index) => super::ansi_rgb(AnsiColor::Ansi256(index)).map(Into::into),
+            Self::Rgb(red, green, blue) => Some([red, green, blue]),
+        }
+    }
+}
+
+impl crate::ScreenBuffer {
+    /// Whether a cell of the screen is filled with `color`, by itself or as a palette entry.
+    #[must_use]
+    pub fn shows_background(&self, color: [u8; 3]) -> bool {
+        self.cells().iter().any(|cell| cell_background(cell.style()).rgb() == Some(color))
     }
 }
 

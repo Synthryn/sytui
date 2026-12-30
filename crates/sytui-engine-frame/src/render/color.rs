@@ -90,8 +90,8 @@ pub const fn one_level_off([red, green, blue]: [u8; 3]) -> [u8; 3] {
 }
 
 /// The style the terminal is sent for a cell. A terminal with a translucent window shows the
-/// desktop through every cell in its own background colour, also where the app chose that colour,
-/// so such a cell is sent one level off.
+/// desktop through every cell in its own background colour, also where the app chose that colour
+/// or a palette entry that is sent as it, so such a cell is sent one level off.
 pub(super) fn ansi_patch_style(
     style: AnsiStyle,
     selected: bool,
@@ -99,9 +99,9 @@ pub(super) fn ansi_patch_style(
 ) -> AnsiStyle {
     let mut style = shown_style(style, selected, options);
     let shown = if style.reverse { &mut style.foreground } else { &mut style.background };
-    if let (AnsiColor::TrueColor { red, green, blue }, AnsiColorDepth::TrueColor, Some(own)) =
-        (*shown, options.capabilities.color_depth, options.own_background)
-        && [red, green, blue] == own
+    if let Some(own) = options.own_background
+        && options.capabilities.color_depth == AnsiColorDepth::TrueColor
+        && ansi_rgb(*shown) == Some(own.into())
     {
         let [red, green, blue] = one_level_off(own);
         *shown = AnsiColor::TrueColor { red, green, blue };
