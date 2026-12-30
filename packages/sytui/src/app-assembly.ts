@@ -68,6 +68,7 @@ import type * as PublicTypes from "./public-types.ts";
 import type { FrameSource, SourceAppOptions } from "./host-source.ts";
 import {
   requestSuspend,
+  noteSuspendKey,
   suspendOnKey,
   resolveJobControlOptions,
   type JobControlOptions,
@@ -416,6 +417,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     );
     assembled.app.app.setInputAdmissionPolicy(request.admitHostInputEvents);
     request.onAssembled(assembled);
+    request.source.direct.events.watchSuspendKey(() => noteSuspendKey(request.jobControlOptions));
     // An auto footer lays out under its cap; the terminal footer follows the content it reports.
     capAutoFooter(assembled.app, request.advanced);
     callbacks = bindJobControlCallbacks(assembled.app);

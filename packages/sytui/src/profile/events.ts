@@ -48,6 +48,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
       }
       return events.preRouteKey(event);
     },
+    watchSuspendKey: (listener) => events.watchSuspendKey(listener),
     revealByText: () => events.revealByText(),
     postRouteKey: (event, receipt) => events.postRouteKey(event, receipt),
     postRouteEvent: (event, receipt) => events.postRouteEvent(event, receipt),
