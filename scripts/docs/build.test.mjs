@@ -117,6 +117,7 @@ void test("every error code is on one page that the index links", () => {
     codes,
     loadNotes().errorExplanations,
   );
+  assert.notEqual(Object.keys(areas).length, 0);
   for (const path of Object.keys(areas))
     assert.ok(index.includes(`(${path.slice("reference/".length)})`), path);
   const listed = Object.values(areas)

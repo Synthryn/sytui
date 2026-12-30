@@ -18,7 +18,7 @@ describe("Ctrl+C with a pane that takes it", () => {
   ])("ends the app $closes times when captured is $captured", ({ captured, closes }) => {
     const close = vi.fn<() => void>();
     const read = createReadHandler(undefined, undefined, close, () => captured);
-    expect(read).toBeDefined();
+    expect(read).toBeInstanceOf(Function);
     read?.(ctrlC);
     expect(close).toHaveBeenCalledTimes(closes);
   });

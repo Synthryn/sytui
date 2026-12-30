@@ -10,7 +10,7 @@ describe("Link href", () => {
       h(Link, { href: "https://example.com/", onPress: () => (presses += 1) }, "site"),
     );
     await view.user.keyboard("{Tab}{Enter}");
-    expect(view.getByRole("link")).toBeDefined();
+    expect(view.getByRole("link")).toMatchObject({ role: "link", name: "site" });
     expect(presses).toBe(1);
     await view.unmount();
   });

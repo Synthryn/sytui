@@ -60,7 +60,7 @@ describe("overlay exit and arrow", () => {
       { columns: 40, rows: 12 },
     );
     const box = tip.current?.getRect();
-    expect(box).toBeDefined();
-    expect(arrow.current?.getRect()?.row).toBe(Number(box?.row) - 1);
+    expect(box).toMatchObject({ row: 5 });
+    expect(arrow.current?.getRect()?.row).toBe(4);
   });
 });

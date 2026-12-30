@@ -70,43 +70,43 @@ pub struct LayoutAutoMargin {
 /// The property a [`LayoutCalc`] finishes.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutCalcProperty {
-    /// `width`.
+    /// The CSS `width` property.
     Width,
-    /// `height`.
+    /// The CSS `height` property.
     Height,
-    /// `min-width`.
+    /// The CSS `min-width` property.
     MinWidth,
-    /// `min-height`.
+    /// The CSS `min-height` property.
     MinHeight,
-    /// `max-width`.
+    /// The CSS `max-width` property.
     MaxWidth,
-    /// `max-height`.
+    /// The CSS `max-height` property.
     MaxHeight,
-    /// `flex-basis`.
+    /// The CSS `flex-basis` property.
     FlexBasis,
-    /// `margin-top`.
+    /// The CSS `margin-top` property.
     MarginTop,
-    /// `margin-right`.
+    /// The CSS `margin-right` property.
     MarginRight,
-    /// `margin-bottom`.
+    /// The CSS `margin-bottom` property.
     MarginBottom,
-    /// `margin-left`.
+    /// The CSS `margin-left` property.
     MarginLeft,
-    /// `padding-top`.
+    /// The CSS `padding-top` property.
     PaddingTop,
-    /// `padding-right`.
+    /// The CSS `padding-right` property.
     PaddingRight,
-    /// `padding-bottom`.
+    /// The CSS `padding-bottom` property.
     PaddingBottom,
-    /// `padding-left`.
+    /// The CSS `padding-left` property.
     PaddingLeft,
-    /// `top`.
+    /// The CSS `top` property.
     Top,
-    /// `right`.
+    /// The CSS `right` property.
     Right,
-    /// `bottom`.
+    /// The CSS `bottom` property.
     Bottom,
-    /// `left`.
+    /// The CSS `left` property.
     Left,
     /// `row-gap`, a share of the node's own content box.
     RowGap,
@@ -119,7 +119,7 @@ pub enum LayoutCalcProperty {
 pub struct LayoutCalc {
     /// What the length sizes.
     pub property: LayoutCalcProperty,
-    /// The length.
+    /// The expression over shares of the containing size.
     pub length: LayoutCalcLength,
 }
 
@@ -175,19 +175,19 @@ pub enum LayoutContentSize {
 /// The size properties a node gives as a content size; the length beside each is then `Auto`.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct LayoutContentSizes {
-    /// `width`.
+    /// `width` as a content size.
     pub width: Option<LayoutContentSize>,
-    /// `height`.
+    /// `height` as a content size.
     pub height: Option<LayoutContentSize>,
-    /// `flex-basis`.
+    /// `flex-basis` as a content size.
     pub flex_basis: Option<LayoutContentSize>,
-    /// `min-width`.
+    /// `min-width` as a content size.
     pub min_width: Option<LayoutContentSize>,
-    /// `max-width`.
+    /// `max-width` as a content size.
     pub max_width: Option<LayoutContentSize>,
-    /// `min-height`.
+    /// `min-height` as a content size.
     pub min_height: Option<LayoutContentSize>,
-    /// `max-height`.
+    /// `max-height` as a content size.
     pub max_height: Option<LayoutContentSize>,
 }
 

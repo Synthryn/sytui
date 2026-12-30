@@ -93,5 +93,5 @@ describe("Chrome comparison", () => {
     for (const entry of stored) verdicts.push(await verdict(entry));
     const { failing, known } = judge("css", verdicts);
     expect(failing).toEqual(known);
-  }, 300_000);
+  });
 });

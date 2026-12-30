@@ -1,3 +1,5 @@
+//! SGR sequences for a style, with colours lowered to the terminal's depth and kept readable.
+
 use super::{
     AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, UnderlineStyle, UnderlineSupport,
 };

@@ -11,7 +11,7 @@ use crate::{CellRole, CompositeFrame};
 impl CompositeFrame {
     /// Sixteen colors round a background before the encoder sees it, so the pair it compares is no
     /// longer the authored one. `behind` gives the authored color of a cell's background; text
-    /// whose own color would no longer read on the entry drawn there takes one that does.
+    /// whose own color would not read on the entry drawn there takes one that does.
     pub fn keep_text_readable(&mut self, behind: impl Fn(usize, usize) -> Option<(u8, u8, u8)>) {
         for row in 0..self.screen.rows() {
             for column in 0..self.screen.columns() {

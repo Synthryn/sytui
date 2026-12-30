@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { compileKeymap } from "../src/keymap.ts";
 
-const compile = (input: unknown) =>
-  // @ts-expect-error an app written in JavaScript can pass anything
-  compileKeymap(input);
+// An app written in JavaScript can pass anything, so the call goes past the parameter type.
+const compile = (input: unknown): unknown => Reflect.apply(compileKeymap, undefined, [input]);
 
 describe("a keymap of the wrong shape", () => {
   it.each([undefined, {}, { layers: {} }, { layers: [{ id: "a" }] }, [null]])(

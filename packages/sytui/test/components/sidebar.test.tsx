@@ -94,8 +94,8 @@ describe("Sidebar", () => {
 
   it("publishes a named navigation, a named group and the current item", async () => {
     const view = await open();
-    expect(node(view, "navigation", "Sidebar")).toBeDefined();
-    expect(node(view, "group", "Workspace")).toBeDefined();
+    expect(node(view, "navigation", "Sidebar")).toMatchObject({ name: "Sidebar" });
+    expect(node(view, "group", "Workspace")).toMatchObject({ name: "Workspace" });
     expect(node(view, "button", "Home")?.state.current).toBe("page");
   });
 
@@ -184,8 +184,10 @@ describe("Sidebar", () => {
       rows: 14,
       styleEnvironment: { ascii: true },
     });
-    expect(node(view, "navigation", "Seitenleiste")).toBeDefined();
-    expect(node(view, "button", "Seitenleiste umschalten")).toBeDefined();
+    expect(node(view, "navigation", "Seitenleiste")).toMatchObject({ name: "Seitenleiste" });
+    expect(node(view, "button", "Seitenleiste umschalten")).toMatchObject({
+      name: "Seitenleiste umschalten",
+    });
     expect(view.frame()).not.toContain("≡");
   });
 

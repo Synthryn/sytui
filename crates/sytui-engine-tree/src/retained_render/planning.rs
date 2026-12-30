@@ -394,7 +394,7 @@ fn transform_forest(
 
 /// Overlay boxes paint one by one, except inside a translucent box of a retained overlay: its
 /// opacity composites them as one group, so they join `children`. Returns the joined records, which
-/// no longer paint alone. Rectangle overlays have authored geometry and stay independent layers,
+/// do not paint alone. Rectangle overlays have authored geometry and stay independent layers,
 /// whatever their owners' places in the tree.
 fn nest_faded_overlay_boxes(
     state: &EngineState,
@@ -431,11 +431,11 @@ fn nest_faded_overlay_boxes(
         let Some(parent) = parent_of(record.node_id) else {
             continue;
         };
-        let mut fades = false;
+        let mut through_fade = false;
         let top = std::iter::successors(Some(parent), |ancestor| parent_of(ancestor.node_id))
-            .inspect(|ancestor| fades |= faded(ancestor))
+            .inspect(|ancestor| through_fade |= faded(ancestor))
             .last();
-        if fades && top.is_some_and(|top| is_root(top.node_id)) {
+        if through_fade && top.is_some_and(|top| is_root(top.node_id)) {
             children.entry(parent.placement.id).or_default().push(index);
             nested.insert(index);
         }

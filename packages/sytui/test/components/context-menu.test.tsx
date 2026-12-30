@@ -60,7 +60,7 @@ describe("Menu", () => {
     );
     await view.user.keyboard("{ArrowUp}{Enter}");
     expect(chosen).toEqual(["size"]);
-    expect(view.getByRole("menuitemradio", { name: /Size/ })).not.toBeNull();
+    expect(view.getByRole("menuitemradio", { checked: true }).name).toBe("Size");
   });
 
   it("opens a submenu under a resting pointer and closes it on another item", async () => {
@@ -92,7 +92,7 @@ describe("Menu", () => {
     // A diagonal move crosses the next item and arrives: the submenu stays.
     await view.user.hover(view.getByText("Delete"));
     await view.user.hover(view.getByText("Mail"));
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await view.user.advanceTime(300);
     expect(view.queryByText("Mail")).not.toBeNull();
     await view.user.hover(view.getByText("Delete"));
     await vi.waitFor(() => expect(view.queryByText("Mail")).toBeNull());

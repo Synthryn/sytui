@@ -39,7 +39,7 @@ pub struct SplitFooterSettings {
     pub rebuilds: bool,
 }
 
-/// What happens to rows a footer at the foot of the screen no longer needs.
+/// What happens to rows a footer at the foot of the screen gives up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum FreedRows {
     /// They stay blank above the footer until something takes them.
@@ -326,7 +326,7 @@ impl SplitFooter {
     }
 
     /// Swap the `replaced` rows right above the footer for `lines[kept..]`, leaving history alone.
-    /// Rows the terminal no longer shows cannot be reached, so then everything is cleared and all
+    /// Rows scrolled out of view cannot be reached, so then everything is cleared and all
     /// of `lines` written again. After something else wrote to the terminal the rows above the
     /// footer are not known to be the replaced ones, so they stay as they are.
     fn rewrite_above(

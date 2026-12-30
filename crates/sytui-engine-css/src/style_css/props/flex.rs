@@ -1,3 +1,5 @@
+//! Lowers the flexbox, alignment, gap and overflow properties.
+
 use super::{
     Fields, Length, LengthExpr, LoweredValue, MAX_FLEX_WEIGHT, Res, SIZE, Tok, UNSIGNED, invalid,
     keyword, math, number, one, parse_length, unsupported, zero_length,

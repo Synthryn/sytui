@@ -118,7 +118,7 @@ describe("Image", () => {
     const view = await mount(
       h(Image, { alt: "Swatch", bounds, source: { mimeType: "image/png", data } }),
     );
-    expect(view.screen.getByText(/cut short/u)).toBeDefined();
+    expect(view.frame()).toContain("cut short");
   });
 
   it("renders a picture that draws once, and leaves decoding it to the engine", async () => {

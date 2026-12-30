@@ -159,7 +159,7 @@ fn gradients_project_stops_direction_and_shape() {
     let off = declaration("background-image", LoweredValue::Gradient(Some(radial((0.0, 0.0)))));
     let projection = project_winners([&off].into_iter());
     assert_eq!(text(&projection, "gradientShape").as_deref(), Some("radial"));
-    assert!(projection.unretained.is_empty());
+    assert_eq!(projection.unretained, [] as [(u32, &str, String); 0]);
     assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_GRADIENT_CENTER");
 
     // A circle or a side extent is retained; the default ellipse to the corners needs nothing.

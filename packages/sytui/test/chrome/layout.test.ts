@@ -50,5 +50,5 @@ describe("Chrome comparison", () => {
     for (const entry of cases) verdicts.push(await verdict(entry));
     const { failing, known } = judge("layout", verdicts);
     expect(failing).toEqual(known);
-  }, 300_000);
+  });
 });

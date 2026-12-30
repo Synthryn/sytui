@@ -102,7 +102,7 @@ pub struct ScrollOffsetRequest {
     pub container: u64,
     /// Generation paired with the identity in the retained tree.
     pub generation: u64,
-    /// The axis to set.
+    /// Which scroll direction `offset` is in.
     pub axis: ScrollAxis,
     /// The row to show at the top, or the column at the left.
     pub offset: u32,

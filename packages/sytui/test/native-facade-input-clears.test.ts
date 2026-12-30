@@ -156,7 +156,11 @@ describe("native facade input overlay clearing", () => {
 
       expect(session.contexts).toHaveLength(2);
       for (const context of session.contexts) expect(context.fullFrame).not.toBe(true);
-      expect(session.contexts[0]?.overlays).toBeDefined();
+      expect(session.contexts[0]?.overlays?.map(({ kind, backdrop }) => [kind, backdrop])).toEqual([
+        ["retained", false],
+        ["retained", true],
+        ["retained", false],
+      ]);
       expect(session.contexts[1]?.overlays).toEqual(session.contexts[0]?.overlays);
       const operations = session.commits.flatMap(
         (commit) => decodeSliceMutationBatch(commit).operations,
