@@ -298,9 +298,16 @@ describe("editor code pane", () => {
       expect(view.frame()).not.toContain(HEAD);
       await view.user.keyboard("{ArrowLeft}");
       expect(view.frame()).toContain(HEAD);
-      // The wheel stays the page's: it does not push the code sideways.
+      // A vertical wheel does not push the code sideways, on the code or on its bar.
+      const LINE = "const handle = run(";
       await view.user.scroll(view.getByRole("region", { name: "Code" }), 1);
-      expect(view.frame()).toContain(HEAD);
+      await view.user.scroll(view.getByText("━", { exact: false }), 1);
+      expect(view.frame()).toContain(LINE);
+      // A sideways wheel does, on the code and on the bar.
+      await view.user.scroll(view.getByText(LINE, { exact: false }), 0, 3);
+      expect(view.frame()).not.toContain(LINE);
+      await view.user.scroll(view.getByText("━", { exact: false }), 0, -3);
+      expect(view.frame()).toContain(LINE);
     });
   }
 });
