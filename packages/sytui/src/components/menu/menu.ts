@@ -16,7 +16,7 @@ import { useSubmenuTriggerState } from "../shared/lazy-stately.ts";
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
-import { HeaderContext, useSelectableItem } from "../shared/collections/index.ts";
+import { HeaderContext, itemPosition, useSelectableItem } from "../shared/collections/index.ts";
 import type { LayoutEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useHover } from "../shared/hover.ts";
 import { useLocale } from "../shared/i18n.ts";
@@ -260,6 +260,7 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
       ...host,
       ...(submenu === undefined ? {} : { id: submenu.id }),
       "aria-label": itemProps["aria-label"],
+      ...itemPosition(props.state.collection, node.key),
       "aria-checked": manager.selectionMode === "none" ? undefined : selectable.isSelected,
       "aria-haspopup": isTrigger ? "menu" : undefined,
       "aria-expanded": isTrigger ? isOpen : undefined,

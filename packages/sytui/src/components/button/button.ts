@@ -105,6 +105,9 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   "aria-controls"?: string;
   /** Set by a read-only select's trigger. */
   "aria-readonly"?: boolean;
+  /** Set by a `Select` whose trigger is the button, which is then the field. */
+  "aria-invalid"?: boolean;
+  "aria-required"?: boolean;
   "aria-haspopup"?: "menu" | "listbox" | "dialog" | boolean;
   /** `"combobox"` for a select's trigger. */
   role?: "button" | "combobox";
@@ -220,6 +223,8 @@ export function Button(props: ButtonProps): ReactElement {
       "aria-expanded": merged["aria-expanded"],
       "aria-controls": merged["aria-controls"],
       "aria-readonly": merged["aria-readonly"],
+      "aria-invalid": merged["aria-invalid"],
+      "aria-required": merged["aria-required"],
       "aria-haspopup": merged["aria-haspopup"],
       hitSlop: HIT_SLOP,
       ...(isPending ? { "aria-disabled": "true", "aria-busy": "true" } : {}),

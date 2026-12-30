@@ -106,7 +106,7 @@ export function CheckboxGroup(props: CheckboxGroupProps): ReactElement {
         role: "group",
         ...group.hostProps,
         ...resolved,
-        ...(isInvalid ? { isInvalid: true } : {}),
+        ...(isInvalid ? { isInvalid: true, "aria-invalid": true } : {}),
         ...(isDisabled ? { isDisabled: true } : {}),
       }),
     ),

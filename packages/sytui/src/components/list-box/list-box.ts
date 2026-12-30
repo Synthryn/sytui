@@ -12,7 +12,11 @@ import {
 } from "react";
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
-import { HeaderContext, type CollectionSelectionManager } from "../shared/collections/index.ts";
+import {
+  HeaderContext,
+  itemPosition,
+  type CollectionSelectionManager,
+} from "../shared/collections/index.ts";
 import {
   content,
   itemSignature,
@@ -120,6 +124,8 @@ const ListBoxOption = memo(function ListBoxOption(props: {
   dnd: CollectionDnd;
   /** Rows of a windowed item; null in a list that renders every item. */
   height: number | null;
+  "aria-posinset"?: number;
+  "aria-setsize"?: number;
 }): ReactElement {
   const { node, dnd } = props;
   const itemProps = propsOf<ListBoxItemProps>(node);
@@ -149,6 +155,8 @@ const ListBoxOption = memo(function ListBoxOption(props: {
       ...item.hostProps,
       "aria-label": itemProps["aria-label"],
       "aria-selected": item.values.isSelected,
+      "aria-posinset": props["aria-posinset"],
+      "aria-setsize": props["aria-setsize"],
       ...resolved,
       style: props.height === null ? style : { ...style, ...cellHeight(props.height) },
       role: "option",
@@ -210,6 +218,17 @@ function ListBoxSectionView(props: {
   );
 }
 
+/** A row with the places a drag can drop before and after it. */
+function betweenDropTargets(dnd: CollectionDnd, key: Key, row: ReactElement): ReactElement {
+  return createElement(
+    Fragment,
+    { key },
+    dnd.indicator(key, "before"),
+    row,
+    dnd.indicator(key, "after"),
+  );
+}
+
 interface ListBoxViewProps<T> {
   props: ListBoxProps<T>;
   state: ListState<T>;
@@ -268,6 +287,7 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
   const { children: _children, ...rest } = virtual === undefined ? resolved : scrollable(resolved);
   const option = (node: Node<unknown>, height: number | null): ReactElement => {
     const row = createElement(ListBoxOption, {
+      ...itemPosition(state.collection, node.key),
       key: node.key,
       node,
       manager,
@@ -281,14 +301,7 @@ function ListBoxBody<T>(props: ListBoxBodyProps<T>): ReactElement {
       height,
       dnd,
     });
-    if (!dnd.enabled) return row;
-    return createElement(
-      Fragment,
-      { key: node.key },
-      dnd.indicator(node.key, "before"),
-      row,
-      dnd.indicator(node.key, "after"),
-    );
+    return dnd.enabled ? betweenDropTargets(dnd, node.key, row) : row;
   };
   const nodes: ReactNode[] = [];
   if (virtual !== undefined) {

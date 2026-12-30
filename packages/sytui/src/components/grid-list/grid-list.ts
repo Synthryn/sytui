@@ -42,6 +42,7 @@ import { EMPTY_CLASS_NAME } from "../shared/row.ts";
 import { useMergedRefs } from "../shared/utils.ts";
 import { useCardPadding } from "../shared/spacing.ts";
 import { GRID_LIST_ITEM_CLASS_NAME, type GridListItemProps } from "./grid-list-item.ts";
+import { itemPosition } from "../shared/collections/positions.ts";
 import { VirtualFocusContext } from "../shared/collections/virtual-focus.ts";
 
 export interface GridListRenderProps extends RenderValues {
@@ -152,6 +153,7 @@ function GridListRow(props: {
       ...item.hostProps,
       "aria-label": itemProps["aria-label"] ?? (node.textValue || undefined),
       "aria-selected": manager.selectionMode === "none" ? undefined : item.values.isSelected,
+      ...itemPosition(state.collection, node.key),
       ...resolved,
       // Focus inside the row (a click on its button) makes it the collection's focused row.
       onFocusWithin: () => {

@@ -11,6 +11,7 @@ import { useTabListState } from "../shared/lazy-stately.ts";
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import {
+  itemPosition,
   assertUniqueKeys,
   useCollectionSource,
   type CollectionSelectionManager,
@@ -93,6 +94,7 @@ function TabRow(props: {
       ...item.hostProps,
       "aria-label": tabProps["aria-label"],
       "aria-selected": item.values.isSelected,
+      ...itemPosition(state.collection, node.key),
       ...resolved,
       className: isolated(resolved.className),
       id: tabs.idOf("tab", node.key),

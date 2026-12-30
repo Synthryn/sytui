@@ -190,7 +190,7 @@ export function Checkbox(props: CheckboxProps): ReactElement {
       "aria-checked": isIndeterminate ? "mixed" : isSelected,
       ...(isReadOnly ? { "aria-readonly": true } : {}),
       ...(isRequired ? { "aria-required": true } : {}),
-      ...(isInvalid ? { isInvalid: true } : {}),
+      ...(isInvalid ? { isInvalid: true, "aria-invalid": true } : {}),
     },
   });
 }
