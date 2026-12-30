@@ -430,10 +430,12 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
   height: number | null;
   /** Rows the header rows above take: where this one sticks. */
   top: number;
+  /** Rows pass under the header: the table scrolls, by its windowing or by its own classes. */
+  isOverRows: boolean;
 }
 
 export function HeaderRow(props: HeaderRowProps): ReactElement {
-  const { node, height, top, tabStopKey, className, size, ...rest } = props;
+  const { node, height, top, tabStopKey, className, size, isOverRows, ...rest } = props;
   const handle = useHandleRef();
   const pixelLayout = usePixelLayout();
   return createElement(
@@ -441,12 +443,11 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
     toIntrinsicProps({
       ref: handle,
       role: "row",
-      // A windowed header stays over rows that scroll under it, so only it needs a fill: elsewhere the
-      // table shows what it lies on.
+      // Only a header that rows scroll under needs a fill: elsewhere the table shows what it lies on.
       className: cn(
         TABLE_HEADER_CLASS_NAME,
         size === "large" && "py-4",
-        height !== null && "bg-background",
+        isOverRows && "bg-background",
         pixelLayout && height === null && size !== "large" && ROW_PADDED,
         className,
       ),

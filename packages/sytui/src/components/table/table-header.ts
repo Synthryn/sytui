@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 import { defineTableItem, tablePartials, type TableNodes } from "./table-build.ts";
 
 export interface TableHeaderProps<Column = object> {
-  /** Utilities added to the header row. In a table that scrolls by its own classes, give it a background. */
+  /** Utilities added to the header row. In a table that scrolls, it has the background of the page. */
   className?: string;
   /** The objects `children` renders as columns, when it is a function. */
   columns?: Iterable<Column>;
