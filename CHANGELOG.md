@@ -377,6 +377,7 @@ All notable changes to SyTUI are documented here. The format follows
 - A kept split footer stays whole when the app ends or suspends right after printing a row.
 - `tailwind.theme` may use `prefix(...)`, `--*: initial` and colour resets without breaking the built-in components.
 - With a split footer, a printed line is no longer lost when a WezTerm pane gets narrower.
+- An app that calls `process.exit()` right after its start no longer leaves terminal answers at the shell prompt.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
