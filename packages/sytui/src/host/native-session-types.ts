@@ -151,6 +151,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly writeTerminalSequence?: (...args: readonly unknown[]) => unknown;
   readonly setFooterRows?: (...args: readonly unknown[]) => unknown;
   readonly writeAbove?: (...args: readonly unknown[]) => unknown;
+  readonly wroteAbove?: (...args: readonly unknown[]) => unknown;
   readonly rewriteAbove?: (...args: readonly unknown[]) => unknown;
   readonly clearScrollback?: (...args: readonly unknown[]) => unknown;
   readonly suspendTerminal?: (...args: readonly unknown[]) => unknown;
@@ -229,6 +230,7 @@ export type NativeOptionalSessionMethods = Pick<
   | "writeTerminalSequence"
   | "setFooterRows"
   | "writeAbove"
+  | "wroteAbove"
   | "rewriteAbove"
   | "clearScrollback"
   | "suspendTerminal"

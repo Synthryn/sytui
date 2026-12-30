@@ -196,7 +196,7 @@ function directCommit(
       : {
           finishOutput: (draw) => inline.finishOutput(draw),
           capturedRows: {
-            write: (rows) => inline.writeRows(rows),
+            write: (rows, underway) => inline.writeRows(rows, underway),
             finish: (ended) => inline.finishRows(ended),
           },
         }),

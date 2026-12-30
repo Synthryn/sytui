@@ -550,8 +550,13 @@ export interface NativeSessionHandle {
   readonly writeTerminalSequence?: (sequence: Uint8Array) => Promise<void>;
   /** Split-footer terminal only: resize the footer; resolves once the terminal bytes are written. */
   readonly setFooterRows?: (rows: number) => Promise<void>;
-  /** Split-footer terminal only: append finished rows to the scrollback above the footer. */
-  readonly writeAbove?: (rows: readonly string[]) => Promise<void>;
+  /**
+   * Split-footer terminal only: append finished rows to the scrollback above the footer. `ticket`,
+   * higher than those before, is what `wroteAbove` is asked with.
+   */
+  readonly writeAbove?: (rows: readonly string[], ticket?: number) => Promise<void>;
+  /** Whether the terminal took the rows of that write; answers after `dispose` too. */
+  readonly wroteAbove?: (ticket: number) => boolean;
   /**
    * Split-footer terminal only: after a width change, swap the `replaced` rows above the footer for
    * `rows` from `kept` on. When they no longer fit on screen, or `replaced` is `null`, the screen

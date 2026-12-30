@@ -245,9 +245,17 @@ function installNativeLoadedSplitFooterMethods(
   }
   if (handle.writeAbove !== undefined) {
     defineProperty(target, "writeAbove", {
-      value: function (this: unknown, rows: readonly string[]) {
+      value: function (this: unknown, rows: readonly string[], ticket?: number) {
         receiverGuard(this);
-        return handle.writeAbove?.(rows);
+        return handle.writeAbove?.(rows, ticket);
+      },
+    });
+  }
+  if (handle.wroteAbove !== undefined) {
+    defineProperty(target, "wroteAbove", {
+      value: function (this: unknown, ticket: number) {
+        receiverGuard(this);
+        return handle.wroteAbove?.(ticket);
       },
     });
   }

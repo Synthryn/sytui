@@ -1,10 +1,14 @@
 import { encode } from "./captured-bytes.ts";
+import type { RowsUnderway } from "./inline-screen.ts";
 import { type HeldBytes, MAX_HELD_BYTES, plainRow } from "./held-output.ts";
 
 /** Where a split footer's rows go. */
-export type CaptureRoute = (rows: readonly string[]) => void | Promise<void>;
+export type CaptureRoute = (
+  rows: readonly string[],
+  underway: RowsUnderway,
+) => void | Promise<void>;
 
-interface SentRows {
+interface SentRows extends RowsUnderway {
   readonly text: string;
   /** The terminal was given back after these, so they are on screen though not yet settled. */
   written: boolean;
@@ -37,10 +41,10 @@ export class CapturedRows {
     this.#keep(rows.pop() ?? "");
     const plain = rows.map(plainRow);
     // Sent before this returns: the process may exit right after the write.
-    const sent = { text: `${plain.join("\r\n")}\r\n`, written: false };
+    const sent: SentRows = { text: `${plain.join("\r\n")}\r\n`, written: false };
     this.#unsettled.add(sent);
     this.#routed = new Promise<void>((resolve) => {
-      resolve(route(plain));
+      resolve(route(plain, sent));
     }).then(
       () => void this.#unsettled.delete(sent),
       () => {
@@ -62,11 +66,13 @@ export class CapturedRows {
   }
 
   /**
-   * The terminal is being given back: rows that may be lost with the process are printed, at worst
-   * twice.
+   * The terminal was given back and the process ends: the rows that are not on it are printed. Those
+   * of a write that was cut short are printed whole.
    */
   printUnsettled(write: (bytes: Uint8Array) => void): void {
-    for (const rows of this.#unsettled) if (!rows.written) write(encode(rows.text));
+    for (const rows of this.#unsettled) {
+      if (!rows.written && rows.onTerminal?.() !== true) write(encode(rows.text));
+    }
     this.#unsettled.clear();
   }
 

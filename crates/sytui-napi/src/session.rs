@@ -549,14 +549,23 @@ impl NativeSession {
         self.split_footer(env, core::SplitFooterOp::SetRows(rows))
     }
 
-    /// Append rows above the split footer.
+    /// Append rows above the split footer. `ticket`, higher than those before, is what
+    /// `wrote_above` is asked with.
     #[napi(catch_unwind)]
     pub fn write_above<'env>(
         &self,
         env: &'env Env,
         rows: Vec<String>,
+        ticket: Option<u32>,
     ) -> napi::Result<Object<'env>> {
-        self.split_footer(env, core::SplitFooterOp::WriteAbove(rows))
+        self.split_footer(env, core::SplitFooterOp::WriteAbove { rows, ticket })
+    }
+
+    /// Whether the terminal took the rows of the `write_above` that was given `ticket`, also after
+    /// the session was disposed: a process that exits hears no promise any more.
+    #[napi(catch_unwind)]
+    pub fn wrote_above(&self, ticket: u32) -> bool {
+        self.inner.wrote_above_handle(ticket)
     }
 
     /// Lay the rows above the split footer out again, such as after a width change: `replaced`

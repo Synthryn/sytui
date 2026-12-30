@@ -34,6 +34,8 @@ pub(crate) fn lock_state(
 )]
 pub(crate) struct SessionState {
     pub(crate) disposed: bool,
+    /// Which writes above a split footer reached the terminal.
+    pub(crate) written_above: super::completion::WrittenTickets,
     pub(crate) deferred_presentation: bool,
     pub(crate) prepared_presentation: Option<PreparedPresentation>,
     /// Transaction written for a terminal control before the host decided it.
@@ -124,6 +126,7 @@ impl SessionState {
             SessionId::new(1).ok().and_then(|session| TerminalEventAssembler::new(session).ok());
         Self {
             disposed: false,
+            written_above: super::completion::WrittenTickets::default(),
             deferred_presentation: false,
             prepared_presentation: None,
             released_presentation: None,

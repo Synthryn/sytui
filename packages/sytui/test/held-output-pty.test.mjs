@@ -319,6 +319,14 @@ test("rows written just before process.exit() reach a split footer", { skip }, a
   const run = await start(t, "split-exit");
   for (const text of [...ROWS, "held-unfinished"]) await seen(t, run, text);
   assertInOrder(run, [...ROWS, "held-unfinished"]);
+  await until(
+    t.signal,
+    () => run.exited,
+    () => "no exit",
+  );
+  for (const text of [...ROWS, "held-unfinished"]) {
+    assert.equal(run.output.split(text).length, 2, `${text} was printed again at exit`);
+  }
 });
 
 // A child that outlives the app keeps its stderr open.

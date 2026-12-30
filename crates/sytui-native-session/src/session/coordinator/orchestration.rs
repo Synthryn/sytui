@@ -193,6 +193,13 @@ impl NativeSession {
             .map(|state| state.receipt))
     }
 
+    /// Whether the terminal took the rows of the write above a split footer that was given `ticket`.
+    /// A disposed session still answers.
+    #[must_use]
+    pub fn wrote_above_handle(&self, ticket: u32) -> bool {
+        crate::lock::lock(&self.state).written_above.contains(ticket)
+    }
+
     /// Return the native terminal's current evidence about mouse-mode cleanup.
     #[must_use]
     pub fn mouse_mode_restore_status_handle(
