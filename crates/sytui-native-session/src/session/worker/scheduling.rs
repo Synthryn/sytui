@@ -374,6 +374,25 @@ fn take_terminal_back(
     Ok(())
 }
 
+fn write_split_footer(
+    runtime: &mut WorkerRuntime,
+    operation: &SplitFooterOp,
+    cancel: &AtomicBool,
+) -> BindingResult<()> {
+    let terminal = &mut runtime.terminal;
+    match operation {
+        SplitFooterOp::SetRows(rows) => terminal.set_footer_rows(*rows, cancel),
+        SplitFooterOp::WriteAbove(rows) => terminal.write_above(rows, cancel),
+        SplitFooterOp::RewriteAbove { replaced: Some(replaced), rows, kept } => {
+            terminal.rewrite_above(replaced, rows, *kept, cancel)
+        }
+        SplitFooterOp::RewriteAbove { replaced: None, rows, .. } => {
+            terminal.clear_scrollback(cancel).and_then(|()| terminal.write_above(rows, cancel))
+        }
+        SplitFooterOp::ClearScrollback => terminal.clear_scrollback(cancel),
+    }
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "The serialized terminal control needs worker, cancellation, completion, and accounting context."
@@ -442,18 +461,9 @@ fn execute_terminal_control(
                     runtime.terminal.write_control_sequence(payload, cancel)
                 }
                 NativeTerminalControl::ReplayModes { .. } => runtime.terminal.replay_modes(cancel),
-                NativeTerminalControl::SplitFooter { operation, .. } => match operation {
-                    SplitFooterOp::SetRows(rows) => runtime.terminal.set_footer_rows(*rows, cancel),
-                    SplitFooterOp::WriteAbove(rows) => runtime.terminal.write_above(rows, cancel),
-                    SplitFooterOp::RewriteAbove { replaced: Some(replaced), rows, kept } => {
-                        runtime.terminal.rewrite_above(replaced, rows, *kept, cancel)
-                    }
-                    SplitFooterOp::RewriteAbove { replaced: None, rows, .. } => runtime
-                        .terminal
-                        .clear_scrollback(cancel)
-                        .and_then(|()| runtime.terminal.write_above(rows, cancel)),
-                    SplitFooterOp::ClearScrollback => runtime.terminal.clear_scrollback(cancel),
-                },
+                NativeTerminalControl::SplitFooter { operation, .. } => {
+                    write_split_footer(runtime, operation, cancel)
+                }
             };
             match written {
                 Ok(()) => Ok(()),
