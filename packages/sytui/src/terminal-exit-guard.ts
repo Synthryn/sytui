@@ -6,29 +6,36 @@ import {
   terminalLent,
 } from "./host/held-output.ts";
 import { restoreNativeConsole } from "./host/native-loader.ts";
+import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 
 /**
  * Frames are written by a worker that `process.exit()` does not wait for: a restore written at
  * once can be followed by the rest of a frame.
  */
 const FRAME_SETTLE_MS = 100;
+const DISPOSE_WINDOW_MS = 1_000;
 
 /**
  * Restore the process terminal if the process ends while an app still holds it, for example when
  * application code calls `process.exit()`. Only synchronous work runs in an `exit` listener. The
  * returned function drops the guard; call it once the app has closed.
+ *
+ * `ownedSession` returns the session that draws on this terminal, once there is one. Closing it
+ * waits for the answers the terminal still owes, which would otherwise be typed into the shell.
  */
-export function guardTerminalUntilExit(alternateScreen: boolean): () => void {
+export function guardTerminalUntilExit(
+  alternateScreen: boolean,
+  ownedSession: () => { dispose(): void } | null = () => null,
+): () => void {
   const restore = (): void => {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, FRAME_SETTLE_MS);
-    try {
-      // A lent terminal already has its modes back, and belongs to whoever has it.
-      // Leaving a screen that was never entered would move the cursor of an inline app.
-      if (!terminalLent()) {
-        writeSync(1, alternateScreen ? `${RESTORE_MODES}${LEAVE_ALTERNATE_SCREEN}` : RESTORE_MODES);
-      }
-    } catch {
-      // The terminal is gone, and the process is ending.
+    // A lent terminal already has its modes back, and belongs to whoever has it.
+    if (!terminalLent()) {
+      // Before the session closes: some modes are kept per screen, and closing leaves this one.
+      writeRestore(RESTORE_MODES);
+      // The session leaves the screen it entered. Leaving a screen that was never entered would
+      // move the cursor of an inline app.
+      if (!closeSession(ownedSession()) && alternateScreen) writeRestore(LEAVE_ALTERNATE_SCREEN);
     }
     // After the bytes: the console needs its changed modes to read them.
     try {
@@ -47,4 +54,24 @@ export function guardTerminalUntilExit(alternateScreen: boolean): () => void {
   return () => {
     process.removeListener("exit", restore);
   };
+}
+
+function writeRestore(bytes: string): void {
+  try {
+    writeSync(1, bytes);
+  } catch {
+    // The terminal is gone, and the process is ending.
+  }
+}
+
+/** Whether the session gave the terminal back. */
+function closeSession(session: { dispose(): void } | null): boolean {
+  if (session === null) return false;
+  try {
+    disposeNativeSessionWithRetry(session, DISPOSE_WINDOW_MS);
+    return true;
+  } catch {
+    // The restore written here is what is left; a throw would skip the other exit listeners.
+    return false;
+  }
 }

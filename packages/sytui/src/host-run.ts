@@ -16,6 +16,7 @@ import { SytuiAppError } from "./errors.ts";
 import type { SytuiApp, SytuiProcessSignal, SytuiRunReceipt } from "./facade-types.ts";
 import { logEvent } from "./core/logging.ts";
 import { guardTerminalUntilExit } from "./terminal-exit-guard.ts";
+import type { NativeSessionHandle } from "./host/index.ts";
 
 function logAppStart<State>(options: SourceAppOptions<State>): void {
   const output = options.advanced?.output ?? process.stdout;
@@ -66,6 +67,7 @@ export async function runSourceApp<State>(
   let processSignal: SytuiProcessSignal | null = null;
   let processFailure: { readonly cause: unknown } | null = null;
   let dropExitGuard: (() => void) | null = null;
+  const opened: { session: NativeSessionHandle | null } = { session: null };
   let outcome:
     | Readonly<{ readonly kind: "fulfilled"; readonly value: SytuiRunReceipt }>
     | Readonly<{ readonly kind: "rejected"; readonly cause: unknown }>;
@@ -89,9 +91,9 @@ export async function runSourceApp<State>(
     sourceHandedOver = true;
     if ((options.advanced?.output ?? process.stdout) === process.stdout && process.stdout.isTTY) {
       const screen = options.advanced?.screenMode ?? "alternate-screen";
-      dropExitGuard = guardTerminalUntilExit(screen === "alternate-screen");
+      dropExitGuard = guardTerminalUntilExit(screen === "alternate-screen", () => opened.session);
     }
-    app = createSourceAppInternal(options, true, processBoundary.explicit);
+    app = createSourceAppInternal(options, true, processBoundary.explicit, opened);
     logAppStart(options);
     onCreated?.(app);
     const running = app.run();
