@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { LayoutEvent } from "../shared/events.ts";
 import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
+import { useDrawing } from "../../react/root-context.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
 import { graphemeMetrics } from "../../controllers/text-input-graphemes.ts";
 import { TaskMark } from "../shared/selection-marks.ts";
@@ -79,16 +80,20 @@ const alignClass = (classes: MarkdownClasses, align: string | undefined): string
 const MIN_SHARE = 4;
 const MAX_SHARE = 24;
 
-function columnShares(rows: readonly MarkdownNode[]): readonly number[] {
+/** `headScale` is what a heading takes in cells for each of its characters. */
+function columnShares(rows: readonly MarkdownNode[], headScale: number): readonly number[] {
   const shares: number[] = [];
   for (const row of rows) {
     for (const [column, cell] of row.children.entries()) {
-      const length = Math.min(MAX_SHARE, plainText(cell.children).length);
+      const written = plainText(cell.children).length;
+      const length = Math.min(MAX_SHARE, row.flag ? Math.ceil(written * headScale) : written);
       shares[column] = Math.max(shares[column] ?? MIN_SHARE, length);
     }
   }
   return shares;
 }
+
+const PIXEL_HEAD_SCALE = 1.25;
 
 /** The cells between two columns: `gap-3` in `tableRow`. */
 const COLUMN_GAP = 3;
@@ -136,7 +141,8 @@ function Table({
     [],
   );
   const aligns = node.info === "" ? [] : node.info.split(",");
-  const shares = columnShares(node.children);
+  // Drawn in pixels, a bold heading is wider than a cell for each character.
+  const shares = columnShares(node.children, useDrawing() === "pixels" ? PIXEL_HEAD_SCALE : 1);
   // Every cell of a row takes its width from all of them.
   const widths = shares.join(",");
   const row = (rowNode: MarkdownNode, index: number): ReactElement => {
@@ -177,9 +183,14 @@ function Table({
     { className: classes.table, "data-markdown": "table", onLayoutChange },
     // Draws nothing and takes no row: blanks that make the table as wide as its columns ask, and
     // break wherever there is less room, so this asks for no more than there is in either form.
+    // Monospace: each blank is a cell wide where text is drawn in pixels too.
     createElement(
       "div",
-      { key: "width", className: "h-0 min-w-0 overflow-hidden break-words", "aria-hidden": true },
+      {
+        key: "width",
+        className: "h-0 min-w-0 overflow-hidden break-words font-mono",
+        "aria-hidden": true,
+      },
       "\u00a0".repeat(natural),
     ),
     head === undefined || stacked

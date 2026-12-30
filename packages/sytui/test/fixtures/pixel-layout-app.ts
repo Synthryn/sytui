@@ -58,6 +58,12 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
       { className: "text-[#ff0000]" },
       h(Markdown, { source: "| Name |\n| --- |\n| Ada |" }),
     ),
+  "fit-markdown": () =>
+    h(
+      "div",
+      { className: "w-fit text-[#ff0000]" },
+      h(Markdown, { source: "| Name | State |\n| --- | --- |\n| Ada | ok |" }),
+    ),
   separator: () =>
     h(
       "div",

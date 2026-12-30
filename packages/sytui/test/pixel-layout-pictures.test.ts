@@ -159,3 +159,11 @@ describe.skipIf(skip)("table rows without a line on the pixel route", () => {
     expect(lin.bottom - lin.top).toBe(ada.bottom - ada.top);
   });
 });
+
+describe.skipIf(skip)("a Markdown table in a box as wide as its content on the pixel route", () => {
+  it("keeps every heading on one line", async () => {
+    const screen = await shown("fit-markdown", "cells");
+    // The headings and the one row.
+    expect(bands(screen, "red")).toHaveLength(2);
+  });
+});
