@@ -22,6 +22,9 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 
+// The cell size SyTUI draws at: the pixels of every picture but the link preview.
+const CELL = [12, 24];
+
 const root = resolve(import.meta.dirname, "../..");
 const media = join(root, "docs/public/media");
 const app = join(import.meta.dirname, "app.mjs");
@@ -40,16 +43,9 @@ for (const name of Object.keys(process.env)) {
   if (name.startsWith("SYTUI_")) Reflect.deleteProperty(process.env, name);
 }
 
-/** The terminal's yes to the question whether it edits images in place (`a=f`). */
-const FRAME_EDIT_ACCEPTED = new RegExp(String.raw`(\u001b_Gi=\d+,r=1;)OK`, "gu");
-
 const work = mkdtempSync(join(tmpdir(), "sytui-media-"));
 
-/**
- * node-pty for `capture`, with two repairs. Its 1.1.0 package ships the macOS spawn helper without
- * the execute bit, so a copy gets it. And `capture` cannot read an in-place image edit of more than
- * one chunk, so its terminal answers that it has no such edits and SyTUI uploads whole images.
- */
+/** node-pty 1.1.0 ships its macOS spawn helper without the execute bit, so a copy gets it. */
 async function loadPty() {
   const require = createRequire(join(root, "packages/sytui/package.json"));
   const source = dirname(require.resolve("node-pty/package.json"));
@@ -57,19 +53,7 @@ async function loadPty() {
   cpSync(source, copy, { recursive: true });
   const helper = join(copy, `prebuilds/darwin-${process.arch}/spawn-helper`);
   if (process.platform === "darwin" && existsSync(helper)) chmodSync(helper, 0o755);
-  const pty = (await import(pathToFileURL(join(copy, "lib/index.js")).href)).default;
-  return {
-    spawn(...args) {
-      const terminal = pty.spawn(...args);
-      return {
-        write: (data) => terminal.write(data.replaceAll(FRAME_EDIT_ACCEPTED, "$1ENOTSUP")),
-        resize: (columns, rows) => terminal.resize(columns, rows),
-        kill: (signal) => terminal.kill(signal),
-        onData: (listener) => terminal.onData(listener),
-        onExit: (listener) => terminal.onExit(listener),
-      };
-    },
-  };
+  return (await import(pathToFileURL(join(copy, "lib/index.js")).href)).default;
 }
 
 const fontOptions = {
@@ -155,7 +139,7 @@ async function still(file, picture, size, cell, pty, margin) {
 
 /** Opens the date field and the settings form from the editor layout by searching for them. */
 async function animation(pty) {
-  const session = await open("page:editor-layout", [100, 30], [10, 20], pty);
+  const session = await open("page:editor-layout", [100, 30], CELL, pty);
   const frames = [];
   const shot = (seconds) => {
     const file = join(work, `frame-${frames.length}.png`);
@@ -212,15 +196,15 @@ try {
   rmSync(components, { recursive: true, force: true });
   mkdirSync(components, { recursive: true });
 
-  await still("hero.png", "page:editor-layout", [120, 34], [10, 20], pty);
-  await still("date-picker.png", "page:date-picker", [120, 34], [10, 20], pty);
-  await still("settings-form.png", "page:settings-form", [120, 34], [10, 20], pty);
+  await still("hero.png", "page:editor-layout", [120, 34], CELL, pty);
+  await still("date-picker.png", "page:date-picker", [120, 34], CELL, pty);
+  await still("settings-form.png", "page:settings-form", [120, 34], CELL, pty);
   // 1200 x 630, the size link previews ask for.
   await still("social.png", "page:editor-layout", [120, 30], [10, 21], pty);
-  await still("sizing-right.png", "sizing:right", [70, 10], [10, 20], pty, 16);
-  await still("sizing-wrong.png", "sizing:wrong", [70, 10], [10, 20], pty, 16);
+  await still("sizing-right.png", "sizing:right", [70, 10], CELL, pty, 16);
+  await still("sizing-wrong.png", "sizing:wrong", [70, 10], CELL, pty, 16);
   for (const { slug } of COMPONENT_DOCS) {
-    await still(`components/${slug}.png`, `demo:${slug}`, [72, 48], [10, 20], pty, 16);
+    await still(`components/${slug}.png`, `demo:${slug}`, [72, 48], CELL, pty, 16);
   }
 
   if (spawnSync("ffmpeg", ["-version"]).status === 0) await animation(pty);

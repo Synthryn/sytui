@@ -76,6 +76,15 @@ function trackCursor(text: string, previous: Cursor | undefined): Cursor | undef
   return cursor;
 }
 
+/**
+ * Whether a command with `keys` carries more of the transmission `opening` started. An upload's
+ * later chunks name no action; those of a frame edit repeat `a=f` without the rectangle's size.
+ */
+function continues(opening: Keys, keys: Keys): boolean {
+  if (keys.m === undefined) return false;
+  return keys.a === undefined || (opening.a === "f" && keys.a === "f" && keys.s === undefined);
+}
+
 function parseGraphicsCommands(text: string): KittyCommand[] {
   const commands: KittyCommand[] = [];
   let cursor: Cursor | undefined;
@@ -215,7 +224,7 @@ export function replayGraphics(bytes: Uint8Array | string): GraphicsReplay {
   for (const [index, parsed] of parseGraphicsCommands(text).entries()) {
     const command = { ...parsed, index };
     applyClears(command.offset);
-    if (chunking !== undefined && command.action === "" && command.keys.m !== undefined) {
+    if (chunking !== undefined && continues(chunking.keys, command.keys)) {
       if (command.keys.m !== "1") {
         finishTransmission(chunking);
         chunking = undefined;
@@ -298,10 +307,10 @@ export function createRgbaDecoder(): RgbaDecoder {
     for (const match of text.matchAll(KITTY_APC_PATTERN)) {
       const keys = parseKeys(match[1] ?? "");
       const payload = match[2] ?? "";
-      if (keys.a === "t" || keys.a === "T" || keys.a === "f") {
-        pending = { keys, chunks: [payload] };
-      } else if (pending && keys.a === undefined && keys.m !== undefined) {
+      if (pending !== undefined && continues(pending.keys, keys)) {
         pending.chunks.push(payload);
+      } else if (keys.a === "t" || keys.a === "T" || keys.a === "f") {
+        pending = { keys, chunks: [payload] };
       } else {
         continue;
       }
