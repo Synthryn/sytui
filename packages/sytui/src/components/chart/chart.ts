@@ -195,16 +195,18 @@ function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
   return createElement(
     "div",
     { "aria-hidden": true, className: "absolute inset-0" },
-    labels.map((label, index) =>
-      createElement(
+    labels.map((label, index) => {
+      // An axis value may use all the room to its left: a pictured digit is wider than a cell.
+      const room = label.align === "end" ? label.column : 0;
+      return createElement(
         "div",
         {
           key: index,
           className: `absolute flex flex-row ${LABEL_ALIGN[label.align ?? "start"]}`,
           style: {
-            left: columnsWide(label.column),
+            left: columnsWide(label.column - room),
             top: `${String(Math.floor(label.row) * 16)}px`,
-            width: columnsWide(textWidth(label.text)),
+            width: columnsWide(room + textWidth(label.text)),
             ...(Number.isInteger(label.row)
               ? {}
               : { translate: `0 ${String(label.row - Math.floor(label.row))}lh` }),
@@ -217,8 +219,8 @@ function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
             : { className: "shrink-0 font-mono", style: { color: label.color } },
           label.text,
         ),
-      ),
-    ),
+      );
+    }),
   );
 }
 

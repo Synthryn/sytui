@@ -30,8 +30,9 @@ export function createChartGeometry(
     orientation: "y",
     length: plotHeight,
   }).ticks.reduce((maximum, tick) => Math.max(maximum, textWidth(tick.label)), 1);
-  const gutter = options.axisCells === true ? 2 : 1;
-  const left = axes ? boundedMargin(measuredYLabelWidth + gutter, width - 1) : 0;
+  // Two spare columns: the gap before the plot, and the y axis of text cells or the room a
+  // pictured digit, wider than a cell, grows into.
+  const left = axes ? boundedMargin(measuredYLabelWidth + 2, width - 1) : 0;
   const plotWidth = Math.max(1, width - left);
   return Object.freeze({
     width,
@@ -42,7 +43,7 @@ export function createChartGeometry(
     yAxis: createChartAxis(model.domain.y, {
       orientation: "y",
       length: plotHeight,
-      labelWidth: Math.max(1, left - gutter),
+      labelWidth: Math.max(1, left - 2),
     }),
     axisRow: top + plotHeight - 1 + (options.axisCells === true ? Math.max(0, bottom - 1) : 0),
     axisColumn: options.axisCells === true ? Math.max(0, left - 1) : left,
