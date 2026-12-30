@@ -198,6 +198,8 @@ pub(crate) struct LayoutTree {
     inline: IdMap<u64, Vec<InlineKid>>,
     /// Those with an atomic box in a group.
     atom_holders: IdSet<u64>,
+    /// The boxes on lines, by their runtime nodes.
+    on_line: IdMap<u64, u64>,
 }
 
 fn parent_context(node: &LayoutNode) -> ParentContext {
@@ -241,6 +243,7 @@ impl LayoutTree {
             no_stack: 0,
             inline: IdMap::default(),
             atom_holders: IdSet::default(),
+            on_line: IdMap::default(),
         })
     }
 
@@ -458,13 +461,13 @@ impl LayoutTree {
         let SyncedKids { kids, prior_kids, resynced, kid_cache } =
             self.sync_children(node, own, depth, overlays_before, visited)?;
         let style = lower_style(node, parent, root);
-        // A node that leaves refinement still has its solved size in the runtime style.
-        let unrefined = match Refine::of(node) {
-            Some(refine) => {
-                self.refined.insert(node.id, refine);
-                false
-            }
-            None => self.refined.remove(&node.id).is_some(),
+        // A node that leaves refinement still has its solved size in the runtime style. One that is
+        // refined in another way can have the style it had, and has to be solved anew.
+        let refine = Refine::of(node);
+        let refines_anew = self.refined.get(&node.id) != refine.as_ref();
+        match refine {
+            Some(refine) => self.refined.insert(node.id, refine),
+            None => self.refined.remove(&node.id),
         };
         let leaf = kids.is_empty().then(|| Leaf {
             id: node.id,
@@ -507,7 +510,7 @@ impl LayoutTree {
             entry.overlays.clear();
             entry.overlays.extend_from_slice(&self.overlays[overlays_before..]);
             entry.kid_cache = kid_cache;
-            if unrefined || entry.style != style {
+            if refines_anew || entry.style != style {
                 Self::runtime(self.tree.set_style(entry.node, style.clone()))?;
                 entry.style = style;
             }
