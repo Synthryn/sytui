@@ -43,6 +43,8 @@ impl Atom {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(super) struct Item {
     pub(super) id: u64,
+    /// The element of the group it is in; none for a child of the block.
+    parent: Option<usize>,
     /// Margin outside the left and right edge.
     pub(super) margin: (i32, i32),
     /// Border and padding inside the left and right edge.
@@ -55,10 +57,11 @@ pub(super) struct Item {
 }
 
 impl Item {
-    fn of(node: &LayoutNode, atom: Option<Atom>) -> Self {
+    fn of(node: &LayoutNode, parent: Option<usize>, atom: Option<Atom>) -> Self {
         let text = node.text.as_ref();
         Self {
             id: node.id,
+            parent,
             margin: (node.margin.left, node.margin.right),
             // The edges of an atomic box are inside its size.
             edge: if atom.is_some() {
@@ -66,7 +69,7 @@ impl Item {
             } else {
                 (node.border.left + node.padding.left, node.border.right + node.padding.right)
             },
-            policy: text.map_or_else(LayoutTextPolicy::default, |text| text.policy),
+            policy: text.map_or(node.inline_flow.policy, |text| text.policy),
             size: text.map_or(1, |text| text.size.max(1)),
             measure: text.and_then(|text| text.measure.clone()),
             atom,
@@ -152,6 +155,10 @@ struct Builder {
     items: Vec<Item>,
     text: String,
     tokens: Vec<Token>,
+    /// The piece of `text` each text or atomic box stands for, by ascending start.
+    spans: Vec<(std::ops::Range<usize>, usize)>,
+    /// The element whose children are being added.
+    parent: Option<usize>,
     /// Offsets into `text` after which a line ends in any case.
     forced: Vec<usize>,
     /// Whether a space now would follow another one that collapses, or start the text.
@@ -163,20 +170,24 @@ impl Builder {
         let item = self.items.len();
         match level(node) {
             Level::Atomic => {
-                self.items.push(Item::of(node, Some(atom_of(node))));
+                self.items.push(Item::of(node, self.parent, Some(atom_of(node))));
                 self.tokens.push(Token::Atom(item));
+                let start = self.text.len();
                 self.text.push(OBJECT);
+                self.spans.push((start..self.text.len(), item));
                 self.after_space = false;
             }
             Level::Text | Level::Span => {
-                self.items.push(Item::of(node, None));
+                self.items.push(Item::of(node, self.parent, None));
                 self.tokens.push(Token::Open(item));
                 if let Some(text) = &node.text {
                     self.leaf(item, text);
                 }
+                let parent = self.parent.replace(item);
                 for child in &node.children {
                     self.node(child, atom_of);
                 }
+                self.parent = parent;
                 self.tokens.push(Token::Close(item));
             }
             Level::Block | Level::OutOfFlow => {}
@@ -221,6 +232,7 @@ impl Builder {
     fn close_text(&mut self, item: usize, start: usize) {
         if start < self.text.len() {
             self.tokens.push(Token::Text { item, start, end: self.text.len() });
+            self.spans.push((start..self.text.len(), item));
         }
     }
 }
@@ -236,13 +248,15 @@ impl InlineContent {
             items: Vec::new(),
             text: String::new(),
             tokens: Vec::new(),
+            spans: Vec::new(),
+            parent: None,
             forced: Vec::new(),
             after_space: true,
         };
         for child in children {
             built.node(child, atom_of);
         }
-        let Builder { items, text, tokens, forced, .. } = built;
+        let Builder { items, text, tokens, spans, forced, .. } = built;
         let mut content = Self {
             flow,
             items,
@@ -252,7 +266,7 @@ impl InlineContent {
             key: 0,
             laid: RefCell::default(),
         };
-        let ends = content.word_ends(&tokens, &forced);
+        let ends = content.word_ends(&spans, &forced);
         content.split(tokens, &ends);
         content.key = content.hash_all();
         content
@@ -281,22 +295,37 @@ impl InlineContent {
         content
     }
 
+    /// The policy of the innermost box around both items: it decides whether a line may end
+    /// between them.
+    fn policy_around(&self, before: usize, after: usize) -> &LayoutTextPolicy {
+        // An item stands after the element it is in, so the later one is never around the other.
+        let (mut one, mut other) = (Some(before), Some(after));
+        while one != other {
+            if one > other {
+                one = one.and_then(|item| self.items[item].parent);
+            } else {
+                other = other.and_then(|item| self.items[item].parent);
+            }
+        }
+        one.map_or(&self.flow.policy, |item| &self.items[item].policy)
+    }
+
     /// Offsets a line may end at, each with whether it has to.
-    fn word_ends(&self, tokens: &[Token], forced: &[usize]) -> Vec<(usize, bool)> {
-        // The item whose text holds each offset, by ascending start.
-        let spans: Vec<(usize, usize, usize)> = tokens
-            .iter()
-            .filter_map(|token| match *token {
-                Token::Text { item, start, end } => Some((start, end, item)),
-                _ => None,
-            })
-            .collect();
+    fn word_ends(
+        &self,
+        spans: &[(std::ops::Range<usize>, usize)],
+        forced: &[usize],
+    ) -> Vec<(usize, bool)> {
+        let mut ends = Vec::new();
+        if !self.wraps_lines() {
+            ends.extend(forced.iter().map(|stop| (*stop, true)));
+            return ends;
+        }
         let holder = |offset: usize| {
-            let at = spans.partition_point(|span| span.0 <= offset).checked_sub(1)?;
-            spans.get(at).filter(|span| offset < span.1).map(|span| span.2)
+            let at = spans.partition_point(|span| span.0.start <= offset).checked_sub(1)?;
+            spans.get(at).filter(|span| offset < span.0.end).map(|span| span.1)
         };
         let keep_all = self.flow.policy.word_break == LayoutWordBreak::KeepAll;
-        let mut ends = Vec::new();
         let mut start = 0;
         for stop in forced.iter().copied().chain([self.text.len()]) {
             let is_forced = self.text[start..stop].ends_with('\n');
@@ -310,10 +339,13 @@ impl InlineContent {
                     break;
                 }
                 let before = holder(at - piece.chars().next_back().map_or(1, char::len_utf8));
-                let decides =
-                    if piece.ends_with(' ') || before == holder(at) { before } else { None };
-                let policy = decides.map_or(&self.flow.policy, |item| &self.items[item].policy);
-                if wraps(policy) && self.wraps_lines() {
+                let policy = match (before, holder(at)) {
+                    // The space vanishes at the end of the line, so its own box decides.
+                    (Some(before), _) if piece.ends_with(' ') => &self.items[before].policy,
+                    (Some(before), Some(after)) => self.policy_around(before, after),
+                    _ => &self.flow.policy,
+                };
+                if wraps(policy) {
                     ends.push((at, false));
                 }
             }

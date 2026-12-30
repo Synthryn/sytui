@@ -600,3 +600,31 @@ fn a_box_a_cut_line_drops_shows_nothing_of_what_is_in_it() {
     let shown = result.placements.iter().filter(|placement| [3, 4].contains(&placement.id));
     assert_eq!(shown.filter(|placement| placement.visible).count(), 0);
 }
+
+fn nowrap(mut node: LayoutNode) -> LayoutNode {
+    node.inline_flow.policy.white_space = LayoutWhiteSpace::NoWrap;
+    let children = std::mem::take(&mut node.children);
+    node.set_children(children.iter().map(|child| {
+        with_policy(nowrap((**child).clone()), |policy| {
+            policy.white_space = LayoutWhiteSpace::NoWrap;
+        })
+    }));
+    node
+}
+
+#[test]
+fn text_that_does_not_wrap_holds_the_children_of_its_element_together() {
+    let label = || nowrap(span(3, vec![span(4, vec![text(5, "foo-")]), text(6, "bar")]));
+    assert_eq!(flow(10, vec![text(2, "aaaa "), label()]), ["aaaa", "foo-bar"]);
+    let icon = nowrap(span(3, vec![picture(4, 3, 1), text(5, "lab")]));
+    let result = solve(block(vec![text(2, "aaaa "), icon]), 10);
+    assert_eq!(rows(&result, &[4]), ["aaaa", "###lab"]);
+    // The element ends before "baz", so the block decides there.
+    assert_eq!(flow(9, vec![label(), text(7, "-"), text(8, "baz")]), ["foo-bar-", "baz"]);
+    // Inside text that does not wrap an element can wrap again.
+    let mut inner = span(4, vec![text(5, "foo-"), text(6, "bar")]);
+    inner.inline_flow.policy.white_space = LayoutWhiteSpace::Normal;
+    let mut outer = span(3, vec![inner]);
+    outer.inline_flow.policy.white_space = LayoutWhiteSpace::NoWrap;
+    assert_eq!(flow(9, vec![text(2, "aaaa "), outer]), ["aaaa foo-", "bar"]);
+}
