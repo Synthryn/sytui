@@ -5,7 +5,7 @@ import {
   DEFAULT_CHART_HEIGHT,
   DEFAULT_CHART_WIDTH,
 } from "./chart-axes-ticks.ts";
-import { textWidth } from "./chart-axes-labels.ts";
+import { textWidth } from "../shared/utils.ts";
 import type {
   ChartAxis,
   ChartGeometry,

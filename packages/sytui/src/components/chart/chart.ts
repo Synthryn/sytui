@@ -19,7 +19,7 @@ import {
 } from "./chart-canvas.ts";
 import type { CanvasColorObject } from "../shared/canvas-codec.ts";
 import { useThemeValues } from "../../theme-provider/theme-colors.ts";
-import { textWidth } from "./chart-axes-labels.ts";
+import { textWidth } from "../shared/utils.ts";
 import {
   padChartText,
   type ChartCellRun,

@@ -58,6 +58,7 @@ import {
   rowKeyOf,
   sizingOf,
   withHeaderMinimum,
+  naturalCells,
   type Sizing,
   type TableCollectionOf,
 } from "./table-collection.ts";
@@ -133,7 +134,7 @@ function sizingsOf(
     // A `width` of the column's own wins over what the user dragged.
     const cells = props.width === undefined ? resized.get(column.key) : undefined;
     const sizing = sizingOf(cells === undefined ? props : { ...props, width: cells });
-    return withHeaderMinimum(sizing, column.textValue);
+    return withHeaderMinimum(sizing, column.textValue, props.allowsSorting === true);
   });
 }
 
@@ -225,6 +226,11 @@ function TableContent(
     () => sizingsOf(collection, columns.widths),
     [collection, columns.widths],
   );
+  // A windowed table is not measured: that would read every row, and it gets its size from its box.
+  const natural = useMemo(
+    () => (virtual === undefined ? naturalCells(collection, sizings) : 0),
+    [virtual, collection, sizings],
+  );
   const body = propsOf<TableBodyProps>(collection.body);
   const isEmpty = collection.size === 0;
   const values: TableRenderProps = {
@@ -311,6 +317,16 @@ function TableContent(
         ];
   if (isEmpty && body.renderEmptyState !== undefined) {
     nodes.push(createElement("div", { key: "empty" }, content(body.renderEmptyState(values))));
+  }
+  // A flex item's width comes from its content, and cells that share the free space give none.
+  if (natural > 0) {
+    nodes.unshift(
+      createElement("div", {
+        key: "natural-width",
+        "aria-hidden": true,
+        style: { width: `${String(natural)}ch`, maxWidth: "100%", height: 0, flexShrink: 0 },
+      }),
+    );
   }
   return createElement(
     "div",

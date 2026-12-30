@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { Key } from "react-stately";
 import { cn } from "../../jsx/class-names.ts";
+import { graphemeMetrics } from "../../controllers/index.ts";
 
 type Handler = (...args: never[]) => unknown;
 
@@ -169,4 +170,9 @@ export function mergeProps<A extends object, B extends object>(a: A, b: B): A & 
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the merge keeps every key of both bags; the generic intersection cannot be proven
   return merged as A & B;
+}
+
+/** The terminal cells `value` takes on one line. */
+export function textWidth(value: string): number {
+  return graphemeMetrics(value).widths.reduce((sum, width) => sum + width, 0);
 }

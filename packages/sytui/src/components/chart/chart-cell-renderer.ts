@@ -1,7 +1,7 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import type { UnicodeProfileId } from "../../core/unicode-profile.ts";
 import { graphemeMetrics } from "../../controllers/index.ts";
-import { textWidth } from "./chart-axes-labels.ts";
+import { textWidth } from "../shared/utils.ts";
 import {
   createChartGeometry,
   DEFAULT_CHART_HEIGHT,

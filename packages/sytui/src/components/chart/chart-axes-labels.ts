@@ -1,4 +1,5 @@
 import { graphemeMetrics } from "../../controllers/index.ts";
+import { textWidth } from "../shared/utils.ts";
 import type { ChartAxisOrientation, ChartTick } from "./chart-axes.ts";
 
 export const MAX_CHART_AXIS_LABEL_LENGTH = 128;
@@ -93,10 +94,6 @@ export function formatChartValue(value: number, options: { readonly step?: numbe
   const fixed = value.toFixed(digits);
   const normalized = Number(fixed);
   return Object.is(normalized, -0) || normalized === 0 ? "0" : normalized.toString();
-}
-
-export function textWidth(value: string): number {
-  return graphemeMetrics(value).widths.reduce((sum, width) => sum + width, 0);
 }
 
 function hasDistinctValueLabelCollision(

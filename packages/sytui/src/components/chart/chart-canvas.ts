@@ -12,7 +12,7 @@ import {
   type ChartGeometry,
   type ChartGeometryOptions,
 } from "./chart-axes.ts";
-import { textWidth } from "./chart-axes-labels.ts";
+import { textWidth } from "../shared/utils.ts";
 import { chartBarSlot, truncateChartText } from "./chart-cell-renderer.ts";
 import {
   decimateChartModel,
