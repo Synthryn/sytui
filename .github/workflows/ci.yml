@@ -23,6 +23,7 @@ concurrency:
 jobs:
   light:
     name: Light tier
+    needs: native
     if: (github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name) == 'dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -34,6 +35,11 @@ jobs:
         with:
           gnu-closure: "false"
           install-args: --ignore-scripts
+      # The lint rules ask the native module what a class can do.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x64-gnu
+          path: packages/sytui/dist/native
       - run: pnpm run check:light
 
   # A contributor pull request targets dev, where the light tier runs no Vitest or Rust tests.
@@ -199,8 +205,9 @@ jobs:
         run: >-
           rustup target add x86_64-pc-windows-msvc x86_64-pc-windows-gnu aarch64-apple-darwin
           x86_64-apple-darwin wasm32-unknown-unknown
+      # `checks` lints with it: the class rules ask the native module what a class can do.
       - name: Download the run's native build
-        if: matrix.shard == 'unit' || matrix.shard == 'pty' || matrix.shard == 'memcheck'
+        if: contains(fromJSON('["checks", "unit", "pty", "memcheck"]'), matrix.shard)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: native-linux-x64-gnu

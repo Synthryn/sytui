@@ -29,6 +29,9 @@ pnpm run check:rust            # fmt, Clippy, Rust tests, locked metadata
 `node scripts/check/check-tiers.mjs <tier> --list` prints a tier's steps; CI runs the tier that
 matches the branch.
 
+Linting asks the native module what each class can do, so run `pnpm run build` once before
+`check:light` or `lint` in a fresh checkout.
+
 CI also runs the sanitizer shards (AddressSanitizer, ThreadSanitizer, Miri and Valgrind on the
 built native library) for `staging`. They need Linux and the pinned nightly toolchain; `miri` alone
 also runs elsewhere (`bash scripts/check/miri.sh`).
