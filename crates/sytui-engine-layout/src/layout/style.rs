@@ -449,8 +449,7 @@ pub struct LayoutTextPolicy {
     pub truncate: bool,
     /// `line-clamp`: at most this many rows, last row ellipsized.
     pub line_clamp: Option<u32>,
-    /// The content of its parent box rather than a box of its own: where words may break it
-    /// shrinks below its longest word, so a long token breaks at the parent's width.
+    /// The content of its parent box rather than a box of its own.
     pub inline: bool,
 }
 

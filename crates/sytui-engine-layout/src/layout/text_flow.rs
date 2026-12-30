@@ -289,14 +289,12 @@ fn wrap_line(
     words_wrap(&pieces(line, policy), columns, cut_long, measure)
 }
 
-/// Whether the author lets a word be cut to fit (`break-words`, `break-all`); without it a word
-/// that is wider than its box overflows, as in CSS.
-fn breaks_inside_words(policy: &LayoutTextPolicy) -> bool {
+/// Whether the breaks inside words count in the narrowest width of the text (`wrap-anywhere`,
+/// `break-all`). As in CSS those of `break-words` do not: they only save a word from a box that is
+/// too narrow for it.
+fn narrows_inside_words(policy: &LayoutTextPolicy) -> bool {
     policy.word_break == LayoutWordBreak::BreakAll
-        || matches!(
-            policy.overflow_wrap,
-            LayoutOverflowWrap::BreakWord | LayoutOverflowWrap::Anywhere
-        )
+        || policy.overflow_wrap == LayoutOverflowWrap::Anywhere
 }
 
 fn longest_word(text: &str, policy: &LayoutTextPolicy, measure: Option<&TextMeasure>) -> usize {
@@ -378,7 +376,7 @@ pub(crate) fn flow_lines(
     }
     let columns = if columns > 0 {
         columns
-    } else if policy.inline && breaks_inside_words(policy) {
+    } else if narrows_inside_words(policy) {
         1
     } else {
         longest_word(text, policy, measure).max(1)
@@ -498,10 +496,9 @@ mod tests {
     fn a_very_long_word_is_cut_without_reading_the_rest_for_every_piece() {
         let word = "x".repeat(200_000);
         let policy =
-            LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::BreakWord, ..Default::default() };
+            LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::Anywhere, ..Default::default() };
         assert_eq!(flow_lines(&word, &policy, 40, None).len(), 5_000);
-        let inline = LayoutTextPolicy { inline: true, ..policy };
-        assert_eq!(flow_lines(&word, &inline, 0, None).len(), 200_000);
+        assert_eq!(flow_lines(&word, &policy, 0, None).len(), 200_000);
     }
 
     #[test]
