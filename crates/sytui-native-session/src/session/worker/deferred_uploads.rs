@@ -10,7 +10,7 @@ use crate::session::types::lock_state;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
-use sytui_engine::{CommittedFrame, Engine};
+use sytui_engine::{CommittedFrame, Engine, RichStyleBudget};
 
 use super::super::types::{OutputRecord, PendingCommit, SessionState, ViewportSnapshot};
 use super::super::{
@@ -250,7 +250,7 @@ pub(super) fn compose_committed_scene(
     runtime: &WorkerRuntime,
     context: &CommitContext,
     viewport: ViewportSnapshot,
-    rich_budget: &mut RichExecutionBudget,
+    rich_budget: &mut dyn RichStyleBudget,
 ) -> Option<CommittedFrame> {
     candidate.set_pixel_text(runtime.terminal.draws_pixel_text());
     candidate.set_text_sizing(runtime.terminal.draws_scaled_text() && text_sizing_enabled(context));
