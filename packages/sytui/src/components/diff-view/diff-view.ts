@@ -27,7 +27,8 @@ import { useLocale } from "../shared/i18n.ts";
 import { parsePatch, withBareEnd, type DiffFile, type DiffHunk } from "./diff-patch.ts";
 import { diffRows } from "./diff-rows.ts";
 import { highlightRows } from "./diff-view-highlight.ts";
-import { renderRow } from "./diff-view-render.ts";
+import { noNewlineNote, renderRow } from "./diff-view-render.ts";
+import { textWidth } from "../shared/utils.ts";
 import { useWidthAsked } from "./diff-view-width.ts";
 
 /** The window of a large diff a view draws, counted in rows after unchanged runs fold. */
@@ -257,6 +258,7 @@ export function DiffView(props: DiffViewProps): ReactElement {
     first,
     count,
     gutter: lineNumbers ? numberWidth + 1 : 0,
+    note: textWidth(noNewlineNote(locale)),
   });
   const rootClass = cn(classes.root, merged.className);
   return createElement(

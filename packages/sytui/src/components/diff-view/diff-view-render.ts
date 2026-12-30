@@ -44,6 +44,9 @@ function marker(line: DiffLine, classes: DiffViewClasses): ReactElement {
   return createElement("span", { key: "marker", className, ...IN_CELLS }, `${text}${GAP}`);
 }
 
+/** Set off as git writes it, or without colours it reads as part of the line. */
+export const noNewlineNote = (locale: string): string => ` \\ ${diffString(locale, "noNewline")}`;
+
 function code(hunk: DiffHunk, line: DiffLine, side: Side, context: RowContext): ReactElement {
   const { classes, wrap } = context;
   const word = line.op === "add" ? classes.wordAdded : classes.wordRemoved;
@@ -71,8 +74,7 @@ function code(hunk: DiffHunk, line: DiffLine, side: Side, context: RowContext): 
       ? createElement(
           "span",
           { key: "eof", className: classes.noNewline },
-          // Set off as git writes it, or without colours it reads as part of the line.
-          ` \\ ${diffString(context.locale, "noNewline")}`,
+          noNewlineNote(context.locale),
         )
       : null,
   );

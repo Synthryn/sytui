@@ -319,6 +319,10 @@ describe("DiffView reading patches and texts", () => {
       const frame = await frameOf(box, 120);
       expect(frame).toContain(`${line} // 42`);
       expect(frame.split("\n").some((row) => row.split(line).length === 3)).toBe(mode === "split");
+      const bare = h(DiffView, { ...props, newText: line, mode });
+      expect(await frameOf(h("div", { className: "w-fit" }, bare), 160)).toContain(
+        "\\ no newline at end",
+      );
     }
   });
 
