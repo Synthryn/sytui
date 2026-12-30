@@ -176,10 +176,10 @@ fn a_terminal_started_from_tmux_is_known_by_its_own_name() {
     }
 }
 
-/// The screen after an app was closed while the terminal took `write`, and `taken` bytes of it.
+/// The screen after an app was closed while the terminal took `write`, and `taken` bytes of it, if any.
 fn closed_during(
     clear_on_exit: bool,
-    taken: Option<usize>,
+    taken: &[usize],
     write: fn(&mut Inline, &AtomicBool) -> bool,
 ) -> Vec<String> {
     let mut inline = Inline::new(false, 5, Emulated::Ghostty);
@@ -189,7 +189,7 @@ fn closed_during(
     let NativeTerminalBackend::Injected { io, .. } = &inline.terminal.backend else {
         panic!("an injected terminal");
     };
-    for taken in taken {
+    for &taken in taken {
         io.queue_write_result(Ok(taken));
     }
     let hook = OutputDelayHook::new();
@@ -227,7 +227,7 @@ fn closing_during_a_write_leaves_the_prompt_outside_the_footer() {
             .is_ok()
     };
     for write in [print, frame] {
-        for taken in [None, Some(40)] {
+        for taken in [&[][..], &[40]] {
             let cleared = closed_during(true, taken, write);
             assert!(!cleared.iter().any(|line| line.contains(FOOTER)), "{cleared:#?}");
             assert!(cleared.iter().any(|line| line == "$ prompt"), "{cleared:#?}");
