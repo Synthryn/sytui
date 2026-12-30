@@ -25,6 +25,9 @@ pub(super) const OBJECT: char = '\u{fffc}';
 pub(crate) struct Atom {
     /// Its border box.
     pub(crate) size: LayoutSize,
+    /// The columns of it where its content is as narrow as it gets, and as wide.
+    pub(crate) least: u32,
+    pub(crate) most: u32,
     /// The rows of it below the row its text ends on.
     pub(crate) below: u32,
     /// Its margins above and below.

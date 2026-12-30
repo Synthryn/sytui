@@ -691,3 +691,43 @@ pub(super) fn with_display(
 ) -> LayoutNode {
     LayoutNode { display, ..inline_flex(id, children) }
 }
+
+/// An inline-block, inline-flex or inline-grid box of the words "gamma beta lazy dog".
+fn boxed(display: LayoutDisplay) -> LayoutNode {
+    let mut node = LayoutNode::new(3);
+    node.display = display;
+    node.shrink_to_fit = true;
+    node.push_child(text(4, "gamma beta lazy dog"));
+    node
+}
+
+const BOXES: [LayoutDisplay; 3] = [LayoutDisplay::Block, LayoutDisplay::Flex, LayoutDisplay::Grid];
+
+#[test]
+fn a_box_on_a_line_wraps_its_text_in_its_maximum_width() {
+    for display in BOXES {
+        let mut capped = boxed(display);
+        capped.max_width = Some(10);
+        let result = solve(block(vec![capped]), 40);
+        let (outer, words) = (rect(&result, 3), rect(&result, 4));
+        assert_eq!((outer.width, outer.height), (10, 2), "{display:?}");
+        assert_eq!((words.width, words.height), (10, 2), "{display:?}");
+    }
+}
+
+#[test]
+fn a_box_on_a_line_lets_the_block_around_it_shrink_to_its_longest_word() {
+    for display in BOXES {
+        // Beside 13 columns that do not shrink, 7 are left; the longest word has 5.
+        let mut row = LayoutNode::new(50);
+        row.direction = LayoutAxis::Row;
+        row.push_child(block(vec![boxed(display)]));
+        row.push_child(picture(60, 13, 1));
+        Rc::make_mut(&mut row.children[1]).flex_shrink = 0;
+        let result = solve(row, 20);
+        assert_eq!(rect(&result, 1).width, 7, "{display:?}");
+        assert_eq!(rect(&result, 60).x, 7, "{display:?}");
+        // "gamma", "beta", "lazy" and "dog".
+        assert_eq!(rect(&result, 3).height, 4, "{display:?}");
+    }
+}

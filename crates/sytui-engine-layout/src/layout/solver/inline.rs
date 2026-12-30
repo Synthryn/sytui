@@ -4,10 +4,10 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use taffy::Point;
 use taffy::prelude::{
     AvailableSpace, Dimension, LengthPercentageAuto, NodeId, Position, Size, Style,
 };
+use taffy::{ExpandedLengthPercentageAuto, Point};
 
 use super::super::helpers::{IdMap, overflow_axes};
 use super::super::inline::{Atom, InlineContent, Level, Segment, level};
@@ -28,7 +28,7 @@ const MAX_FITS: usize = 3;
 struct AtomKid {
     id: u64,
     shares: Shares,
-    /// Its exact width when nothing bounds it, and what it then takes of its line.
+    /// Its exact width when no line bounds it, and what it then takes of its line.
     natural: Option<(f32, Atom)>,
     /// The width its layout in the runtime tree is for. None for a box that was not solved as a
     /// box of this line: its parent may have laid it out until now, in another width.
@@ -304,6 +304,26 @@ impl LayoutTree {
         Ok(())
     }
 
+    /// How wide the box `atom` is where its content is as narrow as it gets; none for a box of a
+    /// fixed width. Its layout is left to be solved again.
+    fn least_width(
+        &mut self,
+        atom: &AtomKid,
+        node: NodeId,
+        measure: &mut Measure<'_>,
+    ) -> Result<Option<f32>, LayoutError> {
+        let Some(style) = self.entries.get(&atom.id).map(|entry| entry.style.clone()) else {
+            return Ok(None);
+        };
+        if style.size.width.into_option().is_some() {
+            return Ok(None);
+        }
+        self.set_if_changed(node, style)?;
+        let space = Size { width: AvailableSpace::MinContent, height: AvailableSpace::MaxContent };
+        self.solve_refined(node, space, measure)?;
+        Ok(Some(self.layout_of(node).size.width))
+    }
+
     /// Solve the box `atom`, whose runtime node is `node`, in `room`.
     fn solve_atom(
         &mut self,
@@ -332,7 +352,35 @@ impl LayoutTree {
         }
         self.set_if_changed(node, style)?;
         let width = room.width.map_or(AvailableSpace::MaxContent, AvailableSpace::Definite);
-        self.solve_refined(node, Size { width, height: AvailableSpace::MaxContent }, measure)
+        self.solve_refined(node, Size { width, height: AvailableSpace::MaxContent }, measure)?;
+        self.fill_maximum(node, width, measure)
+    }
+
+    /// Solve `node` again in its maximum width when that is all it got of the wider `available`:
+    /// the runtime breaks the lines of its content for the room around it, not for the maximum.
+    fn fill_maximum(
+        &mut self,
+        node: NodeId,
+        available: AvailableSpace,
+        measure: &mut Measure<'_>,
+    ) -> Result<(), LayoutError> {
+        let style = self.style_of(node)?;
+        let ExpandedLengthPercentageAuto::Length(maximum) = style.max_size.width.expand() else {
+            return Ok(());
+        };
+        if style.size.width.into_option().is_some() {
+            return Ok(());
+        }
+        let layout = self.layout_of(node);
+        let most = maximum + self.box_edges(node)?.width;
+        let room = most + layout.margin.left + layout.margin.right;
+        let wider = available.into_option().is_none_or(|available| available > room);
+        if !wider || layout.size.width < most {
+            return Ok(());
+        }
+        let space =
+            Size { width: AvailableSpace::Definite(room), height: AvailableSpace::MaxContent };
+        self.solve_refined(node, space, measure)
     }
 
     /// Solve `root` with the boxes on its lines: those first, at the width their content asks
@@ -412,7 +460,8 @@ impl LayoutTree {
                 {
                     continue;
                 }
-                if atom.laid != Some(wanted) {
+                let least = if bounded { None } else { self.least_width(atom, node, measure)? };
+                if atom.laid != Some(wanted) || least.is_some() {
                     self.solve_atom(atom, node, wanted, measure)?;
                     atom.laid = Some(wanted);
                 }
@@ -420,6 +469,10 @@ impl LayoutTree {
                 let whole = |cells: f32| u32::try_from(columns(cells.ceil())).unwrap_or(u32::MAX);
                 atom.atom.size =
                     LayoutSize { width: whole(size.width), height: whole(size.height) };
+                if !bounded {
+                    atom.atom.most = atom.atom.size.width;
+                    atom.atom.least = whole(least.unwrap_or(size.width)).min(atom.atom.most);
+                }
                 let end = match atom.sits_on {
                     Some(line) => self.text_end(node, line)?.map(nearest_row),
                     None => None,
