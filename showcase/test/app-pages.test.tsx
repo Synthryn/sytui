@@ -5,7 +5,6 @@ import { APP_PAGES, Showcase, THEMES, type ShowcaseProps } from "../src/index.ts
 import { ALL_COMPONENT_DOCS } from "../src/docs/docs-registry.ts";
 import { DocPage } from "../src/page.tsx";
 import { completeTheme } from "../src/theme.ts";
-import { eventually } from "../../packages/sytui/test/support/eventually.ts";
 
 const SIZES = [40, 80, 150] as const;
 const before = (view: RenderResult, first: string, second: string): boolean =>
@@ -227,9 +226,12 @@ describe("directory", () => {
     expect(view.queryByRole("dialog")).toBeNull();
     await view.user.press(view.getByRole("row", { name: /Grace Hopper/u }));
     expect(view.queryByRole("dialog", { name: "Person details" })).not.toBeNull();
+    // The panel slides in from off screen; its text is visible once it has arrived.
+    await view.user.advanceTime(400);
     expect(view.queryByText("Role: Admiral", { exact: false })).not.toBeNull();
     await view.user.keyboard("{Escape}");
-    await eventually(() => expect(view.queryByRole("dialog")).toBeNull());
+    await view.user.advanceTime(400);
+    expect(view.queryByRole("dialog")).toBeNull();
   });
 });
 
