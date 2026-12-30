@@ -191,6 +191,9 @@ All notable changes to SyTUI are documented here. The format follows
 - Text in a tooltip can no longer be selected by dragging; a click on a tooltip reaches the control under it.
 - An `@import` other than `tailwindcss` is skipped and logged instead of stopping the app.
 - Charts take their default colours from the theme's `--color-chart-1` to `-5`.
+- Text fields, selects and token inputs on cells keep their whole filled block when focused, invalid or disabled; a disabled one has the muted fill of a disabled button. A field that is focused and invalid shows both.
+- The knob of a switched-on `Switch` lies inside its track on pixels, and stands out in light themes.
+- Text in a flex row, a table cell or beside a fixed box keeps its words whole and wraps between them, as in a browser. Boxes that clip or scroll shrink before others.
 
 ### Fixed
 
@@ -511,6 +514,13 @@ All notable changes to SyTUI are documented here. The format follows
 - A theme with `:root` or `.dark` keeps its `@layer` order and its class rules inside `@media`, `@supports` and `@container`; nested rules with a selector list apply.
 - Strict mode accepts classes that name `svg`, and combined number styles.
 - Terminal panes draw all 16 ANSI colours in readable shades; bright colours were drawn as plain text.
+- A focused read-only field shows its focus, and the placeholder of a small invalid field is readable.
+- `Switch` and `Radio` are not stretched in a tall row, and a `ToggleButton` of size `icon` is as wide as an icon `Button`.
+- In 16 colours the edges of fields are visible. Without colour buttons keep their width, empty bars show a line, and current, invalid and selected are told apart.
+- The pointer reaches the whole of a control that stands on half a row with pixels.
+- Small controls without a label keep their size in a bordered box of one row, and the highlight of a focused date part lies on its text.
+- Rows filled right under a line of text keep their full height, and text cut at the edge of a scroll area no longer shows letters of the terminal's font.
+- A box on a text line with a maximum width shows all its rows.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
