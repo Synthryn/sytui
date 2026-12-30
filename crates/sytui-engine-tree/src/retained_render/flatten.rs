@@ -7,8 +7,8 @@
 //! whole window.
 //!
 //! Behind tmux a screen cell shows one image, so what lies beneath an image is not seen through
-//! it at all. There every image also takes the pixels beneath its transparent ones, and a scrim
-//! goes under the images it covers, which are dimmed by it instead (see [`sink_scrims`]).
+//! it at all. There every image also takes the pixels beneath its transparent ones and in the rest
+//! of the cells it reaches into (see [`fill_cells`]), and a scrim goes under the images it covers, which are dimmed by it instead (see [`sink_scrims`]).
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -20,13 +20,14 @@ use crate::{FramePipelineError, GraphicsFrameResource, PaintRect, PaintResourceR
 /// Replace the pixels of every surface that shows translucent paint over opaque paint.
 ///
 /// `items` are in painter order: each is composited over the ones before it. A scrim over the
-/// whole `window` keeps its alpha. With `one_per_cell` the images do not show through each other,
-/// so each holds all that is seen where it stands, and `items` may change their order.
+/// whole `window` keeps its alpha. With `one_per_cell`, the size of a cell that shows one image,
+/// the images do not show through each other, so each holds all that is seen where it stands, and
+/// `items` may change their order.
 pub(super) fn over_own_paint(
     items: &mut Vec<RasterizedContext>,
     window: PaintRect,
     cells: Option<&CellBackgrounds<'_>>,
-    one_per_cell: bool,
+    one_per_cell: Option<(u32, u32)>,
     cache: &mut RasterCache,
 ) -> Result<bool, FramePipelineError> {
     let mut changed = false;
@@ -39,6 +40,13 @@ pub(super) fn over_own_paint(
             scrims.push(upper);
             continue;
         }
+        let visible = match one_per_cell {
+            Some(cell) if shares_cells(lower, visible, cell) => {
+                changed = true;
+                fill_cells(item, visible, cell, cache)?
+            }
+            _ => visible,
+        };
         let beneath: Vec<Beneath<'_>> = lower
             .iter()
             .enumerate()
@@ -61,15 +69,15 @@ pub(super) fn over_own_paint(
             }
             painted.hash(hasher);
         });
-        let resource = repainted(item, key, cache, || {
+        let resource = repainted(item.bounds, key, cache, || {
             composite(item, visible, |pixel, x, y| {
-                if pixel[3] == 0 && !one_per_cell {
+                if pixel[3] == 0 && one_per_cell.is_none() {
                     return None;
                 }
                 let cell = painted.as_ref().and_then(|painted| {
                     painted.at(x - i64::from(item.bounds.x), y - i64::from(item.bounds.y))
                 });
-                if one_per_cell {
+                if one_per_cell.is_some() {
                     return Some(seen(pixel, &beneath, cell, x, y));
                 }
                 let [red, green, blue] = over(pixel, backdrop(&beneath, cell, x, y)?);
@@ -81,8 +89,8 @@ pub(super) fn over_own_paint(
             changed = true;
         }
     }
-    if one_per_cell && !scrims.is_empty() {
-        sink_scrims(items, &scrims, cache)?;
+    if let Some(cell) = one_per_cell.filter(|_| !scrims.is_empty()) {
+        sink_scrims(items, &scrims, cell, cache)?;
         changed = true;
     }
     Ok(changed)
@@ -101,18 +109,24 @@ struct Beneath<'a> {
 fn sink_scrims(
     items: &mut Vec<RasterizedContext>,
     scrims: &[usize],
+    cell: (u32, u32),
     cache: &mut RasterCache,
 ) -> Result<(), FramePipelineError> {
     for &position in scrims {
         let scrim = items.remove(position);
         let tint = scrim.resource.rgba().first_chunk::<4>().copied().unwrap_or_default();
         for item in items.iter_mut().take(position) {
+            if let Some(visible) =
+                item.visible.filter(|visible| *visible != whole_cells(*visible, cell))
+            {
+                fill_cells(item, visible, cell, cache)?;
+            }
             let key = RasterKey::derived(|hasher| {
                 "dimmed".hash(hasher);
                 item.resource.resource().hash(hasher);
                 tint.hash(hasher);
             });
-            let resource = repainted(item, key, cache, || {
+            let resource = repainted(item.bounds, key, cache, || {
                 let pixels = item.resource.rgba().as_chunks::<4>().0.iter();
                 Some(pixels.flat_map(|pixel| over_translucent(tint, *pixel)).collect())
             })?;
@@ -125,10 +139,63 @@ fn sink_scrims(
     Ok(())
 }
 
-/// The surface of `item` with the pixels `paint` gives it, or `None` when it keeps its own.
+/// The whole cells `rect` reaches into.
+fn whole_cells(rect: PaintRect, cell: (u32, u32)) -> PaintRect {
+    let span = |start: i32, length: u32, step: u32| {
+        let step = i64::from(step.max(1));
+        let first = i64::from(start).div_euclid(step) * step;
+        let end = i64::from(start) + i64::from(length);
+        let last = (end + step - 1).div_euclid(step) * step;
+        (i32::try_from(first).unwrap_or(start), u32::try_from(last - first).unwrap_or(length))
+    };
+    let (x, width) = span(rect.x, rect.width, cell.0);
+    let (y, height) = span(rect.y, rect.height, cell.1);
+    PaintRect::new(x, y, width, height)
+}
+
+/// Whether a surface of `lower` shows in a cell `visible` reaches into, outside of `visible`.
+fn shares_cells(lower: &[RasterizedContext], visible: PaintRect, cell: (u32, u32)) -> bool {
+    let cells = whole_cells(visible, cell);
+    cells != visible
+        && lower.iter().filter_map(|below| below.visible).any(|shown| {
+            super::model::intersect_rect(shown, cells)
+                .is_some_and(|shared| !super::model::contains_rect(visible, shared))
+        })
+}
+
+/// Extend what `item` shows, `visible`, with transparent pixels to the whole cells it reaches
+/// into: the cell shows no other image there. Returns the new visible part.
+fn fill_cells(
+    item: &mut RasterizedContext,
+    visible: PaintRect,
+    cell: (u32, u32),
+    cache: &mut RasterCache,
+) -> Result<PaintRect, FramePipelineError> {
+    let cells = whole_cells(visible, cell);
+    let key = RasterKey::derived(|hasher| {
+        "cells".hash(hasher);
+        item.resource.resource().hash(hasher);
+        relative(visible, item.bounds).hash(hasher);
+        relative(cells, item.bounds).hash(hasher);
+    });
+    let filled = repainted(cells, key, cache, || {
+        let rows = i64::from(cells.y)..i64::from(cells.y) + i64::from(cells.height);
+        let columns = i64::from(cells.x)..i64::from(cells.x) + i64::from(cells.width);
+        let pixels = rows.flat_map(|y| columns.clone().map(move |x| (x, y)));
+        Some(pixels.flat_map(|(x, y)| sample(item, x, y).unwrap_or_default()).collect())
+    })?;
+    if let Some(filled) = filled {
+        item.resource = filled;
+        item.bounds = cells;
+        item.visible = Some(cells);
+    }
+    Ok(cells)
+}
+
+/// A surface at `bounds` with the pixels `paint` gives it, or `None` when it gives none.
 /// `key` names everything those pixels depend on.
 fn repainted(
-    item: &RasterizedContext,
+    bounds: PaintRect,
     key: RasterKey,
     cache: &mut RasterCache,
     paint: impl FnOnce() -> Option<Vec<u8>>,
@@ -141,12 +208,12 @@ fn repainted(
                 // Named by its pixels: a surface that scrolls over an even backdrop
                 // keeps its identity and is not uploaded again.
                 let mut hasher = DefaultHasher::new();
-                (item.bounds.width, item.bounds.height).hash(&mut hasher);
+                (bounds.width, bounds.height).hash(&mut hasher);
                 rgba.hash(&mut hasher);
                 let digest = hasher.finish().max(1);
                 let resource = PaintResourceRef::image(digest, digest)
                     .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-                let (width, height) = (item.bounds.width, item.bounds.height);
+                let (width, height) = (bounds.width, bounds.height);
                 RasterOutput::surface(
                     GraphicsFrameResource::new(resource, width, height, rgba)
                         .map_err(FramePipelineError::Graphics)?,
@@ -424,14 +491,14 @@ mod tests {
         // 30% white over an opaque dark surface that covers only the fill's first pixel.
         let mut items = vec![surface(0, [10, 10, 10, 255]), surface(1, [255, 255, 255, 77])];
         let window = PaintRect::new(0, 0, 8, 1);
-        over_own_paint(&mut items, window, None, false, &mut RasterCache::default())
+        over_own_paint(&mut items, window, None, None, &mut RasterCache::default())
             .expect("flatten");
         assert_eq!(items[1].resource.rgba(), [84, 84, 84, 255, 255, 255, 255, 77]);
     }
 
     /// The pixels of each surface as a terminal with one image per cell gets them, lowest first.
     fn one_per_cell(mut items: Vec<RasterizedContext>, window: PaintRect) -> Vec<Vec<u8>> {
-        over_own_paint(&mut items, window, None, true, &mut RasterCache::default())
+        over_own_paint(&mut items, window, None, Some((1, 1)), &mut RasterCache::default())
             .expect("flatten");
         items.iter().map(|item| item.resource.rgba().to_vec()).collect()
     }
@@ -464,5 +531,21 @@ mod tests {
             window,
         );
         assert_eq!(twice[2], [50, 25, 12, 255, 50, 25, 12, 255]);
+    }
+
+    #[test]
+    fn with_one_image_per_cell_an_image_that_reaches_into_a_cell_holds_the_rest_of_it() {
+        // Cells of four pixels: a word on the first two of a cell, a box on its last two.
+        let word = [200, 30, 40, 255];
+        let mut items = vec![surface(0, word), surface(2, [9, 9, 9, 255])];
+        let window = PaintRect::new(0, 0, 8, 1);
+        over_own_paint(&mut items, window, None, Some((4, 1)), &mut RasterCache::default())
+            .expect("flatten");
+        assert_eq!(items[1].bounds, PaintRect::new(0, 0, 4, 1));
+        assert_eq!(items[1].visible, Some(items[1].bounds));
+        let held = [word, word, [9, 9, 9, 255], [9, 9, 9, 255]].concat();
+        assert_eq!(items[1].resource.rgba(), held);
+        // Alone in its cell an image stays as it is.
+        assert_eq!(items[0].bounds, PaintRect::new(0, 0, 2, 1));
     }
 }

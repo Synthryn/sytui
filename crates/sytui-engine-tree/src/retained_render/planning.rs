@@ -160,7 +160,7 @@ impl PlannedRasters {
             &mut self.items,
             window,
             Some(&cells),
-            options.one_image_per_cell,
+            options.one_image_per_cell.then(|| (cell.width(), cell.height())),
             cache,
         )?;
         let plan = if blended {
