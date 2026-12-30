@@ -44,6 +44,10 @@ fn squares() -> Vec<Mutation> {
 }
 
 fn terminal() -> NativeTerminal {
+    terminal_with(true)
+}
+
+fn terminal_with(pixel_layout: bool) -> NativeTerminal {
     let mut terminal =
         NativeTerminal::new_injected(COLUMNS, ROWS, 4 * 1024 * 1024).expect("terminal");
     terminal
@@ -58,7 +62,7 @@ fn terminal() -> NativeTerminal {
             u32::from(ROWS) * CELL.1,
         )
         .expect("trusted evidence");
-    terminal.set_pixels_for_test(PixelSettings { pixel_layout: true, terminal_text: false });
+    terminal.set_pixels_for_test(PixelSettings { pixel_layout, terminal_text: false });
     terminal
 }
 
@@ -273,4 +277,69 @@ fn the_pointer_has_the_shape_of_the_box_drawn_under_it() {
     // The square covers pixels 72 to 93: from the third of column 7 to the fourth of column 9.
     assert_eq!([shape(7, 40), shape(7, 60)], [Some("auto"), Some("pointer")]);
     assert_eq!([shape(9, 90), shape(9, 110)], [Some("pointer"), Some("auto")]);
+}
+
+/// A row three cells high from the top, centring a box of three rows and one of two rows that
+/// holds a box of one row.
+fn centred_on_half_a_row() -> Vec<Mutation> {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "direction", PropertyValue::Text(text("row"))),
+        style(1, "height", PropertyValue::Integer(3)),
+        style(1, "align-items", PropertyValue::Text(text("center"))),
+    ];
+    for (node, parent, rows) in [(2, 1, 3), (3, 1, 2), (4, 3, 1)] {
+        operations.extend([
+            Mutation::CreateView { handle: handle(node), parent: handle(parent) },
+            style(node, "width", PropertyValue::Integer(4)),
+            style(node, "height", PropertyValue::Integer(rows)),
+        ]);
+    }
+    operations
+}
+
+#[test]
+fn a_box_centred_on_half_a_row_is_hit_where_it_is_drawn() {
+    let terminal = terminal_with(false);
+    let mut engine = Engine::new();
+    let mut first = pending(1, context(), centred_on_half_a_row());
+    let none = PreviousReceipt { authority: None, dispatcher: None, geometry: None };
+    let applied = apply_pending_commit(
+        &mut engine,
+        &mut first,
+        &terminal,
+        None,
+        none,
+        &mut Unlimited,
+        &mut None,
+    )
+    .expect("scene");
+    // Rows are 22 pixels: the box is drawn from 11 to 54, and the one in it to 32.
+    let hits = |engine: &Engine| [10, 11, 32, 33, 54, 55].map(|y| node_at(engine, 45, y));
+    let drawn = [None, Some(4), Some(4), Some(3), Some(3), None].map(|node| node.map(handle));
+    assert_eq!(hits(&engine), drawn);
+    // The box beside it stands on its cells.
+    assert_eq!([0, 65].map(|y| node_at(&engine, 5, y)), [Some(handle(2)); 2]);
+
+    let (event, _, authority, dispatcher, ..) = applied;
+    let geometry = Arc::new(event.applied.expect("applied").geometry);
+    let previous = PreviousReceipt {
+        authority: Some(&authority),
+        dispatcher: dispatcher.as_ref(),
+        geometry: Some((&first.context, &geometry)),
+    };
+    let mut grown = engine.fork_for_commit();
+    let taller = vec![style(3, "height", PropertyValue::Integer(3))];
+    apply_pending_commit(
+        &mut grown,
+        &mut pending(2, context(), taller),
+        &terminal,
+        None,
+        previous,
+        &mut Unlimited,
+        &mut None,
+    )
+    .expect("a box that fills the row");
+    let on_cells = [4, 4, 3, 3, 3, 3].map(|node| Some(handle(node)));
+    assert_eq!([0, 21, 22, 33, 54, 65].map(|y| node_at(&grown, 45, y)), on_cells);
 }

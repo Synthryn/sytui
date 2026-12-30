@@ -8,7 +8,8 @@ use super::super::{
 };
 use crate::types::{IdMap, presented_at};
 use sytui_engine::{
-    ExactArea, LayoutOverlay, LayoutPlacements, LayoutResult, LayoutUnits, VisitStage, count_visits,
+    ExactArea, HalfRows, LayoutOverlay, LayoutPlacements, LayoutResult, LayoutUnits, VisitStage,
+    count_visits,
 };
 use sytui_protocol::PropertyValue;
 
@@ -28,7 +29,7 @@ pub(in crate::session) fn native_hit_regions(
         }
         regions.push(hit);
     }
-    if let Some(areas) = ExactAreas::of(layout, overlays) {
+    if let Some(areas) = ExactAreas::of(engine, layout, overlays) {
         for region in &mut regions {
             region.exact = areas.of_region(region);
         }
@@ -36,41 +37,64 @@ pub(in crate::session) fn native_hit_regions(
     apply_hit_slop(engine, regions, &slops)
 }
 
-/// Where the boxes of a layout solved in pixels are drawn, for pointers that report pixels.
+/// How the boxes of a layout are drawn off their cells.
+enum Drawn<'a> {
+    /// They were solved in pixels.
+    Solved(LayoutUnits, &'a LayoutPlacements),
+    /// They are half a row off their cells.
+    HalfRows(HalfRows, u32),
+}
+
+/// Where the boxes of a layout are drawn, for pointers that report pixels; absent where all of
+/// them are drawn on their cells.
 struct ExactAreas<'a> {
-    units: LayoutUnits,
-    solved: &'a LayoutPlacements,
+    drawn: Drawn<'a>,
     cells: &'a LayoutPlacements,
     by_node: IdMap<u64, usize>,
 }
 
 impl<'a> ExactAreas<'a> {
-    fn of(layout: &'a LayoutResult, overlays: &[LayoutOverlay]) -> Option<Self> {
+    fn of(engine: &Engine, layout: &'a LayoutResult, overlays: &[LayoutOverlay]) -> Option<Self> {
         let cells = &layout.placements;
-        let (units, solved) = cells.exact()?;
+        let drawn = match cells.exact() {
+            Some((units, solved)) => Drawn::Solved(units, solved),
+            None => {
+                let cell_height = engine.cell_pixel_metrics()?.height();
+                Drawn::HalfRows(engine.half_rows(layout)?, cell_height)
+            }
+        };
         let boxes = cells.iter().enumerate().filter(|(_, placement)| !placement.is_overlay);
         let boxes = boxes.map(|(index, placement)| (placement.id, index));
         let by_node = boxes.chain(presented_at(cells, overlays)).collect();
-        Some(Self { units, solved, cells, by_node })
+        Some(Self { drawn, cells, by_node })
     }
 
-    /// The visible part of the box `region` stands for; `None` where the region is something else,
-    /// such as the lines of an inline element.
+    /// The visible part of the box `region` stands for; `None` where the box is on its cells, and
+    /// where the region is something else, such as the lines of an inline element.
     fn of_region(&self, region: &HitRegion) -> Option<ExactArea> {
         let index = *self.by_node.get(&region.target.node().get())?;
-        let clip = self.cells.get(index)?.clipped_rect?;
+        let placement = self.cells.get(index)?;
+        let clip = placement.clipped_rect?;
         let clip = InteractionRect::new(clip.x.into(), clip.y.into(), clip.width, clip.height);
         if region.parts.is_some() || region.clip_rect != Some(clip) {
             return None;
         }
-        let pixels = self.units.pixel_rect(self.solved.get(index)?.clipped_rect?);
-        let (width, height) = self.units.cell_pixels();
+        let edge = |pixel: i64, cell: u32| (pixel * 256).div_euclid(i64::from(cell.max(1)));
         let part = |at: i32, size: u32, cell: u32| {
-            let edge = |pixel: i64| (pixel * 256).div_euclid(i64::from(cell.max(1)));
-            (edge(at.into()), edge(i64::from(at) + i64::from(size)))
+            (edge(at.into(), cell), edge(i64::from(at) + i64::from(size), cell))
         };
-        let (left, right) = part(pixels.x, pixels.width, width);
-        let (top, bottom) = part(pixels.y, pixels.height, height);
+        let ((left, right), (top, bottom)) = match &self.drawn {
+            Drawn::Solved(units, solved) => {
+                let pixels = units.pixel_rect(solved.get(index)?.clipped_rect?);
+                let (width, height) = units.cell_pixels();
+                (part(pixels.x, pixels.width, width), part(pixels.y, pixels.height, height))
+            }
+            Drawn::HalfRows(half_rows, cell_height) => {
+                let (top, bottom) = half_rows.visible_rows(index, placement)?;
+                let columns = (clip.column * 256, (clip.column + i64::from(clip.width)) * 256);
+                (columns, (edge(top, *cell_height), edge(bottom, *cell_height)))
+            }
+        };
         Some(ExactArea { left, top, right, bottom })
     }
 }
@@ -92,7 +116,7 @@ pub(in crate::session) fn patch_hit_geometry(
     }
     let patch = base.patched(layout, scroll_anchors, witness)?;
     // No overlay is shown over a patched geometry.
-    let areas = ExactAreas::of(layout, &[]);
+    let areas = ExactAreas::of(engine, layout, &[]);
     let mut updates = Vec::with_capacity(patch.moved_regions.len());
     for index in &patch.moved_regions {
         let (Some(held), Some(moved)) =
@@ -110,8 +134,8 @@ pub(in crate::session) fn patch_hit_geometry(
         updates.push((*index, region));
     }
     // A box can move by less than a cell where its cells stay the same, and has no area of its own
-    // once the layout is solved in cells again.
-    let had_areas = base.placements.first().is_some_and(|placement| placement.pixel_box.is_some());
+    // once it is drawn on its cells again.
+    let had_areas = retained.has_exact();
     if areas.is_some() || had_areas {
         let moved = &patch.moved_regions;
         for index in (0..retained.region_count()).filter(|at| moved.binary_search(at).is_err()) {
