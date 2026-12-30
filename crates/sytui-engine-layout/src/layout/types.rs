@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::helpers::{IdMap, IdSet};
 
 use super::model::{LayoutRect, LayoutResult, LayoutScroll, LayoutSize};
@@ -16,6 +18,9 @@ pub(crate) struct SolveWork {
     pub(crate) result_copy_nodes: usize,
 }
 
+/// Exact sizes in cells as bits, width and height, by node.
+pub(crate) type Fractions = Arc<IdMap<u64, [u32; 2]>>;
+
 pub(crate) struct SolveOutput {
     pub(crate) result: LayoutResult,
     pub(crate) work: SolveWork,
@@ -23,6 +28,7 @@ pub(crate) struct SolveOutput {
     pub(crate) counts: IdMap<(u64, u64), usize>,
     pub(crate) sticky: IdSet<(u64, u64)>,
     pub(crate) unscrolled: IdSet<u64>,
+    pub(crate) fractions: Fractions,
     pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
     pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
 }

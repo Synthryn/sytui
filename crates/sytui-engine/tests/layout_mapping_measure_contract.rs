@@ -433,3 +433,37 @@ fn a_content_sized_width_does_not_stretch_across_a_column() {
     // The five-letter label keeps its own width; its auto-width sibling fills the row.
     assert_eq!((width(2), width(3)), (5, 20));
 }
+
+#[test]
+fn an_input_on_a_line_of_text_is_twenty_columns_whatever_its_value() {
+    let (label, input) = (handle(2), handle(4));
+    let widths = ["", "bob", "a value of more than twenty columns"].map(|value| {
+        let word = |value: &str| PropertyValue::Text(text(value));
+        let style = |handle, value: &str| Mutation::SetStyle {
+            handle,
+            name: text("display"),
+            value: word(value),
+        };
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateView { handle: label, parent: handle(1) },
+                style(label, "block"),
+                Mutation::CreateText { handle: handle(3), parent: label, text: text("Name ") },
+                Mutation::CreateText { handle: input, parent: label, text: text(value) },
+                style(input, "inline-block"),
+                Mutation::SetProperty { handle: input, name: text("value"), value: word(value) },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]))
+            .expect("label applies");
+        let layout = engine.layout(LayoutViewport { columns: 40, rows: 4 }).expect("layout");
+        let rect = |handle: sytui_protocol::HostHandle| {
+            let id = handle.node().get();
+            layout.placements.iter().find(|placement| placement.id == id).expect("placement").rect
+        };
+        assert_eq!(rect(label).height, 1);
+        (rect(input).x, rect(input).width, rect(input).height)
+    });
+    assert_eq!(widths, [(5, 20, 1); 3]);
+}

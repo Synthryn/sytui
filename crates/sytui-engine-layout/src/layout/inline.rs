@@ -16,6 +16,8 @@ mod lines;
 mod placing;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod update_tests;
 
 pub(crate) use content::{Atom, InlineContent};
 pub(crate) use fragments::InlinePlaced;
@@ -47,6 +49,9 @@ pub struct LayoutInlineFlow {
 
 /// The part of an inline box or text leaf that is on one line, relative to the node's rectangle,
 /// which spans all of its parts.
+///
+/// A block that ends a line of boxes with an ellipsis has one part,
+/// which is the ellipsis.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct InlineFragment {
     /// Columns from the left edge of the node's rectangle.

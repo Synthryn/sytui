@@ -70,7 +70,7 @@ impl RunGrid<'_> {
             (Face::Cells, _) => (0, room),
             // Drawn whole where the line puts it, past its box by what rounding left.
             (Face::Shaped, Some(parts)) => {
-                (self.across(lead_pixels(part_on_row(parts, row), self.cell.0)), wide)
+                (self.across(lead_pixels(self.part_at(parts, run), self.cell.0)), wide)
             }
             // Its box is its shaped width, not a cell per character.
             (Face::Shaped, None) => {
@@ -92,16 +92,21 @@ impl RunGrid<'_> {
         let part = self.parts?.get(run.row)?;
         let edge = self.placement.content_rect.x.abs_diff(self.placement.rect.x);
         let across = i64::from((part.x + part.inset).saturating_sub(edge));
-        Some((across * self.layout_cell.0, i64::from(part.y) * self.layout_cell.1))
+        let above = self.placement.content_rect.y.abs_diff(self.placement.rect.y);
+        let down = i64::from(part.y.saturating_sub(above));
+        Some((across * self.layout_cell.0, down * self.layout_cell.1))
     }
-}
 
-/// The part that has `row` of the text's box.
-fn part_on_row(parts: &[InlineFragment], row: i64) -> Option<&InlineFragment> {
-    parts.iter().find(|part| {
-        let top = i64::from(part.y);
-        (top..top + i64::from(part.height)).contains(&row)
-    })
+    /// The part `run`, in the rows and columns of the text's content, is in: a line cut after a box
+    /// has a second part of the text before the box.
+    fn part_at<'a>(&self, parts: &'a [InlineFragment], run: &Run) -> Option<&'a InlineFragment> {
+        let content = (self.placement.content_rect, self.placement.rect);
+        let row = u32::try_from(run.row).ok()? + content.0.y.abs_diff(content.1.y);
+        let column = u32::try_from(run.column).ok()? + content.0.x.abs_diff(content.1.x);
+        parts.iter().rev().find(|part| {
+            (part.y..part.y + part.height).contains(&row) && part.x + part.inset <= column
+        })
+    }
 }
 
 /// Pixels a line of `wide` sits in from the start of its anchor's box when the node centres or

@@ -6,9 +6,8 @@ use super::super::model::{Moved, PlacementPaint, contains_rect};
 use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
-    border_line_styles, border_nodes, cell_line_styles, cells_of, native_text_source,
+    border_line_styles, border_nodes, cell_line_styles, cells_of, drawn_text, native_text_source,
     outline_nodes, pixel_border_colors, pixel_outline_node, ring_nodes, rounded_corners,
-    text_for_node,
 };
 use crate::style_color::resolved_paint_color;
 use crate::{
@@ -425,7 +424,8 @@ impl NodePaint<'_> {
     ) -> Result<(), FramePipelineError> {
         let (state, record, node, content) = (self.state, self.record, self.node, self.content);
         let (bounds, content_bounds, radii) = (record.bounds, record.content_bounds, self.radii);
-        let Some(text) = text_for_node(node).filter(|_| !record.hidden) else {
+        let Some(text) = drawn_text(node, record.parts.as_deref()).filter(|_| !record.hidden)
+        else {
             return Ok(());
         };
         // A focused empty input still anchors its caret.

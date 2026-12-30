@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::context::SolveContext;
+use super::context::{Around, SolveContext};
 use super::helpers::{
     clip_for_axes, intersect, is_visible, overflow_axes, overflow_escapes, padding_clip_rect,
     scroll_axes, scrollbar_gutters, shown_rect, user_scroll_axes,
@@ -12,6 +12,7 @@ use super::model::{
     LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutScroll, LayoutScrollAxes,
     LayoutSize,
 };
+use super::style::LayoutDisplay;
 use super::types::{NodeBox, NodeGeometry, NodePlacement, ScrollBounds, ScrollGeometry};
 
 pub(crate) fn rect_of(node_box: NodeBox) -> Result<LayoutRect, LayoutError> {
@@ -73,7 +74,11 @@ impl SolveContext<'_, '_> {
     /// that scrolls sideways; zero for anything but text that may leave its box.
     fn line_width(&self, node: &LayoutNode) -> Result<i64, LayoutError> {
         let of_block = node.text.as_ref().is_some_and(|text| text.policy.inline);
-        if !(self.scrolls_columns || of_block) || node.text.is_none() || !overflow_escapes(node).0 {
+        if self.around.hidden
+            || !(self.scrolls_columns || of_block)
+            || node.text.is_none()
+            || !overflow_escapes(node).0
+        {
             return Ok(0);
         }
         self.tree.line_width(node.id, node.rtl)
@@ -112,6 +117,14 @@ impl SolveContext<'_, '_> {
         if self.fragments.contains_key(&node.id) {
             Arc::make_mut(&mut self.fragments).remove(&node.id);
         }
+        let fraction = self.fraction_of(node.id);
+        if self.fractions.get(&node.id).copied() != fraction {
+            let fractions = Arc::make_mut(&mut self.fractions);
+            match fraction {
+                Some(fraction) => fractions.insert(node.id, fraction),
+                None => fractions.remove(&node.id),
+            };
+        }
         self.placements.push(LayoutPlacement {
             id: node.id,
             generation: node.generation,
@@ -135,17 +148,25 @@ impl SolveContext<'_, '_> {
             z_index: 0,
             source_order,
         });
+        let around = self.around;
+        self.around = Around {
+            // What has no containing block is laid out in the viewport, whatever it is in.
+            hidden: node.display == LayoutDisplay::None
+                || around.hidden && containing_block.is_some(),
+            reframed: self.reframes(node),
+        };
         let child_clip = clip_for_axes(
-            inherited_clip,
+            inherited_clip.filter(|_| !self.around.hidden),
             padding_clip_rect(geometry.content_rect, node),
             overflow_axes(node),
             scrollbar_gutters(node) != (0, 0),
         );
-        let absolute_containing_block = if node.position == LayoutPosition::Static {
-            containing_block.unwrap_or((geometry.content, child_clip))
-        } else {
-            (geometry.content, child_clip)
-        };
+        let absolute_containing_block =
+            if node.position == LayoutPosition::Static && !self.around.hidden {
+                containing_block.unwrap_or((geometry.content, child_clip))
+            } else {
+                (geometry.content, child_clip)
+            };
         let axes = scroll_axes(node);
         let is_port = axes.columns || axes.rows;
         let past_block = self.past_block;
@@ -162,6 +183,7 @@ impl SolveContext<'_, '_> {
         let placed =
             self.place_children(node, node_box, &geometry, child_clip, absolute_containing_block);
         self.past_block = past_block;
+        self.around = around;
         self.scrolls_columns = scrolls_columns;
         if is_port {
             self.scrollports.pop();
