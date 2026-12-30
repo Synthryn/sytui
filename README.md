@@ -75,9 +75,9 @@ button; the first Tab only shows where focus is. Ctrl+C quits. For type checking
 - **Testing** with `@synthryn/sytui/testing`: query by accessible role and name, drive keyboard,
   pointer, resize and time against a real native session.
 
-![Browsing from the editor layout to the date field and settings form pages in terminal cells](docs/public/media/showcase.gif)
+![Browsing from the editor layout to the date field and settings form pages, drawn with Kitty graphics](docs/public/media/showcase.gif)
 
-_Searching and switching pages in terminal cells._
+_Searching and switching pages._
 
 | Date picker docs                                                                                | Settings form                                                                     |
 | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |

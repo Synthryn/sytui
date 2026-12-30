@@ -20,6 +20,7 @@ import { loadErrorCodes } from "./error-codes.mjs";
 import { navPages, sidebar } from "./nav.mjs";
 import { environmentTable, loadNotes, renderEnvironment, renderErrorCodes } from "./reference.mjs";
 import { slug } from "./slug.mjs";
+import { summary } from "./summary.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const STAGE = join(ROOT, "web/.content");
@@ -112,18 +113,6 @@ function listDocs() {
 }
 
 const SKILL = "skills/sytui/SKILL.md";
-
-const withoutFrontmatter = (markdown) => markdown.replace(/^---\n[\s\S]*?\n---\n/u, "");
-
-function summary(markdown) {
-  for (const block of withoutFrontmatter(markdown).split(/\n{2,}/u)) {
-    const text = block.trim();
-    if (/^(#|<!--|```|\||- |Group: |Generated )/u.test(text)) continue;
-    const plain = text.replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/\s+/gu, " ");
-    return /^.*?[.!?](?= |$)/u.exec(plain)?.[0] ?? plain;
-  }
-  return "";
-}
 
 const INTRO = `# SyTUI
 
