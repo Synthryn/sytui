@@ -169,6 +169,8 @@ All notable changes to SyTUI are documented here. The format follows
 - A `SearchField` with `onSubmit` no longer submits its `Form` on Enter.
 - Tab into a `ListBox` or `GridList` with replace selection selects the focused item.
 - Frames with large pictures that did not change cost far less time and memory. Small pictures are sent inline, and large ones first take the faster way through files.
+- `pnpm media` makes every documentation picture from the repository alone; the animation needs `ffmpeg`.
+- The documentation site has a description per page, a sitemap, a link preview picture and a picture on each component page.
 
 ### Fixed
 
