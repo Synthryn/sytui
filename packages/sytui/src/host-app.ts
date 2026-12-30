@@ -1,4 +1,5 @@
 import { containCallbacks } from "./handler-errors.ts";
+import { observeAcceptedRenderPublication } from "./host/render-publication-control.ts";
 import { CommandRegistry } from "./core/interaction-commands.ts";
 import { EventDispatcher } from "./core/interaction-events.ts";
 import { FocusManager } from "./core/interaction-focus.ts";
@@ -158,19 +159,32 @@ function adoptInteraction<State>(
   bindRenderLayoutEffects(interaction, direct.layoutEffects);
 }
 
-/** An accepted commit is also a publication: focus moves it made reach `onFocus`/`onBlur`. */
-function directAcceptedCommit(
+/**
+ * An accepted commit is also a publication: focus moves it made reach `onFocus`/`onBlur`. A terminal
+ * the engine writes itself reports a frame before its publication is in, one the host writes after:
+ * `onLayoutChange` runs after both, so handlers read the same focus on either.
+ */
+function directCommit(
   direct: DirectFrameHost | undefined,
   measured: ReturnType<typeof createNativeMeasuredScrollContext>,
   inline: InlineBridge | undefined,
+  state: FacadeState<unknown>,
 ): {
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
 } {
-  if (direct === undefined) return {};
+  const interaction = state.current;
+  if (direct === undefined || interaction === undefined) return {};
+  observeAcceptedRenderPublication(interaction, () =>
+    queueMicrotask(() => direct.events.announceLayouts()),
+  );
+  const published = (commit: NativeAppliedCommit): boolean => {
+    const revision = interaction.artifacts?.sceneRevision;
+    return revision !== undefined && BigInt(revision) >= BigInt(commit.sceneRevision);
+  };
   return {
     onAcceptedAppliedCommit: (commit) => {
       measured.acceptedCommitCallbacks.onAcceptedAppliedCommit(commit);
-      direct.events.acceptCommit(commit);
+      direct.events.acceptCommit(commit, commit === null || published(commit));
       if (commit !== null) direct.profile?.applied(commit.transaction);
       direct.events.syncFocus();
       inline?.onApplied(commit);
@@ -443,7 +457,7 @@ export function createSourceAppInternal<State>(
       textSelection,
     });
     adoptInteraction(interactionState, interactionAssembly.publicInteraction, source.direct);
-    const acceptedCommit = directAcceptedCommit(source.direct, measured, options.inline);
+    const acceptedCommit = directCommit(source.direct, measured, options.inline, interactionState);
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,

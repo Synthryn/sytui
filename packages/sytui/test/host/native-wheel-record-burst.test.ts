@@ -124,6 +124,7 @@ function routeWithHooks(
       setPending: () => undefined,
       directEvents: {
         acceptCommit: () => undefined,
+        announceLayouts: () => undefined,
         preRouteEvent: () => false,
         preRouteRecord: () => false,
         capturesInterrupt: () => false,

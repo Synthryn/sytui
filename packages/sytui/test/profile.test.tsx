@@ -111,6 +111,7 @@ function Slow(): ReactElement {
 function stubHooks(): DirectInputHooks {
   return {
     acceptCommit: () => undefined,
+    announceLayouts: () => undefined,
     preRouteEvent: () => false,
     preRouteRecord: () => false,
     capturesInterrupt: () => false,

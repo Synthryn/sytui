@@ -485,6 +485,26 @@ describe("direct interaction snapshot", () => {
     expect(log).toEqual([]);
   });
 
+  it("holds layout handlers of a frame reported before its publication until that is in", () => {
+    const log: string[] = [];
+    const fixture = createFixture();
+    fixture.render(h("view", null, h("view", { id: "b", onExitSettled: trace(log, "settled") })));
+    const applied = {
+      transaction: "1",
+      sessionGeneration: "1",
+      sceneRevision: "1",
+      rootEpoch: "1",
+      columns: 80,
+      rows: 24,
+      settledExits: [String(fixture.node("b"))],
+    };
+    fixture.events.acceptCommit(applied, false);
+    expect(log).toEqual([]);
+    fixture.events.announceLayouts();
+    fixture.events.announceLayouts();
+    expect(log).toEqual(["settled"]);
+  });
+
   it("hands over the records of unchanged elements again and the host publishes those", () => {
     const fixture = createFixture();
     fixture.render(labelled("Open", "auto", ["a", "b"]));

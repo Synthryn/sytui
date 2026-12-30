@@ -215,7 +215,7 @@ class Events implements DirectInputHooks {
     return true;
   }
 
-  acceptCommit(commit: NativeAppliedCommit | null): void {
+  acceptCommit(commit: NativeAppliedCommit | null, published = true): void {
     this.#scroll.accept(commit);
     // One retry: the commit after the call is the one that places a freshly mounted element.
     const waiting = [...this.#unplaced];
@@ -227,8 +227,13 @@ class Events implements DirectInputHooks {
     this.#graph.flushFocus();
     if (this.#input.sync()) this.#requestFrame?.();
     if (commit !== null) this.#graph.observeCommit();
-    this.#layouts.fire(commit?.settledExits);
+    this.#layouts.accept(commit?.settledExits);
+    if (published) this.#layouts.fire();
     this.#follow.accept();
+  }
+
+  announceLayouts(): void {
+    this.#layouts.fire();
   }
 
   takeScroll(): NativeScrollInput | undefined {

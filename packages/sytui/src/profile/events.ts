@@ -22,7 +22,8 @@ function recordTrigger(record: NativeInputRecord): FrameTrigger | null {
 export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler): DirectInputHooks {
   return {
     ...(events.fields === undefined ? {} : { fields: events.fields }),
-    acceptCommit: (commit) => events.acceptCommit(commit),
+    acceptCommit: (commit, published) => events.acceptCommit(commit, published),
+    announceLayouts: () => events.announceLayouts(),
     preRouteEvent: (event) => {
       const trigger = semanticTrigger(event);
       if (trigger !== null) profiler.input(trigger);

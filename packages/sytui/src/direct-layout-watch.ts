@@ -17,6 +17,8 @@ export class LayoutWatch {
   readonly #seenLayouts = new Map<bigint, string>();
   /** The offset each `onScroll` watcher last saw. */
   readonly #seenOffsets = new Map<bigint, string>();
+  /** The exits settled by the commits not yet told; null when there is no such commit. */
+  #settled: string[] | null = null;
 
   constructor(
     graph: DirectInteractionGraph,
@@ -28,12 +30,19 @@ export class LayoutWatch {
     this.#batch = batch;
   }
 
+  /** Takes in an accepted commit; `settled` names the nodes the engine has nothing left to play on. */
+  accept(settled: readonly string[] = []): void {
+    (this.#settled ??= []).push(...settled);
+  }
+
   /**
-   * Once per accepted commit, `onLayoutChange` on each watcher whose placement or scroll state
-   * differs from what it last saw, and `onExitSettled` on each node `settled` names: the engine
-   * has nothing left to play on it.
+   * For the commits taken in since the last call, `onLayoutChange` on each watcher whose placement
+   * or scroll state differs from what it last saw, and `onExitSettled` on each settled node.
    */
-  fire(settled: readonly string[] = []): void {
+  fire(): void {
+    const settled = this.#settled;
+    if (settled === null) return;
+    this.#settled = null;
     for (const node of settled) this.#finishExit(BigInt(node));
     const watchers = this.#graph.layoutWatchers();
     for (const seen of [this.#seenLayouts, this.#seenOffsets]) {
