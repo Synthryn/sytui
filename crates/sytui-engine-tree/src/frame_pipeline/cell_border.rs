@@ -141,12 +141,20 @@ impl BorderBox {
         border
     }
 
-    /// Tells a ring what its box is filled with, read at the middle of the box's left edge.
-    pub(super) fn stands_on(&mut self, fill_at: impl Fn(PaintRect) -> Option<(u8, u8, u8)>) {
+    /// Tells a ring what its box is filled with: `fill_at` reads the box's left edge as far as
+    /// the clip shows it.
+    pub(super) fn stands_on(
+        &mut self,
+        fill_at: impl Fn(PaintRect, PaintRect) -> Option<(u8, u8, u8)>,
+    ) {
         self.fill = self.bounds().and_then(|bounds| {
-            let x = bounds.x.checked_add(1)?;
-            let y = bounds.y.checked_add(i32::try_from(bounds.height / 2).ok()?)?;
-            fill_at(PaintRect::new(x, y, 1, 1))
+            let surrounded = PaintRect::new(
+                bounds.x.checked_add(1)?,
+                bounds.y.checked_add(1)?,
+                1,
+                bounds.height.checked_sub(2)?,
+            );
+            fill_at(self.clip, surrounded)
         });
     }
 

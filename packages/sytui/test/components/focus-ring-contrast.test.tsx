@@ -81,7 +81,11 @@ const CONTROLS: Readonly<Record<string, () => ReactElement>> = {
   "a chip": () => h(Chip, { onPress: () => undefined }, "draft"),
   // No room around it: the ring moves onto the button's own fill.
   "a button clipped to its box": () =>
+    h("div", { className: "flex h-12 w-10 flex-col overflow-hidden" }, h(Button, null, "Save")),
+  "a button clipped to its first row": () =>
     h("div", { className: "flex h-3 w-10 flex-col overflow-hidden" }, h(Button, null, "Save")),
+  "a button between two lines": () =>
+    h("div", { className: "flex flex-col" }, h("p", null, "abcdefgh"), h(Button, null, "Save"), h("p", null, "abcdefgh")),
 };
 
 describe("keyboard focus on cells", () => {
