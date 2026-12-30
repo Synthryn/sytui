@@ -88,7 +88,8 @@ impl SplitFooter {
     pub(super) fn overlays_at(&self, size: (u16, u16), rows: u16) -> bool {
         let (before, after) = (self.height(size.1), rows.min(size.1).max(1));
         let available = self.overlays == Overlays::Available;
-        let jumps = after >= before.saturating_add(LEAST_GROWTH);
+        // Rows it gets back from a screen that is taller again are no menu that opened.
+        let jumps = after >= before.max(self.cut).saturating_add(LEAST_GROWTH);
         match &self.overlay {
             Some(overlay) => {
                 available

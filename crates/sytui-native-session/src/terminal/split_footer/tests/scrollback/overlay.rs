@@ -125,3 +125,27 @@ fn a_tmux_without_an_alternate_screen_is_not_sent_to_it() {
     assert!(!inline.screen.shows_alternate());
     inline.check();
 }
+
+#[test]
+fn a_footer_that_gets_its_rows_back_from_a_taller_screen_is_no_menu() {
+    let mut inline = app();
+    for rows in 4..=10 {
+        show(&mut inline, rows);
+    }
+    for rows in [6, 5] {
+        inline.resize(COLUMNS, rows);
+        show(&mut inline, rows);
+    }
+    inline.resize(COLUMNS, 14);
+    // The app draws on until it has laid the footer out for the new size.
+    inline.paint(5, None);
+    show(&mut inline, 10);
+    assert!(!inline.screen.shows_alternate());
+    inline.check();
+    inline.assert_footer_at_the_foot();
+
+    // A menu that opens after that is one.
+    show(&mut inline, 3);
+    show(&mut inline, 10);
+    assert!(inline.screen.shows_alternate());
+}

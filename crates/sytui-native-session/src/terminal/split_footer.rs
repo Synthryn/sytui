@@ -113,6 +113,8 @@ pub(crate) struct SplitFooter {
     above: Above,
     drawing: FooterDrawing,
     overlays: Overlays,
+    /// The rows the footer had before the screen became too short for them, while it fills that.
+    cut: u16,
     /// Set while the alternate screen is shown.
     overlay: Option<Overlay>,
     /// The last printed lines, where they may be shown there. Shared, because every write keeps a
@@ -195,6 +197,7 @@ impl SplitFooter {
 
     fn set_rows_on_main(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
         let previous = std::mem::replace(&mut self.settings.rows, rows);
+        self.cut = if rows >= size.1 { self.cut.max(previous) } else { 0 };
         let (before, after) = (previous.min(size.1).max(1), self.height(size.1));
         let mut out = Vec::new();
         // A footer not yet on screen is simply placed at its new height. One the terminal moved is
