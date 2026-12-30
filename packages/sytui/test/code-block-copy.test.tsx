@@ -48,6 +48,25 @@ describe("copying code and Markdown", () => {
     expect(gutter.every((span) => span.selectable === false)).toBe(true);
   });
 
+  it("copies the tabs of a line as tabs", async () => {
+    const code = "if (a) {\n\tb(1,\t2);\n\t\tc();\n}";
+    const selection = new TextSelectionController({ active: true });
+    const output = new TestOutput();
+    output.rows = 8;
+    output.columns = 40;
+    const app = createHostedApp({
+      ...appOptions(new TestInput(), output),
+      element: createElement(CodeBlock, { code, language: "js" }),
+      textSelection: selection,
+    });
+    await app.start();
+    await app.whenIdle();
+    selection.setSelection({ anchor: { column: 0, row: 0 }, extent: { column: 39, row: 7 } });
+    const copied = selection.copy();
+    await app.close();
+    expect(copied).toBe(code);
+  });
+
   it("makes the code of a fenced block in Markdown selectable the same way", async () => {
     const spans = await selectable(
       createElement(Markdown, {

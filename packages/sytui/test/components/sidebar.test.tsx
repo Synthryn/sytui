@@ -155,26 +155,36 @@ describe("Sidebar", () => {
     expect(view.frame()).toContain("Home");
   });
 
-  it.each([
-    ["left", "before", ["Menu", "Page"]],
-    ["left", "after", ["Menu", "Page"]],
-    ["right", "before", ["Page", "Menu"]],
-    ["right", "after", ["Page", "Menu"]],
-  ] as const)(
-    "stands on the %s in a right-to-left locale, written %s the content",
-    async (side, place, order) => {
+  it.each(
+    (
+      [
+        ["he-IL", undefined],
+        ["en-US", "rtl"],
+        ["he-IL", "ltr"],
+      ] as const
+    ).flatMap(([locale, dir]) =>
+      (
+        [
+          ["left", ["Menu", "Page"]],
+          ["right", ["Page", "Menu"]],
+        ] as const
+      ).flatMap(([side, order]) =>
+        (["before", "after"] as const).map((place) => ({ locale, dir, side, place, order })),
+      ),
+    ),
+  )(
+    "stands on the $side in $locale with dir $dir, written $place the content",
+    async ({ locale, dir, side, place, order }) => {
       const bar = h(Sidebar, { side, key: "bar" }, h("text", null, "Menu"));
       const page = h(SidebarInset, { key: "page" }, h("text", null, "Page"));
       const children = { before: [bar, page], after: [page, bar] }[place];
+      const row = h(SidebarProvider, null, children);
       const view = await mount(
-        h(I18nProvider, { locale: "he-IL" }, h(SidebarProvider, null, children)),
+        h(I18nProvider, { locale }, h("div", { dir, className: "w-full h-full" }, row)),
         { columns: 60, rows: 4 },
       );
-      expect(
-        lineOf(view, "Menu")
-          .trim()
-          .split(/[\s│]+/u),
-      ).toEqual(order);
+      const words = lineOf(view, "Menu").trim();
+      expect(words.split(/[\s│]+/u)).toEqual(order);
     },
   );
 

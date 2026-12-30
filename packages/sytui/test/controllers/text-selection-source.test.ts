@@ -54,6 +54,7 @@ const TEXTS: Readonly<Record<string, readonly [text: string, line: string | null
   name: ["name", "cell1"],
   value: ["value", "cell2"],
   hebrew: ["שלום abc.", null],
+  phrase: ["אב one two", null],
   one: ["ראה ", "line6"],
   code: ["npm i", "line6"],
   two: [" עכשיו.", "line6"],
@@ -164,6 +165,16 @@ describe("a line of right-to-left text", () => {
     ]);
     expect(drag(controller(tight), [7, 0], [9, 0])).toBe("של c");
     expect(drag(controller(tight), [4, 0], [11, 0])).toBe("שלום abc.");
+  });
+
+  it("copies one blank where the selection takes one and skips words after it", () => {
+    // "one two" of "אב one two" from the left, then the blank and the word at the right.
+    const line = frame(12, 1, [
+      { node: "phrase", row: 0, column: 2, start: 3, text: "one two" },
+      { node: "phrase", row: 0, column: 9, start: 2, text: " " },
+      { node: "phrase", row: 0, column: 10, text: "אב" },
+    ]);
+    expect(drag(controller(line), [6, 0], [11, 0])).toBe("אב two");
   });
 
   it("copies elements in the order of the document", () => {

@@ -735,3 +735,32 @@ fn a_press_and_a_selection_land_on_the_cells_the_shaped_glyphs_cover() {
     let selected: Vec<_> = cells[..6].iter().map(super::TextCell::selected).collect();
     assert_eq!(selected, [false, false, true, true, true, false]);
 }
+
+#[test]
+fn a_tab_laid_out_as_blanks_is_one_span_and_no_span_has_an_empty_source() {
+    let laid_out = |shown: &str, blanks| {
+        let run = run(shown, 1).with_source_blanks(0, blanks);
+        let buffer = TextRunBuffer::new(&[run], default_unicode_profile()).expect("buffer");
+        let frame = buffer.layout(12, TextLayoutOptions::default()).expect("layout");
+        let spans = frame.spans().iter().map(|span| {
+            let source = span.source_tracked().then(|| span.source_utf16_range());
+            (span.column(), span.width(), span.text().to_owned(), source)
+        });
+        spans.collect::<Vec<_>>()
+    };
+    let span = |column, width, text: &str, source| (column, width, text.to_owned(), source);
+    // "a\tb": the first blank stands for the tab, the others for nothing.
+    assert_eq!(
+        laid_out("a   b", vec![(2, 0), (3, 0)]),
+        [
+            span(0, 1, "a", Some((0, 1))),
+            span(1, 3, "   ", Some((1, 2))),
+            span(4, 1, "b", Some((2, 3)))
+        ]
+    );
+    // "ab" with a blank between that the source does not have.
+    assert_eq!(
+        laid_out("a b", vec![(1, 0)]),
+        [span(0, 1, "a", Some((0, 1))), span(1, 1, " ", None), span(2, 1, "b", Some((1, 2)))]
+    );
+}
