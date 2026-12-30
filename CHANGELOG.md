@@ -51,6 +51,9 @@ All notable changes to SyTUI are documented here. The format follows
 - `SYTUI_LINEAR` with a value other than `1`, `0`, `true` or `false` is now an error; before, `true` was ignored without a word.
 - Tab passes every control in a table cell, not only buttons, so a table is one Tab stop; reach the controls with the arrow keys.
 - The contrast helpers read `red`, `yellow`, `blue` and other bare names as CSS colours; use `ansi16:red` for the terminal's colour. They also read hue units, `hwb()`, `lab()` and `lch()`.
+- Items in a flex box that clips or scrolls shrink when space is short, as in a browser. Add `shrink-0` to keep a size.
+- An item with a percentage size no longer gets smaller than its content. Add `min-w-0` or `min-h-0` to allow it.
+- `break-words` no longer lets a flex item get narrower than its longest word. Use `min-w-0` or `wrap-anywhere`.
 
 ### Added
 
@@ -193,7 +196,6 @@ All notable changes to SyTUI are documented here. The format follows
 - Charts take their default colours from the theme's `--color-chart-1` to `-5`.
 - Text fields, selects and token inputs on cells keep their whole filled block when focused, invalid or disabled; a disabled one has the muted fill of a disabled button. A field that is focused and invalid shows both.
 - The knob of a switched-on `Switch` lies inside its track on pixels, and stands out in light themes.
-- Text in a flex row, a table cell or beside a fixed box keeps its words whole and wraps between them, as in a browser. Boxes that clip or scroll shrink before others.
 
 ### Fixed
 
@@ -521,6 +523,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Small controls without a label keep their size in a bordered box of one row, and the highlight of a focused date part lies on its text.
 - Rows filled right under a line of text keep their full height, and text cut at the edge of a scroll area no longer shows letters of the terminal's font.
 - A box on a text line with a maximum width shows all its rows.
+- Paragraphs, headings, list items, table cells and summaries in a flex row no longer break inside words.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
