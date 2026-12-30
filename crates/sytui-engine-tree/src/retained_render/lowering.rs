@@ -149,6 +149,9 @@ fn raster_group<'a, 'b: 'a>(
     let mut layers: Vec<(crate::PaintContextId, RasterCanvas, u8)> = Vec::new();
     let mut masks: BTreeMap<crate::PaintContextId, Option<tiny_skia::Mask>> = BTreeMap::new();
     for entry in entries {
+        if !super::raster_key::reaches(entry, bounds, text.as_deref()) {
+            continue;
+        }
         let path = opacity_path(order, entry.context, root);
         let common = layers
             .iter()

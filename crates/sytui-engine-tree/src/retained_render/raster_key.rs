@@ -218,6 +218,25 @@ fn node(
     }
 }
 
+/// Whether `entry` may paint inside `bounds`: a surface drawn in parts holds entries that some of
+/// them do not show.
+pub(super) fn reaches(
+    entry: &PaintOrderEntry<'_>,
+    bounds: PaintRect,
+    text: Option<&TextRaster<'_>>,
+) -> bool {
+    let own = match entry.node {
+        PaintNode::NativeTextAnchor(anchor) => {
+            text.and_then(|text| text.drawn(entry)).map(|drawn| drawn.grow(anchor.bounds))
+        }
+        node => match super::planning::graphics_node_bounds(node) {
+            Ok(own) => own,
+            Err(_) => return true,
+        },
+    };
+    own.is_some_and(|own| super::model::intersect_rect(own, bounds).is_some())
+}
+
 /// Address the pixels `entries` rasterize to inside `bounds`.
 pub(super) fn raster_key<'a, 'b: 'a>(
     entries: impl Iterator<Item = &'a PaintOrderEntry<'b>>,
@@ -250,7 +269,7 @@ pub(super) fn raster_key<'a, 'b: 'a>(
     // same layers hash the same wherever the group sits in the frame.
     let mut layers: BTreeMap<PaintContextId, usize> = BTreeMap::new();
     let mut scopes: BTreeMap<PaintContextId, u64> = BTreeMap::new();
-    for entry in entries {
+    for entry in entries.filter(|entry| reaches(entry, bounds, text)) {
         for (layer, opacity) in super::lowering::opacity_path(order, entry.context, root) {
             let next = layers.len();
             let ordinal = *layers.entry(layer).or_insert(next);
