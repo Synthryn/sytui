@@ -378,3 +378,27 @@ fn a_picture_that_leaves_shows_the_one_under_it_again() {
     let frame = utf8(&frame);
     assert!(frame.contains(&format!("58;2;0;0;1m\x1b[1;1H\x1b[49m{}", cell(0, 0))), "{frame:?}");
 }
+
+#[test]
+fn a_see_through_picture_takes_the_colour_of_the_one_under_it_as_its_background() {
+    // One cell holds one placeholder, so only the background can show the picture below.
+    let (text, graphics) = proof();
+    let mut plan = row_plan(0);
+    plan.resources[0].rgba = vec![200, 30, 40, 255];
+    plan.resources.push(KittyFrameResource {
+        id: 2,
+        rgba: vec![0; 4],
+        ..plan.resources[0].clone()
+    });
+    plan.placements.push(KittyFramePlacement {
+        id: 2,
+        resource_id: 2,
+        source_order: 1,
+        ..plan.placements[0]
+    });
+    let (_, frame) =
+        placeholder_bridge(false).prepare(b"", &plan, Some(&text), Some(&graphics)).expect("both");
+    let frame = utf8(&frame);
+    let upper = format!("58;2;0;0;2m\x1b[1;1H\x1b[48;2;200;30;40m{}", cell(0, 0));
+    assert!(frame.contains(&upper), "{frame:?}");
+}

@@ -22,8 +22,14 @@ const PROCESS_RESIZE_SOURCE: StdioResizeSource = Object.freeze({
 });
 
 const WINDOWS_SIZE_CHECK_MS = 200;
-/** What Node and Bun call the method that reads the console size and emits "resize" on a change. */
+/** What Node and Bun call the method that reads the terminal size and emits "resize" on a change. */
 const READ_SIZE = "_refreshSize";
+
+/** Has a terminal stream read its size again, for a change that reached no listener. */
+export function readSizeAgain(output: StdioOutputStream): void {
+  if (READ_SIZE in output && typeof output[READ_SIZE] === "function")
+    Reflect.apply(output[READ_SIZE], output, []);
+}
 
 /**
  * Windows Terminal and WezTerm resize a console without the runtime noticing. Asking the stream to
@@ -33,14 +39,7 @@ export function createWindowsResizeSource(output: StdioOutputStream): StdioResiz
   let check: Timer | undefined;
   return Object.freeze({
     on: (): void => {
-      check ??= startInterval(
-        () => {
-          if (READ_SIZE in output && typeof output[READ_SIZE] === "function")
-            Reflect.apply(output[READ_SIZE], output, []);
-        },
-        WINDOWS_SIZE_CHECK_MS,
-        { unref: true },
-      );
+      check ??= startInterval(() => readSizeAgain(output), WINDOWS_SIZE_CHECK_MS, { unref: true });
     },
     removeListener: (): void => {
       check?.cancel();
