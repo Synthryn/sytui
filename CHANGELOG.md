@@ -29,6 +29,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `onClick` on a control that has `onPress` is a type error that names `onPress`.
 - `assessStyleContrast` returns `readable: null` instead of `true` when it cannot compute a ratio. Handle `null`.
 - The error codes `SYTUI_KEYMAP_PARSE_FAILED`, `SYTUI_KEYMAP_TIMING_CHANGED`, `SYTUI_SSH_RESIZE_UNAVAILABLE`, `SYTUI_APP_ENCODE_FAILURE` and `SYTUI_PLATFORM_ROUTE_MISMATCH` are gone. Remove checks for them.
+- `onAction` on an element is a type error: nothing ever called it. Use `onClick`, or `useAction` for a command of your bindings.
 
 #### Layout and CSS
 
@@ -336,6 +337,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - The clipboard helper reads text copied by `xclip` or `xsel`, a read can name the app (`appName`), an unanswered probe no longer turns reads off, and reading while the terminal is lent says `SYTUI_CLIPBOARD_UNAVAILABLE`.
 - `useApp().chordPending` and the `onKeyDownCapture` and `onKeyUpCapture` element props are in the types.
 - Page Up, Page Down, Home and End scroll the page before any focus shows, and an `onKeyDownCapture` handler counts every press of a held arrow key.
+- Copying rendered Markdown keeps the address of a link it refuses to open.
 
 #### Terminal panes
 
@@ -364,6 +366,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `DiffView` reads quoted file names, shows renames, binaries and a changed last line break, marks cut lines and draws long edits faster; `Markdown` keeps streamed tables and links equal to the finished text, wraps long words, keeps columns, stacked rows and right-to-left cells apart, and lets `copy` keep data attributes and `aria-label`.
 - `VirtualFeed` keeps a reader where they scroll. A scroll closes a tooltip that left the view, and arrow keys keep their focus under a resting pointer.
 - The type error for `onClick` on list, menu and tab items names what to use instead.
+- `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
 
 #### Layout, CSS and colours
 
