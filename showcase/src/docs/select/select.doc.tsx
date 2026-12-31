@@ -266,6 +266,7 @@ const doc: ComponentDoc = {
     { name: "data-state", description: '"open" while the list is open.' },
     { name: "data-disabled", description: "The select is disabled." },
     { name: "data-invalid", description: "The choice is invalid." },
+    { name: "data-readonly", description: "The choice cannot be changed." },
     { name: "data-required", description: "A choice is required." },
     { name: "data-focused", description: "The button has focus." },
   ],
@@ -297,7 +298,7 @@ const doc: ComponentDoc = {
   a11y: {
     role: "combobox",
     name: "the SelectValue text and the Label, or aria-label",
-    states: ["expanded", "disabled", "invalid", "required"],
+    states: ["expanded", "disabled", "invalid", "readonly", "required"],
     notes: [
       'The button publishes aria-expanded and aria-haspopup="listbox"; the popup is a listbox named by the Label.',
       "The description and FieldError describe the button.",
