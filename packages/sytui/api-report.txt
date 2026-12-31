@@ -4638,6 +4638,7 @@ export interface ListItemProps extends RenderProps<ListItemRenderValues> {
     onHoverStart?: (event: StateEvent) => void;
     onHoverEnd?: (event: StateEvent) => void;
     onHoverChange?: (isHovering: boolean) => void;
+    onClick?: "SyTUI has no onClick: use onAction or onSelectionChange";
 }
 
 ### ListItemRenderValues
@@ -4893,6 +4894,7 @@ export interface MenuItemProps extends RenderProps<MenuItemRenderProps> {
     onHoverStart?: (event: StateEvent) => void;
     onHoverEnd?: (event: StateEvent) => void;
     onHoverChange?: (isHovering: boolean) => void;
+    onClick?: "SyTUI has no onClick: use onAction or onSelectionChange";
 }
 
 ### MenuItemRenderProps
@@ -10021,6 +10023,7 @@ export interface TabProps extends RenderProps<TabRenderProps> {
     onHoverStart?: (event: StateEvent) => void;
     onHoverEnd?: (event: StateEvent) => void;
     onHoverChange?: (isHovering: boolean) => void;
+    onClick?: "SyTUI has no onClick: use onAction or onSelectionChange";
 }
 
 ### TabRenderProps

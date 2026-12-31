@@ -382,7 +382,7 @@ const rowsOf = async (
     h(
       "div",
       { className: "flex flex-col items-start pt-4" },
-      h(Button, { size, className }, h("div", { className: "flex flex-col" }, ...words)),
+      h(Button, { size, ...(className === undefined ? {} : { className }) }, h("div", { className: "flex flex-col" }, ...words)),
     ),
     { renderer, columns: 30, rows: 12 },
   );
@@ -419,7 +419,7 @@ describe('Button with className="h-auto"', () => {
     vi.spyOn(rootContext, "useDrawing").mockReturnValue("mixed");
     const boxFor = async (label: string, className?: string) => {
       await mount(
-        h("div", { className: "flex flex-col items-start" }, h(Button, { className }, label)),
+        h("div", { className: "flex flex-col items-start" }, h(Button, className === undefined ? {} : { className }, label)),
         { renderer: "kitty", columns: 30, rows: 12 },
       );
       const box = boxOf("button");

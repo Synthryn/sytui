@@ -18,6 +18,8 @@ export interface TabProps extends RenderProps<TabRenderProps> {
   onHoverStart?: (event: StateEvent) => void;
   onHoverEnd?: (event: StateEvent) => void;
   onHoverChange?: (isHovering: boolean) => void;
+  /** Not a prop: running an item is `onAction`, choosing it `onSelectionChange` on its collection. */
+  onClick?: "SyTUI has no onClick: use onAction or onSelectionChange";
 }
 
 export const TAB_CLASS_NAME = `${CENTRED} relative w-fit text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground`;
