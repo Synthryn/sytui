@@ -3,7 +3,35 @@
 use super::super::bytes::{self, PaintedRow};
 use super::super::place::Since;
 use super::super::{Above, Reflow, SplitFooter};
-use super::{Drawn, Size, columns_differ};
+use super::{Drawn, Size, SizeCheck, columns_differ};
+
+impl SizeCheck {
+    /// The footer is written as text.
+    pub(in crate::terminal::split_footer) const fn note_text(&mut self) {
+        self.drawn = Drawn::Text;
+    }
+
+    /// Cells of the footer are written, which are as many as before and leave the cursor there with `same`.
+    pub(in crate::terminal::split_footer) const fn note_changes(&mut self, same: bool) {
+        if same {
+            self.drawn = Drawn::Same;
+        } else if matches!(self.drawn, Drawn::Text | Drawn::Same) {
+            self.drawn = Drawn::Changes;
+        }
+    }
+
+    /// A write goes out at `now_ms`. Text is known at whatever size the terminal reads it.
+    pub(super) const fn note_write(&mut self, now_ms: u64) {
+        match self.drawn {
+            Drawn::Text => {
+                self.untold_ms = None;
+                self.rows_in_doubt = false;
+            }
+            Drawn::Same => {}
+            Drawn::Changes | Drawn::Print | Drawn::Rows => self.untold_ms = Some(now_ms),
+        }
+    }
+}
 
 impl SplitFooter {
     /// The last write was read by a pane that had the size `first` at its start and `last` at its end.
@@ -26,6 +54,12 @@ impl SplitFooter {
         // It showed them, and they are erased.
         if self.check.hides_rows && first.1.max(last.1) > rows {
             self.stale = 0;
+        }
+        if self.check.drawn == Drawn::Text && first == last {
+            self.since.add(first);
+            self.repaint = true;
+            self.check.owe_frame();
+            return;
         }
         // A print counts the footer's screen rows from the last one up, and wrapped ones are more.
         let above_some = self.check.drawn == Drawn::Print && columns < width;

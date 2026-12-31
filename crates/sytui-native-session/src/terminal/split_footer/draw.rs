@@ -25,14 +25,24 @@ const LINES_WAIT_MS: u64 = 8;
 /// What lines and frames need to go out in one write.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Together {
-    /// The last complete frame of a tall footer in tmux, which stands as it was drawn unless it has to
-    /// be drawn again.
+    /// The last complete frame of a footer that lines go out with, which stands as it was drawn unless it
+    /// has to be drawn again.
     pub(super) shown: Option<Arc<[u8]>>,
+    /// When lines were printed last.
+    pub(super) printed_ms: Option<u64>,
+    /// The footer has pictures, which its frame alone does not draw.
+    pub(super) pictures: bool,
     pub(super) waiting: Option<Waiting>,
     /// Something was typed since the last frame.
     typed: bool,
     /// The operation being laid out has left the cursor where it rests.
     parked: bool,
+}
+
+impl Together {
+    pub(super) const fn note_parked(&mut self) {
+        self.parked = true;
+    }
 }
 
 /// A complete frame that waits for the lines printed with it.
@@ -50,7 +60,7 @@ impl Waiting {
 }
 
 /// What a complete frame draws after its clear.
-fn after_clear(frame: &[u8]) -> Option<&[u8]> {
+pub(super) fn after_clear(frame: &[u8]) -> Option<&[u8]> {
     frame.strip_prefix(BEGIN_SYNCHRONIZED).unwrap_or(frame).strip_prefix(CLEAR_SCREEN)
 }
 
@@ -68,6 +78,10 @@ impl SplitFooter {
         }
         let mut out = Vec::with_capacity(frame.len() + 64);
         self.settle(&mut out, size);
+        if complete.is_some() && self.draw_text(&mut out, size, frame) {
+            return out;
+        }
+        let before = self.text_extent();
         let height = self.height(size.1);
         let feeds = self.feeds_down(size.1);
         if complete.is_some() && feeds {
@@ -89,6 +103,9 @@ impl SplitFooter {
             None => frame,
         };
         self.draw(&mut out, size, frame, body, feeds);
+        if complete.is_none() {
+            self.check.note_changes(self.text_is_as_before(before));
+        }
         let kept = self.reflow == Reflow::Tmux && self.is_tall(size.1);
         self.together.shown = complete.filter(|_| kept).map(|_| Arc::from(frame));
         out

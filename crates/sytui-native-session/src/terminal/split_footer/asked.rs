@@ -81,6 +81,10 @@ enum Drawn {
     Print,
     /// It made them anew.
     Rows,
+    /// It made them anew, as text that a terminal of any width shows in full.
+    Text,
+    /// It wrote on them and left them as wide as they were, with the cursor in its cell.
+    Same,
 }
 
 /// The blank rows above the footer a write leaves, for its answers to tell.
@@ -190,7 +194,7 @@ impl SizeCheck {
 
     /// Lines are put above the footer's rows.
     pub(super) fn note_print(&mut self) {
-        if self.drawn == Drawn::Changes {
+        if self.drawn != Drawn::Rows {
             self.drawn = Drawn::Print;
         }
     }
@@ -485,7 +489,7 @@ impl SplitFooter {
         if bytes.is_empty() {
             return bytes;
         }
-        self.check.untold_ms = Some(now_ms);
+        self.check.note_write(now_ms);
         if !(asks || self.check.asked.is_some()) {
             self.forget_what_was_drawn();
             return bytes;

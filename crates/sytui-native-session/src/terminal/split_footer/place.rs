@@ -438,7 +438,7 @@ impl SplitFooter {
     }
 
     /// The cell the cursor rests on in a footer of `height` rows.
-    fn rest_cell(&self, height: u16) -> Cell {
+    pub(super) fn rest_cell(&self, height: u16) -> Cell {
         // In tmux at the end of its text: a shorter screen drops the rows below the cursor, those the
         // last row is wrapped to as well. In Kitty too: what a narrower screen wraps to below the cursor
         // scrolls the footer up from under it.
@@ -573,7 +573,12 @@ impl SplitFooter {
                     || !self.follows()
                     || self.cursor.column < self.reflow.wrapped_columns(row)
             })
-            .map_or(0, |row| self.reflow.cells_to_cursor(row, self.cursor.column))
+            .map_or(0, |row| {
+                let cells = self.reflow.cells_to_cursor(row, self.cursor.column);
+                // At the edge the cursor stays behind the cell it has just written (see `put_text`).
+                let behind = self.reflow == Reflow::Kitty && self.caret == Some(self.cursor);
+                cells.saturating_sub(u16::from(behind))
+            })
     }
 
     /// Whether what a cursor past the text of its row does to that row is not known.

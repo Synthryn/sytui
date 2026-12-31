@@ -460,8 +460,23 @@ pub(super) fn text_width(text: &str) -> usize {
     segment_utf8(text.as_bytes(), profile).clusters().iter().map(|cluster| cluster.width).sum()
 }
 
+/// Bytes of the start of `text` that takes `columns` at most.
+pub(super) fn length_of_cells(text: &str, columns: usize) -> usize {
+    if text.is_ascii() {
+        return text.len().min(columns);
+    }
+    let mut taken = (0, 0);
+    for cluster in segment_utf8(text.as_bytes(), default_unicode_profile()).clusters() {
+        if taken.0 + cluster.width > columns {
+            break;
+        }
+        taken = (taken.0 + cluster.width, taken.1 + cluster.text.len());
+    }
+    taken.1
+}
+
 /// The zero-based cell of a cursor position parameter list; an omitted value is the first.
-fn address(parameters: &[u8]) -> Option<(u16, u16)> {
+pub(super) fn address(parameters: &[u8]) -> Option<(u16, u16)> {
     let text = std::str::from_utf8(parameters).ok()?;
     let (row, column) = text.split_once(';').unwrap_or((text, ""));
     let value = |text: &str| {

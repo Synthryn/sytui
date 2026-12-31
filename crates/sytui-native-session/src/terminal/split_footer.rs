@@ -15,6 +15,7 @@ mod rewrite;
 mod settle;
 #[cfg(test)]
 pub(crate) mod tests;
+mod whole;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, atomic::AtomicBool};
@@ -270,8 +271,10 @@ impl SplitFooter {
         }
         let inserted = heights.iter().sum::<usize>();
         let rows = u16::try_from(inserted).unwrap_or(u16::MAX);
-        let together = self.frame_below_lines(size);
-        let over = together.is_none() && (room == 0 || heights.iter().any(|&taken| taken > room));
+        let text = self.print_over_text(&mut out, size, (lines, inserted));
+        let together = if text { None } else { self.frame_below_lines(size) };
+        let tight = room == 0 || heights.iter().any(|&taken| taken > room);
+        let over = !text && together.is_none() && tight;
         if over {
             // The footer fills the screen, or one line is taller than the area above: print over
             // the footer and place it again below.
@@ -292,7 +295,7 @@ impl SplitFooter {
         } else if let Some(frame) = together {
             self.print_with_frame(&mut out, size, (lines, inserted), frame);
             self.spare = self.spare.saturating_sub(rows);
-        } else {
+        } else if !text {
             self.check.note_print();
             let scrolls = inserted > usize::from(self.spare);
             if scrolls {
@@ -522,7 +525,9 @@ impl NativeTerminal {
         let size = self.terminal_dimensions();
         let live = self.live_dimensions();
         let (told, now) = (self.told_dimensions(), self.runtime_now_ms());
+        let pictures = self.has_graphics_state();
         self.footer_mut().map(|footer| {
+            footer.together.pictures = pictures;
             let waiting = footer.together.waiting.take().filter(|_| frame.is_empty());
             let frame = waiting.as_ref().map_or(frame, Waiting::frame);
             if live == size && !footer.check.waits() {
@@ -628,16 +633,6 @@ impl NativeTerminal {
         })
     }
 
-    /// Whether the footer's rows may stand elsewhere than the app knows: single cells would change a row
-    /// that has moved, and leave text there that the app never showed. tmux tells of a change late, and
-    /// a pane with no room for the footer moves its rows up with each write. `WezTerm` moves a cursor in
-    /// the first column up a row at each new width, and wraps the rows of the footer.
-    pub(crate) fn footer_rows_may_have_moved(&self) -> bool {
-        self.split_footer
-            .as_ref()
-            .is_some_and(|footer| matches!(footer.reflow, Reflow::Tmux | Reflow::WezTerm))
-    }
-
     fn write_split_bytes(&mut self, bytes: Vec<u8>, cancel: &AtomicBool) -> BindingResult<()> {
         if bytes.is_empty() {
             return Ok(());
@@ -675,8 +670,10 @@ impl NativeTerminal {
             let mut bytes = operation(footer, size);
             let asks = asked || footer.asks();
             let drawn = footer.take_parked();
-            if !(bytes.is_empty() || drawn) {
-                footer.park(&mut bytes, !asks);
+            if !bytes.is_empty() {
+                if !drawn {
+                    footer.park(&mut bytes, !asks);
+                }
                 bytes = cut::joined(start, bytes);
             }
             let mut bytes = footer.checked(cut::joined(rest, bytes), asks, told, now);
@@ -717,8 +714,10 @@ impl NativeTerminal {
             self.retire_footer_graphics(cancel);
         }
         let guard = guard.unwrap_or_default();
-        let pictures = self.has_graphics_state();
+        let (pictures, now) = (self.has_graphics_state(), self.runtime_now_ms());
         self.footer_operation(cancel, |footer, size| {
+            footer.together.pictures = pictures;
+            footer.together.printed_ms = Some(now);
             if pictures {
                 // The frame alone does not draw those again.
                 footer.together.shown = None;
