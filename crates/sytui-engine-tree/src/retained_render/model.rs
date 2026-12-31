@@ -227,15 +227,19 @@ pub(super) fn paint_rect(rect: crate::PixelRect) -> PaintRect {
     PaintRect::new(rect.x(), rect.y(), rect.width(), rect.height())
 }
 
+/// What a shadow, ring or outline may add on each side of a box that paints whole.
+const ROOM: u32 = 1024;
+
 /// A box past the paint limit (a long list or tool output) keeps only the part near `clip`, so
 /// it still paints and scrolls instead of failing the frame. The margin keeps rounded corners,
 /// borders and shadows of the cut edges beyond what the clip shows. A cut lies a whole number of
 /// margins from the start of the box, so scrolling by less leaves the paint as it was.
 /// `None`: nothing of it is visible.
 pub(super) fn fit_paint_rect(rect: PaintRect, clip: PaintRect) -> Option<PaintRect> {
-    let limit = i64::from(sytui_engine_paint::MAX_PAINT_DIMENSION);
-    let fits = rect.width <= sytui_engine_paint::MAX_PAINT_DIMENSION
-        && rect.height <= sytui_engine_paint::MAX_PAINT_DIMENSION
+    let most = sytui_engine_paint::MAX_PAINT_DIMENSION - 2 * ROOM;
+    let limit = i64::from(sytui_engine_paint::MAX_PAINT_DIMENSION - ROOM);
+    let fits = rect.width <= most
+        && rect.height <= most
         && [
             i64::from(rect.x),
             i64::from(rect.y),
