@@ -577,18 +577,20 @@ impl NativeTerminal {
     }
 
     /// Whether tmux's pane has another size and the footer has to be put in its place there. That is a
-    /// write of its own: what the footer grows into has to be known as blank first.
+    /// write of its own: what the footer grows into has to be known as blank first. In Ghostty it is one
+    /// before anything was drawn on the footer: later it would be gone from the screen for a moment.
     fn footer_is_to_be_found(&self) -> bool {
         let size = self.live_dimensions();
         self.terminal_dimensions() == size
             && self.split_footer.as_ref().is_some_and(|footer| {
-                footer.reflow == Reflow::Tmux
+                let first = || footer.shows_nothing() && !self.has_graphics_state();
+                (footer.reflow == Reflow::Tmux || (footer.reflow == Reflow::Ghostty && first()))
                     && footer.check.doubt == Doubt::Resized
                     && footer.stays_at_the_foot()
                     && !footer.check.waits()
                     && footer.placed.is_some()
                     && !footer.stands(size)
-                    && footer.asks()
+                    && footer.may_ask()
             })
     }
 

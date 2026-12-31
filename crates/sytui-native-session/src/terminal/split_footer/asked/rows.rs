@@ -34,6 +34,11 @@ impl SizeCheck {
 }
 
 impl SplitFooter {
+    /// Whether nothing was drawn on the footer yet.
+    pub(super) fn shows_nothing(&self) -> bool {
+        self.painted.iter().all(|row| row.text() == 0)
+    }
+
     /// The last write was read by a pane that had the size `first` at its start and `last` at its end.
     pub(super) fn was_read_at(&mut self, first: Size, last: Size, row: Option<u16>) {
         let Some((width, rows)) = self.placed else { return };

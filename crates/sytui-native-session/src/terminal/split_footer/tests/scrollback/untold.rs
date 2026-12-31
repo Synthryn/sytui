@@ -259,6 +259,23 @@ fn a_kitty_shorter_than_its_footer_keeps_none_of_it_in_the_scrollback() {
     }
 }
 
+/// A Ghostty that gets taller has rows without a line as long as there is little in its scrollback. Lines
+/// printed before the first frame take them.
+#[test]
+fn a_print_before_the_first_frame_in_a_taller_ghostty_leaves_no_blank_rows() {
+    for (rows, count) in [(24, 7), (24, 1), (16, 3)] {
+        let mut inline = Inline::new(false, 1, Emulated::Ghostty);
+        inline.resize(COLUMNS, 5);
+        inline.paint_blank(None);
+        inline.write(1);
+        inline.resize(COLUMNS, rows);
+        inline.write(count);
+        inline.write(30);
+        inline.paint(3, None);
+        inline.check();
+    }
+}
+
 /// Ghostty reads a write in parts and can get shorter between any two. The app hears of that later, and
 /// draws and prints on until then. Blank rows below the cursor go first, those of the footer too.
 #[test]
