@@ -12,7 +12,7 @@ All notable changes to SyTUI are documented here. The format follows
 - Tailwind breakpoints use two columns per rem: `sm:` starts at 80 columns and `md:` at 96. Check screens that rely on a breakpoint and use a smaller one where needed.
 - `ch` is the width of a column on both axes, so `h-[3ch]` is half as many rows as before and `translate-y` in `ch` moves half as far. Use `lh` for rows.
 - Fixed widths follow the terminal's real cell proportions: `w-md` is 62 columns at a 9 by 20 cell instead of 56. Use `ch` where you need an exact column count.
-- `span`, `a`, `strong` and other inline elements, and Icon, Badge, Chip, Button, Spinner and Link, share a line inside a block parent, so two text elements in a plain `div` no longer stack. Add `flex flex-col` to the parent or `block` to the children.
+- Text and inline elements of a block share its lines, as in a browser, so two or more `span`, `text`, `a`, `Label`, `Icon`, `Badge`, `Chip`, `Button`, `Spinner`, `Link`, `Checkbox` or `Switch` directly in a plain `div` no longer stand on rows of their own. Stack them with `flex flex-col` or `block`.
 - `overflow-hidden` boxes ignore the wheel and the scroll keys, and content before a scroller's start cannot be reached. Use `overflow-y-auto` where a box should scroll; `scrollTo` still works.
 - A box with `overflow-y-auto` also scrolls sideways when its content is too wide. Add `overflow-x-hidden` or let the content wrap.
 - `flex-col-reverse` scrollers open at the newest row and stay there. Remove code that scrolled them to the end.
@@ -43,7 +43,6 @@ All notable changes to SyTUI are documented here. The format follows
 - Ctrl+Z suspends a full app when no handler takes the key; a focused text field keeps it for undo.
   Handle the key and call `preventDefault()` to keep the app in the foreground.
 - `app.suspend()` throws when a custom `jobControlSource` is given without `jobControlStop`. Pass both.
-- Text and inline elements of a block share its lines, as in a browser. Two or more `span`, `text`, `a`, `Label`, `Button`, `Badge`, `Checkbox` or `Switch` directly in a plain `div` no longer stand on rows of their own. Stack them with `flex flex-col` or `block`.
 - Leading, repeated and trailing spaces collapse in text beside inline elements. Keep them with `whitespace-pre`.
 - Width, height and `text-center` have no effect on an inline `span` or `text`. Add `block` or `inline-block`.
 - `input` and `textarea` stay on the line of the text around them and are 20 columns wide unless a class sizes them. Use `w-full` to fill the row.
@@ -55,6 +54,8 @@ All notable changes to SyTUI are documented here. The format follows
 - An item with a percentage size no longer gets smaller than its content. Add `min-w-0` or `min-h-0` to allow it.
 - `break-words` no longer lets a flex item get narrower than its longest word. Use `min-w-0` or `wrap-anywhere`.
 - `DIFF_VIEW_DEFAULTS.emptyLabel` is removed; the `emptyLabel` prop stays.
+- Remove `rtl:flex-row-reverse` where it mirrored a row; the row now reverses twice.
+- A `SearchField` with `onSubmit` no longer submits its `Form` on Enter. To keep that, call `submit()` of `FormStateContext` from `onSubmit`.
 
 ### Added
 
@@ -147,13 +148,12 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `sytui dev` keeps state across saves with Fast Refresh, stays up after an error or a native crash, and keeps the running app when an edit has a syntax error. It limits V8's young generation to use less memory.
 - `run(<StrictMode>…)` runs effects twice on the first mount.
-- Text, links, code and bold or italic runs in a paragraph, list item, heading, table cell or `div` wrap together word by word, and copying keeps the space between styled words.
+- Text, links, code and bold or italic runs in a paragraph, list item, heading, table cell or `div` wrap together word by word; copying keeps the space between styled words, and a link on two lines stays one link.
 - Borders of 2px or more are heavy lines on cells, touching cell borders join, cell shadows end in half cells, and linear gradients show two colours per cell.
 - `translate` moves boxes by whole cells on cell terminals.
 - A transition takes its own duration, delay and curve per property, `linear()` and overshooting curves work, and it starts when its first frame is drawn.
 - A closing `Sheet` stays until its slide has ended, on cell terminals too.
 - `inline-block`, `inline-flex`, `inline-grid` and `w-fit` are as wide as their content.
-- Every `<textarea>` and `TextArea` without a set width is twenty columns wide, within its container.
 - A closed `Select` steps through its options with Left and Right, and Space opens it after a typed letter unless it continues an option's name.
 - An empty required date or colour field is judged only after an edit.
 - Lists scroll to their focused row only when the keys or the program move focus; hovering scrolls nothing.
@@ -179,13 +179,10 @@ All notable changes to SyTUI are documented here. The format follows
 - The external editor has no time limit unless one is set.
 - A slider thumb shows on its track in the showcase Nord, Gruvbox and High contrast themes, which have new border colours.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native module, and the CJK font licence opens with its copyright line.
-- Links, code, bold and italic text wrap together with the text around them, word by word. A link on two lines stays one link.
 - Tailwind snapshots carry style records ready to use, so an app that has one starts faster. Regenerate snapshots to get it.
-- Breaking: remove `rtl:flex-row-reverse` where it mirrored a row; the row now reverses twice.
 - With pixel graphics in Kitty and Ghostty, moving a box with `translate` sends no new image when nothing else is under it.
 - The native module no longer accepts the eight mutation kinds that nothing sends.
 - The clear button of an empty `SearchField` calls `onClear` and focuses the field.
-- A `SearchField` with `onSubmit` no longer submits its `Form` on Enter.
 - Tab into a `ListBox` or `GridList` with replace selection selects the focused item.
 - Frames with large pictures that did not change cost far less time and memory. Small pictures are sent inline, and large ones first take the faster way through files.
 - `pnpm media` makes every documentation picture from the repository alone; the animation needs `ffmpeg`.
