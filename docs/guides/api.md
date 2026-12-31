@@ -115,12 +115,14 @@ width of the box that holds it, with no class. `whitespace-nowrap` keeps one lin
 an item keeps the width of its longest word, so the word is clipped instead: give the item
 `min-w-0` or `wrap-anywhere`. These classes on a box reach the text inside it, as in CSS.
 
-Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `role`,
+Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `focusable`, `role`,
 `aria-*`, `data-*`, `title`, `href`, `src`, `alt`, `type`, `name`, `value`,
 `defaultValue`, `checked`, `placeholder`, `autoFocus`, and on `span` `selectable`, which lets the
-pointer select its text. White space in text is kept as written, except where text shares a line with
+pointer select its text. `focusable` makes the element take the focus and a place in the Tab order
+(`tabIndex={-1}` takes it out of that order, leaving `ref.focus()` and a click);
+`focusable={false}` keeps the focus off it, also with a press handler or `tabIndex={0}`. White space in text is kept as written, except where text shares a line with
 inline elements: there leading, repeated and trailing spaces collapse as in HTML (`whitespace-pre`
-keeps them). Events: `onClick`, `onDoubleClick`, `onContextMenu` (secondary button), `onAuxClick`
+keeps them). Events: `onClick`, `onPress`, `onDoubleClick`, `onContextMenu` (secondary button), `onAuxClick`
 (middle or secondary click), `onWheel`, `onPaste`, `onKeyDown`,
 `onKeyUp`, `onFocus`, `onBlur`, `onFocusWithin`, `onBlurWithin`, `onChange`, `onInput`, `onSubmit`,
 `onMouseEnter`, `onMouseLeave`, `onHoverStart`, `onHoverEnd`, `onPointerDown`,
@@ -142,6 +144,10 @@ document:
 - `onClick` is a press, like `onPress` on components: its event has `type`,
   `pointerType` (`"mouse"` or `"keyboard"`) and `target`, not a DOM `MouseEvent`.
   `onMouseEnter` and `onMouseLeave` are hover start and end.
+- `onPress` is the same press. With both on one element each runs once, `onClick` first, with the
+  same event; a handler that throws or rejects is reported and the other still runs. A press does
+  not bubble and its event has no `preventDefault` or `continuePropagation` (unlike the key events
+  of `useKeyboard`), so the first handler cannot hold the second back.
 - `onChange` and `onInput` receive the new text as a string, not an event.
   `onSubmit` runs when Enter is pressed inside the form and receives
   `{ type: "submit", target }`.

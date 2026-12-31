@@ -3981,6 +3981,7 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
     readonly disabled?: boolean;
     readonly autoFocus?: boolean;
     readonly tabIndex?: number;
+    readonly focusable?: boolean;
     readonly pointerFocus?: boolean;
     readonly hitSlop?: number;
     readonly role?: string;
@@ -4008,6 +4009,7 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
     readonly [name: `aria-${string}`]: string | number | boolean | undefined;
     readonly [name: `data-${string}`]: string | number | boolean | undefined;
     readonly onClick?: (event: DirectPressEvent) => void;
+    readonly onPress?: (event: DirectPressEvent) => void;
     readonly onKeyDown?: (event: DirectKeyEvent) => void;
     readonly onKeyUp?: (event: DirectKeyEvent) => void;
     readonly onKeyDownCapture?: (event: DirectKeyEvent) => void;

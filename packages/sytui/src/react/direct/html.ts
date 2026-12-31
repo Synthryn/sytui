@@ -1,5 +1,6 @@
 import { BORDER_CLASS_NAME, OVERRIDES } from "../../jsx/class-names.ts";
 import { ReactHostError } from "../host-props.ts";
+import { watchHandlerResult } from "../../handler-errors.ts";
 import { isTextContent } from "./props.ts";
 import { webClassName, type WebRewrite } from "./web-preset.ts";
 
@@ -159,6 +160,19 @@ const RENAMED: ReadonlyMap<string, string> = new Map([
   ["disabled", "isDisabled"],
 ]);
 
+/** `onClick` then `onPress`, both on the one press; neither a throw nor a promise of the first holds the second back. */
+function clickThenPress(props: Props): (event: unknown) => void {
+  const onClick = props.onClick as (event: unknown) => unknown;
+  const onPress = props.onPress as (event: unknown) => unknown;
+  return (event) => {
+    try {
+      watchHandlerResult(onClick(event));
+    } finally {
+      watchHandlerResult(onPress(event));
+    }
+  };
+}
+
 function submitOnEnter(props: Props): (event: unknown) => void {
   const onSubmit = props.onSubmit as (event: unknown) => void;
   const onKeyDown = props.onKeyDown as ((event: unknown) => void) | undefined;
@@ -267,6 +281,9 @@ function lower(
     if (renamed !== undefined) {
       if (props[renamed] === undefined) out[renamed] = value;
     } else out[name] = value;
+  }
+  if (typeof props.onClick === "function" && typeof props.onPress === "function") {
+    out.onPress = clickThenPress(props);
   }
   if (bar) Object.assign(out, barOf(props, type === "meter"));
   if (type === "input" && props.type === "password") out.inputMask = true;
