@@ -8,13 +8,13 @@ describe("password inputs", () => {
   const typed: readonly (readonly [string, ReactNode])[] = [
     [
       "Input",
-      h(Input, { type: "password", defaultValue: "hunter2", autoFocus: true, "aria-label": "S" }),
+      h(Input, { type: "password", defaultValue: "hunt 2r", autoFocus: true, "aria-label": "S" }),
     ],
     [
       "input",
       h("input" as string, {
         type: "password",
-        defaultValue: "hunter2",
+        defaultValue: "hunt 2r",
         autoFocus: true,
         "aria-label": "S",
       }),
@@ -24,9 +24,22 @@ describe("password inputs", () => {
   it.each(typed)("%s draws bullets for the value", async (_name, element) => {
     const app = await render(element);
     expect(app.frame()).toContain("•••••••");
-    expect(app.frame()).not.toContain("hunter2");
+    expect(app.frame()).not.toContain("hunt 2r");
     await app.unmount();
   });
+
+  it.each(typed)(
+    "%s draws stars on an ASCII terminal and takes the value as one word",
+    async (_name, element) => {
+      const app = await render(element, {
+        styleEnvironment: { ascii: true },
+      });
+      expect(app.frame()).toContain("*******");
+      await app.user.keyboard("{Ctrl+w}");
+      expect(app.frame()).not.toContain("*");
+      await app.unmount();
+    },
+  );
 
   it("copies and cuts nothing, and counts one cell per grapheme", () => {
     const field = new TextInputController({ value: "漢é7", masked: true });

@@ -564,6 +564,7 @@ function sourceTextOf(graph: ReturnType<typeof createHostLink>["graph"], node: s
   const flow = (cell === null ? line : row) ?? block ?? instance;
   return {
     text: instance.text,
+    masked: instance.props.inputMask === true,
     line: line?.handle.node.toString(10) ?? null,
     flow: flow.handle.node.toString(10),
     texts: () => textsIn(flow),

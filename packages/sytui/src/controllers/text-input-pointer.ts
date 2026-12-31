@@ -206,7 +206,7 @@ function unitRangeAt(
 ): Readonly<{ readonly start: number; readonly end: number }> {
   const point = { start: offset, end: offset };
   if (unit === "character") return point;
-  const { value } = context.snapshot;
+  const value = context.metrics.layoutText(context.snapshot.value);
   // The unit is that of the character under the pointer, which ends at a trailing offset.
   const probe = affinity === "trailing" ? Math.max(0, offset - 1) : offset;
   if (unit === "word") {
@@ -245,7 +245,7 @@ function pointerOffset(
     context.lines,
     metrics.boundaries,
     metrics.widths,
-    value,
+    context.metrics.layoutText(value),
     context.snapshot.viewport.width,
   );
 }

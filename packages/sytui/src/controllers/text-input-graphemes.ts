@@ -1,3 +1,4 @@
+import { graphemeSegmenter } from "../runtime/graphemes.ts";
 import { at } from "../runtime/indexed.ts";
 import { ControllerInputError } from "./shared.ts";
 import {
@@ -5,14 +6,6 @@ import {
   unicodeProfileCellWidth,
   type UnicodeProfileId,
 } from "../core/unicode-profile.ts";
-
-let cachedGraphemeSegmenter: Intl.Segmenter | undefined;
-
-// Constructing an Intl.Segmenter loads ICU data (milliseconds); defer it to the first text input.
-function graphemeSegmenter(): Intl.Segmenter {
-  cachedGraphemeSegmenter ??= new Intl.Segmenter("en", { granularity: "grapheme" });
-  return cachedGraphemeSegmenter;
-}
 
 export function isIndependentAscii(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {

@@ -15,7 +15,7 @@ import { ControllerInputError } from "./shared.ts";
 export class TextInputMetricsCache {
   readonly #profile: UnicodeProfileId;
   /** A masked field draws one bullet cell per grapheme, whatever the value holds. */
-  readonly #masked: boolean;
+  readonly masked: boolean;
   #value: string | undefined;
   #metrics: TextInputCachedMetrics | undefined;
 
@@ -24,7 +24,20 @@ export class TextInputMetricsCache {
       throw new ControllerInputError("unicodeProfile must be a supported Unicode profile");
     }
     this.#profile = profile;
-    this.#masked = masked;
+    this.masked = masked;
+  }
+
+  /** An empty cache of the same profile for the same field shown or hidden. */
+  withMasked(masked: boolean): TextInputMetricsCache {
+    return new TextInputMetricsCache(this.#profile, masked);
+  }
+
+  /**
+   * The text whose words, lines and tabs count: the value, or for a masked field one word on one
+   * line, with the same offsets, so that no caret stop tells what the value holds.
+   */
+  layoutText(value: string): string {
+    return this.masked ? "x".repeat(value.length) : value;
   }
 
   get(value: string): TextInputCachedMetrics {
@@ -64,11 +77,11 @@ export class TextInputMetricsCache {
             this.#profile,
           );
     this.set(nextValue, next);
-    return this.#masked ? this.get(nextValue) : next;
+    return this.masked ? this.get(nextValue) : next;
   }
   private cache(value: string, metrics: GraphemeMetrics): TextInputCachedMetrics {
     const cached = cacheMetrics(
-      this.#masked
+      this.masked
         ? {
             boundaries: metrics.boundaries,
             widths: Object.freeze(Array<number>(metrics.widths.length).fill(1)),

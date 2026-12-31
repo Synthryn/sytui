@@ -49,7 +49,7 @@ export interface InputProps extends RenderProps<InputRenderProps> {
   defaultValue?: string;
   onChange?: (value: string) => void;
   size?: FieldSize;
-  /** `password` draws bullets for the value and keeps it out of copies and the accessibility tree. */
+  /** `password` draws a bullet for each character and keeps the value out of copies, the accessibility tree and linear mode. */
   type?: "text" | "password";
   placeholder?: string;
   /** The most UTF-16 units typing and pasting can make the value; a longer value set by the app stays. */

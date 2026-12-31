@@ -65,7 +65,13 @@ export interface TextFieldBaseProps {
   ref?: Ref<DirectHandle>;
 }
 
-export interface TextFieldProps extends TextFieldBaseProps, RenderProps<TextFieldRenderProps> {}
+export interface TextFieldProps extends TextFieldBaseProps, RenderProps<TextFieldRenderProps> {
+  /**
+   * `password` draws a bullet for each character and gives the value to `onChange` and the form only:
+   * not to copies, the accessibility tree or linear mode. Default `text`.
+   */
+  type?: "text" | "password";
+}
 
 export const TextFieldContext = createSlotContext<TextFieldProps, DirectHandle>();
 
@@ -165,7 +171,10 @@ export function TextField(props: TextFieldProps): ReactElement {
     focus: field.context.focusControl,
     element: field.context.controlElement,
   });
-  const input = fieldInputProps(merged, state, field);
+  const input: InputProps = {
+    ...fieldInputProps(merged, state, field),
+    ...(merged.type === undefined ? {} : { type: merged.type }),
+  };
   const onKeyDown = input.onKeyDown;
   return useFieldRoot({
     props: merged,
