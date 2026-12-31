@@ -69,6 +69,9 @@ import type { ExternalOutputMode, ScreenMode, TerminalScreenOptions } from "./sc
 import type { NativeTerminalObservation } from "./native-public-types.ts";
 import { isRecord } from "../runtime/guards.ts";
 
+/** Input is stamped and read by one clock, or a click and an Escape would be timed by when a busy app got to them. */
+const MONOTONIC_CLOCK: NodeHostClock = { now: () => performance.now() };
+
 export interface TerminalAppFactoryOptions<State, Root> extends TerminalAppFacadeOptions<
   State,
   Root
@@ -282,7 +285,7 @@ export function assembleNodeTerminalApp<State, Root>(
   const host = createHost({
     adapter,
     capabilities,
-    clock: options.clock ?? { now: () => performance.now() },
+    clock: options.clock ?? MONOTONIC_CLOCK,
     handle: stdio.handle,
     ...(options.onRead === undefined ? {} : { onRead: options.onRead }),
     probes,
@@ -495,7 +498,7 @@ function createStandardTerminalBoundary<State, Root>(
   };
   const stdio = createStdioTerminal(
     omitUndefined({
-      clock: options.clock,
+      clock: options.clock ?? MONOTONIC_CLOCK,
       dimensions,
       input,
       ...(options.inputOwnership === undefined ? {} : { inputOwnership: options.inputOwnership }),
