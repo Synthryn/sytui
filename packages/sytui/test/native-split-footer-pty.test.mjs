@@ -195,6 +195,8 @@ for (const settings of CASES) {
     { skip, timeout: HANG_MS },
     async (t) => {
       await inShell(t, { ...environment, ENDING: "suspend" }, async (app) => {
+        // The rows are written after the first footer; a stop in between leaves them for later.
+        await app.shows("item two");
         process.kill(app.pid, "SIGUSR2");
         await app.shows("STOPPED");
         assertKept(app.screen.lines());
