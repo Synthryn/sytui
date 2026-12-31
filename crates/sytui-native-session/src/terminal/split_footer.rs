@@ -432,7 +432,7 @@ impl NativeTerminal {
             // The app lays the next one out for that size.
             footer.repaint |= footer.together.waiting.take().is_some();
             footer.resized(size);
-            footer.check.note_resize();
+            footer.note_told();
         }
     }
 

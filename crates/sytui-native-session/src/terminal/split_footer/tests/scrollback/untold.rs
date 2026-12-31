@@ -170,6 +170,33 @@ fn a_kitty_that_gets_as_short_as_its_footer_after_a_print_leaves_no_second_one()
     }
 }
 
+/// The app was told of a narrower Kitty, which is wide again by the time the first write goes out: the
+/// footer has fewer rows on the screen then than the app was told of.
+#[test]
+fn a_kitty_that_is_wide_again_before_the_first_write_keeps_every_line() {
+    for (height, narrow) in [(3, 24), (3, 12), (5, 24), (8, 30)] {
+        for rows in [ROWS - 3, ROWS, ROWS + 4] {
+            for frame_first in [false, true] {
+                let mut inline = Inline::new(false, 3, Emulated::Kitty);
+                inline.write(12);
+                inline.set_rows(height);
+                inline.paint(height, None);
+                inline.resize(narrow, ROWS);
+                inline.screen.resize(COLUMNS, rows);
+                if frame_first {
+                    inline.paint(height, None);
+                }
+                inline.write(2);
+                inline.resize(COLUMNS, rows);
+                inline.paint(height, None);
+                inline.write(1);
+                let at = format!("{height} rows, {narrow} columns, {rows}, {frame_first}");
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+            }
+        }
+    }
+}
+
 /// Ghostty reads a write in parts and can get shorter between any two. The app hears of that later, and
 /// draws and prints on until then. Blank rows below the cursor go first, those of the footer too.
 #[test]

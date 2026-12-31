@@ -231,6 +231,7 @@ impl Run {
         let lines: Vec<String> =
             self.lines[start..].iter().map(|line| decorated(line, line.len())).collect();
         let cancel = AtomicBool::new(false);
+        self.inline.ask_first();
         if self.refuses() {
             self.inline.terminal.write_above(&lines, &cancel).expect_err("refused");
         }
@@ -244,6 +245,7 @@ impl Run {
         self.steps.push(format!("rewrite {kept}"));
         self.lines.drain(..self.lines.len() - kept);
         let cancel = AtomicBool::new(false);
+        self.inline.ask_first();
         if self.refuses() {
             // An operation that leaves everything as it is writes nothing to be refused.
             let _refused = self.inline.terminal.rewrite_above(&self.lines, &self.lines, 0, &cancel);
@@ -281,6 +283,7 @@ impl Run {
 
     /// A frame that is not taken, or not in full, is followed by a complete one.
     fn send(&mut self, frame: &str) {
+        self.inline.ask_first();
         let cut = self.numbers.between(0, 7);
         if cut < 2 {
             let taken = (cut == 1).then(|| usize::from(self.numbers.between(1, 60)));
@@ -318,6 +321,7 @@ impl Run {
             5 => {
                 self.height = self.numbers.between(1, 9);
                 self.steps.push(format!("footer of {}", self.height));
+                self.inline.ask_first();
                 if self.refuses() {
                     let cancel = AtomicBool::new(false);
                     let _refused = self.inline.terminal.set_footer_rows(self.height, &cancel);

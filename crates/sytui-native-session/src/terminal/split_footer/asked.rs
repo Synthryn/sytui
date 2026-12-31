@@ -20,6 +20,7 @@
 //! how the rows of the old one were wrapped: they are deleted later, and one too many is a printed line.
 
 mod answer;
+mod first;
 mod probe;
 mod rows;
 
@@ -451,6 +452,8 @@ impl SplitFooter {
 
     /// The answers about the last write do not come.
     fn give_up_on_answers(&mut self) {
+        // A question by itself has moved nothing. tmux is asked by one when its pane has another size.
+        let moved = self.reflow == Reflow::Tmux || self.check.asked.is_none_or(|asked| asked.drawn);
         if matches!(self.check.answers, Answers::Unknown | Answers::Never) {
             self.forget_blank_rows();
         }
@@ -459,11 +462,14 @@ impl SplitFooter {
             Answers::Unknown | Answers::Never => self.check.answers = Answers::Never,
             Answers::Ended { .. } => {}
             // Printed lines may be anywhere on the screen.
-            Answers::Before => self.lose(),
+            Answers::Before if moved => self.lose(),
+            Answers::Before => {}
             Answers::Now => {
                 // Those that came were for these questions.
                 self.check.owed = 0;
-                self.lose();
+                if moved {
+                    self.lose();
+                }
             }
         }
     }
@@ -632,13 +638,7 @@ impl NativeTerminal {
         if footer.check.pane.is_none_or(|(_, then)| then != told) {
             return;
         }
-        let cancel = std::sync::Arc::clone(&self.cancel);
-        let asked = self.follow_footer_write(|terminal| {
-            let Some(footer) = &mut terminal.split_footer else { return Ok(()) };
-            let bytes = footer.check.ask(footer.reflow.size_question(), b"", told, now);
-            terminal.write_split_bytes(bytes, &cancel)
-        });
-        if let (Err(error), Some(footer)) = (asked, &mut self.split_footer) {
+        if let (Err(error), Some(footer)) = (self.ask_footer_size(), &mut self.split_footer) {
             tracing::debug!(event = "sytui.terminal.size-not-asked", reason = error.message());
             footer.check.look_again_ms = Some(now.saturating_add(ANSWER_WAIT_MS));
         }

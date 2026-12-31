@@ -147,6 +147,14 @@ impl Inline {
         }
     }
 
+    /// What the session does before it writes on the footer.
+    fn ask_first(&mut self) {
+        if self.terminal.wants_footer_size() {
+            self.terminal.ask_footer_size_first();
+            self.drain();
+        }
+    }
+
     fn pass(&mut self, ms: u64) {
         self.terminal.pass_time_for_test(ms);
         self.drain();
@@ -154,12 +162,14 @@ impl Inline {
 
     fn write(&mut self, count: u16) {
         let lines: Vec<String> = (0..count).map(|_| self.line("item")).collect();
+        self.ask_first();
         self.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
         self.drain();
     }
 
     /// Lay `lines` out again over themselves, clearing the scrollback when they left the screen.
     fn rewrite(&mut self, lines: &[String]) {
+        self.ask_first();
         self.terminal.rewrite_above(lines, lines, 0, &AtomicBool::new(false)).expect("rewrite");
         let output = self.terminal.take_output(usize::MAX).expect("output");
         self.read(&output);
@@ -177,6 +187,7 @@ impl Inline {
     /// A complete frame of `rows` rows, with the caret on `caret` or hidden.
     fn paint(&mut self, rows: u16, caret: Option<u16>) {
         self.look_again();
+        self.ask_first();
         let bytes = self.frame(rows, caret);
         self.read(&bytes);
     }
@@ -217,6 +228,7 @@ impl Inline {
             format!("\x1b[2J\x1b[H\x1b[{};{}H\x1b[?25h", row + 1, self.caret_column)
         });
         self.look_again();
+        self.ask_first();
         let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
         self.read(&bytes);
     }
@@ -224,11 +236,13 @@ impl Inline {
     /// A frame of what changed, which says nothing about the caret.
     fn paint_changes(&mut self, frame: &str) {
         self.look_again();
+        self.ask_first();
         let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
         self.read(&bytes);
     }
 
     fn set_rows(&mut self, rows: u16) {
+        self.ask_first();
         self.terminal.set_footer_rows(rows, &AtomicBool::new(false)).expect("footer rows");
         self.drain();
     }
