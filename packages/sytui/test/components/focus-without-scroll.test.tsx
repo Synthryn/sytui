@@ -62,13 +62,19 @@ async function scrolledToEnd(kind: Kind, way: Way, onPress: (target: DirectHandl
 /** Scrolls to the end, then moves the focus to the target at the top by `way`. */
 async function moveUp(kind: Kind, way: Way, options?: { preventScroll: boolean }) {
   const move = (target: DirectHandle): void => target.focus(options);
+  const moved = Promise.withResolvers<void>();
   const box = await scrolledToEnd(kind, way, (target) => {
     if (way === "press") move(target);
-    else if (way === "later") setTimeout(() => move(target), 50);
+    else if (way === "later") {
+      setTimeout(() => {
+        move(target);
+        moved.resolve();
+      }, 50);
+    }
   });
   if (way !== "code") await box.view.user.press(box.view.getByRole("button", { name: "go" }));
   else if (box.refs.target !== null) move(box.refs.target);
-  if (way === "later") await new Promise((resolve) => setTimeout(resolve, 80));
+  if (way === "later") await moved.promise;
   await box.settle();
   return box;
 }
