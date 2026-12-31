@@ -186,6 +186,20 @@ describe("Markdown", () => {
     expect(view.queryByRole("link", { name: "bad" })).toBeNull();
   });
 
+  it("shows the address of a refused link beside its label, and no address twice", async () => {
+    const view = await mount(
+      h(Markdown, {
+        source: `[bad](javascript:alert) ![cat](cat.png) <ssh://host> [long](data:,${"x".repeat(300)})`,
+      }),
+      { columns: 400, rows: 6 },
+    );
+    const frame = view.frame();
+    expect(frame).toContain("bad (javascript:alert)");
+    expect(frame).toContain("[image: cat] (cat.png)");
+    expect(frame.match(/ssh:\/\/host/gu)).toHaveLength(1);
+    expect(frame).toContain(`long (data:,${"x".repeat(194)}…)`);
+  });
+
   it("presses an app scheme in-app and leaves unregistered schemes as text", async () => {
     const opened: string[] = [];
     const view = await mount(
