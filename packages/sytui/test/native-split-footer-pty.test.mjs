@@ -74,7 +74,7 @@ async function inShell(t, environment, drive, rows = ROWS) {
     output += chunk;
     screen.write(chunk);
     // The question a release ends with.
-    if (chunk.includes("\u001b[5n")) terminal.write("\u001b[0n");
+    if (chunk.includes("\u001b[5n")) terminal.write("\u001b[0n\u001b[?62;22c\u001b[0n");
   });
   t.after(() => {
     if (!exited) terminal.kill("SIGKILL");

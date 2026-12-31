@@ -3,10 +3,12 @@ import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { createProbeResponder } from "../src/testing-kitty-responder.ts";
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 
 const CHILD = fileURLToPath(new URL("./typeahead-pty-child.mjs", import.meta.url));
+const BUSY_CHILD = fileURLToPath(new URL("./busy-exit-pty-child.mjs", import.meta.url));
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const ESCAPE = "\u001b";
 /** How long the answering terminal takes over each answer, as over a slow link. */
@@ -55,10 +57,16 @@ function answerStartQuestions(terminal) {
 }
 
 function spawn(context, file, args, environment) {
+  // The terminal, link or multiplexer around the test run would choose the route.
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !/^(?:NO_COLOR$|REX_|SSH_|TERM_PROGRAM|TMUX)/u.test(name),
+    ),
+  );
   const terminal = nodePty.spawn(file, args, {
     cols: 40,
     rows: 8,
-    env: { ...process.env, TERM: "xterm-256color", ...environment },
+    env: { ...inherited, TERM: "xterm-256color", ...environment },
   });
   context.after(() => terminal.kill());
   let output = "";
@@ -134,6 +142,50 @@ for (const screen of ["alternate-screen", "split-footer"]) {
         output.lastIndexOf("\u001b[?1049l") >= output.lastIndexOf("\u001b[?1049h"),
         summary,
       );
+    },
+  );
+}
+
+for (const { link, delay, environment } of [
+  { link: "a network hop", delay: 150, environment: {} },
+  {
+    link: "a slow SSH link",
+    delay: 400,
+    environment: { SSH_CONNECTION: "192.0.2.1 50000 192.0.2.2 22" },
+  },
+]) {
+  test(
+    `Ctrl+C with frames unanswered over ${link} leaves no answer at the prompt`,
+    { skip },
+    async (context) => {
+      const run = spawn(context, "sh", ["-c", SHELL, process.execPath, BUSY_CHILD], {
+        TERM: "xterm-kitty",
+        COLORTERM: "truecolor",
+        ENDING: "Ctrl+C",
+        FROM: "1000",
+        SCREEN: "alternate-screen",
+        ...environment,
+      });
+      const responder = createProbeResponder({
+        cols: 40,
+        rows: 8,
+        cellPixelWidth: 10,
+        cellPixelHeight: 20,
+      });
+      let quit = false;
+      run.terminal.onData((chunk) => {
+        const reply = responder.feed(chunk);
+        if (reply !== "") setTimeout(() => run.terminal.write(reply), delay);
+        // Frames in pixels ask one status question each: some are still unanswered now.
+        if (quit || run.output().split("\u001b[5n").length <= 5) return;
+        quit = true;
+        run.terminal.write("\u0003");
+      });
+      await run.exited;
+      const output = run.output();
+      const summary = JSON.stringify(output.slice(-600));
+      assert.ok(output.includes("LEFT<>"), summary);
+      assert.ok(!output.includes("^["), summary);
     },
   );
 }

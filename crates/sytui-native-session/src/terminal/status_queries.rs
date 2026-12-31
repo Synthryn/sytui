@@ -190,7 +190,8 @@ impl NativeTerminal {
         if !self.vt_controls_allowed || self.status_queries.silent {
             return;
         }
-        let earlier = self.status_queries.open.len();
+        // Answers given up on may still come first; the end of the question is told apart from them.
+        let earlier = self.status_queries.open.len().saturating_add(self.status_queries.given_up);
         let slow_route = self.paces_motion;
         if let super::NativeTerminalBackend::Physical { session, .. } = &mut self.backend {
             if slow_route {

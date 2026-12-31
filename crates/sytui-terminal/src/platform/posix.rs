@@ -41,10 +41,12 @@ const LEAVE_ALTERNATE_SCREEN: &[u8] = b"\x1b[?1007l\x1b[?1049l";
 /// their way when an app ends at once; in cooked mode they would be echoed at the prompt.
 const STARTUP_REPLY_WINDOW: Duration = Duration::from_millis(200);
 
-/// The question that ends a suspend. A terminal answers in order, so nothing older is on its way
-/// once this is answered. No capability probe asks it.
-const CLOSING_QUESTION: &[u8] = b"\x1b[5n";
-const CLOSING_ANSWER: &[u8] = b"\x1b[0n";
+/// The question that ends a suspend or an exit. A terminal answers in order, so nothing older is on
+/// its way once this is answered. Status answers look all alike, and some that are counted as owed
+/// may have been read already; the device attributes between two of them mark these two as the last.
+const CLOSING_QUESTION: &[u8] = b"\x1b[5n\x1b[c\x1b[5n";
+const CLOSING_QUESTION_STATUSES: usize = 2;
+const STATUS_ANSWER: &[u8] = b"\x1b[0n";
 /// Longest a suspend waits for that answer.
 const CLOSING_ANSWER_WINDOW: Duration = Duration::from_millis(500);
 
@@ -279,7 +281,8 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         match state.closing_question.take() {
             Some(earlier) if write_control(&mut state.output, CLOSING_QUESTION, window).is_ok() => {
                 let deadline = state.replies_due.max(Instant::now() + CLOSING_ANSWER_WINDOW);
-                read_until_answered(&state.input, earlier.saturating_add(1), deadline);
+                let owed = earlier.saturating_add(CLOSING_QUESTION_STATUSES);
+                read_until_answered(&state.input, owed, deadline);
             }
             _ => std::thread::sleep(state.replies_due.saturating_duration_since(Instant::now())),
         }
@@ -423,14 +426,78 @@ fn wait_writable(descriptor: impl AsFd, timeout: Duration) -> bool {
     }
 }
 
-/// Read and drop input until `answers` status answers have arrived, the input ends or `deadline`
-/// passes.
-fn read_until_answered(input: impl AsFd, mut answers: usize, deadline: Instant) {
+/// Watches input for the end of the closing question's answer.
+#[derive(Debug)]
+struct ClosingAnswer {
+    /// Status answers still to come if none was read before.
+    owed: usize,
+    /// The escape sequence being read.
+    sequence: Vec<u8>,
+    /// What came right before it.
+    before: ClosingPart,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ClosingPart {
+    Other,
+    Status,
+    AttributesAfterStatus,
+}
+
+impl ClosingAnswer {
+    const fn new(owed: usize) -> Self {
+        Self { owed, sequence: Vec::new(), before: ClosingPart::Other }
+    }
+
+    /// Takes one byte; returns whether the answer is complete.
+    fn ends_with(&mut self, byte: u8) -> bool {
+        if byte == b'\x1b' {
+            if !self.sequence.is_empty() {
+                self.before = ClosingPart::Other;
+            }
+            self.sequence.clear();
+        } else if self.sequence.is_empty() {
+            self.before = ClosingPart::Other;
+            return false;
+        }
+        self.sequence.push(byte);
+        match self.sequence.as_slice() {
+            STATUS_ANSWER => {
+                self.owed = self.owed.saturating_sub(1);
+                let marked = self.before == ClosingPart::AttributesAfterStatus;
+                self.sequence.clear();
+                self.before = ClosingPart::Status;
+                marked || self.owed == 0
+            }
+            [b'\x1b', b'[', b'?', .., b'c'] => {
+                self.sequence.clear();
+                self.before = match self.before {
+                    ClosingPart::Status => ClosingPart::AttributesAfterStatus,
+                    _ => ClosingPart::Other,
+                };
+                false
+            }
+            [b'\x1b']
+            | [b'\x1b', b'[']
+            | [b'\x1b', b'[', b'0' | b'?']
+            | [b'\x1b', b'[', b'?', .., b'0'..=b'9' | b';'] => false,
+            _ => {
+                self.sequence.clear();
+                self.before = ClosingPart::Other;
+                false
+            }
+        }
+    }
+}
+
+/// Read and drop input until the closing question is answered, with `owed` status answers in all
+/// or the marked pair at its end, the input ends or `deadline` passes.
+fn read_until_answered(input: impl AsFd, owed: usize, deadline: Instant) {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
-    let mut matched = 0;
+    let mut answer = ClosingAnswer::new(owed);
     let mut chunk = [0_u8; 1024];
-    while answers > 0 {
+    loop {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return;
@@ -451,16 +518,13 @@ fn read_until_answered(input: impl AsFd, mut answers: usize, deadline: Instant) 
             Err(Errno::INTR | Errno::AGAIN) => continue,
             Err(_) => return,
         };
+        // To the end of the chunk: what stays unread would be typed into the shell.
+        let mut answered = false;
         for &byte in &chunk[..read] {
-            matched = if byte == CLOSING_ANSWER[matched] {
-                matched + 1
-            } else {
-                usize::from(byte == CLOSING_ANSWER[0])
-            };
-            if matched == CLOSING_ANSWER.len() {
-                matched = 0;
-                answers = answers.saturating_sub(1);
-            }
+            answered |= answer.ends_with(byte);
+        }
+        if answered {
+            return;
         }
     }
 }
@@ -671,6 +735,38 @@ mod tests {
             let mut rest = [0_u8; 64];
             let read = app.read(&mut rest)?;
             assert_eq!(&rest[..read], b"next", "every reply was read");
+        }
+        Ok(())
+    }
+
+    /// The app had already read answers that the engine still counts as owed.
+    #[test]
+    fn the_closing_wait_ends_at_the_marked_pair_when_fewer_answers_are_left()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for input in [&b"\x1b[0n\x1b[?62;22c\x1b[0n"[..], b"key\x1b[0n\x1b[0n\x1b[?6c\x1b[0n"] {
+            let (mut terminal, app) = raw_input()?;
+            terminal.write_all(input)?;
+            let begun = Instant::now();
+            read_until_answered(&app, 5, begun + Duration::from_secs(30));
+            assert!(begun.elapsed() < Duration::from_secs(10), "the marked pair ends the wait");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn answers_that_only_resemble_the_marked_pair_do_not_end_the_closing_wait()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for input in [
+            &b"\x1b[?62;22c\x1b[0n\x1b[0n"[..],
+            b"\x1b[0nkey\x1b[?62;22c\x1b[0n",
+            b"\x1b[0n\x1b[?62;22ckey\x1b[0n",
+        ] {
+            let (mut terminal, app) = raw_input()?;
+            terminal.write_all(input)?;
+            let window = Duration::from_millis(20);
+            let begun = Instant::now();
+            read_until_answered(&app, 5, begun + window);
+            assert!(begun.elapsed() >= window, "the closing answer is still owed");
         }
         Ok(())
     }

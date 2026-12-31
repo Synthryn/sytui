@@ -115,7 +115,7 @@ for (const { route, delay, environment } of [
         output += chunk;
         if (answered || !output.includes("\x1b[5n")) return;
         answered = true;
-        setTimeout(() => terminal.write("\x1b[0n"), delay);
+        setTimeout(() => terminal.write("\x1b[0n\x1b[?62;22c\x1b[0n"), delay);
       });
       try {
         await until(t.signal, () => screen().includes("presses 0"), screen);
