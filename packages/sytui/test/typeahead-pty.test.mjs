@@ -146,6 +146,25 @@ for (const screen of ["alternate-screen", "split-footer"]) {
   );
 }
 
+test("nothing typed before Ctrl+C is left for the shell", { skip }, async (context) => {
+  const run = spawn(context, "sh", ["-c", SHELL, process.execPath, CHILD], {
+    KEYS: "1000000",
+    BUSY_MS: "400",
+  });
+  let typed = false;
+  run.terminal.onData(() => {
+    if (typed || !run.output().includes("sytui-ready")) return;
+    typed = true;
+    // The first key keeps the app busy, so that the lines and Ctrl+C wait behind it.
+    run.terminal.write("x");
+    run.terminal.write(`${"echo left-over\r".repeat(400)}\u0003`);
+  });
+  await run.exited;
+  const output = run.output();
+  const after = output.slice(output.indexOf("APPDONE"));
+  assert.ok(after.includes("LEFT<>"), JSON.stringify(output.slice(-600)));
+});
+
 for (const { link, delay, environment } of [
   { link: "a network hop", delay: 150, environment: {} },
   {
