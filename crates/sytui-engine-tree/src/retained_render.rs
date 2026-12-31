@@ -22,6 +22,7 @@ mod rich_nodes;
 mod stacking;
 mod text;
 mod transform;
+mod under_letters;
 mod validation;
 
 #[cfg(test)]

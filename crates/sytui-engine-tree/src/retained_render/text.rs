@@ -36,7 +36,7 @@ mod rules;
 mod seat;
 mod selection;
 
-pub(super) use caret::Caret;
+pub(super) use caret::{BLOCK_ALPHA, Caret};
 pub(super) use cut::needs_pixels;
 use fonts::fitted_size;
 pub(crate) use fonts::{LineStyle, ProportionalText, ShapedLine, TextFonts};

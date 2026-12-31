@@ -48,6 +48,7 @@ impl SplitFooter {
             return;
         }
         frame.extend_from_slice(QUESTION);
+        self.check.unanswered_since_ms.get_or_insert(now_ms);
         self.check.probe = Some(Probe { at_ms: now_ms, told });
         self.check.probe_due_ms = now_ms.saturating_add(PROBE_EVERY_MS);
     }

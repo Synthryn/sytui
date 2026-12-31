@@ -7,6 +7,7 @@ use super::{
 use crate::default_unicode_profile;
 
 mod right_to_left;
+mod word_wrap;
 
 fn run(value: &str, style: u64) -> TextRun {
     TextRun::new(value, TextStyle::new(style)).expect("bounded run")
@@ -203,40 +204,6 @@ fn input_viewport_continues_with_later_rows_after_over_width_line() {
 
     assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
     assert_eq!(frame.spans()[0].row(), 1);
-}
-
-#[test]
-fn word_wrapped_input_moves_straddling_words_and_breaks_overlong_ones() {
-    for (value, columns, expected_rows) in [
-        ("ab cdef", 5, vec!["ab ", "cdef"]),
-        ("abcdefgh ij", 5, vec!["abcde", "fgh ", "ij"]),
-        ("ab cd", 5, vec!["ab cd"]),
-        ("ab\ncdef gh", 4, vec!["ab", "cdef", " gh"]),
-    ] {
-        let buffer =
-            TextRunBuffer::new(&[run(value, 1)], default_unicode_profile()).expect("buffer");
-        let frame = buffer
-            .layout_with_input_viewport(
-                (columns, 4),
-                0,
-                0,
-                InputWrap::Word,
-                TextLayoutOptions::default(),
-                super::TextAlign::Start,
-            )
-            .expect("word wrapped input layout");
-        let rows = (0..expected_rows.len())
-            .map(|row| {
-                frame
-                    .spans()
-                    .iter()
-                    .filter(|span| span.row() == row)
-                    .map(CellSpan::text)
-                    .collect::<String>()
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(rows, expected_rows, "{value:?} at {columns} columns");
-    }
 }
 
 #[test]

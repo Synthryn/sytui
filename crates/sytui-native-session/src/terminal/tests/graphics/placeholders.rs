@@ -61,6 +61,11 @@ pub(in super::super) fn shadowed_label_frame(label_text: &str) -> sytui_engine::
         vec![
             Mutation::CreateRoot { handle: root },
             Mutation::CreateText { handle: label, parent: root, text: text(label_text) },
+            Mutation::SetProperty {
+                handle: label,
+                name: text("selectable"),
+                value: PropertyValue::Bool(true),
+            },
             Mutation::SetStyle {
                 handle: root,
                 name: text("width"),
@@ -153,9 +158,11 @@ fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
     assert_eq!(terminal.graphics_uploads_in_flight, 0);
 }
 
-#[test]
-fn placeholder_cells_skip_the_screen_cells_that_hold_text() {
-    let frame = shadowed_label_frame("a b");
+/// What a terminal behind tmux gets for the pictures of `frame` over the cells of `screen`.
+fn placeholders_over(
+    frame: &sytui_engine::CommittedFrame,
+    screen: &sytui_engine::ScreenBuffer,
+) -> String {
     let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
     terminal
         .install_trusted_graphics_for_test(7, "kitty", 4, 1, 8, 16, 32, 16)
@@ -165,26 +172,45 @@ fn placeholder_cells_skip_the_screen_cells_that_hold_text() {
         .write_committed_graphics_frame_checked(
             frame.ansi().bytes(),
             Some(frame.graphics()),
-            Some(frame.screen()),
+            Some(screen),
             8,
             &AtomicBool::new(false),
             false,
         )
         .expect("placeholder output");
     let output = terminal.take_output(usize::MAX).expect("output");
-    let output = String::from_utf8(output).expect("utf8");
-    let cell = |column: usize| {
-        let mark = |index: usize| {
-            char::from_u32(sytui_terminal::KITTY_PLACEHOLDER_DIACRITICS[index]).expect("mark")
-        };
-        format!("{}{}{}", sytui_terminal::KITTY_PLACEHOLDER, mark(0), mark(column))
+    String::from_utf8(output).expect("utf8")
+}
+
+/// The placeholder of the picture's zero-based `column`.
+fn placeholder(column: usize) -> String {
+    let mark = |index: usize| {
+        char::from_u32(sytui_terminal::KITTY_PLACEHOLDER_DIACRITICS[index]).expect("mark")
     };
+    format!("{}{}{}", sytui_terminal::KITTY_PLACEHOLDER, mark(0), mark(column))
+}
+
+#[test]
+fn placeholder_cells_skip_the_screen_cells_that_hold_text() {
+    let frame = shadowed_label_frame("a b");
+    let output = placeholders_over(&frame, frame.screen());
     let expected = format!(
         "\x1b7\x1b[38;5;1;58;2;0;0;1m\x1b[1;2H\x1b[49m{}\x1b[1;4H{}\x1b[39;49;59m\x1b8",
-        cell(1),
-        cell(3),
+        placeholder(1),
+        placeholder(3),
     );
     assert!(output.ends_with(&expected), "{output:?}");
+}
+
+#[test]
+fn placeholder_cells_leave_the_fill_of_a_selected_blank() {
+    let frame = shadowed_label_frame("a b");
+    let mut screen = frame.screen().clone();
+    let point = |column| sytui_engine::ScreenPoint::new(0, column);
+    screen.apply_selection(Some(sytui_engine::ScreenSelection::new(point(0), point(2))));
+    let output = placeholders_over(&frame, &screen);
+    assert!(!output.contains(&placeholder(1)), "{output:?}");
+    assert!(output.contains(&placeholder(3)), "{output:?}");
 }
 
 pub(super) fn set_style(

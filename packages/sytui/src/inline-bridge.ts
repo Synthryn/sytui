@@ -55,6 +55,13 @@ interface CapturedBatch {
   dropped: number;
 }
 
+/** Items of `source` up to `claimed` that go out in one write. */
+interface ItemPrint {
+  readonly source: ScrollbackSource;
+  readonly items: (readonly string[])[];
+  claimed: number;
+}
+
 /** `refused`: the session will never take it. `dropped`: it is not wanted any more, or the session is gone. */
 type WriteOutcome = "written" | "refused" | "dropped";
 
@@ -85,6 +92,8 @@ export class InlineBridge implements InlineScrollback {
   readonly #batches: CapturedBatch[] = [];
   #open: CapturedBatch | null = null;
   #waitingBytes = 0;
+  /** The items at the end of the queue, which take those of later commits until it is their turn. */
+  #openPrint: ItemPrint | null = null;
   /** The app closes and the terminal takes no rows, so captured ones are given back. */
   #abandoned = false;
   #badMarkReported = false;
@@ -395,25 +404,31 @@ export class InlineBridge implements InlineScrollback {
       }
       if (claimed < 0) continue;
       source.claim(claimed);
-      this.#print(link, source, claimed, rowBatches(items), first);
+      this.#print(link, { source, items, claimed }, first);
     }
   }
 
-  /** Queue the claimed items' rows: the source offers them no more, so they are kept until written. */
-  #print(
-    link: InlineHostLink,
-    source: ScrollbackSource,
-    claimed: number,
-    batches: readonly (readonly string[])[],
-    first: boolean,
-  ): void {
+  /**
+   * Queue the claimed items' rows: the source offers them no more, so they are kept until written.
+   * Those that wait go out in one write: one for each commit would never catch up with an app that
+   * prints on, and hold up its close.
+   */
+  #print(link: InlineHostLink, print: ItemPrint, first: boolean): void {
+    const { source, items } = print;
+    const open = this.#openPrint;
+    if (open?.source === source) {
+      open.items.push(...items);
+      open.claimed = print.claimed;
+      return;
+    }
     const wanted = this.#untilCleared();
     this.#enqueue(async () => {
+      if (this.#openPrint === print) this.#openPrint = null;
       const screen = this.#screen(link);
       // Rows written before the first item never sit between items.
       let clean = first || screen.disturbances() === this.#undisturbed;
       let seen = screen.disturbances();
-      for (const batch of batches) {
+      for (const batch of rowBatches(items)) {
         const outcome = await this.#write(link, wanted, () => {
           clean &&= first || screen.disturbances() === seen;
           const writing = screen.writeAbove(batch);
@@ -425,11 +440,12 @@ export class InlineBridge implements InlineScrollback {
         clean &&= outcome === "written";
         if (clean) this.#undisturbed = seen;
       }
-      this.#written.set(source, claimed);
+      this.#written.set(source, print.claimed);
       this.#nextWrite.resolve();
       this.#nextWrite = Promise.withResolvers<void>();
-      source.emitted(claimed);
+      source.emitted(print.claimed);
     }).catch(reportFailure);
+    this.#openPrint = print;
   }
 
   /** Whether the scrollback has not been cleared since now. */
@@ -494,8 +510,9 @@ export class InlineBridge implements InlineScrollback {
 
   /** Run `operation` after those queued before it; `now` starts it at once when there are none. */
   #enqueue(operation: () => Promise<void>, now = false): Promise<void> {
-    // Rows logged from here on come after this operation.
+    // Rows and items from here on come after this operation.
     this.#open = null;
+    this.#openPrint = null;
     this.#queued += 1;
     const next = now
       ? new Promise<void>((resolve) => resolve(operation()))

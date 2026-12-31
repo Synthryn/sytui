@@ -12,15 +12,22 @@ use super::model::{RasterizedContext, paint_rect};
 use super::planning::SurfaceGrid;
 use super::raster_key::RasterKey;
 use super::rasterize::RasterResources;
-use super::text::Caret;
+use super::text::{Caret, TextRaster};
 use crate::{
-    FramePipelineError, GraphicsBudget, PaintContextId, PaintNode, PaintOrder, PaintRect,
-    PictureCaret, RasterPromotionPlan,
+    FramePipelineError, GraphicsBudget, NativeTextAnchor, PaintContextId, PaintNode, PaintOrder,
+    PaintOrderEntry, PaintRect, PictureCaret, RasterPromotionPlan,
 };
 
-/// Its place in the source order, past every node. The placement's id is one more, and tmux keeps
-/// 24 bits of that.
-const SOURCE_ORDER: usize = 0x00ff_fffe;
+/// The last place in the source order, past every node. The placement's id is one more, and tmux
+/// keeps 24 bits of that.
+const LAST_SOURCE_ORDER: usize = 0x00ff_fffe;
+
+/// A place in the source order for a picture that no node paints. The parts of a cut surface are
+/// numbered past the nodes too.
+pub(super) fn free_source_order(items: &[RasterizedContext]) -> usize {
+    let is_free = |id: &usize| items.iter().all(|item| item.source_order != *id);
+    (0..=LAST_SOURCE_ORDER).rev().find(is_free).unwrap_or(LAST_SOURCE_ORDER)
+}
 
 /// Add the caret of the focused field to `items`, over the text it stands in and under whatever is
 /// over that. Returned with the order of that text; `None` leaves the caret to the terminal's cursor.
@@ -31,11 +38,9 @@ pub(super) fn place(
     (grid, budget): (SurfaceGrid<'_>, GraphicsBudget),
     resources: &mut RasterResources<'_, '_>,
 ) -> Result<Option<(PictureCaret, u64)>, FramePipelineError> {
-    let focused = order.entries().iter().enumerate().rev().find_map(|(position, entry)| {
-        let PaintNode::NativeTextAnchor(anchor) = entry.node else { return None };
-        resources.text.is_focused(anchor).then_some((position, entry, anchor))
-    });
-    let Some((position, entry, anchor)) = focused else { return Ok(None) };
+    let Some((position, entry, anchor)) = focused_text(order, resources.text) else {
+        return Ok(None);
+    };
     let on_cells = !resources.text.will_draw(order, entry)
         || promotion.fallbacks().iter().any(|text| text.source_order() == entry.source_order);
     let room = budget.max_placements.min(budget.max_resources).min(budget.max_surfaces);
@@ -74,9 +79,7 @@ pub(super) fn place(
         Some(pixels.flatten().collect())
     })?;
     let Some(resource) = resource else { return Ok(None) };
-    // The parts of a cut surface are numbered past the nodes too.
-    let is_free = |id: &usize| items.iter().all(|item| item.source_order != *id);
-    let source_order = (0..=SOURCE_ORDER).rev().find(is_free).unwrap_or(SOURCE_ORDER);
+    let source_order = free_source_order(items);
     let caret = RasterizedContext {
         source_order,
         painter_position: position,
@@ -91,6 +94,17 @@ pub(super) fn place(
     let above = items.partition_point(|item| item.painter_position <= position);
     items.insert(above, caret);
     Ok(Some((PictureCaret::Drawn(source_order), text)))
+}
+
+/// The text of the focused field, and its painter position.
+pub(super) fn focused_text<'o, 'a>(
+    order: &'o PaintOrder<'a>,
+    text: &TextRaster<'_>,
+) -> Option<(usize, &'o PaintOrderEntry<'a>, &'a NativeTextAnchor)> {
+    order.entries().iter().enumerate().rev().find_map(|(position, entry)| {
+        let PaintNode::NativeTextAnchor(anchor) = entry.node else { return None };
+        text.is_focused(anchor).then_some((position, entry, anchor))
+    })
 }
 
 /// Whether an opaque box painted after the field, at `position` in `field`, lies over `caret`. Cells
