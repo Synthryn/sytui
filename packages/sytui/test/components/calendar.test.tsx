@@ -704,3 +704,25 @@ describe("a read-only calendar", () => {
     },
   );
 });
+
+describe("the focused day on cells", () => {
+  afterEach(unmountAll);
+
+  it("is underlined, so that it is told from a chosen day of a like colour", async () => {
+    const view = await mount(
+      h(
+        Calendar,
+        { "aria-label": "c", defaultValue: new CalendarDate(2026, 6, 10), autoFocus: true },
+        h(
+          CalendarGrid,
+          null,
+          h(CalendarGridBody, { children: (date) => h(CalendarCell, { date, children: days }) }),
+        ),
+      ),
+      { columns: 40, rows: 24, painted: true },
+    );
+    await view.user.keyboard("{ArrowRight}");
+    expect(view.cell("11").underline).toBe(true);
+    expect(view.cell("10").underline).toBe(false);
+  });
+});
