@@ -63,6 +63,11 @@ and a tab of one size line up.
 
 On plain cells `default` and `large` differ only in the space beside the words.
 
+For content of more than one line, such as a name with its path under it, give a `Button`
+`className="h-auto"`. It then grows with what it holds and keeps a row above and below it; a `small`
+one is as high as its content. With Kitty graphics a `default` or `icon` button of one line is then
+three rows high instead of two, so leave the class off where there is one line.
+
 A `Toolbar` or a `TabList` can give its size to everything inside it; a control's own `size` wins:
 
 ```tsx

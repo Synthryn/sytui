@@ -173,6 +173,21 @@ function lostFill(
   return { bare, classes: bare ? `${hover} rounded-none` : hover };
 }
 
+/** Whether the last height in the author's string is `h-auto`: the box grows with what it holds. */
+const lifted = (className: ButtonProps["className"]): boolean =>
+  typeof className === "string" &&
+  className.split(/\s+/u).findLast((name) => name.startsWith("h-")) === "h-auto";
+
+/**
+ * The box of a button that grows with its content. It keeps the corners and width of its size. A
+ * size above one row also gives the content a row above and below, in place of the height and of
+ * the margin that goes with it.
+ */
+function grownBox({ box, padding, size }: Control): string {
+  const kept = box.split(" ").filter((name) => !/^(?:h|mt)-/u.test(name));
+  return [...kept, padding, ...(size === "small" ? [] : ["py-4"])].join(" ");
+}
+
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {
   const [merged, ref] = useContextProps(props, ButtonContext);
@@ -217,13 +232,14 @@ export function Button(props: ButtonProps): ReactElement {
   const filled = isFilledRow(control, variant === "primary" || variant === "destructive");
   const lost = lostFill(useLostFills(), variant, isDisabled || isPending);
   const look = typeof merged.look === "function" ? merged.look(control) : merged.look;
+  const box = lifted(merged.className) ? grownBox(control) : `${control.box} ${control.padding}`;
   const resolved = useRenderProps({
     ...merged,
     values,
     defaultClassName:
       look ??
       cn(
-        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${control.box} ${control.padding}${pending}${lost.classes}`,
+        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${box}${pending}${lost.classes}`,
         // Joined through `cn` so that it wins over the ring colour of `focusRing`.
         filledRing(control, merged.variant),
       ),

@@ -5,6 +5,7 @@ import { Provider, provide } from "../../src/components/shared/index.ts";
 import doc from "../../../../showcase/src/docs/button/button.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import * as rootContext from "../../src/react/root-context.ts";
+import { boxOf } from "./layout-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll } from "./support.ts";
 
@@ -362,5 +363,62 @@ describe("Button in a column", () => {
         .join("")
         .indexOf(label);
     expect(at(1, "Quiet")).toBe(at(0, "Filled"));
+  });
+});
+
+describe('Button with className="h-auto"', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await unmountAll();
+  });
+
+  const line = (text: string): ReactElement => h("div", null, text);
+  const sized = async (
+    size: "small" | "default" | "large" | "icon",
+    renderer: "cell" | "kitty",
+    lines: number,
+  ): Promise<number> => {
+    const words = Array.from({ length: lines }, (_, index) => line(index === 0 ? "A" : "B"));
+    await mount(
+      h(
+        "div",
+        { className: "flex flex-col items-start pt-4" },
+        h(
+          Button,
+          { size, className: "h-auto" },
+          h("div", { className: "flex flex-col" }, ...words),
+        ),
+      ),
+      { renderer, columns: 30, rows: 12 },
+    );
+    const { height } = boxOf("button");
+    await unmountAll();
+    return height;
+  };
+
+  it.each(["cell", "kitty"] as const)(
+    "grows with its content and keeps a row above and below it (%s route)",
+    async (renderer) => {
+      expect([await sized("small", renderer, 1), await sized("small", renderer, 2)]).toEqual([
+        1, 2,
+      ]);
+      for (const size of ["default", "large", "icon"] as const)
+        expect([await sized(size, renderer, 1), await sized(size, renderer, 2)], size).toEqual([
+          3, 4,
+        ]);
+    },
+  );
+
+  it("drops the top margin of the box drawn around terminal text", async () => {
+    vi.spyOn(rootContext, "useDrawing").mockReturnValue("mixed");
+    await mount(
+      h(
+        "div",
+        { className: "flex flex-col items-start" },
+        h(Button, { className: "h-auto" }, "Go"),
+      ),
+      { renderer: "kitty", columns: 30, rows: 12 },
+    );
+    expect(boxOf("button")).toMatchObject({ row: 0, height: 3 });
   });
 });
