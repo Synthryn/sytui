@@ -534,7 +534,7 @@ describe("useKeyboard", () => {
       }),
     );
     await user.keyboard("{Ctrl+k}");
-    const copied = {
+    const copied: Record<string, unknown> = {
       type: "keydown",
       key: "k",
       modifiers: ["ctrl"],

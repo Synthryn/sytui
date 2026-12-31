@@ -139,7 +139,7 @@ async function assertGivenBack(run, status) {
   assert.ok(output.lastIndexOf("\u001b[?25h") > output.lastIndexOf("\u001b[?25l"), shown);
   const keyboard = flags(output);
   // An app that ends while it starts may not have come to set them.
-  assert.ok(["0", undefined].includes(keyboard.at(-1)), `keyboard ${keyboard}: ${shown}`);
+  assert.ok(["0", undefined].includes(keyboard.at(-1)), `keyboard ${keyboard.join()}: ${shown}`);
   assert.ok(output.includes("left:."), `the shell got keys: ${shown}`);
 }
 
@@ -171,7 +171,7 @@ for (const app of ["start", "idle", "frame", "mouse"]) {
       await until(
         AbortSignal.timeout(LIMIT_MS),
         () => !run.alive(),
-        () => `${signal} did not end the app within ${LIMIT_MS} ms: ${run.events()}`,
+        () => `${signal} did not end the app within ${LIMIT_MS} ms: ${run.events().join()}`,
       );
       run.terminal.resume();
       await run.until(() => run.output().includes("left:"), "the shell never went on");
@@ -194,9 +194,9 @@ for (const app of ["start", "idle", "frame", "mouse"]) {
   }
 }
 
-for (const [reads, begin] of [
-  ["reads", start],
-  ["stopped reading", startStopped],
+for (const { reads, begin } of [
+  { reads: "reads", begin: start },
+  { reads: "stopped reading", begin: startStopped },
 ]) {
   test(
     `SIGTERM sets the line mode back when the close takes too long, on a terminal that ${reads}`,

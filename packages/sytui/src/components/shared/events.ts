@@ -22,9 +22,13 @@ export type LayoutEvent = DirectLayoutEvent;
 
 /**
  * A key event for a component handler. Like React Aria, a handler that receives the
- * event stops it propagating unless it calls `continuePropagation()`.
+ * event stops it propagating unless it calls `continuePropagation()`. Its functions work when
+ * taken out of the event.
  */
 export interface KeyboardEvent extends DirectKeyEvent {
+  preventDefault(this: void): void;
+  stopPropagation(this: void): void;
+  stopImmediatePropagation(this: void): void;
   /** Keeps the event travelling to ancestors after this handler. */
-  continuePropagation(): void;
+  continuePropagation(this: void): void;
 }
