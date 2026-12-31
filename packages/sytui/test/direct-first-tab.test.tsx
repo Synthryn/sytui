@@ -96,3 +96,20 @@ describe("the first Tab", () => {
     expect(view.frame()).toContain("go focused+");
   });
 });
+
+describe("a key that is not about the focus, pressed first", () => {
+  let view: RenderResult | null = null;
+  afterEach(async () => {
+    await view?.unmount();
+    view = null;
+  });
+
+  it.each(["{PageDown}", "{Home}", "{Control>}k{/Control}", "{Escape}", "x"])(
+    "%s draws no ring on the control that holds the focus unasked",
+    async (keys) => {
+      view = await render(pair(), { columns: 30, rows: 6 });
+      await view.user.keyboard(keys);
+      expect(view.frame()).not.toContain("+");
+    },
+  );
+});

@@ -55,7 +55,7 @@ import {
   POINTER_PROPS,
   pointerEvent,
 } from "./direct-event-records.ts";
-import { KEY_DOWN, KEY_UP, contextAt, tabDirection, typesInto } from "./direct-key-strokes.ts";
+import { KEY_DOWN, KEY_UP, contextAt, tabDirection, typesInto, pointsAtFocus, takesValueKeys } from "./direct-key-strokes.ts";
 import { isControlKey } from "./screen-repaint.ts";
 import { ScrollFollow } from "./direct-scroll-follow.ts";
 import type { InputModifier } from "./host/input-types.ts";
@@ -113,6 +113,8 @@ class Events implements DirectInputHooks {
   readonly #wheel: DirectWheel;
   readonly #keyScroll: KeyScroll;
   #keyboardFocus = false;
+  /** A press has shown the user where the focus is. */
+  #pointerPressed = false;
   /** Elements that have had the focus while keyboard focus showed. */
   readonly #revealed = new WeakSet<DirectInstance>();
   #unannounced: bigint | null = null;
@@ -259,13 +261,13 @@ class Events implements DirectInputHooks {
   }
 
   preRouteEvent(event: SemanticEvent): boolean {
-    if (event.kind === "pointer" && event.phase === "press") this.#setKeyboardFocus(false);
+    if (event.kind === "pointer" && event.phase === "press") this.#pointerShowsFocus();
     return this.#preRoute(keyOf(event), true);
   }
 
   preRouteRecord(record: NativeInputRecord, run?: KeyRun): boolean {
     const event = record.event;
-    if (event.type === "mouse" && event.action === "press") this.#setKeyboardFocus(false);
+    if (event.type === "mouse" && event.action === "press") this.#pointerShowsFocus();
     if (event.type === "text" || event.type === "paste") this.revealByText();
     if (event.type === "text") return this.#text(event);
     if (event.type === "reply") return this.#onReply?.(event) ?? false;
@@ -344,6 +346,27 @@ class Events implements DirectInputHooks {
     if (node === null || this.#focusTarget()?.handle.node !== node) return;
     const target = this.#graph.resolve(node);
     if (target !== undefined) this.#fire(target, "onFocusVisibleChange", "focus");
+  }
+
+  #pointerShowsFocus(): void {
+    this.#pointerPressed = true;
+    this.#setKeyboardFocus(false);
+  }
+
+  /**
+   * Whether `target` holds the focus only because something has to: nothing asked for it and the
+   * user was never shown it. A field shows its caret and a value its Home, End and page keys change
+   * shows its focus, so those are never hidden.
+   */
+  #holdsUnseenFocus(target: DirectInstance | undefined): boolean {
+    return (
+      !this.#keyboardFocus &&
+      !this.#pointerPressed &&
+      target !== undefined &&
+      target.kind !== "input" &&
+      !takesValueKeys(target) &&
+      !this.#graph.askedFocus(target)
+    );
   }
 
   /** `typing` is text going into a field, which shows no focus ring of its own. */
@@ -529,8 +552,11 @@ class Events implements DirectInputHooks {
     if (input === null) return false;
     // The first Tab on a control that never showed the keyboard shows it there and moves nothing.
     const reveals = this.#hidesKeyboard(input);
-    if (input.phase !== "release") {
-      this.#setKeyboardFocus(true, typesInto(this.#focusTarget(), input.key));
+    const held = this.#focusTarget();
+    // A page key, a shortcut or a stray letter is not about a focus nobody has seen: no ring for it.
+    const quiet = this.#holdsUnseenFocus(held) && !pointsAtFocus(input);
+    if (input.phase !== "release" && !quiet) {
+      this.#setKeyboardFocus(true, typesInto(held, input.key));
     }
     const target = this.#focusTarget();
     if (this.#observeKey(input, target)) {
@@ -558,6 +584,8 @@ class Events implements DirectInputHooks {
       reveals ||
       this.#tab(input) ||
       this.#keyScroll.key(input, target);
+    // A key that moved the focus after all (Home in a list) shows where it went.
+    if (quiet && this.#focusTarget() !== held) this.#setKeyboardFocus(true);
     // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.
     if (consumed) this.syncFocus();
     return consumed;
@@ -625,7 +653,10 @@ class Events implements DirectInputHooks {
     if (event.composition !== undefined || target === undefined || event.text.length === 0) {
       return this.#input.text(event);
     }
-    this.#setKeyboardFocus(true, typesInto(target, ""));
+    // The space bar presses what has the focus; any other stray text is not about an unseen one.
+    if (!this.#holdsUnseenFocus(target) || event.text === " ") {
+      this.#setKeyboardFocus(true, typesInto(target, ""));
+    }
     let kept = "";
     let rest = event.text;
     for (const character of event.text) {

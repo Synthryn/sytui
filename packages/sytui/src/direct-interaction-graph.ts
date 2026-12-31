@@ -118,6 +118,8 @@ export interface DirectInteractionGraph
   body(): DirectInstance | undefined;
   /** The mounted node whose refused focus request `flushFocus` would apply now; null when none is pending or it went stale. */
   pendingFocusTarget(): bigint | null;
+  /** Whether the app asked for focus on `instance`, which `autoFocus` does too. */
+  askedFocus(instance: DirectInstance): boolean;
 }
 
 interface Active {
@@ -147,6 +149,7 @@ class Graph implements DirectInteractionGraph {
   #memo: SnapshotMemo | undefined;
   #preventedScroll: bigint | null = null;
   #pendingFocus: bigint | null = null;
+  readonly #asked = new WeakSet<DirectInstance>();
   #focusFlushes = 0;
   /** The focused node when the pending request was refused. */
   #pendingFrom: bigint | null = null;
@@ -193,6 +196,10 @@ class Graph implements DirectInteractionGraph {
 
   preventedScroll(): bigint | null {
     return this.#preventedScroll;
+  }
+
+  askedFocus(instance: DirectInstance): boolean {
+    return this.#asked.has(instance);
   }
 
   focusLeft(node: bigint | null): void {
@@ -416,6 +423,7 @@ class Graph implements DirectInteractionGraph {
           throw new TypeError("this host does not accept focus requests");
         }
         // A repeat call for the node that has focus moves nothing, so it does not take back the first's wish.
+        this.#asked.add(instance);
         if (this.focusedNode() !== node) {
           this.#preventedScroll = options?.preventScroll === true ? node : null;
         }

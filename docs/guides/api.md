@@ -342,6 +342,9 @@ next one moves on. This differs from a browser, where nothing is focused until t
 same holds for any element that has focus but has never shown `focus-visible`, such as a button that
 was only clicked. A Tab that an `onKeyDown` handler cancels with `preventDefault()` is the handler's.
 
+A page key, Home, End, Escape, a chord or a typed letter shows no ring on a focus that nothing asked
+for and nobody has seen. The arrows, Enter and Space act on that element and show it.
+
 A component takes focus on mount with its `autoFocus` prop. To move focus
 later, call the function `useFocusRequest()` (from `@synthryn/sytui`) returns with
 the explicit `id` of the target element. The host applies the request when the
