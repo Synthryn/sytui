@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { render, waitFor, type RenderResult } from "../src/testing.ts";
 import { Input } from "../src/components/text-field/input.ts";
-import { Button } from "../src/components/button/index.ts";
+import { Button, type ButtonRenderProps } from "../src/components/button/index.ts";
 
 let view: RenderResult | undefined;
 
@@ -32,6 +32,10 @@ function Keys() {
     </Button>
   );
 }
+
+/** A letter for each state the button is in. */
+const stateLetters = ({ isHovered, isPressed, isFocusVisible }: ButtonRenderProps): string =>
+  `${isHovered ? "H" : "-"}${isPressed ? "P" : "-"}${isFocusVisible ? "F" : "-"} one`;
 
 /** What the calls of a spied function returned. */
 const returned = <Result,>(spy: MockInstance<(...args: never[]) => Result>): Result[] =>
@@ -73,6 +77,26 @@ describe("testing: waiting and input", () => {
     view = await render(<Keys />, { columns: 100 });
     await view.user.keyboard("{Ctrl+Shift+k}{Ctrl+/}{Ctrl+1}{Ctrl+i}");
     expect(view.frame()).toContain("keys C-S-k C-/ C-1 C-i");
+  });
+
+  it("holds a control hovered, pressed and focused from the keyboard", async () => {
+    view = await render(
+      <div className="flex flex-col">
+        <Button>
+          {stateLetters}
+        </Button>
+        <Button>two</Button>
+      </div>,
+    );
+    const one = view.getByRole("button", { name: /one/u });
+    await view.user.hover(one);
+    expect(view.frame()).toContain("H-- one");
+    await view.user.pointer({ target: one, action: "down" });
+    expect(view.frame()).toContain("HP- one");
+    await view.user.pointer({ target: one, action: "up" });
+    await view.user.pointer({ target: view.getByRole("button", { name: "two" }) });
+    await view.user.keyboard("{Shift+Tab}");
+    expect(view.frame()).toContain("--F one");
   });
 
   it("pastes into the focused field and reports it as focused", async () => {

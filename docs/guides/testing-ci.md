@@ -42,6 +42,28 @@ Without file names it runs every `*.test.*` file below the folder you start it i
 package in it (one with a `package.json`). `import.meta.url`, `dirname` and `filename` are those of
 your source file, so a test can open a fixture beside it.
 
+## Hovered, pressed and focused
+
+No prop forces a state: a test or a picture brings the control into it as a person would.
+
+```tsx
+import { render } from "@synthryn/sytui/testing";
+import { App } from "./app.js";
+
+const view = await render(<App />);
+const button = view.getByRole("button", { name: "Add one" });
+await view.user.hover(button); // hovered
+await view.user.pointer({ target: button, action: "down" }); // pressed
+await view.user.pointer({ target: button, action: "up" });
+await view.user.keyboard("{Shift+Tab}"); // focus moved by keyboard: the ring shows
+await view.unmount();
+```
+
+A control then carries `data-hovered`, `data-pressed`, `data-focused` and `data-focus-visible`,
+which the classes `data-[hovered]:`, `data-[pressed]:` and so on read, and its render props say
+`isHovered`, `isPressed`, `isFocused` and `isFocusVisible`. For pixels, send the same keys and mouse
+reports to a [`capture`](api.md#pictures-and-pixels) session with `input`.
+
 ## Five rules
 
 1. Do not sleep. Use `findByRole`, `waitFor`, or `user.advanceTime` for motion.
