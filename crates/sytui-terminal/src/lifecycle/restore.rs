@@ -11,7 +11,7 @@ use super::model::{
 use super::mouse_encoding::mouse_tracking_bytes;
 use crate::config::shift_click_reported;
 use crate::output::{
-    ENABLE_AUTOWRAP, END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR,
+    CANCEL_SEQUENCE, ENABLE_AUTOWRAP, END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR,
     RESET_SCROLL_REGION, RESET_SIDE_MARGINS, RESET_STYLE, SHOW_CURSOR, STRING_TERMINATOR,
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
@@ -522,11 +522,11 @@ where
     pub(super) fn cleanup_pending_control(&mut self) -> Result<(), TerminalIoError> {
         let Some(pending) = self.output.pending_control() else { return Ok(()) };
         let bytes = match pending {
-            PendingControl::String => STRING_TERMINATOR,
-            // Starting a new CSI cancels the prefix without toggling sync or cursor modes.
-            PendingControl::Escape | PendingControl::Csi => RESET_STYLE,
+            PendingControl::String => STRING_TERMINATOR.to_vec(),
+            // This toggles no sync or cursor mode.
+            PendingControl::Escape | PendingControl::Csi => [CANCEL_SEQUENCE, RESET_STYLE].concat(),
         };
-        if let Err(error) = self.write_control(bytes) {
+        if let Err(error) = self.write_control(&bytes) {
             if error.accepted == bytes.len() {
                 self.output_fenced = true;
             }
@@ -610,20 +610,19 @@ where
                 && !closes_sync
                 && (self.intent.cursor_hidden || self.output.cursor_hidden());
             let bytes = match pending {
-                PendingControl::String => STRING_TERMINATOR,
-                PendingControl::Escape | PendingControl::Csi
-                    if self.intent.synchronized_output || self.output.synchronized_output() =>
-                {
-                    END_SYNCHRONIZED_OUTPUT
+                PendingControl::String => STRING_TERMINATOR.to_vec(),
+                PendingControl::Escape | PendingControl::Csi => {
+                    let end = if closes_sync {
+                        END_SYNCHRONIZED_OUTPUT
+                    } else if closes_cursor {
+                        SHOW_CURSOR
+                    } else {
+                        RESET_STYLE
+                    };
+                    [CANCEL_SEQUENCE, end].concat()
                 }
-                PendingControl::Escape | PendingControl::Csi
-                    if self.intent.cursor_hidden || self.output.cursor_hidden() =>
-                {
-                    SHOW_CURSOR
-                }
-                PendingControl::Escape | PendingControl::Csi => RESET_STYLE,
             };
-            if let Err(error) = self.write_control(bytes) {
+            if let Err(error) = self.write_control(&bytes) {
                 self.output.retain_pending_control(pending);
                 self.control_retry |= RETRY_OUTPUT;
                 if closes_sync {

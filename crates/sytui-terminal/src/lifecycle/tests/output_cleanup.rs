@@ -30,7 +30,7 @@ fn partial_synchronized_output_write_retains_cleanup_ownership() {
     session.restore().expect("partial control write is cleaned up");
     assert_eq!(
         session.io().output(),
-        b"\x1b[?\x1b[?2026l",
+        b"\x1b[?\x18\x1b[?2026l",
         "a partial control sequence must be followed by its cleanup"
     );
 }
@@ -63,7 +63,7 @@ fn partial_cursor_write_retains_cleanup_ownership() {
     session.restore().expect("partial control write is cleaned up");
     assert_eq!(
         session.io().output(),
-        b"\x1b[\x1b[?25h",
+        b"\x1b[\x18\x1b[?25h",
         "a partial control sequence must be followed by its cleanup"
     );
 }
@@ -169,12 +169,15 @@ fn interrupted_frame_cleanup_preserves_the_mouse_mode_lease() {
 
     assert!(session.mouse_tracking);
     assert!(session.sgr_mouse);
-    assert_eq!(session.io().output(), b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[3\x1b[0m");
+    assert_eq!(
+        session.io().output(),
+        b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[3\x18\x1b[0m"
+    );
     session.write_frame(b"next").expect("frame output resumes after cleanup");
     session.close().expect("close releases the mouse lease");
     assert_eq!(
         session.io().output(),
-        b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[3\x1b[0mnext\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l"
+        b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[3\x18\x1b[0mnext\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l"
     );
 }
 
@@ -214,7 +217,7 @@ fn direct_write_failure_cleans_up_accepted_partial_output() {
 
     assert_eq!(session.write(frame), Ok(5));
     session.write(&frame[5..]).expect_err("the second chunk fails");
-    assert_eq!(session.io().output(), b"\x1b[?20\x1b[?2026l");
+    assert_eq!(session.io().output(), b"\x1b[?20\x18\x1b[?2026l");
 }
 
 #[test]
@@ -242,7 +245,7 @@ fn failed_cleanup_of_partial_sync_retries_the_sync_close() {
         .write_frame_with_policy(b"\x1b[?2026hframe", WritePolicy::new(13, 13))
         .expect_err("the frame stops inside synchronized-output setup");
     session.restore().expect("the retry closes synchronized output");
-    assert_eq!(session.io().output(), b"\x1b[?20\x1b[?2026l\x1b[?2026l");
+    assert_eq!(session.io().output(), b"\x1b[?20\x18\x1b[?2026l\x18\x1b[?2026l");
 }
 
 #[test]

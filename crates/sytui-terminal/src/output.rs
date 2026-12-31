@@ -7,6 +7,9 @@ const SUB: u8 = 0x1a;
 const MAX_CSI_BYTES: usize = 16;
 
 pub(crate) const RESET_STYLE: &[u8] = b"\x1b[0m";
+/// CAN ends a control sequence cut short. A new one would too, but Kitty takes the byte that breaks
+/// the old one off for a part of it, and prints what follows.
+pub(crate) const CANCEL_SEQUENCE: &[u8] = &[CAN];
 pub(crate) const END_SYNCHRONIZED_OUTPUT: &[u8] = b"\x1b[?2026l";
 pub(crate) const SHOW_CURSOR: &[u8] = b"\x1b[?25h";
 /// OSC 111: return the background to the colour the terminal is configured with.
