@@ -280,6 +280,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Programs in a terminal pane can no longer send control sequences as raw 8-bit C1 bytes; the `ESC` forms work as before.
 - An `@import` other than `tailwindcss` is skipped and logged instead of stopping the app.
 - On a non-Latin layout, `shortcutKey` names the US key for a plain letter too, where the terminal names it.
+- In tmux the inline footer asks for the pane's size with every write; a single printed line takes about 8 % longer.
 
 #### Packaging and documentation
 
