@@ -185,7 +185,29 @@ describe("virtualizer in cells", () => {
     await tick();
     expect(names(result)).toEqual(Array.from({ length: 10 }, (_, i) => 143 + i));
     expect(api.current?.mounted).toEqual(expect.arrayContaining(["r128", "r157"]));
-    expect(api.current?.mounted.length).toBeLessThanOrEqual(31);
+    expect(api.current?.mounted.length).toBeLessThanOrEqual(56);
+  });
+
+  it("mounts further ahead the faster it scrolls, up to four pages", async () => {
+    const result = await mountList(10_000);
+    const scroll = async (rows: number): Promise<number[]> => {
+      await result.user.scroll(result.getByText(lines(result)[1] ?? ""), rows);
+      await tick();
+      return (api.current?.mounted ?? []).map((key) => Number(key.slice(1)));
+    };
+    // Rows 3 to 12 show: a page and a half stands ready below them.
+    const slow = await scroll(3);
+    expect(Math.max(...slow)).toBe(27);
+    // Rows 11 to 20: three more reports of 8 rows are ready.
+    const faster = await scroll(8);
+    expect(Math.max(...faster)).toBe(44);
+    // Rows 71 to 80: no more than four pages.
+    const flung = await scroll(60);
+    expect(Math.max(...flung)).toBe(120);
+    // The focused first row, half a page behind, the page itself and the four ahead.
+    expect(flung.length).toBe(56);
+    const back = await scroll(-40);
+    expect(Math.min(...back.filter((row) => row > 0))).toBe(1);
   });
 
   it("walks past the mounted window with ArrowDown, then Home/End/PageDown/PageUp, the focused row always visible and mounted rows bounded", async () => {

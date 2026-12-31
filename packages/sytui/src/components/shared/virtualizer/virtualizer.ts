@@ -19,6 +19,8 @@ import {
   ListLayout,
   MAX_VIRTUAL_ROWS,
   LEAD_PAGES,
+  LEAD_STEPS,
+  MAX_LEAD_PAGES,
   OVERSCAN_PAGES,
   type ListLayoutOptions,
   Viewport,
@@ -125,13 +127,21 @@ export function useVirtualCollection<T>(
   const handle = useRef<DirectHandle | null>(null);
 
   const follow = useCallback(
-    (top: number, rows: number): void => {
+    (top: number, rows: number, jump = false): void => {
       const moved = top - viewportRows.top;
+      // A jump the app asked for says nothing about where the next report will be.
+      const pace = jump ? 0 : moved;
       viewportRows.report(top, rows);
       const margin = Math.ceil(rows * OVERSCAN_PAGES);
-      const lead = Math.ceil(rows * LEAD_PAGES);
+      const lead = Math.min(
+        Math.ceil(rows * MAX_LEAD_PAGES),
+        Math.max(Math.ceil(rows * LEAD_PAGES), Math.abs(pace) * LEAD_STEPS),
+      );
+      // The window moves while it still holds the next step, before the viewport runs off it.
+      const first = Math.max(0, top + Math.min(pace, 0));
+      const last = top + rows + Math.max(pace, 0);
       setRange((previous) =>
-        previous.rows === rows && previous.start <= top && previous.end >= top + rows
+        previous.rows === rows && previous.start <= first && previous.end >= last
           ? previous
           : {
               start: Math.max(0, top - (moved < 0 ? lead : margin)),
@@ -146,7 +156,7 @@ export function useVirtualCollection<T>(
     const { rows } = viewportRows;
     const target = Math.max(0, Math.min(Math.trunc(row), model.reachable - rows));
     handle.current?.scrollTo(target);
-    follow(target, rows);
+    follow(target, rows, true);
   });
   /** A key asked for before the viewport was measured: the first layout scrolls to it. */
   const pendingKey = useRef<Key | null>(null);
