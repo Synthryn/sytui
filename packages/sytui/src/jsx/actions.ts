@@ -14,60 +14,22 @@ import {
 import type { ActionBinding, SceneSnapshot } from "../spec/index.ts";
 import { success, failure } from "../runtime/result.ts";
 import { pointerAxis } from "../core/interaction-pointer-metadata.ts";
+import type {
+  SytuiActionLinkMetadata,
+  SytuiActionPointerMetadata,
+  UIActionContext,
+  UIActionHandler,
+} from "../public-types-input.ts";
 
 const MAX_HANDLERS = 4_096;
 export const MAX_ACTION_LEASES = 4_096;
 const COMMAND_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 export const MAX_ACTION_LINK_DISPLAY_LENGTH = 4_096;
 
-export interface UIActionContext {
-  readonly nodeId: string;
-  readonly actionId: string;
-  readonly commandId: string;
-  readonly inputRoute: "keyboard" | "pointer" | "programmatic";
-  readonly key?: string;
-  readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
-  readonly sequence?: readonly KeyStroke[];
-  readonly gesture?: "activate" | "context" | "drag" | "scroll";
-  readonly button?: "auxiliary" | "primary" | "secondary" | null;
-  /** Validated link facts from the committed semantic node; opening stays app-owned. */
-  readonly link?: UIActionLinkMetadata;
-  readonly pointer?: UIPointerActionMetadata;
-}
-
-export interface UIActionLinkMetadata {
-  readonly uri: string;
-  readonly display: string;
-}
-
-export interface UIPointerActionMetadata {
-  readonly phase: "cancel" | "move" | "press" | "release" | "wheel";
-  readonly x: number;
-  readonly y: number;
-  readonly dx: number;
-  readonly dy: number;
-  readonly deltaColumn?: number;
-  readonly deltaRow?: number;
-  readonly axis?: "both" | "horizontal" | "none" | "vertical";
-  readonly modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
-  /** Stable host-assigned identity for the active contact. */
-  readonly pointerId?: number;
-  readonly device?: "mouse" | "pen" | "touch" | "trackpad" | "unknown";
-  readonly isPrimary?: boolean;
-  readonly contactCount?: number;
-  readonly contactPolicy?: "multi-contact" | "single-primary";
-  readonly wheel?: Readonly<{
-    readonly axis: "both" | "horizontal" | "none" | "vertical";
-    readonly direction: "down" | "left" | "right" | "up";
-    readonly delta: number;
-    readonly deltaColumn: number;
-    readonly deltaRow: number;
-  }>;
-}
 
 export function actionPointerForInvocation(
   pointer: PointerEventMetadata | undefined,
-): UIPointerActionMetadata | undefined {
+): SytuiActionPointerMetadata | undefined {
   if (pointer === undefined) return undefined;
   const wheel = pointer.phase === "wheel" ? wheelMetadata(pointer) : undefined;
   const action = {
@@ -96,7 +58,7 @@ export function actionPointerForInvocation(
 
 function wheelMetadata(
   pointer: PointerEventMetadata,
-): NonNullable<UIPointerActionMetadata["wheel"]> | undefined {
+): NonNullable<SytuiActionPointerMetadata["wheel"]> | undefined {
   const deltaColumn = pointer.deltaColumn;
   const deltaRow = pointer.deltaRow;
   const delta = deltaColumn !== 0 ? deltaColumn : deltaRow;
@@ -112,7 +74,7 @@ function wheelMetadata(
   });
 }
 
-export type UIActionHandler = (context: UIActionContext) => void | Promise<void>;
+export type { UIActionContext, UIActionHandler };
 
 export type UIActionErrorCode =
   | "action-handler-failed"
@@ -140,7 +102,7 @@ export interface UIActionDispatch {
   readonly actionId: string;
   readonly commandId: string;
   readonly inputRoute: "keyboard" | "pointer" | "programmatic";
-  readonly link?: UIActionLinkMetadata;
+  readonly link?: SytuiActionLinkMetadata;
 }
 
 export interface UIActionRegistryOptions {
@@ -431,7 +393,7 @@ export class UIActionRegistry {
   }
 }
 
-function actionLinkForNode(node: SceneSnapshot["nodes"][number]): UIActionLinkMetadata | undefined {
+function actionLinkForNode(node: SceneSnapshot["nodes"][number]): SytuiActionLinkMetadata | undefined {
   const semantics = node.semantics;
   if (semantics?.role !== "link") return undefined;
   const uri = semantics.value;
@@ -484,7 +446,7 @@ export type UIActionInput =
       readonly kind: "pointer";
       readonly gesture: "activate" | "context" | "drag" | "scroll";
       readonly button?: "auxiliary" | "primary" | "secondary" | null;
-      readonly pointer?: UIPointerActionMetadata;
+      readonly pointer?: SytuiActionPointerMetadata;
     }>
   | Readonly<{ readonly kind: "programmatic"; readonly commandId: string }>;
 

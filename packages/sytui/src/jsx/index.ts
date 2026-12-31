@@ -128,11 +128,9 @@ export type {
   UIActionErrorCode,
   UIActionHandler,
   UIActionInput,
-  UIActionLinkMetadata,
   UIActionRegistryOptions,
   UIActionRegistrationLease,
   UIActionResult,
-  UIPointerActionMetadata,
 } from "./actions.ts";
 export {
   actionPointerForInvocation,
