@@ -84,6 +84,10 @@ export class NodeTerminalHost {
     return this.#runtime.reader.nativeInputRouting;
   }
 
+  frameDrawn(): void {
+    this.#runtime.handle.frameDrawn?.();
+  }
+
   /** Whether input that may hold a Ctrl+C has arrived and is not read yet. */
   get interruptWaiting(): boolean {
     return this.#runtime.handle.interruptWaiting?.() ?? false;

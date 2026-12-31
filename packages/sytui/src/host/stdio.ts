@@ -344,6 +344,10 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     return this.#framing.read(this.#lifecycle.state);
   }
 
+  frameDrawn(): void {
+    this.#framing.frameDrawn();
+  }
+
   interruptWaiting(): boolean {
     return this.#framing.interruptWaiting;
   }

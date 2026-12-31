@@ -171,7 +171,7 @@ describe("a terminal write while the terminal is lent", () => {
 
 describe("FrameHold", () => {
   it("waits for the frame in flight and keeps later ones back until released", async () => {
-    const frames = new FrameHold();
+    const frames = new FrameHold(() => undefined);
     const first = Promise.withResolvers<void>();
     const events: string[] = [];
     const drawing = frames.draw(async () => {
@@ -194,7 +194,7 @@ describe("FrameHold", () => {
   });
 
   it("lets waiting frames through once closed, and holds none after", async () => {
-    const frames = new FrameHold();
+    const frames = new FrameHold(() => undefined);
     await frames.hold();
     const waiting = frames.draw(() => Promise.resolve("drawn"));
     frames.close();

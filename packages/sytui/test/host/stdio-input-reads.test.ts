@@ -304,6 +304,36 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(await read(10)).toBe(270);
   });
 
+  it("does not take the time of a frame or of text for slow keys", async () => {
+    let now = 0;
+    const framing = new StdioInputFraming({ now: () => now });
+    const arrows = textBytes("\u001b[B".repeat(100));
+    const next = async (): Promise<number> => {
+      for (let index = 0; index < 4; index += 1) framing.acceptChunk(arrows, "open");
+      return requireInputBytes(await framing.read("open")).byteLength;
+    };
+    expect(await next()).toBe(1_200);
+    now += 1_000;
+    framing.frameDrawn();
+    now += 10;
+    framing.acceptChunk(textBytes("x".repeat(5_000)), "open");
+    expect(await next()).toBe(6_200);
+    now += 1_000;
+    expect(await next()).toBe(1_200);
+  });
+
+  it("does not split what stands before a Ctrl+C", async () => {
+    let now = 0;
+    const framing = new StdioInputFraming({ now: () => now });
+    const arrows = textBytes("\u001b[B".repeat(100));
+    framing.acceptChunk(arrows, "open");
+    await framing.read("open");
+    now += 10_000;
+    for (let index = 0; index < 5; index += 1) framing.acceptChunk(arrows, "open");
+    framing.acceptChunk(textBytes("\u0003"), "open");
+    expect(requireInputBytes(await framing.read("open"))).toHaveLength(1_501);
+  });
+
   it.each([
     ["typed", "", ""],
     ["pasted", "\u001b[200~", "\u001b[201~"],

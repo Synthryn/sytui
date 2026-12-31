@@ -7,6 +7,11 @@ export class FrameHold {
   #drawing: Promise<void> = Promise.resolve();
   #closed = false;
   #drawnAtMs = 0;
+  readonly #onDrawn: () => void;
+
+  constructor(onDrawn: () => void) {
+    this.#onDrawn = onDrawn;
+  }
 
   get held(): boolean {
     return this.#hold !== null;
@@ -42,6 +47,7 @@ export class FrameHold {
     const drawn = frame();
     const settled = (): void => {
       this.#drawnAtMs = performance.now();
+      this.#onDrawn();
     };
     this.#drawing = drawn.then(settled, settled);
     return drawn;

@@ -94,7 +94,7 @@ export class StdioInputFraming {
   #nextSequenceStartArrival = 1n;
   readonly #clock: NodeHostClock | undefined;
   #mergeLimit = MAX_MERGED_READ_BYTES;
-  /** The read the app is handling: when it was handed out and its bytes that can hold events. */
+  /** The read the app is handling: since when, and its bytes that can hold events. */
   #handling: { readonly since: number; readonly bytes: number } | null = null;
   /** The input handed out so far ends inside a bracketed paste. */
   #pasting = false;
@@ -162,13 +162,24 @@ export class StdioInputFraming {
       }
       const { input, eventBytes } = this.#withQueuedInput(queued);
       const since = this.#arrivalTime();
-      if (since !== undefined) this.#handling = { since, bytes: eventBytes };
+      // The time that text takes says nothing about the events beside it.
+      if (since !== undefined && eventBytes === input.byteLength) {
+        this.#handling = { since, bytes: eventBytes };
+      }
       return Promise.resolve({ outcome: "input", input });
     }
     if (this.#eof) return Promise.resolve({ outcome: "eof" });
     return new Promise<NodeTerminalHandleReadResult>((resolve) => {
       this.#pendingReads.push(resolve);
     });
+  }
+
+  /** A frame is done: the read handed out ahead of it is only handled from now on. */
+  frameDrawn(): void {
+    const now = this.#handling === null ? undefined : this.#arrivalTime();
+    if (this.#handling !== null && now !== undefined) {
+      this.#handling = { ...this.#handling, since: now };
+    }
   }
 
   /**
@@ -198,6 +209,8 @@ export class StdioInputFraming {
     readonly eventBytes: number;
   } {
     let { eventBytes, pasting } = weighInput(first.input, this.#pasting);
+    // Frames wait for a Ctrl+C anyway, so there is no reason to split what stands before it.
+    const limit = this.interruptWaiting ? MAX_MERGED_READ_BYTES : this.#mergeLimit;
     const inputs = [first.input];
     let bytes = first.input.byteLength;
     while (isInputRemainderEmpty(first.remainder)) {
@@ -207,7 +220,7 @@ export class StdioInputFraming {
       // The parser gives up a paste that never ends for a Ctrl+C, if that comes on its own.
       if (pasting && next.input.byteLength === 1 && next.input[0] === INTERRUPT) break;
       const weighed = weighInput(next.input, pasting);
-      if (weighed.eventBytes > 0 && eventBytes + weighed.eventBytes > this.#mergeLimit) break;
+      if (weighed.eventBytes > 0 && eventBytes + weighed.eventBytes > limit) break;
       this.#queuedReads.shift();
       if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex -= 1;
       this.#queuedLosslessReads -= 1;

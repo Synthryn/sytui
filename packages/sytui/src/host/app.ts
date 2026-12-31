@@ -144,7 +144,7 @@ export class TerminalApp {
   #requestRenderRerun = false;
   #requestRenderDispatchWait = false;
   readonly #coverage = new RenderCoverage();
-  readonly #frames = new FrameHold();
+  readonly #frames = new FrameHold(() => this.#host.frameDrawn());
   #renderTail: Promise<void> = Promise.resolve();
   #renderFailure: Readonly<{ cause: unknown }> | null = null;
   #runOperation: Promise<TerminalAppRunReceipt> | null = null;
