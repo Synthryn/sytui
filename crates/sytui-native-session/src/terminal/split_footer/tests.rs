@@ -98,6 +98,19 @@ mod split_footer {
     }
 
     #[test]
+    fn a_frame_in_which_nothing_changed_writes_nothing() {
+        for version in ["tmux 3.8a", "ghostty 1.2.3"] {
+            let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+            answer(&mut terminal, version);
+            let first =
+                terminal.split_footer_frame(b"\x1b[2J\x1b[H\x1b[1;1Hstatus").expect("frame");
+            assert!(text(first).contains("status"));
+            terminal.forget_footer_questions();
+            assert_eq!(text(terminal.split_footer_frame(b"").expect("frame")), "", "{version}");
+        }
+    }
+
+    #[test]
     fn exit_keeps_the_footer_by_default_and_erases_it_when_asked() {
         for (clear_on_exit, ending) in [(false, "\x1b[2B\r\n"), (true, "\x1b[J")] {
             let mut terminal =

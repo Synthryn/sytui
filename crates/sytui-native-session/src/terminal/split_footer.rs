@@ -140,6 +140,10 @@ impl SplitFooter {
     /// The frame drawn on the footer's rows. A complete frame opens by clearing the screen; on the
     /// footer that clear covers its rows only, so the rows above keep what was written there.
     fn frame(&mut self, size: (u16, u16), frame: &[u8]) -> Vec<u8> {
+        if frame.is_empty() && !self.repaint && self.stands(size) {
+            // Nothing has changed. Going over the footer all the same would cost a question in tmux.
+            return Vec::new();
+        }
         let synchronized =
             usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
         let complete = frame[synchronized..].strip_prefix(CLEAR_SCREEN);
