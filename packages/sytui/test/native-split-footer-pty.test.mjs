@@ -312,17 +312,17 @@ void test(
   { skip, timeout: HANG_MS },
   async (t) => {
     await inShell(t, { FOOTER_ROWS: "3", MARKS: "1" }, async ({ screen, shows, output }) => {
-      await shows("item four");
+      await shows("item five");
       assert.deepEqual(
         screen.lines().filter((line) => line.startsWith("item ")),
-        ["item one", "item two", "item three", "item four"],
+        ["item one", "item two", "item three", "item four", "item five"],
       );
       assert.deepEqual(
         output()
           .split("\u001b]133;")
           .slice(1)
           .map((rest) => rest.slice(0, rest.indexOf("\u001b"))),
-        ["A;redraw=0", "D", "D", "D;0"],
+        ["A;redraw=0", "D", "D", "D", "D;0"],
       );
     });
   },
