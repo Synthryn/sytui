@@ -598,6 +598,11 @@ All notable changes to SyTUI are documented here. The format follows
 - `user.keyboard` sends Ctrl with Shift, signs and digits as named.
 - `sytui test` runs tests in source folders named `build`, `dist`, `target` or `coverage`, and keeps `import.meta` of each source.
 - errors of a keymap name the faulty field, `capture()` says why the app failed, and a file that is no picture is reported as such.
+- in tmux, a menu or page that closes in inline mode leaves no blank rows above the footer.
+- a window that was too short for the footer leaves no footer rows behind once it is taller again.
+- the shell's background, cursor shape and keyboard flags come back after every kind of exit.
+- text written right before `process.exit()` is printed once.
+- progress the terminal refused is not cleared at exit.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
