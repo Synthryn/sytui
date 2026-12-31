@@ -56,6 +56,8 @@ All notable changes to SyTUI are documented here. The format follows
 - `DIFF_VIEW_DEFAULTS.emptyLabel` is removed; the `emptyLabel` prop stays.
 - Remove `rtl:flex-row-reverse` where it mirrored a row; the row now reverses twice.
 - A `SearchField` with `onSubmit` no longer submits its `Form` on Enter. To keep that, call `submit()` of `FormStateContext` from `onSubmit`.
+- `toIntrinsicProps`, `dataAttrs`, `useStepperRepeat` (with its types and constants) and `createSlotContext` are no longer exported. For a slot context use `createContext<ContextValue<Props, Ref>>(null)`; write `data-*` props or a timer yourself for the others.
+- a keymap command or layer with an unknown field is refused; remove or respell the field.
 
 ### Added
 
@@ -143,6 +145,10 @@ All notable changes to SyTUI are documented here. The format follows
 - `MARKDOWN_CLASSES.alignStart`, and the notes of `DiffView` in every shipped language.
 - `Switch` takes `isInvalid`, with `data-invalid` and a render value.
 - Showcase pages show every size and state, with grids for `HoverCard`, `ResizablePanelGroup`, `Sidebar` and `TokenField`, and an `ErrorBoundary` page.
+- the types `Key`, `Selection` and `DirectKeyEvent`, and a list of every public name in the reference.
+- `ColorField` takes part in a `Form` with `name` and `validationBehavior`.
+- the theme colours `code-keyword` and `code-number`; unset, they follow `ring` and `warning`.
+- the caret shapes `caret-bar`, `caret-block` and `caret-underscore`, and caret colours in text mode.
 
 ### Changed
 
@@ -211,6 +217,12 @@ All notable changes to SyTUI are documented here. The format follows
 - A focused one-row primary or destructive button keeps its fill and shows brackets on cells. Large fields on cells have wider padding, and small controls on pixels have smaller corners.
 - The tracks of `ProgressBar` and `Meter`, skeletons and the spinner's frames are easier to see.
 - Showcase cards, tabs and component stages share one look, and the editor page colours code like `CodeBlock`.
+- a `StrictMode` deeper than the app's top element no longer makes the whole app strict.
+- `onClick` on a control that has `onPress` is a type error that names `onPress`.
+- a dialog has the same space above and below its content as beside it.
+- a quiet small button no longer centres itself in a taller row or a column.
+- the focused day of a calendar is underlined in text mode.
+- the edge of a field is an outline on pixels, so tokens and date parts never cover it. Classes that changed it with `inset-ring-*` use `outline-*` now.
 
 ### Fixed
 
@@ -558,6 +570,34 @@ All notable changes to SyTUI are documented here. The format follows
 - Disabled slider thumbs and colour swatches are dimmed, a narrow `NumberField` keeps both buttons, and a resize grip sits on an unbroken line.
 - A date part keeps its focus colour under the pointer, and a focused chosen day keeps its fill on pixels.
 - Showcase table rows are centred with pixels, copied code is complete, `/` opens search from page controls, search knows everyday names, and sample toasts no longer cover the footer.
+- text that mixes Arabic or Hebrew with Latin words stands in the right order on pixels.
+- a cell inside a coloured box no longer stays unpainted where words of two styles meet.
+- borders with different side colours, or with one transparent side, draw every side on pixels.
+- strong colours keep their hue in 16 colours, so a red button is red and no longer grey.
+- short text in buttons, keycaps and navigation items stands in the middle on pixels.
+- bold Chinese, Japanese, Korean and Arabic text is bold on pixels.
+- a very tall box or a very long text no longer ends the app.
+- half of a cut emoji in a tab no longer ends the app.
+- titles and notifications keep Sinhala and other Indic words whole.
+- a transition turned round several times takes only the way it still has to go.
+- selected text takes a new selection colour at once.
+- the focus ring of a day in a date picker is whole at the edge of the popup.
+- the calendar of a date picker fits a low window with its month and weekday names.
+- the focused part of an empty date field is readable.
+- every row of a small table is one row high on pixels.
+- tokens that wrap in a small `TokenInput` keep clear of its edge.
+- a `NumberField` keeps both buttons in a narrow box and shows its whole value in a box sized by its content.
+- the wheel steps a `ColorField` the way it steps a `NumberField`, also for a single channel.
+- a single `Checkbox` shows its error in a `FieldError`, also one from the server.
+- a read-only required `ComboBox` no longer blocks its form, and a disabled date range submits neither end.
+- an empty tag list can be focused.
+- a read-only calendar shows its chosen days differently from one that can be changed.
+- an invalid field stays readable when the terminal's background is not known.
+- `Markdown`, `CodeBlock` and `DiffView` keep data attributes and `aria-label`.
+- the label of a horizontal `RadioGroup` stands on the line of its choices on pixels.
+- `user.keyboard` sends Ctrl with Shift, signs and digits as named.
+- `sytui test` runs tests in source folders named `build`, `dist`, `target` or `coverage`, and keeps `import.meta` of each source.
+- errors of a keymap name the faulty field, `capture()` says why the app failed, and a file that is no picture is reported as such.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
