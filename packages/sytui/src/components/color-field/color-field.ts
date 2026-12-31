@@ -1,15 +1,17 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
-import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
-import { getFocused } from "../../direct-focus.ts";
+import type { DirectHandle } from "../../react/index.ts";
 import { useValidationBehavior } from "../date-field/date-field-frame.ts";
+import type { ValidationBehavior } from "../form/form-context.ts";
+import type { FormValidation } from "../form/form-validation.ts";
+import { useValueField } from "../form/use-value-field.ts";
 import { useRequired } from "../date-field/required-validation.ts";
 import { useColorChannelFieldState, useColorFieldState } from "../shared/lazy-stately.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
 import { GroupContext } from "../group/group.ts";
 import { LabelContext } from "../label/label.ts";
-import { handleKey } from "../number-field/number-field.ts";
+import { handleKey, useWheelSteps } from "../number-field/number-field.ts";
 import {
   hexOf,
   parseColor,
@@ -72,6 +74,9 @@ export interface ColorFieldProps extends RenderProps<ColorFieldRenderProps> {
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** The key of the value in the data of a `Form`: the hex colour, or the number of `channel`. */
+  name?: string;
+  validationBehavior?: ValidationBehavior;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -97,14 +102,23 @@ function sharedOptions(merged: ColorFieldProps) {
 interface Mode {
   input: InputProps;
   isEmpty: boolean;
-  isInvalid: boolean;
-  validationErrors: readonly string[];
+  validation: FormValidation;
+  /** What a `Form` gets; `""` while the field is empty. */
+  value: string;
+  /** How the state judges its value, whatever is shown. */
+  verdict: FormValidation;
+  /** Takes the typed text into the value and shows its error, at a submit. */
+  commit: () => void;
+  reset: () => void;
+  increment: () => void;
+  decrement: () => void;
 }
 
 /**
  * A text field for a colour: `ColorField` > `Label` + `Input` + `Text slot="description"` +
- * `FieldError`. By default the `Input` is a hex field (`#ff8800`, partial entries allowed; Arrow and
- * Page keys and the wheel step the colour, Home and End go to black and white); with `channel` it is a `spinbutton` for one channel of the colour.
+ * `FieldError`. By default the `Input` is a hex field (`#ff8800`, partial entries allowed; Home and
+ * End go to black and white); with `channel` it is a `spinbutton` for one channel of the colour.
+ * Arrow and Page keys and the wheel step either; a `Form` takes it by its `name`.
  */
 export function ColorField(props: ColorFieldProps): ReactElement {
   const [merged, ref] = useContextProps(props, ColorFieldContext);
@@ -131,7 +145,7 @@ function HexField(options: {
   const field = useColorFieldState(omitUndefined(sharedOptions(merged)));
   const state = useRequired(field, {
     isRequired: merged.isRequired,
-    validationBehavior: useValidationBehavior(undefined),
+    validationBehavior: useValidationBehavior(merged.validationBehavior),
     isEmpty: field.inputValue === "",
   });
   // As in a browser, only a field whose text was edited judges itself on blur.
@@ -152,8 +166,23 @@ function HexField(options: {
   };
   const mode: Mode = {
     isEmpty: state.inputValue === "" && name === null,
-    isInvalid: merged.isInvalid === true || validation.isInvalid,
-    validationErrors: validation.validationErrors,
+    validation,
+    value: state.colorValue ? hexOf(state.colorValue) : "",
+    verdict: field.realtimeValidation,
+    commit: () => {
+      commit();
+      state.commitValidation();
+    },
+    reset: () => {
+      setName(null);
+      setEdited(false);
+      const color = state.defaultColorValue ?? null;
+      state.setColorValue(color);
+      state.setInputValue(color === null ? "" : hexOf(color));
+      state.resetValidation();
+    },
+    increment: () => state.increment(),
+    decrement: () => state.decrement(),
     input: {
       role: "textbox",
       value: name ?? state.inputValue,
@@ -166,12 +195,6 @@ function HexField(options: {
         } else if (isNamePrefix(next)) setName(next);
       },
       onBlur: commit,
-      // As React Aria: the wheel steps a focused field, and otherwise scrolls as it would have.
-      onWheel: (event: DirectWheelEvent) => {
-        if (getFocused() !== event.target || isReadOnly || isDisabled) event.scroll(event.target);
-        else if (event.deltaRow > 0) state.increment();
-        else if (event.deltaRow < 0) state.decrement();
-      },
       onKeyDown: (event: KeyboardEvent) => {
         const plain = !event.modifiers.some((key) =>
           ["ctrl", "alt", "meta", "super"].includes(key),
@@ -225,8 +248,19 @@ function ChannelField(options: {
   const pageStep = range.step / (percent && range.maxValue === 100 ? 100 : 1);
   const mode: Mode = {
     isEmpty: state.inputValue === "",
-    isInvalid: merged.isInvalid === true || validation.isInvalid,
-    validationErrors: validation.validationErrors,
+    validation,
+    value: state.inputValue === "" ? "" : String(state.numberValue),
+    verdict: state.realtimeValidation,
+    commit: () => {
+      state.commit();
+      state.commitValidation();
+    },
+    reset: () => {
+      state.setColorValue(state.defaultColorValue ?? null);
+      state.resetValidation();
+    },
+    increment: () => state.increment(),
+    decrement: () => state.decrement(),
     input: {
       role: "spinbutton",
       value: state.inputValue,
@@ -254,13 +288,30 @@ function ColorFieldFrame(options: {
     "aria-labelledby": merged["aria-labelledby"],
     "aria-describedby": merged["aria-describedby"],
   });
+  const form = useValueField({
+    name: merged.name,
+    validationBehavior: merged.validationBehavior,
+    isDisabled,
+    isReadOnly,
+    isRequired,
+    isInvalid: merged.isInvalid,
+    value: mode.value,
+    verdict: mode.verdict,
+    onCommit: mode.commit,
+    reset: mode.reset,
+    focus: () => context.focusControl(),
+    element: () => context.controlElement(),
+  });
+  const validation = form.isInvalid ? form : mode.validation;
+  const isInvalid = merged.isInvalid === true || validation.isInvalid;
   const [within, setWithin] = useState(false);
+  const wheel = useWheelSteps(mode, within && !isDisabled && !isReadOnly);
   const onFocusWithin = useEvent(() => setWithin(true));
   const onBlurWithin = useEvent(() => setWithin(false));
   const values: ColorFieldRenderProps = {
     isFocusWithin: within && !isDisabled,
     isDisabled,
-    isInvalid: mode.isInvalid,
+    isInvalid,
     isReadOnly,
     isRequired,
     isEmpty: mode.isEmpty,
@@ -279,7 +330,7 @@ function ColorFieldFrame(options: {
     isDisabled,
     isReadOnly,
     isRequired,
-    isInvalid: mode.isInvalid,
+    isInvalid,
     ...(merged.autoFocus === undefined ? {} : { autoFocus: merged.autoFocus }),
     style: { flexGrow: 1, minWidth: "8ch" },
   });
@@ -297,10 +348,10 @@ function ColorFieldFrame(options: {
           },
         }),
         provide(FieldErrorContext, {
-          isInvalid: mode.isInvalid,
-          validationErrors: mode.validationErrors,
+          isInvalid,
+          validationErrors: [...validation.validationErrors],
         }),
-        provide(GroupContext, { isDisabled, isInvalid: mode.isInvalid, isReadOnly, isRequired }),
+        provide(GroupContext, { isDisabled, isInvalid, isReadOnly, isRequired }),
         provide(InputContext, input),
       ],
       children: createElement(
@@ -310,6 +361,7 @@ function ColorFieldFrame(options: {
           ...resolved,
           onFocusWithin,
           onBlurWithin,
+          ...wheel,
           ref: frameRef,
         }),
       ),

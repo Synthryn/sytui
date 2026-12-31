@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
 import { Form } from "../../src/components/form/index.ts";
+import { Group } from "../../src/components/group/group.ts";
 import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
 import { NumberField } from "../../src/components/number-field/index.ts";
 import { Spinner } from "../../src/components/spinner/index.ts";
@@ -138,5 +139,37 @@ describe("form", () => {
     await view.user.keyboard("typed");
     const typed = view.accessibility().nodes.filter((node) => node.value === "typed");
     expect(typed.map((node) => node.name)).toEqual(["upper"]);
+  });
+});
+
+describe("the width of a NumberField", () => {
+  afterEach(unmountAll);
+
+  const amount = (value: number, className: string): ReactElement =>
+    h(
+      "view",
+      { className },
+      h(
+        NumberField,
+        { "aria-label": "Amount", defaultValue: value },
+        h(
+          Group,
+          null,
+          h(Button, { slot: "decrement" }),
+          h(Input),
+          h(Button, { slot: "increment" }),
+        ),
+      ),
+    );
+
+  it("keeps both buttons in a narrow box", async () => {
+    const view = await mount(amount(5, "flex flex-col w-[16ch]"), SIZE);
+    expect(view.frame()).toContain("-");
+    expect(view.frame()).toContain("+");
+  });
+
+  it("shows the whole value in a box as wide as its content", async () => {
+    const view = await mount(amount(1_234_567, "flex flex-col w-fit"), SIZE);
+    expect(view.frame()).toContain("1,234,567");
   });
 });

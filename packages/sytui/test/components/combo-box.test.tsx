@@ -4,13 +4,13 @@ import { Button } from "../../src/components/button/button.ts";
 import { FieldError } from "../../src/components/field-error/field-error.ts";
 import { Label } from "../../src/components/label/label.ts";
 import { Text } from "../../src/components/text/text.ts";
+import { Input } from "../../src/components/text-field/input.ts";
 import { ComboBox } from "../../src/components/combo-box/index.ts";
 import { Form } from "../../src/components/form/index.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
 import { Popover } from "../../src/components/popover/index.ts";
 import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
-import { Input } from "../../src/components/text-field/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import doc from "../../../../showcase/src/docs/combo-box/combo-box.doc.tsx";
 import { FRUIT, names, selectedNames } from "./list-support.ts";
@@ -422,5 +422,29 @@ describe("ComboBox", () => {
     const view = await mount(page({ defaultSelectedKey: "banana" }), SIZE);
     await view.user.press(view.getByText("v"));
     expect(selectedNames(view, "option")).toEqual(["Banana"]);
+  });
+});
+
+describe("a read-only required ComboBox in a Form", () => {
+  afterEach(unmountAll);
+
+  it("lets the form through while empty, as a field nobody can fill", async () => {
+    let submits = 0;
+    const view = await mount(
+      h(
+        Form,
+        { onSubmit: () => (submits += 1) },
+        h(
+          ComboBox,
+          { "aria-label": "Fruit", name: "fruit", isRequired: true, isReadOnly: true },
+          h(Input),
+          h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "apple" }, "Apple"))),
+        ),
+        h(Button, { type: "submit" }, "Send"),
+      ),
+      { columns: 40, rows: 8 },
+    );
+    await view.user.press(view.getByRole("button", { name: "Send" }));
+    expect(submits).toBe(1);
   });
 });

@@ -166,6 +166,8 @@ function usePickerForm(
   // The start judges validity for both values.
   useFormField(form, {
     name: second.name,
+    isDisabled: input.isDisabled,
+    isReadOnly: input.isReadOnly,
     validationBehavior: input.validationBehavior,
     value: () => second.value,
     commit: () => VALID,

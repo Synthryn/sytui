@@ -200,8 +200,8 @@ interface Notch {
  * A focused field steps once for each wheel notch; an unfocused one lets the page scroll, as does a
  * sideways report.
  */
-function useWheelSteps(
-  state: NumberState,
+export function useWheelSteps(
+  state: { increment: () => void; decrement: () => void },
   steps: boolean,
 ): { onWheel?: (event: DirectWheelEvent) => void } {
   const notch = useRef<Notch>({ at: 0, direction: 0, reports: 0 });
@@ -322,8 +322,14 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     ...(merged.autoFocus === undefined ? {} : { autoFocus: merged.autoFocus }),
     onKeyDown,
     onBlur: () => state.commit(),
-    // The text needs room in the group even when a className replaces the defaults.
-    style: { flexGrow: 1, minWidth: "4ch" },
+    // Room for the whole value and the caret, even when a className replaces the defaults. A
+    // narrower field takes it from the text, which scrolls, and keeps its buttons.
+    style: {
+      flexGrow: 1,
+      flexBasis: "auto",
+      width: `${String(Math.max(8, state.inputValue.length + 1))}ch`,
+      minWidth: "1ch",
+    },
   });
 
   // A press steps and leaves the caret in the text.

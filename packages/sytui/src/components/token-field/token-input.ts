@@ -84,6 +84,8 @@ export function TokenInput(props: TokenInputProps): ReactElement {
   const [typing, setTyping] = useState(false);
   const tags = useHandleRef();
   const [within, setWithin] = useState(false);
+  // Padding moves both rows alike, so it never changes what is measured here.
+  const [wrapped, setWrapped] = useState(false);
   const { hoverProps, isHovered } = useHover({ isDisabled: state.isDisabled });
   const { isDisabled, isInvalid, isReadOnly, isRequired, field } = state;
   const values: TokenInputRenderProps = {
@@ -94,8 +96,10 @@ export function TokenInput(props: TokenInputProps): ReactElement {
     isReadOnly,
     isRequired,
   };
-  // Wrapped rows of tokens keep clear of the edge; one row is padded to the height of the box anyway.
-  const inset = control.drawing !== "cells" && control.size !== "small" ? " py-2" : "";
+  // Wrapped rows of tokens keep clear of the edge; one row is padded to the height of the box anyway,
+  // but for a small box, which is as high as its one row.
+  const inset =
+    control.drawing !== "cells" && (control.size !== "small" || wrapped) ? " py-2" : "";
   const box = `${control.box.replace(/(?<=^| )h-/u, "min-h-")}${inset}`;
   // One row of cells fills for focus only while the text has it: a focused token shows its own. The
   // box itself is never focused, so the other focus variant draws nothing on it.
@@ -129,6 +133,11 @@ export function TokenInput(props: TokenInputProps): ReactElement {
     setWithin(false);
     state.commit();
   });
+  const onLayoutChange = useEvent(() => {
+    const list = tags.current?.getRect();
+    const text = field.context.controlElement()?.getRect();
+    setWrapped(!!list && !!text && (list.height > 1 || text.row > list.row));
+  });
   const onTextFocus = useEvent(() => setTyping(true));
   const onTextBlur = useEvent(() => setTyping(false));
   return createElement(
@@ -139,6 +148,7 @@ export function TokenInput(props: TokenInputProps): ReactElement {
       ...hoverProps,
       onFocusWithin,
       onBlurWithin,
+      onLayoutChange,
       ...(isDisabled ? {} : { onPointerDown }),
     }),
     createElement(

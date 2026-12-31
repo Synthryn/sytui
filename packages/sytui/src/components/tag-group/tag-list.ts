@@ -55,6 +55,12 @@ export interface TagListProps<T = object> extends CollectionSourceProps<T> {
 
 const TAG_LIST_CLASS_NAME = "flex flex-row flex-wrap gap-1";
 
+/**
+ * A list with no tags and nothing to show for that stays one row high: a box without a size takes
+ * no focus. The fill says where the focus is.
+ */
+const EMPTY_TAG_LIST_CLASS_NAME = "min-h-[1lh] focus-visible:bg-muted";
+
 const TAG_CELL_CLASS_NAME = "flex flex-row items-center self-stretch gap-1";
 
 const tagString = defineStrings("tagGroup", {
@@ -192,7 +198,10 @@ function TagListView<T>(props: {
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: TAG_LIST_CLASS_NAME,
+    defaultClassName:
+      isEmpty && merged.renderEmptyState === undefined
+        ? `${TAG_LIST_CLASS_NAME} ${EMPTY_TAG_LIST_CLASS_NAME}`
+        : TAG_LIST_CLASS_NAME,
   });
   const { children: _children, ...rest } = resolved;
   const { onRemove } = settings;

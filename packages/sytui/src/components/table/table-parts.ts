@@ -74,7 +74,11 @@ interface CellViewProps {
   sizings: readonly Sizing[];
   onAction: ((key: Key) => void) | undefined;
   drag: Record<string, unknown> | undefined;
+  size: TableSize;
 }
+
+/** A box is as high as its row: in a small table one smaller, or the boxes of two rows touch. */
+const SMALL_SELECTION_CLASS_NAME = "pixel:*:scale-75 pixel:**:rounded-sm";
 
 function TableCell(props: CellViewProps): ReactElement {
   const { node, row, manager } = props;
@@ -117,7 +121,9 @@ function TableCell(props: CellViewProps): ReactElement {
     className: cellProps.className,
     style: cellProps.style,
     values,
-    defaultClassName: selection ? SELECTION_CELL_CLASS_NAME : CELL_CLASS_NAME,
+    defaultClassName: selection
+      ? cn(SELECTION_CELL_CLASS_NAME, props.size === "small" && SMALL_SELECTION_CLASS_NAME)
+      : CELL_CLASS_NAME,
   });
   const inner = useRenderProps({ children: cellProps.children, values });
   const { className, style, children: _children, ...data } = resolved;
@@ -168,9 +174,13 @@ function TableCell(props: CellViewProps): ReactElement {
   );
 }
 
-/** What a table's size changes of its rows; the header keeps its line. */
+/**
+ * What a table's size changes of its rows; the header keeps its line. A small row is one row of
+ * cells high. On the pixel route a square box against the table's border takes in the border's own
+ * cell, which would make the last row twice as high as the others: rounded rows keep to their own.
+ */
 const ROW_SIZE: Readonly<Record<TableSize, string>> = {
-  small: "border-b-0",
+  small: "border-b-0 pixel:rounded-md",
   default: "",
   large: "py-4",
 };
@@ -280,6 +290,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
         sizings: props.sizings,
         onAction: props.onAction,
         drag: dnd?.enabled === true ? dnd.dragButtonProps(node.key) : undefined,
+        size: props.size,
       }),
     ),
   );
@@ -296,6 +307,7 @@ interface HeaderCellProps {
   resize: (column: Key, cells: number, limits: ColumnLimits) => void;
   /** The header row, which percentage width limits are shares of. */
   row: { readonly current: DirectHandle | null };
+  size: TableSize;
 }
 
 const SORT_ARROWS = { ascending: "▲", descending: "▼" } as const;
@@ -387,7 +399,9 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     style: columnProps.style,
     children: node.rendered,
     values,
-    defaultClassName: selection ? SELECTION_CELL_CLASS_NAME : COLUMN_CLASS_NAME,
+    defaultClassName: selection
+      ? cn(SELECTION_CELL_CLASS_NAME, props.size === "small" && SMALL_SELECTION_CLASS_NAME)
+      : COLUMN_CLASS_NAME,
   });
   const { className, style, children, ...data } = resolved;
   // With a resizer beside them, the other children are drawn without it; plain words stay one text.
@@ -491,6 +505,7 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
         node: cell,
         isTabStop: tabStopKey === cell.key,
         row: handle,
+        size,
         ...rest,
       }),
     ),
