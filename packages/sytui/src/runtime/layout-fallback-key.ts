@@ -16,11 +16,14 @@ export function layoutFallbackKey(event: LayoutKeyEvent): string | undefined {
 
 /**
  * The key an application compares with its own shortcuts: the typed key, or the US key at that
- * position when a modifier other than Shift is held and the typed character cannot name one.
+ * position when the typed character cannot name one. A modifier other than Shift makes any such
+ * key a shortcut; without one only a letter of another script is renamed, so that a typed symbol
+ * or accented Latin letter stays itself.
  */
 export function shortcutKey(
   event: LayoutKeyEvent & { readonly modifiers: readonly string[] },
 ): string {
   const chord = event.modifiers.some((modifier) => modifier !== "shift");
-  return (chord ? layoutFallbackKey(event) : undefined) ?? event.key;
+  const named = chord || /^(?!\p{Script=Latin})\p{L}$/u.test(event.key);
+  return (named ? layoutFallbackKey(event) : undefined) ?? event.key;
 }
