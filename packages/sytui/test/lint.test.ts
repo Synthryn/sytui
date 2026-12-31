@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Linter } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
 import plugin, { createPlugin } from "../src/lint.ts";
 
@@ -55,6 +56,45 @@ function lint(
   return { failed, findings };
 }
 
+/** The plugin's findings on `source`, as ESLint reports them under the recommended config. */
+function eslint(source: string): Finding[] {
+  return new Linter()
+    .verify(
+      IMPORT + source,
+      [
+        {
+          files: ["**/*.jsx"],
+          languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+        },
+        { files: ["**/*.jsx"], ...plugin.configs.recommended },
+      ],
+      { filename: "app.jsx" },
+    )
+    .map((entry) => ({ code: String(entry.ruleId), message: entry.message }));
+}
+
+const HABITS = `export const a = (
+  <div className="flex-col gap-2">
+    Total: <span>1</span>
+    <Button className={() => "bg-primary"}>Go</Button>
+    <Button size="small" className="h-12" />
+    <TextField aria-label="n"><Input defaultValue="x" /></TextField>
+    <div onClick={() => {}}>press</div>
+    <select />
+  </div>
+);
+export const k = defineKeymap([{ id: "a", title: "A", source: "application", keys: "ctrl-k" }]);
+export const s = defineKeymap([
+  { id: "a", title: "A", source: "application", keys: "g" },
+  { id: "b", title: "B", source: "application", keys: "g g" },
+]);`;
+
+/** Each finding as its rule and message; the two linters spell the rule's name differently. */
+const ruleAndMessage = (findings: readonly Finding[]): string[] =>
+  findings
+    .map((finding) => `${finding.code.replace(/^sytui[(/]([^)]*)\)?$/u, "$1")}: ${finding.message}`)
+    .toSorted();
+
 const rulesOf = (findings: readonly Finding[]): string[] =>
   findings.map((finding) => finding.code.replace(/^sytui\((.*)\)$/u, "$1")).toSorted();
 
@@ -104,24 +144,7 @@ describe("lint plugin", () => {
   });
 
   it("reports the habits that do not work in a terminal", () => {
-    const { findings } = lint(
-      "habits",
-      `export const a = (
-        <div className="flex-col gap-2">
-          Total: <span>1</span>
-          <Button className={() => "bg-primary"}>Go</Button>
-          <Button size="small" className="h-12" />
-          <TextField aria-label="n"><Input defaultValue="x" /></TextField>
-          <div onClick={() => {}}>press</div>
-          <select />
-        </div>
-      );
-      export const k = defineKeymap([{ id: "a", title: "A", source: "application", keys: "ctrl-k" }]);
-      export const s = defineKeymap([
-        { id: "a", title: "A", source: "application", keys: "g" },
-        { id: "b", title: "B", source: "application", keys: "g g" },
-      ]);`,
-    );
+    const { findings } = lint("habits", HABITS);
     expect(rulesOf(findings)).toEqual([
       "flex-needs-flex",
       "focus-lost",
@@ -134,6 +157,13 @@ describe("lint plugin", () => {
       "text-in-one-line",
       "use-component",
     ]);
+  });
+
+  it("reports the same under ESLint as under oxlint", () => {
+    const source = `${HABITS}\nexport const b = <div className="flex bg-primry" />;`;
+    const reported = ruleAndMessage(eslint(source));
+    expect(reported).toEqual(ruleAndMessage(lint("both", source).findings));
+    expect(reported).toContainEqual(expect.stringContaining('known-class: "bg-primry"'));
   });
 
   it("stays quiet about code that works", () => {
