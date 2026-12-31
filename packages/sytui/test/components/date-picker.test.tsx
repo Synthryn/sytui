@@ -26,14 +26,16 @@ import { instanceOfHandle } from "../../src/react/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
-const picker = (
-  props: Partial<DatePickerProps<DateValue>> = {},
-  size?: "small",
-): ReactElement =>
+const picker = (props: Partial<DatePickerProps<DateValue>> = {}, size?: "small"): ReactElement =>
   h(
     DatePicker<DateValue>,
     { "aria-label": "Date", ...props },
-    h(Group, { className: "flex", ...(size === undefined ? {} : { size }) }, input(), h(Button, null, "v")),
+    h(
+      Group,
+      { className: "flex", ...(size === undefined ? {} : { size }) },
+      input(),
+      h(Button, null, "v"),
+    ),
     h(Text, { slot: "description" }, "Pick one"),
     h(FieldError),
     h(Popover, null, h(Dialog, null, h(Calendar, null, ...calendarParts()))),
