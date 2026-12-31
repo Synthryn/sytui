@@ -10,8 +10,8 @@ pub const MAX_LINK_BYTES: usize = 16_384;
 ///
 /// Past either a new link is plain text and one warning is logged. An id is never reused: cells
 /// already on the screen would silently change target.
-pub const MAX_LINK_TARGETS: usize = 1 << 20;
-const MAX_TABLE_BYTES: usize = 128 << 20;
+pub const MAX_LINK_TARGETS: usize = 1 << 18;
+const MAX_TABLE_BYTES: usize = 32 << 20;
 
 const SAFE_SCHEMES: [&str; 4] = ["http", "https", "mailto", "file"];
 

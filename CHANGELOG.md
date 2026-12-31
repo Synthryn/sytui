@@ -152,6 +152,7 @@ All notable changes to SyTUI are documented here. The format follows
 - calendar cells carry `data-chosen` where they take the fill of a choice.
 - the error code `SYTUI_HOST_OUTPUT_FAILURE` names a write that the output refused, such as a full disk.
 - terminal progress shows in Kitty 0.47 and newer.
+- `sytui dev` in tmux says how to turn pictures on.
 
 ### Changed
 
@@ -231,6 +232,8 @@ All notable changes to SyTUI are documented here. The format follows
 - the empty text of Tree and TagList is muted and inset, and `SidebarTrigger` no longer centres itself.
 - on pixels `OverlayArrow` is a drawn triangle in the box's colours; a box or arrow with its own `className` or `style` keeps the character.
 - on cells, headings of level 1 and 2 use the text colour, in Markdown too.
+- a `Link`, `<a href>` or Markdown link without a handler of its own opens an http, https or mailto address on a click or Enter, not over SSH; `run({ openLinks: false })` turns it off.
+- the app draws ASCII where the locale is `C`, `POSIX` or names another character set than UTF-8.
 
 ### Fixed
 
@@ -633,6 +636,9 @@ All notable changes to SyTUI are documented here. The format follows
 - in 16 colours, text on a focus-ring fill is readable.
 - an app ends at once after Ctrl+C or `exit()` instead of waiting up to a second for answers it had already read.
 - page keys, Escape and shortcuts no longer light up a focus ring at the start, before the focus was shown.
+- Apple Terminal over SSH no longer prints the picture questions on the screen.
+- links go on working after 65,535 different addresses.
+- in tmux, height changes leave fewer old copies of a streaming reply in the scrollback, and two rare orders of events no longer lose a line.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
