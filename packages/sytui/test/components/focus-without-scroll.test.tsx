@@ -6,9 +6,11 @@ import type { DirectHandle } from "../../src/react/index.ts";
 import { mount, unmountAll } from "./support.ts";
 
 type Kind = "field" | "button";
+/** Where the `focus()` call comes from: a press handler, a timer it starts, or the program. */
+type Way = "press" | "later" | "code";
 
 /** A box of eight rows with the target at its top and a button at its end, scrolled to the end. */
-async function scrolledToEnd(kind: Kind, onPress: (target: DirectHandle) => void) {
+async function scrolledToEnd(kind: Kind, way: Way, onPress: (target: DirectHandle) => void) {
   const refs: Record<"box" | "target" | "go", DirectHandle | null> = {
     box: null,
     target: null,
@@ -46,8 +48,10 @@ async function scrolledToEnd(kind: Kind, onPress: (target: DirectHandle) => void
     for (let step = 0; step < 20; step += 1) await view.user.advanceTime(16);
   };
   const offset = (): number | undefined => refs.box?.getScroll()?.offset.row;
-  refs.go?.focus();
-  await settle();
+  if (way === "code") {
+    refs.go?.focus();
+    await settle();
+  }
   refs.box?.scrollTo(99);
   await settle();
   const end = offset();
@@ -55,48 +59,45 @@ async function scrolledToEnd(kind: Kind, onPress: (target: DirectHandle) => void
   return { view, refs, settle, offset, end };
 }
 
-describe.each(["field", "button"] as const)(
-  "focus moved to a %s above the scrolled part",
-  (kind) => {
-    afterEach(unmountAll);
+/** Scrolls to the end, then moves the focus to the target at the top by `way`. */
+async function moveUp(kind: Kind, way: Way, options?: { preventScroll: boolean }) {
+  const move = (target: DirectHandle): void => target.focus(options);
+  const box = await scrolledToEnd(kind, way, (target) => {
+    if (way === "press") move(target);
+    else if (way === "later") setTimeout(() => move(target), 50);
+  });
+  if (way !== "code") await box.view.user.press(box.view.getByRole("button", { name: "go" }));
+  else if (box.refs.target !== null) move(box.refs.target);
+  if (way === "later") await new Promise((resolve) => setTimeout(resolve, 80));
+  await box.settle();
+  return box;
+}
 
-    it("stays where it is scrolled with preventScroll", async () => {
-      const { refs, settle, offset, end } = await scrolledToEnd(kind, () => undefined);
-      refs.target?.focus({ preventScroll: true });
-      await settle();
-      expect(offset()).toBe(end);
-    });
-
-    it("stays with preventScroll while the focus is still on the pressed button", async () => {
-      const { view, refs, settle, offset, end } = await scrolledToEnd(kind, () => undefined);
-      await view.user.press(view.getByRole("button", { name: "go" }));
-      await settle();
-      refs.target?.focus({ preventScroll: true });
-      await settle();
-      expect(offset()).toBe(end);
-    });
-
-    it("shows its whole box when a press handler moves the focus, as in a browser", async () => {
-      const { view, settle, offset } = await scrolledToEnd(kind, (target) => target.focus());
-      await view.user.press(view.getByRole("button", { name: "go" }));
-      await settle();
-      expect(offset()).toBe(0);
-    });
-
-    it("stays when a press handler moves the focus with preventScroll", async () => {
-      const { view, settle, offset, end } = await scrolledToEnd(kind, (target) =>
-        target.focus({ preventScroll: true }),
-      );
-      await view.user.press(view.getByRole("button", { name: "go" }));
-      await settle();
-      expect(offset()).toBe(end);
-    });
-
-    it("shows its whole box when the program moves the focus", async () => {
-      const { refs, settle, offset } = await scrolledToEnd(kind, () => undefined);
-      refs.target?.focus();
-      await settle();
-      expect(offset()).toBe(0);
-    });
-  },
+const WAYS = (["field", "button"] as const).flatMap((kind) =>
+  (["press", "later", "code"] as const).map((way) => [kind, way] as const),
 );
+
+describe.each(WAYS)("focus moved to a %s above the scrolled part (%s)", (kind, way) => {
+  afterEach(unmountAll);
+
+  it("shows its whole box, as in a browser", async () => {
+    const { offset } = await moveUp(kind, way);
+    expect(offset()).toBe(0);
+  });
+
+  it("stays where it is scrolled with preventScroll", async () => {
+    const { offset, end } = await moveUp(kind, way, { preventScroll: true });
+    expect(offset()).toBe(end);
+  });
+});
+
+describe("a press that only takes the focus", () => {
+  afterEach(unmountAll);
+
+  it("leaves the box where it is scrolled", async () => {
+    const { view, settle, offset, end } = await scrolledToEnd("button", "press", () => undefined);
+    await view.user.press(view.getByRole("button", { name: "go" }));
+    await settle();
+    expect(offset()).toBe(end);
+  });
+});

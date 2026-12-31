@@ -52,6 +52,10 @@ export class InputInteractionPublicationState {
   constructor(registries: InputInteractionRegistries, limits: InputInteractionArtifactLimits) {
     this.#registries = registries;
     this.#limits = limits;
+    // Focus that comes back to a node is a new move, even with no commit in between.
+    registries.focus.watchLeaving((node) => {
+      if (node === this.#revealedFocus) this.#revealedFocus = null;
+    });
   }
 
   /**
