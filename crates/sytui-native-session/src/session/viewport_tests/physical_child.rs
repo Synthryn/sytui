@@ -190,18 +190,17 @@ fn wait_for_pty_hangup() -> Result<(), String> {
 fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     use std::io::Read;
     use std::os::unix::net::UnixStream;
-    use std::sync::mpsc::sync_channel;
 
     let output_hook = OutputDelayHook::new();
     output_hook.armed.store(false, Ordering::Release);
     let restoration_hook = crate::terminal::RestorationHook::new();
     restoration_hook.armed.store(false, Ordering::Release);
-    let session = Arc::new(NativeSession::with_event_limit_and_stalled_output(
+    let session = NativeSession::with_event_limit_and_stalled_output(
         8,
         Arc::clone(&output_hook),
         Arc::clone(&restoration_hook),
-    ));
-    let route_generation = check_physical_terminal(&session)?;
+    );
+    check_physical_terminal(&session)?;
     acquire_then_release_then_reacquire(&session, &output_hook)?;
 
     let sgr_disable_writes_before = count_sgr_disables(&output_hook.transcript());
@@ -223,34 +222,21 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
 
     wait_for_pty_hangup()?;
 
-    let route_session = Arc::clone(&session);
-    let (started, started_rx) = sync_channel(1);
-    let route_update = std::thread::spawn(move || {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the receiver may already be gone; its side owns the outcome"
-        )]
-        let _ = started.send(());
-        route_session.bind_host_route_witness_handle(Some(NativeHostRouteWitness {
-            route: String::from("ssh"),
-            route_generation: String::from("pty-host-2"),
-            epoch: String::from("2"),
-        }))
-    });
-    started_rx.recv().map_err(|_| String::from("route update did not start"))?;
-    if !matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)) {
-        return Err(String::from("mouse write did not hold dispatch through output"));
+    if count_sgr_disables(&output_hook.transcript()) == 0 {
+        return Err(String::from("release command did not reach the physical writer"));
     }
-    {
-        let state =
-            session.state.lock().map_err(|_| String::from("session state lock was poisoned"))?;
-        if count_sgr_disables(&output_hook.transcript()) == 0 {
-            return Err(String::from("release command did not reach the physical writer"));
-        }
-        if state.input_parser.route_generation() != route_generation {
-            return Err(String::from("route advanced while mouse write held dispatch"));
-        }
+    if session.wake_dispatch.try_lock().is_err() {
+        return Err(String::from("the mouse write holds up the host"));
     }
+    let next_route = NativeHostRouteWitness {
+        route: String::from("ssh"),
+        route_generation: String::from("pty-host-2"),
+        epoch: String::from("2"),
+    };
+    session
+        .bind_host_route_witness_handle(Some(next_route.clone()))
+        .map_err(|error| format!("route update during the write: {}", error.message()))?;
+    let route_generation = check_physical_terminal(&session)?;
 
     output_hook.release.wait();
     let write_error = match completion.wait_handle() {
@@ -269,9 +255,11 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
         ));
     }
     let transcript_after_release = output_hook.transcript();
-    let route_error = route_update
-        .join()
-        .map_err(|_| String::from("route update thread panicked"))?
+    let route_error = session
+        .bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+            route_generation: String::from("pty-host-3"),
+            ..next_route
+        }))
         .err()
         .ok_or_else(|| String::from("route update succeeded after terminal write failure"))?;
     if route_error.message() != write_error.message() {
