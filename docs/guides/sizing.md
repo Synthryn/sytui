@@ -140,3 +140,4 @@ they should start at the left, say `justify-start`.
 Text has one body size. With Kitty graphics it is drawn smaller than a web page's 16 px body text
 usually looks, because a row is as high as the terminal's font makes it: there is no text size
 setting, so change the terminal's font size. `text-lg` and up take two or more rows.
+With `text: "terminal"` all text is drawn in the terminal's own font, as large as its cells.
