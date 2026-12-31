@@ -96,7 +96,7 @@ enum Answers {
     /// None came in time, so it is not asked.
     Never,
     /// The app is closing and asks nothing more.
-    Ended { answered: bool },
+    Ended { ignored: bool },
 }
 
 /// Whether the footer may be somewhere else than the last answers told.
@@ -137,9 +137,15 @@ pub(super) struct SizeCheck {
 }
 
 impl SizeCheck {
-    /// Whether tmux has answered such a question.
-    const fn was_answered(&self) -> bool {
-        matches!(self.answers, Answers::Now | Answers::Before | Answers::Ended { answered: true })
+    /// Whether the terminal was asked and has never answered. One that was asked nothing here may
+    /// well answer other questions.
+    const fn was_ignored(&self) -> bool {
+        match self.answers {
+            Answers::Unknown => self.unanswered_since_ms.is_some(),
+            Answers::Never => true,
+            Answers::Now | Answers::Before => false,
+            Answers::Ended { ignored } => ignored,
+        }
     }
 
     /// Whether the last write's answers are still to come.
@@ -627,7 +633,7 @@ impl NativeTerminal {
         if matches!(footer.check.answers, Answers::Ended { .. }) {
             return;
         }
-        let answered = footer.check.was_answered();
+        let ignored = footer.check.was_ignored();
         let waited = footer.check.waits();
         if waited {
             footer.give_up_on_answers();
@@ -635,20 +641,20 @@ impl NativeTerminal {
             footer.forget_blank_rows();
             footer.check.drop_questions();
         }
-        footer.check.answers = Answers::Ended { answered };
+        footer.check.answers = Answers::Ended { ignored };
         if waited {
             self.ask_for_repaint();
         }
     }
 
-    /// How much of `most` a terminal that has answered such questions still gets for its last answers,
-    /// `None` for one that has not. One question may have been without an answer for a while already.
+    /// How much of `most` the terminal still gets for its last answers, `None` for one that never
+    /// answered about the footer. One question may have been without an answer for a while already.
     pub(in crate::terminal) fn footer_answer_wait(&self, most: Duration) -> Option<Duration> {
         let check = &self.split_footer.as_ref()?.check;
         let waited = check
             .unanswered_since_ms
             .map_or(0, |since| self.runtime_now_ms().saturating_sub(since));
-        check.was_answered().then(|| most.saturating_sub(Duration::from_millis(waited)))
+        (!check.was_ignored()).then(|| most.saturating_sub(Duration::from_millis(waited)))
     }
 
     /// Let `ms` go by, and what is due then happen.
