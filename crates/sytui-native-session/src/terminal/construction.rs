@@ -388,7 +388,7 @@ impl NativeTerminal {
         self.restoration_owner.set_hook(hook);
     }
 
-    /// The host no longer waits for this terminal to open, so writes may wait for it.
+    /// The host has the session, so from now on writes may wait for the terminal.
     pub(crate) fn finish_opening(&self) {
         if let NativeTerminalBackend::Physical { session, .. } = &self.backend {
             session.io().finish_opening();
