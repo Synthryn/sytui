@@ -96,7 +96,7 @@ function rowContent(
 ): ReactNode[] {
   const { item } = result;
   const secondary = (className: string): string =>
-    highlighted ? cn(className, "text-ring-foreground") : className;
+    highlighted ? cn(className, "text-focus-foreground") : className;
   return [
     createElement(
       "div",

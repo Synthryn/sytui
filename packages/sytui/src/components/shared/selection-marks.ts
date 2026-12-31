@@ -52,7 +52,7 @@ function fill(state: MarkState, rest: string): string {
 function surface(state: MarkState, drawing: Drawing, rest: string): string {
   if (state.isFocusVisible !== true) return fill(state, rest);
   return drawing === "cells"
-    ? "bg-ring text-ring-foreground"
+    ? "bg-focus text-focus-foreground"
     : // The inner half stays in sight where a neighbouring row paints over the outer one.
       `${fill(state, rest)} ring-2 ring-ring inset-ring-2 inset-ring-ring`;
 }
@@ -137,7 +137,7 @@ export function radioMark(state: MarkState, drawing: Drawing): ReactElement {
 
 function thumbColor(state: MarkState, drawing: Drawing): string {
   if (state.isDisabled) return "bg-border";
-  if (state.isFocusVisible === true && drawing === "cells") return "bg-ring-foreground";
+  if (state.isFocusVisible === true && drawing === "cells") return "bg-focus-foreground";
   if (state.isReadOnly === true) return "bg-muted-foreground";
   // With pixels the track shows all round the knob, so a white one stands out even on a white card.
   if (state.isSelected && drawing === "pixels") {

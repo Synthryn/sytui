@@ -134,7 +134,7 @@ function rowButtons(row: {
   };
   // The chevron has a colour of its own, which would stay on the focused row's fill.
   const onFocusFill = row.values.isFocusVisible
-    ? { className: "self-center text-ring-foreground" }
+    ? { className: "self-center text-focus-foreground" }
     : {};
   return provide(ButtonContext, {
     slots: {

@@ -22,7 +22,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { ThumbTravelContext, useThumbPlacement } from "./cell-thumb.ts";
+import { ThumbTravelContext, useThumbPlacement, type ThumbTone } from "./cell-thumb.ts";
 import { thumbKeys, useTrackPointer } from "./slider-input.ts";
 import { createSlotContext, provide, Provider, useContextProps } from "../shared/slots.ts";
 import { percent } from "../shared/color.ts";
@@ -69,7 +69,7 @@ const SLIDER_VERTICAL_CLASS_NAME = "flex flex-col w-full items-center";
 const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-border";
 const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
 const SLIDER_THUMB_CLASS_NAME =
-  "text-foreground data-[hovered]:text-ring data-[dragging]:text-ring data-[focus-visible]:text-ring data-[disabled]:text-foreground/60";
+  "text-foreground data-[hovered]:text-ring data-[dragging]:text-ring data-[focus-visible]:text-focus data-[disabled]:text-foreground/60";
 const SLIDER_OUTPUT_CLASS_NAME = "text-foreground text-end";
 
 /**
@@ -371,8 +371,10 @@ export interface SliderThumbProps extends RenderProps<SliderThumbRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
-const thumbTone = (values: SliderThumbRenderProps): "ring" | "foreground" =>
-  values.isHovered || values.isDragging || values.isFocusVisible ? "ring" : "foreground";
+const thumbTone = (values: SliderThumbRenderProps): ThumbTone => {
+  if (values.isFocusVisible) return "focus";
+  return values.isHovered || values.isDragging ? "ring" : "foreground";
+};
 
 export function SliderThumb(props: SliderThumbProps): ReactElement {
   const {

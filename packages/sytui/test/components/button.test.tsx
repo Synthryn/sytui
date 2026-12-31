@@ -366,35 +366,33 @@ describe("Button in a column", () => {
   });
 });
 
+const line = (text: string): ReactElement => h("div", null, text);
+
+/** The rows of a `Button` with `h-auto` around `lines` lines of text. */
+const sized = async (
+  size: "small" | "default" | "large" | "icon",
+  renderer: "cell" | "kitty",
+  lines: number,
+): Promise<number> => {
+  const words = Array.from({ length: lines }, (_, index) => line(index === 0 ? "A" : "B"));
+  await mount(
+    h(
+      "div",
+      { className: "flex flex-col items-start pt-4" },
+      h(Button, { size, className: "h-auto" }, h("div", { className: "flex flex-col" }, ...words)),
+    ),
+    { renderer, columns: 30, rows: 12 },
+  );
+  const { height } = boxOf("button");
+  await unmountAll();
+  return height;
+};
+
 describe('Button with className="h-auto"', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await unmountAll();
   });
-
-  const line = (text: string): ReactElement => h("div", null, text);
-  const sized = async (
-    size: "small" | "default" | "large" | "icon",
-    renderer: "cell" | "kitty",
-    lines: number,
-  ): Promise<number> => {
-    const words = Array.from({ length: lines }, (_, index) => line(index === 0 ? "A" : "B"));
-    await mount(
-      h(
-        "div",
-        { className: "flex flex-col items-start pt-4" },
-        h(
-          Button,
-          { size, className: "h-auto" },
-          h("div", { className: "flex flex-col" }, ...words),
-        ),
-      ),
-      { renderer, columns: 30, rows: 12 },
-    );
-    const { height } = boxOf("button");
-    await unmountAll();
-    return height;
-  };
 
   it.each(["cell", "kitty"] as const)(
     "grows with its content and keeps a row above and below it (%s route)",

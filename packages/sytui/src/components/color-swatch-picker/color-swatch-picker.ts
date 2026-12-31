@@ -200,7 +200,7 @@ export interface ColorSwatchPickerItemProps extends RenderProps<ColorSwatchPicke
 }
 
 const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME =
-  "flex px-[8px] rounded-lg data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[disabled]:[opacity:0.4]";
+  "flex px-[8px] rounded-lg data-[focus-visible]:bg-focus data-[focus-visible]:text-focus-foreground data-[disabled]:[opacity:0.4]";
 
 /** With pixels the focus is the shared ring round the swatch, not a fill behind it. */
 const PIXEL_ITEM_CLASS_NAME =

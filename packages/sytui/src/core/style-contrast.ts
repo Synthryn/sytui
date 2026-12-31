@@ -89,6 +89,7 @@ const TEXT_PAIRS = [
   ["muted-foreground", "card"],
   ["muted-foreground", "muted"],
   ["ring-foreground", "ring"],
+  ["focus-foreground", "focus"],
   ["foreground", "hover"],
   ["sidebar-foreground", "sidebar"],
   ["sidebar-primary-foreground", "sidebar-primary"],
@@ -103,6 +104,8 @@ const NON_TEXT_PAIRS = [
   ["input", "card"],
   ["ring", "background"],
   ["ring", "card"],
+  ["focus", "background"],
+  ["focus", "card"],
   ["sidebar-border", "sidebar"],
   ["sidebar-ring", "sidebar"],
 ] as const;

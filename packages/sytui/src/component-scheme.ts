@@ -13,6 +13,13 @@ const ROOT_SCOPE = 0;
 const SCHEME_VARIABLE = "--sytui-color-scheme";
 const RING = "--color-ring";
 const RING_TEXT = "--color-ring-foreground";
+const FOCUS = "--color-focus";
+const FOCUS_TEXT = "--color-focus-foreground";
+/** The fills of focus and the ring, each with the text written on it. */
+const TEXT_ON = [
+  [RING, RING_TEXT],
+  [FOCUS, FOCUS_TEXT],
+] as const;
 const REFERENCE = /var\(\s*(--[^\s,()]+)/gu;
 /** A whole `var()` call: its name and fallback, which may call a colour function. */
 const VAR_CALL = /var\(\s*(--[^\s,()]+)\s*(?:,((?:[^()]|\([^()]*\))*))?\)/gu;
@@ -124,28 +131,48 @@ function themeReads(
   };
 }
 
+type ComponentVariable = keyof typeof DEFAULT_COMPONENT_THEME;
+
+/** Whether `value` is one the library itself gives the token `name`. */
+const builtIn = (name: ComponentVariable, value: string): boolean =>
+  value === DEFAULT_COMPONENT_THEME[name] || value === LIGHT_COMPONENT_THEME[name];
+
+/**
+ * `variables` without the followers that only repeat the library's own color beside a source of
+ * their own, as a theme copied from `DEFAULT_COMPONENT_THEME` carries them along.
+ */
+function withoutCopiedFollowers(variables: Variables): Variables {
+  const copied = new Set<string>(
+    FOLLOWING_TOKENS.flatMap(([name, from]) =>
+      !builtIn(from, variables[from] ?? DEFAULT_COMPONENT_THEME[from]) &&
+      builtIn(name, variables[name] ?? "")
+        ? [name]
+        : [],
+    ),
+  );
+  return copied.size === 0
+    ? variables
+    : Object.fromEntries(Object.entries(variables).filter(([name]) => !copied.has(name)));
+}
+
 /**
  * The following tokens of a place that declares `declared`: each takes its source's color there,
  * unless `declared` or the application's `@theme` names the token itself. A value that is the
- * library's own, as `componentThemeCss()` writes it, names nothing.
+ * library's own, or the `var()` of its source, as `componentThemeCss()` writes them, names nothing.
  */
 function followers(source: ReadonlyMap<string, string>) {
-  const own = (name: (typeof FOLLOWING_TOKENS)[number][number]): boolean => {
+  const written = new Set(FOLLOWING_TOKENS.map(([name, from]) => `${name}:var(${from})`));
+  const own = (name: ComponentVariable): boolean => {
     const value = source.get(name);
-    return (
-      value !== undefined &&
-      value !== DEFAULT_COMPONENT_THEME[name] &&
-      value !== LIGHT_COMPONENT_THEME[name]
-    );
+    return value !== undefined && !builtIn(name, value) && !written.has(`${name}:${value}`);
   };
   return (declared: Variables, fromSource = false, above?: ReadonlySet<string>): Variables =>
     Object.fromEntries(
       FOLLOWING_TOKENS.flatMap(([name, from]) => {
-        const named = own(name) && source.get(name) !== `var(${from})`;
         const set = declared[from] ?? (fromSource && own(from) ? source.get(from) : undefined);
         if (
           set === undefined ||
-          named ||
+          own(name) ||
           above?.has(name) === true ||
           declared[name] !== undefined
         ) {
@@ -158,21 +185,29 @@ function followers(source: ReadonlyMap<string, string>) {
 }
 
 /**
- * The text color a ring set by `variables` takes, unless one is declared there or by the
- * application in either scheme.
+ * The text colors that a ring or a focus fill set by `variables` takes, unless one is declared there
+ * or by the application in either scheme. The focus fill of a place that does not name its own is the
+ * ring's, and takes the ring's text with it (see `followers`).
  */
-function ringTexts(
+function fillTexts(
   source: ReadonlyMap<string, string>,
   application: (scheme: ColorScheme) => Variables,
 ): (variables: Variables, compiled: boolean) => Variables {
-  const authored =
-    source.has(RING_TEXT) || RING_TEXT in application("dark") || RING_TEXT in application("light");
-  return (variables, compiled) => {
-    if (authored || RING_TEXT in variables) return {};
-    const ring = colorOf(RING, variables, source, compiled);
-    const text = ring === undefined ? null : readableTextOn(ring);
-    return text === null ? {} : { [RING_TEXT]: text };
-  };
+  const open = TEXT_ON.filter(
+    ([, text]) =>
+      !source.has(text) && !(text in application("dark")) && !(text in application("light")),
+  );
+  return (variables, compiled) =>
+    Object.fromEntries(
+      open.flatMap(([fill, text]) => {
+        const value = variables[fill] ?? (compiled ? source.get(fill) : undefined);
+        // What `componentThemeCss()` writes for the focus fill names no color of its own.
+        if (text in variables || value === undefined || value === `var(${RING})`) return [];
+        const color = colorOf(fill, variables, source, compiled);
+        const readable = color === undefined ? null : readableTextOn(color);
+        return readable === null ? [] : [[text, readable]];
+      }),
+    );
 }
 
 /** The engine paints selected text from the root scope, which compiled classes never reach. */
@@ -186,14 +221,19 @@ function selectionOf(source: ReadonlyMap<string, string>): Variables {
 }
 
 /**
- * The text color for a ring that 16 colours draw as another one, whoever named that text: what
- * reads on the authored ring need not read on the entry it falls to.
+ * The text color for a ring or focus fill that 16 colours draw as another one, whoever named that
+ * text: what reads on the authored color need not read on the entry it falls to.
  */
-function drawnRingText(variables: Variables, source: ReadonlyMap<string, string>): Variables {
-  const ring = variables[RING] === undefined ? undefined : colorOf(RING, variables, source, true);
-  const drawn = ring === undefined ? null : ansi16Drawn(ring);
-  const text = drawn === null ? null : readableTextOn(drawn);
-  return text === null ? {} : { [RING_TEXT]: text };
+function drawnFillText(variables: Variables, source: ReadonlyMap<string, string>): Variables {
+  return Object.fromEntries(
+    TEXT_ON.flatMap(([fill, text]) => {
+      const color =
+        variables[fill] === undefined ? undefined : colorOf(fill, variables, source, true);
+      const drawn = color === undefined ? null : ansi16Drawn(color);
+      const readable = drawn === null ? null : readableTextOn(drawn);
+      return readable === null ? [] : [[text, readable]];
+    }),
+  );
 }
 
 /** The component tokens of `scheme` that an `@theme` source leaves to the defaults. */
@@ -208,12 +248,58 @@ function schemeTokens(
   return (scheme) => tokens[scheme];
 }
 
+/** What the root declares in a scheme, apart from the theme variables classes ask for. */
+function rootDeclarations(
+  source: ReadonlyMap<string, string>,
+  application: (scheme: ColorScheme) => Variables,
+  rootVariables: Variables,
+): {
+  /** What the application declares in `scheme`, with what follows from it. */
+  readonly applied: (scheme: ColorScheme, above?: ReadonlySet<string>) => Variables;
+  /** `sixteen`: the terminal draws 16 colours. */
+  readonly declaredIn: (scheme: ColorScheme, sixteen: boolean) => Record<string, string>;
+} {
+  const tokens = schemeTokens(source);
+  const follow = followers(source);
+  const fillText = fillTexts(source, application);
+  const selection = selectionOf(source);
+  const applied = (scheme: ColorScheme, above?: ReadonlySet<string>): Variables => {
+    const own = application(scheme);
+    const texts = fillText(own, true);
+    return { ...texts, ...follow({ ...own, ...texts }, true, above) };
+  };
+  return {
+    applied,
+    declaredIn: (scheme, sixteen) => {
+      const followed = applied(scheme);
+      return {
+        ...(scheme === "dark" ? {} : Object.fromEntries(tokens(scheme))),
+        ...selection,
+        ...application(scheme),
+        ...followed,
+        ...rootVariables,
+        ...(sixteen
+          ? drawnFillText(
+              {
+                ...Object.fromEntries(tokens(scheme)),
+                ...application(scheme),
+                ...followed,
+                ...rootVariables,
+              },
+              source,
+            )
+          : {}),
+      };
+    },
+  };
+}
+
 /**
  * Gives the component tokens the values of the scheme in force: the terminal's at the root, and a
  * `ThemeProvider`'s own `mode` below it. A token declared by the application's `@theme` or theme,
  * or by an enclosing provider, keeps that value. `application` is what the app declares in each
- * scheme; it and `rootVariables` are declared at the root. A ring color set without its text color
- * gets black or white text, since the default text suits only the default ring.
+ * scheme; it and `rootVariables` are declared at the root. A ring or focus color set without its
+ * text color gets black or white text, since the default text suits only the default colors.
  *
  * Class programs carry the theme variables they read; `declare` names those read otherwise. The
  * root scope then declares their values from `themeValues`, below everything else.
@@ -242,26 +328,14 @@ export function createComponentScheme(
   const source = declarationsOf(theme);
   const tokens = schemeTokens(source);
   const follow = followers(source);
-  const ringText = ringTexts(source, application);
-  const selection = selectionOf(source);
+  const fillText = fillTexts(source, application);
   const scopes = new Map<number, Scope>();
   // The compiled defaults are the dark set, so a dark start declares only the application's own.
   let rootScheme: ColorScheme = "dark";
   let sixteenColors = false;
-  const declaredBy = (scheme: ColorScheme): Record<string, string> => ({
-    ...(scheme === "dark" ? {} : Object.fromEntries(tokens(scheme))),
-    ...selection,
-    ...application(scheme),
-    ...ringText(application(scheme), true),
-    ...follow(application(scheme), true),
-    ...rootVariables,
-    ...(sixteenColors
-      ? drawnRingText(
-          { ...Object.fromEntries(tokens(scheme)), ...application(scheme), ...rootVariables },
-          source,
-        )
-      : {}),
-  });
+  const { applied, declaredIn } = rootDeclarations(source, application, rootVariables);
+  const declaredBy = (scheme: ColorScheme): Record<string, string> =>
+    declaredIn(scheme, sixteenColors);
   const rootOf = (scheme: ColorScheme): Record<string, string> => ({
     ...themed.values(),
     ...declaredBy(scheme),
@@ -280,29 +354,37 @@ export function createComponentScheme(
   }: ThemeScopeUpdate): Record<string, string> => {
     const own = modeOf(variables);
     const above = declaredAbove(scopes, source, parentScopeId);
-    const declared = { ...variables, ...((own ?? above.mode ?? rootScheme) === "dark" && dark) };
-    const textAbove = above.names.has(RING_TEXT);
-    const ownRingText = textAbove ? {} : ringText(declared, false);
-    // A provider that names a source changes what follows it here, unless one above named the follower.
-    const followed = follow(declared, false, above.names);
-    if (own === undefined) return { ...followed, ...declared, ...ownRingText };
-    const keepsRingText = textAbove || above.ring;
-    const inherited = [...tokens(own), ...Object.entries(application(own))].filter(
-      ([name]) => !above.names.has(name) && !(keepsRingText && name === RING_TEXT),
+    const declared = withoutCopiedFollowers({
+      ...variables,
+      ...((own ?? above.mode ?? rootScheme) === "dark" && dark),
+    });
+    const texts = Object.fromEntries(
+      Object.entries(fillText(declared, false)).filter(([name]) => !above.names.has(name)),
     );
+    // A provider that names a source changes what follows it here, unless one above named the follower.
+    const followed = follow({ ...declared, ...texts }, false, above.names);
+    if (own === undefined) return { ...followed, ...declared, ...texts };
+    // A color named above keeps its text, and what follows it, under a mode of this provider's own.
+    const kept = new Set(above.names);
+    if (above.ring) kept.add(RING_TEXT);
+    for (const [fill, text] of TEXT_ON) if (above.names.has(fill)) kept.add(text);
+    for (const [name, from] of FOLLOWING_TOKENS) if (kept.has(from)) kept.add(name);
+    const inherited = [
+      ...tokens(own),
+      ...Object.entries(application(own)),
+      ...Object.entries(applied(own, above.names)),
+    ].filter(([name]) => !kept.has(name));
     return {
       ...Object.fromEntries(inherited),
-      ...(keepsRingText ? {} : ringText(application(own), true)),
-      ...follow(application(own), true, above.names),
       ...followed,
       ...declared,
-      ...ownRingText,
+      ...texts,
     };
   };
   const send = (scope: Scope, always: boolean): void => {
     const { scopeId, parentScopeId } = scope.update;
     const own = variablesOf(scope.update);
-    const variables = sixteenColors ? { ...own, ...drawnRingText(own, source) } : own;
+    const variables = sixteenColors ? { ...own, ...drawnFillText(own, source) } : own;
     scope.values = variables;
     const sent = JSON.stringify(variables);
     if (!always && sent === scope.sent) return;

@@ -23,6 +23,8 @@ export const COMPONENT_TOKENS = [
   "input",
   "ring",
   "ring-foreground",
+  "focus",
+  "focus-foreground",
   "hover",
   "destructive",
   "destructive-foreground",
@@ -70,6 +72,8 @@ export const DEFAULT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}
     "--color-input": "#71717a",
     "--color-ring": "#a5b4fc",
     "--color-ring-foreground": "#18181b",
+    "--color-focus": "#a5b4fc",
+    "--color-focus-foreground": "#18181b",
     "--color-hover": "#4a4a54",
     "--color-destructive": "#f87171",
     "--color-destructive-foreground": "#18181b",
@@ -116,6 +120,8 @@ export const LIGHT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}`,
     "--color-input": "#81818b",
     "--color-ring": "#1f5cdb",
     "--color-ring-foreground": "#ffffff",
+    "--color-focus": "#1f5cdb",
+    "--color-focus-foreground": "#ffffff",
     "--color-hover": "#acacba",
     "--color-destructive": "#b91c1c",
     "--color-destructive-foreground": "#ffffff",
@@ -157,10 +163,14 @@ const SHAPE_AND_MOTION_THEME: Readonly<Record<`--${string}`, string>> = Object.f
 });
 
 /**
- * Tokens that take the value of another one where the application names that one and not them: code
- * keeps the colors of an app's own `--color-ring` and `--color-warning`.
+ * Tokens that take the value of another one where the application names that one and not them: the
+ * fill of focus and the text on it are the ring's, a sidebar's ring is that fill where an app names
+ * it, and code keeps the colors of an app's own `--color-ring` and `--color-warning`.
  */
 export const FOLLOWING_TOKENS = [
+  ["--color-focus", "--color-ring"],
+  ["--color-focus-foreground", "--color-ring-foreground"],
+  ["--color-sidebar-ring", "--color-focus"],
   ["--color-code-keyword", "--color-ring"],
   ["--color-code-number", "--color-warning"],
 ] as const;
@@ -170,14 +180,19 @@ export function componentThemeCss(
 ): string {
   const ring = overrides["--color-ring"];
   const ringText = ring === undefined ? null : readableTextOn(ring);
+  const focus = overrides["--color-focus"];
+  const focusText = focus === undefined ? null : readableTextOn(focus);
   const following = FOLLOWING_TOKENS.filter(([, from]) => overrides[from] !== undefined);
   const values = {
     ...DEFAULT_COMPONENT_THEME,
     ...SHAPE_AND_MOTION_THEME,
-    // The default keyword color is the ring's own, so a ring declared after this text reaches it.
+    // These defaults are the ring's own, so a ring declared after this text reaches them.
     "--color-code-keyword": "var(--color-ring)",
+    "--color-focus": "var(--color-ring)",
+    "--color-focus-foreground": "var(--color-ring-foreground)",
     ...Object.fromEntries(following.map(([name, from]) => [name, `var(${from})`])),
     ...(ringText === null ? {} : { "--color-ring-foreground": ringText }),
+    ...(focusText === null ? {} : { "--color-focus-foreground": focusText }),
     ...overrides,
   };
   const lines = Object.entries(values).map(([name, value]) => `  ${name}: ${value};`);

@@ -19,7 +19,7 @@ export function useFieldHeld(tall: boolean, props: StateProps): string {
       : `bg-primary/30 text-foreground ${tall ? "border-primary/30" : ""}`;
   if (props["data-focus-visible"] !== "true") return "";
   if (pixels) return "outline-2 -outline-offset-2 outline-ring";
-  return tall ? "border-ring" : "bg-ring text-ring-foreground underline";
+  return tall ? "border-ring" : "bg-focus text-focus-foreground underline";
 }
 
 /** The mark of a `Checkbox`, `Radio` or `Switch`: the first thing inside the control. */
@@ -32,7 +32,7 @@ export function useMarkHeld(selected: boolean, props: StateProps): string {
   if (props["data-focus-visible"] !== "true") return "";
   return pixels
     ? "*:first:ring-2 *:first:ring-ring *:first:inset-ring-2 *:first:inset-ring-ring"
-    : "*:first:bg-ring! *:first:text-ring-foreground!";
+    : "*:first:bg-focus! *:first:text-focus-foreground!";
 }
 
 /**

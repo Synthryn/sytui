@@ -626,7 +626,8 @@ The component tokens are shadcn/ui's: `background`, `foreground`, `card`,
 `sidebar` family (`sidebar`, `sidebar-foreground`, `sidebar-primary`,
 `sidebar-primary-foreground`, `sidebar-accent`, `sidebar-accent-foreground`,
 `sidebar-border`, `sidebar-ring`). SyTUI adds `hover` (the row under the
-pointer), `ring-foreground` (text on a focused row), `success` (added lines,
+pointer), `focus` and `focus-foreground` (the fill of a focused control and the text on it),
+`ring-foreground` (the default of `focus-foreground`), `success` (added lines,
 positive marks), `code-keyword` and `code-number` (keywords, types and tags, and numbers
 and constants, in code; a theme that sets `ring` or `warning` and not these gives
 code that color) and `scrim` (the layer dimming the page behind a modal; its alpha is the
@@ -659,6 +660,12 @@ the theme's `text` and `surface` unless the theme names it.
 
 A `ring` color set anywhere without `ring-foreground` gets black or white text,
 whichever reads better on it.
+
+On plain cells a focused button of one row, list row, tab, toggle, field or calendar day is filled.
+`focus` is that fill and `focus-foreground` the text on it. They are `ring` and `ring-foreground`
+unless the theme names them; a `focus` without `focus-foreground` gets black or white text. Rings,
+outlines and the borders of focused three-row fields stay `ring`. A `Sidebar` fills with `sidebar-ring`,
+which a theme that names `focus` and not `sidebar-ring` gets from `focus`.
 
 Styles come from class names. A rule in `tailwind.theme` whose selector has none is logged at
 start as `sytui.tailwind.rule-never-applies`, with its selector and line.

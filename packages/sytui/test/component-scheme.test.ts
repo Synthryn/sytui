@@ -32,10 +32,11 @@ const provider = (scopeId: number, parentScopeId: number, variables: Variables) 
 const LIGHT = { "--sytui-color-scheme": "light" };
 const DARK = { "--sytui-color-scheme": "dark" };
 
-// A scope that names a ring gives it to the keywords of code as well.
-const keyword = (ring: Variables | string): Variables => ({
-  "--color-code-keyword": typeof ring === "string" ? ring : (ring["--color-ring"] ?? ""),
-});
+// A scope that names a ring gives it to the keywords of code and to the fill of focus as well.
+const followers = (ring: Variables | string): Variables => {
+  const color = typeof ring === "string" ? ring : (ring["--color-ring"] ?? "");
+  return { "--color-code-keyword": color, "--color-focus": color };
+};
 
 describe("component tokens and the terminal's scheme", () => {
   it("gives the root the light set on a light terminal and takes it back on a dark one", () => {
@@ -106,7 +107,11 @@ describe("component tokens and the terminal's scheme", () => {
 
     it("reads on the ring of an `@theme` source in both schemes", () => {
       const { scheme, scopes } = schemeOver("@theme { --color-ring: var(--r); --r: #eeeeee; }");
-      expect(scopes.get(0)).toEqual({ [RING_TEXT]: "#000000", ...keyword("#eeeeee") });
+      expect(scopes.get(0)).toEqual({
+        [RING_TEXT]: "#000000",
+        "--color-focus-foreground": "#000000",
+        ...followers("#eeeeee"),
+      });
       scheme.follow("light");
       expect(scopes.get(0)).toHaveProperty(RING_TEXT, "#000000");
       scheme.apply(provider(1, 0, LIGHT));
@@ -116,17 +121,27 @@ describe("component tokens and the terminal's scheme", () => {
     it("keeps the text color the application declares", () => {
       const { scheme, scopes } = schemeOver("@theme { --color-ring-foreground: red; }");
       scheme.apply(provider(1, 0, PALE));
-      expect(scopes.get(1)).toEqual({ ...PALE, ...keyword(PALE) });
+      expect(scopes.get(1)).toEqual({ ...PALE, ...followers(PALE) });
     });
 
     it("follows the ring of each provider, and an enclosing provider's text color wins", () => {
       const { scheme, scopes } = schemeOver("");
       scheme.apply(provider(1, 0, PALE));
       scheme.apply(provider(2, 1, DEEP));
-      expect(scopes.get(1)).toEqual({ ...PALE, ...keyword(PALE), [RING_TEXT]: "#000000" });
-      expect(scopes.get(2)).toEqual({ ...DEEP, ...keyword(DEEP), [RING_TEXT]: "#ffffff" });
+      expect(scopes.get(1)).toEqual({
+        ...PALE,
+        ...followers(PALE),
+        [RING_TEXT]: "#000000",
+        "--color-focus-foreground": "#000000",
+      });
+      expect(scopes.get(2)).toEqual({
+        ...DEEP,
+        ...followers(DEEP),
+        [RING_TEXT]: "#ffffff",
+        "--color-focus-foreground": "#ffffff",
+      });
       scheme.apply(provider(1, 0, { ...PALE, [RING_TEXT]: "red" }));
-      expect(scopes.get(2)).toEqual({ ...DEEP, ...keyword(DEEP) });
+      expect(scopes.get(2)).toEqual({ ...DEEP, ...followers(DEEP) });
     });
 
     it("leaves an enclosing provider's ring and its text together under a new mode", () => {
@@ -135,6 +150,43 @@ describe("component tokens and the terminal's scheme", () => {
       scheme.apply(provider(2, 1, LIGHT));
       expect(scopes.get(2)).not.toHaveProperty("--color-ring");
       expect(scopes.get(2)).not.toHaveProperty(RING_TEXT);
+    });
+  });
+
+  describe("the fill of focus", () => {
+    const FOCUS = "--color-focus";
+    const FOCUS_TEXT = "--color-focus-foreground";
+
+    it("takes its own text where only the fill is named, and leaves the ring", () => {
+      const { scheme, scopes } = schemeOver("");
+      scheme.apply(provider(1, 0, { [FOCUS]: "#eeeeee" }));
+      expect(scopes.get(1)).toEqual({
+        [FOCUS]: "#eeeeee",
+        [FOCUS_TEXT]: "#000000",
+        "--color-sidebar-ring": "#eeeeee",
+      });
+    });
+
+    it("is the sidebar's too where the theme names no ring of its own for it", () => {
+      const { scheme, scopes } = schemeOver("");
+      scheme.apply(provider(1, 0, { [FOCUS]: "#eeeeee" }));
+      scheme.apply(provider(2, 0, { [FOCUS]: "#eeeeee", "--color-sidebar-ring": "red" }));
+      expect(scopes.get(1)).toHaveProperty("--color-sidebar-ring", "#eeeeee");
+      expect(scopes.get(2)).toHaveProperty("--color-sidebar-ring", "red");
+    });
+
+    it("follows the ring of a theme copied from the default one", () => {
+      const { scheme, scopes } = schemeOver("");
+      scheme.apply(provider(1, 0, { ...DEFAULT_COMPONENT_THEME, "--color-ring": "#eeeeee" }));
+      expect(scopes.get(1)).toHaveProperty(FOCUS, "#eeeeee");
+    });
+
+    it("stays an enclosing provider's under a new mode", () => {
+      const { scheme, scopes } = schemeOver("");
+      scheme.apply(provider(1, 0, { "--color-ring": "#eeeeee" }));
+      scheme.apply(provider(2, 1, LIGHT));
+      expect(scopes.get(2)).not.toHaveProperty(FOCUS);
+      expect(scopes.get(2)).not.toHaveProperty(FOCUS_TEXT);
     });
   });
 
