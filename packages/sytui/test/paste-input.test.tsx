@@ -391,7 +391,7 @@ describe.each([
     await handle.whenIdle();
     await waitForInput(stdin);
     /** All in one turn, so that everything waits behind the first chunk. */
-    const send = (...chunks: readonly string[]): void => {
+    const send = (...chunks: readonly (string | Uint8Array)[]): void => {
       for (const chunk of chunks) stdin.emit("data", Buffer.from(chunk));
     };
     return { handle, box, send };
@@ -409,10 +409,90 @@ describe.each([
     await handle.waitUntilExit();
   });
 
+  // Family emoji of 25 bytes, so that the cuts fall inside its characters.
+  const family = "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}\u200d\u{1f466}";
+  it.each([1, 2, 3, 5, 9, 24])(
+    "keeps text whole that is cut into chunks of %i bytes",
+    async (size) => {
+      const { handle, box, send } = await messageBox();
+      const text = `a${family}é中b`.repeat(4);
+      const bytes = Buffer.from(text);
+      const chunks = Array.from({ length: Math.ceil(bytes.length / size) }, (__, index) =>
+        bytes.subarray(index * size, (index + 1) * size),
+      );
+      send(...chunks, "\u0003", ...chunks);
+      await vi.waitFor(() => expect(box).toEqual({ draft: text, cleared: [text] }));
+      handle.exit();
+      await handle.waitUntilExit();
+    },
+  );
+
+  it.each([
+    ["the start mark", ["x\u001b[20", "0~a\u0003b\u001b[201~"]],
+    ["the end mark", ["x\u001b[200~a\u0003b\u001b[20", "1~"]],
+    ["both marks, and Ctrl+C on its own", ["x\u001b[2", "00~a", "\u0003", "b\u001b[201", "~"]],
+  ])("does not press Ctrl+C from a paste with %s cut in two", async (__, chunks) => {
+    const { handle, box, send } = await messageBox();
+    // A key first, so that the paste waits and is read together.
+    send("\u001b[D", ...chunks, "y");
+    await vi.waitFor(() => expect(box.draft.endsWith("y")).toBe(true));
+    await handle.whenIdle();
+    expect(box).toEqual({ draft: "xaby", cleared: [] });
+    handle.exit();
+    await handle.waitUntilExit();
+  });
+
   it("clears with the first of two and ends with the second", async () => {
     const { handle, box, send } = await messageBox();
     send(LONG, "\u0003", "\u0003");
     await handle.waitUntilExit();
     expect(box.cleared).toEqual([LONG]);
+  });
+});
+
+describe("text behind a key that opens a field", () => {
+  it.each([
+    ["and Ctrl+C", "\u0003"],
+    ["and no Ctrl+C", ""],
+  ])("goes to that field, with keys %s", async (_, last) => {
+    const stdin = new TestInput();
+    let typed = "";
+    let closed = 0;
+    const App = () => {
+      const [shown, setShown] = useState(1);
+      const [value, setValue] = useState("");
+      typed = value;
+      const onKeyDown = (event: DirectKeyEvent): void => {
+        setShown((count) => count + Number(event.key === "F2"));
+        closed += Number(event.ctrlKey);
+      };
+      const field = createElement("input", {
+        key: "field",
+        autoFocus: true,
+        value,
+        onChange: setValue,
+      });
+      const start = createElement(
+        "view",
+        { key: "start", focusable: true, autoFocus: true },
+        "start",
+      );
+      return createElement("view", { onKeyDown }, [start, field].slice(0, shown));
+    };
+    const handle = run(createElement(App), {
+      advanced: { ...appOptions(stdin, new TestOutput()).advanced, interrupts: { enabled: false } },
+    });
+    await handle.whenIdle();
+    await waitForInput(stdin);
+    // The arrows fill a read each, so that the text is not read together with the key.
+    const arrows = "\u001b[C".repeat(1_300);
+    for (const chunk of ["\u001b[C", "\u001bOQ", arrows, arrows, "text", last]) {
+      stdin.emit("data", Buffer.from(chunk));
+    }
+    await vi.waitFor(() => expect([typed, closed]).toEqual(["text", last.length]), {
+      timeout: 5_000,
+    });
+    handle.exit();
+    await handle.waitUntilExit();
   });
 });
