@@ -285,10 +285,9 @@ impl NativeTerminal {
         (self.identity.default_foreground(), self.identity.default_background())
     }
 
-    /// Measured cell size from the XTWINOPS geometry probe, independent of Kitty
-    /// admission; `None` until a valid observation exists for this route.
-    /// The cell size the terminal answered, else the one its window size report implies, so
-    /// layout without graphics has the same proportions as layout with them.
+    /// The cell size the terminal answered to the XTWINOPS geometry probe, independent of Kitty
+    /// admission, else the one its window size report implies, so layout without graphics has the
+    /// same proportions as layout with them. `None` until one of them has been observed.
     pub(crate) fn observed_cell_pixels(&self) -> Option<sytui_engine::PixelDimensions> {
         let answered = match self.geometry_probe.as_ref() {
             Some(probe) => probe.cell_dimensions(),

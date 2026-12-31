@@ -24,6 +24,7 @@ use crate::{
 #[cfg(feature = "unsent-mutations")]
 mod class;
 
+/// The publication one record is bound to.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct InspectionWitness {
     pub(crate) transaction: u64,

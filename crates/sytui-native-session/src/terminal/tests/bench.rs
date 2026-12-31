@@ -1,4 +1,5 @@
-//! Kitty-route wire-byte and commit-time benchmark (`cargo test --release -p sytui-native-session --lib kitty_bench -- --ignored --nocapture`).
+//! Kitty-route wire-byte and commit-time benchmark:
+//! `cargo test --release -p sytui-native-session --lib kitty_bench -- --ignored --nocapture`
 //!
 //! Dashboard scrolling is not replayed: every scroll uploads new images and the
 //! injected terminal never answers Kitty queries, so the bridge's reply budget ends the run.

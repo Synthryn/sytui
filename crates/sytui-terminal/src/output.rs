@@ -9,11 +9,10 @@ const MAX_CSI_BYTES: usize = 16;
 pub(crate) const RESET_STYLE: &[u8] = b"\x1b[0m";
 pub(crate) const END_SYNCHRONIZED_OUTPUT: &[u8] = b"\x1b[?2026l";
 pub(crate) const SHOW_CURSOR: &[u8] = b"\x1b[?25h";
-/// OSC 112: return the terminal's cursor colour to its configured default.
 /// OSC 111: return the background to the colour the terminal is configured with.
 pub(crate) const RESET_BACKGROUND_COLOR: &[u8] = b"\x1b]111\x1b\\";
+/// OSC 112: return the terminal's cursor colour to its configured default.
 pub(crate) const RESET_CURSOR_COLOR: &[u8] = b"\x1b]112\x1b\\";
-/// DECSCUSR 0: return the cursor to the shape the terminal is configured with.
 /// DECSTBM without parameters: the scroll region is the whole screen again.
 pub(crate) const RESET_SCROLL_REGION: &[u8] = b"\x1b[r";
 /// DEC private mode 69 off: no left and right margins.

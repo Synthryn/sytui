@@ -1,4 +1,5 @@
-//! Inherited and subtree-wide retained styles: `color`, `caret-color`, `filter`, text emphasis, the direction and the glyph profile.
+//! Inherited and subtree-wide retained styles: `color`, `caret-color`, `filter`, text emphasis, the
+//! direction and the glyph profile.
 //!
 //! Every node keeps its resolved foreground (`RetainedNode::resolved_foreground`): its own
 //! `foreground` unless that is absent or `inherit`, then its parent's. It also keeps the `filter`

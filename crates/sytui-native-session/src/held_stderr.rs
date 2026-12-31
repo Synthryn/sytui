@@ -27,8 +27,9 @@ const FILE_LIMIT: u64 = 8 * LIMIT;
 const TRIM_INTERVAL: Duration = Duration::from_secs(2);
 
 // Each line it reads replaces what this process has changed on the terminal since the last one; one
-// cut short by the death does not count. The restore bytes go out first: the shell may already be drawing its next prompt. Then, at once,
-// the line mode, and last the held bytes, their lines ending in CR LF in case the mode stays.
+// cut short by the death does not count. The restore bytes go out first: the shell may already be
+// drawing its next prompt. Then, at once, the line mode, and last the held bytes, their lines
+// ending in CR LF in case the mode stays.
 //
 // The line mode is touched only where no shell's line editor can be waiting for input: the app
 // shared its process group with its parent (a script or a package runner, not a job-control shell's

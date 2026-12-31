@@ -2,9 +2,9 @@
 //!
 //! PNG samples are expanded (including tRNS) and 16-bit samples use their high
 //! byte. Gamma and ICC profiles are ignored: pixels stay in their sample space. A
-//! JPEG's EXIF orientation is applied, so pixels come out as the picture is to be seen. APNG uses its default image only. Baseline
-//! and progressive JPEG support grayscale, RGB and YCbCr; CMYK/YCCK are rejected
-//! rather than applying an ambiguous print-color conversion.
+//! JPEG's EXIF orientation is applied, so pixels come out as the picture is to be seen. APNG uses
+//! its default image only. Baseline and progressive JPEG support grayscale, RGB and YCbCr;
+//! CMYK/YCCK are rejected rather than applying an ambiguous print-color conversion.
 //!
 //! Limits may tighten, but never exceed, the engine's hard admission bounds.
 //! PNG decoder scratch/metadata allocations have a separate 32 MiB ceiling;
