@@ -5,7 +5,7 @@ import {
   readableTextOn,
 } from "../../core/style-contrast.ts";
 import { cn } from "../../jsx/class-names.ts";
-import { useDrawing, useFewColors, useNoColor } from "../../react/root-context.ts";
+import { useSixteenColorCells } from "../../react/root-context.ts";
 import { useThemeValues } from "../../theme-provider/theme-colors.ts";
 
 /**
@@ -14,10 +14,7 @@ import { useThemeValues } from "../../theme-provider/theme-colors.ts";
  * is so, but the brackets and cues of that case already stand.
  */
 export function useLostFills(): boolean {
-  const cells = useDrawing() === "cells";
-  const few = useFewColors();
-  const none = useNoColor();
-  return cells && few && !none;
+  return useSixteenColorCells();
 }
 
 /** Hover and press where their fill is lost. Focus keeps a fill of a hue of its own. */
