@@ -73,6 +73,8 @@ function fallen(values: string): boolean {
   return fill === null || fill === undefined || surfaces.includes(fill);
 }
 
+const UNREAD: readonly string[] = [];
+
 /** The focus colour of a set of rows. */
 const RINGS = {
   page: ["ring", ["--color-ring"]],
@@ -82,9 +84,10 @@ const RINGS = {
 /** The classes that mark the states of a row where their fills are lost; empty elsewhere. */
 export function useRowMarks(selection: keyof typeof SELECTIONS = "page"): string {
   const lost = useLostFills();
-  const values = useThemeValues(SELECTIONS[selection]);
+  // With more colours the theme says nothing here, and its changes must not draw every row again.
+  const values = useThemeValues(lost ? SELECTIONS[selection] : UNREAD);
   const [ring, names] = RINGS[selection];
-  const color = useThemeValues(names);
+  const color = useThemeValues(lost ? names : UNREAD);
   if (!lost) return "";
   const marks = `${LOST_HOVER} ${rowFocusFill(ring, color)}`;
   // A line tells a focused selected row from the other focused rows.
