@@ -1,5 +1,6 @@
 //! Every line written to the scrollback stays there once, in order, whatever the footer does.
 
+use crate::terminal::split_footer::asked::NOTICE_MS;
 use std::fmt::Write as _;
 use std::sync::atomic::AtomicBool;
 
@@ -231,14 +232,29 @@ impl Inline {
 
     /// The terminal changes size; the app has not heard of it yet.
     fn reshape(&mut self, columns: u16, rows: u16) {
+        self.rest();
+        self.tell_device(columns, rows);
+        self.screen.resize(columns, rows);
+    }
+
+    /// The app's terminal device has the size; the session has not heard of it yet.
+    fn tell_device(&mut self, columns: u16, rows: u16) {
         let NativeTerminalBackend::Injected { platform, .. } = &self.terminal.backend else {
             panic!("an injected terminal");
         };
         platform.set_size(TerminalSize::new(columns, rows)).expect("size");
-        self.screen.resize(columns, rows);
+    }
+
+    /// Time goes by after the last write, if the app has heard of the size the screen has.
+    fn rest(&mut self) {
+        if self.screen.size() == self.terminal.told_dimensions() {
+            self.terminal.pass_time_for_test(NOTICE_MS);
+            self.drain();
+        }
     }
 
     fn resize(&mut self, columns: u16, rows: u16) {
+        self.rest();
         self.terminal.resize(columns, rows).expect("resize");
         self.screen.resize(columns, rows);
         self.width = columns;
@@ -547,10 +563,12 @@ fn resizing_a_tall_footer_keeps_every_line() {
             let overflowed_back = 8 * columns.div_ceil(COLUMNS) > ROWS;
             each(|inline| {
                 // How many rows below a caret tmux dropped is not known, so the blank ones may be
-                // more than are taken up again. Kitty adds blank ones where it gets taller.
+                // more than are taken up again. Kitty adds blank ones where it gets taller, and Ghostty
+                // too with the caret above its last row.
                 inline.gaps = match inline.screen.terminal {
                     Emulated::Tmux => caret.is_some(),
                     Emulated::Kitty => rows != ROWS,
+                    Emulated::Ghostty => caret.is_some() && rows != ROWS,
                     _ => false,
                 };
                 inline.write(6);

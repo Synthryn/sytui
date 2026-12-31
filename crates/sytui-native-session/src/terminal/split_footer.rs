@@ -6,6 +6,7 @@
 
 mod asked;
 mod bytes;
+mod climb;
 mod cut;
 mod overlay;
 mod place;
@@ -312,7 +313,7 @@ impl SplitFooter {
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
         self.settle(&mut out, size);
         // The lines go between those rows and the footer.
-        self.check.pass_blank_rows();
+        self.pass_blank_rows();
         if std::mem::take(&mut self.stale) > 0 {
             self.above = self.above.max(Above::LinesFurtherUp);
         }
@@ -413,6 +414,10 @@ impl SplitFooter {
             // A row the terminal wrapped goes on below: what is written over that would be part of it.
             csi(&mut out, u32::from(taken - 1), 'B');
             out.extend_from_slice(b"\r\n");
+            if !self.stands(size) && self.follows() {
+                // It can have more rows than are known for certain.
+                self.clear_below(&mut out);
+            }
         }
         self.check.drop_questions();
         // Whatever borrows the terminal next draws here, so the footer is placed afresh.
@@ -460,7 +465,9 @@ impl NativeTerminal {
     /// The terminal changed to the size the session has now.
     pub(super) fn note_split_footer_resize(&mut self) {
         let size = self.terminal_dimensions();
+        let now = self.runtime_now_ms();
         if let Some(footer) = &mut self.split_footer {
+            footer.doubt_rows(size, true, now);
             footer.resized(size);
             footer.check.note_resize();
         }
@@ -556,12 +563,19 @@ impl NativeTerminal {
             if live == size && !footer.check.waits() {
                 let rest = footer.take_rest(size);
                 footer.check.pay_frame();
-                let asks = footer.asks();
-                let bytes = cut::joined(rest, footer.frame(size, frame));
-                let asks = asks || footer.asks();
+                let asked = footer.asks();
+                // The rest of a write that was cut short puts the cursor in its place itself.
+                let mut start =
+                    if rest.is_empty() { footer.back_to_caret(now) } else { Vec::new() };
+                let bytes = footer.frame(size, frame);
+                if bytes.is_empty() {
+                    start.clear();
+                }
+                let bytes = cut::joined(rest, cut::joined(start, bytes));
+                let asks = asked || footer.asks();
                 let mut bytes = footer.checked(bytes, asks, told, now);
                 footer.probe(&mut bytes, size.1, told, now);
-                return bytes;
+                return footer.at_once(bytes);
             }
             footer.check.owe_frame();
             // Laid out for a size the terminal no longer has: it would be drawn over rows the
@@ -659,6 +673,10 @@ impl NativeTerminal {
         if bytes.is_empty() {
             return Ok(());
         }
+        let bytes = match &self.split_footer {
+            Some(footer) => footer.at_once(bytes),
+            None => bytes,
+        };
         // Before the write: a terminal that does not take it to the end may show the other screen.
         self.note_changes();
         // Colours and moves can make many times their length of short rows.
@@ -678,12 +696,16 @@ impl NativeTerminal {
             let footer = terminal.footer_mut().ok_or_else(|| {
                 BindingError::invalid_state("native terminal is not a split footer")
             })?;
+            // It can be ahead of the session, which has yet to hear of the size.
+            footer.doubt_rows(size, false, now);
             let rest = footer.take_rest(size);
             let asked = footer.asks();
+            let start = if rest.is_empty() { footer.back_to_caret(now) } else { Vec::new() };
             let mut bytes = operation(footer, size);
             let asks = asked || footer.asks();
             if !bytes.is_empty() {
                 footer.park(&mut bytes, !asks);
+                bytes = cut::joined(start, bytes);
             }
             let bytes = footer.checked(cut::joined(rest, bytes), asks, told, now);
             terminal.write_split_bytes(bytes, cancel)

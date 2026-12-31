@@ -107,6 +107,22 @@ pub(super) fn to_line_start(out: &mut Vec<u8>, rows: usize) {
     }
 }
 
+/// Go back by `cells` cells of a line from the last column of the screen row the cursor is on: to the
+/// row that starts `cells` cells before, or the one after it, whatever the screen's width is. The
+/// terminal goes on at the end of the row before: Kitty with a backspace (`backspaces`), others in DEC
+/// mode 45 (see `SplitFooter::climb_by_cells`).
+pub(super) fn back_by_cells(out: &mut Vec<u8>, cells: u16, backspaces: bool) {
+    if cells == 0 {
+        return;
+    }
+    out.extend_from_slice(b"\x1b[9999C");
+    if backspaces {
+        out.extend(std::iter::repeat_n(b'\x08', usize::from(cells)));
+    } else {
+        csi(out, u32::from(cells), 'D');
+    }
+}
+
 /// Append `line` with the page's `background` under every cell that names none of its own: a style
 /// that goes back to the terminal's background goes back to the page's.
 fn push_on_page(out: &mut Vec<u8>, line: &[u8], background: &[u8]) {
@@ -228,9 +244,16 @@ impl PaintedRow {
         self.cells.clear();
     }
 
-    /// Forget what is past `columns`.
+    /// The row was drawn on a screen of `columns`: what goes past its edge is written over the last cell.
     pub(super) fn cut(&mut self, columns: u16) {
-        self.cells.truncate(usize::from(columns));
+        let columns = usize::from(columns);
+        if self.cells.len() > columns {
+            let shown = self.cells.last().copied().unwrap_or_default();
+            self.cells.truncate(columns);
+            if let Some(edge) = self.cells.last_mut() {
+                *edge = shown;
+            }
+        }
     }
 
     /// Record `text` written from `column` on, and return its columns.
@@ -430,6 +453,22 @@ fn address(parameters: &[u8]) -> Option<(u16, u16)> {
         if text.is_empty() { Some(1_u16) } else { text.parse().ok() }
     };
     Some((value(row)?.saturating_sub(1), value(column)?.saturating_sub(1)))
+}
+
+/// `bytes` as a single synchronized block, without those inside.
+pub(super) fn one_block(bytes: &[u8]) -> Vec<u8> {
+    let (begin, end) = (super::BEGIN_SYNCHRONIZED, super::END_SYNCHRONIZED);
+    let mut out = Vec::with_capacity(begin.len() + bytes.len() + end.len());
+    out.extend_from_slice(begin);
+    let mut rest = bytes;
+    while let Some(at) = rest.windows(begin.len()).position(|piece| piece == begin || piece == end)
+    {
+        out.extend_from_slice(&rest[..at]);
+        rest = &rest[at + begin.len()..];
+    }
+    out.extend_from_slice(rest);
+    out.extend_from_slice(end);
+    out
 }
 
 /// Whether `frame` leaves the cursor on a caret, or `None` when it does not touch it. A caret drawn

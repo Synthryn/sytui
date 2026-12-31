@@ -92,10 +92,25 @@ impl Run {
             0 => 1,
             _ => self.numbers.between(1, self.inline.width),
         };
+        let column =
+            if self.late_widths && self.loses_first_column() { column.max(2) } else { column };
         match self.numbers.between(0, 2) {
             0 => "\x1b[?25l".to_owned(),
             _ => format!("\x1b[{row};{column}H\x1b[?25h"),
         }
+    }
+
+    /// Whether nothing can find a caret in the first column again: `WezTerm` moves it a row up when the
+    /// width changes and does not say so. Only from the foot of the screen is there a way back.
+    fn loses_first_column(&self) -> bool {
+        let footer = self.inline.terminal.split_footer.as_ref().expect("footer");
+        self.inline.screen.terminal == Emulated::WezTerm && !footer.stays_at_the_foot()
+    }
+
+    /// Whether a write was cut short in `WezTerm`: the cursor can be in the first column then, too.
+    fn is_cut_in_wezterm(&self) -> bool {
+        let footer = self.inline.terminal.split_footer.as_ref().expect("footer");
+        self.inline.screen.terminal == Emulated::WezTerm && footer.rest.is_some()
     }
 
     fn resize(&mut self, columns: u16, rows: u16) {
@@ -119,7 +134,7 @@ impl Run {
         let mut wide = self.inline.width;
         for _ in 0..changes {
             self.rows = self.numbers.between(4, 20);
-            if self.late_widths {
+            if self.late_widths && !self.is_cut_in_wezterm() {
                 wide = self.numbers.between(12, 60);
             }
             self.steps.push(format!("{wide}x{}, untold", self.rows));
@@ -225,7 +240,7 @@ impl Run {
         }
         self.inline.terminal.rewrite_above(&self.lines, &self.lines, 0, &cancel).expect("rewrite");
         let output = self.inline.terminal.take_output(usize::MAX).expect("output");
-        self.inline.screen.apply(&output);
+        self.inline.read(&output);
         if output.windows(4).any(|bytes| bytes == b"\x1b[3J") {
             self.inline.written.clone_from(&self.lines);
         }
@@ -407,10 +422,16 @@ fn resizes_tmux_tells_of_too_late_lose_no_line() {
     }
 }
 
-/// The same with widths tmux tells of too late: it has wrapped the footer by the time it reads a write.
+/// The same with widths the app is told of too late: the terminal has wrapped the footer by the time it
+/// reads a write. Only a terminal that is asked for its size can be known to have done so.
 #[test]
-fn widths_tmux_tells_of_too_late_lose_no_line() {
-    for seed in (0..RUNS).chain([1913, 1992, 9394, 22_071, 27_867, 35_109, 39_533, 39_704]) {
+fn widths_told_too_late_lose_no_line() {
+    for terminal in [Emulated::Ghostty, Emulated::WezTerm, Emulated::Tmux] {
+        for seed in 0..RUNS {
+            finish(Run { late_widths: true, ..Run::new(terminal, seed) });
+        }
+    }
+    for seed in [1913, 1992, 9394, 22_071, 27_867, 35_109, 39_533, 39_704] {
         finish(Run { late_widths: true, ..Run::new(Emulated::Tmux, seed) });
     }
 }

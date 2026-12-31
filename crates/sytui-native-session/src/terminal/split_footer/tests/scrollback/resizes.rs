@@ -123,6 +123,83 @@ fn a_rewrite_leaves_alone_what_the_terminal_may_have_cut() {
     inline.check();
 }
 
+/// `WezTerm` applies a synchronized block as one, and what follows it a moment later.
+#[test]
+fn a_resize_at_the_end_of_a_synchronized_block_keeps_every_line() {
+    let mut inline = Inline::new(false, 3, Emulated::WezTerm);
+    for (from, to) in [(50, 79), (50, 31), (40, 41)] {
+        inline.resize(from, ROWS);
+        inline.paint(3, None);
+        let line = inline.line("item");
+        inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+        let output = inline.terminal.take_output(usize::MAX).expect("output");
+        let end = b"\x1b[?2026l";
+        let block = output.windows(end.len()).rposition(|piece| piece == end).expect("a block");
+        let (block, rest) = output.split_at(block + end.len());
+        inline.screen.apply(block);
+        inline.screen.resize(to, ROWS);
+        inline.read(rest);
+        inline.resize(to, ROWS);
+        inline.paint(3, None);
+        assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
+    }
+}
+
+/// A frame and a print bring blocks of their own, and the terminal takes sixteen bytes at a time.
+#[test]
+fn a_write_taken_in_parts_is_a_single_synchronized_block_in_wezterm() {
+    let (begin, end) = ("\x1b[?2026h", "\x1b[?2026l");
+    let mut inline = Inline::new(false, 3, Emulated::WezTerm);
+    inline.write(6);
+    let clock = inline.terminal.runtime_kitty_clock.clone();
+    let NativeTerminalBackend::Injected { io, .. } = &inline.terminal.backend else {
+        panic!("an injected terminal");
+    };
+    io.read_slowly(16, clock);
+    let lines: Vec<String> = (0..400).map(|_| inline.line("item")).collect();
+    inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+    let print = inline.terminal.take_output(usize::MAX).expect("output");
+    inline.read(&print);
+    let frame = format!("{begin}\x1b[2J\x1b[H{FOOTER}{end}");
+    inline.send_frame(&frame).expect("frame");
+    let frame = inline.terminal.take_output(usize::MAX).expect("output");
+    inline.read(&frame);
+    for write in [print, frame] {
+        let write = String::from_utf8(write).expect("text");
+        assert!(write.starts_with(begin) && write.ends_with(end), "{write:?}");
+        assert_eq!((write.matches(begin).count(), write.matches(end).count()), (1, 1), "{write:?}");
+    }
+    assert_eq!(names(&inline.screen), inline.written);
+}
+
+/// The app closes with an answer still to come, and the screen has changed in the meantime.
+#[test]
+fn the_last_prints_of_a_closing_app_keep_every_line_without_an_answer() {
+    for terminal in [Emulated::Tmux, Emulated::Ghostty, Emulated::WezTerm] {
+        for (columns, rows) in [(COLUMNS, 7), (16, ROWS), (COLUMNS, 20)] {
+            let mut inline = Inline::new(false, 3, terminal);
+            inline.write(12);
+            inline.reshape(COLUMNS, ROWS + 1);
+            inline.terminal.resize(COLUMNS, ROWS + 1).expect("resize");
+            let line = inline.line("item");
+            inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+            let output = inline.terminal.take_output(usize::MAX).expect("output");
+            inline.screen.apply(&output);
+            inline.screen.answers.clear();
+            inline.screen.resize(columns, rows);
+            assert!(inline.terminal.footer_holds_operation());
+            inline.terminal.end_footer_answers();
+            for _ in 0..3 {
+                assert!(!inline.terminal.footer_holds_operation());
+                let line = inline.line("item");
+                inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+            }
+            inline.drain();
+            assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
+        }
+    }
+}
+
 /// Each width moves a caret that stands past the text of its row somewhere else.
 #[test]
 fn a_caret_past_its_text_keeps_every_line_through_widths_without_a_frame() {
@@ -557,26 +634,72 @@ fn a_footer_that_grows_while_the_height_changes_leaves_only_what_tmux_holds_back
     }
 }
 
-/// The app closes with an answer still to come, and the screen has changed in the meantime.
+/// These wrap or drop rows before the app hears of a new size, and take lines back from the scrollback.
+const TOLD_LATE: [Emulated; 2] = [Emulated::Ghostty, Emulated::WezTerm];
+
+/// A shorter screen hides the first rows of a tall footer, and a taller one shows them again. They
+/// are erased once.
 #[test]
-fn the_last_prints_of_a_closing_app_keep_every_line_without_an_answer() {
-    for (columns, rows) in [(COLUMNS, 7), (16, ROWS), (COLUMNS, 20)] {
-        let mut inline = Inline::new(false, 3, Emulated::Tmux);
-        inline.write(12);
-        inline.terminal.set_footer_rows(4, &AtomicBool::new(false)).expect("taller");
-        let output = inline.terminal.take_output(usize::MAX).expect("output");
-        inline.screen.apply(&output);
-        inline.screen.answers.clear();
-        inline.screen.resize(columns, rows);
-        assert!(inline.terminal.footer_holds_operation());
-        inline.terminal.end_footer_answers();
-        for _ in 0..3 {
-            assert!(!inline.terminal.footer_holds_operation());
-            let line = inline.line("item");
-            inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+fn a_frame_read_by_a_screen_that_is_tall_again_keeps_the_line_above() {
+    for terminal in TOLD_LATE {
+        for anchor_cursor in ANCHORS {
+            let mut inline = Inline::new(anchor_cursor, 1, terminal);
+            inline.write(4);
+            inline.set_rows(6);
+            inline.resize(COLUMNS, 5);
+            inline.screen.resize(COLUMNS, ROWS);
+            inline.paint(5, None);
+            inline.resize(COLUMNS, ROWS);
+            inline.paint(6, None);
+            assert_eq!(names(&inline.screen), inline.written, "{terminal:?} {anchor_cursor}");
         }
-        inline.drain();
-        assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
+    }
+}
+
+/// A print read by a shorter screen pushes the footer's last rows off its foot. A screen that gets
+/// shorter still then drops blank rows there, and hides none of the footer's first ones.
+#[test]
+fn a_print_that_pushed_the_last_row_off_a_shorter_screen_keeps_every_line() {
+    for terminal in TOLD_LATE {
+        for count in [1, 2, 3] {
+            let mut inline = Inline::new(false, 0, terminal);
+            inline.set_rows(6);
+            inline.caret_column = 1;
+            inline.paint_blank(Some(0));
+            inline.screen.resize(COLUMNS, 7);
+            inline.write(count);
+            inline.resize(COLUMNS, 5);
+            inline.paint_blank(None);
+            inline.resize(COLUMNS, ROWS);
+            inline.paint_blank(None);
+            assert_eq!(names(&inline.screen), inline.written, "{terminal:?}, {count} lines");
+        }
+    }
+}
+
+/// A terminal that got narrower has wrapped the footer when it reads a print.
+#[test]
+fn a_print_read_by_a_narrower_screen_keeps_every_line() {
+    for terminal in [Emulated::Ghostty, Emulated::WezTerm, Emulated::Kitty] {
+        for caret in [None, Some(0), Some(1)] {
+            for (count, prints_first) in [(1, false), (3, false), (1, true), (3, true)] {
+                let mut inline = Inline::new(false, 3, terminal);
+                inline.write(6);
+                inline.paint(3, caret);
+                inline.screen.resize(25, ROWS);
+                inline.write(count);
+                if prints_first {
+                    inline.tell_device(25, ROWS);
+                    inline.write(1);
+                }
+                inline.resize(25, ROWS);
+                inline.paint(3, caret);
+                inline.write(1);
+                let shown = names(&inline.screen);
+                let case = format!("{terminal:?}, {caret:?}, {count} lines, {prints_first}");
+                assert_eq!(shown, inline.written, "{case}");
+            }
+        }
     }
 }
 

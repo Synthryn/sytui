@@ -26,6 +26,9 @@ impl SplitFooter {
         if moved.is_some() && self.loses_track(size) {
             self.above = Above::Unknown;
         }
+        if let Some((_, old_rows)) = moved.filter(|_| self.at_bottom) {
+            self.doubt_reach(old_rows);
+        }
         if self.stale > 0 {
             self.above = self.above.max(Above::LinesFurtherUp);
         }
@@ -64,7 +67,7 @@ impl SplitFooter {
         self.place(size);
         self.check.note_move();
         self.swap_kept_lines(replaced.len(), fresh);
-        self.check.pass_blank_rows();
+        self.pass_blank_rows();
         if self.reflow == Reflow::Tmux {
             csi(&mut out, u32::from(self.spare), 'A');
             for line in replaced.iter().rev() {
@@ -82,7 +85,7 @@ impl SplitFooter {
         // the foot, under one that stays where the rows end.
         let freed = foot_gap.map(|_| blank);
         self.spare = 0;
-        if bottom && self.reflow == Reflow::Tmux && (moved.is_some() || self.asks()) {
+        if bottom && self.reflow.tells_its_size() && (moved.is_some() || self.may_ask()) {
             self.ask_blank_rows(&mut out, height);
         } else if bottom {
             if foot_gap.is_none() && blank > 0 {

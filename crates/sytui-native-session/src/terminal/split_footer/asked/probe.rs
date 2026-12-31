@@ -3,7 +3,7 @@
 //! Its answer only tells that the pane has another size than the app was told. The doubt starts then,
 //! and the writes after that ask as they do for a resize.
 
-use super::super::SplitFooter;
+use super::super::{Reflow, SplitFooter};
 use super::{ANSWER_WAIT_MS, Answers, LOOK_AGAIN_MS, QUESTION, Size, SizeCheck};
 
 /// How long after a probe the next one may go out.
@@ -42,6 +42,7 @@ impl SplitFooter {
             || !quiet
             || now_ms < check.probe_due_ms
             || check.answers != Answers::Now
+            || self.reflow != Reflow::Tmux
             || !self.is_tall(rows)
             || !self.may_ask()
         {
