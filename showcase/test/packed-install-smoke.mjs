@@ -903,6 +903,15 @@ async function main() {
       env: environment,
       maxBuffer: 1_000_000,
     });
+    // An installed package starts from its own command.
+    const { stdout: help } = await execFileAsync(
+      npm.command,
+      [...npm.args, "exec", "--offline", "--", "sytui-showcase", "--help"],
+      { cwd: temporaryDirectory, env: environment, maxBuffer: 1_000_000 },
+    );
+    if (!help.startsWith("usage: sytui-showcase")) {
+      throw new Error("packed showcase command did not print its usage");
+    }
     await assertTypoPropRejected(temporaryDirectory, environment, nodeExecutable, typescriptCli);
     retainTemporaryDirectory = keepTemporaryDirectory;
   } finally {
