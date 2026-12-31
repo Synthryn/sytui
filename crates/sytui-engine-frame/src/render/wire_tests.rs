@@ -597,8 +597,8 @@ fn a_new_selection_colour_reaches_a_terminal_that_scrolls() {
                 ..scrolling((8, 2), true)
             });
         let page = screen(&["word".to_owned(), "next".to_owned()], 8, TextStyle::default());
-        let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
-        finish_frame(previous, 1, page, &options, paint, &mut FrameDiagnostics::default())
+        let snapshot = FramePaintSnapshot::new(PaintIR::new(), 0, None);
+        finish_frame(previous, 1, page, &options, snapshot, &mut FrameDiagnostics::default())
             .expect("frame")
     };
     let before = sent(None, 3);

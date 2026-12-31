@@ -6,8 +6,7 @@ use super::{
     AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
     AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT,
     FrameDiff, RESET_STYLE, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style,
-    color_code, fmt, push_clear, push_underline_style, readable_pair, sgr, style_sequence,
-    text_scale,
+    color_code, push_clear, push_underline_style, readable_pair, sgr, style_sequence, text_scale,
 };
 use super::{
     compact::is_hidden_word,
