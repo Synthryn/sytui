@@ -519,7 +519,8 @@ describe("a picker calendar in a low window on the pixel route", () => {
     const lines = view.frame().split("\n");
     const names = lines.findIndex((line) => /S\s+M\s+T\s+W\s+T\s+F\s+S/u.test(line));
     expect(names).toBeGreaterThan(0);
-    expect(lines.findIndex((line) => line.includes("30"))).toBeGreaterThan(names);
+    // The field above names the 30th too.
+    expect(lines.slice(names + 1).join("\n")).toMatch(/\b30\s+31\b/u);
     expect(view.focused()?.name).toContain("August 30");
   });
 });

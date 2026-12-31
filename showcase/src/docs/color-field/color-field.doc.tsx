@@ -177,6 +177,18 @@ const doc: ComponentDoc = {
       description: "Returns an error message (or several) for a colour that should be invalid.",
     },
     {
+      name: "name",
+      type: "string",
+      description:
+        "The key of the value in the data of an enclosing Form, and of its server errors.",
+    },
+    {
+      name: "validationBehavior",
+      type: '"native" | "aria"',
+      description:
+        "native (the default, or the Form's) holds an error back until blur, Enter or submit and blocks the submit; aria shows it live and never blocks.",
+    },
+    {
       name: "autoFocus",
       type: "boolean",
       default: "false",

@@ -41,9 +41,12 @@ function declaredProps(folder: string, name: string): ReadonlySet<string> {
   return new Set(checker.getPropertiesOfType(props).map((property) => property.name));
 }
 
-/** Props nearly every component takes, which a page need not list. */
+/**
+ * Props nearly every component takes, which a page need not list, and `onClick`, which is declared
+ * only so that its type error names `onPress`.
+ */
 const SHARED =
-  /^(?:id|ref|slot|style|className|children|autoFocus|excludeFromTabOrder|role)$|^aria-|^on(?:Press|Hover|Focus|Blur|KeyDown|KeyUp)/u;
+  /^(?:id|ref|slot|style|className|children|autoFocus|excludeFromTabOrder|role|onClick)$|^aria-|^on(?:Press|Hover|Focus|Blur|KeyDown|KeyUp)/u;
 
 function isDocModule(module: unknown): module is { default: ComponentDoc } {
   return typeof module === "object" && module !== null && "default" in module;

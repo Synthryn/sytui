@@ -93,7 +93,8 @@ describe("testing: waiting and input", () => {
     expect(view.frame()).toContain("HP- one");
     await view.user.pointer({ target: one, action: "up" });
     await view.user.pointer({ target: view.getByRole("button", { name: "two" }) });
-    await view.user.keyboard("{Shift+Tab}");
+    // After a click the first Tab only shows where the focus is.
+    await view.user.keyboard("{Shift+Tab}{Shift+Tab}");
     expect(view.frame()).toContain("--F one");
   });
 
