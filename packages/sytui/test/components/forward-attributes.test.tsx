@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { SytuiFrameAccessibility } from "../../src/facade-types.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
+import { CodeBlock } from "../../src/components/code-block/index.ts";
+import { DiffView } from "../../src/components/diff-view/index.ts";
+import { Markdown } from "../../src/components/markdown/index.ts";
 import { Dialog } from "../../src/components/dialog/index.ts";
 import { Link } from "../../src/components/link/index.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
@@ -175,6 +178,9 @@ const CASES: readonly (readonly [string, () => ReactElement])[] = [
         h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "a" }, "Apple"))),
       ),
   ],
+  ["Markdown", () => h(Markdown, { ...T, source: "Hello" })],
+  ["CodeBlock", () => h(CodeBlock, { ...T, code: "let a = 1;", language: "ts" })],
+  ["DiffView", () => h(DiffView, { ...T, oldText: "a\n", newText: "b\n" })],
   [
     "Table",
     () =>

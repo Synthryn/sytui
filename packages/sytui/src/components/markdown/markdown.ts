@@ -6,6 +6,7 @@ import { cn } from "../../jsx/class-names.ts";
 import { useDrawing, usePixelLayout } from "../../react/root-context.ts";
 import { HEADING_CELL_CLASS } from "../heading/heading.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { forwardedAttributes } from "../shared/props-render.ts";
 import type { CodeBlockProps } from "../code-block/index.ts";
 import {
   MARKDOWN_CLASSES,
@@ -30,6 +31,7 @@ export interface MarkdownRange {
 
 export interface MarkdownProps {
   id?: string;
+  "aria-label"?: string;
   /** The Markdown text: CommonMark plus GFM tables, task lists, strikethrough and autolinks. */
   source: string;
   /** The source may still grow; only its trailing open blocks are parsed again. Default `MARKDOWN_DEFAULTS.streaming`. */
@@ -284,7 +286,9 @@ export function Markdown(props: MarkdownProps): ReactElement {
   return createElement(
     "div",
     {
+      ...forwardedAttributes(merged),
       ...(merged.id === undefined ? {} : { id: merged.id }),
+      "aria-label": merged["aria-label"],
       ref,
       className: cn(classes.root, merged.className),
       "data-markdown": "document",

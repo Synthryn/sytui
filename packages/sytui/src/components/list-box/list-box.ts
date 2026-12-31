@@ -173,6 +173,7 @@ const ListBoxOption = memo(function ListBoxOption(props: {
                   drag: {
                     ...dnd.dragButtonProps(node.key),
                     variant: "quiet",
+                    className: "self-center",
                     size: "small",
                     excludeFromTabOrder: true,
                   },

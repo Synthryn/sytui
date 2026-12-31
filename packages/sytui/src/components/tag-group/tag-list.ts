@@ -99,12 +99,17 @@ function TagRow(props: {
   const label = `${tagString(locale, "remove")} ${node.textValue}`.trim();
   const buttons = provide(ButtonContext, {
     slots: {
-      [DEFAULT_SLOT]: { variant: "quiet", size: "small", excludeFromTabOrder: true },
+      [DEFAULT_SLOT]: {
+          variant: "quiet",
+          size: "small",
+          className: "self-center",
+          excludeFromTabOrder: true,
+        },
       remove: {
         variant: "quiet",
         size: "small",
         // The tag's own padding and gap already space the sign.
-        className: "px-0",
+        className: "self-center px-0",
         excludeFromTabOrder: true,
         "aria-label": label,
         isDisabled: item.values.isDisabled || remove === undefined,

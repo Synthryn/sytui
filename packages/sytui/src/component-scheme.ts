@@ -1,4 +1,8 @@
-import { DEFAULT_COMPONENT_THEME, LIGHT_COMPONENT_THEME } from "./components/shared/tokens.ts";
+import {
+  DEFAULT_COMPONENT_THEME,
+  FOLLOWING_TOKENS,
+  LIGHT_COMPONENT_THEME,
+} from "./components/shared/tokens.ts";
 import { readableTextOn } from "./core/style-contrast.ts";
 import type { ThemeScopeUpdate } from "./theme-provider/index.ts";
 import type { ThemeColorSource } from "./theme-provider/theme-colors.ts";
@@ -34,15 +38,16 @@ function declarationsOf(theme: string): ReadonlyMap<string, string> {
 }
 
 /**
- * The ring color `variables` lead to, through any `var()`. Without `compiled`, a ring that only the
+ * The color `variables` lead `start` to, through any `var()`. Without `compiled`, a color that only the
  * `@theme` source sets is not theirs and gives `undefined`.
  */
-function ringOf(
+function colorOf(
+  start: string,
   variables: Variables,
   source: ReadonlyMap<string, string>,
   compiled: boolean,
 ): string | undefined {
-  let name = RING;
+  let name = start;
   let own = compiled;
   // The bound ends a cycle.
   for (let hops = 0; hops < 8; hops += 1) {
@@ -73,7 +78,8 @@ function declaredAbove(
     for (const name of Object.keys(at.update.variables)) names.add(name);
     for (const name of Object.keys(at.update.dark ?? {})) names.add(name);
     mode ??= modeOf(at.update.variables);
-    ring ||= ringOf({ ...at.update.variables, ...at.update.dark }, source, false) !== undefined;
+    ring ||=
+      colorOf(RING, { ...at.update.variables, ...at.update.dark }, source, false) !== undefined;
   }
   return { names, mode, ring };
 }
@@ -116,6 +122,39 @@ function themeReads(
       return true;
     },
   };
+}
+
+/**
+ * The following tokens of a place that declares `declared`: each takes its source's color there,
+ * unless `declared` or the application's `@theme` names the token itself. A value that is the
+ * library's own, as `componentThemeCss()` writes it, names nothing.
+ */
+function followers(source: ReadonlyMap<string, string>) {
+  const own = (name: (typeof FOLLOWING_TOKENS)[number][number]): boolean => {
+    const value = source.get(name);
+    return (
+      value !== undefined &&
+      value !== DEFAULT_COMPONENT_THEME[name] &&
+      value !== LIGHT_COMPONENT_THEME[name]
+    );
+  };
+  return (declared: Variables, fromSource = false, above?: ReadonlySet<string>): Variables =>
+    Object.fromEntries(
+      FOLLOWING_TOKENS.flatMap(([name, from]) => {
+        const named = own(name) && source.get(name) !== `var(${from})`;
+        const set = declared[from] ?? (fromSource && own(from) ? source.get(from) : undefined);
+        if (
+          set === undefined ||
+          named ||
+          above?.has(name) === true ||
+          declared[name] !== undefined
+        ) {
+          return [];
+        }
+        // The root's variables do not reach the `@theme` names a `var()` may lead through.
+        return [[name, colorOf(from, declared, source, fromSource) ?? set]];
+      }),
+    );
 }
 
 /** The component tokens of `scheme` that an `@theme` source leaves to the defaults. */
@@ -162,11 +201,12 @@ export function createComponentScheme(
 } {
   const source = declarationsOf(theme);
   const tokens = schemeTokens(source);
+  const follow = followers(source);
   const ringTextAuthored =
     source.has(RING_TEXT) || RING_TEXT in application("dark") || RING_TEXT in application("light");
   const ringText = (variables: Variables, compiled: boolean): Variables => {
     if (ringTextAuthored || RING_TEXT in variables) return {};
-    const ring = ringOf(variables, source, compiled);
+    const ring = colorOf(RING, variables, source, compiled);
     const text = ring === undefined ? null : readableTextOn(ring);
     return text === null ? {} : { [RING_TEXT]: text };
   };
@@ -185,6 +225,7 @@ export function createComponentScheme(
     ...selection,
     ...application(scheme),
     ...ringText(application(scheme), true),
+    ...follow(application(scheme), true),
     ...rootVariables,
   });
   const rootOf = (scheme: ColorScheme): Record<string, string> => ({
@@ -208,7 +249,9 @@ export function createComponentScheme(
     const declared = { ...variables, ...((own ?? above.mode ?? rootScheme) === "dark" && dark) };
     const textAbove = above.names.has(RING_TEXT);
     const ownRingText = textAbove ? {} : ringText(declared, false);
-    if (own === undefined) return { ...declared, ...ownRingText };
+    // A provider that names a source changes what follows it here, unless one above named the follower.
+    const followed = follow(declared, false, above.names);
+    if (own === undefined) return { ...followed, ...declared, ...ownRingText };
     const keepsRingText = textAbove || above.ring;
     const inherited = [...tokens(own), ...Object.entries(application(own))].filter(
       ([name]) => !above.names.has(name) && !(keepsRingText && name === RING_TEXT),
@@ -216,6 +259,8 @@ export function createComponentScheme(
     return {
       ...Object.fromEntries(inherited),
       ...(keepsRingText ? {} : ringText(application(own), true)),
+      ...follow(application(own), true, above.names),
+      ...followed,
       ...declared,
       ...ownRingText,
     };

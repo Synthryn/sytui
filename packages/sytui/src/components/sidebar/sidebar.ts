@@ -306,6 +306,8 @@ export function SidebarTrigger(props: ButtonProps): ReactElement {
     "aria-label": sidebarString(locale, "toggle"),
     children: createElement(Icon, { name: "menu" }),
     ...props,
+    className:
+      typeof props.className === "function" ? props.className : cn("self-center", props.className),
     ...(sidebarIds.length === 0 ? {} : { "aria-controls": sidebarIds.join(" ") }),
     "aria-expanded": isExpanded,
     onPress: (event: PressEvent) => {

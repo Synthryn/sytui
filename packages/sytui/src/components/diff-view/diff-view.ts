@@ -17,6 +17,7 @@ import { cn } from "../../jsx/class-names.ts";
 import { Button } from "../button/index.ts";
 import { useOpened } from "../code-block/use-opened.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { forwardedAttributes } from "../shared/props-render.ts";
 import {
   DIFF_VIEW_CLASSES,
   DIFF_VIEW_DEFAULTS,
@@ -41,6 +42,7 @@ export interface DiffViewRange {
 
 export interface DiffViewProps {
   id?: string;
+  "aria-label"?: string;
   /** A unified diff (`git diff`, `diff -u`, or one bare hunk); read before `oldText` and `newText`. */
   patch?: string;
   /** The old text; with `newText`, the native engine diffs the two and the whole file is shown. */
@@ -264,7 +266,9 @@ export function DiffView(props: DiffViewProps): ReactElement {
   return createElement(
     "div",
     {
+      ...forwardedAttributes(merged),
       ...(merged.id === undefined ? {} : { id: merged.id }),
+      "aria-label": merged["aria-label"],
       ref,
       // Code reads left to right in every language, and so do its two sides.
       dir: "ltr",

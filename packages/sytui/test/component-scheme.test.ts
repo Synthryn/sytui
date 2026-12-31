@@ -32,6 +32,11 @@ const provider = (scopeId: number, parentScopeId: number, variables: Variables) 
 const LIGHT = { "--sytui-color-scheme": "light" };
 const DARK = { "--sytui-color-scheme": "dark" };
 
+// A scope that names a ring gives it to the keywords of code as well.
+const keyword = (ring: Variables | string): Variables => ({
+  "--color-code-keyword": typeof ring === "string" ? ring : (ring["--color-ring"] ?? ""),
+});
+
 describe("component tokens and the terminal's scheme", () => {
   it("gives the root the light set on a light terminal and takes it back on a dark one", () => {
     const { scheme, scopes } = schemeOver("");
@@ -101,7 +106,7 @@ describe("component tokens and the terminal's scheme", () => {
 
     it("reads on the ring of an `@theme` source in both schemes", () => {
       const { scheme, scopes } = schemeOver("@theme { --color-ring: var(--r); --r: #eeeeee; }");
-      expect(scopes.get(0)).toEqual({ [RING_TEXT]: "#000000" });
+      expect(scopes.get(0)).toEqual({ [RING_TEXT]: "#000000", ...keyword("#eeeeee") });
       scheme.follow("light");
       expect(scopes.get(0)).toHaveProperty(RING_TEXT, "#000000");
       scheme.apply(provider(1, 0, LIGHT));
@@ -111,17 +116,17 @@ describe("component tokens and the terminal's scheme", () => {
     it("keeps the text color the application declares", () => {
       const { scheme, scopes } = schemeOver("@theme { --color-ring-foreground: red; }");
       scheme.apply(provider(1, 0, PALE));
-      expect(scopes.get(1)).toEqual(PALE);
+      expect(scopes.get(1)).toEqual({ ...PALE, ...keyword(PALE) });
     });
 
     it("follows the ring of each provider, and an enclosing provider's text color wins", () => {
       const { scheme, scopes } = schemeOver("");
       scheme.apply(provider(1, 0, PALE));
       scheme.apply(provider(2, 1, DEEP));
-      expect(scopes.get(1)).toEqual({ ...PALE, [RING_TEXT]: "#000000" });
-      expect(scopes.get(2)).toEqual({ ...DEEP, [RING_TEXT]: "#ffffff" });
+      expect(scopes.get(1)).toEqual({ ...PALE, ...keyword(PALE), [RING_TEXT]: "#000000" });
+      expect(scopes.get(2)).toEqual({ ...DEEP, ...keyword(DEEP), [RING_TEXT]: "#ffffff" });
       scheme.apply(provider(1, 0, { ...PALE, [RING_TEXT]: "red" }));
-      expect(scopes.get(2)).toEqual(DEEP);
+      expect(scopes.get(2)).toEqual({ ...DEEP, ...keyword(DEEP) });
     });
 
     it("leaves an enclosing provider's ring and its text together under a new mode", () => {

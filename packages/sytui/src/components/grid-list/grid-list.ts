@@ -141,6 +141,7 @@ function GridListRow(props: {
         drag: {
           ...dnd.dragButtonProps(node.key),
           variant: "quiet",
+          className: "self-center",
           size: "small",
           excludeFromTabOrder: true,
         },

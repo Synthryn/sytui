@@ -59,6 +59,14 @@ describe("themes", () => {
       expect(contrast(tokens[text], tokens[surface])).toBeGreaterThanOrEqual(4.5);
     });
 
+    it("keeps a secondary button apart from the selected row it stands in", () => {
+      const channels = (hex: string): number[] =>
+        [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+      const accent = channels(tokens["--color-accent"]);
+      const secondary = channels(tokens["--color-secondary"]);
+      expect(Math.hypot(...accent.map((value, at) => value - (secondary[at] ?? 0)))).toBeGreaterThan(20);
+    });
+
     it("draws the page and the card in different colours", () => {
       expect(tokens["--color-card"]).not.toBe(tokens["--color-background"]);
     });

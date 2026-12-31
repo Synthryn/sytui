@@ -193,8 +193,6 @@ export function Button(props: ButtonProps): ReactElement {
   const inField = useContext(FieldGroupContext);
   const fieldSize = inField && merged.look === undefined ? "small" : undefined;
   const control = useControl(merged.size ?? fieldSize);
-  // A quiet small button draws only its glyph, so it centres on the cross axis of a taller row.
-  const placement = control.size === "small" && merged.variant === "quiet" ? " self-center" : "";
   // A small button on cells has one column of padding: a pending one gives it to the spinner, not the cap.
   const narrow = control.size === "small" && control.drawing === "cells";
   const pending = isPending ? ` relative${narrow ? " rounded-none" : ""}` : "";
@@ -207,7 +205,7 @@ export function Button(props: ButtonProps): ReactElement {
     defaultClassName:
       look ??
       cn(
-        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${control.box} ${control.padding}${placement}${pending}`,
+        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${control.box} ${control.padding}${pending}`,
         // Joined through `cn` so that it wins over the ring colour of `focusRing`.
         filledRing(control, merged.variant),
       ),

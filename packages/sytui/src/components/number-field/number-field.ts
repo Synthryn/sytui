@@ -176,7 +176,7 @@ function stepperProps(
   return {
     ...repeat,
     variant: "quiet",
-    className: "text-inherit",
+    className: "self-center text-inherit",
     size: "small",
     "aria-label": label,
     children: glyph,
