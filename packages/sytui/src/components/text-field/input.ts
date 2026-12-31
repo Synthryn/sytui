@@ -11,6 +11,7 @@ import {
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
 import type { DirectInputCutEvent, DirectPasteEvent } from "../../direct-event-types.ts";
+import { isPasswordType } from "../../react/direct/html.ts";
 import { focusStaysPut } from "../../react/direct/public-instance.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
@@ -227,7 +228,7 @@ function useInputParts(
         multiline: options.multiline ? true : undefined,
         wordWrap: options.multiline && options.wordWrap === false ? false : undefined,
         readOnly: isReadOnly ? true : undefined,
-        inputMask: props.type === "password" ? true : undefined,
+        inputMask: isPasswordType(props.type) ? true : undefined,
         isInvalid: isInvalid ? true : undefined,
         // Both always published: `valid:` and `optional:` match on the explicit `false`.
         "aria-invalid": isInvalid,

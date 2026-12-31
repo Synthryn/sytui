@@ -41,6 +41,13 @@ describe("password inputs", () => {
     },
   );
 
+  it.each(["Password", "PASSWORD"])("hides the value of an input of type %s", async (type) => {
+    const app = await render(h("input" as string, { type, defaultValue: "hunt 2r" }));
+    expect(app.frame()).toContain("•••••••");
+    expect(app.frame()).not.toContain("hunt");
+    await app.unmount();
+  });
+
   it("copies and cuts nothing, and counts one cell per grapheme", () => {
     const field = new TextInputController({ value: "漢é7", masked: true });
     field.setSelection(0, field.snapshot.value.length);

@@ -252,6 +252,11 @@ function classListsOf(
   return [border, defaults, author, hidden ? "hidden" : ""].filter(Boolean).join(` ${OVERRIDES} `);
 }
 
+/** Whether an input's `type` hides its value; as in HTML, capitals do not matter. */
+export function isPasswordType(type: unknown): boolean {
+  return typeof type === "string" && type.toLowerCase() === "password";
+}
+
 function lower(
   type: string,
   props: Props,
@@ -269,7 +274,7 @@ function lower(
     } else out[name] = value;
   }
   if (bar) Object.assign(out, barOf(props, type === "meter"));
-  if (type === "input" && props.type === "password") out.inputMask = true;
+  if (type === "input" && isPasswordType(props.type)) out.inputMask = true;
   // `optional:` and `required:` both match on an explicit value, as a browser's controls do.
   if (entry.host === "input") out["aria-required"] ??= props.required === true;
   if (type === "img") out.children = typeof props.alt === "string" ? props.alt : "";
