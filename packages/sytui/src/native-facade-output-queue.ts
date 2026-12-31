@@ -33,6 +33,7 @@ export class NativeFacadeOutputQueue {
   #failure: unknown = null;
   #sequence = 0;
   #abandoned = false;
+  #onMoved: (() => void) | null = null;
 
   constructor(options: NativeFacadeOutputQueueOptions) {
     this.#nativeOutputAuthority = options.nativeOutputAuthority;
@@ -68,13 +69,18 @@ export class NativeFacadeOutputQueue {
       this.#deliver(watermark, discard, discard && !presented ? undefined : this.#onOutput),
     );
     this.#tail = operation.then(
-      () => undefined,
+      () => this.#onMoved?.(),
       (error: unknown) => {
         this.#failure ??= error;
         this.#recordError(error);
       },
     );
     return operation;
+  }
+
+  /** `moved` runs each time the terminal has taken what was queued. */
+  watch(moved: () => void): void {
+    this.#onMoved = moved;
   }
 
   /** The session is about to close under a terminal that stopped reading: what is still queued has nowhere to go. */

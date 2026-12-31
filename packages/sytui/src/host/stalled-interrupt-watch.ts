@@ -1,8 +1,9 @@
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
-import { startEngineTimer, type Timer } from "../runtime/timers.ts";
+import { StallTimer } from "../runtime/stall-timer.ts";
+import type { startEngineTimer } from "../runtime/timers.ts";
 import { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 
-/** Input unread for this long means the frame ahead of it is stuck, not slow. */
+/** Nothing read, handled or drawn for this long means that what is ahead is stuck, not slow. */
 const STALLED_INPUT_MS = 750;
 
 interface UnreadChunk {
@@ -16,11 +17,13 @@ interface UnreadChunk {
  */
 export class StalledInterruptWatch {
   readonly #onInterrupt: () => void;
+  readonly #start: typeof startEngineTimer | undefined;
   #unread: UnreadChunk[] = [];
-  #timer: Timer | undefined;
+  #timer: StallTimer | undefined;
 
-  constructor(onInterrupt: () => void) {
+  constructor(onInterrupt: () => void, start?: typeof startEngineTimer) {
     this.#onInterrupt = onInterrupt;
+    this.#start = start;
   }
 
   accept(chunk: unknown): void {
@@ -29,7 +32,12 @@ export class StalledInterruptWatch {
     this.#timer ??= this.#arm();
   }
 
-  /** A read finished. Chunks already read may stay while others wait: a quit is requested once. */
+  /** A key was handled or a frame drawn: a slow app gets to the Ctrl+C itself. */
+  moved(): void {
+    this.#timer?.moved();
+  }
+
+  /** The app asks for more. Chunks it has had may stay while others wait: a quit is requested once. */
   settle(inputWaiting: boolean): void {
     this.#timer?.cancel();
     this.#timer = inputWaiting ? this.#arm() : undefined;
@@ -40,8 +48,9 @@ export class StalledInterruptWatch {
     this.settle(false);
   }
 
-  #arm(): Timer {
-    return startEngineTimer(
+  #arm(): StallTimer {
+    return new StallTimer(
+      STALLED_INPUT_MS,
       () => {
         this.#timer = undefined;
         if (this.#holdsInterrupt()) {
@@ -49,8 +58,7 @@ export class StalledInterruptWatch {
           this.#onInterrupt();
         }
       },
-      STALLED_INPUT_MS,
-      { unref: true },
+      this.#start,
     );
   }
 

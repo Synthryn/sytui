@@ -64,6 +64,17 @@ export interface NodeTerminalHandle {
     plan: PlatformOpenPlan,
   ): NodeTerminalHandleOpenResult | Promise<NodeTerminalHandleOpenResult>;
   read(): NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>;
+  /** Told after each frame, so that the time it took does not count as handling input. */
+  frameDrawn?(): void;
+  /** Told as the handlers get to each event of a read, so that a slow read is not taken for a stuck one. */
+  inputHandled?(): void;
+  /**
+   * The app is done with what it read and asks for more. `interruptWaits` says whether a Ctrl+C may
+   * be in a read that was made ahead for it.
+   */
+  inputTaken?(interruptWaits: boolean): void;
+  /** Whether input that may hold a Ctrl+C has arrived and is not read yet. */
+  interruptWaiting?(): boolean;
   /** Last physical input arrival observed by a framing handle. */
   inputArrivalWatermark?(): bigint;
   close(

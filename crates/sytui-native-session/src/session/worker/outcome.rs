@@ -57,12 +57,13 @@ pub(crate) fn finish_control(state: &mut SessionState, resident_bytes: usize) {
     }
 }
 
-pub(crate) fn fail_terminal_control_held(
+pub(crate) fn fail_terminal_control(
     state: &Arc<Mutex<SessionState>>,
     notifier: &WakeNotifier,
     error: &BindingError,
     resident_bytes: usize,
 ) {
+    let _dispatch = crate::lock::lock(&notifier.dispatch);
     let ready_edge = {
         let mut guard = crate::lock::lock(state);
         if guard.disposed {

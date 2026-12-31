@@ -673,9 +673,11 @@ class Events implements DirectInputHooks {
     if (!this.#holdsUnseenFocus(target) || event.text === " ") {
       this.#setKeyboardFocus(true, typesInto(target, ""));
     }
-    let kept = "";
+    // Text that no handler asks for is one insertion, however long it is.
+    const listens = this.#graph.listens(target.handle.node, KEY_DOWN);
+    let kept = listens ? "" : event.text;
     let rest = event.text;
-    for (const character of event.text) {
+    for (const character of listens ? event.text : "") {
       rest = rest.slice(character.length);
       const input: NativeKey = { key: character, text: character, modifiers: [], phase: "press" };
       const keyEvent = new KeyEvent(input, target);

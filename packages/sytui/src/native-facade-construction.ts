@@ -228,6 +228,7 @@ export class NativeFacadeRuntime<State> {
       disposed: () => this.disposed,
       disposing: () => this.disposing,
       directEvents: this.source.direct.events,
+      onHandling: () => this.inputIngressHost?.inputHandled?.(),
     });
     this.resizeNativeInput = createNativeFacadeResizeHandler(
       omitUndefinedFor({

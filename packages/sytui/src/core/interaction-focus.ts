@@ -125,6 +125,11 @@ export class FocusManager {
     return success(null);
   }
 
+  /** `state.focusedNodeId` without a copy of the rest: every typed character asks for it. */
+  get focusedNodeId(): NodeId | null {
+    return this.#focusedNodeId;
+  }
+
   get state(): FocusState {
     return Object.freeze({
       focusedNodeId: this.#focusedNodeId,

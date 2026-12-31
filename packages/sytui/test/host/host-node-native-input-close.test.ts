@@ -1,5 +1,5 @@
 import { setImmediate as drainMicrotasks } from "node:timers/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   NEVER,
   ESC,
@@ -21,6 +21,7 @@ import {
   type NodeTerminalHandleCloseResult,
   type NodeTerminalHandleReadResult,
 } from "../../src/host/index.ts";
+import { loadNativeBinding } from "../../src/host/native-loader.ts";
 
 describe("SyTUI Node host", () => {
   it("turns malformed injected close results into one typed closed outcome", async () => {
@@ -69,6 +70,34 @@ describe("SyTUI Node host", () => {
         },
       ],
     });
+  });
+
+  it("stops at once when native refuses a read because its queue is full", async () => {
+    const queueFull = new Error(
+      `SYTUI_NAPI_INVALID_STATE: ${loadNativeBinding().messages.queueFull} (5 > 4)`,
+    );
+    const harness = createHarness({ reads: [{ outcome: "input", input: "ab" }] });
+    await harness.host.open();
+    const waiting = Promise.withResolvers<void>();
+    // Refused, refused again, and then a feed after the stop, which no route would ever answer.
+    const feedInput = vi
+      .fn<() => Promise<void>>(() => NEVER)
+      .mockImplementationOnce(() => {
+        throw queueFull;
+      })
+      .mockImplementationOnce(() => {
+        waiting.resolve();
+        throw queueFull;
+      });
+    harness.host.attachNativeInputIngress({ feedInput, resize: () => undefined });
+
+    const reading = harness.host.read();
+    await waiting.promise;
+    await harness.host.stopNativeInputAdmissions();
+
+    expect((await reading).outcome).toBe("unavailable");
+    expect(feedInput).toHaveBeenCalledTimes(2);
+    await harness.host.close();
   });
 
   it("passes physical input to native ingress without dispatching the TypeScript parser", async () => {

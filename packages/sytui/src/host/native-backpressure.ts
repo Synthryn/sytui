@@ -56,6 +56,8 @@ async function retryAfterYield<Value>(
   const backpressure = nativeBackpressureWait();
   while (canContinue() && !backpressure.expired()) {
     await backpressure.wait();
+    // What was stopped meanwhile takes nothing more: nobody would answer for it.
+    if (!canContinue()) break;
     try {
       return await operation();
     } catch (error: unknown) {

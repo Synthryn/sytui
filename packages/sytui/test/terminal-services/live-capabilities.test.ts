@@ -8,7 +8,11 @@ import { InlineBridge } from "../../src/inline-bridge.ts";
 import { useCapabilities, useEnvironment } from "../../src/index.ts";
 import type { AppServices } from "../../src/react/index.ts";
 import { UNAVAILABLE_CLIPBOARD } from "../../src/terminal-services/clipboard.ts";
-import { detectEnvironment, stableReader } from "../../src/terminal-services/environment.ts";
+import {
+  detectEnvironment,
+  observedReader,
+  stableReader,
+} from "../../src/terminal-services/environment.ts";
 import { appOptions, stripAnsiCsi, TestInput, TestOutput } from "../public-facade-fixtures.ts";
 import { eventually } from "../support/eventually.ts";
 
@@ -34,10 +38,42 @@ function services(ledger: CapabilityLedger): AppServices {
     programStatusSupport: () => Promise.reject(new Error("unused")),
     terminalColors: () => Promise.reject(new Error("unused")),
     capabilities,
-    environment: stableReader(() => detectEnvironment({ environment: {}, capabilities })),
+    environment: observedReader(
+      capabilities.subscribe,
+      stableReader(() => detectEnvironment({ environment: {}, capabilities })),
+    ),
     capabilitySnapshot: stableReader(() => capabilities.snapshot),
   };
 }
+
+function observeClipboard(ledger: CapabilityLedger): void {
+  ledger.observe({
+    feature: "clipboard",
+    state: "observed",
+    route: "direct",
+    routeGeneration: "1",
+    epoch: "1",
+    source: "probe-reply",
+    observedAt: "1",
+  });
+}
+
+describe("the environment reader", () => {
+  it("works the environment out once, however many elements ask, until evidence arrives", () => {
+    const ledger = new CapabilityLedger({ route: "direct", routeGeneration: "1", epoch: "1" });
+    const capabilities = createCapabilityInspection(ledger);
+    let detections = 0;
+    const environment = observedReader(capabilities.subscribe, () => {
+      detections += 1;
+      return detectEnvironment({ environment: {}, capabilities });
+    });
+    for (let element = 0; element < 100; element += 1) environment();
+    expect([detections, environment().clipboard.value]).toEqual([1, "unknown"]);
+    observeClipboard(ledger);
+    expect(environment().clipboard.value).not.toBe("unknown");
+    expect(detections).toBe(2);
+  });
+});
 
 describe("capability hooks follow evidence that lands after the first render", () => {
   const apps: { close: () => Promise<unknown> }[] = [];
@@ -74,15 +110,7 @@ describe("capability hooks follow evidence that lands after the first render", (
     await eventually(() => expect(renders.latest).toBe("unknown/unknown"));
     const first = renders.count;
 
-    ledger.observe({
-      feature: "clipboard",
-      state: "observed",
-      route: "direct",
-      routeGeneration: "1",
-      epoch: "1",
-      source: "probe-reply",
-      observedAt: "1",
-    });
+    observeClipboard(ledger);
     await eventually(() => expect(renders.latest).toBe("observed/osc52"));
     await eventually(() => expect(text(output)).toContain("osc52"));
     expect(renders.count).toBeGreaterThan(first);

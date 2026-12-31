@@ -72,6 +72,8 @@ export interface NativeInputRouteState {
   readonly setPending: (pending: PendingNativeInput | null) => void;
   /** The direct React path's event seams; absent (inert) for every other root. */
   readonly directEvents?: DirectInputHooks | null;
+  /** Runs as each event's turn comes: the ones before it are handled. */
+  readonly onHandling?: () => void;
 }
 
 export interface NativeInputFeedState {
@@ -348,6 +350,7 @@ async function routeNativeInputInOrder(
       const admission = admissions[index];
       if (consumed === undefined || admission === undefined)
         throw new Error("native input route work is incomplete");
+      state.onHandling?.();
       if (consumed) {
         await routeRoutable();
         consumeNativeEvent(routeBridge, event, admission);

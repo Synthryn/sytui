@@ -17,7 +17,7 @@ import {
 } from "./input-remainder.ts";
 import type { ModeLeaseError, ModeRestoreReport } from "./mode-lease.ts";
 
-const MAX_INPUT_CHUNK_BYTES = 65_536;
+export const MAX_INPUT_CHUNK_BYTES = 65_536;
 export const MAX_QUEUED_INPUT_BYTES = 4_194_304;
 const MAX_CLEANUP_REASON_LENGTH = 512;
 

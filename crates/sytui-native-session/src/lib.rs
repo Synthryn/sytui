@@ -82,11 +82,12 @@ pub use sytui_engine::{CacheCounters, PixelCacheStats};
 pub use terminal::NativeMouseModeRestoreStatus;
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};
-/// Put back the Windows console modes and output code page; does nothing elsewhere.
+/// Put back the line mode, or the Windows console modes and output code page, that a session still
+/// holds.
 ///
 /// # Errors
 ///
-/// Returns an error naming what the console refused.
+/// Returns an error naming what the terminal refused.
 #[cfg(feature = "napi")]
 pub fn restore_console() -> BindingResult<()> {
     sytui_terminal::restore_console()

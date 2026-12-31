@@ -116,11 +116,12 @@ pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
     core::native_wrap_row_count(request).map_err(Into::into)
 }
 
-/// Puts back the Windows console modes and output code page; does nothing elsewhere.
+/// Puts back the line mode, or the Windows console modes and output code page, that a session still
+/// holds.
 ///
 /// # Errors
 ///
-/// Returns a binding error naming the value the console refused.
+/// Returns a binding error naming what the terminal refused.
 #[napi(catch_unwind)]
 pub fn restore_console() -> napi::Result<()> {
     core::restore_console().map_err(Into::into)

@@ -74,9 +74,13 @@ export class NodeTerminalHostLifecycle {
 
   async read(): Promise<NodeHostReadReceipt> {
     const runtime = this.#runtime;
-    const primed = runtime.primedReads.shift();
-    if (primed !== undefined) return primed;
-    return this.readNow();
+    runtime.handle.inputTaken?.(runtime.interruptReads.size > 0);
+    const operation = runtime.primedReads.shift() ?? this.readNow();
+    try {
+      return await operation;
+    } finally {
+      runtime.interruptReads.delete(operation);
+    }
   }
 
   /**
@@ -112,6 +116,7 @@ export class NodeTerminalHostLifecycle {
         const index = runtime.primedReads.indexOf(operation);
         if (index < 0) return;
         void runtime.primedReads.splice(index, 1);
+        runtime.interruptReads.delete(operation);
         if (runtime.state === "active") this.queuePrimedRead();
         return;
       }
@@ -128,10 +133,15 @@ export class NodeTerminalHostLifecycle {
     }
   }
 
-  private async readNow(): Promise<NodeHostReadReceipt> {
+  private readNow(): Promise<NodeHostReadReceipt> {
     const runtime = this.#runtime;
     assertActiveHost(runtime.state);
-    const operation = runtime.readTail.then(() => runtime.reader.read());
+    const operation: Promise<NodeHostReadReceipt> = runtime.readTail.then(() =>
+      runtime.reader.read((waits) => {
+        if (waits) runtime.interruptReads.add(operation);
+        else runtime.interruptReads.delete(operation);
+      }),
+    );
     runtime.readTail = operation.then(
       () => undefined,
       () => undefined,

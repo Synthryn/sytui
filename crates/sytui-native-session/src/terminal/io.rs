@@ -256,12 +256,16 @@ impl DirectPhysicalIo {
     }
 
     #[cfg(test)]
-    fn wait_for_output_release(&self, bytes: &[u8]) {
+    fn wait_for_output_release(&self, bytes: &[u8]) -> Result<(), TerminalIoError> {
         let hook = crate::lock::lock(&self.output_delay_hook).clone();
         if let Some(hook) = hook {
             hook.record(bytes);
             hook.wait_if_armed();
+            if hook.stalled.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(TerminalIoError::WouldBlock);
+            }
         }
+        Ok(())
     }
 }
 
@@ -406,7 +410,7 @@ impl TerminalIo for DirectPhysicalIo {
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         #[cfg(test)]
-        self.wait_for_output_release(bytes);
+        self.wait_for_output_release(bytes)?;
         self.output.write(bytes).map_err(|error| terminal_io_error(&error))
     }
 
@@ -535,6 +539,8 @@ pub(crate) struct OutputDelayHook {
     pub(crate) armed: std::sync::atomic::AtomicBool,
     pub(crate) entered: Arc<std::sync::Barrier>,
     pub(crate) release: Arc<std::sync::Barrier>,
+    /// The terminal takes no byte while this is set.
+    pub(crate) stalled: std::sync::atomic::AtomicBool,
     transcript: Mutex<Vec<Vec<u8>>>,
 }
 
@@ -545,6 +551,7 @@ impl OutputDelayHook {
             armed: std::sync::atomic::AtomicBool::new(true),
             entered: Arc::new(std::sync::Barrier::new(2)),
             release: Arc::new(std::sync::Barrier::new(2)),
+            stalled: std::sync::atomic::AtomicBool::new(false),
             transcript: Mutex::new(Vec::new()),
         })
     }

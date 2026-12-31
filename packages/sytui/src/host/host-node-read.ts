@@ -36,6 +36,7 @@ import { eventsReceipt, nativeEventsReceipt } from "./host-node-read-receipts.ts
 import { retryWhileNativeBackpressured } from "./native-backpressure.ts";
 import { feedEscapeWindowSegments } from "./native-input-parts.ts";
 import { inputArrivalRanges } from "./stdio-utils.ts";
+import { mayInterrupt } from "./interrupt-key.ts";
 
 type ReadRace =
   | Readonly<{ readonly kind: "closed" }>
@@ -77,6 +78,7 @@ export class NodeHostReader {
   #pendingHandleRead: HandleReadContext | null = null;
   #pendingInput: InputRemainder[] = [];
   #parserDrainPending = false;
+  #onMayInterrupt: (waits: boolean) => void = () => undefined;
   #nativeInputIngress: NodeTerminalNativeInputIngress | null = null;
   #nativeInputIngressEpoch = 0;
   #nativeInputIngressToken: object | null = null;
@@ -171,7 +173,11 @@ export class NodeHostReader {
     this.#parserDrainPending = false;
   }
 
-  async read(): Promise<NodeHostReadReceipt> {
+  /** One read at a time; `onMayInterrupt` is told whether a Ctrl+C may be in what it handles. */
+  async read(
+    onMayInterrupt: (waits: boolean) => void = () => undefined,
+  ): Promise<NodeHostReadReceipt> {
+    this.#onMayInterrupt = onMayInterrupt;
     if (this.#eofReceipt !== null) return this.#eofReceipt;
     if (this.#state() !== "active") {
       return this.inactiveInputReceipt();
@@ -256,6 +262,8 @@ export class NodeHostReader {
     ) {
       return null;
     }
+    // The handle stops counting what it hands over before it arrives here.
+    if (this.#handle.interruptWaiting?.() === true) this.#onMayInterrupt(true);
     const operation = pending?.operation ?? observeOperation(() => this.#handle.read());
     if (pending === null) {
       this.#activeHandleRead = operation;
@@ -448,6 +456,7 @@ export class NodeHostReader {
       return this.inactiveInputReceipt();
     }
     if (result.outcome === "input") {
+      this.#onMayInterrupt(mayInterrupt(result.input));
       const nativeInputIngress = this.#nativeInputIngress;
       if (nativeInputIngress !== null) {
         const ingressEpoch = this.#nativeInputIngressEpoch;
@@ -483,7 +492,10 @@ export class NodeHostReader {
         return this.inactiveInputReceipt();
       }
       if (events !== null) return events;
-      if (this.#session.pendingInputDeadlineAtMs !== null) return this.readFromHandle();
+      if (this.#session.pendingInputDeadlineAtMs !== null) {
+        this.#onMayInterrupt(false);
+        return this.readFromHandle();
+      }
       return eventsReceipt([]);
     }
     if (result.outcome === "resize") {

@@ -63,7 +63,7 @@ import { applyNativeFacadeViewport } from "./native-facade-resize.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { NativeFacadeCapabilities } from "./native-facade-capabilities.ts";
 import { nativeFailure } from "./runtime/native-safe.ts";
-import { startEngineTimer, type Timer } from "./runtime/timers.ts";
+import { StallTimer } from "./runtime/stall-timer.ts";
 
 /** How long closing waits for the last frame before it cancels the write. */
 const STALLED_DISPOSAL_MS = 500;
@@ -76,6 +76,8 @@ export class NativeFacadeOperations<State> {
   #removeAppliedPublication: (() => void) | null = null;
   #removeAcceptedPublication: (() => void) | null = null;
   #publicationJoin: RootPublicationJoin | null = null;
+  readonly #startGivenUp = Promise.withResolvers<void>();
+  #startIsGivenUp = false;
   #acceptedPublicationContext: RootPublicationContext | null = null;
   #appliedPublicationContext: RootPublicationContext | null = null;
   #forceFullFrameAfterRootEpoch: bigint | null = null;
@@ -215,15 +217,12 @@ export class NativeFacadeOperations<State> {
       new Error("native facade disposed before publication"),
     );
     this.retirePublicationObservers();
-    const startOperation = runtime.startOperation;
-    if (startOperation !== null) runtime.session?.signal?.("terminate");
+    // Once given up, the start may still wait for its frame: its session is gone.
+    const start = this.#startIsGivenUp ? null : runtime.startOperation;
     const operation =
-      startOperation === null
+      start === null
         ? this.disposeNow()
-        : startOperation.then(
-            () => this.disposeNow(),
-            () => this.disposeNow(),
-          );
+        : this.joinStart(Promise.race([start, this.startGivenUp])).then(() => this.disposeNow());
     runtime.disposeOperation = operation;
     void operation.catch(() => {
       if (runtime.disposeOperation !== operation) return;
@@ -232,6 +231,26 @@ export class NativeFacadeOperations<State> {
       runtime.disposeResourcesOperation = null;
     });
     return operation;
+  }
+
+  /** Settles once a close has given up the start: its first frame cannot come any more. */
+  get startGivenUp(): Promise<void> {
+    return this.#startGivenUp.promise;
+  }
+
+  /**
+   * Waits for a start that a close has overtaken, or gives it up: it ends once its first frame is
+   * out, which a terminal that stopped reading never takes. The signal releases a start that waits
+   * for the terminal's first answer.
+   */
+  async joinStart(started: Promise<void>): Promise<void> {
+    if (!this.#runtime.started) this.#runtime.session?.signal?.("terminate");
+    const stalledFrame = this.cancelStalledFrame(() => {
+      this.#startIsGivenUp = true;
+      this.#startGivenUp.resolve();
+    });
+    await Promise.allSettled([started]);
+    stalledFrame?.cancel();
   }
 
   private retryUncertainMouseModeRestoration(routeOperation: Promise<void>): Promise<void> {
@@ -494,15 +513,18 @@ export class NativeFacadeOperations<State> {
    * Disposal waits for the last frame, and a terminal that stopped reading never takes it.
    * Disposing the session cancels that write, and the frame then never reports completion.
    */
-  private cancelStalledFrame(): Timer | null {
+  private cancelStalledFrame(onCancelled?: () => void): StallTimer | null {
     const runtime = this.#runtime;
     const session = runtime.sessionOwnership === "app" ? runtime.session : null;
     if (session === null) return null;
-    return startEngineTimer(() => {
+    const stalled = new StallTimer(STALLED_DISPOSAL_MS, () => {
       runtime.output.abandon();
       disposeNativeFacadeSession(session, (error) => runtime.recordError(error));
       runtime.orchestrator?.settleDisposedSession();
-    }, STALLED_DISPOSAL_MS);
+      onCancelled?.();
+    });
+    runtime.output.watch(() => stalled.moved());
+    return stalled;
   }
 
   private detachDisposeResources(nativeRouteBridge: NativeInteractionRouteBridge): Promise<void> {

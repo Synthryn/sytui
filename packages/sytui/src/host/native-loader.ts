@@ -78,8 +78,9 @@ const nativeBindingCache = createNativeBindingCache<NativeBinding>(16);
 let restoreConsole: (() => void) | undefined;
 
 /**
- * Put the Windows console's modes and code page back through the loaded native module. Does
- * nothing elsewhere, or before a module is loaded. Throws what the console refused.
+ * Put the line mode, or the Windows console's modes and code page, back through the loaded native
+ * module. Writes nothing and waits for nothing. Does nothing before a module is loaded or once the
+ * session gave them back. Throws what the terminal refused.
  */
 export function restoreNativeConsole(): void {
   restoreConsole?.();

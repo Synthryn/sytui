@@ -108,50 +108,47 @@ fn mouse_mode_lease_admission_captures_generation_after_route_handoff_and_resize
     assert_eq!(completion.wait_handle(), Ok(()));
 }
 
+/// Asked before the host's call, so that a lock held by the paused worker fails and does not hang.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-#[test]
-fn mouse_mode_write_serializes_route_change_after_generation_check() {
-    let (session, hook) = session_with_worker_panic(
-        WorkerOperationKind::MouseModeLease,
-        WorkerPanicPoint::AfterPublication,
-    );
-    let session = Arc::new(session);
-    let generation = mark_test_terminal_physical(&session);
-    let current_route = generation.route().to_owned();
-    let completion = session
-        .submit_mouse_mode_lease_command_handle(&NativeMouseModeLeaseCommand::Release(generation))
-        .expect("mouse release queued");
-    hook.entered.wait();
-    assert!(matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)));
-
-    let route_session = Arc::clone(&session);
-    let (started, started_rx) = std::sync::mpsc::sync_channel(1);
-    let (completed, completed_rx) = std::sync::mpsc::sync_channel(1);
-    let route_update = std::thread::spawn(move || {
-        started.send(()).expect("test remains open");
-        let result = route_session.bind_host_route_witness_handle(Some(NativeHostRouteWitness {
-            route: String::from("ssh"),
-            route_generation: String::from("host-3"),
-            epoch: String::from("3"),
-        }));
-        completed.send(result).expect("test remains open");
-    });
-    started_rx.recv().expect("route update started");
-    assert!(matches!(completed_rx.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
-    assert_eq!(
-        session.state.lock().expect("session state").input_parser.route_generation(),
-        current_route
-    );
-
-    hook.release.wait();
-    assert_eq!(completion.wait_handle(), Ok(()));
-    assert!(completed_rx.recv().expect("route update completion").expect("route update accepted"));
-    route_update.join().expect("route update thread joins");
+#[track_caller]
+fn assert_host_is_free(session: &NativeSession, hook: &WorkerPanicHook) {
+    let free = session.wake_dispatch.try_lock().is_ok();
+    if !free {
+        hook.release.wait();
+    }
+    assert!(free, "the write holds up the host");
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
-fn in_flight_mouse_mode_completion_precedes_overlapping_dispose() {
+fn a_route_change_does_not_wait_for_a_mouse_mode_write() {
+    let (session, hook) = session_with_worker_panic(
+        WorkerOperationKind::MouseModeLease,
+        WorkerPanicPoint::AfterPublication,
+    );
+    let generation = mark_test_terminal_physical(&session);
+    let completion = session
+        .submit_mouse_mode_lease_command_handle(&NativeMouseModeLeaseCommand::Release(generation))
+        .expect("mouse release queued");
+    hook.entered.wait();
+    assert_host_is_free(&session, &hook);
+
+    let changed = session
+        .bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+            route: String::from("ssh"),
+            route_generation: String::from("host-3"),
+            epoch: String::from("3"),
+        }))
+        .expect("route update accepted");
+    assert!(changed);
+
+    hook.release.wait();
+    assert_eq!(completion.wait_handle(), Ok(()), "the command was current when it was taken");
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn dispose_does_not_wait_for_a_mouse_mode_write_and_settles_it() {
     let (session, hook) = session_with_worker_panic(
         WorkerOperationKind::MouseModeLease,
         WorkerPanicPoint::AfterPublication,
@@ -162,22 +159,17 @@ fn in_flight_mouse_mode_completion_precedes_overlapping_dispose() {
         .submit_mouse_mode_lease_command_handle(&NativeMouseModeLeaseCommand::Release(generation))
         .expect("mouse release queued");
     hook.entered.wait();
+    assert_host_is_free(&session, &hook);
     let close_session = Arc::clone(&session);
-    let (started, started_rx) = std::sync::mpsc::sync_channel(1);
-    let (closed, closed_rx) = std::sync::mpsc::sync_channel(1);
-    let close_thread = std::thread::spawn(move || {
-        started.send(()).expect("test remains open");
-        closed.send(close_session.dispose_handle()).expect("test remains open");
-    });
-    started_rx.recv().expect("close started");
-    assert!(!session.state.lock().expect("session state").disposed);
-    assert!(matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)));
+    let close_thread = std::thread::spawn(move || close_session.dispose_handle());
+    let disposed =
+        crate::test_wait::wait_until(|| session.state.lock().expect("session state").disposed);
+    assert!(disposed, "dispose waits for the write");
 
     hook.release.wait();
-    assert_eq!(completion.wait_handle(), Ok(()));
-    closed_rx.recv().expect("close completion").expect("close succeeds");
-    close_thread.join().expect("close thread joins");
-    assert!(session.state.lock().expect("session state").disposed);
+    close_thread.join().expect("close thread joins").expect("close succeeds");
+    let error = completion.wait_handle().expect_err("the session closed first");
+    assert_eq!(error.message(), "native session is already disposed");
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

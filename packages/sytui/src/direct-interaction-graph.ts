@@ -1,5 +1,4 @@
-import { EventDispatcher } from "./core/interaction-events.ts";
-import { type InteractionResult } from "./core/interaction-shared.ts";
+import { MAX_INTERACTION_TARGETS } from "./core/interaction-shared.ts";
 import type { InputInteractionArtifactSnapshot, NativeGeometryPlacement } from "./host/index.ts";
 
 import {
@@ -24,10 +23,9 @@ import { hasHandler, isDisabled, isFocusable, propFunction } from "./direct-inte
 import { watchHandlerResult } from "./handler-errors.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { hasArea, reachable, topModal, topModalScopeId } from "./direct-focus.ts";
-import { buildSnapshot, instanceTarget, type SnapshotMemo } from "./direct-interaction-snapshot.ts";
+import { buildSnapshot, type SnapshotMemo } from "./direct-interaction-snapshot.ts";
 
 const LAYOUT_PROPS: readonly string[] = ["onLayoutChange", "onScroll"];
-const KEY_PROPS: readonly string[] = ["onKeyDown", "onKeyDownCapture", "onKeyUp", "onKeyUpCapture"];
 
 /** The placement of elements in the accepted commits. */
 interface ElementGeometry {
@@ -45,7 +43,6 @@ interface PropagationNames {
 /** What the graph needs from a user-facing event to run it through capture/target/bubble. */
 export interface PropagatingEvent {
   readonly propagationStopped: boolean;
-  readonly immediatePropagationStopped: boolean;
   setCurrentTarget(instance: DirectInstance): void;
 }
 
@@ -106,6 +103,8 @@ export interface DirectInteractionGraph
   topModalScopeId(): string | null;
   /** Runs `event` capture -> target -> bubble from `node`; rethrows the first error a handler threw. */
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void;
+  /** Whether an event sent to `node` under `names` would reach a handler. */
+  listens(node: bigint, names: PropagationNames): boolean;
   /**
    * Applies the focus request that could not be honoured when it was made (the host was not
    * bound, or the node was not in a published snapshot yet). Called after an accepted publication;
@@ -122,29 +121,12 @@ export interface DirectInteractionGraph
   askedFocus(instance: DirectInstance): boolean;
 }
 
-interface Active {
-  readonly names: PropagationNames;
-  readonly event: PropagatingEvent;
-  error: { readonly cause: unknown } | null;
-}
-
-function must<Value>(result: InteractionResult<Value>): Value {
-  if (!result.ok) throw new Error(result.error.remedy);
-  return result.value;
-}
-
 /** Publications a refused focus request survives; a node that never becomes focusable stops retrying. */
 const FOCUS_FLUSH_ATTEMPTS = 8;
 
 class Graph implements DirectInteractionGraph {
   readonly #options: DirectInteractionGraphOptions;
-  /** Its listeners read props at call time. */
-  readonly #dispatcher: EventDispatcher;
   readonly #mounted = new Map<bigint, DirectInstance>();
-  /** Key-handler listener removers per instance that has handlers. */
-  readonly #listening = new Map<DirectInstance, (() => void)[]>();
-
-  #active: Active | null = null;
   /** The previous build: untouched subtrees are copied from it, unchanged records reused by identity. */
   #memo: SnapshotMemo | undefined;
   #preventedScroll: bigint | null = null;
@@ -174,7 +156,6 @@ class Graph implements DirectInteractionGraph {
 
   constructor(options: DirectInteractionGraphOptions) {
     this.#options = options;
-    this.#dispatcher = new EventDispatcher();
   }
 
   body(): DirectInstance | undefined {
@@ -406,15 +387,11 @@ class Graph implements DirectInteractionGraph {
   mount(instance: DirectInstance): void {
     const node = instance.handle.node;
     if (this.#mounted.has(node)) return;
-    const registered = this.#dispatcher.registerTarget(
-      instanceTarget(instance, this.#registeredParent(instance)),
-    );
-    if (!registered.ok && registered.error.code === "interaction-limit-exceeded") {
+    if (this.#mounted.size >= MAX_INTERACTION_TARGETS) {
       throw new RangeError(
-        `the element tree exceeds ${this.#dispatcher.limits.maxTargets} elements; window long lists so only the visible rows mount`,
+        `the element tree exceeds ${MAX_INTERACTION_TARGETS} elements; window long lists so only the visible rows mount`,
       );
     }
-    must(registered);
     this.#mounted.set(node, instance);
     const { requestFocus, releaseFocus, onFocusRequest } = this.#options;
     bindInstanceFocus(instance, {
@@ -453,14 +430,12 @@ class Graph implements DirectInteractionGraph {
       setSelection: (start, end): void => this.#select(instance, start, end),
       host: this,
     });
-    this.#syncListeners(instance);
     this.#syncLayoutWatcher(instance);
     this.#syncModal(instance);
   }
 
   update(instance: DirectInstance): void {
     if (!this.#mounted.has(instance.handle.node)) return;
-    this.#syncListeners(instance);
     this.#syncLayoutWatcher(instance);
     this.#syncModal(instance);
   }
@@ -469,31 +444,31 @@ class Graph implements DirectInteractionGraph {
     const node = instance.handle.node;
     if (!this.#mounted.delete(node)) return;
     if (this.#pendingFocus === node) this.#pendingFocus = null;
-    this.#listening.delete(instance);
     this.#layoutWatchers.delete(node);
     this.#modals.delete(instance);
-    this.#dispatcher.unregisterTarget(node);
     unbindInstanceFocus(instance);
+  }
+
+  listens(node: bigint, names: PropagationNames): boolean {
+    const handlers = [names.capture, names.bubble];
+    for (let at = this.resolve(node) ?? null; at !== null; at = at.parent) {
+      if (!isDisabled(at) && hasHandler(at, handlers)) return true;
+    }
+    return false;
   }
 
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void {
     const target = this.resolve(node);
     if (target === undefined) return;
-    const previous = this.#active;
-    const current: Active = { names, event, error: null };
-    this.#active = current;
-    try {
-      const result = this.#dispatcher.dispatch(target.handle.node, {
-        kind: "programmatic",
-        commandId: names.bubble,
-      });
-      if (current.error !== null) throw current.error.cause;
-      if (!result.ok && result.error.code !== "interaction-target-invalid") {
-        throw new Error(result.error.remedy);
-      }
-    } finally {
-      this.#active = previous;
+    const above: DirectInstance[] = [];
+    for (let at = target.parent; at !== null; at = at.parent) {
+      // A theme scope has no native node: its members belong to the next real ancestor.
+      if (at.kind !== "scope") above.push(at);
     }
+    for (const instance of above.toReversed()) this.#run(instance, names.capture, event);
+    this.#run(target, names.capture, event);
+    this.#run(target, names.bubble, event);
+    for (const instance of above) this.#run(instance, names.bubble, event);
   }
 
   snapshot(revision: bigint, sessionGeneration: bigint): InputInteractionArtifactSnapshot {
@@ -523,16 +498,6 @@ class Graph implements DirectInteractionGraph {
     return at?.children ?? [];
   }
 
-  /** The target-path parent of `instance`: its direct parent when the graph knows it. */
-  #registeredParent(instance: DirectInstance): bigint | null {
-    let parent = instance.parent;
-    // A theme scope has no native node: its members belong to the next real ancestor.
-    while (parent?.kind === "scope") parent = parent.parent;
-    if (parent === null) return null;
-    const node = parent.handle.node;
-    return this.#mounted.has(node) ? node : null;
-  }
-
   #syncLayoutWatcher(instance: DirectInstance): void {
     const node = instance.handle.node;
     if (hasHandler(instance, LAYOUT_PROPS)) this.#layoutWatchers.set(node, instance);
@@ -544,49 +509,16 @@ class Graph implements DirectInteractionGraph {
     else this.#modals.delete(instance);
   }
 
-  #syncListeners(instance: DirectInstance): void {
-    const listening = this.#listening.get(instance);
-    const wants = hasHandler(instance, KEY_PROPS);
-    if (wants && listening === undefined) {
-      const node = instance.handle.node;
-      this.#listening.set(
-        instance,
-        (["capture", "target", "bubble"] as const).map((phase) =>
-          must(
-            this.#dispatcher.addListener(node, phase, (inner) => {
-              this.#run(instance, phase);
-              const event = this.#active?.event;
-              if (event?.immediatePropagationStopped === true) inner.stopImmediatePropagation();
-              else if (event?.propagationStopped === true) inner.stopPropagation();
-            }),
-          ),
-        ),
-      );
-    } else if (!wants && listening !== undefined) {
-      for (const remove of listening) remove();
-      this.#listening.delete(instance);
-    }
-  }
-
-  /** The target phase runs the capture handler, then the bubble handler, of the target itself. */
-  #run(instance: DirectInstance, phase: "capture" | "target" | "bubble"): void {
-    const active = this.#active;
-    if (active === null || isDisabled(instance)) return;
-    const { capture, bubble } = active.names;
-    const names =
-      phase === "capture" ? [capture] : phase === "bubble" ? [bubble] : [capture, bubble];
-    for (const name of names) {
-      const handler = propFunction(instance, name);
-      if (handler === null || active.error !== null || active.event.propagationStopped) continue;
-      active.event.setCurrentTarget(instance);
-      try {
-        const result = handler(active.event);
-        const report = this.#options.onHandlerError;
-        if (report !== undefined) watchHandlerResult(result, report);
-      } catch (cause: unknown) {
-        active.error = { cause };
-      }
-    }
+  /** Runs one handler of a mounted element, unless an earlier one stopped the event. */
+  #run(instance: DirectInstance, name: string, event: PropagatingEvent): void {
+    if (event.propagationStopped) return;
+    const handler = propFunction(instance, name);
+    if (handler === null || isDisabled(instance)) return;
+    if (this.#mounted.get(instance.handle.node) !== instance) return;
+    event.setCurrentTarget(instance);
+    const result = handler(event);
+    const report = this.#options.onHandlerError;
+    if (report !== undefined) watchHandlerResult(result, report);
   }
 }
 

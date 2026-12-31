@@ -27,7 +27,7 @@ use super::input::{
     settle_pending_frame_after_deadline,
 };
 use super::outcome::{
-    WorkerOutcome, fail_terminal_control_held, finish_control, publish_worker_outcome,
+    WorkerOutcome, fail_terminal_control, finish_control, publish_worker_outcome,
 };
 use super::pointer_shape::refresh_pointer_shape;
 use super::runtime::WorkerRuntime;
@@ -431,24 +431,15 @@ fn execute_terminal_control(
     completion: &std::sync::mpsc::SyncSender<BindingResult<()>>,
     resident_bytes: usize,
 ) {
-    // Admissions, route changes, and disposal take this same lock before state.
-    // A mouse lease keeps it through write+flush so its generation check is
-    // atomic with output. A clipboard write may be large: it releases the lock
-    // so disposal can cancel it instead of waiting for a slow terminal to drain.
-    let mut dispatch = Some(notifier.dispatch.lock());
-    let mut result = match dispatch.as_ref() {
-        Some(Ok(_)) => validate_terminal_control_generation(state, command),
-        _ => Err(BindingError::internal("native session wake dispatch lock is poisoned")),
-    };
+    // No lock is held over the write: the host takes the same ones to hand over input, a frame or
+    // a new size and to dispose, and must not wait there for a terminal that stopped reading.
+    let mut result = validate_terminal_control_generation(state, command);
     let is_sequence = matches!(
         command,
         NativeTerminalControl::SequenceWrite { .. }
             | NativeTerminalControl::SplitFooter { .. }
             | NativeTerminalControl::ReplayModes { .. }
     );
-    if is_sequence {
-        drop(dispatch.take());
-    }
     #[cfg(test)]
     if result.is_ok() {
         notifier.pause_worker_before_execution(control_kind(command));
@@ -510,7 +501,7 @@ fn execute_terminal_control(
     notifier.panic_worker_at(control_kind(command), WorkerPanicPoint::BeforePublication);
 
     let result = if let Some(error) = terminal_write_error {
-        fail_terminal_control_held(state, notifier, &error, resident_bytes);
+        fail_terminal_control(state, notifier, &error, resident_bytes);
         Err(error)
     } else {
         match state.lock() {

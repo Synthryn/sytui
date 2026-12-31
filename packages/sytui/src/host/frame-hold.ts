@@ -3,6 +3,11 @@ export class FrameHold {
   #hold: PromiseWithResolvers<void> | null = null;
   #drawing: Promise<void> = Promise.resolve();
   #closed = false;
+  readonly #onDrawn: () => void;
+
+  constructor(onDrawn: () => void) {
+    this.#onDrawn = onDrawn;
+  }
 
   get held(): boolean {
     return this.#hold !== null;
@@ -28,10 +33,7 @@ export class FrameHold {
   async draw<Output>(frame: () => Promise<Output>): Promise<Output> {
     while (this.#hold !== null) await this.#hold.promise;
     const drawn = frame();
-    this.#drawing = drawn.then(
-      () => undefined,
-      () => undefined,
-    );
+    this.#drawing = drawn.then(this.#onDrawn, this.#onDrawn);
     return drawn;
   }
 }

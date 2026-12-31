@@ -41,6 +41,7 @@ export interface NativeFacadeInputCallbackState {
   readonly disposed: () => boolean;
   readonly disposing: () => boolean;
   readonly directEvents?: DirectInputHooks;
+  readonly onHandling?: () => void;
 }
 
 export interface NativeFacadeInputCallbacks {
@@ -246,6 +247,7 @@ function nativeInputRouteState(
     suppressNativeResize: state.suppressNativeResize,
     setPending: state.setPending,
     ...(state.directEvents === undefined ? {} : { directEvents: state.directEvents }),
+    ...(state.onHandling === undefined ? {} : { onHandling: state.onHandling }),
   };
 }
 

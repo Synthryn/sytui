@@ -8,6 +8,18 @@ interface InterruptKeyEvent {
   readonly phase?: "press" | "repeat" | "release";
 }
 
+const INTERRUPT = "\u0003";
+const INTERRUPT_KEY = "99;5";
+
+/** Whether a Ctrl+C can be in `input`: the byte, or the key in the Kitty protocol (`99;5u`). */
+export function mayInterrupt(input: Uint8Array | string): boolean {
+  const searched =
+    typeof input === "string"
+      ? input
+      : Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+  return searched.includes(INTERRUPT) || searched.includes(INTERRUPT_KEY);
+}
+
 /** Keep physical Ctrl-C recognition identical across parser and native routes. */
 export function isCtrlCInterruptKey(event: InterruptKeyEvent): boolean {
   if ((event.eventType ?? event.phase) === "release") return false;

@@ -146,6 +146,36 @@ for (const screen of ["alternate-screen", "split-footer"]) {
   );
 }
 
+for (const { ending, environment, typed } of [
+  { ending: "Ctrl+C", environment: { KEYS: "1000000" }, typed: "echo left-over\r".repeat(400) },
+  {
+    ending: "a first Ctrl+C that clears the draft and a second that quits",
+    environment: { DRAFT: "1" },
+    typed: `${"echo left-over ".repeat(400)}\u0003`,
+  },
+]) {
+  test(`nothing typed before ${ending} is left for the shell`, { skip }, async (context) => {
+    const run = spawn(context, "sh", ["-c", SHELL, process.execPath, CHILD], {
+      BUSY_MS: "400",
+      ...environment,
+    });
+    answerStartQuestions(run.terminal);
+    let sent = false;
+    run.terminal.onData(() => {
+      if (sent || !run.output().includes("sytui-ready")) return;
+      sent = true;
+      // The first key keeps the app busy, so that the rest waits behind it.
+      run.terminal.write("x");
+      run.terminal.write(`${typed}\u0003`);
+    });
+    await run.exited;
+    const output = run.output();
+    const after = output.slice(output.indexOf("APPDONE"));
+    assert.ok(after.includes("LEFT<>"), JSON.stringify(output.slice(-600)));
+    assert.ok(!after.includes("left-over"), JSON.stringify(output.slice(-600)));
+  });
+}
+
 for (const { link, delay, environment } of [
   { link: "a network hop", delay: 150, environment: {} },
   {
