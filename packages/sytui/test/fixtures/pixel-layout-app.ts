@@ -5,6 +5,7 @@ import { CalendarDate } from "@internationalized/date";
 import { Autocomplete } from "../../src/components/autocomplete/index.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { CodeBlock } from "../../src/components/code-block/index.ts";
+import { DiffView } from "../../src/components/diff-view/index.ts";
 import {
   Calendar,
   CalendarCell,
@@ -161,6 +162,17 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
         { className: "flex flex-col w-[20ch]" },
         h("div", { style: { height: `${process.env.SYTUI_TEST_DROP ?? "0"}px` } }),
         h(CodeBlock, { code: "a\nb", language: "ts", showLanguage: true }),
+      ),
+    ),
+  diff: () =>
+    h(
+      ThemeProvider,
+      { theme: { "--color-card": "#0000ff" } },
+      h(
+        "div",
+        { className: "flex flex-col w-[20ch]" },
+        h("div", { style: { height: `${process.env.SYTUI_TEST_DROP ?? "0"}px` } }),
+        h(DiffView, { patch: "@@ -1 +1,2 @@\n a\n+b\n" }),
       ),
     ),
   notice: () =>

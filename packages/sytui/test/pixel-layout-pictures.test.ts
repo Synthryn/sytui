@@ -194,6 +194,16 @@ describe.skipIf(skip)('layout: "pixels"', () => {
     expect((Math.max(...rows) + 1) * screen.cellHeight).toBeLessThanOrEqual(bottoms.block);
   });
 
+  it.each(["0", "4"])("keeps a diff's lines %s pixels down inside it", async (drop) => {
+    const screen = await shown("diff", "pixels", [], 12, { SYTUI_TEST_DROP: drop });
+    const bottom = Math.max(
+      ...screen.images.map((image) => image.row * screen.cellHeight + image.offsetY + image.height),
+    );
+    const rows = textRows(screen);
+    expect(rows).toHaveLength(2);
+    expect((Math.max(...rows) + 1) * screen.cellHeight).toBeLessThanOrEqual(bottom);
+  });
+
   it("keeps a list off the input over it", async () => {
     const screen = await shown("autocomplete");
     // The caret is the first red thing, the item's words the last.
