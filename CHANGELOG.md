@@ -639,6 +639,9 @@ All notable changes to SyTUI are documented here. The format follows
 - Apple Terminal over SSH no longer prints the picture questions on the screen.
 - links go on working after 65,535 different addresses.
 - in tmux, height changes leave fewer old copies of a streaming reply in the scrollback, and two rare orders of events no longer lose a line.
+- `focus()` in a press handler scrolls a button into view, as it does a text field.
+- A server error on a date or time field stays until the value is edited.
+- On a cell terminal an invalid field stays red while it is pressed.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
