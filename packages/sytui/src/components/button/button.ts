@@ -3,6 +3,7 @@ import { FieldGroupContext } from "../shared/field-surface.ts";
 import { createElement, useContext, type ReactElement, type ReactNode, type Ref } from "react";
 import { SpinnerGlyph } from "../spinner/spinner.ts";
 import { useBrackets } from "../shared/brackets.ts";
+import { LOST_HOVER, useLostFills } from "../shared/lost-fills.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FormStateContext } from "../form/form-context.ts";
@@ -156,6 +157,20 @@ const buttonVariants = variants({
   defaults: { variant: "primary" },
 });
 
+/**
+ * What a button adds where 16 colours lose a quiet fill (see `useLostFills`): brackets for one that
+ * is nothing but its fill (`bare`), and a line under the pointer where the hover fill is all of it.
+ */
+function lostFill(
+  lost: boolean,
+  variant: ButtonVariant,
+  muted: boolean,
+): { bare: boolean; classes: string } {
+  const bare = lost && variant !== "quiet" && (variant === "secondary" || muted);
+  const hover = lost && (variant === "secondary" || variant === "quiet") ? ` ${LOST_HOVER}` : "";
+  return { bare, classes: bare ? `${hover} rounded-none` : hover };
+}
+
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {
   const [merged, ref] = useContextProps(props, ButtonContext);
@@ -198,6 +213,7 @@ export function Button(props: ButtonProps): ReactElement {
   const pending = isPending ? ` relative${narrow ? " rounded-none" : ""}` : "";
   const variant = merged.variant ?? "primary";
   const filled = isFilledRow(control, variant === "primary" || variant === "destructive");
+  const lost = lostFill(useLostFills(), variant, isDisabled || isPending);
   const look = typeof merged.look === "function" ? merged.look(control) : merged.look;
   const resolved = useRenderProps({
     ...merged,
@@ -205,7 +221,7 @@ export function Button(props: ButtonProps): ReactElement {
     defaultClassName:
       look ??
       cn(
-        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${control.box} ${control.padding}${pending}`,
+        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${control.box} ${control.padding}${pending}${lost.classes}`,
         // Joined through `cn` so that it wins over the ring colour of `focusRing`.
         filledRing(control, merged.variant),
       ),
@@ -220,7 +236,7 @@ export function Button(props: ButtonProps): ReactElement {
   const labelled = useBrackets(
     isPending ? busy : label,
     merged.look === undefined && typeof merged.className !== "function",
-    isFocusVisible && filled && look === undefined,
+    look === undefined && (lost.bare || (isFocusVisible && filled)),
   );
   return createElement(
     "div",

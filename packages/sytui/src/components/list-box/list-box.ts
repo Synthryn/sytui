@@ -62,6 +62,7 @@ import {
 import { LIST_BOX_ITEM_CLASS_NAME, type ListBoxItemProps } from "./list-box-item.ts";
 import { LIST_BOX_SECTION_CLASS_NAME, type ListBoxSectionProps } from "./list-box-section.ts";
 import { VirtualFocusContext } from "../shared/collections/virtual-focus.ts";
+import { useRowClassName } from "../shared/lost-fills.ts";
 
 export interface ListBoxRenderProps extends RenderValues {
   /** The collection has no items. */
@@ -139,7 +140,7 @@ const ListBoxOption = memo(function ListBoxOption(props: {
     ref: props.itemRef,
     onFocusedLayout: props.onFocusedLayout,
     onPointerFocus: props.onPointerFocus,
-    defaultClassName: LIST_BOX_ITEM_CLASS_NAME,
+    defaultClassName: useRowClassName(LIST_BOX_ITEM_CLASS_NAME),
     dnd: dnd.enabled
       ? {
           hostProps: dnd.itemProps(node.key),

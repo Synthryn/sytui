@@ -9,7 +9,7 @@ import {
   useCallback,
   useLayoutEffect,
 } from "react";
-import { usePixelLayout } from "../../react/root-context.ts";
+import { useAscii, usePixelLayout } from "../../react/root-context.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { useControlledState } from "react-stately/useControlledState";
 import { ColorSwatch } from "../color-swatch/color-swatch.ts";
@@ -250,12 +250,15 @@ export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactE
   const pixel = usePixelRoute();
   // A glyph keeps to the cell grid; with `layout: "pixels"` a swatch stands off it, so the dot is a box.
   const pixelLayout = usePixelLayout();
+  const ascii = useAscii();
   const dot = pixelLayout
     ? createElement("div", {
         className: "w-[6px] h-[6px] rounded-full",
         style: { backgroundColor: contrastOf(color) },
       })
-    : "●";
+    : ascii
+      ? "*"
+      : "●";
   const swatch = createElement(ColorSwatch, {
     slot: null,
     color,

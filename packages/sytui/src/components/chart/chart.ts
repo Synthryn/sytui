@@ -234,6 +234,7 @@ function paintedPlot(
     height: number;
     marginTop: number;
     axisCells: boolean;
+    ascii: boolean;
     colors: readonly CanvasColorObject[];
   },
   fallback: ReactNode,
@@ -250,6 +251,7 @@ function paintedPlot(
       marginTop: box.marginTop,
       colors: box.colors,
       axisCells: box.axisCells,
+      ascii: box.ascii,
       showAxes: props.showAxes,
       showLegend: props.showLegend,
     }),
@@ -387,7 +389,7 @@ export function Chart(props: ChartProps): ReactElement {
       ? paintedPlot(
           model,
           props,
-          { label, width, height, marginTop, axisCells: !pixels, colors },
+          { label, width, height, marginTop, axisCells: !pixels, ascii, colors },
           fallback,
           labelled,
         )

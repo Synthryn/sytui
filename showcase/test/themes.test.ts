@@ -42,6 +42,10 @@ const TEXT_ON: readonly (readonly [TokenName, TokenName])[] = [
   ["--color-ring", "--color-card"],
   ["--color-success", "--color-card"],
   ["--color-success", "--color-background"],
+  ["--color-warning", "--color-card"],
+  ["--color-warning", "--color-background"],
+  // What the pointer is on keeps its text in the body colour.
+  ["--color-foreground", "--color-hover"],
 ];
 
 describe("themes", () => {

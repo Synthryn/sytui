@@ -14,6 +14,7 @@ import {
   type TextSize,
 } from "../shared/control.ts";
 import { bracketed } from "../shared/brackets.ts";
+import { LOST_HOVER, useLostFills } from "../shared/lost-fills.ts";
 import { useLocale } from "../shared/i18n.ts";
 import {
   forwardedAttributes,
@@ -81,6 +82,7 @@ export function Pagination(given: PaginationProps): ReactElement {
   const control = useControl(props.size);
   const refProp = useRefProp(props);
   const noColor = useNoColor();
+  const lost = useLostFills();
   // Brackets need a positioned link; without colour they stand round the current page only.
   const linkClassName = `${LINK_CLASS_NAME} relative ${control.box}`;
   const ascii = useAscii();
@@ -96,7 +98,7 @@ export function Pagination(given: PaginationProps): ReactElement {
       key: options.key,
       className: () => {
         const filled = isFilledRow(control, options.isCurrent === true);
-        return `${linkClassName} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${options.padding}`;
+        return `${linkClassName} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${options.padding}${lost && options.isCurrent !== true ? ` ${LOST_HOVER}` : ""}`;
       },
       isDisabled: isDisabled || options.target < 1 || options.target > pageCount,
       onPress: () => setPage(options.target),

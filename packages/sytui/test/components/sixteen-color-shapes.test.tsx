@@ -1,0 +1,204 @@
+import { createElement as h, type ReactElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Badge } from "../../src/components/badge/index.ts";
+import { Button } from "../../src/components/button/index.ts";
+import { Chip } from "../../src/components/chip/index.ts";
+import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
+import { Keyboard } from "../../src/components/keyboard/index.ts";
+import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
+import { Markdown } from "../../src/components/markdown/index.ts";
+import { Menu, MenuItem } from "../../src/components/menu/index.ts";
+import { componentThemeCss, DEFAULT_COMPONENT_THEME } from "../../src/components/shared/tokens.ts";
+import { SidebarItem } from "../../src/components/sidebar/index.ts";
+import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
+import { ToggleButton } from "../../src/components/toggle-button/index.ts";
+import { Tree, TreeItem, TreeItemContent } from "../../src/components/tree/index.ts";
+import type { DirectHandle } from "../../src/react/index.ts";
+import type { TerminalCell } from "../../src/testing.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
+
+const TRUE = {
+  columns: 60,
+  rows: 12,
+  painted: true,
+  tailwind: { theme: componentThemeCss() },
+} as const;
+const SIXTEEN = { ...TRUE, styleEnvironment: { colorDepth: "ansi16" } } as const;
+
+const handles = new Map<string, DirectHandle>();
+const keep = (id: string) => (handle: DirectHandle | null) => {
+  if (handle !== null) handles.set(id, handle);
+};
+
+const column = (...children: ReactElement[]): ReactElement =>
+  h("div", { className: "flex flex-col items-start" }, ...children);
+
+/** Each control that is nothing but a quiet fill, and how it reads where the fill is lost. */
+const FILLED: readonly (readonly [string, ReactElement, string])[] = [
+  ["secondary button", h(Button, { size: "small", variant: "secondary" }, "Reset"), "[Reset]"],
+  ["disabled button", h(Button, { size: "small", isDisabled: true }, "Save"), "[Save]"],
+  ["toggle that is off", h(ToggleButton, { size: "small" }, "Bold"), "[Bold]"],
+  ["secondary badge", h(Badge, { variant: "secondary" }, "draft"), "[draft]"],
+  ["chip", h(Chip, null, "filter"), "[filter]"],
+  ["keycap", h(Keyboard, null, "Esc"), "[Esc]"],
+  [
+    "tag",
+    h(TagGroup, { "aria-label": "Tags" }, h(TagList, null, h(Tag, { id: "a" }, "news"))),
+    "[news]",
+  ],
+];
+
+/** The cell at the end of the row that says `label`, right of its text. */
+const rowEnd = (view: Mounted, label: string): TerminalCell => {
+  const row = view
+    .frame()
+    .split("\n")
+    .findIndex((line) => line.includes(label));
+  return view.cellAt(row, 17);
+};
+const onPage = (rows: ReactElement): ReactElement =>
+  h("div", { className: "bg-background w-[20ch] flex flex-col" }, rows);
+describe("quiet fills in sixteen colors", () => {
+  afterEach(unmountAll);
+
+  it.each(FILLED)("keeps the shape and the width of a %s", async (_name, control, shown) => {
+    const row = h(
+      "div",
+      { className: "flex flex-row items-start", ref: keep("row") },
+      control,
+      "|",
+    );
+    const colored = await mount(row, TRUE);
+    expect(colored.frame()).not.toContain("[");
+    const end = colored.frame().indexOf("|");
+    await colored.unmount();
+    const view = await mount(row, SIXTEEN);
+    expect(view.frame().replaceAll(/\[ +| +\]/gu, (mark) => mark.trim())).toContain(shown);
+    expect(view.frame().indexOf("|")).toBe(end);
+  });
+
+  it("adds no brackets to a filled button or a toggle that is on", async () => {
+    const view = await mount(
+      column(
+        h(Button, { size: "small" }, "Save"),
+        h(Button, { size: "small", variant: "destructive" }, "Delete"),
+        h(ToggleButton, { size: "small", defaultSelected: true }, "Bold"),
+      ),
+      SIXTEEN,
+    );
+    expect(view.frame()).not.toContain("[");
+  });
+
+  const ROWS: readonly (readonly [string, ReactElement])[] = [
+    [
+      "menu",
+      h(
+        Menu,
+        { "aria-label": "File", selectionMode: "single", defaultSelectedKeys: ["b"] },
+        h(MenuItem, { id: "a" }, "Open"),
+        h(MenuItem, { id: "b" }, "Rename"),
+      ),
+    ],
+    [
+      "list box",
+      h(
+        ListBox,
+        { "aria-label": "Files", selectionMode: "single", defaultSelectedKeys: ["b"] },
+        h(ListBoxItem, { id: "a" }, "Open"),
+        h(ListBoxItem, { id: "b" }, "Rename"),
+      ),
+    ],
+    [
+      "grid list",
+      h(
+        GridList,
+        { "aria-label": "Files", selectionMode: "single", defaultSelectedKeys: ["b"] },
+        h(GridListItem, { id: "a", textValue: "Open" }, "Open"),
+        h(GridListItem, { id: "b", textValue: "Rename" }, "Rename"),
+      ),
+    ],
+    [
+      "tree",
+      h(
+        Tree,
+        { "aria-label": "Files", selectionMode: "single", defaultSelectedKeys: ["b"] },
+        h(TreeItem, { id: "a", textValue: "Open" }, h(TreeItemContent, null, "Open")),
+        h(TreeItem, { id: "b", textValue: "Rename" }, h(TreeItemContent, null, "Rename")),
+      ),
+    ],
+    [
+      "sidebar",
+      column(
+        h(SidebarItem, { className: "w-[20ch]" }, "Open"),
+        h(SidebarItem, { "aria-current": "page", className: "w-[20ch]" }, "Rename"),
+      ),
+    ],
+  ];
+
+  /** Fills that sixteen colors round to the page behind them, as in a light theme. */
+  const FALLEN = {
+    ...SIXTEEN,
+    tailwind: {
+      theme: componentThemeCss({
+        ...DEFAULT_COMPONENT_THEME,
+        "--color-accent": "#1c1c22",
+        "--color-sidebar-accent": "#2a2a2e",
+      }),
+    },
+  } as const;
+
+  it.each(ROWS)("fills the whole selected row of a %s where its fill is lost", async (_n, rows) => {
+    const view = await mount(onPage(rows), FALLEN);
+    expect(rowEnd(view, "Rename").background).not.toEqual(rowEnd(view, "Open").background);
+    expect(view.cell("Rename").inverse).toBe(false);
+  });
+
+  it.each(ROWS)("keeps the theme's fill of a %s where it stands out", async (_n, rows) => {
+    const view = await mount(onPage(rows), SIXTEEN);
+    const selected = rowEnd(view, "Rename").background;
+    expect(selected).not.toEqual(rowEnd(view, "Open").background);
+    await view.unmount();
+    const full = await mount(onPage(rows), {
+      ...SIXTEEN,
+      styleEnvironment: { colorDepth: "ansi256" },
+    });
+    expect(rowEnd(full, "Rename").background).not.toEqual(rowEnd(full, "Open").background);
+  });
+
+  it("keeps hover, selection and focus of a row apart", async () => {
+    const view = await mount(
+      onPage(
+        h(
+          ListBox,
+          { "aria-label": "Files", selectionMode: "single", defaultSelectedKeys: ["b"] },
+          h(ListBoxItem, { id: "a" }, "Open"),
+          h(ListBoxItem, { id: "b" }, "Rename"),
+          h(ListBoxItem, { id: "c" }, "Delete"),
+        ),
+      ),
+      FALLEN,
+    );
+    const rest = rowEnd(view, "Open").background;
+    const selected = rowEnd(view, "Rename").background;
+    expect(selected).not.toEqual(rest);
+    await view.user.hover(view.getByText("Delete"));
+    expect(view.cell("Delete").underline).toBe(true);
+    expect(view.cell("Open").underline).toBe(false);
+    // The selected row under focus takes the focus fill, and stays apart by its line and weight.
+    await view.user.keyboard("{Tab}");
+    const focused = rowEnd(view, "Rename").background;
+    expect(focused).not.toEqual(selected);
+    expect(focused).not.toEqual(rest);
+    expect(view.cell("Rename")).toMatchObject({ underline: true, bold: true });
+  });
+
+  it("gives inline code a fill that stands on the page", async () => {
+    const page = h(
+      "div",
+      { className: "bg-background" },
+      h(Markdown, { source: "Run `test` now" }),
+    );
+    const view = await mount(page, SIXTEEN);
+    expect(view.cell("test").background).not.toEqual(view.cell("now").background);
+  });
+});

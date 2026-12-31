@@ -34,6 +34,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { useRefProp } from "../shared/utils.ts";
+import { useRowMarks } from "../shared/lost-fills.ts";
 
 const sidebarString = defineStrings("sidebar", {
   en: { label: "Sidebar", toggle: "Toggle Sidebar" },
@@ -354,6 +355,7 @@ export function SidebarItem(props: SidebarItemProps): ReactElement {
     isSelected: isCurrent,
     isIconOnly,
   };
+  const marks = useRowMarks("sidebar");
   const resolved = useRenderProps({
     ...props,
     values,
@@ -361,6 +363,7 @@ export function SidebarItem(props: SidebarItemProps): ReactElement {
       ITEM_CLASS_NAME,
       ROW_STATES,
       SIDEBAR_STATES,
+      marks,
       focusRing(control),
       SIDEBAR_FOCUS,
       control.box,

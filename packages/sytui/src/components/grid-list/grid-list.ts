@@ -43,6 +43,7 @@ import { useCardPadding } from "../shared/spacing.ts";
 import { GRID_LIST_ITEM_CLASS_NAME, type GridListItemProps } from "./grid-list-item.ts";
 import { itemPosition } from "../shared/collections/positions.ts";
 import { VirtualFocusContext } from "../shared/collections/virtual-focus.ts";
+import { useRowClassName } from "../shared/lost-fills.ts";
 
 export interface GridListRenderProps extends RenderValues {
   /** The list has no items. */
@@ -109,7 +110,7 @@ function GridListRow(props: {
     focus: () => {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
-    defaultClassName: GRID_LIST_ITEM_CLASS_NAME,
+    defaultClassName: useRowClassName(GRID_LIST_ITEM_CLASS_NAME),
     dnd: dnd.enabled
       ? {
           hostProps: dnd.itemProps(node.key),

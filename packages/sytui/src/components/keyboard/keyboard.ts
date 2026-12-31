@@ -1,3 +1,4 @@
+import { cn } from "../../jsx/class-names.ts";
 import { createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import {
@@ -7,6 +8,8 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { bracketed } from "../shared/brackets.ts";
+import { useLostFills } from "../shared/lost-fills.ts";
 
 export type KeyboardRenderProps = RenderValues;
 
@@ -25,9 +28,21 @@ export const KEYBOARD_CLASS_NAME =
 /** A key legend (`Ctrl+K`): text styled as a keycap. It publishes nothing to accessibility. */
 export function Keyboard(props: KeyboardProps): ReactElement {
   const [merged, ref] = useContextProps(props, KeyboardContext);
-  const resolved = useRenderProps({ ...merged, values: {}, defaultClassName: KEYBOARD_CLASS_NAME });
+  // In 16 colours the keycap's fill is the page's own colour: the brackets take its padding.
+  const lost = useLostFills();
+  const resolved = useRenderProps({
+    ...merged,
+    values: {},
+    defaultClassName: lost ? cn(KEYBOARD_CLASS_NAME, "px-0 rounded-none") : KEYBOARD_CLASS_NAME,
+  });
   return createElement(
     "span",
-    toIntrinsicProps({ ...merged, ...resolved, ref, "data-slot": "keyboard" }),
+    toIntrinsicProps({
+      ...merged,
+      ...resolved,
+      ...(lost ? { children: bracketed(resolved.children, false) } : {}),
+      ref,
+      "data-slot": "keyboard",
+    }),
   );
 }

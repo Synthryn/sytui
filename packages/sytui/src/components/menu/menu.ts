@@ -51,6 +51,8 @@ import {
 } from "./menu-state.ts";
 import type { SubmenuItemProps } from "./submenu-trigger.ts";
 import { inNestedOverlay } from "../shared/focus-scope.ts";
+import { useRowClassName } from "../shared/lost-fills.ts";
+import { useAscii } from "../../react/root-context.ts";
 
 export interface MenuRenderProps extends RenderValues {
   /** The menu has no items. */
@@ -110,8 +112,8 @@ interface SubmenuLink {
 }
 
 /** Shown at the trailing edge of an item that opens a submenu; it points the way the submenu opens. */
-const SUBMENU_CHEVRON = "\u203a";
-const SUBMENU_CHEVRON_RTL = "\u2039";
+const SUBMENU_CHEVRON = { ltr: "\u203a", rtl: "\u2039" };
+const ASCII_SUBMENU_CHEVRON = { ltr: ">", rtl: "<" };
 
 type HoverProps = Pick<
   Parameters<typeof useHover>[0],
@@ -170,6 +172,7 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
   const manager = state.selectionManager;
   const itemProps = propsOf<SubmenuItemProps>(node);
   const { direction } = useLocale();
+  const chevrons = useAscii() ? ASCII_SUBMENU_CHEVRON : SUBMENU_CHEVRON;
   const isTrigger = submenu !== undefined;
   const own = itemProps.onAction;
   const menuAction = props.onAction;
@@ -224,7 +227,7 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
     style: itemProps.style,
     children: itemProps.children,
     values,
-    defaultClassName: MENU_ITEM_CLASS_NAME,
+    defaultClassName: useRowClassName(MENU_ITEM_CLASS_NAME),
   });
   const host: Record<string, unknown> = {
     ...selectable.itemProps,
@@ -276,11 +279,7 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
     isTrigger
       ? [
           createElement("div", { key: "label", className: "flex-1" }, content(children)),
-          createElement(
-            "span",
-            { key: "chevron", "aria-hidden": true },
-            direction === "rtl" ? SUBMENU_CHEVRON_RTL : SUBMENU_CHEVRON,
-          ),
+          createElement("span", { key: "chevron", "aria-hidden": true }, chevrons[direction]),
         ]
       : content(children),
   );

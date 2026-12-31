@@ -26,6 +26,7 @@ import { isolated, selectionScope } from "../shared/selection-scope.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useEvent } from "../shared/utils.ts";
 import { useBrackets } from "../shared/brackets.ts";
+import { LOST_HOVER, useLostFills } from "../shared/lost-fills.ts";
 import { ToggleGroupStateContext } from "../toggle-button-group/toggle-button-group.ts";
 
 export interface ToggleButtonRenderProps extends RenderValues {
@@ -120,6 +121,9 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
   };
   const control = useControl(merged.size);
   const filled = isFilledRow(control, isSelected);
+  // In 16 colours the muted fill of a button that is off, or disabled, is the page's own colour.
+  const lost = useLostFills();
+  const bare = lost && (!isSelected || isDisabled);
   const resolved = useRenderProps({
     ...merged,
     values,
@@ -129,13 +133,16 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
       filled ? FILLED_ROW_FOCUS : focusRing(control),
       control.box,
       control.padding,
+      lost && !isSelected && LOST_HOVER,
+      bare && "rounded-none",
+      bare && isSelected && "inverse",
     ),
   });
   const { children, ...rest } = resolved;
   const labelled = useBrackets(
     children,
     typeof merged.className !== "function",
-    isFocusVisible && filled,
+    bare || (isFocusVisible && filled),
   );
   return createElement(
     "div",
