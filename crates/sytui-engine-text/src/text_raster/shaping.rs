@@ -285,10 +285,8 @@ impl FontSystem {
         if probe.is_empty() {
             return None;
         }
-        let color = emoji
-            .then(|| self.system_face_for(probe, request.weight, request.italic, true))
-            .flatten();
-        color.or_else(|| self.system_face_for(probe, request.weight, request.italic, false))
+        let color = emoji.then(|| self.system_face_for(probe, request, true)).flatten();
+        color.or_else(|| self.system_face_for(probe, request, false))
     }
 }
 

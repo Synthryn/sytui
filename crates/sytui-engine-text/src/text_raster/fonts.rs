@@ -69,8 +69,8 @@ pub struct FontRequest {
     pub italic: bool,
     /// Give every digit the same width (OpenType `tnum`).
     pub tabular_figures: bool,
-    /// Lay the text out as part of a right-to-left paragraph, whatever its first letter is;
-    /// otherwise that letter decides.
+    /// Lay the text out as part of a right-to-left paragraph instead of a left-to-right one,
+    /// whatever its first letter is.
     pub rtl: bool,
 }
 
@@ -172,8 +172,8 @@ struct BundledFamilies {
     emoji: String,
 }
 
-/// What an installed face was picked for: characters, color glyphs, weight and italic.
-type FallbackKey = (Box<[char]>, bool, u16, bool);
+/// What an installed face was picked for: characters, color glyphs, monospace, weight and italic.
+type FallbackKey = (Box<[char]>, bool, bool, u16, bool);
 
 /// Font database with bundled faces, user paths and optional system fonts.
 #[expect(
@@ -387,22 +387,23 @@ impl FontSystem {
     }
 
     /// Best system face covering all of `chars`, when system fonts are enabled: sans before
-    /// serif, then the closest style and weight; with `color` only faces that carry color glyphs
-    /// qualify.
+    /// serif, then monospaced for monospaced text and proportional for other text, then the
+    /// closest style and weight; with `color` only faces that carry color glyphs qualify.
     pub(super) fn system_face_for(
         &mut self,
         chars: &[char],
-        weight: u16,
-        italic: bool,
+        request: &FontRequest,
         color: bool,
     ) -> Option<Arc<LoadedFace>> {
+        let (weight, italic) = (request.weight, request.italic);
+        let monospaced = request.family == FontFamily::Mono;
         if !self.system_loaded && self.system_on_demand {
             self.load_system_fonts();
         }
         if !self.system_loaded {
             return None;
         }
-        let key = (Box::<[char]>::from(chars), color, weight, italic);
+        let key = (Box::<[char]>::from(chars), color, monospaced, weight, italic);
         let found = if let Some(found) = self.system_fallback.get(&key) {
             *found
         } else {
@@ -413,6 +414,7 @@ impl FontSystem {
                 .filter(|info| file_covers(&self.db, info.id, chars, color))
                 .map(|info| {
                     let rank = u32::from(is_serif(&info.post_script_name)) * 10_000
+                        + u32::from(info.monospaced != monospaced) * 5000
                         + u32::from(info.style != wanted_style) * 1000
                         + u32::from(info.weight.0).abs_diff(u32::from(weight)) / 10;
                     (rank, info.id)
@@ -534,7 +536,7 @@ mod tests {
         // Stands in for the installed fonts: every face here is covered by the search.
         let mut fonts = FontSystem::new();
         fonts.system_loaded = true;
-        assert!(fonts.system_face_for(&['a'], 400, false, false).is_some());
+        assert!(fonts.system_face_for(&['a'], &FontRequest::sans(), false).is_some());
         assert_eq!(fonts.faces.len(), 1);
     }
 
@@ -543,11 +545,23 @@ mod tests {
         let mut fonts = FontSystem::new();
         fonts.system_loaded = true;
         // No bundled face has Latin with Arabic vowel marks and Han together.
-        assert!(
-            fonts.system_face_for(&['a', '\u{4e00}', '\u{1f600}'], 400, false, false).is_none()
-        );
+        let chars = ['a', '\u{4e00}', '\u{1f600}'];
+        assert!(fonts.system_face_for(&chars, &FontRequest::sans(), false).is_none());
         assert!(is_serif("NotoSerif-Regular"));
         assert!(!is_serif("NotoSansSerif-Regular") && !is_serif("Menlo-Regular"));
+    }
+
+    #[test]
+    fn an_installed_font_is_as_wide_per_letter_as_the_text_it_stands_in() {
+        let mut fonts = FontSystem::new();
+        fonts.system_loaded = true;
+        let mut monospaced = |family| {
+            let request = FontRequest { family, ..FontRequest::sans() };
+            let face = fonts.system_face_for(&['a'], &request, false).expect("face");
+            fonts.db.face(face.key.id).expect("info").monospaced
+        };
+        assert!(!monospaced(FontFamily::Sans));
+        assert!(monospaced(FontFamily::Mono));
     }
 
     #[test]
