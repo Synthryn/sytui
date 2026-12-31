@@ -542,7 +542,9 @@ function blockText(
   if (node.kind === "list") {
     return node.children
       .map((item, index) => {
-        const body = item.children.map((child) => blockText(child, markers, schemes, depth + 1)).join("\n");
+        const body = item.children
+          .map((child) => blockText(child, markers, schemes, depth + 1))
+          .join("\n");
         return `${"  ".repeat(depth)}${marker(node, item, index, depth, markers)} ${body}`;
       })
       .join("\n");
