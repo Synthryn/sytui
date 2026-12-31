@@ -900,3 +900,34 @@ fn a_caret_on_a_blank_row_loses_no_line_when_kitty_narrows() {
         }
     }
 }
+
+/// Without autowrap, what a frame writes past the edge goes over the last cell. Whether that shows something
+/// matters in terminals that wrap a row by its text. tmux wraps it by what was written.
+#[test]
+fn what_a_frame_writes_past_the_edge_of_a_tmux_pane_changes_no_later_write() {
+    let later = |past_the_edge: &str| {
+        let mut inline = Inline::new(false, 3, Emulated::Tmux);
+        inline.write(6);
+        let blank = " ".repeat(usize::from(COLUMNS) - 1);
+        let row = format!("{FOOTER}{blank}{past_the_edge}");
+        let frame = format!("\x1b[2J\x1b[H{row}\x1b[2;1H{row}\x1b[3;1H{row}\x1b[?25l");
+        inline.send_frame(&frame).expect("frame");
+        inline.drain();
+        let mut bytes = Vec::new();
+        for columns in [25, 60, COLUMNS] {
+            inline.screen.resize(columns, ROWS);
+            for told in [false, true] {
+                if told {
+                    inline.terminal.resize(columns, ROWS).expect("resize");
+                }
+                let line = inline.line("item");
+                inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+                let output = inline.terminal.take_output(usize::MAX).expect("output");
+                inline.read(&output);
+                bytes.push(String::from_utf8(output).expect("text"));
+            }
+        }
+        bytes
+    };
+    assert_eq!(later("  "), later(" x"));
+}
