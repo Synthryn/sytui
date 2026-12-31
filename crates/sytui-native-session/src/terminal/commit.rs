@@ -614,7 +614,11 @@ fn placeholder_backdrop(
                 !style.conceal
                     && screen.cell_text(*cell).is_some_and(|text| !text.trim().is_empty())
             });
-            glyphs.push(glyph.is_some());
+            // An image would hide the fill of a selected blank.
+            let selected = cell.zip(style).is_some_and(|(cell, style)| {
+                !style.conceal && (cell.selected() || cell.renderer_selected())
+            });
+            glyphs.push(glyph.is_some() || selected);
             if let Some((cell, style)) = glyph {
                 push_glyph_write(&mut writes, screen, cell, style);
             }

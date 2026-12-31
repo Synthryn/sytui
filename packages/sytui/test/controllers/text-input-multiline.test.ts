@@ -55,7 +55,14 @@ describe("TextInputController multiline wrapping", () => {
     ["ab cdef", 5, ["ab ", "cdef"]],
     ["abcdefgh ij", 5, ["abcde", "fgh ", "ij"]],
     ["ab cd", 5, ["ab cd"]],
-    ["ab\ncdef gh", 4, ["ab\n", "cdef", " gh"]],
+    ["ab\ncdef gh", 4, ["ab\n", "cdef ", "gh"]],
+    ["cdef   gh", 4, ["cdef   ", "gh"]],
+    ["cdef \t gh", 4, ["cdef \t ", "gh"]],
+    ["cde\u3000 f", 4, ["cde\u3000 ", "f"]],
+    ["cdef \u6f22", 4, ["cdef ", "\u6f22"]],
+    ["cdef ghijkl", 4, ["cdef ", "ghij", "kl"]],
+    ["cdef  ", 4, ["cdef  "]],
+    ["cdef \ngh", 4, ["cdef \n", "gh"]],
   ])("word wrap matches native visual rows for %j at width %i", (value, width, expected) => {
     const metrics = graphemeMetrics(value);
     const rows = visualLineRanges(value, metrics.boundaries, metrics.widths, width, true);

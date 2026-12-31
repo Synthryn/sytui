@@ -13,7 +13,7 @@ use crate::{CursorShape, FramePipelineError, NativeTextAnchor, PaintRect};
 const CARET_WIDTH: f64 = 1.5;
 
 /// How much of the letter under a block caret the block covers.
-const BLOCK_ALPHA: u8 = 128;
+pub(in crate::retained_render) const BLOCK_ALPHA: u8 = 128;
 
 /// The caret in device pixels.
 pub(in crate::retained_render) struct Caret {
@@ -28,6 +28,16 @@ impl TextRaster<'_> {
         self.resolve(anchor).is_some_and(|(node, _)| {
             node.properties.get("inputFocused") == Some(&PropertyValue::Bool(true))
         })
+    }
+
+    /// The colour of the letters of `anchor`.
+    pub(in crate::retained_render) fn letter_color(
+        &self,
+        anchor: &NativeTextAnchor,
+    ) -> Option<[u8; 3]> {
+        let (node, _) = self.resolve(anchor)?;
+        let [red, green, blue, _] = super::text_paint(self.state, node).color;
+        Some([red, green, blue])
     }
 
     /// The caret in the drawn text of `anchor`; `None` where the text shows none.
