@@ -214,10 +214,13 @@ describe("the wheel over a focused ColorField", () => {
   afterEach(unmountAll);
 
   it("takes a channel down when turned down", async () => {
-    const view = await mount(hexField({ channel: "red", defaultValue: "#100000", autoFocus: true }), {
-      columns: 40,
-      rows: 8,
-    });
+    const view = await mount(
+      hexField({ channel: "red", defaultValue: "#100000", autoFocus: true }),
+      {
+        columns: 40,
+        rows: 8,
+      },
+    );
     await view.user.scroll(view.getByRole("spinbutton"), 1);
     expect(view.accessibility().nodes.find((node) => node.role === "spinbutton")?.value).toBe("15");
   });

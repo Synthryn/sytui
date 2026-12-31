@@ -98,9 +98,7 @@ async function scenarioCounts(name) {
     const counts = profileCounts(readFileSync(profile, "utf8"));
     const { rendered, ops } = counts;
     return {
-      ...(TIMED.has(name)
-        ? { rendered, ops }
-        : { ...counts, outputBytes: report.bytes }),
+      ...(TIMED.has(name) ? { rendered, ops } : { ...counts, outputBytes: report.bytes }),
       keysAnswered: report.keysAnswered,
       exitCode: report.exit.code,
     };

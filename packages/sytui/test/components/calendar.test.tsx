@@ -692,7 +692,10 @@ describe("a read-only calendar", () => {
           RangeCalendar,
           {
             "aria-label": "r",
-            defaultValue: { start: new CalendarDate(2026, 6, 10), end: new CalendarDate(2026, 6, 12) },
+            defaultValue: {
+              start: new CalendarDate(2026, 6, 10),
+              end: new CalendarDate(2026, 6, 12),
+            },
             isReadOnly,
           },
           cells,

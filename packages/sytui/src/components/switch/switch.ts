@@ -111,7 +111,7 @@ export function Switch(props: SwitchProps): ReactElement {
       ? "text-destructive"
       : isSelected
         ? "text-primary"
-      : "text-foreground";
+        : "text-foreground";
   return useSelectionRoot({
     role: "switch",
     props: merged,

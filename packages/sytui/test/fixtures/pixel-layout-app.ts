@@ -58,7 +58,7 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
         h(
           Group,
           null,
-          h(DateInput, null, (segment) => h(DateSegment, { segment })),
+          h(DateInput, { children: (segment) => h(DateSegment, { segment }) }),
           h(Button, null, "v"),
         ),
         h(
@@ -70,7 +70,7 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
             h(
               CalendarGrid,
               null,
-              h(CalendarGridBody, null, (date) => h(CalendarCell, { date })),
+              h(CalendarGridBody, { children: (date) => h(CalendarCell, { date }) }),
             ),
           ),
         ),

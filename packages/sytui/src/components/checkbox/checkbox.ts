@@ -113,8 +113,7 @@ function useCheckboxFormField(input: {
   });
 }
 
-const isFieldError = (node: ReactNode): boolean =>
-  isValidElement(node) && node.type === FieldError;
+const isFieldError = (node: ReactNode): boolean => isValidElement(node) && node.type === FieldError;
 
 /** A box on its own takes its `FieldError` out of the label, to stand under the box. */
 function splitError(children: CheckboxProps["children"], grouped: boolean) {

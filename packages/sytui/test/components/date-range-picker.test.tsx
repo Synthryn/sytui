@@ -490,7 +490,10 @@ describe("a disabled DateRangePicker in a Form", () => {
           startName: "from",
           endName: "to",
           isDisabled: true,
-          defaultValue: { start: new CalendarDate(2026, 6, 10), end: new CalendarDate(2026, 6, 13) },
+          defaultValue: {
+            start: new CalendarDate(2026, 6, 10),
+            end: new CalendarDate(2026, 6, 13),
+          },
         }),
         h(Button, { type: "submit" }, "Send"),
       ),

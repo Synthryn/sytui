@@ -64,7 +64,9 @@ describe("themes", () => {
         [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
       const accent = channels(tokens["--color-accent"]);
       const secondary = channels(tokens["--color-secondary"]);
-      expect(Math.hypot(...accent.map((value, at) => value - (secondary[at] ?? 0)))).toBeGreaterThan(20);
+      expect(
+        Math.hypot(...accent.map((value, at) => value - (secondary[at] ?? 0))),
+      ).toBeGreaterThan(20);
     });
 
     it("draws the page and the card in different colours", () => {

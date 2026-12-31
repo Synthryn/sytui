@@ -236,8 +236,8 @@ describe.skipIf(skip)("a small TokenInput on the pixel route", () => {
   it("keeps wrapped tokens and text off both edges", async () => {
     const screen = await shown("tokens-wrapped", "cells");
     expect(band(screen, "red").top - band(screen, "green").top).toBeGreaterThanOrEqual(10);
-    expect(band(screen, "green", -1).bottom - band(screen, "red", -1).bottom).toBeGreaterThanOrEqual(
-      10,
-    );
+    expect(
+      band(screen, "green", -1).bottom - band(screen, "red", -1).bottom,
+    ).toBeGreaterThanOrEqual(10);
   });
 });

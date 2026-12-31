@@ -82,9 +82,7 @@ describe("testing: waiting and input", () => {
   it("holds a control hovered, pressed and focused from the keyboard", async () => {
     view = await render(
       <div className="flex flex-col">
-        <Button>
-          {stateLetters}
-        </Button>
+        <Button>{stateLetters}</Button>
         <Button>two</Button>
       </div>,
     );

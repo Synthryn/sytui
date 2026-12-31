@@ -106,11 +106,11 @@ function TagRow(props: {
   const buttons = provide(ButtonContext, {
     slots: {
       [DEFAULT_SLOT]: {
-          variant: "quiet",
-          size: "small",
-          className: "self-center",
-          excludeFromTabOrder: true,
-        },
+        variant: "quiet",
+        size: "small",
+        className: "self-center",
+        excludeFromTabOrder: true,
+      },
       remove: {
         variant: "quiet",
         size: "small",
