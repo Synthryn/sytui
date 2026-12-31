@@ -30,6 +30,18 @@ const doc: ComponentDoc = {
   Demo,
   props: [
     {
+      name: "initialFocus",
+      type: "RefObject<DirectHandle | null>",
+      description:
+        "The element focused when it opens; a descendant with autoFocus wins, and without either the first focusable element.",
+    },
+    {
+      name: "exitDuration",
+      type: "number",
+      description:
+        "Milliseconds it stays after closing, with isExiting true, so an exit animation can play. Default 0.",
+    },
+    {
       name: "className",
       type: "string | function",
       description: "Classes added to the surface's defaults; a function replaces them.",

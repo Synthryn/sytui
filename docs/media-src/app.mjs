@@ -36,7 +36,13 @@ function demo() {
       : doc.stage === "center"
         ? h("div", { className: "flex flex-row justify-center" }, example)
         : example;
-  return frame(`flex flex-col p-4 ${doc.stage === "fill" ? "" : "items-center"}`, staged);
+  // A tooltip opens when focus moves to its trigger, so its picture needs a second, blank stop.
+  const elsewhere = name === "tooltip" ? h("div", { tabIndex: 0, className: "w-1 h-4" }) : null;
+  return frame(
+    `flex flex-col p-4 ${doc.stage === "fill" ? "" : "items-center"}`,
+    staged,
+    elsewhere,
+  );
 }
 
 function sizing() {

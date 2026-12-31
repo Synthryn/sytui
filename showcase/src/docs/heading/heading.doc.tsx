@@ -37,7 +37,8 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | (values) => string",
       default: '"text-foreground font-bold" plus text-3xl (level 1) to text-sm (level 6)',
-      description: "Replaces the default utilities, including the level's text size.",
+      description:
+        "A string adds to the default utilities; a function replaces them. Including the level's text size.",
     },
     {
       name: "style",

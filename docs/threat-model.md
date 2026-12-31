@@ -41,8 +41,10 @@ Data can still leave through these routes:
 - `sytui dev` and `sytui test` build and run your project's code, with your project's `esbuild`.
 
 A `TerminalSurface` child **inherits your app's whole environment**, including any keys or tokens in it. Only the variables
-that identify the outer terminal are changed. Its title, clipboard, link and other string control sequences are
-discarded and do not reach your terminal.
+that identify the outer terminal are changed. Its control sequences never reach your terminal. Its window title, bell and
+clipboard writes (OSC 52) go to the `onTitle`, `onBell` and `onClipboardWrite` handlers your app gives the surface, and
+are dropped without one; a clipboard query is ignored, and links and other string sequences are discarded. A handler that
+copies what it receives lets the child fill your clipboard.
 
 ## Files SyTUI writes
 

@@ -119,7 +119,7 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | (values) => string",
       default: '"flex flex-row items-center gap-2"',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

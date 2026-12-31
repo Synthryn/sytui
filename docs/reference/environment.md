@@ -43,7 +43,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `HOME` | rust | path | unset | Fallback for the default log directory. |
 | `LOCALAPPDATA` | rust, typescript | path | set by Windows | Windows only: base directory of the default log file. |
 | `SSH_TTY` | typescript | path | unset | Present for an allocated remote terminal: the session is routed as SSH. `SSH_CONNECTION` alone does not count. |
-| `TMUX` | rust, typescript | non-empty | unset | Marks a tmux session; Kitty graphics there need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`. |
+| `TMUX` | rust, typescript | non-empty | unset | Marks a tmux session until the terminal's version reply says that it is not tmux (a window opened from a tmux shell only inherits the variable). Kitty graphics behind tmux need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`. |
 | `TMUX_PANE` | rust | tmux pane id, such as `%3` | unset | Set by tmux. With Kitty graphics declared behind tmux, names the pane whose clients are checked for image support; unset, tmux picks its current pane. |
 | `STY` | typescript | non-empty | unset | Marks a GNU screen session; 24-bit color is off, whatever `COLORTERM` says. |
 | `ZELLIJ` | typescript | non-empty | unset | Marks a Zellij session. |

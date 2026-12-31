@@ -277,9 +277,14 @@ const DynamicItemsAndControlledExpansion = () => <Outline />;`,
       description: "Names the slot of TreeContext to read.",
     },
     {
+      name: "dragAndDropHooks",
+      type: "DragAndDropHooks",
+      description: "Drag and drop from useDragAndDrop.",
+    },
+    {
       name: "className",
       type: "string | (values) => string",
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// What `npm install @synthryn/sytui react` puts on disk, as a table: the package's own files, the
-// native module of this host, and every package it depends on. Fails above the budget.
+// What `npm install @synthryn/sytui react` puts on disk, as a table: the files of the package and of
+// this host's native package as they are staged for npm, and every package they depend on. Fails
+// above the budget.
 //
 //   node scripts/check/installed-size.mjs     after the build; needs the workspace's node_modules
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { mainPackageContent, withPackageCopy } from "../release/npm-stage.mjs";
 import { resolveNpmInvocation } from "../release/packaged-closure.mjs";
 
-const PACKAGE = resolve(import.meta.dirname, "../../packages/sytui");
+const ROOT = resolve(import.meta.dirname, "../..");
+const PACKAGE = join(ROOT, "packages/sytui");
 /** About a tenth above the largest measured install; raise it on purpose, with the reason. */
 const MAX_INSTALL_BYTES = 50_000_000;
 
@@ -51,32 +54,54 @@ function dependencyRows() {
   return [...rows.values()];
 }
 
-/** The files npm would publish, split into the native module and the rest. */
-function ownRows() {
+/** Bytes of the files npm would publish from `directory`. */
+function packedBytes(directory) {
   const npm = resolveNpmInvocation({ execPath: process.execPath });
   const packed = spawnSync(
     npm.command,
     [...npm.args, "pack", "--dry-run", "--json", "--ignore-scripts"],
-    { cwd: PACKAGE, encoding: "utf8", env: { ...process.env, COREPACK_ENABLE_STRICT: "0" } },
+    { cwd: directory, encoding: "utf8", env: { ...process.env, COREPACK_ENABLE_STRICT: "0" } },
   );
   if (packed.status !== 0) throw new Error(`npm pack failed:\n${packed.stderr}`);
-  const [{ files }] = JSON.parse(packed.stdout);
-  const sum = (native) =>
-    files
-      .filter((file) => file.path.startsWith("dist/native/") === native)
-      .reduce((total, file) => total + file.size, 0);
-  const native = sum(true);
-  if (native === 0) throw new Error("no native module in dist/native; build first");
+  // npm 10 reports an array, npm 12 an object keyed by package name.
+  const [{ files }] = Object.values(JSON.parse(packed.stdout));
+  return files.reduce((total, file) => total + file.size, 0);
+}
+
+/** This host's platform, or the only one built: the musl package is built on a glibc host. */
+function builtCell() {
+  const libc = process.report.getReport().header.glibcVersionRuntime ? "gnu" : "musl";
+  const suffix = process.platform === "linux" ? `-${libc}` : "";
+  const host = `${process.platform}-${process.arch}${suffix}`;
+  const built = readdirSync(join(ROOT, "native")).filter((cell) =>
+    existsSync(join(ROOT, "native", cell, "dist/native")),
+  );
+  const cell = built.includes(host) ? host : built.length === 1 ? built[0] : undefined;
+  if (cell === undefined) {
+    throw new Error(`no native package is staged for ${host}; run \`pnpm run build\` first`);
+  }
+  return cell;
+}
+
+/** The main package with the docs and skills staging adds, and the host's native package. */
+async function ownRows() {
+  const cell = builtCell();
+  const native = join(ROOT, "native", cell);
+  const main = withPackageCopy(
+    PACKAGE,
+    { ...(await mainPackageContent()), exclude: join(PACKAGE, "dist/native") },
+    packedBytes,
+  );
   return [
-    { name: `native module, ${process.platform}-${process.arch}`, bytes: native },
-    { name: "@synthryn/sytui, without the native module", bytes: sum(false) },
+    { name: `native package, ${cell}`, bytes: packedBytes(native) },
+    { name: "@synthryn/sytui, without the native package", bytes: main },
   ];
 }
 
 const megabytes = (bytes) => (bytes / 1_000_000).toFixed(2);
 
 try {
-  const rows = [...ownRows(), ...dependencyRows()].toSorted((a, b) => b.bytes - a.bytes);
+  const rows = [...(await ownRows()), ...dependencyRows()].toSorted((a, b) => b.bytes - a.bytes);
   const total = rows.reduce((sum, row) => sum + row.bytes, 0);
   console.log("| Part | MB |\n| --- | ---: |");
   for (const row of rows) console.log(`| ${row.name} | ${megabytes(row.bytes)} |`);

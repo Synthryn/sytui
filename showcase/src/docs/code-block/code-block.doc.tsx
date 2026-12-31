@@ -125,6 +125,12 @@ const doc: ComponentDoc = {
       type: "(hidden: number) => string",
       description: "The note under a capped block.",
     },
+    {
+      name: "tabSize",
+      type: "number",
+      description:
+        "Columns between tab stops. Default 4. Selected code copies spaces; the copy button keeps tabs.",
+    },
     { name: "className", type: "string", description: "Added to the root's classes." },
     { name: "id", type: "string", description: "Element id." },
     { name: "ref", type: "Ref<DirectHandle>", description: "The block's host element." },

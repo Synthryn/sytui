@@ -32,6 +32,17 @@ const doc: ComponentDoc = {
     { name: "isPending", type: "boolean", default: "false", description: "Shows a spinner." },
     { name: "onPress", type: "(event: PressEvent) => void", description: "Called on a press." },
     { name: "children", type: "ReactNode", description: "Instead of the menu icon." },
+    {
+      name: "type",
+      type: '"button" | "submit" | "reset"',
+      description: "submit submits and reset resets the enclosing Form on a press. Default button.",
+    },
+    {
+      name: "look",
+      type: "string | (control) => string",
+      description:
+        "The classes the button starts from instead of Button's own; className adds to them.",
+    },
   ],
   renderProps: [
     { name: "isHovered", type: "boolean", description: "The pointer is on it." },

@@ -164,9 +164,41 @@ const doc: ComponentDoc = {
       description: "What to show while there are no items.",
     },
     {
+      name: "escapeKeyBehavior",
+      type: '"clearSelection" | "none"',
+      description: "What Escape does with a selection. Default clearSelection.",
+    },
+    {
+      name: "disallowTypeAhead",
+      type: "boolean",
+      description: "Typing does not move focus to a matching item.",
+    },
+    {
+      name: "disallowSelectAll",
+      type: "boolean",
+      description: "Ctrl+A does not select every item.",
+    },
+    {
+      name: "selectionBehavior",
+      type: '"toggle" | "replace"',
+      description:
+        "toggle (default) toggles an item on a press; replace selects only the pressed item and a modifier extends.",
+    },
+    {
+      name: "disabledBehavior",
+      type: '"all" | "selection"',
+      description:
+        "all (default) also takes disabled items out of keyboard navigation; selection only blocks selecting them.",
+    },
+    {
+      name: "disallowEmptySelection",
+      type: "boolean",
+      description: "The last selected item cannot be deselected.",
+    },
+    {
       name: "className",
       type: "string | (values) => string",
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

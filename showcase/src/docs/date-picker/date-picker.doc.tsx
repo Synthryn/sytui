@@ -312,10 +312,37 @@ const doc: ComponentDoc = {
       description: "Id of an element describing the group.",
     },
     {
+      name: "placeholderValue",
+      type: "DateValue",
+      description:
+        "The date that shapes the placeholder segments and the month the calendar opens on.",
+    },
+    {
+      name: "hideTimeZone",
+      type: "boolean",
+      description: "Leaves the time zone name out of a zoned value.",
+    },
+    {
+      name: "shouldForceLeadingZeros",
+      type: "boolean",
+      description: "Writes a leading zero before one-digit months, days and hours.",
+    },
+    {
+      name: "pageBehavior",
+      type: '"visible" | "single"',
+      description:
+        "How far the calendar's previous and next buttons move: all visible months, or one.",
+    },
+    {
+      name: "firstDayOfWeek",
+      type: '"sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat"',
+      description: "The first column of the calendar. Default: the locale's.",
+    },
+    {
       name: "className",
       type: "string | (values) => string",
       default: "flex-col",
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "children",

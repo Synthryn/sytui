@@ -111,7 +111,8 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | (values) => string",
       default: "rounded box, focus-within and invalid ringed",
-      description: "Replaces the default utilities; the row is reversed in a right-to-left locale.",
+      description:
+        "A string adds to the default utilities; a function replaces them. The row is reversed in a right-to-left locale.",
     },
     {
       name: "style",

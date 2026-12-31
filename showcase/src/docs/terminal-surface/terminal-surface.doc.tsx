@@ -233,10 +233,35 @@ const doc: ComponentDoc = {
       description: "The first row of scrollback plus frame the box shows.",
     },
     {
+      name: "onError",
+      type: "(message: string) => void",
+      description: "Called when the command cannot start or its terminal fails.",
+    },
+    {
+      name: "onTitle",
+      type: "(title: string) => void",
+      description: "The child set its window title.",
+    },
+    {
+      name: "onBell",
+      type: "() => void",
+      description: "The child rang the bell; rings that arrive together are one call.",
+    },
+    {
+      name: "onClipboardWrite",
+      type: "(text: string) => void",
+      description: "The child asked to copy text. Nothing is copied unless this does it.",
+    },
+    {
+      name: "onInputRefused",
+      type: "(bytes: number) => void",
+      description: "The child did not take typed or pasted input: too much is already waiting.",
+    },
+    {
       name: "className",
       type: "string | (values) => string",
       default: '"overflow-hidden"',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

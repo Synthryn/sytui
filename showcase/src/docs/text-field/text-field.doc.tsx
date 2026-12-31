@@ -217,7 +217,7 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | (values) => string",
       default: '"flex-col"',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",
@@ -257,7 +257,7 @@ const doc: ComponentDoc = {
     notes: [
       "The description and the error message describe the input (aria-describedby).",
       "Invalid, read-only and required are published as aria-invalid, aria-readonly and aria-required; the accessibility tree carries no state key for them.",
-      "There is no password type: the native input cannot mask its text.",
+      'For a password, use `<Input type="password" />`: it draws bullets and keeps the value out of copies and the accessibility tree.',
     ],
   },
   source: `const Demo = () => (

@@ -5,8 +5,9 @@
 //! is a plain stack (see [`parent_fits`] and [`item_fits`]) the solver keeps each child's solved
 //! layout instead and attaches to the runtime only the children that changed, with one spacer
 //! as tall as each run of unchanged children between them. The spacers keep every changed
-//! child where the full column would put it, and overflow as far as the children they replace. After the solve the new layouts are read back and
-//! the unchanged children below a changed one move by its change of height.
+//! child where the full column would put it, and overflow as far as the children they replace.
+//! After the solve the new layouts are read back and the unchanged children below a changed one
+//! move by its change of height.
 //!
 //! The result must equal the full solve, so a column is stacked only while that holds, and the
 //! solver checks what it can after each solve ([`LayoutTree::finish_stacks`]): the column keeps

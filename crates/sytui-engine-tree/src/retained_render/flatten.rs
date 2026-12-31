@@ -8,7 +8,8 @@
 //!
 //! Behind tmux a screen cell shows one image, so what lies beneath an image is not seen through
 //! it at all. There every image also takes the pixels beneath its transparent ones and in the rest
-//! of the cells it reaches into (see [`fill_cells`]), and a scrim goes under the images it covers, which are dimmed by it instead (see [`sink_scrims`]).
+//! of the cells it reaches into (see [`fill_cells`]), and a scrim goes under the images it covers,
+//! which are dimmed by it instead (see [`sink_scrims`]).
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 

@@ -47,13 +47,20 @@ await run(<App />).waitUntilExit();
 
 `run` owns the terminal (raw mode, signals, restore on exit) and returns a handle with `exit()`, `waitUntilExit()`, `whenIdle()`, `rerender(element)` and `setKeymap(keymap)`. Do not start a second owner of raw mode, signals or stdin inside the app. Leave with `handle.exit()` or `useApp().exit()`.
 
-Import everything for application code from `@synthryn/sytui` (and `@synthryn/sytui/testing` in tests); there are no other subpaths for app code. `@synthryn/sytui/lint` is the lint plugin, for oxlint and ESLint.
+Import everything for application code from `@synthryn/sytui` (and `@synthryn/sytui/testing` in tests). The other subpaths are for tools:
+
+- `@synthryn/sytui/testing/pixels`: `capture` runs an app on a scripted graphics terminal and pictures it.
+- `@synthryn/sytui/bundler`: `writeRuntimeAssets` makes a bundled app self-contained.
+- `@synthryn/sytui/starter`: the starter project generator.
+- `@synthryn/sytui/lint`: the lint plugin, for oxlint and ESLint.
+
+`defineLocale("fr", {...})` translates the words built into the components; see `docs/guides/api.md`.
 
 ## Elements and components
 
-- Primitives are HTML tags: blocks (`div`, `section`, `nav`, `ul`, `table`, `tr`, ...), flow text (`p`, `h1`-`h6`, `a`, `button`, `label`, `code`, `kbd`, ...), text leaves (`span`, `img`, `progress`, `meter`), inputs (`input`, `textarea`), and `hr`/`br`. There is no DOM or browser layout; `className` utilities decide the rest.
-- A string may sit directly inside any container. Text leaves (`span`) hold text only.
-- `@synthryn/sytui` also exports React Aria-shaped components: `Button`, `ToggleButton`, `TextField`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`, `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more. Use them instead of building your own. They come finished: colours, size and focus ring need no classes. Import them by name from `@synthryn/sytui`: `import { Select } from "@synthryn/sytui"`.
+- Primitives are HTML tags: blocks (`div`, `section`, `nav`, `ul`, `table`, `tr`, ...), flow text (`p`, `h1`-`h6`, `a`, `button`, `label`, `code`, `kbd`, `span`, ...), text leaves (`img`, `progress`, `meter`), inputs (`input`, `textarea`), and `hr`/`br`. There is no DOM or browser layout; `className` utilities decide the rest.
+- A string may sit directly inside any container. Text leaves (`img`, `progress`, `meter`) hold text only; a `span` may hold inline elements.
+- `@synthryn/sytui` also exports React Aria-shaped components: `Button`, `ToggleButton`, `TextField`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`, `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker`, `Notice`, `EmptyState`, `Sidebar`, `Pagination`, `TokenField`, `HoverCard`, `ResizablePanelGroup` and more. Use them instead of building your own. They come finished: colours, size and focus ring need no classes. Import them by name from `@synthryn/sytui`: `import { Select } from "@synthryn/sytui"`.
 - A string `className` adds to a part's look and wins only where both set the same thing. A function `className` replaces the look; it receives the state and `defaultClassName`. State is also on `data-*` attributes (`data-[hovered]:`, `data-[focus-visible]:`, `data-[selected]:`).
 - Give controls an accessible name with `aria-label` or a `Label` child.
 - Focus differs from the web: at start the first focusable element already has focus without showing it, and the first Tab or Shift+Tab shows it there and moves nothing. Count that press in tests.

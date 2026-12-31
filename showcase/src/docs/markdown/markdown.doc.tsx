@@ -153,6 +153,17 @@ const doc: ComponentDoc = {
       description:
         "Props for every fenced code block: lineNumbers, wrap, classes and the rest. Fences show their language and a Copy button unless showLanguage or copyButton is turned off.",
     },
+    {
+      name: "range",
+      type: "MarkdownRange",
+      description:
+        "Mounts only these top-level blocks, numbered from 0; the rest are parsed but not drawn.",
+    },
+    {
+      name: "onBlockCount",
+      type: "(count: number) => void",
+      description: "Called with the number of top-level blocks whenever it changes.",
+    },
     { name: "className", type: "string", description: "Added to the root's classes." },
     { name: "id", type: "string", description: "Element id." },
     { name: "ref", type: "Ref<DirectHandle>", description: "The document's host element." },

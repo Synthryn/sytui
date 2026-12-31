@@ -363,14 +363,26 @@ output goes through a Rust VT parser into a cell model and is drawn as text in
 the box; nothing it writes ever reaches the parent terminal, so it cannot move
 the cursor, switch the screen, enable mouse reporting or change modes of the
 host. On the alternate screen of a program that does not ask for the mouse,
-such as `less`, the wheel sends arrow keys. Colours, the alternate screen, scroll regions, application cursor keys,
-mouse reporting (SGR and legacy) and bracketed paste work. Images and other
-string protocols (OSC, DCS, APC) are consumed and dropped.
+such as `less`, the wheel sends arrow keys. On its normal screen the surface keeps up to 1,024
+rows of history, which the wheel scrolls; typing returns to the live screen. Colours, the alternate
+screen, scroll regions, application cursor keys, mouse reporting (SGR and legacy) and bracketed
+paste work. Images and other string protocols (DCS, APC, and other OSC) are consumed and dropped.
+
+What the child says besides drawing reaches your app through callbacks, never the terminal:
+
+| Prop               | Called when                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------ |
+| `onTitle`          | the child set its window title (OSC 0 or 2)                                          |
+| `onBell`           | the child rang the bell                                                              |
+| `onClipboardWrite` | the child asked to copy text (OSC 52); nothing is copied unless your handler does it |
+| `onError`          | the command could not start or its terminal failed                                   |
+| `onInputRefused`   | the child did not take typed or pasted input because too much was waiting            |
 
 While the surface has focus, every key and pointer report goes to the child
 except the escape chord (`escapeChord`, default `ctrl+\`), which returns focus to
 the app and calls `onEscape`. A terminal without the Kitty keyboard protocol
-sends `ctrl+\` as the control byte 0x1c, which SyTUI also reports as that key.
+sends `ctrl+\` as the control byte 0x1c, which SyTUI also reports as that key. Ctrl+C goes to the
+child, so to quit the app from a focused surface press `ctrl+\` first, then Ctrl+C.
 The box size is `columns` by `rows` (default 80 by 24); changing them resizes
 the child's PTY. A narrower box cuts the lines and the history at its width;
 widening it again does not bring the cut text back. `onExit` reports the exit code or signal once.

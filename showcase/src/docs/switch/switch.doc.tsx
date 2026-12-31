@@ -151,10 +151,21 @@ const doc: ComponentDoc = {
       description: "Names the slot of SwitchContext to read.",
     },
     {
+      name: "name",
+      type: "string",
+      description:
+        "The key of the value in the data of an enclosing Form, and of its server errors.",
+    },
+    {
+      name: "value",
+      type: "string",
+      description: 'What a Form submits while the switch is on. Default "on".',
+    },
+    {
       name: "className",
       type: "string | (values) => string",
       default: '"flex flex-row gap-1 ..."',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

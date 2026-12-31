@@ -130,8 +130,9 @@ impl TextFrame {
     /// text that shares its lines with other text shows a part of itself on each. A row of
     /// `row_scale` cells takes one seat.
     ///
-    /// `positions` shapes a row as for [`Self::proportional`], given the index of its seat. Such a row may run past the right
-    /// edge by what rounding its line left over, instead of being scaled down to fit.
+    /// `positions` shapes a row as for [`Self::proportional`], given the index of its seat. Such a
+    /// row may run past the right edge by what rounding its line left over, instead of being scaled
+    /// down to fit.
     ///
     /// # Errors
     ///

@@ -23,7 +23,7 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | (values) => string",
       default: '"w-fit rounded-md bg-muted px-2 text-foreground ring-1 ring-border"',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

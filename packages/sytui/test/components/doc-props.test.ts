@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { API, SignatureKind } from "typescript/unstable/sync";
@@ -29,12 +29,21 @@ function declaredProps(folder: string, name: string): ReadonlySet<string> {
     })
     .find((symbol) => symbol.name === name);
   const type = component === undefined ? undefined : checker.getTypeOfSymbol(component);
+  // A function component takes its props on a call, a class component on construction.
   const [signature] =
-    type === undefined ? [] : checker.getSignaturesOfType(type, SignatureKind.Call);
+    type === undefined
+      ? []
+      : [SignatureKind.Call, SignatureKind.Construct].flatMap((kind) =>
+          checker.getSignaturesOfType(type, kind),
+        );
   const props = signature === undefined ? undefined : checker.getParameterType(signature, 0);
   if (props === undefined) throw new Error(`${folder} does not export a component ${name}`);
   return new Set(checker.getPropertiesOfType(props).map((property) => property.name));
 }
+
+/** Props nearly every component takes, which a page need not list. */
+const SHARED =
+  /^(?:id|ref|slot|style|className|children|autoFocus|excludeFromTabOrder|role)$|^aria-|^on(?:Press|Hover|Focus|Blur|KeyDown|KeyUp)/u;
 
 function isDocModule(module: unknown): module is { default: ComponentDoc } {
   return typeof module === "object" && module !== null && "default" in module;
@@ -59,15 +68,35 @@ const cases = await Promise.all(
       const part = /^On (\w+):/u.exec(description)?.[1];
       return !(part === undefined ? own : declaredProps(folder, part)).has(name);
     });
-    return { file, props: doc.props, undeclared: undeclared.map(({ name }) => name) };
+    const listed = new Set(doc.props.map(({ name }) => name));
+    const missing = [...own].filter((name) => !SHARED.test(name) && !listed.has(name));
+    return { file, props: doc.props, missing, undeclared: undeclared.map(({ name }) => name) };
   }),
 );
 api.close();
 
 describe("component docs", () => {
-  it.each(cases)("$file documents only props its component declares", ({ props, undeclared }) => {
+  it.each(cases)("$file documents its component's own props", ({ props, missing, undeclared }) => {
     const undescribed = props.filter(({ description }) => description.trim() === "");
     expect(undeclared).toEqual([]);
+    expect(missing).toEqual([]);
     expect(undescribed).toEqual([]);
+  });
+});
+
+const read = (path: string): string => readFileSync(join(PACKAGE, path), "utf8");
+
+/** The events HTML elements declare that `guide` does not name. */
+function unnamedEvents(guide: string): (string | undefined)[] {
+  const events = read("src/html-elements.ts").matchAll(/readonly (on[A-Z]\w+)\??:/gu);
+  // `onAction` is declared, but nothing calls it on an HTML element, so the guide does not offer it.
+  return [...events]
+    .map((match) => match[1])
+    .filter((event) => event !== "onAction" && !guide.includes(`\`${event}\``));
+}
+
+describe("HTML element docs", () => {
+  it("the API guide names every event an element takes", () => {
+    expect(unnamedEvents(read("../../docs/guides/api.md"))).toEqual([]);
   });
 });

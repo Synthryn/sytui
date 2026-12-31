@@ -241,10 +241,15 @@ const doc: ComponentDoc = {
     },
     { name: "id", type: "string", description: "Element id." },
     {
+      name: "weeksInMonth",
+      type: "number",
+      description: "Draws every month with this many weeks, so the grid keeps one height.",
+    },
+    {
       name: "className",
       type: "string | (values) => string",
       default: '"flex-col"',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

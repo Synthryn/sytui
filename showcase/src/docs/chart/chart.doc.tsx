@@ -161,7 +161,7 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | (values) => string",
       default: '"w-full overflow-hidden"',
-      description: "Replaces the default utilities.",
+      description: "A string adds to the default utilities; a function replaces them.",
     },
     {
       name: "style",

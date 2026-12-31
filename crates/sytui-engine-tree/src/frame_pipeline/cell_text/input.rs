@@ -42,9 +42,9 @@ pub(super) fn input_layout_options(
     Ok(TextLayoutOptions { selection, cursor })
 }
 
-/// The `caret-color` of the input or of the nearest ancestor that sets one, as RGB, or the colour of the text it stands in: `auto` and
-/// `currentcolor` retain nothing. The first sixteen palette colours have no fixed RGB, so they
-/// count as no colour.
+/// The `caret-color` of the input or of the nearest ancestor that sets one, as RGB, or the colour
+/// of the text it stands in: `auto` and `currentcolor` retain nothing. The first sixteen palette
+/// colours have no fixed RGB, so they count as no colour.
 fn caret_color(node: &crate::node::RetainedNode) -> Option<[u8; 3]> {
     authored_caret_color(node).or_else(|| {
         match crate::node_compact::compact_foreground_for_node(node)? {
