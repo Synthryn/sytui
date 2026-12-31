@@ -21,6 +21,15 @@ const ROWS: u16 = 12;
 /// Every footer row starts with this, and no written line does.
 const FOOTER: char = '~';
 
+/// What the terminal answers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tells {
+    Everything,
+    /// Its size and not where its cursor is.
+    Size,
+    Nothing,
+}
+
 struct Inline {
     terminal: NativeTerminal,
     screen: Screen,
@@ -38,6 +47,7 @@ struct Inline {
     gaps: bool,
     /// The screen column, from one, a shown caret is on.
     caret_column: u16,
+    tells: Tells,
 }
 
 impl Inline {
@@ -55,6 +65,7 @@ impl Inline {
             anchor_cursor,
             gaps: false,
             caret_column: 3,
+            tells: Tells::Everything,
         };
         inline.screen.terminal = terminal;
         let version = match terminal {
@@ -106,6 +117,10 @@ impl Inline {
 
     fn answer_sizes(&mut self) {
         for answer in std::mem::take(&mut self.screen.answers) {
+            if self.tells == Tells::Nothing || (self.tells == Tells::Size && answer.ends_with('R'))
+            {
+                continue;
+            }
             for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
                 self.terminal.take_footer_size(&record);
             }

@@ -412,3 +412,15 @@ fn widths_tmux_tells_of_too_late_lose_no_line() {
         finish(Run { late_widths: true, ..Run::new(Emulated::Tmux, seed) });
     }
 }
+
+/// Without the cursor's row nobody knows how many rows above the footer are blank, so they stay.
+#[test]
+fn a_tmux_that_does_not_tell_where_its_cursor_is_keeps_every_line() {
+    for late_widths in [false, true] {
+        for seed in 0..RUNS {
+            let mut run = Run { late_widths, ..Run::new(Emulated::Tmux, seed) };
+            run.inline.tells = Tells::Size;
+            finish(run);
+        }
+    }
+}
