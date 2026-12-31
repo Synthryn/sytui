@@ -216,8 +216,20 @@ function compoundConditions(compound: Compound, owner: string): Condition[] {
   return compound.flatMap((s) => simpleConditions(s, owner));
 }
 
+/**
+ * The one complex selector of `:is()/:where()` that the candidate's element matches it by: the only
+ * one there is, or the only one naming the candidate (`:is(.a, .b)` is how `.a, .b { &:hover }` is
+ * emitted, and an element compiled for `.a` carries `.a`).
+ */
+function wrappedSelector(s: Simple, candidate: string): Complex | undefined {
+  if (s.t !== "pseudo" || (s.name !== "is" && s.name !== "where")) return undefined;
+  if (s.args === undefined) return undefined;
+  const fitting = s.args.length === 1 ? s.args : s.args.filter((arg) => mentions(arg, candidate));
+  return fitting.length === 1 ? fitting[0] : undefined;
+}
+
 /** Inlines `:is()/:where()` that only wrap one complex selector so relations become visible. */
-function flatten(c: Complex): Complex {
+function flatten(c: Complex, candidate: string): Complex {
   const parts: Compound[] = [];
   const combs: string[] = [];
   const push = (compound: Compound, comb: string | undefined): void => {
@@ -226,24 +238,27 @@ function flatten(c: Complex): Complex {
   };
   c.parts.forEach((compound, index) => {
     const left = index === 0 ? undefined : c.combs[index - 1];
-    const wrapped = compound.findIndex(
-      (s) => s.t === "pseudo" && (s.name === "is" || s.name === "where") && s.args?.length === 1,
-    );
-    const pseudo = wrapped < 0 ? undefined : compound[wrapped];
-    if (pseudo === undefined || pseudo.t !== "pseudo" || pseudo.args === undefined) {
+    let wrapped = -1;
+    let only: Complex | undefined;
+    for (let i = 0; i < compound.length && only === undefined; i++) {
+      only = wrappedSelector(at(compound, i), candidate);
+      wrapped = i;
+    }
+    if (only === undefined) {
       push(compound, left);
       return;
     }
-    const inner = flatten(at(pseudo.args, 0));
+    const inner = flatten(only, candidate);
     const rest = compound.filter((_, i) => i !== wrapped);
     const last = inner.parts.at(-1);
     if (rest.length === 0) {
       inner.parts.forEach((p, i) => push(p, i === 0 ? left : inner.combs[i - 1]));
-    } else if (inner.parts.length > 1 && last !== undefined) {
+    } else if (last !== undefined) {
       // `.x:is(ANCESTOR *)` and `:is(ANCESTOR .x):focus`: the wrapped compound's own simples and
       // the last wrapped one describe the same subject.
       inner.parts.slice(0, -1).forEach((p, i) => push(p, i === 0 ? left : inner.combs[i - 1]));
-      push([...last.filter((s) => s.t !== "univ"), ...rest], inner.combs.at(-1));
+      const comb = inner.parts.length > 1 ? inner.combs.at(-1) : left;
+      push([...last.filter((s) => s.t !== "univ"), ...rest], comb);
     } else {
       push(compound, left);
     }
@@ -310,7 +325,7 @@ function mentions(complex: Complex, candidate: string): boolean {
  * Returns `undefined` when the rule is not owned by the candidate (only a group/peer marker).
  */
 function mapComplex(original: Complex, candidate: string): MappedSelector | undefined {
-  const complex = flatten(original);
+  const complex = flatten(original, candidate);
   const last = complex.parts.length - 1;
   let owner = last;
   if (!holds(at(complex.parts, last), candidate)) {
