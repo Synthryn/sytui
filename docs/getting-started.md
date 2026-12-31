@@ -30,6 +30,9 @@ set -as terminal-features ",xterm-kitty:RGB:usstyle"
 With `on` instead of `all`, tmux drops the images an app sends while another window is in front, and
 they stay missing when you come back.
 
+Under `sytui dev`, an app in tmux inside Kitty or Ghostty that has no renderer chosen prints a
+reminder of this when it exits.
+
 The `usstyle` feature matters: the placeholder cells carry the placement in their underline
 colour, and tmux drops that colour without it, which leaves black cells where images belong.
 Replace `xterm-kitty` with the outer terminal's `TERM` if it differs.
