@@ -180,6 +180,7 @@ export function CopyButton(props: {
   label: string;
   clipboard: Clipboard | undefined;
 }): ReactElement {
+  const { pixels } = useLook();
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
     if (status === "idle") return undefined;
@@ -205,7 +206,10 @@ export function CopyButton(props: {
       onPress={copy}
       className="gap-1 px-1 text-muted-foreground data-[hovered]:text-foreground"
     >
-      <Icon name={status === "copied" ? "check" : "copy"} />
+      {/* Cells have no clear copy character, as CodeBlock knows: there the word stands alone. */}
+      {status !== "copied" && !pixels ? null : (
+        <Icon name={status === "copied" ? "check" : "copy"} />
+      )}
       <span className="text-sm">{words}</span>
     </Button>
   );

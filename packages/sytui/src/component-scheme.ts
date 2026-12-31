@@ -3,7 +3,7 @@ import {
   FOLLOWING_TOKENS,
   LIGHT_COMPONENT_THEME,
 } from "./components/shared/tokens.ts";
-import { readableTextOn } from "./core/style-contrast.ts";
+import { ansi16Drawn, readableTextOn } from "./core/style-contrast.ts";
 import type { ThemeScopeUpdate } from "./theme-provider/index.ts";
 import type { ThemeColorSource } from "./theme-provider/theme-colors.ts";
 
@@ -175,6 +175,27 @@ function ringTexts(
   };
 }
 
+/** The engine paints selected text from the root scope, which compiled classes never reach. */
+function selectionOf(source: ReadonlyMap<string, string>): Variables {
+  return Object.fromEntries(
+    ["--color-selection", "--color-selection-foreground"].flatMap((name) => {
+      const value = source.get(name);
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
+}
+
+/**
+ * The text color for a ring that 16 colours draw as another one, whoever named that text: what
+ * reads on the authored ring need not read on the entry it falls to.
+ */
+function drawnRingText(variables: Variables, source: ReadonlyMap<string, string>): Variables {
+  const ring = variables[RING] === undefined ? undefined : colorOf(RING, variables, source, true);
+  const drawn = ring === undefined ? null : ansi16Drawn(ring);
+  const text = drawn === null ? null : readableTextOn(drawn);
+  return text === null ? {} : { [RING_TEXT]: text };
+}
+
 /** The component tokens of `scheme` that an `@theme` source leaves to the defaults. */
 function schemeTokens(
   declared: ReadonlyMap<string, string>,
@@ -211,7 +232,8 @@ export function createComponentScheme(
   application: (scheme: ColorScheme) => Readonly<Record<string, string>> = () => ({}),
   themeValues: (names: readonly string[]) => Variables = () => ({}),
 ): ThemeColorSource & {
-  readonly follow: (scheme: ColorScheme) => void;
+  /** `sixteen`: the terminal draws 16 colours. */
+  readonly follow: (scheme: ColorScheme, sixteen?: boolean) => void;
   readonly apply: (update: ThemeScopeUpdate) => void;
   readonly release: (scopeId: number) => void;
   /** Declares the theme variables among `names`; without names, reads `compiled` again. */
@@ -221,16 +243,11 @@ export function createComponentScheme(
   const tokens = schemeTokens(source);
   const follow = followers(source);
   const ringText = ringTexts(source, application);
-  // The engine paints selected text from the root scope, which compiled classes never reach.
-  const selection = Object.fromEntries(
-    ["--color-selection", "--color-selection-foreground"].flatMap((name) => {
-      const value = source.get(name);
-      return value === undefined ? [] : [[name, value]];
-    }),
-  );
+  const selection = selectionOf(source);
   const scopes = new Map<number, Scope>();
   // The compiled defaults are the dark set, so a dark start declares only the application's own.
   let rootScheme: ColorScheme = "dark";
+  let sixteenColors = false;
   const declaredBy = (scheme: ColorScheme): Record<string, string> => ({
     ...(scheme === "dark" ? {} : Object.fromEntries(tokens(scheme))),
     ...selection,
@@ -238,6 +255,12 @@ export function createComponentScheme(
     ...ringText(application(scheme), true),
     ...follow(application(scheme), true),
     ...rootVariables,
+    ...(sixteenColors
+      ? drawnRingText(
+          { ...Object.fromEntries(tokens(scheme)), ...application(scheme), ...rootVariables },
+          source,
+        )
+      : {}),
   });
   const rootOf = (scheme: ColorScheme): Record<string, string> => ({
     ...themed.values(),
@@ -278,7 +301,8 @@ export function createComponentScheme(
   };
   const send = (scope: Scope, always: boolean): void => {
     const { scopeId, parentScopeId } = scope.update;
-    const variables = variablesOf(scope.update);
+    const own = variablesOf(scope.update);
+    const variables = sixteenColors ? { ...own, ...drawnRingText(own, source) } : own;
     scope.values = variables;
     const sent = JSON.stringify(variables);
     if (!always && sent === scope.sent) return;
@@ -292,9 +316,10 @@ export function createComponentScheme(
   const colors = colorReads(scopes, () => rootScheme, { declaredBy, source, tokens, themeValues });
   return {
     ...colors.source,
-    follow: (scheme) => {
-      if (scheme === rootScheme) return;
+    follow: (scheme, sixteen = false) => {
+      if (scheme === rootScheme && sixteen === sixteenColors) return;
       rootScheme = scheme;
+      sixteenColors = sixteen;
       target.set(ROOT_SCOPE, ROOT_SCOPE, rootOf(scheme));
       for (const scope of scopes.values()) send(scope, false);
       refreshThemed();
@@ -369,6 +394,8 @@ function colorReads(
       },
     },
     changed: () => {
+      // The root's declarations are kept for reads, and a change may be theirs.
+      roots.clear();
       for (const listener of listeners) listener();
     },
   };

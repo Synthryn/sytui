@@ -150,3 +150,21 @@ describe("component tokens and the terminal's scheme", () => {
     );
   });
 });
+
+describe("the text on a ring fill in 16 colours", () => {
+  it("is picked by the entry the ring is drawn as, over what the theme names", () => {
+    // Dark: the ring falls to bright blue, on which the theme's near black stops at 4.4 to 1.
+    const { scheme, scopes } = schemeOver("");
+    scheme.follow("dark", true);
+    expect(scopes.get(0)?.["--color-ring-foreground"]).toBe("#ffffff");
+
+    scheme.apply(
+      provider(1, 0, { "--color-ring": "#fabd2f", "--color-ring-foreground": "#ffffff" }),
+    );
+    expect(scopes.get(1)?.["--color-ring-foreground"]).toBe("#000000");
+
+    scheme.follow("dark");
+    expect(scopes.get(0)?.["--color-ring-foreground"]).toBeUndefined();
+    expect(scopes.get(1)?.["--color-ring-foreground"]).toBe("#ffffff");
+  });
+});
