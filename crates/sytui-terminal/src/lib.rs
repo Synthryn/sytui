@@ -94,6 +94,8 @@ pub use capability_transfer::{
     TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
     TransferRoute, TransferRouteEvidence,
 };
+#[cfg(windows)]
+pub use child_pty::ConptyChildPtySpawner;
 #[cfg(unix)]
 pub use child_pty::PosixChildPtySpawner;
 pub use child_pty::{

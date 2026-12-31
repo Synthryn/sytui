@@ -3499,6 +3499,9 @@
         "Win32_Storage_FileSystem",
         "Win32_System",
         "Win32_System_Console",
+        "Win32_System_JobObjects",
+        "Win32_System_LibraryLoader",
+        "Win32_System_Pipes",
         "Win32_System_SystemInformation",
         "Win32_System_Threading"
       ],
@@ -3783,5 +3786,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "887f8cf6d18b98fbf72a606c46761b964c264d9c8647d8dca3a372739a43c627"
+  "inventorySha256": "a6b7f58a77344661682ca71787d8645f49a71241f070354a7837bd398f7f84e8"
 }

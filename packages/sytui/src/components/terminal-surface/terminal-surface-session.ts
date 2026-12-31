@@ -30,7 +30,7 @@ export interface ChildSessionOptions {
   readonly onClipboardWrite: (text: string) => void;
 }
 
-/** One child process as an external store; `dispose` ends its process group. */
+/** One child process as an external store; `dispose` ends it and what it started. */
 export class ChildSession {
   readonly #options: ChildSessionOptions;
   readonly #listeners = new Set<() => void>();

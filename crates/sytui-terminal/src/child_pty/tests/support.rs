@@ -1,3 +1,4 @@
+use super::super::output::PendingOutput;
 use super::super::shutdown::{
     pending_construction_cleanup_len, prune_pending_construction_cleanup,
 };
@@ -103,6 +104,13 @@ impl ChildPtyKiller for FakeKiller {
         }
         Ok(())
     }
+}
+
+/// Gives the pane `output` as if the child had written it, and applies all of it.
+pub(crate) fn take_in(child: &mut ChildPty, output: &[u8]) {
+    child.output = Some(PendingOutput::new(output.to_vec()));
+    let done = child.apply_output(&mut ChildPtyPoll::default(), &mut || true);
+    assert_eq!(done, Ok(true));
 }
 
 pub(crate) struct FakeSpawner {

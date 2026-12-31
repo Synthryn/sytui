@@ -310,6 +310,7 @@ impl ChildPty {
         self.input_backpressured = false;
         self.input_poisoned = true;
         self.receiver = None;
+        self.output = None;
         self.backpressured.store(false, Ordering::Release);
         self.buffered_output_bytes.store(0, Ordering::Release);
         let mut cleanup_error = None;

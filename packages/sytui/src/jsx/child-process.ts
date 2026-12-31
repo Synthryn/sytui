@@ -75,7 +75,10 @@ export interface ChildProcessHandle {
   screen(scrolledRows?: number): ChildScreen;
   write(bytes: Uint8Array): void;
   resize(columns: number, rows: number): void;
-  /** Ends the child's process group (SIGHUP, then SIGKILL after a grace period). Idempotent. */
+  /**
+   * Ends the child and everything it started: a hangup (on Windows a close event) first, a kill
+   * after a grace period. Idempotent.
+   */
   close(): void;
 }
 
@@ -86,7 +89,7 @@ export interface ChildProcessProvider {
 export class ChildProcessUnavailableError extends Error {
   constructor() {
     super(
-      "TerminalSurface needs a native child-process provider: render under a SyTUI host with a native artifact on a platform with PTYs (Windows ConPTY is not available)",
+      "TerminalSurface needs a native child-process provider: render under a SyTUI host with a native artifact for this platform",
     );
     this.name = "ChildProcessUnavailableError";
   }

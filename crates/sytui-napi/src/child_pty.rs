@@ -119,7 +119,7 @@ pub struct NativeChildScreen {
 /// process can hold the terminal open for ever.
 const EXIT_DRAIN_LIMIT: Duration = Duration::from_millis(250);
 
-/// One child process and its screen. Dropping or closing it ends the child's whole process group.
+/// One child process and its screen. Dropping or closing it ends the child and all it started.
 ///
 /// Its `&mut self` methods are sound only because napi registers every receiver borrow at run time
 /// and none of them calls back into JavaScript. Keep both true.
@@ -241,7 +241,7 @@ impl NativeChildPty {
         let notices = inner.take_notices();
         Ok(NativeChildPtyStatus {
             state: state.to_owned(),
-            changed: progress.output_bytes > 0,
+            changed: progress.output_bytes > 0 || progress.operations > 0,
             exit_code: snapshot.exit.and_then(|exit| exit.code),
             signal: snapshot.exit.and_then(|exit| exit.signal),
             error: snapshot
@@ -324,7 +324,8 @@ impl NativeChildPty {
         }
     }
 
-    /// Ends the child's process group (SIGHUP, then SIGKILL after a grace period) and releases the PTY.
+    /// Ends the child and everything it started (a hangup or, on Windows, a close event; a kill after
+    /// a grace period) and releases the PTY.
     #[napi(catch_unwind)]
     pub fn close(&mut self) {
         if let Some(inner) = self.inner.take() {

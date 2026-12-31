@@ -117,12 +117,16 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: cargo check --workspace --locked --all-targets
+      # Programs on a real ConPTY: output, keys, paste, sizes, exit codes and what a closed pane leaves.
+      - run: cargo test --package sytui-terminal --locked --lib child_pty
+      - run: cargo test --package sytui-terminal --locked --test conpty_pane
       - run: pnpm run build:typescript
       # The native build hashes the package's copies of the legal files, which are not tracked.
       - run: node scripts/build/native-packages.mjs notices
       - run: pnpm --filter=@synthryn/sytui run build:native
       # The smoke test loads the module through the built loader, so it needs both builds.
       - run: node packages/sytui/test/host/windows-native-smoke.mjs
+      - run: node packages/sytui/test/host/windows-pane-smoke.mjs
       - run: pnpm --dir showcase run build
       - run: pnpm run pack:closure dist/packaged-closure
       - run: pnpm --filter=sytui run pack:conpty:node
