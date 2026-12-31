@@ -6,7 +6,7 @@ import { FieldErrorContext } from "../field-error/field-error.ts";
 import { FieldContext, useField } from "./field.ts";
 import { DEFAULT_SLOT, provide, type ProvidedValue } from "./slots.ts";
 import { useMergedRefProp, useEvent } from "./utils.ts";
-import { LabelContext } from "../label/label.ts";
+import { LABEL_IN_ROW_CLASS_NAME, LabelContext } from "../label/label.ts";
 import { TextContext } from "../text/text.ts";
 
 export interface UseFieldGroupInput {
@@ -18,6 +18,8 @@ export interface UseFieldGroupInput {
   validationErrors?: readonly string[] | undefined;
   /** The group's label ends in the required marker. */
   isRequired?: boolean | undefined;
+  /** The label stands beside the controls, not above them. */
+  labelInRow?: boolean | undefined;
   ref: Ref<DirectHandle> | undefined;
 }
 
@@ -66,6 +68,7 @@ export function useFieldGroup(input: UseFieldGroupInput): FieldGroup {
         id: field.labelProps.id,
         isRequired: input.isRequired === true,
         onPointerDown: focusControl,
+        ...(input.labelInRow === true ? { className: LABEL_IN_ROW_CLASS_NAME } : {}),
       }),
       provide(TextContext, {
         slots: {

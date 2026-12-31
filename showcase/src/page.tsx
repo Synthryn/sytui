@@ -67,39 +67,20 @@ export function Section(props: {
 const isCode = (part: string): boolean =>
   part.length > 1 && part.startsWith("`") && part.endsWith("`");
 
-/**
- * Words wrap only when a `backtick` span is present. Each keeps its trailing space in its own run,
- * so consecutive plain words stay one line of shaped text without a cell between boxes.
- */
+/** Text whose `backtick` spans are drawn as code, wrapping as one paragraph. */
 function Rich({ text, className = PROSE }: { text: string; className?: string }): ReactElement {
-  if (!text.includes("`")) return <span className={`whitespace-normal ${className}`}>{text}</span>;
-  const words = text.match(/(?:[^\s`]|`[^`]*`)+/gu) ?? [];
   return (
-    <div className="flex flex-row flex-wrap">
-      {words.map((word, index) => {
-        const parts = word.split(/(`[^`]*`)/u).filter((part) => part !== "");
-        const last = parts.at(-1) ?? "";
-        if (index < words.length - 1) {
-          if (isCode(last)) parts.push(" ");
-          else parts[parts.length - 1] = `${last} `;
-        }
-        return (
-          <div key={index} className="flex flex-row">
-            {parts.map((part, at) =>
-              isCode(part) ? (
-                <span key={at} className="font-mono whitespace-pre text-foreground">
-                  {part.slice(1, -1)}
-                </span>
-              ) : (
-                <span key={at} className={`whitespace-pre ${className}`}>
-                  {part}
-                </span>
-              ),
-            )}
-          </div>
-        );
-      })}
-    </div>
+    <p className={`whitespace-normal ${className}`}>
+      {text.split(/(`[^`]+`)/u).map((part, at) =>
+        isCode(part) ? (
+          <span key={at} className="font-mono text-foreground">
+            {part.slice(1, -1)}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </p>
   );
 }
 

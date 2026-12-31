@@ -96,7 +96,14 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
   });
   const isInvalid = state.isInvalid || validity.isInvalid;
   const { validationErrors } = validity;
-  const group = useFieldGroup({ ...merged, isDisabled, isInvalid, validationErrors, ref });
+  const group = useFieldGroup({
+    ...merged,
+    isDisabled,
+    isInvalid,
+    validationErrors,
+    ref,
+    labelInRow: orientation === "horizontal",
+  });
   const members = useMemo(() => new WeakMap<DirectHandle, string>(), []);
   const move = useEvent((forward: boolean): DirectHandle | null => {
     const root = group.root.current;

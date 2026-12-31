@@ -9,6 +9,8 @@ import { Label } from "../../src/components/label/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
+import { PixelRouteContext } from "../../src/components/shared/route.ts";
+import { mountedInstances } from "./media-support.ts";
 
 /** Adjacent texts of a row paint as one span, so a label is found by substring. */
 const at = (view: Mounted, text: string) => view.getByText(text, { exact: false });
@@ -219,6 +221,26 @@ describe("RadioGroup", () => {
     expect(log.at(-1)).toBe("horizontal");
     view.getByRole("radiogroup", { name: "Size", orientation: "horizontal" });
     expect(view.frame()).toMatch(/Alpha.*Beta/u);
+  });
+
+  it.each([
+    ["horizontal", "translate-y-0"],
+    ["vertical", "-translate-y-[5px]"],
+  ] as const)("shifts the label of a %s group by %s on pixels", async (orientation, shift) => {
+    await mount(
+      h(
+        PixelRouteContext.Provider,
+        { value: true },
+        h(RadioGroup, { orientation }, h(Label, { id: "label" }, "Plan"), ...choices()),
+      ),
+    );
+    const label = mountedInstances().find((instance) => instance.props["id"] === "label");
+    // The last class of a kind wins.
+    expect(
+      String(label?.props["className"])
+        .match(/-?translate-y-\S+/gu)
+        ?.at(-1),
+    ).toBe(shift);
   });
 
   it("pressing the Label focuses a radio of the group", async () => {

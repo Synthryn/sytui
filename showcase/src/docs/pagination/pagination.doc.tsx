@@ -8,11 +8,11 @@ const Demo = () => <Pagination pageCount={20} defaultPage={6} />;
 
 // #region variant: Short, small, large and disabled
 const Short = () => (
-  <>
+  <div className="flex flex-col items-start gap-4">
     <Pagination aria-label="Results" pageCount={5} size="small" />
     <Pagination aria-label="Library" pageCount={5} size="large" />
     <Pagination aria-label="Archive" pageCount={5} size="small" isDisabled />
-  </>
+  </div>
 );
 // #endregion
 
@@ -49,11 +49,11 @@ const doc: ComponentDoc = {
       title: "Short, small, large and disabled",
       Demo: Short,
       source: `const Short = () => (
-  <>
+  <div className="flex flex-col items-start gap-4">
     <Pagination aria-label="Results" pageCount={5} size="small" />
     <Pagination aria-label="Library" pageCount={5} size="large" />
     <Pagination aria-label="Archive" pageCount={5} size="small" isDisabled />
-  </>
+  </div>
 );`,
     },
   ],
