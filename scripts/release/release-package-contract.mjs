@@ -35,7 +35,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "test:release:slow":
     "node --test scripts/check/prepared-output.test.mjs scripts/release/local-package-bundle.test.mjs scripts/bench/completion-smoke.test.mjs",
   "test:ci-pty":
-    "pnpm --filter=@synthryn/sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=@synthryn/sytui-showcase run --if-present test:pty",
+    "pnpm --filter=@synthryn/sytui-showcase run build && pnpm exec node scripts/check/run-each-script.mjs packages/sytui#test:pty showcase#test:pty",
   "test:prepared:unit":
     "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-unit:packages",
   "test:prepared:pty": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-pty",
@@ -81,7 +81,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     "test:unit":
       "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test --test-timeout=300000 scripts/native-provenance.test.mjs scripts/native-provenance-git-trust.test.mjs scripts/native-provenance-attestation.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 --test-timeout=300000 test/starter-import.test.mjs",
     "test:pty":
-      "pnpm run test:native-selection:pty && pnpm run test:terminal:pty && pnpm run test:lifecycle:pty && pnpm run test:tmux:pty && pnpm run test:pty-harness",
+      "node ../../scripts/check/run-each-script.mjs test:native-selection:pty test:terminal:pty test:lifecycle:pty test:tmux:pty test:pty-harness",
     "test:pty-harness":
       "node --test --test-concurrency=1 --test-timeout=300000 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs test/pty/feed-tail.test.mjs test/pty/suspend-key.test.mjs test/pty/terminal-loan.test.mjs test/pty/suspend-animate.test.mjs test/pty/feed-follow-resize.test.mjs",
     "test:tmux:pty":

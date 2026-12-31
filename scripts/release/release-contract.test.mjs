@@ -108,7 +108,7 @@ void test("keeps lifecycle PTY regressions in the canonical package test chain",
   const facade = workspaceEntries.find(({ manifest }) => manifest.name === "@synthryn/sytui");
   assert.ok(facade);
   facade.manifest.scripts["test:pty"] = facade.manifest.scripts["test:pty"].replace(
-    " && pnpm run test:lifecycle:pty",
+    " test:lifecycle:pty",
     "",
   );
   assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
@@ -123,7 +123,7 @@ void test("keeps the PTY harness suites in the canonical package test chain", ()
   const facade = workspaceEntries.find(({ manifest }) => manifest.name === "@synthryn/sytui");
   assert.ok(facade);
   facade.manifest.scripts["test:pty"] = facade.manifest.scripts["test:pty"].replace(
-    " && pnpm run test:pty-harness",
+    " test:pty-harness",
     "",
   );
   assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {

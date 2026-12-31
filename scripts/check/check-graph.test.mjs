@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,7 +45,9 @@ function fixture(overrides = {}) {
     scripts: {
       "build:native": "node scripts/build-native.mjs --cargo-jobs auto",
       test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && pnpm run test:pty",
-      "test:pty": "node --test --test-concurrency=1 test/one-pty.test.mjs test/two-pty.test.mjs",
+      "test:pty": "node ../../scripts/check/run-each-script.mjs test:one test:two",
+      "test:one": "node --test --test-concurrency=1 test/one-pty.test.mjs",
+      "test:two": "node --test --test-concurrency=1 test/two-pty.test.mjs",
       "pack:check": "node ../sytui/scripts/pack-check.mjs",
     },
   });
@@ -345,5 +348,31 @@ void test("the repository gate plans the terminal suites on pty lanes and the sc
     "scripts/bench/completion.test.mjs",
   ]) {
     assert.ok(named(file), file);
+  }
+});
+
+void test("a failed script does not hide the ones after it", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-each-script-"));
+  const runner = join(import.meta.dirname, "run-each-script.mjs");
+  const run = (...names) =>
+    spawnSync(process.execPath, [runner, ...names], { cwd: root, encoding: "utf8" });
+  try {
+    writeManifest(root, ".", { scripts: { last: "echo ran-last" } });
+    writeManifest(root, "inner", {
+      scripts: {
+        all: "node ../scripts/check/run-each-script.mjs red green also-red",
+        red: "echo ran-red && exit 3",
+        green: "echo ran-green",
+        "also-red": "exit 1",
+      },
+    });
+    const mixed = run("inner#all", "last");
+    assert.equal(mixed.status, 1);
+    assert.match(mixed.stdout, /ran-red[\s\S]*ran-green[\s\S]*ran-last/u);
+    assert.ok(mixed.stderr.endsWith("\nFailed scripts:\n  inner: red\n  inner: also-red\n"));
+    assert.equal(run("inner#green", "last").status, 0);
+    assert.notEqual(run("absent").status, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
