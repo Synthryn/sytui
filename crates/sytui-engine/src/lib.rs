@@ -15,7 +15,7 @@ pub use sytui_engine_frame::{
     CompositorError, DiffOperation, ExactArea, FramePhase, FramePhaseNanos, FramePhaseTrace,
     FramePipelineError, FramePipelineOptions, FrameProducerInspection, HitRegion, HitTestIndex,
     HitTestResult, MAX_COMPOSITE_BACKGROUND_OVERDRAW, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS,
-    MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_ROWS, PaintSurface, PointerEvents, RenderCache,
+    MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_ROWS, PaintSurface, PointerEvents, Redraw, RenderCache,
     RenderCacheKey, RenderCacheStats, ScreenBuffer, ScreenBufferError, ScreenCell, ScreenGlyph,
     ScreenPoint, ScreenSelection, ScrollGrid, ScrollOffset, SelectionColors, SentText,
     UnderlineStyle, UnderlineSupport, VisualLayer, cell_background, compose, diff_frames,

@@ -607,3 +607,24 @@ fn a_new_selection_colour_reaches_a_terminal_that_scrolls() {
     assert!(ansi.contains("48;2;1;2;4"), "{ansi:?}");
     assert!(!ansi.contains("next"), "the row outside the selection stays: {ansi:?}");
 }
+
+/// The rows of the screen may have moved, so a single cell would be written into another row.
+#[test]
+fn a_changed_cell_draws_all_rows_where_they_may_have_moved() {
+    let options =
+        FramePipelineOptions { redraw: crate::Redraw::AllRows, ..FramePipelineOptions::new(8) };
+    let sent = |previous: Option<&CompositeFrame>, count: usize| {
+        let page = screen(&["word".to_owned(), format!("at {count}")], 8, TextStyle::default());
+        let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
+        finish_frame(previous, 1, page, &options, paint, &mut FrameDiagnostics::default())
+            .expect("frame")
+    };
+    let first = sent(None, 1);
+    let changed = sent(Some(first.composite()), 2);
+    assert!(changed.ansi().clears_screen());
+    assert!(changed.ansi().as_str().contains("word"), "{:?}", changed.ansi().as_str());
+    assert!(changed.ansi().as_str().contains("at 2"), "{:?}", changed.ansi().as_str());
+    let same = sent(Some(changed.composite()), 2);
+    assert!(!same.ansi().as_str().contains("at 2"), "{:?}", same.ansi().as_str());
+    assert!(!same.ansi().clears_screen());
+}

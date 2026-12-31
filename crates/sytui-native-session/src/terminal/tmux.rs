@@ -221,7 +221,7 @@ mod tests {
             if now == 5_000 {
                 terminal.resize(100, 30).expect("resize");
             } else {
-                terminal.replay_modes(&cancel).expect("attach");
+                terminal.replay_modes(false, &cancel).expect("attach");
             }
             assert_eq!(terminal.tmux_clients_due_ms(), Some(now + CLIENTS_ANSWER_MS));
         }

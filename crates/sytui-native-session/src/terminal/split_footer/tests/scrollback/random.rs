@@ -19,11 +19,11 @@ const RUNS: u64 = 250;
 const STEPS: usize = 40;
 
 /// A sequence of numbers that a seed repeats.
-struct Numbers(u64);
+pub(super) struct Numbers(pub(super) u64);
 
 impl Numbers {
     /// A number from `low` to `high`.
-    fn between(&mut self, low: u16, high: u16) -> u16 {
+    pub(super) fn between(&mut self, low: u16, high: u16) -> u16 {
         self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963);
         let span = u64::from(high - low) + 1;
         low + u16::try_from((self.0 >> 33) % span).expect("within the span")
@@ -243,6 +243,8 @@ impl Run {
     }
 
     fn complete_frame(&mut self) {
+        // One of a tall footer can carry a probe.
+        self.inline.pass(100);
         let frame = self.frame();
         self.steps.push(format!("frame {frame:?}"));
         self.send(&frame);
@@ -408,7 +410,7 @@ fn resizes_tmux_tells_of_too_late_lose_no_line() {
 /// The same with widths tmux tells of too late: it has wrapped the footer by the time it reads a write.
 #[test]
 fn widths_tmux_tells_of_too_late_lose_no_line() {
-    for seed in (0..RUNS).chain([9394, 22_071, 27_867, 39_704]) {
+    for seed in (0..RUNS).chain([1913, 1992, 9394, 22_071, 27_867, 35_109, 39_533, 39_704]) {
         finish(Run { late_widths: true, ..Run::new(Emulated::Tmux, seed) });
     }
 }

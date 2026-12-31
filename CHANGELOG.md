@@ -319,15 +319,17 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Split footer and inline mode
 
-- Printed lines and scrollback are no longer lost or erased, and no old footer rows stay behind, when the footer starts, grows, shrinks or the window is resized (in Kitty, WezTerm, Rex, tmux and terminals that cut lines), during slow or refused writes, at large or rapid output, and at close or suspend.
+- Printed lines and scrollback are no longer lost or erased, and no old footer rows stay behind, when the footer starts, grows, shrinks or the window is resized (in Kitty, WezTerm, Rex and terminals that cut lines; for tmux see below), during slow or refused writes, at large or rapid output, and at close or suspend.
 - A kept footer stays whole and readable after exit, with the prompt outside it, and follows `footerHeight: "auto"` after a resize.
 - Console output appears complete, in order and at once; of more than 1 MiB waiting for the terminal the oldest lines are dropped and a line says how many. Rows not yet at the terminal are printed on exit.
 - Printed text takes the page's background, a filled footer row no longer colours the rows above it, the caret stays in its field while lines are printed, and C1 controls in captured output are treated as their escape forms.
+- Making a window smaller and back again at once no longer leaves a second footer in the scrollback.
 - An invalid exit code in `<Scrollback mark>` no longer stops later items, and Kitty no longer erases messages marked as prompts on resize.
 
 #### tmux, Rex, Windows, SSH and other terminals
 
 - Whether an app runs in tmux is decided by the terminal's name, not an inherited `TMUX`: pictures show again in windows opened from a tmux shell, copy on select works there, and `useEnvironment()` reports tmux only where it is (also over SSH).
+- In tmux, a split footer no longer loses a printed line or mixes its text into other rows when the pane changes size, and typing and printing go on while tmux answers slowly. A pane made shorter under a tall footer can still leave old copies of its rows (see Limitations).
 - In tmux: pictures no longer go missing or cut holes when sheets, palettes and dialogs open, a missing `tmux` program or failed copy no longer ends the app, and a selection is copied by default. A clipboard write also reaches `set-clipboard on` when `load-buffer` fails, and a write tmux would drop fails.
 - In Rex: no coloured strip or old footer rows at the edge, a Kitty window opened from a pane is treated as Kitty, and older versions and VS Code keep synchronized frames.
 - Windows: console modes and code page come back after a closed window or a blocked write; closing the window runs the shutdown; a failed start no longer mentions terminfo; logs go under `%LOCALAPPDATA%`; old picture files are removed; stderr no longer writes over the page.

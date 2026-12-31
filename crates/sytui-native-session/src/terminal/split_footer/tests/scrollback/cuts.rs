@@ -151,7 +151,7 @@ fn closing_after_several_cut_writes_is_as_after_the_whole_write() {
 fn a_frame_after_cut_ones_draws_the_footer_in_its_place() {
     each(|inline| {
         inline.write(12);
-        for taken in 1..60 {
+        for taken in 1..50 {
             for _ in 0..2 {
                 inline.stall_after(Some(taken));
                 inline

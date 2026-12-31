@@ -107,7 +107,7 @@
     },
     "frame dashboard-scroll/kitty": {
       "bytesP95": 3085,
-      "frameAllocBytesP95": 6608393,
+      "frameAllocBytesP95": 6609449,
       "layoutAllocBytesP95": 60048,
       "graphicsDamageRectsP95": 1
     },
@@ -158,11 +158,11 @@
     },
     "keyrepeat-text-field": {
       "frames": 16,
-      "ops": 5986,
-      "nodes": 1465,
-      "encodedBytes": 409119,
+      "ops": 6029,
+      "nodes": 1478,
+      "encodedBytes": 415977,
       "reactCommits": 21,
-      "rendered": 2213,
+      "rendered": 2237,
       "outputBytes": 23946,
       "keysAnswered": 10,
       "exitCode": 0
@@ -171,7 +171,7 @@
       "frames": 13,
       "ops": 892,
       "nodes": 161,
-      "encodedBytes": 64319,
+      "encodedBytes": 64721,
       "reactCommits": 25,
       "rendered": 181,
       "outputBytes": 11283,

@@ -54,8 +54,8 @@ impl NativeTerminalControlTask {
         Self { completion: session.write_terminal_sequence_handle(sequence) }
     }
 
-    fn admit_mode_replay(session: &CoreNativeSession) -> Self {
-        Self { completion: session.replay_terminal_modes_handle() }
+    fn admit_mode_replay(session: &CoreNativeSession, resized: bool) -> Self {
+        Self { completion: session.replay_terminal_modes_handle(resized) }
     }
 
     fn admit_split_footer(session: &CoreNativeSession, operation: core::SplitFooterOp) -> Self {
@@ -536,10 +536,15 @@ impl NativeSession {
     }
 
     /// Says every held terminal mode again and forgets what the screen shows; the promise resolves
-    /// once the bytes are written. The caller sends a complete frame next.
+    /// once the bytes are written. The caller sends a complete frame next. A terminal that was only
+    /// `resized`, to a size it had before, still has the split footer.
     #[napi(catch_unwind)]
-    pub fn replay_terminal_modes<'env>(&self, env: &'env Env) -> napi::Result<Object<'env>> {
-        self.settle(env, NativeTerminalControlTask::admit_mode_replay(&self.inner))
+    pub fn replay_terminal_modes<'env>(
+        &self,
+        env: &'env Env,
+        resized: bool,
+    ) -> napi::Result<Object<'env>> {
+        self.settle(env, NativeTerminalControlTask::admit_mode_replay(&self.inner, resized))
     }
 
     /// Set the split-footer height; the promise resolves once the terminal bytes are written.

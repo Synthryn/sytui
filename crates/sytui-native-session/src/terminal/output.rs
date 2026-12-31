@@ -147,7 +147,8 @@ impl NativeTerminal {
     ///
     /// For a screen something else wrote over or a terminal that was swapped behind a multiplexer:
     /// the next frame must be complete, and reaches the terminal even when its bytes are unchanged.
-    pub(crate) fn replay_modes(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+    /// A terminal that was only `resized`, to a size it had before, still has the split footer.
+    pub(crate) fn replay_modes(&mut self, resized: bool, cancel: &AtomicBool) -> BindingResult<()> {
         let modes = match &self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.mode_replay(),
             NativeTerminalBackend::Injected { session, .. } => session.mode_replay(),
@@ -159,7 +160,11 @@ impl NativeTerminal {
         if !modes.is_empty() {
             self.write_control_sequence(&modes, cancel)?;
         }
-        self.displace_split_footer();
+        if resized {
+            self.repaint_split_footer();
+        } else {
+            self.displace_split_footer();
+        }
         self.graphics.invalidate_cell_cache();
         Ok(())
     }

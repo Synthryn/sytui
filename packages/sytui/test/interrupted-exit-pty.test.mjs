@@ -33,6 +33,8 @@ const ENDINGS = [
 const LIMIT_MS = 10_000;
 /** Longer than the app waits before it takes itself for stuck, shorter than its exit. */
 const STALL_MS = 1_000;
+/** Ample for an app to start on a busy machine; one that hangs before it was told to end fails here. */
+const START_LIMIT_MS = 60_000;
 const KEYBOARD_FLAGS = new RegExp(String.raw`\x1b\[=(\d+);1u`, "gu");
 const ALTERNATE = "1049";
 const MODES = [ALTERNATE, "1000", "1002", "1003", "1004", "1006", "2004", "2026", "2031"];
@@ -159,7 +161,15 @@ async function startStopped(t, app) {
   const run = await start(t, app);
   run.terminal.pause();
   run.fill();
-  await run.until(() => run.events().includes("full"), "the terminal never filled");
+  const missing =
+    app === "start"
+      ? "did not turn raw mode on with its terminal full"
+      : "did not fill its terminal";
+  await until(
+    AbortSignal.timeout(START_LIMIT_MS),
+    () => run.events().includes("full"),
+    () => `the app ${missing} within ${START_LIMIT_MS} ms: ${run.events().join()}`,
+  );
   return run;
 }
 

@@ -1,6 +1,6 @@
 //! Frame output options on the coordinator: profile, color depth and cursor admission.
 
-use sytui_engine::{SentText, UnderlineSupport};
+use sytui_engine::{Redraw, SentText, UnderlineSupport};
 
 use super::super::{
     AnsiCapabilities, AnsiColorDepth, BindingError, BindingResult, CommitContext,
@@ -107,6 +107,9 @@ pub(in crate::session) fn frame_options(
     options.selection = context.selection;
     options.one_image_per_cell = terminal.shows_one_image_per_cell();
     options.edge_cells_fill_margin = terminal.fills_margin_from_edge_cells();
+    if terminal.footer_rows_may_have_moved() {
+        options.redraw = Redraw::AllRows;
+    }
     options.sent_text = terminal.sent_text();
     options.ansi.full_frame = context.full_frame;
     options.ansi.capabilities = AnsiCapabilities {
