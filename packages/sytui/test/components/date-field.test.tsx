@@ -652,6 +652,27 @@ describe("DateField", () => {
       expect(view.frame()).toContain("Taken");
     });
 
+    it("keeps a server error through submits that edited nothing", async () => {
+      const submitted: unknown[] = [];
+      const view = await mount(
+        h(
+          Form,
+          { validationErrors: { day: "Taken" }, onSubmit: (event) => submitted.push(event.data) },
+          field({ name: "day", defaultValue: june10 }, h(FieldError, null)),
+          h(Button, { type: "submit" }, "Send"),
+        ),
+        { columns: 60, rows: 8 },
+      );
+      // Out of the field to the button, then a second time: a blocked submit focuses the field.
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Enter}");
+      await view.user.press(view.getByRole("button", { name: "Send" }));
+      expect(submitted).toEqual([]);
+      expect(view.frame()).toContain("Taken");
+      await view.user.keyboard("{ArrowUp}");
+      await view.user.press(view.getByRole("button", { name: "Send" }));
+      expect(submitted).toEqual([{ day: "2026-07-10" }]);
+    });
+
     it("reset restores the default value and clears the error", async () => {
       const view = await mount(
         formed("native", [], [], { defaultValue: new CalendarDate(2026, 6, 20) }),

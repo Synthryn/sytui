@@ -302,6 +302,24 @@ describe("DatePicker behaviour", () => {
       expect(firstLine(view)).toContain("[6]");
     });
 
+    it("keeps a server error through submits that edited nothing", async () => {
+      const submitted: unknown[] = [];
+      const view = await mount(
+        h(
+          Form,
+          { validationErrors: { day: "Taken" }, onSubmit: (event) => submitted.push(event.data) },
+          picker({ name: "day", defaultValue: june10 }),
+          h(Button, { type: "submit" }, "Go"),
+        ),
+        SIZE,
+      );
+      // Through the segments and the calendar button on to the submit button.
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}{Enter}");
+      await view.user.press(view.getByRole("button", { name: "Go" }));
+      expect(submitted).toEqual([]);
+      expect(view.frame()).toContain("Taken");
+    });
+
     it("shows the server's errors under its name", async () => {
       const view = await mount(
         h(

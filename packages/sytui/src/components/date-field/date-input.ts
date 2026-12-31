@@ -146,7 +146,10 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
     const edited = edits.leave();
     if (edited) tellPicker?.();
     state.confirmPlaceholder();
-    if (edited || state.value !== null) state.commitValidation();
+    // Leaving an unedited value keeps a shown error, such as the server's.
+    if (edited || (state.value !== null && !state.displayValidation.isInvalid)) {
+      state.commitValidation();
+    }
   });
   const values: DateInputRenderProps = {
     isHovered,

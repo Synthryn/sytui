@@ -152,7 +152,8 @@ function usePickerForm(
     validationBehavior: input.validationBehavior,
     value: () => first.value,
     commit: () => {
-      state.commitValidation();
+      // An error already shown stays: a submit did not fix it (a server error clears on an edit).
+      if (!state.displayValidation.isInvalid) state.commitValidation();
       return state.realtimeValidation;
     },
     reset: input.reset,
@@ -214,7 +215,9 @@ function usePickerFocus(input: PickerFrameInput) {
     if (state.isOpen) return;
     const edited = edits.leave() || typed.current;
     typed.current = false;
-    if (edited || entries.some((entry) => entry.value !== "")) state.commitValidation();
+    // Leaving an unedited value keeps a shown error, such as the server's.
+    const filled = entries.some((entry) => entry.value !== "");
+    if (edited || (filled && !state.displayValidation.isInvalid)) state.commitValidation();
   });
   // What is now shown is where the next edit starts from.
   const forgetEdits = useEvent(() => {
