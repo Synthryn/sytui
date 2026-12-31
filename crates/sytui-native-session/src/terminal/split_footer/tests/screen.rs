@@ -75,6 +75,8 @@ pub(crate) struct Screen {
     pictures: BTreeMap<(u32, u32), isize>,
     /// While the alternate screen is shown.
     main: Option<Main>,
+    /// The columns and rows it had at each question about its size that is not yet answered.
+    pub(crate) sizes_asked: Vec<(usize, usize)>,
     pub(crate) terminal: Emulated,
 }
 
@@ -91,6 +93,7 @@ impl Screen {
             saved: (0, 0),
             pictures: BTreeMap::new(),
             main: None,
+            sizes_asked: Vec::new(),
             terminal: Emulated::Ghostty,
         }
     }
@@ -201,6 +204,14 @@ impl Screen {
                     _ => {}
                 },
                 '\r' => self.column = 0,
+                // tmux goes back to the row that is wrapped into this one.
+                '\x08' if self.column == 0 && self.terminal == Emulated::Tmux => {
+                    if self.row > 0 && self.lines[self.row - 1].wrapped {
+                        self.row -= 1;
+                        self.column = self.columns - 1;
+                    }
+                }
+                '\x08' => self.column = self.column.min(self.columns - 1).saturating_sub(1),
                 '\n' => self.line_feed(),
                 control if control.is_control() => {}
                 printed => self.print(printed),
@@ -307,6 +318,15 @@ impl Screen {
         if last != 'm' {
             self.column = self.column.min(right);
         }
+        // tmux ends the wrap into a row that is erased from its first cell on.
+        let erases = matches!(last, 'L' | 'M' | 'K') || (last == 'J' && first == 0);
+        if erases
+            && self.terminal == Emulated::Tmux
+            && self.row > 0
+            && (self.column == 0 || last != 'J')
+        {
+            self.lines[self.row - 1].wrapped = false;
+        }
         match last {
             'A' => self.row = self.row.saturating_sub(count),
             'B' => self.row = (self.row + count).min(bottom),
@@ -357,6 +377,7 @@ impl Screen {
                 }
             }
             'm' => self.attributes(parameters),
+            't' if first == 18 => self.sizes_asked.push((self.columns, self.lines.len())),
             // Questions the terminal answers.
             'n' => {}
             other => panic!("unexpected control {parameters}{other}"),

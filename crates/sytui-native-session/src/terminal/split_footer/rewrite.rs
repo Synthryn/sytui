@@ -63,7 +63,16 @@ impl SplitFooter {
         }
         self.place(size);
         self.swap_kept_lines(replaced.len(), fresh);
-        csi(&mut out, u32::try_from(above).unwrap_or(u32::MAX), 'A');
+        self.check.note_spare(0);
+        if self.reflow == Reflow::Tmux {
+            csi(&mut out, u32::from(self.spare), 'A');
+            for line in replaced.iter().rev() {
+                out.extend_from_slice(b"\x1b[A");
+                bytes::to_line_start(&mut out, bytes::screen_rows(line, columns));
+            }
+        } else {
+            csi(&mut out, u32::try_from(above).unwrap_or(u32::MAX), 'A');
+        }
         out.extend_from_slice(b"\x1b[0m");
         self.clear_below(&mut out);
         bytes::print_lines(&mut out, fresh, &self.background);

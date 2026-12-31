@@ -80,11 +80,13 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     "test:unit":
       "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test --test-timeout=300000 scripts/native-provenance.test.mjs scripts/native-provenance-git-trust.test.mjs scripts/native-provenance-attestation.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 --test-timeout=300000 test/starter-import.test.mjs",
     "test:pty":
-      "pnpm run test:native-selection:pty && pnpm run test:terminal:pty && pnpm run test:lifecycle:pty && pnpm run test:pty-harness",
+      "pnpm run test:native-selection:pty && pnpm run test:terminal:pty && pnpm run test:lifecycle:pty && pnpm run test:tmux:pty && pnpm run test:pty-harness",
     "test:pty-harness":
       "node --test --test-concurrency=1 --test-timeout=300000 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs test/pty/feed-tail.test.mjs test/pty/suspend-key.test.mjs test/pty/terminal-loan.test.mjs test/pty/suspend-animate.test.mjs test/pty/feed-follow-resize.test.mjs",
+    "test:tmux:pty":
+      "node --test --test-concurrency=1 --test-timeout=300000 test/tmux-attach-pty.test.mjs test/tmux-footer-resize-pty.test.mjs test/tmux-torn-write-pty.test.mjs test/inherited-tmux-pty.test.mjs",
     "test:lifecycle:pty":
-      "node --test --test-concurrency=1 --test-timeout=300000 test/cursor-probe-pty.test.mjs test/typeahead-pty.test.mjs test/linear-pty.test.mjs test/run-exit-pty.test.mjs test/busy-exit-pty.test.mjs test/start-anywhere-pty.test.mjs test/run-failure-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs test/held-output-pty.test.mjs test/idle-caret-pty.test.mjs test/ssh-modes-pty.test.mjs test/pointer-shape-pty.test.mjs test/modal-caret-repaint-pty.test.mjs test/native-split-footer-pty.test.mjs test/presentation-order-pty.test.mjs test/tmux-attach-pty.test.mjs test/tmux-footer-resize-pty.test.mjs test/terminal-drill-pty.test.mjs test/pty/mouse-release.test.mjs test/pty/pixel-mouse.test.mjs",
+      "node --test --test-concurrency=1 --test-timeout=300000 test/cursor-probe-pty.test.mjs test/typeahead-pty.test.mjs test/linear-pty.test.mjs test/run-exit-pty.test.mjs test/busy-exit-pty.test.mjs test/start-anywhere-pty.test.mjs test/run-failure-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs test/held-output-pty.test.mjs test/idle-caret-pty.test.mjs test/ssh-modes-pty.test.mjs test/pointer-shape-pty.test.mjs test/modal-caret-repaint-pty.test.mjs test/native-split-footer-pty.test.mjs test/presentation-order-pty.test.mjs test/terminal-drill-pty.test.mjs test/pty/mouse-release.test.mjs test/pty/pixel-mouse.test.mjs",
     "pack:check": "pnpm run metadata:check && node scripts/pack-check.mjs",
   }),
 });

@@ -263,6 +263,7 @@ impl NativeTerminal {
             self.pending_frame_deadline(),
             self.colors_again_ms.map(|due| Duration::from_millis(due.saturating_sub(now))),
             self.tmux_clients_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
+            self.footer_check_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
             self.tmux_losses_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
         ]
         .into_iter()
@@ -276,6 +277,7 @@ impl NativeTerminal {
         self.poll_overdue_probe_deadline();
         self.ask_due_default_colors()?;
         self.check_due_tmux_clients();
+        self.check_due_footer_size();
         self.check_due_tmux_losses()?;
         self.retry_lost_graphics();
         if self.reply_may_be_unread() {
@@ -450,6 +452,7 @@ impl NativeTerminal {
             };
         self.clear_runtime_kitty_frames();
         self.status_queries.answers_discarded();
+        self.forget_footer_questions();
         sent_again
     }
 

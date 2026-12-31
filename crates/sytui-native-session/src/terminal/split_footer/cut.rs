@@ -12,6 +12,7 @@ use std::sync::atomic::AtomicBool;
 
 use sytui_terminal::CutOutput;
 
+use super::asked;
 use super::bytes::{self, text_width, token_length, without_leading_zeros};
 use super::{Above, NativeTerminal, SplitFooter};
 use crate::BindingResult;
@@ -54,7 +55,8 @@ pub(super) fn rest_of(cut: &CutOutput) -> Vec<u8> {
         next += piece.len();
         // Pictures are placed afresh by the next frame, and a question would be answered twice.
         let picture = piece.starts_with(b"\x1b_") || piece.starts_with(b"\x1bP");
-        let question = piece.starts_with(b"\x1b[") && piece.ends_with(b"n");
+        let question =
+            asked::is_question(piece) || (piece.starts_with(b"\x1b[") && piece.ends_with(b"n"));
         if !picture && !question {
             out.extend_from_slice(piece);
         }
@@ -112,13 +114,14 @@ impl SplitFooter {
         if let Some(overlay) = &mut self.overlay {
             overlay.main.displace();
         }
+        self.check.drop_questions();
         self.rest = None;
         self.lost = false;
         self.repaint = true;
     }
 
     /// The rest will not go out, so nobody can tell which row the footer is on.
-    fn lose(&mut self) {
+    pub(super) fn lose(&mut self) {
         self.displace();
         self.lost = true;
     }
@@ -141,6 +144,7 @@ impl SplitFooter {
 
     /// The last write was cut short on a screen of `size`.
     pub(super) fn owe(&mut self, size: (u16, u16), cut: &CutOutput) {
+        self.check.cut(&cut.bytes, cut.taken);
         if self.lose_rest(size) {
             return;
         }

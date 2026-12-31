@@ -21,6 +21,7 @@ use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_pr
 use super::deferred_uploads::{DeferredUploads, execute_deferred_uploads};
 use super::dispatch::WakeNotifier;
 use super::footer_redraw::redraw_kept_footer;
+use super::footer_wait::gate_on_footer_size;
 use super::input::{
     execute_input, execute_resize, publish_terminal_observation, refresh_native_graphics_evidence,
     settle_pending_frame_after_deadline,
@@ -93,6 +94,13 @@ fn next_work(
             for request in requests {
                 serve_detached_paint(runtime, &request);
             }
+            guard = crate::lock::lock(state);
+            continue;
+        }
+        // Work that is held back or keeps coming would never leave the worker idle for this.
+        if !runtime.terminal_released && runtime.terminal.footer_check_is_due() {
+            drop(guard);
+            runtime.terminal.check_due_footer_size();
             guard = crate::lock::lock(state);
             continue;
         }
@@ -176,7 +184,12 @@ fn pick_work(
         // never arrive.
         let wait_for_graphics = matches!(guard.work.front(), Some(PendingWork::Commit(_)))
             && runtime.terminal.holds_first_frame();
-        match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal, wait_for_graphics) {
+        let gate =
+            match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal, wait_for_graphics) {
+                CursorGate::Run => gate_on_footer_size(&guard.work, &runtime.terminal),
+                held => held,
+            };
+        match gate {
             CursorGate::Run => guard.work.pop_front(),
             CursorGate::Prefer(index) => guard.work.remove(index),
             CursorGate::Wait => return Err(CursorWait),
