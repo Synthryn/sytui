@@ -303,8 +303,8 @@ impl Engine {
     }
 
     /// Take back what [`Self::fork_for_commit`] moved into `fork`, which is dropped
-    /// instead of adopted. A fork that changed what the layout is made of keeps it: the next
-    /// solve rebuilds.
+    /// instead of adopted. Where the fork changed what the layout is made of, the next solve
+    /// rebuilds it and takes only the scroll positions over.
     pub fn reclaim_layout(&mut self, fork: Self) {
         if self.state.revision != fork.state.revision
             || self.state.pixel_text != fork.state.pixel_text
@@ -312,6 +312,7 @@ impl Engine {
             || self.state.frame_route != fork.state.frame_route
             || self.state.text_sizing != fork.state.text_sizing
         {
+            self.state.layout_cache.stand_as_in(fork.state.layout_cache);
             return;
         }
         self.state.layout_cache = fork.state.layout_cache;
