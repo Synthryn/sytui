@@ -22,6 +22,7 @@ const handle = await runPainted(
       h("text", null, "banner"),
     ),
   ),
+  JSON.parse(process.env.SYTUI_TEST_RUN_OPTIONS ?? "{}"),
 );
 process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
 await handle.waitUntilExit();

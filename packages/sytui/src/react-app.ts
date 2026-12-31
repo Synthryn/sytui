@@ -24,6 +24,7 @@ import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
 import { linearOptions } from "./linear-output.ts";
+import { mergeStyleEnvironments } from "./mouse-capture.ts";
 import { textSizingEnabled, withTextSizing } from "./terminal-services/text-sizing.ts";
 import { reportHandlerFailure, reportRunFailure } from "./run-failure.ts";
 import { checkRequestedLog } from "./core/logging.ts";
@@ -215,11 +216,20 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
 }
 
 /** The log setting and the renderer choice of one app's configuration; the native session receives them as options. */
-function nativeSettings(config: SytuiResolvedConfig): NativeSettings {
+function nativeSettings(config: SytuiResolvedConfig, options: RunOptions): NativeSettings {
   const { level, file } = config.logging;
+  const environment = mergeStyleEnvironments(
+    options.styleEnvironment,
+    options.render?.styleEnvironment,
+  );
+  // Without colour the app is drawn in cells, as under NO_COLOR, unless a renderer was chosen.
+  const colorless =
+    environment?.noColor === true ||
+    (environment?.colorDepth ?? config.colorDepth) === "monochrome";
+  const renderer = config.renderer === "auto" && colorless ? "cell" : config.renderer;
   const log = level === "off" ? "" : `${level}${file === undefined ? "" : `,file=${file}`}`;
   return {
-    ...(config.renderer === "auto" ? {} : { renderer: config.renderer }),
+    ...(renderer === "auto" ? {} : { renderer }),
     ...(config.text === "terminal" ? { terminalText: true } : {}),
     ...(config.layout === "pixels" ? { pixelLayout: true } : {}),
     ...(log === "" ? {} : { log }),
@@ -383,11 +393,11 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const start = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     const config = mergeConfig(options, loaded, systemLocale());
     rememberDigestsIn(options.nativeTrustCache);
-    const settings = nativeSettings(config);
     const linear =
       options.linear ??
       environmentSwitch(processEnvironment(), "SYTUI_LINEAR", configError) === true;
     const shown = linear ? linearOptions(options, output) : options;
+    const settings = nativeSettings(config, shown);
     notifications = config.notifications;
     bell = config.bell;
     pixels = config;

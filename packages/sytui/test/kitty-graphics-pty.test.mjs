@@ -163,6 +163,20 @@ test("SYTUI_RENDERER=cell renders cells without probing graphics", testOptions, 
   assert.equal(run.graphicsCommands, 0, run.summary());
 });
 
+for (const options of [
+  { colorDepth: "monochrome" },
+  { styleEnvironment: { colorDepth: "monochrome" } },
+  { styleEnvironment: { noColor: true } },
+]) {
+  test(`run(${JSON.stringify(options)}) renders cells, as NO_COLOR does`, testOptions, async () => {
+    const run = await runAgainstKitty(
+      { SYTUI_TEST_RUN_OPTIONS: JSON.stringify(options) },
+      { untilQuiet: true },
+    );
+    assert.equal(run.graphicsCommands, 0, run.summary());
+  });
+}
+
 test("a multiplexer route renders cells without probing graphics", testOptions, async () => {
   const run = await runAgainstKitty({ TMUX: "/tmp/tmux-qualification,1,0" });
   assert.equal(run.graphicsCommands, 0, run.summary());
@@ -347,7 +361,10 @@ async function runAgainstKitty(
   const images = new Map();
   let pending = null;
   let buffer = "";
-  const cellRoute = environment.SYTUI_RENDERER === "cell" || environment.TMUX !== undefined;
+  const cellRoute =
+    environment.SYTUI_RENDERER === "cell" ||
+    environment.TMUX !== undefined ||
+    environment.SYTUI_TEST_RUN_OPTIONS !== undefined;
   let quietTimer;
 
   let replyTail = Promise.resolve();
