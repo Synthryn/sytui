@@ -107,10 +107,10 @@ const TOLERATED_ROUTE_REJECTIONS: ReadonlySet<string> = new Set([
 
 /**
  * An unroutable event is not fatal; record why in the SYTUI_LOG file, never on the TTY. A terminal
- * reply or resize that arrives before the first frame has nothing to route to and is not something
- * the user did, and a release the host tracked no press for (an element's own pointer handlers
- * took the press) dispatched nothing: both are debug records. A rejected key, pointer or paste is a
- * warning.
+ * reply or resize that arrives before the first frame has nothing to route to and is what every
+ * start looks like: it is not recorded. A release the host tracked no press for (an element's own
+ * pointer handlers took the press) dispatched nothing: a debug record. A rejected key, pointer or
+ * paste is a warning.
  */
 export function tolerateNativeRouteRejection(
   error: InteractionError,
@@ -120,8 +120,8 @@ export function tolerateNativeRouteRejection(
   if (!TOLERATED_ROUTE_REJECTIONS.has(error.code)) {
     throw interactionFailureOf(error);
   }
-  const untracked = release && error.received[0] === "none";
-  const level = untracked || input === "reply" || input === "resize" ? "debug" : "warn";
+  if (input === "reply" || input === "resize") return;
+  const level = release && error.received[0] === "none" ? "debug" : "warn";
   logEvent(level, "sytui.native.route-rejected", {
     code: error.code,
     input,

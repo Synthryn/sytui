@@ -54,6 +54,8 @@ export interface ClipboardReaderDeps {
   readonly send: (sequence: Uint8Array) => Promise<SequenceWriteOutcome>;
   readonly environment: () => SytuiEnvironment;
   readonly helper?: ClipboardHelper;
+  /** Another program has the terminal, so no reply can arrive. */
+  readonly lent?: () => boolean;
   /** Shown in the terminal's permission prompt. */
   readonly appName?: () => string | undefined;
 }
@@ -170,6 +172,13 @@ export class ClipboardReader {
     const local = options.localHelper === true && !environment.ssh.value && !environment.mosh.value;
     if (environment.mosh.value) {
       return failure("SYTUI_CLIPBOARD_UNSUPPORTED", "Mosh drops clipboard protocol sequences");
+    }
+    if (this.#deps.lent?.() === true) {
+      if (local) return this.#readLocally(mimeTypes, target, options);
+      return failure(
+        "SYTUI_CLIPBOARD_UNAVAILABLE",
+        "the terminal is lent; read the clipboard once withTerminal has settled",
+      );
     }
     const wrap = passthroughFor(environment);
     const supported = await this.#support(wrap, options.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS);

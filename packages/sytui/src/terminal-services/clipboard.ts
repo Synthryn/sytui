@@ -48,6 +48,7 @@ export function nativeClipboard(
 ): SytuiClipboard {
   const reader = new ClipboardReader({
     send: (sequence) => writeSequence(bridge, sequence),
+    lent: () => bridge.gate?.lent === true,
     environment,
     ...(appName === undefined ? {} : { appName }),
   });

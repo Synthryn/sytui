@@ -372,11 +372,13 @@ What the child says besides drawing reaches your app through callbacks, never th
 
 | Prop               | Called when                                                                          |
 | ------------------ | ------------------------------------------------------------------------------------ |
-| `onTitle`          | the child set its window title (OSC 0 or 2)                                          |
+| `onTitle`          | the child set its window title (OSC 0 or 2); one over 256 bytes is cut               |
 | `onBell`           | the child rang the bell                                                              |
 | `onClipboardWrite` | the child asked to copy text (OSC 52); nothing is copied unless your handler does it |
 | `onError`          | the command could not start or its terminal failed                                   |
 | `onInputRefused`   | the child did not take typed or pasted input because too much was waiting            |
+
+A clipboard text over 1 MiB as base64 is not passed on; `SYTUI_LOG` records the refusal.
 
 While the surface has focus, every key and pointer report goes to the child
 except the escape chord (`escapeChord`, default `ctrl+\`), which returns focus to

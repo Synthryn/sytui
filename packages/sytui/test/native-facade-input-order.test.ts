@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -332,7 +332,7 @@ describe("native facade input ordering", () => {
     }
   });
 
-  it("keeps a rejected terminal reply out of the warnings", async () => {
+  it("does not record a terminal answer that has nowhere to go", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sytui-route-log-"));
     const file = join(dir, "log.jsonl");
     vi.stubEnv("SYTUI_LOG", `debug,file=${file}`);
@@ -350,18 +350,9 @@ describe("native facade input ordering", () => {
         },
         target: null,
       };
+      writeFileSync(file, "");
       await routeNativeInputRecords(fixture.state, [reply], [admission("malformed")]);
-      const records = readFileSync(file, "utf8")
-        .trim()
-        .split("\n")
-        .map((line): unknown => JSON.parse(line));
-      expect(records).toEqual([
-        expect.objectContaining({
-          level: "debug",
-          event: "sytui.native.route-rejected",
-          input: "reply",
-        }),
-      ]);
+      expect(readFileSync(file, "utf8")).not.toContain("route-rejected");
     } finally {
       vi.unstubAllEnvs();
       rmSync(dir, { recursive: true, force: true });

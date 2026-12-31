@@ -370,7 +370,7 @@ const NOTIFICATION_ROUTES: Readonly<
   xterm: ["osc777", "fallback: terminals that do not read it ignore it"],
   zed: ["osc777", "fallback: terminals that do not read it ignore it"],
   alacritty: ["osc777", "fallback: terminals that do not read it ignore it"],
-  konsole: ["osc777", "fallback: terminals that do not read it ignore it"],
+  konsole: ["osc777", "konsole reads OSC 777"],
   vte: ["osc777", "fallback: terminals that do not read it ignore it"],
   unknown: ["osc777", "fallback: terminals that do not read it ignore it"],
 };

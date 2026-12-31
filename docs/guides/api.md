@@ -1120,8 +1120,9 @@ A Kitty title or body over 2,048 bytes is split into several chunks, `appName` i
 application name, and inside screen the text is sent as base64 and the chunks end with BEL.
 
 The bell rings where the terminal has no notification sequence, and beside one that may not arrive:
-in tmux, which drops it unless `allow-passthrough` is on, and in Windows Terminal, which shows one
-from 1.26 on with its setting enabled. It rings at most once a second. The `bell` setting, or `bell`
+in tmux, which drops it unless `allow-passthrough` is on, in Windows Terminal, which shows one
+from 1.26 on with its setting enabled, and where OSC 777 is only the fallback (Alacritty, mlterm,
+Rio, VTE terminals, Warp, xterm, Zed and unrecognised ones), which a terminal may ignore. It rings at most once a second. The `bell` setting, or `bell`
 on one call, turns it off.
 
 The title is at most 256 characters and the body 4096; control characters become spaces and invisible
@@ -1148,7 +1149,8 @@ never wrapped for tmux or screen, which read it as the pane title.
 by default; `state` is `"normal"`, `"paused"` or `"error"`. It resolves to `{ set: true }` or
 `{ set: false, reason, message }` with `reason` one of `invalid`, `unavailable`, `failed`,
 `unsupported`. Only terminals known to draw it get the sequence (Ghostty, Windows Terminal, iTerm2 3.6
-and newer), because others show a notification instead.
+and newer, and Kitty 0.47 and newer once it has named its version), because others show a
+notification instead.
 
 ### `useApp().writeSequence(sequence)`
 
