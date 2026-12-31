@@ -88,9 +88,10 @@ export class NodeTerminalHost {
     this.#runtime.handle.frameDrawn?.();
   }
 
-  /** Whether input that may hold a Ctrl+C has arrived and is not read yet. */
+  /** Whether input that may hold a Ctrl+C has arrived and `read()` has not returned it yet. */
   get interruptWaiting(): boolean {
-    return this.#runtime.handle.interruptWaiting?.() ?? false;
+    const { handle, interruptReads } = this.#runtime;
+    return interruptReads.size > 0 || (handle.interruptWaiting?.() ?? false);
   }
 
   inputArrivalWatermark(): bigint | null {

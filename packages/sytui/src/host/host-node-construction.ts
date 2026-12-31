@@ -53,6 +53,8 @@ export class NodeTerminalHostRuntime {
   readTail: Promise<void> = Promise.resolve();
   /** Reads begun ahead of the first `read()` call, oldest first; later calls consume them in order. */
   readonly primedReads: Promise<NodeHostReadReceipt>[] = [];
+  /** Reads whose input may hold a Ctrl+C and that the consumer has not taken yet. */
+  readonly interruptReads = new Set<Promise<NodeHostReadReceipt>>();
   nativeInputIngress: NodeTerminalNativeInputIngress | null = null;
   sessionCloseOperation: Promise<SessionCloseReport> | null = null;
   sessionOpenAttempt: Promise<ObservedOperation<TerminalSessionSnapshot>> | null = null;

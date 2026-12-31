@@ -319,7 +319,7 @@ export class TerminalApp {
     // Native routing hands the handlers their events one at a time; a render between two events
     // of one read would present the state the first left behind on its own.
     const routing =
-      (this.#stepReading && this.#host.nativeInputRouting) || this.#frames.canSkip(this.#host);
+      (this.#stepReading && this.#host.nativeInputRouting) || this.#host.interruptWaiting;
     if (this.#inputDispatching || routing) {
       const deferred = this.#deferredInputRender.defer();
       if (routing || options?.settleDuringInput === "acknowledge") {
@@ -538,6 +538,8 @@ export class TerminalApp {
   private async stepOnceInternal(): Promise<TerminalAppStepReceipt> {
     await this.start();
     if (this.#state !== "active") throw this.lifecycleCancellation("step");
+    // Held back for a Ctrl+C that turned out to be none, in a read that left nothing to step over.
+    if (!this.#host.interruptWaiting) await this.renderDeferredInput();
     const lifecycleGeneration = this.#lifecycleGeneration;
     const requestsBeforeRead = this.#coverage.requested;
     let read: Awaited<ReturnType<NodeTerminalHost["read"]>>;
@@ -606,13 +608,13 @@ export class TerminalApp {
       this.#deferredInputRender.pending !== undefined,
     );
     let output: NodeHostWriteReceipt | null = null;
-    if (shouldRender && this.#frames.canSkip(this.#host)) {
-      // A step still to come draws it.
-      observeRejection(this.#deferredInputRender.defer());
-    } else if (shouldRender) {
-      output = await this.renderOwed(() =>
-        renderInputFrame(covered, routed, (reason, events) => this.renderFrame(reason, events)),
-      );
+    if (shouldRender) {
+      output = await this.renderWhileReading(async () => {
+        if (this.deferFrame()) return null;
+        return this.#deferredInputRender.draw(() =>
+          renderInputFrame(covered, routed, (reason, events) => this.renderFrame(reason, events)),
+        );
+      });
     }
     return Object.freeze({
       events: Object.freeze(routed),
@@ -625,21 +627,19 @@ export class TerminalApp {
   /** Renders for requests that arrived while a read routed input but left no events to render for. */
   private async renderDeferredInput(): Promise<void> {
     if (this.#deferredInputRender.pending === undefined) return;
-    await this.renderOwed(() => this.renderFrame("refresh", []));
+    await this.renderWhileReading(() =>
+      this.#deferredInputRender.draw(() => this.renderFrame("refresh", [])),
+    );
   }
 
-  /** Renders and settles the render that callers were promised during input. */
-  private async renderOwed(
-    render: () => Promise<NodeHostWriteReceipt | null>,
-  ): Promise<NodeHostWriteReceipt | null> {
-    try {
-      const output = await this.renderWhileReading(render);
-      this.#deferredInputRender.resolve(output);
-      return output;
-    } catch (cause: unknown) {
-      this.#deferredInputRender.reject(cause);
-      throw cause;
-    }
+  /**
+   * Whether a frame about to start is left to a later step instead: a Ctrl+C may be among the
+   * input that has arrived, and whoever pressed it waits for the app to get there, not for frames.
+   */
+  private deferFrame(): boolean {
+    if (this.#state !== "active" || !this.#host.interruptWaiting) return false;
+    observeRejection(this.#deferredInputRender.defer());
+    return true;
   }
 
   /**
@@ -660,7 +660,9 @@ export class TerminalApp {
       this.#requestRenderRerun = false;
     }
     if (this.#state !== "active") throw this.lifecycleCancellation("requestRender");
-    return retryAfterNativeAbort(() => this.renderFrame("refresh", []));
+    return retryAfterNativeAbort(async () =>
+      this.deferFrame() ? null : this.renderFrame("refresh", []),
+    );
   }
 
   private requestRenderSeries(): Promise<NodeHostWriteReceipt | null> {
@@ -803,7 +805,7 @@ export class TerminalApp {
       const repaint = this.#focusRepaint && focusRepaints > 0;
       this.#focusRepaint = false;
       // Paint the committed focus once; the bound stops a render that keeps moving focus.
-      if (!repaint) return output;
+      if (!repaint || this.deferFrame()) return output;
       const again = reason === "initial" ? "refresh" : reason;
       return await this.drawFrame(again, events, lifecycleGeneration, undefined, 0);
     } catch (cause: unknown) {

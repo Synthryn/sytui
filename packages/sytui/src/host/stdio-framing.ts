@@ -20,6 +20,7 @@ import {
   type QueuedRead,
 } from "./stdio-utils.ts";
 import type { StdioHandleState } from "./stdio-lifecycle.ts";
+import { mayInterrupt } from "./interrupt-key.ts";
 
 // Reads waiting for a busy app: keys, pointer reports and resizes each arrive as their own read,
 // and a slow frame can let hundreds pile up. The byte bound is the memory bound; this one only
@@ -33,7 +34,6 @@ const MIN_MERGED_READ_BYTES = 64;
 const READ_HANDLING_BUDGET_MS = 100;
 const ESCAPE = 0x1b;
 const INTERRUPT = 0x03;
-const INTERRUPT_KEY = Buffer.from("99;5");
 const PASTE_START = Buffer.from("\u001b[200~");
 const PASTE_END = Buffer.from("\u001b[201~");
 const INPUT_QUEUE_OVERFLOW_REASON = "stdio input queue capacity exceeded";
@@ -43,12 +43,6 @@ type PendingRead = (result: NodeTerminalHandleReadResult) => void;
 /** Text alone: no control byte, so the parser makes one event of it, joined with the text beside it. */
 function isPlainText(input: Uint8Array): boolean {
   return input.every((byte) => byte >= 0x20 && byte !== 0x7f);
-}
-
-/** Whether a Ctrl+C can be in `input`: the byte, or the key in the Kitty protocol (`99;5u`). */
-function mayInterrupt(input: Uint8Array): boolean {
-  if (input.includes(INTERRUPT)) return true;
-  return Buffer.from(input.buffer, input.byteOffset, input.byteLength).includes(INTERRUPT_KEY);
 }
 
 /** Whether `input` ends in the beginning of a paste's end marker, whose rest is the next chunk. */
