@@ -624,6 +624,7 @@ All notable changes to SyTUI are documented here. The format follows
 - a notification also rings where the terminal may ignore OSC 777, such as Alacritty and xterm.
 - a pane's window title over 256 bytes is cut instead of dropped, and a refused clipboard text is written to the log.
 - reading the clipboard while the terminal is lent says so, with `SYTUI_CLIPBOARD_UNAVAILABLE`.
+- in tmux no printed line is lost, and drawing goes on, when the pane is resized while a tall footer draws.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
