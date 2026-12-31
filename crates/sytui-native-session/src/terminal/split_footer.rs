@@ -333,7 +333,7 @@ impl SplitFooter {
             csi(&mut out, u32::from(self.spare), 'A');
             out.extend_from_slice(b"\x1b[0m");
             self.clear_below(&mut out);
-            bytes::print_lines(&mut out, lines, &self.background);
+            bytes::print_lines(&mut out, lines, &self.background, false);
             let bottom = self.at_bottom || !self.settings.anchor_cursor;
             self.make_rows(&mut out, height, bottom);
             self.check.note_new_rows();

@@ -762,3 +762,56 @@ fn a_repaint_puts_the_footer_below_what_another_program_wrote() {
         assert_eq!(names(&inline.screen), inline.written, "{terminal:?}");
     }
 }
+
+/// Ghostty reads a write in parts and can get shorter between any two. The app hears of that later, and
+/// draws and prints on until then. Blank rows below the cursor go first, those of the footer too.
+#[test]
+fn a_ghostty_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
+    for print in [false, true] {
+        for (height, caret) in [(8, None), (8, Some(7)), (5, None), (5, Some(1)), (3, Some(0))] {
+            for rows in [8, 6, 5, 3] {
+                for more in [1, 6] {
+                    let mut part = 0;
+                    loop {
+                        let mut inline = Inline::new(false, 3, Emulated::Ghostty);
+                        inline.write(12);
+                        inline.set_rows(height);
+                        inline.paint(height, caret);
+                        let bytes = if print {
+                            let lines = [inline.line("item"), inline.line("item")];
+                            let cancel = AtomicBool::new(false);
+                            inline.terminal.write_above(&lines, &cancel).expect("write above");
+                            inline.terminal.take_output(usize::MAX).expect("output")
+                        } else {
+                            inline.frame(height, caret)
+                        };
+                        if part > bytes.len() {
+                            break;
+                        }
+                        let (head, tail) = bytes.split_at(part);
+                        inline.screen.apply(head);
+                        inline.screen.resize(COLUMNS, rows);
+                        inline.read(tail);
+                        inline.write(more);
+                        inline.paint(height, caret);
+                        inline.write(1);
+                        inline.resize(COLUMNS, rows);
+                        inline.paint(height.min(rows), None);
+                        inline.write(1);
+                        let at = format!(
+                            "print {print}, {height} rows, caret {caret:?}, {part} bytes read at \
+                             {rows}, {more} lines"
+                        );
+                        assert_eq!(names(&inline.screen), inline.written, "{at}");
+                        // Lines that go over rows of the footer then are alone on theirs, but for one whose
+                        // row was erased just before the cursor lost its place.
+                        let text = inline.screen.text();
+                        let shared = inline.written.iter().find(|line| !text.contains(line));
+                        assert!(shared.is_none() || head.ends_with(b"\x1b[K"), "{at}: {text:#?}");
+                        part += tail.first().map_or(1, |_| bytes::token_length(tail).min(9));
+                    }
+                }
+            }
+        }
+    }
+}

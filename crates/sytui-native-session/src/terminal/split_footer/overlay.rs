@@ -142,7 +142,7 @@ impl SplitFooter {
         bytes::delete_below(out);
         out.extend_from_slice(format!("\x1b[{};1H", room - taken + 1).as_bytes());
         let lines: Vec<String> = self.recent.iter().skip(first).cloned().collect();
-        bytes::print_lines(out, &lines, &self.background);
+        bytes::print_lines(out, &lines, &self.background, false);
         out.extend_from_slice(b"\x1b[0m");
         self.place(size);
         self.at_bottom = true;

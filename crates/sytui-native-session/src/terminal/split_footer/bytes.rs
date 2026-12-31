@@ -86,13 +86,17 @@ pub(super) fn erase_in_place(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
     csi(out, u32::from(rows), 'L');
 }
 
-/// Print each line and step to the start of the next one, scrolling at the screen's end.
-pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]) {
+/// Print each line and step to the start of the next one, scrolling at the screen's end. `clears`
+/// erases the row each of them starts on.
+pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8], clears: bool) {
     for line in lines {
         // A row may end in a reset, so the canvas background is set again for each one.
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(background);
         out.push(b'\r');
+        if clears {
+            out.extend_from_slice(b"\x1b[K");
+        }
         push_on_page(out, line.as_bytes(), background);
         out.extend_from_slice(b"\r\n");
     }

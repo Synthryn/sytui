@@ -2,38 +2,60 @@
 
 use super::{Emulated, Line, Screen};
 
+/// The cursor's cell and the saved one, by the line from the first of the scrollback and the column.
+type Pins = [Option<(usize, usize)>; 2];
+
 impl Screen {
     /// A wider screen joins its rows before it gets another height, a narrower one wraps them after.
+    /// Without autowrap it cuts them all, those in the scrollback too.
     pub(super) fn resize_as_ghostty(&mut self, columns: usize, rows: usize) {
         let (row, height) = (self.row, self.lines.len());
         let pending = self.column == self.columns;
-        let mut cell = (self.history.len() + row, self.column.min(self.columns - 1));
-        if columns > self.columns {
-            cell = self.rewrap(columns, cell, height - row - 1);
-            self.change_height(rows, cell.0, row + 1 == height);
+        let last = self.columns - 1;
+        let cell = |(row, column): (usize, usize)| (self.history.len() + row, column.min(last));
+        let mut pins = [Some(cell((row, self.column))), self.saved.map(cell)];
+        let at_the_foot = row + 1 == height;
+        if !self.autowrap {
+            for line in self.history.iter_mut().chain(&mut self.lines) {
+                line.cells.truncate(columns);
+            }
+            for (_, column) in pins.iter_mut().flatten() {
+                *column = (*column).min(columns - 1);
+            }
+            self.change_height(rows, &pins, at_the_foot);
+        } else if columns > self.columns {
+            self.rewrap(columns, &mut pins, height - row - 1);
+            self.change_height(rows, &pins, at_the_foot);
         } else {
-            self.change_height(rows, cell.0, row + 1 == height);
+            self.change_height(rows, &pins, at_the_foot);
             if columns < self.columns {
-                cell = self.rewrap(columns, cell, rows.saturating_sub(row + 1));
+                self.rewrap(columns, &mut pins, rows.saturating_sub(row + 1));
             }
         }
         // A cursor whose line left the screen goes to its first cell.
-        let on_screen = cell.0.checked_sub(self.history.len());
-        (self.row, self.column) = on_screen.map_or((0, 0), |row| (row, cell.1));
+        let [cursor, saved] = pins.map(|pin| {
+            pin.map(|(row, column)| Some((row.checked_sub(self.history.len())?, column)))
+        });
+        let on_screen = cursor.flatten();
+        (self.row, self.column) = on_screen.unwrap_or_default();
+        self.saved = saved.map(Option::unwrap_or_default);
         self.columns = columns;
         if pending && on_screen.is_some() {
             self.column += 1;
         }
     }
 
-    /// A shorter screen drops the blank rows at its foot below the cursor before it scrolls. A taller
-    /// one takes lines back from the scrollback with the cursor on its last row, and gets blank rows
-    /// at its foot otherwise.
-    fn change_height(&mut self, rows: usize, cursor: usize, at_the_foot: bool) {
+    /// A shorter screen drops the blank rows at its foot before it scrolls, up to the cursor or the
+    /// saved one. A taller one takes lines back from the scrollback with the cursor on its last row, and
+    /// gets blank rows at its foot otherwise.
+    fn change_height(&mut self, rows: usize, pins: &Pins, at_the_foot: bool) {
         while self.lines.len() > rows
-            && self.history.len() + self.lines.len() > cursor + 1
             && self.lines.last().is_some_and(|line| line.is_blank(Emulated::Ghostty))
         {
+            let last = self.history.len() + self.lines.len() - 1;
+            if pins.iter().flatten().any(|&(row, _)| row == last) {
+                break;
+            }
             self.lines.pop();
         }
         let scrolled = self.lines.len().saturating_sub(rows);
@@ -45,26 +67,37 @@ impl Screen {
         self.lines.resize(rows, Line::default());
     }
 
-    /// Wrap every line at `columns`, blank rows at the end left out, and give the new place of the
-    /// cell `cursor`. At least `below` rows stay below it, but for those that the lines on the screen
-    /// up to it take more than before.
-    fn rewrap(&mut self, columns: usize, cursor: (usize, usize), below: usize) -> (usize, usize) {
+    /// Wrap every line at `columns`, blank rows at the end left out, and move `pins` with their cells. At
+    /// least `below` rows stay below the cursor, but for those that the lines on the screen up to it take
+    /// more than before.
+    fn rewrap(&mut self, columns: usize, pins: &mut Pins, below: usize) {
         let height = self.lines.len();
         let continued = |lines: &[Line], first: usize, last: usize| {
             (first.max(1)..=last).filter(|&row| lines[row - 1].wrapped).count()
         };
+        let cursor = pins[0].expect("a cursor");
         let first = self.history.len();
         let mut old: Vec<Line> = self.history.drain(..).chain(self.lines.drain(..)).collect();
-        let before = continued(&old, first, cursor.0);
+        let before = if cursor.0 < first { 0 } else { continued(&old, first, cursor.0) };
         if let Some(last) = old.last_mut() {
             last.wrapped = false;
         }
         let (mut new, mut blank) = (Vec::new(), 0);
-        let (mut logical, mut at, mut found) = (Vec::new(), None, cursor);
+        let mut logical = Vec::new();
+        let was = *pins;
+        // Where in the logical line each of them is, until that is wrapped.
+        let mut at = [None; 2];
         for (index, mut line) in old.into_iter().enumerate() {
-            if index == cursor.0 {
-                at = Some(logical.len() + cursor.1);
-                line.cells.resize(line.cells.len().max(cursor.1 + 1), None);
+            for (pin, cell) in was.iter().enumerate() {
+                let Some((_, column)) = cell.filter(|&(row, _)| row == index) else { continue };
+                // The saved one stays on the row where it is past the text.
+                let column = if pin == 0 || column < line.cells.len() || line.wrapped {
+                    column
+                } else {
+                    column.min(columns - 1 - logical.len() % columns)
+                };
+                at[pin] = Some(logical.len() + column);
+                line.cells.resize(line.cells.len().max(column + 1), None);
             }
             if line.wrapped {
                 line.cells.resize(self.columns, None);
@@ -77,8 +110,10 @@ impl Screen {
                 continue;
             }
             new.resize(new.len() + std::mem::take(&mut blank), Line::default());
-            if let Some(at) = at.take() {
-                found = (new.len() + at / columns, at % columns);
+            for (pin, at) in pins.iter_mut().zip(&mut at) {
+                if let Some(at) = at.take() {
+                    *pin = Some((new.len() + at / columns, at % columns));
+                }
             }
             let pieces = logical.len().div_ceil(columns);
             new.extend(
@@ -91,6 +126,7 @@ impl Screen {
         }
         new.resize(new.len().max(height), Line::default());
         let first = new.len() - height;
+        let found = pins[0].expect("a cursor");
         if found.0 >= first {
             let more = continued(&new, first, found.0).saturating_sub(before);
             let wanted = below.saturating_sub(more);
@@ -99,6 +135,5 @@ impl Screen {
         }
         self.lines = new.split_off(new.len() - height);
         self.history = new;
-        found
     }
 }

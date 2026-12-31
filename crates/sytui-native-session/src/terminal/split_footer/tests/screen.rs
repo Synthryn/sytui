@@ -72,7 +72,7 @@ pub(crate) struct Screen {
     reverse_wrap: bool,
     /// Text written now takes its cells and is not seen.
     concealed: bool,
-    saved: (usize, usize),
+    saved: Option<(usize, usize)>,
     /// The screen row of each placement, by image and placement id. Kitty moves them with a line
     /// feed at the last row and not with inserted or deleted lines; one that scrolled off the
     /// screen has a negative row.
@@ -95,7 +95,7 @@ impl Screen {
             autowrap: true,
             reverse_wrap: false,
             concealed: false,
-            saved: (0, 0),
+            saved: None,
             pictures: BTreeMap::new(),
             main: None,
             answers: Vec::new(),
@@ -181,8 +181,12 @@ impl Screen {
                         characters.next();
                         self.graphics(&command);
                     }
-                    Some('7') => self.saved = (self.row, self.column),
-                    Some('8') => (self.row, self.column) = self.saved,
+                    Some('7') => self.saved = Some((self.row, self.column)),
+                    Some('8') => {
+                        let (row, column) = self.saved.unwrap_or_default();
+                        self.row = row.min(self.lines.len() - 1);
+                        self.column = column.min(self.columns);
+                    }
                     // A command string ends at BEL or `ESC \`.
                     Some(']' | 'P' | '^') => {
                         let mut body = String::new();
@@ -376,6 +380,10 @@ impl Screen {
             }
             'J' if first == 3 => self.history.clear(),
             'K' if first == 2 => self.lines[self.row] = Line::default(),
+            'K' if first == 0 => {
+                self.lines[self.row].cells.truncate(self.column);
+                self.lines[self.row].wrapped = false;
+            }
             'L' => {
                 for _ in 0..count.min(self.lines.len() - self.row) {
                     self.lines.pop();

@@ -241,7 +241,9 @@ impl SplitFooter {
         if used > 0 {
             self.erase(out, used);
         }
-        bytes::print_lines(out, lines, &self.background);
+        // In a Ghostty that got shorter since this write began they go over rows of the footer.
+        let clears = self.reflow == Reflow::Ghostty;
+        bytes::print_lines(out, lines, &self.background, clears);
         // Line feeds go down on any screen: on one too short for the blank rows, moving down would stop
         // at its foot, with fewer of them between the lines and the footer than are counted.
         out.extend(std::iter::repeat_n(b'\n', usize::from(self.spare - used)));

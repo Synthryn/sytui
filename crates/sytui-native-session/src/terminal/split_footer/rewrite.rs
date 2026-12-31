@@ -79,7 +79,7 @@ impl SplitFooter {
         }
         out.extend_from_slice(b"\x1b[0m");
         self.clear_below(&mut out);
-        bytes::print_lines(&mut out, fresh, &self.background);
+        bytes::print_lines(&mut out, fresh, &self.background, false);
         let bottom = !self.settings.anchor_cursor;
         // Fewer or shorter rows than before leave blank ones: above a footer that goes back to
         // the foot, under one that stays where the rows end.
