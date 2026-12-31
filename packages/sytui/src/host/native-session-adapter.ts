@@ -707,6 +707,7 @@ function nativeOptionalSplitFooterMethods(
   | "setFooterRows"
   | "writeAbove"
   | "wroteAbove"
+  | "endFooterAnswers"
   | "rewriteAbove"
   | "clearScrollback"
   | "suspendTerminal"
@@ -714,7 +715,7 @@ function nativeOptionalSplitFooterMethods(
   | "replayTerminalModes"
 > {
   const { setFooterRows, writeAbove, clearScrollback, suspendTerminal, resumeTerminal } = value;
-  const { wroteAbove, rewriteAbove, replayTerminalModes } = value;
+  const { wroteAbove, endFooterAnswers, rewriteAbove, replayTerminalModes } = value;
   const completion = (result: unknown, operation: string): Promise<void> =>
     nativeTerminalControlPromise(result, operation, artifactPath, invalidArtifact);
   return {
@@ -740,6 +741,13 @@ function nativeOptionalSplitFooterMethods(
             receiverGuard,
             (ticket) => wroteAbove.call(value, ticket) === true,
           ),
+        }
+      : {}),
+    ...(isFunction(endFooterAnswers)
+      ? {
+          endFooterAnswers: guardedNativeMethod<[], void>(receiverGuard, () => {
+            endFooterAnswers.call(value);
+          }),
         }
       : {}),
     ...(isFunction(rewriteAbove)

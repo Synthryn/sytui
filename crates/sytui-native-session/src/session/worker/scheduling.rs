@@ -97,6 +97,9 @@ fn next_work(
             guard = crate::lock::lock(state);
             continue;
         }
+        if guard.footer_answers_ended {
+            runtime.terminal.end_footer_answers();
+        }
         // Work that is held back or keeps coming would never leave the worker idle for this.
         if !runtime.terminal_released && runtime.terminal.footer_check_is_due() {
             drop(guard);

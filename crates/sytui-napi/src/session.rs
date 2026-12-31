@@ -568,6 +568,13 @@ impl NativeSession {
         self.inner.wrote_above_handle(ticket)
     }
 
+    /// The app is closing: rows still to be written above the split footer go out without the
+    /// answers of the terminal they wait for.
+    #[napi(catch_unwind)]
+    pub fn end_footer_answers(&self) {
+        self.inner.end_footer_answers_handle();
+    }
+
     /// Lay the rows above the split footer out again, such as after a width change: `replaced`
     /// rows are swapped for `rows` from `kept` on, or everything is written again when they no
     /// longer fit on screen.
