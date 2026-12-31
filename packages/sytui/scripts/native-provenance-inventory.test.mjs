@@ -88,6 +88,9 @@ test("native inventory excludes workspace and producer dev-only feature activati
     "Win32_Storage_FileSystem",
     "Win32_System",
     "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
   ]);
