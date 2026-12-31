@@ -13,7 +13,7 @@ import {
 } from "../../src/components/text-field/index.ts";
 import doc from "../../../../showcase/src/docs/text-field/text-field.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
-import { DIRECT_INPUT_MAX_BYTES } from "../../src/direct-input.ts";
+import { DIRECT_INPUT_MAX_BYTES } from "../../src/react/direct/props.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { inputProps } from "./text-field-support.ts";
 import { mount, unmountAll } from "./support.ts";

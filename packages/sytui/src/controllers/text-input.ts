@@ -290,7 +290,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   setMasked(masked: boolean): void {
     if (masked === this.masked) return;
     this.#metrics = this.#metrics.withMasked(masked);
-    this.#history = new TextInputHistory(this.#history.maxHistory, this.#history.maxHistoryBytes);
+    this.#history.clear();
     this.#preferredColumn = undefined;
     // The lines and columns scrolled past are those of the other text.
     this.#viewport = Object.freeze({ ...this.#viewport, topLine: 0, leftColumn: 0 });
@@ -299,6 +299,15 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   }
   setValue(value: string): ControllerResult<TextInputSnapshot> {
     return setTextInputValue(this.editContext(), value);
+  }
+  /**
+   * Takes the value the application set, which ends a composition. `past` says what undo is left:
+   * one more step, the steps there are, or none.
+   */
+  replaceValue(value: string, past: "record" | "keep" | "clear"): void {
+    if (past === "clear") this.#history.clear();
+    if (this.#composition !== null) this.composition("composition-cancel");
+    setTextInputValue(this.editContext(), value, past === "record");
   }
   setReadOnly(readOnly: boolean): ControllerResult<TextInputSnapshot> {
     return setTextInputReadOnly(this.editContext(), readOnly);

@@ -106,6 +106,16 @@ export function inputValue(props: Props, typed?: string): string {
   return stringOf(props.value ?? typed ?? props.defaultValue);
 }
 
+/**
+ * The most text an input holds, in bytes of UTF-8. Every painted text is kept four times over
+ * (shown, read aloud, copied, searched) inside one frame's text budget, so a single field may
+ * only take a share of it.
+ */
+export const DIRECT_INPUT_MAX_BYTES = 16_384;
+
+/** The most a masked input holds: each of its bytes may be a character shown as a three-byte bullet. */
+export const MAX_MASKED_INPUT_BYTES = Math.floor(DIRECT_INPUT_MAX_BYTES / 3);
+
 /** What an ASCII and any other terminal draw for each character of a hidden value. */
 export type MaskGlyph = "*" | "\u2022";
 
@@ -116,13 +126,22 @@ export type MaskGlyph = "*" | "\u2022";
  */
 export function shownInputProps(props: Props, typed: string | undefined, glyph: MaskGlyph): Props {
   if (props.inputMask !== true) return props;
-  const value = glyph.repeat(graphemeCount(inputValue(props, typed)));
+  const clear = inputValue(props, typed);
+  // Refused as the value of any other input is: these checks see only what is shown.
+  validateText(clear);
+  if (!clear.isWellFormed()) throw new ReactHostError("input value contains malformed UTF-16");
+  const value = glyph.repeat(Math.min(graphemeCount(clear), MAX_MASKED_INPUT_BYTES));
   return { ...props, value, defaultValue: undefined };
 }
 
 /** Where the first `units` UTF-16 units of a masked `value` end in the UTF-8 of what is shown for it. */
 export function maskedOffset(value: string, units: number, glyph: MaskGlyph): number {
-  return graphemeCount(value, units) * Buffer.byteLength(glyph);
+  return Math.min(graphemeCount(value, units), MAX_MASKED_INPUT_BYTES) * Buffer.byteLength(glyph);
+}
+
+/** How many of the characters before the caret, `units` into a masked `value`, are over what it shows. */
+export function unshownBefore(value: string, units: number): number {
+  return Math.max(0, graphemeCount(value, units) - MAX_MASKED_INPUT_BYTES);
 }
 
 function stringOf(value: unknown): string {

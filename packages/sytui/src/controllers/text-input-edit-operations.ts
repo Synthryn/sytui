@@ -49,6 +49,7 @@ export interface TextInputEditContext {
 export function setTextInputValue(
   context: TextInputEditContext,
   value: string,
+  undoable = true,
 ): ControllerResult<TextInputSnapshot> {
   const active = context.active("input.set-value");
   if (!active.ok) return active;
@@ -66,7 +67,7 @@ export function setTextInputValue(
     );
   }
   if (value === context.snapshot.value) return success(context.snapshot);
-  context.history.pushUndo(context.historySnapshot());
+  if (undoable) context.history.pushUndo(context.historySnapshot());
   context.setAnchor(value.length);
   context.setPreferredColumn(undefined);
   return context.commitState(

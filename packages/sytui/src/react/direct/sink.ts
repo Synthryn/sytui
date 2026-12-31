@@ -36,6 +36,7 @@ import {
   samePropertyValue,
   shownInputProps,
   textOfChildren,
+  unshownBefore,
   utf8Offset,
 } from "./props.ts";
 import type { WebRewrite } from "./web-preset.ts";
@@ -432,7 +433,12 @@ export class DirectSink {
     if (caret.viewport !== undefined) {
       // A single-line input scrolls horizontally to keep its caret in view; a multiline one wraps.
       next.set("inputViewportTopLine", integer(caret.viewport.topLine));
-      next.set("inputViewportLeftColumn", integer(caret.viewport.leftColumn));
+      // The view keeps its place around the caret, which stands behind the last bullet shown.
+      const unshown = instance.props.inputMask === true ? unshownBefore(value, caret.cursor) : 0;
+      next.set(
+        "inputViewportLeftColumn",
+        integer(Math.max(0, caret.viewport.leftColumn - unshown)),
+      );
       next.set("inputWrap", {
         kind: "bool",
         value: instance.props.multiline === true,

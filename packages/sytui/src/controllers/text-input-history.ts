@@ -82,6 +82,14 @@ export class TextInputHistory {
     return this.#undoBytes + this.#redoBytes;
   }
 
+  clear(): void {
+    this.endRun();
+    this.#undo = [];
+    this.#redo = [];
+    this.#undoBytes = 0;
+    this.#redoBytes = 0;
+  }
+
   undo<Value>(
     current: TextHistory,
     unchanged: Value,
