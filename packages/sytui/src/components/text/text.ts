@@ -43,5 +43,11 @@ export function Text(props: TextProps): ReactElement {
     defaultClassName:
       slot !== null && field !== null && pixel ? `${colour} ${FIELD_HELP_DROP_CLASS_NAME}` : colour,
   });
-  return createElement("span", toIntrinsicProps({ ...merged, ...resolved, ref }, ["selectable"]));
+  return createElement(
+    "span",
+    toIntrinsicProps(
+      { ...merged, ...resolved, ...(slot === null ? {} : { "data-slot": slot }), ref },
+      ["selectable"],
+    ),
+  );
 }

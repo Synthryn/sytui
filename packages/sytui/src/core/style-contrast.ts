@@ -157,6 +157,15 @@ export function ansi16Entry({ red, green, blue }: Rgb): number {
   return best;
 }
 
+/** The colour of the standard palette a terminal of 16 colours draws `value` as, `#rrggbb`. */
+export function ansi16Drawn(value: string): string | null {
+  const color = colorForContrast(value);
+  const entry = color === null ? undefined : ANSI16_COLORS[ansi16Entry(color)];
+  if (entry === undefined) return null;
+  const { red, green, blue } = entry;
+  return `#${[red, green, blue].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** The channels of a CSS or terminal colour; `alpha` is 0 to 1. `null` when not known. */
 export function colorForContrast(value: string): Rgba | null {
   const normalized = value.trim().toLowerCase();

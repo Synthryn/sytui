@@ -6,7 +6,7 @@ import { cn } from "../../jsx/class-names.ts";
 import { useAscii, useDrawing, usePixelLayout } from "../../react/root-context.ts";
 import { HEADING_CELL_CLASS } from "../heading/heading.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
-import { useLostFills } from "../shared/lost-fills.ts";
+import { SIXTEEN_CODE_FILL, useLostFills } from "../shared/lost-fills.ts";
 import { forwardedAttributes } from "../shared/props-render.ts";
 import type { CodeBlockProps } from "../code-block/index.ts";
 import {
@@ -259,7 +259,7 @@ export function Markdown(props: MarkdownProps): ReactElement {
   const lost = useLostFills();
   const named: MarkdownClasses = {
     ...(drawing === "cells" ? CELL_CLASSES : MARKDOWN_CLASSES),
-    ...(lost ? { inlineCode: cn(CELL_CLASSES.inlineCode, "bg-border") } : {}),
+    ...(lost ? { inlineCode: cn(CELL_CLASSES.inlineCode, SIXTEEN_CODE_FILL) } : {}),
     ...merged.classes,
   };
   // The terminal's own text stays on its row, so a table's pictures move nothing around it. With
