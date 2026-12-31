@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use sytui_protocol::CellSurfaceError;
 use sytui_terminal::{
     CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION, ChildVtCellRole, ChildVtModelLimits, ChildVtStyle,
@@ -141,4 +143,45 @@ fn styles_no_cell_shows_are_reclaimed_so_new_colours_keep_working() {
         surface.model().style_at(0, 0),
         Some(&ChildVtStyle { params: vec![38, 2, 23, 111, 0] })
     );
+}
+
+/// The style of a cell that shows only this colour.
+fn colour(number: usize) -> ChildVtStyle {
+    let [_, red, green, blue] = u32::try_from(number).expect("a colour").to_be_bytes();
+    ChildVtStyle { params: vec![38, 2, red.into(), green.into(), blue.into()] }
+}
+
+/// A screenful with another colour in every cell, starting at `first`.
+fn colourful(columns: usize, rows: usize, first: usize) -> String {
+    let mut output = String::from("\x1b[H");
+    for number in first..first + columns * rows {
+        let [_, red, green, blue] = u32::try_from(number).expect("a colour").to_be_bytes();
+        write!(output, "\x1b[38;2;{red};{green};{blue}mx").expect("text");
+        if (number - first) % columns == columns - 1 && number - first + 1 < columns * rows {
+            output.push_str("\r\n");
+        }
+    }
+    output
+}
+
+#[test]
+fn every_cell_of_a_screen_keeps_a_colour_of_its_own() {
+    // A picture of half blocks on a large screen has more colours than the 4,096 kept before.
+    let (columns, rows) = (160, 60);
+    let mut surface = ChildVtSurface::new(columns, rows).expect("surface");
+    surface.feed(b"history\r\n").expect("text");
+    surface.feed("\r\n".repeat(rows).as_bytes()).expect("a line in the history");
+    let history = surface.frame().scrollback().len();
+    for first in [1, 20_001, 40_001] {
+        for part in colourful(columns, rows, first).as_bytes().chunks(8_192) {
+            surface.feed(part).expect("colours");
+        }
+        for (number, (row, column)) in
+            (0..rows).flat_map(|row| (0..columns).map(move |column| (row, column))).enumerate()
+        {
+            let shown = surface.model().style_at(row, column);
+            assert_eq!(shown, Some(&colour(first + number)), "row {row}, column {column}");
+        }
+    }
+    assert_eq!(surface.frame().scrollback().len(), history, "the history stays");
 }

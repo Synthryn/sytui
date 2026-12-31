@@ -119,6 +119,7 @@ impl ChildVtModel {
         let styles = Arc::make_mut(&mut self.styles);
         styles.truncate(1);
         styles[0] = ChildVtStyle::default();
+        self.style_index = StyleIndex::of(styles);
         self.recount();
     }
 }
