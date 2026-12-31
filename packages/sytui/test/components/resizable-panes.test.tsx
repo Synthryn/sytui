@@ -126,6 +126,20 @@ describe("ResizablePanelGroup", () => {
     expect(separator(view).value).toBe("30");
   });
 
+  it("folds a collapsible panel when the handle is dragged past half its minimum", async () => {
+    const view = await open({}, { collapsible: true, minSize: 30, defaultSize: 40 });
+    await view.user.pointer({ column: 16, row: 3, action: "down" });
+    // 20% is more than half of the minimum: the panel holds at 30%.
+    await view.user.pointer({ column: 8, row: 3, action: "move" });
+    expect(separator(view).value).toBe("30");
+    await view.user.pointer({ column: 2, row: 3, action: "move" });
+    expect(separator(view).value).toBe("0");
+    expect(rightColumn(view)).toBe(1);
+    await view.user.pointer({ column: 14, row: 3, action: "move" });
+    expect(separator(view).value).toBe("35");
+    await view.user.pointer({ column: 14, row: 3, action: "up" });
+  });
+
   it("goes back to the default sizes on a double click of the handle", async () => {
     const view = await open({}, { defaultSize: 25 });
     await view.user.keyboard("{Tab}{ArrowRight}{ArrowRight}");
