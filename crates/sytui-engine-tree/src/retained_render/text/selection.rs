@@ -6,8 +6,8 @@ use sytui_protocol::PropertyValue;
 
 use super::{Run, TextRaster, fill_run_cells};
 use crate::{
-    FramePipelineError, GlyphAtlas, RasterCanvas, RasterText, SelectionColors, ShapedText,
-    TextFrame, ansi_rgb, rasterize,
+    FramePipelineError, GlyphAtlas, NativeTextAnchor, RasterCanvas, RasterText, SelectionColors,
+    ShapedText, TextFrame, ansi_rgb, rasterize,
 };
 
 impl TextRaster<'_> {
@@ -20,6 +20,12 @@ impl TextRaster<'_> {
         let start = node.properties.get("inputSelectionStart")?;
         let end = node.properties.get("inputSelectionEnd")?;
         (start != end).then_some((start, end, self.options.ansi.selection_colors))
+    }
+
+    /// Whether letters of `anchor` may be selected, by the field they are in or on the screen.
+    pub(in crate::retained_render) fn may_be_selected(&self, anchor: &NativeTextAnchor) -> bool {
+        self.options.selection.is_some()
+            || self.resolve(anchor).is_some_and(|(node, _)| self.input_selection(node).is_some())
     }
 }
 

@@ -16,6 +16,7 @@ use super::model::{
 };
 use super::rasterize::{RasterResources, resolve};
 use super::text::TextRaster;
+use super::under_letters::UnderLetters;
 use super::validation::{
     computed_style, inherited_background, inherits_background, is_hidden, style_clip,
 };
@@ -132,7 +133,8 @@ pub(crate) fn derive_graphics_plan_with_budget(
         base.record_caret(caret, text);
     }
 
-    Ok(PlannedRasters { base, items, interiors: cell_interiors })
+    let under = UnderLetters::new(&order, resources.text, base.caret().is_none());
+    Ok(PlannedRasters { base, items, interiors: cell_interiors, under })
 }
 
 /// A graphics plan whose surfaces are rasterized but not yet blended over what lies beneath them,
@@ -141,6 +143,7 @@ pub(crate) struct PlannedRasters {
     base: GraphicsFramePlan,
     items: Vec<RasterizedContext>,
     interiors: Vec<(u64, crate::CellInterior)>,
+    under: UnderLetters,
 }
 
 impl PlannedRasters {
@@ -152,12 +155,13 @@ impl PlannedRasters {
         Ok(plan)
     }
 
-    /// Blend the translucent pixels over our own paint, `screen` included, and add the damage
-    /// since `previous`. `placed` is reused when nothing blended.
+    /// Draw what pictures hide of the selection and the caret in `composite`, blend the translucent
+    /// pixels over our own paint, `composite` included, and add the damage since `previous`.
+    /// `placed` is reused when the surfaces stay as they were.
     pub(crate) fn finish(
         mut self,
         placed: GraphicsFramePlan,
-        (screen, options): (&sytui_engine_frame::ScreenBuffer, &crate::FramePipelineOptions),
+        (composite, options): (&crate::CompositeFrame, &crate::FramePipelineOptions),
         cache: &mut super::RasterCache,
         previous: Option<&GraphicsFramePlan>,
         geometry: &PixelGeometry,
@@ -165,11 +169,17 @@ impl PlannedRasters {
     ) -> Result<GraphicsFramePlan, FramePipelineError> {
         let cell = geometry.identity().cell_dimensions();
         let cells = super::flatten::CellBackgrounds::new(
-            screen,
+            composite.screen(),
             &options.ansi.styles,
             (cell.width(), cell.height()),
         );
         let window = paint_rect(geometry.device_bounds());
+        let budget = self.base.budget();
+        let filled =
+            self.under.place(&mut self.items, (composite, options), (cell, budget), cache)?;
+        if let Some((caret, text)) = filled.caret {
+            self.base.record_caret(caret, text);
+        }
         let blended = super::flatten::over_own_paint(
             &mut self.items,
             window,
@@ -177,7 +187,7 @@ impl PlannedRasters {
             options.one_image_per_cell.then(|| (cell.width(), cell.height())),
             cache,
         )?;
-        let plan = if blended {
+        let plan = if filled.any || blended {
             let mut plan = self.base;
             place_rasters(&mut plan, &self.items, &self.interiors)?;
             plan

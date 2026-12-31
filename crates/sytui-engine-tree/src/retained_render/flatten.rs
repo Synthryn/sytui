@@ -356,6 +356,10 @@ fn sample(surface: &RasterizedContext, x: i64, y: i64) -> Option<[u8; 4]> {
     };
     inside(shown)?;
     let (dx, dy) = inside(surface.bounds)?;
+    if surface.resource.byte_len() == crate::RGBA_BYTES_PER_PIXEL {
+        // One pixel is stretched over all of the bounds.
+        return surface.resource.rgba().first_chunk().copied();
+    }
     let at = usize::try_from(dy * i64::from(surface.bounds.width) + dx).ok()? * 4;
     surface.resource.rgba().get(at..at + 4)?.try_into().ok()
 }

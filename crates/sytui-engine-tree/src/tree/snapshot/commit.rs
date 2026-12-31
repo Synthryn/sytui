@@ -414,7 +414,7 @@ impl Engine {
         let mut composite = None;
         if let Some(rasters) = rasters {
             // Translucent pixels blend over the cell backgrounds, so the cells come first.
-            let cells = self.cell_composite(
+            let mut cells = self.cell_composite(
                 key.with_graphics_layer(true),
                 options,
                 geometry,
@@ -422,9 +422,10 @@ impl Engine {
                 (&paint, &graphics, &none),
                 sidecar.take(),
             )?;
+            let cursor = graphics.caret().is_none();
             let finished = rasters.finish(
                 graphics,
-                (cells.screen(), options),
+                (&cells, options),
                 &mut self.raster_cache.borrow_mut(),
                 self.state.last_graphics.as_ref(),
                 geometry,
@@ -432,6 +433,9 @@ impl Engine {
             );
             graphics = match finished {
                 Ok(graphics) => {
+                    if cursor && graphics.caret().is_some() {
+                        cells.hide_cursor();
+                    }
                     composite = Some(cells);
                     graphics
                 }
