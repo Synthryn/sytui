@@ -11,6 +11,7 @@ import { ColorSwatch } from "../../src/components/color-swatch/index.ts";
 import { DateField, DateInput } from "../../src/components/date-field/index.ts";
 import { DatePicker } from "../../src/components/date-picker/index.ts";
 import { Group } from "../../src/components/group/group.ts";
+import { Form } from "../../src/components/form/index.ts";
 import { FieldError } from "../../src/components/field-error/field-error.ts";
 import { Input } from "../../src/components/text-field/input.ts";
 import { getFocused } from "../../src/direct-focus.ts";
@@ -219,5 +220,39 @@ describe("the wheel over a focused ColorField", () => {
     });
     await view.user.scroll(view.getByRole("spinbutton"), 1);
     expect(view.accessibility().nodes.find((node) => node.role === "spinbutton")?.value).toBe("15");
+  });
+});
+
+describe("a ColorField in a Form", () => {
+  afterEach(unmountAll);
+
+  const form = (sent: unknown[], props: ColorFieldProps): ReactElement =>
+    h(
+      Form,
+      { onSubmit: (event: { data: unknown }) => sent.push(event.data) },
+      h(ColorField, { "aria-label": "Colour", name: "colour", ...props }, h(Input), h(FieldError)),
+      h(Button, { type: "submit" }, "Send"),
+    );
+
+  it.each([undefined, "red"] as const)("blocks while required and empty (%s)", async (channel) => {
+    const sent: unknown[] = [];
+    const view = await mount(form(sent, { isRequired: true, ...(channel ? { channel } : {}) }), {
+      columns: 60,
+      rows: 8,
+    });
+    await view.user.press(view.getByRole("button", { name: "Send" }));
+    expect(sent).toEqual([]);
+    expect(view.frame()).toContain(MESSAGE);
+  });
+
+  it.each([
+    [undefined, "#336699"],
+    ["red", "51"],
+  ] as const)("submits its value (%s)", async (channel, value) => {
+    const sent: unknown[] = [];
+    const props: ColorFieldProps = { defaultValue: "#336699", ...(channel ? { channel } : {}) };
+    const view = await mount(form(sent, props), { columns: 60, rows: 8 });
+    await view.user.press(view.getByRole("button", { name: "Send" }));
+    expect(sent).toEqual([{ colour: value }]);
   });
 });
