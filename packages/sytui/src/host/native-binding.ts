@@ -213,6 +213,7 @@ export function loadedNativeSession(
     declare readonly setFooterRows?: NonNullable<NativeSessionHandle["setFooterRows"]>;
     declare readonly writeAbove?: NonNullable<NativeSessionHandle["writeAbove"]>;
     declare readonly wroteAbove?: NonNullable<NativeSessionHandle["wroteAbove"]>;
+    declare readonly endFooterAnswers?: NonNullable<NativeSessionHandle["endFooterAnswers"]>;
     declare readonly rewriteAbove?: NonNullable<NativeSessionHandle["rewriteAbove"]>;
     declare readonly clearScrollback?: NonNullable<NativeSessionHandle["clearScrollback"]>;
     declare readonly suspendTerminal?: NonNullable<NativeSessionHandle["suspendTerminal"]>;

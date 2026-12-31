@@ -259,6 +259,14 @@ function installNativeLoadedSplitFooterMethods(
       },
     });
   }
+  if (handle.endFooterAnswers !== undefined) {
+    defineProperty(target, "endFooterAnswers", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        handle.endFooterAnswers?.();
+      },
+    });
+  }
   if (handle.rewriteAbove !== undefined) {
     defineProperty(target, "rewriteAbove", {
       value: function (

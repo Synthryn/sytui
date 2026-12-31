@@ -87,6 +87,8 @@ enum Answers {
     Before,
     /// None came in time, so it is not asked.
     Never,
+    /// The app is closing and asks nothing more.
+    Ended,
 }
 
 /// What tmux was asked about its size, and what it said.
@@ -226,7 +228,7 @@ impl SplitFooter {
                 let main = &overlay.main.check;
                 main.drawn == Drawn::Print || main.blank.is_some()
             })
-            && self.check.answers != Answers::Never
+            && !matches!(self.check.answers, Answers::Never | Answers::Ended)
     }
 
     /// The write has cleared the screen from the cursor's row down, for a footer of `height` rows that
@@ -279,6 +281,25 @@ impl SplitFooter {
         }
         if let Some(overlay) = &mut self.overlay {
             overlay.main.forget_blank_rows();
+        }
+    }
+
+    /// The answers about the last write do not come.
+    fn give_up_on_answers(&mut self) {
+        if matches!(self.check.answers, Answers::Unknown | Answers::Never) {
+            self.forget_blank_rows();
+        }
+        self.check.drop_questions();
+        match self.check.answers {
+            Answers::Unknown | Answers::Never => self.check.answers = Answers::Never,
+            Answers::Ended => {}
+            // Printed lines may be anywhere on the screen.
+            Answers::Before => self.lose(),
+            Answers::Now => {
+                // Those that came were for these questions.
+                self.check.owed = 0;
+                self.lose();
+            }
         }
     }
 
@@ -517,20 +538,7 @@ impl NativeTerminal {
         let told = self.told_dimensions();
         let Some(footer) = &mut self.split_footer else { return };
         if footer.check.waits() {
-            if matches!(footer.check.answers, Answers::Unknown | Answers::Never) {
-                footer.forget_blank_rows();
-            }
-            footer.check.drop_questions();
-            match footer.check.answers {
-                Answers::Unknown | Answers::Never => footer.check.answers = Answers::Never,
-                // Printed lines may be anywhere on the screen.
-                Answers::Before => footer.lose(),
-                Answers::Now => {
-                    // Those that came were for these questions.
-                    footer.check.owed = 0;
-                    footer.lose();
-                }
-            }
+            footer.give_up_on_answers();
             self.ask_for_repaint();
             return;
         }
@@ -548,6 +556,30 @@ impl NativeTerminal {
             tracing::debug!(event = "sytui.terminal.size-not-asked", reason = error.message());
             footer.check.look_again_ms = Some(now.saturating_add(ANSWER_WAIT_MS));
         }
+    }
+
+    /// The app is closing: its last prints wait for no answer and ask nothing.
+    pub(crate) fn end_footer_answers(&mut self) {
+        let Some(footer) = &mut self.split_footer else { return };
+        if footer.check.answers == Answers::Ended {
+            return;
+        }
+        let waited = footer.check.waits();
+        if waited {
+            footer.give_up_on_answers();
+        } else {
+            footer.forget_blank_rows();
+            footer.check.drop_questions();
+        }
+        footer.check.answers = Answers::Ended;
+        if waited {
+            self.ask_for_repaint();
+        }
+    }
+
+    /// Whether the app is closing and did not wait for all answers.
+    pub(in crate::terminal) fn footer_answers_are_late(&self) -> bool {
+        self.split_footer.as_ref().is_some_and(|footer| footer.check.answers == Answers::Ended)
     }
 
     /// Let `ms` go by, and what is due then happen.
@@ -579,7 +611,9 @@ impl NativeTerminal {
         let told_now = self.told_dimensions();
         let Some(footer) = self.footer_mut() else { return false };
         let check = &mut footer.check;
-        check.answers = Answers::Now;
+        if check.answers != Answers::Ended {
+            check.answers = Answers::Now;
+        }
         if check.owed > 0 {
             check.owed -= 1;
             return true;

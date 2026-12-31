@@ -200,6 +200,13 @@ impl NativeSession {
         crate::lock::lock(&self.state).written_above.contains(ticket)
     }
 
+    /// The app is closing: what is still to be written above a split footer goes out without the
+    /// answers of the terminal it waits for.
+    pub fn end_footer_answers_handle(&self) {
+        crate::lock::lock(&self.state).footer_answers_ended = true;
+        self.worker.signal.notify_all();
+    }
+
     /// Return the native terminal's current evidence about mouse-mode cleanup.
     #[must_use]
     pub fn mouse_mode_restore_status_handle(

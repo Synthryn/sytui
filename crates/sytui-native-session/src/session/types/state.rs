@@ -36,6 +36,8 @@ pub(crate) struct SessionState {
     pub(crate) disposed: bool,
     /// Which writes above a split footer reached the terminal.
     pub(crate) written_above: super::completion::WrittenTickets,
+    /// The app is closing: prints wait for no answer of the terminal.
+    pub(crate) footer_answers_ended: bool,
     pub(crate) deferred_presentation: bool,
     pub(crate) prepared_presentation: Option<PreparedPresentation>,
     /// Transaction written for a terminal control before the host decided it.
@@ -127,6 +129,7 @@ impl SessionState {
         Self {
             disposed: false,
             written_above: super::completion::WrittenTickets::default(),
+            footer_answers_ended: false,
             deferred_presentation: false,
             prepared_presentation: None,
             released_presentation: None,

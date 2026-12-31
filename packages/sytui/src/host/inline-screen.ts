@@ -11,6 +11,7 @@ type NativeInlineSession = Pick<
   | "setFooterRows"
   | "writeAbove"
   | "wroteAbove"
+  | "endFooterAnswers"
   | "rewriteAbove"
   | "clearScrollback"
   | "writeTerminalSequence"
@@ -53,6 +54,8 @@ export interface InlineScreen {
    * `underway` learns how to ask for them.
    */
   writeAbove(rows: readonly string[], underway?: RowsUnderway): Promise<void>;
+  /** The app is closing: what is still to be written no longer waits for the terminal's answers. */
+  endFooterAnswers?(): void;
   /**
    * Lay rows written above out again after a width change: `replaced` (on screen) become `rows`
    * from `kept` on. A terminal that cannot reach them, or is given `null` for them, is cleared
@@ -137,6 +140,7 @@ export function createInlineScreen(
         app.repaintInFull();
       }
     },
+    endFooterAnswers: (): void => native?.endFooterAnswers?.(),
     async rewriteAbove(
       replaced: readonly string[] | null,
       rows: readonly string[],
