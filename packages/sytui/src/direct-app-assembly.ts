@@ -374,6 +374,13 @@ function assemblyEvents(
   return profiler === undefined ? events : profileEvents(events, profiler);
 }
 
+/**
+ * React double-invokes effects on the first mount only when StrictMode is outermost, and the
+ * framework's providers surround the app: an app that is `<StrictMode>` at the top gets it there.
+ */
+const isStrictRoot = (element: ReactNode): boolean =>
+  isValidElement(element) && element.type === StrictMode;
+
 /** Renders trees once the compiler exists and the host's first frame has named the viewport. */
 function createDeferredRenderer({
   env,
@@ -661,13 +668,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     leftOutOfTabOrder: (nodeId) => leftOutOfTabOrder(graph.resolve(BigInt(nodeId))),
     namedByAria: (nodeId) => namedByAria(graph.resolve(BigInt(nodeId))),
     ready: renderer.ready,
-    render: (element, surround = (app) => app) =>
-      // React double-invokes effects on the first mount only when StrictMode is outermost, and the
-      // framework's providers surround the app: an app that is `<StrictMode>` at the top gets it there.
-      renderer.render(
-        notice.wrap(surround(element)),
-        isValidElement(element) && element.type === StrictMode,
-      ),
+    render: (element, surround = (tree) => tree) =>
+      renderer.render(notice.wrap(surround(element)), isStrictRoot(element)),
     unmount,
   };
 }
