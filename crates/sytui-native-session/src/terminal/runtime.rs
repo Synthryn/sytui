@@ -325,6 +325,7 @@ impl NativeTerminal {
     pub(super) fn note_input_before_questions(&mut self) {
         if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
             self.input_before_questions = terminal_input_waiting();
+            self.questions_from_ms = self.runtime_now_ms();
         }
     }
 

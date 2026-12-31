@@ -21,6 +21,27 @@ const TYPED = "abcdefghijklmnopqrst";
 /** A terminal that answers this has the keyboard flags of `CSI = flags ; 1 u`. */
 const KEYBOARD_QUESTION = "\u001b[?u";
 const KEYBOARD_ANSWER = "\u001b[?0u";
+/** The questions of an app that a plain terminal answers. */
+const QUESTIONS = new RegExp(
+  String.raw`\x1b\[(?:\?u|5n|\??6n|c|>q|\?(?<mode>\d+)\$p)|\x1b\](?<color>1[0-2]);\?`,
+  "gu",
+);
+const ANSWERS = {
+  "\u001b[?u": KEYBOARD_ANSWER,
+  "\u001b[5n": "\u001b[0n",
+  "\u001b[6n": "\u001b[1;1R",
+  "\u001b[?6n": "\u001b[?1;1R",
+  "\u001b[c": "\u001b[?62;22c",
+  "\u001b[>q": "\u001bP>|plain(1)\u001b\\",
+};
+const answerTo = ({ 0: question, groups: { mode, color } }) => {
+  if (mode) return `\u001b[?${mode};2$y`;
+  return color ? `\u001b]${color};rgb:1111/2222/3333\u001b\\` : ANSWERS[question];
+};
+/** How late a terminal answers that got slow. */
+const ANSWER_DELAYS_MS = [0, 100, 400];
+/** Such a terminal is away for so long, and its answers still come in the time an ending app has. */
+const PAUSE_MS = 500;
 /** The key closes the app as `exit()` does; the signal is raised again once the terminal is back. */
 const ENDINGS = [
   ["Ctrl+C", 0],
@@ -42,8 +63,12 @@ const MODES = [ALTERNATE, "1000", "1002", "1003", "1004", "1006", "2004", "2026"
 /** Every value the keyboard flags were set to. */
 const flags = (output) => [...output.matchAll(KEYBOARD_FLAGS)].map(([, value]) => value);
 
-/** Runs the app under a shell that then reports its status, the line mode and unread keys. */
-async function start(t, app) {
+/**
+ * Runs the app under a shell that then reports its status, the line mode and unread keys. The
+ * terminal answers the keyboard question alone and at once, or everything `answersAfter` ms late;
+ * the shell then waits longer for keys than an answer takes.
+ */
+async function start(t, app, answersAfter) {
   assert.ok(nodePty, "node-pty is required");
   const directory = createOwnedDirectory("sytui-interrupted-exit-");
   const sidecar = join(directory, "events");
@@ -54,7 +79,7 @@ async function start(t, app) {
     '"$0" "$1"',
     'echo "status:$?."',
     `[ "$before" = "${line}" ] && echo "line mode:same" || echo "line mode:changed"`,
-    "stty -icanon -echo min 0 time 2",
+    `stty -icanon -echo min 0 time ${answersAfter === undefined ? 2 : 10}`,
     'echo "left:$(dd bs=100 count=1 2>/dev/null | od -An -c)."',
   ].join("; ");
   const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
@@ -73,8 +98,22 @@ async function start(t, app) {
   });
   let output = "";
   let asked = false;
+  let read = 0;
+  const answers = new Set();
+  const answerAll = () => {
+    QUESTIONS.lastIndex = read;
+    for (const question of output.matchAll(QUESTIONS)) {
+      read = question.index + question[0].length;
+      const timer = setTimeout(() => {
+        answers.delete(timer);
+        terminal.write(answerTo(question));
+      }, answersAfter);
+      answers.add(timer);
+    }
+  };
   terminal.onData((chunk) => {
     output += chunk;
+    if (answersAfter !== undefined) return answerAll();
     if (asked || !output.includes(KEYBOARD_QUESTION)) return;
     asked = true;
     terminal.write(KEYBOARD_ANSWER);
@@ -91,6 +130,7 @@ async function start(t, app) {
     }
   };
   t.after(async () => {
+    for (const timer of answers) clearTimeout(timer);
     // A paused terminal would keep the shell blocked on its output.
     terminal.resume();
     if (alive()) process.kill(pid(), "SIGKILL");
@@ -127,12 +167,18 @@ async function start(t, app) {
 }
 
 /** The shell has the terminal again: every mode off, the cursor shown, the line mode as before. */
-async function assertGivenBack(run, status) {
+async function assertGivenBack(run, status, app) {
   await run.until(() => run.output().includes("left:"), "the shell never went on");
   const output = run.output();
   const shown = JSON.stringify(output.slice(-300));
   assert.ok(output.includes(`status:${status}.`), shown);
   assert.match(output, /line mode:same/u, shown);
+  assert.ok(
+    output.includes("left:."),
+    `the shell got keys: ${output.slice(output.lastIndexOf("left:"))} ${shown}`,
+  );
+  // An app that was ended before its terminal took anything has nothing to give back.
+  if (app === "start" && !output.includes("\u001b")) return;
   assert.ok(output.includes(`\u001b[?${ALTERNATE}h`), shown);
   for (const mode of MODES) {
     const on = output.lastIndexOf(`\u001b[?${mode}h`);
@@ -142,7 +188,6 @@ async function assertGivenBack(run, status) {
   const keyboard = flags(output);
   // An app that ends while it starts may not have come to set them.
   assert.ok(["0", undefined].includes(keyboard.at(-1)), `keyboard ${keyboard.join()}: ${shown}`);
-  assert.ok(output.includes("left:."), `the shell got keys: ${shown}`);
 }
 
 test(
@@ -157,8 +202,8 @@ test(
 );
 
 /** The app has filled its terminal, which reads nothing, and may have more to write to it. */
-async function startStopped(t, app) {
-  const run = await start(t, app);
+async function startStopped(t, app, answersAfter) {
+  const run = await start(t, app, answersAfter);
   run.terminal.pause();
   run.fill();
   const missing =
@@ -198,7 +243,24 @@ for (const app of ["start", "idle", "frame", "mouse"]) {
         // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
         await new Promise((resolve) => setTimeout(resolve, STALL_MS));
         run.terminal.resume();
-        await assertGivenBack(run, status);
+        await assertGivenBack(run, status, app);
+      },
+    );
+  }
+}
+
+for (const app of ["start", "idle"]) {
+  for (const late of ANSWER_DELAYS_MS) {
+    test(
+      `the shell gets no answer from a terminal (${app}) that reads again while the app closes and answers ${late} ms late`,
+      { skip },
+      async (t) => {
+        const run = await startStopped(t, app, late);
+        run.end("SIGTERM");
+        // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
+        await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+        run.terminal.resume();
+        await assertGivenBack(run, 143, app);
       },
     );
   }

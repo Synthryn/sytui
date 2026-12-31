@@ -272,6 +272,7 @@ impl NativeTerminal {
             declared_tmux: super::tmux::DeclaredTmux::default(),
             tmux_losses: super::tmux_losses::TmuxLosses::default(),
             input_before_questions: 0,
+            questions_from_ms: 0,
             probe_time_floor_ms: 0,
             graphics_uploads_in_flight: 0,
             geometry_probe: None,

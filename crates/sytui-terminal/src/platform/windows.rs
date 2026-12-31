@@ -327,6 +327,13 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         Ok(b"\x1b[?1049h")
     }
 
+    fn forget_alternate_screen(&mut self) {
+        // A poisoned state is restored by no one; there is nothing to forget.
+        if let Ok(mut state) = self.state.lock() {
+            state.alternate_screen = false;
+        }
+    }
+
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if !state.alternate_screen {

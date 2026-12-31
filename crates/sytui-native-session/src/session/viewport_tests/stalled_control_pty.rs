@@ -6,10 +6,13 @@ use super::*;
 const CHILD_CONTROL: &str = "SYTUI_TEST_STALLED_CONTROL";
 const CHILD_TEST: &str = "session::viewport_tests::stalled_control_pty::stalled_control_child";
 const CTRL_C: &[u8] = b"\x03";
-/// The child opens its session on a terminal that takes no byte: for good, or until it is opened.
+/// The child opens or resumes its session on a terminal that takes no byte: until it is told that
+/// the session waits, or for good.
 const OPENS: &str = "opens";
-const OPENS_AND_IS_READ: &str = "opens and is read";
-const OPENED: &[u8] = b"opened\n";
+const RESUMES: &str = "resumes";
+const IS_READ_AGAIN: &str = " and is read again";
+const SUSPENDED: &str = "suspended\n";
+const WAITS: &str = "waits\n";
 
 #[test]
 #[expect(
@@ -29,8 +32,8 @@ fn stalled_control_child() {
 }
 
 fn run_stalled_control_child(control: &str) -> Result<(), String> {
-    if control.starts_with(OPENS) {
-        return open_on_full_terminal(control);
+    if control.starts_with(OPENS) || control.starts_with(RESUMES) {
+        return begin_on_full_terminal(control);
     }
     let message = |error: crate::BindingError| error.message().to_owned();
     let output = OutputDelayHook::new();
@@ -122,26 +125,45 @@ fn a_waiting_mode_write_holds_up_neither_keys_nor_the_close()
     Ok(())
 }
 
-fn open_on_full_terminal(control: &str) -> Result<(), String> {
+fn begin_on_full_terminal(control: &str) -> Result<(), String> {
     use rustix::event::{PollFd, PollFlags, poll};
+    use rustix::stdio::{stderr, stdin, stdout};
+    use rustix::termios::{LocalModes, tcgetattr};
 
     let message = |error: crate::BindingError| error.message().to_owned();
-    // Here and not in the parent: the test harness has its own first line to write.
-    fill(rustix::stdio::stdout()).map_err(|error| error.to_string())?;
-    let session = NativeSession::with_event_limit_and_physical_terminal(8);
-    session.terminal_observation_handle().map_err(message)?;
+    let failed = |error: rustix::io::Errno| error.to_string();
+    let open = || NativeSession::with_event_limit_and_physical_terminal(8);
+    let (session, waiting) = if control.starts_with(RESUMES) {
+        let session = open();
+        let suspended = session.suspend_terminal_handle(true).map_err(message)?;
+        suspended.wait_handle().map_err(message)?;
+        rustix::io::write(stderr(), SUSPENDED.as_bytes()).map_err(failed)?;
+        poll(&mut [PollFd::new(&stdin(), PollFlags::IN)], None).map_err(failed)?;
+        fill(stdout()).map_err(failed)?;
+        let resumed = session.suspend_terminal_handle(false).map_err(message)?;
+        // Raw mode comes first and takes no output, so the next step is the one that waits.
+        if !crate::test_wait::wait_until(|| {
+            tcgetattr(stdin()).is_ok_and(|mode| !mode.local_modes.contains(LocalModes::ICANON))
+        }) {
+            return Err(String::from("the session never resumed"));
+        }
+        (session, resumed)
+    } else {
+        // Here and not in the parent: the test harness has its own first line to write.
+        fill(stdout()).map_err(failed)?;
+        let session = open();
+        session.terminal_observation_handle().map_err(message)?;
+        let mouse = session.set_mouse_mode_lease_handle(true).map_err(message)?;
+        (session, mouse)
+    };
     if session.feed_input_handle(CTRL_C).map_err(message)? != 1 {
         return Err(String::from("the key was not taken"));
     }
-    rustix::io::write(rustix::stdio::stderr(), OPENED).map_err(|error| error.to_string())?;
-    if control == OPENS_AND_IS_READ {
-        poll(&mut [PollFd::new(&rustix::stdio::stdout(), PollFlags::OUT)], None)
-            .map_err(|error| error.to_string())?;
-        return session.dispose_handle().map_err(message);
+    rustix::io::write(stderr(), WAITS.as_bytes()).map_err(failed)?;
+    if control.ends_with(IS_READ_AGAIN) {
+        waiting.wait_handle().map_err(message)?;
     }
-    // The terminal cannot be given back in full, which the close may report; it has to end.
-    drop(session.dispose_handle());
-    Ok(())
+    session.dispose_handle().map_err(message)
 }
 
 /// Fills the terminal to the byte. Linux moves queued output to the other side in the background,
@@ -178,20 +200,33 @@ fn fill(slave: impl std::os::fd::AsFd) -> Result<(), rustix::io::Errno> {
     fcntl_setfl(&slave, flags)
 }
 
-/// The host waits for the session to open, so the opening must not wait for the terminal; what
-/// it had to write comes first once the terminal reads again.
+/// The host waits for the session to open, so the opening must not wait for the terminal. What it
+/// had to write comes first once the terminal reads again, and not at all once the session closed:
+/// the shell would get the answers.
 #[test]
-fn a_session_opens_on_a_terminal_that_reads_nothing() -> Result<(), Box<dyn std::error::Error>> {
+fn a_session_opens_and_resumes_on_a_terminal_that_reads_nothing()
+-> Result<(), Box<dyn std::error::Error>> {
     use std::process::{Command, Stdio};
 
-    for control in [OPENS, OPENS_AND_IS_READ] {
+    for control in [
+        String::from(OPENS),
+        format!("{OPENS}{IS_READ_AGAIN}"),
+        String::from(RESUMES),
+        format!("{RESUMES}{IS_READ_AGAIN}"),
+    ] {
         let (master, slave) = open_pty()?;
         let master = std::fs::File::from(master);
         let flags = rustix::fs::fcntl_getfl(&master)?;
         rustix::fs::fcntl_setfl(&master, flags | rustix::fs::OFlags::NONBLOCK)?;
+        let read = || -> std::io::Result<_> {
+            let master = master.try_clone()?;
+            let (stop, stopped) = std::sync::mpsc::sync_channel::<()>(1);
+            Ok((stop, std::thread::spawn(move || drain_pty_until_stopped(master, &stopped))))
+        };
+        let before = control.starts_with(RESUMES).then(read).transpose()?;
         let mut child = Command::new(std::env::current_exe()?)
             .args(["--exact", CHILD_TEST, "--quiet"])
-            .env(CHILD_CONTROL, control)
+            .env(CHILD_CONTROL, &control)
             .env("MOSH_CONNECTION", "test")
             .env("TERM", "xterm-256color")
             .stdin(Stdio::from(slave.try_clone()?))
@@ -201,33 +236,44 @@ fn a_session_opens_on_a_terminal_that_reads_nothing() -> Result<(), Box<dyn std:
         let stderr = child.stderr.take().ok_or("PTY child stderr was not captured")?;
         let (lines, stderr_reader) = spawn_stderr_reader(stderr);
         let mut stderr_text = String::new();
-        while let Ok(line) = lines.recv_timeout(crate::test_wait::WORKER_WAIT) {
-            stderr_text.push_str(&line);
-            if line.as_bytes() == OPENED {
-                break;
+        let mut wait_for = |marker: &str| {
+            while let Ok(line) = lines.recv_timeout(crate::test_wait::WORKER_WAIT) {
+                stderr_text.push_str(&line);
+                if line == marker {
+                    break;
+                }
             }
-        }
-        let (stop, stopped) = std::sync::mpsc::sync_channel::<()>(1);
-        let reader = if control == OPENS_AND_IS_READ {
-            let master = master.try_clone()?;
-            Some(std::thread::spawn(move || drain_pty_until_stopped(master, &stopped)))
-        } else {
-            None
         };
+        if let Some((stop, reader)) = before {
+            wait_for(SUSPENDED);
+            drop(stop);
+            reader.join().map_err(|_| "PTY reader panicked")??;
+            // The end of a line, so that the child sees it in the shell's line mode.
+            rustix::io::write(&master, b"\n")?;
+        }
+        wait_for(WAITS);
+        let again = control.ends_with(IS_READ_AGAIN);
+        let reader = again.then(read).transpose()?;
         let status = wait_for_pty_child(&mut child, &lines, &mut stderr_text)?;
-        drop(stop);
         stderr_reader.join().map_err(|_| "PTY stderr reader panicked")?;
         stderr_text.extend(lines.try_iter());
         assert!(status.success(), "{control}: {status:?}: {stderr_text}");
-        let Some(reader) = reader else { continue };
+        let (stop, reader) = reader.map_or_else(read, Ok)?;
+        drop(stop);
         let output = reader.join().map_err(|_| "PTY reader panicked")??;
         // The slave stays open until here: closing its last copy can drop unread output.
         drop(slave);
         let shown = String::from_utf8_lossy(&output);
-        let first = output.iter().position(|byte| *byte == b'\x1b').ok_or("no control")?;
-        assert!(output[first..].starts_with(b"\x1b[?1049h"), "{shown:?}");
-        assert!(find_bytes(&output, b"\x1b[?1004h").is_some(), "{shown:?}");
-        assert!(find_bytes(&output, b"\x1b[?1049l").is_some(), "{shown:?}");
+        assert!(output.contains(&b'x'), "{control}: nothing was read");
+        let first = output.iter().position(|byte| *byte == b'\x1b');
+        if !again {
+            assert_eq!(first, None, "{control}: {shown:?}");
+            continue;
+        }
+        let written = &output[first.ok_or("no control")?..];
+        assert!(written.starts_with(b"\x1b[?1049h"), "{control}: {shown:?}");
+        assert!(find_bytes(written, b"\x1b[?1004h").is_some(), "{control}: {shown:?}");
+        assert!(find_bytes(written, b"\x1b[?1049l").is_some(), "{control}: {shown:?}");
     }
     Ok(())
 }

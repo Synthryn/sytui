@@ -13,6 +13,13 @@ const ANSWER_SLACK_MS: u64 = 200;
 /// The longest that leaving raw mode waits for an answer from a slow route. The wait ends with the
 /// answer, so only a terminal that stays silent costs all of it.
 const SLOW_ROUTE_EXIT_WAIT: Duration = Duration::from_secs(1);
+/// The same wait for a terminal that has yet to answer the first questions. It may have stopped
+/// reading with them in its queue, where nothing tells them from ones it has read. Shorter than the
+/// host waits for the close.
+const FIRST_ANSWER_EXIT_WAIT: Duration = Duration::from_millis(1_400);
+/// How long after the first questions a terminal without an answer counts as one that may still
+/// give it, and not as a silent one.
+const FIRST_ANSWER_MS: u64 = 2_500;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum StatusQueryOwner {
@@ -184,6 +191,16 @@ impl NativeTerminal {
         if self.paces_motion { self.status_queries.hold() } else { None }
     }
 
+    /// How long the end waits for the answers to the first questions while none has come.
+    fn first_answer_wait(&self) -> Option<Duration> {
+        let asked_for = self.runtime_now_ms().saturating_sub(self.questions_from_ms);
+        let left = FIRST_ANSWER_MS.checked_sub(asked_for)?;
+        self.identity
+            .device_attributes()
+            .is_none()
+            .then(|| FIRST_ANSWER_EXIT_WAIT.min(Duration::from_millis(left)))
+    }
+
     /// Ends a suspend or exit with a question of its own, so no owed answer is typed into the
     /// shell: answers come in order. A terminal that never answered one is not asked.
     pub(super) fn ask_closing_question_before_release(&mut self) {
@@ -195,11 +212,14 @@ impl NativeTerminal {
         // One that does answer is waited for as over a slow route, less what it has had already.
         let slow_route = if self.paces_motion {
             Some(SLOW_ROUTE_EXIT_WAIT)
-        } else {
+        } else if self.split_footer.is_some() {
             self.footer_answer_wait(SLOW_ROUTE_EXIT_WAIT)
+        } else {
+            self.identity.device_attributes().map(|_| SLOW_ROUTE_EXIT_WAIT)
         };
+        let first_answer = self.first_answer_wait();
         if let super::NativeTerminalBackend::Physical { session, .. } = &mut self.backend {
-            if let Some(wait) = slow_route {
+            if let Some(wait) = slow_route.max(first_answer) {
                 session.expect_replies_within(wait);
             }
             session.ask_closing_question(earlier);

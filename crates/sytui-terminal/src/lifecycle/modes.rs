@@ -126,7 +126,34 @@ where
         if entry.is_empty() {
             return Ok(());
         }
-        self.write_control_for(entry, true).map_err(|_| PlatformError::Failed)
+        self.write_control_for(entry, true).map_err(|failure| {
+            if failure.accepted == 0 {
+                self.platform.forget_alternate_screen();
+            }
+            PlatformError::Failed
+        })
+    }
+
+    /// Drops what the opening wrote and a full terminal has not taken, before the session is
+    /// closed. Returns whether the terminal has had nothing at all: then only the input mode is
+    /// left to restore.
+    pub fn discard_unsent_opening(&mut self) -> bool {
+        if !self.io.discard_held() {
+            return false;
+        }
+        self.platform.forget_alternate_screen();
+        self.intent = RestoreIntent { raw_mode: self.intent.raw_mode, ..RestoreIntent::default() };
+        self.output = OutputState::default();
+        self.output_cut = None;
+        self.mouse_tracking = false;
+        self.sgr_mouse = false;
+        self.input_lease = false;
+        self.focus_reporting = false;
+        self.color_scheme_reports = false;
+        self.bidi_layout = false;
+        self.pointer_shape = "";
+        self.control_retry = 0;
+        true
     }
 
     /// Opens a session for a headless or already-managed byte boundary.
