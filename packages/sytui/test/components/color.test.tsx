@@ -79,6 +79,8 @@ function rectOf(handle: DirectHandle | null): { column: number; row: number; hei
 const colorName = (hex: string, locale: string): string => parseColor(hex).getColorName(locale);
 
 const tooBright = (color: Color | null): string | null => (color === null ? null : "Too bright");
+const fullRed = (color: Color | null): string | null =>
+  color?.getChannelValue("red") === 255 ? "Too red" : null;
 
 const widest = (view: Mounted): number =>
   Math.max(
@@ -632,6 +634,21 @@ describe("ColorField", () => {
     const view = await mount(field({ validate: tooBright }), { columns: 40, rows: 4 });
     await view.user.keyboard(`{Tab}${clear}#fff{Enter}`);
     expect(view.queryByRole("textbox", { invalid: true })).not.toBeNull();
+  });
+
+  it("judges a channel with validate, as the hex field is judged", async () => {
+    const view = await mount(
+      field({
+        channel: "red",
+        defaultValue: "#ff0000",
+        validate: fullRed,
+        validationBehavior: "aria",
+      }),
+      { columns: 40, rows: 4 },
+    );
+    expect(view.queryByRole("spinbutton", { invalid: true })).not.toBeNull();
+    await view.user.keyboard("{Tab}{ArrowDown}");
+    expect(view.queryByRole("spinbutton", { invalid: true })).toBeNull();
   });
 
   it("is controlled: the value prop is what shows", async () => {

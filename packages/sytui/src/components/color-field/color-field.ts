@@ -4,7 +4,7 @@ import { createElement, useState, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useValidationBehavior } from "../date-field/date-field-frame.ts";
 import type { ValidationBehavior } from "../form/form-context.ts";
-import type { FormValidation } from "../form/form-validation.ts";
+import type { FormValidation, ValidationResult } from "../form/form-validation.ts";
 import { useValueField } from "../form/use-value-field.ts";
 import { useRequired } from "../date-field/required-validation.ts";
 import { useColorChannelFieldState, useColorFieldState } from "../shared/lazy-stately.ts";
@@ -108,6 +108,8 @@ interface Mode {
   /** How the state judges its value, whatever is shown. */
   verdict: FormValidation;
   /** Takes the typed text into the value and shows its error, at a submit. */
+  /** `validate` of a field whose state does not run it (React Stately drops it for a channel). */
+  validate?: (() => ValidationResult) | undefined;
   commit: () => void;
   reset: () => void;
   increment: () => void;
@@ -246,7 +248,12 @@ function ChannelField(options: {
   const range = state.colorValue.getChannelRange(channel);
   const percent = state.colorValue.getChannelFormatOptions(channel).style === "percent";
   const pageStep = range.step / (percent && range.maxValue === 100 ? 100 : 1);
+  const { validate } = merged;
   const mode: Mode = {
+    validate:
+      validate === undefined
+        ? undefined
+        : () => validate(state.inputValue === "" ? null : state.colorValue),
     isEmpty: state.inputValue === "",
     validation,
     value: state.inputValue === "" ? "" : String(state.numberValue),
@@ -297,6 +304,7 @@ function ColorFieldFrame(options: {
     isInvalid: merged.isInvalid,
     value: mode.value,
     verdict: mode.verdict,
+    validate: mode.validate,
     onCommit: mode.commit,
     reset: mode.reset,
     focus: () => context.focusControl(),

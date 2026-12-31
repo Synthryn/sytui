@@ -3,7 +3,11 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { useValidationBehavior } from "../date-field/date-field-frame.ts";
 import { requiredString } from "../date-field/required-validation.ts";
 import { useLocale } from "../shared/i18n.ts";
-import { useFormValidationState, type FormValidation } from "./form-validation.ts";
+import {
+  useFormValidationState,
+  type FormValidation,
+  type ValidationResult,
+} from "./form-validation.ts";
 import {
   FormStateContext,
   useFormField,
@@ -28,6 +32,8 @@ export interface ValueFieldInput extends ValueFieldProps {
   value: FormValue | undefined;
   /** A verdict of the control's own state, judged when the value is not missing. */
   verdict?: FormValidation | undefined;
+  /** The control's own `validate`, where its state does not run it; judged like any other. */
+  validate?: (() => ValidationResult) | undefined;
   onCommit?: () => void;
   /** Takes what the user entered but has not confirmed into the value, at a submit; returns that value. */
   flush?: () => FormValue | undefined;
@@ -44,6 +50,7 @@ export function useValueField(input: ValueFieldInput): FormValidation {
   const missing = input.isRequired && !input.isDisabled && (input.value?.length ?? 0) === 0;
   const validation = useFormValidationState({
     isInvalid: input.isInvalid,
+    validate: input.validate,
     validationBehavior: behavior,
     name: input.name,
     value: String(input.value ?? ""),
