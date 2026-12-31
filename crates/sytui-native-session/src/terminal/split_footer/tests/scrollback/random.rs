@@ -258,8 +258,11 @@ impl Run {
     }
 
     fn complete_frame(&mut self) {
-        // One of a tall footer can carry a probe.
-        self.inline.pass(100);
+        if self.inline.screen.terminal == Emulated::Tmux {
+            // One of a tall footer can carry a probe. An app that has not heard of a new width for this
+            // long takes it that there is none, and only tmux is asked.
+            self.inline.pass(100);
+        }
         let frame = self.frame();
         self.steps.push(format!("frame {frame:?}"));
         self.send(&frame);
