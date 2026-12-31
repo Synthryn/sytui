@@ -1314,8 +1314,9 @@ assistive output reads (the focused element always stays in), and a warning is p
 
 An `Input` keeps the beginning of a paste that is larger than it can hold or than its `maxLength`. It
 never cuts silently: `onInputCut` receives `droppedBytes` and `limitBytes`, and a notice is shown unless
-the handler calls `preventDefault()`. Typing at `maxLength` calls `onInputCut` too but shows nothing. One paste holds at most 4 MiB; a longer one is dropped whole and reported the same
-way. While it is held, a paste takes up to 4 MiB in the parser (12 MiB if its bytes are not UTF-8).
+the handler calls `preventDefault()`. Typing at `maxLength` calls `onInputCut` too but shows nothing.
+One paste holds at most 4 MiB; a longer one is dropped whole and reported the same way. While it is
+held, a paste takes up to 4 MiB in the parser (12 MiB if its bytes are not UTF-8).
 
 A [password field](#password-fields) takes nothing of a paste that is too large, and reports it the same
 way; the notice does not say how long the paste was. It draws at most 5,461 bullets, the part around

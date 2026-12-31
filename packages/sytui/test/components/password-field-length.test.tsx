@@ -136,10 +136,10 @@ describe("a password longer than the bullets drawn", () => {
   it("shows the caret where the next character goes", async () => {
     const { view, seen } = await password();
     await view.user.paste(`${LONG}${TAIL}`);
-    const before = view.cursor()?.column;
-    expect(before).toBeGreaterThan(3);
+    const end = bullets(view.frame()).last;
+    expect(view.cursor()?.column).toBe(end + 1);
     await view.user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");
-    expect(view.cursor()?.column).toBe(Number(before) - 3);
+    expect(view.cursor()?.column).toBe(end - 2);
     await view.user.type("A");
     expect(seen.at(-1)).toBe(`${LONG}0123456A789`);
   });
