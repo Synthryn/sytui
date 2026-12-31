@@ -90,7 +90,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         Err(PlatformError::Unsupported)
     }
 
-    fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
+    fn enter_alternate_screen(&mut self) -> Result<&'static [u8], PlatformError> {
         Err(PlatformError::Unsupported)
     }
 

@@ -63,6 +63,13 @@ pub trait TerminalIo {
         let _ = timeout;
         false
     }
+
+    /// Drops the writes this adapter accepted and still holds, except one the terminal has a part
+    /// of. Returns `true` when bytes were dropped and the terminal has had none at all. Adapters
+    /// that hold nothing ignore it.
+    fn discard_held(&mut self) -> bool {
+        false
+    }
 }
 
 /// Platform operations injected into [`crate::TerminalSession`].
@@ -95,13 +102,15 @@ pub trait TerminalPlatform {
     /// or [`PlatformError::Failed`] when restoring the mode fails.
     fn disable_raw_mode(&mut self) -> Result<(), PlatformError>;
 
-    /// Enters the alternate screen buffer.
+    /// Takes the alternate screen buffer and returns the control that enters it, for the session
+    /// to write ahead of its other output; empty when the screen needs none. From then on
+    /// [`Self::leave_alternate_screen`] gives the screen back.
     ///
     /// # Errors
     ///
     /// Returns [`PlatformError::Unsupported`] when the alternate screen is
-    /// unavailable or [`PlatformError::Failed`] when entering it fails.
-    fn enter_alternate_screen(&mut self) -> Result<(), PlatformError>;
+    /// unavailable or [`PlatformError::Failed`] when taking it fails.
+    fn enter_alternate_screen(&mut self) -> Result<&'static [u8], PlatformError>;
 
     /// Leaves the alternate screen buffer.
     ///
@@ -111,7 +120,11 @@ pub trait TerminalPlatform {
     /// unavailable or [`PlatformError::Failed`] when leaving it fails.
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError>;
 
-    /// Sets how long a mode control (entering or leaving the alternate screen) waits with no byte
+    /// The control from [`Self::enter_alternate_screen`] never reached the terminal, so there is
+    /// no alternate screen to leave.
+    fn forget_alternate_screen(&mut self) {}
+
+    /// Sets how long a mode control (leaving the alternate screen) waits with no byte
     /// accepted before it fails; accepted bytes renew the wait. `None` returns to the platform's
     /// own short bound. Platforms whose controls never wait ignore it.
     fn set_control_write_window(&mut self, _window: Option<std::time::Duration>) {}

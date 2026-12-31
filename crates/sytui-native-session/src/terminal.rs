@@ -359,6 +359,8 @@ pub(super) struct NativeTerminal {
     tmux_losses: tmux_losses::TmuxLosses,
     /// Bytes that waited on the terminal when it was last opened or taken back.
     input_before_questions: u64,
+    /// When the first questions of this opening or resume were asked.
+    questions_from_ms: u64,
     /// The latest instant given to the probe coordinator, which refuses time that moves back.
     probe_time_floor_ms: u64,
     graphics_uploads_in_flight: usize,

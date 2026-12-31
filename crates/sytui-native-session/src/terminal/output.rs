@@ -461,11 +461,21 @@ impl NativeTerminal {
         Ok(())
     }
 
+    /// The close begins: what the terminal has not taken of the opening is dropped, its questions
+    /// above all, whose answers would be typed into the shell. A terminal that has had nothing is
+    /// as good as released.
+    pub(crate) fn discard_unsent_opening(&mut self) {
+        if let NativeTerminalBackend::Physical { session, .. } = &mut self.backend {
+            self.released |= session.discard_unsent_opening();
+        }
+    }
+
     /// Restore the terminal and end the session.
     ///
     /// After [`Self::suspend`] the modes are already restored and the screen is not ours, so
     /// nothing is written.
     pub(crate) fn close(&mut self) -> BindingResult<()> {
+        self.discard_unsent_opening();
         if self.restoration_owner.mouse_restore_failed() {
             self.transfer_session_restoration_to_owner();
             return Err(BindingError::invalid_state("native mouse mode restoration is unknown"));

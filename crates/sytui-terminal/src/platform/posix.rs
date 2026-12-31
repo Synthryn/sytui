@@ -345,15 +345,20 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         }
     }
 
-    fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
+    fn enter_alternate_screen(&mut self) -> Result<&'static [u8], PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if state.alternate_screen {
-            return Ok(());
+            return Ok(&[]);
         }
         state.alternate_screen = true;
-        let window = state.control_write_window;
-        write_control(&mut state.output, ENTER_ALTERNATE_SCREEN, window)?;
-        Ok(())
+        Ok(ENTER_ALTERNATE_SCREEN)
+    }
+
+    fn forget_alternate_screen(&mut self) {
+        // A poisoned state is restored by no one; there is nothing to forget.
+        if let Ok(mut state) = self.state.lock() {
+            state.alternate_screen = false;
+        }
     }
 
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {

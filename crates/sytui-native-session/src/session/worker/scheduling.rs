@@ -51,6 +51,7 @@ pub(crate) fn worker_loop(
         }
         announce_route_change(route, state, notifier, &runtime);
     }
+    runtime.terminal.discard_unsent_opening();
     // The terminal closes with the runtime, and leaves a kept footer as it stands.
     redraw_kept_footer(state, &mut runtime, false);
 }
