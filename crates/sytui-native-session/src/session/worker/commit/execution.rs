@@ -99,12 +99,9 @@ impl<'a> CommitExecution<'a> {
         mut rich_budget: RichExecutionBudget,
         mut completion: Option<FramePhaseTrace>,
     ) -> Option<Self> {
-        let base = match runtime.pending_engine.as_mut() {
-            Some(pending_engine) => pending_engine,
-            None => &mut runtime.engine,
-        };
         // The candidate replaces its base on success, so it takes the base's layout tree.
-        let cloned = base.try_fork_rich_for_commit(&mut rich_budget).map_err(|error| {
+        let fork = base_engine(runtime).try_fork_rich_for_commit(&mut rich_budget);
+        let cloned = fork.map_err(|error| {
             BindingError::invalid_input(format!("native rich engine admission failed: {error}"))
         });
         let mut candidate = reporter.report(cloned)?;
@@ -141,6 +138,10 @@ impl<'a> CommitExecution<'a> {
             &mut rich_budget,
             &mut completion,
         );
+        let Some(applied) = reporter.report(applied) else {
+            base_engine(runtime).reclaim_scroll_positions(candidate);
+            return None;
+        };
         let (
             mut event,
             frame,
@@ -150,7 +151,7 @@ impl<'a> CommitExecution<'a> {
             focused_node,
             cursor_requires_physical_proof,
             shared_geometry,
-        ) = reporter.report(applied)?;
+        ) = applied;
         candidate.motion_frame_drawn(crate::lock::lock(reporter.state).motion_clock.now_micros());
         if let Some(applied) = event.applied.as_mut() {
             applied.presented = presented;
@@ -182,6 +183,12 @@ impl<'a> CommitExecution<'a> {
             observable_text_bytes,
             presented,
         })
+    }
+
+    /// Drops a commit that failed after it was rendered. The next one starts from the engine this
+    /// one was made from, whose scroll containers stay where they stood.
+    pub(super) fn abandon(self, runtime: &mut WorkerRuntime) {
+        base_engine(runtime).reclaim_scroll_positions(self.candidate);
     }
 
     /// `false` when the commit was refused or the session ended.
@@ -317,6 +324,12 @@ impl<'a> CommitExecution<'a> {
         )]
         let _ = reply.send(result);
     }
+}
+
+/// The engine the next commit is made from: that of the last frame, or the one a frame the host
+/// declined left behind.
+fn base_engine(runtime: &mut WorkerRuntime) -> &mut Engine {
+    runtime.pending_engine.as_mut().unwrap_or(&mut runtime.engine)
 }
 
 /// Whether the host may refuse the frame once it has seen its layout. Only then is its answer
