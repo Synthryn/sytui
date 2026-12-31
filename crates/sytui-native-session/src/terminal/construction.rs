@@ -387,6 +387,13 @@ impl NativeTerminal {
         self.restoration_owner.set_hook(hook);
     }
 
+    /// The host no longer waits for this terminal to open, so writes may wait for it.
+    pub(crate) fn finish_opening(&self) {
+        if let NativeTerminalBackend::Physical { session, .. } = &self.backend {
+            session.io().finish_opening();
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn set_output_delay_hook(&self, hook: Arc<OutputDelayHook>) {
         match &self.backend {

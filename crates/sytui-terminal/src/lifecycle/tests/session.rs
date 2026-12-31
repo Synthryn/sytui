@@ -259,6 +259,43 @@ fn alternate_screen_startup_cleanup_failures_are_reported_together() {
 }
 
 #[test]
+fn the_alternate_screen_is_entered_ahead_of_other_output_at_the_start_and_on_resume() {
+    let mut platform = RecordingPlatform::new(Arc::default());
+    platform.entry = b"\x1b[?1049h";
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), platform).expect("fake platform opens");
+    session.set_cursor_visible(false).expect("hide cursor");
+    assert_eq!(session.io().output(), b"\x1b[?1049h\x1b[?25l");
+
+    session.suspend().expect("suspend succeeds");
+    let suspended = session.io().output().len();
+    session.reacquire().expect("resume succeeds");
+    assert_eq!(&session.io().output()[suspended..], b"\x1b[?1049h\x1b[?25l");
+}
+
+#[test]
+fn an_alternate_screen_that_cannot_be_written_gives_every_mode_back() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let mut platform = RecordingPlatform::new(Arc::clone(&calls));
+    platform.entry = b"\x1b[?1049h";
+    let mut io = FakeTerminalIo::default();
+    io.fail_after_bytes(3, TerminalIoError::Failed);
+
+    let error = TerminalSession::open(io, platform).expect_err("the failed write is visible");
+
+    assert!(matches!(error, OpenError::AlternateScreen { error: PlatformError::Failed, .. }));
+    assert_eq!(
+        calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+        vec![
+            FakePlatformOperation::EnableRawMode,
+            FakePlatformOperation::EnterAlternateScreen,
+            FakePlatformOperation::LeaveAlternateScreen,
+            FakePlatformOperation::DisableRawMode,
+        ]
+    );
+}
+
+#[test]
 fn failed_restore_is_explicit_and_retryable() {
     let io = FakeTerminalIo::default();
     let mut platform = FakeTerminalPlatform::default();

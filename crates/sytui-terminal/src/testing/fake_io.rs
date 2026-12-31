@@ -216,8 +216,8 @@ impl TerminalPlatform for FakeTerminalPlatform {
         self.operation(FakePlatformOperation::DisableRawMode)
     }
 
-    fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
-        self.operation(FakePlatformOperation::EnterAlternateScreen)
+    fn enter_alternate_screen(&mut self) -> Result<&'static [u8], PlatformError> {
+        self.operation(FakePlatformOperation::EnterAlternateScreen).map(|()| &[][..])
     }
 
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {

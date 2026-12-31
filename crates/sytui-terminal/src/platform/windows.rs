@@ -318,14 +318,13 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         Ok(())
     }
 
-    fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
+    fn enter_alternate_screen(&mut self) -> Result<&'static [u8], PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if state.alternate_screen {
-            return Ok(());
+            return Ok(&[]);
         }
         state.alternate_screen = true;
-        write_control(&mut state.output, b"\x1b[?1049h")?;
-        Ok(())
+        Ok(b"\x1b[?1049h")
     }
 
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {

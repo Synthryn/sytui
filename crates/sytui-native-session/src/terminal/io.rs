@@ -2,7 +2,10 @@
 
 use std::collections::VecDeque;
 use std::io::{self, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 use sytui_terminal::{
     PhysicalTerminalPlatform, PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError,
@@ -213,7 +216,7 @@ impl TerminalPlatform for InjectedTerminalPlatform {
         Ok(())
     }
 
-    fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
+    fn enter_alternate_screen(&mut self) -> Result<&'static [u8], PlatformError> {
         Err(PlatformError::Unsupported)
     }
 
@@ -226,6 +229,10 @@ impl TerminalPlatform for InjectedTerminalPlatform {
 // platform adapter's mode/restoration mutex.
 pub(super) struct DirectPhysicalIo {
     output: std::fs::File,
+    /// The host waits for the session to open, so nothing may wait for the terminal until it has:
+    /// what a full terminal does not take is held and goes out ahead of the next write.
+    opening: AtomicBool,
+    held: Vec<u8>,
     #[cfg(test)]
     output_delay_hook: Arc<Mutex<Option<Arc<OutputDelayHook>>>>,
 }
@@ -245,9 +252,33 @@ impl DirectPhysicalIo {
         };
         Ok(Self {
             output,
+            opening: AtomicBool::new(true),
+            held: Vec::new(),
             #[cfg(test)]
             output_delay_hook: Arc::new(Mutex::new(None)),
         })
+    }
+
+    /// From now on a full terminal refuses writes, and the caller waits for it.
+    pub(super) fn finish_opening(&self) {
+        self.opening.store(false, Ordering::Release);
+    }
+
+    fn send(&self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
+        #[cfg(test)]
+        self.wait_for_output_release(bytes)?;
+        (&self.output).write(bytes).map_err(|error| terminal_io_error(&error))
+    }
+
+    fn send_held(&mut self) -> Result<(), TerminalIoError> {
+        while !self.held.is_empty() {
+            let sent = self.send(&self.held)?;
+            if sent == 0 {
+                return Err(TerminalIoError::WouldBlock);
+            }
+            self.held.drain(..sent);
+        }
+        Ok(())
     }
 
     #[cfg(test)]
@@ -409,9 +440,13 @@ impl TerminalIo for DirectPhysicalIo {
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
-        #[cfg(test)]
-        self.wait_for_output_release(bytes)?;
-        self.output.write(bytes).map_err(|error| terminal_io_error(&error))
+        match self.send_held().and_then(|()| self.send(bytes)) {
+            Err(TerminalIoError::WouldBlock) if self.opening.load(Ordering::Acquire) => {
+                self.held.extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            sent => sent,
+        }
     }
 
     fn flush(&mut self) -> Result<(), TerminalIoError> {
@@ -490,7 +525,7 @@ impl TerminalPlatform for PhysicalSessionPlatform {
         self.with_platform(TerminalPlatform::disable_raw_mode)
     }
 
-    fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
+    fn enter_alternate_screen(&mut self) -> Result<&'static [u8], PlatformError> {
         self.with_platform(TerminalPlatform::enter_alternate_screen)
     }
 
@@ -565,8 +600,6 @@ impl OutputDelayHook {
     }
 
     pub(crate) fn wait_if_armed(&self) {
-        use std::sync::atomic::Ordering;
-
         if self.armed.swap(false, Ordering::AcqRel) {
             self.entered.wait();
             self.release.wait();
@@ -587,8 +620,6 @@ impl RestorationHook {
     }
 
     pub(crate) fn wait_if_armed(&self) {
-        use std::sync::atomic::Ordering;
-
         if self.armed.swap(false, Ordering::AcqRel) {
             self.entered.wait();
             self.release.wait();
