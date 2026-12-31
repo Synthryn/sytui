@@ -7,13 +7,13 @@ pub use cells::{CellGrid, CellRole, CellSpan, CursorLocation, TextCell, TextFram
 
 /// A renderer-owned style identity.
 ///
-/// The identity is held as little-endian bytes next to a 16-bit link so the
-/// style is 10 bytes with 1-byte alignment: a screen cell keeps its link
+/// The identity is held as little-endian bytes next to the link so the
+/// style is 12 bytes with 1-byte alignment: a screen cell keeps its link
 /// inside the padding it already had.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct TextStyle {
     id: [u8; 8],
-    link: [u8; 2],
+    link: [u8; 4],
 }
 
 impl Ord for TextStyle {
@@ -32,7 +32,7 @@ impl TextStyle {
     /// Construct a style from a stable host-owned identity.
     #[must_use]
     pub const fn new(id: u64) -> Self {
-        Self { id: id.to_le_bytes(), link: [0; 2] }
+        Self { id: id.to_le_bytes(), link: [0; 4] }
     }
 
     /// Return the same style carrying a different host-owned identity and the same link.
@@ -44,16 +44,13 @@ impl TextStyle {
     /// Return the interned hyperlink target (see [`crate::intern_link`]); zero means none.
     #[must_use]
     pub const fn link(self) -> u32 {
-        u16::from_le_bytes(self.link) as u32
+        u32::from_le_bytes(self.link)
     }
 
-    /// Return the same style linking to an interned target; zero, or an id past
-    /// [`crate::MAX_LINK_TARGETS`], removes the link.
+    /// Return the same style linking to an interned target; zero removes the link.
     #[must_use]
     pub const fn with_link(self, link: u32) -> Self {
-        let bytes = link.to_le_bytes();
-        let link = if bytes[2] | bytes[3] != 0 { [0; 2] } else { [bytes[0], bytes[1]] };
-        Self { id: self.id, link }
+        Self { id: self.id, link: link.to_le_bytes() }
     }
 
     /// Return the stable style identity.
