@@ -13,11 +13,25 @@ import {
   writeAgentFiles,
 } from "./build.mjs";
 import { checkErrorCodes, loadErrorCodes, scanErrorCodes } from "./error-codes.mjs";
+import { moduleExports } from "./exports.mjs";
 import { navPages } from "./nav.mjs";
 import { loadNotes, scanEnvironment, renderErrorCodes } from "./reference.mjs";
 import { slug } from "./slug.mjs";
 
 const map = siteMap(["architecture.md", "development.md", "getting-started.md", "guides/api.md"]);
+
+void test("the export list follows re-exports and describes each name", () => {
+  const sources = {
+    "src/index.ts": 'export * from "./a.ts";\nexport { b as c, type Key } from "./b.ts";',
+    "src/a.ts": "/** Adds. Slowly. */\nexport function a() {}",
+    "src/b.ts": 'const b = 1;\nexport { b };\nexport type { Key } from "stately";',
+  };
+  assert.deepEqual(Object.fromEntries(moduleExports("src/index.ts", (path) => sources[path])), {
+    a: { kind: "function", text: "Adds." },
+    c: { kind: "value", text: "" },
+    Key: { kind: "re-export", text: "From `stately`." },
+  });
+});
 
 void test("links between sources become site-relative; links out of the site become text", () => {
   const text =

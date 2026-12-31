@@ -1,4 +1,4 @@
-// Environment-variable and error-code references, generated from source. The only hand-written part
+// Environment-variable, error-code and public-name references, generated from source. The only hand-written part
 // is `docs/reference/environment-notes.json`. `--check` (the default) fails when a variable the
 // code reads has no note, a note names nothing the source mentions, or a generated file is stale.
 // `--write` regenerates the error-code list and the Markdown pages, which are committed so the
@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkErrorCodes, loadErrorCodes, writeErrorCodes } from "./error-codes.mjs";
+import { renderExports } from "./exports.mjs";
 import { readSource, ROOT, sourceFiles } from "./source-files.mjs";
 
 const NOTES_PATH = "docs/reference/environment-notes.json";
@@ -171,6 +172,7 @@ function main(mode) {
   const problems = [...table.problems, ...checkErrorCodes(notes)];
   const pages = {
     "docs/reference/environment.md": renderEnvironment(table),
+    "docs/reference/exports.md": renderExports(),
     ...Object.fromEntries(
       Object.entries(renderErrorCodes(loadErrorCodes(), notes.errorExplanations)).map(
         ([path, text]) => [`docs/${path}`, text],

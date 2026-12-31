@@ -43,6 +43,7 @@ export function sidebar(componentGroups) {
         page("Updating from outside React", "guides/updating-from-outside.md"),
         page("Serve an app over SSH", "guides/serving-over-ssh.md"),
         components,
+        page("Public names", "reference/exports.md"),
         page("Error codes", "reference/error-codes.md"),
         page("Support and stability", "reference/stability.md"),
       ],

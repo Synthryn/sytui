@@ -17,6 +17,7 @@ import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadRegistry, renderPages } from "./components.mjs";
 import { loadErrorCodes } from "./error-codes.mjs";
+import { renderExports } from "./exports.mjs";
 import { navPages, sidebar } from "./nav.mjs";
 import { environmentTable, loadNotes, renderEnvironment, renderErrorCodes } from "./reference.mjs";
 import { slug } from "./slug.mjs";
@@ -172,6 +173,7 @@ export async function stageSite() {
   const { docs, groups } = await loadRegistry();
   Object.assign(pages, renderPages(docs, groups));
   pages["reference/environment.md"] = renderEnvironment(environmentTable(notes));
+  pages["reference/exports.md"] = renderExports();
   Object.assign(pages, renderErrorCodes(codes, notes.errorExplanations));
   const members = groups
     .map((group) => [group, docs.filter((doc) => doc.group === group)])
