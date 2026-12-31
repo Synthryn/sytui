@@ -243,6 +243,25 @@ describe("collections: keyboard, typeahead and selection", () => {
     expect(await focusAfter(view, "b")).toBe("opt-banana");
   });
 
+  it("typeahead starts over exactly a second after the last character, and leaves no timer behind", async () => {
+    const view = await mount(h(HarnessListBox, null, ...staticItems()));
+    await view.user.keyboard("{Tab}");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const idle = vi.getTimerCount();
+    expect(await focusAfter(view, "c")).toBe("opt-cherry");
+    await vi.advanceTimersByTimeAsync(999);
+    expect(await focusAfter(view, "h")).toBe("opt-cherry");
+    await vi.advanceTimersByTimeAsync(999);
+    // "che", not a search for "e": the pause counts from the last character, not from the first.
+    expect(await focusAfter(view, "e")).toBe("opt-cherry");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(vi.getTimerCount()).toBe(idle);
+    expect(await focusAfter(view, "e")).toBe("opt-éclair");
+    expect(vi.getTimerCount()).toBe(idle + 1);
+    await view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("typeahead does the same work for each character of a long run, and still finds a long name", async () => {
     const longName = `Date ${"palm ".repeat(80)}`.trim();
     const items = [...staticItems(), h(HarnessItem, { id: "date", key: "date" }, longName)];

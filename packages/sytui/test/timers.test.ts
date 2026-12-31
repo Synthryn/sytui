@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sleep, startImmediate, startInterval, startTimer } from "../src/runtime/timers.ts";
+import {
+  driveTimers,
+  sleep,
+  startImmediate,
+  startInterval,
+  startTimer,
+} from "../src/runtime/timers.ts";
 import { OverlayStore } from "../src/profile/overlay-store.ts";
 
 describe("timers", () => {
@@ -20,6 +26,31 @@ describe("timers", () => {
 
     expect(fired).toHaveBeenCalledTimes(1);
     expect(cancelled).not.toHaveBeenCalled();
+  });
+
+  it("counts the whole delay again after a restart, on the clock a test drives too", () => {
+    const plain = vi.fn<() => void>();
+    const timer = startTimer(plain, 10);
+    vi.advanceTimersByTime(9);
+    timer.restart();
+    vi.advanceTimersByTime(9);
+    expect(plain).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(plain).toHaveBeenCalledTimes(1);
+
+    const clock = driveTimers();
+    try {
+      const fired = vi.fn<() => void>();
+      const restarted = startTimer(fired, 60_000);
+      clock.pass(50_000);
+      restarted.restart();
+      expect(clock.runNext(50_000)).toBeNull();
+      expect(clock.runNext(60_000)).toBeGreaterThan(50_000);
+      expect(fired).toHaveBeenCalledTimes(1);
+      expect(clock.runNext(120_000)).toBeNull();
+    } finally {
+      clock.release();
+    }
   });
 
   it("repeats an interval until it is cancelled", () => {

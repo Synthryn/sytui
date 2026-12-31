@@ -5,6 +5,11 @@ export interface Timer {
   cancel(): void;
 }
 
+export interface RestartableTimer extends Timer {
+  /** Count the whole delay again from now. Cheaper than a new timer; only while it runs. */
+  restart(): void;
+}
+
 export interface TimerOptions {
   /** Do not keep the process alive for this timer. */
   readonly unref?: boolean;
@@ -14,7 +19,7 @@ export interface TimerOptions {
 const realNow = performance.now.bind(performance);
 
 /** The timers a test can move forward, while something drives them. */
-const driven = new Set<{ readonly due: number; readonly run: () => void }>();
+const driven = new Set<{ due: number; readonly run: () => void }>();
 let drivers = 0;
 let advanced = 0;
 
@@ -22,12 +27,12 @@ export function startTimer(
   callback: () => void,
   delayMs: number,
   options: TimerOptions = {},
-): Timer {
+): RestartableTimer {
   // A timer that does not keep the process alive watches the outside world, not the interface.
   if (drivers === 0 || options.unref === true) {
     const handle = setTimeout(callback, delayMs);
     if (options.unref === true) handle.unref();
-    return { cancel: () => clearTimeout(handle) };
+    return { cancel: () => clearTimeout(handle), restart: () => void handle.refresh() };
   }
   const entry = {
     due: realNow() + advanced + delayMs,
@@ -41,8 +46,13 @@ export function startTimer(
     driven.delete(entry);
     clearTimeout(handle);
   };
+  const restart = (): void => {
+    entry.due = realNow() + advanced + delayMs;
+    driven.add(entry);
+    handle.refresh();
+  };
   driven.add(entry);
-  return { cancel };
+  return { cancel, restart };
 }
 
 /**
