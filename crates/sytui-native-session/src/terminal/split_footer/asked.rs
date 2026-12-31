@@ -20,6 +20,8 @@
 
 mod probe;
 
+use std::time::Duration;
+
 use sytui_terminal::TerminalPlatform;
 
 use super::bytes::{self, PaintedRow};
@@ -94,7 +96,7 @@ enum Answers {
     /// None came in time, so it is not asked.
     Never,
     /// The app is closing and asks nothing more.
-    Ended,
+    Ended { answered: bool },
 }
 
 /// Whether the footer may be somewhere else than the last answers told.
@@ -118,6 +120,8 @@ pub(super) struct SizeCheck {
     /// Answers to come that nobody waits for.
     owed: usize,
     answers: Answers,
+    /// When the first question went out that has had no answer since.
+    unanswered_since_ms: Option<u64>,
     /// The size of the pane where it is another one than the app was told, and that one.
     pane: Option<(Size, Size)>,
     look_again_ms: Option<u64>,
@@ -133,6 +137,11 @@ pub(super) struct SizeCheck {
 }
 
 impl SizeCheck {
+    /// Whether tmux has answered such a question.
+    const fn was_answered(&self) -> bool {
+        matches!(self.answers, Answers::Now | Answers::Before | Answers::Ended { answered: true })
+    }
+
     /// Whether the last write's answers are still to come.
     pub(super) const fn waits(&self) -> bool {
         matches!(self.asked, Some(Asked { whole: true, .. }))
@@ -203,6 +212,7 @@ impl SizeCheck {
     fn ask(&mut self, bytes: &[u8], told: Size, now_ms: u64) -> Vec<u8> {
         self.forget_lost_probe(now_ms);
         let mut out = Vec::with_capacity(bytes.len() + 2 * QUESTION.len());
+        self.unanswered_since_ms.get_or_insert(now_ms);
         let asked = self.asked.get_or_insert_with(|| {
             out.extend_from_slice(QUESTION);
             Asked {
@@ -268,7 +278,7 @@ impl SplitFooter {
                 let main = &overlay.main.check;
                 main.drawn == Drawn::Print || main.blank.is_some()
             })
-            && !matches!(self.check.answers, Answers::Never | Answers::Ended)
+            && !matches!(self.check.answers, Answers::Never | Answers::Ended { .. })
     }
 
     /// The write has cleared the screen from the cursor's row down, for a footer of `height` rows that
@@ -332,7 +342,7 @@ impl SplitFooter {
         self.check.drop_questions();
         match self.check.answers {
             Answers::Unknown | Answers::Never => self.check.answers = Answers::Never,
-            Answers::Ended => {}
+            Answers::Ended { .. } => {}
             // Printed lines may be anywhere on the screen.
             Answers::Before => self.lose(),
             Answers::Now => {
@@ -614,9 +624,10 @@ impl NativeTerminal {
     /// The app is closing: its last prints wait for no answer and ask nothing.
     pub(crate) fn end_footer_answers(&mut self) {
         let Some(footer) = &mut self.split_footer else { return };
-        if footer.check.answers == Answers::Ended {
+        if matches!(footer.check.answers, Answers::Ended { .. }) {
             return;
         }
+        let answered = footer.check.was_answered();
         let waited = footer.check.waits();
         if waited {
             footer.give_up_on_answers();
@@ -624,18 +635,20 @@ impl NativeTerminal {
             footer.forget_blank_rows();
             footer.check.drop_questions();
         }
-        footer.check.answers = Answers::Ended;
+        footer.check.answers = Answers::Ended { answered };
         if waited {
             self.ask_for_repaint();
         }
     }
 
-    /// Whether the terminal has answered such questions. How long it takes by now is only known where
-    /// one was asked a moment ago, and most writes ask nothing.
-    pub(in crate::terminal) fn footer_was_answered(&self) -> bool {
-        self.split_footer.as_ref().is_some_and(|footer| {
-            !matches!(footer.check.answers, Answers::Unknown | Answers::Never)
-        })
+    /// How much of `most` a terminal that has answered such questions still gets for its last answers,
+    /// `None` for one that has not. One question may have been without an answer for a while already.
+    pub(in crate::terminal) fn footer_answer_wait(&self, most: Duration) -> Option<Duration> {
+        let check = &self.split_footer.as_ref()?.check;
+        let waited = check
+            .unanswered_since_ms
+            .map_or(0, |since| self.runtime_now_ms().saturating_sub(since));
+        check.was_answered().then(|| most.saturating_sub(Duration::from_millis(waited)))
     }
 
     /// Let `ms` go by, and what is due then happen.
@@ -651,6 +664,7 @@ impl NativeTerminal {
             footer.check.asked = None;
             footer.check.probe = None;
             footer.check.owed = 0;
+            footer.check.unanswered_since_ms = None;
             footer.forget_blank_rows();
         }
     }
@@ -667,12 +681,13 @@ impl NativeTerminal {
         let now = self.runtime_now_ms();
         let told_now = self.told_dimensions();
         let Some(footer) = self.footer_mut() else { return false };
+        footer.check.unanswered_since_ms = None;
         if let Some(probe) = footer.check.probe.take() {
             footer.probed(probe, size, told_now, now);
             return true;
         }
         let check = &mut footer.check;
-        if check.answers != Answers::Ended {
+        if !matches!(check.answers, Answers::Ended { .. }) {
             check.answers = Answers::Now;
         }
         if check.owed > 0 {
