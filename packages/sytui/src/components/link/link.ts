@@ -1,8 +1,6 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { useDrawing, useOpenLinks } from "../../react/root-context.ts";
-import { pressEndsDrag } from "../../runtime/press-drag.ts";
-import { openAddress } from "../../terminal-services/open-address.ts";
+import { useDrawing } from "../../react/root-context.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
@@ -83,20 +81,7 @@ export function Link(props: LinkProps): ReactElement {
     else merged.onKeyDown(event);
   };
   const drawsText = useDrawing() === "pixels";
-  const { href: address, onPress } = merged;
-  const openLinks = useOpenLinks();
-  const opensItself = openLinks && onPress === undefined && address !== undefined;
-  const { pressProps, isPressed } = usePress({
-    ...merged,
-    isDisabled,
-    ...(opensItself
-      ? {
-          onPress: () => {
-            if (!pressEndsDrag()) openAddress(address);
-          },
-        }
-      : {}),
-  });
+  const { pressProps, isPressed } = usePress({ ...merged, isDisabled });
   const {
     focusableProps,
     ref: focusRef,
@@ -132,6 +117,8 @@ export function Link(props: LinkProps): ReactElement {
         ...resolved,
         ...hoverProps,
         ...pressProps,
+        // Without the app's own, so that the address is opened as for any anchor.
+        ...(merged.onPress === undefined ? { onPress: undefined } : {}),
         ...focusableProps,
         role: "link",
         ref: focusRef,

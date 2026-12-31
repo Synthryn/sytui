@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { Link } from "../../src/components/link/link.ts";
 import { Markdown } from "../../src/components/markdown/markdown.ts";
-import { render } from "../../src/testing.ts";
+import { render, type TestHandle, type User } from "../../src/testing.ts";
 import { run } from "../../src/index.ts";
 import { TestInputStream, TestOutputStream } from "../../src/testing-streams.ts";
+import { TextSelectionController } from "../../src/controllers/index.ts";
+import { createHostedApp } from "../../src/react-app.ts";
+import { appOptions, TestInput, TestOutput } from "../public-facade-fixtures.ts";
 
 describe("Link href", () => {
   it("keeps the address on the element and still presses once on Enter", async () => {
@@ -163,6 +166,46 @@ describe("opening links by press", () => {
     await view.user.pointer({ column: 2, row: 1 });
     expect(opened()).toEqual([[URL_A]]);
     await view.unmount();
+  });
+
+  it("selects from the first character of a Markdown link, and opens it on a still click", async () => {
+    const selection = new TextSelectionController({ active: true });
+    const input = new TestInput();
+    const app = createHostedApp({
+      ...appOptions(input, new TestOutput()),
+      element: h(Markdown, { source: `[website](${URL_A}) end`, copyable: false }),
+      textSelection: selection,
+    });
+    await app.start();
+    await app.whenIdle();
+    const report = async (bytes: string): Promise<void> => {
+      input.emit("data", Buffer.from(bytes));
+      await app.whenIdle();
+    };
+    await report("\u001b[<0;1;1M\u001b[<32;7;1M\u001b[<0;7;1m");
+    expect(selection.copy()).toBe("website");
+    expect(opened()).toEqual([]);
+    await report("\u001b[<0;3;1M\u001b[<0;3;1m");
+    expect(opened()).toEqual([[URL_A]]);
+    await app.close();
+  });
+
+  // As without opening: a click reaches the box, Enter on the link does not.
+  it.each([
+    ["Enter", async (user: User) => user.keyboard("{Tab}{Tab}{Enter}"), 0],
+    ["a click", async (user: User, link: TestHandle) => user.press(link), 1],
+  ])("opens on %s and leaves the box around the link as it was", async (_name, act, presses) => {
+    for (const openLinks of [false, true]) {
+      const press = vi.fn<() => void>();
+      const view = await render(
+        h("div", { onClick: press }, h("a", { href: URL_A }, "go"), h("span", null, " on")),
+        { openLinks },
+      );
+      await act(view.user, view.getByRole("link"));
+      expect(press).toHaveBeenCalledTimes(presses);
+      await view.unmount();
+    }
+    expect(opened()).toEqual([[URL_A]]);
   });
 
   it("refuses an openLinks that is no boolean by its name", async () => {

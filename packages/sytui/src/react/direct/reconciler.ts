@@ -127,8 +127,6 @@ export interface DirectRootOptions {
   readonly preflight?: boolean;
   /** See `hostElementOf`. */
   readonly onRewrite?: ((rewrite: WebRewrite) => void) | undefined;
-  /** `run`'s `openLinks`; default true. */
-  readonly openLinks?: boolean;
   /** Told why a text over the byte limit was replaced by a notice. */
   readonly onTextCut?: (message: string) => void;
   /** React's uncaught-error callback. Defaults to rethrowing on a microtask. */
@@ -353,7 +351,6 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     fitHeight: options.fitHeight,
     ascii: options.ascii,
     preflight: options.preflight ?? false,
-    openLinks: options.openLinks ?? true,
     onRewrite: options.onRewrite,
     onTextCut: options.onTextCut ?? noop,
   });

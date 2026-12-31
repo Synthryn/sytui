@@ -345,7 +345,7 @@ function assemblyEvents(
   requestFrame: () => void,
   profiler: FrameProfiler | undefined,
   { graph, isInputBound, caretAt, nodeAt }: EventsHost,
-  { scrollFeel, clickClock, app }: DirectAppAssemblyOptions,
+  { scrollFeel, clickClock, app, openLinks = true }: DirectAppAssemblyOptions,
   onHandlerError: HandlerErrorReporter | undefined,
   notify: (message: string) => void,
 ): DirectInputHooks {
@@ -355,6 +355,7 @@ function assemblyEvents(
     isInputBound,
     caretAt,
     nodeAt,
+    openLinks,
     ...(clickClock === undefined ? {} : { now: clickClock }),
     batch: (run) =>
       env.flushSync(
@@ -591,7 +592,6 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     nodeAllocator,
     transactionAllocator,
     ascii,
-    ...(options.openLinks === undefined ? {} : { openLinks: options.openLinks }),
     ...htmlOptions(preflight, preset),
     onTextCut: (message) => logEvent("warn", "sytui.react.text-over-limit", { message }),
     ...(options.fitHeight === undefined ? {} : { fitHeight: options.fitHeight }),

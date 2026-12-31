@@ -1,7 +1,5 @@
 import { BORDER_CLASS_NAME, OVERRIDES } from "../../jsx/class-names.ts";
 import { ReactHostError } from "../host-props.ts";
-import { pressEndsDrag } from "../../runtime/press-drag.ts";
-import { isOpenable, openAddress } from "../../terminal-services/open-address.ts";
 import { isTextContent } from "./props.ts";
 import { webClassName, type WebRewrite } from "./web-preset.ts";
 
@@ -193,8 +191,6 @@ export function hostElementOf(
   onRewrite?: (rewrite: WebRewrite) => void,
   /** The instance is a `view` already: a `span` that held an element stays one for its life. */
   nested = false,
-  /** An `<a href>` without a handler of its own opens its address. */
-  openLinks = true,
 ): HostElement {
   const rejected = REJECTED.get(type);
   if (rejected !== undefined) {
@@ -212,13 +208,12 @@ export function hostElementOf(
     known?.source === type &&
     known.entry === entry &&
     known.preflight === preflight &&
-    known.web === web &&
-    known.openLinks === openLinks
+    known.web === web
   ) {
     return known.element;
   }
-  const element = lower(type, props, entry, preflight, onRewrite, openLinks);
-  LOWERED.set(props, { source: type, entry, preflight, web, openLinks, element });
+  const element = lower(type, props, entry, preflight, onRewrite);
+  LOWERED.set(props, { source: type, entry, preflight, web, element });
   return element;
 }
 
@@ -230,7 +225,6 @@ interface Lowered {
   readonly entry: Entry;
   readonly preflight: boolean;
   readonly web: boolean;
-  readonly openLinks: boolean;
   readonly element: HostElement;
 }
 
@@ -258,21 +252,12 @@ function classListsOf(
   return [border, defaults, author, hidden ? "hidden" : ""].filter(Boolean).join(` ${OVERRIDES} `);
 }
 
-/** Gives an anchor without a press handler the default one: opening its address. */
-function openOnPress(out: Record<string, unknown>, href: unknown): void {
-  if (out.onPress !== undefined || typeof href !== "string" || !isOpenable(href)) return;
-  out.onPress = (): void => {
-    if (!pressEndsDrag()) openAddress(href);
-  };
-}
-
 function lower(
   type: string,
   props: Props,
   entry: Entry,
   preflight: boolean,
   onRewrite: ((rewrite: WebRewrite) => void) | undefined,
-  openLinks: boolean,
 ): HostElement {
   const out: Record<string, unknown> = { ...entry.props };
   const bar = type === "progress" || type === "meter";
@@ -290,10 +275,6 @@ function lower(
   if (type === "img") out.children = typeof props.alt === "string" ? props.alt : "";
   if (type === "a" && props.href === undefined) delete out.role;
   if (type === "a" && props.href !== undefined) out.tabIndex ??= 0;
-  // As in a browser, a link with no handler of its own opens its address. Any other address
-  // leaves the press to what is around the link.
-  const { href } = props;
-  if (openLinks && type === "a") openOnPress(out, href);
   if (type === "form" && typeof props.onSubmit === "function") {
     out.onKeyDown = submitOnEnter(props);
     delete out.onSubmit;
