@@ -15,6 +15,7 @@ import type {
 } from "./host/index.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import { isCtrlCInterruptKey } from "./host/interrupt-key.ts";
+import { withArrival } from "./host/native-input-private.ts";
 import { pointerSign } from "./runtime/sign.ts";
 import {
   routeNativeInputRecordsInOrder,
@@ -130,9 +131,7 @@ export async function routeNativeInputRecords(
   const records = received.map((record) => {
     if (record.event.type !== "mouse") return record;
     const arrivedAtMs = state.arrivedAt?.(record.inputOffset);
-    return arrivedAtMs === undefined
-      ? record
-      : { ...record, arrivedAtMs, event: { ...record.event, arrivedAtMs } };
+    return arrivedAtMs === undefined ? record : withArrival(record, arrivedAtMs);
   });
   const routeBridge = state.routeBridge;
   if (routeBridge === null) throw new Error("native input arrived without an interaction host");

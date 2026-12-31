@@ -120,6 +120,16 @@ export function nativeEventRouteCancellation(
 
 const supersededPointers = new WeakSet<object>();
 
+/** A copy of a pointer record that says when it arrived, with all that is known of the record. */
+export function withArrival(record: NativeInputRecord, arrivedAtMs: number): NativeInputRecord {
+  const timed = { ...record, arrivedAtMs, event: { ...record.event, arrivedAtMs } };
+  const hitTest = hitTests.get(record);
+  if (hitTest !== undefined) hitTests.set(timed, hitTest);
+  const cancellation = routeCancellations.get(record);
+  if (cancellation !== undefined) routeCancellations.set(timed, cancellation);
+  return timed;
+}
+
 /** The route dropped this pointer record's (or semantic event's) Rust target witness: the host hit-tested it afresh. */
 export function markNativeRecordSuperseded(record: object): void {
   supersededPointers.add(record);
