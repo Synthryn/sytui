@@ -6,6 +6,9 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "outDir": "./dist",
+    // The package ships no sources for maps to point at.
+    "sourceMap": false,
+    "declarationMap": false,
     "rootDir": "./src",
     "paths": {
       "@synthryn/sytui": ["../packages/sytui/dist/index.d.ts"],

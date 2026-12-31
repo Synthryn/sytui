@@ -1,6 +1,6 @@
 # Showcase
 
-The showcase (`showcase/`, package `sytui-showcase`) is the component documentation, built only
+The showcase (`showcase/`, package `@synthryn/sytui-showcase`) is the component documentation, built only
 from the public `@synthryn/sytui` API.
 
 ```sh

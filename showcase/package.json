@@ -1,15 +1,40 @@
 {
-  "name": "sytui-showcase",
+  "name": "@synthryn/sytui-showcase",
   "version": "0.1.0-alpha.1",
   "private": true,
-  "description": "SyTUI component documentation: the showcase is the docs",
+  "description": "Try the SyTUI components in your terminal: every component live, with its code",
+  "keywords": [
+    "cli",
+    "components",
+    "react",
+    "sytui",
+    "tailwindcss",
+    "terminal",
+    "tui",
+    "ui"
+  ],
+  "homepage": "https://synthryn.com/sytui/docs/",
+  "bugs": {
+    "url": "https://github.com/Synthryn/sytui/issues"
+  },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Synthryn/sytui.git",
+    "directory": "showcase"
+  },
   "bin": "./dist/main.js",
   "files": [
-    "dist",
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "dist/source/*.tsx",
     "README.md",
+    "LICENSE",
     "sytui.manifest.json"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {

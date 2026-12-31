@@ -53,7 +53,7 @@ function writePackage(root, directory, name) {
 function sourceFixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-packaged-closure-"));
   writePackage(root, "packages/fixture-package", "@fixture/package");
-  writePackage(root, "showcase", "sytui-showcase");
+  writePackage(root, "showcase", "@synthryn/sytui-showcase");
   writeFileSync(join(root, ".gitignore"), "/closure/\n");
   runGit(root, ["init", "--quiet"]);
   runGit(root, ["config", "user.name", "SyTUI Test"]);

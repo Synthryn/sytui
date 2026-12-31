@@ -527,7 +527,7 @@ void test("cleans showcase TypeScript output before the package build gate", () 
     const showcaseDirectory = join(fixture, "showcase");
     const staleOutput = join(showcaseDirectory, "dist", "stale.js");
     mkdirSync(join(staleOutput, ".."), { recursive: true });
-    writeFileSync(join(showcaseDirectory, "package.json"), '{"name":"sytui-showcase"}\n');
+    writeFileSync(join(showcaseDirectory, "package.json"), '{"name":"@synthryn/sytui-showcase"}\n');
     writeFileSync(staleOutput, "stale\n");
     buildPackages({ root: fixture, script: "build:typescript", execute() {} });
     assert.equal(existsSync(staleOutput), false);

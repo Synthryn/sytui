@@ -43,7 +43,7 @@ void test("cleans only root packaged-closure and allows it to be regenerated", (
   const unrelatedOutput = join(root, "dist", "keep.txt");
   try {
     writePackage(root, "packages/fixture-package", "@fixture/package");
-    writePackage(root, "showcase", "sytui-showcase");
+    writePackage(root, "showcase", "@synthryn/sytui-showcase");
     writeFileSync(join(root, ".gitignore"), "/dist/\n");
     mkdirSync(join(root, "scripts/build"), { recursive: true });
     copyFileSync(
