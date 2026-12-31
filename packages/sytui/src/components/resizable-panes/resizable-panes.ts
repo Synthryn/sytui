@@ -342,7 +342,7 @@ const HANDLE_CLASS_NAMES = {
 /** The grip box of pixels, in the middle of its handle. */
 const GRIP_PLACE = "absolute inset-0 flex items-center justify-center";
 const GRIP_UPRIGHT = "w-[4px] h-[16px] rounded-full";
-const GRIP_FLAT = "w-[16px] h-[4px] rounded-full";
+const GRIP_FLAT = "w-[16px] h-[4px] rounded-full scale-y-50";
 
 /** The mark at the middle of a handle. It also shows keyboard focus where no colour can. */
 function gripGlyph(

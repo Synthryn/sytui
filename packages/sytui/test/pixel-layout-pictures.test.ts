@@ -204,6 +204,13 @@ describe.skipIf(skip)('layout: "pixels"', () => {
     expect((Math.max(...rows) + 1) * screen.cellHeight).toBeLessThanOrEqual(bottom);
   });
 
+  it("draws the grip of a flat handle flat", async () => {
+    const screen = await shown("grip", "cells");
+    // The line is one pixel high; the other picture is the grip.
+    const grip = screen.images.find((image) => image.height > 1);
+    expect(grip?.width).toBeGreaterThanOrEqual((grip?.height ?? Infinity) * 1.5);
+  });
+
   it("keeps a list off the input over it", async () => {
     const screen = await shown("autocomplete");
     // The caret is the first red thing, the item's words the last.
