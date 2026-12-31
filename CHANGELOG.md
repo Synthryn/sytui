@@ -283,7 +283,6 @@ Read this first when updating from 0.1.0-alpha.1:
 - Programs in a terminal pane can no longer send control sequences as raw 8-bit C1 bytes; the `ESC` forms work as before.
 - An `@import` other than `tailwindcss` is skipped and logged instead of stopping the app.
 - On a non-Latin layout, `shortcutKey` names the US key for a plain letter too, where the terminal names it.
-- In tmux the inline footer asks for the pane's size with every write; a single printed line takes about 8 % longer.
 
 #### Packaging and documentation
 
@@ -374,6 +373,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - Layout: no stale sizes after changes, percentage offsets and `calc()` resolve, rows fit `flex-1` items, reversed rows keep their places, a menu escapes clipping, fixed boxes stay put, overflow and long lines can be scrolled to, and a change lays out like a fresh draw.
 - Styles: `whitespace-nowrap`, `break-all`, truncation and clamping with inline boxes, `normal-case`, `not-italic` and `break-normal` overrides, negative scale reported as unsupported, `group-hover:focus:` accepted, `color: inherit` without a warning, inline styles read theme variables, and warnings name the class string.
 - Colours: `assessStyleContrast` reads hex, `rgb()`, `oklch()` and `color-mix()` and translucent text; a missing `var()` keeps the default; text stays readable on 16 colours, strong colours keep their hue, borders of different sides draw, gradients mix as in a browser, translucent borders and large radii paint evenly, and text opacity applies.
+- A CSS rule nested under a selector list, such as `.a, .b { &:hover { } }`, applies.
+- With a `colorDepth` of `"monochrome"` or `styleEnvironment.noColor`, the app is drawn in cells as under `NO_COLOR`, so fields keep their edge.
 
 #### Text and languages
 
