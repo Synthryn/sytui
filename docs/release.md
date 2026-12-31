@@ -40,10 +40,22 @@ Then check that labels sit in the middle of their controls as Kitty draws them (
 python3 scripts/qualification/kitty-centring.py          # --out DIR keeps the screenshots
 ```
 
-The nightly CI run does both under a virtual display.
-
 It measures the ink of each label in Kitty's own screenshot and fails when one is more than 1.5 px
 off the middle, when controls of one size differ in height, or when a fill has a hole.
+
+Three more checks look at a page as a whole, at the caret and at the time a key press takes:
+
+```sh
+python3 scripts/qualification/kitty-pages.py             # needs Pillow and tmux
+python3 scripts/qualification/kitty-input-method.py      # Linux with X11; needs xdotool, dbus and gi
+python3 scripts/qualification/kitty-latency.py           # X11; needs the Python package Xlib
+```
+
+The first fails when a page looks different after a switch or inside tmux, or shows a seam between
+boxes that touch. The second fails when Kitty tells an input method another place than the caret's.
+The third fails when SyTUI adds more than 33 ms to what a bare program needs in the same window.
+
+The nightly CI run does all five under a virtual display.
 
 For a terminal nobody has recorded, ask a user to run
 `python3 scripts/termprobe.py --label NAME --out replies.json` in it and send the file.

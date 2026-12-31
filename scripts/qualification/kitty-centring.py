@@ -9,9 +9,11 @@ label is more than PX (1.5) off the middle, when controls of one size are painte
 when a filled control has a hole in its fill, when a one-row badge is more than 1 px off the middle of
 the button beside it, or when a `justify-start` label does not start at the left. Needs Pillow and a display (`xvfb-run` when headless).
 """
-import argparse, collections, json, os, re, subprocess, sys, tempfile, time
+import argparse, collections, os, sys, tempfile
 
 from PIL import Image
+
+from kitty_window import PageWindow, read_json, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLUMNS, ROWS = 100, 30
@@ -23,12 +25,6 @@ def far(a, b):
 
 def luminance(p):
     return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2]
-
-
-def start_as(kitty):
-    """Kitty before 0.35 cannot start hidden."""
-    text = subprocess.run([kitty, "--help"], capture_output=True, text=True, check=True).stdout
-    return "hidden" if "hidden" in text.split("--start-as", 1)[1][:600] else "minimized"
 
 
 def measure(image, rects, limit):
@@ -83,50 +79,14 @@ def measure(image, rects, limit):
     return lines, bad
 
 
-def wait_for(path, limit=30.0):
-    end = time.monotonic() + limit
-    while time.monotonic() < end:
-        if os.path.exists(path) and os.path.getsize(path):
-            return
-        time.sleep(0.1)
-    sys.exit(f"{path} was not written within {limit:.0f} s")
-
-
 def photograph(kitty, out, page):
     rects, photo = os.path.join(out, page + ".json"), os.path.join(out, page + ".png")
-    for path in (rects, photo):
-        if os.path.exists(path):
-            os.remove(path)
-    socket = "unix:" + os.path.join(tempfile.mkdtemp(prefix="sytui-kitty-"), "s")
-    env = {k: v for k, v in os.environ.items() if not re.match(r"KITTY_|TMUX|ZELLIJ|STY$|SSH_|REX_|SYTUI_|NO_COLOR", k)}
-    options = [
-        "allow_remote_control=yes", "font_size=12", "remember_window_size=no",
-        f"initial_window_width={COLUMNS}c", f"initial_window_height={ROWS}c",
-        "window_padding_width=0", "window_margin_width=0", "placement_strategy=top-left", "cursor_blink_interval=0",
-    ]
-    terminal = subprocess.Popen(
-        [kitty, "--config=NONE", f"--start-as={start_as(kitty)}", *(a for o in options for a in ("-o", o)),
-         "--listen-on", socket, "--", "node", os.path.join(HERE, "centring-app.mjs"), page, rects],
-        env=env,
-    )
-    try:
+    if os.path.exists(rects):
+        os.remove(rects)
+    with PageWindow(kitty, ["node", os.path.join(HERE, "centring-app.mjs"), page, rects], COLUMNS, ROWS) as window:
         wait_for(rects)
-        previous = None
-        # Pictures arrive after the text: photograph until two photographs agree.
-        for _ in range(10):
-            time.sleep(1.0)
-            subprocess.run([kitty, "@", "--to", socket, "screenshot", photo], check=True, capture_output=True, timeout=30)
-            wait_for(photo)
-            with open(photo, "rb") as file:
-                current = file.read()
-            if current == previous:
-                break
-            previous = current
-    finally:
-        terminal.kill()
-        terminal.wait()
-    with open(rects) as file:
-        return Image.open(photo).convert("RGB"), json.load(file)
+        window.photograph(photo)
+    return Image.open(photo).convert("RGB"), read_json(rects)
 
 
 def main():
