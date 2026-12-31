@@ -318,6 +318,55 @@ fn a_pane_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
     }
 }
 
+/// `count` lines of all lengths.
+fn print(inline: &mut Inline, count: usize) {
+    let start = inline.written.len();
+    let lines = (start..start + count).map(|n| format!("item {n:03} {}", "x".repeat(n * 17 % 90)));
+    inline.written.extend(lines);
+    let lines = &inline.written[start..];
+    inline.terminal.write_above(lines, &AtomicBool::new(false)).expect("write above");
+    inline.drain();
+}
+
+/// tmux has wrapped the rows of a footer at rest, or under a menu, and the app prints before it hears
+/// of that: the lines are among those rows then.
+#[test]
+fn lines_printed_before_the_app_hears_of_a_narrower_pane_stay_whole() {
+    const WIDE: u16 = 79;
+    const TALL: u16 = 30;
+    for (rows, menu) in [(1, false), (3, false), (3, true)] {
+        for caret in [None, Some(0), Some(rows - 1)] {
+            for narrow in [50, 39, 24, 12] {
+                for last in [narrow, WIDE, 60] {
+                    let mut inline = Inline::new(false, 30, Emulated::Tmux);
+                    answer_alternate_screen(&mut inline.terminal);
+                    inline.resize(WIDE, TALL);
+                    inline.set_rows(rows);
+                    print(&mut inline, 12);
+                    inline.paint(rows, caret);
+                    if menu {
+                        inline.set_rows(20);
+                        inline.paint(20, None);
+                        assert!(inline.screen.shows_alternate());
+                    }
+                    inline.screen.resize(narrow, TALL);
+                    print(&mut inline, 5);
+                    inline.screen.resize(last, TALL);
+                    print(&mut inline, 1);
+                    inline.resize(last, TALL);
+                    inline.set_rows(rows);
+                    inline.paint(rows, caret);
+                    let at = format!("{rows} rows, menu {menu}, caret {caret:?}, {narrow}, {last}");
+                    let named: Vec<&str> =
+                        inline.written.iter().map(|line| line[..9].trim_end()).collect();
+                    assert_eq!(names(&inline.screen), named, "{at}");
+                    assert_eq!(cut_line(&inline.screen, &inline.written), None, "{at}");
+                }
+            }
+        }
+    }
+}
+
 /// A reply grows in the footer while the width changes, and the app hears of each width late.
 #[test]
 fn a_footer_that_grows_while_the_width_changes_keeps_every_line() {

@@ -129,9 +129,7 @@ pub(crate) struct SplitFooter {
 
 impl SplitFooter {
     fn new(settings: SplitFooterSettings) -> Self {
-        let mut footer = Self { settings, ..Self::default() };
-        footer.check.note_rows(settings.rows);
-        footer
+        Self { settings, ..Self::default() }
     }
 
     /// Rows the footer occupies on a terminal of `terminal_rows`.
@@ -193,7 +191,6 @@ impl SplitFooter {
     }
 
     fn set_rows(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
-        self.check.note_rows(rows);
         let mut out = Vec::new();
         if self.overlays_at(size, rows) {
             self.show_overlay(&mut out, size, rows);
@@ -550,8 +547,7 @@ impl NativeTerminal {
             if live == size && !footer.check.waits() {
                 let rest = footer.take_rest(size);
                 footer.check.pay_frame();
-                footer.check.begin(now);
-                let asks = footer.asks(size);
+                let asks = footer.asks();
                 let bytes = cut::joined(rest, footer.frame(size, frame));
                 return footer.checked(bytes, asks, told, now);
             }
@@ -664,13 +660,12 @@ impl NativeTerminal {
                 BindingError::invalid_state("native terminal is not a split footer")
             })?;
             let rest = footer.take_rest(size);
-            footer.check.begin(now);
-            let asked = footer.asks(size);
+            let asked = footer.asks();
             let mut bytes = operation(footer, size);
             if !bytes.is_empty() {
                 footer.park(&mut bytes);
             }
-            let asks = asked || footer.asks(size);
+            let asks = asked || footer.asks();
             let bytes = footer.checked(cut::joined(rest, bytes), asks, told, now);
             terminal.write_split_bytes(bytes, cancel)
         })

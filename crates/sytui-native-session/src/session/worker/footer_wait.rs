@@ -64,15 +64,12 @@ mod tests {
     use super::*;
     use crate::terminal::{SplitFooterSettings, split_footer::tests::answer};
 
-    /// A session in tmux whose footer has just become taller, with the answers still to come.
+    /// A session in tmux that has just printed a line, with the answers still to come.
     fn asked() -> NativeTerminal {
         let mut terminal = NativeTerminal::new_injected(40, 12, 64 * 1024).expect("terminal");
         terminal.enable_split_footer(SplitFooterSettings { rows: 3, ..Default::default() });
         answer(&mut terminal, "tmux 3.8a");
-        let cancel = AtomicBool::new(false);
-        terminal.write_above(&["item".to_owned()], &cancel).expect("print");
-        assert!(!terminal.footer_holds_operation(), "a footer at rest asks nothing");
-        terminal.set_footer_rows(8, &cancel).expect("taller");
+        terminal.write_above(&["item".to_owned()], &AtomicBool::new(false)).expect("print");
         terminal
     }
 

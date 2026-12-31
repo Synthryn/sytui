@@ -607,7 +607,7 @@ impl SplitFooter {
     pub(super) fn settle(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let (columns, rows) = size;
         let height = self.height(rows);
-        let asks = self.asks(size);
+        let asks = self.asks();
         if self.overlay.is_some() && !self.stands(size) {
             self.resized(size);
             self.paint_overlay(out, size);
@@ -647,11 +647,7 @@ impl SplitFooter {
                 // Rows a taller Kitty screen added below stay blank: scrolled over, they would take
                 // written lines where the screen has changed again by the time it reads this.
                 if bottom && was_at_bottom && found {
-                    // A row a narrower tmux cut when it was drawn is not wrapped, and what is above it
-                    // is no blank row.
-                    let cut = self.reflow == Reflow::Tmux && self.check.may_be_cut();
-                    let sure = self.height(old_rows).saturating_add(stale);
-                    self.reclaim(out, if cut { taken.min(sure) } else { taken }, rows, height);
+                    self.reclaim(out, taken, rows, height);
                 }
                 bytes::reserve(out, height, bottom);
                 self.at_bottom = bottom;

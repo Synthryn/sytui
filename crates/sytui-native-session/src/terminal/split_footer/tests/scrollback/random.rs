@@ -124,10 +124,10 @@ impl Run {
     }
 
     /// tmux gets another size while it has read only a part of a write, and the app is told later.
-    /// Only a footer that is taller than at rest finds that out.
+    /// Under a menu nothing tells the app that.
     fn resize_within_a_write(&mut self) {
         let size = self.inline.terminal.live_dimensions();
-        if !self.inline.terminal.split_footer.as_ref().expect("footer").asks(size) {
+        if !self.inline.terminal.split_footer.as_ref().expect("footer").asks() {
             return self.complete_frame();
         }
         let bytes = if self.numbers.between(0, 2) == 0 {
@@ -185,7 +185,10 @@ impl Run {
         for _ in 0..count {
             let name = self.inline.line("item");
             let rest = usize::from(self.numbers.between(0, 90)).saturating_sub(30);
-            self.lines.push(format!("{name} {}", "x".repeat(rest)));
+            let line = format!("{name} {}", "x".repeat(rest));
+            self.inline.written.pop();
+            self.inline.written.push(line.clone());
+            self.lines.push(line);
         }
         let cancel = AtomicBool::new(false);
         if self.refuses() {
@@ -210,7 +213,7 @@ impl Run {
         let output = self.inline.terminal.take_output(usize::MAX).expect("output");
         self.inline.screen.apply(&output);
         if output.windows(4).any(|bytes| bytes == b"\x1b[3J") {
-            self.inline.written = self.lines.iter().map(|line| line[..8].to_owned()).collect();
+            self.inline.written.clone_from(&self.lines);
         }
     }
 
@@ -343,8 +346,15 @@ impl Run {
     }
 
     fn check(&self) {
-        let screen = &self.inline.screen;
-        assert_eq!(names(screen), self.inline.written, "{:#?}\n{:#?}", self.steps, screen.text());
+        let (screen, written) = (&self.inline.screen, &self.inline.written);
+        let text = screen.text();
+        let named: Vec<&str> =
+            written.iter().map(|line| &line[..line.find(' ').unwrap_or(0) + 4]).collect();
+        assert_eq!(names(screen), named, "{:#?}\n{text:#?}", self.steps);
+        // xterm cuts the lines on its screen itself.
+        if screen.terminal != Emulated::Xterm {
+            assert_eq!(cut_line(screen, written), None, "{:#?}\n{text:#?}", self.steps);
+        }
     }
 }
 

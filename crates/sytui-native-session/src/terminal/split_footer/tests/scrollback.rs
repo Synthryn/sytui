@@ -288,6 +288,14 @@ fn names(screen: &Screen) -> Vec<String> {
         .collect()
 }
 
+/// The first of the `written` lines that is not there to its end. It can stand among rows of an old
+/// footer.
+fn cut_line<'a>(screen: &Screen, written: &'a [String]) -> Option<&'a String> {
+    let mut text = screen.text().concat();
+    text.retain(|character| !matches!(character, FOOTER | '-' | ' '));
+    written.iter().find(|line| !text.contains(&line.replace(' ', "")))
+}
+
 /// A footer row as wide as the screen, its first column left to the marker.
 fn footer_row(row: u16, rows: u16, columns: u16) -> String {
     let mut text = format!("row {row} of {rows} ");
