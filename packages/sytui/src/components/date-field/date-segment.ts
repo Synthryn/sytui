@@ -49,7 +49,7 @@ export interface DateSegmentProps extends RenderProps<DateSegmentRenderProps> {
 }
 
 const DATE_SEGMENT_CLASS_NAME =
-  "text-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-ring-foreground data-[hovered]:data-[focused]:bg-ring data-[hovered]:data-[focused]:text-ring-foreground data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
+  "text-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-ring-foreground data-[placeholder]:data-[focused]:text-ring-foreground data-[hovered]:data-[focused]:bg-ring data-[hovered]:data-[focused]:text-ring-foreground data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
 
 /**
  * On the fill of a small field on cells the parts take the box's text colour (ring or invalid),

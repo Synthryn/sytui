@@ -736,3 +736,16 @@ describe("a date and time in a right-to-left locale", () => {
     expect(shown(view)).not.toContain("200F");
   });
 });
+
+describe("a focused part of an empty DateField", () => {
+  afterEach(unmountAll);
+
+  it("is written in the colour of the focus, not muted like the empty parts beside it", async () => {
+    const view = await mount(
+      h(DateField, { "aria-label": "Date", autoFocus: true }, h(DateInput)),
+      { columns: 40, rows: 6, painted: true },
+    );
+    await view.user.keyboard("{Tab}");
+    expect(view.cell("mm").foreground).not.toEqual(view.cell("yyyy").foreground);
+  });
+});
