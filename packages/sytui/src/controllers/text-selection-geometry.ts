@@ -179,9 +179,23 @@ function wholeSpan(length: number): Readonly<{
   return { boundaries: [0, length], widths: [1] };
 }
 
+const ROWS = new WeakMap<
+  TextSelectionFrame,
+  ReadonlyMap<number, readonly TextSelectionFrame["spans"][number][]>
+>();
+
+/** The spans of each row: a frame is read row by row, and a long selection has thousands. */
+function spansByRow(frame: TextSelectionFrame) {
+  const known = ROWS.get(frame);
+  if (known !== undefined) return known;
+  const rows = Map.groupBy(frame.spans, (span) => span.row);
+  ROWS.set(frame, rows);
+  return rows;
+}
+
 export function selectionRow(frame: TextSelectionFrame, row: number): SelectionRow {
   const units: SelectionRowUnit[] = [];
-  const spans = frame.spans.filter((span) => span.row === row);
+  const spans = spansByRow(frame).get(row) ?? [];
   let column = 0;
   let text = "";
   for (const span of spans) {
