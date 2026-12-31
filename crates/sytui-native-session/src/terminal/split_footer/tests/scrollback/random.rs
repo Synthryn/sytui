@@ -18,6 +18,15 @@ const TERMINALS: [Emulated; 6] = [
 const RUNS: u64 = 250;
 const STEPS: usize = 40;
 
+/// `line`, some of the time in a colour that goes on over a wrap, or as a link.
+pub(super) fn decorated(line: &str, kind: usize) -> String {
+    match kind % 5 {
+        1 => format!("\x1b[1;38;2;200;80;80m{line}\x1b[0m"),
+        2 => format!("\x1b]8;;https://example.com/a\x1b\\{line}\x1b]8;;\x1b\\"),
+        _ => line.to_owned(),
+    }
+}
+
 /// A sequence of numbers that a seed repeats.
 pub(super) struct Numbers(pub(super) u64);
 
@@ -204,11 +213,13 @@ impl Run {
             self.inline.written.push(line.clone());
             self.lines.push(line);
         }
+        let lines: Vec<String> =
+            self.lines[start..].iter().map(|line| decorated(line, line.len())).collect();
         let cancel = AtomicBool::new(false);
         if self.refuses() {
-            self.inline.terminal.write_above(&self.lines[start..], &cancel).expect_err("refused");
+            self.inline.terminal.write_above(&lines, &cancel).expect_err("refused");
         }
-        self.inline.terminal.write_above(&self.lines[start..], &cancel).expect("write above");
+        self.inline.terminal.write_above(&lines, &cancel).expect("write above");
         self.inline.drain();
     }
 
@@ -264,8 +275,12 @@ impl Run {
             self.check();
             let frame = self.frame();
             self.inline.send_frame(&frame).expect("frame");
-        } else {
+        } else if cut < 5 {
             self.inline.send_frame(frame).expect("frame");
+        } else {
+            // It may wait for the lines of a later step.
+            let bytes = self.inline.terminal.frame_cells_or_wait(frame.as_bytes());
+            self.inline.read(&bytes.expect("split footer"));
         }
         self.inline.drain();
     }

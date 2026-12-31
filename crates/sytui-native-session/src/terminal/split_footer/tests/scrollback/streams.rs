@@ -20,10 +20,12 @@ struct Stream {
     answers: VecDeque<(usize, String)>,
     frame: usize,
     steps: Vec<String>,
+    /// The row of the footer the caret is on.
+    caret: Option<u16>,
 }
 
 impl Stream {
-    fn new(height: u16, lag: Option<usize>) -> Self {
+    fn new(height: u16, lag: Option<usize>, caret: Option<u16>) -> Self {
         let mut inline = Inline::new(false, 30, Emulated::Tmux);
         inline.write(6);
         inline.set_rows(height);
@@ -35,7 +37,8 @@ impl Stream {
             lag,
             answers: VecDeque::new(),
             frame: 0,
-            steps: vec![format!("{height} rows, answers after {lag:?} frames")],
+            steps: vec![format!("{height} rows, answers after {lag:?} frames, caret {caret:?}")],
+            caret,
         };
         for _ in 0..8 {
             stream.next();
@@ -55,7 +58,7 @@ impl Stream {
         }
     }
 
-    /// One line and one frame later.
+    /// One frame and the line printed with it later.
     fn next(&mut self) {
         self.frame += 1;
         self.inline.terminal.pass_time_for_test(FRAME_MS);
@@ -67,14 +70,14 @@ impl Stream {
         }
         self.inline.terminal.check_due_footer_size();
         self.read(b"");
+        if !self.inline.terminal.footer_holds_frame() {
+            self.draw();
+        }
         if !self.inline.terminal.footer_holds_operation() {
             let line = self.inline.line("item");
             let cancel = AtomicBool::new(false);
             self.inline.terminal.write_above(&[line], &cancel).expect("write above");
             self.read(b"");
-        }
-        if !self.inline.terminal.footer_holds_frame() {
-            self.draw();
         }
         self.check();
     }
@@ -96,10 +99,13 @@ impl Stream {
                 }
             }
         }
-        frame.push_str("\x1b[?25l");
+        match self.caret {
+            Some(row) => write!(frame, "\x1b[{};3H\x1b[?25h", row + 1).expect("text"),
+            None => frame.push_str("\x1b[?25l"),
+        }
         self.drawn.extend(rows.iter().cloned());
         self.shown = rows;
-        let bytes = self.inline.terminal.split_footer_frame(frame.as_bytes()).expect("footer");
+        let bytes = self.inline.terminal.frame_cells_or_wait(frame.as_bytes()).expect("footer");
         self.read(&bytes);
     }
 
@@ -133,12 +139,34 @@ fn a_pane_of_another_height_than_told_shows_no_mixed_row() {
     for lag in [Some(0), Some(3), None] {
         for seed in 0..60 {
             let mut numbers = Numbers(seed);
-            let mut stream = Stream::new(numbers.between(2, 11), lag);
+            let height = numbers.between(2, 11);
+            let caret = Some(numbers.between(0, height)).filter(|&row| row < height);
+            let mut stream = Stream::new(height, lag, caret);
             for _ in 0..4 {
                 stream.change_height(numbers.between(4, 20));
                 for _ in 0..numbers.between(0, 6) {
                     stream.next();
                 }
+            }
+        }
+    }
+}
+
+/// Each line and frame move the rows the pane has no room for into the scrollback once, as a program does
+/// that clears its rows, prints and draws them again. Blank rows count as well.
+#[test]
+fn a_reply_that_streams_while_the_pane_is_too_short_leaves_its_rows_once_for_each_frame() {
+    for height in [6, 9, 11] {
+        for rows in [3, 5] {
+            for caret in [None, Some(0), Some(2)] {
+                let mut stream = Stream::new(height, None, caret);
+                stream.change_height(rows);
+                let text = stream.inline.screen.text();
+                let last = text.iter().rposition(|row| row.starts_with("item")).expect("a line");
+                let first = text.iter().position(|row| row.starts_with("item")).expect("a line");
+                let left = text[first..last].iter().filter(|row| !row.starts_with("item")).count();
+                let no_room = usize::from(height - rows);
+                assert!(left <= no_room * TOLD_AFTER, "{:?}: {left} in {text:#?}", stream.steps);
             }
         }
     }

@@ -1,0 +1,327 @@
+//! A frame on the footer's rows, and the lines that go out with it.
+//!
+//! In tmux a pane that got shorter without the app knowing may have no room for a tall footer. Each way
+//! down over its rows then moves those without room into the scrollback, drawn or blank. So lines are
+//! printed over such a footer and it is drawn again below them, all in one write that goes up once, to
+//! the footer's top or the pane's, and down once. The frame made just before a print waits a moment for
+//! it and goes out with the lines; one that no print follows asks for the pane's size where tmux answers
+//! fast.
+
+use std::borrow::Cow;
+use std::sync::{Arc, atomic::AtomicBool};
+
+use sytui_terminal::InputEvent;
+
+use super::bytes::{self, Cell, PaintedRow, csi};
+use super::place::Reflow;
+use super::{
+    AUTOWRAP, BEGIN_SYNCHRONIZED, CLEAR_SCREEN, END_SYNCHRONIZED, NO_AUTOWRAP, SplitFooter,
+};
+use crate::terminal::NativeTerminal;
+
+/// How long a frame waits for lines at most. They follow it within a millisecond or two.
+const LINES_WAIT_MS: u64 = 8;
+
+/// What lines and frames need to go out in one write.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Together {
+    /// The last complete frame of a tall footer in tmux, which stands as it was drawn unless it has to
+    /// be drawn again.
+    pub(super) shown: Option<Arc<[u8]>>,
+    pub(super) waiting: Option<Waiting>,
+    /// Something was typed since the last frame.
+    typed: bool,
+    /// The operation being laid out has left the cursor where it rests.
+    parked: bool,
+}
+
+/// A complete frame that waits for the lines printed with it.
+#[derive(Clone, Debug)]
+pub(super) struct Waiting {
+    frame: Arc<[u8]>,
+    /// When it goes out without them.
+    due_ms: u64,
+}
+
+impl Waiting {
+    pub(super) fn frame(&self) -> &[u8] {
+        &self.frame
+    }
+}
+
+/// What a complete frame draws after its clear.
+fn after_clear(frame: &[u8]) -> Option<&[u8]> {
+    frame.strip_prefix(BEGIN_SYNCHRONIZED).unwrap_or(frame).strip_prefix(CLEAR_SCREEN)
+}
+
+impl SplitFooter {
+    /// The frame drawn on the footer's rows. A complete frame opens by clearing the screen; on the
+    /// footer that clear covers its rows only, so the rows above keep what was written there.
+    pub(super) fn frame(&mut self, size: (u16, u16), frame: &[u8]) -> Vec<u8> {
+        if frame.is_empty() && !self.repaint && self.stands(size) {
+            // Nothing has changed. Going over the footer all the same would cost a question in tmux.
+            return Vec::new();
+        }
+        let complete = after_clear(frame);
+        if let Some(rest) = complete {
+            self.background = bytes::canvas(rest).to_vec();
+        }
+        let mut out = Vec::with_capacity(frame.len() + 64);
+        self.settle(&mut out, size);
+        let height = self.height(size.1);
+        let feeds = self.feeds_down(size.1);
+        if complete.is_some() && feeds {
+            // The frame itself brings back rows the screen has dropped.
+            bytes::to_top(&mut out, self.cursor.row);
+            self.cursor = Cell::default();
+        } else {
+            self.home(&mut out, size.1);
+        }
+        let body = match complete {
+            Some(rest) => {
+                if frame.starts_with(BEGIN_SYNCHRONIZED) {
+                    out.extend_from_slice(BEGIN_SYNCHRONIZED);
+                }
+                self.erase(&mut out, height);
+                rest
+            }
+            None => frame,
+        };
+        self.draw(&mut out, size, frame, body, feeds);
+        let kept = self.reflow == Reflow::Tmux && self.is_tall(size.1);
+        self.together.shown = complete.filter(|_| kept).map(|_| Arc::from(frame));
+        out
+    }
+
+    /// Draw `body`, which is `frame` without what clears the rows, from the footer's first cell on.
+    fn draw(
+        &mut self,
+        out: &mut Vec<u8>,
+        size: (u16, u16),
+        frame: &[u8],
+        body: &[u8],
+        feeds: bool,
+    ) {
+        let height = self.height(size.1);
+        let complete = after_clear(frame).is_some();
+        if complete {
+            self.check.note_new_rows();
+            self.painted.iter_mut().for_each(PaintedRow::clear);
+            self.inserted = 0;
+        }
+        self.painted.resize_with(usize::from(height), PaintedRow::default);
+        out.extend_from_slice(NO_AUTOWRAP);
+        let drawn = bytes::relative(out, body, &mut self.painted, feeds);
+        self.cursor = drawn.cursor;
+        for row in &mut self.painted {
+            row.cut(size.0);
+        }
+        out.extend_from_slice(AUTOWRAP);
+        out.extend_from_slice(b"\x1b[0m");
+        let caret = bytes::rests_on_caret(frame);
+        if caret == Some(true) && drawn.clipped {
+            // Its cell is below the footer; the frame that follows the resize shows it.
+            out.extend_from_slice(b"\x1b[?25l");
+        }
+        self.repaint = false;
+        if caret == Some(true) && !drawn.clipped {
+            self.caret = Some(self.cursor);
+            if feeds {
+                // Going down again for the mark of `hold_last_row` would move rows off a pane that is
+                // too short once more.
+                let mut mark = Vec::new();
+                if self.last_row_is_blank() {
+                    self.mark_last_row(&mut mark, height);
+                }
+                drawn.pass_foot(out, height - 1, &mark);
+            }
+            self.hold_last_row(out, size.1);
+            if !feeds {
+                self.hold_foot(out, size.1);
+            }
+        } else {
+            // A frame that does not touch the caret, such as an empty one, leaves it where it is.
+            self.caret = self.caret.filter(|_| caret.is_none() && !complete);
+            if feeds {
+                self.park_from(out, height, true);
+            } else {
+                bytes::to_top(out, self.cursor.row);
+                self.cursor = Cell::default();
+                self.park(out, false);
+            }
+        }
+    }
+
+    /// Whether lines and the footer go out in one write. A write that is in doubt about the footer's
+    /// place keeps to its own way: what its answers tell is for that.
+    fn goes_with_lines(&self, size: (u16, u16)) -> bool {
+        self.reflow == Reflow::Tmux
+            && self.overlay.is_none()
+            && self.stands(size)
+            && self.is_tall(size.1)
+            && !self.asks()
+            && !self.check.is_asked()
+    }
+
+    /// The frame to draw below lines printed now, if they go out together.
+    pub(super) fn frame_below_lines(&mut self, size: (u16, u16)) -> Option<Arc<[u8]>> {
+        if !self.goes_with_lines(size) {
+            return None;
+        }
+        match self.together.waiting.take() {
+            Some(waiting) => Some(waiting.frame),
+            None => self.together.shown.take().filter(|_| !self.repaint),
+        }
+    }
+
+    /// Print `lines`, which take `count` rows, over the footer and the spare rows above it, and draw the
+    /// complete `frame` below them.
+    ///
+    /// The way up ends at the pane's top at the latest, and what is cleared from there on is the footer's:
+    /// its cursor is never above the row it counts as being on.
+    pub(super) fn print_with_frame(
+        &mut self,
+        out: &mut Vec<u8>,
+        size: (u16, u16),
+        (lines, count): (&[String], usize),
+        frame: Arc<[u8]>,
+    ) {
+        let body = after_clear(&frame).unwrap_or_default();
+        let body = body.strip_suffix(END_SYNCHRONIZED).unwrap_or(body);
+        self.background = bytes::canvas(body).to_vec();
+        bytes::to_top(out, self.cursor.row);
+        csi(out, u32::from(self.spare), 'A');
+        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(&self.background);
+        bytes::delete_below(out);
+        bytes::print_lines(out, lines, &self.background);
+        let left = usize::from(self.spare).saturating_sub(count);
+        out.extend(std::iter::repeat_n(b'\n', left));
+        let body = on_page(body, &self.background);
+        if !self.background.is_empty() {
+            // The last line can have scrolled this row in.
+            out.extend_from_slice(b"\x1b[0m");
+            out.extend_from_slice(&self.background);
+            out.extend_from_slice(b"\x1b[2K");
+        }
+        self.cursor = Cell::default();
+        self.check.pay_frame();
+        self.draw(out, size, &frame, &body, true);
+        self.together.parked = true;
+        self.together.shown = Some(frame);
+    }
+
+    /// Whether the last operation has left the cursor where it rests; true once.
+    pub(super) const fn take_parked(&mut self) -> bool {
+        std::mem::replace(&mut self.together.parked, false)
+    }
+
+    /// When a frame that waits goes out without lines.
+    pub(super) fn waiting_due_ms(&self) -> Option<u64> {
+        self.together.waiting.as_ref().map(|waiting| waiting.due_ms)
+    }
+}
+
+/// `body` with the page's `background` set wherever it goes to another row: one that scrolls in takes the
+/// background of that moment.
+fn on_page<'a>(body: &'a [u8], background: &[u8]) -> Cow<'a, [u8]> {
+    if background.is_empty() {
+        return Cow::Borrowed(body);
+    }
+    let mut out = Vec::with_capacity(body.len() * 2);
+    let mut style: Vec<u8> = Vec::new();
+    let mut rest = body;
+    while !rest.is_empty() {
+        let (token, after) = rest.split_at(bytes::token_length(rest));
+        rest = after;
+        let sequence = token.strip_prefix(b"\x1b[");
+        if sequence.is_some_and(|sequence| sequence.ends_with(b"H")) {
+            out.extend_from_slice(b"\x1b[0m");
+            out.extend_from_slice(background);
+            out.extend_from_slice(token);
+            out.extend_from_slice(b"\x1b[0m");
+            out.extend_from_slice(&style);
+            continue;
+        }
+        if let Some(parameters) = sequence.and_then(|sequence| sequence.strip_suffix(b"m")) {
+            let first = parameters.split(|&byte| byte == b';').next().unwrap_or_default();
+            if bytes::without_leading_zeros(first).is_empty() {
+                style.clear();
+            }
+            style.extend_from_slice(token);
+        }
+        out.extend_from_slice(token);
+    }
+    Cow::Owned(out)
+}
+
+impl NativeTerminal {
+    /// The footer's cells to write for `frame`, as [`Self::frame_cells`] says; none yet where the frame
+    /// waits for the lines printed with it.
+    pub(crate) fn frame_cells_or_wait(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
+        if self.frame_waits_for_lines(frame) { Some(Vec::new()) } else { self.frame_cells(frame) }
+    }
+
+    fn frame_waits_for_lines(&mut self, frame: &[u8]) -> bool {
+        let size = self.terminal_dimensions();
+        let moved = self.live_dimensions() != size;
+        let now = self.runtime_now_ms();
+        let Some(footer) = self.footer_mut() else { return false };
+        if frame.is_empty() {
+            // Nothing has changed since the one that waits.
+            return footer.together.waiting.is_some();
+        }
+        let typed = std::mem::take(&mut footer.together.typed);
+        if typed
+            || moved
+            || footer.check.is_ended()
+            || after_clear(frame).is_none()
+            || !footer.goes_with_lines(size)
+        {
+            return false;
+        }
+        // One that takes the place of another waits no longer than that one would have.
+        let due_ms = footer.waiting_due_ms().unwrap_or(now.saturating_add(LINES_WAIT_MS));
+        if now >= due_ms {
+            footer.check.note_idle_frame();
+            return false;
+        }
+        footer.together.waiting = Some(Waiting { frame: Arc::from(frame), due_ms });
+        true
+    }
+
+    /// Draw a frame that has waited long enough.
+    pub(super) fn draw_waiting_frame(&mut self) {
+        let Some(waiting) =
+            self.split_footer.as_mut().and_then(|footer| footer.together.waiting.take())
+        else {
+            return;
+        };
+        let cancel = AtomicBool::new(false);
+        let drawn = self.follow_footer_write(|terminal| {
+            if let Some(footer) = &mut terminal.split_footer {
+                footer.check.note_idle_frame();
+            }
+            let bytes = terminal.split_footer_frame(&waiting.frame).unwrap_or_default();
+            terminal.write_split_bytes(bytes, &cancel)
+        });
+        if let Err(error) = &drawn {
+            tracing::debug!(event = "sytui.terminal.footer-not-drawn", reason = error.message());
+        }
+        if let Some(footer) = &mut self.split_footer
+            && (drawn.is_err() || footer.repaint)
+        {
+            footer.repaint = true;
+            self.ask_for_repaint();
+        }
+    }
+
+    /// The next frame may show what was typed, so it does not wait.
+    pub(crate) fn note_typing(&mut self, event: &InputEvent) {
+        if let Some(footer) = &mut self.split_footer
+            && matches!(event, InputEvent::Text(_) | InputEvent::Key(_) | InputEvent::Paste(_))
+        {
+            footer.together.typed = true;
+        }
+    }
+}
