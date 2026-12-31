@@ -1,4 +1,3 @@
-import type { NativeAppliedCommit, NativeGeometryTarget } from "./host/index.ts";
 import type { RenderContext as JsxRenderContext } from "./jsx/index.ts";
 
 /** Host-neutral terminal viewport supplied to source renders. */
@@ -7,27 +6,12 @@ export interface UIViewport {
   readonly rows: number;
 }
 
-/** One accepted native scroll witness and its generation-bound owner target. */
-export interface SytuiMeasuredScroll {
-  readonly commit: NativeAppliedCommit;
-  readonly target: NativeGeometryTarget;
-}
-
-/** Resolve measured scroll geometry for one canonical public decimal node id. */
-export type SytuiMeasuredScrollLookup = (publicNodeId: string) => SytuiMeasuredScroll | null;
-
 /**
- * Context supplied to high-level source renders. It extends the host-neutral
- * `@synthryn/sytui/jsx` context with the applied-commit types, so `useRenderContext()`
- * from the React layer and a source `render` read the same fields.
+ * Context supplied to high-level source renders: what `useRenderContext()` returns and a source
+ * `render` reads.
  */
 export interface RenderContext extends JsxRenderContext {
   readonly viewport: UIViewport;
-  /**
-   * Rust-applied scroll geometry from the latest accepted commit, resolved when
-   * called; `null` until a commit matching the render's viewport and scene exists.
-   */
-  readonly measuredScrollFor?: SytuiMeasuredScrollLookup;
 }
 
 export type AppRenderContext = RenderContext;

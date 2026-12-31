@@ -440,7 +440,7 @@ Every name an entry point of the package exports, generated from the source by
 | `RangeCalendarContext` | value | Slot context of `RangeCalendar`: a date range picker's popover provides the props of its calendar. |
 | `RangeCalendarProps` | type |  |
 | `RangeCalendarStateContext` | value | The state of the nearest `RangeCalendar`. |
-| `RenderContext` | type | Context supplied to high-level source renders. |
+| `RenderContext` | type | Context supplied to high-level source renders: what `useRenderContext()` returns and a source `render` reads. |
 | `RenderProps` | type |  |
 | `RenderValues` | type | Each value publishes a `data-*` attribute (`isHovered` -> `data-hovered`). |
 | `ResizableHandle` | function | The line between two panels: a `separator` that moves with the pointer and the arrow keys. |
@@ -693,8 +693,6 @@ Every name an entry point of the package exports, generated from the source by
 | `SytuiKeymapTimeoutProfile` | type |  |
 | `SytuiLayoutGrid` | type | What layout counts in where pixels draw text: terminal cells or fractions of a device pixel. |
 | `SytuiLoggingConfig` | type | Diagnostic logging; `SYTUI_LOG=<level>[,file=<path>]` overrides it for one run. |
-| `SytuiMeasuredScroll` | type | One accepted native scroll witness and its generation-bound owner target. |
-| `SytuiMeasuredScrollLookup` | type | Resolve measured scroll geometry for one canonical public decimal node id. |
 | `SytuiMouseCapturePolicy` | type | Controls physical terminal mouse reporting independently from render styles. |
 | `SytuiMultiplexer` | type |  |
 | `SytuiNativeOnlyRenderOutput` | type | Semantic output whose visual frame is produced by the native bridge. |

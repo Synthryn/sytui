@@ -20,58 +20,6 @@ export interface UIViewport {
   readonly rows: number;
 }
 
-export interface UIMeasuredScrollTarget {
-  readonly node: string;
-  readonly generation: string;
-  readonly nativeNode: string;
-}
-
-/** A host's richer commit type is assignable to this. */
-export interface UIMeasuredScrollCommit {
-  readonly transaction: string;
-  readonly sessionGeneration: string;
-  readonly sceneRevision: string;
-  readonly rootEpoch: string;
-  readonly columns: number;
-  readonly rows: number;
-  readonly geometry?: Readonly<{
-    readonly witness?: Readonly<{
-      readonly transaction: string;
-      readonly sessionGeneration: string;
-      readonly sceneRevision: string;
-      readonly rootEpoch: string;
-      readonly columns: number;
-      readonly rows: number;
-    }>;
-    readonly placements: readonly Readonly<{
-      readonly node: string;
-      readonly generation: string;
-      readonly nativeNode: string;
-      readonly owner?: string | null;
-      readonly nativeOwner?: string | null;
-      readonly visible?: boolean;
-      readonly isOverlay?: boolean;
-      readonly rect?: Readonly<{ readonly row?: number; readonly height: number }>;
-      readonly contentRect: Readonly<{ readonly row?: number; readonly height: number }>;
-      readonly scrollExtent: Readonly<{ readonly height: number }>;
-      readonly scrollOffset: Readonly<{ readonly rows: number }>;
-      readonly visibleChildAnchor?: Readonly<{
-        readonly child: UIMeasuredScrollTarget;
-        readonly intraChildRow: number;
-        readonly viewportRow: number;
-      }> | null;
-    }>[];
-  }>;
-}
-
-export interface UIMeasuredScroll {
-  readonly commit: UIMeasuredScrollCommit;
-  readonly target: UIMeasuredScrollTarget;
-}
-
-/** `publicNodeId` is the public node id in decimal. */
-export type UIMeasuredScrollLookup = (publicNodeId: string) => UIMeasuredScroll | null;
-
 /**
  * Reads the content width, in cells, that the renderer's layout placed for each of `targets`,
  * elements of the resolved `tree`. Elements the layout did not place are absent. `role` says
@@ -86,11 +34,6 @@ export type ViewportLayoutMeasure = (
 
 export interface RenderContext {
   readonly viewport: UIViewport;
-  /**
-   * Rust-applied scroll geometry from the host's latest accepted commit,
-   * resolved when called; absent when the host measures nothing.
-   */
-  readonly measuredScrollFor?: UIMeasuredScrollLookup;
   /**
    * Ask the host to focus a node when the next frame commits, if the node is
    * eligible then and the user has not moved focus since. Safe during render

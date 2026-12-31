@@ -38,7 +38,7 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly nativeOutputOwnership?: "host" | "native";
   /** Publishes only facade-accepted applied commits to the owning render context. */
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
-  /** Invalidates measured geometry after a newer applied motion frame. */
+  /** Told of each newer applied motion frame. */
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   /** Runs when native work wakes the app without a commit, which can be a changed drawing route. */
   readonly onNativeWake?: () => void;

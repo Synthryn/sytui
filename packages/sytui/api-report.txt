@@ -687,8 +687,6 @@ SytuiKeymapLegendRoute
 SytuiKeymapTimeoutProfile
 SytuiLayoutGrid
 SytuiLoggingConfig
-SytuiMeasuredScroll
-SytuiMeasuredScrollLookup
 SytuiMouseCapturePolicy
 SytuiMultiplexer
 SytuiNativeOnlyRenderOutput
@@ -6696,13 +6694,11 @@ export interface Rect {
 ### RenderContext
 export interface RenderContext extends JsxRenderContext {
     readonly viewport: UIViewport;
-    readonly measuredScrollFor?: SytuiMeasuredScrollLookup;
 }
 
 ### RenderContext (2)
 export interface RenderContext {
     readonly viewport: UIViewport;
-    readonly measuredScrollFor?: UIMeasuredScrollLookup;
     readonly requestFocus?: (target: bigint | string) => void;
     readonly textWrap?: TextWrapProvider;
     readonly markup?: MarkupProvider;
@@ -9237,15 +9233,6 @@ export interface SytuiLoggingConfig {
     readonly file?: string;
 }
 
-### SytuiMeasuredScroll
-export interface SytuiMeasuredScroll {
-    readonly commit: NativeAppliedCommit;
-    readonly target: NativeGeometryTarget;
-}
-
-### SytuiMeasuredScrollLookup
-export type SytuiMeasuredScrollLookup = (publicNodeId: string) => SytuiMeasuredScroll | null;
-
 ### SytuiMouseCapturePolicy
 export type SytuiMouseCapturePolicy = "auto" | "capture" | "passthrough";
 
@@ -9454,7 +9441,6 @@ export type SytuiReceivedFile = Readonly<{
 export interface SytuiRenderContext {
     readonly events: readonly SytuiInteractionReceipt[];
     readonly interaction: SytuiInteractionSnapshot;
-    readonly measuredScrollFor?: PublicTypes.SytuiMeasuredScrollLookup;
     readonly previousFrame: PublicTypes.SytuiCellFrame | null;
     readonly reason: SytuiRenderReason;
     readonly width?: number;
@@ -11357,70 +11343,6 @@ export interface UILifecycleMotion {
 export type UILifecycleMotionPhase = UIStyle | Readonly<{
     readonly style: UIStyle;
 }>;
-
-### UIMeasuredScroll
-export interface UIMeasuredScroll {
-    readonly commit: UIMeasuredScrollCommit;
-    readonly target: UIMeasuredScrollTarget;
-}
-
-### UIMeasuredScrollCommit
-export interface UIMeasuredScrollCommit {
-    readonly transaction: string;
-    readonly sessionGeneration: string;
-    readonly sceneRevision: string;
-    readonly rootEpoch: string;
-    readonly columns: number;
-    readonly rows: number;
-    readonly geometry?: Readonly<{
-        readonly witness?: Readonly<{
-            readonly transaction: string;
-            readonly sessionGeneration: string;
-            readonly sceneRevision: string;
-            readonly rootEpoch: string;
-            readonly columns: number;
-            readonly rows: number;
-        }>;
-        readonly placements: readonly Readonly<{
-            readonly node: string;
-            readonly generation: string;
-            readonly nativeNode: string;
-            readonly owner?: string | null;
-            readonly nativeOwner?: string | null;
-            readonly visible?: boolean;
-            readonly isOverlay?: boolean;
-            readonly rect?: Readonly<{
-                readonly row?: number;
-                readonly height: number;
-            }>;
-            readonly contentRect: Readonly<{
-                readonly row?: number;
-                readonly height: number;
-            }>;
-            readonly scrollExtent: Readonly<{
-                readonly height: number;
-            }>;
-            readonly scrollOffset: Readonly<{
-                readonly rows: number;
-            }>;
-            readonly visibleChildAnchor?: Readonly<{
-                readonly child: UIMeasuredScrollTarget;
-                readonly intraChildRow: number;
-                readonly viewportRow: number;
-            }> | null;
-        }>[];
-    }>;
-}
-
-### UIMeasuredScrollLookup
-export type UIMeasuredScrollLookup = (publicNodeId: string) => UIMeasuredScroll | null;
-
-### UIMeasuredScrollTarget
-export interface UIMeasuredScrollTarget {
-    readonly node: string;
-    readonly generation: string;
-    readonly nativeNode: string;
-}
 
 ### UIPaintStyle
 export interface UIPaintStyle {

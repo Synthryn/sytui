@@ -11,7 +11,6 @@ import type {
   UIActionContext as JsxActionContext,
   UIViewport as JsxViewport,
 } from "../src/jsx/index.ts";
-import { useRenderContext } from "../src/react/index.ts";
 
 declare const facadeViewport: FacadeViewport;
 declare const jsxViewport: JsxViewport;
@@ -20,28 +19,14 @@ const viewportFromJsx: FacadeViewport = jsxViewport;
 
 declare const facadeRenderContext: FacadeRenderContext;
 declare const jsxRenderContext: JsxRenderContext;
-// The facade context narrows the host-neutral measured-scroll commit to the native one,
-// so only its direction toward the host-neutral context holds; the rest is shared.
 const renderContextFromFacade: JsxRenderContext = facadeRenderContext;
-const renderContextFromJsx: Omit<FacadeRenderContext, "measuredScrollFor"> = jsxRenderContext;
+const renderContextFromJsx: FacadeRenderContext = jsxRenderContext;
 
-// A facade app names its context type once; `nativeFrame` exists only on the native applied
-// commit, so reading it from the hook result needs no cast. The default stays host-neutral.
-const hostRenderContext = useRenderContext<FacadeRenderContext>();
-const hostNativeFrame = hostRenderContext.measuredScrollFor?.("1")?.commit.nativeFrame;
-type HostNeutralCommit = NonNullable<
-  ReturnType<NonNullable<ReturnType<typeof useRenderContext>["measuredScrollFor"]>>
->["commit"];
-expectTypeOf<HostNeutralCommit>().not.toHaveProperty("nativeFrame");
-expectTypeOf<
-  NonNullable<ReturnType<NonNullable<FacadeRenderContext["measuredScrollFor"]>>>["commit"]
->().toHaveProperty("nativeFrame");
 
 declare const facadeAppRenderContext: FacadeAppRenderContext;
 declare const jsxAppRenderContext: JsxAppRenderContext;
 const appRenderContextFromFacade: JsxAppRenderContext = facadeAppRenderContext;
-const appRenderContextFromJsx: Omit<FacadeAppRenderContext, "measuredScrollFor"> =
-  jsxAppRenderContext;
+const appRenderContextFromJsx: FacadeAppRenderContext = jsxAppRenderContext;
 
 type ActionContextWithoutLifecycle = Omit<FacadeActionContext, "signal">;
 declare const facadeActionContext: ActionContextWithoutLifecycle;
@@ -49,7 +34,6 @@ declare const jsxActionContext: JsxActionContext;
 const actionContextFromFacade: JsxActionContext = facadeActionContext;
 const actionContextFromJsx: ActionContextWithoutLifecycle = jsxActionContext;
 
-void hostNativeFrame;
 void viewportFromFacade;
 void viewportFromJsx;
 void renderContextFromFacade;

@@ -15,7 +15,6 @@ import { EventDispatcher } from "../src/core/interaction-events.ts";
 import { FocusManager } from "../src/core/interaction-focus.ts";
 import { HitTester } from "../src/core/interaction-pointer.ts";
 
-import { createNativeMeasuredScrollContext } from "../src/native-facade-context.ts";
 import {
   handleNativeFacadeCommitAcknowledged,
   flushPendingNativePublications,
@@ -389,13 +388,6 @@ describe("native facade motion integration", () => {
   it("defers applied motion evidence until its matching semantic commit", async () => {
     const fixture = interactionFixture();
     const context = motionContext();
-    const measuredContext = createNativeMeasuredScrollContext();
-    measuredContext.recordArtifacts(fixture.artifacts);
-    measuredContext.acceptedCommitCallbacks.onAcceptedAppliedCommit(
-      appliedMotionCommit("1", context, 0, 0),
-    );
-    const staleLookup = measuredContext.forViewport({ columns: 80, rows: 24 });
-    expect(staleLookup("1")).not.toBeNull();
     const pendingCommits = new Map<string, NativeFacadePendingCommit>([
       ["1", { bytes: Uint8Array.of(9), context, artifacts: fixture.artifacts }],
     ]);
@@ -411,10 +403,7 @@ describe("native facade motion integration", () => {
       pendingCommits,
       pendingPublications,
       kind: "motion",
-      onAcceptedMotionCommit: measuredContext.acceptedCommitCallbacks.onAcceptedMotionCommit,
     });
-    expect(staleLookup("1")).toBeNull();
-    expect(measuredContext.forViewport({ columns: 80, rows: 24 })("1")).toBeNull();
     expect(pendingPublications).toHaveLength(1);
     expect(fixture.routeBridge.evidenceRevision).toBeNull();
 
@@ -429,9 +418,7 @@ describe("native facade motion integration", () => {
       pendingCommits,
       pendingPublications,
       kind: "reconciliation",
-      onAcceptedAppliedCommit: measuredContext.acceptedCommitCallbacks.onAcceptedAppliedCommit,
     });
-    expect(measuredContext.forViewport({ columns: 80, rows: 24 })("1")).toBeNull();
     expect(fixture.routeBridge.evidenceRevision).toBe("1");
 
     flushPendingNativePublications(
@@ -468,11 +455,6 @@ describe("native facade motion integration", () => {
       artifacts: fixture.artifacts,
       pendingCommits: nextPending,
       kind: "reconciliation",
-      onAcceptedAppliedCommit: measuredContext.acceptedCommitCallbacks.onAcceptedAppliedCommit,
-    });
-    expect(measuredContext.forViewport({ columns: 80, rows: 24 })("1")).toMatchObject({
-      commit: { transaction: "3" },
-      target: { node: "1" },
     });
 
     fixture.routeBridge.close();
