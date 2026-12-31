@@ -1,6 +1,7 @@
 import { createContext, createElement, useContext, type ReactElement, type ReactNode } from "react";
 import { isSafeAppLinkUri, isSafeHyperlinkUri } from "../../core/link-policy.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
+import { isOpenable } from "../../terminal-services/open-address.ts";
 import type { MarkdownClasses } from "./markdown-defaults.ts";
 
 /** What the inline renderer needs besides the tree. */
@@ -31,8 +32,10 @@ function MarkdownAnchor({ href, title, className, kind, children }: AnchorProps)
       className,
       href,
       ...(title === "" ? {} : { title }),
-      // Without a handler a link does nothing from the keyboard, so Tab skips it.
-      ...(open === undefined ? { tabIndex: -1 } : { onClick: () => open(href) }),
+      // Without a handler a press opens a web or mail address; Tab skips a link it cannot open.
+      ...(open === undefined
+        ? { tabIndex: isOpenable(href) ? 0 : -1 }
+        : { onClick: () => open(href) }),
       "data-markdown": kind,
     },
     children,

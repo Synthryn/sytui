@@ -1,5 +1,6 @@
 import { BORDER_CLASS_NAME, OVERRIDES } from "../../jsx/class-names.ts";
 import { ReactHostError } from "../host-props.ts";
+import { isOpenable, openAddress } from "../../terminal-services/open-address.ts";
 import { isTextContent } from "./props.ts";
 import { webClassName, type WebRewrite } from "./web-preset.ts";
 
@@ -275,6 +276,12 @@ function lower(
   if (type === "img") out.children = typeof props.alt === "string" ? props.alt : "";
   if (type === "a" && props.href === undefined) delete out.role;
   if (type === "a" && props.href !== undefined) out.tabIndex ??= 0;
+  // As in a browser, a link with no handler of its own opens its address. Any other address
+  // leaves the press to what is around the link.
+  const { href } = props;
+  if (type === "a" && typeof href === "string" && out.onPress === undefined && isOpenable(href)) {
+    out.onPress = (): void => void openAddress(href);
+  }
   if (type === "form" && typeof props.onSubmit === "function") {
     out.onKeyDown = submitOnEnter(props);
     delete out.onSubmit;

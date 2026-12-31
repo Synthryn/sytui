@@ -28,8 +28,7 @@ export interface LinkProps extends RenderProps<LinkRenderProps>, NoClickProps {
   id?: string;
   /**
    * The address. A terminal that opens hyperlinks gets it with the text (`hyperlinks` run option);
-   * a press still calls `onPress`. Where text is drawn as pixels the terminal sees no link, so
-   * without an `onPress` a press opens a web or mail address itself (not over SSH).
+   * without an `onPress` a press opens a web or mail address on this machine (not over SSH).
    */
   href?: string;
   isDisabled?: boolean;
@@ -83,7 +82,7 @@ export function Link(props: LinkProps): ReactElement {
   };
   const drawsText = useDrawing() === "pixels";
   const { href: address, onPress } = merged;
-  const opensItself = onPress === undefined && address !== undefined && drawsText;
+  const opensItself = onPress === undefined && address !== undefined;
   const { pressProps, isPressed } = usePress({
     ...merged,
     isDisabled,

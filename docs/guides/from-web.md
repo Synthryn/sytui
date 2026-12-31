@@ -2,21 +2,21 @@
 
 You write React and Tailwind, and there is no DOM, no browser layout and no CSS cascade to lean on.
 
-| On the web                       | In SyTUI                                                                         |
-| -------------------------------- | -------------------------------------------------------------------------------- |
-| Pixels                           | Cells: a spacing step is half a column, `rem` is 2 columns by 1 row              |
-| Padding and height make a button | `Button` comes sized; choose [`size`](sizing.md), do not add padding or height   |
-| `onChange={(event) => ...}`      | `onChange={(value) => ...}`                                                      |
-| Nothing has focus at load        | The first control has focus without a ring; the first Tab shows it               |
-| White space collapses            | Kept, except where text shares a line with inline elements                       |
-| `<a href>` opens the page        | It is a focusable link; `onClick` runs, the terminal may open an OSC 8 hyperlink |
-| `<input type="checkbox">`        | `Checkbox`                                                                       |
-| `<select>`                       | `Select`                                                                         |
-| `<dialog>`                       | `Dialog` in `Modal`                                                              |
-| `<svg>`, `<canvas>`, `<video>`   | Refused; `Icon`, `Canvas` and `Image`                                            |
-| Stylesheet selectors             | Classes on the element; see [the CSS you can write](css.md)                      |
-| Font sizes everywhere            | Only with Kitty graphics; cells have one size                                    |
-| Blur, blending, transforms       | Partly or not at all: [Limitations](../limitations.md)                           |
+| On the web                       | In SyTUI                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------ |
+| Pixels                           | Cells: a spacing step is half a column, `rem` is 2 columns by 1 row            |
+| Padding and height make a button | `Button` comes sized; choose [`size`](sizing.md), do not add padding or height |
+| `onChange={(event) => ...}`      | `onChange={(value) => ...}`                                                    |
+| Nothing has focus at load        | The first control has focus without a ring; the first Tab shows it             |
+| White space collapses            | Kept, except where text shares a line with inline elements                     |
+| `<a href>` opens the page        | Without `onClick`, a press opens a web or mail address; not over SSH           |
+| `<input type="checkbox">`        | `Checkbox`                                                                     |
+| `<select>`                       | `Select`                                                                       |
+| `<dialog>`                       | `Dialog` in `Modal`                                                            |
+| `<svg>`, `<canvas>`, `<video>`   | Refused; `Icon`, `Canvas` and `Image`                                          |
+| Stylesheet selectors             | Classes on the element; see [the CSS you can write](css.md)                    |
+| Font sizes everywhere            | Only with Kitty graphics; cells have one size                                  |
+| Blur, blending, transforms       | Partly or not at all: [Limitations](../limitations.md)                         |
 
 ```tsx
 import { useState } from "react";
