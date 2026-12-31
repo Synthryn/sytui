@@ -143,7 +143,8 @@ document:
   as in the DOM. `modifiers` is a list of `"shift"`, `"alt"`, `"ctrl"`, `"meta"`, `"super"` and
   `"hyper"` (`ctrl`, not `control`). `shiftKey`, `ctrlKey`, `altKey` and `metaKey` are booleans as
   in the DOM. `shortcutKey` is the key to compare with a
-  shortcut: the US key when Ctrl or Alt is held on a non-Latin layout.
+  shortcut: on a non-Latin layout the US key at that position, for a plain letter and for a chord
+  with Ctrl or Alt, where the terminal names it. Compare `key` or `text` for typed text.
 - `onFocus` and `onBlur` fire on the element that gains or loses focus only; they do not
   bubble. For a container that wants to know when focus enters or leaves anything inside it
   (the DOM's `focusin`/`focusout`, or a region of a focus cycle) use `onFocusWithin` and

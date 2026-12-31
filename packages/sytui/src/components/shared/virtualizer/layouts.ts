@@ -10,6 +10,12 @@ export const OVERSCAN_PAGES = 0.5;
 /** Pages mounted ahead of a viewport that has moved: a fast scroll runs into rows before React commits. */
 export const LEAD_PAGES = 1.5;
 
+/** A fast scroll mounts as far ahead as this many further reports of the same size reach. */
+export const LEAD_STEPS = 3;
+
+/** The most a fast scroll mounts ahead. */
+export const MAX_LEAD_PAGES = 4;
+
 /** Sizes of a layout, in terminal cells. Whole numbers of at least 1 (padding at least 0). */
 export interface ListLayoutOptions {
   /** Height of one item. Default 1. */

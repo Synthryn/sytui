@@ -78,6 +78,9 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly onClick?: (event: DirectPressEvent) => void;
   readonly onKeyDown?: (event: DirectKeyEvent) => void;
   readonly onKeyUp?: (event: DirectKeyEvent) => void;
+  /** Like `onKeyDown`/`onKeyUp`, on the way down to the focused element, before theirs. */
+  readonly onKeyDownCapture?: (event: DirectKeyEvent) => void;
+  readonly onKeyUpCapture?: (event: DirectKeyEvent) => void;
   /** A wheel report over the element; the element claims it, so nothing scrolls unless the handler calls `event.scroll`. */
   readonly onWheel?: (event: DirectWheelEvent) => void;
   /** The focused element receives a paste that no `input` or `textarea` took, with its text. */

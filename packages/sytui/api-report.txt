@@ -1185,6 +1185,7 @@ export interface AppControls {
     repaint(): void;
     withTerminal<Result>(work: () => Promise<Result> | Result): Promise<Result>;
     setMouseReporting(reporting: boolean): void;
+    readonly chordPending?: () => boolean;
     readonly writeSequence: SytuiWriteSequence;
 }
 
@@ -1206,7 +1207,6 @@ export interface AppServices extends AppControls {
     readonly terminalText?: boolean;
     readonly pixelLayout?: boolean;
     readonly onTerminalReply?: (reply: TerminalReplyRecord) => boolean;
-    readonly chordPending?: () => boolean;
 }
 
 ### AppTailwindOptions
@@ -4021,6 +4021,8 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
     readonly onClick?: (event: DirectPressEvent) => void;
     readonly onKeyDown?: (event: DirectKeyEvent) => void;
     readonly onKeyUp?: (event: DirectKeyEvent) => void;
+    readonly onKeyDownCapture?: (event: DirectKeyEvent) => void;
+    readonly onKeyUpCapture?: (event: DirectKeyEvent) => void;
     readonly onWheel?: (event: DirectWheelEvent) => void;
     readonly onPaste?: (event: DirectPasteEvent) => void;
     readonly onFocus?: (event: DirectStateEvent) => void;

@@ -136,7 +136,10 @@ export interface DirectModifierKeys {
 export interface DirectKeyEvent extends DirectModifierKeys {
   readonly type: "keydown" | "keyup";
   readonly key: string;
-  /** The key to compare with a shortcut: the US key when Ctrl or Alt is held on a non-Latin layout. */
+  /**
+   * The key to compare with a shortcut: on a non-Latin layout the US key at that position, for a
+   * letter and for any chord with Ctrl or Alt. `key` and `text` stay what was typed.
+   */
   readonly shortcutKey: string;
   readonly text: string | null;
   readonly modifiers: readonly InputModifier[];

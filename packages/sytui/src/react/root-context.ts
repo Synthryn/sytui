@@ -195,6 +195,8 @@ export interface AppControls {
    * again. Calling it twice is harmless. See `SytuiApp.setMouseReporting`.
    */
   setMouseReporting(reporting: boolean): void;
+  /** True while the first strokes of a key sequence wait for the next one. */
+  readonly chordPending?: () => boolean;
   /** Writes the app's own OSC strings to the terminal, in order with frames. See `SytuiApp.writeSequence`. */
   readonly writeSequence: SytuiWriteSequence;
 }
@@ -232,8 +234,6 @@ export interface AppServices extends AppControls {
   readonly pixelLayout?: boolean;
   /** Offers the host a terminal reply; true when it answered one of the application's own queries. */
   readonly onTerminalReply?: (reply: TerminalReplyRecord) => boolean;
-  /** True while the first strokes of a key sequence wait for the next one. */
-  readonly chordPending?: () => boolean;
 }
 
 /** The inline screen of the running application, or null where no `run()` application hosts the root. */

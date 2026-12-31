@@ -46,31 +46,40 @@ describe("layoutFallbackKey", () => {
 });
 
 describe("shortcutKey", () => {
-  it("names the US key for a chord on a non-Latin layout, and the typed key everywhere else", () => {
+  it("names the US key for a letter and a chord on a non-Latin layout, and the typed key elsewhere", () => {
     expect(chordName("л", "k", "ctrl")).toBe("k");
     expect(chordName("κ", "k", "alt", "shift")).toBe("k");
-    // Typing is not a chord.
-    expect(chordName("л", "k")).toBe("л");
-    expect(chordName("л", "k", "shift")).toBe("л");
+    expect(chordName("т", "n")).toBe("n");
+    expect(chordName("Т", "n", "shift")).toBe("n");
+    // A typed symbol and an accented Latin letter are not shortcuts without a chord.
+    expect(chordName("&", "1")).toBe("&");
+    expect(chordName("é", "2")).toBe("é");
     // Dvorak keeps the printed letter.
     expect(chordName("t", "k", "ctrl")).toBe("t");
   });
 });
 
 describe("a component's key event", () => {
-  it("carries the typed character in key and the US key in shortcutKey", async () => {
+  it("carries the typed character in key and the US key in shortcutKey, and types it", async () => {
     const seen: Pick<DirectKeyEvent, "key" | "shortcutKey">[] = [];
     const onKeyDown = ({ key, shortcutKey: named }: DirectKeyEvent): void => {
       seen.push({ key, shortcutKey: named });
     };
+    const typed: string[] = [];
     const view = await render(
-      createElement("view", { focusable: true, onKeyDown }, createElement("text", null, "keys")),
+      createElement("input", { onKeyDown, onChange: (value: string) => typed.push(value) }),
     );
     await view.user.keyboard("{Tab}");
     seen.length = 0;
     // Kitty's protocol: the Russian letter on the US "k" position, with Ctrl.
     await view.user.feed("\u001b[1083::107;5u");
+    // And a plain "т" on the US "n" position.
+    await view.user.feed("\u001b[1090::110u");
     await view.unmount();
-    expect(seen).toEqual([{ key: "л", shortcutKey: "k" }]);
+    expect(seen).toEqual([
+      { key: "л", shortcutKey: "k" },
+      { key: "т", shortcutKey: "n" },
+    ]);
+    expect(typed).toEqual(["т"]);
   });
 });

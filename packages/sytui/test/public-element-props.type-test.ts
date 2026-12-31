@@ -1,4 +1,6 @@
 import type {
+  AppControls,
+  DirectKeyEvent,
   DirectLayoutEvent,
   DirectPointerEvent,
   DirectRect,
@@ -24,3 +26,9 @@ export type DivTakesLayoutChange = Assert<
   IsEqual<NonNullable<DivProps["onLayoutChange"]>, (event: DirectLayoutEvent) => void>
 >;
 export type LayoutRectIsPublic = Assert<IsEqual<DirectLayoutEvent["rect"], DirectRect>>;
+export type DivTakesKeyDownCapture = Assert<
+  IsEqual<NonNullable<DivProps["onKeyDownCapture"]>, (event: DirectKeyEvent) => void>
+>;
+export type AppControlsNamesChordPending = Assert<
+  IsEqual<NonNullable<AppControls["chordPending"]>, () => boolean>
+>;

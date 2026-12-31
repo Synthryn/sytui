@@ -12,7 +12,7 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Worker } from "node:worker_threads";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   digestIdentity,
   digestRemembered,
@@ -54,6 +54,7 @@ describe("verified digest memo", () => {
 
   afterEach(() => {
     rememberDigestsIn(undefined);
+    vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -105,6 +106,24 @@ describe("verified digest memo", () => {
     expect(withDigestMemo(memoFile, () => verify("tampered"))).toBe(
       sha256Hex(Buffer.from("tampered")),
     );
+  });
+
+  it("logs why a memo file is ignored, and nothing while there is none", () => {
+    const log = join(root, "events.jsonl");
+    vi.stubEnv("SYTUI_LOG", `warn,file=${log}`);
+    withDigestMemo(memoFile, () => verify("genuine"));
+    chmodSync(memoFile, 0o666);
+    withDigestMemo(memoFile, () => verify("genuine"));
+    const records = readFileSync(log, "utf8").trim().split("\n");
+    expect(records.map((line): unknown => JSON.parse(line))).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        event: "sytui.native.digest-memo-refused",
+        message: expect.stringContaining(
+          "is ignored: only this user may own and write it",
+        ) as unknown,
+      }),
+    ]);
   });
 
   it("is filled by the real loader and holds the native binary", () => {
