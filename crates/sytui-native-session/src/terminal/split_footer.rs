@@ -679,11 +679,14 @@ impl NativeTerminal {
         })
     }
 
-    /// Whether the footer's rows may stand elsewhere than the app knows. tmux tells of a change late, and
-    /// a pane with no room for the footer moves its rows up with each write: single cells would change a
-    /// row that has moved, and leave text there that the app never showed.
+    /// Whether the footer's rows may stand elsewhere than the app knows: single cells would change a row
+    /// that has moved, and leave text there that the app never showed. tmux tells of a change late, and
+    /// a pane with no room for the footer moves its rows up with each write. `WezTerm` moves a cursor in
+    /// the first column up a row at each new width, and wraps the rows of the footer.
     pub(crate) fn footer_rows_may_have_moved(&self) -> bool {
-        self.split_footer.as_ref().is_some_and(|footer| footer.reflow == Reflow::Tmux)
+        self.split_footer
+            .as_ref()
+            .is_some_and(|footer| matches!(footer.reflow, Reflow::Tmux | Reflow::WezTerm))
     }
 
     fn write_split_bytes(&mut self, bytes: Vec<u8>, cancel: &AtomicBool) -> BindingResult<()> {

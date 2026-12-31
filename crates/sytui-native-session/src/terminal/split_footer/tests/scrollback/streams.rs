@@ -20,11 +20,13 @@ struct Stream {
     answers: VecDeque<(usize, String)>,
     frame: usize,
     steps: Vec<String>,
+    /// The row and the column of the text cursor, if the app shows one.
+    caret: Option<(u16, u16)>,
 }
 
 impl Stream {
-    fn new(height: u16, lag: Option<usize>) -> Self {
-        let mut inline = Inline::new(false, 30, Emulated::Tmux);
+    fn new(terminal: Emulated, height: u16, lag: Option<usize>) -> Self {
+        let mut inline = Inline::new(false, 30, terminal);
         inline.write(6);
         inline.set_rows(height);
         let mut stream = Self {
@@ -36,6 +38,7 @@ impl Stream {
             answers: VecDeque::new(),
             frame: 0,
             steps: vec![format!("{height} rows, answers after {lag:?} frames")],
+            caret: None,
         };
         for _ in 0..8 {
             stream.next();
@@ -96,7 +99,12 @@ impl Stream {
                 }
             }
         }
-        frame.push_str("\x1b[?25l");
+        match self.caret {
+            Some((row, column)) => {
+                write!(frame, "\x1b[{row};{column}H\x1b[?25h").expect("text");
+            }
+            None => frame.push_str("\x1b[?25l"),
+        }
         self.drawn.extend(rows.iter().cloned());
         self.shown = rows;
         let bytes = self.inline.terminal.split_footer_frame(frame.as_bytes()).expect("footer");
@@ -114,13 +122,30 @@ impl Stream {
         self.read(b"");
     }
 
+    /// Whether `row` is one the app has drawn. `WezTerm` wraps those: a piece of one is as good there.
+    fn is_drawn(&self, row: &str) -> bool {
+        self.drawn.contains(row)
+            || (self.inline.screen.terminal == Emulated::WezTerm
+                && self.drawn.iter().any(|drawn| drawn.contains(row)))
+    }
+
+    /// The window is `columns` wide, and the app hears of it a frame later.
+    fn change_width(&mut self, columns: u16) {
+        self.steps.push(format!("{columns} columns at frame {}", self.frame));
+        self.inline.screen.resize(columns, ROWS);
+        self.next();
+        self.inline.terminal.resize(columns, ROWS).expect("resize");
+        self.inline.width = columns;
+        self.read(b"");
+    }
+
     /// Every line is there, and every other row is one the app has drawn, whole.
     fn check(&self) {
         let text = self.inline.screen.text();
         let mixed: Vec<&String> = text
             .iter()
             .filter(|row| !row.is_empty())
-            .filter(|row| !self.drawn.contains(*row) && !self.inline.written.contains(row))
+            .filter(|row| !self.is_drawn(row) && !self.inline.written.contains(row))
             .collect();
         assert!(mixed.is_empty(), "{:#?}: {mixed:#?} in {text:#?}", self.steps);
         assert_eq!(names(&self.inline.screen), self.inline.written, "{:#?}", self.steps);
@@ -133,9 +158,28 @@ fn a_pane_of_another_height_than_told_shows_no_mixed_row() {
     for lag in [Some(0), Some(3), None] {
         for seed in 0..60 {
             let mut numbers = Numbers(seed);
-            let mut stream = Stream::new(numbers.between(2, 11), lag);
+            let mut stream = Stream::new(Emulated::Tmux, numbers.between(2, 11), lag);
             for _ in 0..4 {
                 stream.change_height(numbers.between(4, 20));
+                for _ in 0..numbers.between(0, 6) {
+                    stream.next();
+                }
+            }
+        }
+    }
+}
+
+/// `WezTerm` moves a text cursor in an empty field up a row at each new width, and the app draws on until
+/// it hears of that.
+#[test]
+fn a_wezterm_of_another_width_than_told_shows_no_mixed_row() {
+    for lag in [Some(0), Some(3), None] {
+        for seed in 0..60 {
+            let mut numbers = Numbers(seed);
+            let mut stream = Stream::new(Emulated::WezTerm, 3, lag);
+            stream.caret = Some((3, 1));
+            for _ in 0..4 {
+                stream.change_width(numbers.between(20, 60));
                 for _ in 0..numbers.between(0, 6) {
                     stream.next();
                 }
