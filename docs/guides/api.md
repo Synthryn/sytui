@@ -283,7 +283,8 @@ terminal has. The names, also exported as `ICON_NAMES`:
 Define application commands once and pass the authored keymap to `run`. A
 command fires the handler that a component registered with `useAction` (from
 `@synthryn/sytui`) for the same command ID, or the matching entry of the `actions`
-option. Use `compileKeymap` (or `defineKeymap`) to validate and inspect a map
+option. Both handlers get the command's context (`UIActionContext`) and, second, the interaction,
+whose `signal` is aborted when the app starts to shut down. Use `compileKeymap` (or `defineKeymap`) to validate and inspect a map
 before starting the app.
 
 An upper-case letter means Shift plus the letter: `G` is `shift+g`, and `g g` and
