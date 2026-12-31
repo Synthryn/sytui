@@ -59,17 +59,76 @@ fn a_frame_goes_out_in_one_write_with_the_lines_printed_after_it() {
     }
 }
 
+/// The rows of the footer shown or left that have `text`.
+fn rows_with(inline: &Inline, text: &str) -> usize {
+    inline.screen.text().iter().filter(|row| row.contains(text)).count()
+}
+
+/// What is written `ms` later.
+fn written_after(inline: &mut Inline, ms: u64) -> String {
+    inline.terminal.pass_time_for_test(ms);
+    text(inline.terminal.take_output(usize::MAX).expect("output"))
+}
+
 #[test]
 fn a_frame_without_lines_goes_out_in_time() {
     let mut inline = chat(Emulated::Tmux);
-    assert_eq!(made(&mut inline, "first"), b"");
-    inline.pass(5);
-    assert_eq!(made(&mut inline, "second"), b"");
-    assert!(inline.screen.visible().iter().all(|row| !row.contains("second")));
-    // Three more: a newer frame waits no longer than the one before it would have.
-    inline.pass(3);
-    assert!(inline.screen.visible().contains(&format!("{FOOTER}second 1")));
-    assert_eq!(inline.terminal.footer_check_due_ms(), None);
+    for turn in 0..3 {
+        assert_eq!(made(&mut inline, "first"), b"");
+        assert_eq!(written_after(&mut inline, 5), "");
+        assert_eq!(made(&mut inline, &format!("second {turn}")), b"");
+        // Three more: a newer frame waits no longer than the one before it would have.
+        let output = written_after(&mut inline, 3);
+        assert_eq!(output.matches("\x1b[18t").count(), 2, "it asks: {output:?}");
+        let rows = output.split_once(FOOTER).map(|(_, rows)| rows);
+        assert!(rows.is_some_and(|rows| !rows.contains('\n')), "it scrolls nothing: {output:?}");
+        inline.read(output.as_bytes());
+        assert_eq!(rows_with(&inline, &format!("second {turn}")), usize::from(TALL));
+        assert_eq!(inline.terminal.footer_check_due_ms(), None);
+    }
+    // The app was too busy to look, and another frame comes first.
+    assert_eq!(made(&mut inline, "third"), b"");
+    let later = inline.terminal.runtime_now_ms() + 9;
+    inline.terminal.runtime_kitty_clock.set_for_test(later);
+    let output = text(made(&mut inline, "fourth"));
+    assert_eq!(output.matches("\x1b[18t").count(), 2, "it asks: {output:?}");
+}
+
+/// Lines and keys would wait for the answers.
+#[test]
+fn a_frame_without_lines_asks_nothing_of_a_tmux_that_answers_slowly() {
+    let mut inline = chat(Emulated::Tmux);
+    for (answered_after, questions) in [(60, 0), (5, 2)] {
+        inline.pass(100);
+        let probed = inline.frame(TALL, Some(1));
+        assert!(probed.ends_with(b"\x1b[18t"));
+        inline.terminal.pass_time_for_test(answered_after);
+        inline.read(&probed);
+        assert_eq!(made(&mut inline, "alone"), b"");
+        let output = written_after(&mut inline, 8);
+        assert!(output.contains("alone"));
+        assert_eq!(output.matches("\x1b[18t").count(), questions, "{answered_after} ms");
+        inline.read(output.as_bytes());
+    }
+}
+
+/// Each frame that goes down with line feeds would leave the rows the pane has no room for once more.
+#[test]
+fn frames_leave_no_row_in_a_pane_that_got_shorter_before_the_app_heard_of_it() {
+    for rows in [8, 5, 3] {
+        let mut inline = chat(Emulated::Tmux);
+        inline.commit(TALL, None);
+        inline.look_again();
+        inline.screen.resize(COLUMNS, rows);
+        for _ in 0..12 {
+            inline.commit(TALL, None);
+        }
+        inline.look_again();
+        assert_eq!(rows_with(&inline, "~"), usize::from(TALL), "{rows} rows");
+        inline.resize(COLUMNS, rows);
+        inline.paint(rows, None);
+        assert_eq!(names(&inline.screen), inline.written, "{rows} rows");
+    }
 }
 
 #[test]

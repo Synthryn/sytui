@@ -10,7 +10,8 @@
 //! all of them once the app was told a new size, until both answers are that size. Others wait for
 //! nothing, or a print every few milliseconds would keep a slow terminal from ever showing a key.
 //! Frames of a footer that may not fit a shorter pane carry a probe now and then: a question nothing
-//! waits for, whose answer only tells that there is a doubt.
+//! waits for, whose answer only tells that there is a doubt. Where tmux answers fast, those that nobody
+//! waits for ask themselves: the way down of a write that asks moves no row into the scrollback.
 //! One write goes up to the footer's top once and only down from there, so a write that is read at two
 //! sizes erases no line itself.
 //!
@@ -18,6 +19,7 @@
 //! was there. How many blank rows that leaves above the footer is measured so and not worked out from
 //! how the rows of the old one were wrapped: they are deleted later, and one too many is a printed line.
 
+mod answer;
 mod probe;
 
 use std::time::Duration;
@@ -27,6 +29,7 @@ use sytui_terminal::TerminalPlatform;
 use super::bytes::{self, PaintedRow};
 use super::place::Since;
 use super::{Above, NativeTerminal, NativeTerminalBackend, Reflow, SplitFooter};
+use answer::{answered_row, answered_size};
 use probe::Probe;
 
 type Size = (u16, u16);
@@ -117,6 +120,8 @@ pub(super) struct SizeCheck {
     /// Its answer comes before all others.
     probe: Option<Probe>,
     probe_due_ms: u64,
+    /// The last answers came in the time a frame can wait.
+    quick: bool,
     /// Answers to come that nobody waits for.
     owed: usize,
     answers: Answers,
@@ -188,6 +193,13 @@ impl SizeCheck {
     /// time, so a frame that was left out for the last answers comes first.
     pub(super) fn note_new_height(&mut self) {
         if !self.owes_frame {
+            self.note_move();
+        }
+    }
+
+    /// A frame that nobody waits for goes out: it asks where the answers come fast.
+    pub(super) fn note_idle_frame(&mut self) {
+        if self.quick {
             self.note_move();
         }
     }
@@ -723,8 +735,9 @@ impl NativeTerminal {
         if asked.open > 0 || !asked.whole {
             return true;
         }
-        let Asked { told, drawn, row, .. } = *asked;
+        let Asked { told, drawn, row, at_ms, .. } = *asked;
         check.asked = None;
+        check.quick = now.saturating_sub(at_ms) < FRAME_WAIT_MS;
         // The device has changed since: what it says is newer.
         check.pane = (size != told && told == told_now).then_some((size, told));
         check.look_again_ms = check.pane.map(|_| now.saturating_add(LOOK_AGAIN_MS));
@@ -780,25 +793,4 @@ impl NativeTerminal {
 
 fn columns_differ(first: Size, last: Size, columns: u16) -> bool {
     first.0 != columns || last.0 != columns
-}
-
-fn answered_size(record: &sytui_terminal::TerminalInputEvent) -> Option<Size> {
-    use sytui_terminal::{InputEvent, InputReplyKind};
-    let InputEvent::Reply { kind: InputReplyKind::Csi, command, payload } = &record.event else {
-        return None;
-    };
-    let (rows, columns) = payload.strip_prefix("8;").filter(|_| command == "t")?.split_once(';')?;
-    let side = |text: &str| text.parse::<u16>().ok().filter(|&side| side > 0);
-    Some((side(columns)?, side(rows)?))
-}
-
-/// The row of a cursor in the first column, from zero.
-fn answered_row(record: &sytui_terminal::TerminalInputEvent) -> Option<u16> {
-    use sytui_terminal::{InputEvent, InputReplyKind};
-    let InputEvent::Reply { kind: InputReplyKind::Csi, command, payload } = &record.event else {
-        return None;
-    };
-    let (row, column) =
-        sytui_terminal::parse_cursor_position_report(payload).filter(|_| command == "R")?;
-    if column == 1 { row.checked_sub(1) } else { None }
 }

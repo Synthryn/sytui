@@ -4,7 +4,8 @@
 //! down over its rows then moves those without room into the scrollback, drawn or blank. So lines are
 //! printed over such a footer and it is drawn again below them, all in one write that goes up once, to
 //! the footer's top or the pane's, and down once. The frame made just before a print waits a moment for
-//! it and goes out with the lines.
+//! it and goes out with the lines; one that no print follows asks for the pane's size where tmux answers
+//! fast.
 
 use std::borrow::Cow;
 use std::sync::{Arc, atomic::AtomicBool};
@@ -281,9 +282,12 @@ impl NativeTerminal {
         }
         // One that takes the place of another waits no longer than that one would have.
         let due_ms = footer.waiting_due_ms().unwrap_or(now.saturating_add(LINES_WAIT_MS));
-        footer.together.waiting =
-            (now < due_ms).then(|| Waiting { frame: Arc::from(frame), due_ms });
-        footer.together.waiting.is_some()
+        if now >= due_ms {
+            footer.check.note_idle_frame();
+            return false;
+        }
+        footer.together.waiting = Some(Waiting { frame: Arc::from(frame), due_ms });
+        true
     }
 
     /// Draw a frame that has waited long enough.
@@ -295,6 +299,9 @@ impl NativeTerminal {
         };
         let cancel = AtomicBool::new(false);
         let drawn = self.follow_footer_write(|terminal| {
+            if let Some(footer) = &mut terminal.split_footer {
+                footer.check.note_idle_frame();
+            }
             let bytes = terminal.split_footer_frame(&waiting.frame).unwrap_or_default();
             terminal.write_split_bytes(bytes, &cancel)
         });
