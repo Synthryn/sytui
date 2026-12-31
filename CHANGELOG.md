@@ -223,6 +223,7 @@ All notable changes to SyTUI are documented here. The format follows
 - a quiet small button no longer centres itself in a taller row or a column.
 - the focused day of a calendar is underlined in text mode.
 - the edge of a field is an outline on pixels, so tokens and date parts never cover it. Classes that changed it with `inset-ring-*` use `outline-*` now.
+- `ref.focus()` from a press handler scrolls to its target, for every element, as in a browser. Pass `{ preventScroll: true }` to stay where the page is scrolled.
 
 ### Fixed
 
@@ -603,6 +604,8 @@ All notable changes to SyTUI are documented here. The format follows
 - the shell's background, cursor shape and keyboard flags come back after every kind of exit.
 - text written right before `process.exit()` is printed once.
 - progress the terminal refused is not cleared at exit.
+- `ref.focus({ preventScroll: true })` is kept for text fields, and while the focus is still on the pressed control.
+- Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app that is still animating on a slow machine.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

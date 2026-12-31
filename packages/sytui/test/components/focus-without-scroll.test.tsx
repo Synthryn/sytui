@@ -76,8 +76,17 @@ describe.each(["field", "button"] as const)(
       expect(offset()).toBe(end);
     });
 
-    it("stays when a press handler moves the focus", async () => {
-      const { view, settle, offset, end } = await scrolledToEnd(kind, (target) => target.focus());
+    it("shows its whole box when a press handler moves the focus, as in a browser", async () => {
+      const { view, settle, offset } = await scrolledToEnd(kind, (target) => target.focus());
+      await view.user.press(view.getByRole("button", { name: "go" }));
+      await settle();
+      expect(offset()).toBe(0);
+    });
+
+    it("stays when a press handler moves the focus with preventScroll", async () => {
+      const { view, settle, offset, end } = await scrolledToEnd(kind, (target) =>
+        target.focus({ preventScroll: true }),
+      );
       await view.user.press(view.getByRole("button", { name: "go" }));
       await settle();
       expect(offset()).toBe(end);
