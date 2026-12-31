@@ -65,7 +65,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A `SearchField` with `onSubmit` no longer submits its `Form` on Enter. To keep that, call `submit()` of `FormStateContext` from `onSubmit`.
 - The edge of a field is an outline on pixels, so tokens and date parts never cover it. Classes that changed it with `inset-ring-*` use `outline-*` now.
 - A class that restyled the middle days of a calendar range through `data-[selected]` may now need `data-[band-middle]`.
-- With both `onClick` and `onPress` on an HTML element both run, `onClick` first; before, `onClick` was dropped without a word. Remove the one you do not want.
+- An HTML element with both names of one event runs both handlers, the DOM name first: `onClick` and `onPress`, `onMouseEnter` and `onHoverStart`, `onMouseLeave` and `onHoverEnd`, `onInput` and `onChange`. Before, the first of each pair was dropped without a word. Remove the one you do not want.
 - The contrast helpers read `red`, `yellow`, `blue` and other bare names as CSS colours; use `ansi16:red` for the terminal's colour. They also read hue units, `hwb()`, `lab()` and `lch()`.
 
 #### Keys and keymaps
@@ -140,7 +140,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - The types `Key`, `Selection` and `DirectKeyEvent`, and a list of every public name in the reference.
 - The theme colours `focus` and `focus-foreground` set the fill and text of whatever holds the keyboard focus on cells. They follow `ring` and `ring-foreground`.
 - `TextField` takes `type="password"`. It draws one bullet per character (`*` on ASCII terminals), treats the value as one word, and gives it to `onChange` and the form only: not to copies, page selections, linear mode, the accessibility tree or `selectedText`. `Input` and `<input type="password">` follow the same rules, and a password field holds up to 5,461 bytes.
-- `composeRenderProps`, as in React Aria, and `onPress` and `focusable` on HTML elements.
+- `composeRenderProps`, as in React Aria, `onPress` and `focusable` on HTML elements, and the type `DirectPressEvent`.
 - The reference names a release level for every entry point: the package root, the JSX runtimes and `testing` are public, the others beta.
 
 #### Input

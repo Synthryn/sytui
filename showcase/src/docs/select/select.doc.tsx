@@ -71,6 +71,24 @@ const Disabled = () => (
 );
 // #endregion
 
+// #region variant: Read-only
+const ReadOnly = () => (
+  <Select isReadOnly defaultSelectedKey="apple">
+    <Label>Fruit</Label>
+    <Button>
+      <SelectValue />
+      <Icon name="chevron-down" />
+    </Button>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </Select>
+);
+// #endregion
+
 // #region variant: Small
 const Small = () => (
   <Select aria-label="Fruit" size="small">
@@ -122,6 +140,25 @@ const doc: ComponentDoc = {
       Demo: Disabled,
       source: `const Disabled = () => (
   <Select isDisabled>
+    <Label>Fruit</Label>
+    <Button>
+      <SelectValue />
+      <Icon name="chevron-down" />
+    </Button>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </Select>
+);`,
+    },
+    {
+      title: "Read-only",
+      Demo: ReadOnly,
+      source: `const ReadOnly = () => (
+  <Select isReadOnly defaultSelectedKey="apple">
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
