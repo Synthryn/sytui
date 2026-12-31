@@ -51,6 +51,7 @@ import {
 } from "./menu-state.ts";
 import type { SubmenuItemProps } from "./submenu-trigger.ts";
 import { inNestedOverlay } from "../shared/focus-scope.ts";
+import { useRowClassName } from "../shared/lost-fills.ts";
 
 export interface MenuRenderProps extends RenderValues {
   /** The menu has no items. */
@@ -224,7 +225,7 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
     style: itemProps.style,
     children: itemProps.children,
     values,
-    defaultClassName: MENU_ITEM_CLASS_NAME,
+    defaultClassName: useRowClassName(MENU_ITEM_CLASS_NAME),
   });
   const host: Record<string, unknown> = {
     ...selectable.itemProps,

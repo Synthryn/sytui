@@ -3,15 +3,16 @@ import { useNoColor } from "../../react/root-context.ts";
 
 /**
  * Brackets round a button's label, where nothing else shows it: without colour the fill that gives a
- * button its shape is gone, and a filled control one row tall keeps its fill under keyboard focus
- * (`focused`), so that a destructive button still looks like one. They are decoration, so they stay out
+ * button its shape is gone. `marked` asks for them with colour too: a filled control one row tall
+ * keeps its fill under keyboard focus, so that a destructive button still looks like one, and a quiet
+ * fill is lost in 16 colours (see `useLostFills`). They are decoration, so they stay out
  * of the accessible name. `inPadding`: the button has its default box, which is positioned, and the
  * brackets stand in its side padding, so that its width does not change. In a box of an author's own
  * they stand beside the label.
  */
-export function useBrackets(children: ReactNode, inPadding: boolean, focused: boolean): ReactNode {
+export function useBrackets(children: ReactNode, inPadding: boolean, marked: boolean): ReactNode {
   const noColor = useNoColor();
-  return noColor || focused ? bracketed(children, inPadding) : children;
+  return noColor || marked ? bracketed(children, inPadding) : children;
 }
 
 export function bracketed(children: ReactNode, inPadding: boolean): ReactNode {

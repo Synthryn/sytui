@@ -69,6 +69,7 @@ import {
 } from "./tree-collection.ts";
 import { TREE_ITEM_CLASS_NAME, type TreeItemProps, type TreeItemRenderProps } from "./tree-item.ts";
 import type { TreeItemContentProps } from "./tree-item-content.ts";
+import { useRowClassName } from "../shared/lost-fills.ts";
 
 export interface TreeRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -178,7 +179,7 @@ const TreeRow = memo(function TreeRow(props: {
     className: itemProps.className,
     style: itemProps.style,
     values,
-    defaultClassName: TREE_ITEM_CLASS_NAME,
+    defaultClassName: useRowClassName(TREE_ITEM_CLASS_NAME),
   });
   const inner = useRenderProps({ children: body.children, values });
   const { className, style, children: _children, ...data } = resolved;

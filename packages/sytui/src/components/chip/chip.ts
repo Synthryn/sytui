@@ -1,7 +1,10 @@
-import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
+import { cn } from "../../jsx/class-names.ts";
+import { createElement, Fragment, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { Button } from "../button/button.ts";
 import { Icon } from "../icon/icon.ts";
+import { bracketed } from "../shared/brackets.ts";
+import { LOST_HOVER, useLostFills } from "../shared/lost-fills.ts";
 import { CENTRED, focusRing, useControl } from "../shared/control.ts";
 import type { PressEvent } from "../shared/events.ts";
 import { useLocale } from "../shared/i18n.ts";
@@ -51,11 +54,14 @@ export function Chip(props: ChipProps): ReactElement {
   const refProp = useRefProp(props);
   const ring = focusRing(useControl("small"));
   const { locale } = useLocale();
+  // A chip is its fill alone: where 16 colours lose it, brackets give the shape.
+  const lost = useLostFills();
+  const pressable = lost ? `${PRESSABLE} ${LOST_HOVER}` : PRESSABLE;
   const resolved = useRenderProps<ChipRenderProps>({
     className,
     children,
     values: { isDisabled },
-    defaultClassName: CHIP,
+    defaultClassName: lost ? cn(CHIP, "relative rounded-none") : CHIP,
   });
   const label =
     onPress === undefined
@@ -64,10 +70,25 @@ export function Chip(props: ChipProps): ReactElement {
           slot: null,
           isDisabled,
           onPress,
-          look: `${PRESSABLE} grow px-2 ${ring}`,
+          look: `${pressable} grow px-2 ${ring}`,
           children: resolved.children,
         });
   const remove = chipString(locale, "remove");
+  const removal =
+    onRemove === undefined
+      ? null
+      : createElement(
+          Button,
+          {
+            slot: null,
+            isDisabled,
+            onPress: onRemove,
+            "aria-label": typeof children === "string" ? `${remove} ${children}` : remove,
+            look: `${pressable} pe-2 ${ring}`,
+          },
+          createElement(Icon, { name: "close" }),
+        );
+  const parts = createElement(Fragment, null, label, removal);
   return createElement(
     "div",
     toIntrinsicProps({
@@ -79,19 +100,6 @@ export function Chip(props: ChipProps): ReactElement {
       children: undefined,
       "data-slot": "chip",
     }),
-    label,
-    onRemove === undefined
-      ? null
-      : createElement(
-          Button,
-          {
-            slot: null,
-            isDisabled,
-            onPress: onRemove,
-            "aria-label": typeof children === "string" ? `${remove} ${children}` : remove,
-            look: `${PRESSABLE} pe-2 ${ring}`,
-          },
-          createElement(Icon, { name: "close" }),
-        ),
+    lost ? bracketed(parts, true) : parts,
   );
 }

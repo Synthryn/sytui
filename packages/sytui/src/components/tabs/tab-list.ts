@@ -28,6 +28,7 @@ import {
   type StyleProp,
 } from "../shared/props-render.ts";
 import { TAB_CLASS_NAME, type TabProps } from "./tab.ts";
+import { LOST_HOVER, useLostFills } from "../shared/lost-fills.ts";
 import { ControlSizeContext, focusRing, useControl, type TextSize } from "../shared/control.ts";
 import { TabsContext, type TabsValue } from "./tabs.ts";
 
@@ -78,6 +79,7 @@ function TabRow(props: {
     [props.isDisabled, state.selectionManager],
   );
   const control = useControl(undefined);
+  const lost = useLostFills();
   const item = useListItem({
     manager,
     node,
@@ -85,7 +87,7 @@ function TabRow(props: {
     isTabStop: props.tabStopKey === node.key,
     ref: props.itemRef,
     onFocusedLayout: props.onFocusedLayout,
-    defaultClassName: `${TAB_CLASS_NAME} ${focusRing(control)} ${control.box} ${control.padding}`,
+    defaultClassName: `${TAB_CLASS_NAME} ${focusRing(control)} ${control.box} ${control.padding}${lost ? ` ${LOST_HOVER}` : ""}`,
   });
   const { children, ...resolved } = item.resolved;
   return createElement(

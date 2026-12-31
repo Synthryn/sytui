@@ -1,9 +1,12 @@
+import { cn } from "../../jsx/class-names.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useRefProp } from "../shared/utils.ts";
 import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { variants, type VariantProps } from "../shared/variants.ts";
 import { CENTRED } from "../shared/control.ts";
+import { bracketed } from "../shared/brackets.ts";
+import { useLostFills } from "../shared/lost-fills.ts";
 
 const badge = variants({
   base: `${CENTRED} h-4 w-fit rounded-full px-2`,
@@ -32,11 +35,13 @@ export interface BadgeProps extends VariantProps<typeof badge> {
 export function Badge(props: BadgeProps): ReactElement {
   const { variant, className, children } = props;
   const refProp = useRefProp(props);
+  // A secondary badge is its fill alone: where 16 colours lose it, brackets give the shape.
+  const bare = useLostFills() && variant === "secondary";
   const resolved = useRenderProps({
     className,
-    children,
+    children: bare ? bracketed(children, true) : children,
     values: {},
-    defaultClassName: badge({ variant }),
+    defaultClassName: bare ? cn(badge({ variant }), "relative rounded-none") : badge({ variant }),
   });
   return createElement(
     "div",

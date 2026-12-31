@@ -1,3 +1,5 @@
+import { LOST_HOVER, useLostFills } from "../shared/lost-fills.ts";
+import { bracketed } from "../shared/brackets.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
@@ -87,6 +89,7 @@ function TagRow(props: {
   const row = useRef<DirectHandle | null>(null);
   const ref = useMergedRefs<DirectHandle>(row, props.itemRef);
   const control = useControl(props.size);
+  const lost = useLostFills();
   const item = useListItem({
     manager: state.selectionManager,
     node,
@@ -98,7 +101,7 @@ function TagRow(props: {
     focus: () => {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
-    defaultClassName: `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box.replace(` ${control.radius}`, "")} ${control.padding} rounded-full`,
+    defaultClassName: `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box.replace(` ${control.radius}`, "")} ${control.padding} rounded-full${lost ? ` relative ${LOST_HOVER} data-[selected]:data-[disabled]:inverse` : ""}`,
   });
   const { children, ...resolved } = item.resolved;
   const { remove } = props;
@@ -124,6 +127,14 @@ function TagRow(props: {
     },
   });
   const name = tagProps["aria-label"] ?? (node.textValue || undefined);
+  // Only a selected tag keeps a fill in 16 colours; brackets give the others their shape.
+  const bare = lost && (!item.values.isSelected || item.values.isDisabled);
+  const cell = createElement(
+    "div",
+    // Named like its tag: the sign of its remove button is the button's, not the cell's.
+    { role: "gridcell", "aria-label": name, className: TAG_CELL_CLASS_NAME },
+    createElement(Provider, { values: [buttons] }, content(children)),
+  );
   return createElement(
     "div",
     toIntrinsicProps({
@@ -142,12 +153,7 @@ function TagRow(props: {
       role: "row",
       ref: item.ref,
     }),
-    createElement(
-      "div",
-      // Named like its tag: the sign of its remove button is the button's, not the cell's.
-      { role: "gridcell", "aria-label": name, className: TAG_CELL_CLASS_NAME },
-      createElement(Provider, { values: [buttons] }, content(children)),
-    ),
+    bare ? bracketed(cell, true) : cell,
   );
 }
 
