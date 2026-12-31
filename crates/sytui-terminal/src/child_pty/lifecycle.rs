@@ -8,14 +8,14 @@ use std::thread::{self, JoinHandle};
 
 use crate::{ChildVtFeed, ChildVtModel, ChildVtNotices, ChildVtParser, TerminalSize};
 
+#[cfg(windows)]
+use super::conpty::ConptyChildPtySpawner;
 use super::io::{
     ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReaderControl, ChildPtyResizer,
     ChildPtySpawner, ReaderControl, decrement_buffered, read_child_pty, spawn_child_pty_task,
 };
 #[cfg(unix)]
 use super::process::PosixChildPtySpawner;
-#[cfg(not(unix))]
-use super::process::unsupported_platform_name;
 use super::shutdown::{
     ConstructionPermit, acquire_construction_permit, finish_construction_cleanup,
     spawn_process_cleanup,
@@ -143,9 +143,9 @@ pub struct ChildPty {
 impl ChildPty {
     /// Open a native child PTY on the current platform.
     ///
-    /// On Windows, ConPTY is intentionally not guessed or emulated by this
-    /// boundary; callers receive [`ChildPtyError::UnsupportedPlatform`] before
-    /// any PTY or child ownership is established.
+    /// macOS and Linux use a POSIX terminal, Windows a pseudo console (`ConPTY`, Windows 10
+    /// version 1809 or newer). Elsewhere, and on an older Windows, callers receive
+    /// [`ChildPtyError::UnsupportedPlatform`] before any PTY or child ownership is established.
     ///
     /// # Errors
     ///
@@ -153,15 +153,18 @@ impl ChildPty {
     pub fn spawn(options: ChildPtyOptions) -> Result<Self, ChildPtyError> {
         #[cfg(unix)]
         {
-            let spawner = PosixChildPtySpawner;
-            Self::spawn_with(options, &spawner)
+            Self::spawn_with(options, &PosixChildPtySpawner)
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            Self::spawn_with(options, &ConptyChildPtySpawner)
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             drop(options);
             Err(ChildPtyError::UnsupportedPlatform {
-                platform: unsupported_platform_name(),
-                capability: "POSIX PTY (ConPTY is not admitted)",
+                platform: "this platform",
+                capability: "a pseudo-terminal",
             })
         }
     }

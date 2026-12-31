@@ -225,6 +225,19 @@ pub enum ChildPtyError {
     },
     /// The direct command is empty, oversized, or contains a NUL byte.
     InvalidCommand,
+    /// Windows runs a batch file through `cmd.exe`, which has no safe form for a quote, a percent
+    /// sign or a control character.
+    UnsafeBatchArgument {
+        /// The argument that holds one, counted from 1; 0 is the batch file's own path.
+        index: usize,
+    },
+    /// The arguments together are longer than Windows, or `cmd.exe`, passes on.
+    CommandLineLimit {
+        /// UTF-16 units needed.
+        actual: usize,
+        /// UTF-16 units possible.
+        maximum: usize,
+    },
     /// The requested dimensions are zero or outside model bounds.
     InvalidDimensions(TerminalSize),
     /// A reader/output/model limit is invalid.
@@ -278,6 +291,14 @@ impl fmt::Display for ChildPtyError {
                 write!(f, "child PTY is unsupported on {platform}: {capability} unavailable")
             }
             Self::InvalidCommand => f.write_str("child PTY command is invalid"),
+            Self::UnsafeBatchArgument { index } => write!(
+                f,
+                "argument {index} of a batch file holds a quote, a percent sign or a control \
+                 character, which cmd.exe could run as a command; start the program itself instead"
+            ),
+            Self::CommandLineLimit { actual, maximum } => {
+                write!(f, "child PTY command line is {actual} characters long (maximum {maximum})")
+            }
             Self::InvalidDimensions(size) => {
                 write!(f, "invalid child PTY dimensions {}x{}", size.columns, size.rows)
             }

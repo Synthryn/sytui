@@ -20,8 +20,12 @@ pub(super) use super::shutdown::{
 };
 pub(super) use super::{CHILD_PTY_POLL_INTERVAL, hold_test_construction_serial};
 
+mod command_line;
+mod console_records;
 mod construction;
+mod environment;
 mod input;
 mod process;
+mod queued_writer;
 mod reader;
 mod replies;
