@@ -192,11 +192,15 @@ impl NativeTerminal {
         }
         // Answers given up on may still come first; the end of the question is told apart from them.
         let earlier = self.status_queries.open.len().saturating_add(self.status_queries.given_up);
-        // One that does answer is waited for as over a slow route.
-        let slow_route = self.paces_motion || self.footer_was_answered();
+        // One that does answer is waited for as over a slow route, less what it has had already.
+        let slow_route = if self.paces_motion {
+            Some(SLOW_ROUTE_EXIT_WAIT)
+        } else {
+            self.footer_answer_wait(SLOW_ROUTE_EXIT_WAIT)
+        };
         if let super::NativeTerminalBackend::Physical { session, .. } = &mut self.backend {
-            if slow_route {
-                session.expect_replies_within(SLOW_ROUTE_EXIT_WAIT);
+            if let Some(wait) = slow_route {
+                session.expect_replies_within(wait);
             }
             session.ask_closing_question(earlier);
         }

@@ -1,5 +1,7 @@
 //! The question behind frames of a tall footer, which holds nothing back.
 
+use std::time::Duration;
+
 use super::*;
 
 const QUESTION: &[u8] = b"\x1b[18t";
@@ -54,4 +56,34 @@ fn a_probe_finds_a_pane_that_got_shorter_before_the_app_hears_of_it() {
         inline.paint(TALL, None);
         assert_eq!(names(&inline.screen), inline.written, "{rows} rows");
     }
+}
+
+/// A tmux that has stopped answering would otherwise hold the shell up for a second at each exit.
+#[test]
+fn a_closing_app_waits_less_for_a_tmux_that_is_silent_already() {
+    let most = Duration::from_secs(1);
+    let mut inline = chat();
+    assert_eq!(inline.terminal.footer_answer_wait(most), Some(most));
+    let probed = inline.frame(TALL, None);
+    assert!(probed.ends_with(QUESTION));
+    inline.terminal.pass_time_for_test(600);
+    let left = Some(Duration::from_millis(400));
+    assert_eq!(inline.terminal.footer_answer_wait(most), left);
+    inline.terminal.end_footer_answers();
+    assert_eq!(inline.terminal.footer_answer_wait(most), left);
+    // The answer comes after all: the terminal is only slow.
+    inline.read(&probed);
+    assert_eq!(inline.terminal.footer_answer_wait(most), Some(most));
+}
+
+#[test]
+fn a_closing_app_does_not_take_a_tmux_that_never_answered_for_a_slow_one() {
+    let mut inline = Inline::new(false, 3, Emulated::Tmux);
+    inline.terminal =
+        footer_of(COLUMNS, ROWS, SplitFooterSettings { rows: 3, ..Default::default() });
+    answer(&mut inline.terminal, "tmux 3.8a");
+    inline.tells = Tells::Nothing;
+    inline.write(1);
+    inline.terminal.end_footer_answers();
+    assert_eq!(inline.terminal.footer_answer_wait(Duration::from_secs(1)), None);
 }
