@@ -33,6 +33,7 @@ import {
   type NativeInputDeadlineState,
 } from "./native-input-deadline.ts";
 import { eventsReceipt, nativeEventsReceipt } from "./host-node-read-receipts.ts";
+import { retryWhileNativeBackpressured } from "./native-backpressure.ts";
 import { feedEscapeWindowSegments } from "./native-input-parts.ts";
 import { inputArrivalRanges } from "./stdio-utils.ts";
 
@@ -507,7 +508,10 @@ export class NodeHostReader {
       }
       const ingressEpoch = this.#nativeInputIngressEpoch;
       const ingressToken = this.#nativeInputIngressToken;
-      const nativeResult = await this.trackNativeInputAdmission(() => nativeInputIngress.eof?.());
+      const nativeResult = await this.admitWhenRoom(
+        () => nativeInputIngress.eof?.(),
+        () => this.canContinueNativeInput(nativeInputIngress, ingressEpoch, ingressToken),
+      );
       if (!this.canContinueNativeInput(nativeInputIngress, ingressEpoch, ingressToken)) {
         return this.inactiveInputReceipt();
       }
@@ -643,7 +647,10 @@ export class NodeHostReader {
     ) {
       return undefined;
     }
-    const result = await this.trackNativeInputAdmission(() => ingress.advanceInput?.(generation));
+    const result = await this.admitWhenRoom(
+      () => ingress.advanceInput?.(generation),
+      () => this.canContinueNativeInput(ingress, epoch, token),
+    );
     if (!this.canContinueNativeInput(ingress, epoch, token)) return undefined;
     clearNativeInputDeadline(this.#nativeDeadline);
     refreshNativeInputDeadline(this.#nativeDeadline, ingress, timestamp);
@@ -749,6 +756,24 @@ export class NodeHostReader {
 
   private inactiveInputError(): NodeTerminalHostError {
     return new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
+  }
+
+  /**
+   * A full native queue refuses `operation` unchanged and drains, so it is asked again until it is
+   * taken. Undefined where the ingress has gone meanwhile.
+   */
+  private async admitWhenRoom<Value>(
+    operation: () => Value,
+    canContinue: () => boolean,
+  ): Promise<Awaited<Value> | undefined> {
+    try {
+      return await this.trackNativeInputAdmission(() =>
+        retryWhileNativeBackpressured(operation, canContinue),
+      );
+    } catch (cause: unknown) {
+      if (!canContinue()) return undefined;
+      throw cause;
+    }
   }
 
   private trackNativeInputAdmission<Value>(
