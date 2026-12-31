@@ -193,3 +193,22 @@ for (const app of ["start", "idle", "frame", "mouse"]) {
     );
   }
 }
+
+for (const [reads, begin] of [
+  ["reads", start],
+  ["stopped reading", startStopped],
+]) {
+  test(
+    `SIGTERM sets the line mode back when the close takes too long, on a terminal that ${reads}`,
+    { skip },
+    async (t) => {
+      const run = await begin(t, "late");
+      run.end("SIGTERM");
+      await run.until(() => !run.alive(), "the app never ended");
+      run.terminal.resume();
+      await run.until(() => run.output().includes("left:"), "the shell never went on");
+      assert.ok(run.output().includes("status:143."), run.output().slice(-300));
+      assert.match(run.output(), /line mode:same/u);
+    },
+  );
+}

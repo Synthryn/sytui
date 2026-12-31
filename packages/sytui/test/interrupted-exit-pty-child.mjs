@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
 import process from "node:process";
-import { createElement as h, useState } from "react";
+import { createElement as h, useEffect, useState } from "react";
 import { run, useApp } from "@synthryn/sytui";
 import { fillTerminal } from "./support/fill-terminal.mjs";
 import { until } from "./support/until.mjs";
@@ -9,9 +9,14 @@ import { until } from "./support/until.mjs";
 // An app that is told to end while it is behind. APP says why: `slow` works on every key for a
 // while; the terminal of the others takes no further byte once they are asked to fill it, `idle`
 // has nothing to write then, `frame` a frame and `mouse` the mouse modes. The terminal of `start`
-// takes nothing before the app even starts.
+// takes nothing before the app even starts. `late` is too busy to close in the time a signal gives.
 const { APP, SIDECAR } = process.env;
 const KEY_MS = 100;
+const LATE_MS = 4_000;
+const work = (milliseconds) => {
+  const done = performance.now() + milliseconds;
+  while (performance.now() < done);
+};
 const record = (event) => appendFileSync(SIDECAR, `${event}\n`);
 
 let app;
@@ -21,14 +26,17 @@ function Screen() {
   app = useApp();
   const [keys, setKeys] = useState("");
   type = setKeys;
+  useEffect(() => {
+    // After the app's own listener, which starts the close. Once: the signal is raised again to end it.
+    if (APP === "late") process.once("SIGTERM", () => work(LATE_MS));
+  }, []);
   return h(
     "div",
     {
       focusable: true,
       autoFocus: true,
       onKeyDown: (event) => {
-        const done = performance.now() + (APP === "slow" ? KEY_MS : 0);
-        while (performance.now() < done);
+        if (APP === "slow") work(KEY_MS);
         record(`key:${event.key}`);
         setKeys((before) => before + event.key);
       },

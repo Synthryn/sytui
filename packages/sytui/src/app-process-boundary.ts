@@ -1,5 +1,6 @@
 import { startTimer, type Timer } from "./runtime/timers.ts";
 import { TerminalAppError } from "./host/app-error.ts";
+import { restoreNativeConsole } from "./host/native-loader.ts";
 import type {
   SytuiOwnedProcessHooks,
   SytuiProcessFailureEvent,
@@ -82,6 +83,12 @@ export function installInterruptHandlers(
         try {
           removeInterruptHandlers(processHooks, installed);
         } finally {
+          // The signal ends the process without its `exit` listeners.
+          try {
+            restoreNativeConsole();
+          } catch {
+            // The process ends either way, and its terminal may be what is stuck.
+          }
           processHooks.raise(strongest);
         }
       },

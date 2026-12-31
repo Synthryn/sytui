@@ -8,7 +8,7 @@
 use std::io::{self, Read, Stdin, Stdout, Write};
 use std::os::fd::AsFd;
 use std::sync::Arc;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
@@ -66,6 +66,30 @@ struct PosixState {
     alternate_screen: bool,
     /// How long a mode-control write waits with no byte accepted before it fails.
     control_write_window: Duration,
+}
+
+/// The line mode and input flags from before raw mode, while it is on. Apart from the state, which
+/// stays locked while a write waits for the terminal.
+static ORIGINAL_MODE: Mutex<Option<(Termios, OFlags)>> = Mutex::new(None);
+
+fn keep_original_mode(mode: Option<(Termios, OFlags)>) {
+    *ORIGINAL_MODE.lock().unwrap_or_else(PoisonError::into_inner) = mode;
+}
+
+/// Put back the line mode and input flags from before raw mode, for a process that ends without
+/// closing its session. Does nothing when raw mode is off. Writes nothing, and is safe to call
+/// while a write is blocked.
+///
+/// # Errors
+///
+/// Returns the operating-system error when the terminal refuses them.
+pub fn restore_console() -> io::Result<()> {
+    let original = ORIGINAL_MODE.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let Some((termios, flags)) = original else { return Ok(()) };
+    let input = io::stdin();
+    restore_termios(&input, &termios)?;
+    fcntl_setfl(&input, flags)?;
+    Ok(())
 }
 
 /// Byte IO backed by the process's POSIX standard streams.
@@ -257,8 +281,12 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         }
         let mut raw = state.original_termios.clone();
         raw.make_raw();
+        keep_original_mode(Some((state.original_termios.clone(), state.original_flags)));
         // Not after the queued output: a terminal that stopped reading never drains it.
-        tcsetattr(&state.input, OptionalActions::Now, &raw).map_err(|_| PlatformError::Failed)?;
+        if tcsetattr(&state.input, OptionalActions::Now, &raw).is_err() {
+            keep_original_mode(None);
+            return Err(PlatformError::Failed);
+        }
         state.raw_mode = true;
         state.replies_due = Instant::now() + STARTUP_REPLY_WINDOW;
         let mut flags = state.original_flags;
@@ -266,6 +294,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         if fcntl_setfl(&state.input, flags).is_err() {
             if tcsetattr(&state.input, OptionalActions::Now, &state.original_termios).is_ok() {
                 state.raw_mode = false;
+                keep_original_mode(None);
             }
             return Err(PlatformError::Failed);
         }
@@ -287,11 +316,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
             }
             _ => std::thread::sleep(state.replies_due.saturating_duration_since(Instant::now())),
         }
-        restore_termios(&state.input, &state.original_termios)
-            .map_err(|_| PlatformError::Failed)?;
-        fcntl_setfl(&state.input, state.original_flags).map_err(|_| PlatformError::Failed)?;
-        state.raw_mode = false;
-        Ok(())
+        leave_raw_mode(&mut state).map_err(|_| PlatformError::Failed)
     }
 
     fn expect_replies_within(&mut self, window: Duration) {
@@ -539,6 +564,14 @@ fn hung_up(descriptor: impl AsFd) -> bool {
         && descriptors[0].revents().contains(PollFlags::HUP)
 }
 
+fn leave_raw_mode(state: &mut PosixState) -> Result<(), Errno> {
+    restore_termios(&state.input, &state.original_termios)?;
+    fcntl_setfl(&state.input, state.original_flags)?;
+    state.raw_mode = false;
+    keep_original_mode(None);
+    Ok(())
+}
+
 /// Restore the saved terminal mode and discard unread input.
 ///
 /// `TCSAFLUSH` also waits for queued output to drain, which never ends on a
@@ -576,12 +609,7 @@ fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>, lease: &Arc<Terminal
         true
     };
     let raw_mode = if state.raw_mode {
-        let termios = restore_termios(&state.input, &state.original_termios).is_ok();
-        let flags = termios && fcntl_setfl(&state.input, state.original_flags).is_ok();
-        if flags {
-            state.raw_mode = false;
-        }
-        flags
+        leave_raw_mode(&mut state).is_ok()
     } else {
         true
     };
