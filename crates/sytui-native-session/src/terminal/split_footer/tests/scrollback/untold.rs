@@ -1,0 +1,373 @@
+//! Writes a terminal reads at a size the app has yet to hear of, or never does.
+
+use super::super::super::bytes;
+use super::resizes::{doubled, print};
+use super::*;
+
+/// These wrap or drop rows before the app hears of a new size, and take lines back from the scrollback.
+const TOLD_LATE: [Emulated; 2] = [Emulated::Ghostty, Emulated::WezTerm];
+
+/// A shorter screen hides the first rows of a tall footer, and a taller one shows them again. They
+/// are erased once.
+#[test]
+fn a_frame_read_by_a_screen_that_is_tall_again_keeps_the_line_above() {
+    for terminal in TOLD_LATE {
+        for anchor_cursor in ANCHORS {
+            let mut inline = Inline::new(anchor_cursor, 1, terminal);
+            inline.write(4);
+            inline.set_rows(6);
+            inline.resize(COLUMNS, 5);
+            inline.screen.resize(COLUMNS, ROWS);
+            inline.paint(5, None);
+            inline.resize(COLUMNS, ROWS);
+            inline.paint(6, None);
+            assert_eq!(names(&inline.screen), inline.written, "{terminal:?} {anchor_cursor}");
+        }
+    }
+}
+
+/// A print read by a shorter screen pushes the footer's last rows off its foot. A screen that gets
+/// shorter still then drops blank rows there, and hides none of the footer's first ones.
+#[test]
+fn a_print_that_pushed_the_last_row_off_a_shorter_screen_keeps_every_line() {
+    for terminal in TOLD_LATE {
+        for count in [1, 2, 3] {
+            let mut inline = Inline::new(false, 0, terminal);
+            inline.set_rows(6);
+            inline.caret_column = 1;
+            inline.paint_blank(Some(0));
+            inline.screen.resize(COLUMNS, 7);
+            inline.write(count);
+            inline.resize(COLUMNS, 5);
+            inline.paint_blank(None);
+            inline.resize(COLUMNS, ROWS);
+            inline.paint_blank(None);
+            assert_eq!(names(&inline.screen), inline.written, "{terminal:?}, {count} lines");
+        }
+    }
+}
+
+/// A terminal that got narrower has wrapped the footer when it reads a print.
+#[test]
+fn a_print_read_by_a_narrower_screen_keeps_every_line() {
+    for terminal in [Emulated::Ghostty, Emulated::WezTerm, Emulated::Kitty] {
+        for caret in [None, Some(0), Some(1)] {
+            for (count, prints_first) in [(1, false), (3, false), (1, true), (3, true)] {
+                let mut inline = Inline::new(false, 3, terminal);
+                inline.write(6);
+                inline.paint(3, caret);
+                inline.screen.resize(25, ROWS);
+                inline.write(count);
+                if prints_first {
+                    inline.tell_device(25, ROWS);
+                    inline.write(1);
+                }
+                inline.resize(25, ROWS);
+                inline.paint(3, caret);
+                inline.write(1);
+                let shown = names(&inline.screen);
+                let case = format!("{terminal:?}, {caret:?}, {count} lines, {prints_first}");
+                assert_eq!(shown, inline.written, "{case}");
+            }
+        }
+    }
+}
+
+/// The app hears only of the last of two new heights. The footer is still there, so nothing goes into
+/// the scrollback for a new one, also where the size is the one the app knows.
+#[test]
+fn a_height_the_app_never_heard_of_leaves_no_second_footer() {
+    for emulated in [Emulated::Ghostty, Emulated::WezTerm, Emulated::Kitty] {
+        for heights in [[24, 24, 24], [24, 20, 24], [16, 24, 24]] {
+            let mut inline = Inline::new(false, 24, emulated);
+            inline.resize(79, 24);
+            inline.set_rows(8);
+            inline.paint(8, None);
+            print(&mut inline, 30);
+            inline.paint(8, None);
+            let before = inline.screen.text();
+
+            for rows in heights {
+                inline.rest();
+                let same = inline.terminal.told_dimensions() == (79, rows);
+                inline.screen.resize(79, 8);
+                inline.screen.resize(79, rows);
+                inline.terminal.resize(79, rows).expect("resize");
+                if same {
+                    let cancel = AtomicBool::new(false);
+                    inline.terminal.replay_modes(true, &cancel).expect("replay");
+                }
+                inline.drain();
+                inline.paint(8, None);
+            }
+            // Kitty has blank rows below the footer then, which the next lines take.
+            let mut after = inline.screen.text();
+            after
+                .truncate(after.iter().rposition(|row| !row.is_empty()).map_or(0, |last| last + 1));
+            assert_eq!(after, before, "{emulated:?} {heights:?}");
+            print(&mut inline, 3);
+            inline.check();
+            inline.assert_one_footer();
+        }
+    }
+}
+
+/// The terminal device has the new size a moment before the app is told of it, and a write reads it
+/// there. The news is no other size then, and the footer is where that write put it.
+#[test]
+fn a_print_made_for_a_height_before_the_app_is_told_leaves_no_blank_rows() {
+    for emulated in [Emulated::Ghostty, Emulated::WezTerm, Emulated::Kitty] {
+        let mut inline = Inline::new(false, 24, emulated);
+        inline.resize(79, 24);
+        inline.set_rows(8);
+        inline.paint(8, None);
+        print(&mut inline, 30);
+        for rows in [16, 12, 9] {
+            inline.paint(8, None);
+            inline.reshape(79, rows);
+            print(&mut inline, 1);
+            inline.terminal.resize(79, rows).expect("resize");
+            inline.drain();
+            inline.paint(8, None);
+            print(&mut inline, 2);
+            inline.check();
+            inline.assert_one_footer();
+        }
+    }
+}
+
+/// A line printed right before the screen gets as short as the footer leaves no second footer, whether
+/// Kitty reads it before or after that.
+#[test]
+fn a_kitty_that_gets_as_short_as_its_footer_after_a_print_leaves_no_second_one() {
+    for late in [false, true] {
+        for (height, rows, most) in [(8, 8, 1), (8, 9, 2), (5, 7, 3)] {
+            for lines in 1..=most {
+                let mut inline = Inline::new(false, 24, Emulated::Kitty);
+                inline.resize(79, 24);
+                inline.set_rows(height);
+                inline.paint(height, None);
+                inline.write(30);
+                inline.paint(height, None);
+                let printed: Vec<String> = (0..lines).map(|_| inline.line("item")).collect();
+                let cancel = AtomicBool::new(false);
+                inline.terminal.write_above(&printed, &cancel).expect("write above");
+                let output = inline.terminal.take_output(usize::MAX).expect("output");
+                if late {
+                    inline.screen.resize(79, rows);
+                }
+                inline.read(&output);
+                inline.resize(79, rows);
+                inline.paint(height, None);
+                inline.write(2);
+                let at = format!("late {late}, {height} on {rows} rows, {lines} lines");
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+                // Lines that were on their way push one row off the shorter screen themselves.
+                let left = doubled(&inline, usize::from(height));
+                assert!(left <= usize::from(late), "{at}: {left} rows of an old footer");
+            }
+        }
+    }
+}
+
+/// Ghostty reads a write in parts and can get shorter between any two. The app hears of that later, and
+/// draws and prints on until then. Blank rows below the cursor go first, those of the footer too.
+#[test]
+fn a_ghostty_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
+    for print in [false, true] {
+        for (height, caret) in [(8, None), (8, Some(7)), (5, None), (5, Some(1)), (3, Some(0))] {
+            for rows in [8, 6, 5, 3] {
+                for more in [1, 6] {
+                    let mut part = 0;
+                    loop {
+                        let mut inline = Inline::new(false, 3, Emulated::Ghostty);
+                        inline.write(12);
+                        inline.set_rows(height);
+                        inline.paint(height, caret);
+                        let bytes = if print {
+                            let lines = [inline.line("item"), inline.line("item")];
+                            let cancel = AtomicBool::new(false);
+                            inline.terminal.write_above(&lines, &cancel).expect("write above");
+                            inline.terminal.take_output(usize::MAX).expect("output")
+                        } else {
+                            inline.frame(height, caret)
+                        };
+                        if part > bytes.len() {
+                            break;
+                        }
+                        let (head, tail) = bytes.split_at(part);
+                        inline.screen.apply(head);
+                        inline.screen.resize(COLUMNS, rows);
+                        inline.read(tail);
+                        inline.write(more);
+                        inline.paint(height, caret);
+                        inline.write(1);
+                        inline.resize(COLUMNS, rows);
+                        inline.paint(height.min(rows), None);
+                        inline.write(1);
+                        let at = format!(
+                            "print {print}, {height} rows, caret {caret:?}, {part} bytes read at \
+                             {rows}, {more} lines"
+                        );
+                        assert_eq!(names(&inline.screen), inline.written, "{at}");
+                        // Lines that go over rows of the footer then are alone on theirs, but for one whose
+                        // row was erased just before the cursor lost its place.
+                        let text = inline.screen.text();
+                        let shared = inline.written.iter().find(|line| !text.contains(line));
+                        assert!(shared.is_none() || head.ends_with(b"\x1b[K"), "{at}: {text:#?}");
+                        part += tail.first().map_or(1, |_| bytes::token_length(tail).min(9));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Frames of pictures leave the footer's rows blank. Those the app sends before it hears of a shorter
+/// screen push no more rows into the scrollback than Ghostty did.
+#[test]
+fn a_picture_footer_too_tall_for_a_ghostty_that_got_shorter_adds_no_blank_rows() {
+    for caret in [None, Some(7)] {
+        let after = |late_frames: usize| {
+            let mut inline = Inline::new(false, 3, Emulated::Ghostty);
+            inline.write(12);
+            inline.set_rows(8);
+            inline.paint_blank(caret);
+            inline.screen.resize(COLUMNS, 5);
+            for _ in 0..late_frames {
+                inline.paint_blank(caret);
+            }
+            inline.resize(COLUMNS, 5);
+            inline.write(2);
+            assert_eq!(names(&inline.screen), inline.written, "caret {caret:?}");
+            inline.screen.text()
+        };
+        let without = after(0);
+        assert_eq!(after(1), without, "caret {caret:?}");
+        assert_eq!(after(3), without, "caret {caret:?}");
+    }
+}
+
+#[test]
+fn a_ghostty_that_gets_shorter_while_it_reads_a_frame_of_pictures_keeps_every_line() {
+    for (height, caret) in [(8, None), (8, Some(7)), (8, Some(2)), (3, None), (3, Some(0))] {
+        for rows in [8, 5, 3] {
+            let mut part = 0;
+            loop {
+                let mut inline = Inline::new(false, 3, Emulated::Ghostty);
+                inline.write(12);
+                inline.set_rows(height);
+                inline.paint_blank(caret);
+                let frame = caret.map_or("\x1b[2J\x1b[H\x1b[?25l".to_owned(), |row| {
+                    format!("\x1b[2J\x1b[H\x1b[{};{}H\x1b[?25h", row + 1, inline.caret_column)
+                });
+                let bytes =
+                    inline.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
+                if part > bytes.len() {
+                    break;
+                }
+                let (head, tail) = bytes.split_at(part);
+                inline.screen.apply(head);
+                inline.screen.resize(COLUMNS, rows);
+                inline.read(tail);
+                inline.write(2);
+                inline.paint_blank(caret);
+                inline.resize(COLUMNS, rows);
+                inline.write(1);
+                let at = format!("{height} rows, caret {caret:?}, {part} bytes read at {rows}");
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+                part += tail.first().map_or(1, |_| bytes::token_length(tail).min(9));
+            }
+        }
+    }
+}
+
+/// Kitty takes lines back from the scrollback for the rows a wrapped footer frees. On a screen that is
+/// wide again and has not told so the footer was not wrapped, and those lines need the same room.
+#[test]
+fn a_kitty_that_is_wide_again_untold_keeps_the_lines_it_takes_back() {
+    for (height, narrow) in [(3, 24), (3, 12), (5, 24), (8, 30)] {
+        for prints in [0, 1, 4] {
+            for shrinks in [false, true] {
+                let mut inline = Inline::new(false, 3, Emulated::Kitty);
+                inline.write(12);
+                inline.set_rows(height);
+                inline.paint(height, None);
+                inline.resize(narrow, ROWS);
+                inline.write(prints);
+                inline.resize(narrow, ROWS - 1);
+                inline.screen.resize(COLUMNS, ROWS);
+                if shrinks {
+                    inline.set_rows(height - 1);
+                }
+                inline.write(1);
+                inline.resize(COLUMNS, ROWS);
+                inline.paint(height, None);
+                inline.write(1);
+                let at = format!("{height} rows, {narrow} columns, {prints} lines, {shrinks}");
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+            }
+        }
+    }
+}
+
+/// The text cursor is in an empty field, on a row of the footer without a cell. Kitty leaves it on its
+/// screen row there while the rows a narrower screen wraps move, whatever row the field is on.
+#[test]
+fn a_caret_on_a_blank_row_loses_no_line_when_kitty_narrows() {
+    for anchor_cursor in ANCHORS {
+        for shell in STARTS {
+            for (field, column) in [(1, 1), (2, 3), (3, 40)] {
+                let mut inline = Inline::new(anchor_cursor, shell, Emulated::Kitty);
+                inline.write(1);
+                let row = "~".to_owned() + &"-".repeat(30);
+                inline.set_rows(3);
+                let mut frame = "\x1b[2J\x1b[H".to_owned();
+                for at in (1..=3).filter(|&at| at != field) {
+                    write!(frame, "\x1b[{at};1H{row}").expect("a string takes text");
+                }
+                write!(frame, "\x1b[{field};{column}H\x1b[?25h").expect("a string takes text");
+                inline.paint_changes(&frame);
+                inline.resize(18, ROWS + 1);
+                inline.paint(3, None);
+                assert_eq!(
+                    names(&inline.screen),
+                    inline.written,
+                    "{field} {:#?}",
+                    inline.screen.text()
+                );
+            }
+        }
+    }
+}
+
+/// Without autowrap, what a frame writes past the edge goes over the last cell. Whether that shows something
+/// matters in terminals that wrap a row by its text. tmux wraps it by what was written.
+#[test]
+fn what_a_frame_writes_past_the_edge_of_a_tmux_pane_changes_no_later_write() {
+    let later = |past_the_edge: &str| {
+        let mut inline = Inline::new(false, 3, Emulated::Tmux);
+        inline.write(6);
+        let blank = " ".repeat(usize::from(COLUMNS) - 1);
+        let row = format!("{FOOTER}{blank}{past_the_edge}");
+        let frame = format!("\x1b[2J\x1b[H{row}\x1b[2;1H{row}\x1b[3;1H{row}\x1b[?25l");
+        inline.send_frame(&frame).expect("frame");
+        inline.drain();
+        let mut bytes = Vec::new();
+        for columns in [25, 60, COLUMNS] {
+            inline.screen.resize(columns, ROWS);
+            for told in [false, true] {
+                if told {
+                    inline.terminal.resize(columns, ROWS).expect("resize");
+                }
+                let line = inline.line("item");
+                inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+                let output = inline.terminal.take_output(usize::MAX).expect("output");
+                inline.read(&output);
+                bytes.push(String::from_utf8(output).expect("text"));
+            }
+        }
+        bytes
+    };
+    assert_eq!(later("  "), later(" x"));
+}

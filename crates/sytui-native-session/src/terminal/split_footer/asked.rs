@@ -128,8 +128,8 @@ pub(super) struct SizeCheck {
     /// Its answer comes before all others.
     probe: Option<Probe>,
     probe_due_ms: u64,
-    /// The last answers came in the time a frame can wait.
-    quick: bool,
+    /// How long the last answers took.
+    took_ms: Option<u64>,
     /// Answers to come that nobody waits for.
     owed: usize,
     answers: Answers,
@@ -240,7 +240,7 @@ impl SizeCheck {
 
     /// A frame that nobody waits for goes out: it asks where the answers come fast.
     pub(super) fn note_idle_frame(&mut self) {
-        if self.quick {
+        if self.took_ms.is_some_and(|took| took < FRAME_WAIT_MS) {
             self.note_move();
         }
     }
@@ -730,7 +730,7 @@ impl NativeTerminal {
         }
         let Asked { told, drawn, row, at_ms, .. } = *asked;
         check.asked = None;
-        check.quick = now.saturating_sub(at_ms) < FRAME_WAIT_MS;
+        check.took_ms = Some(now.saturating_sub(at_ms));
         // The device has changed since: what it says is newer.
         check.pane = (size != told && told == told_now).then_some((size, told));
         check.look_again_ms = check.pane.map(|_| now.saturating_add(LOOK_AGAIN_MS));

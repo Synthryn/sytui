@@ -12,6 +12,7 @@ mod draw;
 mod overlay;
 mod place;
 mod rewrite;
+mod settle;
 #[cfg(test)]
 pub(crate) mod tests;
 

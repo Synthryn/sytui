@@ -20,6 +20,7 @@ mod refusals;
 mod resizes;
 mod streams;
 mod together;
+mod untold;
 
 const COLUMNS: u16 = 40;
 const ROWS: u16 = 12;
