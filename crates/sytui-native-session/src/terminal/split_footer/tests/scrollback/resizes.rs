@@ -815,3 +815,32 @@ fn a_ghostty_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
         }
     }
 }
+
+/// Kitty takes lines back from the scrollback for the rows a wrapped footer frees. On a screen that is
+/// wide again and has not told so the footer was not wrapped, and those lines need the same room.
+#[test]
+fn a_kitty_that_is_wide_again_untold_keeps_the_lines_it_takes_back() {
+    for (height, narrow) in [(3, 24), (3, 12), (5, 24), (8, 30)] {
+        for prints in [0, 1, 4] {
+            for shrinks in [false, true] {
+                let mut inline = Inline::new(false, 3, Emulated::Kitty);
+                inline.write(12);
+                inline.set_rows(height);
+                inline.paint(height, None);
+                inline.resize(narrow, ROWS);
+                inline.write(prints);
+                inline.resize(narrow, ROWS - 1);
+                inline.screen.resize(COLUMNS, ROWS);
+                if shrinks {
+                    inline.set_rows(height - 1);
+                }
+                inline.write(1);
+                inline.resize(COLUMNS, ROWS);
+                inline.paint(height, None);
+                inline.write(1);
+                let at = format!("{height} rows, {narrow} columns, {prints} lines, {shrinks}");
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+            }
+        }
+    }
+}

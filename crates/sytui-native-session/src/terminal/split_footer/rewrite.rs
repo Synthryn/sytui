@@ -4,7 +4,7 @@ use sytui_terminal::KittyScrollGuard;
 
 use super::bytes::{self, Cell, csi};
 use super::place::Reflow;
-use super::{Above, Arc, BEGIN_SYNCHRONIZED, END_SYNCHRONIZED, SplitFooter, unscroll};
+use super::{Above, Arc, BEGIN_SYNCHRONIZED, END_SYNCHRONIZED, SplitFooter, give_back};
 
 impl SplitFooter {
     /// Swap the `replaced` rows right above the footer for `lines[kept..]`, leaving history alone.
@@ -93,7 +93,7 @@ impl SplitFooter {
             }
             let gap = freed.unwrap_or(0);
             if self.reflow == Reflow::Kitty {
-                unscroll(&mut out, gap);
+                give_back(&mut out, gap, height);
             } else {
                 self.spare = gap.min(rows - height);
             }

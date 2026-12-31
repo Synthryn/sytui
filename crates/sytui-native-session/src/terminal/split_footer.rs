@@ -278,11 +278,11 @@ impl SplitFooter {
             // it, or else the freed rows are kept for what is written next.
             let freed = before - after;
             if self.reflow == Reflow::Kitty {
-                unscroll(&mut out, freed);
+                give_back(&mut out, freed, after);
             } else {
                 self.spare = self.spare.saturating_add(freed).min(size.1 - after);
+                csi(&mut out, u32::from(freed), 'B');
             }
-            csi(&mut out, u32::from(freed), 'B');
         }
         out.push(b'\r');
         out.extend_from_slice(b"\x1b[0m");
@@ -434,6 +434,17 @@ impl SplitFooter {
 fn unscroll(out: &mut Vec<u8>, rows: u16) {
     if rows > 0 {
         out.extend_from_slice(format!("\x1b[{rows}+T").as_bytes());
+    }
+}
+
+/// Have `rows` lines from the scrollback take rows at the top of a footer of `rows` and `height` more that
+/// is erased, and go down to the first of those left. The cursor is on the first of all. One wrapped to
+/// more rows than the screen has of it by now would push lines off the foot: those go up first.
+fn give_back(out: &mut Vec<u8>, rows: u16, height: u16) {
+    if rows > 0 {
+        bytes::reserve(out, rows + height, false);
+        unscroll(out, rows);
+        csi(out, u32::from(rows), 'B');
     }
 }
 

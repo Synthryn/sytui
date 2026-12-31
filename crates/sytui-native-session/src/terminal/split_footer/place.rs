@@ -1,7 +1,7 @@
 //! Where the footer stands on the screen, and how it is found again after the terminal resized.
 
 use super::bytes::{self, Cell, PaintedRow, csi};
-use super::{Above, CLEAR_BELOW, SplitFooter, unscroll};
+use super::{Above, CLEAR_BELOW, SplitFooter, give_back, unscroll};
 
 /// What the terminal does with the footer's rows and the cursor when its size changes.
 ///
@@ -607,7 +607,13 @@ impl SplitFooter {
     pub(super) fn home_after_resize(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let (columns, rows) = size;
         self.come_down(out);
-        if let Some(top) = self.top_after_shrink(size) {
+        // A cursor that rests on the footer's last row is still there, and the way up from it is right on
+        // a screen that has become taller again and has not told so too.
+        let rests_below = self
+            .placed
+            .map(|(_, old_rows)| self.height(old_rows))
+            .is_some_and(|height| self.cursor.row + 1 == height && height <= self.since.shortest);
+        if let Some(top) = self.top_after_shrink(size).filter(|_| !rests_below) {
             out.extend_from_slice(format!("\x1b[{top};1H").as_bytes());
         } else if self.cursor_may_have_left(size) {
             bytes::to_foot(out);
@@ -718,7 +724,7 @@ impl SplitFooter {
         // A footer the rewrap made taller than the screen has rows of its own at the end of the
         // scrollback, which must not come back.
         if self.reflow == Reflow::Kitty && taken <= rows {
-            unscroll(out, freed);
+            give_back(out, freed, height);
         } else {
             self.spare = self.spare.saturating_add(freed).min(rows - height);
         }
