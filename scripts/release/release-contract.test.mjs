@@ -469,7 +469,7 @@ void test("rejects no-op and partial critical release scripts", () => {
       for (const mutation of [
         { path: packageManifestPath, name: "@synthryn/sytui", script: "test" },
         { path: packageManifestPath, name: "@synthryn/sytui", script: "build" },
-        { path: showcaseManifestPath, name: "sytui-showcase", script: "test" },
+        { path: showcaseManifestPath, name: "@synthryn/sytui-showcase", script: "test" },
       ]) {
         const manifest = JSON.parse(readFileSync(mutation.path, "utf8"));
         const originalScripts = { ...manifest.scripts };
@@ -499,7 +499,7 @@ void test("rejects repointed workspace links and extra internal lock edges", () 
     },
     {
       mutate: (lockfile) => {
-        lockfile.importers["packages/sytui"].dependencies["sytui-showcase"] = {
+        lockfile.importers["packages/sytui"].dependencies["@synthryn/sytui-showcase"] = {
           specifier: "0.0.0",
           version: "link:../../showcase",
         };

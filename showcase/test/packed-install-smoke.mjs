@@ -48,7 +48,7 @@ const execFileAsync = promisify(execFile);
 const showcaseDirectory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repositoryDirectory = path.resolve(showcaseDirectory, "..");
 const packageDirectories = ["packages/sytui", "showcase"];
-const packagedClosureNames = Object.freeze(["@synthryn/sytui", "sytui-showcase"]);
+const packagedClosureNames = Object.freeze(["@synthryn/sytui", "@synthryn/sytui-showcase"]);
 const runtime = readRuntime();
 const GIT_COMMAND = trustedCommand("git");
 const TAR_COMMAND = trustedCommand("tar");
@@ -864,7 +864,7 @@ async function main() {
 
     const probe = `
       import { createElement } from "react";
-      import { COMPONENT_DOCS, Showcase, filterDocs } from "sytui-showcase";
+      import { COMPONENT_DOCS, Showcase, filterDocs } from "@synthryn/sytui-showcase";
       import { Button, componentThemeCss, run, useRenderContext } from "@synthryn/sytui";
       import { render } from "@synthryn/sytui/testing";
 
@@ -872,7 +872,7 @@ async function main() {
         if (typeof value !== "function") throw new Error("packed public export is not callable");
       }
       const nodeModulesUrl = new URL("node_modules/", import.meta.url).href;
-      for (const packageName of ["sytui-showcase", "@synthryn/sytui", "@synthryn/sytui/testing"]) {
+      for (const packageName of ["@synthryn/sytui-showcase", "@synthryn/sytui", "@synthryn/sytui/testing"]) {
         const resolved = await import.meta.resolve(packageName);
         if (!resolved.startsWith(nodeModulesUrl)) {
           throw new Error("packed consumer resolved outside its local node_modules");

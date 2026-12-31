@@ -4,10 +4,12 @@
 //
 //   npm-stage.mjs natives --out=DIR [--source=SHA]   pack the built native/<cell> packages
 //   npm-stage.mjs main --out=DIR [--require-all]     pack @synthryn/sytui over the natives in DIR
-//   npm-stage.mjs verify --out=DIR                   install into a clean consumer and draw a frame
+//   npm-stage.mjs showcase --out=DIR                 build and pack @synthryn/sytui-showcase
+//   npm-stage.mjs verify --out=DIR                   install into a clean consumer, draw a frame
+//                                                    and the showcase's pages
 //   npm-stage.mjs publish --out=DIR --tag=TAG [--registry=URL] [--dry-run] [--provenance]
 //
-// `natives` and `main` accept `--registry=URL` to pin `publishConfig` to a private registry.
+// `natives`, `main` and `showcase` accept `--registry=URL` to pin `publishConfig` to a private registry.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -30,7 +32,9 @@ import { withNativeOptionalDependencies } from "../../packages/sytui/scripts/nat
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const HOST = join(ROOT, "packages/sytui");
+const SHOWCASE = join(ROOT, "showcase");
 const MAIN_NAME = "@synthryn/sytui";
+const SHOWCASE_NAME = "@synthryn/sytui-showcase";
 export const PUBLISHED_CELLS = Object.freeze([
   "darwin-arm64",
   "darwin-x64",
@@ -55,7 +59,9 @@ function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", stdio: "pipe", ...options });
   if (result.error !== undefined) throw result.error;
   if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(" ")} failed:\n${result.stdout}${result.stderr}`);
+    // Inherited output is on the terminal already, and null here.
+    const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+    throw new Error(`${command} ${args.join(" ")} failed:\n${output}`);
   }
   return result.stdout;
 }
@@ -81,7 +87,7 @@ function stagedManifest(manifest, { registry, source, natives = [] }) {
   // A package manager skips an optional dependency whose `engines` refuse the running Node, and
   // pnpm keeps it skipped after Node changes. The main package states the range, and loading
   // names it, so the platform packages must always install.
-  if (manifest.name !== MAIN_NAME) delete staged.engines;
+  if (PUBLISHED_CELLS.some((cell) => manifest.name === nativeName(cell))) delete staged.engines;
   return withNativeOptionalDependencies(staged, natives, manifest.version);
 }
 
@@ -207,9 +213,43 @@ async function stageMain(out, { requireAll, ...options }) {
   );
 }
 
+/** Packs the showcase as it is built; the licence is the repository's. */
+export function packShowcase(out, options = {}) {
+  pack(SHOWCASE, out, options, {
+    generate: (work) => cpSync(join(ROOT, "LICENSE"), join(work, "LICENSE")),
+  });
+}
+
+// Built here: `build:typescript` covers the packages only, and empties the showcase's output.
+function stageShowcase(out, options) {
+  npm(["run", "build"], { cwd: SHOWCASE });
+  packShowcase(out, options);
+}
+
+/** Draws every application page of the showcase imported from `specifier`: they read their source. */
+export const showcaseProbe = (specifier) => `
+const { createElement } = await import("react");
+const { componentThemeCss } = await import("${MAIN_NAME}");
+const { render } = await import("${MAIN_NAME}/testing");
+const { APP_PAGES, Showcase } = await import(${JSON.stringify(specifier)});
+for (const page of APP_PAGES) {
+  const view = await render(createElement(Showcase, { initialSlug: page.slug }), {
+    columns: 100,
+    rows: 32,
+    tailwind: { theme: componentThemeCss() },
+  });
+  if (view.queryByRole("document", { name: page.name }) === null) {
+    throw new Error(\`the showcase did not draw its \${page.name} page\`);
+  }
+  await view.unmount();
+}`;
+
 function verify(out) {
   const { version, devDependencies } = readJson(join(HOST, "package.json"));
   const file = (name) => `file:${resolve(out, tarballName(name, version))}`;
+  if (!existsSync(join(out, tarballName(SHOWCASE_NAME, version)))) {
+    throw new Error(`the ${SHOWCASE_NAME}@${version} tarball is missing in ${out}`);
+  }
   const consumer = mkdtempSync(join(tmpdir(), "sytui-npm-consumer-"));
   try {
     // The tarballs are on no registry yet, so platform packages resolve to their files.
@@ -224,8 +264,13 @@ function verify(out) {
         name: "sytui-consumer",
         private: true,
         type: "module",
-        dependencies: { [MAIN_NAME]: file(MAIN_NAME), react: devDependencies.react },
-        overrides,
+        dependencies: {
+          [MAIN_NAME]: file(MAIN_NAME),
+          [SHOWCASE_NAME]: file(SHOWCASE_NAME),
+          react: devDependencies.react,
+        },
+        // The showcase's own pin of the main package resolves to the tarball as well.
+        overrides: { ...overrides, [MAIN_NAME]: `$${MAIN_NAME}` },
       }),
     );
     npm(["install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"], {
@@ -244,16 +289,31 @@ function verify(out) {
       run(process.execPath, ["--input-type=module", "-e", probe], { cwd: consumer }),
     );
     console.log(`verified ${MAIN_NAME}@${version} with ${nativeName(hostCell())}`);
+    run(process.execPath, ["--input-type=module", "-e", showcaseProbe(SHOWCASE_NAME)], {
+      cwd: consumer,
+    });
+    const help = npm(["exec", "--offline", "--", "sytui-showcase", "--help"], { cwd: consumer });
+    if (!help.startsWith("usage: sytui-showcase")) {
+      throw new Error(`the sytui-showcase command did not print its usage:\n${help}`);
+    }
+    console.log(`verified ${SHOWCASE_NAME}@${version}`);
   } finally {
     rmSync(consumer, { force: true, recursive: true });
   }
 }
 
 const isNative = (file) => PUBLISHED_CELLS.some((cell) => file.includes(`sytui-${cell}-`));
+const isShowcase = (file) => file.startsWith("synthryn-sytui-showcase-");
 
-/** Platform packages first: the main package must never point at a version that is not there. */
+/** 0 for a platform package, 1 for the main package, 2 for the showcase. */
+const publishRank = (file) => (isNative(file) ? 0 : isShowcase(file) ? 2 : 1);
+
+/**
+ * Platform packages, then the main package, then the showcase: a package must never point at a
+ * version that is not there.
+ */
 function publishOrder(files) {
-  return files.toSorted((left, right) => Number(isNative(right)) - Number(isNative(left)));
+  return files.toSorted((left, right) => publishRank(left) - publishRank(right));
 }
 
 function assertReleaseTarball(path) {
@@ -282,8 +342,9 @@ export function publish(out, { tag, registry, dryRun, provenance }) {
       console.log(`already published ${name}@${version}`);
       continue;
     }
-    process.stdout.write(
-      npm([
+    // npm lists a tarball's files on stderr: the publication's log keeps them.
+    npm(
+      [
         "publish",
         resolve(out, file),
         "--access",
@@ -293,7 +354,8 @@ export function publish(out, { tag, registry, dryRun, provenance }) {
         ...target,
         ...(provenance ? ["--provenance"] : []),
         ...(dryRun ? ["--dry-run"] : []),
-      ]),
+      ],
+      { stdio: "inherit" },
     );
   }
 }
@@ -314,6 +376,7 @@ if (
     if (command === "natives") stageNatives(out, manifest);
     else if (command === "main")
       await stageMain(out, { ...manifest, requireAll: flag("require-all") });
+    else if (command === "showcase") stageShowcase(out, manifest);
     else if (command === "verify") verify(out);
     else if (command === "publish") {
       publish(out, {
@@ -322,7 +385,7 @@ if (
         dryRun: flag("dry-run"),
         provenance: flag("provenance"),
       });
-    } else throw new Error("usage: npm-stage.mjs natives|main|verify|publish --out=DIR");
+    } else throw new Error("usage: npm-stage.mjs natives|main|showcase|verify|publish --out=DIR");
   } catch (error) {
     console.error(`npm-stage: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;

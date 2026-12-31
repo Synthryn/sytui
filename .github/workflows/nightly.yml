@@ -37,9 +37,9 @@ jobs:
         run: |
           set -euo pipefail
           version="$(node scripts/version.mjs next)"
-          # The main package is published last, so it marks a complete publication.
+          # The showcase is published last, so it marks a complete publication.
           publish=true
-          if published="$(npm view "@synthryn/sytui@$version" version 2> npm-view.log)"; then
+          if published="$(npm view "@synthryn/sytui-showcase@$version" version 2> npm-view.log)"; then
             if [[ -n "$published" ]]; then publish=false; fi
           elif ! grep -q E404 npm-view.log; then
             cat npm-view.log >&2
@@ -225,6 +225,7 @@ jobs:
         working-directory: ${{ runner.temp }}
       - run: pnpm run build:typescript
       - run: node scripts/release/npm-stage.mjs main --out=dist/npm --require-all --source="${{ needs.plan.outputs.sha }}"
+      - run: node scripts/release/npm-stage.mjs showcase --out=dist/npm --source="${{ needs.plan.outputs.sha }}"
       - run: node scripts/release/npm-stage.mjs verify --out=dist/npm
       - name: Check pnpm, Yarn Plug'n'Play and an unsupported Node
         run: node scripts/release/package-managers.mjs dist/npm

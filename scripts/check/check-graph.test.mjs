@@ -49,7 +49,7 @@ function fixture(overrides = {}) {
     },
   });
   writeManifest(root, "showcase", {
-    name: "sytui-showcase",
+    name: "@synthryn/sytui-showcase",
     scripts: {
       build: "tsc -p tsconfig.build.json",
       test: "pnpm run build && vitest run --config vitest.config.ts && node --test test/pty.test.mjs",

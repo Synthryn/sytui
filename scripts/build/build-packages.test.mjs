@@ -29,7 +29,7 @@ function fixture({
   );
   write(root, "packages/sytui/dist/index.js", "sytui output\n");
   write(root, "packages/sytui/dist/native/addon.node", "native output\n");
-  write(root, "showcase/package.json", '{"name":"sytui-showcase"}\n');
+  write(root, "showcase/package.json", '{"name":"@synthryn/sytui-showcase"}\n');
   write(root, "showcase/dist/stale.js", "showcase output\n");
   return root;
 }

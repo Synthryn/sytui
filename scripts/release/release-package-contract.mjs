@@ -26,16 +26,16 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
   typecheck:
     "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit && tsc -p showcase/tsconfig.dist.json --noEmit",
-  test: "pnpm run test:release && pnpm run test:release:slow && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test",
+  test: "pnpm run test:release && pnpm run test:release:slow && pnpm --filter=@synthryn/sytui --filter=@synthryn/sytui-showcase run --if-present test",
   "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
   "test:ci-unit":
     "pnpm run test:release && pnpm run test:release:slow && pnpm run test:ci-unit:packages",
   "test:ci-unit:packages":
-    "pnpm --filter=sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test:unit",
+    "pnpm --filter=@synthryn/sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=@synthryn/sytui-showcase run --if-present test:unit",
   "test:release:slow":
     "node --test scripts/check/prepared-output.test.mjs scripts/release/local-package-bundle.test.mjs scripts/bench/completion-smoke.test.mjs",
   "test:ci-pty":
-    "pnpm --filter=sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test:pty",
+    "pnpm --filter=@synthryn/sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=@synthryn/sytui-showcase run --if-present test:pty",
   "test:prepared:unit":
     "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-unit:packages",
   "test:prepared:pty": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-pty",
@@ -61,7 +61,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:todo-markers":
     "node --test scripts/check/check-todo-markers.test.mjs && node scripts/check/check-todo-markers.mjs",
   "format:check": "oxfmt --check .",
-  pack: "pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present pack:check",
+  pack: "pnpm --filter=@synthryn/sytui --filter=@synthryn/sytui-showcase run --if-present pack:check",
   "check:light": "node scripts/check/check-tiers.mjs light",
   "check:medium": "node scripts/check/check-tiers.mjs medium",
   "check:heavy": "node scripts/check/check-tiers.mjs heavy",
@@ -95,13 +95,13 @@ export const CANONICAL_RELEASE_PACKAGE_NAMES = Object.freeze(
   Object.keys(REQUIRED_PACKAGE_RELEASE_SCRIPTS),
 );
 const REQUIRED_SHOWCASE_RELEASE_SCRIPTS = Object.freeze({
-  "sytui-showcase": Object.freeze({
+  "@synthryn/sytui-showcase": Object.freeze({
     build: "tsc -p tsconfig.build.json && node scripts/copy-page-sources.mjs",
     lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test scripts",
     "format:check": "oxfmt --check src test scripts",
     test: "pnpm run build && pnpm run test:unit && pnpm run test:pty",
     "test:unit":
-      "vitest run --config vitest.config.ts && node --test --test-timeout=300000 test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
+      "vitest run --config vitest.config.ts && node --test --test-timeout=300000 test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs test/packed-files.test.mjs",
     "test:pty": "pnpm run pty",
   }),
 });

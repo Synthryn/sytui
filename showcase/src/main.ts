@@ -1,9 +1,18 @@
 #!/usr/bin/env node
 import process from "node:process";
-import { parseArguments } from "./arguments.ts";
+import { NODE_RANGE, supportsNode } from "./node-range.ts";
+
+// Asked before anything else loads: an old Node fails inside the library, without saying why.
+if (process.versions.bun === undefined && !supportsNode(process.versions.node)) {
+  process.stderr.write(
+    `sytui-showcase needs Node.js ${NODE_RANGE}; this is ${process.versions.node}.\n`,
+  );
+  process.exit(1);
+}
 
 // React picks its development or production build as it loads, so the app is imported after this.
 process.env.NODE_ENV ??= "production";
+const { parseArguments } = await import("./arguments.ts");
 const { ENTRIES, runShowcase } = await import("./index.tsx");
 
 const request = parseArguments(

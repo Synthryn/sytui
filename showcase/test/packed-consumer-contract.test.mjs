@@ -61,9 +61,9 @@ void test("rejects non-exact internal pins and forged lock resolutions", () => {
         new Map([
           ["@synthryn/sytui", { name: "@synthryn/sytui", version: "0.0.0", dependencies: {} }],
           [
-            "sytui-showcase",
+            "@synthryn/sytui-showcase",
             {
-              name: "sytui-showcase",
+              name: "@synthryn/sytui-showcase",
               version: "0.1.0",
               dependencies: { "@synthryn/sytui": "file:../forged" },
             },

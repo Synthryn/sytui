@@ -1,8 +1,8 @@
 name: Release
 
-# A v* tag on master publishes @synthryn/sytui and its platform packages to npm, then creates the
-# GitHub release. A manual run is a dry run: it builds, stages and verifies the packages and
-# publishes nothing (docs/release.md).
+# A v* tag on master publishes @synthryn/sytui, its platform packages and the showcase to npm, then
+# creates the GitHub release. A manual run is a dry run: it builds, stages and verifies the packages
+# and publishes nothing (docs/release.md).
 on:
   push:
     tags: ["v*"]
@@ -161,6 +161,7 @@ jobs:
         working-directory: ${{ runner.temp }}
       - run: pnpm run build:typescript
       - run: node scripts/release/npm-stage.mjs main --out=dist/npm --require-all --source="$GITHUB_SHA"
+      - run: node scripts/release/npm-stage.mjs showcase --out=dist/npm --source="$GITHUB_SHA"
       - run: node scripts/release/npm-stage.mjs verify --out=dist/npm
       - name: Check pnpm, Yarn Plug'n'Play and an unsupported Node
         run: node scripts/release/package-managers.mjs dist/npm

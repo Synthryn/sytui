@@ -17,7 +17,7 @@ import {
   WAIT_MS,
 } from "./pty-app.mjs";
 
-const { COMPONENT_DOCS, completeTheme, THEMES } = await import("sytui-showcase");
+const { COMPONENT_DOCS, completeTheme, THEMES } = await import("@synthryn/sytui-showcase");
 const { componentThemeCss } = await import("@synthryn/sytui");
 
 const count = (text, part) => text.split(part).length - 1;

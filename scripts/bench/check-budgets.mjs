@@ -318,7 +318,7 @@ async function main() {
   const runs = values.runs === undefined ? config.runs : Number(values.runs);
   if (values.build || isStale(PACKAGE_OUTPUT)) run("pnpm", ["run", "build"], { stdio: "inherit" });
   if (values.build || isStale(SHOWCASE_OUTPUT))
-    run("pnpm", ["--filter=sytui-showcase", "run", "build"], { stdio: "inherit" });
+    run("pnpm", ["--filter=@synthryn/sytui-showcase", "run", "build"], { stdio: "inherit" });
   if (values["write-baseline"]) {
     const baseline = medianFrameBench(config.frameBench, runs);
     writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`);
