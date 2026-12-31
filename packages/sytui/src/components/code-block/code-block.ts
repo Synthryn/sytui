@@ -181,6 +181,16 @@ function useMoreNote(
   return (hidden, locale) => asciiText(label(hidden, locale));
 }
 
+/** The row above the code: the language's name and the copy button. */
+function codeHeader(classes: CodeBlockClasses, language: string, copy: ReactNode): ReactElement {
+  return createElement(
+    "div",
+    { key: "header", className: classes.header },
+    createElement("span", { key: "label", className: classes.label }, language),
+    copy,
+  );
+}
+
 /**
  * Source code with syntax highlighting done by the native engine, one element per line. The
  * language grammar names each run's token class and `classes.tokens` maps the class to Tailwind
@@ -291,14 +301,9 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
       "data-code-block": result.language === "" ? "plain" : result.language,
     },
     named || copyButton
-      ? createElement(
-          "div",
-          { key: "header", className: classes.header },
-          createElement(
-            "span",
-            { key: "label", className: classes.label },
-            named ? result.language : "",
-          ),
+      ? codeHeader(
+          classes,
+          named ? result.language : "",
           copyButton ? copyControl(copyLabel(copied, locale), copyIcon(copied), copy) : null,
         )
       : null,

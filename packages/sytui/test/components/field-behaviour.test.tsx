@@ -142,25 +142,19 @@ describe("form", () => {
   });
 });
 
+const amount = (value: number, className: string): ReactElement =>
+  h(
+    "view",
+    { className },
+    h(
+      NumberField,
+      { "aria-label": "Amount", defaultValue: value },
+      h(Group, null, h(Button, { slot: "decrement" }), h(Input), h(Button, { slot: "increment" })),
+    ),
+  );
+
 describe("the width of a NumberField", () => {
   afterEach(unmountAll);
-
-  const amount = (value: number, className: string): ReactElement =>
-    h(
-      "view",
-      { className },
-      h(
-        NumberField,
-        { "aria-label": "Amount", defaultValue: value },
-        h(
-          Group,
-          null,
-          h(Button, { slot: "decrement" }),
-          h(Input),
-          h(Button, { slot: "increment" }),
-        ),
-      ),
-    );
 
   it("keeps both buttons in a narrow box", async () => {
     const view = await mount(amount(5, "flex flex-col w-[16ch]"), SIZE);

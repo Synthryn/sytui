@@ -237,16 +237,16 @@ describe("Checkbox", () => {
   });
 });
 
+const terms = (errors?: Record<string, string>) =>
+  h(
+    Form,
+    errors === undefined ? null : { validationErrors: errors },
+    h(Checkbox, { name: "terms", isRequired: true }, "Terms", h(FieldError)),
+    h(Button, { type: "submit" }, "Send"),
+  );
+
 describe("a Checkbox on its own in a Form", () => {
   afterEach(unmountAll);
-
-  const terms = (errors?: Record<string, string>) =>
-    h(
-      Form,
-      errors === undefined ? null : { validationErrors: errors },
-      h(Checkbox, { name: "terms", isRequired: true }, "Terms", h(FieldError)),
-      h(Button, { type: "submit" }, "Send"),
-    );
 
   it("says why it blocks the submit, under the box and outside its name", async () => {
     const view = await mount(terms(), { columns: 60, rows: 8 });

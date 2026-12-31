@@ -64,13 +64,13 @@ describe("themes", () => {
     });
 
     it("keeps a secondary button apart from the selected row it stands in", () => {
-      const channels = (hex: string): number[] =>
-        [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
-      const accent = channels(tokens["--color-accent"]);
-      const secondary = channels(tokens["--color-secondary"]);
-      expect(
-        Math.hypot(...accent.map((value, at) => value - (secondary[at] ?? 0))),
-      ).toBeGreaterThan(20);
+      const [accent, secondary] = [tokens["--color-accent"], tokens["--color-secondary"]];
+      const apart = [1, 3, 5].map(
+        (at) =>
+          Number.parseInt(accent.slice(at, at + 2), 16) -
+          Number.parseInt(secondary.slice(at, at + 2), 16),
+      );
+      expect(Math.hypot(...apart)).toBeGreaterThan(20);
     });
 
     it("draws the page and the card in different colours", () => {

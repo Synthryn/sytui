@@ -177,38 +177,51 @@ describe.skipIf(skip)("a Markdown table in a box as wide as its content on the p
   });
 });
 
+/** The ring's blue pixels of a screen: whether one is, and where all of them are. */
+function ringPixels(screen: CapturedScreen): {
+  readonly blue: (x: number, y: number) => boolean;
+  readonly found: readonly { readonly x: number; readonly y: number }[];
+} {
+  const pixels = painted(screen);
+  const width = screen.columns * screen.cellWidth;
+  const blue = (x: number, y: number): boolean => {
+    const at = (y * width + x) * 3;
+    return (pixels[at] ?? 0) < 90 && (pixels[at + 1] ?? 0) < 90 && (pixels[at + 2] ?? 0) > 150;
+  };
+  const found: { x: number; y: number }[] = [];
+  for (let y = 0; y < screen.rows * screen.cellHeight; y += 1) {
+    for (let x = 0; x < width; x += 1) if (blue(x, y)) found.push({ x, y });
+  }
+  return { blue, found };
+}
+
+/** How deep the ring is where it crosses the middle of each side of its own bounds. */
+function ringDepths(screen: CapturedScreen): readonly number[] {
+  const { blue, found } = ringPixels(screen);
+  const left = Math.min(...found.map((point) => point.x));
+  const right = Math.max(...found.map((point) => point.x));
+  const top = Math.min(...found.map((point) => point.y));
+  const bottom = Math.max(...found.map((point) => point.y));
+  const depth = (x: number, y: number, dx: number, dy: number): number => {
+    let count = 0;
+    while (count < 8 && blue(x + dx * count, y + dy * count)) count += 1;
+    return count;
+  };
+  const middleX = Math.floor((left + right) / 2);
+  const middleY = Math.floor((top + bottom) / 2);
+  return [
+    depth(left, middleY, 1, 0),
+    depth(right, middleY, -1, 0),
+    depth(middleX, top, 0, 1),
+    depth(middleX, bottom, 0, -1),
+  ];
+}
+
 describe.skipIf(skip)("a picker calendar on the pixel route", () => {
   it("draws the whole focus ring of a day in the corner of its grid", async () => {
     // Alt+ArrowDown opens, ArrowLeft goes to the first day of the last week.
     const screen = await shown("picker", "cells", ["\u001b[1;3B", "\u001b[D"], 24);
-    const pixels = painted(screen);
-    const width = screen.columns * screen.cellWidth;
-    const blue = (x: number, y: number): boolean => {
-      const at = (y * width + x) * 3;
-      return (pixels[at] ?? 0) < 90 && (pixels[at + 1] ?? 0) < 90 && (pixels[at + 2] ?? 0) > 150;
-    };
-    const found: { x: number; y: number }[] = [];
-    for (let y = 0; y < screen.rows * screen.cellHeight; y += 1) {
-      for (let x = 0; x < width; x += 1) if (blue(x, y)) found.push({ x, y });
-    }
-    const left = Math.min(...found.map((point) => point.x));
-    const right = Math.max(...found.map((point) => point.x));
-    const top = Math.min(...found.map((point) => point.y));
-    const bottom = Math.max(...found.map((point) => point.y));
-    // How deep the ring is where it crosses the middle of each side of its own bounds.
-    const depth = (x: number, y: number, dx: number, dy: number): number => {
-      let count = 0;
-      while (count < 8 && blue(x + dx * count, y + dy * count)) count += 1;
-      return count;
-    };
-    const middleX = Math.floor((left + right) / 2);
-    const middleY = Math.floor((top + bottom) / 2);
-    const sides = [
-      depth(left, middleY, 1, 0),
-      depth(right, middleY, -1, 0),
-      depth(middleX, top, 0, 1),
-      depth(middleX, bottom, 0, -1),
-    ];
+    const sides = ringDepths(screen);
     expect(Math.min(...sides)).toBeGreaterThanOrEqual(2);
     expect(Math.max(...sides) - Math.min(...sides)).toBeLessThanOrEqual(1);
   });

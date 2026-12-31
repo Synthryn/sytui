@@ -23,12 +23,12 @@ const options = (): ReactElement[] =>
   ["Apple", "Banana"].map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
 
 /**
- * Name, opening key, page, and frames the close presents. A sheet takes two: the focus ring returns
- * to the trigger as it is dismissed, then its scrim leaves once the engine reports the exit over,
- * which it can only say with a frame of the leaving panel.
+ * Name, opening key, page, and frames the open and the close present. A sheet takes two to close:
+ * the focus ring returns to the trigger as it is dismissed, then its scrim leaves once the engine
+ * reports the exit over, which it can only say with a frame of the leaving panel.
  * A popover opens in two: it is placed beside its trigger, then takes the focus from it.
  */
-const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
+const surfaces: readonly (readonly [string, string, ReactElement, number, number])[] = [
   [
     "menu",
     "{Enter}",
@@ -38,6 +38,7 @@ const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
       h(Button, { id: "trigger" }, "Actions"),
       h(Popover, null, h(Menu, { "aria-label": "Actions" }, h(MenuItem, { id: "cut" }, "Cut"))),
     ),
+    1,
     1,
   ],
   [
@@ -51,6 +52,7 @@ const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
       h(Popover, null, h(ListBox, null, ...options())),
     ),
     1,
+    1,
   ],
   [
     "combo box",
@@ -63,6 +65,7 @@ const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
       h(Popover, null, h(ListBox, null, ...options())),
     ),
     1,
+    1,
   ],
   [
     "popover",
@@ -73,6 +76,7 @@ const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
       h(Button, { id: "trigger" }, "open"),
       h(Popover, { placement: "bottom" }, h(OverlayArrow), h("text", null, "body")),
     ),
+    2,
     1,
   ],
   [
@@ -84,6 +88,7 @@ const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
       h(Button, { id: "trigger" }, "open"),
       h(Popover, { placement: "bottom" }, h(Button, null, "body")),
     ),
+    2,
     1,
   ],
   [
@@ -95,6 +100,7 @@ const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
       h(Button, { id: "trigger" }, "open"),
       h(Modal, null, h(Dialog, { "aria-label": "Dialog" }, h("text", null, "body"))),
     ),
+    1,
     1,
   ],
   [
@@ -110,6 +116,7 @@ const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
         h(Dialog, { "aria-label": "Panel" }, h("text", null, "body")),
       ),
     ),
+    1,
     2,
   ],
 ];
@@ -128,7 +135,7 @@ describe("overlay presentation", () => {
 
   it.each(surfaces)(
     "%s opens and closes in the expected number of presented frames",
-    async (name, key, page, closeFrames) => {
+    async (_name, key, page, openFrames, closeFrames) => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const view = await mount(h("view", { className: "flex-col" }, page), {
         ...SIZE,
@@ -136,7 +143,7 @@ describe("overlay presentation", () => {
       });
       await view.user.keyboard("{Tab}");
       const opened = await frames(view, () => view.user.keyboard(key));
-      expect(opened).toBe(name.startsWith("popover") ? 2 : 1);
+      expect(opened).toBe(openFrames);
       const closed = await frames(view, async () => {
         await view.user.keyboard("{Escape}");
         await vi.advanceTimersByTimeAsync(SHEET_EXIT_MS * 2);

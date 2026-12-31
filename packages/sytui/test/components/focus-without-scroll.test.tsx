@@ -5,8 +5,6 @@ import { Input, TextField } from "../../src/components/text-field/index.ts";
 import type { DirectHandle } from "../../src/react/index.ts";
 import { mount, unmountAll } from "./support.ts";
 
-afterEach(unmountAll);
-
 type Kind = "field" | "button";
 
 /** A box of eight rows with the target at its top and a button at its end, scrolled to the end. */
@@ -60,6 +58,8 @@ async function scrolledToEnd(kind: Kind, onPress: (target: DirectHandle) => void
 describe.each(["field", "button"] as const)(
   "focus moved to a %s above the scrolled part",
   (kind) => {
+    afterEach(unmountAll);
+
     it("stays where it is scrolled with preventScroll", async () => {
       const { refs, settle, offset, end } = await scrolledToEnd(kind, () => undefined);
       refs.target?.focus({ preventScroll: true });
