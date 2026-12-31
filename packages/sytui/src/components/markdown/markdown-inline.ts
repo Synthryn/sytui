@@ -1,6 +1,9 @@
 import { createContext, createElement, useContext, type ReactElement, type ReactNode } from "react";
 import { isSafeAppLinkUri, isSafeHyperlinkUri } from "../../core/link-policy.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
+import { useOpenLinks } from "../../react/root-context.ts";
+import { isOpenable } from "../../terminal-services/open-address.ts";
+import { terminalSafe } from "../../terminal-services/terminal-safe.ts";
 import type { MarkdownClasses } from "./markdown-defaults.ts";
 
 /** What the inline renderer needs besides the tree. */
@@ -25,14 +28,15 @@ interface AnchorProps {
 /** A link element; it reads the open handler from context so a new handler never redraws a document. */
 function MarkdownAnchor({ href, title, className, kind, children }: AnchorProps): ReactElement {
   const open = useContext(OpenLinkContext);
+  const opens = useOpenLinks() && isOpenable(href);
   return createElement(
     "a",
     {
       className,
       href,
       ...(title === "" ? {} : { title }),
-      // Without a handler a link does nothing from the keyboard, so Tab skips it.
-      ...(open === undefined ? { tabIndex: -1 } : { onClick: () => open(href) }),
+      // Without a handler a press opens a web or mail address; Tab skips a link it cannot open.
+      ...(open === undefined ? { tabIndex: opens ? 0 : -1 } : { onClick: () => open(href) }),
       "data-markdown": kind,
     },
     children,
@@ -51,6 +55,16 @@ export function plainText(nodes: readonly MarkdownNode[]): string {
     .join("");
 }
 
+/** A `data:` address can be a whole file; this much of it says what it is. */
+const MAX_SHOWN_ADDRESS = 200;
+
+/** The address of a refused link as text to draw; `""` where there is none beyond the label. */
+function refusedAddress(node: MarkdownNode): string {
+  if (node.text === plainText(node.children)) return "";
+  const address = terminalSafe(node.text.slice(0, MAX_SHOWN_ADDRESS + 1)).replace(/\s/gu, " ");
+  return node.text.length > MAX_SHOWN_ADDRESS ? `${address.slice(0, MAX_SHOWN_ADDRESS)}…` : address;
+}
+
 function link(
   node: MarkdownNode,
   key: number,
@@ -59,12 +73,19 @@ function link(
 ): ReactElement {
   const { classes } = options;
   const className = node.kind === "image" ? classes.image : classes.link;
-  // Only addresses the terminal-safe link policy admits become links; anything else stays text.
+  // Only addresses the terminal-safe link policy admits become links; anything else stays text,
+  // with its address beside the label so that the reader sees where it leads.
   if (
     !isSafeHyperlinkUri(node.text) &&
     !isSafeAppLinkUri(node.text, options.appLinkSchemes ?? [])
   ) {
-    return createElement("span", { key, className, "data-markdown": node.kind }, ...content);
+    const address = refusedAddress(node);
+    return createElement(
+      "span",
+      { key, className, "data-markdown": node.kind },
+      ...content,
+      ...(address === "" ? [] : [run(` (${address})`, content.length)]),
+    );
   }
   return createElement(
     MarkdownAnchor,

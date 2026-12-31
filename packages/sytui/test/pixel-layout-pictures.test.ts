@@ -96,18 +96,40 @@ function band(screen: CapturedScreen, color: keyof typeof COLORS, index = 0): Ba
   return found;
 }
 
+/** Where the code block of `screen`, its largest picture, and its language label end. */
+function blockAndLabelBottoms(screen: CapturedScreen): { block: number; label: number } {
+  const [block, label] = screen.images
+    .toSorted((a, b) => b.height - a.height)
+    .map((image) => image.row * screen.cellHeight + image.offsetY + image.height);
+  if (block === undefined || label === undefined) throw new Error("no block and label");
+  return { block, label };
+}
+
+/** The rows with text in their cells. */
+function textRows(screen: CapturedScreen): readonly number[] {
+  return screen.cells.flatMap((row, at) =>
+    row.some((cell) => cell.text.trim() !== "") ? [at] : [],
+  );
+}
+
 async function shown(
   component: string,
   layout = "pixels",
   keys: readonly string[] = [],
   rows = 12,
+  env: Readonly<Record<string, string>> = {},
 ): Promise<CapturedScreen> {
   const session = await capture(APP, {
     columns: component === "picker" ? 44 : 30,
     rows,
     cell: { width: 10, height: 20 },
     nodeArguments: ["--import", "tsx"],
-    env: { SYTUI_TEST_COMPONENT: component, SYTUI_LAYOUT: layout, SYTUI_REDUCED_MOTION: "1" },
+    env: {
+      SYTUI_TEST_COMPONENT: component,
+      SYTUI_LAYOUT: layout,
+      SYTUI_REDUCED_MOTION: "1",
+      ...env,
+    },
     ...(nodePty === null ? {} : { pty: nodePty }),
   });
   try {
@@ -160,6 +182,16 @@ describe.skipIf(skip)('layout: "pixels"', () => {
     const word = band(screen, "red");
     expect(word.top - band(screen, "green").top).toBeGreaterThanOrEqual(10);
     expect(band(screen, "green", -1).bottom - word.bottom).toBeGreaterThanOrEqual(10);
+  });
+
+  // The lines stay in the cells, so where they fall in the block depends on where it starts.
+  it.each(["0", "4"])("keeps code %s pixels down inside its block", async (drop) => {
+    const screen = await shown("code", "pixels", [], 12, { SYTUI_TEST_DROP: drop });
+    const bottoms = blockAndLabelBottoms(screen);
+    const rows = textRows(screen);
+    expect(rows).toHaveLength(2);
+    expect(Math.min(...rows) * screen.cellHeight).toBeGreaterThanOrEqual(bottoms.label);
+    expect((Math.max(...rows) + 1) * screen.cellHeight).toBeLessThanOrEqual(bottoms.block);
   });
 
   it("keeps a list off the input over it", async () => {

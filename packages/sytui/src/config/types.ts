@@ -96,6 +96,11 @@ export interface SytuiConfig {
   /** Whether `notify` may ring the terminal bell. Default true. */
   readonly bell?: boolean;
   /**
+   * Whether a press on a `Link`, `<a href>` or Markdown link without its own handler opens a web
+   * or mail address on this machine. That includes links in text written by others. Default true.
+   */
+  readonly openLinks?: boolean;
+  /**
    * Write `href` text as OSC 8 hyperlinks. `auto` enables them for terminals known to support
    * them (Kitty, Ghostty, WezTerm, iTerm2, VTE 0.50+, foot, Windows Terminal, Konsole, and tmux
    * 3.4+ or Zellij hosting one of those); `true` and `false` force them on and off. Default `auto`.
@@ -126,5 +131,6 @@ export interface SytuiResolvedConfig {
   readonly copyHosts: readonly SytuiMultiplexer[];
   readonly notifications: SytuiNotificationSetting;
   readonly bell: boolean;
+  readonly openLinks: boolean;
   readonly hyperlinks: boolean | "auto";
 }

@@ -5,16 +5,21 @@ import { environmentValue } from "../env/env.ts";
 /** Web and mail only: opening a local file can run it. Over SSH the opener is on the wrong machine. */
 const OPENABLE = /^(?:https?|mailto):/iu;
 
+/** Whether a press on a link to `address` may hand it to the desktop's opener. */
+export function isOpenable(address: string): boolean {
+  return OPENABLE.test(address) && isSafeHyperlinkUri(address);
+}
+
 /**
- * Hands an address to the desktop's opener, without a shell. Used where the terminal cannot open
- * it itself because the text is a picture. Returns whether an opener was started; a missing one
- * leaves the press without effect.
+ * Hands an address to the desktop's opener, without a shell: what a press on a link does when the
+ * app gave it no handler. Returns whether an opener was started; a missing one leaves the press
+ * without effect. Nothing is started unless a person is at this process's terminal.
  */
 export function openAddress(
   address: string,
   platform: NodeJS.Platform = process.platform,
 ): boolean {
-  if (!OPENABLE.test(address) || !isSafeHyperlinkUri(address)) return false;
+  if (!isOpenable(address) || !process.stdout.isTTY) return false;
   if (["SSH_TTY", "SSH_CONNECTION", "SSH_CLIENT"].some((name) => environmentValue(name))) {
     return false;
   }

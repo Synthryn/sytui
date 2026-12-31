@@ -138,7 +138,8 @@ export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
     validationBehavior: useValidationBehavior(props.validationBehavior),
     value: () => formValue,
     commit: () => {
-      state.commitValidation();
+      // An error already shown stays: a submit did not fix it (a server error clears on an edit).
+      if (!state.displayValidation.isInvalid) state.commitValidation();
       return state.realtimeValidation;
     },
     reset: () => {

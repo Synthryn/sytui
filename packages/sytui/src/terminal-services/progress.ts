@@ -24,14 +24,21 @@ export const UNAVAILABLE_TERMINAL_PROGRESS: SytuiTerminalProgress = () =>
 const STATE_CODE = { normal: 1, error: 2, indeterminate: 3, paused: 4 } as const;
 const REMOVE = "\x1b]9;4;0;\x07";
 
+/** Whether the `major.minor` at the start of `version` is at least the given one. */
+function atLeast(version: string, major: number, minor: number): boolean {
+  const [first = 0, second = 0] = version.split(".", 2).map((part) => Number.parseInt(part, 10));
+  return first > major || (first === major && second >= minor);
+}
+
 function showsProgress({ terminal, evidence }: SytuiEnvironment): boolean {
   if (terminal.value === "ghostty" || terminal.value === "windows-terminal") return true;
+  // Older versions of both show a notification instead. Kitty names its version only when asked.
+  if (terminal.value === "kitty") {
+    const version = /^kitty\((?<version>[^)]*)/iu.exec(evidence.replies?.version ?? "");
+    return atLeast(version?.groups?.["version"] ?? "", 0, 47);
+  }
   if (terminal.value !== "iterm") return false;
-  // iTerm2 draws it from 3.6; older versions show a notification instead.
-  const [major = 0, minor = 0] = (evidence.variables["TERM_PROGRAM_VERSION"] ?? "")
-    .split(".")
-    .map(Number);
-  return major > 3 || (major === 3 && minor >= 6);
+  return atLeast(evidence.variables["TERM_PROGRAM_VERSION"] ?? "", 3, 6);
 }
 
 /** The `OSC 9 ; 4` body for `progress`, or `null` when its numbers are not ones `<progress>` takes. */
@@ -85,8 +92,9 @@ export function nativeTerminalProgress(
     setShown(progress !== null);
     const outcome = await writeSequence(bridge, bytes(sequence));
     if (outcome.written) return SET;
-    // Nothing to remove from a terminal that never showed it.
-    if (progress !== null) setShown(before);
+    // A refused write changed nothing: progress never shown needs no removal, and shown progress
+    // still has to be removed.
+    setShown(before);
     return refused(outcome.available ? "failed" : "unavailable", outcome.message);
   };
   const restore = async (): Promise<void> => {

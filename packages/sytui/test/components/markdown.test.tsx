@@ -35,13 +35,17 @@ const ANSWER = [
 
 describe("Markdown", () => {
   afterEach(unmountAll);
-  it("keeps links out of the Tab order without onOpenLink", async () => {
+  it("keeps a link it cannot open out of the Tab order without onOpenLink", async () => {
     const view = await mount(
       h(
         "view",
         { className: "flex-col" },
         h("view", { id: "lead", focusable: true }, h("text", null, "lead")),
-        h(Markdown, { source: "[docs](https://example.com)", copyable: false }),
+        h(Markdown, {
+          source: "[docs](app-address:docs)",
+          appLinkSchemes: ["app-address"],
+          copyable: false,
+        }),
         h("view", { id: "tail", focusable: true }, h("text", null, "tail")),
       ),
     );
@@ -184,6 +188,20 @@ describe("Markdown", () => {
     const view = await mount(h(Markdown, { source: "[bad](javascript:alert(1))" }), SIZE);
     expect(view.frame()).toContain("bad");
     expect(view.queryByRole("link", { name: "bad" })).toBeNull();
+  });
+
+  it("shows the address of a refused link beside its label, and no address twice", async () => {
+    const view = await mount(
+      h(Markdown, {
+        source: `[bad](javascript:alert) ![cat](cat.png) <ssh://host> [long](data:,${"x".repeat(300)})`,
+      }),
+      { columns: 400, rows: 6 },
+    );
+    const frame = view.frame();
+    expect(frame).toContain("bad (javascript:alert)");
+    expect(frame).toContain("[image: cat] (cat.png)");
+    expect(frame.match(/ssh:\/\/host/gu)).toHaveLength(1);
+    expect(frame).toContain(`long (data:,${"x".repeat(194)}…)`);
   });
 
   it("presses an app scheme in-app and leaves unregistered schemes as text", async () => {

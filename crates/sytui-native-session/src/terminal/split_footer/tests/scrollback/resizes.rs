@@ -1,5 +1,6 @@
 //! What a resize does to a footer in terminals that differ in it.
 
+use super::super::super::bytes;
 use super::*;
 
 const CARETS: [u16; 4] = [1, 21, 31, 40];
@@ -253,6 +254,282 @@ fn a_screen_that_was_shorter_than_the_footer_leaves_no_row_of_it() {
                 let text = inline.screen.text();
                 let shown = text.iter().filter(|line| line.starts_with(FOOTER)).count();
                 assert_eq!(shown, 3, "{terminal:?}, {lines} lines, caret {caret:?}: {text:#?}");
+            }
+        }
+    }
+}
+
+/// The rows of a footer there are more of than the footer has.
+fn doubled(inline: &Inline, height: usize) -> usize {
+    let all = inline.screen.text();
+    all.iter().filter(|line| line.contains(FOOTER)).count().saturating_sub(height)
+}
+
+/// A pane that gets shorter drops the rows below the cursor, which is somewhere in the footer while a
+/// write is read.
+#[test]
+fn a_pane_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
+    for print in [false, true] {
+        for (lines, height, caret) in
+            [(2, 10, None), (12, 10, Some(8)), (12, 7, None), (30, 5, Some(1)), (4, 12, None)]
+        {
+            for rows in [8, 5, 3] {
+                let mut part = 0;
+                loop {
+                    let mut inline = Inline::new(false, 3, Emulated::Tmux);
+                    inline.write(lines);
+                    inline.set_rows(height);
+                    inline.paint(height, caret);
+                    let bytes = if print {
+                        let lines = [inline.line("item"), inline.line("item")];
+                        let cancel = AtomicBool::new(false);
+                        inline.terminal.write_above(&lines, &cancel).expect("write above");
+                        inline.terminal.take_output(usize::MAX).expect("output")
+                    } else {
+                        inline.frame(height, caret)
+                    };
+                    if part > bytes.len() {
+                        break;
+                    }
+                    let (head, tail) = bytes.split_at(part);
+                    inline.screen.apply(head);
+                    inline.screen.resize(COLUMNS, rows);
+                    inline.read(tail);
+                    // The app draws and prints on before it is told.
+                    inline.paint(height, caret);
+                    inline.write(1);
+                    inline.paint(height, caret);
+                    inline.resize(COLUMNS, rows);
+                    inline.paint(height.min(rows), None);
+                    inline.resize(COLUMNS, 20);
+                    inline.paint(height, caret);
+                    inline.write(1);
+                    let at = format!(
+                        "print {print}, {lines} lines, {height} rows, {part} bytes read at {rows}"
+                    );
+                    assert_eq!(names(&inline.screen), inline.written, "{at}");
+                    let most = usize::from(ROWS - rows).max(usize::from(height));
+                    assert!(doubled(&inline, usize::from(height)) <= most, "{at}");
+                    // The screen here does not put a sequence together that comes in two parts.
+                    part += tail.first().map_or(1, |_| bytes::token_length(tail).min(9));
+                }
+            }
+        }
+    }
+}
+
+/// `count` lines of all lengths.
+fn print(inline: &mut Inline, count: usize) {
+    let start = inline.written.len();
+    let lines = (start..start + count).map(|n| format!("item {n:03} {}", "x".repeat(n * 17 % 90)));
+    inline.written.extend(lines);
+    let lines = &inline.written[start..];
+    inline.terminal.write_above(lines, &AtomicBool::new(false)).expect("write above");
+    inline.drain();
+}
+
+/// tmux has wrapped the rows of a footer at rest, or under a menu, and the app prints before it hears
+/// of that: the lines are among those rows then.
+#[test]
+fn lines_printed_before_the_app_hears_of_a_narrower_pane_stay_whole() {
+    const WIDE: u16 = 79;
+    const TALL: u16 = 30;
+    for (rows, menu) in [(1, false), (3, false), (3, true)] {
+        for caret in [None, Some(0), Some(rows - 1)] {
+            for narrow in [50, 39, 24, 12] {
+                for last in [narrow, WIDE, 60] {
+                    let mut inline = Inline::new(false, 30, Emulated::Tmux);
+                    answer_alternate_screen(&mut inline.terminal);
+                    inline.resize(WIDE, TALL);
+                    inline.set_rows(rows);
+                    print(&mut inline, 12);
+                    inline.paint(rows, caret);
+                    if menu {
+                        inline.set_rows(20);
+                        inline.paint(20, None);
+                        assert!(inline.screen.shows_alternate());
+                    }
+                    inline.screen.resize(narrow, TALL);
+                    print(&mut inline, 5);
+                    inline.screen.resize(last, TALL);
+                    print(&mut inline, 1);
+                    inline.resize(last, TALL);
+                    inline.set_rows(rows);
+                    inline.paint(rows, caret);
+                    let at = format!("{rows} rows, menu {menu}, caret {caret:?}, {narrow}, {last}");
+                    let named: Vec<&str> =
+                        inline.written.iter().map(|line| line[..9].trim_end()).collect();
+                    assert_eq!(names(&inline.screen), named, "{at}");
+                    assert_eq!(cut_line(&inline.screen, &inline.written), None, "{at}");
+                }
+            }
+        }
+    }
+}
+
+/// The answers about a print among the footer's wrapped rows come late, or never. After two seconds
+/// they are given up.
+#[test]
+fn answers_that_come_late_or_never_lose_no_line() {
+    for (late, tells) in [
+        (5, Tells::Everything),
+        (100, Tells::Everything),
+        (1_999, Tells::Everything),
+        (2_100, Tells::Everything),
+        (2_100, Tells::Nothing),
+    ] {
+        for (rows, narrow) in [(1, 50), (1, 24), (3, 50), (3, 24)] {
+            let mut inline = Inline::new(false, 30, Emulated::Tmux);
+            inline.resize(79, 30);
+            inline.set_rows(rows);
+            print(&mut inline, 12);
+            inline.paint(rows, None);
+
+            inline.screen.resize(narrow, 30);
+            let line = inline.line("item");
+            inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+            let output = inline.terminal.take_output(usize::MAX).expect("output");
+            inline.screen.apply(&output);
+            inline.terminal.pass_time_for_test(late);
+            inline.tells = tells;
+            inline.answer_sizes();
+            inline.tells = Tells::Everything;
+            check_told(&mut inline, rows, &[narrow, 79, 30], &format!("{late} ms, {rows} rows"));
+        }
+    }
+}
+
+/// One that never answers is not asked again, and what it is told in time keeps the lines.
+#[test]
+fn a_tmux_that_never_answers_keeps_every_line() {
+    for rows in [1, 3] {
+        let mut inline = Inline::new(false, 30, Emulated::Tmux);
+        inline.terminal.split_footer.as_mut().expect("footer").check =
+            super::super::super::asked::SizeCheck::default();
+        inline.tells = Tells::Nothing;
+        inline.set_rows(rows);
+        print(&mut inline, 1);
+        inline.terminal.pass_time_for_test(2_100);
+        assert!(!inline.terminal.split_footer.as_ref().expect("footer").asks());
+        inline.paint(rows, None);
+        check_told(&mut inline, rows, &[79, 50, 24, 60, 14, 79], &format!("{rows} rows"));
+    }
+}
+
+/// The app hears of each of `widths` at once, prints and draws on.
+fn check_told(inline: &mut Inline, rows: u16, widths: &[u16], what: &str) {
+    for &columns in widths {
+        inline.resize(columns, 30);
+        print(inline, 5);
+        inline.paint(rows, None);
+        let named: Vec<&str> =
+            inline.written.iter().map(|line| line[..9.min(line.len())].trim_end()).collect();
+        assert_eq!(names(&inline.screen), named, "{what}, {columns}");
+        assert_eq!(cut_line(&inline.screen, &inline.written), None, "{what}, {columns}");
+        inline.assert_footer_at_the_foot();
+    }
+}
+
+/// A reply grows in the footer while the width changes, and the app hears of each width late.
+#[test]
+fn a_footer_that_grows_while_the_width_changes_keeps_every_line() {
+    const WIDTHS: [u16; 4] = [28, 52, 24, COLUMNS];
+    for overlays in [false, true] {
+        for (late, start) in
+            (0..12_u16).flat_map(|late| (0..30_u16).map(move |start| (late, start)))
+        {
+            for speed in [1, 2, 5] {
+                let mut inline = Inline::new(false, 0, Emulated::Tmux);
+                if overlays {
+                    answer_alternate_screen(&mut inline.terminal);
+                }
+                inline.set_rows(1);
+                inline.write(1);
+                let (mut letters, mut rows) = (start * 8, 1);
+                for step in 0..64_u16 {
+                    let real = WIDTHS[usize::from(step / 4 % 4)];
+                    if step % 4 == 0 {
+                        inline.screen.resize(real, ROWS);
+                    }
+                    if (step + late) % 12 < 2 && real != inline.width {
+                        inline.terminal.resize(real, ROWS).expect("resize");
+                        inline.width = real;
+                        inline.drain();
+                    }
+                    letters += speed * 4;
+                    let wanted = (letters.div_ceil(inline.width) + 1).min(ROWS);
+                    if wanted != rows {
+                        rows = wanted;
+                        inline.set_rows(rows);
+                    }
+                    inline.paint(rows, None);
+                    let at = format!("late {late}, start {start}, speed {speed}, step {step}");
+                    assert_eq!(names(&inline.screen), inline.written, "{at}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn heights_the_app_hears_of_too_late_lose_no_line() {
+    each(|inline| {
+        inline.write(10);
+        inline.paint(3, None);
+        for rows in [24, 40, 20, 30] {
+            inline.screen.resize(COLUMNS, rows);
+            inline.write(4);
+        }
+        inline.terminal.resize(COLUMNS, 30).expect("resize");
+        inline.drain();
+        inline.paint(3, None);
+        assert_eq!(names(&inline.screen), inline.written);
+    });
+}
+
+/// A reply grows in the footer while a person changes the height again and again. At the end tmux still
+/// holds the rows of the last footer that did not fit out of reach, and nothing older.
+#[test]
+fn a_footer_that_grows_while_the_height_changes_leaves_only_what_tmux_holds_back() {
+    const TALLEST: u16 = 40;
+    for (heights, held_back) in [
+        (&[24, TALLEST, 20, 30][..], 30 - 20),
+        (&[24, TALLEST, 16], TALLEST - 16),
+        (&[24, TALLEST, 12], TALLEST - 12),
+    ] {
+        for late in [0, 3, 8, 13] {
+            for speed in [1, 2, 4] {
+                let mut inline = Inline::new(false, 30, Emulated::Tmux);
+                inline.resize(COLUMNS, 30);
+                inline.set_rows(1);
+                inline.write(1);
+                let (mut rows, mut told) = (1, 30);
+                for step in 0..360 {
+                    let height_at = |step: u16| {
+                        let change = usize::from(step % 60 / 10).min(heights.len() - 1);
+                        heights[change]
+                    };
+                    if step % 10 == 0 {
+                        inline.screen.resize(COLUMNS, height_at(step));
+                    }
+                    if step >= late && height_at(step - late) != told {
+                        told = height_at(step - late);
+                        inline.terminal.resize(COLUMNS, told).expect("resize");
+                        inline.drain();
+                        inline.terminal.check_due_footer_size();
+                        inline.drain();
+                    }
+                    let wanted = (step * speed / 8 + 2).min(told);
+                    if wanted != rows {
+                        rows = wanted;
+                        inline.set_rows(rows);
+                    }
+                    inline.paint(rows, None);
+                }
+                let at = format!("{heights:?}, {late} frames late, speed {speed}");
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+                let left = doubled(&inline, usize::from(rows));
+                assert!(left <= usize::from(held_back), "{at}: {left} rows stayed");
             }
         }
     }

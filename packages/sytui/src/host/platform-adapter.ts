@@ -266,7 +266,6 @@ export interface PlatformAdapterAccepted {
 export type PlatformAdapterErrorCode =
   | "SYTUI_PLATFORM_BUILD_UNSUPPORTED"
   | "SYTUI_PLATFORM_CONFIGURATION_INVALID"
-  | "SYTUI_PLATFORM_ROUTE_MISMATCH"
   | "SYTUI_PLATFORM_VERSION_UNSUPPORTED";
 
 interface PlatformAdapterErrorSummary {
@@ -285,11 +284,6 @@ const PLATFORM_ERROR_SUMMARIES = Object.freeze({
     expected: "a complete versioned platform route configuration",
     received: "invalid platform route configuration",
     remedy: "supply a complete versioned platform route configuration",
-  }),
-  SYTUI_PLATFORM_ROUTE_MISMATCH: Object.freeze({
-    expected: "matching platform route evidence",
-    received: "platform route evidence mismatch",
-    remedy: "rebuild the platform route from current evidence",
   }),
   SYTUI_PLATFORM_VERSION_UNSUPPORTED: Object.freeze({
     expected: "a supported platform adapter version",

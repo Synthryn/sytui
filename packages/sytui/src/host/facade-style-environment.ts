@@ -15,7 +15,12 @@ import { configuredViewportMatchesTerminal } from "./terminal-dimensions-trust.t
 import { TerminalAppError } from "./app-error.ts";
 import { unreachable } from "../runtime/unreachable.ts";
 import { processEnvironment } from "../env/env.ts";
-import { environmentPreferences, systemPreferences, type Preferences } from "../env/preferences.ts";
+import {
+  environmentPreferences,
+  localeShowsUnicode,
+  systemPreferences,
+  type Preferences,
+} from "../env/preferences.ts";
 
 export type NativeSshColorWitness = Readonly<{
   readonly session: Pick<
@@ -100,6 +105,8 @@ export function resolveStyleEnvironment(
     );
   const merged = {
     ...defaults,
+    // Only a default: an app that knows its terminal better may still ask for Unicode.
+    ...(outputIsTTY && !localeShowsUnicode(processEnvironment()) ? { ascii: true } : {}),
     ...explicit,
     colorDepth: minColorDepth(
       explicit?.colorDepth ?? defaults.colorDepth ?? "monochrome",

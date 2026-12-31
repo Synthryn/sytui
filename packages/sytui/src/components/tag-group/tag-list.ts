@@ -13,6 +13,7 @@ import {
 import type { DirectHandle } from "../../react/index.ts";
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
+import { useDrawing } from "../../react/root-context.ts";
 import { getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import { itemPosition } from "../shared/collections/positions.ts";
@@ -35,6 +36,7 @@ import {
   type RenderValues,
   type StyleProp,
 } from "../shared/props-render.ts";
+import { EMPTY_CLASS_NAME } from "../shared/row.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { useHandleRef, useMergedRefs } from "../shared/utils.ts";
@@ -54,8 +56,6 @@ export interface TagListProps<T = object> extends CollectionSourceProps<T> {
   className?: ClassNameProp<TagListRenderProps>;
   style?: StyleProp<TagListRenderProps>;
 }
-
-const TAG_LIST_CLASS_NAME = "flex flex-row flex-wrap gap-1";
 
 /**
  * A list with no tags and nothing to show for that stays one row high: a box without a size takes
@@ -199,6 +199,8 @@ function TagListView<T>(props: {
     isFocused: manager.isFocused,
     isFocusWithin: manager.isFocused,
   };
+  // On cells one cell between two tags reads as one run: a line leaves two, and lines stay one apart.
+  const list = `flex flex-row flex-wrap ${useDrawing() === "cells" ? "gap-x-[2ch] gap-y-1" : "gap-1"}`;
   const resolved = useRenderProps({
     ...forwardedAttributes(merged),
     className: merged.className,
@@ -206,8 +208,8 @@ function TagListView<T>(props: {
     values,
     defaultClassName:
       isEmpty && merged.renderEmptyState === undefined
-        ? `${TAG_LIST_CLASS_NAME} ${EMPTY_TAG_LIST_CLASS_NAME}`
-        : TAG_LIST_CLASS_NAME,
+        ? `${list} ${EMPTY_TAG_LIST_CLASS_NAME}`
+        : list,
   });
   const { children: _children, ...rest } = resolved;
   const { onRemove } = settings;
@@ -259,7 +261,11 @@ function TagListView<T>(props: {
       createElement(
         "div",
         { key: "empty", role: "row" },
-        createElement("div", { role: "gridcell" }, content(merged.renderEmptyState(values))),
+        createElement(
+          "div",
+          { role: "gridcell", className: EMPTY_CLASS_NAME },
+          content(merged.renderEmptyState(values)),
+        ),
       ),
     );
   }

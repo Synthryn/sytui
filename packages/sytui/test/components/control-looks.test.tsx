@@ -229,3 +229,39 @@ describe("an invalid cell field on a terminal whose background is not known", ()
     expect(await fill("flex flex-col")).toBe(await fill("flex flex-col bg-card"));
   });
 });
+
+describe("an invalid Select", () => {
+  afterEach(unmountAll);
+
+  const REACH = {
+    "under the pointer": (view: Mounted) => view.user.hover(view.getByRole("combobox")),
+    pressed: (view: Mounted) =>
+      view.user.pointer({ target: view.getByRole("combobox"), action: "down" }),
+  } as const;
+
+  /** Where the error shows: the fill of a one-row trigger, the border of a tall one. */
+  const ERROR = {
+    default: (view: Mounted): unknown => view.cellAt(0, 3).foreground,
+    small: (view: Mounted): unknown => view.cellAt(0, 3).background,
+  } as const;
+
+  it.each([
+    ["default", "under the pointer"],
+    ["default", "pressed"],
+    ["small", "under the pointer"],
+    ["small", "pressed"],
+  ] as const)("of size %s keeps its error mark %s", async (size, state) => {
+    const view = await mount(select({ size, isInvalid: true, selectedKey: "a" }), OPTIONS);
+    const atRest = ERROR[size](view);
+    await REACH[state](view);
+    expect(ERROR[size](view)).toBe(atRest);
+  });
+
+  it("shows the focus over the error while pressed", async () => {
+    const view = await mount(after(select({ isInvalid: true, selectedKey: "a" })), OPTIONS);
+    await view.user.keyboard("{Tab}{Tab}");
+    const ring = view.cellAt(1, 3).foreground;
+    await view.user.pointer({ target: view.getByRole("combobox"), action: "down" });
+    expect(view.cellAt(1, 3).foreground).toBe(ring);
+  });
+});

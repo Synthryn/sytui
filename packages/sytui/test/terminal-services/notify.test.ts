@@ -53,10 +53,29 @@ describe("notify routes", () => {
     expect(written).toEqual(["\x1b]9;Build: done\x07"]);
   });
 
-  it("falls back to OSC 777 for an unidentified terminal", async () => {
-    const { notify, written } = notifier({});
-    expect(await notify(message)).toMatchObject({ emitted: true, route: "osc777" });
+  it.each([
+    ["an unidentified terminal", {}],
+    ["Alacritty", { TERM: "alacritty" }],
+    ["xterm", { XTERM_VERSION: "XTerm(390)" }],
+  ])("rings beside the OSC 777 that %s may ignore", async (_name, environment) => {
+    const { notify, written } = notifier(environment);
+    expect(await notify(message)).toMatchObject({ emitted: true, route: "osc777", bell: true });
+    expect(written).toEqual(["\x1b]777;notify;Build;done\x07\x07"]);
+  });
+
+  it.each([
+    ["foot", { TERM: "foot" }],
+    ["Konsole", { KONSOLE_VERSION: "230800" }],
+  ])("sends %s the OSC 777 it reads without a bell", async (_name, environment) => {
+    const { notify, written } = notifier(environment);
+    expect(await notify(message)).toMatchObject({ emitted: true, route: "osc777", bell: false });
     expect(written).toEqual(["\x1b]777;notify;Build;done\x07"]);
+  });
+
+  it("gives an empty id an id of its own, which joins title and body", async () => {
+    const { notify, written } = notifier({ KITTY_WINDOW_ID: "1" });
+    await notify({ ...message, id: "" });
+    expect(written.join("")).toMatch(/i=(sytui-\d+):d=0.*i=\1:d=1/u);
   });
 
   it("wraps for tmux, doubling escapes, and reports the wrap", async () => {

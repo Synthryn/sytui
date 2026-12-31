@@ -102,14 +102,6 @@ fn a_terminal_that_never_answers_gets_its_first_frame_in_cells() {
 #[test]
 fn tmux_at_the_other_end_of_ssh_is_asked_for_no_picture() {
     let mut terminal = started(NativeGraphicsRoute::Ssh, false, NativeGraphicsRoute::Ssh);
-    // The feature questions go out with the version question, before any answer.
-    let first = terminal.take_output(usize::MAX).expect("first questions");
-    answer_as(
-        &mut terminal,
-        &String::from_utf8_lossy(&first).replace("\x1b_G", ""),
-        "tmux 3.8a",
-        None,
-    );
     let written = answered_by(&mut terminal, "tmux 3.8a");
     assert!(!written.contains("\x1b_G"), "{written:?}");
     assert!(terminal.settled_on_cells());

@@ -28,6 +28,8 @@ pub(super) fn answer_as(
         if ignored.is_some_and(|ignored| query.strip_prefix('[') == Some(ignored)) {
         } else if query == "[>q" {
             write!(replies, "\x1bP>|{name}\x1b\\").expect("reply");
+        } else if query == "[>c" {
+            replies.push_str("\x1b[>1;4000;29c");
         } else if query == "[c" {
             replies.push_str("\x1b[?62;52c");
         } else if let Some(position) = query.strip_prefix('[').and_then(|q| q.strip_suffix('H')) {
@@ -201,5 +203,24 @@ fn a_terminal_that_may_ignore_a_question_gets_them_together_each_with_its_own_da
                 .as_ref()
                 .is_some_and(sytui_terminal::KittyStaticProbe::is_complete)
         );
+    }
+}
+
+/// It draws pictures and names itself neither in the environment nor in an answer.
+#[test]
+#[cfg(not(windows))]
+fn a_terminal_without_a_name_is_asked_for_its_whole_proof_in_one_write_after_a_resize() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.unanswered_da1_probes.push_front(None);
+    for _ in 0..32 {
+        let written = terminal.take_output(usize::MAX).expect("output");
+        answer_as(&mut terminal, &String::from_utf8_lossy(&written), "", Some(">q"));
+    }
+    assert!(terminal.next_probe_deadline().is_none(), "the start settles");
+    terminal.resize(100, 30).expect("resize");
+    let written = terminal.take_output(usize::MAX).expect("output");
+    let written = String::from_utf8_lossy(&written);
+    for question in ["\x1b[14t", "o=z", "a=f", "t=t"] {
+        assert!(written.contains(question), "{question:?}: {written:?}");
     }
 }

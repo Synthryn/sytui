@@ -92,3 +92,33 @@ describe("desktop preferences", () => {
       expect(await querySystemPreferences(platform, () => Promise.resolve(""))).toEqual({});
   });
 });
+
+describe("the locale", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["de_DE.ISO-8859-1", true],
+    ["C", true],
+    ["POSIX", true],
+    ["C.UTF-8", false],
+    ["de_DE.utf8@euro", false],
+    ["", false],
+  ])("named %o draws ASCII: %s", (locale, ascii) => {
+    vi.stubEnv("LC_ALL", locale);
+    vi.stubEnv("LC_CTYPE", "");
+    vi.stubEnv("LANG", "");
+    expect(resolveStyleEnvironment({ environment: terminal })).toMatchObject({
+      ascii,
+      noColor: false,
+    });
+  });
+
+  it("is only a default the app's own setting overrides", () => {
+    vi.stubEnv("LC_ALL", "C");
+    const style = resolveStyleEnvironment({
+      environment: terminal,
+      styleEnvironment: { ascii: false },
+    });
+    expect(style.ascii).toBe(false);
+  });
+});

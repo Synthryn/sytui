@@ -5,7 +5,7 @@ import {
   readableTextOn,
 } from "../../core/style-contrast.ts";
 import { cn } from "../../jsx/class-names.ts";
-import { useDrawing, useFewColors, useNoColor } from "../../react/root-context.ts";
+import { useSixteenColorCells } from "../../react/root-context.ts";
 import { useThemeValues } from "../../theme-provider/theme-colors.ts";
 
 /**
@@ -14,10 +14,7 @@ import { useThemeValues } from "../../theme-provider/theme-colors.ts";
  * is so, but the brackets and cues of that case already stand.
  */
 export function useLostFills(): boolean {
-  const cells = useDrawing() === "cells";
-  const few = useFewColors();
-  const none = useNoColor();
-  return cells && few && !none;
+  return useSixteenColorCells();
 }
 
 /** Hover and press where their fill is lost. Focus keeps a fill of a hue of its own. */
@@ -73,6 +70,8 @@ function fallen(values: string): boolean {
   return fill === null || fill === undefined || surfaces.includes(fill);
 }
 
+const UNREAD: readonly string[] = [];
+
 /** The focus colour of a set of rows. */
 const RINGS = {
   page: ["ring", ["--color-ring"]],
@@ -82,9 +81,10 @@ const RINGS = {
 /** The classes that mark the states of a row where their fills are lost; empty elsewhere. */
 export function useRowMarks(selection: keyof typeof SELECTIONS = "page"): string {
   const lost = useLostFills();
-  const values = useThemeValues(SELECTIONS[selection]);
+  // With more colours the theme says nothing here, and its changes must not draw every row again.
+  const values = useThemeValues(lost ? SELECTIONS[selection] : UNREAD);
   const [ring, names] = RINGS[selection];
-  const color = useThemeValues(names);
+  const color = useThemeValues(lost ? names : UNREAD);
   if (!lost) return "";
   const marks = `${LOST_HOVER} ${rowFocusFill(ring, color)}`;
   // A line tells a focused selected row from the other focused rows.

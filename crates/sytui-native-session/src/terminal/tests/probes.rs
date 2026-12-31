@@ -428,6 +428,18 @@ fn a_terminal_that_prints_apc_is_asked_no_graphics_question() {
 }
 
 #[test]
+fn apple_terminal_over_ssh_is_written_no_picture_question() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    // No variable names it over SSH: the first questions go out before any answer.
+    let first = terminal.take_output(1 << 20).expect("first questions");
+    assert!(!String::from_utf8_lossy(&first).contains("\x1b_G"), "{first:?}");
+    answer_with(&mut terminal, b"\x1b[>1;95;0c\x1b[?1;2c");
+    answer_chain_like_a_terminal_without_graphics(&mut terminal);
+    let output = terminal.take_output(1 << 20).expect("the rest of the start");
+    assert!(!String::from_utf8_lossy(&output).contains("\x1b_G"));
+}
+
+#[test]
 fn a_kitty_reply_before_the_device_attributes_still_leads_to_the_rgba_query() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");

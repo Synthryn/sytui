@@ -88,14 +88,17 @@ function hostileInput(seed, terminal) {
   return { next: () => withoutQuit(pick(generators)()), pause: () => 5 + int(40) };
 }
 
-/** Why the app said it ended, from its log file; `undefined` when it wrote no exit record. */
-function exitReason(logFile) {
-  if (!existsSync(logFile)) return undefined;
-  const exits = readFileSync(logFile, "utf8")
-    .split("\n")
-    .filter((line) => line.includes('"sytui.app.exit"'));
-  const last = exits.at(-1);
-  return last === undefined ? undefined : JSON.parse(last).reason;
+/**
+ * Why the app said it ended, from its log file (`undefined` when it wrote no exit record), and the
+ * errors it logged.
+ */
+function appLog(logFile) {
+  const lines = existsSync(logFile) ? readFileSync(logFile, "utf8").split("\n") : [];
+  const last = lines.findLast((line) => line.includes('"sytui.app.exit"'));
+  return {
+    reason: last === undefined ? undefined : JSON.parse(last).reason,
+    errors: lines.filter((line) => line.includes('"level":"error"')),
+  };
 }
 
 for (const seed of [2, 3, 5]) {
@@ -126,10 +129,11 @@ for (const seed of [2, 3, 5]) {
         // as a key. Random reports can spell Ctrl-C too: that is the user quitting, just as clean.
         app.terminal.write("\u001b\\\u001b[201~");
         if (ended.event === null) app.terminal.resize(COLUMNS, ROWS);
+        // A process ended by a signal has exit code 0 here too.
+        const { exitCode, signal } = await app.quit();
         assert.deepEqual(
-          { exitCode: (await app.quit()).exitCode, reason: exitReason(logFile) },
-          { exitCode: 0, reason: "interrupt" },
-          app.output.slice(-1500),
+          { exitCode, signal, ...appLog(logFile) },
+          { exitCode: 0, signal: 0, reason: "interrupt", errors: [] },
         );
       } finally {
         removeOwnedDirectory(directory);

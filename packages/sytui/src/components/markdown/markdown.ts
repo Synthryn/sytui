@@ -59,7 +59,7 @@ export interface MarkdownProps {
    * Schemes the app handles itself, such as `"app-address"` (names without the colon). A link
    * to one is drawn as a link, takes focus and calls `onOpenLink`, but is never written to the
    * terminal as an OSC 8 hyperlink. `http`, `https`, `mailto` and `file` keep their usual
-   * behaviour; any other scheme stays plain text.
+   * behaviour; any other scheme stays plain text, with its address after the label.
    */
   appLinkSchemes?: readonly string[];
   /** Replaces the classes of the named elements. */

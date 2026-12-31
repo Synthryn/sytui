@@ -55,6 +55,9 @@ import {
   ThemeScopeHostContext,
 } from "./theme-provider/index.ts";
 import { appThemeVariables } from "./theme-provider/app-theme.ts";
+import { normalizeThemeVariables } from "./theme-provider/scope-host.ts";
+import { parseCss } from "./runtime/css-parse.ts";
+import type { Declaration } from "postcss";
 import {
   dropBrokenTokens,
   readWebStylesheet,
@@ -92,6 +95,8 @@ export interface DirectAppAssemblyOptions {
   readonly onError?: (error: unknown) => void;
   /** Lets a handler error propagate as an unhandled error. */
   readonly strictHandlers?: boolean;
+  /** `run`'s `openLinks`; default true. */
+  readonly openLinks?: boolean;
   /** `run`'s `density`: the root scope's `--density`. */
   readonly density?: SpacingDensity;
   /** `run`'s `theme`: declared as `--color-*` tokens at the root scope. */
@@ -156,6 +161,7 @@ function environmentOptions(options: DirectAppAssemblyOptions): DirectEnvironmen
         ? {}
         : { actions: options.actions }),
     ...(options.app === undefined ? {} : { app: options.app }),
+    ...(options.openLinks === undefined ? {} : { openLinks: options.openLinks }),
   };
 }
 
@@ -342,7 +348,7 @@ function assemblyEvents(
   requestFrame: () => void,
   profiler: FrameProfiler | undefined,
   { graph, isInputBound, caretAt, nodeAt }: EventsHost,
-  { scrollFeel, clickClock, app }: DirectAppAssemblyOptions,
+  { scrollFeel, clickClock, app, openLinks = true }: DirectAppAssemblyOptions,
   onHandlerError: HandlerErrorReporter | undefined,
   notify: (message: string) => void,
 ): DirectInputHooks {
@@ -352,6 +358,7 @@ function assemblyEvents(
     isInputBound,
     caretAt,
     nodeAt,
+    openLinks,
     ...(clickClock === undefined ? {} : { now: clickClock }),
     batch: (run) =>
       env.flushSync(
@@ -448,7 +455,7 @@ function themeScopesOn(...parts: Parameters<typeof componentSchemeOn>) {
 function componentSchemeOn(
   root: DirectRoot,
   { density, theme }: DirectAppAssemblyOptions,
-  { sheet, source }: ReturnType<typeof themedOptions>,
+  { sheet, source, mapped }: ReturnType<typeof themedOptions>,
   compiler: TailwindCompiler,
 ): ReturnType<typeof createComponentScheme> {
   return createComponentScheme(
@@ -460,6 +467,7 @@ function componentSchemeOn(
     },
     density === undefined ? {} : { "--density": density },
     (scheme) => ({
+      ...mapped,
       ...sheet?.light,
       ...(scheme === "dark" ? sheet?.dark : {}),
       ...(theme === undefined ? {} : appThemeVariables(theme, scheme)),
@@ -473,12 +481,41 @@ function themedOptions(tailwind: TailwindCompilerOptions | undefined): Readonly<
   options: TailwindCompilerOptions | undefined;
   sheet: WebStylesheet | null;
   source: string;
+  /** What `@theme` sets that no class reads, so the root scope declares it; `:root` comes first. */
+  mapped: Readonly<Record<string, string>>;
 }> {
   const theme = tailwind?.theme;
-  if (theme === undefined) return { options: tailwind, sheet: null, source: "" };
+  if (theme === undefined) return { options: tailwind, sheet: null, source: "", mapped: {} };
   const { sheet, css } = readThemeSource(theme);
   const options = css === theme ? tailwind : { ...tailwind, theme: css };
-  return { options, sheet, source: sheet === null ? css : theme };
+  return { options, sheet, source: sheet === null ? css : theme, mapped: readDensity(theme) };
+}
+
+/** Refuses a `--density` that names no rounding, wherever `theme` sets it; returns `@theme`'s. */
+function readDensity(theme: string): Readonly<Record<string, string>> {
+  const mapped: Record<string, string> = {};
+  const declared: Declaration[] = [];
+  // Not thrown from inside the walk: postcss writes on an error passing through it.
+  parseCss(theme).walkDecls("--density", (declaration) => {
+    declared.push(declaration);
+  });
+  for (const declaration of declared) {
+    const { parent } = declaration;
+    const value = declaration.value.trim();
+    try {
+      normalizeThemeVariables({ "--density": value });
+    } catch (cause: unknown) {
+      throw new SytuiAppError({
+        code: "SYTUI_THEME_INVALID",
+        message: `tailwind.theme: ${cause instanceof Error ? cause.message : String(cause)}`,
+        remedy: 'set --density to "floor", "nearest" or "up"',
+      });
+    }
+    if (parent?.type === "atrule" && "name" in parent && parent.name === "theme") {
+      mapped["--density"] = value;
+    }
+  }
+  return mapped;
 }
 
 /** A syntax error in the theme text names the setting and the place, without postcss's colour codes. */
@@ -652,7 +689,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     profiler,
     prepare: () => renderer.ready,
     onContext: () => {
-      theme.scheme.follow(style().styleEnvironment?.colorScheme ?? "dark");
+      const { colorScheme = "dark", colorDepth } = style().styleEnvironment ?? {};
+      theme.scheme.follow(colorScheme, colorDepth === "ansi16");
       renderer.onContext();
     },
     dispose: unmount,

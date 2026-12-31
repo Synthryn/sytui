@@ -112,6 +112,7 @@ impl SplitFooter {
             }
         } else {
             // A shorter screen drops the rows below the cursor, also from the main one.
+            self.bring_back_rows(out, size.1);
             self.park(out);
             let main = Box::new(self.clone());
             self.overlay = Some(Overlay { main, peak: rows, growths: 0 });
@@ -169,6 +170,7 @@ impl SplitFooter {
             reflow: self.reflow,
             overlays: self.overlays,
             drawing: self.drawing,
+            check: std::mem::take(&mut self.check).back_on(main.check),
             repaint: true,
             ..main
         };

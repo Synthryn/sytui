@@ -72,6 +72,7 @@ export function nativeChildProcessProvider(
             error: typeof raw.error === "string" ? raw.error : null,
             title: typeof raw.title === "string" ? raw.title : null,
             clipboard: typeof raw.clipboard === "string" ? raw.clipboard : null,
+            clipboardRefused: raw.clipboardRefused === true,
             bells: raw.bells,
           };
         },

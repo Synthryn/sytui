@@ -42,7 +42,11 @@ impl InputParser {
                     && parsed.subparameters.iter().all(|field| field.len() == 1)
         );
         self.abort_pending();
-        if final_byte == 't' && !intermediates && (raw.starts_with("4;") || raw.starts_with("6;")) {
+        // Reports of a size: the window's pixels, a cell's, and the window's cells.
+        if final_byte == 't'
+            && !intermediates
+            && ["4;", "6;", "8;"].iter().any(|report| raw.starts_with(report))
+        {
             self.emit(
                 events,
                 InputEvent::Reply {

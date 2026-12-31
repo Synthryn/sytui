@@ -1,6 +1,8 @@
 //! Who the terminal is and which colours it draws with: the questions and what their answers change.
 
-use sytui_terminal::{ALTERNATE_SCREEN_QUERY, DEFAULT_COLORS_QUERY};
+use sytui_terminal::{
+    ALTERNATE_SCREEN_QUERY, DEFAULT_COLORS_QUERY, GraphicsQuestions, IdentityQuestions,
+};
 
 use super::{
     Arc, BindingError, BindingResult, DEVICE_ATTRIBUTES_QUERY, KittyFrameEnvelope,
@@ -26,8 +28,14 @@ impl NativeTerminal {
             return Ok(());
         }
         self.identity_asked = true;
-        let mut query = self.identity.query(sytui_terminal::IdentityQuestions {
-            graphics: self.graphics_route.allows_graphics_probe() && !self.prints_apc,
+        let mut query = self.identity.query(IdentityQuestions {
+            graphics: if self.prints_apc || !self.graphics_route.allows_graphics_probe() {
+                GraphicsQuestions::Never
+            } else if self.named && !self.behind_tmux {
+                GraphicsQuestions::AtOnce
+            } else {
+                GraphicsQuestions::FeaturesLater
+            },
             settings: !self.prints_apc && !self.dcs_passes_through,
             // The first page paints over the scaled space only on a screen of its own.
             text_sizing: self.draws_own_screen,
@@ -96,7 +104,9 @@ impl NativeTerminal {
 
     /// Take in an answer about the terminal itself; returns whether it was one.
     pub(super) fn take_identity_answer(&mut self, record: &TerminalInputEvent) -> bool {
-        self.take_configured_background(record) || self.identity.observe(record)
+        self.take_footer_size(record)
+            || self.take_configured_background(record)
+            || self.identity.observe(record)
     }
 
     /// Whether `record` says the terminal's colours may have changed: its own report, or the
@@ -191,6 +201,27 @@ impl NativeTerminal {
                 std::mem::take(&mut self.graphics).with_virtual_placements_on_upload(true);
         }
         self.rule_out_pictures();
+        self.ask_kitty_features()
+    }
+
+    /// Writes the feature questions as soon as the terminal is known not to print them.
+    fn ask_kitty_features(&mut self) -> BindingResult<()> {
+        // tmux answers no feature question, and a terminal that printed one would keep it.
+        if self.prints_apc || self.behind_tmux || !self.graphics_route.allows_graphics_probe() {
+            return Ok(());
+        }
+        let Some(mut query) = self.identity.feature_query() else { return Ok(()) };
+        // As with the other later questions, none where every question is answered by itself.
+        let fence = !self.answers_every_question();
+        if fence {
+            query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+        }
+        let envelope = KittyFrameEnvelope::new(query);
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
+        if fence {
+            self.track_da1(None);
+        }
         Ok(())
     }
 
@@ -232,6 +263,34 @@ pub(super) fn colors_may_have_changed(record: &TerminalInputEvent) -> bool {
 /// Apple Terminal prints APC commands as text, the graphics question included.
 /// Kitty and Ghostty draw pictures; one started from Apple Terminal can inherit `TERM_PROGRAM`.
 pub(super) fn prints_apc(terminal_program: Option<&str>, term: Option<&str>) -> bool {
-    terminal_program == Some("Apple_Terminal")
-        && !matches!(term, Some("xterm-kitty" | "xterm-ghostty"))
+    terminal_program == Some("Apple_Terminal") && !names_a_terminal(None, term)
+}
+
+/// Whether the environment names a terminal other than Apple's. Over SSH and under `sudo` it often
+/// names none; tmux names itself, not the terminal around it.
+pub(super) fn names_a_terminal(terminal_program: Option<&str>, term: Option<&str>) -> bool {
+    terminal_program.is_some_and(|program| !matches!(program, "" | "Apple_Terminal" | "tmux"))
+        || matches!(term, Some("xterm-kitty" | "xterm-ghostty"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{names_a_terminal, prints_apc};
+
+    #[test]
+    fn only_another_terminal_than_apples_is_asked_for_pictures_before_it_has_answered() {
+        for (program, term, named, prints) in [
+            (Some("rex"), Some("xterm-256color"), true, false),
+            (Some("WezTerm"), None, true, false),
+            (None, Some("xterm-kitty"), true, false),
+            (Some("Apple_Terminal"), Some("xterm-kitty"), true, false),
+            (Some("Apple_Terminal"), Some("xterm-256color"), false, true),
+            (Some("tmux"), Some("tmux-256color"), false, false),
+            (Some(""), Some("xterm-256color"), false, false),
+            (None, Some("xterm-256color"), false, false),
+        ] {
+            assert_eq!(names_a_terminal(program, term), named, "{program:?} {term:?}");
+            assert_eq!(prints_apc(program, term), prints, "{program:?} {term:?}");
+        }
+    }
 }

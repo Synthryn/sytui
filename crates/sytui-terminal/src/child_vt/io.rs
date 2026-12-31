@@ -469,6 +469,9 @@ impl ChildVtParser {
             self.reset_state();
             return;
         }
+        if kind == StringKind::Osc && self.title_is_full(limit) {
+            return;
+        }
         self.sequence_len = self.sequence_len.saturating_add(1);
         self.string_len = self.string_len.saturating_add(1);
         if self.sequence_len > limit || self.string_len > limit {
@@ -540,6 +543,9 @@ impl ChildVtParser {
         family: ChildVtControlFamily,
         result: &mut ChildVtFeed,
     ) {
+        if matches!(kind, DiscardKind::String(StringKind::Osc)) && self.string.starts_with(b"52;") {
+            result.notices.clipboard_refused = true;
+        }
         self.state = ChildVtParserState::Discard;
         self.discard_kind = Some(kind);
         self.string_kind = match kind {

@@ -361,6 +361,14 @@ describe("Tree", () => {
     ).rejects.toThrow(/Duplicate key "y"/u);
   });
 
+  it("insets the text of an empty tree as a row is inset", async () => {
+    const view = await mount(
+      h(Tree, { "aria-label": "Files", renderEmptyState: () => "Nothing here", children: [] }),
+      { columns: 30, rows: 4 },
+    );
+    expect(view.frame().split("\n")[0]?.indexOf("Nothing here")).toBe(1);
+  });
+
   it("a TreeItem without TreeItemContent is an error", async () => {
     await expect(
       mount(h(Tree, { "aria-label": "Broken" }, h(TreeItem, { id: "a", textValue: "A" }))),

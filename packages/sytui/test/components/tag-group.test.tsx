@@ -47,6 +47,19 @@ function Removable(props: { initial?: readonly string[]; log?: Key[][] }): React
   );
 }
 
+type Bounds = Readonly<Record<"column" | "row" | "width" | "height", number>> | null;
+
+/** The free cells after the first tag, and the free rows under the first line of tags. */
+function spacing(rows: readonly { readonly bounds: Bounds }[]) {
+  const boxes = rows.flatMap(({ bounds }) => (bounds === null ? [] : [bounds]));
+  const [first, second] = boxes;
+  const [top = 0, next = 0] = new Set(boxes.map((box) => box.row));
+  return {
+    betweenTags: (second?.column ?? 0) - (first?.column ?? 0) - (first?.width ?? 0),
+    betweenLines: next - top - (first?.height ?? 0),
+  };
+}
+
 describe("TagGroup", () => {
   afterEach(unmountAll);
   defineLeafCells({
@@ -65,6 +78,20 @@ describe("TagGroup", () => {
       { "aria-label": "L" },
       h(TagList, null, h(Tag, { id: "a" }, "x".repeat(1000))),
     ),
+  });
+
+  it("leaves two cells between tags on cells and keeps one row between wrapped lines", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "w-[24ch]" },
+        h(TagGroup, { "aria-label": "Fruit" }, h(TagList, null, ...tags())),
+      ),
+      { renderer: "cell" },
+    );
+    const { betweenTags, betweenLines } = spacing(view.getAllByRole("row"));
+    expect(betweenTags).toBe(2);
+    expect(betweenLines).toBe(1);
   });
 
   it("documents TagList and Tag", async () => {
@@ -239,6 +266,21 @@ describe("TagGroup", () => {
       ),
     );
     expect(view.getByText("No tags")).toMatchObject({ text: "No tags" });
+  });
+
+  it("insets the text of an empty list as a row is inset", async () => {
+    const view = await mountList(
+      h(
+        TagGroup,
+        { "aria-label": "Fruit" },
+        h(TagList, { renderEmptyState: () => "No tags", children: [] }),
+      ),
+    );
+    const line = view
+      .frame()
+      .split("\n")
+      .find((text) => text.includes("No tags"));
+    expect(line?.indexOf("No tags")).toBe(1);
   });
 
   it("needs a TagGroup", async () => {

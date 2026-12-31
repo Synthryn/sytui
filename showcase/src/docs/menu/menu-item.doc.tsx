@@ -1,13 +1,27 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Menu, MenuItem } from "@synthryn/sytui";
+import { Button, Icon, Menu, MenuItem } from "@synthryn/sytui";
 
 // #region demo
+/** The check stands in a column of its own, so every label starts at the same place. */
+const checked =
+  (label: string) =>
+  ({ isSelected }: { isSelected: boolean }) => (
+    <>
+      <span className="w-[3ch] shrink-0">{isSelected ? <Icon name="check" /> : null}</span>
+      {label}
+    </>
+  );
+
 const Demo = () => (
   <Menu aria-label="File" selectionMode="multiple" defaultSelectedKeys={["bold"]}>
-    <MenuItem id="bold">{({ isSelected }) => (isSelected ? "✓ Bold" : "  Bold")}</MenuItem>
-    <MenuItem id="italic">{({ isSelected }) => (isSelected ? "✓ Italic" : "  Italic")}</MenuItem>
-    <MenuItem id="strike" isDisabled>
-      {({ isSelected }) => (isSelected ? "✓ Strikethrough" : "  Strikethrough")}
+    <MenuItem id="bold" textValue="Bold">
+      {checked("Bold")}
+    </MenuItem>
+    <MenuItem id="italic" textValue="Italic">
+      {checked("Italic")}
+    </MenuItem>
+    <MenuItem id="strike" textValue="Strikethrough" isDisabled>
+      {checked("Strikethrough")}
     </MenuItem>
   </Menu>
 );
@@ -150,12 +164,26 @@ const doc: ComponentDoc = {
       'An item with a submenu is expanded or collapsed and carries data-state="open" while the submenu is open.',
     ],
   },
-  source: `const Demo = () => (
+  source: `/** The check stands in a column of its own, so every label starts at the same place. */
+const checked =
+  (label: string) =>
+  ({ isSelected }: { isSelected: boolean }) => (
+    <>
+      <span className="w-[3ch] shrink-0">{isSelected ? <Icon name="check" /> : null}</span>
+      {label}
+    </>
+  );
+
+const Demo = () => (
   <Menu aria-label="File" selectionMode="multiple" defaultSelectedKeys={["bold"]}>
-    <MenuItem id="bold">{({ isSelected }) => (isSelected ? "✓ Bold" : "  Bold")}</MenuItem>
-    <MenuItem id="italic">{({ isSelected }) => (isSelected ? "✓ Italic" : "  Italic")}</MenuItem>
-    <MenuItem id="strike" isDisabled>
-      {({ isSelected }) => (isSelected ? "✓ Strikethrough" : "  Strikethrough")}
+    <MenuItem id="bold" textValue="Bold">
+      {checked("Bold")}
+    </MenuItem>
+    <MenuItem id="italic" textValue="Italic">
+      {checked("Italic")}
+    </MenuItem>
+    <MenuItem id="strike" textValue="Strikethrough" isDisabled>
+      {checked("Strikethrough")}
     </MenuItem>
   </Menu>
 );`,

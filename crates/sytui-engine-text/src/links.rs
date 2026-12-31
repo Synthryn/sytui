@@ -6,18 +6,45 @@ use std::sync::{Arc, Mutex, Once, PoisonError};
 
 /// Longest link target admitted, in bytes.
 pub const MAX_LINK_BYTES: usize = 16_384;
-/// Most distinct targets a process interns; past it a new link is dropped and one warning logged.
-/// An id is never reused: cells already on the screen would silently change target.
-pub const MAX_LINK_TARGETS: usize = 65_535;
+/// Most distinct targets a process interns, and most bytes of them together.
+///
+/// Past either a new link is plain text and one warning is logged. An id is never reused: cells
+/// already on the screen would silently change target.
+pub const MAX_LINK_TARGETS: usize = 1 << 18;
+const MAX_TABLE_BYTES: usize = 32 << 20;
 
 const SAFE_SCHEMES: [&str; 4] = ["http", "https", "mailto", "file"];
 
 struct LinkTable {
     urls: Vec<Arc<str>>,
     ids: BTreeMap<Arc<str>, u32>,
+    bytes: usize,
 }
 
-static LINKS: Mutex<LinkTable> = Mutex::new(LinkTable { urls: Vec::new(), ids: BTreeMap::new() });
+impl LinkTable {
+    const fn new() -> Self {
+        Self { urls: Vec::new(), ids: BTreeMap::new(), bytes: 0 }
+    }
+
+    /// The id of `url`, a new one while the table has room for it.
+    fn intern(&mut self, url: &str, max_targets: usize, max_bytes: usize) -> Option<u32> {
+        if let Some(id) = self.ids.get(url) {
+            return Some(*id);
+        }
+        let bytes = self.bytes.saturating_add(url.len());
+        if self.urls.len() >= max_targets || bytes > max_bytes {
+            return None;
+        }
+        let id = u32::try_from(self.urls.len().saturating_add(1)).ok()?;
+        let target: Arc<str> = Arc::from(url);
+        self.urls.push(Arc::clone(&target));
+        self.ids.insert(target, id);
+        self.bytes = bytes;
+        Some(id)
+    }
+}
+
+static LINKS: Mutex<LinkTable> = Mutex::new(LinkTable::new());
 
 /// Local files are opt-in: a click opens whatever the address names on this machine.
 static FILE_LINKS: AtomicBool = AtomicBool::new(false);
@@ -107,24 +134,16 @@ pub fn intern_link(url: &str) -> Option<u32> {
     if !is_safe(url, FILE_LINKS.load(Ordering::Relaxed)) {
         return None;
     }
-    let mut table = LINKS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(id) = table.ids.get(url) {
-        return Some(*id);
-    }
-    if table.urls.len() >= MAX_LINK_TARGETS {
+    let id = LINKS.lock().unwrap_or_else(PoisonError::into_inner).intern(
+        url,
+        MAX_LINK_TARGETS,
+        MAX_TABLE_BYTES,
+    );
+    if id.is_none() {
         static FULL: Once = Once::new();
-        FULL.call_once(|| {
-            tracing::warn!(
-                "link table full: {MAX_LINK_TARGETS} addresses, new ones are plain text"
-            );
-        });
-        return None;
+        FULL.call_once(|| tracing::warn!("link table full: new addresses are plain text"));
     }
-    let id = u32::try_from(table.urls.len().saturating_add(1)).ok()?; // at most 65_535: fits a cell's 16-bit link
-    let target: Arc<str> = Arc::from(url);
-    table.urls.push(Arc::clone(&target));
-    table.ids.insert(target, id);
-    Some(id)
+    id
 }
 
 /// The target an id interned, if any.
@@ -172,5 +191,28 @@ mod tests {
         assert!(is_safe("file://localhost/tmp/a.txt", true));
         assert!(!is_safe("file://other.example/x", true));
         assert!(intern_link("https://example.test/\u{1f469}\u{200d}\u{1f4bb}\u{fe0f}").is_some());
+    }
+
+    #[test]
+    fn a_full_table_keeps_every_id_it_gave_and_gives_no_new_one() {
+        for (max_targets, max_bytes) in [(2, 100), (100, 2)] {
+            let mut table = LinkTable::new();
+            let first = table.intern("a", max_targets, max_bytes).expect("room");
+            let second = table.intern("b", max_targets, max_bytes).expect("room");
+            assert_eq!(table.intern("c", max_targets, max_bytes), None);
+            assert_eq!(table.intern("a", max_targets, max_bytes), Some(first));
+            assert_eq!(table.urls, [Arc::from("a"), Arc::from("b")]);
+            assert_ne!(first, second);
+        }
+    }
+
+    #[test]
+    fn a_cell_holds_the_id_of_an_address_past_sixteen_bits() {
+        let mut last = 0;
+        for page in 0..=u32::from(u16::MAX) {
+            last = intern_link(&format!("https://example.test/{page}")).expect("room");
+        }
+        assert!(last > u32::from(u16::MAX));
+        assert_eq!(crate::TextStyle::new(1).with_link(last).link(), last);
     }
 }

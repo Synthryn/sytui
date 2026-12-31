@@ -1,7 +1,6 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useDrawing } from "../../react/root-context.ts";
-import { openAddress } from "../../terminal-services/open-address.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
@@ -28,8 +27,8 @@ export interface LinkProps extends RenderProps<LinkRenderProps>, NoClickProps {
   id?: string;
   /**
    * The address. A terminal that opens hyperlinks gets it with the text (`hyperlinks` run option);
-   * a press still calls `onPress`. Where text is drawn as pixels the terminal sees no link, so
-   * without an `onPress` a press opens a web or mail address itself (not over SSH).
+   * without an `onPress` a press opens a web or mail address on this machine (not over SSH),
+   * unless the `openLinks` run option is off.
    */
   href?: string;
   isDisabled?: boolean;
@@ -82,13 +81,7 @@ export function Link(props: LinkProps): ReactElement {
     else merged.onKeyDown(event);
   };
   const drawsText = useDrawing() === "pixels";
-  const { href: address, onPress } = merged;
-  const opensItself = onPress === undefined && address !== undefined && drawsText;
-  const { pressProps, isPressed } = usePress({
-    ...merged,
-    isDisabled,
-    ...(opensItself ? { onPress: () => openAddress(address) } : {}),
-  });
+  const { pressProps, isPressed } = usePress({ ...merged, isDisabled });
   const {
     focusableProps,
     ref: focusRef,
@@ -124,6 +117,8 @@ export function Link(props: LinkProps): ReactElement {
         ...resolved,
         ...hoverProps,
         ...pressProps,
+        // Without the app's own, so that the address is opened as for any anchor.
+        ...(merged.onPress === undefined ? { onPress: undefined } : {}),
         ...focusableProps,
         role: "link",
         ref: focusRef,

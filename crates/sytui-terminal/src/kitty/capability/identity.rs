@@ -1,6 +1,7 @@
 // What the terminal says about itself at start-up. The answers only choose which proof runs; a
 // proof still decides the route.
 
+mod features;
 mod rex;
 mod text_sizing;
 
@@ -23,12 +24,6 @@ pub enum KittyFeatureAnswer {
     Unsupported,
 }
 
-#[derive(Debug, Default)]
-struct FeatureQuestion {
-    image: Option<KittyQueryId>,
-    answer: KittyFeatureAnswer,
-}
-
 const COLOR_SCHEME_REPORTS: u8 = 1;
 const PIXEL_MOUSE: u8 = 2;
 const SIDE_MARGINS: u8 = 4;
@@ -38,11 +33,24 @@ const BIDI_LAYOUT_OFF: u8 = 8;
 /// The terminal said that it never turns right-to-left text.
 const BIDI_LAYOUT_NEVER: u8 = 16;
 
+/// When the Sixel size question and the graphics feature questions are written.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum GraphicsQuestions {
+    /// The terminal draws no pictures or prints the questions.
+    #[default]
+    Never,
+    /// The feature questions wait for [`TerminalIdentity::feature_query`]: this may be a terminal
+    /// that prints them.
+    FeaturesLater,
+    /// All go out with the others, so that the picture proof can be asked in one write.
+    AtOnce,
+}
+
 /// Which of the optional identity questions one session may write.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct IdentityQuestions {
-    /// The Sixel size and graphics feature questions.
-    pub graphics: bool,
+    /// What is asked about pictures.
+    pub graphics: GraphicsQuestions,
     /// The DECRQSS questions: whether a 24-bit colour and a wavy underline are kept, and the
     /// cursor shape in use, so that leaving can put it back.
     pub settings: bool,
@@ -82,12 +90,10 @@ pub struct TerminalIdentity {
     /// DEC private modes the terminal answered it can switch.
     switchable_modes: u8,
     // Unicode placeholders, then placement relative to a parent below text.
-    features: [FeatureQuestion; 2],
-    /// Set by any answer to a feature question, a refusal included.
-    answered_graphics: bool,
+    features: [features::FeatureQuestion; 2],
+    /// The feature questions may be written and were not since the last identity query.
+    features_due: bool,
 }
-
-const FEATURE_KEYS: [&str; 2] = ["e=T,U=1", "e=p,z=-1"];
 
 /// Set a 24-bit colour, ask which attributes are set (DECRQSS), and reset them.
 const TRUE_COLOR_QUERY: &[u8] = b"\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[m";
@@ -146,21 +152,12 @@ impl TerminalIdentity {
             query.extend_from_slice(TEXT_SIZING_QUERY);
             self.text_sizing = TextSizing::Asked;
         }
-        if !questions.graphics {
-            return query;
+        self.features_due = questions.graphics != GraphicsQuestions::Never;
+        if self.features_due {
+            query.extend_from_slice(b"\x1b[?2;1;0S");
         }
-        query.extend_from_slice(b"\x1b[?2;1;0S");
-        for (question, keys) in self.features.iter_mut().zip(FEATURE_KEYS) {
-            if question.image.is_none() {
-                question.image = allocate_process_kitty_query_id()
-                    .ok()
-                    .filter(|image| retain_active_kitty_probe_id(*image));
-            }
-            if let Some(image) = question.image {
-                query.extend_from_slice(
-                    format!("\x1b_Ga=q,i={},{keys}\x1b\\", image.get()).as_bytes(),
-                );
-            }
+        if questions.graphics == GraphicsQuestions::AtOnce {
+            query.extend(self.write_features());
         }
         query
     }
@@ -269,28 +266,6 @@ impl TerminalIdentity {
         }
     }
 
-    fn observe_feature(&mut self, command: &str, payload: &str) -> bool {
-        let Some(keys) = command.strip_prefix("Gi=") else { return false };
-        let (image, echoed) = keys.split_once(',').unwrap_or((keys, ""));
-        let Ok(image) = image.parse::<u32>() else { return false };
-        let Some(question) = self
-            .features
-            .iter_mut()
-            .find(|question| question.image.is_some_and(|id| id.get() == image))
-        else {
-            return false;
-        };
-        question.answer = if echoed.split(',').any(|key| key.starts_with("e=")) {
-            KittyFeatureAnswer::Supported
-        } else if payload.starts_with("ENOTSUP") {
-            KittyFeatureAnswer::Unsupported
-        } else {
-            KittyFeatureAnswer::Unknown
-        };
-        self.answered_graphics = true;
-        true
-    }
-
     /// The version the terminal gave, such as `kitty(0.51.1)`.
     #[must_use]
     pub fn version(&self) -> Option<&str> {
@@ -302,7 +277,7 @@ impl TerminalIdentity {
     #[must_use]
     pub fn speaks_graphics(&self) -> bool {
         const KNOWN: [&str; 4] = ["kitty(", "ghostty", "WezTerm", "Konsole"];
-        self.answered_graphics
+        self.features.iter().any(|question| question.answer.is_some())
             || self
                 .version()
                 .is_some_and(|version| KNOWN.iter().any(|name| version.starts_with(name)))
@@ -470,19 +445,6 @@ impl TerminalIdentity {
         })
     }
 
-    /// What the two feature questions established together.
-    #[must_use]
-    pub fn kitty_features(&self) -> KittyFeatureAnswer {
-        let answers = self.features.each_ref().map(|question| question.answer);
-        if answers.contains(&KittyFeatureAnswer::Unsupported) {
-            KittyFeatureAnswer::Unsupported
-        } else if answers == [KittyFeatureAnswer::Supported; 2] {
-            KittyFeatureAnswer::Supported
-        } else {
-            KittyFeatureAnswer::Unknown
-        }
-    }
-
     /// Whether this terminal shows no text beside pictures (xterm.js, as in VS Code).
     #[must_use]
     pub fn draws_no_text_beside_pictures(&self) -> bool {
@@ -492,9 +454,7 @@ impl TerminalIdentity {
 
 impl Drop for TerminalIdentity {
     fn drop(&mut self) {
-        for image in self.features.iter().filter_map(|question| question.image) {
-            release_active_kitty_probe_id(image);
-        }
+        self.release_feature_images();
     }
 }
 
@@ -785,15 +745,45 @@ mod identity_tests {
             (";ENOTSUP", "e=p,z=-1;OK", KittyFeatureAnswer::Unsupported),
         ] {
             let mut identity = TerminalIdentity::default();
-            let ids = feature_ids(
-                &identity
-                    .query(IdentityQuestions { graphics: true, ..IdentityQuestions::default() }),
-            );
+            identity.query(IdentityQuestions {
+ graphics: GraphicsQuestions::FeaturesLater, ..IdentityQuestions::default() });
+            observe(&mut identity, b"\x1b[>1;4000;29c");
+            let ids = feature_ids(&identity.feature_query().expect("feature questions"));
             for (id, answer) in ids.iter().zip([first, second]) {
                 let separator = if answer.starts_with(';') { "" } else { "," };
                 observe(&mut identity, format!("\x1b_Gi={id}{separator}{answer}\x1b\\").as_bytes());
             }
             assert_eq!(identity.kitty_features(), expected, "{first} / {second}");
         }
+    }
+
+    #[test]
+    fn feature_questions_wait_for_an_answer_that_rules_out_apple_terminal() {
+        let graphics = IdentityQuestions {
+ graphics: GraphicsQuestions::FeaturesLater, ..IdentityQuestions::default() };
+        let mut apple = TerminalIdentity::default();
+        assert!(!String::from_utf8_lossy(&apple.query(graphics)).contains("\x1b_G"));
+        assert_eq!(apple.feature_query(), None);
+        observe(&mut apple, b"\x1b[>1;95;0c");
+        assert_eq!(apple.feature_query(), None);
+
+        let mut other = TerminalIdentity::default();
+        other.query(graphics);
+        observe(&mut other, b"\x1b[>1;4000;29c");
+        let query = other.feature_query().expect("feature questions");
+        assert_eq!(feature_ids(&query).len(), 2);
+        assert_eq!(other.feature_query(), None, "asked once for each identity query");
+    }
+
+    #[test]
+    fn a_terminal_the_environment_names_is_asked_for_its_features_at_once() {
+        let mut identity = TerminalIdentity::default();
+        let query = identity.query(IdentityQuestions {
+            graphics: GraphicsQuestions::AtOnce,
+            ..IdentityQuestions::default()
+        });
+        assert_eq!(feature_ids(&query).len(), 2);
+        observe(&mut identity, b"\x1b[>1;4000;29c");
+        assert_eq!(identity.feature_query(), None, "asked once");
     }
 }

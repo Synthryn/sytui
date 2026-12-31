@@ -55,11 +55,20 @@ import {
   POINTER_PROPS,
   pointerEvent,
 } from "./direct-event-records.ts";
-import { KEY_DOWN, KEY_UP, contextAt, tabDirection, typesInto } from "./direct-key-strokes.ts";
+import {
+  KEY_DOWN,
+  KEY_UP,
+  contextAt,
+  tabDirection,
+  typesInto,
+  pointsAtFocus,
+  takesValueKeys,
+} from "./direct-key-strokes.ts";
 import { isControlKey } from "./screen-repaint.ts";
 import { ScrollFollow } from "./direct-scroll-follow.ts";
 import type { InputModifier } from "./host/input-types.ts";
 import { ClickCount, HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
+import { LinkOpening } from "./direct-links.ts";
 import { NO_MODIFIERS, PointerPresses } from "./direct-press.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { LayoutWatch } from "./direct-layout-watch.ts";
@@ -81,6 +90,7 @@ class Events implements DirectInputHooks {
   readonly #graph: DirectInteractionGraph;
   readonly #batch: (run: () => void) => void;
   readonly #presses: PointerPresses;
+  readonly #links: LinkOpening;
   /** The element each pressed pointer is captured by until its release or cancel. */
   readonly #captured = new Map<number, DirectInstance>();
   /** Where each pressed pointer last was, so a cancel carries a position. */
@@ -113,6 +123,8 @@ class Events implements DirectInputHooks {
   readonly #wheel: DirectWheel;
   readonly #keyScroll: KeyScroll;
   #keyboardFocus = false;
+  /** A press has shown the user where the focus is. */
+  #pointerPressed = false;
   /** Elements that have had the focus while keyboard focus showed. */
   readonly #revealed = new WeakSet<DirectInstance>();
   #unannounced: bigint | null = null;
@@ -167,6 +179,9 @@ class Events implements DirectInputHooks {
       receiver: (node, names) => this.#pointerReceiver(node, names),
       batch: this.#batch,
     });
+    this.#links = new LinkOpening(options.openLinks ?? true, this.#graph, (node, point) =>
+      this.#scroll.place(node, point),
+    );
     this.#presses = new PointerPresses({
       graph: options.graph,
       place: (node, point) => this.#scroll.place(node, point),
@@ -259,13 +274,13 @@ class Events implements DirectInputHooks {
   }
 
   preRouteEvent(event: SemanticEvent): boolean {
-    if (event.kind === "pointer" && event.phase === "press") this.#setKeyboardFocus(false);
+    if (event.kind === "pointer" && event.phase === "press") this.#pointerShowsFocus();
     return this.#preRoute(keyOf(event), true);
   }
 
   preRouteRecord(record: NativeInputRecord, run?: KeyRun): boolean {
     const event = record.event;
-    if (event.type === "mouse" && event.action === "press") this.#setKeyboardFocus(false);
+    if (event.type === "mouse" && event.action === "press") this.#pointerShowsFocus();
     if (event.type === "text" || event.type === "paste") this.revealByText();
     if (event.type === "text") return this.#text(event);
     if (event.type === "reply") return this.#onReply?.(event) ?? false;
@@ -344,6 +359,27 @@ class Events implements DirectInputHooks {
     if (node === null || this.#focusTarget()?.handle.node !== node) return;
     const target = this.#graph.resolve(node);
     if (target !== undefined) this.#fire(target, "onFocusVisibleChange", "focus");
+  }
+
+  #pointerShowsFocus(): void {
+    this.#pointerPressed = true;
+    this.#setKeyboardFocus(false);
+  }
+
+  /**
+   * Whether `target` holds the focus only because something has to: nothing asked for it and the
+   * user was never shown it. A field shows its caret and a value its Home, End and page keys change
+   * shows its focus, so those are never hidden.
+   */
+  #holdsUnseenFocus(target: DirectInstance | undefined): boolean {
+    return (
+      !this.#keyboardFocus &&
+      !this.#pointerPressed &&
+      target !== undefined &&
+      target.kind !== "input" &&
+      !takesValueKeys(target) &&
+      !this.#graph.askedFocus(target)
+    );
   }
 
   /** `typing` is text going into a field, which shows no focus ring of its own. */
@@ -529,8 +565,11 @@ class Events implements DirectInputHooks {
     if (input === null) return false;
     // The first Tab on a control that never showed the keyboard shows it there and moves nothing.
     const reveals = this.#hidesKeyboard(input);
-    if (input.phase !== "release") {
-      this.#setKeyboardFocus(true, typesInto(this.#focusTarget(), input.key));
+    const held = this.#focusTarget();
+    // A page key, a shortcut or a stray letter is not about a focus nobody has seen: no ring for it.
+    const quiet = this.#holdsUnseenFocus(held) && !pointsAtFocus(input);
+    if (input.phase !== "release" && !quiet) {
+      this.#setKeyboardFocus(true, typesInto(held, input.key));
     }
     const target = this.#focusTarget();
     if (this.#observeKey(input, target)) {
@@ -544,6 +583,7 @@ class Events implements DirectInputHooks {
     if (run !== undefined) attachKeyRun(event, run);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
+    this.#links.key(input, target, event.defaultPrevented);
     // A child that stopped Escape keeps it: popping the scope here would leave React drawing a dialog the host thinks is closed.
     const kept =
       input.key.toLowerCase() === "escape" &&
@@ -558,6 +598,8 @@ class Events implements DirectInputHooks {
       reveals ||
       this.#tab(input) ||
       this.#keyScroll.key(input, target);
+    // A key that moved the focus after all (Home in a list) shows where it went.
+    if (quiet && this.#focusTarget() !== held) this.#setKeyboardFocus(true);
     // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.
     if (consumed) this.syncFocus();
     return consumed;
@@ -625,7 +667,10 @@ class Events implements DirectInputHooks {
     if (event.composition !== undefined || target === undefined || event.text.length === 0) {
       return this.#input.text(event);
     }
-    this.#setKeyboardFocus(true, typesInto(target, ""));
+    // The space bar presses what has the focus; any other stray text is not about an unseen one.
+    if (!this.#holdsUnseenFocus(target) || event.text === " ") {
+      this.#setKeyboardFocus(true, typesInto(target, ""));
+    }
     // Text that no handler asks for is one insertion, however long it is.
     const listens = this.#graph.listens(target.handle.node, KEY_DOWN);
     let kept = listens ? "" : event.text;
@@ -830,11 +875,14 @@ class Events implements DirectInputHooks {
       this.#pressDown(input, receipt);
       return;
     }
+    if (input.phase === "move") this.#links.move(input);
     if (input.phase === "move") this.#presses.track(input, over);
     if (input.phase !== "release" && input.phase !== "cancel") return;
     // A release the route refused (the cell under the pointer changed while it was held) still presses.
     const released = input.phase === "release" && over;
     this.#presses.end(input.pointer, released, receipt, input.modifiers);
+    if (input.phase === "release") this.#links.release(input);
+    else this.#links.cancel(input.pointer);
     if (input.phase === "release" && last !== undefined) this.#finishClick(last, input);
   }
 
@@ -848,6 +896,7 @@ class Events implements DirectInputHooks {
       }
     }
     if (input.button === "primary" && receipt?.route === "pointer") this.#presses.start(input);
+    this.#links.press(input);
   }
 
   /** `onDoubleClick` or `onAuxClick` for a press and release that were both on the element. */
@@ -866,6 +915,7 @@ class Events implements DirectInputHooks {
   cancelPointers(): void {
     this.#input.cancelPointer();
     this.#clicks.reset();
+    this.#links.cancelAll();
     const pointers = new Set([...this.#captured.keys(), ...this.#presses.pointers()]);
     for (const pointer of pointers) this.#cancelPointer(pointer);
     this.#setStyleNodes(this.#styleHover, null);
@@ -890,6 +940,7 @@ class Events implements DirectInputHooks {
       this.#pointerEvents({ ...last, phase: "cancel", deltaRow: 0, deltaColumn: 0 });
     else this.#captured.delete(pointer);
     this.#presses.end(pointer, false, null);
+    this.#links.cancel(pointer);
     this.#setStyleNodes(this.#styleHover, null);
   }
 }

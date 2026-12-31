@@ -178,7 +178,7 @@ describe("Markdown element structure", () => {
     const [stand] = inlineElementsOf(unsafe);
     expect(stand?.type).toBe("span");
     expect(propsOf(stand).href).toBeUndefined();
-    expect(textOf(unsafe)).toBe("bad");
+    expect(textOf(unsafe)).toBe("bad (javascript:alert(1))");
   });
 
   it("links a bare address in running text", () => {

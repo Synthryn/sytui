@@ -104,7 +104,8 @@ length is rounded. Sizes and borders are not affected.
 | `"floor"`   | Whole cells only: the most compact.                                              |
 
 Set it for the app with `run(<App />, { density: "floor" })`, or for one part of it with the
-`--density` variable of a `ThemeProvider`:
+`--density` variable of a `ThemeProvider`. `tailwind.theme` can set the variable too, in `:root`
+or `@theme`. A value that is none of the three is refused.
 
 ```tsx
 import { Button, ThemeProvider } from "@synthryn/sytui";

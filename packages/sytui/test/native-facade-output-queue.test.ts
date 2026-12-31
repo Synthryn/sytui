@@ -68,4 +68,32 @@ describe("native facade output queue", () => {
     expect(written).toEqual([]);
     expect(asked).toHaveBeenCalledExactlyOnceWith("1", true);
   });
+
+  it("fails nothing when the session closes under a frame the terminal never took", async () => {
+    const session = new FakeNativeSession();
+    const failed: unknown[] = [];
+    const queue = new NativeFacadeOutputQueue({
+      nativeOutputAuthority: false,
+      onComplete: undefined,
+      onOutput: undefined,
+      recordError: (error) => failed.push(error),
+      session: () => session,
+    });
+    const waiting = Promise.withResolvers<void>();
+    vi.spyOn(session, "presentCommit").mockReturnValue(waiting.promise);
+    vi.spyOn(session, "pendingOutput").mockImplementation(() => {
+      throw new Error("native session is already disposed");
+    });
+
+    queue.prepare(applied(false));
+    const frame = queue.queue(WATERMARK);
+    const next = queue.queue();
+    queue.abandon();
+    waiting.resolve();
+
+    await expect(frame).resolves.toEqual({ watermarkSettled: true });
+    await expect(next).resolves.toEqual({ watermarkSettled: true });
+    expect(failed).toEqual([]);
+    expect(queue.failure).toBeNull();
+  });
 });

@@ -23,7 +23,9 @@ const DERIVED = {
 /** The tokens a theme sets. */
 export type TokenName = Exclude<ComponentTokenName, keyof typeof DERIVED>;
 
-export type TokenSet = Readonly<Record<TokenName, string>>;
+/** `--color-code-keyword` only where the ring has no hue to lend to code. */
+export type TokenSet = Readonly<Record<TokenName, string>> &
+  Readonly<Partial<Record<"--color-code-keyword", string>>>;
 
 /** A theme with its derived tokens, as `ThemeProvider` and the export take it. */
 export function completeTheme(
@@ -33,7 +35,16 @@ export function completeTheme(
     name,
     tokens[source],
   ]);
-  return { ...tokens, ...Object.fromEntries(derived) };
+  // A theme that names its own keyword colour keeps it. The default one, which a theme copied from
+  // the library carries along, still follows that theme's ring.
+  const keyword = tokens["--color-code-keyword"];
+  return {
+    ...tokens,
+    ...Object.fromEntries(derived),
+    ...(keyword === undefined || keyword === DEFAULT_COMPONENT_THEME["--color-code-keyword"]
+      ? {}
+      : { "--color-code-keyword": keyword }),
+  };
 }
 
 export const THEME_IDS = [
@@ -101,6 +112,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-muted-foreground": "#5b5b66",
       "--color-border": "#85858f",
       "--color-ring": "#18181b",
+      "--color-code-keyword": "#4338ca",
       "--color-destructive": "#c81e1e",
       "--color-destructive-foreground": "#ffffff",
       "--color-success": "#15703a",

@@ -19,7 +19,7 @@ fn footer_of(columns: u16, rows: u16, settings: SplitFooterSettings) -> NativeTe
 }
 
 /// Give the terminal's answer to the version question.
-fn answer(terminal: &mut NativeTerminal, version: &str) {
+pub(crate) fn answer(terminal: &mut NativeTerminal, version: &str) {
     let answer = format!("\x1bP>|{version}\x1b\\");
     for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
         assert!(terminal.identity.observe(&record), "a version answer");
@@ -98,6 +98,19 @@ mod split_footer {
     }
 
     #[test]
+    fn a_frame_in_which_nothing_changed_writes_nothing() {
+        for version in ["tmux 3.8a", "ghostty 1.2.3"] {
+            let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+            answer(&mut terminal, version);
+            let first =
+                terminal.split_footer_frame(b"\x1b[2J\x1b[H\x1b[1;1Hstatus").expect("frame");
+            assert!(text(first).contains("status"));
+            terminal.forget_footer_questions();
+            assert_eq!(text(terminal.split_footer_frame(b"").expect("frame")), "", "{version}");
+        }
+    }
+
+    #[test]
     fn exit_keeps_the_footer_by_default_and_erases_it_when_asked() {
         for (clear_on_exit, ending) in [(false, "\x1b[2B\r\n"), (true, "\x1b[J")] {
             let mut terminal =
@@ -128,7 +141,7 @@ mod split_footer {
         terminal.rewrite_above(&old, &new, 1, &AtomicBool::new(false)).expect("rewrite");
         let output = written(&mut terminal);
 
-        assert!(output.contains("\x1b[2A\x1b[0m\x1b[9999M"), "{output:?}");
+        assert!(output.contains("\x1b[A\r\x08\r\x1b[0m\x1b[9999M"), "{output:?}");
         assert!(!output.contains("\x1b[2J") && !output.contains("kept"), "{output:?}");
     }
 

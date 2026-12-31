@@ -215,7 +215,9 @@ export function TopBar(props: {
   const { pixels } = useLook();
   const tiny = props.columns < TINY_BELOW;
   const full = props.columns >= FULL_BAR_FROM;
-  const height = props.rows < TIGHT_BELOW ? "pb-4" : "py-4";
+  // Where controls take two rows, a bar of four leaves an even number free: half a row is rounded
+  // one way for a box and another for text left to the terminal, and the two halves stand apart.
+  const height = props.rows < TIGHT_BELOW ? "pb-4" : pixels ? "h-[4lh]" : "py-4";
   return (
     <div className={`relative z-40 flex flex-row items-center gap-[2ch] px-4 ${height}`}>
       <Hairline edge="bottom" />

@@ -224,7 +224,7 @@ fn native_provenance_drain_preserves_protocol_key_pointer_focus_metadata_and_no_
     let drain = drain_ready_input(&session, 5);
     assert_eq!(
         drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
-        ["key", "key", "mouse", "focus", "control"]
+        ["key", "key", "mouse", "focus", "reply"]
     );
     assert_eq!(drain.events[0].key.as_deref(), Some("ArrowUp"));
     assert_eq!(drain.events[0].modifiers.as_deref(), Some([String::from("ctrl")].as_slice()));

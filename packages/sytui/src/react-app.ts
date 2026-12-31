@@ -97,6 +97,7 @@ const RUN_OPTION_NAMES: Readonly<Record<keyof RunOptions, true>> = {
   nativeTrustCache: true,
   notifications: true,
   bell: true,
+  openLinks: true,
   onCommitted: true,
   onError: true,
   onFrameAccessibility: true,
@@ -187,6 +188,7 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
     ...options,
     ...(config.theme === undefined ? {} : { theme: config.theme }),
     strictUtilities: config.strictUtilities,
+    openLinks: config.openLinks,
     profile: config.profile.enabled
       ? {
           budgetMs: config.profile.budgetMs,
@@ -240,6 +242,7 @@ function createReactRoot(
     strictUtilities,
     tailwind,
     density,
+    openLinks,
     ...hostOptions
   } = options;
   const resolvedProfile = resolveProfile(profile, profileSetting());
@@ -257,6 +260,7 @@ function createReactRoot(
     ...(strictUtilities === undefined ? {} : { strictUtilities }),
     ...(tailwind === undefined ? {} : { tailwind }),
     ...(density === undefined ? {} : { density }),
+    ...(openLinks === undefined ? {} : { openLinks }),
     ...(onCommitted === undefined ? {} : { onCommitted }),
     onError: report,
     ...(strictHandlers === undefined ? {} : { strictHandlers }),

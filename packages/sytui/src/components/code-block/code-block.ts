@@ -29,7 +29,7 @@ import {
   type CodeBlockDefaults,
 } from "./code-block-defaults.ts";
 import { useLocale } from "../shared/i18n.ts";
-import { useAscii } from "../../react/root-context.ts";
+import { useAscii, usePixelLayout } from "../../react/root-context.ts";
 import { asciiText } from "../shared/ascii.ts";
 
 /** A line or an inclusive range of lines, numbered from 1 as the gutter shows them. */
@@ -91,13 +91,22 @@ export interface CodeBlockProps {
 /** Slot context of `CodeBlock`: a parent supplies the props of the blocks below it. */
 export const CodeBlockContext = createSlotContext<CodeBlockProps, DirectHandle>();
 
-function mergedClasses(overrides: CodeBlockProps["classes"]): CodeBlockClasses {
-  if (overrides === undefined) return CODE_BLOCK_CLASSES;
-  return {
-    ...CODE_BLOCK_CLASSES,
-    ...overrides,
-    tokens: { ...CODE_BLOCK_CLASSES.tokens, ...overrides.tokens },
-  };
+/**
+ * With `layout: "pixels"` the block can start between two cells while its lines stay in them, up to
+ * half a row off their boxes: that much is kept free over the first line and under the last.
+ */
+const PIXEL_LAYOUT_CLASSES: CodeBlockClasses = Object.freeze({
+  ...CODE_BLOCK_CLASSES,
+  root: cn(CODE_BLOCK_CLASSES.root, "py-2"),
+  header: cn(CODE_BLOCK_CLASSES.header, "mb-2"),
+});
+
+function mergedClasses(
+  base: CodeBlockClasses,
+  overrides: CodeBlockProps["classes"],
+): CodeBlockClasses {
+  if (overrides === undefined) return base;
+  return { ...base, ...overrides, tokens: { ...base.tokens, ...overrides.tokens } };
 }
 
 function marked(
@@ -219,7 +228,11 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
     parseBudget = CODE_BLOCK_DEFAULTS.parseBudget,
     tabSize,
   } = merged;
-  const classes = mergedClasses(merged.classes);
+  const pixelLayout = usePixelLayout();
+  const classes = mergedClasses(
+    pixelLayout ? PIXEL_LAYOUT_CLASSES : CODE_BLOCK_CLASSES,
+    merged.classes,
+  );
   const first = merged.range?.first ?? 0;
   // Each press of the note under a capped block draws one more window of lines.
   const [opened, openMore] = useOpened(code);

@@ -1,7 +1,10 @@
+import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 
 import { isCtrlCInterruptKey } from "../src/host/interrupt-key.ts";
 import { keyboardControllerInput } from "../src/input-binding.ts";
+import type { DirectKeyEvent } from "../src/direct-event-types.ts";
+import { render } from "../src/testing.ts";
 import { layoutFallbackKey, shortcutKey } from "../src/runtime/layout-fallback-key.ts";
 
 const press = (key: string, baseLayoutKey: string) =>
@@ -51,5 +54,23 @@ describe("shortcutKey", () => {
     expect(chordName("л", "k", "shift")).toBe("л");
     // Dvorak keeps the printed letter.
     expect(chordName("t", "k", "ctrl")).toBe("t");
+  });
+});
+
+describe("a component's key event", () => {
+  it("carries the typed character in key and the US key in shortcutKey", async () => {
+    const seen: Pick<DirectKeyEvent, "key" | "shortcutKey">[] = [];
+    const onKeyDown = ({ key, shortcutKey: named }: DirectKeyEvent): void => {
+      seen.push({ key, shortcutKey: named });
+    };
+    const view = await render(
+      createElement("view", { focusable: true, onKeyDown }, createElement("text", null, "keys")),
+    );
+    await view.user.keyboard("{Tab}");
+    seen.length = 0;
+    // Kitty's protocol: the Russian letter on the US "k" position, with Ctrl.
+    await view.user.feed("\u001b[1083::107;5u");
+    await view.unmount();
+    expect(seen).toEqual([{ key: "л", shortcutKey: "k" }]);
   });
 });

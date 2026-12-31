@@ -305,6 +305,8 @@ pub struct ChildVtNotices {
     pub title: Option<String>,
     /// The newest text the child asked to put on the clipboard (OSC 52).
     pub clipboard: Option<String>,
+    /// A clipboard text was longer than the 1 MiB kept, so it was dropped.
+    pub clipboard_refused: bool,
     /// How often the child rang the bell.
     pub bells: u32,
 }
@@ -314,6 +316,7 @@ impl ChildVtNotices {
     pub fn merge(&mut self, later: Self) {
         self.title = later.title.or_else(|| self.title.take());
         self.clipboard = later.clipboard.or_else(|| self.clipboard.take());
+        self.clipboard_refused |= later.clipboard_refused;
         self.bells = self.bells.saturating_add(later.bells);
     }
 }

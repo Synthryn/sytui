@@ -86,6 +86,8 @@ export interface DirectInputHooks {
 }
 
 export interface DirectEventsOptions {
+  /** `run`'s `openLinks`; default true. */
+  readonly openLinks?: boolean;
   readonly graph: DirectInteractionGraph;
   /** True for a node an explicit input binding owns; the direct input leaves its keys, text and paste to that binding. */
   readonly isInputBound?: (node: bigint) => boolean;

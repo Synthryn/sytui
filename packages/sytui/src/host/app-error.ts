@@ -6,7 +6,6 @@ export const LIFECYCLE_CANCELLATIONS = new WeakSet<TerminalAppError>();
 export const REQUESTED_CLOSE_CANCELLATIONS = new WeakSet<TerminalAppError>();
 
 export type TerminalAppErrorCode =
-  | "SYTUI_APP_ENCODE_FAILURE"
   | "SYTUI_APP_ARTIFACT_FAILURE"
   | "SYTUI_APP_INPUT_FAILURE"
   | "SYTUI_APP_INVALID_STATE"

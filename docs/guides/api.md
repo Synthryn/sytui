@@ -342,6 +342,9 @@ next one moves on. This differs from a browser, where nothing is focused until t
 same holds for any element that has focus but has never shown `focus-visible`, such as a button that
 was only clicked. A Tab that an `onKeyDown` handler cancels with `preventDefault()` is the handler's.
 
+A page key, Home, End, Escape, a chord or a typed letter shows no ring on a focus that nothing asked
+for and nobody has seen. The arrows, Enter and Space act on that element and show it.
+
 A component takes focus on mount with its `autoFocus` prop. To move focus
 later, call the function `useFocusRequest()` (from `@synthryn/sytui`) returns with
 the explicit `id` of the target element. The host applies the request when the
@@ -834,6 +837,7 @@ export default defineConfig({
   notifications: "auto", // auto | off | bell | osc99 | osc9 | osc777
   bell: true, // whether notify may ring the terminal bell
   hyperlinks: "auto", // auto | true | false
+  openLinks: true, // whether a link without a handler opens its address on a press
 });
 ```
 
@@ -844,7 +848,8 @@ defaults. `SYTUI_PROFILE` also takes `file=<path>`.
 `TERM` and `COLORTERM` are always respected. `NO_COLOR` removes colour and, unless `SYTUI_RENDERER`
 is set, selects the cell renderer: pictures and pixel text are not drawn, because the Kitty route
 would still paint the authored colours of images and surfaces. Borders stay Unicode (ASCII comes from
-`styleEnvironment.ascii` or a `dumb` terminal), and a configured `colorDepth` with colour, or
+`styleEnvironment.ascii`, a `dumb` terminal, or an `LC_ALL`, `LC_CTYPE` or `LANG` that names `C`,
+`POSIX` or a character set other than UTF-8), and a configured `colorDepth` with colour, or
 `styleEnvironment.noColor: false`, keeps colour.
 
 Reduced motion and contrast come from `styleEnvironment.reducedMotion` and
@@ -1120,8 +1125,9 @@ A Kitty title or body over 2,048 bytes is split into several chunks, `appName` i
 application name, and inside screen the text is sent as base64 and the chunks end with BEL.
 
 The bell rings where the terminal has no notification sequence, and beside one that may not arrive:
-in tmux, which drops it unless `allow-passthrough` is on, and in Windows Terminal, which shows one
-from 1.26 on with its setting enabled. It rings at most once a second. The `bell` setting, or `bell`
+in tmux, which drops it unless `allow-passthrough` is on, in Windows Terminal, which shows one
+from 1.26 on with its setting enabled, and where OSC 777 is only the fallback (Alacritty, mlterm,
+Rio, VTE terminals, Warp, xterm, Zed and unrecognised ones), which a terminal may ignore. It rings at most once a second. The `bell` setting, or `bell`
 on one call, turns it off.
 
 The title is at most 256 characters and the body 4096; control characters become spaces and invisible
@@ -1148,7 +1154,8 @@ never wrapped for tmux or screen, which read it as the pane title.
 by default; `state` is `"normal"`, `"paused"` or `"error"`. It resolves to `{ set: true }` or
 `{ set: false, reason, message }` with `reason` one of `invalid`, `unavailable`, `failed`,
 `unsupported`. Only terminals known to draw it get the sequence (Ghostty, Windows Terminal, iTerm2 3.6
-and newer), because others show a notification instead.
+and newer, and Kitty 0.47 and newer once it has named its version), because others show a
+notification instead.
 
 ### `useApp().writeSequence(sequence)`
 

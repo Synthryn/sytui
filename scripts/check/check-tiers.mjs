@@ -52,6 +52,7 @@ const OWN_STEPS = {
     // The tests and fixtures typecheck against the built package output.
     step("build-typescript", pnpm("build:typescript")),
     step("typecheck", pnpm("typecheck")),
+    step("api-report", pnpm("api:check")),
     step("rust-static", ["node", "scripts/check/check-rust.mjs", "--static"]),
     step("lint", pnpm("lint")),
     step("format", pnpm("format:check")),

@@ -157,6 +157,18 @@ describe("CommandPalette", () => {
     expect(view.frame()).toContain("No matching commands");
   });
 
+  it("says that nothing matches where the first heading stood, clear of the input", async () => {
+    const view = await mount(palette(), SIZE);
+    const rowOf = (text: string): number =>
+      view
+        .frame()
+        .split("\n")
+        .findIndex((line) => line.includes(text));
+    const heading = rowOf("Commands");
+    await view.user.type("zzz");
+    expect(rowOf("No matching commands")).toBe(heading);
+  });
+
   it("highlights the first enabled result on open, so Enter runs it", async () => {
     const ran: Ran = [];
     const view = await mount(palette({}, ran), SIZE);

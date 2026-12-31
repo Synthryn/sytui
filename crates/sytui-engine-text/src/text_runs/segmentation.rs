@@ -450,6 +450,6 @@ impl GlyphId {
             None => fnv1a(hash, &[0]),
         };
         hash = fnv1a(hash, input.text.as_bytes());
-        Self(if hash == 0 { 1 } else { hash })
+        Self::from_hash(hash)
     }
 }

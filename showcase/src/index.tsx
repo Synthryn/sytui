@@ -484,7 +484,11 @@ export function AfterProof(props: {
   readonly children: ReactElement;
 }): ReactElement {
   const starting = useIsStarting(useEnvironment(), props.asked);
-  return starting ? <div className="h-full w-full" /> : props.children;
+  return starting ? (
+    <div className="h-full w-full text-muted-foreground">Starting the showcase…</div>
+  ) : (
+    props.children
+  );
 }
 
 function RunningShowcase(props: ShowcaseProps): ReactElement {

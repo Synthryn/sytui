@@ -8,12 +8,25 @@ export interface Node {
   readonly [key: string]: unknown;
 }
 
-interface RuleContext {
+interface Report {
   report(finding: { readonly node: Node; readonly message: string }): void;
-  readonly sourceCode: { getText(node: Node): string };
+}
+
+/** What a linter hands a rule. ESLint's type also allows a binary source, which has no text. */
+interface LinterContext extends Report {
+  readonly sourceCode: object;
+}
+
+interface RuleContext extends Report {
+  readonly textOf: (node: Node) => string;
 }
 
 export type Visitors = Readonly<Record<string, (node: Node) => void>>;
+
+function sourceText(source: object, node: Node): string {
+  const getText: unknown = Reflect.get(source, "getText");
+  return typeof getText === "function" ? String(Reflect.apply(getText, source, [node])) : "";
+}
 
 export interface Rule {
   readonly meta: {
@@ -21,7 +34,7 @@ export interface Rule {
     readonly docs: { readonly description: string };
     readonly schema: readonly never[];
   };
-  create(context: RuleContext): Visitors;
+  create(context: LinterContext): Visitors;
 }
 
 /** Messages quote the source being linted, whose strings may hold terminal escape sequences. */
@@ -31,11 +44,11 @@ const printable = (text: string): string =>
     (character) => `\\u{${(character.codePointAt(0) ?? 0).toString(16)}}`,
   );
 
-export const rule = (description: string, create: Rule["create"]): Rule => ({
+export const rule = (description: string, create: (context: RuleContext) => Visitors): Rule => ({
   meta: { type: "problem", docs: { description }, schema: [] },
   create: (context) =>
     create({
-      sourceCode: context.sourceCode,
+      textOf: (node) => sourceText(context.sourceCode, node),
       report: ({ node, message }) => context.report({ node, message: printable(message) }),
     }),
 });

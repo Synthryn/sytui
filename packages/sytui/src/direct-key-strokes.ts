@@ -16,6 +16,30 @@ export function tabDirection(input: NativeKey): "forward" | "back" | null {
   return shift && key === "tab" ? "back" : null;
 }
 
+/** The arrows, which move from the focused element, and Enter and Space, which press it. */
+const POINTING: ReadonlySet<string> = new Set([
+  "arrowup",
+  "arrowdown",
+  "arrowleft",
+  "arrowright",
+  "enter",
+  " ",
+  "space",
+]);
+
+/** A stroke that walks from or presses the focused element, so it shows where that is. */
+export function pointsAtFocus(input: NativeKey): boolean {
+  return (
+    tabDirection(input) !== null ||
+    (input.modifiers.length === 0 && POINTING.has(input.key.toLowerCase()))
+  );
+}
+
+/** A date part, a spin button or a slider: the value keys are about it. */
+export function takesValueKeys(target: DirectInstance): boolean {
+  return target.props.role === "spinbutton" || target.props.role === "slider";
+}
+
 /** Whether `key` goes into a text field at `target`, so it does not show keyboard focus moving. */
 export function typesInto(target: DirectInstance | undefined, key: string): boolean {
   return target?.kind === "input" && key.toLowerCase() !== "tab";

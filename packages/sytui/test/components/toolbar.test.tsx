@@ -22,6 +22,16 @@ const focusAfter = async (view: Mounted, keys: string): Promise<string | null | 
   return getFocused()?.id;
 };
 
+/** The cells between the first two buttons of a toolbar with this class. */
+async function gapOnCells(className = ""): Promise<number> {
+  const view = await mount(h(Toolbar, { "aria-label": "T", className }, ...buttons()), {
+    renderer: "cell",
+  });
+  const [first, second] = view.getAllByRole("button").map((node) => node.bounds);
+  await view.unmount();
+  return (second?.column ?? 0) - (first?.column ?? 0) - (first?.width ?? 0);
+}
+
 describe("Toolbar", () => {
   afterEach(unmountAll);
   defineLeafCells({
@@ -42,6 +52,11 @@ describe("Toolbar", () => {
     const nodes = view.accessibility().nodes;
     const toolbar = nodes.find((node) => node.role === "toolbar");
     expect(nodes.filter((node) => node.parentId === toolbar?.id)).toHaveLength(3);
+  });
+
+  it("leaves two cells between controls on cells, and a class of the app still wins", async () => {
+    expect(await gapOnCells()).toBe(2);
+    expect(await gapOnCells("gap-0")).toBe(0);
   });
 
   it("moves focus with Left and Right, wrapping at both ends", async () => {

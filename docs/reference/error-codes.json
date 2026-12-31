@@ -32,13 +32,6 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_APP_ENCODE_FAILURE",
-    "area": "APP",
-    "file": "packages/sytui/src/error-boundary.ts",
-    "message": "terminal transaction encoding failed",
-    "remedy": "repair the terminal app boundary and run it again"
-  },
-  {
     "code": "SYTUI_APP_FAILURE",
     "area": "APP",
     "file": "packages/sytui/src/error-boundary.ts",
@@ -958,13 +951,6 @@
     "remedy": "supply a complete versioned platform route configuration"
   },
   {
-    "code": "SYTUI_PLATFORM_ROUTE_MISMATCH",
-    "area": "PLATFORM",
-    "file": "packages/sytui/src/host/platform-adapter.ts",
-    "message": "platform route evidence mismatch",
-    "remedy": "rebuild the platform route from current evidence"
-  },
-  {
     "code": "SYTUI_PLATFORM_VERSION_UNSUPPORTED",
     "area": "PLATFORM",
     "file": "packages/sytui/src/host/platform-adapter.ts",
@@ -1237,7 +1223,7 @@
     "code": "SYTUI_THEME_INVALID",
     "area": "THEME",
     "file": "packages/sytui/src/direct-app-assembly.ts",
-    "message": "tailwind.theme is not valid CSS: … at line …, column …",
+    "message": "tailwind.theme: …",
     "remedy": "fix the CSS passed as tailwind.theme"
   },
   {
