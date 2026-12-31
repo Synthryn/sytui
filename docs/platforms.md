@@ -53,6 +53,10 @@ the wheel, fast typing, a two-line paste and Ctrl+C were run on Windows 11 on 20
 Terminal, the classic console and WezTerm. The classic console pastes from its window menu
 (Edit > Paste); by default it passes Ctrl+Shift+V to the app instead of pasting.
 
+`TerminalSurface` runs programs through ConPTY on Windows 10 version 1809 or newer. The Windows CI job
+runs real programs in it (output, keys, a long paste, a new size, exit codes, closing); no person has
+used it on a Windows desktop yet.
+
 ## Terminals and routes
 
 The route (Kitty graphics or cells) is chosen from what the terminal answers, with three exceptions:

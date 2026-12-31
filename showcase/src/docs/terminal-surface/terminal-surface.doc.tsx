@@ -158,7 +158,7 @@ const doc: ComponentDoc = {
       name: "command",
       type: "string",
       description:
-        "Executable to run on its own PTY, without a shell (e.g. `lazygit`). Unmounting ends its process group.",
+        "Executable to run on its own PTY, without a shell (e.g. `lazygit`). Unmounting ends it and everything it started.",
     },
     {
       name: "args",
