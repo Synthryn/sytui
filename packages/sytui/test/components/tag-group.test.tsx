@@ -281,3 +281,21 @@ describe("a selected and disabled item", () => {
     expect(view.cell("Berry").foreground).not.toBe(view.cell("Apple").foreground);
   });
 });
+
+describe("a tag list with no tags and nothing to show for that", () => {
+  afterEach(unmountAll);
+
+  it("is still a Tab stop", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex flex-col" },
+        h(TagGroup, { "aria-label": "Labels" }, h(TagList, { items: [] })),
+        h(Button, null, "after"),
+      ),
+      { columns: 30, rows: 6 },
+    );
+    await view.user.keyboard("{Tab}");
+    expect(view.focused()?.role).toBe("grid");
+  });
+});
