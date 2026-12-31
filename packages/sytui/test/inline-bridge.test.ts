@@ -60,12 +60,13 @@ function harness(retain: number, limit = text.length, marks: readonly Scrollback
   const bridge = new InlineBridge();
   bridge.configure(true, false, 1, retain);
   bridge.link({ screen, session: () => session });
+  let shown = limit;
   let claimed = 0;
   let floor = 0;
   const source: ScrollbackSource = {
-    rendered: () => limit,
+    rendered: () => shown,
     pending: () =>
-      Array.from({ length: Math.max(0, limit - claimed) }, (_, offset) => ({
+      Array.from({ length: Math.max(0, shown - claimed) }, (_, offset) => ({
         index: claimed + offset,
         target: targetOf(claimed + offset),
         mark: marks[claimed + offset],
@@ -102,7 +103,11 @@ function harness(retain: number, limit = text.length, marks: readonly Scrollback
   const dispose = (): void => {
     disposed = true;
   };
-  return { bridge, log, commit, screen, reports, dispose };
+  /** From the next commit on the app has rendered `count` items. */
+  const show = (count: number): void => {
+    shown = count;
+  };
+  return { bridge, log, commit, screen, reports, dispose, show };
 }
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -323,6 +328,42 @@ describe("InlineBridge shell integration", () => {
     expect(reports).toEqual([`\u001b]7;file://${hostname()}/tmp/a%20b;c\u001b\\`]);
     expect(() => bridge.setWorkingDirectory("/tmp/\u001b]0;x")).toThrow(TypeError);
     expect(reports).toHaveLength(1);
+  });
+});
+
+describe("InlineBridge items that wait", () => {
+  it("go out in one write, in order and apart from other output", async () => {
+    const { bridge, log, commit, screen, show } = harness(0, 1);
+    const written: (readonly string[])[] = [];
+    const answer = Promise.withResolvers<void>();
+    Object.assign(screen, {
+      writeAbove: async (rows: readonly string[]) => {
+        written.push(rows);
+        if (written.length === 1) await answer.promise;
+        log.push(...rows);
+      },
+    });
+    const items = Array.from({ length: 6 }, (_, item) => [`item ${item}`]);
+    commit(40, 12, items);
+    await vi.waitFor(() => expect(written).toHaveLength(1));
+    for (const count of [2, 3, 4]) {
+      show(count);
+      commit(40);
+    }
+    const logged = bridge.writeRows(["logged"]);
+    for (const count of [5, 6]) {
+      show(count);
+      commit(40);
+    }
+    answer.resolve();
+    await Promise.all([logged, bridge.finishOutput()]);
+    expect(written).toEqual([
+      ["item 0"],
+      ["item 1", "item 2", "item 3"],
+      ["logged"],
+      ["item 4", "item 5"],
+    ]);
+    expect(log).toEqual(written.flat());
   });
 });
 
