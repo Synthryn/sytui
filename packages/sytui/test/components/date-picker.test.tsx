@@ -505,3 +505,21 @@ describe("a picker calendar taller than the room below the field", () => {
     expect(onScreen()).toBe(true);
   });
 });
+
+describe("a picker calendar in a low window on the pixel route", () => {
+  afterEach(unmountAll);
+
+  it("shows its whole month, weekday names and all, below the field", async () => {
+    const view = await mount(picker({ defaultValue: new CalendarDate(2026, 8, 30) }), {
+      renderer: "kitty",
+      columns: 80,
+      rows: 24,
+    });
+    await view.user.keyboard("{Alt+ArrowDown}");
+    const lines = view.frame().split("\n");
+    const names = lines.findIndex((line) => /S\s+M\s+T\s+W\s+T\s+F\s+S/u.test(line));
+    expect(names).toBeGreaterThan(0);
+    expect(lines.findIndex((line) => line.includes("30"))).toBeGreaterThan(names);
+    expect(view.focused()?.name).toContain("August 30");
+  });
+});

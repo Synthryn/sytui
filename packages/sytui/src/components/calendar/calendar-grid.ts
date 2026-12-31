@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useDrawing } from "../../react/root-context.ts";
+import { useDrawing, useRenderContext } from "../../react/root-context.ts";
 import {
   createContext,
   createElement,
@@ -75,10 +75,20 @@ const centred = (children: ReactNode): ReactElement =>
   createElement("span", { className: "text-center" }, children);
 const BLANK_CELL_CLASS_NAME = "w-[5ch]";
 
-/** A week takes three rows, or one in a picker on cells, where three would cover the field. */
+/** The rows a window needs for six weeks of three rows under a picker's field. */
+const TALL_WINDOW_ROWS = 26;
+
+/**
+ * A week takes three rows. In a picker it takes one on cells, where three would cover the field,
+ * and two on pixels in a window too low for the whole month.
+ */
 function useRowHeight(): string {
-  const compact = useContext(CompactCalendarContext);
-  return useDrawing() === "cells" && compact ? "h-4" : "h-12";
+  const inPicker = useContext(CompactCalendarContext);
+  const cells = useDrawing() === "cells";
+  const low = useRenderContext().viewport.rows < TALL_WINDOW_ROWS;
+  if (!inPicker) return "h-12";
+  if (cells) return "h-4";
+  return low ? "h-8" : "h-12";
 }
 
 export interface CalendarGridProps extends RenderProps<RenderValues> {
