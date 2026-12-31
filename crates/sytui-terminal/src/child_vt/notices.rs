@@ -150,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn a_long_title_is_cut_and_a_dropped_clipboard_text_is_reported() {
+    fn a_long_title_is_cut_between_characters() {
         let title = parse_child_vt(&[b"\x1b]0;".as_slice(), &b"a".repeat(400), b"\x07x"].concat());
         let title = title.notices.title.unwrap_or_default();
         assert!((200..=256).contains(&title.len()) && title.bytes().all(|byte| byte == b'a'));
@@ -159,7 +159,10 @@ mod tests {
             &[b"\x1b]2;".as_slice(), "é".repeat(400).as_bytes(), b"\x1b\\"].concat(),
         );
         assert!(wide.notices.title.unwrap_or_default().chars().all(|character| character == 'é'));
+    }
 
+    #[test]
+    fn a_dropped_clipboard_text_is_reported() {
         let mut parser = ChildVtParser::new();
         let mut notices = ChildVtNotices::default();
         let bytes = [b"\x1b]52;c;".as_slice(), &b"YWFh".repeat(300_000), b"\x07"].concat();
