@@ -149,6 +149,8 @@ All notable changes to SyTUI are documented here. The format follows
 - `ColorField` takes part in a `Form` with `name` and `validationBehavior`.
 - the theme colours `code-keyword` and `code-number`; unset, they follow `ring` and `warning`.
 - the caret shapes `caret-bar`, `caret-block` and `caret-underscore`, and caret colours in text mode.
+- calendar cells carry `data-chosen` where they take the fill of a choice.
+- the error code `SYTUI_HOST_OUTPUT_FAILURE` names a write that the output refused, such as a full disk.
 
 ### Changed
 
@@ -224,6 +226,7 @@ All notable changes to SyTUI are documented here. The format follows
 - the focused day of a calendar is underlined in text mode.
 - the edge of a field is an outline on pixels, so tokens and date parts never cover it. Classes that changed it with `inset-ring-*` use `outline-*` now.
 - `ref.focus()` from a press handler scrolls to its target, for every element, as in a browser. Pass `{ preventScroll: true }` to stay where the page is scrolled.
+- a class that restyled a range's middle days through `data-[selected]` may now need `data-[band-middle]`.
 
 ### Fixed
 
@@ -609,6 +612,14 @@ All notable changes to SyTUI are documented here. The format follows
 - in 16-colour terminals, secondary, disabled and pending buttons, toggle buttons that are off, secondary badges, chips, keycaps and tags keep their shape with brackets.
 - in 16-colour terminals, hover and press show as underline and bold where their fill would disappear, and selected rows and inline code stay visible.
 - in ASCII mode, Markdown bullets, the note of a capped code block, the submenu mark, palette hints, the popover arrow, the chosen colour swatch and chart legend marks are ASCII.
+- the days inside a chosen range are drawn as a band, apart from its two ends.
+- a disabled range calendar shows its range as one band, with a muted month name.
+- in 16 colours, focused rows and muted words in selected rows can be read, and a selected Table row is marked.
+- Left and Right leave a Select that stands in a Toolbar.
+- a wrong `footerAnchor`, `exitFooter`, `resizeScrollback`, `resizeScrollbackLimit`, `screenMode` or input binding is refused by name before the terminal opens.
+- `setWorkingDirectory` also reports the folder of an app that uses the whole screen.
+- an app starts in a deleted folder and in a folder whose name holds a control character.
+- an app that is closed while its terminal is lent closes cleanly.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
