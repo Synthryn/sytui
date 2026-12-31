@@ -30,6 +30,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - `assessStyleContrast` returns `readable: null` instead of `true` when it cannot compute a ratio. Handle `null`.
 - The error codes `SYTUI_KEYMAP_PARSE_FAILED`, `SYTUI_KEYMAP_TIMING_CHANGED`, `SYTUI_SSH_RESIZE_UNAVAILABLE`, `SYTUI_APP_ENCODE_FAILURE` and `SYTUI_PLATFORM_ROUTE_MISMATCH` are gone. Remove checks for them.
 - `onAction` on an element is a type error: nothing ever called it. Use `onClick`, or `useAction` for a command of your bindings.
+- `createSourceScheduler`, `createSourceTransactionScheduler` and their types (`SourceTransaction`, `SourceTransactionScheduler`, `SytuiSourceScheduler`, `SytuiSourceSchedulerOptions`, `SytuiSourceTransaction`, `SytuiSourceCommit`, `SytuiSourceChange`, `SytuiSourceChangeKind`) are removed. Update state in React, or call `invalidate` of your source.
+- `measuredScrollFor` of the render context, always `undefined`, is removed with `SytuiMeasuredScroll` and `SytuiMeasuredScrollLookup`. Read sizes and offsets from a `ref`.
 
 #### Layout and CSS
 
@@ -63,6 +65,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A `SearchField` with `onSubmit` no longer submits its `Form` on Enter. To keep that, call `submit()` of `FormStateContext` from `onSubmit`.
 - The edge of a field is an outline on pixels, so tokens and date parts never cover it. Classes that changed it with `inset-ring-*` use `outline-*` now.
 - A class that restyled the middle days of a calendar range through `data-[selected]` may now need `data-[band-middle]`.
+- With both `onClick` and `onPress` on an HTML element both run, `onClick` first; before, `onClick` was dropped without a word. Remove the one you do not want.
 - The contrast helpers read `red`, `yellow`, `blue` and other bare names as CSS colours; use `ansi16:red` for the terminal's colour. They also read hue units, `hwb()`, `lab()` and `lch()`.
 
 #### Keys and keymaps
@@ -137,6 +140,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - The types `Key`, `Selection` and `DirectKeyEvent`, and a list of every public name in the reference.
 - The theme colours `focus` and `focus-foreground` set the fill and text of whatever holds the keyboard focus on cells. They follow `ring` and `ring-foreground`.
 - `TextField` takes `type="password"`. It draws one bullet per character (`*` on ASCII terminals), treats the value as one word, and gives it to `onChange` and the form only: not to copies, page selections, linear mode, the accessibility tree or `selectedText`. `Input` and `<input type="password">` follow the same rules, and a password field holds up to 5,461 bytes.
+- `composeRenderProps`, as in React Aria, and `onPress` and `focusable` on HTML elements.
+- The reference names a release level for every entry point: the package root, the JSX runtimes and `testing` are public, the others beta.
 
 #### Input
 
@@ -355,6 +360,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `TextArea` moves the caret at its ends like a browser; `%`, `calc()` and min/max heights work on inputs and text areas; a long value shows its end and caret; `TokenField` keeps typed text on leaving or submit.
 - `NumberField`, sliders, progress bars and meters handle steps, non-numbers, narrow boxes and labels; the wheel steps a `ColorField`.
 - An app that replaces an input's value during an input method composition no longer causes an endless loop, and the composition ends.
+- Handlers of `useAction` receive the interaction as their second argument.
 
 #### Lists, tables, overlays and other components
 
