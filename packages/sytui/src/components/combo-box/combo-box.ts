@@ -287,6 +287,7 @@ function useComboBoxValidation(
   useFormField(form, {
     name: merged.name,
     isDisabled: merged.isDisabled === true,
+    isReadOnly: merged.isReadOnly === true,
     validationBehavior: behavior,
     value: () => value,
     commit: () => {
