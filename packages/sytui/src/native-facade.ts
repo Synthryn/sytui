@@ -111,6 +111,15 @@ export class NativeFacadeBridge<State> {
     this.#operations.resize(columns, rows);
   }
 
+  get startGivenUp(): Promise<void> {
+    return this.#operations.startGivenUp;
+  }
+
+  /** Waits for a start that a close has overtaken, or gives it up on a stopped terminal. */
+  joinStart(started: Promise<void>): Promise<void> {
+    return this.#operations.joinStart(started);
+  }
+
   async dispose(): Promise<void> {
     return this.#operations.dispose();
   }

@@ -76,6 +76,7 @@ export class NativeFacadeOperations<State> {
   #removeAppliedPublication: (() => void) | null = null;
   #removeAcceptedPublication: (() => void) | null = null;
   #publicationJoin: RootPublicationJoin | null = null;
+  readonly #startGivenUp = Promise.withResolvers<void>();
   #acceptedPublicationContext: RootPublicationContext | null = null;
   #appliedPublicationContext: RootPublicationContext | null = null;
   #forceFullFrameAfterRootEpoch: bigint | null = null;
@@ -215,14 +216,11 @@ export class NativeFacadeOperations<State> {
       new Error("native facade disposed before publication"),
     );
     this.retirePublicationObservers();
-    const startOperation = runtime.startOperation;
-    if (startOperation !== null) runtime.session?.signal?.("terminate");
     const operation =
-      startOperation === null
+      runtime.startOperation === null
         ? this.disposeNow()
-        : startOperation.then(
-            () => this.disposeNow(),
-            () => this.disposeNow(),
+        : this.joinStart(Promise.race([runtime.startOperation, this.startGivenUp])).then(() =>
+            this.disposeNow(),
           );
     runtime.disposeOperation = operation;
     void operation.catch(() => {
@@ -232,6 +230,23 @@ export class NativeFacadeOperations<State> {
       runtime.disposeResourcesOperation = null;
     });
     return operation;
+  }
+
+  /** Settles once a close has given up the start: its first frame cannot come any more. */
+  get startGivenUp(): Promise<void> {
+    return this.#startGivenUp.promise;
+  }
+
+  /**
+   * Waits for a start that a close has overtaken, or gives it up: it ends once its first frame is
+   * out, which a terminal that stopped reading never takes. The signal releases a start that waits
+   * for the terminal's first answer.
+   */
+  async joinStart(started: Promise<void>): Promise<void> {
+    if (!this.#runtime.started) this.#runtime.session?.signal?.("terminate");
+    const stalledFrame = this.cancelStalledFrame(() => this.#startGivenUp.resolve());
+    await Promise.allSettled([started]);
+    stalledFrame?.cancel();
   }
 
   private retryUncertainMouseModeRestoration(routeOperation: Promise<void>): Promise<void> {
@@ -494,7 +509,7 @@ export class NativeFacadeOperations<State> {
    * Disposal waits for the last frame, and a terminal that stopped reading never takes it.
    * Disposing the session cancels that write, and the frame then never reports completion.
    */
-  private cancelStalledFrame(): StallTimer | null {
+  private cancelStalledFrame(onCancelled?: () => void): StallTimer | null {
     const runtime = this.#runtime;
     const session = runtime.sessionOwnership === "app" ? runtime.session : null;
     if (session === null) return null;
@@ -502,6 +517,7 @@ export class NativeFacadeOperations<State> {
       runtime.output.abandon();
       disposeNativeFacadeSession(session, (error) => runtime.recordError(error));
       runtime.orchestrator?.settleDisposedSession();
+      onCancelled?.();
     });
     runtime.output.watch(() => stalled.moved());
     return stalled;

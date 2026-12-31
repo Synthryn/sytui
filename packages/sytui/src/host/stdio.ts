@@ -340,13 +340,16 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   }
 
   read(): Promise<NodeTerminalHandleReadResult> {
-    this.#interruptWatch?.settle(this.#framing.hasQueuedInput);
     return this.#framing.read(this.#lifecycle.state);
   }
 
   frameDrawn(): void {
     this.#framing.frameDrawn();
     this.#interruptWatch?.moved();
+  }
+
+  inputTaken(interruptWaits: boolean): void {
+    this.#interruptWatch?.settle(interruptWaits || this.#framing.hasQueuedInput);
   }
 
   inputHandled(): void {

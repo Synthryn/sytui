@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
 import process from "node:process";
 import { createElement as h, useState } from "react";
@@ -7,7 +8,8 @@ import { until } from "./support/until.mjs";
 
 // An app that is told to end while it is behind. APP says why: `slow` works on every key for a
 // while; the terminal of the others takes no further byte once they are asked to fill it, `idle`
-// has nothing to write then, `frame` a frame and `mouse` the mouse modes.
+// has nothing to write then, `frame` a frame and `mouse` the mouse modes. The terminal of `start`
+// takes nothing before the app even starts.
 const { APP, SIDECAR } = process.env;
 const KEY_MS = 100;
 const record = (event) => appendFileSync(SIDECAR, `${event}\n`);
@@ -35,10 +37,26 @@ function Screen() {
   );
 }
 
-const handle = run(h(Screen));
+const forever = new AbortController().signal;
+const askedToFill = () => until(forever, () => existsSync(`${SIDECAR}.fill`));
+/** Ctrl+C is a key from then on, not a signal of the terminal. */
+const readsKeys = () =>
+  spawnSync("stty", ["-a"], {
+    stdio: ["inherit", "pipe", "ignore"],
+    encoding: "utf8",
+  }).stdout.includes("-isig");
+
 record(`pid:${process.pid}`);
-if (APP !== "slow") {
-  await until(new AbortController().signal, () => existsSync(`${SIDECAR}.fill`));
+if (APP === "start") {
+  await askedToFill();
+  fillTerminal(true);
+}
+const handle = run(h(Screen));
+if (APP === "start") {
+  await until(forever, readsKeys);
+  record("full");
+} else if (APP !== "slow") {
+  await askedToFill();
   fillTerminal(true);
   if (APP === "frame") type("x".repeat(40));
   if (APP === "mouse") app.setMouseReporting(false);

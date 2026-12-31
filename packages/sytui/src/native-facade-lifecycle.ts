@@ -341,8 +341,8 @@ async function runNativeFacade<State>(
   let closingNativeFailure = false;
   let runStarted = false;
   try {
-    await app.start();
-    await bridge.start();
+    // Without its start the run ends as every closed one does.
+    await Promise.race([app.start().then(() => bridge.start()), bridge.startGivenUp]);
     const appRun = app.run();
     // Let the delegated run consume its active start before a close waiting on
     // this barrier begins public teardown.
@@ -393,12 +393,7 @@ async function closeWithBridge<State>(
   reportedNativeFailure: unknown,
 ): Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> {
   const failures: unknown[] = [];
-  // Admit termination before joining startup: it releases the physical first-
-  // commit probe hold, including when the terminal never answers the query.
-  if (startPublicClose && runStart !== null) {
-    if (!bridge.started) bridge.session?.signal?.("terminate");
-    await runStart;
-  }
+  if (startPublicClose && runStart !== null) await bridge.joinStart(runStart);
   // Begin native disposal before public cleanup so the pre-close hook keeps
   // the host active until the native scheduler and its final output drain join.
   let bridgeOperation: Promise<void> | undefined;

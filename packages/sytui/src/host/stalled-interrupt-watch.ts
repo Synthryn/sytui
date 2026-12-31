@@ -37,7 +37,7 @@ export class StalledInterruptWatch {
     this.#timer?.moved();
   }
 
-  /** A read finished. Chunks already read may stay while others wait: a quit is requested once. */
+  /** The app asks for more. Chunks it has had may stay while others wait: a quit is requested once. */
   settle(inputWaiting: boolean): void {
     this.#timer?.cancel();
     this.#timer = inputWaiting ? this.#arm() : undefined;

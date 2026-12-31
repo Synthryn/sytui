@@ -116,7 +116,9 @@ async function start(t, app) {
       ),
   };
   await run.until(
-    () => events().length > 0 && flags(output).length > 0 && output.includes("keys:"),
+    () =>
+      events().length > 0 &&
+      (app === "start" || (flags(output).length > 0 && output.includes("keys:"))),
     "the app never drew",
   );
   return run;
@@ -136,7 +138,8 @@ async function assertGivenBack(run, status) {
   }
   assert.ok(output.lastIndexOf("\u001b[?25h") > output.lastIndexOf("\u001b[?25l"), shown);
   const keyboard = flags(output);
-  assert.ok(keyboard.length > 1 && keyboard.at(-1) === "0", `keyboard ${keyboard}: ${shown}`);
+  // An app that ends while it starts may not have come to set them.
+  assert.ok(["0", undefined].includes(keyboard.at(-1)), `keyboard ${keyboard}: ${shown}`);
   assert.ok(output.includes("left:."), `the shell got keys: ${shown}`);
 }
 
@@ -160,7 +163,7 @@ async function startStopped(t, app) {
   return run;
 }
 
-for (const app of ["idle", "frame", "mouse"]) {
+for (const app of ["start", "idle", "frame", "mouse"]) {
   for (const [signal, status] of ENDINGS) {
     test(`${signal} ends an app (${app}) whose terminal stopped reading`, { skip }, async (t) => {
       const run = await startStopped(t, app);

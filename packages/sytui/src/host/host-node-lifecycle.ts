@@ -74,6 +74,7 @@ export class NodeTerminalHostLifecycle {
 
   async read(): Promise<NodeHostReadReceipt> {
     const runtime = this.#runtime;
+    runtime.handle.inputTaken?.(runtime.interruptReads.size > 0);
     const operation = runtime.primedReads.shift() ?? this.readNow();
     try {
       return await operation;
