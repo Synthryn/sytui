@@ -1,7 +1,11 @@
 import { startInterval, type Timer } from "./runtime/timers.ts";
 import type { SelectionInputDecision } from "./selection-paint.ts";
-import { nativeSelectionStartAllowed } from "./host/interaction-native-hit-test.ts";
+import {
+  nativeHitTestFor,
+  nativeSelectionStartAllowed,
+} from "./host/interaction-native-hit-test.ts";
 import type { InputInteractionHostOptions, InputMouseEvent } from "./host/index.ts";
+import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
 
 export interface PublicSelectionPointerBridge {
@@ -18,6 +22,7 @@ export function createPublicSelectionPointerBridge(
   onMouse: InputInteractionHostOptions["onMouse"],
   onMouseAsync: InputInteractionHostOptions["onMouseAsync"],
   onSelectionChange: (decision: SelectionInputDecision) => void,
+  elements?: Pick<DirectInputHooks, "pressKeepsText" | "selectionStarted">,
 ): PublicSelectionPointerBridge {
   const decisions = new WeakSet<object>();
   // A pointer held still past a scroll area's edge sends no events; this keeps it scrolling.
@@ -40,13 +45,28 @@ export function createPublicSelectionPointerBridge(
       { unref: true },
     );
   };
+  /** Whether the last press was on text in a box that it also presses, and nothing was selected then. */
+  let onBox = false;
+  let idle = true;
   const dispatchSelection = (event: InputMouseEvent): boolean => {
-    // Rust decides whether a press may start selection; TS only forwards it.
-    if (event.action === "press" && !nativeSelectionStartAllowed(event)) {
-      decisions.add(event);
-      return false;
+    if (event.action === "press") {
+      // Rust refuses a press on whatever has a press handler; only the elements tell a control
+      // from a box with text in it.
+      const target = nativeHitTestFor(event)?.targetId;
+      const allowed = nativeSelectionStartAllowed(event);
+      onBox = !allowed && target !== undefined && elements?.pressKeepsText(target) === true;
+      idle = !controller.active;
+      if (!allowed && !onBox) {
+        decisions.add(event);
+        return false;
+      }
     }
     const selected = controller.dispatchPointer(event);
+    if (event.action === "press" && selected.handled) elements?.selectionStarted();
+    // A click on a box presses it: the arrow keys and Escape stay with the app.
+    if (event.action === "release" && onBox && idle && controller.snapshot.clicked) {
+      controller.deactivate();
+    }
     decisions.add(event);
     followDrag(event);
     if (selected.handled)

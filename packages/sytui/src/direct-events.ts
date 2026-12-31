@@ -80,6 +80,7 @@ import {
   isDisabled,
   isFocusable,
   pressCommandNode,
+  pressKeepsText,
   propFunction,
 } from "./direct-interaction-props.ts";
 
@@ -97,6 +98,8 @@ class Events implements DirectInputHooks {
   readonly #lastAt = new Map<number, NativePointer>();
   /** Pointers whose press an observer consumed, until their release or cancel. */
   readonly #consumed = new Set<number>();
+  /** The press being routed started a text selection. */
+  #selecting = false;
   readonly #held = new HeldButtons();
   readonly #hover: Hover;
   readonly #follow: ScrollFollow;
@@ -261,6 +264,15 @@ class Events implements DirectInputHooks {
 
   get selectionScroller(): TextSelectionScroller {
     return this.#scroll.selectionScroller;
+  }
+
+  pressKeepsText(node: bigint): boolean {
+    const instance = this.#graph.resolve(node);
+    return instance !== undefined && pressKeepsText(instance);
+  }
+
+  selectionStarted(): void {
+    this.#selecting = true;
   }
 
   pointerHeld(): boolean {
@@ -813,6 +825,8 @@ class Events implements DirectInputHooks {
 
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
+    const selects = this.#selecting;
+    this.#selecting = false;
     if (input === null) return;
     this.#follow.afterKey = false;
     // A button added to or lifted from a held one changes nothing but the set of held buttons.
@@ -840,12 +854,13 @@ class Events implements DirectInputHooks {
     } else if (input.phase === "release" || input.phase === "cancel") {
       this.#lastAt.delete(input.pointer);
     }
+    this.#presses.leave(input);
     // The release below ends the capture, so where the pressed pointer is gets read first.
     const over = this.#presses.over(input, this.#captured.has(input.pointer));
     this.#pointerEvents(input);
     if (this.#input.pointer(input, this.#clicks.count || 1)) this.#requestFrame?.();
     if (input.phase === "press") {
-      this.#pressDown(input, receipt);
+      this.#pressDown(input, receipt, selects);
       return;
     }
     if (input.phase === "move") this.#links.move(input);
@@ -860,7 +875,11 @@ class Events implements DirectInputHooks {
   }
 
   /** A secondary press opens a context menu; a primary one the route took as a press starts it. */
-  #pressDown(input: NativePointer, receipt: InputInteractionReceipt | null): void {
+  #pressDown(
+    input: NativePointer,
+    receipt: InputInteractionReceipt | null,
+    selects: boolean,
+  ): void {
     if (input.button === "secondary") {
       const menu = this.#pointerReceiver(input.target, ["onContextMenu"]);
       if (menu !== null) {
@@ -868,7 +887,9 @@ class Events implements DirectInputHooks {
         this.#sendPointer(menu, "contextmenu", "onContextMenu", input, hit);
       }
     }
-    if (input.button === "primary" && receipt?.route === "pointer") this.#presses.start(input);
+    if (input.button === "primary" && receipt?.route === "pointer") {
+      this.#presses.start(input, selects);
+    }
     this.#links.press(input);
   }
 

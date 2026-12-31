@@ -6,6 +6,7 @@ import type { NativePointer } from "./direct-event-records.ts";
 import type { DirectPressEvent } from "./direct-event-types.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import type { DirectInstance, PointerPlace, PointerPoint } from "./react/index.ts";
+import { overColumn } from "./core/pointer-column.ts";
 import { reachable } from "./direct-focus.ts";
 import { isPressable, pressCommandId } from "./direct-interaction-props.ts";
 import { underPointer } from "./direct-pointer-buttons.ts";
@@ -29,6 +30,9 @@ export class PointerPresses {
   /** Pointers dragged off their pressed element: that press has ended until they return. */
   readonly #outside = new Set<number>();
 
+  /** The cell each pointer pressed that also started a text selection there. */
+  readonly #textCell = new Map<number, { readonly column: number; readonly row: number }>();
+
   constructor(options: PointerPressesOptions) {
     this.#options = options;
   }
@@ -48,11 +52,21 @@ export class PointerPresses {
     return at ?? null;
   }
 
-  start({ pointer, target, modifiers }: NativePointer): void {
+  /** `selects`: the press also started a text selection. */
+  start(input: NativePointer, selects: boolean): void {
+    const { pointer, target, modifiers } = input;
     const instance = this.#target(target);
     if (instance === null) return;
     this.#pressed.set(pointer, instance);
+    if (selects) this.#textCell.set(pointer, { column: overColumn(input), row: input.row });
     this.#options.fire(instance, "onPressStart", "pressstart", modifiers);
+  }
+
+  /** A pointer that leaves the cell it pressed selects the text there: it no longer presses. */
+  leave(input: NativePointer): void {
+    const cell = this.#textCell.get(input.pointer);
+    if (cell === undefined || (cell.column === overColumn(input) && cell.row === input.row)) return;
+    this.end(input.pointer, false, null, input.modifiers);
   }
 
   /** Whether the pointer is over the element it pressed: by hit target, or by its box while captured. */
@@ -86,6 +100,7 @@ export class PointerPresses {
     const instance = this.#pressed.get(pointer);
     if (instance === undefined) return;
     this.#pressed.delete(pointer);
+    this.#textCell.delete(pointer);
     if (!this.#outside.delete(pointer)) {
       this.#options.fire(instance, "onPressEnd", "pressend", modifiers);
     }

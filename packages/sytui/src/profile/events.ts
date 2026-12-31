@@ -66,6 +66,8 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     get selectionScroller() {
       return events.selectionScroller;
     },
+    pressKeepsText: (node) => events.pressKeepsText(node),
+    selectionStarted: () => events.selectionStarted(),
     pointerHeld: () => events.pointerHeld(),
     focusStaysPut: (node) => events.focusStaysPut(node),
   };

@@ -44,6 +44,55 @@ export function isPressable(instance: DirectInstance): boolean {
   );
 }
 
+/** Roles of an element that is there to be pressed: its text is a label, not something to read and copy. */
+const CONTROL_ROLES: ReadonlySet<unknown> = new Set<SemanticRole>([
+  "button",
+  "checkbox",
+  "columnheader",
+  "combobox",
+  "gridcell",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "radio",
+  "searchbox",
+  "slider",
+  "spinbutton",
+  "switch",
+  "tab",
+  "textbox",
+  "treeitem",
+]);
+const NOT_SELECTABLE_CLASS = /(?:^|\s)select-none(?:\s|$)/u;
+
+/** Whether a drag that starts on the element is its own; a link without a handler is text that opens. */
+function isControl(instance: DirectInstance): boolean {
+  const { className, collectionItem, role } = instance.props;
+  return (
+    instance.kind === "input" ||
+    instance.tag === "summary" ||
+    collectionItem === true ||
+    CONTROL_ROLES.has(role) ||
+    (role === "link" && isPressable(instance)) ||
+    (typeof className === "string" && NOT_SELECTABLE_CLASS.test(className))
+  );
+}
+
+/**
+ * Whether the text at `instance` can be selected although a press there presses something: as in a
+ * browser, a handler on a box around text leaves the text selectable, a control does not.
+ */
+export function pressKeepsText(instance: DirectInstance): boolean {
+  let pressable = false;
+  let at: DirectInstance | null = instance;
+  for (; at !== null && at.kind !== "overlay"; at = at.parent) {
+    if (isControl(at)) return false;
+    pressable ||= isPressable(at);
+  }
+  return pressable;
+}
+
 export function isFocusable(instance: DirectInstance): boolean {
   // An item with virtual focus is pressable but never takes native focus from its input.
   if (isDisabled(instance) || instance.props.focusable === false) return false;
