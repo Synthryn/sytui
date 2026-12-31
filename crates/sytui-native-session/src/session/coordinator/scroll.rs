@@ -69,6 +69,7 @@ pub(super) fn apply_requests(
     if requests.is_empty() {
         return Ok(layout);
     }
+    candidate.note_scroll_origins(requests, &layout);
     let batch = offset_batch(candidate, requests, transaction)?;
     candidate.apply_batch_in_place_with_rich_budget(&batch, rich_budget).map_err(|error| {
         BindingError::invalid_input(format!("native scroll offset was rejected: {error}"))

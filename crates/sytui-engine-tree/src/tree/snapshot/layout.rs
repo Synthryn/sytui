@@ -7,6 +7,8 @@ use super::{
     LayoutVisibleChildAnchor, LayoutWorkStats,
 };
 use crate::LayoutOverlayGeometry;
+use crate::layout_mapping::{PROPERTY_OFFSET_COLUMN, PROPERTY_OFFSET_ROW};
+use sytui_protocol::PropertyValue;
 
 impl Engine {
     /// Builds the layout request for the visible retained roots.
@@ -299,6 +301,7 @@ impl Engine {
         fork.state.layout_cache = layout_cache;
         fork.state.intrinsic_measurements = measurements;
         fork.state.layout_revision = layout_revision;
+        fork.state.scroll_origins.clear();
         fork
     }
 
@@ -321,9 +324,24 @@ impl Engine {
     }
 
     /// Take back from a `fork` that was refused only where its scroll containers stood: the next
-    /// solve rebuilds the layout around them.
+    /// solve rebuilds the layout around them. A container the fork scrolled goes back to where it
+    /// stood before that, so the same gesture made again goes as far.
     pub fn reclaim_scroll_positions(&mut self, fork: Self) {
         self.state.layout_cache.stand_as_in(fork.state.layout_cache);
+        for ((id, generation, axis), offset) in fork.state.scroll_origins {
+            let node = self.state.node_mut(id);
+            let Some(node) = node.filter(|node| node.handle.generation().get() == generation)
+            else {
+                continue;
+            };
+            let name = match axis {
+                crate::ScrollAxis::Rows => PROPERTY_OFFSET_ROW,
+                crate::ScrollAxis::Columns => PROPERTY_OFFSET_COLUMN,
+            };
+            let value = PropertyValue::Integer(i64::from(offset));
+            node.properties.insert(name.to_owned(), value);
+            node.remask();
+        }
     }
 
     /// Clear the previous layout result and force the next solve to rebuild.

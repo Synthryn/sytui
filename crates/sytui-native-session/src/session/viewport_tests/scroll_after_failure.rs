@@ -76,6 +76,20 @@ fn wait_for_failure(session: &NativeSession) {
     );
 }
 
+/// A session whose next write fails once the hook is armed.
+fn session_with_failing_write() -> (NativeSession, Arc<OutputFailureHook>) {
+    let failure = Arc::new(OutputFailureHook { armed: AtomicBool::new(false) });
+    let render = RenderDelayHook::new();
+    render.armed.store(false, Ordering::Release);
+    let session =
+        NativeSession::with_event_limit_and_trusted_graphics_and_render_and_output_failure_hooks(
+            8,
+            render,
+            Arc::clone(&failure),
+        );
+    (session, failure)
+}
+
 #[test]
 fn a_refused_frame_moves_no_scroll_container() {
     let session = NativeSession::with_event_limit_and_mode(4, NativeTerminalMode::Headless);
@@ -92,15 +106,7 @@ fn a_refused_frame_moves_no_scroll_container() {
 
 #[test]
 fn the_frame_that_repairs_a_failed_write_moves_no_scroll_container() {
-    let failure = Arc::new(OutputFailureHook { armed: AtomicBool::new(false) });
-    let render = RenderDelayHook::new();
-    render.armed.store(false, Ordering::Release);
-    let session =
-        NativeSession::with_event_limit_and_trusted_graphics_and_render_and_output_failure_hooks(
-            8,
-            render,
-            Arc::clone(&failure),
-        );
+    let (session, failure) = session_with_failing_write();
     assert_eq!(drawn(&session, &scrolled_batch(), context(1)), 5);
     assert_eq!(drawn(&session, &grown_batch(2, 6), context(2)), 9);
     failure.armed.store(true, Ordering::Release);
@@ -111,4 +117,34 @@ fn the_frame_that_repairs_a_failed_write_moves_no_scroll_container() {
     repair.full_frame = Some(true);
     repair.recovery_of_transaction = Some(String::from("3"));
     assert_eq!(drawn(&session, &grown_batch(4, 7), repair), 10);
+}
+
+#[test]
+fn the_repair_of_a_frame_that_scrolled_scrolls_as_far() {
+    let (session, failure) = session_with_failing_write();
+    assert_eq!(drawn(&session, &scrolled_batch(), context(1)), 5);
+    assert_eq!(drawn(&session, &grown_batch(2, 6), context(2)), 9);
+    let up = |transaction| {
+        let command = crate::NativeScrollCommand {
+            kind: String::from("line"),
+            node: String::from("1"),
+            amount: Some(-2),
+            axis: None,
+            smooth: None,
+            at_millis: 0.0,
+            scope: None,
+        };
+        let mut context = context(transaction);
+        context.scroll = Some(crate::NativeScrollInput { feel: None, commands: vec![command] });
+        context
+    };
+    failure.armed.store(true, Ordering::Release);
+    // A row more above, then two rows up.
+    session.commit_with_context_handle(&grown_batch(3, 7), up(3)).expect("commit accepted");
+    wait_for_failure(&session);
+    session.drain_events_handle(1).expect_err("the frame fails");
+    let mut repair = up(4);
+    repair.full_frame = Some(true);
+    repair.recovery_of_transaction = Some(String::from("3"));
+    assert_eq!(drawn(&session, &grown_batch(4, 7), repair), 8);
 }
