@@ -349,6 +349,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Selections copy the source text (tabs, soft-wrapped lines, list markers, table cells, no drawn lines), a single-cell click neither replaces the clipboard nor takes Ctrl+C, a drag past a scroll edge scrolls, Markdown paragraphs and tall text can be selected, a double click selects a word with pictures, and new selection colours apply at once.
 - Dragging a selection past the edge of a `VirtualFeed` copies everything it went over, also while items grow, arrive or are dropped. A drag keeps up to 10,000 rows beyond the screen and scrolls no further then. Headings and footers that stay in place no longer mix into the copied text.
 - Moving the mouse quickly while selecting no longer ends an app that is served over SSH or runs on its own streams.
+- Text inside an element with `onClick` or `onPress` can be selected with the mouse. A drag selects and does not click, and a double click selects the word. Buttons, list rows, tabs and other controls keep their text to themselves.
 - A wheel report under a test runner's fake timers no longer ends the app.
 - Selected text and a block caret stay visible in a field over a box that is drawn as a picture, such as one half a row in or with round corners.
 - In a word-wrapped `TextArea` a blank at the end of a full row no longer starts the next one, as in a browser.
