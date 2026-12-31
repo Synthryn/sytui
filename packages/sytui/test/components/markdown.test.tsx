@@ -35,13 +35,17 @@ const ANSWER = [
 
 describe("Markdown", () => {
   afterEach(unmountAll);
-  it("keeps links out of the Tab order without onOpenLink", async () => {
+  it("keeps a link it cannot open out of the Tab order without onOpenLink", async () => {
     const view = await mount(
       h(
         "view",
         { className: "flex-col" },
         h("view", { id: "lead", focusable: true }, h("text", null, "lead")),
-        h(Markdown, { source: "[docs](https://example.com)", copyable: false }),
+        h(Markdown, {
+          source: "[docs](app-address:docs)",
+          appLinkSchemes: ["app-address"],
+          copyable: false,
+        }),
         h("view", { id: "tail", focusable: true }, h("text", null, "tail")),
       ),
     );

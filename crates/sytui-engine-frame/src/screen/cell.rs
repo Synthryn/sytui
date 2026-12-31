@@ -22,6 +22,9 @@ pub struct ScreenCell {
     pub(super) rows: u8,
 }
 
+// A screen holds one of these for every column of every row.
+const _: () = assert!(size_of::<ScreenCell>() <= 48);
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Shared<T>(Arc<T>);
 

@@ -83,7 +83,7 @@ fn names_unicode(locale: &str) -> bool {
         Some((_, charset)) => {
             charset.eq_ignore_ascii_case("utf-8") || charset.eq_ignore_ascii_case("utf8")
         }
-        None => !name.is_empty(),
+        None => !matches!(name, "" | "C" | "POSIX"),
     }
 }
 
@@ -94,7 +94,7 @@ mod tests {
         for locale in ["en_US.UTF-8", "C.utf8", "de_DE", "de_DE.UTF-8@euro"] {
             assert!(super::names_unicode(locale), "{locale}");
         }
-        for locale in ["de_DE.ISO-8859-1", "ja_JP.eucJP", ""] {
+        for locale in ["de_DE.ISO-8859-1", "ja_JP.eucJP", "C", "POSIX", ""] {
             assert!(!super::names_unicode(locale), "{locale}");
         }
     }

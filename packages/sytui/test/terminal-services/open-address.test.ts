@@ -10,6 +10,7 @@ describe("opening a link address", () => {
   beforeEach(() => {
     for (const name of ["SSH_TTY", "SSH_CONNECTION", "SSH_CLIENT"]) vi.stubEnv(name, "");
     spawn.mockClear();
+    process.stdout.isTTY = true;
   });
   afterEach(() => vi.unstubAllEnvs());
 
@@ -20,6 +21,12 @@ describe("opening a link address", () => {
       ["https://example.test/a?b=1&c=$(x)"],
       expect.anything(),
     );
+  });
+
+  it("starts nothing for a program nobody watches, such as a test run", () => {
+    process.stdout.isTTY = false;
+    expect(openAddress("https://example.test/", "linux")).toBe(false);
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it("starts nothing for a local file, an unsafe scheme or an SSH session", () => {

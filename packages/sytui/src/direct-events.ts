@@ -68,6 +68,7 @@ import { isControlKey } from "./screen-repaint.ts";
 import { ScrollFollow } from "./direct-scroll-follow.ts";
 import type { InputModifier } from "./host/input-types.ts";
 import { ClickCount, HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
+import { LinkOpening } from "./direct-links.ts";
 import { NO_MODIFIERS, PointerPresses } from "./direct-press.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { LayoutWatch } from "./direct-layout-watch.ts";
@@ -89,6 +90,7 @@ class Events implements DirectInputHooks {
   readonly #graph: DirectInteractionGraph;
   readonly #batch: (run: () => void) => void;
   readonly #presses: PointerPresses;
+  readonly #links: LinkOpening;
   /** The element each pressed pointer is captured by until its release or cancel. */
   readonly #captured = new Map<number, DirectInstance>();
   /** Where each pressed pointer last was, so a cancel carries a position. */
@@ -177,6 +179,9 @@ class Events implements DirectInputHooks {
       receiver: (node, names) => this.#pointerReceiver(node, names),
       batch: this.#batch,
     });
+    this.#links = new LinkOpening(options.openLinks ?? true, this.#graph, (node, point) =>
+      this.#scroll.place(node, point),
+    );
     this.#presses = new PointerPresses({
       graph: options.graph,
       place: (node, point) => this.#scroll.place(node, point),
@@ -578,6 +583,7 @@ class Events implements DirectInputHooks {
     if (run !== undefined) attachKeyRun(event, run);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
+    this.#links.key(input, target, event.defaultPrevented);
     // A child that stopped Escape keeps it: popping the scope here would leave React drawing a dialog the host thinks is closed.
     const kept =
       input.key.toLowerCase() === "escape" &&
@@ -867,11 +873,14 @@ class Events implements DirectInputHooks {
       this.#pressDown(input, receipt);
       return;
     }
+    if (input.phase === "move") this.#links.move(input);
     if (input.phase === "move") this.#presses.track(input, over);
     if (input.phase !== "release" && input.phase !== "cancel") return;
     // A release the route refused (the cell under the pointer changed while it was held) still presses.
     const released = input.phase === "release" && over;
     this.#presses.end(input.pointer, released, receipt, input.modifiers);
+    if (input.phase === "release") this.#links.release(input);
+    else this.#links.cancel(input.pointer);
     if (input.phase === "release" && last !== undefined) this.#finishClick(last, input);
   }
 
@@ -885,6 +894,7 @@ class Events implements DirectInputHooks {
       }
     }
     if (input.button === "primary" && receipt?.route === "pointer") this.#presses.start(input);
+    this.#links.press(input);
   }
 
   /** `onDoubleClick` or `onAuxClick` for a press and release that were both on the element. */
@@ -903,6 +913,7 @@ class Events implements DirectInputHooks {
   cancelPointers(): void {
     this.#input.cancelPointer();
     this.#clicks.reset();
+    this.#links.cancelAll();
     const pointers = new Set([...this.#captured.keys(), ...this.#presses.pointers()]);
     for (const pointer of pointers) this.#cancelPointer(pointer);
     this.#setStyleNodes(this.#styleHover, null);
@@ -927,6 +938,7 @@ class Events implements DirectInputHooks {
       this.#pointerEvents({ ...last, phase: "cancel", deltaRow: 0, deltaColumn: 0 });
     else this.#captured.delete(pointer);
     this.#presses.end(pointer, false, null);
+    this.#links.cancel(pointer);
     this.#setStyleNodes(this.#styleHover, null);
   }
 }

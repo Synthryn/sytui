@@ -92,6 +92,8 @@ export interface DirectAppAssemblyOptions {
   readonly onError?: (error: unknown) => void;
   /** Lets a handler error propagate as an unhandled error. */
   readonly strictHandlers?: boolean;
+  /** `run`'s `openLinks`; default true. */
+  readonly openLinks?: boolean;
   /** `run`'s `density`: the root scope's `--density`. */
   readonly density?: SpacingDensity;
   /** `run`'s `theme`: declared as `--color-*` tokens at the root scope. */
@@ -156,6 +158,7 @@ function environmentOptions(options: DirectAppAssemblyOptions): DirectEnvironmen
         ? {}
         : { actions: options.actions }),
     ...(options.app === undefined ? {} : { app: options.app }),
+    ...(options.openLinks === undefined ? {} : { openLinks: options.openLinks }),
   };
 }
 
@@ -342,7 +345,7 @@ function assemblyEvents(
   requestFrame: () => void,
   profiler: FrameProfiler | undefined,
   { graph, isInputBound, caretAt, nodeAt }: EventsHost,
-  { scrollFeel, clickClock, app }: DirectAppAssemblyOptions,
+  { scrollFeel, clickClock, app, openLinks = true }: DirectAppAssemblyOptions,
   onHandlerError: HandlerErrorReporter | undefined,
   notify: (message: string) => void,
 ): DirectInputHooks {
@@ -352,6 +355,7 @@ function assemblyEvents(
     isInputBound,
     caretAt,
     nodeAt,
+    openLinks,
     ...(clickClock === undefined ? {} : { now: clickClock }),
     batch: (run) =>
       env.flushSync(

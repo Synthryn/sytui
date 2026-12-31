@@ -63,6 +63,8 @@ export interface RenderOptions {
   readonly strictUtilities?: boolean;
   /** The application's own Tailwind `@theme` and `@custom-variant` entries, and `preflight`. */
   readonly tailwind?: AppTailwindOptions;
+  /** `run`'s `openLinks`: whether a link without a handler opens its address. Default true. */
+  readonly openLinks?: boolean;
   /**
    * Terminal preferences and capabilities feeding `dark:`, `motion-*:`, `pointer-*:`,
    * `forced-colors:` and similar variants. The harness draws 256 colours unless `colorDepth` asks
@@ -256,6 +258,16 @@ function failureOf(running: Promise<unknown>, cause: unknown): Promise<unknown> 
   );
 }
 
+/** The render options the assembly takes as `run` does. */
+function passedToAssembly(options: RenderOptions) {
+  return {
+    ...(options.footerHeight === "auto" ? { fitHeight: true } : {}),
+    ...(options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities }),
+    ...(options.tailwind === undefined ? {} : { tailwind: options.tailwind }),
+    openLinks: options.openLinks ?? true,
+  };
+}
+
 /**
  * Mount a React tree on the direct path of a real native session behind scripted
  * terminal streams, and return the queries and user events that drive it.
@@ -288,9 +300,7 @@ export async function render(
       notifications: () => ({ route: "auto", bell: true }),
       inline,
     }),
-    ...(options.footerHeight === "auto" ? { fitHeight: true } : {}),
-    ...(options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities }),
-    ...(options.tailwind === undefined ? {} : { tailwind: options.tailwind }),
+    ...passedToAssembly(options),
     scrollFeel: options.scrollFeel ?? { notchRows: 1, animate: false },
     clickClock: clock.now,
     ...(options.onError === undefined ? {} : { onError: options.onError }),

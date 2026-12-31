@@ -1,5 +1,7 @@
 //! Text run model: styles, runs, source maps, selections and cursors.
 
+use std::num::NonZeroU64;
+
 use super::validation::TextRunError;
 
 mod cells;
@@ -7,13 +9,12 @@ pub use cells::{CellGrid, CellRole, CellSpan, CursorLocation, TextCell, TextFram
 
 /// A renderer-owned style identity.
 ///
-/// The identity is held as little-endian bytes next to a 16-bit link so the
-/// style is 10 bytes with 1-byte alignment: a screen cell keeps its link
-/// inside the padding it already had.
+/// The identity is held as little-endian bytes next to the link so the
+/// style is 12 bytes with 1-byte alignment and adds no padding to a cell.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct TextStyle {
     id: [u8; 8],
-    link: [u8; 2],
+    link: [u8; 4],
 }
 
 impl Ord for TextStyle {
@@ -32,7 +33,7 @@ impl TextStyle {
     /// Construct a style from a stable host-owned identity.
     #[must_use]
     pub const fn new(id: u64) -> Self {
-        Self { id: id.to_le_bytes(), link: [0; 2] }
+        Self { id: id.to_le_bytes(), link: [0; 4] }
     }
 
     /// Return the same style carrying a different host-owned identity and the same link.
@@ -44,16 +45,13 @@ impl TextStyle {
     /// Return the interned hyperlink target (see [`crate::intern_link`]); zero means none.
     #[must_use]
     pub const fn link(self) -> u32 {
-        u16::from_le_bytes(self.link) as u32
+        u32::from_le_bytes(self.link)
     }
 
-    /// Return the same style linking to an interned target; zero, or an id past
-    /// [`crate::MAX_LINK_TARGETS`], removes the link.
+    /// Return the same style linking to an interned target; zero removes the link.
     #[must_use]
     pub const fn with_link(self, link: u32) -> Self {
-        let bytes = link.to_le_bytes();
-        let link = if bytes[2] | bytes[3] != 0 { [0; 2] } else { [bytes[0], bytes[1]] };
-        Self { id: self.id, link }
+        Self { id: self.id, link: link.to_le_bytes() }
     }
 
     /// Return the stable style identity.
@@ -354,30 +352,35 @@ pub struct TextLayoutOptions {
 
 /// Stable identity for one materialized grapheme.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct GlyphId(pub(super) u64);
+pub struct GlyphId(NonZeroU64);
 
 impl GlyphId {
+    /// Zero is left free, so an absent identity takes no room of its own in a cell.
+    pub(super) fn from_hash(hash: u64) -> Self {
+        Self(NonZeroU64::new(hash).unwrap_or(NonZeroU64::MIN))
+    }
+
     /// Return the stable numeric identity.
     #[must_use]
     pub const fn value(self) -> u64 {
-        self.0
+        self.0.get()
     }
 
     /// Return a glyph identity derived from this one and a new style.
     #[must_use]
     pub fn restyled(self, style: TextStyle) -> Self {
         let mut hash = FNV_OFFSET;
-        for value in [self.0, style.id(), u64::from(style.link())] {
+        for value in [self.value(), style.id(), u64::from(style.link())] {
             hash = fnv1a(hash, &value.to_le_bytes());
         }
-        Self(if hash == 0 { 1 } else { hash })
+        Self::from_hash(hash)
     }
 
     /// Return a glyph identity derived from this one and other display text.
     #[must_use]
     pub fn showing(self, text: &str) -> Self {
-        let hash = fnv1a(fnv1a(FNV_OFFSET, &self.0.to_le_bytes()), text.as_bytes());
-        Self(if hash == 0 { 1 } else { hash })
+        let hash = fnv1a(fnv1a(FNV_OFFSET, &self.value().to_le_bytes()), text.as_bytes());
+        Self::from_hash(hash)
     }
 }
 

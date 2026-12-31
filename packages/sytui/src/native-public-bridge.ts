@@ -37,6 +37,7 @@ import type {
   SytuiNativeSessionInjection,
 } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
+import { tmuxPicturesHint } from "./terminal-services/tmux-pictures.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
 import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
@@ -104,18 +105,17 @@ function terminalCustomizations(
   return Object.keys(environment).filter((key) => !DESCRIPTIVE_ENVIRONMENT_KEYS.has(key));
 }
 
-const lostPixelReasons = new Set<string>();
+const developmentNotes = new Set<string>();
 
-/** Under `sytui dev`, say why pixels stopped once the application has given the screen back. */
-function reportLostPixelsInDevelopment(reason: string | null): void {
-  if (reason === null || environmentValue("SYTUI_DEV") !== "1") return;
-  if (lostPixelReasons.size === 0) {
+/** Under `sytui dev`, say this once the application has given the screen back. */
+function noteInDevelopment(note: string): void {
+  if (environmentValue("SYTUI_DEV") !== "1") return;
+  if (developmentNotes.size === 0) {
     process.once("exit", () => {
-      for (const lost of lostPixelReasons)
-        process.stderr.write(`sytui dev: pixels stopped, drawing cells: ${lost}\n`);
+      for (const line of developmentNotes) process.stderr.write(`sytui dev: ${line}\n`);
     });
   }
-  lostPixelReasons.add(reason);
+  developmentNotes.add(note);
 }
 
 /** Why an app gets no native session of its own, or `null` when it does. Option names only. */
@@ -177,6 +177,8 @@ export function withDefaultNativeSession(
     disposeNativeSessionWithRetry(session);
     return advanced;
   }
+  const hint = tmuxPicturesHint(processEnvironment(), settings.renderer);
+  if (hint !== null) noteInDevelopment(hint);
   onCreated?.(session);
   return { ...advanced, nativeSession: () => session };
 }
@@ -705,7 +707,9 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     bridge,
     app: options.assembled.app,
     onObserved: (observed) => {
-      reportLostPixelsInDevelopment(observed.graphicsLossReason);
+      if (observed.graphicsLossReason !== null) {
+        noteInDevelopment(`pixels stopped, drawing cells: ${observed.graphicsLossReason}`);
+      }
       // A proof that needs no repaint is followed by no commit, so the app hears of it here.
       options.nativeVectorGraphicsEvidence.refresh();
       // Over SSH every read refreshes the style; here only the terminal's late colour answers can.
