@@ -141,6 +141,8 @@ pub(super) struct SizeCheck {
     drawn: Drawn,
     /// When the last write went out that the terminal did not tell its size at.
     untold_ms: Option<u64>,
+    /// The size the last print was made for where the app had yet to hear of it.
+    ahead: Option<Size>,
     /// Not all rows below the lines are the footer's for certain, until it is put in a new place.
     rows_in_doubt: bool,
     blank: Option<Blank>,
@@ -177,8 +179,19 @@ impl SizeCheck {
             || self.untold_ms.is_some_and(|wrote| now_ms.saturating_sub(wrote) < NOTICE_MS)
     }
 
+    /// A print or another height is written for a terminal of `size`, and the app has laid out for `known`.
+    pub(super) fn note_size(&mut self, size: Size, known: Size) {
+        self.ahead = (size != known).then_some(size);
+    }
+
+    /// Whether the last print was made for `size` before the app heard of that.
+    pub(super) fn was_ahead_at(&self, size: Size) -> bool {
+        self.ahead == Some(size)
+    }
+
     pub(super) const fn note_resize(&mut self) {
         self.doubt = Doubt::Resized;
+        self.ahead = None;
     }
 
     /// Fewer of the rows on the screen are the footer's for certain than it was made with.

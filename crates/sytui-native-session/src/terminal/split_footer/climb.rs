@@ -67,13 +67,17 @@ impl SplitFooter {
     /// rows it had wrapped the footer to, and it has cut those of a frame, so the footer has only as many
     /// for certain as it was made with. Where the terminal is wider again it has joined some of those, and
     /// only the last is certain. A new height alone wraps none, and an app told of the size it knows has
-    /// missed another one. Rows that are not certain stay, and no printed line goes.
+    /// missed another one, unless it had read that size from the terminal before it was told. Rows that
+    /// are not certain stay, and no printed line goes.
     ///
     /// Ghostty goes up only over what it has wrapped, and tmux has a print take the rows apart.
     pub(super) fn doubt_rows(&mut self, size: (u16, u16), told: bool, now_ms: u64) {
         let Some((placed, rows)) = self.placed else { return };
         let columns = size.0;
-        let back = told && self.reflow != Reflow::Unknown && self.stands(size);
+        let back = told
+            && self.reflow != Reflow::Unknown
+            && self.stands(size)
+            && !self.check.was_ahead_at(size);
         let same = self.since.same_width();
         if self.goes_up_exactly()
             || (same && columns == placed && !back)

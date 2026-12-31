@@ -767,6 +767,30 @@ fn a_height_the_app_never_heard_of_leaves_no_second_footer() {
     }
 }
 
+/// The terminal device has the new size a moment before the app is told of it, and a write reads it
+/// there. The news is no other size then, and the footer is where that write put it.
+#[test]
+fn a_print_made_for_a_height_before_the_app_is_told_leaves_no_blank_rows() {
+    for emulated in [Emulated::Ghostty, Emulated::WezTerm, Emulated::Kitty] {
+        let mut inline = Inline::new(false, 24, emulated);
+        inline.resize(79, 24);
+        inline.set_rows(8);
+        inline.paint(8, None);
+        print(&mut inline, 30);
+        for rows in [16, 12, 9] {
+            inline.paint(8, None);
+            inline.reshape(79, rows);
+            print(&mut inline, 1);
+            inline.terminal.resize(79, rows).expect("resize");
+            inline.drain();
+            inline.paint(8, None);
+            print(&mut inline, 2);
+            inline.check();
+            inline.assert_one_footer();
+        }
+    }
+}
+
 /// Another program wrote over the footer and left the cursor anywhere.
 #[test]
 fn a_repaint_puts_the_footer_below_what_another_program_wrote() {

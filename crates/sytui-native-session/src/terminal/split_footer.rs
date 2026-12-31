@@ -711,12 +711,14 @@ impl NativeTerminal {
     ) -> BindingResult<()> {
         let size = self.live_dimensions();
         let (told, now) = (self.told_dimensions(), self.runtime_now_ms());
+        let known = self.terminal_dimensions();
         self.follow_footer_write(|terminal| {
             let footer = terminal.footer_mut().ok_or_else(|| {
                 BindingError::invalid_state("native terminal is not a split footer")
             })?;
             // It can be ahead of the session, which has yet to hear of the size.
             footer.doubt_rows(size, false, now);
+            footer.check.note_size(size, known);
             let rest = footer.take_rest(size);
             let asked = footer.asks();
             let start = if rest.is_empty() { footer.back_to_caret(now) } else { Vec::new() };
