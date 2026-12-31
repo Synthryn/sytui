@@ -6,9 +6,10 @@ use std::sync::{Arc, Mutex, Once, PoisonError};
 
 /// Longest link target admitted, in bytes.
 pub const MAX_LINK_BYTES: usize = 16_384;
-/// Most distinct targets a process interns, and most bytes of them together; past either a new
-/// link is plain text and one warning is logged. An id is never reused: cells already on the
-/// screen would silently change target.
+/// Most distinct targets a process interns, and most bytes of them together.
+///
+/// Past either a new link is plain text and one warning is logged. An id is never reused: cells
+/// already on the screen would silently change target.
 pub const MAX_LINK_TARGETS: usize = 1 << 20;
 const MAX_TABLE_BYTES: usize = 128 << 20;
 
