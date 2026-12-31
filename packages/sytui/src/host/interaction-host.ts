@@ -480,9 +480,14 @@ export class InputInteractionHost {
     });
   }
 
+  /** `snapshot.focusedNodeId` without the rest of the snapshot. */
+  get focusedNodeId(): bigint | null {
+    return this.#focus.focusedNodeId;
+  }
+
   get snapshot(): Handlers.InputInteractionHostSnapshot {
     return Object.freeze({
-      focusedNodeId: this.#focus.state.focusedNodeId,
+      focusedNodeId: this.#focus.focusedNodeId,
       terminalFocused: this.#terminalFocused,
       viewport: this.#viewport,
       compositeKey: this.#keyboard.compositeInspection,

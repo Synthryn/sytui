@@ -97,7 +97,7 @@ function routedFocus<State>(
   interactionState: FacadeState<State>,
   measured: ReturnType<typeof prepareSourceAppInputs<State>>["measured"],
 ): bigint | null {
-  const published = interactionState.current?.snapshot.focusedNodeId ?? null;
+  const published = interactionState.current?.focusedNodeId ?? null;
   const focused = direct.events.focusedNode(published);
   if (focused === published || focused === null) return focused;
   // A node the visible frame lacks (a repaint still being written) takes no input yet.
@@ -129,7 +129,7 @@ function bindDirectHost<State>(
     },
     isInputBound: (node) => inputBindings.some((binding) => binding.nodeId === node),
     defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
-    focusedNode: () => interactionState.current?.snapshot.focusedNodeId ?? null,
+    focusedNode: () => interactionState.current?.focusedNodeId ?? null,
     focus: (node) => {
       const app = interactionState.app;
       if (app === undefined || app === null) throw new TypeError("the application has not started");
@@ -393,7 +393,7 @@ function trackApplicationRoot<State>(
       renderRoot,
       bindings,
       keymap,
-      () => interactionState.current?.snapshot.focusedNodeId ?? null,
+      () => interactionState.current?.focusedNodeId ?? null,
       recordArtifacts,
     ),
   );
