@@ -1,7 +1,15 @@
 import { cn } from "../../jsx/class-names.ts";
 import { FieldGroupContext } from "../shared/field-surface.ts";
-import { createElement, useContext, type ReactElement, type ReactNode, type Ref } from "react";
+import {
+  Children,
+  createElement,
+  useContext,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { SpinnerGlyph } from "../spinner/spinner.ts";
+import { usePixelLayout } from "../../react/root-context.ts";
 import { useBrackets } from "../shared/brackets.ts";
 import { LOST_HOVER, useLostFills } from "../shared/lost-fills.ts";
 import type { DirectHandle } from "../../react/index.ts";
@@ -179,14 +187,35 @@ const lifted = (className: ButtonProps["className"]): boolean =>
   className.split(/\s+/u).findLast((name) => name.startsWith("h-")) === "h-auto";
 
 /**
- * The box of a button that grows with its content. It keeps the corners and width of its size. A
- * size above one row also gives the content a row above and below, in place of the height and of
- * the margin that goes with it.
+ * The box of a button that grows with its content: the height of its size is the least it has, so
+ * one line looks as without the class. A further line adds its row, and the space above and below
+ * stays even. A size of three rows has that space as whole rows. One of two rows drawn in pixels
+ * has half a row on each side: there the box takes one row more than its content, and either the
+ * content is drawn half a row down (`shifted`: its text must be in elements) or, around terminal
+ * text, the surface half a row up. With `layout: "pixels"` half a row is padding.
  */
-function grownBox({ box, padding, size }: Control): string {
-  const kept = box.split(" ").filter((name) => !/^(?:h|mt)-/u.test(name));
-  return [...kept, padding, ...(size === "small" ? [] : ["py-4"])].join(" ");
+function grownBox(
+  { box, padding, size, drawing }: Control,
+  pixelLayout: boolean,
+): { classes: string; shifted: boolean } {
+  const least = box.replace(/(?<=^| )h-(?=\d)/u, "min-h-");
+  if (size === "small") return { classes: `${least} ${padding}`, shifted: false };
+  if (!box.split(" ").includes("h-8"))
+    return { classes: `${least} ${padding} py-4`, shifted: false };
+  if (pixelLayout) return { classes: `${least} ${padding} py-2`, shifted: false };
+  // Terminal text stays on its rows: there the surface is drawn half a row up around it.
+  if (drawing === "mixed")
+    return { classes: `${least} ${padding} pb-4 -translate-y-[0.5lh]`, shifted: false };
+  return { classes: `${least} ${padding} pb-4 *:translate-y-[0.5lh]`, shifted: true };
 }
+
+/** `children` with each run of text in an element of its own, so that a class can move it. */
+const asElements = (children: ReactNode): ReactNode =>
+  Children.map(children, (child) =>
+    typeof child === "string" || typeof child === "number"
+      ? createElement("span", null, child)
+      : child,
+  );
 
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {
@@ -232,7 +261,9 @@ export function Button(props: ButtonProps): ReactElement {
   const filled = isFilledRow(control, variant === "primary" || variant === "destructive");
   const lost = lostFill(useLostFills(), variant, isDisabled || isPending);
   const look = typeof merged.look === "function" ? merged.look(control) : merged.look;
-  const box = lifted(merged.className) ? grownBox(control) : `${control.box} ${control.padding}`;
+  const pixelLayout = usePixelLayout();
+  const grown = lifted(merged.className) ? grownBox(control, pixelLayout) : null;
+  const box = grown?.classes ?? `${control.box} ${control.padding}`;
   const resolved = useRenderProps({
     ...merged,
     values,
@@ -245,7 +276,8 @@ export function Button(props: ButtonProps): ReactElement {
       ),
   });
   const { children, ...rest } = resolved;
-  const label = joinedText(children);
+  const joined = joinedText(children);
+  const label = grown?.shifted === true && look === undefined ? asElements(joined) : joined;
   const spinner = control.size === "icon" && look === undefined;
   const busy = spinner
     ? createElement(SpinnerGlyph, { className: "flex flex-row" })

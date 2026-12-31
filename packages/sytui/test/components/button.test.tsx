@@ -368,18 +368,21 @@ describe("Button in a column", () => {
 
 const line = (text: string): ReactElement => h("div", null, text);
 
-/** The rows of a `Button` with `h-auto` around `lines` lines of text. */
-const sized = async (
-  size: "small" | "default" | "large" | "icon",
+const SIZES = ["small", "default", "large", "icon"] as const;
+
+/** The rows of a `Button` of `size` around `lines` lines of text. */
+const rowsOf = async (
+  size: (typeof SIZES)[number],
   renderer: "cell" | "kitty",
   lines: number,
+  className?: string,
 ): Promise<number> => {
   const words = Array.from({ length: lines }, (_, index) => line(index === 0 ? "A" : "B"));
   await mount(
     h(
       "div",
       { className: "flex flex-col items-start pt-4" },
-      h(Button, { size, className: "h-auto" }, h("div", { className: "flex flex-col" }, ...words)),
+      h(Button, { size, className }, h("div", { className: "flex flex-col" }, ...words)),
     ),
     { renderer, columns: 30, rows: 12 },
   );
@@ -395,28 +398,35 @@ describe('Button with className="h-auto"', () => {
   });
 
   it.each(["cell", "kitty"] as const)(
-    "grows with its content and keeps a row above and below it (%s route)",
+    "is as high as its size with one line (%s route)",
     async (renderer) => {
-      expect([await sized("small", renderer, 1), await sized("small", renderer, 2)]).toEqual([
-        1, 2,
-      ]);
-      for (const size of ["default", "large", "icon"] as const)
-        expect([await sized(size, renderer, 1), await sized(size, renderer, 2)], size).toEqual([
-          3, 4,
-        ]);
+      for (const size of SIZES)
+        expect(await rowsOf(size, renderer, 1, "h-auto"), size).toBe(
+          await rowsOf(size, renderer, 1),
+        );
     },
   );
 
-  it("drops the top margin of the box drawn around terminal text", async () => {
+  it.each([
+    ["cell", { small: 2, default: 4, large: 4, icon: 4 }],
+    ["kitty", { small: 2, default: 3, large: 4, icon: 3 }],
+  ] as const)("grows with a second line (%s route)", async (renderer, rows) => {
+    for (const size of SIZES)
+      expect(await rowsOf(size, renderer, 2, "h-auto"), size).toBe(rows[size]);
+  });
+
+  it("stands where the plain button does around terminal text, and grows", async () => {
     vi.spyOn(rootContext, "useDrawing").mockReturnValue("mixed");
-    await mount(
-      h(
-        "div",
-        { className: "flex flex-col items-start" },
-        h(Button, { className: "h-auto" }, "Go"),
-      ),
-      { renderer: "kitty", columns: 30, rows: 12 },
-    );
-    expect(boxOf("button")).toMatchObject({ row: 0, height: 3 });
+    const boxFor = async (label: string, className?: string) => {
+      await mount(
+        h("div", { className: "flex flex-col items-start" }, h(Button, { className }, label)),
+        { renderer: "kitty", columns: 30, rows: 12 },
+      );
+      const box = boxOf("button");
+      await unmountAll();
+      return box;
+    };
+    expect(await boxFor("Go", "h-auto")).toEqual(await boxFor("Go"));
+    expect(await boxFor("Go\nOn", "h-auto whitespace-pre")).toMatchObject({ row: 1, height: 3 });
   });
 });
