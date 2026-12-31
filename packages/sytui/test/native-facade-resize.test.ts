@@ -195,6 +195,31 @@ describe("native facade physical resize", () => {
     expect(session.resizes).toEqual([[80, 24]]);
   });
 
+  it("drops a resize that still waits for room when the app ends", async () => {
+    const session = new FakeNativeSession();
+    let ended = false;
+    vi.spyOn(session, "resize").mockImplementation(() => {
+      ended = true;
+      queueFull();
+    });
+    const resize = createNativeFacadeResizeHandler({
+      committedViewport: { columns: 80, rows: 24 },
+      disposed: () => ended,
+      disposing: () => ended,
+      interaction: undefined,
+      notifySourceCommit: () => undefined,
+      repaint: () => undefined,
+      routeGeneration: "1",
+      viewport: { columns: 80, rows: 24 },
+      session: () => session,
+      setCommittedViewportEpoch: () => undefined,
+      setViewportEpoch: () => undefined,
+      viewportEpoch: () => 0n,
+    });
+
+    await expect(resize(90, 30)).resolves.toBeUndefined();
+  });
+
   it("never lets a refused older resize reach native after a newer one", async () => {
     admitNativeMessages(
       {
