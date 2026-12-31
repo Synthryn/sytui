@@ -32,9 +32,7 @@ mod unsupported;
 mod windows;
 
 #[cfg(unix)]
-pub use posix::{
-    PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, restore_console,
-};
+pub use posix::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, restore_console};
 pub use tmux::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 #[cfg(not(any(unix, windows)))]
 pub use unsupported::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};

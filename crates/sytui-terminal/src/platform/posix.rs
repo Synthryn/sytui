@@ -17,6 +17,10 @@ use rustix::termios::{
     OptionalActions, QueueSelector, Termios, isatty, tcflush, tcgetattr, tcgetwinsize, tcsetattr,
 };
 
+mod closing_answer;
+
+use closing_answer::read_until_answered;
+
 use super::{
     TerminalAdapterError, TerminalHandleCount, TerminalObservation, TerminalOwnershipLease,
     TerminalRoute, capabilities_from_environment,
@@ -46,7 +50,6 @@ const STARTUP_REPLY_WINDOW: Duration = Duration::from_millis(200);
 /// may have been read already; the device attributes between two of them mark these two as the last.
 const CLOSING_QUESTION: &[u8] = b"\x1b[5n\x1b[c\x1b[5n";
 const CLOSING_QUESTION_STATUSES: usize = 2;
-const STATUS_ANSWER: &[u8] = b"\x1b[0n";
 /// Longest a suspend waits for that answer.
 const CLOSING_ANSWER_WINDOW: Duration = Duration::from_millis(500);
 
@@ -452,109 +455,6 @@ fn wait_writable(descriptor: impl AsFd, timeout: Duration) -> bool {
     }
 }
 
-/// Watches input for the end of the closing question's answer.
-#[derive(Debug)]
-struct ClosingAnswer {
-    /// Status answers still to come if none was read before.
-    owed: usize,
-    /// The escape sequence being read.
-    sequence: Vec<u8>,
-    /// What came right before it.
-    before: ClosingPart,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ClosingPart {
-    Other,
-    Status,
-    AttributesAfterStatus,
-}
-
-impl ClosingAnswer {
-    const fn new(owed: usize) -> Self {
-        Self { owed, sequence: Vec::new(), before: ClosingPart::Other }
-    }
-
-    /// Takes one byte; returns whether the answer is complete.
-    fn ends_with(&mut self, byte: u8) -> bool {
-        if byte == b'\x1b' {
-            if !self.sequence.is_empty() {
-                self.before = ClosingPart::Other;
-            }
-            self.sequence.clear();
-        } else if self.sequence.is_empty() {
-            self.before = ClosingPart::Other;
-            return false;
-        }
-        self.sequence.push(byte);
-        match self.sequence.as_slice() {
-            STATUS_ANSWER => {
-                self.owed = self.owed.saturating_sub(1);
-                let marked = self.before == ClosingPart::AttributesAfterStatus;
-                self.sequence.clear();
-                self.before = ClosingPart::Status;
-                marked || self.owed == 0
-            }
-            [b'\x1b', b'[', b'?', .., b'c'] => {
-                self.sequence.clear();
-                self.before = match self.before {
-                    ClosingPart::Status => ClosingPart::AttributesAfterStatus,
-                    _ => ClosingPart::Other,
-                };
-                false
-            }
-            [b'\x1b']
-            | [b'\x1b', b'[']
-            | [b'\x1b', b'[', b'0' | b'?']
-            | [b'\x1b', b'[', b'?', .., b'0'..=b'9' | b';'] => false,
-            _ => {
-                self.sequence.clear();
-                self.before = ClosingPart::Other;
-                false
-            }
-        }
-    }
-}
-
-/// Read and drop input until the closing question is answered, with `owed` status answers in all
-/// or the marked pair at its end, the input ends or `deadline` passes.
-fn read_until_answered(input: impl AsFd, owed: usize, deadline: Instant) {
-    use rustix::event::{PollFd, PollFlags, Timespec, poll};
-
-    let mut answer = ClosingAnswer::new(owed);
-    let mut chunk = [0_u8; 1024];
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return;
-        }
-        let timeout = Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: left.subsec_nanos().into(),
-        };
-        match poll(&mut [PollFd::new(&input, PollFlags::IN)], Some(&timeout)) {
-            Ok(0) => return,
-            Ok(_) => {}
-            Err(Errno::INTR) => continue,
-            Err(_) => return,
-        }
-        let read = match rustix::io::read(&input, &mut chunk) {
-            Ok(0) => return,
-            Ok(read) => read,
-            Err(Errno::INTR | Errno::AGAIN) => continue,
-            Err(_) => return,
-        };
-        // To the end of the chunk: what stays unread would be typed into the shell.
-        let mut answered = false;
-        for &byte in &chunk[..read] {
-            answered |= answer.ends_with(byte);
-        }
-        if answered {
-            return;
-        }
-    }
-}
-
 /// A terminal whose other side closed reports a hangup on every descriptor open on it.
 fn hung_up(descriptor: impl AsFd) -> bool {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -608,11 +508,7 @@ fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>, lease: &Arc<Terminal
     } else {
         true
     };
-    let raw_mode = if state.raw_mode {
-        leave_raw_mode(&mut state).is_ok()
-    } else {
-        true
-    };
+    let raw_mode = if state.raw_mode { leave_raw_mode(&mut state).is_ok() } else { true };
     if alternate_screen && raw_mode {
         lease.release();
     } else {
