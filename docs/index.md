@@ -25,6 +25,8 @@ features:
 SyTUI is a library for building terminal applications the way you build web applications, without
 Chromium, webviews or browser engines.
 
+![A SyTUI editor layout with a file tree, tabbed code pane and status bar, drawn with Kitty graphics](public/media/hero.png)
+
 SyTUI is alpha: APIs can change between releases. [Install it](getting-started.md#install) with
 `npm i @synthryn/sytui react`.
 
