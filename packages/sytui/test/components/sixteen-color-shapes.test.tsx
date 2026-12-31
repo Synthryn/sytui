@@ -11,6 +11,14 @@ import { Menu, MenuItem } from "../../src/components/menu/index.ts";
 import { componentThemeCss, DEFAULT_COMPONENT_THEME } from "../../src/components/shared/tokens.ts";
 import { SidebarItem } from "../../src/components/sidebar/index.ts";
 import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
+import {
+  Cell,
+  Column,
+  Row,
+  Table,
+  TableBody,
+  TableHeader,
+} from "../../src/components/table/index.ts";
 import { Text } from "../../src/components/text/index.ts";
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { Tree, TreeItem, TreeItemContent } from "../../src/components/tree/index.ts";
@@ -67,6 +75,10 @@ const described = (id: string, name: string, isDisabled = false): ReactElement =
     name,
     h(Text, { slot: "description" }, `${name}-note`),
   );
+
+/** A table row of a name and a size. */
+const sized = (id: string, name: string, size: string): ReactElement =>
+  h(Row, { id }, h(Cell, null, name), h(Cell, null, size));
 
 describe("quiet fills in sixteen colors", () => {
   afterEach(unmountAll);
@@ -173,6 +185,22 @@ describe("quiet fills in sixteen colors", () => {
       styleEnvironment: { colorDepth: "ansi256" },
     });
     expect(rowEnd(full, "Rename").background).not.toEqual(rowEnd(full, "Open").background);
+  });
+
+  it("marks the whole selected row of a table where its fill is lost", async () => {
+    const view = await mount(
+      onPage(
+        h(
+          Table,
+          { "aria-label": "Files", selectionMode: "single", defaultSelectedKeys: ["b"] },
+          h(TableHeader, null, h(Column, { isRowHeader: true }, "Name"), h(Column, null, "Size")),
+          h(TableBody, null, sized("a", "Open", "1kB"), sized("b", "Rename", "2kB")),
+        ),
+      ),
+      FALLEN,
+    );
+    expect(view.cell("2kB").background).not.toEqual(view.cell("1kB").background);
+    expect(view.cell("2kB").foreground).toBe(0);
   });
 
   it("keeps hover, selection and focus of a row apart", async () => {

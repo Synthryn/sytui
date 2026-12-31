@@ -44,6 +44,7 @@ import {
   type ColumnLimits,
 } from "./column-resizer.ts";
 import { ROW_CLASS_NAME, type RowProps } from "./row.ts";
+import { useRowClassName } from "../shared/lost-fills.ts";
 import type { TableSize } from "./table.ts";
 import { TABLE_HEADER_CLASS_NAME } from "./table-header.ts";
 import { cellStyle, columnSpan, columnStart, type Sizing } from "./table-collection.ts";
@@ -236,6 +237,13 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
   const pixelLayout = usePixelLayout();
   // A row of a table that renders every row, at a size with lines, keeps its text clear of them.
   const lined = props.height === null && props.size !== "small";
+  const defaultClassName = useRowClassName(
+    cn(
+      ROW_CLASS_NAME,
+      ROW_SIZE[props.size],
+      lined && pixelLayout && props.size === "default" && ROW_PADDED,
+    ),
+  );
   const item = useListItem({
     manager,
     node,
@@ -243,11 +251,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     isTabStop: props.tabStopKey === node.key,
     onAction: props.onAction,
     ref: props.rowRef,
-    defaultClassName: cn(
-      ROW_CLASS_NAME,
-      ROW_SIZE[props.size],
-      lined && pixelLayout && props.size === "default" && ROW_PADDED,
-    ),
+    defaultClassName,
     dnd:
       dnd?.enabled === true
         ? {
