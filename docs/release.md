@@ -3,6 +3,11 @@
 SyTUI, SyPi and the SyPi plugins share one version. SyTUI publishes first; SyPi then pins
 `@synthryn/sytui` at exactly that version.
 
+A SyTUI release is eight npm packages: `@synthryn/sytui`, six platform packages
+`@synthryn/sytui-<platform>` and `@synthryn/sytui-showcase`, the `sytui-showcase` command. The
+platform packages are published first and the showcase last, so none points at a version that is not
+there yet.
+
 | Channel | Branch    | Version                       | npm tag  | Workflow                        |
 | ------- | --------- | ----------------------------- | -------- | ------------------------------- |
 | prod    | `master`  | `0.1.0-alpha.N`, tag `vX.Y.Z` | `latest` | `.github/workflows/release.yml` |
@@ -59,6 +64,7 @@ For a terminal nobody has recorded, ask a user to run
    Tag only a commit whose `green gate` ran the heavy tier and passed.
 4. After publishing, install the release by name on a clean Linux machine and a clean Mac
    (`npm install @synthryn/sytui react`) and run the README example: it must start and quit cleanly.
+   Run `npx @synthryn/sytui-showcase@<version>` there too, open a page and quit with Ctrl+C.
    Do the same on a clean Windows machine in Windows Terminal.
 
 A v* tag must be on `master`, or the release fails before building. After publishing, the release
@@ -70,16 +76,17 @@ A rerun of a failed release skips what is already published.
 
 To rehearse a release without publishing, run the workflow by hand:
 `gh workflow run release.yml --ref <branch>`. It builds all six native packages, stages and
-verifies them and stops at `npm publish --dry-run`.
+verifies all eight packages and stops at `npm publish --dry-run`.
 
 The nightly job publishes even without changes, because SyPi pins the version of the same date. It
-starts twice, in case GitHub had no runner for it the first time, and does nothing when that version
-is already on npm.
+starts twice, in case GitHub had no runner for it the first time, and does nothing when the showcase,
+which is published last, is already on npm at that version.
 
 After a dependency change, regenerate the inventory with
 `node packages/sytui/scripts/native-provenance.mjs --write`.
 
-`pnpm run release:dry-run` packs the current platform's package set, installs it into an empty
-project and draws a frame. Nothing is published. The native build has strict
+`pnpm run release:dry-run` packs the current platform's package set and the showcase, installs them
+into an empty project, draws a frame and the showcase's pages and starts its command. Nothing is
+published. The native build has strict
 [requirements](../CONTRIBUTING.md#the-native-build-is-strict), and release builds also refuse
 uncommitted build inputs.
