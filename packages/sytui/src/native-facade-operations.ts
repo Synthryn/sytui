@@ -77,6 +77,7 @@ export class NativeFacadeOperations<State> {
   #removeAcceptedPublication: (() => void) | null = null;
   #publicationJoin: RootPublicationJoin | null = null;
   readonly #startGivenUp = Promise.withResolvers<void>();
+  #startIsGivenUp = false;
   #acceptedPublicationContext: RootPublicationContext | null = null;
   #appliedPublicationContext: RootPublicationContext | null = null;
   #forceFullFrameAfterRootEpoch: bigint | null = null;
@@ -216,12 +217,12 @@ export class NativeFacadeOperations<State> {
       new Error("native facade disposed before publication"),
     );
     this.retirePublicationObservers();
+    // Once given up, the start may still wait for its frame: its session is gone.
+    const start = this.#startIsGivenUp ? null : runtime.startOperation;
     const operation =
-      runtime.startOperation === null
+      start === null
         ? this.disposeNow()
-        : this.joinStart(Promise.race([runtime.startOperation, this.startGivenUp])).then(() =>
-            this.disposeNow(),
-          );
+        : this.joinStart(Promise.race([start, this.startGivenUp])).then(() => this.disposeNow());
     runtime.disposeOperation = operation;
     void operation.catch(() => {
       if (runtime.disposeOperation !== operation) return;
@@ -244,7 +245,10 @@ export class NativeFacadeOperations<State> {
    */
   async joinStart(started: Promise<void>): Promise<void> {
     if (!this.#runtime.started) this.#runtime.session?.signal?.("terminate");
-    const stalledFrame = this.cancelStalledFrame(() => this.#startGivenUp.resolve());
+    const stalledFrame = this.cancelStalledFrame(() => {
+      this.#startIsGivenUp = true;
+      this.#startGivenUp.resolve();
+    });
     await Promise.allSettled([started]);
     stalledFrame?.cancel();
   }

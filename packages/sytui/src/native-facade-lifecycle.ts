@@ -342,7 +342,13 @@ async function runNativeFacade<State>(
   let runStarted = false;
   try {
     // Without its start the run ends as every closed one does.
-    await Promise.race([app.start().then(() => bridge.start()), bridge.startGivenUp]);
+    const givenUp = await Promise.race([
+      app
+        .start()
+        .then(() => bridge.start())
+        .then(() => false),
+      bridge.startGivenUp.then(() => true),
+    ]);
     const appRun = app.run();
     // Let the delegated run consume its active start before a close waiting on
     // this barrier begins public teardown.
@@ -352,7 +358,8 @@ async function runNativeFacade<State>(
     try {
       receipt = await Promise.race([appRun, bridge.waitForFailure()]);
     } catch (cause: unknown) {
-      if (app.snapshot.state !== "closing" && app.snapshot.state !== "closed") throw cause;
+      const { state } = app.snapshot;
+      if (!givenUp && state !== "closing" && state !== "closed") throw cause;
       closingNativeFailure = true;
       receipt = await appRun;
     }

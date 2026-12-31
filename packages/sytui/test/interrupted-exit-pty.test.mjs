@@ -171,7 +171,7 @@ for (const app of ["start", "idle", "frame", "mouse"]) {
       await until(
         AbortSignal.timeout(LIMIT_MS),
         () => !run.alive(),
-        () => `${signal} did not end the app within ${LIMIT_MS} ms`,
+        () => `${signal} did not end the app within ${LIMIT_MS} ms: ${run.events()}`,
       );
       run.terminal.resume();
       await run.until(() => run.output().includes("left:"), "the shell never went on");
