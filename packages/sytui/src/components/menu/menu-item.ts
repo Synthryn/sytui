@@ -27,6 +27,8 @@ export interface MenuItemProps extends RenderProps<MenuItemRenderProps> {
   onHoverStart?: (event: StateEvent) => void;
   onHoverEnd?: (event: StateEvent) => void;
   onHoverChange?: (isHovering: boolean) => void;
+  /** Not a prop: running an item is `onAction`, choosing it `onSelectionChange` on its collection. */
+  onClick?: "SyTUI has no onClick: use onAction or onSelectionChange";
 }
 
 /** Default utilities (theme tokens only; hover, focus and selection shades come from `data-*`). */

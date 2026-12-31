@@ -33,15 +33,15 @@ export const SIXTEEN_SELECTED_FILL =
 export const SIXTEEN_CODE_FILL = "bg-border text-black";
 
 /**
- * Focus keeps its fill. The theme's ring may be drawn as blue or as yellow, and the theme's
- * `ring-foreground` as an entry that does not read on it, so black or white is picked by the entry
+ * Focus keeps its fill. The theme's focus colour may be drawn as blue or as yellow, and the theme's
+ * `focus-foreground` as an entry that does not read on it, so black or white is picked by the entry
  * `color` is. Muted words take it too.
  */
-export function rowFocusFill(ring: "ring" | "sidebar-ring", color: string): string {
+export function rowFocusFill(fill: "focus" | "sidebar-ring", color: string): string {
   const drawn = ansi16Drawn(color);
   const picked = drawn === null ? null : readableTextOn(drawn);
-  const text = picked === null ? "ring-foreground" : picked === "#000000" ? "black" : "white";
-  const muted = picked === null ? "var(--color-ring-foreground)" : picked;
+  const text = picked === null ? "focus-foreground" : picked === "#000000" ? "black" : "white";
+  const muted = picked === null ? "var(--color-focus-foreground)" : picked;
   return [
     "data-[focus-visible]",
     "data-[hovered]:data-[focus-visible]",
@@ -50,7 +50,7 @@ export function rowFocusFill(ring: "ring" | "sidebar-ring", color: string): stri
   ]
     .map(
       (state) =>
-        `${state}:bg-${ring} ${state}:text-${text} ${state}:[--color-muted-foreground:${muted}]`,
+        `${state}:bg-${fill} ${state}:text-${text} ${state}:[--color-muted-foreground:${muted}]`,
     )
     .join(" ");
 }
@@ -72,9 +72,9 @@ function fallen(values: string): boolean {
 
 const UNREAD: readonly string[] = [];
 
-/** The focus colour of a set of rows. */
-const RINGS = {
-  page: ["ring", ["--color-ring"]],
+/** The focus fill of a set of rows. */
+const FILLS = {
+  page: ["focus", ["--color-focus"]],
   sidebar: ["sidebar-ring", ["--color-sidebar-ring"]],
 } as const;
 
@@ -83,10 +83,10 @@ export function useRowMarks(selection: keyof typeof SELECTIONS = "page"): string
   const lost = useLostFills();
   // With more colours the theme says nothing here, and its changes must not draw every row again.
   const values = useThemeValues(lost ? SELECTIONS[selection] : UNREAD);
-  const [ring, names] = RINGS[selection];
+  const [fill, names] = FILLS[selection];
   const color = useThemeValues(lost ? names : UNREAD);
   if (!lost) return "";
-  const marks = `${LOST_HOVER} ${rowFocusFill(ring, color)}`;
+  const marks = `${LOST_HOVER} ${rowFocusFill(fill, color)}`;
   // A line tells a focused selected row from the other focused rows.
   return fallen(values)
     ? `${marks} ${SIXTEEN_SELECTED_FILL} data-[selected]:data-[focus-visible]:underline`

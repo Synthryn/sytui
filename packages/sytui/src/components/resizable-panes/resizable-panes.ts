@@ -451,7 +451,7 @@ function useGrip(input: {
   if (drawing === "cells") {
     const element = createElement(
       "span",
-      { className: lit ? "text-ring" : "text-muted-foreground" },
+      { className: lit ? (isFocusVisible ? "text-focus" : "text-ring") : "text-muted-foreground" },
       glyph,
     );
     return { element, boxed: false };

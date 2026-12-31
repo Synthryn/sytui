@@ -323,7 +323,7 @@ const SIDEBAR_STATES =
   "text-sidebar-foreground data-[selected]:bg-sidebar-accent data-[selected]:text-sidebar-accent-foreground data-[selected]:data-[hovered]:bg-sidebar-accent/80 data-[selected]:data-[pressed]:bg-sidebar-accent/60 data-[selected]:font-bold";
 /** After the control's ring, so `--color-sidebar-ring` colours both the ring and the filled row. */
 const SIDEBAR_FOCUS =
-  "data-[focus-visible]:ring-sidebar-ring data-[focus-visible]:bg-sidebar-ring data-[focus-visible]:text-ring-foreground data-[hovered]:data-[focus-visible]:bg-sidebar-ring data-[hovered]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-sidebar-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[hovered]:data-[focus-visible]:bg-sidebar-ring data-[selected]:data-[hovered]:data-[focus-visible]:text-ring-foreground";
+  "data-[focus-visible]:ring-sidebar-ring data-[focus-visible]:bg-sidebar-ring data-[focus-visible]:text-focus-foreground data-[hovered]:data-[focus-visible]:bg-sidebar-ring data-[hovered]:data-[focus-visible]:text-focus-foreground data-[selected]:data-[focus-visible]:bg-sidebar-ring data-[selected]:data-[focus-visible]:text-focus-foreground data-[selected]:data-[hovered]:data-[focus-visible]:bg-sidebar-ring data-[selected]:data-[hovered]:data-[focus-visible]:text-focus-foreground";
 
 /** A row of the sidebar that does something when pressed; `aria-current` marks where the user is. */
 export function SidebarItem(props: SidebarItemProps): ReactElement {

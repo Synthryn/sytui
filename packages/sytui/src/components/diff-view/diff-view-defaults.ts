@@ -150,8 +150,8 @@ export const DIFF_VIEW_CLASSES: DiffViewClasses = Object.freeze({
   codeWrapped: "whitespace-pre-wrap break-words",
   token: "font-mono",
   collapsed:
-    "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
-  more: "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground",
+    "text-muted-foreground italic data-[focus-visible]:bg-focus data-[focus-visible]:text-focus-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
+  more: "text-muted-foreground italic data-[focus-visible]:bg-focus data-[focus-visible]:text-focus-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground",
   empty: "text-muted-foreground italic",
   tokens: CODE_BLOCK_CLASSES.tokens,
 });

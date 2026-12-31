@@ -17,7 +17,7 @@ export const ThumbTravelContext = createContext<number | null>(null);
 
 /** What a side of the thumb shows: the fill, the disabled fill or the bare track. */
 type ThumbSide = "fill" | "disabled-fill" | "track";
-type ThumbTone = "foreground" | "ring";
+export type ThumbTone = "foreground" | "ring" | "focus";
 
 /** The thumb colour behind a glyph of the side before it, which fills from the left. */
 const BEFORE: Readonly<Record<ThumbTone, Readonly<Record<ThumbSide, string>>>> = {
@@ -30,6 +30,11 @@ const BEFORE: Readonly<Record<ThumbTone, Readonly<Record<ThumbSide, string>>>> =
     fill: "text-primary bg-ring",
     "disabled-fill": "text-muted-foreground bg-ring",
     track: "text-border bg-ring",
+  },
+  focus: {
+    fill: "text-primary bg-focus",
+    "disabled-fill": "text-muted-foreground bg-focus",
+    track: "text-border bg-focus",
   },
 };
 
@@ -44,6 +49,11 @@ const AFTER: Readonly<Record<ThumbTone, Readonly<Record<ThumbSide, string>>>> = 
     fill: "text-ring bg-primary",
     "disabled-fill": "text-ring bg-muted-foreground",
     track: "text-ring bg-border",
+  },
+  focus: {
+    fill: "text-focus bg-primary",
+    "disabled-fill": "text-focus bg-muted-foreground",
+    track: "text-focus bg-border",
   },
 };
 

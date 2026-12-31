@@ -99,7 +99,7 @@ export const CODE_BLOCK_CLASSES: CodeBlockClasses = Object.freeze({
   token: "font-mono",
   codeClipped: "whitespace-pre overflow-hidden text-ellipsis",
   codeWrapped: "whitespace-pre-wrap break-words",
-  more: "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground",
+  more: "text-muted-foreground italic data-[focus-visible]:bg-focus data-[focus-visible]:text-focus-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground",
   tokens: TOKEN_CLASSES,
 });
 

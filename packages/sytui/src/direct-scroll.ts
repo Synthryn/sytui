@@ -63,6 +63,8 @@ export interface DirectScroll {
   wheel(node: bigint, delta: number, at?: number, axis?: "x"): void;
   /** Queues the scroll a plain navigation key performs from `node`; false when the key is no scroll key or no container at or above `node` can move that way, so it stays free. */
   key(node: bigint, key: string): boolean;
+  /** `key` on the page: the largest container that scrolls, inside the open modal. */
+  pageKey(key: string): boolean;
   /** Queues a move of exactly the container `node` to the row (the column on `axis: "x"`) `offset`, gliding when `smooth`; false when `node` is not a placed container that can move there. */
   scrollContainer(node: bigint, offset: number, smooth: boolean, axis?: "x"): boolean;
   /**
@@ -302,6 +304,35 @@ class Scroll implements DirectScroll {
       ...(axis === undefined ? {} : { axis }),
     });
     return true;
+  }
+
+  pageKey(key: string): boolean {
+    const modal = this.#graph.topModal()?.handle.node;
+    let page: NativeGeometryPlacement | undefined;
+    let largest = 0;
+    for (const placement of this.#placements) {
+      const area = placement.contentRect.width * placement.contentRect.height;
+      if (area <= largest || maxRow(placement) === 0) continue;
+      if (modal !== undefined && !this.#isWithin(placement.nativeNode, String(modal))) continue;
+      page = placement;
+      largest = area;
+    }
+    return page !== undefined && this.key(BigInt(page.nativeNode), key);
+  }
+
+  /** Whether `node` is `around` or stands inside it. */
+  #isWithin(node: string, around: string): boolean {
+    const index = this.#lookup();
+    const seen = new Set<string>();
+    for (
+      let at = index.get(node);
+      at !== undefined && !seen.has(at.nativeNode);
+      at = at.nativeOwner === null ? undefined : index.get(at.nativeOwner)
+    ) {
+      if (at.nativeNode === around) return true;
+      seen.add(at.nativeNode);
+    }
+    return false;
   }
 
   scrollContainer(node: bigint, offset: number, smooth: boolean, axis?: "x"): boolean {

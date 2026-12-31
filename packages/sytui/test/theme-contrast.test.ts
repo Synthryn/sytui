@@ -197,7 +197,7 @@ function failingSixteenColorStates(): readonly string[] {
   return Object.entries(themes).flatMap(([theme, values]) =>
     [
       ...SIXTEEN_COLOR_CLASSES,
-      rowFocusFill("ring", values["--color-ring"] ?? ""),
+      rowFocusFill("focus", values["--color-focus"] ?? ""),
       rowFocusFill("sidebar-ring", values["--color-sidebar-ring"] ?? ""),
     ].flatMap((classes) =>
       unreadableStates(classes, values, drawn16).map((state) => `${theme} ${state}`),

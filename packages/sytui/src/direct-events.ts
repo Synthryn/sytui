@@ -40,6 +40,7 @@ import {
   KeyEvent,
   keyOf,
   attachKeyRun,
+  replayCapture,
   focusReveals,
   type KeyRun,
   scopeDismissals,
@@ -583,6 +584,7 @@ class Events implements DirectInputHooks {
     if (run !== undefined) attachKeyRun(event, run);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
+    if (run !== undefined) this.#batch(() => replayCapture(this.#graph, input, target, run));
     this.#links.key(input, target, event.defaultPrevented);
     // A child that stopped Escape keeps it: popping the scope here would leave React drawing a dialog the host thinks is closed.
     const kept =
@@ -597,7 +599,7 @@ class Events implements DirectInputHooks {
         this.#input.key(input, insertText)) ||
       reveals ||
       this.#tab(input) ||
-      this.#keyScroll.key(input, target);
+      this.#keyScroll.key(input, target, quiet);
     // A key that moved the focus after all (Home in a list) shows where it went.
     if (quiet && this.#focusTarget() !== held) this.#setKeyboardFocus(true);
     // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.

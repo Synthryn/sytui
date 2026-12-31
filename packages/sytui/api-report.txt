@@ -1364,7 +1364,7 @@ export declare const COMMAND_PALETTE_CLASSES: CommandPaletteClasses;
 export declare const COMMAND_PALETTE_DEFAULTS: CommandPaletteDefaults;
 
 ### COMPONENT_TOKENS
-export declare const COMPONENT_TOKENS: readonly ["background", "foreground", "card", "card-foreground", "popover", "popover-foreground", "primary", "primary-foreground", "accent", "accent-foreground", "selection", "selection-foreground", "secondary", "secondary-foreground", "muted", "muted-foreground", "border", "input", "ring", "ring-foreground", "hover", "destructive", "destructive-foreground", "success", "warning", "code-keyword", "code-number", "scrim", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "sidebar", "sidebar-foreground", "sidebar-primary", "sidebar-primary-foreground", "sidebar-accent", "sidebar-accent-foreground", "sidebar-border", "sidebar-ring"];
+export declare const COMPONENT_TOKENS: readonly ["background", "foreground", "card", "card-foreground", "popover", "popover-foreground", "primary", "primary-foreground", "accent", "accent-foreground", "selection", "selection-foreground", "secondary", "secondary-foreground", "muted", "muted-foreground", "border", "input", "ring", "ring-foreground", "focus", "focus-foreground", "hover", "destructive", "destructive-foreground", "success", "warning", "code-keyword", "code-number", "scrim", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "sidebar", "sidebar-foreground", "sidebar-primary", "sidebar-primary-foreground", "sidebar-accent", "sidebar-accent-foreground", "sidebar-border", "sidebar-ring"];
 
 ### Calendar
 export declare function Calendar<T extends DateValue = DateValue>(props: CalendarProps<T>): ReactElement;
@@ -4638,6 +4638,7 @@ export interface ListItemProps extends RenderProps<ListItemRenderValues> {
     onHoverStart?: (event: StateEvent) => void;
     onHoverEnd?: (event: StateEvent) => void;
     onHoverChange?: (isHovering: boolean) => void;
+    onClick?: "SyTUI has no onClick: use onAction or onSelectionChange";
 }
 
 ### ListItemRenderValues
@@ -4893,6 +4894,7 @@ export interface MenuItemProps extends RenderProps<MenuItemRenderProps> {
     onHoverStart?: (event: StateEvent) => void;
     onHoverEnd?: (event: StateEvent) => void;
     onHoverChange?: (isHovering: boolean) => void;
+    onClick?: "SyTUI has no onClick: use onAction or onSelectionChange";
 }
 
 ### MenuItemRenderProps
@@ -10021,6 +10023,7 @@ export interface TabProps extends RenderProps<TabRenderProps> {
     onHoverStart?: (event: StateEvent) => void;
     onHoverEnd?: (event: StateEvent) => void;
     onHoverChange?: (isHovering: boolean) => void;
+    onClick?: "SyTUI has no onClick: use onAction or onSelectionChange";
 }
 
 ### TabRenderProps

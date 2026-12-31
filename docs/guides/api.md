@@ -345,6 +345,8 @@ was only clicked. A Tab that an `onKeyDown` handler cancels with `preventDefault
 
 A page key, Home, End, Escape, a chord or a typed letter shows no ring on a focus that nothing asked
 for and nobody has seen. The arrows, Enter and Space act on that element and show it.
+While focus is in that state, PageUp, PageDown, Home and End that nothing handles scroll the page:
+the largest container that scrolls (inside an open modal, if there is one).
 
 A component takes focus on mount with its `autoFocus` prop. To move focus
 later, call the function `useFocusRequest()` (from `@synthryn/sytui`) returns with
@@ -626,7 +628,8 @@ The component tokens are shadcn/ui's: `background`, `foreground`, `card`,
 `sidebar` family (`sidebar`, `sidebar-foreground`, `sidebar-primary`,
 `sidebar-primary-foreground`, `sidebar-accent`, `sidebar-accent-foreground`,
 `sidebar-border`, `sidebar-ring`). SyTUI adds `hover` (the row under the
-pointer), `ring-foreground` (text on a focused row), `success` (added lines,
+pointer), `focus` and `focus-foreground` (the fill of a focused control and the text on it),
+`ring-foreground` (the default of `focus-foreground`), `success` (added lines,
 positive marks), `code-keyword` and `code-number` (keywords, types and tags, and numbers
 and constants, in code; a theme that sets `ring` or `warning` and not these gives
 code that color) and `scrim` (the layer dimming the page behind a modal; its alpha is the
@@ -659,6 +662,16 @@ the theme's `text` and `surface` unless the theme names it.
 
 A `ring` color set anywhere without `ring-foreground` gets black or white text,
 whichever reads better on it.
+
+On plain cells a focused button of one row, list row, tab, toggle, field or calendar day is filled.
+`focus` is that fill and `focus-foreground` the text on it. They are `ring` and `ring-foreground`
+unless the theme names them; a `focus` without `focus-foreground` gets black or white text. Rings,
+outlines and the borders of focused three-row fields stay `ring`. A `Sidebar` fills with `sidebar-ring`,
+which a theme that names `focus` and not `sidebar-ring` gets from `focus`.
+
+Text the user selects is painted with `selection` and `selection-foreground` as `tailwind.theme` or
+the `theme` option of `run` sets them. There is one pair for the whole screen: a `ThemeProvider`'s are
+not read.
 
 Styles come from class names. A rule in `tailwind.theme` whose selector has none is logged at
 start as `sytui.tailwind.rule-never-applies`, with its selector and line.

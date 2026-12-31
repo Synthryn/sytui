@@ -287,6 +287,8 @@ export interface ListItemProps extends RenderProps<ListItemRenderValues> {
   onHoverStart?: (event: StateEvent) => void;
   onHoverEnd?: (event: StateEvent) => void;
   onHoverChange?: (isHovering: boolean) => void;
+  /** Not a prop: running an item is `onAction`, choosing it `onSelectionChange` on its collection. */
+  onClick?: "SyTUI has no onClick: use onAction or onSelectionChange";
 }
 
 export interface ListItemInput {

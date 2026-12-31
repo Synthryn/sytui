@@ -452,7 +452,7 @@ function triggerLook(control: Control): string {
   const placeholder =
     control.drawing === "cells" && control.size === "small"
       ? // The fill of a focused or invalid row carries the placeholder, as it carries a value.
-        "data-[focus-visible]:**:data-[empty]:text-ring-foreground data-[invalid]:**:data-[empty]:text-destructive-foreground data-[invalid]:data-[focus-visible]:**:data-[empty]:text-ring-foreground"
+        "data-[focus-visible]:**:data-[empty]:text-focus-foreground data-[invalid]:**:data-[empty]:text-destructive-foreground data-[invalid]:data-[focus-visible]:**:data-[empty]:text-focus-foreground"
       : "";
   return cn(`gap-2 min-w-[12ch] ${fieldBox(control, "data-[focus-visible]")}`, placeholder);
 }

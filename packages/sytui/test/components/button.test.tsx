@@ -5,6 +5,7 @@ import { Provider, provide } from "../../src/components/shared/index.ts";
 import doc from "../../../../showcase/src/docs/button/button.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import * as rootContext from "../../src/react/root-context.ts";
+import { boxOf } from "./layout-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll } from "./support.ts";
 
@@ -362,5 +363,72 @@ describe("Button in a column", () => {
         .join("")
         .indexOf(label);
     expect(at(1, "Quiet")).toBe(at(0, "Filled"));
+  });
+});
+
+const line = (text: string): ReactElement => h("div", null, text);
+
+const SIZES = ["small", "default", "large", "icon"] as const;
+
+/** The rows of a `Button` of `size` around `lines` lines of text. */
+const rowsOf = async (
+  size: (typeof SIZES)[number],
+  renderer: "cell" | "kitty",
+  lines: number,
+  className = "",
+): Promise<number> => {
+  const words = Array.from({ length: lines }, (_, index) => line(index === 0 ? "A" : "B"));
+  await mount(
+    h(
+      "div",
+      { className: "flex flex-col items-start pt-4" },
+      h(Button, { size, className }, h("div", { className: "flex flex-col" }, ...words)),
+    ),
+    { renderer, columns: 30, rows: 12 },
+  );
+  const { height } = boxOf("button");
+  await unmountAll();
+  return height;
+};
+
+/** Where a button stands around terminal text of the pixel route. */
+const boxFor = async (label: string, className = "") => {
+  await mount(
+    h("div", { className: "flex flex-col items-start" }, h(Button, { className }, label)),
+    { renderer: "kitty", columns: 30, rows: 12 },
+  );
+  const box = boxOf("button");
+  await unmountAll();
+  return box;
+};
+
+describe('Button with className="h-auto"', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await unmountAll();
+  });
+
+  it.each(["cell", "kitty"] as const)(
+    "is as high as its size with one line (%s route)",
+    async (renderer) => {
+      for (const size of SIZES)
+        expect(await rowsOf(size, renderer, 1, "h-auto"), size).toBe(
+          await rowsOf(size, renderer, 1),
+        );
+    },
+  );
+
+  it.each([
+    ["cell", { small: 2, default: 4, large: 4, icon: 4 }],
+    ["kitty", { small: 2, default: 3, large: 4, icon: 3 }],
+  ] as const)("grows with a second line (%s route)", async (renderer, rows) => {
+    for (const size of SIZES)
+      expect(await rowsOf(size, renderer, 2, "h-auto"), size).toBe(rows[size]);
+  });
+
+  it("stands where the plain button does around terminal text, and grows", async () => {
+    vi.spyOn(rootContext, "useDrawing").mockReturnValue("mixed");
+    expect(await boxFor("Go", "h-auto")).toEqual(await boxFor("Go"));
+    expect(await boxFor("Go\nOn", "h-auto whitespace-pre")).toMatchObject({ row: 1, height: 3 });
   });
 });

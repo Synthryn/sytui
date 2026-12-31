@@ -3,6 +3,8 @@ import type { NativeKey } from "./direct-event-records.ts";
 import type { DirectInstance } from "./react/index.ts";
 
 export const KEY_DOWN = Object.freeze({ capture: "onKeyDownCapture", bubble: "onKeyDown" });
+/** The capture phase alone: no handler has the bubble name. */
+export const KEY_DOWN_CAPTURE = Object.freeze({ capture: "onKeyDownCapture", bubble: "" });
 export const KEY_UP = Object.freeze({ capture: "onKeyUpCapture", bubble: "onKeyUp" });
 
 /** Tab and `previous` walk forward and back, as does Shift+Tab; null for any other stroke. */

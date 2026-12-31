@@ -62,7 +62,7 @@ const LINK_CLASS_NAME =
   "inline text-ring underline data-[current]:font-bold data-[current]:no-underline data-[disabled]:text-muted-foreground";
 /** Text in cells is as wide as its cells, so a fill behind it fits the words. */
 const CELL_STATES_CLASS_NAME =
-  "data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground";
+  "data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[focus-visible]:bg-focus data-[focus-visible]:text-focus-foreground";
 /** Pixel text is narrower than its cells: a fill would stick out past the words, so only the words are marked. */
 const PIXEL_STATES_CLASS_NAME =
   "data-[hovered]:text-foreground data-[pressed]:text-muted-foreground data-[focus-visible]:underline data-[focus-visible]:decoration-double data-[focus-visible]:font-bold data-[focus-visible]:text-foreground";

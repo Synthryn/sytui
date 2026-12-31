@@ -1,7 +1,15 @@
 import { cn } from "../../jsx/class-names.ts";
 import { FieldGroupContext } from "../shared/field-surface.ts";
-import { createElement, useContext, type ReactElement, type ReactNode, type Ref } from "react";
+import {
+  Children,
+  createElement,
+  useContext,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { SpinnerGlyph } from "../spinner/spinner.ts";
+import { usePixelLayout } from "../../react/root-context.ts";
 import { useBrackets } from "../shared/brackets.ts";
 import { LOST_HOVER, useLostFills } from "../shared/lost-fills.ts";
 import type { DirectHandle } from "../../react/index.ts";
@@ -173,6 +181,53 @@ function lostFill(
   return { bare, classes: bare ? `${hover} rounded-none` : hover };
 }
 
+/** Whether the last height in the author's string is `h-auto`: the box grows with what it holds. */
+const lifted = (className: ButtonProps["className"]): boolean =>
+  typeof className === "string" &&
+  className.split(/\s+/u).findLast((name) => name.startsWith("h-")) === "h-auto";
+
+/**
+ * The box of a button that grows with its content: the height of its size is the least it has, so
+ * one line looks as without the class. A further line adds its row, and the space above and below
+ * stays even. A size of three rows has that space as whole rows. One of two rows drawn in pixels
+ * has half a row on each side: there the box takes one row more than its content, and either the
+ * content is drawn half a row down (`shifted`: its text must be in elements) or, around terminal
+ * text, the surface half a row up. With `layout: "pixels"` half a row is padding.
+ */
+function grownBox(
+  { box, padding, size, drawing }: Control,
+  pixelLayout: boolean,
+): { classes: string; shifted: boolean } {
+  const least = box.replace(/(?<=^| )h-(?=\d)/u, "min-h-");
+  if (size === "small") return { classes: `${least} ${padding}`, shifted: false };
+  if (!box.split(" ").includes("h-8"))
+    return { classes: `${least} ${padding} py-4`, shifted: false };
+  if (pixelLayout) return { classes: `${least} ${padding} py-2`, shifted: false };
+  // Terminal text stays on its rows: there the surface is drawn half a row up around it.
+  if (drawing === "mixed")
+    return { classes: `${least} ${padding} pb-4 -translate-y-[0.5lh]`, shifted: false };
+  return { classes: `${least} ${padding} pb-4 *:translate-y-[0.5lh]`, shifted: true };
+}
+
+/** The box classes of the button: those of its size, grown where `className` lifts the height. */
+function sizeBox(
+  control: Control,
+  className: ButtonProps["className"],
+  pixelLayout: boolean,
+): { classes: string; shifted: boolean } {
+  return lifted(className)
+    ? grownBox(control, pixelLayout)
+    : { classes: `${control.box} ${control.padding}`, shifted: false };
+}
+
+/** `children` with each run of text in an element of its own, so that a class can move it. */
+const asElements = (children: ReactNode): ReactNode =>
+  Children.map(children, (child) =>
+    typeof child === "string" || typeof child === "number"
+      ? createElement("span", null, child)
+      : child,
+  );
+
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {
   const [merged, ref] = useContextProps(props, ButtonContext);
@@ -217,19 +272,22 @@ export function Button(props: ButtonProps): ReactElement {
   const filled = isFilledRow(control, variant === "primary" || variant === "destructive");
   const lost = lostFill(useLostFills(), variant, isDisabled || isPending);
   const look = typeof merged.look === "function" ? merged.look(control) : merged.look;
+  const pixelLayout = usePixelLayout();
+  const sized = sizeBox(control, merged.className, pixelLayout);
   const resolved = useRenderProps({
     ...merged,
     values,
     defaultClassName:
       look ??
       cn(
-        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${control.box} ${control.padding}${pending}${lost.classes}`,
+        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${sized.classes}${pending}${lost.classes}`,
         // Joined through `cn` so that it wins over the ring colour of `focusRing`.
         filledRing(control, merged.variant),
       ),
   });
   const { children, ...rest } = resolved;
-  const label = joinedText(children);
+  const joined = joinedText(children);
+  const label = sized.shifted && look === undefined ? asElements(joined) : joined;
   const spinner = control.size === "icon" && look === undefined;
   const busy = spinner
     ? createElement(SpinnerGlyph, { className: "flex flex-row" })
