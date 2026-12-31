@@ -344,6 +344,10 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     return this.#framing.read(this.#lifecycle.state);
   }
 
+  interruptWaiting(): boolean {
+    return this.#framing.interruptWaiting;
+  }
+
   inputArrivalWatermark(): bigint {
     return this.#framing.inputArrivalWatermark;
   }

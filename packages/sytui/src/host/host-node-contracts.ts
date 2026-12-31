@@ -64,6 +64,8 @@ export interface NodeTerminalHandle {
     plan: PlatformOpenPlan,
   ): NodeTerminalHandleOpenResult | Promise<NodeTerminalHandleOpenResult>;
   read(): NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>;
+  /** Whether input that may hold a Ctrl+C has arrived and is not read yet. */
+  interruptWaiting?(): boolean;
   /** Last physical input arrival observed by a framing handle. */
   inputArrivalWatermark?(): bigint;
   close(

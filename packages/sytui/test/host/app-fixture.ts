@@ -104,6 +104,7 @@ export interface AppFixture {
 }
 
 interface FixtureOptions {
+  readonly interruptWaiting?: () => boolean;
   readonly beforeHostClose?: () => void | Promise<void>;
   readonly onCommand?: (invocation: CommandInvocation) => undefined;
   readonly onCommandAsync?: (invocation: CommandInvocation) => undefined | Promise<void>;
@@ -168,6 +169,9 @@ export function fixture(options: FixtureOptions = {}): AppFixture {
   const closeCalls: number[] = [];
   const handle: NodeTerminalHandle = {
     open: () => ({ outcome: "opened" }),
+    ...(options.interruptWaiting === undefined
+      ? {}
+      : { interruptWaiting: options.interruptWaiting }),
     read: () => {
       readCalls += 1;
       const result = reads.shift() ?? { outcome: "eof" };

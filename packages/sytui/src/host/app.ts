@@ -318,7 +318,8 @@ export class TerminalApp {
     }
     // Native routing hands the handlers their events one at a time; a render between two events
     // of one read would present the state the first left behind on its own.
-    const routing = this.#stepReading && this.#host.nativeInputRouting;
+    const routing =
+      (this.#stepReading && this.#host.nativeInputRouting) || this.#frames.canSkip(this.#host);
     if (this.#inputDispatching || routing) {
       const deferred = this.#deferredInputRender.defer();
       if (routing || options?.settleDuringInput === "acknowledge") {
@@ -605,16 +606,13 @@ export class TerminalApp {
       this.#deferredInputRender.pending !== undefined,
     );
     let output: NodeHostWriteReceipt | null = null;
-    if (shouldRender) {
-      try {
-        output = await this.renderWhileReading(() =>
-          renderInputFrame(covered, routed, (reason, events) => this.renderFrame(reason, events)),
-        );
-      } catch (cause: unknown) {
-        this.#deferredInputRender.reject(cause);
-        throw cause;
-      }
-      this.#deferredInputRender.resolve(output);
+    if (shouldRender && this.#frames.canSkip(this.#host)) {
+      // A step still to come draws it.
+      observeRejection(this.#deferredInputRender.defer());
+    } else if (shouldRender) {
+      output = await this.renderOwed(() =>
+        renderInputFrame(covered, routed, (reason, events) => this.renderFrame(reason, events)),
+      );
     }
     return Object.freeze({
       events: Object.freeze(routed),
@@ -627,10 +625,17 @@ export class TerminalApp {
   /** Renders for requests that arrived while a read routed input but left no events to render for. */
   private async renderDeferredInput(): Promise<void> {
     if (this.#deferredInputRender.pending === undefined) return;
+    await this.renderOwed(() => this.renderFrame("refresh", []));
+  }
+
+  /** Renders and settles the render that callers were promised during input. */
+  private async renderOwed(
+    render: () => Promise<NodeHostWriteReceipt | null>,
+  ): Promise<NodeHostWriteReceipt | null> {
     try {
-      this.#deferredInputRender.resolve(
-        await this.renderWhileReading(() => this.renderFrame("refresh", [])),
-      );
+      const output = await this.renderWhileReading(render);
+      this.#deferredInputRender.resolve(output);
+      return output;
     } catch (cause: unknown) {
       this.#deferredInputRender.reject(cause);
       throw cause;

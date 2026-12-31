@@ -351,6 +351,18 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(requireInputBytes(await framing.read("open"))).toEqual(textBytes("\u0003"));
   });
 
+  it("knows a Ctrl+C that waits, as a byte or as a key, until it is read", async () => {
+    for (const quit of ["\u0003", "\u001b[99;5u", "\u001b[1103::99;5u"]) {
+      const framing = new StdioInputFraming();
+      framing.acceptChunk(textBytes("x".repeat(100)), "open");
+      expect(framing.interruptWaiting).toBe(false);
+      framing.acceptChunk(textBytes(quit), "open");
+      expect(framing.interruptWaiting).toBe(true);
+      while (framing.hasQueuedInput) await framing.read("open");
+      expect(framing.interruptWaiting).toBe(false);
+    }
+  });
+
   it("reads resize dimensions from a proxied output without installing a global listener", async () => {
     const input = new FakeInput();
     const target = new FakeOutput();
