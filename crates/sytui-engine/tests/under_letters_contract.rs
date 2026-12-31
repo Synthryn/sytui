@@ -252,6 +252,34 @@ fn a_picture_above_the_field_stays_above_its_selection() {
     assert_eq!(behind(&frame, (a + 2) * CELL.0 + 4, row * CELL.1 + 12), LABEL);
 }
 
+#[test]
+fn the_outline_of_a_field_stays_over_its_selection_and_its_caret() {
+    let ringed = |extra: Vec<Mutation>| {
+        let mut styles = vec![
+            style(handle(3), "radius", int(12)),
+            style(handle(FIELD), "radius", int(12)),
+            style(handle(FIELD), "outline-style", text("solid")),
+            style(handle(FIELD), "outline-color", text("truecolor:cc4422")),
+            style(handle(FIELD), "outline-width", int(2)),
+            style(handle(FIELD), "outline-offset", int(-2)),
+        ];
+        styles.extend(extra);
+        drawn(&mut field(2, styles))
+    };
+    let mut block = vec![style(handle(FIELD), "caret-shape", text("block"))];
+    block.extend(selected(8, 8));
+    for frame in [ringed(selected(0, 11)), ringed(block)] {
+        let (row, e) = place_of(&frame, "e");
+        let bottom = (row + 1) * CELL.1 - 1;
+        let across = (e + 2) * CELL.0;
+        for x in across..across + CELL.0 {
+            assert_eq!(behind(&frame, x, bottom), LABEL, "the line at {x}");
+            assert_ne!(behind(&frame, x, bottom - 8), LABEL);
+            assert_ne!(behind(&frame, x, bottom - 8), SURFACE, "the fill at {x}");
+        }
+    }
+}
+
 /// The cell of the caret where it is a picture, as row and column.
 fn drawn_caret(frame: &CommittedFrame) -> Option<(u32, u32)> {
     let Some(PictureCaret::Drawn(order)) = frame.graphics().caret() else { return None };

@@ -6,7 +6,7 @@
 //! both back between the box and the letters. The fill of a selection is one pixel, stretched over
 //! the selected cells: a selection that grows only places it again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use sytui_engine_frame::ScreenBuffer;
@@ -16,8 +16,11 @@ use super::RasterCache;
 use super::caret::{focused_text, free_source_order};
 use super::flatten::repainted;
 use super::lowering::effective_context_opacity;
-use super::model::{RasterizedContext, intersect_rect};
-use super::raster_key::RasterKey;
+use super::model::{DirectRasterGroup, RasterizedContext, Shared, intersect_rect, paint_rect};
+use super::planning::{SurfaceGrid, graphics_node_bounds};
+use super::raster_cache::RasterOutput;
+use super::raster_key::{RasterKey, raster_key};
+use super::rasterize::{Candidate, RasterResources, Source, resolve};
 use super::text::{BLOCK_ALPHA, TextRaster};
 use crate::{
     CompositeFrame, CursorShape, FramePipelineError, FramePipelineOptions, GraphicsBudget,
@@ -32,6 +35,16 @@ type SelectableTexts = BTreeMap<u64, usize>;
 pub(super) struct UnderLetters {
     selectable: SelectableTexts,
     focused: Option<Focused>,
+    lines: Vec<Line>,
+}
+
+/// What the picture of a box draws over the letters of a field in it, as the outline of the field.
+/// The fill under the letters lies over that picture, and this once more over the fill.
+struct Line {
+    /// The painter position of the text.
+    position: usize,
+    bounds: PaintRect,
+    resource: GraphicsFrameResource,
 }
 
 /// The text of the focused field, whose caret is the terminal's cursor.
@@ -52,9 +65,19 @@ pub(super) struct Placed {
 
 impl UnderLetters {
     /// `cursor`: the terminal's cursor is the caret.
-    pub(super) fn new(order: &PaintOrder<'_>, text: &TextRaster<'_>, cursor: bool) -> Self {
-        let focused = if cursor { focused(order, text) } else { None };
-        Self { selectable: selectable_texts(order, text), focused }
+    pub(super) fn new(
+        order: &PaintOrder<'_>,
+        candidates: &[Candidate<'_, '_>],
+        (grid, budget): (SurfaceGrid<'_>, GraphicsBudget),
+        resources: &mut RasterResources<'_, '_>,
+        cursor: bool,
+    ) -> Result<Self, FramePipelineError> {
+        let selectable = selectable_texts(order, resources.text);
+        let focused = if cursor { focused(order, resources.text) } else { None };
+        let texts =
+            selectable.values().copied().chain(focused.as_ref().map(|field| field.position));
+        let lines = lines(order, &texts.collect(), candidates, (grid, budget), resources)?;
+        Ok(Self { selectable, focused, lines })
     }
 
     /// Add to `items` what they hide of the selection and the block caret in `composite`, each over
@@ -70,7 +93,7 @@ impl UnderLetters {
         let before = items.len();
         // A cell that shows one image shows none under its letter.
         if !options.one_image_per_cell {
-            fill_selected(items, &self.selectable, (composite.screen(), options), cell, limit)?;
+            self.fill_selected(items, (composite.screen(), options), cell, limit)?;
         }
         let mut caret = None;
         if let Some(field) = self.focused.as_ref().filter(|_| items.len() < limit)
@@ -88,12 +111,174 @@ impl UnderLetters {
             let pixels = usize::try_from(u64::from(bounds.width) * u64::from(bounds.height));
             let resource = repainted(bounds, key, cache, || Some(pixel.repeat(pixels.ok()?)))?;
             if let Some(resource) = resource {
-                let order = insert(items, field.position, bounds, resource);
+                let order = self.insert(items, field.position, bounds, resource, limit);
                 caret = Some((PictureCaret::Drawn(order), field.text));
             }
         }
         Ok(Placed { any: items.len() > before, caret })
     }
+}
+
+impl UnderLetters {
+    /// Add the fill of the selected cells that a picture hides, up to `limit` pictures.
+    fn fill_selected(
+        &self,
+        items: &mut Vec<RasterizedContext>,
+        (screen, options): (&ScreenBuffer, &FramePipelineOptions),
+        cell: PixelDimensions,
+        limit: usize,
+    ) -> Result<(), FramePipelineError> {
+        let Some((red, green, blue)) = ansi_rgb(options.ansi.selection_colors.background) else {
+            return Ok(());
+        };
+        if items.is_empty() || self.selectable.is_empty() {
+            return Ok(());
+        }
+        let hidden: Vec<Selected> = selected_cells(&self.selectable, screen, options)
+            .into_iter()
+            .filter_map(|area| Some(Selected { cells: in_pixels(area.cells, cell)?, ..area }))
+            .filter(|area| is_hidden(items, area.position, area.cells))
+            .collect();
+        if hidden.is_empty() {
+            return Ok(());
+        }
+        let mut hasher = DefaultHasher::new();
+        ("selection", red, green, blue).hash(&mut hasher);
+        let digest = hasher.finish().max(1);
+        let reference = PaintResourceRef::image(digest, digest)
+            .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+        let resource = GraphicsFrameResource::new(reference, 1, 1, vec![red, green, blue, u8::MAX])
+            .map_err(FramePipelineError::Graphics)?;
+        for Selected { position, cells } in hidden {
+            if items.len() >= limit {
+                break;
+            }
+            self.insert(items, position, cells, resource.clone(), limit);
+        }
+        Ok(())
+    }
+
+    /// Add a picture under the letters of the text at `position`, and over it the lines it would
+    /// hide, up to `limit` pictures. Returns the source order of the picture.
+    fn insert(
+        &self,
+        items: &mut Vec<RasterizedContext>,
+        position: usize,
+        bounds: PaintRect,
+        resource: GraphicsFrameResource,
+        limit: usize,
+    ) -> usize {
+        let source_order = insert(items, position, (bounds, bounds), resource);
+        for line in self.lines.iter().filter(|line| line.position == position) {
+            if let Some(shown) = intersect_rect(line.bounds, bounds)
+                && items.len() < limit
+            {
+                insert(items, position, (line.bounds, shown), line.resource.clone());
+            }
+        }
+        source_order
+    }
+}
+
+/// Add a picture at `bounds`, of which `visible` shows, over what is under the letters of the text
+/// at `position`; returns its source order.
+fn insert(
+    items: &mut Vec<RasterizedContext>,
+    position: usize,
+    (bounds, visible): (PaintRect, PaintRect),
+    resource: GraphicsFrameResource,
+) -> usize {
+    let source_order = free_source_order(items);
+    let picture = RasterizedContext {
+        source_order,
+        painter_position: position,
+        visible: Some(visible),
+        opacity_orders: Vec::new(),
+        text_orders: Vec::new(),
+        placement_orders: Vec::new(),
+        bounds,
+        resource,
+        inside: [Vec::new(), Vec::new(), Vec::new()],
+    };
+    let above = items.partition_point(|item| item.painter_position <= position);
+    items.insert(above, picture);
+    source_order
+}
+
+/// The [`Line`]s over the fields among `texts` (painter positions) whose letters stand on a fill of their own.
+fn lines(
+    order: &PaintOrder<'_>,
+    texts: &BTreeSet<usize>,
+    candidates: &[Candidate<'_, '_>],
+    (grid, budget): (SurfaceGrid<'_>, GraphicsBudget),
+    resources: &mut RasterResources<'_, '_>,
+) -> Result<Vec<Line>, FramePipelineError> {
+    let device = paint_rect(grid.geometry.device_bounds());
+    let mut lines = Vec::new();
+    for &position in texts {
+        let Some(PaintNode::NativeTextAnchor(anchor)) =
+            order.entries().get(position).map(|entry| entry.node)
+        else {
+            continue;
+        };
+        if !resources.text.has_fill(anchor) {
+            continue;
+        }
+        let Some(text) = intersect_rect(anchor.bounds, device) else { continue };
+        let mut groups = Vec::new();
+        for candidate in candidates {
+            let drawn: Vec<usize> = match &candidate.source {
+                Source::Context(context) => context.source_orders().to_vec(),
+                Source::Group(group) => group.entries.iter().map(|at| at.source_order).collect(),
+            };
+            let (under, over): (Vec<usize>, Vec<usize>) = drawn
+                .into_iter()
+                .filter_map(|drawn| order.position_of_source_order(drawn))
+                .partition(|at| *at <= position);
+            if under.is_empty() {
+                continue;
+            }
+            let mut entries = Vec::new();
+            for over in over.into_iter().filter_map(|at| order.entries().get(at).copied()) {
+                let bounds = graphics_node_bounds(over.node)?;
+                if !matches!(over.node, PaintNode::NativeTextAnchor(_))
+                    && bounds.is_some_and(|bounds| intersect_rect(bounds, text).is_some())
+                {
+                    entries.push(over);
+                }
+            }
+            if let Some(first) = entries.first() {
+                groups.push(DirectRasterGroup {
+                    context: candidate.source.context(),
+                    source_order: first.source_order,
+                    bounds: text,
+                    entries,
+                    inside: Vec::new(),
+                });
+            }
+        }
+        let candidates: Vec<Candidate<'_, '_>> = groups
+            .iter()
+            .map(|group| {
+                let shared = Shared { corner: false, holes: &[] };
+                let raster = &*resources.text;
+                let (entries, root) = (group.entries.iter(), group.context);
+                Candidate {
+                    source: Source::Group(group),
+                    source_order: group.source_order,
+                    bounds: text,
+                    key: raster_key(entries, root, text, order, Some(raster), grid.cell(), shared),
+                    holes: Vec::new(),
+                }
+            })
+            .collect();
+        for output in resolve(&candidates, order, budget, resources)? {
+            if let RasterOutput::Surface { resource, .. } = output {
+                lines.push(Line { position, bounds: text, resource });
+            }
+        }
+    }
+    Ok(lines)
 }
 
 fn selectable_texts(order: &PaintOrder<'_>, text: &TextRaster<'_>) -> SelectableTexts {
@@ -145,66 +330,6 @@ fn is_hidden(items: &[RasterizedContext], position: usize, area: PaintRect) -> b
         item.painter_position <= position
             && item.visible.is_some_and(|shown| intersect_rect(shown, area).is_some())
     })
-}
-
-/// Add a picture under the letters of the text at `position`; returns its source order.
-fn insert(
-    items: &mut Vec<RasterizedContext>,
-    position: usize,
-    bounds: PaintRect,
-    resource: GraphicsFrameResource,
-) -> usize {
-    let source_order = free_source_order(items);
-    let picture = RasterizedContext {
-        source_order,
-        painter_position: position,
-        visible: Some(bounds),
-        opacity_orders: Vec::new(),
-        text_orders: Vec::new(),
-        placement_orders: Vec::new(),
-        bounds,
-        resource,
-        inside: [Vec::new(), Vec::new(), Vec::new()],
-    };
-    let above = items.partition_point(|item| item.painter_position <= position);
-    items.insert(above, picture);
-    source_order
-}
-
-/// Add the fill of the selected cells of `texts` that a picture hides, up to `limit` pictures.
-fn fill_selected(
-    items: &mut Vec<RasterizedContext>,
-    texts: &SelectableTexts,
-    (screen, options): (&ScreenBuffer, &FramePipelineOptions),
-    cell: PixelDimensions,
-    limit: usize,
-) -> Result<(), FramePipelineError> {
-    let Some((red, green, blue)) = ansi_rgb(options.ansi.selection_colors.background) else {
-        return Ok(());
-    };
-    if items.is_empty() || texts.is_empty() {
-        return Ok(());
-    }
-    let hidden: Vec<Selected> = selected_cells(texts, screen, options)
-        .into_iter()
-        .filter_map(|area| Some(Selected { cells: in_pixels(area.cells, cell)?, ..area }))
-        .filter(|area| is_hidden(items, area.position, area.cells))
-        .take(limit.saturating_sub(items.len()))
-        .collect();
-    if hidden.is_empty() {
-        return Ok(());
-    }
-    let mut hasher = DefaultHasher::new();
-    ("selection", red, green, blue).hash(&mut hasher);
-    let digest = hasher.finish().max(1);
-    let reference = PaintResourceRef::image(digest, digest)
-        .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-    let resource = GraphicsFrameResource::new(reference, 1, 1, vec![red, green, blue, u8::MAX])
-        .map_err(FramePipelineError::Graphics)?;
-    for Selected { position, cells } in hidden {
-        insert(items, position, cells, resource.clone());
-    }
-    Ok(())
 }
 
 /// Selected cells of one text.

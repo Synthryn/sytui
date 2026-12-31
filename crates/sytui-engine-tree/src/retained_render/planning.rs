@@ -116,6 +116,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
     } else {
         None
     };
+    let under = UnderLetters::new(&order, &candidates, (grid, budget), resources, caret.is_none())?;
     let mut base = with_rich_scratch(rich_budget, scratch, || {
         GraphicsFramePlan::for_geometry_with_budget(geometry, budget)
             .and_then(|plan| {
@@ -133,7 +134,6 @@ pub(crate) fn derive_graphics_plan_with_budget(
         base.record_caret(caret, text);
     }
 
-    let under = UnderLetters::new(&order, resources.text, base.caret().is_none());
     Ok(PlannedRasters { base, items, interiors: cell_interiors, under })
 }
 
@@ -704,7 +704,7 @@ fn context_surface(
 }
 
 /// Paint entries a promoted context owns, in stacking order.
-fn context_entries<'o, 'a>(
+pub(super) fn context_entries<'o, 'a>(
     context: &RasterPromotionContext,
     order: &'o PaintOrder<'a>,
 ) -> impl Iterator<Item = &'o crate::PaintOrderEntry<'a>> {
