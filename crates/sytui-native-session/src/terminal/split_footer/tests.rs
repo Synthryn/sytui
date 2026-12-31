@@ -19,7 +19,7 @@ fn footer_of(columns: u16, rows: u16, settings: SplitFooterSettings) -> NativeTe
 }
 
 /// Give the terminal's answer to the version question.
-fn answer(terminal: &mut NativeTerminal, version: &str) {
+pub(crate) fn answer(terminal: &mut NativeTerminal, version: &str) {
     let answer = format!("\x1bP>|{version}\x1b\\");
     for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
         assert!(terminal.identity.observe(&record), "a version answer");
@@ -128,7 +128,7 @@ mod split_footer {
         terminal.rewrite_above(&old, &new, 1, &AtomicBool::new(false)).expect("rewrite");
         let output = written(&mut terminal);
 
-        assert!(output.contains("\x1b[2A\x1b[0m\x1b[9999M"), "{output:?}");
+        assert!(output.contains("\x1b[A\r\x08\r\x1b[0m\x1b[9999M"), "{output:?}");
         assert!(!output.contains("\x1b[2J") && !output.contains("kept"), "{output:?}");
     }
 

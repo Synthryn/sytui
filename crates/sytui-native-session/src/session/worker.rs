@@ -4,6 +4,7 @@ mod cursor_wait;
 mod deferred_uploads;
 mod dispatch;
 mod footer_redraw;
+mod footer_wait;
 mod input;
 mod lifecycle;
 mod outcome;

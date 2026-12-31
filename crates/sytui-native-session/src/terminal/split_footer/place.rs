@@ -82,7 +82,7 @@ pub(super) struct Since {
 }
 
 impl Since {
-    fn only((columns, rows): (u16, u16)) -> Self {
+    pub(super) fn only((columns, rows): (u16, u16)) -> Self {
         Self {
             shortest: rows,
             tallest: rows,
@@ -125,6 +125,8 @@ impl SplitFooter {
     pub(super) fn place(&mut self, size: (u16, u16)) {
         self.placed = Some(size);
         self.lost = false;
+        self.cursor_above = 0;
+        self.check.note_new_rows();
         self.since = Since::only(size);
     }
 
@@ -192,6 +194,62 @@ impl SplitFooter {
         self.cursor = Cell::default();
     }
 
+    /// Move to the footer's last row, with all its rows on the screen (see `home`).
+    pub(super) fn foot(&mut self, out: &mut Vec<u8>, height: u16) {
+        if self.drops_rows_below_the_cursor() {
+            out.extend(std::iter::repeat_n(b'\n', usize::from(self.rows_below(height))));
+        } else {
+            bytes::to_top(out, self.cursor.row);
+            csi(out, u32::from(height - 1), 'B');
+        }
+        self.cursor = Cell::default();
+    }
+
+    /// Insert `lines` above the footer of `height` rows from its last row on, moving the footer down
+    /// without repainting it, and end on its first. The lines take `count` rows, which must fit beside
+    /// it, and the spare rows right above it first.
+    pub(super) fn insert_above(
+        &self,
+        out: &mut Vec<u8>,
+        lines: &[String],
+        count: usize,
+        height: u16,
+    ) {
+        let count = u16::try_from(count).unwrap_or(u16::MAX);
+        let used = count.min(self.spare);
+        let needed = u32::from(count - used);
+        // Make room under the footer first, so the inserted lines push no footer row off the screen.
+        out.extend(std::iter::repeat_n(b'\n', needed as usize));
+        out.push(b'\r');
+        csi(out, u32::from(height - 1).saturating_add(needed), 'A');
+        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(&self.background);
+        csi(out, needed, 'L');
+        csi(out, u32::from(self.spare), 'A');
+        // A resize may have left rows of an old footer there, and a terminal that wrapped one would
+        // wrap the line written over it into what follows.
+        if used > 0 {
+            self.erase(out, used);
+        }
+        bytes::print_lines(out, lines, &self.background);
+        // Line feeds go down on any screen: on one too short for the blank rows, moving down would stop
+        // at its foot, with fewer of them between the lines and the footer than are counted.
+        out.extend(std::iter::repeat_n(b'\n', usize::from(self.spare - used)));
+        // On a screen that is shorter than it has told, the lines have taken the footer's rows.
+        bytes::reserve(out, height, false);
+    }
+
+    /// Erase `rows` rows from the cursor's on, which is at the start of the first and stays there.
+    pub(super) fn erase(&self, out: &mut Vec<u8>, rows: u16) {
+        if self.reflow == Reflow::Tmux {
+            // On a pane that gets shorter meanwhile, the way down ends early and the way back up goes
+            // too far (see `asked`).
+            bytes::erase_in_place(out, rows, &self.background);
+        } else {
+            bytes::erase(out, rows, &self.background);
+        }
+    }
+
     /// Whether a shorter screen drops the rows below the cursor before it scrolls.
     fn drops_rows_below_the_cursor(&self) -> bool {
         matches!(self.reflow, Reflow::Unknown | Reflow::Tmux)
@@ -202,10 +260,21 @@ impl SplitFooter {
         (height - 1).saturating_sub(self.cursor.row)
     }
 
+    /// Have the footer's rows below the cursor on the screen, which can have dropped them (see `home`).
+    pub(super) fn bring_back_rows(&self, out: &mut Vec<u8>, terminal_rows: u16) {
+        if self.drops_rows_below_the_cursor() {
+            let below = self.rows_below(self.height(terminal_rows));
+            out.extend(std::iter::repeat_n(b'\n', usize::from(below)));
+            csi(out, u32::from(below), 'A');
+        }
+    }
+
     /// Leave the cursor as far above the footer's last row as its cell is. On a screen shorter than
     /// the footer, which has not told so yet, the moves from the top stop at the foot.
     pub(super) fn hold_foot(&self, out: &mut Vec<u8>, terminal_rows: u16) {
-        if self.drops_rows_below_the_cursor() {
+        // One that is known to have become shorter has dropped rows there, and the way up would go past
+        // the cell. The next write looks for the footer first.
+        if self.drops_rows_below_the_cursor() && self.since.same_height() {
             let below = u32::from(self.rows_below(self.height(terminal_rows)));
             csi(out, below, 'B');
             csi(out, below, 'A');
@@ -275,7 +344,12 @@ impl SplitFooter {
         let mark = if self.reflow == Reflow::WezTerm { "\u{a0}" } else { " " };
         row.write(0, mark);
         let down = u32::from((height - 1).saturating_sub(self.cursor.row));
-        csi(out, down, 'B');
+        if self.drops_rows_below_the_cursor() {
+            // Moving down would stop at the foot of a screen that has dropped them.
+            out.extend(std::iter::repeat_n(b'\n', down as usize));
+        } else {
+            csi(out, down, 'B');
+        }
         out.push(b'\r');
         out.extend_from_slice(&self.background);
         out.extend_from_slice(mark.as_bytes());
@@ -399,10 +473,18 @@ impl SplitFooter {
         u16::try_from(text).unwrap_or(u16::MAX).max(self.cursor.row).saturating_add(1)
     }
 
+    /// Go down to the footer's cell the cursor counts as being on, also where the screen has dropped it
+    /// since.
+    pub(super) fn come_down(&mut self, out: &mut Vec<u8>) {
+        let rows = usize::from(std::mem::take(&mut self.cursor_above));
+        out.extend(std::iter::repeat_n(b'\n', rows));
+    }
+
     /// Move to the top of a footer the terminal reflowed to `size`, or below it where the top is
     /// not known.
     pub(super) fn home_after_resize(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let columns = size.0;
+        self.come_down(out);
         if let Some(top) = self.top_after_shrink(size) {
             out.extend_from_slice(format!("\x1b[{top};1H").as_bytes());
         } else if self.cursor_may_have_left(size) {
@@ -415,6 +497,8 @@ impl SplitFooter {
         } else if self.last_row_was_dropped(size) {
             // With none of the footer left, the last line can stand at the foot, and the cursor on it.
             out.extend_from_slice(b"\r\n");
+        } else if self.reflow == Reflow::Tmux {
+            self.climb(out, self.since.at(size).narrowest);
         } else {
             let row = self
                 .reflowed(self.cursor.row, columns)
@@ -482,6 +566,7 @@ impl SplitFooter {
             // The spare rows are above the footer, so older rows of it are not next to these.
             let older = if self.spare == 0 { self.stale } else { 0 };
             self.stale = older.saturating_add(hidden);
+            self.check.note_hidden_rows();
             return 0;
         }
         let above = rows.saturating_sub(height).saturating_sub(self.spare);
@@ -507,6 +592,7 @@ impl SplitFooter {
     pub(super) fn settle(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let (columns, rows) = size;
         let height = self.height(rows);
+        let asks = self.asks(size);
         if self.overlay.is_some() && !self.stands(size) {
             self.resized(size);
             self.paint_overlay(out, size);
@@ -517,6 +603,7 @@ impl SplitFooter {
             Some((_, old_rows)) => {
                 self.resized(size);
                 let was_at_bottom = self.at_bottom;
+                self.come_down(out);
                 let found = !self.may_leave_rows(size);
                 let stale = self.shown_again(out, old_rows, rows);
                 let taken = self.taken(self.height(old_rows), columns).saturating_add(stale);
@@ -557,6 +644,9 @@ impl SplitFooter {
                 if self.spare > certain {
                     self.spare = certain;
                     self.above = self.above.max(Above::LinesFurtherUp);
+                }
+                if asks {
+                    self.check.note_spare(std::mem::take(&mut self.spare));
                 }
                 self.repaint = true;
             }

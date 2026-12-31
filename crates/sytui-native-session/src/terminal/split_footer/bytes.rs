@@ -38,11 +38,10 @@ pub(super) fn to_top(out: &mut Vec<u8>, row: u16) {
 pub(super) fn reserve(out: &mut Vec<u8>, rows: u16, bottom: bool) {
     let below = u32::from(rows.saturating_sub(1));
     out.extend(std::iter::repeat_n(b'\n', below as usize));
-    csi(out, below, 'A');
     if bottom {
         csi(out, EDGE, 'B');
-        csi(out, below, 'A');
     }
+    csi(out, below, 'A');
     out.push(b'\r');
 }
 
@@ -74,40 +73,11 @@ pub(super) fn erase(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
     csi(out, u32::from(rows.saturating_sub(1)), 'A');
 }
 
-/// Insert `lines` above the footer of `footer_rows` rows, moving the footer down without
-/// repainting it. `lines` must fit beside the footer. They take the `spare` blank rows right above
-/// the footer first.
-pub(super) fn insert_above(
-    out: &mut Vec<u8>,
-    lines: &[String],
-    screen_rows: usize,
-    footer_rows: u16,
-    spare: u16,
-    background: &[u8],
-) {
-    let count = u32::try_from(screen_rows).unwrap_or(u32::MAX);
-    let used = count.min(u32::from(spare));
-    let needed = count - used;
-    let below = u32::from(footer_rows.saturating_sub(1));
-    // Make room under the footer first, so the inserted lines push no footer row off the screen.
-    csi(out, below, 'B');
-    out.extend(std::iter::repeat_n(b'\n', needed as usize));
-    csi(out, below.saturating_add(needed), 'A');
-    out.extend_from_slice(b"\x1b[0m");
+/// As [`erase`], without moving the cursor.
+pub(super) fn erase_in_place(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
     out.extend_from_slice(background);
-    csi(out, needed, 'L');
-    csi(out, u32::from(spare), 'A');
-    // A resize may have left rows of an old footer there, and a terminal that wrapped one would
-    // wrap the line written over it into what follows.
-    if used > 0 {
-        erase(out, u16::try_from(used).unwrap_or(spare), background);
-    }
-    print_lines(out, lines, background);
-    // Line feeds go down on any screen: on one too short for the blank rows, moving down would stop
-    // at its foot, with fewer of them between the lines and the footer than are counted.
-    out.extend(std::iter::repeat_n(b'\n', (u32::from(spare) - used) as usize));
-    // On a screen that is shorter than it has told, the lines have taken the footer's rows.
-    reserve(out, footer_rows, false);
+    csi(out, u32::from(rows), 'M');
+    csi(out, u32::from(rows), 'L');
 }
 
 /// Print each line and step to the start of the next one, scrolling at the screen's end.
@@ -119,6 +89,15 @@ pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]
         out.push(b'\r');
         push_on_page(out, line.as_bytes(), background);
         out.extend_from_slice(b"\r\n");
+    }
+}
+
+/// Go to the start of a line of `rows` screen rows at most from its last one. tmux goes back from the
+/// first column to the row before only where that one wraps into this.
+pub(super) fn to_line_start(out: &mut Vec<u8>, rows: usize) {
+    out.push(b'\r');
+    for _ in 1..rows {
+        out.extend_from_slice(b"\x08\r");
     }
 }
 
