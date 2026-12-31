@@ -529,8 +529,6 @@ SliderTrackProps
 SliderTrackRenderProps
 SlottedContextValue
 SlottedValue
-SourceTransaction
-SourceTransactionScheduler
 SpacingDensity
 Spinner
 SpinnerProps
@@ -735,12 +733,6 @@ SytuiSceneRenderCommandTarget
 SytuiSceneRenderParent
 SytuiSequenceReceipt
 SytuiSignalPolicy
-SytuiSourceChange
-SytuiSourceChangeKind
-SytuiSourceCommit
-SytuiSourceScheduler
-SytuiSourceSchedulerOptions
-SytuiSourceTransaction
 SytuiStepReceipt
 SytuiStrings
 SytuiStyleAttribute
@@ -947,8 +939,6 @@ compileTailwindSnapshot
 componentThemeCss
 createCapabilityInspection
 createNativeVectorGraphicsEvidenceSource
-createSourceScheduler
-createSourceTransactionScheduler
 createSytuiExternalEditorAdapter
 createSytuiFailureDiagnostic
 createThemeCompiler
@@ -7550,12 +7540,6 @@ export interface SlottedValue<Value> {
 ### SnapshotOptions
 type SnapshotOptions = Omit<TailwindCompilerOptions, "snapshot">;
 
-### SourceTransaction
-export type SourceTransaction = SytuiSourceTransaction;
-
-### SourceTransactionScheduler
-export type SourceTransactionScheduler = SytuiSourceScheduler;
-
 ### SpacingDensity
 export type SpacingDensity = "floor" | "nearest" | "up";
 
@@ -9560,54 +9544,6 @@ export type SytuiSequenceReceipt = Readonly<{
 
 ### SytuiSignalPolicy
 export type SytuiSignalPolicy = "owned" | "caller";
-
-### SytuiSourceChange
-export interface SytuiSourceChange {
-    readonly kind: SytuiSourceChangeKind;
-    readonly source?: string;
-}
-
-### SytuiSourceChangeKind
-export type SytuiSourceChangeKind = "controller" | "local-action" | "source" | "stream";
-
-### SytuiSourceCommit
-export interface SytuiSourceCommit {
-    readonly revision: bigint;
-    readonly changes: readonly SytuiSourceChange[];
-}
-
-### SytuiSourceScheduler
-export interface SytuiSourceScheduler {
-    readonly disposed: boolean;
-    readonly pending: boolean;
-    readonly revision: bigint;
-    beginTransaction(onCancel?: () => void): SytuiSourceTransaction;
-    transaction<Value>(run: () => Value): Value;
-    runTransaction<Value>(run: () => Value): Value;
-    batch<Value>(run: () => Value): Value;
-    invalidate(change?: SytuiSourceChange | SytuiSourceChangeKind): void;
-    flush(): SytuiSourceCommit | null;
-    subscribe(listener: (commit: SytuiSourceCommit) => void): () => void;
-    whenIdle(): Promise<void>;
-    dispose(): void;
-}
-
-### SytuiSourceSchedulerOptions
-export interface SytuiSourceSchedulerOptions {
-    readonly defer?: "microtask" | "sync";
-    readonly maxChanges?: number;
-    readonly onDeferredError?: (cause: unknown) => void;
-}
-
-### SytuiSourceTransaction
-export interface SytuiSourceTransaction {
-    readonly id: bigint;
-    readonly depth: number;
-    readonly active: boolean;
-    commit(): SytuiSourceCommit | null;
-    cancel(): void;
-    rollback(): void;
-}
 
 ### SytuiStarterError
 export declare class SytuiStarterError extends Error {
@@ -11733,12 +11669,6 @@ export declare function createNativeVectorGraphicsEvidenceSource(ledger: Capabil
 
 ### createPlugin
 export declare function createPlugin(options?: SytuiLintThemeOptions): Promise<SytuiLintPlugin>;
-
-### createSourceScheduler
-export declare function createSourceScheduler(options?: SytuiSourceSchedulerOptions): SytuiSourceScheduler;
-
-### createSourceTransactionScheduler
-export declare const createSourceTransactionScheduler: typeof createSourceScheduler;
 
 ### createSytuiExternalEditorAdapter
 export declare function createSytuiExternalEditorAdapter(handoff: SytuiExternalEditorHandoff, options?: SytuiExternalEditorAdapterOptions): SytuiExternalEditorAdapter;

@@ -447,7 +447,7 @@ describe("public facade explicit input bindings", () => {
             }),
           ),
       });
-      const repaint = (): void => source.invalidate("controller");
+      const repaint = (): void => source.invalidate();
       first.subscribe(repaint);
       second.subscribe(repaint);
       return source;

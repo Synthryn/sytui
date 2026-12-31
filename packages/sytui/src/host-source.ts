@@ -13,8 +13,6 @@ import type { FrameProfiler } from "./profile/index.ts";
 import type {
   RenderContext,
   StyleEnvironment,
-  SytuiSourceChange,
-  SytuiSourceChangeKind,
   SytuiTheme,
   UIElement,
 } from "./public-types.ts";
@@ -103,7 +101,7 @@ export interface FrameSource<State> {
   /** The direct React source's host: its commits are the frame's native mutations. */
   readonly direct: DirectFrameHost;
   /** Optional invalidation seam for opaque controller/lifecycle state. */
-  invalidate?: (change?: SytuiSourceChange | SytuiSourceChangeKind) => void;
+  invalidate?: () => void;
   /** Wait for deferred source invalidations to notify subscribed hosts. */
   whenIdle?: () => Promise<void>;
   dispose(): void;

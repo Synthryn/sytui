@@ -157,7 +157,7 @@ function bindDirectHost<State>(
       // the node or were overtaken by other focus moves.
       if (app.interaction.focus(node).ok) return;
       app.interaction.focusOnPublish(node);
-      source.invalidate?.("controller");
+      source.invalidate?.();
       throw new TypeError("focus is waiting for the next publication");
     },
     blur: () => void interactionState.current?.focusNode(null),
@@ -490,7 +490,7 @@ export function createSourceAppInternal<State>(
       onHandlerError: options.onHandlerError,
       initiallyAdmitted: jobControlOptions.terminalOwnership !== "native",
       interactionLifecycle,
-      invalidate: () => source.invalidate?.("controller"),
+      invalidate: () => source.invalidate?.(),
       currentKeymap: keymap.current,
       lifecycle,
       onNativeResize: (columns, rows) => nativeResize?.(columns, rows),

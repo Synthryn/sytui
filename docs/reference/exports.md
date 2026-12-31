@@ -535,8 +535,6 @@ Every name an entry point of the package exports, generated from the source by
 | `SliderTrackRenderProps` | type |  |
 | `SlottedContextValue` | type |  |
 | `SlottedValue` | type |  |
-| `SourceTransaction` | type |  |
-| `SourceTransactionScheduler` | type |  |
 | `SpacingDensity` | type | How padding, margin and gap round a part of a cell: `up` takes the nearest cell and keeps at least one for any non-zero length, `nearest` lets less than half a cell be none, `floor` keeps whole cells only. |
 | `Spinner` | function | Work of unknown length: a one-cell glyph that turns every 80 ms, still under reduced motion. |
 | `SpinnerProps` | type |  |
@@ -741,12 +739,6 @@ Every name an entry point of the package exports, generated from the source by
 | `SytuiSceneRenderParent` | type |  |
 | `SytuiSequenceReceipt` | type | Outcome of one `writeSequence`. |
 | `SytuiSignalPolicy` | type |  |
-| `SytuiSourceChange` | type | One coalesced source change carried by an explicit commit. |
-| `SytuiSourceChangeKind` | type | The bounded origin of one source scheduler invalidation. |
-| `SytuiSourceCommit` | type | One published source invalidation commit. |
-| `SytuiSourceScheduler` | type | The bounded invalidation scheduler of one source bridge. |
-| `SytuiSourceSchedulerOptions` | type |  |
-| `SytuiSourceTransaction` | type | Handle for one nested source transaction. |
 | `SytuiStepReceipt` | type |  |
 | `SytuiStrings` | type | The words of one language; what is absent stays as it was. |
 | `SytuiStyleAttribute` | type |  |
@@ -953,8 +945,6 @@ Every name an entry point of the package exports, generated from the source by
 | `componentThemeCss` | function |  |
 | `createCapabilityInspection` | function |  |
 | `createNativeVectorGraphicsEvidenceSource` | function | Image support comes only from the native output owner's current proof for the ledger's route: `unknown` while a proof runs, except that a route settled on cells stays `unsupported` until proven. |
-| `createSourceScheduler` | function |  |
-| `createSourceTransactionScheduler` | value |  |
 | `createSytuiExternalEditorAdapter` | function | The handoff callback is caller-owned: SyTUI never spawns a process, opens a path, touches the network or mutates a file. |
 | `createSytuiFailureDiagnostic` | function | Build an opt-in report from an already-adapted failure. |
 | `createThemeCompiler` | function | Bind a frozen public theme to typed token and glyph helpers and `resolve`. |

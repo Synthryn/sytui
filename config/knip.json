@@ -31,7 +31,6 @@
   },
   "ignoreIssues": {
     "packages/sytui/src/core/style-registry.ts": ["duplicates"],
-    "packages/sytui/src/source-scheduler.ts": ["duplicates"],
     "packages/sytui/src/starter.ts": ["duplicates"],
     "packages/sytui/src/components/chart/chart-model.ts": ["duplicates"],
     "packages/sytui/src/host/native-geometry.ts": ["duplicates"],

@@ -1,29 +1,15 @@
 import type { ReactNode } from "react";
 import type { UIActionRegistry } from "../../src/jsx/index.ts";
 import { createDirectAppAssembly } from "../../src/direct-app-assembly.ts";
-import type {
-  SytuiSourceChange,
-  SytuiSourceChangeKind,
-  SytuiSourceCommit,
-  SytuiSourceScheduler,
-  SytuiSourceTransaction,
-} from "../../src/index.ts";
 import type { FrameSource } from "../../src/host-source.ts";
-import { createSourceScheduler } from "../../src/source-scheduler.ts";
 
 // Direct source with a synchronous state surface: every state change renders the React tree again.
 export interface TestFrameSource<State> extends FrameSource<State> {
-  readonly scheduler: SytuiSourceScheduler;
   // Pass as the app's `actions`.
   readonly actions: UIActionRegistry;
   setState(next: State): void;
   updateState(updater: (current: State) => State): void;
-  beginTransaction(): SytuiSourceTransaction;
-  transaction<Value>(run: () => Value): Value;
-  batch<Value>(run: () => Value): Value;
-  invalidate(change?: SytuiSourceChange | SytuiSourceChangeKind): void;
-  flush(): SytuiSourceCommit | null;
-  whenIdle(): Promise<void>;
+  invalidate(): void;
 }
 
 export interface TestFrameSourceOptions<State> {
@@ -36,71 +22,45 @@ export function createTestFrameSource<State>(
 ): TestFrameSource<State> {
   let state = options.initialState;
   let disposed = false;
-  const scheduler = createSourceScheduler();
+  const listeners = new Set<() => void>();
   const assembly = createDirectAppAssembly({});
   const draw = (): void => assembly.render(options.render(state));
+  const invalidate = (): void => {
+    for (const listener of new Set(listeners)) listener();
+  };
   draw();
-  const source: TestFrameSource<State> = {
+  const setState = (next: State): void => {
+    if (disposed || Object.is(next, state)) return;
+    state = next;
+    draw();
+    invalidate();
+  };
+  return Object.freeze({
     ...assembly.source,
     render: (_state, context) => assembly.source.render(null, context),
-    scheduler,
     actions: assembly.actionRegistry,
     getSnapshot: (): State => state,
     subscribe: (listener: () => void): (() => void) => {
       if (disposed) return () => undefined;
       const unsubscribeDirect = assembly.source.subscribe(listener);
-      const unsubscribeScheduler = scheduler.subscribe(() => listener());
+      listeners.add(listener);
       return () => {
         unsubscribeDirect();
-        unsubscribeScheduler();
+        listeners.delete(listener);
       };
     },
-    setState: (next: State): void => {
-      if (disposed) return;
-      if (Object.is(next, state)) return;
-      state = next;
-      draw();
-      scheduler.invalidate("source");
-    },
+    setState,
     updateState: (updater: (current: State) => State): void => {
-      if (disposed) return;
-      const nextState = updater(state);
-      if (Object.is(nextState, state)) return;
-      state = nextState;
-      draw();
-      scheduler.invalidate("source");
+      if (!disposed) setState(updater(state));
     },
-    beginTransaction: (): SytuiSourceTransaction => {
-      const previous = state;
-      return scheduler.beginTransaction(() => {
-        state = previous;
-        draw();
-      });
-    },
-    transaction: <Value>(run: () => Value): Value => {
-      const transaction = source.beginTransaction();
-      try {
-        const value = run();
-        transaction.commit();
-        return value;
-      } catch (cause: unknown) {
-        if (transaction.active) transaction.rollback();
-        throw cause;
-      }
-    },
-    batch: <Value>(run: () => Value): Value => source.transaction(run),
-    invalidate: (change): void => scheduler.invalidate(change),
-    flush: (): SytuiSourceCommit | null => scheduler.flush(),
-    whenIdle: (): Promise<void> => scheduler.whenIdle(),
+    invalidate,
     dispose: (): void => {
       if (disposed) return;
       disposed = true;
-      scheduler.dispose();
+      listeners.clear();
       assembly.source.dispose();
     },
-  };
-
-  return Object.freeze(source);
+  } satisfies TestFrameSource<State>);
 }
 
 export function staticSource(element: ReactNode): TestFrameSource<null> {

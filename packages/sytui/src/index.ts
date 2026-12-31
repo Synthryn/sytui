@@ -46,13 +46,6 @@ export type { SpacingDensity, ThemeProviderProps, ThemeVariables } from "./theme
 
 export { DEFAULT_FOOTER_HEIGHT, DEFAULT_RESOURCE_PROFILE } from "./facade-types.ts";
 export type * from "./facade-types.ts";
-export {
-  createSourceScheduler,
-  createSourceTransactionScheduler,
-  type SourceTransaction,
-  type SourceTransactionScheduler,
-  type SytuiSourceSchedulerOptions,
-} from "./source-scheduler.ts";
 
 export { run, type RunOptions, type SytuiHandle } from "./react-app.ts";
 export { detectEnvironment } from "./terminal-services/environment.ts";
