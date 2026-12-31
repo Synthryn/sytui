@@ -321,7 +321,9 @@ export function useFewColors(): boolean {
  */
 export function useSixteenColorCells(): boolean {
   const app = React.useContext(AppContext);
-  const sixteen = useFewColors() && !useNoColor();
+  const fewColors = useFewColors();
+  const noColor = useNoColor();
+  const sixteen = fewColors && !noColor;
   return React.useSyncExternalStore(
     app?.capabilities.subscribe ?? noSubscribe,
     () => sixteen && app?.environment().graphics.renderer.value !== "kitty",
