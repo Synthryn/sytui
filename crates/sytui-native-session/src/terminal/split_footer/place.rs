@@ -675,7 +675,8 @@ impl SplitFooter {
             .placed
             .map(|(_, old_rows)| self.height(old_rows))
             .is_some_and(|height| self.cursor.row + 1 == height && height <= self.since.shortest);
-        if self.ends_at_the_foot(size) {
+        let same_width = self.since.at(size).same_width();
+        if self.ends_at_the_foot(size) && !(rests_below && same_width) {
             bytes::to_foot(out);
             let taken = self.placed.map_or(0, |(_, old)| self.reflowed(self.height(old), columns));
             bytes::to_top(out, taken.min(rows).saturating_sub(1));
@@ -844,11 +845,12 @@ impl SplitFooter {
                     .saturating_add(rows.saturating_sub(before))
                     .saturating_add(most)
                     .saturating_sub(height);
+                let under = self.stays_under_the_lines(rows);
                 self.home_after_resize(out, size);
-                let bottom = self.stays_at_the_foot() && !self.stays_under_the_lines(rows);
-                if was_at_bottom && !bottom && self.reflow == Reflow::Kitty {
-                    self.pushed = 0;
-                }
+                let bottom = self.stays_at_the_foot() && !under;
+                // Kitty can have been shorter and tall again without a word, with blank rows below the
+                // footer now. At the foot it stands there without being moved.
+                let moves = bottom && !(self.reflow == Reflow::Kitty && self.since.same_width());
                 if stale > 0 {
                     csi(out, u32::from(stale + self.spare), 'A');
                     if !bottom {
@@ -875,7 +877,7 @@ impl SplitFooter {
                 } else if bottom && was_at_bottom && found {
                     self.reclaim(out, taken, rows, height);
                 }
-                bytes::reserve(out, height, bottom);
+                bytes::reserve(out, height, moves);
                 self.at_bottom = bottom;
                 if bottom {
                     self.slack = 0;
