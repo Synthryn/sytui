@@ -17,6 +17,7 @@ mod probes;
 mod random;
 mod refusals;
 mod resizes;
+mod streams;
 
 const COLUMNS: u16 = 40;
 const ROWS: u16 = 12;

@@ -33,7 +33,7 @@ use sytui_engine_text::{
 
 pub use committed_frame::{
     CommittedFrame, FramePaintSnapshot, FramePipelineError, FramePipelineOptions, FrameWarning,
-    SentText, finish_frame,
+    Redraw, SentText, finish_frame,
 };
 pub use compositor::{
     CompositeClip, CompositeFrame, CompositorError, DefaultColors, Fade,
