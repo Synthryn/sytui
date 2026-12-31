@@ -38,6 +38,8 @@ export interface PendingNativeInput {
   readonly receipts: InputInteractionReceipt[];
   readonly resolve: (result: NodeTerminalNativeInputResult) => void;
   readonly reject: (error: unknown) => void;
+  /** Settles once the read was routed or given up. */
+  readonly result: Promise<NodeTerminalNativeInputResult>;
   /** Prevents a late drain from settling a physical read twice. */
   settled: boolean;
   /** Events matched to this read's admission id. */
@@ -471,6 +473,7 @@ export function admitNativeInput(
     received: 0,
     resolve,
     reject,
+    result,
     queued: [],
   };
   state.setPending(pending);
