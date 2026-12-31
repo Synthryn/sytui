@@ -7,6 +7,7 @@ use crate::layout_mapping::proportional_request;
 use crate::retained_render::OffGrid;
 use crate::retained_render::transform::inherited_scale;
 use crate::{EngineState, InlineFragment, LayoutPlacement, NativeTextAnchor, TextAlign, TextFrame};
+use sytui_protocol::PropertyValue;
 
 /// How the glyphs of a text fill the cells of its frame.
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -36,6 +37,8 @@ pub(super) struct RunGrid<'a> {
     pub(super) cell: (i64, i64),
     pub(super) scale: (f32, f32),
     pub(super) face: Face,
+    /// See [`align_share`].
+    pub(super) share: Option<f32>,
     /// The text's placement as it was solved; `None` where that is cells.
     pub(super) solved: Option<OffGrid<'a>>,
 }
@@ -104,7 +107,11 @@ impl RunGrid<'_> {
             (Face::Shaped, None) => {
                 let free = i64::from(bounds.x) + i64::from(bounds.width) - left;
                 let glyphs = (wide, self.across(self.cell.0));
-                let inset = aligned_inset(self.node, self.anchor, glyphs, (self.frame, run))
+                let inset = self
+                    .share
+                    .and_then(|share| {
+                        aligned_inset(self.node, share, self.anchor, glyphs, (self.frame, run))
+                    })
                     .map_or(0, |px| px - self.across(column));
                 (inset, f32::saturating_from(free))
             }
@@ -125,7 +132,7 @@ impl RunGrid<'_> {
             });
             return exact.filter(|_| self.cell == self.layout_cell).map_or(0, |px| self.across(px));
         }
-        let Some(share) = align_share(self.node) else { return 0 };
+        let Some(share) = self.share else { return 0 };
         let slack = i64::from(self.anchor.bounds.width) - self.across(across(run.width));
         if slack <= 0 || !place_in_row(self.frame, run).lone {
             return 0;
@@ -154,7 +161,7 @@ impl RunGrid<'_> {
     fn solved_inset(&self, run: &Run, wide: f32, left: i64) -> (i64, f32) {
         let bounds = self.anchor.bounds;
         let width = f32::saturating_from(bounds.width);
-        let share = align_share(self.node);
+        let share = self.share;
         let place = place_in_row(self.frame, run);
         let starts_box = share.is_none() && place.first;
         if !(place.lone || starts_box) {
@@ -236,6 +243,7 @@ pub(super) fn part_starts(parts: Option<&[InlineFragment]>) -> Vec<(u32, u32, us
 /// of a row is aligned: any other run is drawn where layout seated it.
 fn aligned_inset(
     node: &crate::node::RetainedNode,
+    share: f32,
     anchor: &NativeTextAnchor,
     (wide, cell_width): (f32, i64),
     (frame, run): (&TextFrame, &Run),
@@ -245,7 +253,7 @@ fn aligned_inset(
         slack -= f32::saturating_from(cell_width);
     }
     (place_in_row(frame, run).lone && slack > 0.0).then_some(())?;
-    Some(i64::saturating_from((slack * align_share(node)?).round()))
+    Some(i64::saturating_from((slack * share).round()))
 }
 
 struct PlaceInRow {
@@ -265,13 +273,31 @@ fn place_in_row(frame: &TextFrame, run: &Run) -> PlaceInRow {
 }
 
 /// The share of its slack a line sits in from the left of its box: half for centred text, all of
-/// it for text at the right; `None` for text at the left, which keeps the cell grid.
-pub(super) fn align_share(node: &crate::node::RetainedNode) -> Option<f32> {
+/// it for text at the right; `None` for text at the left, which keeps the cell grid. The only child
+/// of a flex box that centres it is centred text too: its box is whole cells, wider than its letters.
+pub(super) fn align_share(state: &EngineState, node: &crate::node::RetainedNode) -> Option<f32> {
     match node.text_side() {
         TextAlign::Center => Some(0.5),
         TextAlign::End | TextAlign::EndBeforeCaret => Some(1.0),
-        TextAlign::Start => None,
+        TextAlign::Start => centred_alone(state, node).then_some(0.5),
     }
+}
+
+fn centred_alone(state: &EngineState, node: &crate::node::RetainedNode) -> bool {
+    let Some(parent) = node.parent.and_then(|parent| state.nodes.get(&parent)) else {
+        return false;
+    };
+    let says = |keys: &[&str], word: &str| {
+        keys.iter().any(|key| {
+            matches!(parent.styles.get(*key), Some(PropertyValue::Text(value)) if value.as_str().starts_with(word))
+        })
+    };
+    let centring: &[&str] = if says(&["flex-direction", "flexDirection", "direction"], "column") {
+        &["align-items", "alignItems", "align"]
+    } else {
+        &["justify-content", "justifyContent", "justify"]
+    };
+    parent.children.len() == 1 && says(centring, "center")
 }
 
 /// Device pixels the anchor of text on shared lines reaches past each side of its box: where a line

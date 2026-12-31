@@ -30,6 +30,10 @@ fn label(id: u64, parent: HostHandle, content: &str) -> Vec<Mutation> {
 
 /// A flat blue box of `columns` columns and one row that places mono `words` with `justify`.
 fn row(columns: i64, justify: &str, words: &[&str]) -> Engine {
+    styled_row(columns, justify, words, Vec::new())
+}
+
+fn styled_row(columns: i64, justify: &str, words: &[&str], extra: Vec<Mutation>) -> Engine {
     let mut engine = flat_scene(&[]);
     let card = handle(CARD);
     let mut mutations = vec![
@@ -41,6 +45,7 @@ fn row(columns: i64, justify: &str, words: &[&str]) -> Engine {
     for (id, word) in (4..).zip(words) {
         mutations.extend(label(id, card, word));
     }
+    mutations.extend(extra);
     amend(&mut engine, mutations);
     engine
 }
@@ -157,5 +162,38 @@ fn a_centred_input_stands_in_the_middle_like_a_label() {
         );
         assert_eq!(seat(&mut engine, 4).1, -32, "{name}");
         assert_eq!(surfaces(&kitty_frame(&mut engine)), label, "{name}");
+    }
+}
+
+/// The letters of a proportional text are narrower than the whole cells its box takes.
+#[test]
+fn the_letters_of_a_centred_text_stand_in_the_middle_of_the_box() {
+    for direction in ["row", "column"] {
+        for words in ["Overview", "ill", "title"] {
+            let sans = vec![
+                style(handle(CARD), "direction", text(direction)),
+                style(handle(CARD), "align-items", text("center")),
+                style(handle(4), "fontFamily", text("sans")),
+                style(handle(4), "foreground", text("truecolor:ffffff")),
+            ];
+            let mut engine = styled_row(12, "center", &[words], sans);
+            let frame = kitty_frame(&mut engine);
+            let resource = &frame.graphics().resources()[0];
+            let (left, _, width, _) = surfaces(&frame)[0];
+            let ink: Vec<i32> = resource
+                .rgba()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip((0..i32::try_from(width).expect("width")).cycle())
+                .filter(|(pixel, _)| pixel[0] > 160 && pixel[3] > 100)
+                .map(|(_, x)| left + x)
+                .collect();
+            let first = ink.iter().min().expect("ink");
+            let last = ink.iter().max().expect("ink");
+            // The card spans pixels 80 to 176.
+            let gaps = (first - 80, 175 - last);
+            assert!((gaps.0 - gaps.1).abs() <= 2, "{direction} {words}: {gaps:?}");
+        }
     }
 }

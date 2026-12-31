@@ -5,7 +5,7 @@ use std::rc::Rc;
 use sytui_engine_core::SaturatingFrom;
 use sytui_engine_text::ink_bounds;
 
-use super::seat::{Face, RunGrid, RunSeat, part_starts, run_overhang};
+use super::seat::{Face, RunGrid, RunSeat, align_share, part_starts, run_overhang};
 use super::{
     LOGICAL_CELL_HEIGHT, LineStyle, Run, ShapedLine, TextPaint, TextRaster, baseline_y,
     fitted_size, is_unit_scale, mono_font_size, shape_error, shape_line, text_paint,
@@ -206,6 +206,7 @@ impl TextRaster<'_> {
                 (false, true) => Face::PerCell,
                 (false, false) => Face::Cells,
             },
+            share: align_share(self.state, node),
             solved: self.solved(placement),
         };
         let mono_advance = f32::saturating_from(cell.0) * ratio / device_scale;
