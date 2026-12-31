@@ -131,3 +131,41 @@ fn uploads_prepared_under_other_evidence_are_encoded_again() {
     assert!(!output.windows(3).any(|window| window == b"o=z"), "zlib is no longer proven");
     assert_eq!(output, expected);
 }
+
+/// The cells of a frame are composed before it is written: they stand in for the pictures that
+/// have to wait, and one that goes out all the same would show them through itself.
+#[test]
+fn the_first_frame_waits_for_no_picture_that_goes_by_file() {
+    let side = 480_u32;
+    let mut state = 1_u32;
+    let noise = std::iter::repeat_with(|| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        state.to_be_bytes()[0]
+    });
+    let bytes = usize::try_from(side * side * 4).expect("bytes");
+    let pixels = noise.take(bytes).collect::<Vec<_>>();
+    let mut graphics = empty_graphics_fixture(5);
+    for (id, x) in [(1, 0), (2, 40)] {
+        let image = sytui_engine::PaintResourceRef::image(id, 1).expect("resource");
+        let picture = sytui_engine::GraphicsFrameResource::new(image, side, side, pixels.clone());
+        graphics.push_resource(picture.expect("image")).expect("resource admission");
+        let half = sytui_engine::PaintRect::new(x, 0, 40, 80);
+        let placement = sytui_engine::GraphicsFramePlacement::new(id, image, half)
+            .with_source_order(usize::try_from(id).expect("order"))
+            .with_visible_destination(Some(half));
+        graphics.push_placement(placement).expect("placement admission");
+    }
+    assert!(terminal().deferred_upload_count(&graphics) > 0, "in band it takes several frames");
+
+    let mut local = terminal();
+    let evidence = local.trusted_graphics.as_mut().expect("evidence");
+    let proven = sytui_terminal::CapabilityEvidenceRecord::new(
+        sytui_terminal::CapabilityEvidence::Supported,
+        sytui_terminal::CapabilityEvidenceSource::ProbeReply,
+        sytui_terminal::CapabilityConfidence::Confirmed,
+        7,
+        1,
+    );
+    evidence.graphics.transfer = evidence.graphics.transfer.with_temp_file(proven);
+    assert_eq!(local.deferred_upload_count(&graphics), 0);
+}

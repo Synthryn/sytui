@@ -431,6 +431,7 @@ fn rio_geometry() -> KittyFrameGeometry {
 
 fn rio_plan() -> KittyFramePlan {
     KittyFramePlan {
+        file_uploads: false,
         geometry: rio_geometry(),
         resources: vec![KittyFrameResource {
             id: 1,

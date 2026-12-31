@@ -127,6 +127,7 @@ fn bridge_plan(destination: ClipRect, visible_destination: Option<ClipRect>) -> 
             alpha: 255,
             text_layer: crate::PlacementTextLayer::BelowText,
         }],
+        file_uploads: false,
     }
 }
 
