@@ -125,9 +125,12 @@ keeps them). Events: `onClick`, `onDoubleClick`, `onContextMenu` (secondary butt
 `onScroll`. The pointer and layout payloads are `DirectPointerEvent` and
 `DirectLayoutEvent` (with `DirectRect` for the placement), exported from `@synthryn/sytui`;
 `DirectStateEvent` is the hover and focus payload.
+`onKeyDownCapture` and `onKeyUpCapture` run on the way down to the focused element, before its own
+key handlers; `preventDefault()` there cancels the key's default action.
 
 A plain `<button>` takes focus and presses on Enter, Space and click; `<a href>`
-is a focusable link (`onClick` runs; SyTUI does not open the address); `<input>`
+is a focusable link: without an `onClick` it opens web and mail addresses in the browser, unless the app
+runs with `openLinks: false` or over SSH; `<input>`
 is the host input.
 
 Differences from the DOM, because a terminal has no pointer precision or
