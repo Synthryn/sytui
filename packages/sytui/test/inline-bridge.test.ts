@@ -339,7 +339,7 @@ describe("InlineBridge items that wait", () => {
     Object.assign(screen, {
       writeAbove: async (rows: readonly string[]) => {
         written.push(rows);
-        if (written.length === 1) await answer.promise;
+        await answer.promise;
         log.push(...rows);
       },
     });
