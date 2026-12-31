@@ -5,6 +5,7 @@ import { sameTextInputCaret, sameTextInputViewport } from "./text-input-viewport
 export function sameTextInputState(current: TextInputSnapshot, next: TextInputSnapshot): boolean {
   return (
     current.value === next.value &&
+    current.selectedText === next.selectedText &&
     current.cursor === next.cursor &&
     current.selectionStart === next.selectionStart &&
     current.selectionEnd === next.selectionEnd &&

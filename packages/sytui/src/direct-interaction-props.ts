@@ -231,14 +231,15 @@ function valueText(instance: DirectInstance): string | null {
   return input ?? numberText(props["aria-valuenow"]) ?? numberText(props.value);
 }
 
-/** The published value; a masked field's never reaches the accessibility tree. */
+/** The published value; a masked field gives none. */
 function recordedValue(
   instance: DirectInstance,
 ): Pick<AccessibilitySourceNode, "value" | "sensitive"> {
+  if (instance.kind === "input" && instance.props.inputMask === true) {
+    return { value: null, sensitive: true };
+  }
   const text = valueText(instance);
-  const value = text === null ? null : recordText(text);
-  const masked = instance.kind === "input" && instance.props.inputMask === true;
-  return masked ? { value, sensitive: true } : { value };
+  return { value: text === null ? null : recordText(text) };
 }
 
 /** A positive integer prop (`aria-level`, `aria-posinset`, `aria-setsize`), else null; -1 (unknown set size) is null. */

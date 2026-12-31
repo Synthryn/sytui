@@ -115,6 +115,21 @@ describe("direct input", () => {
     expect(textOf(fixture, "in")).toBe("日本");
   });
 
+  it("ends an IME composition when the app replaces the value under it", async () => {
+    const fixture = createFixture();
+    const changes: string[] = [];
+    const onChange = (next: string): void => void changes.push(next);
+    const show = (value: string): void => {
+      fixture.render(h("input", { id: "in", value, onChange }));
+    };
+    show("old");
+    await fixture.key("Tab");
+    record(fixture, { type: "text", text: "に", composition: "start" });
+    show("");
+    await fixture.key("a");
+    expect(changes.at(-1)).toBe("a");
+  });
+
   it("ignores input for a disabled input", async () => {
     const changes: string[] = [];
     const fixture = createFixture();

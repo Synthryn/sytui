@@ -82,6 +82,14 @@ export class TextInputHistory {
     return this.#undoBytes + this.#redoBytes;
   }
 
+  clear(): void {
+    this.endRun();
+    this.#undo = [];
+    this.#redo = [];
+    this.#undoBytes = 0;
+    this.#redoBytes = 0;
+  }
+
   undo<Value>(
     current: TextHistory,
     unchanged: Value,
@@ -108,22 +116,19 @@ export class TextInputHistory {
 
   /**
    * Records `state` before a keystroke's edit, unless the edit continues the run of typing or
-   * deleting that the newest step already covers. `next` is where the edit leaves the text.
+   * deleting that the newest step already covers, or starts a word. `next` is where the edit leaves
+   * the text.
    */
   pushRun(
     state: TextHistory,
     kind: TextRunKind,
     next: { readonly value: string; readonly cursor: number },
+    startsWord = false,
   ): void {
     const at = performance.now();
     const run = this.#run;
-    // Each word typed is a step: one undo takes back the last word, not the sentence.
-    const newWord =
-      kind === "insert" &&
-      /\s/u.test(state.value.charAt(state.cursor - 1)) &&
-      !/\s/u.test(next.value.charAt(state.cursor));
     const continues =
-      !newWord &&
+      !startsWord &&
       run !== null &&
       run.kind === kind &&
       run.value === state.value &&

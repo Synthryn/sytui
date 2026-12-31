@@ -38,8 +38,8 @@ function SignIn() {
 await run(<SignIn />).waitUntilExit();
 ```
 
-A password field is `<Input type="password" />`: it draws bullets and keeps the value out of copies
-and the accessibility tree.
+A password field is `<TextField type="password">`; `type="password"` on `Input` or a plain `<input>`
+does the same. See [Password fields](api.md#password-fields).
 
 Theme colours use shadcn/ui's token names (`background`, `primary`, `muted` and so on), and a
 `globals.css` with `:root` and `.dark` tokens can be passed as the theme. See

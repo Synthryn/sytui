@@ -1,5 +1,9 @@
 import type { LinearField, LinearFieldSource } from "./linear-echo.ts";
-import { inputValue } from "./react/direct/props.ts";
+import {
+  DIRECT_INPUT_MAX_BYTES,
+  inputValue,
+  MAX_MASKED_INPUT_BYTES,
+} from "./react/direct/props.ts";
 import { TextInputController } from "./controllers/index.ts";
 import {
   cursorBoundary,
@@ -149,6 +153,8 @@ class Input implements DirectInput {
   readonly #batch: (run: () => void) => void;
   readonly #setValue: ((instance: DirectInstance, value: string) => void) | undefined;
   readonly #controllers = new WeakMap<DirectInstance, TextInputController>();
+  /** The inputs that hide their value or did: what the app replaces there never comes back by undo. */
+  readonly #hidden = new WeakSet<DirectInstance>();
   readonly #setCaret: DirectInputOptions["setCaret"];
   readonly #notify: DirectInputOptions["notify"];
   readonly #drawnLine = new WeakMap<DirectInstance, number>();
@@ -210,10 +216,6 @@ class Input implements DirectInput {
   #select(instance: DirectInstance, start: number, end: number): void {
     if (this.#editable(instance.handle.node) !== instance) return;
     const controller = this.#controller(instance);
-    const current = controlled(instance);
-    if (current !== null && current !== controller.snapshot.value) {
-      this.#restore(controller, current, current.length);
-    }
     const before = controller.snapshot;
     controller.setSelection(...wholeCharacters(before.value, start, end));
     if (controller.snapshot === before) return;
@@ -235,7 +237,10 @@ class Input implements DirectInput {
       command = keyboardControllerInput(keyEvent(input), target.props.multiline === true);
     }
     if (command === undefined) return false;
-    if (target.props.multiline === true && leavesCaret(command, this.#current(target).snapshot)) {
+    if (
+      target.props.multiline === true &&
+      leavesCaret(command, this.#controller(target).snapshot)
+    ) {
       return false;
     }
     return this.#edit(target, command);
@@ -283,10 +288,6 @@ class Input implements DirectInput {
       return false;
     }
     const controller = this.#controller(instance);
-    const current = controlled(instance);
-    if (current !== null && current !== controller.snapshot.value) {
-      this.#restore(controller, current, current.length);
-    }
     const before = controller.snapshot;
     controller.dispatch({
       kind: "pointer",
@@ -329,10 +330,6 @@ class Input implements DirectInput {
     const controller = this.#controller(instance);
     // Scrolls from the line on screen: sizing a box laid out since may have moved the controller.
     const drawn = this.#drawnLine.get(instance) ?? 0;
-    const current = controlled(instance);
-    if (current !== null && current !== controller.snapshot.value) {
-      this.#restore(controller, current, current.length);
-    }
     controller.scrollViewport(Math.max(0, drawn + rows));
     if (controller.snapshot.viewport.topLine === drawn) return false;
     this.#publish(instance, controller);
@@ -376,7 +373,7 @@ class Input implements DirectInput {
     if (!inside || value === "" || this.#caretAt === undefined) return { column, row };
     // A masked field shows one bullet per grapheme, so a hit counts graphemes of the value.
     const clear = controller.masked ? graphemeBoundaries(value) : undefined;
-    const shown = clear === undefined ? value : "\u2022".repeat(clear.length - 1);
+    const shown = clear === undefined ? value : (instance.text ?? "");
     const hit = this.#caretAt(node, box.column + column, box.row + row, shown);
     if (hit === null) return { column, row };
     const offset = clear === undefined ? hit.offset : (clear[hit.offset] ?? value.length);
@@ -398,14 +395,11 @@ class Input implements DirectInput {
     const instance = node === null ? null : this.#editable(node);
     const controller = instance === null ? undefined : this.#controllers.get(instance);
     if (instance === null || controller === undefined) return false;
-    if (this.#replaced(instance, controller)) {
-      const current = controlled(instance) ?? "";
-      this.#restore(controller, current, current.length);
-    } else {
+    const before = controller.snapshot.viewport;
+    if (!this.#adopt(instance, controller)) {
       // A box laid out or resized since the last publish wraps or scrolls anew: the view follows
       // the caret into it. The first layout of a single line needs no second frame when its text
       // fits: it is drawn from its start, with the caret at most right behind the box.
-      const before = controller.snapshot.viewport;
       if (!this.#fit(instance, controller)) return false;
       const { viewport } = controller.snapshot;
       if (this.#drawnLine.has(instance) ? viewport === before : viewport.leftColumn < 2) {
@@ -416,10 +410,19 @@ class Input implements DirectInput {
     return true;
   }
 
-  /** Whether the app set a controlled value that is not the text the controller holds. */
-  #replaced(instance: DirectInstance, controller: TextInputController): boolean {
-    const current = controlled(instance);
-    return current !== null && current !== controller.snapshot.value;
+  /**
+   * Takes in what the app's last commit says: its value, with the caret at the end as a DOM value
+   * assignment leaves it, and then whether that is hidden, which drops the undo steps so far.
+   * Whether the app replaced the value.
+   */
+  #adopt(instance: DirectInstance, controller: TextInputController): boolean {
+    const masked = instance.props.inputMask === true;
+    if (masked || controller.masked) this.#hidden.add(instance);
+    const value = controlled(instance);
+    const replaced = value !== null && value !== controller.snapshot.value;
+    if (replaced) this.#restore(instance, controller, value, value.length);
+    controller.setMasked(masked);
+    return replaced;
   }
 
   blur(node: bigint): void {
@@ -475,6 +478,7 @@ class Input implements DirectInput {
       : null;
   }
 
+  /** The controller holding the text on screen: an app's replaced value is taken in first. */
   #controller(instance: DirectInstance): TextInputController {
     const multiline = instance.props.multiline === true;
     const wordWrap = multiline && instance.props.wordWrap !== false;
@@ -484,8 +488,7 @@ class Input implements DirectInput {
     if (
       controller === undefined ||
       controller.snapshot.wrap !== multiline ||
-      controller.snapshot.wordWrap !== wordWrap ||
-      controller.masked !== masked
+      controller.snapshot.wordWrap !== wordWrap
     ) {
       const initial =
         controller?.snapshot.value ?? controlled(instance) ?? instance.props.defaultValue;
@@ -493,10 +496,11 @@ class Input implements DirectInput {
         value: typeof initial === "string" ? initial : "",
         multiline,
         wordWrap,
-        masked,
+        masked: controller?.masked ?? masked,
       });
       this.#controllers.set(instance, controller);
     }
+    this.#adopt(instance, controller);
     this.#fit(instance, controller);
     const readOnly = instance.props.readOnly === true;
     if (controller.snapshot.readOnly !== readOnly) controller.setReadOnly(readOnly);
@@ -517,21 +521,17 @@ class Input implements DirectInput {
     return true;
   }
 
-  /** Puts the controller on `value`, keeping the caret where it was when the text allows. */
-  #restore(controller: TextInputController, value: string, cursor: number): void {
-    controller.setValue(value);
+  /** Puts the controller on the app's `value`; `refused` when that is the text before the edit. */
+  #restore(
+    instance: DirectInstance,
+    controller: TextInputController,
+    value: string,
+    cursor: number,
+    refused = false,
+  ): void {
+    const past = !this.#hidden.has(instance) ? "record" : refused ? "keep" : "clear";
+    controller.replaceValue(value, past);
     controller.setCaret(Math.min(cursor, value.length));
-  }
-
-  /** The controller holding the text on screen: an app's replaced value is taken in first. */
-  #current(instance: DirectInstance): TextInputController {
-    const controller = this.#controller(instance);
-    const value = controlled(instance);
-    // Like a DOM value assignment, the caret moves to the end.
-    if (value !== null && value !== controller.snapshot.value) {
-      this.#restore(controller, value, value.length);
-    }
-    return controller;
   }
 
   #edit(instance: DirectInstance, command: SytuiControllerInput): boolean {
@@ -539,21 +539,24 @@ class Input implements DirectInput {
     if (!controller.snapshot.focused) {
       dispatchInputController(controller, { kind: "command", commandId: "input.focus" });
     }
-    this.#current(instance);
     const before = controller.snapshot.value;
     const { cursor, selectionStart, selectionEnd } = controller.snapshot;
     const retained = before.slice(0, selectionStart) + before.slice(selectionEnd);
     const { maxLength } = instance.props;
+    const limitBytes = controller.masked ? MAX_MASKED_INPUT_BYTES : DIRECT_INPUT_MAX_BYTES;
     const within =
       typeof maxLength === "number" ? withinLength(command, maxLength - retained.length) : null;
     // A field at its own `maxLength` says nothing by default, as a browser; its handler is told.
     if (within !== null && within.droppedBytes > 0) {
-      const cut = { droppedBytes: within.droppedBytes, limitBytes: DIRECT_INPUT_MAX_BYTES };
+      const cut = { droppedBytes: within.droppedBytes, limitBytes };
       reportInputCut(instance, { ...cut, maxLength: Number(maxLength) }, this.#batch, undefined);
     }
-    const { fitted, droppedBytes } = fittingInsertion(within?.fitted ?? command, retained);
+    const { fitted, droppedBytes } = fittingInsertion(
+      within?.fitted ?? command,
+      limitBytes - Buffer.byteLength(retained),
+    );
     if (droppedBytes > 0) {
-      const cut = { droppedBytes, limitBytes: DIRECT_INPUT_MAX_BYTES };
+      const cut = { droppedBytes, limitBytes };
       reportInputCut(instance, cut, this.#batch, this.#notify);
     }
     if (fitted === null || (within !== null && within.fitted === null)) {
@@ -567,7 +570,8 @@ class Input implements DirectInput {
       if (onChange !== null) this.#batch(() => onChange(after));
       const settled = controlled(instance);
       if (settled === null) this.#setValue?.(instance, after);
-      else if (settled !== after) this.#restore(controller, settled, cursor);
+      else if (settled !== after)
+        this.#restore(instance, controller, settled, cursor, settled === before);
     }
     this.#publish(instance, controller);
     this.#reportSelection(instance, { cursor, selectionStart, selectionEnd }, controller);
@@ -595,13 +599,6 @@ class Input implements DirectInput {
     }
   }
 }
-
-/**
- * The most text an input holds, in bytes of UTF-8. Every painted text is kept four times over
- * (shown, read aloud, copied, searched) inside one frame's text budget, so a single field may
- * only take a share of it.
- */
-export const DIRECT_INPUT_MAX_BYTES = 16_384;
 
 /**
  * `command` with the text it inserts cut to the room `retained` leaves, at a whole character, and
@@ -633,12 +630,11 @@ function withinLength(
 
 function fittingInsertion(
   command: SytuiControllerInput,
-  retained: string,
+  room: number,
 ): { readonly fitted: SytuiControllerInput | null; readonly droppedBytes: number } {
   const whole = { fitted: command, droppedBytes: 0 };
   if (command.kind !== "command" || typeof command.text !== "string") return whole;
   if (command.commandId !== "input.insert" && command.commandId !== "input.paste") return whole;
-  const room = DIRECT_INPUT_MAX_BYTES - Buffer.byteLength(retained);
   // Three bytes is the most one UTF-16 unit costs, so text this short always fits.
   if (command.text.length * 3 <= room) return whole;
   const bytes = Buffer.byteLength(command.text);

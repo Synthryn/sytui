@@ -191,7 +191,6 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   #pointerOrigin: TextInputPointerOrigin | undefined;
   #pointerDragging = false;
   readonly #wordPolicy: TextInputWordPolicy;
-  readonly masked: boolean;
   #historySnapshot = (): TextHistory =>
     textHistoryState(
       this.snapshot.value,
@@ -238,7 +237,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const metrics = metricsCache.get(value);
     const navigation = new TextInputNavigationCache();
     const initial = initialTextInputViewport(
-      value,
+      metricsCache.layoutText(value),
       viewportSize.width,
       viewportSize.height,
       metrics.boundaries,
@@ -279,11 +278,36 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     this.#metrics = metricsCache;
     this.#wrap = wrap;
     this.#multiline = multiline;
-    this.masked = options.masked === true;
     this.#anchor = cursor;
+  }
+  get masked(): boolean {
+    return this.#metrics.masked;
+  }
+  /**
+   * Hides or shows the value; caret, selection and focus stay. The undo steps go: words typed in
+   * the open are steps of their own, and a hidden value must not come back into view by an undo.
+   */
+  setMasked(masked: boolean): void {
+    if (masked === this.masked) return;
+    this.#metrics = this.#metrics.withMasked(masked);
+    this.#history.clear();
+    this.#preferredColumn = undefined;
+    // The lines and columns scrolled past are those of the other text.
+    this.#viewport = Object.freeze({ ...this.#viewport, topLine: 0, leftColumn: 0 });
+    const { value, cursor, focused } = this.snapshot;
+    this.commitState(this.textState(value, cursor, this.#anchor, focused));
   }
   setValue(value: string): ControllerResult<TextInputSnapshot> {
     return setTextInputValue(this.editContext(), value);
+  }
+  /**
+   * Takes the value the application set, which ends a composition. `past` says what undo is left:
+   * one more step, the steps there are, or none.
+   */
+  replaceValue(value: string, past: "record" | "keep" | "clear"): void {
+    if (past === "clear") this.#history.clear();
+    if (this.#composition !== null) this.composition("composition-cancel");
+    setTextInputValue(this.editContext(), value, past === "record");
   }
   setReadOnly(readOnly: boolean): ControllerResult<TextInputSnapshot> {
     return setTextInputReadOnly(this.editContext(), readOnly);
@@ -309,7 +333,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     return pasteTextInput(this.editContext(), text);
   }
   copy(): ControllerResult<string> {
-    return this.masked ? { ok: true, value: "" } : copyTextInput(this.editContext());
+    return copyTextInput(this.editContext());
   }
   cut(writer: TextInputClipboardWriter): ControllerResult<TextInputSnapshot> {
     if (this.masked) return { ok: true, value: this.snapshot };
@@ -522,6 +546,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     }
 
     const boundaries = this.#metrics.get(value).boundaries;
+    const text = this.#metrics.layoutText(value);
     if (!isVerticalMovement(kind)) this.#preferredColumn = undefined;
     let target = cursor;
     // Left, Right and Home onto a wrap offset mean the lower row; Up and Down say which row they took.
@@ -529,9 +554,9 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     if (kind === "left") target = previousBoundary(boundaries, cursor);
     else if (kind === "right") target = nextBoundary(boundaries, cursor);
     else if (kind === "word-left")
-      target = findWordBackward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
+      target = findWordBackward(text, cursor, this.#navigation.words(text), this.#wordPolicy);
     else if (kind === "word-right")
-      target = findWordForward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
+      target = findWordForward(text, cursor, this.#navigation.words(text), this.#wordPolicy);
     else if (kind === "home" || kind === "end") {
       const lines = this.layoutLines(value);
       const line =
@@ -580,7 +605,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       cursor,
       delta,
       column,
-      value,
+      this.#metrics.layoutText(value),
       this.#viewport.width,
       this.caretStartsRow,
     );
@@ -590,6 +615,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const { selectionStart, selectionEnd, value } = this.snapshot;
     const boundaries = this.#metrics.get(value).boundaries;
     const { start, end } = deletionRange(kind, this.snapshot, boundaries, {
+      metrics: this.#metrics,
       navigation: this.#navigation,
       wordPolicy: this.#wordPolicy,
     });
@@ -735,9 +761,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const selectionEnd = Math.max(normalizedAnchor, normalizedCursor);
     const metrics = this.#metrics.get(value);
     const rows = this.#wrap ? this.visualRows(value, metrics) : undefined;
-    const lines = rows ?? this.#navigation.lines(value);
+    const text = this.#metrics.layoutText(value);
+    const lines = rows ?? this.#navigation.lines(text);
     const caret = textInputCaretFor(
-      value,
+      text,
       boundaries,
       metrics.widths,
       normalizedCursor,
@@ -771,7 +798,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       cursor: normalizedCursor,
       selectionStart,
       selectionEnd,
-      selectedText: value.slice(selectionStart, selectionEnd),
+      selectedText: this.masked ? "" : value.slice(selectionStart, selectionEnd),
       focused,
       caret,
       viewport: this.#viewport,
@@ -784,7 +811,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
 
   private visualRows = (value: string, metrics = this.#metrics.get(value)) =>
     visualLineRanges(
-      value,
+      this.#metrics.layoutText(value),
       metrics.boundaries,
       metrics.widths,
       this.#viewport.width,
@@ -792,7 +819,9 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     );
 
   private layoutLines = (value: string, metrics = this.#metrics.get(value)) =>
-    this.#wrap ? this.visualRows(value, metrics) : this.#navigation.lines(value);
+    this.#wrap
+      ? this.visualRows(value, metrics)
+      : this.#navigation.lines(this.#metrics.layoutText(value));
 
   private viewportContext() {
     return {

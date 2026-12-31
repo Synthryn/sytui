@@ -78,18 +78,13 @@ export function resizeTextInputViewport(
     );
   }
   const metrics = context.metrics.get(context.snapshot.value);
+  const text = context.metrics.layoutText(context.snapshot.value);
   const visualLines = context.wrap
-    ? visualLineRanges(
-        context.snapshot.value,
-        metrics.boundaries,
-        metrics.widths,
-        width,
-        context.wrap === "word",
-      )
+    ? visualLineRanges(text, metrics.boundaries, metrics.widths, width, context.wrap === "word")
     : undefined;
-  const lines = visualLines ?? context.navigation.lines(context.snapshot.value);
+  const lines = visualLines ?? context.navigation.lines(text);
   const caret = textInputCaretFor(
-    context.snapshot.value,
+    text,
     metrics.boundaries,
     metrics.widths,
     context.snapshot.cursor,
@@ -148,15 +143,16 @@ export function scrollTextInputViewport(
     );
   }
   const metrics = context.metrics.get(context.snapshot.value);
+  const text = context.metrics.layoutText(context.snapshot.value);
   const lines = context.wrap
     ? visualLineRanges(
-        context.snapshot.value,
+        text,
         metrics.boundaries,
         metrics.widths,
         context.viewport.width,
         context.wrap === "word",
       )
-    : context.navigation.lines(context.snapshot.value);
+    : context.navigation.lines(text);
   const viewport = clampTextInputViewport(
     context.viewport,
     lines.length,
