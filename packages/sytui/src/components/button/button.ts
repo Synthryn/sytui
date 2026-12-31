@@ -209,6 +209,17 @@ function grownBox(
   return { classes: `${least} ${padding} pb-4 *:translate-y-[0.5lh]`, shifted: true };
 }
 
+/** The box classes of the button: those of its size, grown where `className` lifts the height. */
+function sizeBox(
+  control: Control,
+  className: ButtonProps["className"],
+  pixelLayout: boolean,
+): { classes: string; shifted: boolean } {
+  return lifted(className)
+    ? grownBox(control, pixelLayout)
+    : { classes: `${control.box} ${control.padding}`, shifted: false };
+}
+
 /** `children` with each run of text in an element of its own, so that a class can move it. */
 const asElements = (children: ReactNode): ReactNode =>
   Children.map(children, (child) =>
@@ -262,22 +273,21 @@ export function Button(props: ButtonProps): ReactElement {
   const lost = lostFill(useLostFills(), variant, isDisabled || isPending);
   const look = typeof merged.look === "function" ? merged.look(control) : merged.look;
   const pixelLayout = usePixelLayout();
-  const grown = lifted(merged.className) ? grownBox(control, pixelLayout) : null;
-  const box = grown?.classes ?? `${control.box} ${control.padding}`;
+  const sized = sizeBox(control, merged.className, pixelLayout);
   const resolved = useRenderProps({
     ...merged,
     values,
     defaultClassName:
       look ??
       cn(
-        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${box}${pending}${lost.classes}`,
+        `${buttonVariants({ variant: merged.variant })} ${filled ? FILLED_ROW_FOCUS : focusRing(control)} ${sized.classes}${pending}${lost.classes}`,
         // Joined through `cn` so that it wins over the ring colour of `focusRing`.
         filledRing(control, merged.variant),
       ),
   });
   const { children, ...rest } = resolved;
   const joined = joinedText(children);
-  const label = grown?.shifted === true && look === undefined ? asElements(joined) : joined;
+  const label = sized.shifted && look === undefined ? asElements(joined) : joined;
   const spinner = control.size === "icon" && look === undefined;
   const busy = spinner
     ? createElement(SpinnerGlyph, { className: "flex flex-row" })

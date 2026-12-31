@@ -8,7 +8,8 @@ import type { SemanticEventModifier } from "./host/event-decoder.ts";
 import type { InputModifier } from "./host/input-types.ts";
 import { nativeRecordSuperseded } from "./host/native-input-private.ts";
 import { publicInstanceOf, type DirectHandle, type DirectInstance } from "./react/index.ts";
-import type { PropagatingEvent } from "./direct-interaction-graph.ts";
+import type { DirectInteractionGraph, PropagatingEvent } from "./direct-interaction-graph.ts";
+import { KEY_DOWN_CAPTURE } from "./direct-key-strokes.ts";
 import type {
   DirectKeyEvent,
   DirectModifierKeys,
@@ -83,6 +84,18 @@ export function takeKeyRun(event: object): number {
   if (run === undefined) return 1;
   run.taken = true;
   return run.count;
+}
+
+/** The strokes a handler took as one still pass every capture handler, each on its own. */
+export function replayCapture(
+  graph: DirectInteractionGraph,
+  input: NativeKey,
+  target: DirectInstance,
+  run: KeyRun,
+): void {
+  for (let stroke = run.taken ? 1 : run.count; stroke < run.count; stroke += 1) {
+    graph.dispatch(target.handle.node, KEY_DOWN_CAPTURE, new KeyEvent(input, target));
+  }
 }
 
 const HELD_KEYS: ReadonlySet<string> = new Set([

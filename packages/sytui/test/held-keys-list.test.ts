@@ -12,7 +12,9 @@ async function focusedList(onKeyDownCapture?: () => void) {
   const items = Array.from({ length: COUNT }, (_, index) =>
     h(HarnessItem, { id: `item-${index}`, key: index }, `Item ${index}`),
   );
-  fixture.render(h("view", { onKeyDownCapture }, h(HarnessListBox, { "aria-label": "Items" }, ...items)));
+  fixture.render(
+    h("view", { onKeyDownCapture }, h(HarnessListBox, { "aria-label": "Items" }, ...items)),
+  );
   await fixture.key("Tab");
   const hold = (key: string, count: number): KeyRun => {
     const run = { count, taken: false };

@@ -40,6 +40,7 @@ import {
   KeyEvent,
   keyOf,
   attachKeyRun,
+  replayCapture,
   focusReveals,
   type KeyRun,
   scopeDismissals,
@@ -57,7 +58,6 @@ import {
 } from "./direct-event-records.ts";
 import {
   KEY_DOWN,
-  KEY_DOWN_CAPTURE,
   KEY_UP,
   contextAt,
   tabDirection,
@@ -584,7 +584,7 @@ class Events implements DirectInputHooks {
     if (run !== undefined) attachKeyRun(event, run);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
-    if (run?.taken === true) this.#countRun(input, target, run.count);
+    if (run !== undefined) this.#batch(() => replayCapture(this.#graph, input, target, run));
     this.#links.key(input, target, event.defaultPrevented);
     // A child that stopped Escape keeps it: popping the scope here would leave React drawing a dialog the host thinks is closed.
     const kept =
@@ -637,15 +637,6 @@ class Events implements DirectInputHooks {
   }
 
   /** Tells the global key observers; true when one consumed the stroke. */
-  /** The strokes a handler took as one still pass every capture handler, each on its own. */
-  #countRun(input: NativeKey, target: DirectInstance, count: number): void {
-    this.#batch(() => {
-      for (let stroke = 1; stroke < count; stroke += 1) {
-        this.#graph.dispatch(target.handle.node, KEY_DOWN_CAPTURE, new KeyEvent(input, target));
-      }
-    });
-  }
-
   #observeKey(input: NativeKey, target: DirectInstance | undefined): boolean {
     let consumed = false;
     this.#batch(() =>

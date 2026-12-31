@@ -375,20 +375,31 @@ const rowsOf = async (
   size: (typeof SIZES)[number],
   renderer: "cell" | "kitty",
   lines: number,
-  className?: string,
+  className = "",
 ): Promise<number> => {
   const words = Array.from({ length: lines }, (_, index) => line(index === 0 ? "A" : "B"));
   await mount(
     h(
       "div",
       { className: "flex flex-col items-start pt-4" },
-      h(Button, { size, ...(className === undefined ? {} : { className }) }, h("div", { className: "flex flex-col" }, ...words)),
+      h(Button, { size, className }, h("div", { className: "flex flex-col" }, ...words)),
     ),
     { renderer, columns: 30, rows: 12 },
   );
   const { height } = boxOf("button");
   await unmountAll();
   return height;
+};
+
+/** Where a button stands around terminal text of the pixel route. */
+const boxFor = async (label: string, className = "") => {
+  await mount(
+    h("div", { className: "flex flex-col items-start" }, h(Button, { className }, label)),
+    { renderer: "kitty", columns: 30, rows: 12 },
+  );
+  const box = boxOf("button");
+  await unmountAll();
+  return box;
 };
 
 describe('Button with className="h-auto"', () => {
@@ -417,15 +428,6 @@ describe('Button with className="h-auto"', () => {
 
   it("stands where the plain button does around terminal text, and grows", async () => {
     vi.spyOn(rootContext, "useDrawing").mockReturnValue("mixed");
-    const boxFor = async (label: string, className?: string) => {
-      await mount(
-        h("div", { className: "flex flex-col items-start" }, h(Button, className === undefined ? {} : { className }, label)),
-        { renderer: "kitty", columns: 30, rows: 12 },
-      );
-      const box = boxOf("button");
-      await unmountAll();
-      return box;
-    };
     expect(await boxFor("Go", "h-auto")).toEqual(await boxFor("Go"));
     expect(await boxFor("Go\nOn", "h-auto whitespace-pre")).toMatchObject({ row: 1, height: 3 });
   });
