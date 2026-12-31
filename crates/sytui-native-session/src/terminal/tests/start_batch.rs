@@ -28,6 +28,8 @@ pub(super) fn answer_as(
         if ignored.is_some_and(|ignored| query.strip_prefix('[') == Some(ignored)) {
         } else if query == "[>q" {
             write!(replies, "\x1bP>|{name}\x1b\\").expect("reply");
+        } else if query == "[>c" {
+            replies.push_str("\x1b[>1;4000;29c");
         } else if query == "[c" {
             replies.push_str("\x1b[?62;52c");
         } else if let Some(position) = query.strip_prefix('[').and_then(|q| q.strip_suffix('H')) {

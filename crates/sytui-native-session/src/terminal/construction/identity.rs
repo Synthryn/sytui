@@ -191,6 +191,27 @@ impl NativeTerminal {
                 std::mem::take(&mut self.graphics).with_virtual_placements_on_upload(true);
         }
         self.rule_out_pictures();
+        self.ask_kitty_features()
+    }
+
+    /// Writes the feature questions as soon as the terminal is known not to print them.
+    fn ask_kitty_features(&mut self) -> BindingResult<()> {
+        // tmux answers no feature question, and a terminal that printed one would keep it.
+        if self.prints_apc || self.behind_tmux || !self.graphics_route.allows_graphics_probe() {
+            return Ok(());
+        }
+        let Some(mut query) = self.identity.feature_query() else { return Ok(()) };
+        // As with the other later questions, none where every question is answered by itself.
+        let fence = !self.answers_every_question();
+        if fence {
+            query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+        }
+        let envelope = KittyFrameEnvelope::new(query);
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
+        if fence {
+            self.track_da1(None);
+        }
         Ok(())
     }
 
