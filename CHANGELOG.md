@@ -259,6 +259,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A `Link`, `<a href>` or Markdown link without a handler of its own opens an http, https or mailto address on a click or Enter, not over SSH; `run({ openLinks: false })` turns it off.
 - A Markdown link whose address is refused shows the address after its label.
 - A `StrictMode` deeper than the app's top element no longer makes the whole app strict.
+- A fast scroll in a windowed list mounts further ahead, so fewer blank rows show.
 
 #### Terminals, input and settings
 
@@ -278,6 +279,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - The app draws ASCII where the locale is `C`, `POSIX` or names another character set than UTF-8.
 - Programs in a terminal pane can no longer send control sequences as raw 8-bit C1 bytes; the `ESC` forms work as before.
 - An `@import` other than `tailwindcss` is skipped and logged instead of stopping the app.
+- On a non-Latin layout, `shortcutKey` names the US key for a plain letter too, where the terminal names it.
 
 #### Packaging and documentation
 
@@ -329,6 +331,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Wheel: one notch scrolls three rows, the wheel stays with popovers, menus and toasts, a long table with a sticky header settles, and the wheel scrolls with mouse capture off.
 - Selections copy the source text (tabs, soft-wrapped lines, list markers, table cells, no drawn lines), a single-cell click neither replaces the clipboard nor takes Ctrl+C, a drag past a scroll edge scrolls, Markdown paragraphs and tall text can be selected, a double click selects a word with pictures, and new selection colours apply at once.
 - The clipboard helper reads text copied by `xclip` or `xsel`, a read can name the app (`appName`), an unanswered probe no longer turns reads off, and reading while the terminal is lent says `SYTUI_CLIPBOARD_UNAVAILABLE`.
+- `useApp().chordPending` and the `onKeyDownCapture` and `onKeyUpCapture` element props are in the types.
 
 #### Terminal panes
 
