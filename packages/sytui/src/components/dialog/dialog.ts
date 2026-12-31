@@ -61,7 +61,7 @@ export interface DialogProps extends RenderProps<DialogRenderProps> {
 /** Slot context of `Dialog`: a trigger can supply its props. */
 export const DialogContext = createSlotContext<DialogProps, DirectHandle>();
 
-const DIALOG_CLASS_NAME = "flex flex-col gap-[16px] p-[24px] min-h-0";
+const DIALOG_CLASS_NAME = "flex flex-col gap-[16px] px-[24px] py-[16px] min-h-0";
 /**
  * Between a `DialogHeader` and a `DialogFooter` the rest scrolls and they stay. The margin and
  * padding keep a focus ring at the edge from being cut off.
