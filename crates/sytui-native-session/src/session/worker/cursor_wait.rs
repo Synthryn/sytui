@@ -118,7 +118,7 @@ pub(super) mod tests {
         })
     }
 
-    fn input(event: InputEvent) -> PendingWork {
+    pub(in super::super) fn input(event: InputEvent) -> PendingWork {
         PendingWork::Input(PendingInput {
             protocol_event: None,
             record: TerminalInputEvent {
