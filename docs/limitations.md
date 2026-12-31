@@ -118,9 +118,8 @@ or 11 columns. Without a reported size a column is 8.
   `advanced.resizeScrollback: "rebuild"` the footer can stand higher up, and there a line can still be lost
   while the text cursor is in the first column, as in an empty field with nothing before it. Put a prompt
   or a space before the field.
-- **WezTerm and Kitty.** When the window gets narrower and wide again before the program hears of either
-  width, a line printed in between can be lost, as neither terminal tells what it has joined. After a
-  resize right behind a print, rows of the old footer can stay above the new one.
+- **WezTerm and Kitty.** After a resize right behind a print, rows of the old footer can stay above the
+  new one.
 - **Rex.** Rex gets pictures from version 1.0.1 on, the oldest one seen to draw them right; an older
   one, or one that does not say its version, stays on cells unless `SYTUI_GRAPHICS=kitty` asks for
   pixels. The Rex server answers for itself, also while no window shows the session; a window opened
