@@ -9,6 +9,8 @@ use crate::ChildVtStyle;
 
 /// Styles the table holds before unused ones are first looked for.
 const FIRST_COMPACTION: usize = 4_096;
+/// Up to this many styles, comparing each is faster than hashing one. Most programs use fewer.
+const COMPARED_STYLES: usize = 16;
 
 #[cfg(test)]
 thread_local! {
@@ -51,6 +53,11 @@ impl ChildVtModel {
     /// `None` means every slot is on screen or in use, so the previous style stays. The default
     /// limit has more slots than there are cells, so only a smaller one can get there.
     pub(super) fn intern_style(&mut self, style: ChildVtStyle) -> Option<ChildVtStyleId> {
+        if self.styles.len() <= COMPARED_STYLES
+            && let Some(place) = self.styles.iter().rposition(|known| *known == style)
+        {
+            return Some(ChildVtStyleId(place));
+        }
         let hash = self.style_index.hasher.hash_one(&style.params);
         if let Some(&place) = self.style_index.places.get(&hash)
             && self.styles[place] == style
