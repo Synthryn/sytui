@@ -152,8 +152,15 @@ impl SplitFooter {
         }
         let mut out = Vec::with_capacity(frame.len() + 64);
         self.settle(&mut out, size);
-        self.home(&mut out, size.1);
         let height = self.height(size.1);
+        let feeds = self.feeds_down(size.1);
+        if complete.is_some() && feeds {
+            // The frame itself brings back rows the screen has dropped.
+            bytes::to_top(&mut out, self.cursor.row);
+            self.cursor = Cell::default();
+        } else {
+            self.home(&mut out, size.1);
+        }
         self.painted.resize_with(usize::from(height), PaintedRow::default);
         let body = match complete {
             Some(rest) => {
@@ -167,7 +174,7 @@ impl SplitFooter {
             None => frame,
         };
         out.extend_from_slice(NO_AUTOWRAP);
-        let drawn = bytes::relative(&mut out, body, &mut self.painted);
+        let drawn = bytes::relative(&mut out, body, &mut self.painted, feeds);
         self.cursor = drawn.cursor;
         for row in &mut self.painted {
             row.cut(size.0);
@@ -182,14 +189,23 @@ impl SplitFooter {
         self.repaint = false;
         if caret == Some(true) && !drawn.clipped {
             self.caret = Some(self.cursor);
+            if feeds {
+                drawn.pass_foot(&mut out, height - 1);
+            }
             self.hold_last_row(&mut out, size.1);
-            self.hold_foot(&mut out, size.1);
+            if !feeds {
+                self.hold_foot(&mut out, size.1);
+            }
         } else {
             // A frame that does not touch the caret, such as an empty one, leaves it where it is.
             self.caret = self.caret.filter(|_| caret.is_none() && complete.is_none());
-            bytes::to_top(&mut out, self.cursor.row);
-            self.cursor = Cell::default();
-            self.park(&mut out);
+            if feeds {
+                self.park_from(&mut out, height, true);
+            } else {
+                bytes::to_top(&mut out, self.cursor.row);
+                self.cursor = Cell::default();
+                self.park(&mut out, false);
+            }
         }
         out
     }
@@ -216,6 +232,9 @@ impl SplitFooter {
             return out;
         }
         self.settings.rows = previous;
+        if self.reflow == Reflow::Tmux {
+            self.check.note_new_height();
+        }
         out.extend_from_slice(BEGIN_SYNCHRONIZED);
         self.settle(&mut out, size);
         self.home(&mut out, size.1);
@@ -315,7 +334,7 @@ impl SplitFooter {
             self.clear_below(&mut out);
             bytes::print_lines(&mut out, lines, &self.background);
             let bottom = self.at_bottom || !self.settings.anchor_cursor;
-            bytes::reserve(&mut out, height, bottom);
+            self.make_rows(&mut out, height, bottom);
             self.check.note_new_rows();
             self.at_bottom = bottom;
             self.below = None;
@@ -539,7 +558,10 @@ impl NativeTerminal {
                 footer.check.pay_frame();
                 let asks = footer.asks();
                 let bytes = cut::joined(rest, footer.frame(size, frame));
-                return footer.checked(bytes, asks, told, now);
+                let asks = asks || footer.asks();
+                let mut bytes = footer.checked(bytes, asks, told, now);
+                footer.probe(&mut bytes, size.1, told, now);
+                return bytes;
             }
             footer.check.owe_frame();
             // Laid out for a size the terminal no longer has: it would be drawn over rows the
@@ -652,10 +674,10 @@ impl NativeTerminal {
             let rest = footer.take_rest(size);
             let asked = footer.asks();
             let mut bytes = operation(footer, size);
-            if !bytes.is_empty() {
-                footer.park(&mut bytes);
-            }
             let asks = asked || footer.asks();
+            if !bytes.is_empty() {
+                footer.park(&mut bytes, !asks);
+            }
             let bytes = footer.checked(cut::joined(rest, bytes), asks, told, now);
             terminal.write_split_bytes(bytes, cancel)
         })

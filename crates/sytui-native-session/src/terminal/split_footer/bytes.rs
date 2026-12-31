@@ -36,12 +36,16 @@ pub(super) fn to_top(out: &mut Vec<u8>, row: u16) {
 /// screen ends first, and leave the cursor on the first of them. `bottom` then drops them to the
 /// foot of the screen.
 pub(super) fn reserve(out: &mut Vec<u8>, rows: u16, bottom: bool) {
-    let below = u32::from(rows.saturating_sub(1));
-    out.extend(std::iter::repeat_n(b'\n', below as usize));
+    make_rows(out, rows, bottom);
+    csi(out, u32::from(rows.saturating_sub(1)), 'A');
+}
+
+/// As [`reserve`], and stay on the last of them.
+pub(super) fn make_rows(out: &mut Vec<u8>, rows: u16, bottom: bool) {
+    out.extend(std::iter::repeat_n(b'\n', usize::from(rows.saturating_sub(1))));
     if bottom {
         csi(out, EDGE, 'B');
     }
-    csi(out, below, 'A');
     out.push(b'\r');
 }
 
@@ -267,6 +271,22 @@ pub(super) struct Placed {
     pub(super) cursor: Cell,
     /// The frame's last cursor address is below the footer, so the cursor is not on it.
     pub(super) clipped: bool,
+    /// The bytes of the frame's last move and the row it started on, where nothing is drawn after it.
+    last_move: Option<(std::ops::Range<usize>, u16)>,
+}
+
+impl Placed {
+    /// Have the way from the last thing drawn to the cursor lead over `foot`, the footer's last row.
+    /// Line feeds bring that back where the screen has dropped it, and the way up from there ends on
+    /// the row the cursor counts as being on.
+    pub(super) fn pass_foot(&self, out: &mut Vec<u8>, foot: u16) {
+        let (range, from) =
+            self.last_move.clone().unwrap_or((out.len()..out.len(), self.cursor.row));
+        let mut way = vec![b'\n'; usize::from(foot - from)];
+        csi(&mut way, u32::from(foot - self.cursor.row), 'A');
+        csi(&mut way, u32::from(self.cursor.column) + 1, 'G');
+        out.splice(range, way);
+    }
 }
 
 /// Append `frame` with its absolute cursor addresses (`CSI row ; column H`) turned into moves
@@ -274,11 +294,18 @@ pub(super) struct Placed {
 ///
 /// `painted` holds one entry for each footer row: what is written on it so far. A frame laid
 /// out for a taller footer draws nothing below the last of them, where it would land on rows that
-/// are not the footer's.
-pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [PaintedRow]) -> Placed {
+/// are not the footer's. `feeds` goes down with line feeds, which also get to rows the screen has
+/// dropped.
+pub(super) fn relative(
+    out: &mut Vec<u8>,
+    frame: &[u8],
+    painted: &mut [PaintedRow],
+    feeds: bool,
+) -> Placed {
     let mut cell = Cell::default();
     let mut column = 0_u16;
     let mut clipped = false;
+    let mut last_move = None;
     let mut index = 0;
     while index < frame.len() {
         let rest = &frame[index..];
@@ -296,7 +323,10 @@ pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [PaintedRo
                 if clipped {
                     continue;
                 }
-                if row > cell.row {
+                let start = out.len();
+                if row > cell.row && feeds {
+                    out.extend(std::iter::repeat_n(b'\n', usize::from(row - cell.row)));
+                } else if row > cell.row {
                     csi(out, u32::from(row - cell.row), 'B');
                 } else {
                     csi(out, u32::from(cell.row - row), 'A');
@@ -306,6 +336,7 @@ pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [PaintedRo
                 } else {
                     csi(out, u32::from(at) + 1, 'G');
                 }
+                last_move = Some((start..out.len(), cell.row));
                 cell = Cell { row, column: at };
                 column = at;
                 continue;
@@ -322,6 +353,7 @@ pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [PaintedRo
             if clipped {
                 continue;
             }
+            last_move = None;
             let columns = sized_width(sized);
             painted[usize::from(cell.row)].fill(usize::from(column), usize::from(columns), true);
             column = column.saturating_add(columns);
@@ -329,12 +361,13 @@ pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8], painted: &mut [PaintedRo
             if clipped {
                 continue;
             }
+            last_move = None;
             let text = String::from_utf8_lossy(token);
             column = column.saturating_add(painted[usize::from(cell.row)].write(column, &text));
         }
         out.extend_from_slice(token);
     }
-    Placed { cursor: cell, clipped }
+    Placed { cursor: cell, clipped, last_move }
 }
 
 /// Bytes of the control sequence, command string, or run of text that `rest` starts with.

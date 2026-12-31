@@ -62,6 +62,7 @@ impl SplitFooter {
             None => self.settle(&mut out, size),
         }
         self.place(size);
+        self.check.note_move();
         self.swap_kept_lines(replaced.len(), fresh);
         self.check.pass_blank_rows();
         if self.reflow == Reflow::Tmux {
@@ -114,6 +115,7 @@ impl SplitFooter {
         let bottom = !self.settings.anchor_cursor;
         bytes::reserve(&mut out, self.height(size.1), bottom);
         self.place(size);
+        self.check.note_move();
         self.pushed = 0;
         self.at_bottom = bottom;
         self.below = None;

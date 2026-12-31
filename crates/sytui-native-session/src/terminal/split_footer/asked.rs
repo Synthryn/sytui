@@ -6,20 +6,26 @@
 //! answers in the order it reads, so a question at each end of a write tells both: the size it was
 //! read at, and whether that changed on the way. Nothing else is drawn before the answers are in.
 //!
-//! Every write on the main screen asks, that of a footer at rest and a print under an open menu too: a
-//! pane that got narrower has wrapped the footer, and lines printed then are among its rows. One write
-//! goes up to the footer's top once and only down from there, so a write that is read at two sizes
-//! erases no line itself.
+//! Only a write in doubt asks: one that puts the footer in a new place or gives it another height, and
+//! all of them once the app was told a new size, until both answers are that size. Others wait for
+//! nothing, or a print every few milliseconds would keep a slow terminal from ever showing a key.
+//! Frames of a footer that may not fit a shorter pane carry a probe now and then: a question nothing
+//! waits for, whose answer only tells that there is a doubt.
+//! One write goes up to the footer's top once and only down from there, so a write that is read at two
+//! sizes erases no line itself.
 //!
 //! A write that puts the footer in a new place also asks for the cursor's row where it has cleared what
 //! was there. How many blank rows that leaves above the footer is measured so and not worked out from
 //! how the rows of the old one were wrapped: they are deleted later, and one too many is a printed line.
+
+mod probe;
 
 use sytui_terminal::TerminalPlatform;
 
 use super::bytes::{self, PaintedRow};
 use super::place::Since;
 use super::{Above, NativeTerminal, NativeTerminalBackend, Reflow, SplitFooter};
+use probe::Probe;
 
 type Size = (u16, u16);
 
@@ -91,10 +97,24 @@ enum Answers {
     Ended,
 }
 
+/// Whether the footer may be somewhere else than the last answers told.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, PartialOrd, Ord)]
+enum Doubt {
+    #[default]
+    None,
+    /// It has moved since.
+    Moved,
+    /// The app was told another size, and the footer has not been looked for since.
+    Resized,
+}
+
 /// What tmux was asked about its size, and what it said.
 #[derive(Clone, Debug, Default)]
 pub(super) struct SizeCheck {
     asked: Option<Asked>,
+    /// Its answer comes before all others.
+    probe: Option<Probe>,
+    probe_due_ms: u64,
     /// Answers to come that nobody waits for.
     owed: usize,
     answers: Answers,
@@ -105,8 +125,7 @@ pub(super) struct SizeCheck {
     owes_frame: bool,
     /// The last write took rows of the footer to be off a screen of the size it was made for.
     hides_rows: bool,
-    /// The app was told another size, and the footer has not been looked for since.
-    resized: bool,
+    doubt: Doubt,
     drawn: Drawn,
     blank: Option<Blank>,
     /// Columns written on each of its rows up to the last write, at most.
@@ -132,7 +151,20 @@ impl SizeCheck {
     }
 
     pub(super) const fn note_resize(&mut self) {
-        self.resized = true;
+        self.doubt = Doubt::Resized;
+    }
+
+    /// The footer is put in a new place.
+    pub(super) fn note_move(&mut self) {
+        self.doubt = self.doubt.max(Doubt::Moved);
+    }
+
+    /// The footer gets another height. One that changes with every print would be asked about all the
+    /// time, so a frame that was left out for the last answers comes first.
+    pub(super) fn note_new_height(&mut self) {
+        if !self.owes_frame {
+            self.note_move();
+        }
     }
 
     /// The blank rows the last write left are not right above the footer.
@@ -169,6 +201,7 @@ impl SizeCheck {
 
     /// Put the questions around `bytes`, which go out at `now_ms`.
     fn ask(&mut self, bytes: &[u8], told: Size, now_ms: u64) -> Vec<u8> {
+        self.forget_lost_probe(now_ms);
         let mut out = Vec::with_capacity(bytes.len() + 2 * QUESTION.len());
         let asked = self.asked.get_or_insert_with(|| {
             out.extend_from_slice(QUESTION);
@@ -196,9 +229,8 @@ impl SizeCheck {
     }
 
     /// The terminal took only the first `taken` of `bytes`: a question in the others is not out, and
-    /// goes with the end of what is still to be sent.
+    /// goes with the end of what is still to be sent. A probe does not.
     pub(super) fn cut(&mut self, bytes: &[u8], taken: usize) {
-        let Some(asked) = &mut self.asked else { return };
         let unsent = bytes
             .windows(QUESTION.len())
             .enumerate()
@@ -207,6 +239,10 @@ impl SizeCheck {
         if unsent == 0 {
             return;
         }
+        let Some(asked) = &mut self.asked else {
+            self.probe = None;
+            return;
+        };
         asked.open = asked.open.saturating_sub(unsent);
         asked.whole = false;
         if asked.open == 0 && asked.first.is_none() {
@@ -223,6 +259,10 @@ pub(super) fn is_question(piece: &[u8]) -> bool {
 impl SplitFooter {
     /// Whether a write asks the terminal for its size.
     pub(super) fn asks(&self) -> bool {
+        self.check.doubt != Doubt::None && self.may_ask()
+    }
+
+    fn may_ask(&self) -> bool {
         self.reflow == Reflow::Tmux
             && self.overlay.as_ref().is_none_or(|overlay| {
                 let main = &overlay.main.check;
@@ -311,10 +351,23 @@ impl SplitFooter {
         told: Size,
         now_ms: u64,
     ) -> Vec<u8> {
-        if bytes.is_empty() || !(asks || self.check.asked.is_some()) {
+        if bytes.is_empty() {
+            return bytes;
+        }
+        if !(asks || self.check.asked.is_some()) {
+            self.forget_what_was_drawn();
             return bytes;
         }
         self.check.ask(&bytes, told, now_ms)
+    }
+
+    /// The answers to come are not about the last write.
+    fn forget_what_was_drawn(&mut self) {
+        self.check.hides_rows = false;
+        self.check.drawn = Drawn::Changes;
+        if let Some(overlay) = &mut self.overlay {
+            overlay.main.forget_what_was_drawn();
+        }
     }
 
     /// The questions around the last write were answered with `first` and `last`, and the one for the
@@ -492,7 +545,7 @@ impl NativeTerminal {
         let size = self.live_dimensions();
         self.terminal_dimensions() == size
             && self.split_footer.as_ref().is_some_and(|footer| {
-                footer.check.resized
+                footer.check.doubt == Doubt::Resized
                     && footer.stays_at_the_foot()
                     && !footer.check.waits()
                     && footer.placed.is_some()
@@ -505,7 +558,7 @@ impl NativeTerminal {
         let cancel = std::sync::Arc::clone(&self.cancel);
         // Tried once: a terminal that refuses it is not to be asked again and again.
         if let Some(footer) = &mut self.split_footer {
-            footer.check.resized = false;
+            footer.check.doubt = Doubt::Moved;
         }
         self.retire_footer_graphics(&cancel);
         let found = self.footer_operation(&cancel, |footer, size| {
@@ -577,9 +630,12 @@ impl NativeTerminal {
         }
     }
 
-    /// Whether the app is closing and did not wait for all answers.
-    pub(in crate::terminal) fn footer_answers_are_late(&self) -> bool {
-        self.split_footer.as_ref().is_some_and(|footer| footer.check.answers == Answers::Ended)
+    /// Whether the terminal has answered such questions. How long it takes by now is only known where
+    /// one was asked a moment ago, and most writes ask nothing.
+    pub(in crate::terminal) fn footer_was_answered(&self) -> bool {
+        self.split_footer.as_ref().is_some_and(|footer| {
+            !matches!(footer.check.answers, Answers::Unknown | Answers::Never)
+        })
     }
 
     /// Let `ms` go by, and what is due then happen.
@@ -593,6 +649,7 @@ impl NativeTerminal {
     pub(in crate::terminal) fn forget_footer_questions(&mut self) {
         if let Some(footer) = &mut self.split_footer {
             footer.check.asked = None;
+            footer.check.probe = None;
             footer.check.owed = 0;
             footer.forget_blank_rows();
         }
@@ -610,6 +667,10 @@ impl NativeTerminal {
         let now = self.runtime_now_ms();
         let told_now = self.told_dimensions();
         let Some(footer) = self.footer_mut() else { return false };
+        if let Some(probe) = footer.check.probe.take() {
+            footer.probed(probe, size, told_now, now);
+            return true;
+        }
         let check = &mut footer.check;
         if check.answers != Answers::Ended {
             check.answers = Answers::Now;
@@ -630,6 +691,11 @@ impl NativeTerminal {
         check.pane = (size != told && told == told_now).then_some((size, told));
         check.look_again_ms = check.pane.map(|_| now.saturating_add(LOOK_AGAIN_MS));
         footer.answered(first, size, row, drawn);
+        if first == size && size == told_now && footer.stands(size) {
+            footer.check.doubt = Doubt::None;
+        } else {
+            footer.check.note_move();
+        }
         let above_footer = footer.cursor_above > 0;
         if footer.check.owes_frame && footer.check.pane.is_none() {
             self.ask_for_repaint();

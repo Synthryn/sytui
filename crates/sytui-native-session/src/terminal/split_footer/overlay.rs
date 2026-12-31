@@ -113,7 +113,7 @@ impl SplitFooter {
         } else {
             // A shorter screen drops the rows below the cursor, also from the main one.
             self.bring_back_rows(out, size.1);
-            self.park(out);
+            self.park(out, true);
             let main = Box::new(self.clone());
             self.overlay = Some(Overlay { main, peak: rows, growths: 0 });
         }
