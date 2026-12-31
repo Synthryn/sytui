@@ -1,4 +1,7 @@
+import { ansi16Entry, colorForContrast } from "../../core/style-contrast.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { useDrawing, useFewColors, useNoColor } from "../../react/root-context.ts";
+import { useThemeValues } from "../../theme-provider/theme-colors.ts";
 
 /**
  * Cells in 16 colours, where the quiet fills (`secondary`, `muted`, `accent`, `hover`) round to the
@@ -17,13 +20,37 @@ export const LOST_HOVER =
   "data-[hovered]:underline data-[pressed]:underline data-[pressed]:font-bold";
 
 /**
- * The states of a row where its fills are lost: a selected one is inverted, as without colour, but
- * not under the focus fill, and a focused one is underlined, or in a light theme its black fill
- * would read as the selected row's.
+ * A selected row whose own fill is lost takes the border's colour across its whole box. Focus keeps
+ * its fill, and a line tells a selected row under it from the others.
  */
-const LOST_ROW = `${LOST_HOVER} data-[selected]:inverse data-[focus-visible]:underline data-[selected]:data-[focus-visible]:[text-inverse:normal]`;
+const SELECTED_FILL =
+  "data-[selected]:bg-border data-[selected]:data-[hovered]:bg-border data-[selected]:data-[pressed]:bg-border data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[hovered]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:underline";
 
-/** A row's classes: `base`, and the marks of its states where their fills are lost. */
+/** A selection fill and the surfaces that rows with it stand on. */
+const SELECTIONS = {
+  page: ["--color-accent", "--color-background", "--color-card", "--color-popover"],
+  sidebar: ["--color-sidebar-accent", "--color-sidebar"],
+} as const;
+
+/** Whether the theme's selection fill is the entry of a surface behind it, or cannot be told. */
+function fallen(values: string): boolean {
+  const [fill, ...surfaces] = values.split("\n").map((value) => {
+    const color = colorForContrast(value);
+    return color === null ? null : ansi16Entry(color);
+  });
+  return fill === null || fill === undefined || surfaces.includes(fill);
+}
+
+/** The classes that mark the states of a row where their fills are lost; empty elsewhere. */
+export function useRowMarks(selection: keyof typeof SELECTIONS = "page"): string {
+  const lost = useLostFills();
+  const values = useThemeValues(SELECTIONS[selection]);
+  if (!lost) return "";
+  return fallen(values) ? `${LOST_HOVER} ${SELECTED_FILL}` : LOST_HOVER;
+}
+
+/** A row's classes: `base`, and the marks of `useRowMarks`. */
 export function useRowClassName(base: string): string {
-  return useLostFills() ? `${base} ${LOST_ROW}` : base;
+  const marks = useRowMarks();
+  return marks === "" ? base : cn(base, marks);
 }

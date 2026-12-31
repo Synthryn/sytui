@@ -3,16 +3,19 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Badge } from "../../src/components/badge/index.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { Chip } from "../../src/components/chip/index.ts";
+import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
 import { Keyboard } from "../../src/components/keyboard/index.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
 import { Markdown } from "../../src/components/markdown/index.ts";
 import { Menu, MenuItem } from "../../src/components/menu/index.ts";
-import { componentThemeCss } from "../../src/components/shared/tokens.ts";
+import { componentThemeCss, DEFAULT_COMPONENT_THEME } from "../../src/components/shared/tokens.ts";
 import { SidebarItem } from "../../src/components/sidebar/index.ts";
 import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
+import { Tree, TreeItem, TreeItemContent } from "../../src/components/tree/index.ts";
 import type { DirectHandle } from "../../src/react/index.ts";
-import { mount, unmountAll } from "./support.ts";
+import type { TerminalCell } from "../../src/testing.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const TRUE = {
   columns: 60,
@@ -45,6 +48,16 @@ const FILLED: readonly (readonly [string, ReactElement, string])[] = [
   ],
 ];
 
+/** The cell at the end of the row that says `label`, right of its text. */
+const rowEnd = (view: Mounted, label: string): TerminalCell => {
+  const row = view
+    .frame()
+    .split("\n")
+    .findIndex((line) => line.includes(label));
+  return view.cellAt(row, 17);
+};
+const onPage = (rows: ReactElement): ReactElement =>
+  h("div", { className: "bg-background w-[20ch] flex flex-col" }, rows);
 describe("quiet fills in sixteen colors", () => {
   afterEach(unmountAll);
 
@@ -76,7 +89,7 @@ describe("quiet fills in sixteen colors", () => {
     expect(view.frame()).not.toContain("[");
   });
 
-  it.each([
+  const ROWS: readonly (readonly [string, ReactElement])[] = [
     [
       "menu",
       h(
@@ -96,33 +109,87 @@ describe("quiet fills in sixteen colors", () => {
       ),
     ],
     [
-      "sidebar",
-      column(h(SidebarItem, null, "Open"), h(SidebarItem, { "aria-current": "page" }, "Rename")),
+      "grid list",
+      h(
+        GridList,
+        { "aria-label": "Files", selectionMode: "single", defaultSelectedKeys: ["b"] },
+        h(GridListItem, { id: "a", textValue: "Open" }, "Open"),
+        h(GridListItem, { id: "b", textValue: "Rename" }, "Rename"),
+      ),
     ],
-  ])("inverts the selected row of a %s, and no other", async (_name, rows) => {
-    const view = await mount(rows, SIXTEEN);
-    expect(view.cell("Rename").inverse).toBe(true);
-    expect(view.cell("Open").inverse).toBe(false);
+    [
+      "tree",
+      h(
+        Tree,
+        { "aria-label": "Files", selectionMode: "single", defaultSelectedKeys: ["b"] },
+        h(TreeItem, { id: "a", textValue: "Open" }, h(TreeItemContent, null, "Open")),
+        h(TreeItem, { id: "b", textValue: "Rename" }, h(TreeItemContent, null, "Rename")),
+      ),
+    ],
+    [
+      "sidebar",
+      column(
+        h(SidebarItem, { className: "w-[20ch]" }, "Open"),
+        h(SidebarItem, { "aria-current": "page", className: "w-[20ch]" }, "Rename"),
+      ),
+    ],
+  ];
+
+  /** Fills that sixteen colors round to the page behind them, as in a light theme. */
+  const FALLEN = {
+    ...SIXTEEN,
+    tailwind: {
+      theme: componentThemeCss({
+        ...DEFAULT_COMPONENT_THEME,
+        "--color-accent": "#1c1c22",
+        "--color-sidebar-accent": "#2a2a2e",
+      }),
+    },
+  } as const;
+
+  it.each(ROWS)("fills the whole selected row of a %s where its fill is lost", async (_n, rows) => {
+    const view = await mount(onPage(rows), FALLEN);
+    expect(rowEnd(view, "Rename").background).not.toEqual(rowEnd(view, "Open").background);
+    expect(view.cell("Rename").inverse).toBe(false);
+  });
+
+  it.each(ROWS)("keeps the theme's fill of a %s where it stands out", async (_n, rows) => {
+    const view = await mount(onPage(rows), SIXTEEN);
+    const selected = rowEnd(view, "Rename").background;
+    expect(selected).not.toEqual(rowEnd(view, "Open").background);
+    await view.unmount();
+    const full = await mount(onPage(rows), {
+      ...SIXTEEN,
+      styleEnvironment: { colorDepth: "ansi256" },
+    });
+    expect(rowEnd(full, "Rename").background).not.toEqual(rowEnd(full, "Open").background);
   });
 
   it("keeps hover, selection and focus of a row apart", async () => {
     const view = await mount(
-      h(
-        ListBox,
-        { "aria-label": "Files", selectionMode: "single", defaultSelectedKeys: ["b"] },
-        h(ListBoxItem, { id: "a" }, "Open"),
-        h(ListBoxItem, { id: "b" }, "Rename"),
-        h(ListBoxItem, { id: "c" }, "Delete"),
+      onPage(
+        h(
+          ListBox,
+          { "aria-label": "Files", selectionMode: "single", defaultSelectedKeys: ["b"] },
+          h(ListBoxItem, { id: "a" }, "Open"),
+          h(ListBoxItem, { id: "b" }, "Rename"),
+          h(ListBoxItem, { id: "c" }, "Delete"),
+        ),
       ),
-      SIXTEEN,
+      FALLEN,
     );
+    const rest = rowEnd(view, "Open").background;
+    const selected = rowEnd(view, "Rename").background;
+    expect(selected).not.toEqual(rest);
     await view.user.hover(view.getByText("Delete"));
-    expect(view.cell("Delete")).toMatchObject({ underline: true, inverse: false });
-    expect(view.cell("Open")).toMatchObject({ underline: false, inverse: false });
-    expect(view.cell("Rename")).toMatchObject({ underline: false, inverse: true });
-    // The focus fill shows on the selected row too: inverting it would take the fill away.
+    expect(view.cell("Delete").underline).toBe(true);
+    expect(view.cell("Open").underline).toBe(false);
+    // The selected row under focus takes the focus fill, and stays apart by its line and weight.
     await view.user.keyboard("{Tab}");
-    expect(view.cell("Rename")).toMatchObject({ underline: true, inverse: false });
+    const focused = rowEnd(view, "Rename").background;
+    expect(focused).not.toEqual(selected);
+    expect(focused).not.toEqual(rest);
+    expect(view.cell("Rename")).toMatchObject({ underline: true, bold: true });
   });
 
   it("gives inline code a fill that stands on the page", async () => {

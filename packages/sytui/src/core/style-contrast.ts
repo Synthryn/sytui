@@ -135,6 +135,28 @@ export function assessThemeContrast(
   return Object.freeze(results);
 }
 
+/**
+ * The entry of the sixteen a terminal of 16 colours draws `color` as. The same rule as the engine's
+ * `nearest_ansi16` (crates/sytui-engine-frame/src/render/color.rs): a colour with a hue keeps it.
+ */
+export function ansi16Entry({ red, green, blue }: Rgb): number {
+  const least = Math.min(red, green, blue);
+  const span = Math.max(red, green, blue) - least;
+  const share = (channel: number, part: number): number =>
+    (channel - least) * part >= span ? 1 : 0;
+  // Orange and brown are shades of yellow there.
+  const brown = red > green && green > blue;
+  const hue = share(red, 2) | (share(green, brown ? 3 : 2) << 1) | (share(blue, 2) << 2);
+  let best = 0;
+  let nearest = Number.POSITIVE_INFINITY;
+  for (const [index, entry] of ANSI16_COLORS.entries()) {
+    if (span >= 72 && index !== hue && index !== (hue | 8)) continue;
+    const distance = (red - entry.red) ** 2 + (green - entry.green) ** 2 + (blue - entry.blue) ** 2;
+    if (distance < nearest) [best, nearest] = [index, distance];
+  }
+  return best;
+}
+
 /** The channels of a CSS or terminal colour; `alpha` is 0 to 1. `null` when not known. */
 export function colorForContrast(value: string): Rgba | null {
   const normalized = value.trim().toLowerCase();
