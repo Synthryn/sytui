@@ -1,18 +1,10 @@
-import {
-  appendFileSync,
-  closeSync,
-  constants,
-  existsSync,
-  openSync,
-  writeFileSync,
-  writeSync,
-} from "node:fs";
-import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { setImmediate } from "node:timers/promises";
 
 import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h, useState } from "react";
+import { fillTerminal } from "./support/fill-terminal.mjs";
 import { until } from "./support/until.mjs";
 
 // Progress goes to a test-owned sidecar file because the terminal itself is
@@ -50,7 +42,7 @@ function Screen() {
 }
 // `prefilled` leaves the terminal's output queue full while the app starts, as a reader that
 // stalls under load does: the startup mode writes then meet a terminal that cannot take a byte.
-if (mode === "prefilled") fillTerminal();
+if (mode === "prefilled") record("filled", { bytes: fillTerminal() });
 const app = createHostedApp({
   element: h(Screen),
   // A hosted app owns no process signals, so the child hands them over as `run()` would.
@@ -82,7 +74,7 @@ const loop = (async () => {
     await app.whenIdle();
     record("ready");
     await asked("fill");
-    fillTerminal();
+    record("filled", { bytes: fillTerminal() });
     return;
   }
   if (mode === "quit") {
@@ -90,7 +82,7 @@ const loop = (async () => {
     await app.whenIdle();
     record("ready");
     await asked("fill");
-    fillTerminal(true);
+    record("filled", { bytes: fillTerminal(true) });
     await asked("quit");
     await app.close();
     return;
@@ -120,34 +112,4 @@ try {
 } finally {
   working = false;
   await loop.catch(() => undefined);
-}
-
-/**
- * Fill the terminal's output queue through an independent nonblocking descriptor. A terminal that
- * refuses a large write still takes a short control sequence, so `toTheByte` ends with single
- * bytes: nothing fits afterwards.
- */
-function fillTerminal(toTheByte = false) {
-  const name = spawnSync("tty", {
-    stdio: ["inherit", "pipe", "ignore"],
-    encoding: "utf8",
-  }).stdout.trim();
-  const descriptor = openSync(name, constants.O_WRONLY | constants.O_NONBLOCK | constants.O_NOCTTY);
-  const chunk = Buffer.alloc(4096, "x");
-  let bytes = 0;
-  try {
-    for (const piece of toTheByte ? [chunk, chunk.subarray(0, 1)] : [chunk]) {
-      try {
-        for (;;) {
-          bytes += writeSync(descriptor, piece);
-          if (bytes > 64 * 1024 * 1024) throw new Error("the terminal output queue never filled");
-        }
-      } catch (cause) {
-        if (cause?.code !== "EAGAIN") throw cause;
-      }
-    }
-  } finally {
-    closeSync(descriptor);
-  }
-  record("filled", { bytes });
 }
