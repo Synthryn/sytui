@@ -174,7 +174,7 @@ describe("a press on text", () => {
       expect(clicks).toBe(0);
     });
 
-    it.each(boxes)("still clicks once where it is not dragged: %s", async (_name, box) => {
+    it.each(boxes)("is still clicked once by a plain click: %s", async (_name, box) => {
       let clicks = 0;
       const run = await mount(box(() => (clicks += 1)));
       await click(run, WORD);
@@ -201,7 +201,7 @@ describe("a press on text", () => {
       expect(clicks).toBe(0);
     });
 
-    it("selects the word of a double click, which clicks twice", async () => {
+    it("fires onClick twice and onDoubleClick once for a double click", async () => {
       const calls: string[] = [];
       const run = await mount(
         <div onClick={() => calls.push("click")} onDoubleClick={() => calls.push("double")}>
@@ -210,9 +210,15 @@ describe("a press on text", () => {
       );
       await click(run, WORD);
       await click(run, WORD);
+      expect(calls).toEqual(["click", "click", "double"]);
+    });
+
+    it("selects the word of a double click", async () => {
+      const run = await mount(<div onClick={() => undefined}>{text}</div>);
+      await click(run, WORD);
+      await click(run, WORD);
       expect(run.selection.copy()).toBe("words");
       expect(run.copied).toEqual(["words"]);
-      expect(calls).toEqual(["click", "click", "double"]);
     });
 
     it("clicks for each of several quick taps on different words", async () => {
