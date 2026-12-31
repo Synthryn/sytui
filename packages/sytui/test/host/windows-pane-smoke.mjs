@@ -12,7 +12,11 @@ const CHILD = `
   const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
   const size = () => console.log("SIZE=" + process.stdout.columns + "x" + process.stdout.rows + ".");
   process.stdout.on("resize", size);
-  process.on("SIGINT", () => { console.log("INTERRUPTED"); });
+  process.on("SIGINT", () => {
+    // On Windows Node hears of a new size only while it reads its input in raw mode.
+    process.stdin.setRawMode(true);
+    console.log("INTERRUPTED");
+  });
   console.log("PIDS=" + process.pid + "," + other.pid + ".");
   size();
   readline.createInterface({ input: process.stdin }).on("line", (line) => {

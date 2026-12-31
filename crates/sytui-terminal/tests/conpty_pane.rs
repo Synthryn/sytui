@@ -238,16 +238,45 @@ fn a_long_paste_into_a_busy_child_arrives_whole() {
     assert_eq!(wait_for_exit(&mut child), Some(0));
 }
 
+/// The child asks the console again and again, so a failure shows what the console itself reports.
 #[test]
-fn a_new_size_reaches_the_child() {
+fn a_new_size_reaches_the_console() {
+    let mut child = start(program(
+        "powershell",
+        &[
+            "-NoLogo",
+            "-NoProfile",
+            "-Command",
+            "for ($asked = 1; ; $asked++) { \
+               [Console]::Write('{0}SIZE={1}x{2} BUFFER={3}x{4} ASKED={5}.', [char]13, \
+                 [Console]::WindowWidth, [Console]::WindowHeight, \
+                 [Console]::BufferWidth, [Console]::BufferHeight, $asked); \
+               Start-Sleep -Milliseconds 100 }",
+        ],
+    ));
+    wait_for_text(&mut child, "SIZE=100x12 BUFFER=100x12 ");
+    for (columns, high) in [(70, 9), (120, 20)] {
+        child.resize(TerminalSize::new(columns, high)).expect("resize");
+        wait_for_text(&mut child, &format!("SIZE={columns}x{high} BUFFER={columns}x{high} "));
+    }
+    close(child);
+}
+
+/// In a pseudo console Node hears of a new size only while it reads its input in raw mode, as a
+/// full-screen program does.
+#[test]
+fn a_new_size_reaches_a_full_screen_program() {
     let mut child = node(
         "const show = () => console.log('SIZE=' + process.stdout.columns + 'x' + \
            process.stdout.rows + '.'); \
-         show(); process.stdout.on('resize', show); setInterval(() => {}, 1000);",
+         process.stdout.on('resize', show); process.stdin.setRawMode(true); \
+         process.stdin.resume(); show();",
     );
     wait_for_text(&mut child, "SIZE=100x12.");
-    child.resize(TerminalSize::new(70, 9)).expect("resize");
-    wait_for_text(&mut child, "SIZE=70x9.");
+    for (columns, high) in [(70, 9), (120, 20)] {
+        child.resize(TerminalSize::new(columns, high)).expect("resize");
+        wait_for_text(&mut child, &format!("SIZE={columns}x{high}."));
+    }
     close(child);
 }
 

@@ -120,7 +120,9 @@ or 11 columns. Without a reported size a column is 8.
   If your app was started with Ctrl+C ignored (as the first process of a new process group, for
   example by Node's `detached: true`), a program in the pane inherits that and Ctrl+C may not stop
   it. SyTUI does not reset this, because Windows allows that only for the whole app. A process the
-  program starts through a service, WMI or the task scheduler is not ended with the pane.
+  program starts through a service, WMI or the task scheduler is not ended with the pane. A Node
+  program hears of a new pane size (`process.stdout`'s `resize` event) only while it reads its input
+  in raw mode, as full-screen programs do.
 - **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
   terminal's own selection, copy, links, scrollback search and screen reader, and tmux copy mode, do
   not see it. `SYTUI_RENDERER=cell` draws all of it as terminal text, and `SYTUI_SCREEN_READER=1`
