@@ -4,8 +4,8 @@ import type { PressEvent } from "./events.ts";
 import { useEvent } from "./utils.ts";
 
 /** Delay before a held press starts repeating, and the gap between repeats. */
-export const REPEAT_DELAY_MS = 400;
-export const REPEAT_INTERVAL_MS = 60;
+const REPEAT_DELAY_MS = 400;
+const REPEAT_INTERVAL_MS = 60;
 
 export interface UseStepperRepeatProps {
   step: () => void;

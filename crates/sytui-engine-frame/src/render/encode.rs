@@ -1,19 +1,16 @@
 //! Turns a frame diff into ANSI bytes.
 
-use sytui_engine_text::CursorShape;
-
 use crate::scroll::ScrollShift;
 
 use super::{
     AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
-    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_BLOCK, CARET_SHAPE_DEFAULT,
-    CARET_SHAPE_UNDERLINE, DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff,
-    HIDE_CURSOR, RESET_STYLE, SHOW_CURSOR, SpanPatch, SpanReplacement, StyleSpanReplacement,
-    ansi_patch_style, color_code, fmt, push_clear, push_underline_style, readable_pair, sgr,
-    style_sequence, text_scale,
+    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT,
+    FrameDiff, RESET_STYLE, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style,
+    color_code, push_clear, push_underline_style, readable_pair, sgr, style_sequence, text_scale,
 };
 use super::{
     compact::is_hidden_word,
+    cursor::{cursor_position, park_cursor, write_cursor},
     sizing::{push_hidden_word, push_sized_text},
 };
 
@@ -127,39 +124,6 @@ pub fn encode_frame_diff_with_options(
         spans,
         clears_screen: cleared,
     })
-}
-
-/// Put the terminal cursor on the text caret after every frame, because the patches leave it wherever
-/// the last write ended. A caret drawn as a picture has it there unseen.
-fn park_cursor(
-    output: &mut String,
-    diff: &FrameDiff,
-    options: &AnsiEncodeOptions,
-    says_color: bool,
-) {
-    if let Some((row, column)) = diff.cursor() {
-        output.push_str(match diff.cursor_shape() {
-            CursorShape::Bar => CARET_SHAPE_BAR,
-            CursorShape::Block => CARET_SHAPE_BLOCK,
-            CursorShape::Underline => CARET_SHAPE_UNDERLINE,
-        });
-        output.push_str(&cursor_position(row, column));
-        output.push_str(SHOW_CURSOR);
-        if says_color {
-            push_cursor_color(output, diff.cursor_color());
-        }
-        return;
-    }
-    if diff.cursor_was_visible() {
-        output.push_str(HIDE_CURSOR);
-        output.push_str(CARET_SHAPE_DEFAULT);
-        if options.caret_color && diff.previous_cursor_color().is_some() {
-            push_cursor_color(output, None);
-        }
-    }
-    if let Some((row, column)) = diff.hidden_cursor() {
-        output.push_str(&cursor_position(row, column));
-    }
 }
 
 /// Whether a cleared screen already shows what writing `patch` would.
@@ -687,27 +651,6 @@ fn cursor_is_predictable(text: &str, width: usize) -> bool {
         && text.chars().all(|ch| matches!(ch, '\u{20}'..='\u{7e}' | '\u{2500}'..='\u{259f}'))
 }
 
-/// Move to `(row, column)`: nothing when the cursor is already there, a relative move
-/// along the same row, otherwise an absolute address.
-fn write_cursor(output: &mut String, cursor: Option<(usize, usize)>, row: usize, column: usize) {
-    match cursor {
-        Some((cursor_row, cursor_column)) if cursor_row == row && cursor_column == column => {}
-        Some((cursor_row, cursor_column)) if cursor_row == row && cursor_column < column => {
-            match column - cursor_column {
-                1 => output.push_str("\x1b[C"),
-                gap => {
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "formatting into an in-memory buffer cannot fail"
-                    )]
-                    let _ = fmt::Write::write_fmt(output, format_args!("\x1b[{gap}C"));
-                }
-            }
-        }
-        _ => output.push_str(&cursor_position(row, column)),
-    }
-}
-
 /// Make `target` the active SGR state, as the shorter of a delta from the
 /// known state and a full reset-and-set sequence.
 fn write_style(
@@ -787,19 +730,4 @@ fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> S
         delta.push_str(&sgr(&codes));
     }
     delta
-}
-
-/// OSC 12 sets the cursor colour; OSC 112 returns it to the terminal's configured one.
-fn push_cursor_color(output: &mut String, color: Option<[u8; 3]>) {
-    match color {
-        Some([red, green, blue]) => {
-            let sequence = format!("\x1b]12;#{red:02x}{green:02x}{blue:02x}\x1b\\");
-            output.push_str(&sequence);
-        }
-        None => output.push_str("\x1b]112\x1b\\"),
-    }
-}
-
-fn cursor_position(row: usize, column: usize) -> String {
-    format!("\x1b[{};{}H", row.saturating_add(1), column.saturating_add(1))
 }

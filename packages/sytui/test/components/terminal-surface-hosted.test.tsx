@@ -151,8 +151,10 @@ describe("TerminalSurface running a child process", () => {
         onError,
       },
     );
-    await eventually(() => expect(onError).toHaveBeenCalledTimes(3));
-    expect(view.frame()).toContain("READY");
+    await eventually(() => {
+      expect(onError).toHaveBeenCalledTimes(3);
+      expect(view.frame()).toContain("READY");
+    });
   });
 
   it("scrolls the history with the wheel and returns to the prompt on typing", async () => {

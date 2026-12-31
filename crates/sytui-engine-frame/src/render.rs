@@ -10,6 +10,7 @@ use crate::{
 
 mod color;
 mod compact;
+mod cursor;
 mod encode;
 mod sizing;
 pub(crate) use color::draws_shapes;
@@ -30,12 +31,6 @@ const RESET_STYLE: &str = "\x1b[0m";
 const END_LINK: &str = "\x1b]8;;\x1b\\";
 const SHOW_CURSOR: &str = "\x1b[?25h";
 const HIDE_CURSOR: &str = "\x1b[?25l";
-// A bar is drawn in the terminal's text layer. Kitty paints a block cursor below the images that
-// sit under text, so a block caret vanishes behind an input's image on the graphics route.
-const CARET_SHAPE_BAR: &str = "\x1b[6 q";
-const CARET_SHAPE_BLOCK: &str = "\x1b[2 q";
-const CARET_SHAPE_UNDERLINE: &str = "\x1b[4 q";
-const CARET_SHAPE_DEFAULT: &str = "\x1b[0 q";
 const BEGIN_SYNCHRONIZED_OUTPUT: &str = "\x1b[?2026h";
 const END_SYNCHRONIZED_OUTPUT: &str = "\x1b[?2026l";
 

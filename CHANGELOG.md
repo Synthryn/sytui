@@ -178,7 +178,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `parsePastedPaths` reads Windows, UNC and escaped forms correctly, and `receivePaste` reads one unquoted path per line when the files exist.
 - Selected text takes the theme's `--color-selection` and `--color-selection-foreground` colours, on cells and on pixels, and keeps bold and italic. Inverse video is used only without colours.
 - `type="password"` on `Input` and `<input>` draws bullets, copies nothing and keeps the value out of the accessibility tree; it was drawn in clear text before.
-- `NO_COLOR` removes colour only: borders stay Unicode unless ASCII is asked for, and an explicit colour setting outranks it.
+- `NO_COLOR` removes colour and selects the cell renderer unless `SYTUI_RENDERER` is set: borders stay Unicode unless ASCII is asked for, and an explicit colour setting outranks it.
 - `contrast-more:` and `contrast-less:` follow a contrast preference and no longer match under `NO_COLOR`; `forced-colors:` still does.
 - `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST`, `SYTUI_COLOR_SCHEME` and the macOS or GNOME accessibility settings are honoured.
 - A clipboard write receipt says whether the terminal is known to take it (`acceptance`: `expected` or `unconfirmed`), and `CodeBlock`'s copy button reads Sent or reports failure instead of Copied. Konsole is no longer counted as taking OSC 52.
@@ -606,6 +606,9 @@ All notable changes to SyTUI are documented here. The format follows
 - progress the terminal refused is not cleared at exit.
 - `ref.focus({ preventScroll: true })` is kept for text fields, and while the focus is still on the pressed control.
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app that is still animating on a slow machine.
+- in 16-colour terminals, secondary, disabled and pending buttons, toggle buttons that are off, secondary badges, chips, keycaps and tags keep their shape with brackets.
+- in 16-colour terminals, hover and press show as underline and bold where their fill would disappear, and selected rows and inline code stay visible.
+- in ASCII mode, Markdown bullets, the note of a capped code block, the submenu mark, palette hints, the popover arrow, the chosen colour swatch and chart legend marks are ASCII.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
