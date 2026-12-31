@@ -57,6 +57,8 @@ pub(super) fn start(out: &mut Vec<u8>, rows: u16, columns: u16, bottom: bool) {
         // Spaces to the last column wrap to a new line only when the cursor was not at the first.
         out.extend(std::iter::repeat_n(b' ', usize::from(columns.saturating_sub(1))));
         out.push(b'\r');
+        // Left there, they would make two rows of the footer's first one on a narrower screen.
+        erase_in_place(out, 1, b"");
         reserve(out, rows, false);
     }
 }

@@ -129,9 +129,7 @@ pub(crate) struct SplitFooter {
 
 impl SplitFooter {
     fn new(settings: SplitFooterSettings) -> Self {
-        let mut footer = Self { settings, ..Self::default() };
-        footer.check.note_rows(settings.rows);
-        footer
+        Self { settings, ..Self::default() }
     }
 
     /// Rows the footer occupies on a terminal of `terminal_rows`.
@@ -142,6 +140,10 @@ impl SplitFooter {
     /// The frame drawn on the footer's rows. A complete frame opens by clearing the screen; on the
     /// footer that clear covers its rows only, so the rows above keep what was written there.
     fn frame(&mut self, size: (u16, u16), frame: &[u8]) -> Vec<u8> {
+        if frame.is_empty() && !self.repaint && self.stands(size) {
+            // Nothing has changed. Going over the footer all the same would cost a question in tmux.
+            return Vec::new();
+        }
         let synchronized =
             usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
         let complete = frame[synchronized..].strip_prefix(CLEAR_SCREEN);
@@ -193,7 +195,6 @@ impl SplitFooter {
     }
 
     fn set_rows(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
-        self.check.note_rows(rows);
         let mut out = Vec::new();
         if self.overlays_at(size, rows) {
             self.show_overlay(&mut out, size, rows);
@@ -236,7 +237,6 @@ impl SplitFooter {
                 let grown = after - before;
                 let taken = grown.min(self.spare);
                 self.spare -= taken;
-                self.hide_spare(grown - taken, size.1 - before);
                 out.extend(std::iter::repeat_n(b'\n', usize::from(grown - taken)));
                 self.pushed = self.pushed.min(usize::from(size.1 - after));
             } else if self.at_bottom {
@@ -271,19 +271,6 @@ impl SplitFooter {
         out
     }
 
-    /// `count` rows are about to scroll off a screen with `above` rows above the footer. The blank ones
-    /// among them that tmux has not confirmed yet are the footer's, and come back with its hidden rows.
-    fn hide_spare(&mut self, count: u16, above: u16) {
-        let spare = self.check.spare();
-        let others = above.saturating_sub(self.spare).saturating_sub(spare);
-        let hidden = count.saturating_sub(others).min(spare);
-        if hidden > 0 {
-            let older = if others == 0 { self.stale } else { 0 };
-            self.stale = older.saturating_add(hidden);
-            self.check.hide_spare(hidden);
-        }
-    }
-
     /// Print `lines` above the footer, on the main screen.
     fn write_above(
         &mut self,
@@ -306,7 +293,7 @@ impl SplitFooter {
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
         self.settle(&mut out, size);
         // The lines go between those rows and the footer.
-        self.check.note_spare(0);
+        self.check.pass_blank_rows();
         if std::mem::take(&mut self.stale) > 0 {
             self.above = self.above.max(Above::LinesFurtherUp);
         }
@@ -550,8 +537,7 @@ impl NativeTerminal {
             if live == size && !footer.check.waits() {
                 let rest = footer.take_rest(size);
                 footer.check.pay_frame();
-                footer.check.begin(now);
-                let asks = footer.asks(size);
+                let asks = footer.asks();
                 let bytes = cut::joined(rest, footer.frame(size, frame));
                 return footer.checked(bytes, asks, told, now);
             }
@@ -664,13 +650,12 @@ impl NativeTerminal {
                 BindingError::invalid_state("native terminal is not a split footer")
             })?;
             let rest = footer.take_rest(size);
-            footer.check.begin(now);
-            let asked = footer.asks(size);
+            let asked = footer.asks();
             let mut bytes = operation(footer, size);
             if !bytes.is_empty() {
                 footer.park(&mut bytes);
             }
-            let asks = asked || footer.asks(size);
+            let asks = asked || footer.asks();
             let bytes = footer.checked(cut::joined(rest, bytes), asks, told, now);
             terminal.write_split_bytes(bytes, cancel)
         })

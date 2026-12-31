@@ -63,7 +63,7 @@ impl SplitFooter {
         }
         self.place(size);
         self.swap_kept_lines(replaced.len(), fresh);
-        self.check.note_spare(0);
+        self.check.pass_blank_rows();
         if self.reflow == Reflow::Tmux {
             csi(&mut out, u32::from(self.spare), 'A');
             for line in replaced.iter().rev() {
@@ -77,18 +77,22 @@ impl SplitFooter {
         self.clear_below(&mut out);
         bytes::print_lines(&mut out, fresh, &self.background);
         let bottom = !self.settings.anchor_cursor;
-        if bottom && foot_gap.is_none() && blank > 0 {
-            self.above = Above::LinesFurtherUp;
-        }
         // Fewer or shorter rows than before leave blank ones: above a footer that goes back to
         // the foot, under one that stays where the rows end.
         let freed = foot_gap.map(|_| blank);
-        let gap = if bottom { freed.unwrap_or(0) } else { 0 };
         self.spare = 0;
-        if self.reflow == Reflow::Kitty {
-            unscroll(&mut out, gap);
-        } else {
-            self.spare = gap.min(rows - height);
+        if bottom && self.reflow == Reflow::Tmux && (moved.is_some() || self.asks()) {
+            self.ask_blank_rows(&mut out, height);
+        } else if bottom {
+            if foot_gap.is_none() && blank > 0 {
+                self.above = Above::LinesFurtherUp;
+            }
+            let gap = freed.unwrap_or(0);
+            if self.reflow == Reflow::Kitty {
+                unscroll(&mut out, gap);
+            } else {
+                self.spare = gap.min(rows - height);
+            }
         }
         bytes::reserve(&mut out, height, bottom);
         self.at_bottom = bottom || freed == Some(0);

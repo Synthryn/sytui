@@ -46,10 +46,11 @@ pub(super) fn gate_on_footer_size(
     CursorGate::Wait
 }
 
+/// Whether `event` can be an answer about the size or the cursor's row. They keep their order.
 fn is_size_answer(event: &InputEvent) -> bool {
     matches!(
         event,
-        InputEvent::Reply { kind: InputReplyKind::Csi, command, .. } if command == "t"
+        InputEvent::Reply { kind: InputReplyKind::Csi, command, .. } if command == "t" || command == "R"
     )
 }
 
@@ -64,15 +65,12 @@ mod tests {
     use super::*;
     use crate::terminal::{SplitFooterSettings, split_footer::tests::answer};
 
-    /// A session in tmux whose footer has just become taller, with the answers still to come.
+    /// A session in tmux that has just printed a line, with the answers still to come.
     fn asked() -> NativeTerminal {
         let mut terminal = NativeTerminal::new_injected(40, 12, 64 * 1024).expect("terminal");
         terminal.enable_split_footer(SplitFooterSettings { rows: 3, ..Default::default() });
         answer(&mut terminal, "tmux 3.8a");
-        let cancel = AtomicBool::new(false);
-        terminal.write_above(&["item".to_owned()], &cancel).expect("print");
-        assert!(!terminal.footer_holds_operation(), "a footer at rest asks nothing");
-        terminal.set_footer_rows(8, &cancel).expect("taller");
+        terminal.write_above(&["item".to_owned()], &AtomicBool::new(false)).expect("print");
         terminal
     }
 
@@ -94,11 +92,13 @@ mod tests {
     #[test]
     fn an_answer_overtakes_what_waits_for_it() {
         let terminal = asked();
-        let answer = || reply(InputReplyKind::Csi, "t");
         assert!(matches!(gate(&terminal, [commit()]), CursorGate::Wait));
         assert!(matches!(gate(&terminal, [print(), commit()]), CursorGate::Wait));
-        for waiting in [commit(), print()] {
-            assert!(matches!(gate(&terminal, [waiting, answer()]), CursorGate::Prefer(1)));
+        for command in ["t", "R"] {
+            for waiting in [commit(), print()] {
+                let answer = reply(InputReplyKind::Csi, command);
+                assert!(matches!(gate(&terminal, [waiting, answer]), CursorGate::Prefer(1)));
+            }
         }
     }
 
