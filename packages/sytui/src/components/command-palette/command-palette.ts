@@ -25,6 +25,8 @@ import {
   type Group,
   type Result,
 } from "./command-palette-source.ts";
+import { useAscii } from "../../react/root-context.ts";
+import { asciiText } from "../shared/ascii.ts";
 
 export interface CommandPaletteProps extends Pick<
   ModalOverlayProps,
@@ -157,12 +159,15 @@ function PaletteBody(props: BodyProps): ReactElement {
     failedLabel = COMMAND_PALETTE_DEFAULTS.failedLabel,
   } = props;
   const { locale } = useLocale();
+  const ascii = useAscii();
+  // The library's own strings only: the application's are drawn as written.
+  const own = (text: string): string => (ascii ? asciiText(text) : text);
   const {
     placeholder = paletteString(locale, "placeholder"),
     title = paletteString(locale, "title"),
     emptyLabel = paletteString(locale, "empty"),
-    loadingLabel = paletteString(locale, "loading"),
-    hints = paletteString(locale, "hints"),
+    loadingLabel = own(paletteString(locale, "loading")),
+    hints = own(paletteString(locale, "hints")),
   } = props;
   const classes = { ...COMMAND_PALETTE_CLASSES, ...props.classes };
   const [query, setQuery] = useState("");

@@ -49,7 +49,7 @@ export function boundChartModel(model: ChartModel): ChartModel {
       });
 }
 
-const ASCII_MARKERS = Object.freeze(["*", "+", "x", "o"]);
+export const ASCII_MARKERS = Object.freeze(["*", "+", "x", "o"]);
 
 const BRAILLE_DOTS = Object.freeze([
   [0, 0, 1],

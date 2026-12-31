@@ -17,7 +17,7 @@ import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
-import { useDrawing, usePixelLayout } from "../../react/root-context.ts";
+import { useAscii, useDrawing, usePixelLayout } from "../../react/root-context.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import type { KeyboardEvent, LayoutEvent, StateEvent } from "../shared/events.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
@@ -286,6 +286,13 @@ const POINTERS: Readonly<Record<PlacementSide, string>> = {
   left: "\u25B6",
 };
 
+const ASCII_POINTERS: Readonly<Record<PlacementSide, string>> = {
+  bottom: "^",
+  top: "v",
+  right: "<",
+  left: ">",
+};
+
 /**
  * A glyph that points at the trigger. It takes no layout space. On cells it lies on the popover's
  * border and assumes that border is one cell (the default); with pixels it stands between the
@@ -294,6 +301,7 @@ const POINTERS: Readonly<Record<PlacementSide, string>> = {
  */
 export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   const refProp = useRefProp(props);
+  const pointers = useAscii() ? ASCII_POINTERS : POINTERS;
   const arrow = useContext(ArrowContext);
   const placement = arrow?.placement ?? "bottom";
   const register = arrow?.register;
@@ -301,7 +309,7 @@ export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   const resolved = useRenderProps({
     ...props,
     values: { placement },
-    defaultChildren: createElement("span", null, POINTERS[placement]),
+    defaultChildren: createElement("span", null, pointers[placement]),
   });
   if (arrow === null) return null;
   const { children, ...rest } = resolved;

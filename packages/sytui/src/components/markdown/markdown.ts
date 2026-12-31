@@ -3,7 +3,7 @@ import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../..
 import { MarkupUnavailableError, type MarkdownNode } from "../../jsx/index.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { cn } from "../../jsx/class-names.ts";
-import { useDrawing, usePixelLayout } from "../../react/root-context.ts";
+import { useAscii, useDrawing, usePixelLayout } from "../../react/root-context.ts";
 import { HEADING_CELL_CLASS } from "../heading/heading.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useLostFills } from "../shared/lost-fills.ts";
@@ -202,6 +202,8 @@ function settled(source: string): string {
 const isClassName = (key: string): key is keyof MarkdownClasses =>
   Object.hasOwn(MARKDOWN_CLASSES, key);
 
+const ASCII_BULLETS = Object.freeze(["*", "-", "+"]);
+
 const CELL_CLASSES: MarkdownClasses = {
   ...MARKDOWN_CLASSES,
   ...Object.fromEntries(
@@ -245,7 +247,12 @@ export function Markdown(props: MarkdownProps): ReactElement {
   useEffect(() => {
     onBlockCount?.(blockCount);
   }, [onBlockCount, blockCount]);
-  const markers: MarkdownMarkers = { ...MARKDOWN_DEFAULTS.markers, ...merged.markers };
+  const ascii = useAscii();
+  const markers: MarkdownMarkers = {
+    ...MARKDOWN_DEFAULTS.markers,
+    ...(ascii ? { bullets: ASCII_BULLETS } : {}),
+    ...merged.markers,
+  };
   const drawing = useDrawing();
   const pixelLayout = usePixelLayout();
   // In 16 colours the chip's own fill is the page's colour; the border's is not.

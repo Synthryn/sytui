@@ -13,7 +13,7 @@ import {
   type ChartGeometryOptions,
 } from "./chart-axes.ts";
 import { textWidth } from "../shared/utils.ts";
-import { chartBarSlot, truncateChartText } from "./chart-cell-renderer.ts";
+import { ASCII_MARKERS, chartBarSlot, truncateChartText } from "./chart-cell-renderer.ts";
 import {
   decimateChartModel,
   scaleChartValue,
@@ -80,6 +80,8 @@ const MAX_SERIES_MARKERS = 12;
 const COMMANDS_PER_MARKER = 9;
 
 export interface ChartCanvasOptions extends Pick<ChartGeometryOptions, "marginTop" | "axisCells"> {
+  /** Name the series in the legend with the ASCII marks of the cell plot. */
+  readonly ascii?: boolean;
   readonly showAxes?: boolean;
   /** One swatch and label per series on the row above the plot; needs a top margin of one row. */
   readonly showLegend?: boolean;
@@ -157,7 +159,9 @@ export function chartCanvas(
     shapes.push(...seriesShapes(series, seriesColor(colors, index), index, model, geometry, plot));
   }
   const labels = [
-    ...(options.showLegend === true ? legendLabels(model, geometry, colors) : []),
+    ...(options.showLegend === true
+      ? legendLabels(model, geometry, colors, options.ascii === true)
+      : []),
     ...(axes
       ? [...valueLabels(geometry, options.axisCells === true), ...categoryLabels(geometry)]
       : []),
@@ -171,10 +175,18 @@ function hex(color: CanvasColorObject): string {
 }
 
 /** Swatch and label per series on the row above the plot, while whole entries fit. */
+/** The mark of a series in the legend: the one its plot draws, or the fill of a bar. */
+function legendMark(model: ChartModel, index: number, ascii: boolean): string {
+  const marker = chartSeriesMarker(model, index);
+  if (!ascii) return marker ?? "■";
+  return marker === undefined ? "#" : (ASCII_MARKERS[index % ASCII_MARKERS.length] ?? "*");
+}
+
 function legendLabels(
   model: ChartModel,
   geometry: ChartGeometry,
   colors: readonly CanvasColorObject[],
+  ascii: boolean,
 ): ChartCanvasLabel[] {
   const labels: ChartCanvasLabel[] = [];
   const row = geometry.plot.top - 1;
@@ -188,7 +200,7 @@ function legendLabels(
         color: chartSeriesColor(colors, index),
         column,
         row,
-        text: chartSeriesMarker(model, index) ?? "■",
+        text: legendMark(model, index, ascii),
       },
       { column: column + 2, row, text: series.label },
     );

@@ -29,6 +29,8 @@ import {
   type CodeBlockDefaults,
 } from "./code-block-defaults.ts";
 import { useLocale } from "../shared/i18n.ts";
+import { useAscii } from "../../react/root-context.ts";
+import { asciiText } from "../shared/ascii.ts";
 
 /** A line or an inclusive range of lines, numbered from 1 as the gutter shows them. */
 export type CodeBlockLineSelector = number | readonly [first: number, last: number];
@@ -169,6 +171,16 @@ function copyControl(label: string, icon: ReactNode, onPress: () => void): React
   );
 }
 
+/** The note under a capped block: the application's own as written, else the library's, in ASCII there. */
+function useMoreNote(
+  own: CodeBlockDefaults["moreLabel"] | undefined,
+): CodeBlockDefaults["moreLabel"] {
+  const ascii = useAscii();
+  const label = own ?? CODE_BLOCK_DEFAULTS.moreLabel;
+  if (!ascii || label !== CODE_BLOCK_DEFAULTS.moreLabel) return label;
+  return (hidden, locale) => asciiText(label(hidden, locale));
+}
+
 /**
  * Source code with syntax highlighting done by the native engine, one element per line. The
  * language grammar names each run's token class and `classes.tokens` maps the class to Tailwind
@@ -196,7 +208,6 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
     maxLines = CODE_BLOCK_DEFAULTS.maxLines,
     parseBudget = CODE_BLOCK_DEFAULTS.parseBudget,
     tabSize,
-    moreLabel = CODE_BLOCK_DEFAULTS.moreLabel,
   } = merged;
   const classes = mergedClasses(merged.classes);
   const first = merged.range?.first ?? 0;
@@ -265,6 +276,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
       body,
     );
   });
+  const moreLabel = useMoreNote(merged.moreLabel);
   const hidden =
     merged.range === undefined ? Math.max(0, result.totalLines - first - drawn.length) : 0;
   const rootClass = cn(classes.root, merged.className);
