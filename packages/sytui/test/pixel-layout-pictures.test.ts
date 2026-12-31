@@ -208,7 +208,7 @@ describe.skipIf(skip)('layout: "pixels"', () => {
     const screen = await shown("grip", "cells");
     // The line is one pixel high; the other picture is the grip.
     const grip = screen.images.find((image) => image.height > 1);
-    expect(grip?.width).toBeGreaterThanOrEqual((grip?.height ?? Infinity) * 1.5);
+    expect(grip?.width).toBeGreaterThanOrEqual(Number(grip?.height) * 1.5);
   });
 
   it("keeps a list off the input over it", async () => {

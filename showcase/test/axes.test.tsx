@@ -53,8 +53,10 @@ describe("state grids", () => {
   });
 
   it("offers, with pixels, only chart modes that differ there", () => {
-    const modes = sizesOn(AXES["chart"]!, true).map(({ id }) => id);
-    expect(modes).toEqual(["default", "rows", "table"]);
+    const modes = Object.entries(AXES).flatMap(([slug, axes]) =>
+      slug === "chart" ? [sizesOn(axes, true).map(({ id }) => id)] : [],
+    );
+    expect(modes).toEqual([["default", "rows", "table"]]);
   });
 
   it("cover every page with a variant or a size", () => {
