@@ -1,6 +1,6 @@
 # Public API of @synthryn/sytui. Generated: `pnpm run api:write`.
 
-## @synthryn/sytui
+## @synthryn/sytui (@public)
 
 AppControls
 AppRenderContext
@@ -1009,7 +1009,7 @@ useThemeScope
 useVirtualCollection
 variants
 
-## @synthryn/sytui/starter
+## @synthryn/sytui/starter (@beta)
 
 SytuiStarterError
 SytuiStarterErrorCode
@@ -1020,7 +1020,7 @@ createSytuiStarter
 generateSytuiStarter
 parseStarterTemplate
 
-## @synthryn/sytui/testing
+## @synthryn/sytui/testing (@public)
 
 PointerAction
 PointerButton
@@ -1042,7 +1042,7 @@ expectUsable
 render
 waitFor
 
-## @synthryn/sytui/testing/pixels
+## @synthryn/sytui/testing/pixels (@beta)
 
 CaptureOptions
 CaptureSession
@@ -1057,18 +1057,18 @@ diffPixels
 pixelGolden
 serveCapture
 
-## @synthryn/sytui/bundler
+## @synthryn/sytui/bundler (@beta)
 
 writeRuntimeAssets
 
-## @synthryn/sytui/lint
+## @synthryn/sytui/lint (@beta)
 
 SytuiLintPlugin
 SytuiLintThemeOptions
 createPlugin
 default: plugin
 
-## @synthryn/sytui/jsx-runtime
+## @synthryn/sytui/jsx-runtime (@public)
 
 Fragment: import { Fragment } from "react/jsx-runtime"
 JSX
@@ -1076,7 +1076,7 @@ ReactIntrinsicProps
 jsx: import { jsx } from "react/jsx-runtime"
 jsxs: import { jsxs } from "react/jsx-runtime"
 
-## @synthryn/sytui/jsx-dev-runtime
+## @synthryn/sytui/jsx-dev-runtime (@public)
 
 Fragment: import { Fragment } from "react/jsx-dev-runtime"
 JSX

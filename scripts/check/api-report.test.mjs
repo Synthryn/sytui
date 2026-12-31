@@ -3,13 +3,14 @@ import test from "node:test";
 import { apiReport } from "./api-report.mjs";
 
 const report = (files) =>
-  apiReport([["pkg", "dist/index.d.ts"]], (path) => {
+  apiReport([["pkg", "dist/index.d.ts", "src/index.ts"]], (path) => {
     const source = files[path];
     if (source === undefined) throw new Error(`no file ${path}`);
     return source;
   });
 
 const files = (overrides = {}) => ({
+  "src/index.ts": "/**\n * @packageDocumentation\n * @public\n */\n",
   "dist/index.d.ts":
     'export * from "./button.ts";\nexport type { Size as ButtonSize } from "./size.ts";\n',
   "dist/button.d.ts": [
@@ -51,4 +52,17 @@ void test("moving a declaration to another file changes nothing", () => {
     "dist/scale.d.ts": files()["dist/size.d.ts"],
   };
   assert.equal(report(files(moved)), report(files()));
+});
+
+void test("an entry point states its release level, and an export that differs is named with its own", () => {
+  assert.throws(
+    () => report(files({ "src/index.ts": "/** A package. */\n" })),
+    /pkg: no release level/u,
+  );
+  assert.match(report(files()), /^## pkg \(@public\)$/mu);
+  const marked = files()["dist/button.d.ts"].replace(
+    "export declare function Button",
+    "/** @beta */\nexport declare function Button",
+  );
+  assert.match(report(files({ "dist/button.d.ts": marked })), /^Button @beta$/mu);
 });

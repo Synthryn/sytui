@@ -2,6 +2,9 @@
  * The lint plugin, `@synthryn/sytui/lint`: the one place for style and misuse warnings. It loads in
  * oxlint (`jsPlugins`) and in ESLint. An app with its own `@theme` makes its own plugin file that
  * default-exports `createPlugin({ theme })`.
+ *
+ * @packageDocumentation
+ * @beta
  */
 import type { Rule } from "./lint/ast.ts";
 import { classRules } from "./lint/class-rules.ts";

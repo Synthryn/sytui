@@ -2,6 +2,10 @@
 // declaration of the package those mention, read from the built `.d.ts` files. The report is kept in
 // the repository, so a change of a public signature shows in the diff that makes it.
 //
+// Every export has a release level, `@public` or `@beta` (docs/reference/stability.md): each entry
+// file states one for its exports in its `@packageDocumentation` comment, and a declaration that
+// differs carries its own tag in its doc comment.
+//
 //   node scripts/check/api-report.mjs            fails when the report differs from the build
 //   node scripts/check/api-report.mjs --write    regenerates it
 
@@ -19,6 +23,34 @@ const { parseSync } = createRequire(posix.join(ROOT, PACKAGE, "package.json"))("
 const declarationPath = (from, specifier) =>
   posix.join(posix.dirname(from), specifier.replace(/(?:\.d)?\.[cm]?[jt]sx?$/u, "") + ".d.ts");
 
+/** The release level `comment` states on a line of its own, if it states one. */
+function levelOf(comment, where) {
+  const levels = [...(comment ?? "").matchAll(/^[\s*]*@(public|beta)\b/gmu)].map(
+    (match) => match[1],
+  );
+  if (levels.length > 1) throw new Error(`${where}: more than one release level`);
+  return levels[0];
+}
+
+/** The release level of the entry point whose source file is at `path`. */
+function entryLevel(specifier, path, read) {
+  const { comments } = parseSync(path, read(path));
+  const header = comments.find((comment) => comment.value.includes("@packageDocumentation"));
+  const level = levelOf(header?.value, path);
+  if (level === undefined) {
+    throw new Error(
+      `${specifier}: no release level; ${path} needs a comment with @packageDocumentation and @public or @beta`,
+    );
+  }
+  return level;
+}
+
+/** The doc comment in front of the statement that starts at `start`. */
+function docOf({ source, comments }, start) {
+  const lead = comments.findLast((comment) => comment.end <= start);
+  return lead !== undefined && source.slice(lead.end, start).trim() === "" ? lead.value : undefined;
+}
+
 /** The source of `node` without its comments; a `@deprecated` one stays as a marker. */
 function textOf(module, node, start = node.start) {
   const { source, comments } = module;
@@ -31,9 +63,7 @@ function textOf(module, node, start = node.start) {
     from = comment.end;
   }
   text += source.slice(from, node.end);
-  const lead = comments.findLast((comment) => comment.end <= start);
-  const deprecated =
-    lead?.value.includes("@deprecated") && source.slice(lead.end, start).trim() === "";
+  const deprecated = docOf(module, start)?.includes("@deprecated");
   return (deprecated ? "/** @deprecated */\n" : "") + text.replaceAll(/\n\s*(?=\n)/gu, "");
 }
 
@@ -70,7 +100,7 @@ function references(node, found = []) {
 
 /**
  * The declarations, imports and exports of one declaration file. A declaration is
- * `{ path, name, parts }`, overloads and merged declarations being parts of one.
+ * `{ path, name, parts, level }`, overloads and merged declarations being parts of one.
  */
 function readModule(path, read) {
   const source = read(path);
@@ -81,6 +111,9 @@ function readModule(path, read) {
     for (const name of names) {
       if (name === undefined) continue;
       const declaration = module.locals.get(name) ?? { path, name, parts: [] };
+      const doc = docOf(module, start);
+      if (!doc?.includes("@packageDocumentation"))
+        declaration.level ??= levelOf(doc, `${path}: ${name}`);
       declaration.parts.push({
         text: textOf(module, statement, start),
         uses: references(statement),
@@ -177,15 +210,16 @@ const textFor = (declaration) => declaration.parts.map((part) => part.text).join
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The report of the entry points `[specifier, declaration file]`. */
+/** The report of the entry points `[specifier, declaration file, source file]`. */
 export function apiReport(entries, read) {
   const { exportsOf, imported, lookup } = createResolver(read);
-  const surface = entries.map(([specifier, path]) => [
+  const surface = entries.map(([specifier, path, source]) => [
     specifier,
+    entryLevel(specifier, source, read),
     [...exportsOf(path)].toSorted(([a], [b]) => compare(a, b)),
   ]);
   const reached = new Set();
-  const queue = surface.flatMap(([, names]) => names.map(([, found]) => found));
+  const queue = surface.flatMap(([, , names]) => names.map(([, found]) => found));
   while (queue.length > 0) {
     const declaration = queue.pop();
     if (declaration?.parts === undefined || reached.has(declaration)) continue;
@@ -210,12 +244,16 @@ export function apiReport(entries, read) {
       });
   }
   const lines = ["# Public API of @synthryn/sytui. Generated: `pnpm run api:write`.", ""];
-  for (const [specifier, names] of surface) {
-    lines.push(`## ${specifier}`, "");
+  for (const [specifier, level, names] of surface) {
+    lines.push(`## ${specifier} (@${level})`, "");
     for (const [name, found] of names) {
       if (found === undefined) throw new Error(`${specifier}: ${name} has no declaration`);
       if (found.external !== undefined) lines.push(`${name}: ${found.external}`);
-      else lines.push(keys.get(found) === name ? name : `${name}: ${keys.get(found)}`);
+      else {
+        const entry = keys.get(found) === name ? name : `${name}: ${keys.get(found)}`;
+        const differs = found.level !== undefined && found.level !== level;
+        lines.push(differs ? `${entry} @${found.level}` : entry);
+      }
     }
     lines.push("");
   }
@@ -229,7 +267,11 @@ function packageEntries(read) {
   const manifest = JSON.parse(read(`${PACKAGE}/package.json`));
   return Object.entries(manifest.exports)
     .filter(([, target]) => typeof target === "object")
-    .map(([name, target]) => [posix.join(manifest.name, name), posix.join(PACKAGE, target.types)]);
+    .map(([name, target]) => [
+      posix.join(manifest.name, name),
+      posix.join(PACKAGE, target.types),
+      posix.join(PACKAGE, "src", posix.basename(target.types, ".d.ts") + ".ts"),
+    ]);
 }
 
 const readText = (path) => readFileSync(join(ROOT, path), "utf8");

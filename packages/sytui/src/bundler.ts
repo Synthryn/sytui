@@ -1,3 +1,9 @@
+/**
+ * `@synthryn/sytui/bundler`: what a bundled app needs beside its bundle.
+ *
+ * @packageDocumentation
+ * @beta
+ */
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { packageRoot } from "./host/package-root.ts";

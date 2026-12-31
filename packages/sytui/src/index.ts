@@ -1,3 +1,9 @@
+/**
+ * The root entry point of `@synthryn/sytui`.
+ *
+ * @packageDocumentation
+ * @public
+ */
 export type * from "./public-types.ts";
 export type * from "./capabilities.ts";
 export * from "./adapters.ts";
