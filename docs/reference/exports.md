@@ -209,6 +209,7 @@ Every name an entry point of the package exports, generated from the source by
 | `DirectModifierKeys` | type | The modifier booleans of a DOM event. |
 | `DirectPasteEvent` | type | The event the focused element's `onPaste` receives, with the whole pasted text. |
 | `DirectPointerEvent` | type | The event `onPointerDown/Move/Up/Cancel`, `onDoubleClick`, `onContextMenu` and `onAuxClick` receive. |
+| `DirectPressEvent` | type | The event `onPress`, `onPressStart` and `onPressEnd` receive. |
 | `DirectRect` | type | A rectangle in terminal cells: the top-left corner and the size. |
 | `DirectScrollEvent` | type | What `onScroll` receives: a wheel or key gesture moved the element. |
 | `DirectScrollInsets` | type | Cells kept clear on each side of the revealed element (rows above and below, columns beside it); a number sets all four. |

@@ -203,6 +203,7 @@ DirectLayoutEvent
 DirectModifierKeys
 DirectPasteEvent
 DirectPointerEvent
+DirectPressEvent
 DirectRect
 DirectScrollEvent
 DirectScrollInsets

@@ -81,6 +81,7 @@ export type {
   DirectModifierKeys,
   DirectPasteEvent,
   DirectPointerEvent,
+  DirectPressEvent,
   DirectStateEvent,
 } from "./direct-event-types.ts";
 export type { InputModifier } from "./host/input-types.ts";
