@@ -205,6 +205,7 @@ export function validateScreenConfiguration(
     throw factoryError(
       "a valid terminal screen configuration",
       cause instanceof Error ? cause.message : "invalid screen configuration",
+      SCREEN_MODE_REMEDY,
     );
   }
 }
@@ -220,6 +221,7 @@ export function rejectUnsupportedNodeScreenMode(
   throw factoryError(
     "alternate-screen or split-footer for native terminal ownership",
     `native terminal ownership does not support ${mode}`,
+    SCREEN_MODE_REMEDY,
   );
 }
 
@@ -511,11 +513,14 @@ export function isFacadeOptions(
   );
 }
 
-export function factoryError(expected: string, received: string): TerminalAppError {
-  return new TerminalAppError(
-    "SYTUI_APP_INVALID_STATE",
-    expected,
-    received,
-    "inject a fresh validated host, interaction host, profile, session, and source",
-  );
+export function factoryError(
+  expected: string,
+  received: string,
+  remedy = "inject a fresh validated host, interaction host, profile, session, and source",
+): TerminalAppError {
+  return new TerminalAppError("SYTUI_APP_INVALID_STATE", expected, received, remedy);
 }
+
+/** The screen modes an application can choose for the terminal SyTUI opens itself. */
+const SCREEN_MODE_REMEDY =
+  'set advanced.screenMode to "alternate-screen" or "split-footer"; "main-screen" needs your own advanced.input and advanced.output streams';

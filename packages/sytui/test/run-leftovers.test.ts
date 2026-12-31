@@ -77,13 +77,13 @@ describe("what a run leaves behind", () => {
   it("does not keep the terminal when run() throws", async () => {
     const advanced = streams(true);
     const element = createElement(Text, null, "ready");
-    const cwd = vi.spyOn(process, "cwd").mockImplementationOnce(() => {
-      throw new Error("the working directory is gone");
-    });
+    // No file can have this name, so the search for the config file fails while run() claims the terminal.
+    const [, entry = ""] = process.argv;
+    process.argv[1] = `/${"a".repeat(5000)}`;
     try {
-      expect(() => run(element, { advanced })).toThrow("the working directory is gone");
+      expect(() => run(element, { advanced })).toThrow("ENAMETOOLONG");
     } finally {
-      cwd.mockRestore();
+      process.argv[1] = entry;
     }
     const handle = run(element, { advanced });
     handle.exit();

@@ -12,9 +12,18 @@ function printable(text: string): string {
   );
 }
 
+/** `String` itself throws for an object without a usable conversion. */
+function thrownText(error: unknown): string {
+  try {
+    return String(error);
+  } catch {
+    return "[unprintable error]";
+  }
+}
+
 function describe(error: unknown): string {
   if (isAggregateError(error)) return error.errors.map(describe).join("\n");
-  if (!(error instanceof SytuiAppError)) return printable(String(error));
+  if (!(error instanceof SytuiAppError)) return printable(thrownText(error));
   // The cause is where the application's own stack is; the frames above it are SyTUI's.
   const cause = error.cause ?? "";
   const frames = cause.split("\n").filter((line) => !/node_modules|node:internal/u.test(line));
@@ -26,7 +35,7 @@ function describe(error: unknown): string {
 
 /** Say, once the terminal is restored, that a handler failed while nothing was listening. */
 export function reportHandlerFailure(error: unknown): void {
-  const detail = error instanceof Error ? (error.stack ?? String(error)) : String(error);
+  const detail = error instanceof Error ? (error.stack ?? thrownText(error)) : thrownText(error);
   process.stderr.write(
     `\nAn event handler failed while the app ran. Set onError or SYTUI_LOG to see every failure.\n\n${printable(detail)}\n`,
   );

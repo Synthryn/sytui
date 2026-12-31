@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { writeFileSync } from "node:fs";
 import { createElement as h, useEffect, useState } from "react";
 import { run, useApp } from "@synthryn/sytui";
 
@@ -29,6 +30,8 @@ function Screen() {
   }, [app]);
   // The handler waits for the program, as an app that reads the edited file afterwards does.
   const open = async () => {
+    // Long enough after the loan began, and long enough before it ends, to close on a lent terminal.
+    if (process.env.SYTUI_LOAN_CLOSE_REPORT !== undefined) setTimeout(() => app.exit(), 300);
     const code = await app.withTerminal(async () => {
       const program = spawn(process.execPath, ["-e", PROGRAM], { stdio: "inherit" });
       const [exitCode] = await once(program, "close");
@@ -53,3 +56,9 @@ const app = run(h(Screen), {
     },
   },
 });
+
+// A file, since nothing the app writes reaches the lent terminal.
+const closeReport = process.env.SYTUI_LOAN_CLOSE_REPORT;
+if (closeReport !== undefined) {
+  void app.waitUntilExit().then((receipt) => writeFileSync(closeReport, receipt.close.outcome));
+}

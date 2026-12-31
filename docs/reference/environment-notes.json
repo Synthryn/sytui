@@ -609,6 +609,10 @@
       "cause": "The terminal host could not be opened.",
       "fix": "Check that stdin and stdout are terminals and that the native addon loads."
     },
+    "SYTUI_HOST_OUTPUT_FAILURE": {
+      "cause": "Writing to the output failed: its reader closed the pipe, or its disk is full.",
+      "fix": "Check what reads or stores the output; the system error name is in the message."
+    },
     "SYTUI_HOST_ROUTE_MISMATCH": {
       "cause": "A host call used a route that is not the host's current route.",
       "fix": "Use the route returned by the current host."

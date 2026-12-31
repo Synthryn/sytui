@@ -401,3 +401,41 @@ describe("InlineBridge finishOutput", () => {
     expect(log).toHaveLength(3);
   });
 });
+
+describe("working directory reports", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("go to the terminal of an app that uses the whole screen", async () => {
+    const written: string[] = [];
+    const bridge = new InlineBridge();
+    bridge.configure(false, false, 0);
+    bridge.link({
+      screen: harness(0).screen,
+      session: () => ({
+        isDisposed: () => false,
+        writeTerminalSequence: (sequence) => {
+          written.push(new TextDecoder().decode(sequence));
+          return Promise.resolve();
+        },
+      }),
+    });
+
+    bridge.setWorkingDirectory("/srv/app");
+
+    await vi.waitFor(() =>
+      expect(written).toEqual([`\u001b]7;file://${hostname()}/srv/app\u001b\\`]),
+    );
+  });
+
+  it("leave out a start folder that cannot be named instead of failing the commit", async () => {
+    vi.spyOn(process, "cwd").mockReturnValue("/tmp/we\nird");
+    const { log, commit, reports } = harness(0);
+
+    commit(80);
+
+    await vi.waitFor(() => expect(log).toEqual(text));
+    expect(reports).toEqual([]);
+  });
+});
