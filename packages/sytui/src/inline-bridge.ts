@@ -29,6 +29,8 @@ export const DEFAULT_RESIZE_SCROLLBACK_LIMIT = 500;
 
 /** How long a close waits for the next write: a stalled terminal takes none. */
 const WRITE_WAIT_MS = 1000;
+/** For how much of that a write may still be held back for an answer of the terminal. */
+const ANSWER_WAIT_MS = 500;
 /** Waits before each further attempt at a refused write; the last one repeats. */
 const RETRY_DELAYS_MS = [0, 20, 100, 500, 1000] as const;
 /** Largest rows handed to one write, so that no flush outgrows what the session can queue. */
@@ -181,7 +183,7 @@ export class InlineBridge implements InlineScrollback {
    * hold the close up, so then they are given back instead.
    */
   async finishRows(ended: Promise<void>): Promise<void> {
-    if (await settlesWithin(ended, WRITE_WAIT_MS)) return;
+    if (await this.#writtenInTime(ended)) return;
     this.#abandoned = true;
     await ended;
   }
@@ -281,10 +283,17 @@ export class InlineBridge implements InlineScrollback {
             this.#sources.has(source) && (this.#written.get(source) ?? 0) < count,
         );
       while (missing()) {
-        if (!(await settlesWithin(this.#nextWrite.promise, WRITE_WAIT_MS))) return;
+        if (!(await this.#writtenInTime(this.#nextWrite.promise))) return;
       }
     }
-    await settlesWithin(this.#queue, WRITE_WAIT_MS);
+    await this.#writtenInTime(this.#queue);
+  }
+
+  /** Whether the closing app's `writes` settle while it waits for them. */
+  async #writtenInTime(writes: Promise<void>): Promise<boolean> {
+    if (await settlesWithin(writes, ANSWER_WAIT_MS)) return true;
+    if (this.#link !== null) this.#screen(this.#link).endFooterAnswers?.();
+    return settlesWithin(writes, WRITE_WAIT_MS - ANSWER_WAIT_MS);
   }
 
   onApplied(commit: NativeAppliedCommit | null): void {

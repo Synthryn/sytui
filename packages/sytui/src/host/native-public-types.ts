@@ -558,6 +558,11 @@ export interface NativeSessionHandle {
   /** Whether the terminal took the rows of that write; answers after `dispose` too. */
   readonly wroteAbove?: (ticket: number) => boolean;
   /**
+   * Split-footer terminal only, for an app that closes: rows still to be written above the footer no
+   * longer wait for what the terminal was asked.
+   */
+  readonly endFooterAnswers?: () => void;
+  /**
    * Split-footer terminal only: after a width change, swap the `replaced` rows above the footer for
    * `rows` from `kept` on. When they no longer fit on screen, or `replaced` is `null`, the screen
    * and scrollback are cleared and all of `rows` written again.

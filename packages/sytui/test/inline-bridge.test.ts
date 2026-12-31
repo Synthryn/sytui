@@ -394,6 +394,20 @@ describe("InlineBridge finishOutput", () => {
     expect(log).toEqual([]);
   });
 
+  it("writes the last items without the answer they wait for", async () => {
+    vi.useFakeTimers();
+    const { bridge, commit, log, screen } = harness(0);
+    const ended = Promise.withResolvers<void>();
+    const write = screen.writeAbove.bind(screen);
+    screen.writeAbove = (rows) => ended.promise.then(() => write(rows));
+    screen.endFooterAnswers = () => ended.resolve();
+    commit(40);
+    const finished = bridge.finishOutput(() => Promise.resolve());
+    await vi.advanceTimersByTimeAsync(1000);
+    await finished;
+    expect(log).toEqual(["alpha beta gamma delta", "two", "three"]);
+  });
+
   it("does not hold up an app whose draw fails after its items were written", async () => {
     const { bridge, commit, log } = harness(0);
     commit(40);

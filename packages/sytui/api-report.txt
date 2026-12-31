@@ -5831,6 +5831,7 @@ export interface NativeSessionHandle {
     readonly setFooterRows?: (rows: number) => Promise<void>;
     readonly writeAbove?: (rows: readonly string[], ticket?: number) => Promise<void>;
     readonly wroteAbove?: (ticket: number) => boolean;
+    readonly endFooterAnswers?: () => void;
     readonly rewriteAbove?: (replaced: readonly string[] | null, rows: readonly string[], kept: number) => Promise<void>;
     readonly clearScrollback?: () => Promise<void>;
     readonly suspendTerminal?: () => void;

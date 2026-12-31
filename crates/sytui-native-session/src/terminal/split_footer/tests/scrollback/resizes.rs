@@ -534,3 +534,27 @@ fn a_footer_that_grows_while_the_height_changes_leaves_only_what_tmux_holds_back
         }
     }
 }
+
+/// The app closes with an answer still to come, and the screen has changed in the meantime.
+#[test]
+fn the_last_prints_of_a_closing_app_keep_every_line_without_an_answer() {
+    for (columns, rows) in [(COLUMNS, 7), (16, ROWS), (COLUMNS, 20)] {
+        let mut inline = Inline::new(false, 3, Emulated::Tmux);
+        inline.write(12);
+        let line = inline.line("item");
+        inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+        let output = inline.terminal.take_output(usize::MAX).expect("output");
+        inline.screen.apply(&output);
+        inline.screen.answers.clear();
+        inline.screen.resize(columns, rows);
+        assert!(inline.terminal.footer_holds_operation());
+        inline.terminal.end_footer_answers();
+        for _ in 0..3 {
+            assert!(!inline.terminal.footer_holds_operation());
+            let line = inline.line("item");
+            inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+        }
+        inline.drain();
+        assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
+    }
+}
