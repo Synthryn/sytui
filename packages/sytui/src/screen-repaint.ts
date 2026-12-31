@@ -5,23 +5,29 @@ import { startEngineTimer, type Timer } from "./runtime/timers.ts";
 /** A full repaint sends every image again, so requests closer together than this share one. */
 export const SCREEN_REPAINT_INTERVAL_MS = 250;
 
-/** Runs the first request at once and folds those that follow within the interval into one more. */
+/**
+ * Runs the first request at once and folds those that follow within the interval into one more. It
+ * is told whether the terminal was only `resized` for all of them: nothing else wrote to the screen
+ * then, and a split footer is still there.
+ */
 export class ScreenRepaint {
-  readonly #run: () => Promise<void>;
+  readonly #run: (resized: boolean) => Promise<void>;
   readonly #onError: (error: unknown) => void;
   #cooldown: Timer | null = null;
   #running = false;
   #requested = false;
+  #onlyResized = true;
   #closed = false;
 
-  constructor(run: () => Promise<void>, onError: (error: unknown) => void) {
+  constructor(run: (resized: boolean) => Promise<void>, onError: (error: unknown) => void) {
     this.#run = run;
     this.#onError = onError;
   }
 
-  request(): void {
+  request(resized = false): void {
     if (this.#closed) return;
     this.#requested = true;
+    this.#onlyResized &&= resized;
     if (this.#running || this.#cooldown !== null) return;
     void this.#repaint();
   }
@@ -33,10 +39,12 @@ export class ScreenRepaint {
   }
 
   async #repaint(): Promise<void> {
+    const resized = this.#onlyResized;
+    this.#onlyResized = true;
     this.#requested = false;
     this.#running = true;
     try {
-      await this.#run();
+      await this.#run(resized);
     } catch (error: unknown) {
       if (!this.#closed) this.#onError(error);
     }

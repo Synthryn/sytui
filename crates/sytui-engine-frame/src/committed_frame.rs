@@ -64,8 +64,21 @@ pub struct FramePipelineOptions {
     pub one_image_per_cell: bool,
     /// The terminal continues the colour of the first and last column into its window margin.
     pub edge_cells_fill_margin: bool,
+    /// What a frame that changes some cells draws.
+    pub redraw: Redraw,
     /// How the text of the cells is sent.
     pub sent_text: SentText,
+}
+
+/// What a frame draws that differs from the one before.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Redraw {
+    /// The cells that differ.
+    #[default]
+    ChangedCells,
+    /// Everything, as with [`AnsiEncodeOptions::full_frame`]: the last frame may stand on other rows
+    /// of the screen by now.
+    AllRows,
 }
 
 /// How the text of the cells reaches the terminal.
@@ -93,6 +106,7 @@ impl FramePipelineOptions {
             graphics_pending: false,
             one_image_per_cell: false,
             edge_cells_fill_margin: false,
+            redraw: Redraw::ChangedCells,
             sent_text: SentText::AsRead,
         }
     }
@@ -355,14 +369,19 @@ pub fn finish_frame(
             crate::frame_diff::diff_screens(previous_screen, screen, recolored)?
         }
     };
+    let redraws = options.redraw == Redraw::AllRows
+        && previous.is_some()
+        && !options.ansi.plain_output
+        && !diff.is_noop();
+    let diff = if redraws { diff_frames(None, screen)? } else { diff };
+    let full_frame = options.ansi.full_frame || redraws;
     let was = |visible| previous.and_then(|frame| frame.sent_caret(visible));
     let diff = diff
         .with_caret(composite.sent_caret(true), was(true))
         .with_hidden_caret(composite.sent_caret(false), was(false));
     let repaints_blind =
         previous.is_none() && !options.ansi.plain_output && options.ansi.capabilities.cursor;
-    let diff =
-        if options.ansi.full_frame || repaints_blind { diff.with_unknown_cursor() } else { diff };
+    let diff = if full_frame || repaints_blind { diff.with_unknown_cursor() } else { diff };
     let shape_of = |frame: &CompositeFrame| {
         frame
             .cursor()
@@ -382,16 +401,16 @@ pub fn finish_frame(
     let _ansi_span = crate::Span::start(crate::Stage::Ansi);
     // A blank frame clears too: after a resize the terminal still shows the rows it kept.
     let opens = previous.is_none()
-        && !options.ansi.full_frame
+        && !full_frame
         && !options.ansi.plain_output
         && options.ansi.capabilities.cursor;
     let resized = previous_screen
         .is_some_and(|old| (old.columns(), old.rows()) != (screen.columns(), screen.rows()));
-    let clears = opens || resized || options.ansi.full_frame;
+    let clears = opens || resized || full_frame;
     let canvas = paint_snapshot.canvas.filter(|_| clears);
-    let ansi = if opens || canvas.is_some() {
+    let ansi = if opens || full_frame || canvas.is_some() {
         let mut ansi_options = options.ansi.clone();
-        ansi_options.full_frame |= opens;
+        ansi_options.full_frame |= opens || full_frame;
         ansi_options.canvas = canvas;
         crate::encode_frame_diff_with_options(&diff, &ansi_options)?
     } else {

@@ -347,7 +347,7 @@ fn images_are_sent_again_once_every_terminal_around_tmux_shows_them() {
     terminal.follow_tmux_clients(Some(Ok(())));
     assert_eq!(drawn(&write(&mut terminal)), (true, true));
 
-    terminal.replay_modes(&AtomicBool::new(false)).expect("attach of another terminal");
+    terminal.replay_modes(false, &AtomicBool::new(false)).expect("attach of another terminal");
     let again = write(&mut terminal);
     assert_eq!(drawn(&again), (true, true));
     assert_eq!(again.matches("\x1b_G").count(), again.matches("\x1b\x1b_G").count(), "{again:?}");

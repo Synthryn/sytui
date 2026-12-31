@@ -5835,7 +5835,7 @@ export interface NativeSessionHandle {
     readonly clearScrollback?: () => Promise<void>;
     readonly suspendTerminal?: () => void;
     readonly resumeTerminal?: () => void;
-    readonly replayTerminalModes?: () => Promise<void>;
+    readonly replayTerminalModes?: (resized: boolean) => Promise<void>;
     readonly mouseModeRestoreStatus?: () => NativeMouseModeRestoreStatus;
     readonly enableCompletionReceipts?: () => void;
     readonly completionReceipt?: (transaction: string) => NativeCompletionReceipt | null;

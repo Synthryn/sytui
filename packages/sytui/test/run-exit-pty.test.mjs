@@ -225,3 +225,70 @@ for (const [signal, status] of [
     assertReportsOff(output, summary, ["1004"]);
   });
 }
+
+test("the answers of a terminal that got slow do not reach the shell", testOptions, async (t) => {
+  assert.ok(nodePty, "node-pty is required");
+  // What is still to come after the app is typed into this.
+  const shell =
+    'let left = ""; process.stdin.setRawMode(true).on("data", (typed) => (left += typed));' +
+    'setTimeout(() => { console.log("LEFT:" + JSON.stringify(left) + ":"); process.exit(); }, 1500);';
+  const { TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
+  const app = 'sh -c \'echo PID:$$:; exec "$NODE" "$CHILD"\'';
+  const command = `${app}; exec "$NODE" -e "$SHELL_CODE"`;
+  const terminal = nodePty.spawn("sh", ["-c", command], {
+    cols: 60,
+    rows: 20,
+    cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+    env: {
+      ...inherited,
+      TERM: "xterm-ghostty",
+      NODE: process.execPath,
+      CHILD: fileURLToPath(new URL("./tmux-late-size-pty-child.mjs", import.meta.url)),
+      SHELL_CODE: shell,
+      NOTES: "[10]",
+      FOOTER: JSON.stringify({ rows: 3, footerHeight: 3 }),
+      LIMIT_MS: "60000",
+    },
+    name: "xterm-ghostty",
+  });
+  let output = "";
+  let asked = "";
+  let delay = 0;
+  terminal.onData((chunk) => {
+    output += chunk;
+    asked += chunk;
+    const question = new RegExp(
+      String.raw`\x1b\[(?:(>q)|(9999;9999H\x1b\[6n)|(6n)|(5n)|(c))`,
+      "gu",
+    );
+    let answers = "";
+    let end = 0;
+    for (const match of asked.matchAll(question)) {
+      end = match.index + match[0].length;
+      const which = match.slice(1).findIndex((group) => group !== undefined);
+      answers += [
+        "\u001bP>|ghostty 1.4.0\u001b\\",
+        "\u001b[20;60R",
+        "\u001b[3;4R",
+        "\u001b[0n",
+        "\u001b[?62;22c",
+      ][which];
+    }
+    asked = asked.slice(end);
+    if (answers !== "") setTimeout(() => terminal.write(answers), delay);
+  });
+  t.after(() => terminal.kill("SIGKILL"));
+  const reached = (text) =>
+    until(
+      t.signal,
+      () => output.includes(text),
+      () => `no ${text}: ${JSON.stringify(output.slice(-600))}`,
+    );
+  await reached("input 2");
+  // lint-tests-allow no-real-sleep: the app says nothing when it has read the answers to its first questions
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  delay = 700;
+  process.kill(Number(/PID:(\d+):/u.exec(output)[1]), "SIGUSR2");
+  await reached("LEFT:");
+  assert.match(output, /LEFT:"":/u);
+});

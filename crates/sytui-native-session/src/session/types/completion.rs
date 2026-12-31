@@ -53,7 +53,7 @@ pub(crate) enum NativeTerminalControl {
     SequenceWrite { generation: ProbeGeneration, payload: Vec<u8> },
     SplitFooter { generation: ProbeGeneration, operation: SplitFooterOp },
     Suspend { generation: ProbeGeneration, suspended: bool },
-    ReplayModes { generation: ProbeGeneration },
+    ReplayModes { generation: ProbeGeneration, resized: bool },
 }
 
 /// One split-footer operation, run on the worker in order with frames.
@@ -119,7 +119,7 @@ impl NativeTerminalControl {
             Self::SequenceWrite { generation, .. }
             | Self::SplitFooter { generation, .. }
             | Self::Suspend { generation, .. }
-            | Self::ReplayModes { generation } => generation,
+            | Self::ReplayModes { generation, .. } => generation,
         }
     }
 }

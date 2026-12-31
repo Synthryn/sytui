@@ -168,13 +168,18 @@ impl NativeSession {
     /// Queue a replay of the terminal modes this session holds, behind the frames already admitted.
     ///
     /// The worker then forgets what the screen shows; the caller sends a complete frame next.
+    /// One that was only `resized`, to a size it had before, still has the split footer.
     ///
     /// # Errors
     ///
     /// Fails like [`Self::write_terminal_sequence_handle`].
-    pub fn replay_terminal_modes_handle(&self) -> BindingResult<NativeTerminalControlCompletion> {
+    pub fn replay_terminal_modes_handle(
+        &self,
+        resized: bool,
+    ) -> BindingResult<NativeTerminalControlCompletion> {
         self.queue_sequence_control(1, 1, |generation| NativeTerminalControl::ReplayModes {
             generation,
+            resized,
         })
     }
 

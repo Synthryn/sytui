@@ -578,8 +578,11 @@ export interface NativeSessionHandle {
   readonly suspendTerminal?: () => void;
   /** Takes the terminal modes back after `suspendTerminal`; blocks until they are held. */
   readonly resumeTerminal?: () => void;
-  /** Says every held terminal mode again and forgets the screen; the next frame must be complete. */
-  readonly replayTerminalModes?: () => Promise<void>;
+  /**
+   * Says every held terminal mode again and forgets the screen; the next frame must be complete. A
+   * terminal that was only `resized`, to a size it had before, still has the split footer.
+   */
+  readonly replayTerminalModes?: (resized: boolean) => Promise<void>;
   /** Reads native worker restoration evidence; disposal success is not restoration proof. */
   readonly mouseModeRestoreStatus?: () => NativeMouseModeRestoreStatus;
   /**

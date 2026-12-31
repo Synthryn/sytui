@@ -786,8 +786,10 @@ function nativeOptionalSplitFooterMethods(
       : {}),
     ...(isFunction(replayTerminalModes)
       ? {
-          replayTerminalModes: guardedNativeMethod<[], Promise<void>>(receiverGuard, () =>
-            completion(replayTerminalModes.call(value), "terminal mode replay"),
+          replayTerminalModes: guardedNativeMethod<[boolean], Promise<void>>(
+            receiverGuard,
+            (resized) =>
+              completion(replayTerminalModes.call(value, resized), "terminal mode replay"),
           ),
         }
       : {}),

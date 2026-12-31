@@ -7,7 +7,9 @@ import { loadNodePty } from "./pty/node-pty-test-helper.mjs";
 // on only a part of the next frame, `TEARS[n]` of it at the n-th time, and says so in LOG once tmux
 // has read that part. On SIGUSR2 it passes on the rest. With LOSE_ANSWER it keeps that answer of
 // tmux about its size from the app. With LATE_SIZES the app hears of a resize on SIGUSR2 only, and
-// SIGUSR1 is for the app.
+// SIGUSR1 is for the app. ANSWERS is how many milliseconds tmux's answers take, "never", or "after input":
+// then each comes behind the next key or mouse move. At the end LOG
+// says how long the app printed nothing at most, and how long the keys took to show.
 const FRAME = "\u001b[?7l";
 const FRAME_END = "\u001b[?7h";
 const WHERE = "\u001b[6n";
@@ -15,6 +17,7 @@ const ANSWER = /.\[\d+;\d+R/gs;
 const SIZE = /.\[8;\d+;\d+t/gs;
 const tears = (process.env.TEARS ?? "").split(" ").map(Number);
 const late = process.env.LATE_SIZES !== undefined;
+const answers = process.env.ANSWERS ?? "0";
 const say = (what) => appendFileSync(process.env.LOG, `${what}\n`);
 
 const nodePty = await loadNodePty();
@@ -31,7 +34,53 @@ let sizes = 0;
 let asked = 0;
 let untold = false;
 
+/** When the app printed last, and when each key still to be shown came. */
+let printed = 0;
+let pause = 0;
+let pressed = 0;
+const waiting = [];
+const took = [];
+
+/** The app prints `note 12.` and shows the number of keys as a letter, three times. */
+function measure(text) {
+  const now = performance.now();
+  if (/note \d+\./.test(text)) {
+    if (printed > 0) pause = Math.max(pause, now - printed);
+    printed = now;
+  }
+  const shown = [...text.matchAll(/([A-Z])\1\1/g)].at(-1)?.[1];
+  if (shown === undefined) return;
+  // A frame from before a key still shows an older letter.
+  const newest = waiting.findIndex(({ letter }) => letter === shown);
+  for (const { at } of waiting.splice(0, newest + 1)) took.push(now - at);
+}
+
+function press(keys) {
+  for (const _ of keys) {
+    pressed += 1;
+    waiting.push({ at: performance.now(), letter: String.fromCodePoint(65 + (pressed % 26)) });
+  }
+}
+
+/** Answers of tmux that wait for input to come first. */
+let behind = "";
+
+/** Passes an answer on when its time has come. */
+function answer(text) {
+  if (answers === "never") return "";
+  if (answers === "0") return text;
+  if (answers === "after input") {
+    // The app starts first: without an answer there it would ask no more.
+    if (pressed === 0) return text;
+    behind += text;
+    return "";
+  }
+  setTimeout(() => app.write(text), Number(answers));
+  return "";
+}
+
 function write(text) {
+  measure(text);
   asked += text.split(WHERE).length - 1;
   process.stdout.write(text);
 }
@@ -64,29 +113,39 @@ function pass(chunk) {
 
 app.onData(pass);
 app.onExit(({ exitCode }) => {
+  took.sort((left, right) => left - right);
+  const part = (share) => Math.round(took[Math.floor(took.length * share)] ?? 0);
+  say(`pause ${Math.round(pause)}`);
+  say(`keys ${part(0.5)} ${part(0.95)}`);
   say(`ended ${exitCode}`);
   process.exit(exitCode);
 });
 process.stdin.setRawMode(true);
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
-  let input = chunk.replace(ANSWER, (answer) => {
+  let input = chunk.replace(ANSWER, (text) => {
     if (asked > 0) {
       asked -= 1;
-      return answer;
+      return answer(text);
     }
-    if (state !== "asking") return answer;
+    if (state !== "asking") return text;
     state = "held";
     say("held");
     return "";
   });
-  input = input.replace(SIZE, (answer) => {
+  input = input.replace(SIZE, (text) => {
     sizes += 1;
-    if (sizes !== Number(process.env.LOSE_ANSWER)) return answer;
+    if (sizes !== Number(process.env.LOSE_ANSWER)) return answer(text);
     say("lost");
     return "";
   });
-  if (input !== "") app.write(input);
+  if (input === "") return;
+  press(input.match(/k/g) ?? []);
+  app.write(input);
+  // The key that ends the app finds it waiting.
+  if (input === "q" || behind === "") return;
+  app.write(behind);
+  behind = "";
 });
 function tell() {
   untold = false;

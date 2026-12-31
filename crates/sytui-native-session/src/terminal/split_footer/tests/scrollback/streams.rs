@@ -1,0 +1,145 @@
+//! A reply that streams into a tall footer while the pane changes its height and tmux has not told yet.
+
+use std::collections::{HashSet, VecDeque};
+
+use super::random::Numbers;
+use super::*;
+
+/// Ms from one frame to the next, and those tmux takes to tell of a change.
+const FRAME_MS: u64 = 25;
+const TOLD_AFTER: usize = 10;
+
+struct Stream {
+    inline: Inline,
+    height: u16,
+    /// The rows the last frame showed, and every row any frame has.
+    shown: Vec<String>,
+    drawn: HashSet<String>,
+    /// Frames an answer takes, `None` when none comes, and those on their way.
+    lag: Option<usize>,
+    answers: VecDeque<(usize, String)>,
+    frame: usize,
+    steps: Vec<String>,
+}
+
+impl Stream {
+    fn new(height: u16, lag: Option<usize>) -> Self {
+        let mut inline = Inline::new(false, 30, Emulated::Tmux);
+        inline.write(6);
+        inline.set_rows(height);
+        let mut stream = Self {
+            inline,
+            height,
+            shown: Vec::new(),
+            drawn: (0..3).map(|row| format!("{FOOTER}{}", footer_row(row, 3, COLUMNS))).collect(),
+            lag,
+            answers: VecDeque::new(),
+            frame: 0,
+            steps: vec![format!("{height} rows, answers after {lag:?} frames")],
+        };
+        for _ in 0..8 {
+            stream.next();
+        }
+        stream
+    }
+
+    /// Takes what the app has written, and its answers to the way back.
+    fn read(&mut self, bytes: &[u8]) {
+        self.inline.screen.apply(bytes);
+        let output = self.inline.terminal.take_output(usize::MAX).expect("output");
+        self.inline.screen.apply(&output);
+        for answer in std::mem::take(&mut self.inline.screen.answers) {
+            if let Some(lag) = self.lag {
+                self.answers.push_back((self.frame + lag, answer));
+            }
+        }
+    }
+
+    /// One line and one frame later.
+    fn next(&mut self) {
+        self.frame += 1;
+        self.inline.terminal.pass_time_for_test(FRAME_MS);
+        while let Some((_, answer)) = self.answers.pop_front_if(|(due, _)| *due <= self.frame) {
+            for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
+                self.inline.terminal.take_footer_size(&record);
+            }
+            self.read(b"");
+        }
+        self.inline.terminal.check_due_footer_size();
+        self.read(b"");
+        if !self.inline.terminal.footer_holds_operation() {
+            let line = self.inline.line("item");
+            let cancel = AtomicBool::new(false);
+            self.inline.terminal.write_above(&[line], &cancel).expect("write above");
+            self.read(b"");
+        }
+        if !self.inline.terminal.footer_holds_frame() {
+            self.draw();
+        }
+        self.check();
+    }
+
+    /// Draws the rows as the engine does: all where their place may have changed, else the cells that differ.
+    fn draw(&mut self) {
+        let rows: Vec<String> =
+            (0..self.height).map(|row| format!("{FOOTER}reply {row} at {}", self.frame)).collect();
+        let terminal = &self.inline.terminal;
+        let whole = self.shown.len() != rows.len()
+            || terminal.split_footer_needs_repaint()
+            || terminal.footer_rows_may_have_moved();
+        let mut frame = if whole { "\x1b[2J\x1b[H".to_owned() } else { String::new() };
+        for (row, text) in rows.iter().enumerate() {
+            let old = if whole { "" } else { self.shown[row].as_str() };
+            for (column, character) in text.char_indices() {
+                if !old[column.min(old.len())..].starts_with(character) {
+                    write!(frame, "\x1b[{};{}H{character}", row + 1, column + 1).expect("text");
+                }
+            }
+        }
+        frame.push_str("\x1b[?25l");
+        self.drawn.extend(rows.iter().cloned());
+        self.shown = rows;
+        let bytes = self.inline.terminal.split_footer_frame(frame.as_bytes()).expect("footer");
+        self.read(&bytes);
+    }
+
+    /// The pane is `rows` high, and the app hears of it after a while.
+    fn change_height(&mut self, rows: u16) {
+        self.steps.push(format!("{rows} rows at frame {}", self.frame));
+        self.inline.screen.resize(COLUMNS, rows);
+        for _ in 0..TOLD_AFTER {
+            self.next();
+        }
+        self.inline.terminal.resize(COLUMNS, rows).expect("resize");
+        self.read(b"");
+    }
+
+    /// Every line is there, and every other row is one the app has drawn, whole.
+    fn check(&self) {
+        let text = self.inline.screen.text();
+        let mixed: Vec<&String> = text
+            .iter()
+            .filter(|row| !row.is_empty())
+            .filter(|row| !self.drawn.contains(*row) && !self.inline.written.contains(row))
+            .collect();
+        assert!(mixed.is_empty(), "{:#?}: {mixed:#?} in {text:#?}", self.steps);
+        assert_eq!(names(&self.inline.screen), self.inline.written, "{:#?}", self.steps);
+    }
+}
+
+/// A cell written into a row that has moved would leave text there that the app never showed.
+#[test]
+fn a_pane_of_another_height_than_told_shows_no_mixed_row() {
+    for lag in [Some(0), Some(3), None] {
+        for seed in 0..60 {
+            let mut numbers = Numbers(seed);
+            let mut stream = Stream::new(numbers.between(2, 11), lag);
+            for _ in 0..4 {
+                stream.change_height(numbers.between(4, 20));
+                for _ in 0..numbers.between(0, 6) {
+                    stream.next();
+                }
+            }
+        }
+    }
+}

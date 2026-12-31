@@ -255,16 +255,16 @@ impl NativeSession {
                     + Duration::from_millis(crate::config::write_retry_deadline_ms()),
             )
         });
-        if let Err(error) = restored {
-            // A console that holds a write (a selection, the held scroll bar) must not keep
-            // raw mode and the changed code page as well. Elsewhere raw mode stays for the next
-            // try: the terminal's late answers would be echoed.
-            #[cfg(windows)]
-            if let Err(failure) = sytui_terminal::restore_console() {
-                tracing::warn!(%failure, "console modes could not be restored");
-            }
-            return Err(error);
+        // A console that holds a write (a selection, the held scroll bar) must not keep raw mode and
+        // the changed code page as well. Elsewhere raw mode stays for the next try: the terminal's
+        // late answers would be echoed.
+        #[cfg(windows)]
+        if restored.is_err()
+            && let Err(failure) = sytui_terminal::restore_console()
+        {
+            tracing::warn!(%failure, "console modes could not be restored");
         }
+        restored?;
 
         let wake_handler = {
             let mut handler_slot = self

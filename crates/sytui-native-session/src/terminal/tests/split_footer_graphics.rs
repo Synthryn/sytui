@@ -192,11 +192,11 @@ fn rows_written_above_leave_the_footers_picture_on_its_row() {
 fn a_footer_that_is_placed_again_does_not_leave_its_picture_where_the_screen_scrolled_it() {
     let mut shown = Shown::new();
     // Something else used the terminal, so the footer is put at the foot below what it wrote.
-    shown.terminal.replay_modes(&AtomicBool::new(false)).expect("replay");
+    shown.terminal.replay_modes(false, &AtomicBool::new(false)).expect("replay");
     shown.draw();
     assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "drawn again");
 
-    shown.terminal.replay_modes(&AtomicBool::new(false)).expect("replay");
+    shown.terminal.replay_modes(false, &AtomicBool::new(false)).expect("replay");
     shown.write(&["item"]);
     assert_eq!(shown.screen.picture_rows(), [0_isize; 0], "gone until the next frame");
     shown.draw();
