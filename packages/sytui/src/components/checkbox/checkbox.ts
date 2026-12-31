@@ -3,7 +3,17 @@ import type { FormValidation } from "../form/form-validation.ts";
 import { useValueField } from "../form/use-value-field.ts";
 import type { ValidationBehavior } from "../form/form-context.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
-import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
+import {
+  Children,
+  createContext,
+  createElement,
+  isValidElement,
+  useContext,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { FieldError, FieldErrorContext } from "../field-error/field-error.ts";
 import { checkboxMark } from "../shared/selection-marks.ts";
 import { useToggleState } from "../shared/lazy-stately.ts";
 import type { CheckboxGroupState } from "react-stately/useCheckboxGroupState";
@@ -103,7 +113,24 @@ function useCheckboxFormField(input: {
   });
 }
 
-/** A box that is on, off or mixed; Space toggles it, a click toggles it. Inside a `CheckboxGroup` its `value` joins the group's. */
+const isFieldError = (node: ReactNode): boolean =>
+  isValidElement(node) && node.type === FieldError;
+
+/** A box on its own takes its `FieldError` out of the label, to stand under the box. */
+function splitError(children: CheckboxProps["children"], grouped: boolean) {
+  if (grouped || typeof children === "function") return { label: children, errors: [] };
+  const all = Children.toArray(children);
+  const errors = all.filter(isFieldError);
+  if (errors.length === 0) return { label: children, errors };
+  const rest = all.filter((node) => !isFieldError(node));
+  return { label: rest.length === 1 ? rest[0] : rest, errors };
+}
+
+/**
+ * A box that is on, off or mixed; Space toggles it, a click toggles it. Inside a `CheckboxGroup` its
+ * `value` joins the group's. A box on its own shows its required or server error in a `FieldError`
+ * among its children, which stands under the box and is no part of its name.
+ */
 export function Checkbox(props: CheckboxProps): ReactElement {
   const [merged, ref] = useContextProps(props, CheckboxContext);
   const group = useContext(CheckboxGroupStateContext);
@@ -175,9 +202,10 @@ export function Checkbox(props: CheckboxProps): ReactElement {
       : isSelected || isIndeterminate
         ? "text-primary"
         : "text-foreground";
-  return useSelectionRoot({
+  const { label, errors } = splitError(merged.children, group !== null);
+  const root = useSelectionRoot({
     role: "checkbox",
-    props: merged,
+    props: errors.length === 0 ? merged : { ...merged, children: label },
     values,
     defaultClassName: focusCue(CHECKBOX_CLASS_NAME, drawing, glyphSet),
     indicator:
@@ -194,4 +222,10 @@ export function Checkbox(props: CheckboxProps): ReactElement {
       ...(isInvalid ? { isInvalid: true, "aria-invalid": true } : {}),
     },
   });
+  if (errors.length === 0) return root;
+  return createElement(
+    FieldErrorContext.Provider,
+    { value: { isInvalid, validationErrors: validity.validationErrors } },
+    createElement("div", { className: "flex flex-col" }, root, ...errors),
+  );
 }

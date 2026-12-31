@@ -1,6 +1,9 @@
 import { createElement as h, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { Button } from "../../src/components/button/index.ts";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
+import { FieldError } from "../../src/components/field-error/field-error.ts";
+import { Form } from "../../src/components/form/index.ts";
 import doc from "../../../../showcase/src/docs/checkbox/checkbox.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
@@ -231,5 +234,32 @@ describe("Checkbox", () => {
     }
     await view.rerender(h("view", null, h(Controlled)));
     expect(checkbox(view, "Cycle")).toMatchObject({ name: "Cycle", state: { checked: false } });
+  });
+});
+
+describe("a Checkbox on its own in a Form", () => {
+  afterEach(unmountAll);
+
+  const terms = (errors?: Record<string, string>) =>
+    h(
+      Form,
+      errors === undefined ? null : { validationErrors: errors },
+      h(Checkbox, { name: "terms", isRequired: true }, "Terms", h(FieldError)),
+      h(Button, { type: "submit" }, "Send"),
+    );
+
+  it("says why it blocks the submit, under the box and outside its name", async () => {
+    const view = await mount(terms(), { columns: 60, rows: 8 });
+    await view.user.press(view.getByRole("button", { name: "Send" }));
+    const lines = view.frame().split("\n");
+    expect(lines.findIndex((line) => line.includes("Please fill out this field."))).toBe(
+      lines.findIndex((line) => line.includes("Terms")) + 1,
+    );
+    view.getByRole("checkbox", { name: "Terms" });
+  });
+
+  it("shows the server's error for its name", async () => {
+    const view = await mount(terms({ terms: "Accept them first." }), { columns: 60, rows: 8 });
+    expect(view.frame()).toContain("Accept them first.");
   });
 });
