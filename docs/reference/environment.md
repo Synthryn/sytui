@@ -36,7 +36,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `TERM_PROGRAM` | rust, typescript | terminal program name | unset | Terminal identity evidence for capability decisions and `useEnvironment()`; `tmux` names the multiplexer, not the terminal; `rex` names Rex. |
 | `TERM_PROGRAM_VERSION` | rust, typescript | version | unset | tmux version evidence: hyperlinks are forwarded from tmux 3.4. In Rex, whether it is a version that draws pictures, until it has answered. |
 | `LC_ALL` | rust, typescript | locale such as `de_DE.UTF-8` | unset | First choice for the locale and the character-set evidence. |
-| `LC_CTYPE` | rust | locale | unset | Character-set evidence. |
+| `LC_CTYPE` | rust, typescript | locale | unset | Character-set evidence. |
 | `LC_MESSAGES` | typescript | locale | unset | Locale fallback after `LC_ALL`. |
 | `LANG` | rust, typescript | locale | unset | Locale fallback after `LC_ALL` and `LC_MESSAGES`; `C` and `POSIX` mean no locale. |
 | `XDG_STATE_HOME` | rust, typescript | path | `$HOME/.local/state` | Base directory of the default log file. |

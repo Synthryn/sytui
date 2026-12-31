@@ -26,7 +26,12 @@ async function start(t, mode, nodeOptions = [], onStart = () => undefined) {
       cols: 100,
       rows: 24,
       cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-      env: { ...process.env, TERM: "xterm-256color", SYTUI_TEST_HELD: mode },
+      env: {
+        ...process.env,
+        TERM: "xterm-256color",
+        COLORTERM: "truecolor",
+        SYTUI_TEST_HELD: mode,
+      },
       name: "xterm-256color",
     },
   );

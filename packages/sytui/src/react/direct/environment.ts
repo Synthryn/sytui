@@ -25,6 +25,8 @@ export interface DirectEnvironmentOptions {
   readonly noColor?: () => boolean;
   /** Whether the host draws ASCII glyphs only; read like `noColor`. */
   readonly ascii?: () => boolean;
+  /** `run`'s `openLinks`; default true. */
+  readonly openLinks?: boolean;
   /** Whether the host draws in 16 colours or none; read like `noColor`. */
   readonly fewColors?: () => boolean;
   /** Where a handler called outside an event delivery reports what it threw. */
@@ -129,6 +131,7 @@ export function createDirectEnvironment(options: DirectEnvironmentOptions = {}):
   const app = options.app ?? null;
   const noColor = options.noColor ?? ((): boolean => false);
   const ascii = options.ascii ?? ((): boolean => false);
+  const openLinks = options.openLinks ?? true;
   const fewColors = options.fewColors ?? ((): boolean => false);
 
   return {
@@ -148,14 +151,14 @@ export function createDirectEnvironment(options: DirectEnvironmentOptions = {}):
           null,
           React.createElement(
             RenderContextProvider,
-            { store, actions: scope, app, noColor, ascii, fewColors, handlerError },
+            { store, actions: scope, app, noColor, ascii, fewColors, handlerError, openLinks },
             element.props.children,
           ),
         );
       }
       return React.createElement(
         RenderContextProvider,
-        { store, actions: scope, app, noColor, ascii, fewColors, handlerError },
+        { store, actions: scope, app, noColor, ascii, fewColors, handlerError, openLinks },
         element,
       );
     },

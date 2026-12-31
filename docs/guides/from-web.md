@@ -9,7 +9,7 @@ You write React and Tailwind, and there is no DOM, no browser layout and no CSS 
 | `onChange={(event) => ...}`      | `onChange={(value) => ...}`                                                    |
 | Nothing has focus at load        | The first control has focus without a ring; the first Tab shows it             |
 | White space collapses            | Kept, except where text shares a line with inline elements                     |
-| `<a href>` opens the page        | Without `onClick`, a press opens a web or mail address; not over SSH           |
+| `<a href>` opens the page        | Without `onClick`, a press opens it, also in others' text; `openLinks: false`  |
 | `<input type="checkbox">`        | `Checkbox`                                                                     |
 | `<select>`                       | `Select`                                                                       |
 | `<dialog>`                       | `Dialog` in `Modal`                                                            |

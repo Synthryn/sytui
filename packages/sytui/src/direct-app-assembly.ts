@@ -92,6 +92,8 @@ export interface DirectAppAssemblyOptions {
   readonly onError?: (error: unknown) => void;
   /** Lets a handler error propagate as an unhandled error. */
   readonly strictHandlers?: boolean;
+  /** `run`'s `openLinks`; default true. */
+  readonly openLinks?: boolean;
   /** `run`'s `density`: the root scope's `--density`. */
   readonly density?: SpacingDensity;
   /** `run`'s `theme`: declared as `--color-*` tokens at the root scope. */
@@ -156,6 +158,7 @@ function environmentOptions(options: DirectAppAssemblyOptions): DirectEnvironmen
         ? {}
         : { actions: options.actions }),
     ...(options.app === undefined ? {} : { app: options.app }),
+    ...(options.openLinks === undefined ? {} : { openLinks: options.openLinks }),
   };
 }
 
@@ -588,6 +591,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     nodeAllocator,
     transactionAllocator,
     ascii,
+    ...(options.openLinks === undefined ? {} : { openLinks: options.openLinks }),
     ...htmlOptions(preflight, preset),
     onTextCut: (message) => logEvent("warn", "sytui.react.text-over-limit", { message }),
     ...(options.fitHeight === undefined ? {} : { fitHeight: options.fitHeight }),

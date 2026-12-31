@@ -834,6 +834,7 @@ export default defineConfig({
   notifications: "auto", // auto | off | bell | osc99 | osc9 | osc777
   bell: true, // whether notify may ring the terminal bell
   hyperlinks: "auto", // auto | true | false
+  openLinks: true, // whether a link without a handler opens its address on a press
 });
 ```
 

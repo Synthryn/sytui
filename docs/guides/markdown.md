@@ -70,6 +70,9 @@ a terminal that opens links on its own opens it with a click. That needs the lab
 terminal text: where it is drawn as pixels (the Kitty graphics route) the terminal has nothing
 to attach the link to.
 
+Links in text written by others (a chat, a model's answer) open on a press like any other. Pass
+`openLinks: false` to `run()` to turn this off, or handle them with `onOpenLink`.
+
 Without a handler of their own, a `Markdown` link (no `onOpenLink`), an `<a href>` (no `onClick`)
 and a `Link` (no `onPress`) open an `http`, `https` or `mailto` address on Enter or a click, with
 the desktop's opener (`open`, `xdg-open` or `rundll32`). Nothing is opened over SSH, or when the

@@ -127,6 +127,7 @@ describe("config", () => {
         copyHosts: ["rex", "herdr"],
         notifications: "auto",
         bell: true,
+        openLinks: true,
         hyperlinks: "auto",
       });
     });

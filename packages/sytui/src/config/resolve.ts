@@ -181,6 +181,7 @@ export function resolveConfig(layers: {
     copyHosts: pick((layer) => layer.copyHosts) ?? DEFAULT_COPY_HOSTS,
     notifications: pick((layer) => layer.notifications) ?? "auto",
     bell: pick((layer) => layer.bell) ?? true,
+    openLinks: pick((layer) => layer.openLinks) ?? true,
     hyperlinks: pick((layer) => layer.hyperlinks) ?? "auto",
   };
 }

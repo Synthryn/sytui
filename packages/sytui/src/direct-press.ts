@@ -9,6 +9,7 @@ import type { DirectInstance, PointerPlace, PointerPoint } from "./react/index.t
 import { reachable } from "./direct-focus.ts";
 import { isPressable, pressCommandId } from "./direct-interaction-props.ts";
 import { underPointer } from "./direct-pointer-buttons.ts";
+import { pressAfter } from "./runtime/press-drag.ts";
 
 export const NO_MODIFIERS: readonly InputModifier[] = Object.freeze([]);
 
@@ -28,6 +29,8 @@ export class PointerPresses {
   readonly #pressed = new Map<number, DirectInstance>();
   /** Pointers dragged off their pressed element: that press has ended until they return. */
   readonly #outside = new Set<number>();
+  /** The cell each pointer pressed, dropped once it has been somewhere else. */
+  readonly #still = new Map<number, string>();
 
   constructor(options: PointerPressesOptions) {
     this.#options = options;
@@ -48,10 +51,11 @@ export class PointerPresses {
     return at ?? null;
   }
 
-  start({ pointer, target, modifiers }: NativePointer): void {
+  start({ pointer, target, modifiers, column, row }: NativePointer): void {
     const instance = this.#target(target);
     if (instance === null) return;
     this.#pressed.set(pointer, instance);
+    this.#still.set(pointer, `${column},${row}`);
     this.#options.fire(instance, "onPressStart", "pressstart", modifiers);
   }
 
@@ -61,6 +65,11 @@ export class PointerPresses {
     if (instance === undefined) return false;
     if (input.target !== null && !captured) return this.#target(input.target) === instance;
     return underPointer(this.#options.place, instance.handle.node, input);
+  }
+
+  /** Notes a pointer that left the cell it pressed. */
+  moved({ pointer, column, row }: NativePointer): void {
+    if (this.#still.get(pointer) !== `${column},${row}`) this.#still.delete(pointer);
   }
 
   /** As in a browser with React Aria: leaving the element ends the press, returning starts it again. */
@@ -94,6 +103,8 @@ export class PointerPresses {
       receipt === null
         ? reachable(instance, this.#options.graph.topModal())
         : receipt.command?.commandId === pressCommandId(instance.handle.node);
-    if (released && accepted) this.#options.fire(instance, "onPress", "press", modifiers);
+    const dragged = !this.#still.delete(pointer);
+    if (!released || !accepted) return;
+    pressAfter(dragged, () => this.#options.fire(instance, "onPress", "press", modifiers));
   }
 }

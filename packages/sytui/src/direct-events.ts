@@ -828,6 +828,7 @@ class Events implements DirectInputHooks {
       this.#pressDown(input, receipt);
       return;
     }
+    this.#presses.moved(input);
     if (input.phase === "move") this.#presses.track(input, over);
     if (input.phase !== "release" && input.phase !== "cancel") return;
     // A release the route refused (the cell under the pointer changed while it was held) still presses.

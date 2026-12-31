@@ -34,6 +34,7 @@ const CONFIG_KEYS = [
   "notifications",
   "bell",
   "hyperlinks",
+  "openLinks",
 ] as const;
 
 export function configError(path: string, expected: string, cause?: unknown): SytuiAppError {
@@ -185,6 +186,7 @@ export function validateConfig(value: unknown, root = "config"): SytuiConfig {
         : oneOf(input.hyperlinks, `${root}.hyperlinks`, AUTO);
   }
   if (input.bell !== undefined) out.bell = boolean(input.bell, `${root}.bell`);
+  if (input.openLinks !== undefined) out.openLinks = boolean(input.openLinks, `${root}.openLinks`);
   if (input.notifications !== undefined)
     out.notifications = oneOf(input.notifications, `${root}.notifications`, NOTIFICATIONS);
   return out;

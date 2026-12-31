@@ -47,6 +47,8 @@ function integer(value: number): SlicePropertyValue {
 export interface DirectSinkOptions {
   /** See `hostElementOf`. */
   readonly preflight: boolean;
+  /** Whether an `<a href>` without a handler opens its address. */
+  readonly openLinks: boolean;
   /** Set for the web preset; see `hostElementOf`. */
   readonly onRewrite?: ((rewrite: WebRewrite) => void) | undefined;
   readonly nodeAllocator: NodeAllocator;
@@ -155,6 +157,10 @@ export class DirectSink {
   /** True when HTML tags are lowered as under Tailwind's reset. */
   get preflight(): boolean {
     return this.#options.preflight;
+  }
+
+  get openLinks(): boolean {
+    return this.#options.openLinks;
   }
 
   get onRewrite(): DirectSinkOptions["onRewrite"] {

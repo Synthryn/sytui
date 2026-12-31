@@ -320,6 +320,13 @@ export function useAscii(): boolean {
   return React.useContext(AsciiContext)();
 }
 
+const OpenLinksContext = React.createContext(true);
+
+/** `run`'s `openLinks`: whether a link without a handler of its own opens its address. */
+export function useOpenLinks(): boolean {
+  return React.useContext(OpenLinksContext);
+}
+
 /** Takes what a handler threw outside an event delivery; null where the app asked for strict handlers. */
 const HandlerErrorContext = React.createContext<HandlerErrorReporter | null>(null);
 
@@ -339,6 +346,7 @@ export function RenderContextProvider({
   ascii,
   fewColors,
   handlerError,
+  openLinks,
   children,
 }: {
   readonly store: RenderContextStore;
@@ -348,6 +356,7 @@ export function RenderContextProvider({
   readonly ascii: () => boolean;
   readonly fewColors: () => boolean;
   readonly handlerError: HandlerErrorReporter | null;
+  readonly openLinks: boolean;
   readonly children?: ReactNode;
 }): ReactElement {
   return React.createElement(
@@ -368,7 +377,11 @@ export function RenderContextProvider({
             React.createElement(
               FewColorsContext.Provider,
               { value: fewColors },
-              React.createElement(HandlerErrorContext.Provider, { value: handlerError }, children),
+              React.createElement(
+                HandlerErrorContext.Provider,
+                { value: handlerError },
+                React.createElement(OpenLinksContext.Provider, { value: openLinks }, children),
+              ),
             ),
           ),
         ),
