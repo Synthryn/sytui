@@ -204,3 +204,29 @@ describe("states without colour", () => {
     expect(view.frame()).toMatch(/Terms !/u);
   });
 });
+
+describe("an invalid cell field on a terminal whose background is not known", () => {
+  afterEach(unmountAll);
+
+  it.each(["focused", "hovered"] as const)(
+    "%s keeps the fill it has on a painted page",
+    async (state) => {
+      const fill = async (page: string): Promise<unknown> => {
+        const view = await mount(
+          h(
+            "div",
+            { className: page },
+            h(Input, { isInvalid: true, defaultValue: "Ada", "aria-label": "Name" }),
+          ),
+          OPTIONS,
+        );
+        if (state === "focused") await focusText(view);
+        else await view.user.hover(view.getByRole("textbox"));
+        const { background } = view.cellAt(1, 2);
+        await view.unmount();
+        return background;
+      };
+      expect(await fill("flex flex-col")).toBe(await fill("flex flex-col bg-card"));
+    },
+  );
+});
