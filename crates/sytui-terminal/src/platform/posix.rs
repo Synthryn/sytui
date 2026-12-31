@@ -79,8 +79,9 @@ fn keep_original_mode(mode: Option<(Termios, OFlags)>) {
     *ORIGINAL_MODE.lock().unwrap_or_else(PoisonError::into_inner) = mode;
 }
 
-/// Put back the line mode and input flags from before raw mode, for a process that ends without
-/// closing its session. Does nothing when raw mode is off. Writes nothing, and is safe to call
+/// Put back the line mode and input flags from before raw mode, for a process that ends at once.
+///
+/// Its session stays open. Does nothing when raw mode is off. Writes nothing, and is safe to call
 /// while a write is blocked.
 ///
 /// # Errors
