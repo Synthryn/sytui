@@ -1,4 +1,5 @@
 import { expectTypeOf, test } from "vitest";
+import type { JSX } from "../src/jsx-runtime.ts";
 import type {
   ButtonProps,
   LinkProps,
@@ -24,4 +25,11 @@ test("onClick on an item names what stands for it there", () => {
   expectTypeOf<TreeItemProps["onClick"]>().toEqualTypeOf<Word>();
   expectTypeOf<RowProps["onClick"]>().toEqualTypeOf<Word>();
   expectTypeOf<TabProps["onClick"]>().toEqualTypeOf<Word>();
+});
+
+test("onAction on an element takes no handler and its type says what to use", () => {
+  type Word = "SyTUI calls no onAction on an element: use onClick, or useAction" | undefined;
+  expectTypeOf<JSX.IntrinsicElements["div"]["onAction"]>().toEqualTypeOf<Word>();
+  expectTypeOf<JSX.IntrinsicElements["button"]["onAction"]>().toEqualTypeOf<Word>();
+  expectTypeOf<JSX.IntrinsicElements["overlay"]["onAction"]>().toEqualTypeOf<Word>();
 });

@@ -6,12 +6,7 @@ import type {
   DirectPressEvent,
   DirectStateEvent,
 } from "./direct-event-types.ts";
-import type {
-  UIActionHandler,
-  UIThemeGlyphName,
-  UICommonProps,
-  UIResponsiveProps,
-} from "./jsx/index.ts";
+import type { UIThemeGlyphName, UICommonProps, UIResponsiveProps } from "./jsx/index.ts";
 import type {
   DirectHandle,
   DirectLayoutEvent,
@@ -37,7 +32,8 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly style?:
     | UICommonProps["style"]
     | (CSSProperties & { readonly [name: `--${string}`]: string | number | undefined });
-  readonly onAction?: UIActionHandler;
+  /** Not a prop: a press is `onClick`, and `useAction` handles a command of the app's bindings. */
+  readonly onAction?: "SyTUI calls no onAction on an element: use onClick, or useAction";
   readonly hidden?: boolean;
   readonly disabled?: boolean;
   /** Takes the focus when it mounts, if it can be focused. */

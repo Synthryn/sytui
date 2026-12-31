@@ -311,7 +311,10 @@ export const chartAxes = axesOf({
     text: "Text",
     table: "Table",
   }).map((mode): AxisValue =>
-    mode.id === "blocks" || mode.id === "braille" ? { ...mode, cellsOnly: true } : mode,
+    // With pixels these draw the plot `Auto` draws.
+    mode.id === "blocks" || mode.id === "braille" || mode.id === "text"
+      ? { ...mode, cellsOnly: true }
+      : mode,
   ),
   cell: 36,
   draw: (row, size) => (

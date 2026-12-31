@@ -1,6 +1,6 @@
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import type { CSSProperties, JSX as ReactJSX, Key, ReactElement, ReactNode } from "react";
-import type { CustomSurfaceProps, OverlayProps, UIActionHandler } from "./jsx/index.ts";
+import type { CustomSurfaceProps, OverlayProps } from "./jsx/index.ts";
 
 import type { HtmlIntrinsicElements } from "./html-elements.ts";
 
@@ -11,8 +11,8 @@ export type ReactIntrinsicProps<Props> = Omit<Props, "children" | "style"> & {
   readonly style?:
     | (Props extends { readonly style?: infer Style } ? Style : never)
     | (CSSProperties & { readonly [name: `--${string}`]: string | number | undefined });
-  /** Handle the semantic routes declared in bindings, after this tree commits. */
-  readonly onAction?: UIActionHandler;
+  /** Not a prop, as on an HTML tag. */
+  readonly onAction?: HtmlIntrinsicElements["div"]["onAction"];
   readonly children?: ReactNode;
   readonly key?: Key;
 };

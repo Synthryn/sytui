@@ -675,6 +675,7 @@ export interface SytuiApp<State> {
   /**
    * Join rendering and native input completion. Native input callbacks cannot
    * join themselves: use invalidate for repaint and await whenIdle outside the callback.
+   * It does not settle for an app that never rests, one that asks for a new frame from every frame.
    */
   whenIdle(): Promise<void>;
   /** Close the terminal and restore owned input/mode/listener state. */

@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react";
 import { useRenderContext, type DirectHandle } from "../../react/index.ts";
+import { usePixelLayout } from "../../react/root-context.ts";
 import { startTimer } from "../../runtime/timers.ts";
 import { MarkupUnavailableError, type MarkupProvider } from "../../jsx/index.ts";
 import type { LayoutEvent } from "../shared/events.ts";
@@ -87,12 +88,24 @@ export interface DiffViewProps {
 /** Slot context of `DiffView`: a parent supplies the props of the views below it. */
 export const DiffViewContext = createSlotContext<DiffViewProps, DirectHandle>();
 
-function mergedClasses(overrides: DiffViewProps["classes"]): DiffViewClasses {
-  if (overrides === undefined) return DIFF_VIEW_CLASSES;
+/**
+ * With `layout: "pixels"` the view can start between two cells while its lines stay in them, up to
+ * half a row off their boxes: that much is kept free over the first line and under the last.
+ */
+const PIXEL_LAYOUT_CLASSES: DiffViewClasses = Object.freeze({
+  ...DIFF_VIEW_CLASSES,
+  root: cn(DIFF_VIEW_CLASSES.root, "py-2"),
+});
+
+function mergedClasses(
+  base: DiffViewClasses,
+  overrides: DiffViewProps["classes"],
+): DiffViewClasses {
+  if (overrides === undefined) return base;
   return {
-    ...DIFF_VIEW_CLASSES,
+    ...base,
     ...overrides,
-    tokens: { ...DIFF_VIEW_CLASSES.tokens, ...overrides.tokens },
+    tokens: { ...base.tokens, ...overrides.tokens },
   };
 }
 
@@ -208,7 +221,8 @@ export function DiffView(props: DiffViewProps): ReactElement {
   } = merged;
   const { locale } = useLocale();
   const emptyLabel = merged.emptyLabel ?? diffString(locale, "empty");
-  const classes = useMemo(() => mergedClasses(merged.classes), [merged.classes]);
+  const base = usePixelLayout() ? PIXEL_LAYOUT_CLASSES : DIFF_VIEW_CLASSES;
+  const classes = useMemo(() => mergedClasses(base, merged.classes), [base, merged.classes]);
   const { patch, oldText, newText, fileName } = merged;
   const files = useMemo(
     () => filesOf(markup, patch, oldText, newText, fileName),

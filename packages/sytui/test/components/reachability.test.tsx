@@ -27,6 +27,12 @@ const POINTER_MOVES_FOCUS: readonly (readonly [slug: string, control: RegExp])[]
 
 const SIZE = { columns: 120, rows: 200 };
 const ARROW_LIMIT = 40;
+const BACK: Readonly<Record<string, string>> = {
+  "{ArrowRight}": "{ArrowLeft}",
+  "{ArrowLeft}": "{ArrowRight}",
+  "{ArrowDown}": "{ArrowUp}",
+  "{ArrowUp}": "{ArrowDown}",
+};
 
 const docs = import.meta.glob<{ default: ComponentDoc }>(
   "../../../../showcase/src/docs/*/*.doc.tsx",
@@ -88,6 +94,19 @@ async function walk(view: Mounted, targets: readonly DirectHandle[]) {
     if (focused !== null) reached.add(focused);
     return focused !== before;
   };
+  // An arrow past the edge of a calendar turns it to another month, where there is nothing new to
+  // find: the walk turns round at the first key that does so.
+  const days = targets.filter((t) => instanceOfHandle(t)?.props["role"] === "gridcell");
+  const shown = days.map(describeControl);
+  const turned = (): boolean => days.some((day, at) => describeControl(day) !== shown[at]);
+  /** Presses `key`; true when the walk ends there, after stepping back out of a turned month. */
+  const ends = async (key: string): Promise<boolean> => {
+    const before = turned();
+    if (!(await press(key))) return true;
+    if (before || !turned()) return false;
+    await press(BACK[key] ?? key);
+    return true;
+  };
   const stops = new Set<DirectHandle>();
   let closed = false;
   getFocused()?.blur();
@@ -101,7 +120,7 @@ async function walk(view: Mounted, targets: readonly DirectHandle[]) {
   const along = async (key: string): Promise<void> => {
     const seen = new Set([getFocused()]);
     for (let step = 0; step < ARROW_LIMIT && !done(); step++) {
-      if (!(await press(key)) || seen.has(getFocused())) return;
+      if ((await ends(key)) || seen.has(getFocused())) return;
       seen.add(getFocused());
     }
   };
@@ -111,7 +130,7 @@ async function walk(view: Mounted, targets: readonly DirectHandle[]) {
       for (let row = 0; row < ARROW_LIMIT && !done(); row++) {
         await along("{ArrowRight}");
         await along("{ArrowLeft}");
-        if (!(await press(down))) break;
+        if (await ends(down)) break;
       }
     }
   }

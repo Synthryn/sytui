@@ -43,17 +43,34 @@ function MarkdownAnchor({ href, title, className, kind, children }: AnchorProps)
   );
 }
 
-/** The text of inline nodes without any markup. */
-export function plainText(nodes: readonly MarkdownNode[]): string {
+/**
+ * The text of inline nodes without any markup. With `appLinkSchemes` a refused link keeps its
+ * address beside its label, as it is drawn.
+ */
+export function plainText(
+  nodes: readonly MarkdownNode[],
+  appLinkSchemes?: readonly string[],
+): string {
   return nodes
     .map((node) => {
       if (node.kind === "text" || node.kind === "inlineCode") return node.text;
       if (node.kind === "softBreak") return " ";
       if (node.kind === "hardBreak") return "\n";
-      return plainText(node.children);
+      const label = plainText(node.children, appLinkSchemes);
+      const address =
+        appLinkSchemes !== undefined &&
+        (node.kind === "link" || node.kind === "image") &&
+        isRefused(node, appLinkSchemes)
+          ? refusedAddress(node)
+          : "";
+      return address === "" ? label : `${label} (${address})`;
     })
     .join("");
 }
+
+/** Only addresses the terminal-safe link policy admits become links; anything else stays text. */
+const isRefused = (node: MarkdownNode, appLinkSchemes: readonly string[]): boolean =>
+  !isSafeHyperlinkUri(node.text) && !isSafeAppLinkUri(node.text, appLinkSchemes);
 
 /** A `data:` address can be a whole file; this much of it says what it is. */
 const MAX_SHOWN_ADDRESS = 200;
@@ -73,12 +90,8 @@ function link(
 ): ReactElement {
   const { classes } = options;
   const className = node.kind === "image" ? classes.image : classes.link;
-  // Only addresses the terminal-safe link policy admits become links; anything else stays text,
-  // with its address beside the label so that the reader sees where it leads.
-  if (
-    !isSafeHyperlinkUri(node.text) &&
-    !isSafeAppLinkUri(node.text, options.appLinkSchemes ?? [])
-  ) {
+  // A refused address is shown beside the label so that the reader sees where it leads.
+  if (isRefused(node, options.appLinkSchemes ?? [])) {
     const address = refusedAddress(node);
     return createElement(
       "span",
