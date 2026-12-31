@@ -19,6 +19,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
+import { setTimeout } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 
@@ -125,9 +126,28 @@ async function open(picture, [columns, rows], [width, height], pty) {
   return session;
 }
 
-async function still(file, picture, size, cell, pty, margin) {
+/** Components whose example starts closed, and the input that opens it. */
+const OPENS = {
+  "command-palette": ["\r"],
+  dialog: ["\r"],
+  menu: ["\r"],
+  popover: ["\r"],
+  sheet: ["\r"],
+  // Focus has to arrive by the keyboard: to the trigger's ring, on to app.mjs's blank stop, and back.
+  tooltip: ["\t", "\t", "\t"],
+};
+
+async function still(file, picture, size, cell, pty, margin, keys = []) {
   const session = await open(picture, size, cell, pty);
   try {
+    for (const key of keys) {
+      await session.input(key);
+    }
+    if (keys.length > 0) {
+      // A slide or a tooltip's delay ends after the screen first settles.
+      await setTimeout(2000);
+      await session.settled();
+    }
     const svg = session.renderToSvg();
     const path = join(media, file);
     writeFileSync(path, render(margin === undefined ? svg : cropped(svg, margin)).asPng());
@@ -204,7 +224,8 @@ try {
   await still("sizing-right.png", "sizing:right", [70, 10], CELL, pty, 16);
   await still("sizing-wrong.png", "sizing:wrong", [70, 10], CELL, pty, 16);
   for (const { slug } of COMPONENT_DOCS) {
-    await still(`components/${slug}.png`, `demo:${slug}`, [72, 48], CELL, pty, 16);
+    const file = `components/${slug}.png`;
+    await still(file, `demo:${slug}`, [72, 48], CELL, pty, 16, OPENS[slug]);
   }
 
   if (spawnSync("ffmpeg", ["-version"]).status === 0) await animation(pty);
