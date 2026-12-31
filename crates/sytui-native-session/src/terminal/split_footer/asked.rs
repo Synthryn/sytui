@@ -26,6 +26,9 @@ const FRAME_WAIT_MS: u64 = 20;
 /// How long a print or a change of the height waits, and when a tmux that never answered counts as
 /// one that does not.
 const ANSWER_WAIT_MS: u64 = 2_000;
+/// For how long after a write that asked nothing the pane may have had another size by then. tmux tells
+/// a quarter of a second late.
+const TOLD_LATE_MS: u64 = 1_000;
 /// When to look again whether a pane is back at the size the app was told: tmux says nothing then.
 const LOOK_AGAIN_MS: u64 = 50;
 
@@ -84,6 +87,10 @@ pub(super) struct SizeCheck {
     owes_frame: bool,
     /// The last write went by a screen that did not show some of the footer's rows.
     hid_rows: bool,
+    /// When the last write went out that asked nothing.
+    unasked_ms: Option<u64>,
+    /// Whether that is so short ago that a narrower pane may have cut the rows it drew.
+    may_be_cut: bool,
     /// The least rows the footer has had.
     rest: Option<u16>,
     drawn: Drawn,
@@ -113,6 +120,17 @@ impl SizeCheck {
         if self.drawn == Drawn::Changes {
             self.drawn = Drawn::Print;
         }
+    }
+
+    /// A write is about to be made at `now_ms`.
+    pub(super) fn begin(&mut self, now_ms: u64) {
+        self.may_be_cut =
+            self.unasked_ms.is_some_and(|written| now_ms.saturating_sub(written) < TOLD_LATE_MS);
+    }
+
+    /// Whether the footer's rows may be narrower on the screen than they were drawn.
+    pub(super) const fn may_be_cut(&self) -> bool {
+        self.may_be_cut
     }
 
     /// Do not count on the `spare` blank rows before the last write's answers are in.
@@ -207,9 +225,13 @@ impl SplitFooter {
     ) -> Vec<u8> {
         if bytes.is_empty() || !(asks || self.check.asked.is_some()) {
             // Nothing will tell.
+            if !bytes.is_empty() {
+                self.check.unasked_ms = Some(now_ms);
+            }
             self.spare = self.spare.saturating_add(std::mem::take(&mut self.check.spare));
             return bytes;
         }
+        self.check.unasked_ms = None;
         self.check.ask(&bytes, told, now_ms)
     }
 

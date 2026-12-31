@@ -632,7 +632,11 @@ impl SplitFooter {
                 // Rows a taller Kitty screen added below stay blank: scrolled over, they would take
                 // written lines where the screen has changed again by the time it reads this.
                 if bottom && was_at_bottom && found {
-                    self.reclaim(out, taken, rows, height);
+                    // A row a narrower tmux cut when it was drawn is not wrapped, and what is above it
+                    // is no blank row.
+                    let cut = self.reflow == Reflow::Tmux && self.check.may_be_cut();
+                    let sure = self.height(old_rows).saturating_add(stale);
+                    self.reclaim(out, if cut { taken.min(sure) } else { taken }, rows, height);
                 }
                 bytes::reserve(out, height, bottom);
                 self.at_bottom = bottom;

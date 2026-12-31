@@ -519,6 +519,7 @@ impl NativeTerminal {
             if live == size && !footer.check.waits() {
                 let rest = footer.take_rest(size);
                 footer.check.pay_frame();
+                footer.check.begin(now);
                 let asks = footer.asks(size);
                 let bytes = cut::joined(rest, footer.frame(size, frame));
                 return footer.checked(bytes, asks, told, now);
@@ -632,6 +633,7 @@ impl NativeTerminal {
                 BindingError::invalid_state("native terminal is not a split footer")
             })?;
             let rest = footer.take_rest(size);
+            footer.check.begin(now);
             let asked = footer.asks(size);
             let mut bytes = operation(footer, size);
             if !bytes.is_empty() {

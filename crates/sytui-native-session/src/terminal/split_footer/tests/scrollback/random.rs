@@ -372,7 +372,7 @@ fn every_written_line_is_there_once_and_in_order_whatever_happens() {
 fn resizes_tmux_tells_of_too_late_lose_no_line() {
     for seed in [
         307, 359, 599, 771, 1253, 1446, 1973, 2563, 3264, 3530, 3738, 3861, 4078, 5760, 5962, 9371,
-        13_195, 15_135, 19_327,
+        13_195, 15_135, 19_327, 24_714, 27_398, 35_327,
     ] {
         whole_run(Emulated::Tmux, seed);
     }
