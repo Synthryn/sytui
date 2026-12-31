@@ -141,3 +141,31 @@ describe("Chart", () => {
     expect(model.series[0]?.points[0]?.id).toBe("series-0-0");
   });
 });
+
+describe("a chart without a width", () => {
+  afterEach(unmountAll);
+
+  it("fills the width its container gives it", async () => {
+    const view = await mount(
+      h(
+        "div",
+        { className: "flex flex-col", style: { width: "70ch" } },
+        h(Chart, {
+          label: "c",
+          mode: "blocks",
+          series: [{ points: [1, 2, 3].map((value, x) => ({ x, value })) }],
+        }),
+      ),
+      { columns: 90, rows: 14 },
+    );
+    const widest = Math.max(
+      ...view
+        .frame()
+        .split("\n")
+        .map((line) => line.trimEnd().length),
+    );
+    // The last column of the plot may stay empty.
+    expect(widest).toBeGreaterThan(67);
+    expect(widest).toBeLessThanOrEqual(70);
+  });
+});
