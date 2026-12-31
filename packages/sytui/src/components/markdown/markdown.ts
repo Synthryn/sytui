@@ -19,7 +19,7 @@ import {
 import { useEvent } from "../shared/utils.ts";
 import { normalizeAppLinkSchemes } from "../../core/link-policy.ts";
 import { OpenLinkContext } from "./markdown-inline.ts";
-import { renderBlock, renderedText, type MarkdownRenderOptions } from "./markdown-render.ts";
+import { copiedText, renderBlock, type MarkdownRenderOptions } from "./markdown-render.ts";
 import { MarkdownStream } from "./markdown-stream.ts";
 
 /** A window of top-level blocks. */
@@ -278,6 +278,7 @@ export function Markdown(props: MarkdownProps): ReactElement {
     range === undefined
       ? parsed.blocks
       : parsed.blocks.slice(shown, shown + Math.max(0, range.count));
+  const appLinkSchemes = normalizeAppLinkSchemes(merged.appLinkSchemes);
   const elements = cache.render(drawn, shown, {
     classes,
     markers,
@@ -285,12 +286,12 @@ export function Markdown(props: MarkdownProps): ReactElement {
     alertTitle,
     scaleHeadings: merged.scaleHeadings ?? 0,
     taskCells: drawing === "cells" ? 3 : 2,
-    appLinkSchemes: normalizeAppLinkSchemes(merged.appLinkSchemes),
+    appLinkSchemes,
     codeBlock: { ...MARKDOWN_DEFAULTS.codeBlock, ...merged.codeBlock },
   });
   const onKeyDown = (event: DirectKeyEvent): void => {
     if (!pressed(event, copyKey)) return;
-    const text = copyAs === "source" ? source : renderedText(parsed.blocks, markers);
+    const text = copyAs === "source" ? source : copiedText(parsed.blocks, markers, appLinkSchemes);
     void clipboard?.write(text);
     onCopy?.(text);
   };

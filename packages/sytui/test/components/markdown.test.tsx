@@ -279,6 +279,20 @@ describe("Markdown", () => {
     expect(copied).toEqual(["Title\n\nSome bold text", source]);
   });
 
+  it("copies a refused link with the address it shows, and an app link by its label", async () => {
+    const copied: string[] = [];
+    const view = await mount(
+      h(Markdown, {
+        source: "[bad](javascript:alert) and [in app](app-address:abc)\n\n- ![cat](cat.png)",
+        appLinkSchemes: ["app-address"],
+        onCopy: (text: string) => copied.push(text),
+      }),
+      SIZE,
+    );
+    await view.user.keyboard("{Tab}y");
+    expect(copied).toEqual(["bad (javascript:alert) and in app\n\n• cat (cat.png)"]);
+  });
+
   it("is not focusable and ignores the copy key when copyable is off", async () => {
     const copied: string[] = [];
     const view = await mount(

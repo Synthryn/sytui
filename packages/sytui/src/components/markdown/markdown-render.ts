@@ -509,28 +509,43 @@ export function renderedText(
   markers: MarkdownMarkers,
   depth = 0,
 ): string {
-  return nodes.map((node) => blockText(node, markers, depth)).join("\n\n");
+  return copiedText(nodes, markers, [], depth);
 }
 
-function blockText(node: MarkdownNode, markers: MarkdownMarkers, depth: number): string {
+/** `renderedText` of blocks drawn with `appLinkSchemes`, which decide what a refused link is. */
+export function copiedText(
+  nodes: readonly MarkdownNode[],
+  markers: MarkdownMarkers,
+  appLinkSchemes: readonly string[],
+  depth = 0,
+): string {
+  return nodes.map((node) => blockText(node, markers, appLinkSchemes, depth)).join("\n\n");
+}
+
+function blockText(
+  node: MarkdownNode,
+  markers: MarkdownMarkers,
+  schemes: readonly string[],
+  depth: number,
+): string {
   if (node.kind === "codeBlock") return node.text.replace(/\n$/u, "");
   if (node.kind === "thematicBreak") return "";
   if (node.kind === "footnote") {
-    return `[${node.info}] ${renderedText(node.children, markers, depth)}`;
+    return `[${node.info}] ${copiedText(node.children, markers, schemes, depth)}`;
   }
-  if (node.kind === "blockQuote") return renderedText(node.children, markers, depth);
+  if (node.kind === "blockQuote") return copiedText(node.children, markers, schemes, depth);
   if (node.kind === "table") {
     return node.children
-      .map((row) => row.children.map((cell) => plainText(cell.children)).join("\t"))
+      .map((row) => row.children.map((cell) => plainText(cell.children, schemes)).join("\t"))
       .join("\n");
   }
   if (node.kind === "list") {
     return node.children
       .map((item, index) => {
-        const body = item.children.map((child) => blockText(child, markers, depth + 1)).join("\n");
+        const body = item.children.map((child) => blockText(child, markers, schemes, depth + 1)).join("\n");
         return `${"  ".repeat(depth)}${marker(node, item, index, depth, markers)} ${body}`;
       })
       .join("\n");
   }
-  return plainText(node.children);
+  return plainText(node.children, schemes);
 }
