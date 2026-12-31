@@ -10418,6 +10418,7 @@ export declare const TextFieldContext: import("react").Context<import("../shared
 
 ### TextFieldProps
 export interface TextFieldProps extends TextFieldBaseProps, RenderProps<TextFieldRenderProps> {
+    type?: "text" | "password";
 }
 
 ### TextFieldRenderProps
@@ -10597,6 +10598,7 @@ export interface TextSelectionSnapshot {
 ### TextSelectionSource
 interface TextSelectionSource {
     readonly text: string;
+    readonly masked?: boolean;
     readonly line: string | null;
     readonly flow: string;
     readonly texts: () => ReadonlyMap<string, string>;

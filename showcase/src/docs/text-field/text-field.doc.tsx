@@ -1,5 +1,6 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { FieldError, Input, Label, Text, TextField } from "@synthryn/sytui";
+import { useState } from "react";
+import { Button, FieldError, Input, Label, Text, TextField } from "@synthryn/sytui";
 import { fieldAxes } from "./text-field.axes.tsx";
 
 // #region demo
@@ -25,6 +26,23 @@ const InvalidAndRequired = () => (
     <Text slot="errorMessage">Use four digits</Text>
   </TextField>
 );
+// #endregion
+
+// #region variant: Password
+const Password = () => {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="flex items-end gap-2">
+      <TextField type={shown ? "text" : "password"} defaultValue="correct horse">
+        <Label>Password</Label>
+        <Input />
+      </TextField>
+      <Button variant="secondary" onPress={() => setShown(!shown)}>
+        {shown ? "Hide" : "Show"}
+      </Button>
+    </div>
+  );
+};
 // #endregion
 
 // #region variant: Disabled
@@ -121,6 +139,24 @@ const doc: ComponentDoc = {
 );`,
     },
     {
+      title: "Password",
+      Demo: () => <Password />,
+      source: `const Password = () => {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="flex items-end gap-2">
+      <TextField type={shown ? "text" : "password"} defaultValue="correct horse">
+        <Label>Password</Label>
+        <Input />
+      </TextField>
+      <Button variant="secondary" onPress={() => setShown(!shown)}>
+        {shown ? "Hide" : "Show"}
+      </Button>
+    </div>
+  );
+};`,
+    },
+    {
       title: "Disabled",
       Demo: DisabledExample,
       source: `const DisabledExample = () => (
@@ -142,6 +178,13 @@ const doc: ComponentDoc = {
     },
   ],
   props: [
+    {
+      name: "type",
+      type: '"text" | "password"',
+      default: '"text"',
+      description:
+        "password draws a bullet for each character and gives the value to onChange and the form only.",
+    },
     { name: "value", type: "string", description: "The controlled value." },
     { name: "defaultValue", type: "string", description: "The initial value when uncontrolled." },
     {
@@ -257,7 +300,7 @@ const doc: ComponentDoc = {
     notes: [
       "The description and the error message describe the input (aria-describedby).",
       "Invalid, read-only and required are published as aria-invalid, aria-readonly and aria-required; the accessibility tree carries no state key for them.",
-      'For a password, use `<Input type="password" />`: it draws bullets and keeps the value out of copies and the accessibility tree.',
+      'With type="password" the value is not published; linear mode says "hidden".',
     ],
   },
   source: `const Demo = () => (

@@ -141,7 +141,8 @@ export function selectTextInputWordAt(
       invalidInput("input.select-word", String(offset), "an integer grapheme boundary"),
     );
   }
-  const range = wordRangeAt(value, offset, context.navigation.words(value), context.wordPolicy);
+  const text = context.metrics.layoutText(value);
+  const range = wordRangeAt(text, offset, context.navigation.words(text), context.wordPolicy);
   if (range === undefined) return success(context.snapshot);
   context.setAnchor(range.start);
   context.setPreferredColumn(undefined);
@@ -166,7 +167,7 @@ export function selectTextInputLineAt(
       invalidInput("input.select-line", String(offset), "an integer grapheme boundary"),
     );
   }
-  const lines = context.navigation.lines(value);
+  const lines = context.navigation.lines(context.metrics.layoutText(value));
   const line = lines[lineIndexAt(lines, offset)];
   if (line === undefined) return success(context.snapshot);
   context.setAnchor(line.start);
@@ -252,7 +253,15 @@ export function insertTextInput(
   if (operation === "input.paste" || text.includes("\n")) {
     context.history.pushUndo(context.historySnapshot());
   } else {
-    context.history.pushRun(context.historySnapshot(), "insert", { value: nextValue, cursor });
+    // Each word typed is a step: one undo takes back the last word, not the sentence.
+    const startsWord =
+      /\s/u.test(context.metrics.layoutText(before).slice(-1)) && !/^\s/u.test(text);
+    context.history.pushRun(
+      context.historySnapshot(),
+      "insert",
+      { value: nextValue, cursor },
+      startsWord,
+    );
   }
   const metrics = context.metrics.edit(value, nextValue, selectionStart, selectionEnd, text);
   context.setAnchor(cursor);
@@ -304,26 +313,31 @@ export function deletionRange(
   snapshot: TextInputSnapshot,
   boundaries: readonly number[],
   {
+    metrics,
     navigation,
     wordPolicy,
   }: Readonly<{
+    readonly metrics: TextInputMetricsCache;
     readonly navigation: TextInputNavigationCache;
     readonly wordPolicy: TextInputWordPolicy;
   }>,
 ): Readonly<{ readonly start: number; readonly end: number }> {
   const { cursor, selectionStart, selectionEnd, value } = snapshot;
+  const text = metrics.layoutText(value);
   let start = selectionStart;
   let end = selectionEnd;
   if (start === end) {
-    if (kind === "delete-backward")
-      start = backspaceStart(value, previousBoundary(boundaries, cursor), cursor);
-    else if (kind === "delete-forward") end = nextBoundary(boundaries, cursor);
+    if (kind === "delete-backward") {
+      const previous = previousBoundary(boundaries, cursor);
+      // Taking one accent would leave the same bullets.
+      start = metrics.masked ? previous : backspaceStart(value, previous, cursor);
+    } else if (kind === "delete-forward") end = nextBoundary(boundaries, cursor);
     else if (kind === "delete-word-backward") {
-      start = findWordBackward(value, cursor, navigation.words(value), wordPolicy);
+      start = findWordBackward(text, cursor, navigation.words(text), wordPolicy);
     } else if (kind === "delete-word-forward") {
-      end = findWordForward(value, cursor, navigation.words(value), wordPolicy);
+      end = findWordForward(text, cursor, navigation.words(text), wordPolicy);
     } else {
-      const lines = navigation.lines(value);
+      const lines = navigation.lines(text);
       const line = lines[lineIndexAt(lines, cursor)];
       if (line !== undefined) {
         if (kind === "delete-line-backward") start = line.start;

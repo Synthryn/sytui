@@ -3,6 +3,8 @@ import type { TextSelectionFrame } from "./text-selection-frame.ts";
 /** What a native text node was given, and the node whose runs are one line of text, if it is in one. */
 interface TextSelectionSource {
   readonly text: string;
+  /** The value of a masked field is drawn as bullets, which are nothing to copy. */
+  readonly masked?: boolean;
   readonly line: string | null;
   /** The node whose texts are read one after another: its line, its table row or its block. */
   readonly flow: string;
@@ -30,6 +32,7 @@ interface SourceRange {
 export class SelectionSourceReader {
   readonly #ranges = new Map<Span, SourceRange>();
   readonly #texts = new Map<string, ReadonlyMap<string, string>>();
+  readonly #masked = new Set<string>();
 
   /** `spans` are those of the whole frame: a line above the selection can shift the offsets below. */
   constructor(
@@ -47,6 +50,10 @@ export class SelectionSourceReader {
     for (const [node, drawn] of nodes) {
       const source = lookup(node);
       if (source === undefined) continue;
+      if (source.masked === true) {
+        this.#masked.add(node);
+        continue;
+      }
       for (const span of drawn) {
         const start = offsetOf(span.sourceStart);
         const end = offsetOf(span.sourceEnd);
@@ -104,6 +111,11 @@ export class SelectionSourceReader {
       }
     }
     return ordered;
+  }
+
+  /** Whether the span shows a masked field. */
+  isMasked(span: Span): boolean {
+    return typeof span.sourceNode === "string" && this.#masked.has(span.sourceNode);
   }
 
   /** Whether the span is a tab, which is drawn as blanks. */

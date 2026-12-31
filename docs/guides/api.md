@@ -166,8 +166,8 @@ document:
   focus. Use `Select`, `Disclosure` and the field components for those
   behaviours; the tags are the primitives.
 - `dialog` is hidden unless `open`; use `Dialog` and `Modal` for a real dialog.
-- `input type="password"` draws bullets and keeps the value out of copies and the
-  accessibility tree. `input` has no `checkbox` type; use `Checkbox`.
+- `input type="password"` is a [password field](#password-fields). `input` has no `checkbox` type; use
+  `Checkbox`.
 
 These elements need a browser engine and throw an error that names the tag and
 the component to use: `script`, `style`, `iframe`, `video`, `audio`, `canvas`
@@ -199,6 +199,34 @@ Text fields, selects and pickers take `"small"`, `"default"` and `"large"` (`Fie
 are one row; their 48 px pointer target comes from hit slop. A `Group` draws the box of a compound field (an input with a
 button beside it) and gives its `size` to the input inside it; buttons inside
 another control default to `"small"`.
+
+### Password fields
+
+`type="password"` on `TextField`, `Input` or a plain `<input>` hides the value:
+
+```tsx
+import { Input, Label, TextField } from "@synthryn/sytui";
+
+const token = (
+  <TextField type="password" name="token">
+    <Label>Token</Label>
+    <Input />
+  </TextField>
+);
+```
+
+- The screen shows one `•` for each character a person sees, or `*` where the terminal shows ASCII
+  only. The placeholder stays readable. Word keys and a double click take the value as one word.
+- The value goes to `onChange`, `validate` and the form's data. SyTUI puts it in nothing else: not in
+  the screen, the accessibility tree, linear mode, its logs and errors, or what a test reads.
+- Copy, cut and a selection over the page give nothing and leave the clipboard as it was. Paste, undo
+  and redo work.
+- `type` may change while the app runs, for a button that shows the value: value, caret and focus
+  stay, and the undo steps so far are dropped. While it is `"text"` the ordinary rules apply.
+
+It does not protect the value from the application itself: what your handlers log, an error message
+your `validate` returns, `onPaste` and `onKeyDown` handlers, React DevTools and the memory of the
+process all can hold it.
 
 ### Words in another language
 

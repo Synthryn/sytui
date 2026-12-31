@@ -376,7 +376,7 @@ class Input implements DirectInput {
     if (!inside || value === "" || this.#caretAt === undefined) return { column, row };
     // A masked field shows one bullet per grapheme, so a hit counts graphemes of the value.
     const clear = controller.masked ? graphemeBoundaries(value) : undefined;
-    const shown = clear === undefined ? value : "\u2022".repeat(clear.length - 1);
+    const shown = clear === undefined ? value : (instance.text ?? "");
     const hit = this.#caretAt(node, box.column + column, box.row + row, shown);
     if (hit === null) return { column, row };
     const offset = clear === undefined ? hit.offset : (clear[hit.offset] ?? value.length);
@@ -398,6 +398,8 @@ class Input implements DirectInput {
     const instance = node === null ? null : this.#editable(node);
     const controller = instance === null ? undefined : this.#controllers.get(instance);
     if (instance === null || controller === undefined) return false;
+    const before = controller.snapshot.viewport;
+    controller.setMasked(instance.props.inputMask === true);
     if (this.#replaced(instance, controller)) {
       const current = controlled(instance) ?? "";
       this.#restore(controller, current, current.length);
@@ -405,7 +407,6 @@ class Input implements DirectInput {
       // A box laid out or resized since the last publish wraps or scrolls anew: the view follows
       // the caret into it. The first layout of a single line needs no second frame when its text
       // fits: it is drawn from its start, with the caret at most right behind the box.
-      const before = controller.snapshot.viewport;
       if (!this.#fit(instance, controller)) return false;
       const { viewport } = controller.snapshot;
       if (this.#drawnLine.has(instance) ? viewport === before : viewport.leftColumn < 2) {
@@ -484,8 +485,7 @@ class Input implements DirectInput {
     if (
       controller === undefined ||
       controller.snapshot.wrap !== multiline ||
-      controller.snapshot.wordWrap !== wordWrap ||
-      controller.masked !== masked
+      controller.snapshot.wordWrap !== wordWrap
     ) {
       const initial =
         controller?.snapshot.value ?? controlled(instance) ?? instance.props.defaultValue;
@@ -497,6 +497,7 @@ class Input implements DirectInput {
       });
       this.#controllers.set(instance, controller);
     }
+    controller.setMasked(masked);
     this.#fit(instance, controller);
     const readOnly = instance.props.readOnly === true;
     if (controller.snapshot.readOnly !== readOnly) controller.setReadOnly(readOnly);

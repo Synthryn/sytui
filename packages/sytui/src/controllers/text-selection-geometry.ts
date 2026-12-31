@@ -280,7 +280,13 @@ export function extractSelection(
     const right = Math.min(last, selection.right ?? last);
     const taken = selectionRow(frame, row)
       .units.map(({ unit }) => unit)
-      .filter((unit) => unit.selectable && unit.column + unit.width > left && unit.column <= right);
+      .filter(
+        (unit) =>
+          unit.selectable &&
+          unit.column + unit.width > left &&
+          unit.column <= right &&
+          !reader.isMasked(unit.span),
+      );
     for (const unit of reader.inReadingOrder(taken)) {
       const tab = reader.isTab(unit.span);
       if (tab && previous?.span === unit.span) continue;

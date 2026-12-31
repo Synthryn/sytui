@@ -31,7 +31,10 @@ import {
   inputValue,
   isTextContent,
   inlineStyleOf,
+  maskedOffset,
+  type MaskGlyph,
   samePropertyValue,
+  shownInputProps,
   textOfChildren,
   utf8Offset,
 } from "./props.ts";
@@ -180,7 +183,8 @@ export class DirectSink {
     }
     let text: string | null = null;
     if (kind === "text") text = textOfChildren(props.children, this.#options.onTextCut);
-    else if (kind === "input") text = inputText(props);
+    else if (kind === "input")
+      text = inputText(shownInputProps(props, undefined, this.#maskGlyph()));
     const className = classNameOf(props);
     if (className !== "") {
       // React asked `ownsText` parents first; the sheet takes the order of creation, children first.
@@ -188,6 +192,15 @@ export class DirectSink {
       this.#unprimed.add(className);
     }
     return createInstance(this.#options.nodeAllocator, type, kind, props, text, owner, tag);
+  }
+
+  #maskGlyph(): MaskGlyph {
+    return this.#options.ascii?.() === true ? "*" : "\u2022";
+  }
+
+  /** `props` of `instance` as they leave for the native tree: an input's value may be masked. */
+  #shown(instance: DirectInstance, props: Props, typed = this.#typed.get(instance)): Props {
+    return instance.kind === "input" ? shownInputProps(props, typed, this.#maskGlyph()) : props;
   }
 
   createText(text: string): DirectInstance {
@@ -281,7 +294,11 @@ export class DirectSink {
         textOfChildren(next.children, this.#options.onTextCut),
       );
     else if (instance.kind === "input") {
-      instance.text = this.#syncText(instance, inputText(next, this.#typed.get(instance)));
+      if (previous.inputMask !== next.inputMask) this.#rescroll(instance);
+      instance.text = this.#syncText(
+        instance,
+        inputText(this.#shown(instance, next), this.#typed.get(instance)),
+      );
       this.#emitCaret(instance);
     } else if (instance.tag === "span") {
       this.#setOwnText(
@@ -293,14 +310,16 @@ export class DirectSink {
     if (previous.className !== next.className || previous.style !== next.style)
       this.#syncClasses(instance);
     this.#noteEvidence(instance);
-    const changed = emitUpdateProperties(
+    const emitted = emitUpdateProperties(
       instance.handle,
       instance.kind,
-      previous,
-      next,
+      this.#shown(instance, previous),
+      this.#shown(instance, next),
       this.#operations,
       this.#typed.get(instance),
     );
+    // A masked value replaced by one as long shows the same, but its caret goes to the end.
+    const changed = emitted || previous.value !== next.value;
     if (previous.id !== next.id) {
       this.#unregisterId(instance, previous.id);
       this.#registerId(instance);
@@ -364,11 +383,13 @@ export class DirectSink {
     if (instance.kind !== "input" || instance.props.value !== undefined) return;
     const before = this.#typed.get(instance);
     this.#typed.set(instance, value);
-    instance.text = this.#syncText(instance, inputText(instance.props, value));
+    const shown = this.#shown(instance, instance.props, value);
+    instance.text = this.#syncText(instance, inputText(shown, value));
     this.#emitCaret(instance);
     if (!instance.emitted) return;
     this.#noteEvidence(instance);
-    emitTypedValue(instance.handle, instance.props, before, value, this.#operations);
+    const previous = this.#shown(instance, instance.props, before ?? inputValue(instance.props));
+    emitTypedValue(instance.handle, previous, shown, before, value, this.#operations);
   }
 
   /** Records the caret the host reports for an input; native offsets are bytes of its current value. */
@@ -378,13 +399,27 @@ export class DirectSink {
     this.#emitCaret(instance);
   }
 
+  /**
+   * A field that has no focus shows its start once its value is hidden or shown: the columns it was
+   * scrolled by may be past the end of the other text. The focused one follows its caret.
+   */
+  #rescroll(instance: DirectInstance): void {
+    const caret = this.#carets.get(instance);
+    if (caret?.viewport === undefined || caret.focused) return;
+    this.#carets.set(instance, { ...caret, viewport: { topLine: 0, leftColumn: 0 } });
+  }
+
   /** Sends the `input*` properties that differ from what was sent; offsets are clamped to the value as it is now. */
   #emitCaret(instance: DirectInstance): void {
     const caret = this.#carets.get(instance);
     if (caret === undefined || !instance.emitted) return;
     const value = inputValue(instance.props, this.#typed.get(instance));
     const offset = (units: number): SlicePropertyValue =>
-      integer(utf8Offset(value, Math.min(units, value.length)));
+      integer(
+        instance.props.inputMask === true
+          ? maskedOffset(value, Math.min(units, value.length), this.#maskGlyph())
+          : utf8Offset(value, Math.min(units, value.length)),
+      );
     const next = new Map<string, SlicePropertyValue>([
       ["inputFocused", { kind: "bool", value: caret.focused }],
     ]);
@@ -695,7 +730,13 @@ export class DirectSink {
       this.#syncClasses(instance);
       this.#noteEvidence(instance);
       this.classNodes.set(handle.node, instance);
-      emitCreateProperties(handle, kind, instance.props, operations, this.#typed.get(instance));
+      emitCreateProperties(
+        handle,
+        kind,
+        this.#shown(instance, instance.props),
+        operations,
+        this.#typed.get(instance),
+      );
       this.#registerId(instance);
     }
     this.#mounted += 1;
