@@ -259,6 +259,13 @@ impl FontSystem {
         let probe: Vec<char> =
             grapheme.chars().filter(|c| !c.is_control() && !is_default_ignorable(*c)).collect();
         let emoji = prefers_emoji(grapheme);
+        // The bundled emoji have no glyphs for joined ones: a family would be its members in a row.
+        if emoji
+            && grapheme.contains('\u{200D}')
+            && let Some(face) = self.system_face_for(&probe, request, true)
+        {
+            return face;
+        }
         if emoji
             && let Some(face) =
                 self.emoji_face(chain).filter(|f| probe.iter().all(|c| f.covers(*c)))
@@ -291,23 +298,23 @@ impl FontSystem {
 }
 
 /// Whether `grapheme` asks for emoji presentation: an explicit U+FE0F, or a
-/// pictograph that is emoji by default (the `Emoji_Presentation` set).
+/// pictograph that is emoji by default.
 fn prefers_emoji(grapheme: &str) -> bool {
-    grapheme.contains('\u{FE0F}')
-        // A flag is a pair of regional indicators.
-        || grapheme.starts_with(|c| matches!(c, '\u{1F1E6}'..='\u{1F1FF}'))
-        || grapheme.chars().any(|c| {
-            matches!(c,
-                '\u{1F300}'..='\u{1F64F}' | '\u{1F680}'..='\u{1F6FF}' | '\u{1F900}'..='\u{1FAFF}'
-                | '\u{231A}' | '\u{231B}' | '\u{23E9}'..='\u{23EC}' | '\u{23F0}' | '\u{23F3}'
-                | '\u{25FD}' | '\u{25FE}' | '\u{2614}' | '\u{2615}' | '\u{2648}'..='\u{2653}'
-                | '\u{267F}' | '\u{2693}' | '\u{26A1}' | '\u{26AA}' | '\u{26AB}' | '\u{26BD}'
-                | '\u{26BE}' | '\u{26C4}' | '\u{26C5}' | '\u{26CE}' | '\u{26D4}' | '\u{26EA}'
-                | '\u{26F2}' | '\u{26F3}' | '\u{26F5}' | '\u{26FA}' | '\u{26FD}' | '\u{2705}'
-                | '\u{270A}' | '\u{270B}' | '\u{2728}' | '\u{274C}' | '\u{274E}' | '\u{2753}'..='\u{2755}'
-                | '\u{2757}' | '\u{2795}'..='\u{2797}' | '\u{27B0}' | '\u{27BF}' | '\u{2B1B}'
-                | '\u{2B1C}' | '\u{2B50}' | '\u{2B55}')
-        })
+    grapheme.contains('\u{FE0F}') || grapheme.chars().any(is_emoji)
+}
+
+/// Whether `c` is an emoji without a selector (the `Emoji_Presentation` set) or half a flag.
+pub(super) fn is_emoji(c: char) -> bool {
+    matches!(c,
+        '\u{1F1E6}'..='\u{1F1FF}' | '\u{1F300}'..='\u{1F64F}' | '\u{1F680}'..='\u{1F6FF}' | '\u{1F900}'..='\u{1FAFF}'
+        | '\u{231A}' | '\u{231B}' | '\u{23E9}'..='\u{23EC}' | '\u{23F0}' | '\u{23F3}'
+        | '\u{25FD}' | '\u{25FE}' | '\u{2614}' | '\u{2615}' | '\u{2648}'..='\u{2653}'
+        | '\u{267F}' | '\u{2693}' | '\u{26A1}' | '\u{26AA}' | '\u{26AB}' | '\u{26BD}'
+        | '\u{26BE}' | '\u{26C4}' | '\u{26C5}' | '\u{26CE}' | '\u{26D4}' | '\u{26EA}'
+        | '\u{26F2}' | '\u{26F3}' | '\u{26F5}' | '\u{26FA}' | '\u{26FD}' | '\u{2705}'
+        | '\u{270A}' | '\u{270B}' | '\u{2728}' | '\u{274C}' | '\u{274E}' | '\u{2753}'..='\u{2755}'
+        | '\u{2757}' | '\u{2795}'..='\u{2797}' | '\u{27B0}' | '\u{27BF}' | '\u{2B1B}'
+        | '\u{2B1C}' | '\u{2B50}' | '\u{2B55}')
 }
 
 /// The raised dots of a grapheme that is one braille pattern, as Unicode numbers them: bit 0 to 2

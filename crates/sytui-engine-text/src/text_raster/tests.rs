@@ -649,3 +649,17 @@ fn tabular_figures_give_every_digit_one_width() {
     assert!(width("1111", false) < width("0000", false), "the face's default figures differ");
     assert!((width("1111", true) - width("0000", true)).abs() < 0.01);
 }
+
+/// The bundled emoji have no joined glyphs; the fonts of macOS do.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_joined_emoji_and_a_flag_are_one_picture_where_a_font_has_them() {
+    let mut system = FontSystem::new();
+    system.load_system_fonts();
+    let mut width = |text: &str| shape(&mut system, text, &FontRequest::sans(), 16.0).advance();
+    let one = width("👨");
+    for joined in ["👨\u{200d}👩\u{200d}👧", "🇩🇪", "👋🏽"] {
+        assert!(width(joined) < one * 1.5, "{joined} is {} wide, one is {one}", width(joined));
+        assert!(joined.chars().all(|c| c == '\u{200d}' || pixels_draw(c)), "{joined}");
+    }
+}

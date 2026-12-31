@@ -495,11 +495,11 @@ fn file_covers(db: &Database, id: ID, chars: &[char], color: bool) -> bool {
     .unwrap_or(false)
 }
 
-/// Whether pixels can draw the letter `ch`.
+/// Whether pixels can draw `ch`.
 ///
-/// A bundled face has it, or it belongs to a script
-/// (symbols and marks such as ticks and spinners stay with the terminal's font) that an
-/// installed face has. Installed fonts are read once, on the first letter no bundled face has.
+/// A bundled face has it, or an installed face has it and it is a letter or an emoji (symbols and
+/// marks such as ticks and spinners stay with the terminal's font), an emoji in color. Installed
+/// fonts are read once, on the first letter no bundled face has.
 #[must_use]
 pub fn pixels_draw(ch: char) -> bool {
     static INSTALLED: LazyLock<Mutex<(Database, HashMap<char, bool>)>> = LazyLock::new(|| {
@@ -510,14 +510,15 @@ pub fn pixels_draw(ch: char) -> bool {
     if bundled_covers(ch) {
         return true;
     }
-    if !(ch < '\u{2000}' || ch.is_alphabetic()) {
+    let emoji = super::shaping::is_emoji(ch);
+    if !(emoji || ch < '\u{2000}' || ch.is_alphabetic()) {
         return false;
     }
     let mut installed = INSTALLED.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(known) = installed.1.get(&ch) {
         return *known;
     }
-    let found = installed.0.faces().any(|info| file_covers(&installed.0, info.id, &[ch], false));
+    let found = installed.0.faces().any(|info| file_covers(&installed.0, info.id, &[ch], emoji));
     installed.1.insert(ch, found);
     found
 }
