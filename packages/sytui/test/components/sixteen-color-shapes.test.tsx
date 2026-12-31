@@ -11,6 +11,7 @@ import { Menu, MenuItem } from "../../src/components/menu/index.ts";
 import { componentThemeCss, DEFAULT_COMPONENT_THEME } from "../../src/components/shared/tokens.ts";
 import { SidebarItem } from "../../src/components/sidebar/index.ts";
 import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
+import { Text } from "../../src/components/text/index.ts";
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { Tree, TreeItem, TreeItemContent } from "../../src/components/tree/index.ts";
 import type { DirectHandle } from "../../src/react/index.ts";
@@ -58,6 +59,15 @@ const rowEnd = (view: Mounted, label: string): TerminalCell => {
 };
 const onPage = (rows: ReactElement): ReactElement =>
   h("div", { className: "bg-background w-[20ch] flex flex-col" }, rows);
+/** A list box row with a description. */
+const described = (id: string, name: string, isDisabled = false): ReactElement =>
+  h(
+    ListBoxItem,
+    { id, textValue: name, isDisabled },
+    name,
+    h(Text, { slot: "description" }, `${name}-note`),
+  );
+
 describe("quiet fills in sixteen colors", () => {
   afterEach(unmountAll);
 
@@ -192,6 +202,31 @@ describe("quiet fills in sixteen colors", () => {
     expect(view.cell("Rename")).toMatchObject({ underline: true, bold: true });
   });
 
+  it("draws the words of a selected row in a colour that reads on its fill", async () => {
+    const view = await mount(
+      h(
+        "div",
+        { className: "bg-background w-[30ch] flex flex-col" },
+        h(
+          ListBox,
+          {
+            "aria-label": "Files",
+            selectionMode: "multiple",
+            defaultSelectedKeys: ["a", "b"],
+          },
+          described("a", "Open"),
+          described("b", "Gone", true),
+        ),
+      ),
+      FALLEN,
+    );
+    const colors = (label: string): unknown => view.cell(label).foreground;
+    expect([colors("Open"), colors("Open-note")]).toEqual([0, 0]);
+    expect([colors("Gone"), colors("Gone-note")]).toEqual([15, 15]);
+    await view.user.keyboard("{Tab}");
+    expect(colors("Open-note")).toBe(colors("Open"));
+  });
+
   it("gives inline code a fill that stands on the page", async () => {
     const page = h(
       "div",
@@ -200,5 +235,6 @@ describe("quiet fills in sixteen colors", () => {
     );
     const view = await mount(page, SIXTEEN);
     expect(view.cell("test").background).not.toEqual(view.cell("now").background);
+    expect(view.cell("test").foreground).toBe(0);
   });
 });
