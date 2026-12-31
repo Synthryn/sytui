@@ -340,9 +340,9 @@ impl SplitFooter {
     pub(super) fn hold_last_row(&mut self, out: &mut Vec<u8>, rows: u16) {
         let height = self.height(rows);
         self.painted.resize_with(usize::from(height), PaintedRow::default);
-        let Some(row) = self.painted.last_mut().filter(|row| row.written() == 0) else { return };
-        let mark = if self.reflow == Reflow::WezTerm { "\u{a0}" } else { " " };
-        row.write(0, mark);
+        if self.painted.last().is_none_or(|row| row.written() > 0) {
+            return;
+        }
         let down = u32::from((height - 1).saturating_sub(self.cursor.row));
         if self.drops_rows_below_the_cursor() {
             // Moving down would stop at the foot of a screen that has dropped them.
@@ -350,12 +350,21 @@ impl SplitFooter {
         } else {
             csi(out, down, 'B');
         }
+        self.mark_last_row(out, height);
+        csi(out, down, 'A');
+        csi(out, u32::from(self.cursor.column) + 1, 'G');
+    }
+
+    /// Write that space on the last of `height` rows, which the terminal's cursor is on.
+    pub(super) fn mark_last_row(&mut self, out: &mut Vec<u8>, height: u16) {
+        self.painted.resize_with(usize::from(height), PaintedRow::default);
+        let Some(row) = self.painted.last_mut() else { return };
+        let mark = if self.reflow == Reflow::WezTerm { "\u{a0}" } else { " " };
+        row.write(0, mark);
         out.push(b'\r');
         out.extend_from_slice(&self.background);
         out.extend_from_slice(mark.as_bytes());
         out.extend_from_slice(b"\x1b[0m");
-        csi(out, down, 'A');
-        csi(out, u32::from(self.cursor.column) + 1, 'G');
     }
 
     /// The screen row, from one, of the top of a footer at the foot after Kitty's screen got shorter
@@ -588,6 +597,12 @@ impl SplitFooter {
         }
     }
 
+    /// Whether a footer that is found again goes to the foot of the screen, with what it leaves free
+    /// above it.
+    pub(super) const fn stays_at_the_foot(&self) -> bool {
+        !self.settings.anchor_cursor && !self.settings.rebuilds
+    }
+
     /// Put the footer on screen, or take up its new position after the terminal changed size.
     pub(super) fn settle(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let (columns, rows) = size;
@@ -618,7 +633,7 @@ impl SplitFooter {
                     .saturating_add(most)
                     .saturating_sub(height);
                 self.home_after_resize(out, size);
-                let bottom = !self.settings.anchor_cursor && !self.settings.rebuilds;
+                let bottom = self.stays_at_the_foot();
                 if stale > 0 {
                     csi(out, u32::from(stale + self.spare), 'A');
                     if !bottom {

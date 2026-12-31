@@ -358,3 +358,67 @@ fn a_footer_that_grows_while_the_width_changes_keeps_every_line() {
         }
     }
 }
+
+#[test]
+fn heights_the_app_hears_of_too_late_lose_no_line() {
+    each(|inline| {
+        inline.write(10);
+        inline.paint(3, None);
+        for rows in [24, 40, 20, 30] {
+            inline.screen.resize(COLUMNS, rows);
+            inline.write(4);
+        }
+        inline.terminal.resize(COLUMNS, 30).expect("resize");
+        inline.drain();
+        inline.paint(3, None);
+        assert_eq!(names(&inline.screen), inline.written);
+    });
+}
+
+/// A reply grows in the footer while a person changes the height again and again. At the end tmux still
+/// holds the rows of the last footer that did not fit out of reach, and nothing older.
+#[test]
+fn a_footer_that_grows_while_the_height_changes_leaves_only_what_tmux_holds_back() {
+    const TALLEST: u16 = 40;
+    for (heights, held_back) in [
+        (&[24, TALLEST, 20, 30][..], 30 - 20),
+        (&[24, TALLEST, 16], TALLEST - 16),
+        (&[24, TALLEST, 12], TALLEST - 12),
+    ] {
+        for late in [0, 3, 8, 13] {
+            for speed in [1, 2, 4] {
+                let mut inline = Inline::new(false, 30, Emulated::Tmux);
+                inline.resize(COLUMNS, 30);
+                inline.set_rows(1);
+                inline.write(1);
+                let (mut rows, mut told) = (1, 30);
+                for step in 0..360 {
+                    let height_at = |step: u16| {
+                        let change = usize::from(step % 60 / 10).min(heights.len() - 1);
+                        heights[change]
+                    };
+                    if step % 10 == 0 {
+                        inline.screen.resize(COLUMNS, height_at(step));
+                    }
+                    if step >= late && height_at(step - late) != told {
+                        told = height_at(step - late);
+                        inline.terminal.resize(COLUMNS, told).expect("resize");
+                        inline.drain();
+                        inline.terminal.check_due_footer_size();
+                        inline.drain();
+                    }
+                    let wanted = (step * speed / 8 + 2).min(told);
+                    if wanted != rows {
+                        rows = wanted;
+                        inline.set_rows(rows);
+                    }
+                    inline.paint(rows, None);
+                }
+                let at = format!("{heights:?}, {late} frames late, speed {speed}");
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+                let left = doubled(&inline, usize::from(rows));
+                assert!(left <= usize::from(held_back), "{at}: {left} rows stayed");
+            }
+        }
+    }
+}

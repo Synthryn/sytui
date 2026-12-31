@@ -227,7 +227,24 @@ impl SplitFooter {
         self.erase(&mut out, before);
         self.check.note_new_rows();
         self.painted.clear();
-        if after > before {
+        if self.reflow == Reflow::Tmux {
+            // Marked from the foot, the last row costs no line feeds: on a pane that is shorter than it
+            // has told they would push blank rows into the scrollback, under the footer's own.
+            let foot = if after > before || self.at_bottom { before } else { after };
+            csi(&mut out, u32::from(foot - 1), 'B');
+            if after > before {
+                let grown = after - before;
+                let taken = grown.min(self.spare);
+                self.spare -= taken;
+                self.hide_spare(grown - taken, size.1 - before);
+                out.extend(std::iter::repeat_n(b'\n', usize::from(grown - taken)));
+                self.pushed = self.pushed.min(usize::from(size.1 - after));
+            } else if self.at_bottom {
+                self.spare = self.spare.saturating_add(before - after).min(size.1 - after);
+            }
+            self.mark_last_row(&mut out, after);
+            csi(&mut out, u32::from(after - 1), 'A');
+        } else if after > before {
             let grown = after - before;
             let taken = grown.min(self.spare);
             self.spare -= taken;
@@ -252,6 +269,19 @@ impl SplitFooter {
         out.extend_from_slice(END_SYNCHRONIZED);
         self.repaint = true;
         out
+    }
+
+    /// `count` rows are about to scroll off a screen with `above` rows above the footer. The blank ones
+    /// among them that tmux has not confirmed yet are the footer's, and come back with its hidden rows.
+    fn hide_spare(&mut self, count: u16, above: u16) {
+        let spare = self.check.spare();
+        let others = above.saturating_sub(self.spare).saturating_sub(spare);
+        let hidden = count.saturating_sub(others).min(spare);
+        if hidden > 0 {
+            let older = if others == 0 { self.stale } else { 0 };
+            self.stale = older.saturating_add(hidden);
+            self.check.hide_spare(hidden);
+        }
     }
 
     /// Print `lines` above the footer, on the main screen.
@@ -426,6 +456,7 @@ impl NativeTerminal {
         let size = self.terminal_dimensions();
         if let Some(footer) = &mut self.split_footer {
             footer.resized(size);
+            footer.check.note_resize();
         }
     }
 

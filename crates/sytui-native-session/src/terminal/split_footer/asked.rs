@@ -59,6 +59,17 @@ enum Drawn {
     Rows,
 }
 
+/// What the last write took to be off the screen.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+enum Hidden {
+    #[default]
+    Nothing,
+    /// Rows of the footer that a screen of the size it was made for does not show.
+    Rows,
+    /// Some of the `spare` rows as well, which it scrolled off the screen itself.
+    Spare,
+}
+
 /// Whether tmux answers.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 enum Answers {
@@ -85,8 +96,9 @@ pub(super) struct SizeCheck {
     look_again_ms: Option<u64>,
     /// A frame was left out, or the last one is not on the screen as it was drawn.
     owes_frame: bool,
-    /// The last write went by a screen that did not show some of the footer's rows.
-    hid_rows: bool,
+    hidden: Hidden,
+    /// The app was told another size, and the footer has not been looked for since.
+    resized: bool,
     /// When the last write went out that asked nothing.
     unasked_ms: Option<u64>,
     /// Whether that is so short ago that a narrower pane may have cut the rows it drew.
@@ -138,8 +150,22 @@ impl SizeCheck {
         self.spare = spare;
     }
 
-    pub(super) const fn note_hidden_rows(&mut self) {
-        self.hid_rows = true;
+    pub(super) const fn note_resize(&mut self) {
+        self.resized = true;
+    }
+
+    pub(super) const fn spare(&self) -> u16 {
+        self.spare
+    }
+
+    /// The write scrolls `count` of the `spare` rows off the screen.
+    pub(super) const fn hide_spare(&mut self, count: u16) {
+        self.spare -= count;
+        self.hidden = Hidden::Spare;
+    }
+
+    pub(super) fn note_hidden_rows(&mut self) {
+        self.hidden = self.hidden.max(Hidden::Rows);
     }
 
     pub(super) const fn owe_frame(&mut self) {
@@ -250,8 +276,13 @@ impl SplitFooter {
             self.above = self.above.max(Above::LinesFurtherUp);
         }
         let columns = first.0.min(last.0);
-        if first.1.max(last.1) > rows && self.check.hid_rows {
+        let miscounted = match self.check.hidden {
+            Hidden::Nothing => false,
             // It showed them, and they are erased.
+            Hidden::Rows => first.1.max(last.1) > rows,
+            Hidden::Spare => true,
+        };
+        if miscounted {
             self.stale = 0;
         }
         // A print counts the footer's screen rows from the last one up, and wrapped ones are more.
@@ -260,7 +291,12 @@ impl SplitFooter {
         let wrapped = if last.0 < first.0 || above_some { self.rows_wrapped(columns) } else { 0 };
         // tmux cuts what is drawn past its edge. Of a row drawn before the pane got narrower it makes
         // more than one, but nobody knows which ones were.
-        self.painted.iter_mut().for_each(|row| row.cut(columns));
+        // On one shorter than the write was made for the way down ends early, and the last rows are drawn
+        // over each other: it is not known which are there. None counts as wrapped then where that would
+        // make for blank rows above the footer.
+        let unknown = first.1.min(last.1) < rows && self.stays_at_the_foot();
+        let known = if unknown { 1 } else { columns };
+        self.painted.iter_mut().for_each(|row| row.cut(known));
         // A shorter pane dropped rows from under the cursor, wherever that was. In a narrower one the
         // rows below the cursor became more, and the way down ended that much above the last. What is
         // left for certain counts as the footer; rows of it above that stay, and no printed line goes.
@@ -364,8 +400,45 @@ impl NativeTerminal {
 
     /// When to look after the questions next.
     pub(in crate::terminal) fn footer_check_due_ms(&self) -> Option<u64> {
+        if self.footer_is_to_be_found() {
+            return Some(self.runtime_now_ms());
+        }
         let wait = self.footer_asked_ms().map(|asked| asked.saturating_add(ANSWER_WAIT_MS));
         wait.or_else(|| self.split_footer.as_ref()?.check.look_again_ms)
+    }
+
+    /// Whether tmux's pane has another size and the footer has to be put in its place there. That is a
+    /// write of its own: what the footer grows into has to be known as blank first.
+    fn footer_is_to_be_found(&self) -> bool {
+        let size = self.live_dimensions();
+        self.terminal_dimensions() == size
+            && self.split_footer.as_ref().is_some_and(|footer| {
+                footer.check.resized
+                    && footer.stays_at_the_foot()
+                    && !footer.check.waits()
+                    && footer.placed.is_some()
+                    && !footer.stands(size)
+                    && footer.asks(size)
+            })
+    }
+
+    fn find_footer(&mut self) {
+        let cancel = std::sync::Arc::clone(&self.cancel);
+        // Tried once: a terminal that refuses it is not to be asked again and again.
+        if let Some(footer) = &mut self.split_footer {
+            footer.check.resized = false;
+        }
+        self.retire_footer_graphics(&cancel);
+        let found = self.footer_operation(&cancel, |footer, size| {
+            let mut out = super::BEGIN_SYNCHRONIZED.to_vec();
+            footer.settle(&mut out, size);
+            out.extend_from_slice(super::END_SYNCHRONIZED);
+            out
+        });
+        if let Err(error) = found {
+            // The next write looks for it.
+            tracing::debug!(event = "sytui.terminal.footer-not-found", reason = error.message());
+        }
     }
 
     /// Whether [`Self::check_due_footer_size`] has something to do.
@@ -376,6 +449,10 @@ impl NativeTerminal {
     /// Give up on answers that do not come, and ask again where the pane had another size than told.
     pub(crate) fn check_due_footer_size(&mut self) {
         if !self.footer_check_is_due() {
+            return;
+        }
+        if self.footer_is_to_be_found() {
+            self.find_footer();
             return;
         }
         let now = self.runtime_now_ms();
@@ -459,7 +536,7 @@ impl NativeTerminal {
             footer.since.add(first);
             footer.since.add(size);
         }
-        footer.check.hid_rows = false;
+        footer.check.hidden = Hidden::Nothing;
         footer.check.drawn = Drawn::Changes;
         let above_footer = footer.cursor_above > 0;
         if footer.check.owes_frame && footer.check.pane.is_none() {

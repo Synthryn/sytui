@@ -221,6 +221,9 @@ impl Inline {
         self.screen.resize(columns, rows);
         self.width = columns;
         self.drain();
+        // As before each piece of work.
+        self.terminal.check_due_footer_size();
+        self.drain();
     }
 
     /// Every written line is there once, in order, with no blank line between two of them.
@@ -396,22 +399,6 @@ fn print_on_a_screen_that_became_shorter(terminal: Emulated, caret: Option<u16>)
     inline.write(1);
     inline.paint_blank(caret);
     inline
-}
-
-#[test]
-fn heights_the_app_hears_of_too_late_lose_no_line() {
-    each(|inline| {
-        inline.write(10);
-        inline.paint(3, None);
-        for rows in [24, 40, 20, 30] {
-            inline.screen.resize(COLUMNS, rows);
-            inline.write(4);
-        }
-        inline.terminal.resize(COLUMNS, 30).expect("resize");
-        inline.drain();
-        inline.paint(3, None);
-        assert_eq!(names(&inline.screen), inline.written);
-    });
 }
 
 #[test]
