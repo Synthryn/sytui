@@ -4,6 +4,7 @@ import { createElement as h, type ReactElement } from "react";
 import { CalendarDate } from "@internationalized/date";
 import { Autocomplete } from "../../src/components/autocomplete/index.ts";
 import { Button } from "../../src/components/button/index.ts";
+import { CodeBlock } from "../../src/components/code-block/index.ts";
 import {
   Calendar,
   CalendarCell,
@@ -149,6 +150,18 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
       h("span", { className: "text-[#ff0000]" }, "ooo"),
       h(Separator, { className: "border-[#00ff00]" }),
       h("span", { className: "text-[#ff0000]" }, "ooo"),
+    ),
+  // The block starts `SYTUI_TEST_DROP` pixels down, between two cells.
+  code: () =>
+    h(
+      ThemeProvider,
+      { theme: { "--color-card": "#0000ff" } },
+      h(
+        "div",
+        { className: "flex flex-col w-[20ch]" },
+        h("div", { style: { height: `${process.env.SYTUI_TEST_DROP ?? "0"}px` } }),
+        h(CodeBlock, { code: "a\nb", language: "ts", showLanguage: true }),
+      ),
     ),
   notice: () =>
     h("div", { className: "flex flex-col" }, h(Notice, null, h(NoticeTitle, null, "ooo"))),

@@ -42,6 +42,23 @@ describe("Table", () => {
     expect(view.cellAt(row + 1, 20).background).not.toEqual(fill);
   });
 
+  it("adds a TableHeader's className to the header row", async () => {
+    const view = await mount(
+      h(
+        Table,
+        { "aria-label": "Fruit" },
+        h(
+          TableHeader,
+          { className: "bg-destructive" },
+          h(Column, { id: "name", isRowHeader: true }, "Name"),
+        ),
+        h(TableBody, null, h(Row, { id: "Apple" }, h(Cell, null, "Apple"))),
+      ),
+      { columns: 30, rows: 8, painted: true },
+    );
+    expect(view.cell("Name").background).not.toEqual(view.cell("Apple").background);
+  });
+
   it("writes a selected row that is disabled apart from a selected one", async () => {
     const view = await mount(
       fruit({

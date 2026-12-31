@@ -1237,7 +1237,7 @@
     "code": "SYTUI_THEME_INVALID",
     "area": "THEME",
     "file": "packages/sytui/src/direct-app-assembly.ts",
-    "message": "tailwind.theme is not valid CSS: … at line …, column …",
+    "message": "tailwind.theme: …",
     "remedy": "fix the CSS passed as tailwind.theme"
   },
   {
