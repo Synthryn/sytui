@@ -134,7 +134,10 @@ const doc: ComponentDoc = {
     { name: "data-disabled", description: "The item is disabled." },
   ],
   keys: [
-    { key: "Enter / Space", action: "Runs the action and selects; closes the menu unless it selects several." },
+    {
+      key: "Enter / Space",
+      action: "Runs the action and selects; closes the menu unless it selects several.",
+    },
     { key: "ArrowRight", action: "On a submenu item, opens the submenu." },
   ],
   a11y: {
