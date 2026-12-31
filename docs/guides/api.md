@@ -182,7 +182,12 @@ behaviour: `Button`, `Menu`, `Dialog` and the rest are built from these tags.
 [product guide](product-guide.md)). Each has default classes built on the
 theme tokens below, which are always declared, so a component is styled with no
 configuration; a string `className` adds to the defaults of that part, and the function form
-replaces them ([size, width and words](sizing.md)). State
+replaces them ([size, width and words](sizing.md)). To add to a
+`className`, `style` or `children` that may be a value or a function, use
+`composeRenderProps(prop, (value, renderProps) => …)`, as in React Aria. Its result is a function,
+so as a `className` it replaces the defaults even when the prop was a string: keep them with
+`composeRenderProps(className, (value, { defaultClassName }) => cn(defaultClassName, value, "font-bold"))`.
+State
 is exposed as `data-*` attributes and render props, and input arrives through
 callbacks such as `onPress`, `onChange` and `onSelectionChange`. Every component has a showcase page with its props,
 keyboard map, accessibility notes and a demo (`pnpm run showcase`).

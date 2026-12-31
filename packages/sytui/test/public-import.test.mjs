@@ -337,6 +337,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "compileKeymap",
     "compileTailwindSnapshot",
     "componentThemeCss",
+    "composeRenderProps",
     "createSytuiExternalEditorAdapter",
     "createSytuiFailureDiagnostic",
     "createThemeCompiler",

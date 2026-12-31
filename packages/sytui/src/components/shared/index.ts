@@ -7,6 +7,7 @@ export type {
   StateEvent,
 } from "./events.ts";
 export {
+  composeRenderProps,
   useRenderProps,
   type ChildrenProp,
   type ClassNameProp,

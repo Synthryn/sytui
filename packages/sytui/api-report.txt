@@ -937,6 +937,7 @@ cn
 compileKeymap
 compileTailwindSnapshot
 componentThemeCss
+composeRenderProps
 createCapabilityInspection
 createNativeVectorGraphicsEvidenceSource
 createSytuiExternalEditorAdapter
@@ -11652,6 +11653,9 @@ export declare function compileTailwindSnapshot(options: SnapshotOptions, classe
 
 ### componentThemeCss
 export declare function componentThemeCss(overrides?: Readonly<Partial<Record<`--color-${ComponentToken}`, string>>>): string;
+
+### composeRenderProps
+export declare function composeRenderProps<T, U, V extends T>(value: T extends unknown ? T | ((renderProps: U) => V) : never, wrap: (prevValue: T, renderProps: U) => V): (renderProps: U) => V;
 
 ### createCapabilityInspection
 export declare function createCapabilityInspection(ledger: CapabilityLedgerLike, imageRecord?: (snapshot: CapabilityLedgerSnapshotLike) => SytuiCapabilityRecord, subscribeImages?: (listener: () => void) => () => void, readTerminalReplies?: () => SytuiTerminalReplies | null, readDrawnRoute?: () => DrawnRoute | null): SytuiCapabilityInspection;

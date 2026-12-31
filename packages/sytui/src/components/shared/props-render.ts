@@ -75,6 +75,33 @@ export interface RenderProps<Values> {
   children?: ChildrenProp<Values>;
 }
 
+function isRenderFunction<T, U>(
+  value: T | ((renderProps: U) => T),
+): value is (renderProps: U) => T {
+  return typeof value === "function";
+}
+
+/** What a render prop gives for `renderProps`. A function is taken for the render function. */
+function resolveRenderProp<T, U>(value: T | ((renderProps: U) => T), renderProps: U): T {
+  return isRenderFunction<T, U>(value) ? value(renderProps) : value;
+}
+
+/**
+ * One render function out of a render prop (`className`, `style` or `children`), a plain value or a
+ * function of the component's state: `wrap` gets what the prop gives for that state.
+ *
+ * The result is always a function, so as a `className` it replaces the component's default classes,
+ * also when the prop was a string that would have added to them; `values.defaultClassName` holds
+ * them for `wrap` to keep.
+ */
+export function composeRenderProps<T, U, V extends T>(
+  value: T extends unknown ? T | ((renderProps: U) => V) : never,
+  wrap: (prevValue: T, renderProps: U) => V,
+): (renderProps: U) => V {
+  return (renderProps) =>
+    wrap(resolveRenderProp<T, U>(value, renderProps), renderProps);
+}
+
 export interface UseRenderPropsInput<Values extends RenderValues> {
   className?: ClassNameProp<Values> | undefined;
   style?: StyleProp<Values> | undefined;

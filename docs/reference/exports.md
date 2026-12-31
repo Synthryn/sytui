@@ -943,6 +943,7 @@ Every name an entry point of the package exports, generated from the source by
 | `compileKeymap` | function |  |
 | `compileTailwindSnapshot` | function | Compiles the official stylesheet of `classes` (class strings; whitespace separates tokens) for the same `tailwind` options `run` takes, at build time, with the style records of those classes. |
 | `componentThemeCss` | function |  |
+| `composeRenderProps` | function | One render function out of a render prop (`className`, `style` or `children`), a plain value or a function of the component's state: `wrap` gets what the prop gives for that state. |
 | `createCapabilityInspection` | function |  |
 | `createNativeVectorGraphicsEvidenceSource` | function | Image support comes only from the native output owner's current proof for the ledger's route: `unknown` while a proof runs, except that a route settled on cells stays `unsupported` until proven. |
 | `createSytuiExternalEditorAdapter` | function | The handoff callback is caller-owned: SyTUI never spawns a process, opens a path, touches the network or mutates a file. |
