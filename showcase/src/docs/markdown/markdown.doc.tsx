@@ -107,7 +107,7 @@ const doc: ComponentDoc = {
       name: "onOpenLink",
       type: "(uri: string) => void",
       description:
-        "Called when a link is pressed. Links with unsafe addresses are drawn as plain text.",
+        "Called when a link is pressed. Links with unsafe addresses are drawn as plain text, with the address after the label.",
     },
     {
       name: "appLinkSchemes",

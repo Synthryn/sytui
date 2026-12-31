@@ -239,6 +239,12 @@ describe("an invalid Select", () => {
       view.user.pointer({ target: view.getByRole("combobox"), action: "down" }),
   } as const;
 
+  /** Where the error shows: the fill of a one-row trigger, the border of a tall one. */
+  const ERROR = {
+    default: (view: Mounted): unknown => view.cellAt(0, 3).foreground,
+    small: (view: Mounted): unknown => view.cellAt(0, 3).background,
+  } as const;
+
   it.each([
     ["default", "under the pointer"],
     ["default", "pressed"],
@@ -246,12 +252,9 @@ describe("an invalid Select", () => {
     ["small", "pressed"],
   ] as const)("of size %s keeps its error mark %s", async (size, state) => {
     const view = await mount(select({ size, isInvalid: true, selectedKey: "a" }), OPTIONS);
-    const row = size === "small" ? 0 : 1;
-    const mark = (): unknown =>
-      size === "small" ? view.cellAt(row, 3).background : view.cellAt(0, 3).foreground;
-    const atRest = mark();
+    const atRest = ERROR[size](view);
     await REACH[state](view);
-    expect(mark()).toBe(atRest);
+    expect(ERROR[size](view)).toBe(atRest);
   });
 
   it("shows the focus over the error while pressed", async () => {

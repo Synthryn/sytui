@@ -57,7 +57,7 @@ learns the block count from `onBlockCount`.
 
 A link is an `a` element with `href`, so it takes focus and Enter or a click calls
 `onOpenLink(uri)`. Only `http`, `https`, `mailto` and `file` addresses pass the terminal-safe
-link policy (no control characters or whitespace); any other scheme is drawn as plain text.
+link policy (no control characters or whitespace); any other scheme is drawn as plain text, with the address after the label.
 
 An app that handles its own addresses lists the schemes in `appLinkSchemes`
 (`appLinkSchemes={["app-address"]}`, names without the colon). A link to one is focusable,
