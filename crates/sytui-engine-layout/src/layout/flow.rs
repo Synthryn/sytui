@@ -480,12 +480,13 @@ impl SolveContext<'_, '_> {
             LayoutAxis::Row => scroll.columns,
             LayoutAxis::Column => scroll.rows,
         };
-        let shown = self.previous.and_then(|previous| {
-            let path = previous.node_paths.get(&(node.id, node.generation))?;
-            let prior = node_at_path(&previous.request.root, path)?;
-            Some((prior, previous_placement(previous, prior)?))
+        let shown = self.stood.and_then(|stood| {
+            let path = stood.node_paths.get(&(node.id, node.generation))?;
+            let prior = node_at_path(&stood.request.root, path)?;
+            let asked = self.units.scroll_from(stood.request.units, prior.scroll);
+            Some((prior, asked, previous_placement(stood, prior)?))
         });
-        let Some((prior, owner)) = shown else { return along(node.scroll) == 0 };
+        let Some((prior, asked, owner)) = shown else { return along(node.scroll) == 0 };
         // The other direction starts at the other edge.
         if axis == LayoutAxis::Row && prior.rtl != node.rtl {
             return along(owner.scroll_offset) == 0;
@@ -494,7 +495,7 @@ impl SolveContext<'_, '_> {
             LayoutAxis::Row => (owner.scroll_extent.width, owner.content_rect.width),
             LayoutAxis::Column => (owner.scroll_extent.height, owner.content_rect.height),
         };
-        along(prior.scroll) == along(node.scroll)
+        along(asked) == along(node.scroll)
             && along(owner.scroll_offset) >= extent.saturating_sub(port)
     }
 
@@ -504,12 +505,15 @@ impl SolveContext<'_, '_> {
         if self.units.is_cell() {
             return node.scroll;
         }
-        let shown = self.previous.and_then(|previous| previous_placement(previous, node));
-        let Some(exact) = shown.map(|owner| owner.scroll_offset) else { return node.scroll };
+        let shown = self
+            .stood
+            .and_then(|stood| Some((stood.request.units, previous_placement(stood, node)?)));
+        let Some((units, owner)) = shown else { return node.scroll };
+        let exact = self.units.scroll_from(units, owner.scroll_offset);
         let named =
             self.scroll_intents.get(&(node.id, node.generation)).copied().unwrap_or_default();
         let (told_columns, told_rows) = {
-            let told = self.units.scroll_cells(exact);
+            let told = units.scroll_cells(owner.scroll_offset);
             (told.columns * self.units.columns, told.rows * self.units.rows)
         };
         LayoutScroll {
@@ -527,10 +531,11 @@ impl SolveContext<'_, '_> {
     }
 
     fn previous_scroll_anchor(&self, node: &LayoutNode) -> Option<ScrollAnchor> {
-        let previous = self.previous?;
+        let previous = self.stood?;
+        let units = previous.request.units;
         let path = previous.node_paths.get(&(node.id, node.generation))?;
         let previous_node = node_at_path(&previous.request.root, path)?;
-        let moved = previous_node.scroll.rows != node.scroll.rows
+        let moved = self.units.scroll_from(units, previous_node.scroll).rows != node.scroll.rows
             && self.kept_scroll(node).rows == node.scroll.rows;
         if moved || !scroll_axes(node).rows {
             return None;
@@ -559,8 +564,13 @@ impl SolveContext<'_, '_> {
             })
             .ok()
             .and_then(|index| previous.visible_scroll_anchors.get(index))
-            .copied()
-            .map(ScrollAnchor::Child)
+            .map(|anchor| {
+                ScrollAnchor::Child(LayoutVisibleChildAnchor {
+                    intra_child_row: self.units.rows_from(units, anchor.intra_child_row),
+                    viewport_row: self.units.rows_from(units, anchor.viewport_row),
+                    ..*anchor
+                })
+            })
     }
 }
 

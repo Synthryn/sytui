@@ -117,6 +117,19 @@ impl LayoutUnits {
         }
     }
 
+    /// A scroll offset in the units of `from` in these.
+    pub(super) fn scroll_from(self, from: Self, scroll: LayoutScroll) -> LayoutScroll {
+        LayoutScroll {
+            columns: converted(scroll.columns, from.columns, self.columns),
+            rows: self.rows_from(from, scroll.rows),
+        }
+    }
+
+    /// Rows in the units of `from` in these.
+    pub(super) fn rows_from(self, from: Self, rows: u32) -> u32 {
+        converted(rows, from.rows, self.rows)
+    }
+
     /// The cells of a box: each edge at the nearest one, and at least one cell for a box that has
     /// a size.
     fn box_cells(self, rect: LayoutRect) -> LayoutRect {
@@ -238,6 +251,14 @@ impl LayoutUnits {
             active_conditions: solved.active_conditions.clone(),
         }
     }
+}
+
+/// `value` of `from` units a cell at `to` units a cell, to the nearest one.
+fn converted(value: u32, from: u32, to: u32) -> u32 {
+    if from == to {
+        return value;
+    }
+    extent(nearest(i64::from(value) * i64::from(to), i64::from(from.max(1))))
 }
 
 fn coordinate(value: i64) -> i32 {

@@ -81,6 +81,9 @@ impl LayoutWorkStats {
 #[derive(Clone, Debug, Default)]
 pub struct LayoutCache {
     pub(crate) snapshot: Option<LayoutSnapshot>,
+    /// A result nothing may be reused from: the next solve only reads where its scroll
+    /// containers stood, and drops it.
+    pub(crate) outdated: Option<LayoutSnapshot>,
     /// How far the boxes drawn away from where layout puts them are moved, by node.
     pub(crate) shifts: IdMap<u64, LayoutShift>,
     /// The retained result was solved with other shifts.
@@ -141,9 +144,29 @@ impl LayoutCache {
         self.stats
     }
 
-    /// Drop the previous layout result so the next solve rebuilds it.
+    /// Set the previous layout result aside so the next solve rebuilds it. Its scroll containers
+    /// stay where they stood.
     pub fn clear_snapshot(&mut self) {
-        self.snapshot = None;
+        if let Some(snapshot) = self.snapshot.take() {
+            self.outdated = Some(snapshot);
+        }
+    }
+
+    /// Prepare for a solve in `units`: of a result in other units, only the scroll positions are
+    /// of use.
+    pub(crate) fn enter_units(&mut self, units: LayoutUnits) {
+        if self.tree.as_ref().is_some_and(|tree| tree.units() != units) {
+            self.clear_snapshot();
+            self.tree = None;
+        }
+    }
+
+    /// Keep the scroll containers of the next solve where those of `other` stood; nothing else of
+    /// it is reused.
+    pub fn stand_as_in(&mut self, mut other: Self) {
+        other.clear_snapshot();
+        self.clear_snapshot();
+        self.outdated = other.outdated.or_else(|| self.outdated.take());
     }
 
     /// Move the retained result, tree and scratch buffers out to the returned cache, leaving
@@ -172,6 +195,7 @@ impl LayoutCache {
     /// Remove the retained result while retaining cumulative counters.
     pub fn clear(&mut self) {
         self.snapshot = None;
+        self.outdated = None;
         self.tree = None;
     }
 
