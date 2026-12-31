@@ -69,7 +69,7 @@ describe.each(["field", "button"] as const)(
 
     it("stays with preventScroll while the focus is still on the pressed button", async () => {
       const { view, refs, settle, offset, end } = await scrolledToEnd(kind, () => undefined);
-      await view.user.click(view.getByRole("button", { name: "go" }));
+      await view.user.press(view.getByRole("button", { name: "go" }));
       await settle();
       refs.target?.focus({ preventScroll: true });
       await settle();
@@ -78,7 +78,7 @@ describe.each(["field", "button"] as const)(
 
     it("stays when a press handler moves the focus", async () => {
       const { view, settle, offset, end } = await scrolledToEnd(kind, (target) => target.focus());
-      await view.user.click(view.getByRole("button", { name: "go" }));
+      await view.user.press(view.getByRole("button", { name: "go" }));
       await settle();
       expect(offset()).toBe(end);
     });
