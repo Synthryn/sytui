@@ -12,6 +12,10 @@ on:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
+    inputs:
+      sypi-ref:
+        description: SyPi branch to build against, for a change both repositories make together
+        default: dev
 
 permissions:
   contents: read
@@ -391,7 +395,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Synthryn/sypi
-          ref: dev
+          ref: ${{ inputs.sypi-ref || 'dev' }}
           path: sypi
           persist-credentials: false
       - name: Type-check and build SyPi against the bundle
