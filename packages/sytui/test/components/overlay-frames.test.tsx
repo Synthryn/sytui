@@ -26,6 +26,7 @@ const options = (): ReactElement[] =>
  * Name, opening key, page, and frames the close presents. A sheet takes two: the focus ring returns
  * to the trigger as it is dismissed, then its scrim leaves once the engine reports the exit over,
  * which it can only say with a frame of the leaving panel.
+ * A popover opens in two: it is placed beside its trigger, then takes the focus from it.
  */
 const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
   [
@@ -75,6 +76,17 @@ const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
     1,
   ],
   [
+    "popover with a button",
+    "{Enter}",
+    h(
+      DialogTrigger,
+      null,
+      h(Button, { id: "trigger" }, "open"),
+      h(Popover, { placement: "bottom" }, h(Button, null, "body")),
+    ),
+    1,
+  ],
+  [
     "dialog",
     "{Enter}",
     h(
@@ -116,14 +128,15 @@ describe("overlay presentation", () => {
 
   it.each(surfaces)(
     "%s opens and closes in the expected number of presented frames",
-    async (_name, key, page, closeFrames) => {
+    async (name, key, page, closeFrames) => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const view = await mount(h("view", { className: "flex-col" }, page), {
         ...SIZE,
         painted: true,
       });
       await view.user.keyboard("{Tab}");
-      expect(await frames(view, () => view.user.keyboard(key))).toBe(1);
+      const opened = await frames(view, () => view.user.keyboard(key));
+      expect(opened).toBe(name.startsWith("popover") ? 2 : 1);
       const closed = await frames(view, async () => {
         await view.user.keyboard("{Escape}");
         await vi.advanceTimersByTimeAsync(SHEET_EXIT_MS * 2);

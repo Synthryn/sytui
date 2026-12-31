@@ -126,6 +126,7 @@ describe("centred content", () => {
 
   it("a toast's close glyph is centred on the toast's content rows and inside its button", async () => {
     const view = await mount(h(toastDoc.Demo), { columns: 80, rows: 12 });
+    await view.user.keyboard("{Tab}{Enter}");
     const toast = must(boxes("alert")[0], "toast");
     const buttons = boxes("button");
     const close = must(buttons[buttons.length - 1], "close button");
