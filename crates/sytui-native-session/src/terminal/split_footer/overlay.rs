@@ -170,7 +170,7 @@ impl SplitFooter {
             reflow: self.reflow,
             overlays: self.overlays,
             drawing: self.drawing,
-            check: std::mem::take(&mut self.check),
+            check: std::mem::take(&mut self.check).back_on(main.check),
             repaint: true,
             ..main
         };

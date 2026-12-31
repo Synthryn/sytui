@@ -38,19 +38,26 @@ export function createNativeFacadeResizeHandler(
     const request = (latest += 1);
     await Promise.resolve();
     await holdResizeForFrame(options.interaction);
-    if (options.disposed() && !options.disposing()) {
-      throw new Error("native facade bridge is disposed");
-    }
+    // An app that ends has no use for a new size, and must not fail for one that came too late.
+    const ending = (): boolean => options.disposed() || options.disposing();
     const session = options.session();
-    if (session === null)
+    if (session === null) {
+      if (ending()) return;
       throw new Error("native resize arrived before the native session started");
+    }
     // A burst of resizes behind a slow worker can fill the native queue; a refused resize changes
     // nothing, so wait for the worker to drain and offer it again instead of failing the read.
     // A newer report supersedes this one: it resizes native and updates the viewport itself.
-    const current = await retryWhileNativeBackpressured(
-      () => request === latest && (session.resize(columns, rows), true),
-      () => !options.disposed(),
-    );
+    let current: boolean;
+    try {
+      current = await retryWhileNativeBackpressured(
+        () => request === latest && (session.resize(columns, rows), true),
+        () => !options.disposed(),
+      );
+    } catch (cause: unknown) {
+      if (ending()) return;
+      throw cause;
+    }
     if (!current) return;
     // Against the last size native took: a superseded report in between still clobbered the screen.
     const unchangedSize = reported.columns === columns && reported.rows === rows;

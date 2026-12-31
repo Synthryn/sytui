@@ -607,7 +607,6 @@ impl SplitFooter {
     pub(super) fn settle(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let (columns, rows) = size;
         let height = self.height(rows);
-        let asks = self.asks(size);
         if self.overlay.is_some() && !self.stands(size) {
             self.resized(size);
             self.paint_overlay(out, size);
@@ -644,14 +643,20 @@ impl SplitFooter {
                 out.extend_from_slice(b"\x1b[0m");
                 self.clear_below(out);
                 self.spare = self.spare.min(rows - height);
-                // Rows a taller Kitty screen added below stay blank: scrolled over, they would take
-                // written lines where the screen has changed again by the time it reads this.
-                if bottom && was_at_bottom && found {
-                    // A row a narrower tmux cut when it was drawn is not wrapped, and what is above it
-                    // is no blank row.
-                    let cut = self.reflow == Reflow::Tmux && self.check.may_be_cut();
-                    let sure = self.height(old_rows).saturating_add(stale);
-                    self.reclaim(out, if cut { taken.min(sure) } else { taken }, rows, height);
+                if self.reflow == Reflow::Tmux {
+                    if bottom {
+                        if stale > 0 {
+                            // They are among the rows just cleared.
+                            self.spare = 0;
+                        }
+                        self.ask_blank_rows(out, height);
+                    } else {
+                        self.doubt_blank_rows();
+                    }
+                } else if bottom && was_at_bottom && found {
+                    // Rows a taller Kitty screen added below stay blank: scrolled over, they would take
+                    // written lines where the screen has changed again by the time it reads this.
+                    self.reclaim(out, taken, rows, height);
                 }
                 bytes::reserve(out, height, bottom);
                 self.at_bottom = bottom;
@@ -663,9 +668,6 @@ impl SplitFooter {
                 if self.spare > certain {
                     self.spare = certain;
                     self.above = self.above.max(Above::LinesFurtherUp);
-                }
-                if asks {
-                    self.check.note_spare(std::mem::take(&mut self.spare));
                 }
                 self.repaint = true;
             }

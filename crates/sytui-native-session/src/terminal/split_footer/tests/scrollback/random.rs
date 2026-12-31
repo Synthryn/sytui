@@ -39,6 +39,8 @@ struct Run {
     /// The printed lines in full, and whether the app lays them out again at a new width.
     lines: Vec<String>,
     rebuilds: bool,
+    /// The width changes too before the app is told.
+    late_widths: bool,
 }
 
 impl Run {
@@ -54,7 +56,16 @@ impl Run {
         let steps = vec![format!(
             "{terminal:?}, seed {seed}, anchor_cursor {anchor_cursor}, rebuilds {rebuilds}"
         )];
-        Self { inline, numbers, rows: ROWS, height: 3, steps, lines: Vec::new(), rebuilds }
+        Self {
+            inline,
+            numbers,
+            rows: ROWS,
+            height: 3,
+            steps,
+            lines: Vec::new(),
+            rebuilds,
+            late_widths: false,
+        }
     }
 
     /// Text for a footer row, blank at its end now and then.
@@ -98,17 +109,21 @@ impl Run {
         }
     }
 
-    /// The height changes while the app prints and draws on, and it hears of it afterwards. tmux
+    /// The size changes while the app prints and draws on, and it hears of it afterwards. tmux
     /// keeps the news from it for as long as the changes go on, any other terminal for a moment.
     fn resize_untold(&mut self) {
         let changes = match self.inline.screen.terminal {
             Emulated::Tmux => self.numbers.between(1, 4),
             _ => 1,
         };
+        let mut wide = self.inline.width;
         for _ in 0..changes {
             self.rows = self.numbers.between(4, 20);
-            self.steps.push(format!("{} rows, untold", self.rows));
-            self.inline.screen.resize(self.inline.width, self.rows);
+            if self.late_widths {
+                wide = self.numbers.between(12, 60);
+            }
+            self.steps.push(format!("{wide}x{}, untold", self.rows));
+            self.inline.screen.resize(wide, self.rows);
             for _ in 0..self.numbers.between(0, 2) {
                 if self.numbers.between(0, 2) == 0 {
                     self.complete_frame();
@@ -119,15 +134,14 @@ impl Run {
             }
         }
         self.steps.push("told".to_owned());
-        self.inline.terminal.resize(self.inline.width, self.rows).expect("resize");
-        self.inline.drain();
+        self.inline.resize(wide, self.rows);
     }
 
     /// tmux gets another size while it has read only a part of a write, and the app is told later.
-    /// Only a footer that is taller than at rest finds that out.
+    /// Under a menu nothing tells the app that.
     fn resize_within_a_write(&mut self) {
         let size = self.inline.terminal.live_dimensions();
-        if !self.inline.terminal.split_footer.as_ref().expect("footer").asks(size) {
+        if !self.inline.terminal.split_footer.as_ref().expect("footer").asks() {
             return self.complete_frame();
         }
         let bytes = if self.numbers.between(0, 2) == 0 {
@@ -185,7 +199,10 @@ impl Run {
         for _ in 0..count {
             let name = self.inline.line("item");
             let rest = usize::from(self.numbers.between(0, 90)).saturating_sub(30);
-            self.lines.push(format!("{name} {}", "x".repeat(rest)));
+            let line = format!("{name} {}", "x".repeat(rest));
+            self.inline.written.pop();
+            self.inline.written.push(line.clone());
+            self.lines.push(line);
         }
         let cancel = AtomicBool::new(false);
         if self.refuses() {
@@ -210,7 +227,7 @@ impl Run {
         let output = self.inline.terminal.take_output(usize::MAX).expect("output");
         self.inline.screen.apply(&output);
         if output.windows(4).any(|bytes| bytes == b"\x1b[3J") {
-            self.inline.written = self.lines.iter().map(|line| line[..8].to_owned()).collect();
+            self.inline.written.clone_from(&self.lines);
         }
     }
 
@@ -343,13 +360,23 @@ impl Run {
     }
 
     fn check(&self) {
-        let screen = &self.inline.screen;
-        assert_eq!(names(screen), self.inline.written, "{:#?}\n{:#?}", self.steps, screen.text());
+        let (screen, written) = (&self.inline.screen, &self.inline.written);
+        let text = screen.text();
+        let named: Vec<&str> =
+            written.iter().map(|line| &line[..line.find(' ').unwrap_or(0) + 4]).collect();
+        assert_eq!(names(screen), named, "{:#?}\n{text:#?}", self.steps);
+        // xterm cuts the lines on its screen itself.
+        if screen.terminal != Emulated::Xterm {
+            assert_eq!(cut_line(screen, written), None, "{:#?}\n{text:#?}", self.steps);
+        }
     }
 }
 
 fn whole_run(terminal: Emulated, seed: u64) {
-    let mut run = Run::new(terminal, seed);
+    finish(Run::new(terminal, seed));
+}
+
+fn finish(mut run: Run) {
     for _ in 0..STEPS {
         run.step();
         run.check();
@@ -372,8 +399,28 @@ fn every_written_line_is_there_once_and_in_order_whatever_happens() {
 fn resizes_tmux_tells_of_too_late_lose_no_line() {
     for seed in [
         307, 359, 599, 771, 1253, 1446, 1973, 2563, 3264, 3530, 3738, 3861, 4078, 5760, 5962, 9371,
-        13_195, 15_135, 19_327, 24_714, 27_398, 35_327, 4888, 20_404,
+        13_195, 15_135, 19_327, 24_714, 27_398, 35_327, 4888, 20_404, 29_599,
     ] {
         whole_run(Emulated::Tmux, seed);
+    }
+}
+
+/// The same with widths tmux tells of too late: it has wrapped the footer by the time it reads a write.
+#[test]
+fn widths_tmux_tells_of_too_late_lose_no_line() {
+    for seed in (0..RUNS).chain([9394, 22_071, 27_867, 39_704]) {
+        finish(Run { late_widths: true, ..Run::new(Emulated::Tmux, seed) });
+    }
+}
+
+/// Without the cursor's row nobody knows how many rows above the footer are blank, so they stay.
+#[test]
+fn a_tmux_that_does_not_tell_where_its_cursor_is_keeps_every_line() {
+    for late_widths in [false, true] {
+        for seed in 0..RUNS {
+            let mut run = Run { late_widths, ..Run::new(Emulated::Tmux, seed) };
+            run.inline.tells = Tells::Size;
+            finish(run);
+        }
     }
 }

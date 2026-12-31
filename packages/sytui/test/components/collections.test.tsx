@@ -243,6 +243,31 @@ describe("collections: keyboard, typeahead and selection", () => {
     expect(await focusAfter(view, "b")).toBe("opt-banana");
   });
 
+  it("typeahead does the same work for each character of a long run, and still finds a long name", async () => {
+    const longName = `Date ${"palm ".repeat(80)}`.trim();
+    const items = [...staticItems(), h(HarnessItem, { id: "date", key: "date" }, longName)];
+    const view = await mount(h(HarnessListBox, null, ...items));
+    await view.user.keyboard("{Tab}");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const search = vi.spyOn(ListKeyboardDelegate.prototype, "getKeyForSearch");
+    const charactersCompared = async (keys: string): Promise<number> => {
+      search.mockClear();
+      await view.user.keyboard(keys);
+      const compared = search.mock.calls.reduce((sum, [text]) => sum + text.length, 0);
+      await vi.advanceTimersByTimeAsync(1100);
+      return compared;
+    };
+    try {
+      const short = await charactersCompared("x".repeat(500));
+      const long = await charactersCompared("x".repeat(1000));
+      expect(short).toBeGreaterThan(0);
+      expect(long).toBeLessThanOrEqual(2 * short);
+    } finally {
+      search.mockRestore();
+    }
+    expect(await focusAfter(view, longName)).toBe("opt-date");
+  });
+
   it("selection: single replaces, toggle multiple toggles, replace behaviour follows focus, Shift extends, Ctrl+A and Escape", async () => {
     const view = await mount(h(HarnessListBox, null, ...staticItems()));
     await view.user.press(view.getByRole("option", { name: "Cherry" }));

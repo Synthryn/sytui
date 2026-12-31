@@ -318,6 +318,118 @@ fn a_pane_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
     }
 }
 
+/// `count` lines of all lengths.
+fn print(inline: &mut Inline, count: usize) {
+    let start = inline.written.len();
+    let lines = (start..start + count).map(|n| format!("item {n:03} {}", "x".repeat(n * 17 % 90)));
+    inline.written.extend(lines);
+    let lines = &inline.written[start..];
+    inline.terminal.write_above(lines, &AtomicBool::new(false)).expect("write above");
+    inline.drain();
+}
+
+/// tmux has wrapped the rows of a footer at rest, or under a menu, and the app prints before it hears
+/// of that: the lines are among those rows then.
+#[test]
+fn lines_printed_before_the_app_hears_of_a_narrower_pane_stay_whole() {
+    const WIDE: u16 = 79;
+    const TALL: u16 = 30;
+    for (rows, menu) in [(1, false), (3, false), (3, true)] {
+        for caret in [None, Some(0), Some(rows - 1)] {
+            for narrow in [50, 39, 24, 12] {
+                for last in [narrow, WIDE, 60] {
+                    let mut inline = Inline::new(false, 30, Emulated::Tmux);
+                    answer_alternate_screen(&mut inline.terminal);
+                    inline.resize(WIDE, TALL);
+                    inline.set_rows(rows);
+                    print(&mut inline, 12);
+                    inline.paint(rows, caret);
+                    if menu {
+                        inline.set_rows(20);
+                        inline.paint(20, None);
+                        assert!(inline.screen.shows_alternate());
+                    }
+                    inline.screen.resize(narrow, TALL);
+                    print(&mut inline, 5);
+                    inline.screen.resize(last, TALL);
+                    print(&mut inline, 1);
+                    inline.resize(last, TALL);
+                    inline.set_rows(rows);
+                    inline.paint(rows, caret);
+                    let at = format!("{rows} rows, menu {menu}, caret {caret:?}, {narrow}, {last}");
+                    let named: Vec<&str> =
+                        inline.written.iter().map(|line| line[..9].trim_end()).collect();
+                    assert_eq!(names(&inline.screen), named, "{at}");
+                    assert_eq!(cut_line(&inline.screen, &inline.written), None, "{at}");
+                }
+            }
+        }
+    }
+}
+
+/// The answers about a print among the footer's wrapped rows come late, or never. After two seconds
+/// they are given up.
+#[test]
+fn answers_that_come_late_or_never_lose_no_line() {
+    for (late, tells) in [
+        (5, Tells::Everything),
+        (100, Tells::Everything),
+        (1_999, Tells::Everything),
+        (2_100, Tells::Everything),
+        (2_100, Tells::Nothing),
+    ] {
+        for (rows, narrow) in [(1, 50), (1, 24), (3, 50), (3, 24)] {
+            let mut inline = Inline::new(false, 30, Emulated::Tmux);
+            inline.resize(79, 30);
+            inline.set_rows(rows);
+            print(&mut inline, 12);
+            inline.paint(rows, None);
+
+            inline.screen.resize(narrow, 30);
+            let line = inline.line("item");
+            inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+            let output = inline.terminal.take_output(usize::MAX).expect("output");
+            inline.screen.apply(&output);
+            inline.terminal.pass_time_for_test(late);
+            inline.tells = tells;
+            inline.answer_sizes();
+            inline.tells = Tells::Everything;
+            check_told(&mut inline, rows, &[narrow, 79, 30], &format!("{late} ms, {rows} rows"));
+        }
+    }
+}
+
+/// One that never answers is not asked again, and what it is told in time keeps the lines.
+#[test]
+fn a_tmux_that_never_answers_keeps_every_line() {
+    for rows in [1, 3] {
+        let mut inline = Inline::new(false, 30, Emulated::Tmux);
+        inline.terminal.split_footer.as_mut().expect("footer").check =
+            super::super::super::asked::SizeCheck::default();
+        inline.tells = Tells::Nothing;
+        inline.set_rows(rows);
+        print(&mut inline, 1);
+        inline.terminal.pass_time_for_test(2_100);
+        assert!(!inline.terminal.split_footer.as_ref().expect("footer").asks());
+        inline.paint(rows, None);
+        check_told(&mut inline, rows, &[79, 50, 24, 60, 14, 79], &format!("{rows} rows"));
+    }
+}
+
+/// The app hears of each of `widths` at once, prints and draws on.
+fn check_told(inline: &mut Inline, rows: u16, widths: &[u16], what: &str) {
+    for &columns in widths {
+        inline.resize(columns, 30);
+        print(inline, 5);
+        inline.paint(rows, None);
+        let named: Vec<&str> =
+            inline.written.iter().map(|line| line[..9.min(line.len())].trim_end()).collect();
+        assert_eq!(names(&inline.screen), named, "{what}, {columns}");
+        assert_eq!(cut_line(&inline.screen, &inline.written), None, "{what}, {columns}");
+        inline.assert_footer_at_the_foot();
+    }
+}
+
 /// A reply grows in the footer while the width changes, and the app hears of each width late.
 #[test]
 fn a_footer_that_grows_while_the_width_changes_keeps_every_line() {

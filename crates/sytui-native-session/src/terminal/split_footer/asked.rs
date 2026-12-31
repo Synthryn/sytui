@@ -6,9 +6,14 @@
 //! answers in the order it reads, so a question at each end of a write tells both: the size it was
 //! read at, and whether that changed on the way. Nothing else is drawn before the answers are in.
 //!
-//! Only a footer that is taller than at rest asks, such as one a reply streams in, and the first write
-//! after a resize. One write goes up to the footer's top once and only down from there, so a write that
-//! is read at two sizes erases no line itself.
+//! Every write on the main screen asks, that of a footer at rest and a print under an open menu too: a
+//! pane that got narrower has wrapped the footer, and lines printed then are among its rows. One write
+//! goes up to the footer's top once and only down from there, so a write that is read at two sizes
+//! erases no line itself.
+//!
+//! A write that puts the footer in a new place also asks for the cursor's row where it has cleared what
+//! was there. How many blank rows that leaves above the footer is measured so and not worked out from
+//! how the rows of the old one were wrapped: they are deleted later, and one too many is a printed line.
 
 use sytui_terminal::TerminalPlatform;
 
@@ -20,15 +25,14 @@ type Size = (u16, u16);
 
 /// tmux answers with `CSI 8 ; rows ; columns t`.
 const QUESTION: &[u8] = b"\x1b[18t";
+/// Answered with `CSI row ; column R`. The column is always the first.
+const ROW_QUESTION: &[u8] = b"\x1b[6n";
 /// How long a frame is kept back for the answers. One that comes later is left out and drawn once
 /// they are in: the host reads no further input while a key waits for its frame.
 const FRAME_WAIT_MS: u64 = 20;
 /// How long a print or a change of the height waits, and when a tmux that never answered counts as
 /// one that does not.
 const ANSWER_WAIT_MS: u64 = 2_000;
-/// For how long after a write that asked nothing the pane may have had another size by then. tmux tells
-/// a quarter of a second late.
-const TOLD_LATE_MS: u64 = 1_000;
 /// When to look again whether a pane is back at the size the app was told: tmux says nothing then.
 const LOOK_AGAIN_MS: u64 = 50;
 
@@ -39,6 +43,8 @@ struct Asked {
     /// The size the app was told by then.
     told: Size,
     first: Option<Size>,
+    /// The row the cursor was on at the question for it, from zero.
+    row: Option<u16>,
     /// Answers still to come.
     open: usize,
     /// Whether something was drawn between the questions.
@@ -59,15 +65,14 @@ enum Drawn {
     Rows,
 }
 
-/// What the last write took to be off the screen.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
-enum Hidden {
-    #[default]
-    Nothing,
-    /// Rows of the footer that a screen of the size it was made for does not show.
-    Rows,
-    /// Some of the `spare` rows as well, which it scrolled off the screen itself.
-    Spare,
+/// The blank rows above the footer a write leaves, for its answers to tell.
+#[derive(Clone, Copy, Debug)]
+struct Blank {
+    /// Those that were there before, right above the rows it cleared.
+    before: u16,
+    /// The rows of a footer that goes from there to the foot, which leaves more. Its write asks for the
+    /// row the cleared ones start on.
+    height: Option<u16>,
 }
 
 /// Whether tmux answers.
@@ -96,27 +101,17 @@ pub(super) struct SizeCheck {
     look_again_ms: Option<u64>,
     /// A frame was left out, or the last one is not on the screen as it was drawn.
     owes_frame: bool,
-    hidden: Hidden,
+    /// The last write took rows of the footer to be off a screen of the size it was made for.
+    hides_rows: bool,
     /// The app was told another size, and the footer has not been looked for since.
     resized: bool,
-    /// When the last write went out that asked nothing.
-    unasked_ms: Option<u64>,
-    /// Whether that is so short ago that a narrower pane may have cut the rows it drew.
-    may_be_cut: bool,
-    /// The least rows the footer has had.
-    rest: Option<u16>,
     drawn: Drawn,
-    /// Blank rows above the footer, should the last write have been read at the size it was made for.
-    spare: u16,
+    blank: Option<Blank>,
     /// Columns written on each of its rows up to the last write, at most.
     widths: Vec<u16>,
 }
 
 impl SizeCheck {
-    pub(super) fn note_rows(&mut self, rows: u16) {
-        self.rest = Some(self.rest.map_or(rows, |rest| rest.min(rows)));
-    }
-
     /// Whether the last write's answers are still to come.
     pub(super) const fn waits(&self) -> bool {
         matches!(self.asked, Some(Asked { whole: true, .. }))
@@ -134,38 +129,17 @@ impl SizeCheck {
         }
     }
 
-    /// A write is about to be made at `now_ms`.
-    pub(super) fn begin(&mut self, now_ms: u64) {
-        self.may_be_cut =
-            self.unasked_ms.is_some_and(|written| now_ms.saturating_sub(written) < TOLD_LATE_MS);
-    }
-
-    /// Whether the footer's rows may be narrower on the screen than they were drawn.
-    pub(super) const fn may_be_cut(&self) -> bool {
-        self.may_be_cut
-    }
-
-    /// Do not count on the `spare` blank rows before the last write's answers are in.
-    pub(super) const fn note_spare(&mut self, spare: u16) {
-        self.spare = spare;
-    }
-
     pub(super) const fn note_resize(&mut self) {
         self.resized = true;
     }
 
-    pub(super) const fn spare(&self) -> u16 {
-        self.spare
+    /// The blank rows the last write left are not right above the footer.
+    pub(super) const fn pass_blank_rows(&mut self) {
+        self.blank = None;
     }
 
-    /// The write scrolls `count` of the `spare` rows off the screen.
-    pub(super) const fn hide_spare(&mut self, count: u16) {
-        self.spare -= count;
-        self.hidden = Hidden::Spare;
-    }
-
-    pub(super) fn note_hidden_rows(&mut self) {
-        self.hidden = self.hidden.max(Hidden::Rows);
+    pub(super) const fn note_hidden_rows(&mut self) {
+        self.hides_rows = true;
     }
 
     pub(super) const fn owe_frame(&mut self) {
@@ -177,8 +151,15 @@ impl SizeCheck {
         self.owes_frame = false;
     }
 
+    /// This for the main screen again, of which `main` was kept.
+    pub(super) fn back_on(self, main: Self) -> Self {
+        let Self { hides_rows, drawn, blank, widths, .. } = main;
+        Self { hides_rows, drawn, blank, widths, ..self }
+    }
+
     /// Forget the open questions: the footer is not where they could tell anything about.
     pub(super) fn drop_questions(&mut self) {
+        self.blank = None;
         if let Some(asked) = self.asked.take() {
             self.owed += asked.open;
         }
@@ -189,7 +170,15 @@ impl SizeCheck {
         let mut out = Vec::with_capacity(bytes.len() + 2 * QUESTION.len());
         let asked = self.asked.get_or_insert_with(|| {
             out.extend_from_slice(QUESTION);
-            Asked { at_ms: now_ms, told, first: None, open: 1, drawn: false, whole: false }
+            Asked {
+                at_ms: now_ms,
+                told,
+                first: None,
+                row: None,
+                open: 1,
+                drawn: false,
+                whole: false,
+            }
         });
         out.extend_from_slice(bytes);
         out.extend_from_slice(QUESTION);
@@ -230,15 +219,67 @@ pub(super) fn is_question(piece: &[u8]) -> bool {
 }
 
 impl SplitFooter {
-    /// Whether a write on a screen of `size` asks tmux for its size: the footer is taller than at rest,
-    /// takes most of the screen, or is to be found again after a resize.
-    pub(super) fn asks(&self, size: Size) -> bool {
+    /// Whether a write asks the terminal for its size.
+    pub(super) fn asks(&self) -> bool {
         self.reflow == Reflow::Tmux
-            && self.overlay.is_none()
+            && self.overlay.as_ref().is_none_or(|overlay| {
+                let main = &overlay.main.check;
+                main.drawn == Drawn::Print || main.blank.is_some()
+            })
             && self.check.answers != Answers::Never
-            && (self.check.rest.is_some_and(|rest| self.settings.rows > rest)
-                || self.height(size.1) > size.1 / 2
-                || (self.placed.is_some() && !self.stands(size)))
+    }
+
+    /// The write has cleared the screen from the cursor's row down, for a footer of `height` rows that
+    /// goes to the foot. Without an answer nobody knows how many blank rows that leaves above it, and
+    /// they stay.
+    pub(super) fn ask_blank_rows(&mut self, out: &mut Vec<u8>, height: u16) {
+        let before = std::mem::take(&mut self.spare);
+        if self.asks() && self.check.asked.is_none() {
+            self.check.blank = Some(Blank { before, height: Some(height) });
+            out.extend_from_slice(ROW_QUESTION);
+        } else {
+            self.above = self.above.max(Above::LinesFurtherUp);
+        }
+    }
+
+    /// Do not count on the blank rows above the footer before the write's answers are in.
+    pub(super) fn doubt_blank_rows(&mut self) {
+        let before = std::mem::take(&mut self.spare);
+        self.check.blank = Some(Blank { before, height: None });
+    }
+
+    /// The write was read at the size it was made for, a screen of `rows` rows, and `row` is the first
+    /// one it cleared.
+    fn count_blank_rows(&mut self, blank: Blank, row: Option<u16>, rows: u16) {
+        let room = rows - self.height(rows);
+        let Some(height) = blank.height else {
+            self.spare = self.spare.saturating_add(blank.before).min(room);
+            return;
+        };
+        let Some(row) = row else {
+            self.above = self.above.max(Above::LinesFurtherUp);
+            return;
+        };
+        let above = rows - height;
+        let left = blank.before.saturating_add(above.saturating_sub(row)).min(above);
+        let spare = self.spare.saturating_add(left);
+        self.spare = spare.min(room);
+        // The footer has grown since and scrolled the others off. They come back with its hidden rows.
+        let hidden = spare - self.spare;
+        if hidden > 0 {
+            let older = if left == above { self.stale } else { 0 };
+            self.stale = older.saturating_add(hidden);
+        }
+    }
+
+    /// No answer comes any more.
+    fn forget_blank_rows(&mut self) {
+        if self.check.blank.take().is_some() {
+            self.above = self.above.max(Above::LinesFurtherUp);
+        }
+        if let Some(overlay) = &mut self.overlay {
+            overlay.main.forget_blank_rows();
+        }
     }
 
     /// `bytes` with the questions around them where `asks` or where they end a write that asked.
@@ -250,39 +291,51 @@ impl SplitFooter {
         now_ms: u64,
     ) -> Vec<u8> {
         if bytes.is_empty() || !(asks || self.check.asked.is_some()) {
-            // Nothing will tell.
-            if !bytes.is_empty() {
-                self.check.unasked_ms = Some(now_ms);
-            }
-            self.spare = self.spare.saturating_add(std::mem::take(&mut self.check.spare));
             return bytes;
         }
-        self.check.unasked_ms = None;
         self.check.ask(&bytes, told, now_ms)
     }
 
+    /// The questions around the last write were answered with `first` and `last`, and the one for the
+    /// cursor's row with `row`; it was one that has `drawn` something, or there was none between them.
+    fn answered(&mut self, first: Size, last: Size, row: Option<u16>, drawn: bool) {
+        if let Some(overlay) = &mut self.overlay {
+            overlay.main.answered(first, last, row, drawn);
+            if first != last || self.placed != Some(first) {
+                self.repaint = true;
+                self.check.owe_frame();
+            }
+            return;
+        }
+        if drawn {
+            self.was_read_at(first, last, row);
+        } else {
+            self.since.add(first);
+            self.since.add(last);
+        }
+        self.check.hides_rows = false;
+        self.check.drawn = Drawn::Changes;
+    }
+
     /// The last write was read by a pane that had the size `first` at its start and `last` at its end.
-    fn was_read_at(&mut self, first: Size, last: Size) {
+    fn was_read_at(&mut self, first: Size, last: Size, row: Option<u16>) {
         let Some((width, rows)) = self.placed else { return };
-        let spare = std::mem::take(&mut self.check.spare);
+        let blank = self.check.blank.take();
         if self.stands(first) && first == last {
-            self.spare = self.spare.saturating_add(spare).min(rows - self.height(rows));
+            if let Some(blank) = blank {
+                self.count_blank_rows(blank, row, rows);
+            }
             return;
         }
         // Blank rows are counted on a screen of the size the write was made for, and a wrapped row that
         // is left right above the footer takes some of them when it is joined.
-        if self.spare > 0 || spare > 0 || columns_differ(first, last, width) {
+        if self.spare > 0 || blank.is_some() || columns_differ(first, last, width) {
             self.spare = 0;
             self.above = self.above.max(Above::LinesFurtherUp);
         }
         let columns = first.0.min(last.0);
-        let miscounted = match self.check.hidden {
-            Hidden::Nothing => false,
-            // It showed them, and they are erased.
-            Hidden::Rows => first.1.max(last.1) > rows,
-            Hidden::Spare => true,
-        };
-        if miscounted {
+        // It showed them, and they are erased.
+        if self.check.hides_rows && first.1.max(last.1) > rows {
             self.stale = 0;
         }
         // A print counts the footer's screen rows from the last one up, and wrapped ones are more.
@@ -293,23 +346,28 @@ impl SplitFooter {
         // more than one, but nobody knows which ones were.
         // On one shorter than the write was made for the way down ends early, and the last rows are drawn
         // over each other: it is not known which are there. None counts as wrapped then where that would
-        // make for blank rows above the footer.
-        let unknown = first.1.min(last.1) < rows && self.stays_at_the_foot();
+        // make for blank rows above the footer. Nor is it known what a print among wrapped rows left.
+        let unknown =
+            (first.1.min(last.1) < rows && self.stays_at_the_foot()) || (above_some && wrapped > 0);
         let known = if unknown { 1 } else { columns };
         self.painted.iter_mut().for_each(|row| row.cut(known));
         // A shorter pane dropped rows from under the cursor, wherever that was. In a narrower one the
-        // rows below the cursor became more, and the way down ended that much above the last. What is
-        // left for certain counts as the footer; rows of it above that stay, and no printed line goes.
+        // rows below the cursor became more, and the way down ended that much above the last. Shorter and
+        // narrower than the footer was made for, it shows only the last rows. What is left for certain
+        // counts as the footer; rows of it above that stay, and no printed line goes.
         let height = self.height(rows);
-        let shown = if last.1 < first.1 { height.min(first.1) } else { height };
+        let shown = if last.1 < first.1 || columns < width { height.min(first.1) } else { height };
         let missed = first.1.saturating_sub(last.1).saturating_add(wrapped);
         let left = shown - missed.min(shown - 1);
         let gone = height - left;
+        // The last printed line can have gone over a row that was wrapped, and the rows that one goes on
+        // in are part of the line then: a wider pane joins them. All of them may be more than the footer.
+        let below = if above_some { gone.max(wrapped) } else { gone };
+        // A caret is counted from the footer's last row, so it can be above what is left.
+        self.cursor_above = self.cursor_above.max(below.saturating_sub(self.cursor.row));
         if gone > 0 {
             self.painted.drain(..usize::from(gone).min(self.painted.len()));
             self.check.widths.drain(..usize::from(gone).min(self.check.widths.len()));
-            // A caret is counted from the footer's last row, so it can be above what is left.
-            self.cursor_above = gone.saturating_sub(self.cursor.row);
             self.cursor.row = self.cursor.row.saturating_sub(gone);
             self.placed = Some((columns, left));
             self.since = Since::only((columns, left));
@@ -418,7 +476,7 @@ impl NativeTerminal {
                     && !footer.check.waits()
                     && footer.placed.is_some()
                     && !footer.stands(size)
-                    && footer.asks(size)
+                    && footer.asks()
             })
     }
 
@@ -459,6 +517,9 @@ impl NativeTerminal {
         let told = self.told_dimensions();
         let Some(footer) = &mut self.split_footer else { return };
         if footer.check.waits() {
+            if matches!(footer.check.answers, Answers::Unknown | Answers::Never) {
+                footer.forget_blank_rows();
+            }
             footer.check.drop_questions();
             match footer.check.answers {
                 Answers::Unknown | Answers::Never => footer.check.answers = Answers::Never,
@@ -501,14 +562,18 @@ impl NativeTerminal {
         if let Some(footer) = &mut self.split_footer {
             footer.check.asked = None;
             footer.check.owed = 0;
+            footer.forget_blank_rows();
         }
     }
 
-    /// Take in an answer about the size; returns whether it was one.
+    /// Take in an answer about the size or the cursor's row; returns whether it was one.
     pub(in crate::terminal) fn take_footer_size(
         &mut self,
         record: &sytui_terminal::TerminalInputEvent,
     ) -> bool {
+        if let Some(row) = answered_row(record) {
+            return self.take_footer_row(row);
+        }
         let Some(size) = answered_size(record) else { return false };
         let now = self.runtime_now_ms();
         let told_now = self.told_dimensions();
@@ -525,25 +590,35 @@ impl NativeTerminal {
         if asked.open > 0 || !asked.whole {
             return true;
         }
-        let Asked { told, drawn, .. } = *asked;
+        let Asked { told, drawn, row, .. } = *asked;
         check.asked = None;
         // The device has changed since: what it says is newer.
         check.pane = (size != told && told == told_now).then_some((size, told));
         check.look_again_ms = check.pane.map(|_| now.saturating_add(LOOK_AGAIN_MS));
-        if drawn {
-            footer.was_read_at(first, size);
-        } else {
-            footer.since.add(first);
-            footer.since.add(size);
-        }
-        footer.check.hidden = Hidden::Nothing;
-        footer.check.drawn = Drawn::Changes;
+        footer.answered(first, size, row, drawn);
         let above_footer = footer.cursor_above > 0;
         if footer.check.owes_frame && footer.check.pane.is_none() {
             self.ask_for_repaint();
         }
         if above_footer {
             self.leave_printed_lines();
+        }
+        true
+    }
+
+    /// The cursor was on `row`. The answer comes between those about the size, so one that comes while
+    /// older ones are still owed is as old as they are.
+    fn take_footer_row(&mut self, row: u16) -> bool {
+        let Some(footer) = self.footer_mut() else { return false };
+        if footer.reflow != Reflow::Tmux {
+            return false;
+        }
+        let check = &mut footer.check;
+        if check.owed == 0
+            && let Some(asked) = &mut check.asked
+            && asked.first.is_some()
+        {
+            asked.row = Some(row);
         }
         true
     }
@@ -577,4 +652,15 @@ fn answered_size(record: &sytui_terminal::TerminalInputEvent) -> Option<Size> {
     let (rows, columns) = payload.strip_prefix("8;").filter(|_| command == "t")?.split_once(';')?;
     let side = |text: &str| text.parse::<u16>().ok().filter(|&side| side > 0);
     Some((side(columns)?, side(rows)?))
+}
+
+/// The row of a cursor in the first column, from zero.
+fn answered_row(record: &sytui_terminal::TerminalInputEvent) -> Option<u16> {
+    use sytui_terminal::{InputEvent, InputReplyKind};
+    let InputEvent::Reply { kind: InputReplyKind::Csi, command, payload } = &record.event else {
+        return None;
+    };
+    let (row, column) =
+        sytui_terminal::parse_cursor_position_report(payload).filter(|_| command == "R")?;
+    if column == 1 { row.checked_sub(1) } else { None }
 }

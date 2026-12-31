@@ -28,7 +28,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `toIntrinsicProps`, `dataAttrs`, `useStepperRepeat` (with its types and constants) and `createSlotContext` are no longer exported. For a slot context use `createContext<ContextValue<Props, Ref>>(null)`; write `data-*` props or a timer yourself for the others.
 - `onClick` on a control that has `onPress` is a type error that names `onPress`.
 - `assessStyleContrast` returns `readable: null` instead of `true` when it cannot compute a ratio. Handle `null`.
-- The error codes `SYTUI_KEYMAP_PARSE_FAILED`, `SYTUI_KEYMAP_TIMING_CHANGED` and `SYTUI_SSH_RESIZE_UNAVAILABLE` are gone. Remove checks for them.
+- The error codes `SYTUI_KEYMAP_PARSE_FAILED`, `SYTUI_KEYMAP_TIMING_CHANGED`, `SYTUI_SSH_RESIZE_UNAVAILABLE`, `SYTUI_APP_ENCODE_FAILURE` and `SYTUI_PLATFORM_ROUTE_MISMATCH` are gone. Remove checks for them.
 
 #### Layout and CSS
 
@@ -232,6 +232,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - On pixels `OverlayArrow` is a drawn triangle in the box's colours; a box or arrow with its own `className` or `style` keeps the character.
 - On cells, headings of level 1 and 2 use the text colour, in Markdown too.
 - A slider thumb shows on its track in the showcase Nord, Gruvbox and High contrast themes, which have new border colours.
+- On character cells, `Toolbar` and `TagList` leave two cells between items, so a tag list wraps sooner. An own `gap-*` class still wins.
 
 #### Behaviour of components
 
@@ -299,6 +300,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - An app with a precompiled class snapshot no longer ends with "retired style program is still attached", and `tailwind.theme` may use `prefix(...)`, `--*: initial` and colour resets.
 - A closed or restored-mode failure is no longer reported when the terminal window closes.
 - Links go on working after 65,535 different addresses.
+- Terminal progress is removed when the app closes, even if the terminal refused an earlier removal.
+- An app that ends under load no longer reports an error for a resize that still waited or a frame the terminal never took.
 
 #### Split footer and inline mode
 
@@ -377,10 +380,12 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Speed
 
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
+- A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
 
 #### Testing and tools
 
 - `user.press` presses an element that spans lines, `user.keyboard` sends Ctrl with Shift, signs and digits as named, and a local bundle works with npm 10.
+- `@synthryn/sytui/lint` type-checks in a TypeScript ESLint config.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

@@ -11,6 +11,7 @@ use super::{SplitFooterSettings, answer, answer_alternate_screen, footer_of};
 use crate::terminal::{NativeTerminal, NativeTerminalBackend};
 
 mod cuts;
+mod leaving;
 mod overlay;
 mod random;
 mod refusals;
@@ -20,6 +21,15 @@ const COLUMNS: u16 = 40;
 const ROWS: u16 = 12;
 /// Every footer row starts with this, and no written line does.
 const FOOTER: char = '~';
+
+/// What the terminal answers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tells {
+    Everything,
+    /// Its size and not where its cursor is.
+    Size,
+    Nothing,
+}
 
 struct Inline {
     terminal: NativeTerminal,
@@ -38,6 +48,7 @@ struct Inline {
     gaps: bool,
     /// The screen column, from one, a shown caret is on.
     caret_column: u16,
+    tells: Tells,
 }
 
 impl Inline {
@@ -55,6 +66,7 @@ impl Inline {
             anchor_cursor,
             gaps: false,
             caret_column: 3,
+            tells: Tells::Everything,
         };
         inline.screen.terminal = terminal;
         let version = match terminal {
@@ -105,8 +117,11 @@ impl Inline {
     }
 
     fn answer_sizes(&mut self) {
-        for (columns, rows) in std::mem::take(&mut self.screen.sizes_asked) {
-            let answer = format!("\x1b[8;{rows};{columns}t");
+        for answer in std::mem::take(&mut self.screen.answers) {
+            if self.tells == Tells::Nothing || (self.tells == Tells::Size && answer.ends_with('R'))
+            {
+                continue;
+            }
             for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
                 self.terminal.take_footer_size(&record);
             }
@@ -286,6 +301,14 @@ fn names(screen: &Screen) -> Vec<String> {
         .filter(starts)
         .map(|line| line[..line.len().min(line.find(' ').unwrap_or(0) + 4)].to_owned())
         .collect()
+}
+
+/// The first of the `written` lines that is not there to its end. It can stand among rows of an old
+/// footer.
+fn cut_line<'a>(screen: &Screen, written: &'a [String]) -> Option<&'a String> {
+    let mut text = screen.text().concat();
+    text.retain(|character| !matches!(character, FOOTER | '-' | ' '));
+    written.iter().find(|line| !text.contains(&line.replace(' ', "")))
 }
 
 /// A footer row as wide as the screen, its first column left to the marker.
@@ -590,79 +613,6 @@ fn a_footer_that_still_fits_after_a_rewrap_leaves_no_row_behind() {
         inline.paint(4, None);
         inline.check();
         inline.assert_no_stale_footer(false);
-    });
-}
-
-#[test]
-fn suspending_and_resuming_a_tall_footer_keeps_every_line() {
-    for height in [8, ROWS] {
-        each(|inline| {
-            inline.write(4);
-            inline.size(height);
-            inline.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
-            inline.drain();
-            inline.shell("meanwhile", 3);
-            inline.terminal.resume().expect("resume");
-            inline.place(height);
-            inline.check();
-            inline.write(2);
-            // The suspended footer's copy stays on screen.
-            inline.set_rows(3);
-            inline.paint(3, None);
-            inline.check();
-        });
-    }
-}
-
-#[test]
-fn leaving_a_tall_footer_keeps_every_line() {
-    for height in [8, ROWS] {
-        each(|inline| {
-            inline.write(4);
-            inline.size(height);
-            inline.terminal.write_split_footer_exit(false, &AtomicBool::new(false)).expect("exit");
-            inline.drain();
-            inline.shell("after", 2);
-            inline.check();
-        });
-    }
-}
-
-#[test]
-fn leaving_after_a_shrink_puts_what_follows_right_after_the_written_lines() {
-    for clear_on_exit in [false, true] {
-        each(|inline| {
-            inline.write(4);
-            inline.size(8);
-            inline.size(3);
-            inline.terminal.split_footer.as_mut().expect("footer").settings.clear_on_exit =
-                clear_on_exit;
-            inline.terminal.write_split_footer_exit(false, &AtomicBool::new(false)).expect("exit");
-            inline.drain();
-            inline.shell("after", 2);
-            inline.check();
-        });
-    }
-}
-
-/// Rows an app lays out again after a width change are not looked for above other output.
-#[test]
-fn a_rewrite_after_resuming_leaves_the_scrollback_alone() {
-    each(|inline| {
-        inline.write(2);
-        let replaced = inline.written[inline.written.len() - 2..].to_vec();
-        inline.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
-        inline.drain();
-        inline.shell("meanwhile", 2);
-        inline.terminal.resume().expect("resume");
-        inline.place(3);
-        inline
-            .terminal
-            .rewrite_above(&replaced, &replaced, 0, &AtomicBool::new(false))
-            .expect("rewrite");
-        inline.drain();
-        inline.paint(3, None);
-        inline.check();
     });
 }
 

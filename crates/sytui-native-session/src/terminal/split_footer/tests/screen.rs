@@ -75,8 +75,8 @@ pub(crate) struct Screen {
     pictures: BTreeMap<(u32, u32), isize>,
     /// While the alternate screen is shown.
     main: Option<Main>,
-    /// The columns and rows it had at each question about its size that is not yet answered.
-    pub(crate) sizes_asked: Vec<(usize, usize)>,
+    /// What it answers to the questions about its size and its cursor, in order.
+    pub(crate) answers: Vec<String>,
     pub(crate) terminal: Emulated,
 }
 
@@ -93,7 +93,7 @@ impl Screen {
             saved: (0, 0),
             pictures: BTreeMap::new(),
             main: None,
-            sizes_asked: Vec::new(),
+            answers: Vec::new(),
             terminal: Emulated::Ghostty,
         }
     }
@@ -377,7 +377,13 @@ impl Screen {
                 }
             }
             'm' => self.attributes(parameters),
-            't' if first == 18 => self.sizes_asked.push((self.columns, self.lines.len())),
+            't' if first == 18 => {
+                self.answers.push(format!("\x1b[8;{};{}t", self.lines.len(), self.columns));
+            }
+            'n' if first == 6 => {
+                let column = self.column.min(self.columns - 1);
+                self.answers.push(format!("\x1b[{};{}R", self.row + 1, column + 1));
+            }
             // Questions the terminal answers.
             'n' => {}
             other => panic!("unexpected control {parameters}{other}"),

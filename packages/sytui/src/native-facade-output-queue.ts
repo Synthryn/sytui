@@ -18,6 +18,8 @@ interface NativeFacadeOutputQueueOptions {
   readonly session: () => NativeSessionHandle | null;
 }
 
+const ABANDONED: NativeOutputDrainResult = Object.freeze({ watermarkSettled: true });
+
 export class NativeFacadeOutputQueue {
   readonly #nativeOutputAuthority: boolean;
   readonly #onComplete: ((watermark: NativeOutputWatermark) => void) | undefined;
@@ -30,6 +32,7 @@ export class NativeFacadeOutputQueue {
   #tail: Promise<void> = Promise.resolve();
   #failure: unknown = null;
   #sequence = 0;
+  #abandoned = false;
 
   constructor(options: NativeFacadeOutputQueueOptions) {
     this.#nativeOutputAuthority = options.nativeOutputAuthority;
@@ -61,21 +64,9 @@ export class NativeFacadeOutputQueue {
   /** Lets a commit write its frame and delivers the bytes, or discards both. A frame native already wrote is always delivered: the next one is a change to it. */
   queue(watermark?: NativeOutputWatermark, discard = false): Promise<NativeOutputDrainResult> {
     const presented = watermark !== undefined && this.#presented.delete(watermark.transaction);
-    const operation = this.#tail.then(async () => {
-      if (watermark !== undefined && this.#prepared.delete(watermark.transaction)) {
-        await this.#session()?.presentCommit?.(watermark.transaction, discard);
-      }
-      return await drainNativeFacadeOutput({
-        onOutput: discard && !presented ? undefined : this.#onOutput,
-        outputSequence: this.#sequence,
-        session: this.#session(),
-        setOutputSequence: (sequence) => {
-          this.#sequence = sequence;
-        },
-        requireFramedOutput: this.#nativeOutputAuthority,
-        ...(watermark === undefined ? {} : { watermark }),
-      });
-    });
+    const operation = this.#tail.then(() =>
+      this.#deliver(watermark, discard, discard && !presented ? undefined : this.#onOutput),
+    );
     this.#tail = operation.then(
       () => undefined,
       (error: unknown) => {
@@ -84,6 +75,37 @@ export class NativeFacadeOutputQueue {
       },
     );
     return operation;
+  }
+
+  /** The session is about to close under a terminal that stopped reading: what is still queued has nowhere to go. */
+  abandon(): void {
+    this.#abandoned = true;
+  }
+
+  async #deliver(
+    watermark: NativeOutputWatermark | undefined,
+    discard: boolean,
+    onOutput: NativeOutputHandler | undefined,
+  ): Promise<NativeOutputDrainResult> {
+    if (this.#abandoned) return ABANDONED;
+    try {
+      if (watermark !== undefined && this.#prepared.delete(watermark.transaction)) {
+        await this.#session()?.presentCommit?.(watermark.transaction, discard);
+      }
+      return await drainNativeFacadeOutput({
+        onOutput,
+        outputSequence: this.#sequence,
+        session: this.#session(),
+        setOutputSequence: (sequence) => {
+          this.#sequence = sequence;
+        },
+        requireFramedOutput: this.#nativeOutputAuthority,
+        ...(watermark === undefined ? {} : { watermark }),
+      });
+    } catch (error: unknown) {
+      if (this.#abandoned) return ABANDONED;
+      throw error;
+    }
   }
 
   queueAndSettle(): Promise<void> {

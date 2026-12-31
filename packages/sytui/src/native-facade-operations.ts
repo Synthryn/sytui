@@ -499,6 +499,7 @@ export class NativeFacadeOperations<State> {
     const session = runtime.sessionOwnership === "app" ? runtime.session : null;
     if (session === null) return null;
     return startEngineTimer(() => {
+      runtime.output.abandon();
       disposeNativeFacadeSession(session, (error) => runtime.recordError(error));
       runtime.orchestrator?.settleDisposedSession();
     }, STALLED_DISPOSAL_MS);
