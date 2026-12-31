@@ -45,6 +45,21 @@ describe("a web stylesheet with :root", () => {
   });
 });
 
+describe("a rule nested in a selector list", () => {
+  afterEach(async () => {
+    await mounted?.unmount();
+    mounted = null;
+  });
+
+  it.each(["q", "r"])("applies to .%s as to a rule of its own", async (name) => {
+    expect(await widthOf(".q, .r { &:not([data-off]) { width: 20ch } }", name)).toBe(20);
+    await mounted?.unmount();
+    expect(
+      await widthOf(".q, .r { &:not([data-off]), &:not([data-on]) { width: 20ch } }", name),
+    ).toBe(20);
+  });
+});
+
 describe("an @import the compiler cannot load", () => {
   it.each(["", ":root { --x: 1px; }"])("is skipped with %j beside it", async (root) => {
     const app = await render(createElement("view", { className: "w-[10ch]" }, "a"), {

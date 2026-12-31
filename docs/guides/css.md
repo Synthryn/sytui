@@ -33,6 +33,7 @@ reading the colour of its cell. Kitty graphics and other selectors were not test
 | `.other, .badge { }` (a list)                 | yes     |
 | `.badge[data-on] { }`                         | yes     |
 | `.badge { &[data-on] { } }` (nesting)         | yes     |
+| `.badge, .tag { &[data-on] { } }` (on a list) | yes     |
 | `.badge { @apply font-bold; }`                | yes     |
 | `@utility name { }`                           | yes     |
 | `@layer components { .badge { } }`            | yes     |
@@ -47,6 +48,10 @@ reading the colour of its cell. Kitty graphics and other selectors were not test
 A rule outside a layer wins over a utility class on the same element. A rule in `@layer components`
 loses to it, which is usually what you want. For a state or a parent's state use the variants on the
 element (`hover:`, `group-hover:`, `data-[selected]:`, `has-[...]:`) instead of a selector.
+
+A class whose rule is a `no` above is reported as `SYTUI_STYLE_UNSUPPORTED_CLASS`, with the reason
+(for example `class .parent` or `candidate is not the selector subject`) and the advice to use an
+equivalent utility. With `strictUtilities` it is an error.
 
 ## What is refused or skipped
 

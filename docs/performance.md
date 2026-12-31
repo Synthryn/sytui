@@ -62,6 +62,8 @@ pnpm run bench:pty         # PTY latency scenarios
 `node scripts/bench/check-instructions.mjs` (Linux, valgrind) counts the CPU instructions of each
 engine frame, which barely move with machine load, and reports a change of more than half a percent.
 It runs in the heavy tier and does not block. `--write` records figures for the architecture it ran on.
+Without recorded figures for the machine's architecture it says that nothing was compared, and prints
+what it measured.
 
 Latency after an idle gap includes the machine's wake-up cost, so compare runs taken in the same
 machine state.

@@ -871,6 +871,8 @@ would still paint the authored colours of images and surfaces. Borders stay Unic
 `styleEnvironment.ascii`, a `dumb` terminal, or an `LC_ALL`, `LC_CTYPE` or `LANG` that names `C`,
 `POSIX` or a character set other than UTF-8), and a configured `colorDepth` with colour, or
 `styleEnvironment.noColor: false`, keeps colour.
+A `colorDepth` of `"monochrome"` and `styleEnvironment.noColor: true` select the cell renderer the
+same way, unless a renderer is chosen with `renderer` or `SYTUI_RENDERER`.
 
 Reduced motion and contrast come from `styleEnvironment.reducedMotion` and
 `styleEnvironment.contrast` (`more`, `less` or `no-preference`), then `SYTUI_REDUCED_MOTION`

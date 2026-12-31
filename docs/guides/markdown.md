@@ -97,8 +97,8 @@ the app's `textSelection` controller sees.
 ```
 
 The engine highlights more than two hundred languages through TextMate grammars (`syntect` with the
-`two-face` grammar set, pure Rust). A language is a name or an alias: `ts`, `tsx`, `js`,
-`python`, `go`, `rust`, `sh`, `yml` and so on; an unknown name draws plain text. Each run
+`two-face` grammar set, pure Rust). The common ones are listed under
+[Highlighted languages](#highlighted-languages); an unknown name draws plain text. Each run
 gets a token class (`keyword`, `string`, `comment`, `number`, `function`, `type`, `tag`,
 `attribute`, ...) and `classes.tokens` maps the class to Tailwind utilities.
 
@@ -111,6 +111,69 @@ of lines, `maxLines` caps the lines drawn without one, and the engine remembers 
 every 128 lines so scrolling forward or appending resumes near where the last call stopped. A
 window far into a huge input shows plain text for the render that cannot reach it within
 `parseBudget` lines, and the block asks again until it fills in.
+
+### Highlighted languages
+
+These names work in `language`, in a Markdown fence and as a file extension of a `DiffView` file
+name. Other grammars of the set are found by their own names. PowerShell has none and draws plain.
+
+| Language         | Names                                    |
+| ---------------- | ---------------------------------------- |
+| Bash and shells  | `sh`, `bash`, `zsh`, `shell`, `console`  |
+| Batch            | `batch`                                  |
+| C                | `c`                                      |
+| C#               | `cs`, `csharp`                           |
+| C++              | `cpp`, `c++`                             |
+| Clojure          | `clojure`, `clj`                         |
+| CMake            | `cmake`                                  |
+| CSS              | `css`                                    |
+| Dart             | `dart`                                   |
+| Diff             | `diff`, `patch`                          |
+| Dockerfile       | `dockerfile`, `docker`                   |
+| Elixir           | `elixir`, `ex`, `exs`                    |
+| Erlang           | `erlang`                                 |
+| F#               | `fsharp`, `f#`                           |
+| Fish             | `fish`                                   |
+| Go               | `go`, `golang`                           |
+| GraphQL          | `graphql`                                |
+| Haskell          | `haskell`, `hs`                          |
+| HTML             | `html`, `htm`                            |
+| INI              | `ini`                                    |
+| Java             | `java`                                   |
+| JavaScript       | `js`, `javascript`, `mjs`, `cjs`, `node` |
+| JSON             | `json`, `jsonc`, `json5`, `jsonl`        |
+| Julia            | `julia`                                  |
+| Kotlin           | `kotlin`, `kt`                           |
+| LaTeX            | `latex`, `tex`                           |
+| Less             | `less`                                   |
+| Lisp             | `lisp`                                   |
+| Lua              | `lua`                                    |
+| Makefile         | `makefile`, `make`                       |
+| Markdown         | `markdown`, `md`                         |
+| Nix              | `nix`                                    |
+| Objective-C      | `objective-c`, `objc`                    |
+| OCaml            | `ocaml`                                  |
+| Perl             | `perl`                                   |
+| PHP              | `php`                                    |
+| Protocol Buffers | `protobuf`, `proto`                      |
+| Python           | `python`, `py`, `python3`                |
+| R                | `r`                                      |
+| Ruby             | `ruby`, `rb`                             |
+| Rust             | `rust`, `rs`                             |
+| Sass             | `sass`                                   |
+| Scala            | `scala`                                  |
+| SCSS             | `scss`                                   |
+| SQL              | `sql`, `postgres`, `mysql`               |
+| Svelte           | `svelte`                                 |
+| Swift            | `swift`                                  |
+| Terraform        | `terraform`, `tf`, `hcl`                 |
+| TOML             | `toml`                                   |
+| TSX and JSX      | `tsx`, `jsx`                             |
+| TypeScript       | `ts`                                     |
+| Vue              | `vue`                                    |
+| XML              | `xml`                                    |
+| YAML             | `yaml`, `yml`                            |
+| Zig              | `zig`                                    |
 
 ## DiffView
 

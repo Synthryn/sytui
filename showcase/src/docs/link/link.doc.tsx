@@ -43,7 +43,7 @@ const doc: ComponentDoc = {
       name: "href",
       type: "string",
       description:
-        "The address. A terminal that opens hyperlinks gets it with the text. Where text is drawn as pixels, a press without an onPress opens an http, https or mailto address, never over SSH.",
+        "The address. A terminal that opens hyperlinks gets it with the text. Without an onPress, a click or Enter opens an http, https or mailto address on both routes, never over SSH.",
     },
     {
       name: "isDisabled",
@@ -166,7 +166,7 @@ const doc: ComponentDoc = {
     states: ["current"],
     notes: [
       "`aria-current` (a token such as `page`, or bare) is published as the link's `current` state; the disabled state is not published.",
-      "A press calls onPress. Without one, a link with an href drawn as pixels opens an http, https or mailto address in the desktop's opener; nothing opens over SSH.",
+      "A press calls onPress. Without one, a link with an href opens an http, https or mailto address in the desktop's opener, on cells and on pixels; nothing opens over SSH.",
     ],
   },
   source: `const Demo = () => (

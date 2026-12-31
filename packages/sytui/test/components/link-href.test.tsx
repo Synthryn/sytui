@@ -53,6 +53,17 @@ describe("a link with an address and no handler", () => {
     await view.unmount();
   });
 
+  it.each([
+    ["a Link", h(Link, { href: "https://example.com/" }, "site")],
+    ["an anchor", h("a", { href: "https://example.com/" }, "site")],
+    ["a Markdown link", h(Markdown, { source: "[site](https://example.com/)", copyable: false })],
+  ])("opens it from %s once on a click where text is pixels", async (_name, link) => {
+    const view = await render(link, { renderer: "kitty" });
+    await view.user.press(view.getByRole("link"));
+    expect(spawn).toHaveBeenCalledOnce();
+    await view.unmount();
+  });
+
   it("leaves the press on an address it cannot open to the row around the anchor", async () => {
     let presses = 0;
     const view = await render(
