@@ -224,3 +224,20 @@ describe.skipIf(skip)("a small table on the pixel route", () => {
     expect(bands(screen, "white")).toHaveLength(3);
   });
 });
+
+describe.skipIf(skip)("a small TokenInput on the pixel route", () => {
+  it("is as high as one row while its tokens and text share it", async () => {
+    const screen = await shown("tokens-row", "cells");
+    expect(band(screen, "green", -1).bottom - band(screen, "green").top).toBeLessThanOrEqual(
+      screen.cellHeight,
+    );
+  });
+
+  it("keeps wrapped tokens and text off both edges", async () => {
+    const screen = await shown("tokens-wrapped", "cells");
+    expect(band(screen, "red").top - band(screen, "green").top).toBeGreaterThanOrEqual(10);
+    expect(band(screen, "green", -1).bottom - band(screen, "red", -1).bottom).toBeGreaterThanOrEqual(
+      10,
+    );
+  });
+});

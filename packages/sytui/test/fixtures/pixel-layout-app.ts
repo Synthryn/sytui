@@ -30,8 +30,21 @@ import {
   TableBody,
   TableHeader,
 } from "../../src/components/table/index.ts";
+import { TokenField, TokenInput } from "../../src/components/token-field/index.ts";
 import { Input, TextField } from "../../src/components/text-field/index.ts";
 import { ThemeProvider } from "../../src/index.ts";
+
+/** A small `TokenField`: its edge is green, what it holds red. */
+const tokens = (className: string): ReactElement =>
+  h(
+    ThemeProvider,
+    { theme: { "--color-input": "#00ff00", "--color-secondary-foreground": "#ff0000" } },
+    h(
+      TokenField,
+      { "aria-label": "t", defaultValue: ["ooo", "uuu"] },
+      h(TokenInput, { size: "small", placeholder: "ooo", className }),
+    ),
+  );
 
 const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
   // August 31 2026 is the Monday of the last week: Left goes to its Sunday, in the grid's corner.
@@ -97,6 +110,8 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
         ),
       ),
     ),
+  "tokens-row": () => tokens("w-[30ch]"),
+  "tokens-wrapped": () => tokens("w-[16ch]"),
   lineless: () =>
     h(
       Table,
