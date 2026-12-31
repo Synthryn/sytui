@@ -478,7 +478,7 @@ impl SplitFooter {
 
     /// Whether the footer's last row may be blank, as after a print that scrolled it away (see
     /// `resized`). `hold_last_row` leaves no blank one there otherwise.
-    fn last_row_is_blank(&self) -> bool {
+    pub(super) fn last_row_is_blank(&self) -> bool {
         self.painted.last().is_none_or(|row| row.written() == 0)
     }
 

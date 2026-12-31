@@ -18,6 +18,7 @@ mod random;
 mod refusals;
 mod resizes;
 mod streams;
+mod together;
 
 const COLUMNS: u16 = 40;
 const ROWS: u16 = 12;
@@ -180,6 +181,19 @@ impl Inline {
 
     /// The bytes of a frame, not yet at the terminal.
     fn frame(&mut self, rows: u16, caret: Option<u16>) -> Vec<u8> {
+        let frame = self.composed(rows, caret);
+        self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer")
+    }
+
+    /// A frame as the app hands it over: it may wait for the lines printed next.
+    fn commit(&mut self, rows: u16, caret: Option<u16>) {
+        self.look_again();
+        let frame = self.composed(rows, caret);
+        let bytes = self.terminal.frame_cells_or_wait(frame.as_bytes()).expect("split footer");
+        self.read(&bytes);
+    }
+
+    fn composed(&mut self, rows: u16, caret: Option<u16>) -> String {
         let mut frame = "\x1b[2J\x1b[H".to_owned();
         for row in 0..rows {
             write!(frame, "\x1b[{};1H{FOOTER}{}", row + 1, footer_row(row, rows, self.width))
@@ -192,7 +206,7 @@ impl Inline {
         .expect("a string takes text");
         self.painted = rows;
         self.columns = self.width;
-        self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer")
+        frame
     }
 
     /// A frame of a footer drawn with pictures: no cell of it is written.

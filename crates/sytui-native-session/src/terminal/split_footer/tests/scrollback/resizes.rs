@@ -303,9 +303,9 @@ fn a_pane_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
                     inline.screen.resize(COLUMNS, rows);
                     inline.read(tail);
                     // The app draws and prints on before it is told.
-                    inline.paint(height, caret);
+                    inline.commit(height, caret);
                     inline.write(1);
-                    inline.paint(height, caret);
+                    inline.commit(height, caret);
                     inline.resize(COLUMNS, rows);
                     inline.paint(height.min(rows), None);
                     inline.resize(COLUMNS, 20);

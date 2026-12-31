@@ -153,6 +153,16 @@ impl SizeCheck {
         matches!(self.asked, Some(Asked { whole: true, .. }))
     }
 
+    /// Whether questions about the footer's place are out, or a part of them.
+    pub(super) const fn is_asked(&self) -> bool {
+        self.asked.is_some()
+    }
+
+    /// Whether the app is closing.
+    pub(super) const fn is_ended(&self) -> bool {
+        matches!(self.answers, Answers::Ended { .. })
+    }
+
     /// The footer's rows are made anew.
     pub(super) const fn note_new_rows(&mut self) {
         self.drawn = Drawn::Rows;
@@ -551,8 +561,10 @@ impl NativeTerminal {
         if self.footer_is_to_be_found() {
             return Some(self.runtime_now_ms());
         }
+        let footer = self.split_footer.as_ref()?;
         let wait = self.footer_asked_ms().map(|asked| asked.saturating_add(ANSWER_WAIT_MS));
-        wait.or_else(|| self.split_footer.as_ref()?.check.look_again_ms)
+        let check = wait.or(footer.check.look_again_ms);
+        check.into_iter().chain(footer.waiting_due_ms()).min()
     }
 
     /// Whether tmux's pane has another size and the footer has to be put in its place there. That is a
@@ -604,6 +616,11 @@ impl NativeTerminal {
             return;
         }
         let now = self.runtime_now_ms();
+        let waiting = self.split_footer.as_ref().and_then(SplitFooter::waiting_due_ms);
+        if waiting.is_some_and(|due| now >= due) {
+            self.draw_waiting_frame();
+            return;
+        }
         let told = self.told_dimensions();
         let Some(footer) = &mut self.split_footer else { return };
         if footer.check.waits() {

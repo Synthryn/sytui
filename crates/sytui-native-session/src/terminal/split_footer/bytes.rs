@@ -278,11 +278,12 @@ pub(super) struct Placed {
 impl Placed {
     /// Have the way from the last thing drawn to the cursor lead over `foot`, the footer's last row.
     /// Line feeds bring that back where the screen has dropped it, and the way up from there ends on
-    /// the row the cursor counts as being on.
-    pub(super) fn pass_foot(&self, out: &mut Vec<u8>, foot: u16) {
+    /// the row the cursor counts as being on. `mark` is written there.
+    pub(super) fn pass_foot(&self, out: &mut Vec<u8>, foot: u16, mark: &[u8]) {
         let (range, from) =
             self.last_move.clone().unwrap_or((out.len()..out.len(), self.cursor.row));
         let mut way = vec![b'\n'; usize::from(foot - from)];
+        way.extend_from_slice(mark);
         csi(&mut way, u32::from(foot - self.cursor.row), 'A');
         csi(&mut way, u32::from(self.cursor.column) + 1, 'G');
         out.splice(range, way);
