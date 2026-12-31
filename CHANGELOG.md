@@ -136,6 +136,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Calendar cells carry `data-chosen` where they take the fill of a choice.
 - The types `Key`, `Selection` and `DirectKeyEvent`, and a list of every public name in the reference.
 - The theme colours `focus` and `focus-foreground` set the fill and text of whatever holds the keyboard focus on cells. They follow `ring` and `ring-foreground`.
+- `TextField` takes `type="password"`. It draws one bullet per character (`*` on ASCII terminals), treats the value as one word, and gives it to `onChange` and the form only: not to copies, page selections, linear mode, the accessibility tree or `selectedText`. `Input` and `<input type="password">` follow the same rules, and a password field holds up to 5,461 bytes.
 
 #### Input
 
@@ -353,6 +354,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Date and time fields and calendars: the whole box takes clicks, right-to-left dates read correctly, a focused part keeps its first character and colour, a drag can finish a range started with a click, disabled and read-only calendars differ from editable ones, and a picker's calendar fits a low window and scrolls to the focused day.
 - `TextArea` moves the caret at its ends like a browser; `%`, `calc()` and min/max heights work on inputs and text areas; a long value shows its end and caret; `TokenField` keeps typed text on leaving or submit.
 - `NumberField`, sliders, progress bars and meters handle steps, non-numbers, narrow boxes and labels; the wheel steps a `ColorField`.
+- An app that replaces an input's value during an input method composition no longer causes an endless loop, and the composition ends.
 
 #### Lists, tables, overlays and other components
 
