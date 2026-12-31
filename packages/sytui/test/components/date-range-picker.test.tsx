@@ -286,6 +286,23 @@ describe("DateRangePicker behaviour", () => {
       expect(view.frame()).toContain("Booked");
     });
 
+    it("keeps a server error through submits that edited nothing", async () => {
+      const submitted: unknown[] = [];
+      const view = await mount(
+        h(
+          Form,
+          { validationErrors: { from: "Booked" }, onSubmit: (event) => submitted.push(event.data) },
+          picker({ startName: "from", endName: "to", defaultValue: range(10, 12) }),
+          h(Button, { type: "submit" }, "Go"),
+        ),
+        WIDE,
+      );
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Enter}");
+      await view.user.press(view.getByRole("button", { name: "Go" }));
+      expect(submitted).toEqual([]);
+      expect(view.frame()).toContain("Booked");
+    });
+
     it("native: blocks the submit of an invalid range", async () => {
       const submitted: unknown[] = [];
       const view = await mount(
