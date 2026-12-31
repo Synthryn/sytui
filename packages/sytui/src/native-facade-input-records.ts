@@ -64,6 +64,7 @@ export async function routeNativeInputRecordsInOrder(
       const admission = admissions[index];
       if (consumed === undefined || admission === undefined)
         throw new Error("native input record route work is incomplete");
+      state.onHandling?.();
       if (consumed || taken > 0) {
         taken = Math.max(0, taken - 1);
         await routeRoutable();

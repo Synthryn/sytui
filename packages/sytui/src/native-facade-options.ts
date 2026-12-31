@@ -22,6 +22,7 @@ export type NativeInputIngressHost = {
   readonly stopNativeInputAdmissions?: () => Promise<void>;
   readonly inputArrivalWatermark?: () => bigint | null;
   readonly primeInputRead?: () => void;
+  readonly inputHandled?: () => void;
 };
 
 export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputContext {

@@ -66,6 +66,8 @@ export interface NodeTerminalHandle {
   read(): NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>;
   /** Told after each frame, so that the time it took does not count as handling input. */
   frameDrawn?(): void;
+  /** Told as the handlers get to each event of a read, so that a slow read is not taken for a stuck one. */
+  inputHandled?(): void;
   /** Whether input that may hold a Ctrl+C has arrived and is not read yet. */
   interruptWaiting?(): boolean;
   /** Last physical input arrival observed by a framing handle. */

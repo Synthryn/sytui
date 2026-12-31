@@ -346,6 +346,11 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
 
   frameDrawn(): void {
     this.#framing.frameDrawn();
+    this.#interruptWatch?.moved();
+  }
+
+  inputHandled(): void {
+    this.#interruptWatch?.moved();
   }
 
   interruptWaiting(): boolean {

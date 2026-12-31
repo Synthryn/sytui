@@ -63,7 +63,7 @@ import { applyNativeFacadeViewport } from "./native-facade-resize.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { NativeFacadeCapabilities } from "./native-facade-capabilities.ts";
 import { nativeFailure } from "./runtime/native-safe.ts";
-import { startEngineTimer, type Timer } from "./runtime/timers.ts";
+import { StallTimer } from "./runtime/stall-timer.ts";
 
 /** How long closing waits for the last frame before it cancels the write. */
 const STALLED_DISPOSAL_MS = 500;
@@ -494,15 +494,17 @@ export class NativeFacadeOperations<State> {
    * Disposal waits for the last frame, and a terminal that stopped reading never takes it.
    * Disposing the session cancels that write, and the frame then never reports completion.
    */
-  private cancelStalledFrame(): Timer | null {
+  private cancelStalledFrame(): StallTimer | null {
     const runtime = this.#runtime;
     const session = runtime.sessionOwnership === "app" ? runtime.session : null;
     if (session === null) return null;
-    return startEngineTimer(() => {
+    const stalled = new StallTimer(STALLED_DISPOSAL_MS, () => {
       runtime.output.abandon();
       disposeNativeFacadeSession(session, (error) => runtime.recordError(error));
       runtime.orchestrator?.settleDisposedSession();
-    }, STALLED_DISPOSAL_MS);
+    });
+    runtime.output.watch(() => stalled.moved());
+    return stalled;
   }
 
   private detachDisposeResources(nativeRouteBridge: NativeInteractionRouteBridge): Promise<void> {

@@ -88,6 +88,10 @@ export class NodeTerminalHost {
     this.#runtime.handle.frameDrawn?.();
   }
 
+  inputHandled(): void {
+    this.#runtime.handle.inputHandled?.();
+  }
+
   /** Whether input that may hold a Ctrl+C has arrived and `read()` has not returned it yet. */
   get interruptWaiting(): boolean {
     const { handle, interruptReads } = this.#runtime;
