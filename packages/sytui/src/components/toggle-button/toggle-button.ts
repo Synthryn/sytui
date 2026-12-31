@@ -8,7 +8,9 @@ import {
   FILLED_ROW_FOCUS,
   focusRing,
   isFilledRow,
-  useControl, type ControlSize } from "../shared/control.ts";
+  useControl,
+  type ControlSize,
+} from "../shared/control.ts";
 import { HIT_SLOP } from "../shared/sizing.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
