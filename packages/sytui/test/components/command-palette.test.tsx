@@ -11,6 +11,8 @@ import doc from "../../../../showcase/src/docs/command-palette/command-palette.d
 import { checkDoc } from "./check-doc.ts";
 import { names } from "./list-support.ts";
 import { eventually } from "../support/eventually.ts";
+import { contrast } from "../support/contrast.ts";
+import { render, type TerminalCell } from "../../src/testing.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const SIZE = { columns: 80, rows: 24 };
@@ -344,12 +346,36 @@ describe("CommandPalette", () => {
     expect(view.frame()).not.toContain("Ctrl+");
   });
 
-  it("draws the owner of the highlighted row in the colour of its name", async () => {
-    const view = await mount(palette(), { ...SIZE, painted: true });
-    await eventually(() => expect(view.frame()).toContain("core"));
-    await view.user.keyboard("{ArrowDown}{ArrowUp}");
-    await eventually(() =>
-      expect(view.cell("core").foreground).toEqual(view.cell("New session").foreground),
-    );
+  it("draws the owner and the description of the highlighted row readably", async () => {
+    const items = [
+      { id: "new", label: "New session", description: "blank", owner: "core" },
+      { id: "model", label: "Switch model" },
+    ];
+    // `render`, not `mount`: its cells carry the colours themselves.
+    const view = await render(palette({ sources: [{ id: "c", items }] }), {
+      ...SIZE,
+      styleEnvironment: { colorDepth: "truecolor" },
+    });
+    try {
+      const paintedAt = (label: string): TerminalCell => {
+        const lines = view.frame().split("\n");
+        const row = lines.findIndex((line) => line.includes(label));
+        return view.cellAt(lines[row]?.indexOf(label) ?? -1, row);
+      };
+      await eventually(() => expect(view.frame()).toContain("core"));
+      await view.user.keyboard("{ArrowDown}{ArrowUp}");
+      await eventually(() =>
+        expect(paintedAt("New session").background).not.toBe(paintedAt("Switch model").background),
+      );
+      const bar = paintedAt("New session").background;
+      for (const label of ["New session", "blank", "core"]) {
+        const { foreground, background } = paintedAt(label);
+        expect(background).toBe(bar);
+        expect(foreground, label).toBe(paintedAt("New session").foreground);
+        expect(contrast(foreground, background), label).toBeGreaterThanOrEqual(4.5);
+      }
+    } finally {
+      await view.unmount();
+    }
   });
 });

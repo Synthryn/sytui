@@ -265,6 +265,7 @@ describe("Sidebar", () => {
       ),
     );
     expect(view.getAllByTestId("content")).toHaveLength(1);
+    expect(publishedProps().filter((props) => props["id"] === "middle")).toHaveLength(1);
   });
 
   it("names a group by its label only when it has one, and lets the caller's name win", async () => {
@@ -292,5 +293,11 @@ describe("Sidebar", () => {
       .nodes.filter((entry) => entry.role === "group")
       .map((entry) => entry.name);
     expect(groups).toEqual(["Heading", "Bare", "Theirs"]);
+    // No reference points at an element that is not there.
+    const published = publishedProps();
+    const ids = new Set(published.map((props) => props["id"]));
+    const references = published.flatMap((props) => props["aria-labelledby"] ?? []);
+    expect(references).toHaveLength(2);
+    expect(references.filter((id) => !ids.has(id))).toEqual([]);
   });
 });

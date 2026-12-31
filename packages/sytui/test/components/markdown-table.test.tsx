@@ -1,6 +1,7 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Markdown } from "../../src/components/markdown/index.ts";
+import { textWidth } from "../../src/components/shared/utils.ts";
 import { render, type RenderResult } from "../../src/testing.ts";
 import { mount, unmountAll } from "./support.ts";
 
@@ -71,6 +72,19 @@ describe("the cells of a Markdown table", () => {
     expect(end(body, "a")).toBe(end(head, "name"));
     expect(end(body, "b")).toBe(end(head, "value"));
     expect(body.indexOf("c")).toBe(0);
+  });
+
+  it("shares the width by cells, so wide letters get as much room as twice as many narrow ones", async () => {
+    // Both headings are 24 cells wide: 12 letters on the left, 24 on the right.
+    const source = `| ${"住所".repeat(6)} | ${"abcdefghijkl".repeat(2)} |\n|---|---|\n| a | b |\n`;
+    const view = await mount(h(Markdown, { source }), { columns: 60 });
+    const [head = ""] = view
+      .frame()
+      .split("\n")
+      .filter((row) => row !== "");
+    expect(head.indexOf("住")).toBe(0);
+    // Each column takes half of what the gap leaves.
+    expect(textWidth(head.slice(0, head.indexOf("abc")))).toBeGreaterThanOrEqual(28);
   });
 
   it("stack with a blank line between rows only, and no colon under an empty heading", async () => {
