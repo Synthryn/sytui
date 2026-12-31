@@ -7,15 +7,19 @@ use super::lines::{SeatedLine, SeatedText};
 use super::{Run, TextRaster};
 use crate::retained_render::model::LengthScale;
 use crate::retained_render::transform::device;
-use crate::{FramePipelineError, NativeTextAnchor, PaintRect};
+use crate::{CursorShape, FramePipelineError, NativeTextAnchor, PaintRect};
 
 /// How wide the caret is in logical pixels, as Kitty's beam cursor is by default.
 const CARET_WIDTH: f64 = 1.5;
+
+/// How much of the letter under a block caret the block covers.
+const BLOCK_ALPHA: u8 = 128;
 
 /// The caret in device pixels.
 pub(in crate::retained_render) struct Caret {
     pub(in crate::retained_render) bounds: PaintRect,
     pub(in crate::retained_render) color: [u8; 3],
+    pub(in crate::retained_render) alpha: u8,
 }
 
 impl TextRaster<'_> {
@@ -52,28 +56,41 @@ impl TextRaster<'_> {
             return Ok(None);
         };
         let scale = LengthScale::new(self.cell.height());
-        let width = i64::from(device(scale.device(CARET_WIDTH))).max(1);
+        let thickness = i64::from(device(scale.device(CARET_WIDTH))).max(1);
         let between = between_letters(&text, line, cursor.offset()).unwrap_or_else(|| {
             let columns = i64::try_from(cursor.column()).unwrap_or(0)
                 - i64::try_from(line.run.column).unwrap_or(0);
             f32::saturating_from(line.left)
                 + f32::saturating_from(columns * text.cell.0) * text.across
         });
-        // Around the place between two letters, but inside the box: its clip would cut the caret
-        // at the start of the text and at the end of a full line.
+        // A bar stands around the place between two letters, the other shapes on the next letter.
+        let (place, width) = if cursor.shape() == CursorShape::Bar {
+            (between - f32::saturating_from(thickness) / 2.0, thickness)
+        } else {
+            let across = letter_after(&text, line, cursor.offset())
+                .map_or(f32::saturating_from(text.cell.0) * text.across, |next| next - between);
+            (between + across.min(0.0), i64::saturating_from(across.abs().round()).max(1))
+        };
+        // Inside the box: its clip would cut the caret at the start of the text and at the end of
+        // a full line.
         let (start, room) = (i64::from(anchor.bounds.x), i64::from(anchor.bounds.width));
-        let left = i64::saturating_from((between - f32::saturating_from(width) / 2.0).round())
-            .min(start + room - width)
-            .max(start);
+        let left = i64::saturating_from(place.round()).min(start + room - width).max(start);
+        let tall = text.box_height.max(1);
+        let (top, height) = if cursor.shape() == CursorShape::Underline {
+            (line.top + tall - thickness, thickness)
+        } else {
+            (line.top, tall)
+        };
         let [red, green, blue, _] = text.paint.color;
         Ok(Some(Caret {
             bounds: PaintRect::new(
                 i32::try_from(left).unwrap_or(i32::MAX),
-                i32::try_from(line.top).unwrap_or(i32::MAX),
+                i32::try_from(top).unwrap_or(i32::MAX),
                 u32::try_from(width).unwrap_or(1),
-                u32::try_from(text.box_height).unwrap_or(1).max(1),
+                u32::try_from(height).unwrap_or(1),
             ),
             color: cursor.color().unwrap_or([red, green, blue]),
+            alpha: if cursor.shape() == CursorShape::Block { BLOCK_ALPHA } else { u8::MAX },
         }))
     }
 }
@@ -107,4 +124,10 @@ fn between_letters(text: &SeatedText, line: &SeatedLine, offset: usize) -> Optio
         .sum();
     let across = line.line.shaped.caret_x(before)? * text.ink_scale;
     Some(f32::saturating_from(line.origin.0) + across)
+}
+
+/// The device pixel after the letter the source byte `offset` starts.
+fn letter_after(text: &SeatedText, line: &SeatedLine, offset: usize) -> Option<f32> {
+    let (_, end, _) = spans(text, line).find(|(start, end, _)| (*start..*end).contains(&offset))?;
+    between_letters(text, line, end)
 }

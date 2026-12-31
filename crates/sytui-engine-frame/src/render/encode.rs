@@ -1,13 +1,16 @@
 //! Turns a frame diff into ANSI bytes.
 
+use sytui_engine_text::CursorShape;
+
 use crate::scroll::ScrollShift;
 
 use super::{
     AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
-    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, DiffOperation,
-    END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE, SHOW_CURSOR, SpanPatch,
-    SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code, fmt, push_clear,
-    push_underline_style, readable_pair, sgr, style_sequence, text_scale,
+    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_BLOCK, CARET_SHAPE_DEFAULT,
+    CARET_SHAPE_UNDERLINE, DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff,
+    HIDE_CURSOR, RESET_STYLE, SHOW_CURSOR, SpanPatch, SpanReplacement, StyleSpanReplacement,
+    ansi_patch_style, color_code, fmt, push_clear, push_underline_style, readable_pair, sgr,
+    style_sequence, text_scale,
 };
 use super::{
     compact::is_hidden_word,
@@ -135,7 +138,11 @@ fn park_cursor(
     says_color: bool,
 ) {
     if let Some((row, column)) = diff.cursor() {
-        output.push_str(CARET_SHAPE_BAR);
+        output.push_str(match diff.cursor_shape() {
+            CursorShape::Bar => CARET_SHAPE_BAR,
+            CursorShape::Block => CARET_SHAPE_BLOCK,
+            CursorShape::Underline => CARET_SHAPE_UNDERLINE,
+        });
         output.push_str(&cursor_position(row, column));
         output.push_str(SHOW_CURSOR);
         if says_color {

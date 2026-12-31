@@ -443,6 +443,12 @@ impl<'a> Projector<'a> {
             }
             return true;
         }
+        if key == "caret-shape" {
+            if let LoweredValue::Keyword(shape) = &declaration.value {
+                self.out.styles.extend(text((*shape).to_owned()).map(|v| (key.to_owned(), v)));
+            }
+            return true;
+        }
         // These resolve but change nothing on cells: no glyph metrics, SVG fill or widget accent.
         if !NO_CELL_EFFECT.contains(&key) {
             return false;

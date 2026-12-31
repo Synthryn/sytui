@@ -258,6 +258,8 @@ pub(crate) struct RetainedNode {
     /// CSS `caret-color` after inheritance: the node's own, else the parent's. Maintained with
     /// `resolved_foreground`.
     pub(crate) resolved_caret: Option<String>,
+    /// CSS `caret-shape` after inheritance.
+    pub(crate) resolved_caret_shape: crate::CursorShape,
     pub(crate) dirty: DirtyState,
 }
 
@@ -281,6 +283,7 @@ impl RetainedNode {
             custom_paint: None,
             resolved_foreground: None,
             resolved_caret: None,
+            resolved_caret_shape: crate::CursorShape::Bar,
             resolved_backdrop: None,
             resolved_filter: None,
             resolved_emphasis: None,

@@ -27,7 +27,7 @@ pub(super) fn input_layout_options(
     let cursor = if focused {
         let offset = input_offset(node, "inputCursor", limit)?.map_or(source_length, shown);
         Some(
-            TextCursor::new(offset, crate::CursorShape::Bar, true)
+            TextCursor::new(offset, node.resolved_caret_shape, true)
                 .with_color(caret_color(node))
                 .starting_row(input_flag(node, "inputCursorStartsRow")?),
         )

@@ -171,6 +171,9 @@ background (reverse video; the Kitty route fills the text's cells) and `dim` fad
 combine (`inverse dim`), inherit like `font-bold` and `italic`, and take variants such as
 `data-[selected]:inverse`.
 
+`caret-block`, `caret-underscore` and `caret-bar` (the default) give the caret of a field its shape.
+Set on a box they apply to every field in it, and they go with a colour such as `caret-blue-500`.
+
 In development (`NODE_ENV` is not `production`) a class Tailwind compiles to nothing, other than
 the `group` and `peer` markers, is logged once per element and token as `SYTUI_STYLE_UNKNOWN_CLASS`
 (visible with `SYTUI_LOG=warn`), naming the token and the element. Production neither warns nor

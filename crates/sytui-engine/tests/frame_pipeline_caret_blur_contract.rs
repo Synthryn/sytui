@@ -119,3 +119,19 @@ fn an_input_in_an_overlay_shows_its_caret_and_scrolls_like_any_other() {
     assert!(ansi.contains("3456789") && !ansi.contains("0123"), "{ansi:?}");
     assert!(ansi.ends_with("\x1b[3;13H\x1b[?25h\x1b[?2026l"), "{ansi:?}");
 }
+
+/// The shape comes from the nearest box that names one, and `auto` is the bar again.
+#[test]
+fn a_caret_takes_the_shape_its_field_or_a_box_around_it_asks_for() {
+    let mut engine = focused_input("abc", 1);
+    let bar = engine.commit_frame(20).expect("bar").ansi().as_str().to_owned();
+    assert!(bar.contains("\x1b[6 q"), "{bar:?}");
+    let steps = [(1, "block", "\x1b[2 q"), (2, "underline", "\x1b[4 q"), (2, "auto", "\x1b[6 q")];
+    for (transaction, (id, name, wire)) in (2..).zip(steps) {
+        let shape = style(handle(id), "caret-shape", PropertyValue::Text(text(name)));
+        apply(&mut engine, transaction, vec![shape]);
+        let frame = engine.commit_frame(20).expect("frame");
+        assert!(frame.diff().is_noop(), "no cell changed");
+        assert!(frame.ansi().as_str().contains(wire), "{name}: {:?}", frame.ansi());
+    }
+}

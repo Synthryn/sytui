@@ -363,6 +363,13 @@ pub fn finish_frame(
         previous.is_none() && !options.ansi.plain_output && options.ansi.capabilities.cursor;
     let diff =
         if options.ansi.full_frame || repaints_blind { diff.with_unknown_cursor() } else { diff };
+    let shape_of = |frame: &CompositeFrame| {
+        frame
+            .cursor()
+            .filter(|cursor| cursor.visible())
+            .map(sytui_engine_text::CursorLocation::shape)
+    };
+    let diff = diff.with_cursor_shapes(shape_of(&composite), previous.and_then(shape_of));
     // A hidden cursor's colour was reset, so showing it again says the colour anew.
     let color_of = |frame: &CompositeFrame| {
         frame
