@@ -45,6 +45,15 @@ describe("native backpressure classification", () => {
 });
 
 describe("native backpressure limit", () => {
+  it("offers nothing again once it was stopped while it waited", async () => {
+    let going = true;
+    const operation = vi.fn<() => string>(failingFirst(1, QUEUE_FULL, "admitted"));
+    const waiting = retryWhileNativeBackpressured(operation, () => going);
+    going = false;
+    await expect(waiting).rejects.toBe(QUEUE_FULL);
+    expect(operation).toHaveBeenCalledTimes(1);
+  });
+
   it("waits past the limit while work completes, then fails once the worker stalls", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
     try {
