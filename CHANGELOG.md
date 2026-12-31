@@ -134,6 +134,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - The caret shapes `caret-bar`, `caret-block` and `caret-underscore`, and caret colours in text mode.
 - Calendar cells carry `data-chosen` where they take the fill of a choice.
 - The types `Key`, `Selection` and `DirectKeyEvent`, and a list of every public name in the reference.
+- The theme colours `focus` and `focus-foreground` set the fill and text of whatever holds the keyboard focus on cells. They follow `ring` and `ring-foreground`.
 
 #### Input
 
@@ -260,6 +261,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A Markdown link whose address is refused shows the address after its label.
 - A `StrictMode` deeper than the app's top element no longer makes the whole app strict.
 - A fast scroll in a windowed list mounts further ahead, so fewer blank rows show.
+- A `Button` with `className="h-auto"` grows with its content and is never lower than its size.
 
 #### Terminals, input and settings
 
@@ -333,6 +335,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Selections copy the source text (tabs, soft-wrapped lines, list markers, table cells, no drawn lines), a single-cell click neither replaces the clipboard nor takes Ctrl+C, a drag past a scroll edge scrolls, Markdown paragraphs and tall text can be selected, a double click selects a word with pictures, and new selection colours apply at once.
 - The clipboard helper reads text copied by `xclip` or `xsel`, a read can name the app (`appName`), an unanswered probe no longer turns reads off, and reading while the terminal is lent says `SYTUI_CLIPBOARD_UNAVAILABLE`.
 - `useApp().chordPending` and the `onKeyDownCapture` and `onKeyUpCapture` element props are in the types.
+- Page Up, Page Down, Home and End scroll the page before any focus shows, and an `onKeyDownCapture` handler counts every press of a held arrow key.
 
 #### Terminal panes
 
@@ -360,6 +363,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Charts start bars and areas at zero, place series side by side, hang negative bars, label ticks evenly and no longer paint over axes; series differ in colour and mark on cells.
 - `DiffView` reads quoted file names, shows renames, binaries and a changed last line break, marks cut lines and draws long edits faster; `Markdown` keeps streamed tables and links equal to the finished text, wraps long words, keeps columns, stacked rows and right-to-left cells apart, and lets `copy` keep data attributes and `aria-label`.
 - `VirtualFeed` keeps a reader where they scroll. A scroll closes a tooltip that left the view, and arrow keys keep their focus under a resting pointer.
+- The type error for `onClick` on list, menu and tab items names what to use instead.
 
 #### Layout, CSS and colours
 
