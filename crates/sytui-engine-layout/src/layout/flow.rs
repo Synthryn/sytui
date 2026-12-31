@@ -547,8 +547,12 @@ impl SolveContext<'_, '_> {
         let old_end =
             previous_owner.scroll_extent.height.saturating_sub(previous_owner.content_rect.height);
         // Only a container that follows its end keeps to it; elsewhere a viewport that content
-        // shrank down to the end still holds the child it showed.
-        if node.follow_end && previous_owner.scroll_offset.rows >= old_end {
+        // shrank down to the end still holds the child it showed. One told to follow just now
+        // stood at an end that was not the one to follow: that of a list still being mounted.
+        if node.follow_end
+            && previous_node.follow_end
+            && previous_owner.scroll_offset.rows >= old_end
+        {
             return Some(ScrollAnchor::End);
         }
         // CSS scroll anchoring is suppressed at the scroll origin: content that grows above the
