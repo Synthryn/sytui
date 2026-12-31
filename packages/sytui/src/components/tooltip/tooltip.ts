@@ -18,7 +18,7 @@ import { focusHostOf, instanceOfHandle, type DirectHandle } from "../../react/in
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { ArrowSurface } from "../popover/arrow-shape.ts";
-import { ArrowContext } from "../popover/popover.ts";
+import { ArrowContext, ownSurface } from "../popover/popover.ts";
 import {
   useOverlayPosition,
   type OverlayPosition,
@@ -134,13 +134,14 @@ function TooltipOverlay(props: TooltipOverlayProps): ReactElement {
     defaultClassName: TOOLTIP_CLASS_NAME,
   });
   const { registerArrow } = props;
+  const surface = ownSurface(props, TOOLTIP_SURFACE);
   const arrow = useMemo(
     () => ({
       placement: position.placement,
-      surface: TOOLTIP_SURFACE,
+      surface,
       register: registerArrow,
     }),
-    [position.placement, registerArrow],
+    [position.placement, surface, registerArrow],
   );
   const box = useRef<DirectHandle | null>(null);
   usePointerRest(box, trigger);

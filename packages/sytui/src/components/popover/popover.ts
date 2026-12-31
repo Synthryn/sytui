@@ -98,8 +98,8 @@ const PIXEL_LAYOUT_CLASS_NAME = "p-1";
 /** What an `OverlayArrow` reads from its popover or tooltip. */
 export interface ArrowPlacement {
   placement: PlacementSide;
-  /** The colours of the box, for the arrow that pixels draw. */
-  surface: ArrowSurface;
+  /** The colours of the box, for the arrow that pixels draw; none where the app styled the box. */
+  surface: ArrowSurface | undefined;
   /** Set by an overlay that may keep the arrow off its border: it is told that it has one. */
   register?: () => () => void;
 }
@@ -107,6 +107,17 @@ export interface ArrowPlacement {
 const POPOVER_SURFACE: ArrowSurface = ["--color-card", "--color-border"];
 
 export const ArrowContext = createContext<ArrowPlacement | null>(null);
+
+/**
+ * `surface`, the colours of the default look, unless the app styled the box: what it is drawn in is
+ * then unknown here, and the arrow stays the glyph.
+ */
+export function ownSurface(
+  box: { readonly className?: unknown; readonly style?: unknown },
+  surface: ArrowSurface,
+): ArrowSurface | undefined {
+  return box.className === undefined && box.style === undefined ? surface : undefined;
+}
 
 const HOST_PROPS = [
   "layer",
@@ -207,9 +218,10 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     return () => setArrow(false);
   }, []);
   const outside = useDrawing() !== "cells" && hasArrow;
+  const surface = ownSurface(props, POPOVER_SURFACE);
   const arrow = useMemo(
-    () => ({ placement: position.placement, surface: POPOVER_SURFACE, register: registerArrow }),
-    [position.placement, registerArrow],
+    () => ({ placement: position.placement, surface, register: registerArrow }),
+    [position.placement, surface, registerArrow],
   );
   return createElement(
     "overlay",
@@ -314,12 +326,13 @@ export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   const register = arrow?.register;
   useLayoutEffect(() => register?.(), [register]);
   const glyph = createElement("span", null, pointers[placement]);
+  const ownLook = props.className === undefined && props.style === undefined;
   const resolved = useRenderProps({
     ...props,
     values: { placement },
     // A look of the app's own is one of text, so it keeps the glyph.
     defaultChildren:
-      pixels && arrow !== null && props.className === undefined && props.style === undefined
+      pixels && ownLook && arrow?.surface !== undefined
         ? createElement(ArrowShape, { placement, surface: arrow.surface, glyph })
         : glyph,
   });

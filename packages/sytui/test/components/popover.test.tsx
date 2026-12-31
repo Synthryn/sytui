@@ -516,6 +516,22 @@ describe("Popover", () => {
       expect(view.frame()).not.toContain("\u25B2");
     });
 
+    it("stays the glyph where the app gave the popover a look of its own", async () => {
+      vi.spyOn(rootContext, "useDrawing").mockReturnValue("pixels");
+      const view = await mount(
+        page({
+          refs: {},
+          gap: 1,
+          popover: { placement: "bottom", className: "bg-primary" },
+          body: [h(OverlayArrow, { key: "a" }), h("text", { key: "t" }, "body text")],
+        }),
+        SIZE,
+      );
+      await open(view);
+      // A triangle in the default box's colours would stand on a box of another colour.
+      expect(view.frame()).toContain("\u25B2");
+    });
+
     it("renders nothing outside a popover", async () => {
       const view = await mount(h(OverlayArrow, null), SIZE);
       expect(view.frame()).not.toContain("\u25B2");
