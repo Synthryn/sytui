@@ -11,6 +11,10 @@ import {
 } from "../../src/host/index.ts";
 import { NEVER, queuedReads, sink } from "./native-input-deadline-support.ts";
 
+function full(): never {
+  throw new Error("SYTUI_NAPI_INVALID_STATE: native pending work queue is full");
+}
+
 describe("native input while the native queue is full", () => {
   it("waits for room when an Escape's time runs out and when input ends", async () => {
     admitNativeMessages(
@@ -21,9 +25,6 @@ describe("native input while the native queue is full", () => {
       },
       "test",
     );
-    const full = (): never => {
-      throw new Error("SYTUI_NAPI_INVALID_STATE: native pending work queue is full");
-    };
     let state = { pending: false, generation: "0", origin: "1", timeoutMs: 10 };
     let now = 1;
     const session = new TerminalSession({
