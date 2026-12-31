@@ -363,12 +363,10 @@ function usePageKey(page: RefObject<DirectHandle | null>): PageKey {
   return useCallback(
     (event) => {
       const step = event.key === "PageDown" ? 1 : event.key === "PageUp" ? -1 : 0;
+      if (step === 0 || event.modifiers.length > 0) return event.continuePropagation();
       const view = page.current?.getRect() ?? null;
       const scroll = page.current?.getScroll() ?? null;
-      if (step === 0 || event.modifiers.length > 0 || view === null || scroll === null) {
-        event.continuePropagation();
-        return;
-      }
+      if (view === null || scroll === null) return event.continuePropagation();
       event.preventDefault();
       page.current?.scrollTo(Math.max(0, scroll.offset.row + step * Math.max(1, view.height - 1)));
     },
