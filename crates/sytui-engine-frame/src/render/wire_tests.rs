@@ -583,3 +583,27 @@ fn a_screen_that_did_not_change_is_turned_once() {
     let [first, again] = [&first, &again].map(|frame| frame.composite().sent_screen());
     assert!(again.shares_storage_with(first));
 }
+
+#[test]
+fn a_new_selection_colour_reaches_a_terminal_that_scrolls() {
+    use crate::{AnsiColor, ScreenPoint, ScreenSelection, SelectionColors};
+    let sent = |previous: Option<&CompositeFrame>, blue: u8| {
+        let point = |column| ScreenPoint::new(0, column);
+        let background = AnsiColor::TrueColor { red: 1, green: 2, blue };
+        let options = FramePipelineOptions::new(8)
+            .with_selection(Some(ScreenSelection::new(point(0), point(1))))
+            .with_ansi(AnsiEncodeOptions {
+                selection_colors: SelectionColors { background, ..SelectionColors::default() },
+                ..scrolling((8, 2), true)
+            });
+        let page = screen(&["word".to_owned(), "next".to_owned()], 8, TextStyle::default());
+        let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
+        finish_frame(previous, 1, page, &options, paint, &mut FrameDiagnostics::default())
+            .expect("frame")
+    };
+    let before = sent(None, 3);
+    let after = sent(Some(before.composite()), 4);
+    let ansi = after.ansi().as_str();
+    assert!(ansi.contains("48;2;1;2;4"), "{ansi:?}");
+    assert!(!ansi.contains("next"), "the row outside the selection stays: {ansi:?}");
+}

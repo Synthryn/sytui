@@ -345,7 +345,12 @@ pub fn finish_frame(
         } else if let Some(grid) = options.ansi.scroll_grid.filter(|grid| {
             (usize::from(grid.columns), usize::from(grid.rows)) == (screen.columns(), screen.rows())
         }) {
-            crate::frame_diff::diff_frames_scrolling(previous_screen, screen, grid.side_margins)?
+            crate::frame_diff::diff_frames_scrolling(
+                previous_screen,
+                screen,
+                grid.side_margins,
+                recolored,
+            )?
         } else {
             crate::frame_diff::diff_screens(previous_screen, screen, recolored)?
         }
