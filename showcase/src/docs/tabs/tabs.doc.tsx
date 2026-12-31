@@ -4,7 +4,7 @@ import { Tab, TabList, TabPanel, Tabs } from "@synthryn/sytui";
 // #region demo
 const Demo = () => (
   <Tabs>
-    <TabList aria-label="Account">
+    <TabList aria-label="Account" className="flex-wrap">
       <Tab id="profile">Profile</Tab>
       <Tab id="security">Security</Tab>
       <Tab id="billing">Billing</Tab>
@@ -173,7 +173,7 @@ const doc: ComponentDoc = {
   },
   source: `const Demo = () => (
   <Tabs>
-    <TabList aria-label="Account">
+    <TabList aria-label="Account" className="flex-wrap">
       <Tab id="profile">Profile</Tab>
       <Tab id="security">Security</Tab>
       <Tab id="billing">Billing</Tab>

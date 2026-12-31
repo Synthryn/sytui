@@ -13,7 +13,7 @@ import {
 
 // #region demo
 const Demo = () => (
-  <Toolbar aria-label="Clipboard">
+  <Toolbar aria-label="Clipboard" className="flex-wrap">
     <Group aria-label="Edit" className="flex flex-row gap-1">
       <Button variant="secondary">Cut</Button>
       <Button variant="secondary">Copy</Button>
@@ -150,7 +150,7 @@ const doc: ComponentDoc = {
     ],
   },
   source: `const Demo = () => (
-  <Toolbar aria-label="Clipboard">
+  <Toolbar aria-label="Clipboard" className="flex-wrap">
     <Group aria-label="Edit" className="flex flex-row gap-1">
       <Button variant="secondary">Cut</Button>
       <Button variant="secondary">Copy</Button>

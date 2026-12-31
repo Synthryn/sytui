@@ -74,6 +74,13 @@ const doc: ComponentDoc = {
         "ResizablePanel (defaultSize, minSize, maxSize in percent) and ResizableHandle (withHandle, isDisabled, aria-label), as direct children.",
     },
     {
+      name: "collapsible",
+      type: "boolean",
+      default: "false",
+      description:
+        "On a ResizablePanel: it folds away to 0 when a handle is dragged past half of its minSize, or by key.",
+    },
+    {
       name: "sizes",
       type: "readonly number[]",
       description:
@@ -105,6 +112,7 @@ const doc: ComponentDoc = {
   keys: [
     { key: "ArrowLeft / ArrowRight", action: "Move the handle of a horizontal group." },
     { key: "ArrowUp / ArrowDown", action: "Move the handle of a vertical group." },
+    { key: "Enter", action: "Fold or unfold a collapsible panel beside the handle." },
     { key: "Home / End", action: "Give the panel before the handle its smallest or largest size." },
   ],
   a11y: {
