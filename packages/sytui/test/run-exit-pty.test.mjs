@@ -257,7 +257,10 @@ test("the answers of a terminal that got slow do not reach the shell", testOptio
   terminal.onData((chunk) => {
     output += chunk;
     asked += chunk;
-    const question = /\u001b\[(?:(>q)|(9999;9999H\u001b\[6n)|(6n)|(5n)|(c))/gu;
+    const question = new RegExp(
+      String.raw`\x1b\[(?:(>q)|(9999;9999H\x1b\[6n)|(6n)|(5n)|(c))`,
+      "gu",
+    );
     let answers = "";
     let end = 0;
     for (const match of asked.matchAll(question)) {

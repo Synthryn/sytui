@@ -168,7 +168,7 @@ async function startStopped(t, app) {
   await until(
     AbortSignal.timeout(START_LIMIT_MS),
     () => run.events().includes("full"),
-    () => `the app ${missing} within ${START_LIMIT_MS} ms: ${run.events()}`,
+    () => `the app ${missing} within ${START_LIMIT_MS} ms: ${run.events().join()}`,
   );
   return run;
 }
