@@ -22,7 +22,7 @@ const doc: ComponentDoc = {
   group: "Typography",
   stage: "fill",
   description:
-    "Source code with syntax highlighting done by the native engine for about fifty languages. Token classes map to Tailwind classes through one overridable table, and a copy holds the code without the line-number gutter.",
+    "Source code with syntax highlighting done by the native engine for more than two hundred languages. Token classes map to Tailwind classes through one overridable table, and a copy holds the code without the line-number gutter.",
   Demo,
   variants: [
     {
