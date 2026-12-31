@@ -257,7 +257,8 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         }
         let mut raw = state.original_termios.clone();
         raw.make_raw();
-        tcsetattr(&state.input, OptionalActions::Drain, &raw).map_err(|_| PlatformError::Failed)?;
+        // Not after the queued output: a terminal that stopped reading never drains it.
+        tcsetattr(&state.input, OptionalActions::Now, &raw).map_err(|_| PlatformError::Failed)?;
         state.raw_mode = true;
         state.replies_due = Instant::now() + STARTUP_REPLY_WINDOW;
         let mut flags = state.original_flags;
