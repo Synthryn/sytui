@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { JSX } from "../src/jsx-runtime.ts";
+import type { DirectPressEvent } from "../src/index.ts";
 import { render } from "../src/testing.ts";
 
-type PressEvent = Parameters<NonNullable<JSX.IntrinsicElements["button"]["onPress"]>>[0];
-type Call = readonly [handler: string, event: PressEvent];
+type Call = readonly [handler: string, event: DirectPressEvent];
 
 const rejecting = (): unknown => Promise.reject(new Error("rejected"));
 
@@ -59,6 +58,65 @@ describe("onClick and onPress on one element", () => {
       expect.objectContaining({ message: "thrown" }),
       expect.objectContaining({ message: "rejected" }),
     ]);
+    await view.unmount();
+  });
+});
+
+describe("the two names of a hover or an edit on one element", () => {
+  it("both run for each hover, the DOM name first", async () => {
+    const calls: string[] = [];
+    const view = await render(
+      <div>
+        <div
+          onHoverStart={() => calls.push("onHoverStart")}
+          onHoverEnd={() => calls.push("onHoverEnd")}
+          onMouseEnter={() => calls.push("onMouseEnter")}
+          onMouseLeave={() => calls.push("onMouseLeave")}
+        >
+          over
+        </div>
+        <div>away</div>
+      </div>,
+    );
+    await view.user.hover(view.getByText("over"));
+    await view.user.hover(view.getByText("away"));
+    expect(calls).toEqual(["onMouseEnter", "onHoverStart", "onMouseLeave", "onHoverEnd"]);
+    await view.unmount();
+  });
+
+  it.each(["input", "textarea"] as const)(
+    "both run once for each edit of a %s, onInput first",
+    async (Tag) => {
+      const calls: string[] = [];
+      const view = await render(
+        <Tag
+          aria-label="field"
+          onChange={(value) => calls.push(`change ${value}`)}
+          onInput={(value) => calls.push(`input ${value}`)}
+        />,
+      );
+      await view.user.type("ab");
+      expect(calls).toEqual(["input a", "change a", "input ab", "change ab"]);
+      await view.unmount();
+    },
+  );
+
+  it("runs onChange although onInput throws, and reports it", async () => {
+    const calls: string[] = [];
+    const errors: unknown[] = [];
+    const view = await render(
+      <input
+        aria-label="field"
+        onInput={() => {
+          throw new Error("thrown");
+        }}
+        onChange={(value) => calls.push(value)}
+      />,
+      { onError: (error) => errors.push(error) },
+    );
+    await view.user.type("a");
+    expect(calls).toEqual(["a"]);
+    expect(errors).toEqual([expect.objectContaining({ message: "thrown" })]);
     await view.unmount();
   });
 });

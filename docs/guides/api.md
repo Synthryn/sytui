@@ -144,10 +144,12 @@ document:
 - `onClick` is a press, like `onPress` on components: its event has `type`,
   `pointerType` (`"mouse"` or `"keyboard"`) and `target`, not a DOM `MouseEvent`.
   `onMouseEnter` and `onMouseLeave` are hover start and end.
-- `onPress` is the same press. With both on one element each runs once, `onClick` first, with the
-  same event; a handler that throws or rejects is reported and the other still runs. A press does
-  not bubble and its event has no `preventDefault` or `continuePropagation` (unlike the key events
-  of `useKeyboard`), so the first handler cannot hold the second back.
+- `onPress` is the same press. A press does not bubble and its event (`DirectPressEvent`) has no
+  `preventDefault` or `continuePropagation`, unlike the key events of `useKeyboard`.
+- Where an event has two names, both handlers run, each once with the same event, in this order:
+  `onClick` then `onPress`, `onMouseEnter` then `onHoverStart`, `onMouseLeave` then `onHoverEnd`,
+  `onInput` then `onChange` (both on each edit of an `input` or `textarea`; neither waits for the
+  field to lose focus). A handler that throws or rejects is reported and the other still runs.
 - `onChange` and `onInput` receive the new text as a string, not an event.
   `onSubmit` runs when Enter is pressed inside the form and receives
   `{ type: "submit", target }`.

@@ -100,13 +100,16 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
    */
   readonly onFocusWithin?: (event: DirectStateEvent) => void;
   readonly onBlurWithin?: (event: DirectStateEvent) => void;
-  /** An `input` or `textarea` reports its new text as a string. */
+  /**
+   * An `input` or `textarea` reports its new text as a string, on each edit. `onInput` is the same
+   * report; with both, each runs once per edit, `onInput` first.
+   */
   readonly onChange?: (value: string) => void;
   readonly onInput?: (value: string) => void;
   readonly onSubmit?: (event: HtmlSubmitEvent) => void;
   readonly onMouseEnter?: (event: DirectStateEvent) => void;
   readonly onMouseLeave?: (event: DirectStateEvent) => void;
-  /** The same events as `onMouseEnter` and `onMouseLeave`. */
+  /** The same events as `onMouseEnter` and `onMouseLeave`; with both names, the mouse one runs first. */
   readonly onHoverStart?: (event: DirectStateEvent) => void;
   readonly onHoverEnd?: (event: DirectStateEvent) => void;
   /** A pointer press goes to the nearest element at or above the hit one with any pointer handler, which captures the pointer until release. */

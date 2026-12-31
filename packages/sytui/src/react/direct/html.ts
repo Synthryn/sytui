@@ -151,7 +151,10 @@ function barOf(props: Props, meter: boolean): Props {
   };
 }
 
-/** DOM names for what the host already calls something else; the host name wins when both are written. */
+/**
+ * DOM names for what the host already calls something else. Two handlers written both run, the DOM
+ * name first; of two values the host name wins.
+ */
 const RENAMED: ReadonlyMap<string, string> = new Map([
   ["onClick", "onPress"],
   ["onMouseEnter", "onHoverStart"],
@@ -160,15 +163,16 @@ const RENAMED: ReadonlyMap<string, string> = new Map([
   ["disabled", "isDisabled"],
 ]);
 
-/** `onClick` then `onPress`, both on the one press; neither a throw nor a promise of the first holds the second back. */
-function clickThenPress(props: Props): (event: unknown) => void {
-  const onClick = props.onClick as (event: unknown) => unknown;
-  const onPress = props.onPress as (event: unknown) => unknown;
+/** `first` then `second` on one event; neither a throw nor a promise of the first holds the second back. */
+function inOrder(
+  first: (event: unknown) => unknown,
+  second: (event: unknown) => unknown,
+): (event: unknown) => void {
   return (event) => {
     try {
-      watchHandlerResult(onClick(event));
+      watchHandlerResult(first(event));
     } finally {
-      watchHandlerResult(onPress(event));
+      watchHandlerResult(second(event));
     }
   };
 }
@@ -283,12 +287,19 @@ function lower(
   for (const [name, value] of Object.entries(props)) {
     if (value === undefined || (bar && BAR_PROPS.has(name))) continue;
     const renamed = RENAMED.get(name);
-    if (renamed !== undefined) {
-      if (props[renamed] === undefined) out[renamed] = value;
-    } else out[name] = value;
+    if (renamed === undefined) out[name] = value;
+    else if (props[renamed] === undefined) out[renamed] = value;
   }
-  if (typeof props.onClick === "function" && typeof props.onPress === "function") {
-    out.onPress = clickThenPress(props);
+  // After the loop, which writes the host's own name as it meets it.
+  for (const [dom, host] of RENAMED) {
+    const first = props[dom];
+    const second = props[host];
+    if (typeof first === "function" && typeof second === "function") {
+      out[host] = inOrder(
+        first as (event: unknown) => unknown,
+        second as (event: unknown) => unknown,
+      );
+    }
   }
   if (bar) Object.assign(out, barOf(props, type === "meter"));
   if (type === "input" && isPasswordType(props.type)) out.inputMask = true;
