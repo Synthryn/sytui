@@ -11,6 +11,7 @@ out="$root/dist/release-dry-run"
 rm -rf "$out"
 node "$root/scripts/release/npm-stage.mjs" natives --out="$out"
 node "$root/scripts/release/npm-stage.mjs" main --out="$out"
+node "$root/scripts/release/npm-stage.mjs" showcase --out="$out"
 mounts=(-v "$root:/src:ro" -v "$out:/packages:ro")
 verify=(/src/scripts/release/npm-stage.mjs verify --out=/packages)
 

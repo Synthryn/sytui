@@ -101,7 +101,7 @@ const REQUIRED_SHOWCASE_RELEASE_SCRIPTS = Object.freeze({
     "format:check": "oxfmt --check src test scripts",
     test: "pnpm run build && pnpm run test:unit && pnpm run test:pty",
     "test:unit":
-      "vitest run --config vitest.config.ts && node --test --test-timeout=300000 test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
+      "vitest run --config vitest.config.ts && node --test --test-timeout=300000 test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs test/packed-files.test.mjs",
     "test:pty": "pnpm run pty",
   }),
 });

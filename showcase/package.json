@@ -55,7 +55,7 @@
     "pack:install:node": "node test/packed-install-smoke.mjs node",
     "pack:install:bun": "bun test/packed-install-smoke.mjs bun",
     "test": "pnpm run build && pnpm run test:unit && pnpm run test:pty",
-    "test:unit": "vitest run --config vitest.config.ts && node --test --test-timeout=300000 test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
+    "test:unit": "vitest run --config vitest.config.ts && node --test --test-timeout=300000 test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs test/packed-files.test.mjs",
     "test:pty": "pnpm run pty",
     "lint": "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test scripts",
     "format": "oxfmt --write src test scripts",
