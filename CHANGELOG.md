@@ -383,6 +383,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Charts start bars and areas at zero, place series side by side, hang negative bars, label ticks evenly and no longer paint over axes; series differ in colour and mark on cells.
 - `DiffView` reads quoted file names, shows renames, binaries and a changed last line break, marks cut lines and draws long edits faster; `Markdown` keeps streamed tables and links equal to the finished text, wraps long words, keeps columns, stacked rows and right-to-left cells apart, and lets `copy` keep data attributes and `aria-label`.
 - `VirtualFeed` keeps a reader where they scroll. A scroll closes a tooltip that left the view, and arrow keys keep their focus under a resting pointer.
+- A list that follows its end, or a box you have scrolled, keeps its place when the terminal reports its cell size or graphics after the app has started, or when they change later.
 - The type error for `onClick` on list, menu and tab items names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
 
