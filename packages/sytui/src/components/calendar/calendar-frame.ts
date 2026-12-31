@@ -108,7 +108,11 @@ export function CalendarFrame<State extends AnyCalendarState>(
       createElement(Provider, {
         values: [
           provide(stateContext, state),
-          provide(HeadingContext, { children: title }),
+          provide(HeadingContext, {
+            children: title,
+            // A disabled calendar mutes its month with its days.
+            ...(state.isDisabled ? { className: "text-muted-foreground" } : {}),
+          }),
           provide(TextContext, {
             slots: {
               [DEFAULT_SLOT]: {},

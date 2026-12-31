@@ -54,7 +54,7 @@ const CALENDAR_GRID_BODY_CLASS_NAME = "flex flex-col";
 /** One day column: a square of five cells by three rows (a cell is 8px by 16px), so the one-row number sits centred. */
 const CALENDAR_HEADER_CELL_CLASS_NAME = "flex flex-col items-stretch w-[5ch] text-muted-foreground";
 const CALENDAR_CELL_CLASS_NAME =
-  "flex flex-col items-stretch justify-center w-[5ch] rounded-md text-foreground data-[today]:bg-accent data-[today]:text-accent-foreground data-[outside-month]:text-muted-foreground data-[band-middle]:rounded-none data-[band-middle]:bg-accent data-[band-middle]:text-accent-foreground data-[band-start]:rounded-r-none data-[band-end]:rounded-l-none data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[unavailable]:text-muted-foreground data-[unavailable]:line-through data-[disabled]:text-muted-foreground data-[disabled]:data-[held]:bg-muted data-[disabled]:data-[held]:font-bold data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[selected]:data-[invalid]:bg-destructive data-[selected]:data-[invalid]:text-destructive-foreground data-[invalid]:data-[unavailable]:text-destructive-foreground data-[invalid]:data-[disabled]:bg-transparent data-[invalid]:data-[disabled]:text-muted-foreground data-[today]:data-[hovered]:bg-hover data-[today]:data-[hovered]:text-foreground data-[today]:data-[pressed]:bg-secondary data-[today]:data-[pressed]:text-secondary-foreground data-[today]:data-[selected]:bg-primary data-[today]:data-[selected]:text-primary-foreground data-[readonly]:data-[selected]:bg-secondary data-[readonly]:data-[selected]:text-secondary-foreground data-[today]:data-[readonly]:data-[selected]:bg-secondary data-[today]:data-[readonly]:data-[selected]:text-secondary-foreground data-[readonly]:data-[selected]:data-[invalid]:bg-destructive data-[readonly]:data-[selected]:data-[invalid]:text-destructive-foreground";
+  "flex flex-col items-stretch justify-center w-[5ch] rounded-md text-foreground data-[today]:bg-accent data-[today]:text-accent-foreground data-[outside-month]:text-muted-foreground data-[band-middle]:rounded-none data-[band-middle]:bg-accent data-[band-middle]:text-accent-foreground data-[band-start]:rounded-r-none data-[band-end]:rounded-l-none data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[chosen]:bg-primary data-[chosen]:text-primary-foreground data-[unavailable]:text-muted-foreground data-[unavailable]:line-through data-[disabled]:text-muted-foreground data-[disabled]:data-[held]:bg-muted data-[disabled]:data-[held]:font-bold data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[selected]:data-[invalid]:bg-destructive data-[selected]:data-[invalid]:text-destructive-foreground data-[invalid]:data-[unavailable]:text-destructive-foreground data-[invalid]:data-[disabled]:bg-transparent data-[invalid]:data-[disabled]:text-muted-foreground data-[today]:data-[hovered]:bg-hover data-[today]:data-[hovered]:text-foreground data-[today]:data-[pressed]:bg-secondary data-[today]:data-[pressed]:text-secondary-foreground data-[today]:data-[chosen]:bg-primary data-[today]:data-[chosen]:text-primary-foreground data-[readonly]:data-[chosen]:bg-secondary data-[readonly]:data-[chosen]:text-secondary-foreground data-[readonly]:data-[band-middle]:bg-muted data-[readonly]:data-[band-middle]:text-foreground data-[today]:data-[readonly]:data-[chosen]:bg-secondary data-[today]:data-[readonly]:data-[chosen]:text-secondary-foreground data-[readonly]:data-[selected]:data-[invalid]:bg-destructive data-[readonly]:data-[selected]:data-[invalid]:text-destructive-foreground";
 /**
  * Keyboard focus on cells fills the day: a ring round it would be cut by the days beside it. The
  * `selected` pairs keep a chosen day's focus from being painted over by its own fill.
@@ -330,12 +330,16 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   const isSelected = state.isSelected(date);
   const isSelectable = !isDisabled && !isUnavailable;
   const range = isRangeState(state) ? (state.highlightedRange ?? state.value) : null;
-  const rangeStart = range !== null && isSelected && isSameDay(date, range.start);
-  const rangeEnd = range !== null && isSelected && isSameDay(date, range.end);
   // An unavailable selection is not shown selected, so invalidity follows the value, not `isSelected`.
   const holdsValue = isRangeState(state)
     ? range !== null && date.compare(range.start) >= 0 && date.compare(range.end) <= 0
     : state.value !== null && isSameDay(state.value, date);
+  const rangeStart = range !== null && isSelected && isSameDay(date, range.start);
+  const rangeEnd = range !== null && isSelected && isSameDay(date, range.end);
+  const banded = range !== null && (isSelected || (state.isDisabled && holdsValue));
+  const bandStart = banded && isSameDay(date, range.start);
+  const bandEnd = banded && isSameDay(date, range.end);
+  const bandMiddle = banded && !bandStart && !bandEnd;
   const isTabStop = !isOutsideMonth && isSameDay(date, state.focusedDate);
 
   const { hoverProps, isHovered } = useHover({
@@ -417,10 +421,13 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
       // A disabled calendar selects nothing, so the day holding its value is marked apart.
       "data-held": flag(state.isDisabled && holdsValue),
       "data-readonly": flag(state.isReadOnly),
-      // A range reads as one band: its ends are rounded outward, the days between are square.
-      "data-band-start": flag(rangeStart && !rangeEnd),
-      "data-band-end": flag(rangeEnd && !rangeStart),
-      "data-band-middle": flag(range !== null && isSelected && !rangeStart && !rangeEnd),
+      // A range reads as one band: its ends are rounded outward, the days between are square. A
+      // disabled calendar selects nothing and still shows the band of its value.
+      "data-band-start": flag(bandStart && !bandEnd),
+      "data-band-end": flag(bandEnd && !bandStart),
+      "data-band-middle": flag(bandMiddle),
+      // The days that take the fill of a choice: the days between the ends of a range take the band's.
+      "data-chosen": flag(isSelected && !bandMiddle),
       "data-selection-start": flag(rangeStart),
       "data-selection-end": flag(rangeEnd),
       ...hoverProps,
