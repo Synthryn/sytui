@@ -10,12 +10,7 @@ import type { NativeLoaderOptions } from "./host/native-public-types.ts";
 import type { DirectInputHooks, DirectStyleNodes } from "./direct-event-types.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
 import type { FrameProfiler } from "./profile/index.ts";
-import type {
-  RenderContext,
-  StyleEnvironment,
-  SytuiTheme,
-  UIElement,
-} from "./public-types.ts";
+import type { RenderContext, StyleEnvironment, SytuiTheme, UIElement } from "./public-types.ts";
 
 /** What the running application tells its direct React source once the host exists. */
 export interface DirectHostBindings {

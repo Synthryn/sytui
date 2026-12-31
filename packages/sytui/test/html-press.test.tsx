@@ -46,10 +46,7 @@ describe("onClick and onPress on one element", () => {
         >
           one
         </button>
-        <button
-          onClick={rejecting}
-          onPress={() => calls.push("after reject")}
-        >
+        <button onClick={rejecting} onPress={() => calls.push("after reject")}>
           two
         </button>
       </div>,

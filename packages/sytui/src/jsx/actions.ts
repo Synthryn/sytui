@@ -26,7 +26,6 @@ export const MAX_ACTION_LEASES = 4_096;
 const COMMAND_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 export const MAX_ACTION_LINK_DISPLAY_LENGTH = 4_096;
 
-
 export function actionPointerForInvocation(
   pointer: PointerEventMetadata | undefined,
 ): SytuiActionPointerMetadata | undefined {
@@ -393,7 +392,9 @@ export class UIActionRegistry {
   }
 }
 
-function actionLinkForNode(node: SceneSnapshot["nodes"][number]): SytuiActionLinkMetadata | undefined {
+function actionLinkForNode(
+  node: SceneSnapshot["nodes"][number],
+): SytuiActionLinkMetadata | undefined {
   const semantics = node.semantics;
   if (semantics?.role !== "link") return undefined;
   const uri = semantics.value;

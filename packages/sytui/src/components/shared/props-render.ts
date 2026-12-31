@@ -98,8 +98,7 @@ export function composeRenderProps<T, U, V extends T>(
   value: T extends unknown ? T | ((renderProps: U) => V) : never,
   wrap: (prevValue: T, renderProps: U) => V,
 ): (renderProps: U) => V {
-  return (renderProps) =>
-    wrap(resolveRenderProp<T, U>(value, renderProps), renderProps);
+  return (renderProps) => wrap(resolveRenderProp<T, U>(value, renderProps), renderProps);
 }
 
 export interface UseRenderPropsInput<Values extends RenderValues> {

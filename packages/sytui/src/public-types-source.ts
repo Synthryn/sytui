@@ -1,6 +1,12 @@
 import type { UIElement, UIElementKind, UIPropValue } from "./jsx/index.ts";
 
-export type { AppRenderContext, RenderContext, UIChild, UIElement, UIViewport } from "./jsx/index.ts";
+export type {
+  AppRenderContext,
+  RenderContext,
+  UIChild,
+  UIElement,
+  UIViewport,
+} from "./jsx/index.ts";
 
 export type SytuiUIElementKind = UIElementKind;
 export type SytuiUIPropValue = UIPropValue;

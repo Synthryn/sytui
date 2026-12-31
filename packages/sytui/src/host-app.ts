@@ -496,19 +496,16 @@ export function createSourceAppInternal<State>(
       onNativeResize: (columns, rows) => nativeResize?.(columns, rows),
       textSelection,
     });
-    adoptInteraction(interactionState, interactionAssembly.publicInteraction, source.direct);
-    const acceptedCommit = directCommit(
-      source.direct,
-      options.inline,
-      interactionAssembly.publicInteraction,
-    );
+    const interaction = interactionAssembly.publicInteraction;
+    adoptInteraction(interactionState, interaction, source.direct);
+    const acceptedCommit = directCommit(source.direct, options.inline, interaction);
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
       configuredDimensions: hasExplicitViewport(advanced, render) ? terminalDimensions : undefined,
       dimensions,
       terminalDimensions,
-      interaction: interactionAssembly.publicInteraction,
+      interaction,
       interactionLifecycle,
       interactionOptions: interactionAssembly.interactionOptions,
       interactionSurface: interactionAssembly.interactionSurface,
@@ -522,7 +519,7 @@ export function createSourceAppInternal<State>(
         source.direct,
         () => interactionState.current?.artifacts,
         acceptedCommit.onAcceptedAppliedCommit,
-        interactionAssembly.publicInteraction,
+        interaction,
         options.nativeSettings?.pixelLayout,
       ),
 
