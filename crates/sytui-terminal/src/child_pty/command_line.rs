@@ -28,12 +28,17 @@ pub(super) fn program_extensions(path_extensions: Option<&str>) -> Vec<String> {
 
 /// The file `name` stands for. A name with a separator or a drive is a path from `directory`; any
 /// other is looked up in the absolute directories of `search`, never in the current one.
+///
+/// `C:tool.exe` is refused: Windows would look for it in this process's own folder on that drive.
 pub(super) fn find_program(
     name: &str,
     directory: &Path,
     search: impl IntoIterator<Item = PathBuf>,
     extensions: &[String],
 ) -> Option<PathBuf> {
+    if matches!(name.as_bytes(), [_, b':', rest @ ..] if !matches!(rest, [b'/' | b'\\', ..])) {
+        return None;
+    }
     let has_extension = Path::new(name).extension().is_some();
     let named_by_path = name.contains(['/', '\\', ':']);
     let find_in = |directory: &Path| {

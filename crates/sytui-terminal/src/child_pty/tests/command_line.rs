@@ -170,6 +170,18 @@ fn a_program_is_found_as_the_windows_shell_finds_it() {
     assert_eq!(find(script.to_str().expect("path")), Some(script));
 }
 
+/// Windows would look for such a name in this process's own folder on the drive. Elsewhere it is an
+/// ordinary file name, so there a file shows that the name itself is refused.
+#[cfg(not(windows))]
+#[test]
+fn a_drive_without_a_root_is_refused() {
+    let folder = Folder::with("drive", &["C:tool.exe"]);
+    let extensions = program_extensions(None);
+    for name in ["C:tool.exe", "C:tool", "C:"] {
+        assert_eq!(find_program(name, &folder.0, [], &extensions), None, "{name}");
+    }
+}
+
 #[test]
 fn the_current_directory_is_searched_only_when_named() {
     // Tests run in the crate's folder.

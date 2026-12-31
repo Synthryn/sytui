@@ -14,7 +14,8 @@ use std::thread;
 use std::time::Duration;
 
 use sytui_terminal::{
-    ChildPty, ChildPtyError, ChildPtyOptions, ChildPtyState, ChildScreenView, TerminalSize,
+    ChildPty, ChildPtyError, ChildPtyOptions, ChildPtySpawner, ChildPtyState, ChildScreenView,
+    ConptyChildPtySpawner, TerminalSize,
 };
 
 /// 20 s in 10 ms parks; the child tasks run on their own threads, so parking only paces the loop.
@@ -152,6 +153,13 @@ fn a_program_that_does_not_exist_is_reported() {
         let error = ChildPty::spawn(program(name, &[])).map(|_| ()).expect_err("no such program");
         assert_eq!(error, ChildPtyError::Spawn(ErrorKind::NotFound), "{name}");
     }
+}
+
+#[test]
+fn the_spawner_itself_refuses_an_argument_windows_would_cut() {
+    let options = program("cmd", &["/d", "/c", "echo one\0two"]);
+    let refused = ConptyChildPtySpawner.spawn(&options.command, options.size).map(|_| ());
+    assert_eq!(refused, Err(ChildPtyError::InvalidCommand));
 }
 
 #[test]

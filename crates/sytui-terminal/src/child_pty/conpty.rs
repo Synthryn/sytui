@@ -40,6 +40,7 @@ impl ChildPtySpawner for ConptyChildPtySpawner {
         command: &ChildPtyCommand,
         size: TerminalSize,
     ) -> Result<ChildPtyParts, ChildPtyError> {
+        command.validate()?;
         let conpty = ConptyApi::load().ok_or(ChildPtyError::UnsupportedPlatform {
             platform: "windows",
             capability: "ConPTY (Windows 10 version 1809 or newer)",
