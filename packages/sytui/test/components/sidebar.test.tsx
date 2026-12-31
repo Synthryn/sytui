@@ -296,7 +296,9 @@ describe("Sidebar", () => {
     // No reference points at an element that is not there.
     const published = publishedProps();
     const ids = new Set(published.map((props) => props["id"]));
-    const references = published.flatMap((props) => props["aria-labelledby"] ?? []);
+    const references = published
+      .map((props) => props["aria-labelledby"])
+      .filter((id) => id !== undefined);
     expect(references).toHaveLength(2);
     expect(references.filter((id) => !ids.has(id))).toEqual([]);
   });
