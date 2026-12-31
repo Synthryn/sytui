@@ -25,7 +25,7 @@ const STOP = new RegExp(String.raw`\u001b\]7777;([^\u0007]*)\u0007|\u001b\[\?202
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 /** What the boxes show before the terminal answers, in every frame after it, and the child's verdict. */
-async function drawWithLateAnswers() {
+async function drawWithLateAnswers(items, target) {
   const directory = createOwnedDirectory("sytui-late-answer-");
   const gate = join(directory, "graphics");
   // A multiplexer, SSH or a forced renderer would select the cell route.
@@ -42,7 +42,14 @@ async function drawWithLateAnswers() {
       rows: ROWS,
       name: "xterm-kitty",
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: { ...env, TERM: "xterm-kitty", COLORTERM: "truecolor", SYTUI_TEST_PHASE_GATE: gate },
+      env: {
+        ...env,
+        TERM: "xterm-kitty",
+        COLORTERM: "truecolor",
+        SYTUI_TEST_PHASE_GATE: gate,
+        SYTUI_TEST_ITEMS: String(items),
+        SYTUI_TEST_TARGET: String(target),
+      },
     },
   );
   const responder = createProbeResponder({
@@ -105,16 +112,38 @@ async function drawWithLateAnswers() {
   }
 }
 
-test("a late answer of the terminal moves no scrolled box", { skip }, async () => {
-  const { before, frames, verdict } = await drawWithLateAnswers();
-  const column = (name) => before.flat().filter((text) => text.startsWith(`${name} `));
-  // Every box stands where only the layout can have put it.
-  assert.equal(column("tail").at(-1), "tail 29.3");
-  assert.equal(column("middle")[0], "middle 10.0");
-  assert.equal(column("plain")[0], "plain 6.0");
-  assert.equal(column("reversed").at(-1), "reversed 0.3");
-  assert.equal(column("read")[0], "read 9.0");
-  assert.ok(frames.length > 1, "the app drew nothing after the answers");
-  for (const frame of frames) assert.deepEqual(frame, before);
-  assert.equal(verdict, "done:true");
-});
+const LISTS = [
+  {
+    name: "of 30 items, one row each",
+    items: 30,
+    target: 10,
+    stand: { tail: "tail 29.3", read: "read 9.0", plain: "plain 6.0", reversed: "reversed 0.3" },
+  },
+  {
+    // A feed mounts a part of these, measures it, and lets go of what is far away.
+    name: "of 500 items, one to five rows each",
+    items: 500,
+    target: 250,
+    stand: { tail: "tail 499.6", read: "read 493.0", plain: "plain 2.2", reversed: "reversed 0.3" },
+  },
+];
+
+for (const { name, items, target, stand } of LISTS)
+  test(`a late answer of the terminal moves no scrolled box: lists ${name}`, { skip }, async () => {
+    const { before, frames, verdict } = await drawWithLateAnswers(items, target);
+    const column = (box) => before.flat().filter((text) => text.startsWith(`${box} `));
+    // Every box stands where only the layout can have put it.
+    assert.deepEqual(
+      {
+        tail: column("tail").at(-1),
+        read: column("read")[0],
+        plain: column("plain")[0],
+        reversed: column("reversed").at(-1),
+      },
+      stand,
+    );
+    assert.equal(column("middle")[0], `middle ${target}.0`);
+    assert.ok(frames.length > 1, "the app drew nothing after the answers");
+    for (const frame of frames) assert.deepEqual(frame, before);
+    assert.equal(verdict, "done:true");
+  });

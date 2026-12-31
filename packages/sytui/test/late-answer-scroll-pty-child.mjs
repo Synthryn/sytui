@@ -5,7 +5,10 @@ import { createElement as h, createRef, useEffect, useState } from "react";
 import { run, VirtualFeed } from "@synthryn/sytui";
 import { until } from "./support/until.mjs";
 
-const COUNT = 30;
+const COUNT = Number(process.env.SYTUI_TEST_ITEMS);
+const TARGET = Number(process.env.SYTUI_TEST_TARGET);
+/** The rows of an item before it grows: one each in the short list, one to five in the long one. */
+const rowsOf = (index) => (COUNT > 100 ? 1 + ((index * 7) % 5) : 1);
 const items = Array.from({ length: COUNT }, (_, index) => index);
 const refs = Object.fromEntries(
   ["tail", "middle", "read", "plain", "reversed"].map((name) => [name, createRef()]),
@@ -22,7 +25,8 @@ function Feed({ name, tall, position, grown }) {
     items,
     getKey: (index) => index,
     initialPosition: position,
-    renderItem: (index) => h("div", null, lines(name, index, index === tall ? grown : 1)),
+    renderItem: (index) =>
+      h("div", null, lines(name, index, rowsOf(index) + (index === tall ? grown : 0))),
   });
 }
 
@@ -34,21 +38,21 @@ function Box({ name, tall, grown, className }) {
       h(
         "div",
         { key: index, className: "shrink-0" },
-        lines(name, index, index === tall ? grown : 1),
+        lines(name, index, rowsOf(index) + (index === tall ? grown : 0)),
       ),
     ),
   );
 }
 
 function App() {
-  const [grown, setGrown] = useState(1);
+  const [grown, setGrown] = useState(0);
   useEffect(() => void (grow = setGrown), []);
   return h(
     "div",
     { className: "flex w-full h-full" },
     h(Feed, { name: "tail", tall: COUNT - 1, position: "tail", grown }),
-    h(Feed, { name: "middle", tall: 8, position: "start", grown }),
-    h(Feed, { name: "read", tall: 7, position: "tail", grown }),
+    h(Feed, { name: "middle", tall: TARGET - 2, position: "start", grown }),
+    h(Feed, { name: "read", tall: COUNT - 23, position: "tail", grown }),
     h(Box, { name: "plain", tall: 2, grown, className: "flex-col" }),
     h(Box, { name: "reversed", tall: 0, grown, className: "flex-col-reverse" }),
     // Its picture tells the parent that the app has moved to graphics.
@@ -88,12 +92,12 @@ await until(
   () => refs.tail.current?.isAtTail() && refs.plain.current?.getScroll() !== null,
 );
 await settled();
-refs.middle.current.scrollToIndex(10, "start");
+refs.middle.current.scrollToIndex(TARGET, "start");
 refs.read.current.scrollBy(-9);
 refs.plain.current.scrollTo(6);
 await settled();
 // Above the rows on screen, and at the newest one: layout moves the boxes, nobody asks for it.
-grow(4);
+grow(3);
 await settled();
 mark("drawn");
 await until(signal, () => existsSync(process.env.SYTUI_TEST_PHASE_GATE));
