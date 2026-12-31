@@ -394,6 +394,17 @@ describe("samples", () => {
 });
 
 describe("the wait for the terminal's answer", () => {
+  it("says that it is starting while the terminal has not answered", async () => {
+    const view = await render(
+      <AfterProof asked="kitty">
+        <span>page</span>
+      </AfterProof>,
+      { renderer: "kitty" },
+    );
+    expect(view.frame()).toContain("Starting the showcase");
+    await view.unmount();
+  });
+
   it("ends without drawing a page that is already shown again", async () => {
     let draws = 0;
     const Page = (): ReactElement => {
