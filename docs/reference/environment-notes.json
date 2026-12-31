@@ -183,7 +183,7 @@
     "TMUX": {
       "values": "non-empty",
       "default": "unset",
-      "effect": "Marks a tmux session; Kitty graphics there need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`."
+      "effect": "Marks a tmux session until the terminal's version reply says that it is not tmux (a window opened from a tmux shell only inherits the variable). Kitty graphics behind tmux need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`."
     },
     "TMUX_PANE": {
       "values": "tmux pane id, such as `%3`",
