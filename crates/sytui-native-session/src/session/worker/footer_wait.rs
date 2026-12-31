@@ -2,8 +2,8 @@
 //!
 //! Nothing is drawn on the footer before they are in. A frame waits a moment and then runs without
 //! being written. Prints and changes of the height wait until the answers come or are given up; the
-//! frames behind them run meanwhile, as the host reads no further input, and so no answer, while a
-//! key waits for its frame.
+//! frames and the input behind them run meanwhile, as the host reads no further input, and so no
+//! answer, while a key waits for its frame or anything it has read waits for its turn.
 
 use std::collections::VecDeque;
 
@@ -29,13 +29,17 @@ pub(super) fn gate_on_footer_size(
         return CursorGate::Run;
     }
     let frames_wait = terminal.footer_holds_frame();
+    let mut behind_frame = false;
     for (index, queued) in work.iter().enumerate() {
         match queued {
             PendingWork::Resize { .. } => return CursorGate::Prefer(index),
             PendingWork::Input(input) if is_size_answer(&input.record.event) => {
                 return CursorGate::Prefer(index);
             }
+            // What was read after a frame was made is for that frame.
+            PendingWork::Input(_) if !behind_frame => return CursorGate::Prefer(index),
             PendingWork::Commit(_) if !frames_wait => return CursorGate::Prefer(index),
+            PendingWork::Commit(_) => behind_frame = true,
             // Everything before it has its turn first, and a lent terminal answers nothing.
             PendingWork::TerminalControl {
                 command: NativeTerminalControl::Suspend { .. }, ..
@@ -61,7 +65,7 @@ mod tests {
     use sytui_terminal::ProbeGeneration;
 
     use super::super::super::types::SplitFooterOp;
-    use super::super::cursor_wait::tests::{commit, reply};
+    use super::super::cursor_wait::tests::{commit, input, reply};
     use super::*;
     use crate::terminal::{SplitFooterSettings, split_footer::tests::answer};
 
@@ -99,6 +103,26 @@ mod tests {
                 let answer = reply(InputReplyKind::Csi, command);
                 assert!(matches!(gate(&terminal, [waiting, answer]), CursorGate::Prefer(1)));
             }
+        }
+    }
+
+    /// Somebody types, or the terminal reports its colour scheme with a resize as Ghostty does.
+    #[test]
+    fn input_never_waits_behind_a_print_for_an_answer_the_host_does_not_read() {
+        for bytes in ["a", "\x1b[A", "\x1b[<0;3;4M", "\x1b[200~text\x1b[201~", "\x1b[?997;2n"] {
+            let mut terminal = asked();
+            let read = || {
+                let mut parser = sytui_terminal::InputParser::new();
+                input(parser.feed(bytes.as_bytes(), 1).events.remove(0).event)
+            };
+            for work in [vec![print(), read()], vec![print(), read(), commit()]] {
+                assert!(matches!(gate(&terminal, work), CursorGate::Prefer(1)), "{bytes:?}");
+            }
+            // It was read after that frame was made, and a frame waits only for a moment.
+            let after_frame = || [print(), commit(), read()];
+            assert!(matches!(gate(&terminal, after_frame()), CursorGate::Wait), "{bytes:?}");
+            terminal.pass_time_for_test(20);
+            assert!(matches!(gate(&terminal, after_frame()), CursorGate::Prefer(1)), "{bytes:?}");
         }
     }
 
