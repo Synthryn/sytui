@@ -3987,7 +3987,7 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
     readonly style?: UICommonProps["style"] | (CSSProperties & {
         readonly [name: `--${string}`]: string | number | undefined;
     });
-    readonly onAction?: UIActionHandler;
+    readonly onAction?: "SyTUI calls no onAction on an element: use onClick, or useAction";
     readonly hidden?: boolean;
     readonly disabled?: boolean;
     readonly autoFocus?: boolean;
@@ -6667,7 +6667,7 @@ export type ReactIntrinsicProps<Props> = Omit<Props, "children" | "style"> & {
     } ? Style : never) | (CSSProperties & {
         readonly [name: `--${string}`]: string | number | undefined;
     });
-    readonly onAction?: UIActionHandler;
+    readonly onAction?: HtmlIntrinsicElements["div"]["onAction"];
     readonly children?: ReactNode;
     readonly key?: Key;
 };
