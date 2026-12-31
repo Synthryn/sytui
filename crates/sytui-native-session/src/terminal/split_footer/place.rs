@@ -734,8 +734,10 @@ impl SplitFooter {
 
     /// Whether a footer that is found again goes to the foot of the screen, with what it leaves free
     /// above it.
-    pub(super) const fn stays_at_the_foot(&self) -> bool {
-        !self.settings.anchor_cursor && !self.settings.rebuilds
+    pub(super) fn stays_at_the_foot(&self) -> bool {
+        // One whose lines are written again waits for them where it is, but in `WezTerm` only the foot
+        // leads back to a text cursor in the first column.
+        !self.settings.anchor_cursor && (!self.settings.rebuilds || self.reflow == Reflow::WezTerm)
     }
 
     /// Put the footer on screen, or take up its new position after the terminal changed size.

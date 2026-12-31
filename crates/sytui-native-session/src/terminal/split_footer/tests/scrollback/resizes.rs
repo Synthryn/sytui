@@ -241,6 +241,31 @@ fn rows_laid_out_again_after_both_sizes_changed_are_there_once() {
     }
 }
 
+/// The text cursor is in an empty field in the first column, and the lines above are written again
+/// at each width. `WezTerm` has moved the cursor one row up when it reads the print.
+#[test]
+fn a_print_before_the_lines_are_written_again_keeps_them_all_in_wezterm() {
+    for shell in STARTS {
+        let mut inline = Inline::new(false, shell, Emulated::WezTerm);
+        inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
+        inline.caret_column = 1;
+        inline.write(2);
+        inline.paint(3, Some(2));
+        for (columns, untold) in [(24, 39), (20, 36), (30, 18)] {
+            inline.resize(columns, ROWS);
+            inline.paint(3, Some(2));
+            inline.write(1);
+            inline.paint(3, Some(2));
+            inline.rest();
+            inline.screen.resize(untold, ROWS);
+            inline.write(1);
+            inline.resize(untold, ROWS);
+            inline.paint(3, Some(2));
+            assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
+        }
+    }
+}
+
 #[test]
 fn a_shell_starts_below_a_footer_that_was_wrapped_before_it_was_left() {
     each(|inline| {
