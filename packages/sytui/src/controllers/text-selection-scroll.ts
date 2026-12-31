@@ -5,6 +5,9 @@ import {
   type TextSelectionPoint,
   type TextSelectionRange,
 } from "./text-selection-snapshot.ts";
+import { followRows, MAX_KEPT_ROWS, type FollowedRows } from "./text-selection-follow.ts";
+import { noProgress, PATIENCE, type HeldFrame } from "./text-selection-progress.ts";
+import { readSources, rowsInside, type KeptRow } from "./text-selection-rows.ts";
 import { readySelectionFrame, type TextSelectionRuntime } from "./text-selection-state.ts";
 
 /** A scroll area's visible content box on screen, and how far it is scrolled. */
@@ -22,33 +25,40 @@ export interface TextSelectionScroller {
   /** The innermost area with rows to scroll under a cell. */
   at(point: TextSelectionPoint): TextSelectionScrollArea | null;
   area(node: string): TextSelectionScrollArea | null;
-  scrollTo(node: string, offset: number): void;
+  /** Scrolls by rows from wherever the next frame finds the area: what it holds can move meanwhile. */
+  scrollBy(node: string, rows: number): void;
 }
 
 /**
- * A drag that has scrolled its area. Its ends are kept in content rows, and every row the area has
- * shown is kept, so the copied text covers what has left the screen.
+ * A drag held past the edge of its scroll area. The rows it covers are kept as they were drawn,
+ * because the text they came from can change, move or be unmounted once it has left the screen.
+ * They are told apart by their text, never by the scroll offset: content above can change height.
  */
-export interface ScrolledSelection {
-  readonly rows: Map<number, TextSelectionFrame["spans"][number][]>;
-  readonly anchor: TextSelectionPoint;
-  focus: TextSelectionPoint;
-  /** The offset the current frame was drawn at. */
-  offset: number;
-  /** The offset asked for and not yet drawn. */
-  asked: number;
-  pending: TextSelectionFrame | null;
+export interface ScrolledSelection extends FollowedRows {
+  readonly focus: Readonly<{ row: KeptRow; column: number }>;
   /** The part on screen: the state's selection while this still applies to it. */
-  screen: TextSelectionRange;
+  readonly screen: TextSelectionRange;
   readonly columns: number;
   readonly unicodeProfile: TextSelectionFrame["unicodeProfile"];
 }
 
 const MAX_STEP = 3;
 
+/** Which edge of the area the pointer is held past: 1 for the lower, -1 for the upper, else 0. */
+function edgeAt(
+  pointer: TextSelectionPoint,
+  area: TextSelectionScrollArea,
+  frame: TextSelectionFrame,
+): -1 | 0 | 1 {
+  const bottom = area.row + area.height;
+  // A terminal cannot report a pointer past its own edge: its last row stands for it.
+  if (pointer.row >= bottom || (pointer.row === frame.rows - 1 && bottom === frame.rows)) return 1;
+  return pointer.row < area.row || (pointer.row === 0 && area.row === 0) ? -1 : 0;
+}
+
 /**
- * Scrolls the pressed area one step toward a pointer held outside it. False when there is nothing
- * left to do: the pointer is inside, the area is at its end, or the drag is over.
+ * Scrolls the pressed area one step toward a pointer held outside it. False when the drag is over
+ * or never left the area; at the end of the area it stays true, for more can arrive there.
  */
 export function stepSelectionScroll(
   state: TextSelectionRuntime,
@@ -63,51 +73,102 @@ export function stepSelectionScroll(
   const frame = state.frame;
   const area = scroller.area(state.dragArea);
   if (frame === null || area === null) return false;
+  const edge = edgeAt(pointer, area, frame);
+  if (state.scrolled === null) {
+    if (edge === 0 || area.max === 0) return false;
+    state.scrolled = startScrolled(state, frame, area);
+    if (state.scrolled === null) return false;
+  }
+  const { progress, scrolled } = state;
+  if (progress.patience > 0) {
+    progress.patience -= 1;
+    return true;
+  }
+  const full = scrolled.away.length >= MAX_KEPT_ROWS;
+  if (edge === 0 || (full && (scrolled.side === "above") === edge > 0)) return true;
   const bottom = area.row + area.height;
-  // A terminal cannot report a pointer past its own edge: its last row stands for it.
-  const below = pointer.row >= bottom || (pointer.row === frame.rows - 1 && bottom === frame.rows);
-  const above = pointer.row < area.row || (pointer.row === 0 && area.row === 0);
-  if (!below && !above) return false;
-  const distance = below ? pointer.row - bottom + 1 : area.row - pointer.row;
-  const step = Math.min(Math.max(1, distance), MAX_STEP, area.height);
-  const target = Math.min(area.max, Math.max(0, area.offset + (below ? step : -step)));
-  if (state.scrolled !== null && state.scrolled.asked !== state.scrolled.offset) return true;
-  if (target === area.offset) return false;
-  state.scrolled ??= startScrolled(state, frame, area);
-  if (state.scrolled === null) return false;
-  state.scrolled.asked = target;
-  scroller.scrollTo(area.node, target);
+  const distance = edge > 0 ? pointer.row - bottom + 1 : area.row - pointer.row;
+  // A row that stays in view shows how far the content moved.
+  const step = Math.min(Math.max(1, distance), MAX_STEP, Math.max(1, scrolled.view.length - 1));
+  const rows = Math.min(area.max, Math.max(0, area.offset + edge * step)) - area.offset;
+  if (rows === 0) return true;
+  progress.asked = rows;
+  progress.patience = PATIENCE;
+  scroller.scrollBy(area.node, rows);
   return true;
 }
 
-/** A frame that arrives during a scrolled drag is read at the next step, when geometry matches it. */
+/** Keeps every frame of a scrolled drag until the geometry that belongs to it is known. */
 export function holdScrolledFrame(
   state: TextSelectionRuntime,
   source: () => TextSelectionFrame | null,
 ): boolean {
   if (!state.dragging || state.scrolled === null) return false;
+  placeHeldFrame(state);
   // Read now: the source may not outlive the next commit.
-  state.scrolled.pending = normalizeFrame(source());
+  const frame = normalizeFrame(source());
+  const { progress } = state;
+  if (frame !== null) progress.sources = readSources(frame, state.source, progress.sources);
+  progress.frames.push({ frame, sources: progress.sources, area: null });
   return true;
 }
 
+/** Gives the last held frame the geometry of its commit, which is accepted after it is delivered. */
+function placeHeldFrame(state: TextSelectionRuntime): void {
+  const last = state.progress.frames.at(-1);
+  if (last !== undefined && state.dragArea !== null)
+    last.area ??= state.scroller?.area(state.dragArea) ?? null;
+}
+
 export function installScrolledFrame(state: TextSelectionRuntime): void {
-  const scrolled = state.scrolled;
-  if (scrolled === null || scrolled.pending === null || state.dragArea === null) return;
-  const area = state.scroller?.area(state.dragArea);
-  const frame = scrolled.pending;
-  scrolled.pending = null;
-  if (frame === null || area === undefined || area === null) return;
+  const { progress } = state;
+  if (state.scrolled === null) return;
+  placeHeldFrame(state);
+  const held = progress.frames.splice(0);
+  let shown = false;
+  for (const next of held) shown = follow(state, next, false) || shown;
+  // Rows that never came back were jumped over: the drag goes on from what is shown now.
+  if (progress.strange !== null && progress.patience === 0)
+    shown = follow(state, progress.strange, true) || shown;
+  if (!shown || state.dragPointer === null) return;
+  const area = state.dragArea === null ? null : state.scroller?.area(state.dragArea);
+  const frame = state.frame;
+  if (area === null || area === undefined || frame === null) return;
+  // The end stays on the edge the area scrolls toward.
+  const edge = edgeAt(state.dragPointer, area, frame);
+  moveScrolled(
+    state,
+    edge === 0
+      ? state.dragPointer
+      : {
+          column: edge > 0 ? area.column + area.width - 1 : area.column,
+          row: edge > 0 ? area.row + area.height - 1 : area.row,
+        },
+  );
+}
+
+/** Takes one frame into the kept rows; false when it shares none with them, unless it `must` be one. */
+function follow(state: TextSelectionRuntime, held: HeldFrame, must: boolean): boolean {
+  const { progress, scrolled } = state;
+  const { frame, area } = held;
+  if (scrolled === null || frame === null || area === null) return false;
+  const shown = rowsInside(frame, area, held.sources);
+  const went = progress.asked === 0 ? area.offset - progress.offset : progress.asked;
+  const next = followRows(scrolled, shown, progress.asked, must ? went : undefined);
+  if (next === null) {
+    if (progress.strange === null) progress.patience = PATIENCE;
+    progress.strange = held;
+    return false;
+  }
+  progress.strange = null;
+  progress.offset = area.offset;
+  if (next.moved !== 0 && next.moved > 0 === progress.asked > 0) {
+    progress.asked = 0;
+    progress.patience = 0;
+  }
+  state.scrolled = { ...scrolled, ...next.rows };
   state.frameSlot = readySelectionFrame(frame);
-  scrolled.offset = area.offset;
-  scrolled.asked = area.offset;
-  keepRows(scrolled, frame, area);
-  // The end stays on the edge the area scrolled toward.
-  const down = scrolled.focus.row >= scrolled.anchor.row;
-  moveScrolled(state, {
-    column: down ? area.column + area.width - 1 : area.column,
-    row: down ? area.row + area.height - 1 : area.row,
-  });
+  return true;
 }
 
 /** Moves the free end of a scrolled drag to a screen cell, held inside the area. */
@@ -116,24 +177,39 @@ export function moveScrolled(state: TextSelectionRuntime, pointer: TextSelection
   const frame = state.frame;
   const area = state.dragArea === null ? null : (state.scroller?.area(state.dragArea) ?? null);
   if (scrolled === null || frame === null || area === null) return;
-  const bottom = area.row + area.height - 1;
+  const top = area.row + scrolled.pinned.length;
+  const bottom = top + scrolled.view.length - 1;
   let { column, row } = pointer;
   if (row > bottom) [column, row] = [area.column + area.width - 1, bottom];
-  else if (row < area.row) [column, row] = [area.column, area.row];
+  else if (row < top) [column, row] = [area.column, top];
   const reached = nearestSelectable(frame, { column, row });
-  if (reached === null) return;
+  const focusRow = reached === null ? undefined : scrolled.view[reached.row - top];
+  if (reached === null || focusRow === undefined) return;
   const unit = selectionAt(frame, reached, "cell", state.wordPolicy);
-  const start = scrolled.anchor;
+  const { anchor, side } = scrolled;
+  const anchorRow = side === "view" ? top + scrolled.view.indexOf(anchor.row) : top;
   const forward =
-    reached.row + scrolled.offset - area.row > start.row ||
-    (reached.row + scrolled.offset - area.row === start.row && reached.column >= start.column);
+    side === "above" ||
+    (side === "view" &&
+      (reached.row > anchorRow ||
+        (reached.row === anchorRow && reached.column >= anchor.from.column)));
   const end = forward ? unit.extent : unit.anchor;
-  scrolled.focus = { column: end.column, row: end.row - area.row + scrolled.offset };
-  scrolled.screen = Object.freeze({
-    anchor: onScreen(scrolled.anchor, scrolled, area),
-    extent: onScreen(scrolled.focus, scrolled, area),
+  const start = forward ? anchor.from : anchor.to;
+  const edges = {
+    above: { column: area.column, row: top },
+    below: { column: area.column + area.width - 1, row: bottom },
+    view: { ...start, row: anchorRow },
+  };
+  const screen = Object.freeze({
+    anchor: Object.freeze(edges[side]),
+    extent: Object.freeze({ column: end.column, row: end.row }),
   });
-  state.selection = scrolled.screen;
+  state.scrolled = {
+    ...scrolled,
+    focus: { row: focusRow, column: end.column },
+    screen,
+  };
+  state.selection = screen;
   commitTextSelection(state);
 }
 
@@ -142,51 +218,25 @@ function startScrolled(
   frame: TextSelectionFrame,
   area: TextSelectionScrollArea,
 ): ScrolledSelection | null {
-  const selection = state.selection;
+  const { selection, dragRange } = state;
   if (selection === null) return null;
-  const toContent = (point: TextSelectionPoint) => ({
-    column: point.column,
-    row: point.row - area.row + area.offset,
-  });
-  const scrolled: ScrolledSelection = {
-    rows: new Map(),
-    anchor: toContent(selection.anchor),
-    focus: toContent(selection.extent),
-    offset: area.offset,
-    asked: area.offset,
-    pending: null,
+  const { sources } = state.progress;
+  const view = rowsInside(frame, area, sources);
+  const pressed = dragRange?.anchor ?? selection.anchor;
+  const base = selectionAt(frame, pressed, state.granularity, state.wordPolicy);
+  const row = view[pressed.row - area.row];
+  const focus = view[selection.extent.row - area.row];
+  if (row === undefined || focus === undefined) return null;
+  state.progress = { ...noProgress(sources), offset: area.offset };
+  return {
+    pinned: [],
+    view,
+    away: [],
+    side: "view",
+    anchor: { row, from: base.anchor, to: base.extent },
+    focus: { row: focus, column: selection.extent.column },
     screen: selection,
     columns: frame.columns,
     unicodeProfile: frame.unicodeProfile,
   };
-  keepRows(scrolled, frame, area);
-  return scrolled;
-}
-
-function keepRows(
-  scrolled: ScrolledSelection,
-  frame: TextSelectionFrame,
-  area: TextSelectionScrollArea,
-): void {
-  for (let row = area.row; row < area.row + area.height; row += 1) {
-    scrolled.rows.set(
-      row - area.row + area.offset,
-      frame.spans.filter(
-        (span) =>
-          span.row === row && span.column >= area.column && span.column < area.column + area.width,
-      ),
-    );
-  }
-}
-
-function onScreen(
-  point: TextSelectionPoint,
-  scrolled: ScrolledSelection,
-  area: TextSelectionScrollArea,
-): TextSelectionPoint {
-  const row = point.row - scrolled.offset + area.row;
-  if (row < area.row) return Object.freeze({ column: area.column, row: area.row });
-  const bottom = area.row + area.height - 1;
-  if (row > bottom) return Object.freeze({ column: area.column + area.width - 1, row: bottom });
-  return Object.freeze({ column: point.column, row });
 }

@@ -14,6 +14,8 @@ import {
   unitAt,
   withinBox,
 } from "./text-selection-geometry.ts";
+import { readSources } from "./text-selection-rows.ts";
+import { noProgress } from "./text-selection-progress.ts";
 import { holdScrolledFrame, installScrolledFrame, moveScrolled } from "./text-selection-scroll.ts";
 import {
   commitTextSelection,
@@ -89,6 +91,7 @@ export function setTextSelectionFrame(
   state.selection = normalizeSelection(state.selection, normalized);
   // The text scrolled or changed away: keeping the screen cells would mark something else.
   if (marked !== null && markedText(state) !== marked) state.selection = null;
+  if (state.selection === null) state.scrolled = null;
   state.dragAnchor = null;
   state.dragRange = null;
   state.dragging = false;
@@ -160,6 +163,7 @@ export function clearTextSelection(state: TextSelectionRuntime): TextSelectionSn
     return createTextSelectionSnapshot(state);
   }
   state.selection = null;
+  state.scrolled = null;
   state.dragAnchor = null;
   state.dragRange = null;
   state.dragging = false;
@@ -282,6 +286,10 @@ function pressSelection(
   state.dragPointer = point;
   state.dragArea = state.scroller?.at(point)?.node ?? null;
   state.scrolled = null;
+  // The elements under a drag that scrolls later may be gone by then.
+  state.progress = noProgress(
+    state.dragArea === null ? undefined : readSources(frame, state.source, new Map()),
+  );
   state.clicked = clickCount === 1 && anchor === null;
   state.active = true;
   state.focused = true;

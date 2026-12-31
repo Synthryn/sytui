@@ -1,37 +1,36 @@
 import { extractSelection, withinBox } from "./text-selection-geometry.ts";
-import type { TextSelectionFrame } from "./text-selection-frame.ts";
-import type { TextSelectionSourceLookup } from "./text-selection-source.ts";
+import { asFrame } from "./text-selection-rows.ts";
+import type { ScrolledSelection } from "./text-selection-scroll.ts";
 import type { TextSelectionPoint, TextSelectionRange } from "./text-selection-snapshot.ts";
-import type { TextSelectionRuntime } from "./text-selection-state.ts";
 
 const same = (left: TextSelectionPoint, right: TextSelectionPoint): boolean =>
   left.row === right.row && left.column === right.column;
 
-/** The text of a scrolled selection, or `undefined` once the selection is another one. */
-export function scrolledText(
-  state: TextSelectionRuntime,
+/** Whether `selection` is the part on screen of the scrolled one, and not another one made since. */
+export const isScrolled = (
+  scrolled: ScrolledSelection | null,
   selection: TextSelectionRange,
-  source: TextSelectionSourceLookup | undefined,
-): string | undefined {
-  const scrolled = state.scrolled;
-  if (scrolled === null) return undefined;
-  if (
-    !same(selection.anchor, scrolled.screen.anchor) ||
-    !same(selection.extent, scrolled.screen.extent)
-  )
-    return undefined;
-  const keys = [...scrolled.rows.keys()];
-  const first = Math.min(...keys);
-  const spans = keys
-    .toSorted((left, right) => left - right)
-    .flatMap((key) => scrolled.rows.get(key)?.map((span) => ({ ...span, row: key - first })) ?? []);
-  const frame: TextSelectionFrame = {
-    unicodeProfile: scrolled.unicodeProfile,
-    columns: scrolled.columns,
-    rows: Math.max(...keys) - first + 1,
-    spans,
-  };
-  const shift = (point: TextSelectionPoint) => ({ ...point, row: point.row - first });
-  const range = { anchor: shift(scrolled.anchor), extent: shift(scrolled.focus) };
-  return extractSelection(frame, withinBox(frame, range, source), source);
+): scrolled is ScrolledSelection =>
+  scrolled !== null &&
+  same(selection.anchor, scrolled.screen.anchor) &&
+  same(selection.extent, scrolled.screen.extent);
+
+/** The text of a scrolled selection, with all that has left the screen. */
+export function scrolledText(scrolled: ScrolledSelection): string {
+  const { view, away, side, anchor, focus, columns } = scrolled;
+  const rows = side === "below" ? [...view, ...away] : [...away, ...view];
+  const { frame, lookup } = asFrame(rows, scrolled);
+  const first = side === "below" ? 0 : away.length;
+  const shown = view.indexOf(focus.row);
+  // Without text on screen to end on, the selection ends at the edge it was held at.
+  const extent =
+    shown >= 0
+      ? { column: focus.column, row: first + shown }
+      : side === "below"
+        ? { column: 0, row: 0 }
+        : { column: columns - 1, row: rows.length - 1 };
+  const at = { above: 0, below: rows.length - 1, view: view.indexOf(anchor.row) }[side];
+  const forward = at < extent.row || (at === extent.row && extent.column >= anchor.from.column);
+  const range = { anchor: { ...(forward ? anchor.from : anchor.to), row: at }, extent };
+  return extractSelection(frame, withinBox(frame, range, lookup), lookup);
 }

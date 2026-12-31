@@ -156,7 +156,14 @@ class Scroll implements DirectScroll {
       const placement = this.#lookup().get(node);
       return placement === undefined ? null : scrollArea(placement);
     },
-    scrollTo: (node, offset) => void this.scrollContainer(BigInt(node), offset, false),
+    scrollBy: (node, rows) => {
+      const placement = this.#lookup().get(node);
+      if (placement === undefined) return;
+      // A box that only scripts scroll takes no line steps; nothing moves its content either.
+      if (placement.scrollLocked?.rows === true)
+        this.scrollContainer(BigInt(node), placement.scrollOffset.rows + rows, false);
+      else this.#queue({ kind: "line", node, amount: rows }, undefined, node);
+    },
   };
 
   constructor(options: DirectScrollOptions) {
@@ -400,15 +407,24 @@ class Scroll implements DirectScroll {
     return false;
   }
 
-  #queue(command: Omit<NativeScrollCommand, "atMillis" | "scope">, arrived?: number): void {
+  /** `within` is the only container the command may move; default any inside the open modal. */
+  #queue(
+    command: Omit<NativeScrollCommand, "atMillis" | "scope">,
+    arrived?: number,
+    within = this.#modal(),
+  ): void {
     if (this.#commands.length >= MAX_COMMANDS) return;
-    const modal = this.#graph.topModal();
     this.#commands.push({
       ...command,
       atMillis: command.kind === "wheel" ? this.#wheelTime(arrived) : this.#now(),
-      ...(modal === undefined ? {} : { scope: String(modal.handle.node) }),
+      ...(within === undefined ? {} : { scope: within }),
     });
     this.#requestFrame?.();
+  }
+
+  #modal(): string | undefined {
+    const modal = this.#graph.topModal();
+    return modal === undefined ? undefined : String(modal.handle.node);
   }
 
   /** A clock the host supplies counts alone; else the arrival, or one time for all reports read together. */

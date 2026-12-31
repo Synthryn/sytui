@@ -10495,7 +10495,7 @@ export interface TextSelectionScrollArea {
 export interface TextSelectionScroller {
     at(point: TextSelectionPoint): TextSelectionScrollArea | null;
     area(node: string): TextSelectionScrollArea | null;
-    scrollTo(node: string, offset: number): void;
+    scrollBy(node: string, rows: number): void;
 }
 
 ### TextSelectionSnapshot
@@ -10515,7 +10515,7 @@ export interface TextSelectionSnapshot {
 }
 
 ### TextSelectionSource
-interface TextSelectionSource {
+export interface TextSelectionSource {
     readonly text: string;
     readonly masked?: boolean;
     readonly line: string | null;
