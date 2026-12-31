@@ -46,10 +46,11 @@ pub(super) fn gate_on_footer_size(
     CursorGate::Wait
 }
 
+/// Whether `event` can be an answer about the size or the cursor's row. They keep their order.
 fn is_size_answer(event: &InputEvent) -> bool {
     matches!(
         event,
-        InputEvent::Reply { kind: InputReplyKind::Csi, command, .. } if command == "t"
+        InputEvent::Reply { kind: InputReplyKind::Csi, command, .. } if command == "t" || command == "R"
     )
 }
 
@@ -91,11 +92,13 @@ mod tests {
     #[test]
     fn an_answer_overtakes_what_waits_for_it() {
         let terminal = asked();
-        let answer = || reply(InputReplyKind::Csi, "t");
         assert!(matches!(gate(&terminal, [commit()]), CursorGate::Wait));
         assert!(matches!(gate(&terminal, [print(), commit()]), CursorGate::Wait));
-        for waiting in [commit(), print()] {
-            assert!(matches!(gate(&terminal, [waiting, answer()]), CursorGate::Prefer(1)));
+        for command in ["t", "R"] {
+            for waiting in [commit(), print()] {
+                let answer = reply(InputReplyKind::Csi, command);
+                assert!(matches!(gate(&terminal, [waiting, answer]), CursorGate::Prefer(1)));
+            }
         }
     }
 

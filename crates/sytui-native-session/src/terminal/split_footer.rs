@@ -233,7 +233,6 @@ impl SplitFooter {
                 let grown = after - before;
                 let taken = grown.min(self.spare);
                 self.spare -= taken;
-                self.hide_spare(grown - taken, size.1 - before);
                 out.extend(std::iter::repeat_n(b'\n', usize::from(grown - taken)));
                 self.pushed = self.pushed.min(usize::from(size.1 - after));
             } else if self.at_bottom {
@@ -268,19 +267,6 @@ impl SplitFooter {
         out
     }
 
-    /// `count` rows are about to scroll off a screen with `above` rows above the footer. The blank ones
-    /// among them that tmux has not confirmed yet are the footer's, and come back with its hidden rows.
-    fn hide_spare(&mut self, count: u16, above: u16) {
-        let spare = self.check.spare();
-        let others = above.saturating_sub(self.spare).saturating_sub(spare);
-        let hidden = count.saturating_sub(others).min(spare);
-        if hidden > 0 {
-            let older = if others == 0 { self.stale } else { 0 };
-            self.stale = older.saturating_add(hidden);
-            self.check.hide_spare(hidden);
-        }
-    }
-
     /// Print `lines` above the footer, on the main screen.
     fn write_above(
         &mut self,
@@ -303,7 +289,7 @@ impl SplitFooter {
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
         self.settle(&mut out, size);
         // The lines go between those rows and the footer.
-        self.check.note_spare(0);
+        self.check.pass_blank_rows();
         if std::mem::take(&mut self.stale) > 0 {
             self.above = self.above.max(Above::LinesFurtherUp);
         }

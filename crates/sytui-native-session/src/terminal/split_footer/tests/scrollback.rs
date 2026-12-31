@@ -105,8 +105,7 @@ impl Inline {
     }
 
     fn answer_sizes(&mut self) {
-        for (columns, rows) in std::mem::take(&mut self.screen.sizes_asked) {
-            let answer = format!("\x1b[8;{rows};{columns}t");
+        for answer in std::mem::take(&mut self.screen.answers) {
             for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
                 self.terminal.take_footer_size(&record);
             }
