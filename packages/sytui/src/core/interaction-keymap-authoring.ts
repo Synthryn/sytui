@@ -263,7 +263,11 @@ function flattenKeymapInput(
       );
     }
     if (ids.has(layer.id)) {
-      return invalidKeymap("unique named layer identifiers", layer.id, "give each layer its own id");
+      return invalidKeymap(
+        "unique named layer identifiers",
+        layer.id,
+        "give each layer its own id",
+      );
     }
     ids.add(layer.id);
     for (const command of layer.commands) {
@@ -291,6 +295,9 @@ function boundedLayerLimit(value: number | undefined): number {
   return Math.min(MAX_KEYMAP_LAYERS, Math.max(1, Math.floor(value)));
 }
 
+const isIdentifier = (entry: unknown): boolean =>
+  typeof entry === "string" && validIdentifier(entry);
+
 /** What is wrong with a command: the field, by name, and the command it is missing from. */
 function commandFault(value: unknown): InteractionResult<never> | undefined {
   if (value === null || typeof value !== "object") {
@@ -300,8 +307,8 @@ function commandFault(value: unknown): InteractionResult<never> | undefined {
       "pass each command as an object",
     );
   }
-  const candidate = value as Readonly<Record<string, unknown>>;
-  const { id } = candidate;
+  const candidate = (field: string): unknown => Reflect.get(value, field);
+  const id = candidate("id");
   const fault = (field: string, expected: string): InteractionResult<never> =>
     failure(
       errorRecord(
@@ -310,25 +317,24 @@ function commandFault(value: unknown): InteractionResult<never> | undefined {
         [`${field}: ${expected}`],
         [
           typeof id === "string" ? id : "a command without an id",
-          `${candidate[field] === undefined ? "no" : "an unusable"} ${field}`,
+          `${candidate(field) === undefined ? "no" : "an unusable"} ${field}`,
         ],
         `give the command ${field === "id" ? "an" : "a"} ${field}`,
       ),
     );
-  const identifier = (entry: unknown): boolean =>
-    typeof entry === "string" && validIdentifier(entry);
-  if (!identifier(id)) return fault("id", "letters, digits and @._:+/-, at most 128");
-  const { title, keys } = candidate;
+  if (!isIdentifier(id)) return fault("id", "letters, digits and @._:+/-, at most 128");
+  const title = candidate("title");
+  const keys = candidate("keys");
   if (typeof title !== "string" || title.length === 0 || title.length > 256) {
     return fault("title", "a text of 1 to 256 characters");
   }
-  if (!isCommandSource(candidate.source)) {
+  if (!isCommandSource(candidate("source"))) {
     return fault("source", '"application", "focused-component" or another command source');
   }
   for (const field of ["layer", "contextDomain", "focusScopeId"] as const) {
-    const entry = candidate[field];
+    const entry = candidate(field);
     if (entry === undefined || (field === "focusScopeId" && entry === null)) continue;
-    if (!identifier(entry)) return fault(field, "an identifier");
+    if (!isIdentifier(entry)) return fault(field, "an identifier");
   }
   if (
     typeof keys === "string" ||

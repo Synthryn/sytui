@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { compileKeymap } from "../src/keymap.ts";
 
 // An app written in JavaScript can pass anything, so the call goes past the parameter type.
@@ -40,7 +40,7 @@ describe("a keymap of the wrong shape", () => {
 
   it("takes a compiled command again with other keys", () => {
     const first = compileKeymap([{ id: "a.k", title: "K", source: "application", keys: "k" }]);
-    if (!first.ok) throw new Error("the keymap did not compile");
+    assert(first.ok, "the keymap did not compile");
     const again = first.value.commands.map((command) => ({ ...command, keys: "j" }));
     expect(compileKeymap(again)).toMatchObject({ ok: true });
   });
