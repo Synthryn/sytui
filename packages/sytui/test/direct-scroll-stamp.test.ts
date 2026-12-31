@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDirectScroll } from "../src/direct-scroll.ts";
 import { createFixture } from "./direct-events-helpers.ts";
 
 const { graph } = createFixture();
 
 describe("wheel report times", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("stamps a report with when it arrived, not when it was handled", () => {
     const scroll = createDirectScroll({ graph });
     scroll.wheel(1n, 1, 500);
@@ -16,5 +20,14 @@ describe("wheel report times", () => {
     const scroll = createDirectScroll({ graph, feel: { now: () => 9000 } });
     scroll.wheel(1n, 1, 500);
     expect(scroll.take()?.commands.map((command) => command.atMillis)).toEqual([9000]);
+  });
+
+  it("takes reports under fake timers, whose event loop use answers nothing", () => {
+    vi.useFakeTimers();
+    const scroll = createDirectScroll({ graph });
+    for (const at of [500, 540]) {
+      scroll.wheel(1n, 1, at);
+      expect(scroll.take()?.commands.map((command) => command.atMillis)).toEqual([at]);
+    }
   });
 });

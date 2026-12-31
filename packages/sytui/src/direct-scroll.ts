@@ -90,6 +90,12 @@ export interface DirectScroll {
   readonly selectionScroller: TextSelectionScroller;
 }
 
+/** How long the event loop has been idle; undefined in runtimes without it and under faked clocks, whose method answers nothing. */
+function loopIdle(): number | undefined {
+  const use = performance.eventLoopUtilization?.() as { readonly idle: number } | undefined;
+  return use?.idle;
+}
+
 /** What a plain navigation key asks of a container; semantic events say `ArrowDown`, parser records `down`. */
 function keyCommand(key: string): {
   readonly kind: "line" | "page" | "home" | "end";
@@ -218,7 +224,9 @@ class Scroll implements DirectScroll {
     const count = commands.reduce((sum, command) => sum + Number(command.kind === "wheel"), 0);
     if (count === 0) return commands;
     const at = this.#now();
-    const idle = performance.eventLoopUtilization?.().idle ?? 0;
+    const idle = loopIdle();
+    // Without it nothing tells a blocked loop from a quiet one.
+    if (idle === undefined) return commands;
     const last = this.#wheeled;
     this.#wheeled = { at, idle };
     const span = last === undefined ? 0 : at - last.at;
