@@ -58,19 +58,21 @@ function observeClipboard(ledger: CapabilityLedger): void {
   });
 }
 
-it("works the environment out once, however many elements ask, until evidence arrives", () => {
-  const ledger = new CapabilityLedger({ route: "direct", routeGeneration: "1", epoch: "1" });
-  const capabilities = createCapabilityInspection(ledger);
-  let detections = 0;
-  const environment = observedReader(capabilities.subscribe, () => {
-    detections += 1;
-    return detectEnvironment({ environment: {}, capabilities });
+describe("the environment reader", () => {
+  it("works the environment out once, however many elements ask, until evidence arrives", () => {
+    const ledger = new CapabilityLedger({ route: "direct", routeGeneration: "1", epoch: "1" });
+    const capabilities = createCapabilityInspection(ledger);
+    let detections = 0;
+    const environment = observedReader(capabilities.subscribe, () => {
+      detections += 1;
+      return detectEnvironment({ environment: {}, capabilities });
+    });
+    for (let element = 0; element < 100; element += 1) environment();
+    expect([detections, environment().clipboard.value]).toEqual([1, "unknown"]);
+    observeClipboard(ledger);
+    expect(environment().clipboard.value).not.toBe("unknown");
+    expect(detections).toBe(2);
   });
-  for (let element = 0; element < 100; element += 1) environment();
-  expect([detections, environment().clipboard.value]).toEqual([1, "unknown"]);
-  observeClipboard(ledger);
-  expect(environment().clipboard.value).not.toBe("unknown");
-  expect(detections).toBe(2);
 });
 
 describe("capability hooks follow evidence that lands after the first render", () => {
