@@ -509,6 +509,8 @@ function Board(): ReactElement {
 function Hero(props: AppPageProps): ReactElement {
   const { pixels, width } = useLook();
   const wide = width >= 110;
+  // The command and a worded button do not fit side by side in the narrowest windows.
+  const narrow = width < 48;
   return (
     <div
       className={`flex ${wide ? "flex-row items-center justify-between" : "flex-col gap-4"} gap-x-4`}
@@ -523,10 +525,15 @@ function Hero(props: AppPageProps): ReactElement {
       </div>
       <div className="flex flex-row flex-wrap items-center gap-x-[2ch] gap-y-4">
         <div
-          className={`flex flex-row items-center gap-[2ch] pl-2 pr-1 ${pixels ? "h-8 rounded-md inset-ring-1 inset-ring-border/40" : "bg-card"}`}
+          className={`flex flex-row items-center ${narrow ? "gap-[1ch]" : "gap-[2ch]"} pl-2 pr-1 ${pixels ? "h-8 rounded-md inset-ring-1 inset-ring-border/40" : "bg-card"}`}
         >
           <span className="font-mono whitespace-pre text-foreground">{INSTALL}</span>
-          <CopyButton text={INSTALL} label="Copy install command" clipboard={props.clipboard} />
+          <CopyButton
+            text={INSTALL}
+            label="Copy install command"
+            clipboard={props.clipboard}
+            compact={narrow}
+          />
         </div>
         <Button
           size={pixels ? "default" : "small"}

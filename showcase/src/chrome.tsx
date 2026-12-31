@@ -179,6 +179,8 @@ export function CopyButton(props: {
   text: string;
   label: string;
   clipboard: Clipboard | undefined;
+  /** Where room is short: the copy sign alone on pixels, the bare word on cells. */
+  compact?: boolean;
 }): ReactElement {
   const { pixels } = useLook();
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -204,13 +206,15 @@ export function CopyButton(props: {
       variant="quiet"
       aria-label={props.label}
       onPress={copy}
-      className="gap-1 px-1 text-muted-foreground data-[hovered]:text-foreground"
+      className={`gap-1 ${props.compact === true && !pixels ? "px-0" : "px-1"} text-muted-foreground data-[hovered]:text-foreground`}
     >
       {/* Cells have no clear copy character, as CodeBlock knows: there the word stands alone. */}
       {status !== "copied" && !pixels ? null : (
         <Icon name={status === "copied" ? "check" : "copy"} />
       )}
-      <span className="text-sm">{words}</span>
+      {pixels && props.compact === true && status !== "failed" ? null : (
+        <span className="text-sm">{words}</span>
+      )}
     </Button>
   );
 }
