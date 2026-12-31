@@ -32,6 +32,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `onAction` on an element is a type error: nothing ever called it. Use `onClick`, or `useAction` for a command of your bindings.
 - `createSourceScheduler`, `createSourceTransactionScheduler` and their types (`SourceTransaction`, `SourceTransactionScheduler`, `SytuiSourceScheduler`, `SytuiSourceSchedulerOptions`, `SytuiSourceTransaction`, `SytuiSourceCommit`, `SytuiSourceChange`, `SytuiSourceChangeKind`) are removed. Update state in React, or call `invalidate` of your source.
 - `measuredScrollFor` of the render context, always `undefined`, is removed with `SytuiMeasuredScroll` and `SytuiMeasuredScrollLookup`. Read sizes and offsets from a `ref`.
+- `TextSelectionScroller.scrollTo(node, offset)` is now `scrollBy(node, rows)`. Change scrollers you pass to `setScroller`.
 
 #### Layout and CSS
 
@@ -344,6 +345,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - Clicks work without any-motion mouse reporting; a second button, Back and Forward no longer disturb a click; drags on buttons no longer select text; clicks pass through `invisible` and `pointer-events-none` content; a restyle is honoured by the next click; a lost button release or stray size report no longer leaves hover stuck or repaints without end.
 - Wheel: one notch scrolls three rows, the wheel stays with popovers, menus and toasts, a long table with a sticky header settles, and the wheel scrolls with mouse capture off.
 - Selections copy the source text (tabs, soft-wrapped lines, list markers, table cells, no drawn lines), a single-cell click neither replaces the clipboard nor takes Ctrl+C, a drag past a scroll edge scrolls, Markdown paragraphs and tall text can be selected, a double click selects a word with pictures, and new selection colours apply at once.
+- Dragging a selection past the edge of a `VirtualFeed` copies everything it went over, also while items grow, arrive or are dropped. A drag keeps up to 10,000 rows beyond the screen and scrolls no further then. Headings and footers that stay in place no longer mix into the copied text.
+- Moving the mouse quickly while selecting no longer ends an app that is served over SSH or runs on its own streams.
 - The clipboard helper reads text copied by `xclip` or `xsel`, a read can name the app (`appName`), an unanswered probe no longer turns reads off, and reading while the terminal is lent says `SYTUI_CLIPBOARD_UNAVAILABLE`.
 - `useApp().chordPending` and the `onKeyDownCapture` and `onKeyUpCapture` element props are in the types.
 - Page Up, Page Down, Home and End scroll the page before any focus shows, and an `onKeyDownCapture` handler counts every press of a held arrow key.

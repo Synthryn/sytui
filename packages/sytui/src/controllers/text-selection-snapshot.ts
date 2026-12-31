@@ -6,7 +6,7 @@ import {
   type ControllerResult,
 } from "./shared.ts";
 import { extractSelection, withinBox } from "./text-selection-geometry.ts";
-import { scrolledText } from "./text-selection-scrolled-text.ts";
+import { isScrolled, scrolledText } from "./text-selection-scrolled-text.ts";
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
 import type { TextInputWordPolicy } from "./text-input-navigation.ts";
 import type { TextSelectionRuntime } from "./text-selection-state.ts";
@@ -85,6 +85,13 @@ export interface TextSelectionDispatch {
   readonly snapshot: TextSelectionSnapshot;
 }
 
+const always = (text: string) => (): string => text;
+
+function readOnce(read: () => string): () => string {
+  let text: string | undefined;
+  return () => (text ??= read());
+}
+
 export function createTextSelectionSnapshot(state: TextSelectionRuntime): TextSelectionSnapshot {
   // The slot is captured, so a later frame never changes this snapshot, and a snapshot nobody
   // reads the frame from does not materialize it.
@@ -94,6 +101,14 @@ export function createTextSelectionSnapshot(state: TextSelectionRuntime): TextSe
     state.selection === null || frame === null
       ? state.selection
       : withinBox(frame, state.selection, state.source);
+  const { scrolled } = state;
+  const text =
+    selection === null || frame === null
+      ? () => ""
+      : isScrolled(scrolled, state.selection ?? selection)
+        ? // The kept rows of a long drag never change, so they are read only when someone asks.
+          readOnce(() => scrolledText(scrolled))
+        : always(extractSelection(frame, selection, state.source));
   return Object.freeze({
     revision: state.revision,
     get frame() {
@@ -103,11 +118,9 @@ export function createTextSelectionSnapshot(state: TextSelectionRuntime): TextSe
     anchor: selection?.anchor ?? null,
     extent: selection?.extent ?? null,
     granularity: state.granularity,
-    selectedText:
-      selection === null || frame === null
-        ? ""
-        : (scrolledText(state, state.selection ?? selection, state.source) ??
-          extractSelection(frame, selection, state.source)),
+    get selectedText() {
+      return text();
+    },
     hasSelection: selection !== null,
     dragging: state.dragging,
     clicked: state.clicked,

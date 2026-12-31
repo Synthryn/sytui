@@ -148,6 +148,10 @@ text use Ctrl+click to extend the selection. `SYTUI_SHIFT_CLICK=1` asks the
 terminal to send Shift+click to the app instead (xterm and Ghostty do; Kitty
 cannot).
 
+A text selection dragged past the edge of a scroll area scrolls it and copies everything it went
+over, in a `VirtualFeed` too, each line as it was when it left the screen. It keeps up to 10,000
+rows beyond the screen and scrolls no further then.
+
 `Select`, `ListBox`, `GridList`, `Table` and `Tree` take their items as
 children or from a collection: pass an array of items and a render function.
 A `Table` supports sortable

@@ -1,7 +1,7 @@
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
 
 /** What a native text node was given, and the node whose runs are one line of text, if it is in one. */
-interface TextSelectionSource {
+export interface TextSelectionSource {
   readonly text: string;
   /** The value of a masked field is drawn as bullets, which are nothing to copy. */
   readonly masked?: boolean;

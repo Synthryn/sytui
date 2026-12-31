@@ -501,6 +501,13 @@ export class SelectionPaintCoordinator<State> {
         if (this.#dirty === requested) this.#dirty = null;
         continue;
       }
+      // Input read meanwhile is routed first; what comes later waits until the paint has ended.
+      const reading = runtime.pendingNativeInput;
+      if (reading !== null) {
+        await Promise.allSettled([reading.result]);
+        continue;
+      }
+      if (runtime.nativeInputCallbacks.hasDeferredRoutes()) continue;
       const latest = this.#dirty;
       if (latest === null || latest.owner !== requested.owner) continue;
       this.#dirty = null;
@@ -530,6 +537,8 @@ export class SelectionPaintCoordinator<State> {
         },
       );
       this.#ticket = ticket;
+      const painted = Promise.withResolvers<void>();
+      runtime.selectionPainting = painted.promise;
       try {
         await requestTerminalPresentationRender(host.app, {
           output: {
@@ -568,6 +577,8 @@ export class SelectionPaintCoordinator<State> {
       } finally {
         if (ticket.transaction !== null) this.#lastPaintTransaction = BigInt(ticket.transaction);
         this.#ticket = null;
+        runtime.selectionPainting = null;
+        painted.resolve();
       }
     }
   }

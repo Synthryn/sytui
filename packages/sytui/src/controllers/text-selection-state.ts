@@ -2,6 +2,7 @@ import { normalizeFrame, type TextSelectionFrame } from "./text-selection-frame.
 import { type TextInputWordPolicy } from "./text-input-navigation.ts";
 import type { ControllerError } from "./shared.ts";
 import type { TextSelectionSourceLookup } from "./text-selection-source.ts";
+import { noProgress, type ScrollProgress } from "./text-selection-progress.ts";
 import type { ScrolledSelection, TextSelectionScroller } from "./text-selection-scroll.ts";
 import {
   normalizeGranularity,
@@ -62,6 +63,7 @@ export interface TextSelectionRuntime {
   dragArea: string | null;
   dragPointer: TextSelectionPoint | null;
   scrolled: ScrolledSelection | null;
+  progress: ScrollProgress;
   /** A single press that has not left its cell. */
   clicked: boolean;
   /** Reads the text of the nodes a frame was drawn from. */
@@ -109,6 +111,7 @@ export function createTextSelectionRuntime(
     dragArea: null,
     dragPointer: null,
     scrolled: null,
+    progress: noProgress(),
     clicked: false,
     source: undefined,
     lastClick: null,

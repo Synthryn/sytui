@@ -137,6 +137,8 @@ export class NativeFacadeRuntime<State> {
   nativeRouteBridge: NativeInteractionRouteBridge | null = null;
   detachedDisposeOperation: Promise<void> | null = null;
   pendingNativeInput: PendingNativeInput | null = null;
+  /** Settles, never rejecting, when the selection paint under way has ended. */
+  selectionPainting: Promise<void> | null = null;
   readonly inputAdmissions: NativeInputAdmission[] = [];
   lastNativeCommit: NativeCommitEvidence | null = null;
   readonly pendingCommitQueue: NativeFacadePendingCommit[] = [];
@@ -220,6 +222,7 @@ export class NativeFacadeRuntime<State> {
       maxAdmissions: MAX_NATIVE_INPUT_ADMISSIONS,
       orchestrator: () => this.orchestrator,
       pending: () => this.pendingNativeInput,
+      selectionPainting: () => this.selectionPainting,
       rejectPending: (error) => this.rejectPendingNativeInput(error),
       routeBridge: () => this.nativeRouteBridge,
       session: () => this.session,

@@ -33,6 +33,7 @@ export interface NativeFacadeInputCallbackState {
   readonly maxAdmissions: number;
   readonly orchestrator: () => NativeOrchestrator | null;
   readonly pending: () => PendingNativeInput | null;
+  readonly selectionPainting: () => Promise<void> | null;
   readonly rejectPending: (error: unknown) => void;
   readonly routeBridge: () => NativeInteractionRouteBridge | null;
   readonly session: () => NativeSessionHandle | null;
@@ -59,20 +60,20 @@ export interface NativeFacadeInputCallbacks {
   readonly feedNativeInput: (
     bytes: Uint8Array,
     ranges?: readonly InputArrivalRange[],
-  ) => void | Promise<NodeTerminalNativeInputResult>;
+  ) => void | Promise<NodeTerminalNativeInputResult | void>;
   readonly pendingDeadlineNativeInput: () => NativeInputDeadline;
   readonly advanceNativeInput: (
     generation: string,
-  ) => void | Promise<NodeTerminalNativeInputResult>;
-  readonly eofNativeInput: () => void | Promise<NodeTerminalNativeInputResult>;
+  ) => void | Promise<NodeTerminalNativeInputResult | void>;
+  readonly eofNativeInput: () => void | Promise<NodeTerminalNativeInputResult | void>;
   readonly signalNativeInput: (
     signal: InputSignal,
-  ) => void | Promise<NodeTerminalNativeInputResult>;
+  ) => void | Promise<NodeTerminalNativeInputResult | void>;
   readonly compositionNativeInput: (
     phase: InputCompositionPhase,
     preedit: string,
     cursor?: number,
-  ) => void | Promise<NodeTerminalNativeInputResult>;
+  ) => void | Promise<NodeTerminalNativeInputResult | void>;
   readonly notifyNativeCommitPublished: (commit: NativeCommitEvidence | null) => void;
   readonly cancelDeferredRoutes: (error?: unknown) => void;
   readonly cancelDeferredRoutesForRootEpoch: (rootEpoch: string, error?: unknown) => void;
@@ -109,7 +110,7 @@ export function createNativeFacadeInputCallbacks(
     );
   };
   return Object.freeze({
-    ...nativeInputSessionCallbacks(state, arrivals),
+    ...heldForPaint(state, nativeInputSessionCallbacks(state, arrivals)),
     setPointerRecordAdmission: (admit: ((offset: string | null | undefined) => boolean) | null) => {
       admitPointerRecord = admit;
     },
@@ -151,10 +152,7 @@ export function createNativeFacadeInputCallbacks(
   });
 }
 
-function nativeInputSessionCallbacks(
-  state: NativeFacadeInputCallbackState,
-  arrivals: InputArrivalLog,
-): Pick<
+type InputSessionCallbacks = Pick<
   NativeFacadeInputCallbacks,
   | "feedNativeInput"
   | "pendingDeadlineNativeInput"
@@ -162,7 +160,36 @@ function nativeInputSessionCallbacks(
   | "eofNativeInput"
   | "signalNativeInput"
   | "compositionNativeInput"
-> {
+>;
+
+/**
+ * Input read while a selection is painted waits for the paint, which takes the frame and the focus
+ * it began with as settled. The host reads one input after another, so the order stays.
+ */
+function heldForPaint(
+  state: NativeFacadeInputCallbackState,
+  input: InputSessionCallbacks,
+): InputSessionCallbacks {
+  type Admitted = ReturnType<InputSessionCallbacks["feedNativeInput"]>;
+  const held = (admit: () => Admitted): Admitted => {
+    const painting = state.selectionPainting();
+    return painting === null ? admit() : painting.then(() => held(admit));
+  };
+  return {
+    feedNativeInput: (bytes, ranges) => held(() => input.feedNativeInput(bytes, ranges)),
+    pendingDeadlineNativeInput: input.pendingDeadlineNativeInput,
+    advanceNativeInput: (generation) => held(() => input.advanceNativeInput(generation)),
+    eofNativeInput: () => held(input.eofNativeInput),
+    signalNativeInput: (signal) => held(() => input.signalNativeInput(signal)),
+    compositionNativeInput: (phase, preedit, cursor) =>
+      held(() => input.compositionNativeInput(phase, preedit, cursor)),
+  };
+}
+
+function nativeInputSessionCallbacks(
+  state: NativeFacadeInputCallbackState,
+  arrivals: InputArrivalLog,
+): InputSessionCallbacks {
   return {
     feedNativeInput: (bytes, ranges) => {
       if (state.disposed() && !state.disposing())
