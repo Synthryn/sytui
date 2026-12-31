@@ -185,6 +185,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Testing, tools, packages and documentation
 
+- `npx @synthryn/sytui-showcase` starts the component showcase without a checkout. It is published with every release and nightly; an unsupported Node version gets a message that names the supported ones.
 - `sytui test` bundles and runs TypeScript tests, and `sytui editor-css` writes a stylesheet for Tailwind class completion.
 - `@synthryn/sytui/lint`, a plugin for oxlint and ESLint with class, focus, keymap and component rules.
 - `sytui starter --template chat|logs|settings` writes a tested example app, and new projects get `dev`, `lint` and `check` scripts, agent notes and the SyTUI skill.
