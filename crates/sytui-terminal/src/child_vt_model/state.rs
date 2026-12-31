@@ -48,6 +48,10 @@ impl ChildVtScreen {
 /// without end. A full row of such cells still fits one text of the host (64 KiB).
 const MAX_CELL_TEXT_BYTES: usize = 64;
 
+/// Cheap operations applied before the caller is asked whether to go on: asking costs about as
+/// much as the cheapest of them.
+const UNASKED_OPERATIONS: usize = 32;
+
 impl ChildVtModel {
     /// Apply one typed child operation without forwarding it anywhere.
     ///
@@ -85,6 +89,18 @@ impl ChildVtModel {
         &mut self,
         operations: &[ChildVtOperation],
     ) -> Result<(), ChildVtModelError> {
+        self.apply_while(operations, || true).map(|_| ())
+    }
+
+    /// Applies `operations` in input order until `go_on` answers no, and returns how many are done.
+    ///
+    /// `go_on` is asked after each operation that can touch many rows, and after every [`UNASKED_OPERATIONS`]
+    /// others. All of them are admitted before the first.
+    pub(crate) fn apply_while(
+        &mut self,
+        operations: &[ChildVtOperation],
+        mut go_on: impl FnMut() -> bool,
+    ) -> Result<usize, ChildVtModelError> {
         if operations.len() > MAX_CHILD_VT_OPERATIONS {
             return Err(ChildVtModelError::OperationLimitExceeded {
                 actual: operations.len(),
@@ -92,20 +108,58 @@ impl ChildVtModel {
             });
         }
         if operations.is_empty() {
-            return Ok(());
+            return Ok(0);
         }
         let bytes = match self.preflight(operations) {
             Ok(bytes) => bytes,
             Err(error) => self.admit_recounted(operations, error)?,
         };
+        let mut applied: usize = 0;
+        let mut unasked: usize = 0;
         for operation in operations {
+            unasked = if self.is_costly(operation) {
+                UNASKED_OPERATIONS
+            } else {
+                unasked.saturating_add(1)
+            };
             self.apply_unchecked(operation);
+            applied = applied.saturating_add(1);
+            if unasked >= UNASKED_OPERATIONS {
+                if !go_on() {
+                    break;
+                }
+                unasked = 0;
+            }
         }
+        // The rest is counted again when it is applied; the total is an upper bound anyway.
         self.retained_bytes = bytes;
-        if operations.contains(&ChildVtOperation::AlignmentTest) {
+        if operations[..applied].contains(&ChildVtOperation::AlignmentTest) {
             self.shed_after_alignment();
         }
-        Ok(())
+        Ok(applied)
+    }
+
+    /// Whether `operation` can touch more than a few rows as the screen is now. A line feed in a
+    /// region that is not the whole screen moves the rows of the region, or those around it; in
+    /// insert mode each character moves a row.
+    fn is_costly(&self, operation: &ChildVtOperation) -> bool {
+        let screen = self.active_screen();
+        let region =
+            screen.scroll_top != 0 || screen.scroll_bottom != screen.rows.saturating_sub(1);
+        match operation {
+            ChildVtOperation::Text(_) => region || self.mode(false, 4),
+            ChildVtOperation::Control(
+                ChildVtControl::LineFeed | ChildVtControl::VerticalTab | ChildVtControl::FormFeed,
+            )
+            | ChildVtOperation::Cursor(ChildVtCursor::Index) => region,
+            ChildVtOperation::Cursor(ChildVtCursor::ReverseIndex)
+            | ChildVtOperation::Erase(ChildVtErase::Display(_))
+            | ChildVtOperation::Edit(_)
+            | ChildVtOperation::AlternateScreen { .. }
+            | ChildVtOperation::Reset
+            | ChildVtOperation::AlignmentTest => true,
+            _ => false,
+        }
     }
 
     /// Reset both screens, styles, modes, cursors, and scrollback.

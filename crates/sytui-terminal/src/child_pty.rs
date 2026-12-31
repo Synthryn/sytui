@@ -14,11 +14,11 @@ mod conpty_api;
 mod environment;
 mod io;
 mod lifecycle;
+mod output;
 #[cfg(unix)]
 mod process;
 #[cfg(any(windows, test))]
 mod queued_writer;
-mod reports;
 mod shutdown;
 mod validation;
 
@@ -31,6 +31,9 @@ const CHILD_PTY_WAITER_CHECKS: usize = 2;
 const CHILD_PTY_POLL_EVENTS: usize = 32;
 /// The most output one poll takes in; the host's thread draws and reads input between polls.
 const CHILD_PTY_POLL_BYTES: usize = 256 * 1024;
+/// How long one poll applies output. It ends at most one operation later: at the largest pane one
+/// move of 131,072 cells, 1 KiB of text in insert mode, or one look for unused styles.
+const CHILD_PTY_POLL_TIME: Duration = Duration::from_millis(8);
 /// The most terminal questions one poll answers.
 const CHILD_PTY_POLL_REPLIES: usize = 64;
 /// Replies are dropped once this much input waits for a child that does not read it.

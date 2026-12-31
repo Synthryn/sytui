@@ -25,6 +25,7 @@ mod console_records;
 mod construction;
 mod environment;
 mod input;
+mod output;
 mod process;
 mod queued_writer;
 mod reader;

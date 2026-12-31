@@ -17,8 +17,7 @@ fn pane(size: TerminalSize) -> (ChildPty, Arc<Mutex<Vec<u8>>>) {
 }
 
 fn show(child: &mut ChildPty, output: &str) {
-    let feed = child.parser.feed(output.as_bytes());
-    child.apply_feed_answering(&feed).expect("console output");
+    take_in(child, output.as_bytes());
 }
 
 /// Every row that has text, from the oldest of the history to the last of the screen.

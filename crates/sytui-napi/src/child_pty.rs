@@ -241,7 +241,7 @@ impl NativeChildPty {
         let notices = inner.take_notices();
         Ok(NativeChildPtyStatus {
             state: state.to_owned(),
-            changed: progress.output_bytes > 0,
+            changed: progress.output_bytes > 0 || progress.operations > 0,
             exit_code: snapshot.exit.and_then(|exit| exit.code),
             signal: snapshot.exit.and_then(|exit| exit.signal),
             error: snapshot
