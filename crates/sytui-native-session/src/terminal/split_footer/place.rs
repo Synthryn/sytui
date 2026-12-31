@@ -790,6 +790,13 @@ impl SplitFooter {
         !self.settings.anchor_cursor && (!self.settings.rebuilds || self.reflow == Reflow::WezTerm)
     }
 
+    /// Whether the footer stays right under the last line on a screen that has `rows` rows now, with the
+    /// blank ones below it. Kitty adds rows at the foot when it gets taller, and does not take lines back
+    /// for them: a footer that went there would leave them blank above it. The next lines take them.
+    const fn stays_under_the_lines(&self, rows: u16) -> bool {
+        matches!(self.reflow, Reflow::Kitty) && (self.since.shortest < rows || !self.at_bottom)
+    }
+
     /// Put the footer on screen, or take up its new position after the terminal changed size.
     pub(super) fn settle(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let (columns, rows) = size;
@@ -815,13 +822,19 @@ impl SplitFooter {
                     .foot_gap()
                     .filter(|_| self.settings.rebuilds && old_rows == rows && taken == most)
                     .map(|below| below.saturating_add(taken).saturating_sub(height));
+                // Kitty keeps the rows it added after it was shorter in between.
+                let before =
+                    if self.reflow == Reflow::Kitty { self.since.shortest } else { old_rows };
                 self.slack = self
                     .slack
-                    .saturating_add(rows.saturating_sub(old_rows))
+                    .saturating_add(rows.saturating_sub(before))
                     .saturating_add(most)
                     .saturating_sub(height);
                 self.home_after_resize(out, size);
-                let bottom = self.stays_at_the_foot();
+                let bottom = self.stays_at_the_foot() && !self.stays_under_the_lines(rows);
+                if was_at_bottom && !bottom && self.reflow == Reflow::Kitty {
+                    self.pushed = 0;
+                }
                 if stale > 0 {
                     csi(out, u32::from(stale + self.spare), 'A');
                     if !bottom {
@@ -846,8 +859,6 @@ impl SplitFooter {
                         }
                     }
                 } else if bottom && was_at_bottom && found {
-                    // Rows a taller Kitty screen added below stay blank: scrolled over, they would take
-                    // written lines where the screen has changed again by the time it reads this.
                     self.reclaim(out, taken, rows, height);
                 }
                 bytes::reserve(out, height, bottom);
