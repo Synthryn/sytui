@@ -413,14 +413,17 @@ impl SplitFooter {
             csi(out, u32::from(self.cursor.row), 'B');
             csi(out, u32::from(self.cursor.column) + 1, 'G');
         }
+        self.hold_cursor_row(out);
         self.hold_foot(out, rows);
     }
 
     /// The cell the cursor rests on in a footer of `height` rows.
     fn rest_cell(&self, height: u16) -> Cell {
         // In tmux at the end of its text: a shorter screen drops the rows below the cursor, those the
-        // last row is wrapped to as well.
-        let end = self.painted.last().filter(|_| self.reflow == Reflow::Tmux);
+        // last row is wrapped to as well. In Kitty too: what a narrower screen wraps to below the cursor
+        // scrolls the footer up from under it.
+        let ends = matches!(self.reflow, Reflow::Tmux | Reflow::Kitty);
+        let end = self.painted.last().filter(|_| ends);
         let column = end.map_or(1, |row| row.written().saturating_sub(1).max(1));
         // A footer that waits for a complete frame shows no field the caret could be in.
         self.caret.filter(|_| !self.repaint).unwrap_or(Cell { row: height - 1, column })
@@ -436,11 +439,23 @@ impl SplitFooter {
             csi(out, u32::from(down), 'B');
         }
         if self.painted.last().is_none_or(|row| row.written() == 0) {
-            self.mark_last_row(out, height);
+            self.painted.resize_with(usize::from(height), PaintedRow::default);
+            self.mark_row(out, height - 1);
         }
         self.cursor = self.rest_cell(height);
         csi(out, u32::from(height - 1 - self.cursor.row), 'A');
         csi(out, u32::from(self.cursor.column) + 1, 'G');
+    }
+
+    /// Write a space on the footer's row the cursor rests on where the frame left it blank. Kitty takes the
+    /// cursor along with a cell of its row, and leaves one on a blank row where it was on the screen while
+    /// a new width moves the rows.
+    pub(super) fn hold_cursor_row(&mut self, out: &mut Vec<u8>) {
+        let row = self.painted.get(usize::from(self.cursor.row));
+        if self.reflow == Reflow::Kitty && row.is_none_or(|row| row.written() == 0) {
+            self.mark_row(out, self.cursor.row);
+            csi(out, u32::from(self.cursor.column) + 1, 'G');
+        }
     }
 
     /// Write a space on the footer's last row where the frame left it blank, as one drawn with
@@ -461,15 +476,14 @@ impl SplitFooter {
         } else {
             csi(out, down, 'B');
         }
-        self.mark_last_row(out, height);
+        self.mark_row(out, height - 1);
         csi(out, down, 'A');
         csi(out, u32::from(self.cursor.column) + 1, 'G');
     }
 
-    /// Write that space on the last of `height` rows, which the terminal's cursor is on.
-    pub(super) fn mark_last_row(&mut self, out: &mut Vec<u8>, height: u16) {
-        self.painted.resize_with(usize::from(height), PaintedRow::default);
-        let Some(row) = self.painted.last_mut() else { return };
+    /// Write that space on the footer's row `row`, which the terminal's cursor is on.
+    pub(super) fn mark_row(&mut self, out: &mut Vec<u8>, row: u16) {
+        let Some(row) = self.painted.get_mut(usize::from(row)) else { return };
         let mark = if self.reflow == Reflow::WezTerm { "\u{a0}" } else { " " };
         row.write(0, mark);
         out.push(b'\r');
@@ -491,6 +505,22 @@ impl SplitFooter {
             && !self.last_row_was_dropped(size);
         (known && since.shortest < rows)
             .then(|| (since.shortest + 1).saturating_sub(self.height(rows)).max(1))
+    }
+
+    /// Whether the footer still ends at the foot of a Kitty screen that becomes `size`: one that got
+    /// narrower or shorter and has not been wider or taller than now since then is full. The way up from
+    /// there leads into the footer, never above it, on a screen that has another size by the time it
+    /// reads this: joined rows and new ones leave blank ones at the foot.
+    fn ends_at_the_foot(&self, size: (u16, u16)) -> bool {
+        let since = self.since.at(size);
+        self.reflow == Reflow::Kitty
+            && size == (since.narrowest, since.shortest)
+            && !self.last_row_is_blank()
+            && self.placed.is_some_and(|(columns, rows)| {
+                // A footer that fills the screen by itself ends there wherever it was.
+                (columns, rows) == (since.widest, since.tallest)
+                    && (self.at_bottom || self.reflowed(self.height(rows), size.0) >= size.1)
+            })
     }
 
     /// Whether the footer's last row may be blank, as after a print that scrolled it away (see
@@ -531,15 +561,18 @@ impl SplitFooter {
         matches!(self.reflow, Reflow::Ghostty | Reflow::WezTerm)
     }
 
-    /// Whether a shorter Kitty screen moved the footer up from under a cursor with rows of the footer
+    /// Whether a shorter or narrower Kitty screen moved the footer up from under a cursor with rows of the footer
     /// below it, those its own row is wrapped to as well, and nothing else tells where to (see `top_after_shrink`).
     fn cursor_was_left_behind(&self, size: (u16, u16)) -> bool {
         let since = self.since.at(size);
         self.reflow == Reflow::Kitty
-            && since.shortest < since.tallest
+            && (since.shortest < since.tallest || !since.same_width())
+            && !self.ends_at_the_foot(size)
             && self.top_after_shrink(size).is_none()
             // One that only got taller, or as short again, drops no more than its blank rows.
-            && self.placed.is_some_and(|(_, rows)| !since.same_width() || since.shortest < rows)
+            && self.placed.is_some_and(|(columns, rows)| {
+                since.narrowest < columns || since.shortest < rows
+            })
             && self.rows_from_cursor(since.narrowest) > 1
     }
 
@@ -554,7 +587,7 @@ impl SplitFooter {
     /// whose row leaves the screen stops at its top, further down in the footer.
     fn cursor_was_scrolled_off(&self, size: (u16, u16)) -> bool {
         let since = self.since.at(size);
-        self.rows_from_cursor(since.narrowest) > since.shortest
+        !self.ends_at_the_foot(size) && self.rows_from_cursor(since.narrowest) > since.shortest
     }
 
     /// Whether rows of the old footer may be left above where it is looked for on a screen that
@@ -588,6 +621,19 @@ impl SplitFooter {
         }
     }
 
+    /// Kitty puts a line that reached over the top of a narrower screen into the scrollback as a whole when
+    /// it joins its rows again. The rows such a screen had left for lines are noted.
+    pub(super) fn note_joined_lines(&mut self, old_rows: u16, columns: u16) {
+        let since = self.since;
+        if self.reflow == Reflow::Kitty && self.settings.rebuilds && since.narrowest < columns {
+            let footer = self.reflowed(self.height(old_rows), since.narrowest) + self.spare;
+            let room = since.shortest.saturating_sub(footer);
+            self.joined = Some(self.joined.map_or((since.narrowest, room), |(width, rows)| {
+                (width.min(since.narrowest), rows.min(room))
+            }));
+        }
+    }
+
     /// The footer's rows that are still on a screen of `size` whatever the terminal drops at
     /// its foot: blank ones below the cursor, and any below it on a shorter screen.
     fn remaining(&self, size: (u16, u16)) -> u16 {
@@ -615,7 +661,11 @@ impl SplitFooter {
             .placed
             .map(|(_, old_rows)| self.height(old_rows))
             .is_some_and(|height| self.cursor.row + 1 == height && height <= self.since.shortest);
-        if let Some(top) = self.top_after_shrink(size).filter(|_| !rests_below) {
+        if self.ends_at_the_foot(size) {
+            bytes::to_foot(out);
+            let taken = self.placed.map_or(0, |(_, old)| self.reflowed(self.height(old), columns));
+            bytes::to_top(out, taken.min(rows).saturating_sub(1));
+        } else if let Some(top) = self.top_after_shrink(size).filter(|_| !rests_below) {
             out.extend_from_slice(format!("\x1b[{top};1H").as_bytes());
         } else if self.cursor_may_have_left(size) {
             bytes::to_foot(out);
@@ -754,6 +804,7 @@ impl SplitFooter {
             Some((_, old_rows)) => {
                 self.check.note_move();
                 self.resized(size);
+                self.note_joined_lines(old_rows, columns);
                 let was_at_bottom = self.at_bottom;
                 self.come_down(out);
                 let found = !self.may_leave_rows(size);

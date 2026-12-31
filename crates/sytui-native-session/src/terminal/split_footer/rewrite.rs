@@ -29,6 +29,14 @@ impl SplitFooter {
         if let Some((_, old_rows)) = moved.filter(|_| self.at_bottom) {
             self.doubt_reach(old_rows);
         }
+        if let Some((_, old_rows)) = moved {
+            self.note_joined_lines(old_rows, columns);
+        }
+        if let Some((width, room)) = self.joined.take()
+            && self.rewrapped(replaced, width).is_none_or(|rows| rows > usize::from(room))
+        {
+            self.above = self.above.max(Above::LinesFurtherUp);
+        }
         if self.stale > 0 {
             self.above = self.above.max(Above::LinesFurtherUp);
         }

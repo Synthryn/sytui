@@ -732,7 +732,7 @@ fn a_print_read_by_a_narrower_screen_keeps_every_line() {
 /// the scrollback for a new one, also where the size is the one the app knows.
 #[test]
 fn a_height_the_app_never_heard_of_leaves_no_second_footer() {
-    for emulated in [Emulated::Ghostty, Emulated::WezTerm] {
+    for emulated in [Emulated::Ghostty, Emulated::WezTerm, Emulated::Kitty] {
         for heights in [[24, 24, 24], [24, 20, 24], [16, 24, 24]] {
             let mut inline = Inline::new(false, 24, emulated);
             inline.resize(79, 24);
@@ -743,6 +743,7 @@ fn a_height_the_app_never_heard_of_leaves_no_second_footer() {
             let before = inline.screen.text();
 
             for rows in heights {
+                inline.rest();
                 let same = inline.terminal.told_dimensions() == (79, rows);
                 inline.screen.resize(79, 8);
                 inline.screen.resize(79, rows);
@@ -865,6 +866,36 @@ fn a_kitty_that_is_wide_again_untold_keeps_the_lines_it_takes_back() {
                 inline.write(1);
                 let at = format!("{height} rows, {narrow} columns, {prints} lines, {shrinks}");
                 assert_eq!(names(&inline.screen), inline.written, "{at}");
+            }
+        }
+    }
+}
+
+/// The text cursor is in an empty field, on a row of the footer without a cell. Kitty leaves it on its
+/// screen row there while the rows a narrower screen wraps move, whatever row the field is on.
+#[test]
+fn a_caret_on_a_blank_row_loses_no_line_when_kitty_narrows() {
+    for anchor_cursor in ANCHORS {
+        for shell in STARTS {
+            for (field, column) in [(1, 1), (2, 3), (3, 40)] {
+                let mut inline = Inline::new(anchor_cursor, shell, Emulated::Kitty);
+                inline.write(1);
+                let row = "~".to_owned() + &"-".repeat(30);
+                inline.set_rows(3);
+                let mut frame = "\x1b[2J\x1b[H".to_owned();
+                for at in (1..=3).filter(|&at| at != field) {
+                    write!(frame, "\x1b[{at};1H{row}").expect("a string takes text");
+                }
+                write!(frame, "\x1b[{field};{column}H\x1b[?25h").expect("a string takes text");
+                inline.paint_changes(&frame);
+                inline.resize(18, ROWS + 1);
+                inline.paint(3, None);
+                assert_eq!(
+                    names(&inline.screen),
+                    inline.written,
+                    "{field} {:#?}",
+                    inline.screen.text()
+                );
             }
         }
     }

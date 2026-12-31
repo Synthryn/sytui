@@ -114,6 +114,9 @@ pub(crate) struct SplitFooter {
     /// Rows of the footer, at least, that a shorter screen moved into the scrollback, right above the
     /// spare rows. A taller one shows them again. Kitty gives them back at once.
     stale: u16,
+    /// The width of the narrowest Kitty screen since the lines were last written again, and the rows it
+    /// had for them (see `note_joined_lines`).
+    joined: Option<(u16, u16)>,
     reflow: Reflow,
     above: Above,
     drawing: FooterDrawing,
@@ -194,6 +197,7 @@ impl SplitFooter {
                 drawn.pass_foot(&mut out, height - 1);
             }
             self.hold_last_row(&mut out, size.1);
+            self.hold_cursor_row(&mut out);
             if !feeds {
                 self.hold_foot(&mut out, size.1);
             }
@@ -262,7 +266,8 @@ impl SplitFooter {
             } else if self.at_bottom {
                 self.spare = self.spare.saturating_add(before - after).min(size.1 - after);
             }
-            self.mark_last_row(&mut out, after);
+            self.painted.resize_with(usize::from(after), PaintedRow::default);
+            self.mark_row(&mut out, after - 1);
             csi(&mut out, u32::from(after - 1), 'A');
         } else if after > before {
             let grown = after - before;

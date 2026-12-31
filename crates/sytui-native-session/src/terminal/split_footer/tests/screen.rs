@@ -2,6 +2,7 @@
 //! bytes need it, and the Kitty pictures placed on it.
 
 mod ghostty;
+mod kitty;
 
 use std::collections::BTreeMap;
 
@@ -161,13 +162,18 @@ impl Screen {
         // What a stalled terminal took can end inside a character.
         let text = String::from_utf8_lossy(bytes);
         let mut characters = text.chars().peekable();
+        // Kitty takes the byte that breaks a sequence off for a part of it.
+        let kitty = self.terminal == Emulated::Kitty;
         while let Some(character) = characters.next() {
             match character {
                 // A sequence cut short ends where the next one starts.
-                '\x1b' => match characters.next_if(|&next| next != '\x1b') {
+                '\x1b' => match characters.next_if(|&next| kitty || next != '\x1b') {
                     Some('[') => {
                         let mut parameters = String::new();
-                        while let Some(next) = characters.next_if(|&next| next != '\x1b') {
+                        while let Some(next) = characters.next_if(|&next| kitty || next != '\x1b') {
+                            if matches!(next, '\x18' | '\x1b') {
+                                break;
+                            }
                             if ('@'..='~').contains(&next) {
                                 self.control(&parameters, next);
                                 break;
@@ -217,6 +223,7 @@ impl Screen {
                     }
                     _ => {}
                 },
+                '\x18' => {}
                 '\r' => self.column = 0,
                 // tmux goes back to the row that is wrapped into this one.
                 '\x08' if self.column == 0 && self.terminal == Emulated::Tmux => {
@@ -460,26 +467,24 @@ impl Screen {
         if self.terminal == Emulated::Ghostty {
             return self.resize_as_ghostty(columns, rows);
         }
-        let (same_width, shorter) = (columns == self.columns, rows < self.lines.len());
-        if self.terminal == Emulated::WezTerm && same_width && rows == self.lines.len() {
-            return;
+        if self.terminal == Emulated::Kitty {
+            return self.resize_as_kitty(columns, rows);
         }
-        let kitty = self.terminal == Emulated::Kitty && same_width;
-        if kitty && !shorter {
-            self.lines.resize(rows, Line::default());
+        let same_width = columns == self.columns;
+        if self.terminal == Emulated::WezTerm && same_width && rows == self.lines.len() {
             return;
         }
         let scrolled = self.history.len();
         let cursor = scrolled + self.row;
-        let row = self.row;
         let height = self.lines.len();
         let mut old: Vec<Line> = self.history.drain(..).chain(self.lines.drain(..)).collect();
         if self.terminal == Emulated::Tmux {
             let below = old.len() - cursor - 1;
             old.truncate(old.len() - below.min(height.saturating_sub(rows)));
         } else {
-            let held = if kitty { scrolled.max(1) } else { cursor + 1 };
-            while old.len() > held && old.last().is_some_and(|line| line.is_blank(self.terminal)) {
+            while old.len() > cursor + 1
+                && old.last().is_some_and(|line| line.is_blank(self.terminal))
+            {
                 old.pop();
             }
         }
@@ -508,11 +513,11 @@ impl Screen {
             logical.clear();
         }
         // The end of the content stays on screen; a cursor whose line left it stops at the top.
-        let first = new.len().saturating_sub(rows).max(if kitty { scrolled } else { 0 });
+        let first = new.len().saturating_sub(rows);
         self.history = new.drain(..first.min(new.len())).collect();
         new.resize(rows, Line::default());
         self.lines = new;
-        self.row = if kitty { row } else { self.row.saturating_sub(first) }.min(rows - 1);
+        self.row = self.row.saturating_sub(first).min(rows - 1);
         self.columns = columns;
     }
 
@@ -553,7 +558,7 @@ impl Screen {
             }
             // At the same width it stays where it is, past the last column too.
             (Emulated::WezTerm, Some(at)) => self.row = start + (at - self.column) / columns,
-            (Emulated::Kitty | Emulated::Tmux, Some(at)) if at >= logical.len() => {
+            (Emulated::Tmux, Some(at)) if at >= logical.len() => {
                 self.row = start + count - 1;
                 self.column = at.min(columns - 1);
             }
