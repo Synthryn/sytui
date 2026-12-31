@@ -83,6 +83,17 @@ describe.skipIf(nodePty === null || process.platform === "win32")("capture", () 
   });
 });
 
+describe.skipIf(nodePty === null || process.platform === "win32")("capture of a failing app", () => {
+  it("rejects with why the application failed", async () => {
+    await expect(
+      capture(new URL("./fixtures/capture-failing-app.ts", import.meta.url), {
+        nodeArguments: ["--import", "tsx"],
+        ...(nodePty === null ? {} : { pty: nodePty }),
+      }),
+    ).rejects.toThrow(/invalid theme variable name: "primary"/u);
+  });
+});
+
 describe("diffPixels", () => {
   it("refuses screens of different sizes", () => {
     const golden = { columns: 1, rows: 1, cellWidth: 8, cellHeight: 16, cells: [], pixels: [] };
