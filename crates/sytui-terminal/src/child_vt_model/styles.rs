@@ -10,6 +10,12 @@ use crate::ChildVtStyle;
 /// Styles the table holds before unused ones are first looked for.
 const FIRST_COMPACTION: usize = 4_096;
 
+#[cfg(test)]
+thread_local! {
+    /// How often this thread went through every cell for the styles in use.
+    pub(super) static COMPACTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Finds a style in the table without going through it.
 #[derive(Clone, Debug)]
 pub(super) struct StyleIndex {
@@ -43,7 +49,7 @@ impl ChildVtModel {
     /// The id of `style`, reclaiming styles no cell shows any more when the table is full.
     ///
     /// `None` means every slot is on screen or in use, so the previous style stays. The default
-    /// limit has a slot for every cell, so only a smaller one can get there.
+    /// limit has more slots than there are cells, so only a smaller one can get there.
     pub(super) fn intern_style(&mut self, style: ChildVtStyle) -> Option<ChildVtStyleId> {
         let hash = self.style_index.hasher.hash_one(&style.params);
         if let Some(&place) = self.style_index.places.get(&hash)
@@ -73,6 +79,8 @@ impl ChildVtModel {
 
     /// Drop unused styles and renumber every reference; the default style stays first.
     fn compact_styles(&mut self) {
+        #[cfg(test)]
+        COMPACTIONS.set(COMPACTIONS.get() + 1);
         let mut used = vec![false; self.styles.len()];
         used[0] = true;
         for screen in [&self.primary, &self.alternate] {

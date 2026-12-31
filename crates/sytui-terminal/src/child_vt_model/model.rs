@@ -15,7 +15,7 @@ use super::validation::checked_dimensions;
 pub const DEFAULT_CHILD_VT_COLUMNS: usize = 80;
 /// Default height of a nested child surface.
 pub const DEFAULT_CHILD_VT_ROWS: usize = 24;
-/// Default number of styles retained by one child model, including reset: one for every cell.
+/// Default number of styles retained by one child model, including reset: enough for every cell.
 pub const DEFAULT_CHILD_VT_MAX_STYLES: usize = MAX_CHILD_VT_STYLES;
 /// Default number of scrolled-off rows retained by one child screen.
 pub const DEFAULT_CHILD_VT_MAX_SCROLLBACK: usize = 1_024;
@@ -30,9 +30,9 @@ pub const MAX_CHILD_VT_COLUMNS: usize = 512;
 pub const MAX_CHILD_VT_ROWS: usize = 512;
 /// Hard maximum total retained cells across both screens and scrollback.
 pub const MAX_CHILD_VT_CELLS: usize = 262_144;
-/// Hard maximum distinct styles retained by one child model: one for every cell, the reset style,
-/// the current and the saved one of both screens, and the one that replaces the current one.
-pub const MAX_CHILD_VT_STYLES: usize = MAX_CHILD_VT_CELLS + 6;
+/// Hard maximum distinct styles retained by one child model: one for every cell, and an eighth more
+/// so that looking for unused ones, which goes through every cell, frees many at once.
+pub const MAX_CHILD_VT_STYLES: usize = MAX_CHILD_VT_CELLS + MAX_CHILD_VT_CELLS / 8;
 /// Hard maximum scrollback rows retained by one child screen.
 pub const MAX_CHILD_VT_SCROLLBACK: usize = 16_384;
 /// Hard maximum UTF-8 cell payload bytes retained by one child model.
