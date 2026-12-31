@@ -228,6 +228,9 @@ All notable changes to SyTUI are documented here. The format follows
 - the edge of a field is an outline on pixels, so tokens and date parts never cover it. Classes that changed it with `inset-ring-*` use `outline-*` now.
 - `ref.focus()` from a press handler scrolls to its target, for every element, as in a browser. Pass `{ preventScroll: true }` to stay where the page is scrolled.
 - a class that restyled a range's middle days through `data-[selected]` may now need `data-[band-middle]`.
+- the empty text of Tree and TagList is muted and inset, and `SidebarTrigger` no longer centres itself.
+- on pixels `OverlayArrow` is a drawn triangle in the box's colours; a box or arrow with its own `className` or `style` keeps the character.
+- on cells, headings of level 1 and 2 use the text colour, in Markdown too.
 
 ### Fixed
 
@@ -625,6 +628,10 @@ All notable changes to SyTUI are documented here. The format follows
 - a pane's window title over 256 bytes is cut instead of dropped, and a refused clipboard text is written to the log.
 - reading the clipboard while the terminal is lent says so, with `SYTUI_CLIPBOARD_UNAVAILABLE`.
 - in tmux no printed line is lost, and drawing goes on, when the pane is resized while a tall footer draws.
+- a Button joins its label across `false` and `null` children, and the command palette's empty note stands clear of the field.
+- a ColorField with `channel` runs `validate`.
+- in 16 colours, text on a focus-ring fill is readable.
+- an app ends at once after Ctrl+C or `exit()` instead of waiting up to a second for answers it had already read.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
