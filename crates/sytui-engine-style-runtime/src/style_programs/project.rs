@@ -445,7 +445,7 @@ impl<'a> Projector<'a> {
         }
         if key == "caret-shape" {
             if let LoweredValue::Keyword(shape) = &declaration.value {
-                self.out.styles.extend(text((*shape).to_owned()).map(|v| (key.to_owned(), v)));
+                self.out.styles.extend(text(*shape).map(|v| (key.to_owned(), v)));
             }
             return true;
         }
