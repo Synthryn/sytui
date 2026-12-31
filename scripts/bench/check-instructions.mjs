@@ -44,6 +44,20 @@ export function instructionDifferences(measured, recorded) {
   });
 }
 
+/** What to report against `recorded`; empty when every figure was compared and held. */
+export function instructionReport(arch, measured, recorded) {
+  if (recorded?.arch !== arch) {
+    return [
+      `nothing was compared: no figures are recorded for ${arch}. Record them on such a machine with ` +
+        "`node scripts/bench/check-instructions.mjs --write`; measured now:",
+      JSON.stringify(measured, null, 2),
+    ];
+  }
+  const differences = instructionDifferences(measured, recorded.instructions);
+  if (differences.length === 0) return [];
+  return [...differences, "if the change is meant, accept it with --write"];
+}
+
 function run(command, args) {
   const result = spawnSync(command, args, {
     cwd: ROOT,
@@ -120,18 +134,9 @@ function main() {
     return;
   }
   const recorded = existsSync(RECORDED) ? JSON.parse(readFileSync(RECORDED, "utf8")) : null;
-  if (recorded?.arch !== arch) {
-    process.stderr.write(`instructions: no figures recorded for ${arch}; measured:\n`);
-    process.stderr.write(`${JSON.stringify(measured, null, 2)}\n`);
-    process.exitCode = 1;
-    return;
-  }
-  const differences = instructionDifferences(measured, recorded.instructions);
-  for (const difference of differences) process.stderr.write(`instructions: ${difference}\n`);
-  if (differences.length > 0) {
-    process.stderr.write("instructions: if the change is meant, accept it with --write\n");
-    process.exitCode = 1;
-  }
+  const report = instructionReport(arch, measured, recorded);
+  for (const line of report) process.stderr.write(`instructions: ${line}\n`);
+  if (report.length > 0) process.exitCode = 1;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

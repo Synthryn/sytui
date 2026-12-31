@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   frameScenarios,
   instructionDifferences,
+  instructionReport,
   totalInstructions,
 } from "./check-instructions.mjs";
 
@@ -27,4 +28,16 @@ void test("the total is read from callgrind's output and the scenarios from the 
   assert.throws(() => totalInstructions("events: Ir\n"), /no instruction total/u);
   const counts = { "frame stream/cell": {}, "frame stream/kitty": {}, counter: {} };
   assert.deepEqual(frameScenarios(counts), ["stream"]);
+});
+
+void test("without figures for the machine the report says that nothing was compared", () => {
+  for (const recorded of [null, { arch: "linux-arm64", instructions: { a: 1 } }]) {
+    const [first, figures] = instructionReport("linux-x64", { a: 10 }, recorded);
+    assert.match(first, /^nothing was compared: no figures are recorded for linux-x64\./u);
+    assert.deepEqual(JSON.parse(figures), { a: 10 });
+  }
+  assert.deepEqual(
+    instructionReport("linux-x64", { a: 10 }, { arch: "linux-x64", instructions: { a: 10 } }),
+    [],
+  );
 });
