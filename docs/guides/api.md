@@ -345,6 +345,8 @@ was only clicked. A Tab that an `onKeyDown` handler cancels with `preventDefault
 
 A page key, Home, End, Escape, a chord or a typed letter shows no ring on a focus that nothing asked
 for and nobody has seen. The arrows, Enter and Space act on that element and show it.
+While focus is in that state, PageUp, PageDown, Home and End that nothing handles scroll the page:
+the largest container that scrolls (inside an open modal, if there is one).
 
 A component takes focus on mount with its `autoFocus` prop. To move focus
 later, call the function `useFocusRequest()` (from `@synthryn/sytui`) returns with

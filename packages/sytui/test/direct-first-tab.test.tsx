@@ -113,3 +113,45 @@ describe("a key that is not about the focus, pressed first", () => {
     },
   );
 });
+
+/** A header of controls, whose first one holds the focus, over a page that scrolls. */
+const headed = (): ReactElement =>
+  h(
+    "view",
+    { className: "flex flex-col h-full" },
+    h(Button, { size: "small", ...ring("menu") }),
+    h(
+      "view",
+      { className: "flex flex-col flex-1 overflow-y-auto" },
+      Array.from({ length: 30 }, (_, at) =>
+        h("text", { key: at, className: "shrink-0" }, `line ${String(at)}.`),
+      ),
+    ),
+  );
+
+describe("page keys, pressed while no focus shows", () => {
+  let view: RenderResult | null = null;
+  afterEach(async () => {
+    await view?.unmount();
+    view = null;
+  });
+
+  it("scroll the page, although the focus is held outside of it", async () => {
+    view = await render(headed(), { columns: 30, rows: 8 });
+    await view.user.keyboard("{PageDown}");
+    expect(view.frame()).not.toContain("line 0.");
+    await view.user.keyboard("{Home}");
+    expect(view.frame()).toContain("line 0.");
+    await view.user.keyboard("{End}");
+    expect(view.frame()).toContain("line 29.");
+    await view.user.keyboard("{PageUp}");
+    expect(view.frame()).not.toContain("line 29.");
+    expect(view.frame()).not.toContain("+");
+  });
+
+  it("stay with the focus once it shows", async () => {
+    view = await render(headed(), { columns: 30, rows: 8 });
+    await view.user.keyboard("{Tab}{PageDown}");
+    expect(view.frame()).toContain("line 0.");
+  });
+});

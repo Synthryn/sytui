@@ -9,6 +9,8 @@ interface ScrollKey {
   readonly modifiers: readonly string[];
 }
 
+const PAGE_KEYS: ReadonlySet<string> = new Set(["pageup", "pagedown", "home", "end"]);
+
 /** Which container the navigation keys of a stroke scroll. */
 export class KeyScroll {
   readonly #scroll: DirectScroll;
@@ -27,9 +29,10 @@ export class KeyScroll {
 
   /**
    * Navigation keys scroll the container around the pressed or focused node, unless the node edits
-   * text with them. Space pages a focused scroller itself, Shift+Space pages back.
+   * text with them. Space pages a focused scroller itself, Shift+Space pages back. Page keys, Home
+   * and End scroll the page instead where the focus is `unseen`: to the user nothing holds them.
    */
-  key(input: ScrollKey, target: DirectInstance): boolean {
+  key(input: ScrollKey, target: DirectInstance, unseen = false): boolean {
     if (input.phase === "release" || target.kind === "input") return false;
     const node = target.handle.node;
     if (input.key === " " || input.key.toLowerCase() === "space") {
@@ -39,6 +42,7 @@ export class KeyScroll {
       return this.#scroll.key(node, input.modifiers.includes("shift") ? "pageup" : "pagedown");
     }
     if (input.modifiers.length > 0) return false;
+    if (unseen && PAGE_KEYS.has(input.key.toLowerCase())) return this.#scroll.pageKey(input.key);
     const pressed = this.#pressed;
     if (pressed !== null && pressed.focused === this.#focused()) {
       if (this.#scroll.key(pressed.node, input.key)) return true;

@@ -597,7 +597,7 @@ class Events implements DirectInputHooks {
         this.#input.key(input, insertText)) ||
       reveals ||
       this.#tab(input) ||
-      this.#keyScroll.key(input, target);
+      this.#keyScroll.key(input, target, quiet);
     // A key that moved the focus after all (Home in a list) shows where it went.
     if (quiet && this.#focusTarget() !== held) this.#setKeyboardFocus(true);
     // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.
