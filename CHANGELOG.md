@@ -300,6 +300,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - `process.exit()`, an immediate end, a crash or a kill leave the terminal usable: modes, cursor, background, keyboard flags, window title, margin and colour-scheme reports come back, no terminal answers reach the prompt, text written right before the exit is printed once, and refused progress is not cleared.
 - `console.log`, warnings and crash reports no longer paint over the page or vanish with it; after a crash, stderr that goes to the terminal is printed (held `console.log` output is lost then).
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
+- Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
+- A signal that ends an app whose close takes too long puts the shell's own line mode back.
 - An app starts with `TERM=vt100` or `ansi`, in a deleted folder, in a folder whose name holds a control character, and after a package file was touched while it ran. A wrong `footerAnchor`, `exitFooter`, `resizeScrollback`, `resizeScrollbackLimit`, `screenMode` or input binding is refused by name before the terminal opens.
 - Suspending stops the whole process group, is refused when no shell could continue the app, and never hangs or closes the app; a resize while suspended is followed on resume.
 - An app with a precompiled class snapshot no longer ends with "retired style program is still attached", and `tailwind.theme` may use `prefix(...)`, `--*: initial` and colour resets.
