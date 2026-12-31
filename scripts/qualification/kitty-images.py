@@ -9,8 +9,6 @@ pictures. Needs a display: on a headless Linux machine run it under `xvfb-run`.
 """
 import argparse, base64, fcntl, json, os, pty, re, select, signal, subprocess, sys, tempfile, termios, time, tty
 
-from kitty_window import Kitty
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 APC = re.compile(rb"\x1b_G([^;\x1b]*)(?:;([^\x1b]*))?\x1b\\|\x1b\[2J")
 
@@ -85,11 +83,25 @@ def settle(path, quiet=2.0, limit=30.0):
         time.sleep(0.1)
 
 
+def start_as(kitty):
+    """Kitty before 0.35 cannot start hidden."""
+    text = subprocess.run([kitty, "--help"], capture_output=True, text=True, check=True).stdout
+    return "hidden" if "hidden" in text.split("--start-as", 1)[1][:600] else "minimized"
+
+
 def run(kitty, out, scenario):
     log = os.path.join(out, scenario + ".log")
-    command = [sys.executable, os.path.abspath(__file__), "--relay", log, "node", os.path.join(HERE, "release-app.mjs")]
-    with Kitty(kitty, command) as window:
-        key = lambda name: (window.remote("send-key", name), settle(log))
+    socket = "unix:" + os.path.join(tempfile.mkdtemp(prefix="sytui-kitty-"), "s")
+    env = {k: v for k, v in os.environ.items() if not re.match(r"KITTY_|TMUX|ZELLIJ|STY$|SSH_|REX_|SYTUI_|NO_COLOR", k)}
+    terminal = subprocess.Popen(
+        [kitty, "--config=NONE", f"--start-as={start_as(kitty)}", "-o", "allow_remote_control=yes", "-o", "font_size=12",
+         "--listen-on", socket, "--", sys.executable, os.path.abspath(__file__), "--relay", log,
+         "node", os.path.join(HERE, "release-app.mjs")],
+        env=env,
+    )
+    remote = lambda *args: subprocess.run([kitty, "@", "--to", socket, *args], check=True, capture_output=True)
+    key = lambda name: (remote("send-key", name), settle(log))
+    try:
         settle(log, quiet=3.0)
         if scenario == "chat":
             for _ in range(3):
@@ -99,10 +111,13 @@ def run(kitty, out, scenario):
                 key(name)
         else:
             for size in (9, 12, 9, 12):
-                window.remote("set-font-size", str(size))
+                remote("set-font-size", str(size))
                 # A refused frame shows only after the engine's 5 s answer limit.
                 settle(log, quiet=8.0)
         return scan(log)
+    finally:
+        terminal.kill()
+        terminal.wait()
 
 
 def main():
