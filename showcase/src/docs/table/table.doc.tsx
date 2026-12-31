@@ -315,7 +315,11 @@ const SortableWithARowAction = () => <SortableFiles />;`,
       type: "string",
       description: "Id of the element describing the table.",
     },
-    { name: "dragAndDropHooks", type: "DragAndDropHooks", description: "Drag and drop from useDragAndDrop." },
+    {
+      name: "dragAndDropHooks",
+      type: "DragAndDropHooks",
+      description: "Drag and drop from useDragAndDrop.",
+    },
     {
       name: "className",
       type: "string | (values) => string",

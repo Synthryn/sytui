@@ -282,13 +282,43 @@ const doc: ComponentDoc = {
     },
     { name: "id", type: "string", description: "Element id." },
     { name: "aria-label", type: "string", description: "Names the group." },
-    { name: "placeholderValue", type: "DateValue", description: "The date that shapes the placeholder segments and the month the calendar opens on." },
-    { name: "hourCycle", type: "12 | 24", description: "The clock of the time segments. Default: the locale's." },
-    { name: "hideTimeZone", type: "boolean", description: "Leaves the time zone name out of a zoned value." },
-    { name: "shouldForceLeadingZeros", type: "boolean", description: "Writes a leading zero before one-digit months, days and hours." },
-    { name: "pageBehavior", type: "\"visible\" | \"single\"", description: "How far the calendar's previous and next buttons move: all visible months, or one." },
-    { name: "firstDayOfWeek", type: "\"sun\" | \"mon\" | \"tue\" | \"wed\" | \"thu\" | \"fri\" | \"sat\"", description: "The first column of the calendar. Default: the locale's." },
-    { name: "shouldCloseOnSelect", type: "boolean | (() => boolean)", description: "Whether choosing a range closes the popover. Default true." },
+    {
+      name: "placeholderValue",
+      type: "DateValue",
+      description:
+        "The date that shapes the placeholder segments and the month the calendar opens on.",
+    },
+    {
+      name: "hourCycle",
+      type: "12 | 24",
+      description: "The clock of the time segments. Default: the locale's.",
+    },
+    {
+      name: "hideTimeZone",
+      type: "boolean",
+      description: "Leaves the time zone name out of a zoned value.",
+    },
+    {
+      name: "shouldForceLeadingZeros",
+      type: "boolean",
+      description: "Writes a leading zero before one-digit months, days and hours.",
+    },
+    {
+      name: "pageBehavior",
+      type: '"visible" | "single"',
+      description:
+        "How far the calendar's previous and next buttons move: all visible months, or one.",
+    },
+    {
+      name: "firstDayOfWeek",
+      type: '"sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat"',
+      description: "The first column of the calendar. Default: the locale's.",
+    },
+    {
+      name: "shouldCloseOnSelect",
+      type: "boolean | (() => boolean)",
+      description: "Whether choosing a range closes the popover. Default true.",
+    },
     {
       name: "className",
       type: "string | (values) => string",

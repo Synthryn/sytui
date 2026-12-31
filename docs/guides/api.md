@@ -5,14 +5,14 @@ SyTUI is alpha; see [getting started](../getting-started.md#install) to install 
 
 ## Entry points
 
-| Import                    | Use                                                                        |
-| ------------------------- | -------------------------------------------------------------------------- |
-| `@synthryn/sytui`         | `run`, components, `ThemeProvider`, `cx`, config, keymaps, hooks and types |
-| `@synthryn/sytui/testing` | `render` and `user`: deterministic component tests (test files only)       |
-| `@synthryn/sytui/testing/pixels` | `capture`: run an app on a scripted graphics terminal and picture it |
-| `@synthryn/sytui/starter` | The deterministic starter generator                                        |
-| `@synthryn/sytui/bundler` | `writeRuntimeAssets`, for bundled applications                             |
-| `@synthryn/sytui/lint`    | The lint plugin for oxlint and ESLint ([below](#command-line-and-lint))    |
+| Import                           | Use                                                                        |
+| -------------------------------- | -------------------------------------------------------------------------- |
+| `@synthryn/sytui`                | `run`, components, `ThemeProvider`, `cx`, config, keymaps, hooks and types |
+| `@synthryn/sytui/testing`        | `render` and `user`: deterministic component tests (test files only)       |
+| `@synthryn/sytui/testing/pixels` | `capture`: run an app on a scripted graphics terminal and picture it       |
+| `@synthryn/sytui/starter`        | The deterministic starter generator                                        |
+| `@synthryn/sytui/bundler`        | `writeRuntimeAssets`, for bundled applications                             |
+| `@synthryn/sytui/lint`           | The lint plugin for oxlint and ESLint ([below](#command-line-and-lint))    |
 
 Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"@synthryn/sytui"` in the consumer
 project's `tsconfig.json`; TypeScript selects the React runtime without

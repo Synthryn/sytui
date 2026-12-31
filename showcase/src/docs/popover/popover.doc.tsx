@@ -132,7 +132,12 @@ const doc: ComponentDoc = {
     { name: "aria-labelledby", type: "string", description: "Id of the element that names it." },
     { name: "slot", type: "string | null", description: "Slot name in PopoverContext." },
     { name: "ref", type: "Ref<DirectHandle>", description: "The popover's overlay element." },
-    { name: "exitDuration", type: "number", description: "Milliseconds it stays after closing, with isExiting true, so an exit animation can play. Default 0." },
+    {
+      name: "exitDuration",
+      type: "number",
+      description:
+        "Milliseconds it stays after closing, with isExiting true, so an exit animation can play. Default 0.",
+    },
   ],
   renderProps: [
     {

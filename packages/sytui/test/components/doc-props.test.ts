@@ -84,15 +84,19 @@ describe("component docs", () => {
   });
 });
 
+const read = (path: string): string => readFileSync(join(PACKAGE, path), "utf8");
+
+/** The events HTML elements declare that `guide` does not name. */
+function unnamedEvents(guide: string): (string | undefined)[] {
+  const events = read("src/html-elements.ts").matchAll(/readonly (on[A-Z]\w+)\??:/gu);
+  // `onAction` is declared, but nothing calls it on an HTML element, so the guide does not offer it.
+  return [...events]
+    .map((match) => match[1])
+    .filter((event) => event !== "onAction" && !guide.includes(`\`${event}\``));
+}
+
 describe("HTML element docs", () => {
   it("the API guide names every event an element takes", () => {
-    const read = (path: string): string => readFileSync(join(PACKAGE, path), "utf8");
-    const guide = read("../../docs/guides/api.md");
-    const events = read("src/html-elements.ts").matchAll(/readonly (on[A-Z]\w+)\??:/gu);
-    // `onAction` is declared, but nothing calls it on an HTML element, so the guide does not offer it.
-    const unnamed = [...events]
-      .map((match) => match[1])
-      .filter((event) => event !== "onAction" && !guide.includes(`\`${event}\``));
-    expect(unnamed).toEqual([]);
+    expect(unnamedEvents(read("../../docs/guides/api.md"))).toEqual([]);
   });
 });

@@ -73,7 +73,12 @@ const doc: ComponentDoc = {
       description:
         "ResizablePanel (defaultSize, minSize, maxSize in percent) and ResizableHandle (withHandle, isDisabled, aria-label), as direct children.",
     },
-    { name: "sizes", type: "readonly number[]", description: "Controlled sizes in percent, one per panel; a user's resize moves them once onLayout has set them here." },
+    {
+      name: "sizes",
+      type: "readonly number[]",
+      description:
+        "Controlled sizes in percent, one per panel; a user's resize moves them once onLayout has set them here.",
+    },
     {
       name: "className",
       type: "string | (values) => string",

@@ -140,8 +140,18 @@ const doc: ComponentDoc = {
       type: "string | null",
       description: "Names the slot of RadioGroupContext to read.",
     },
-    { name: "name", type: "string", description: "The key of the value in the data of an enclosing Form, and of its server errors." },
-    { name: "validationBehavior", type: "\"native\" | \"aria\"", description: "native (the default, or the Form's) holds an error back until blur, Enter or submit and blocks the submit; aria shows it live and never blocks." },
+    {
+      name: "name",
+      type: "string",
+      description:
+        "The key of the value in the data of an enclosing Form, and of its server errors.",
+    },
+    {
+      name: "validationBehavior",
+      type: '"native" | "aria"',
+      description:
+        "native (the default, or the Form's) holds an error back until blur, Enter or submit and blocks the submit; aria shows it live and never blocks.",
+    },
     {
       name: "className",
       type: "string | (values) => string",

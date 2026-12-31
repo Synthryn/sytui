@@ -124,18 +124,53 @@ const doc: ComponentDoc = {
       type: "({ cursor, selectionStart, selectionEnd }) => void",
       description: "The caret or selection moved.",
     },
-    { name: "wordWrap", type: "boolean", description: "Lines break before whole words; false breaks every line at the edge of the box. Default true." },
-    { name: "type", type: "\"text\" | \"password\"", description: "password draws bullets and keeps the value out of copies and the accessibility tree." },
-    { name: "maxLength", type: "number", description: "The most UTF-16 units typing and pasting can make the value; a longer value set by the app stays." },
-    { name: "onWheel", type: "(event: DirectWheelEvent) => void", description: "A wheel report over the field, which claims it; call event.scroll to scroll." },
-    { name: "onPaste", type: "(event: DirectPasteEvent) => void", description: "The whole pasted text before it is inserted; preventDefault() takes the paste over." },
-    { name: "onInputCut", type: "(event: DirectInputCutEvent) => void", description: "Part of a paste or insertion did not fit; preventDefault() withholds the default notice." },
-    { name: "rawPaste", type: "boolean", description: "Keeps pasted line ends and control characters as they arrive. Pasted bytes are untrusted." },
+    {
+      name: "wordWrap",
+      type: "boolean",
+      description:
+        "Lines break before whole words; false breaks every line at the edge of the box. Default true.",
+    },
+    {
+      name: "type",
+      type: '"text" | "password"',
+      description:
+        "password draws bullets and keeps the value out of copies and the accessibility tree.",
+    },
+    {
+      name: "maxLength",
+      type: "number",
+      description:
+        "The most UTF-16 units typing and pasting can make the value; a longer value set by the app stays.",
+    },
+    {
+      name: "onWheel",
+      type: "(event: DirectWheelEvent) => void",
+      description: "A wheel report over the field, which claims it; call event.scroll to scroll.",
+    },
+    {
+      name: "onPaste",
+      type: "(event: DirectPasteEvent) => void",
+      description:
+        "The whole pasted text before it is inserted; preventDefault() takes the paste over.",
+    },
+    {
+      name: "onInputCut",
+      type: "(event: DirectInputCutEvent) => void",
+      description:
+        "Part of a paste or insertion did not fit; preventDefault() withholds the default notice.",
+    },
+    {
+      name: "rawPaste",
+      type: "boolean",
+      description:
+        "Keeps pasted line ends and control characters as they arrive. Pasted bytes are untrusted.",
+    },
     {
       name: "className",
       type: "string | (values) => string",
       default: "bordered, three lines high",
-      description: "A string adds to the default utilities; a function replaces them. Give it a height to change the visible lines.",
+      description:
+        "A string adds to the default utilities; a function replaces them. Give it a height to change the visible lines.",
     },
     {
       name: "style",

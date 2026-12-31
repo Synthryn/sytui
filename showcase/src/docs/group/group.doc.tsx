@@ -110,7 +110,8 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | (values) => string",
       default: '"flex"; inside a field, the field\'s rounded box',
-      description: "A string adds to the default utilities; a function replaces them. The input inside then draws its own box.",
+      description:
+        "A string adds to the default utilities; a function replaces them. The input inside then draws its own box.",
     },
     {
       name: "style",

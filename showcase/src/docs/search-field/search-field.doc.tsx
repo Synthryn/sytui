@@ -172,7 +172,10 @@ const doc: ComponentDoc = {
       key: "Escape",
       action: "Clears a non-empty value; on an empty one it travels on to ancestors.",
     },
-    { key: "Enter", action: "Calls onSubmit with the value; without onSubmit it submits the enclosing Form." },
+    {
+      key: "Enter",
+      action: "Calls onSubmit with the value; without onSubmit it submits the enclosing Form.",
+    },
     { key: "Press the clear Button", action: "Clears the value and returns focus to the input." },
   ],
   a11y: {

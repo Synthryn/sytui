@@ -257,7 +257,11 @@ const doc: ComponentDoc = {
       description: "Names the slot of RangeCalendarContext to read.",
     },
     { name: "id", type: "string", description: "Element id." },
-    { name: "weeksInMonth", type: "number", description: "Draws every month with this many weeks, so the grid keeps one height." },
+    {
+      name: "weeksInMonth",
+      type: "number",
+      description: "Draws every month with this many weeks, so the grid keeps one height.",
+    },
     {
       name: "className",
       type: "string | (values) => string",

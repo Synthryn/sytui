@@ -146,12 +146,41 @@ const doc: ComponentDoc = {
       type: "string",
       description: "Id of an element describing the input.",
     },
-    { name: "type", type: "\"text\" | \"password\"", description: "password draws bullets and keeps the value out of copies and the accessibility tree." },
-    { name: "maxLength", type: "number", description: "The most UTF-16 units typing and pasting can make the value; a longer value set by the app stays." },
-    { name: "onWheel", type: "(event: DirectWheelEvent) => void", description: "A wheel report over the field, which claims it; call event.scroll to scroll." },
-    { name: "onPaste", type: "(event: DirectPasteEvent) => void", description: "The whole pasted text before it is inserted; preventDefault() takes the paste over." },
-    { name: "onInputCut", type: "(event: DirectInputCutEvent) => void", description: "Part of a paste or insertion did not fit; preventDefault() withholds the default notice." },
-    { name: "rawPaste", type: "boolean", description: "Keeps pasted line ends and control characters as they arrive. Pasted bytes are untrusted." },
+    {
+      name: "type",
+      type: '"text" | "password"',
+      description:
+        "password draws bullets and keeps the value out of copies and the accessibility tree.",
+    },
+    {
+      name: "maxLength",
+      type: "number",
+      description:
+        "The most UTF-16 units typing and pasting can make the value; a longer value set by the app stays.",
+    },
+    {
+      name: "onWheel",
+      type: "(event: DirectWheelEvent) => void",
+      description: "A wheel report over the field, which claims it; call event.scroll to scroll.",
+    },
+    {
+      name: "onPaste",
+      type: "(event: DirectPasteEvent) => void",
+      description:
+        "The whole pasted text before it is inserted; preventDefault() takes the paste over.",
+    },
+    {
+      name: "onInputCut",
+      type: "(event: DirectInputCutEvent) => void",
+      description:
+        "Part of a paste or insertion did not fit; preventDefault() withholds the default notice.",
+    },
+    {
+      name: "rawPaste",
+      type: "boolean",
+      description:
+        "Keeps pasted line ends and control characters as they arrive. Pasted bytes are untrusted.",
+    },
     {
       name: "className",
       type: "string | (values) => string",

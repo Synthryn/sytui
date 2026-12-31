@@ -168,7 +168,12 @@ const doc: ComponentDoc = {
       type: "string | null",
       description: "Names the slot of ButtonContext to read.",
     },
-    { name: "look", type: "string | (control) => string", description: "The classes a control built on Button starts from instead of Button's own; className adds to them." },
+    {
+      name: "look",
+      type: "string | (control) => string",
+      description:
+        "The classes a control built on Button starts from instead of Button's own; className adds to them.",
+    },
     {
       name: "className",
       type: "string | (values) => string",

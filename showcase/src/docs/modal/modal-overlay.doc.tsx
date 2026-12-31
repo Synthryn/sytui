@@ -31,7 +31,12 @@ const doc: ComponentDoc = {
     "The full-viewport layer of a modal: a backdrop and focus scope around a Modal. It sits above an inert page and returns focus to the invoker on close.",
   Demo,
   props: [
-    { name: "initialFocus", type: "RefObject<DirectHandle | null>", description: "The element focused when it opens; a descendant with autoFocus wins, and without either the first focusable element." },
+    {
+      name: "initialFocus",
+      type: "RefObject<DirectHandle | null>",
+      description:
+        "The element focused when it opens; a descendant with autoFocus wins, and without either the first focusable element.",
+    },
     {
       name: "className",
       type: "string | function",

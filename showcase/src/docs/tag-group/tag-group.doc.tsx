@@ -207,7 +207,10 @@ const doc: ComponentDoc = {
     { key: "ArrowDown / ArrowUp", action: "Moves to a tag on the next or previous line." },
     { key: "Home / End", action: "Moves to the first or last tag." },
     { key: "Space", action: "Selects or toggles the focused tag." },
-    { key: "Backspace / Delete", action: "Removes the focused tag, or every selected tag when the focused one is selected." },
+    {
+      key: "Backspace / Delete",
+      action: "Removes the focused tag, or every selected tag when the focused one is selected.",
+    },
     { key: "Escape", action: "Clears the selection." },
   ],
   a11y: {

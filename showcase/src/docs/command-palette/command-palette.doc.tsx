@@ -182,7 +182,12 @@ const AsyncSource = () => <AsyncSearch />;`,
       description:
         "Replaces the classes of modal, dialog, input, list, item, header, label, match, description, owner, shortcut, empty, status and hints.",
     },
-    { name: "shouldFocusOnHover", type: "boolean", description: "The pointer moves the focused result, so Enter runs the hovered one. Default false." },
+    {
+      name: "shouldFocusOnHover",
+      type: "boolean",
+      description:
+        "The pointer moves the focused result, so Enter runs the hovered one. Default false.",
+    },
   ],
   renderProps: [],
   dataAttributes: [],

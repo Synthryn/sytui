@@ -66,8 +66,18 @@ const doc: ComponentDoc = {
       default: "the shapes as blocks",
       description: "What a terminal without graphics shows in place of the pixels.",
     },
-    { name: "onLayoutChange", type: "(event: LayoutEvent) => void", description: "The box as laid out, in cells: what shapes are placed in where the layout sizes it." },
-    { name: "fit", type: "\"fill\" | \"contain\"", description: "How the grid meets the box: fill (default) spans it; contain scales both axes alike and centres the drawing." },
+    {
+      name: "onLayoutChange",
+      type: "(event: LayoutEvent) => void",
+      description:
+        "The box as laid out, in cells: what shapes are placed in where the layout sizes it.",
+    },
+    {
+      name: "fit",
+      type: '"fill" | "contain"',
+      description:
+        "How the grid meets the box: fill (default) spans it; contain scales both axes alike and centres the drawing.",
+    },
     {
       name: "className",
       type: "string | (values) => string",

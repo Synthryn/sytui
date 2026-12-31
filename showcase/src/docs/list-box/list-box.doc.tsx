@@ -226,8 +226,16 @@ const doc: ComponentDoc = {
       type: "string | null",
       description: "Names the slot of ListBoxContext to read.",
     },
-    { name: "dragAndDropHooks", type: "DragAndDropHooks", description: "Drag and drop from useDragAndDrop." },
-    { name: "shouldFocusOnHover", type: "boolean", description: "Hovering an item focuses it, so one row is highlighted for pointer and keys." },
+    {
+      name: "dragAndDropHooks",
+      type: "DragAndDropHooks",
+      description: "Drag and drop from useDragAndDrop.",
+    },
+    {
+      name: "shouldFocusOnHover",
+      type: "boolean",
+      description: "Hovering an item focuses it, so one row is highlighted for pointer and keys.",
+    },
     {
       name: "className",
       type: "string | (values) => string",

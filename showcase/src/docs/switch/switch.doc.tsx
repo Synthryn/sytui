@@ -150,8 +150,17 @@ const doc: ComponentDoc = {
       type: "string | null",
       description: "Names the slot of SwitchContext to read.",
     },
-    { name: "name", type: "string", description: "The key of the value in the data of an enclosing Form, and of its server errors." },
-    { name: "value", type: "string", description: "What a Form submits while the switch is on. Default \"on\"." },
+    {
+      name: "name",
+      type: "string",
+      description:
+        "The key of the value in the data of an enclosing Form, and of its server errors.",
+    },
+    {
+      name: "value",
+      type: "string",
+      description: 'What a Form submits while the switch is on. Default "on".',
+    },
     {
       name: "className",
       type: "string | (values) => string",
