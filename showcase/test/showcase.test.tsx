@@ -55,6 +55,11 @@ async function mount(columns: number, rows = 60, slug?: string): Promise<RenderR
   return view;
 }
 
+/** The column after the last one a drawn element takes. */
+function endColumn(bounds: { column: number; width: number } | null): number {
+  return bounds === null ? Number.POSITIVE_INFINITY : bounds.column + bounds.width;
+}
+
 /** The shortest query of at most two letters whose first result is `doc`. */
 function twoLetterQuery(doc: Entry): string | undefined {
   const queries = LETTERS.flatMap((first) => [first, ...LETTERS.map((second) => first + second)]);
@@ -270,6 +275,21 @@ describe("narrow terminals", () => {
     expect(view.queryByRole("link", { name: "Link" })).toBeNull();
     expect(page(view, "Link")).toBe(true);
   });
+
+  it.each(["cell", "kitty"] as const)(
+    "keeps the whole install box inside the page at 40 columns, drawn for %s",
+    async (renderer) => {
+      const view = await render(<Showcase renderer={renderer} />, {
+        columns: 40,
+        rows: 40,
+        tailwind: { theme: componentThemeCss() },
+      });
+      mounted.push(view);
+      const { bounds } = view.getByRole("button", { name: "Copy install command" });
+      // The page keeps its own margin of two cells free on the right.
+      expect(endColumn(bounds)).toBeLessThanOrEqual(37);
+    },
+  );
 
   it("collapses at 80 columns, keeps the switches in the bar and moves them into the menu below 64", async () => {
     const wide = await mount(80, 40);

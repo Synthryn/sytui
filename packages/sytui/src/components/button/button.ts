@@ -32,11 +32,13 @@ import { createSlotContext, useContextProps } from "../shared/slots.ts";
 /**
  * `children` with neighbouring strings and numbers joined, so that the gap between icon and label
  * does not also split a label written as `Step {n}`, as a browser's anonymous flex item would not.
+ * What React draws nothing for is left out first, so that it parts no text either.
  */
 function joinedText(children: ReactNode): ReactNode {
   if (!Array.isArray(children)) return children;
   const out: ReactNode[] = [];
   for (const child of children as readonly ReactNode[]) {
+    if (child === null || child === undefined || typeof child === "boolean") continue;
     const last = out.at(-1);
     const text = typeof child === "string" || typeof child === "number";
     if (text && (typeof last === "string" || typeof last === "number")) {

@@ -652,7 +652,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     profiler,
     prepare: () => renderer.ready,
     onContext: () => {
-      theme.scheme.follow(style().styleEnvironment?.colorScheme ?? "dark");
+      const { colorScheme = "dark", colorDepth } = style().styleEnvironment ?? {};
+      theme.scheme.follow(colorScheme, colorDepth === "ansi16");
       renderer.onContext();
     },
     dispose: unmount,

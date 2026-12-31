@@ -13,6 +13,7 @@ import {
   type Ref,
   type RefObject,
 } from "react";
+import { ArrowShape, type ArrowSurface } from "./arrow-shape.ts";
 import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
@@ -97,11 +98,26 @@ const PIXEL_LAYOUT_CLASS_NAME = "p-1";
 /** What an `OverlayArrow` reads from its popover or tooltip. */
 export interface ArrowPlacement {
   placement: PlacementSide;
+  /** The colours of the box, for the arrow that pixels draw; none where the app styled the box. */
+  surface: ArrowSurface | undefined;
   /** Set by an overlay that may keep the arrow off its border: it is told that it has one. */
   register?: () => () => void;
 }
 
+const POPOVER_SURFACE: ArrowSurface = ["--color-card", "--color-border"];
+
 export const ArrowContext = createContext<ArrowPlacement | null>(null);
+
+/**
+ * `surface`, the colours of the default look, unless the app styled the box: what it is drawn in is
+ * then unknown here, and the arrow stays the glyph.
+ */
+export function ownSurface(
+  box: { readonly className?: unknown; readonly style?: unknown },
+  surface: ArrowSurface,
+): ArrowSurface | undefined {
+  return box.className === undefined && box.style === undefined ? surface : undefined;
+}
 
 const HOST_PROPS = [
   "layer",
@@ -202,9 +218,10 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     return () => setArrow(false);
   }, []);
   const outside = useDrawing() !== "cells" && hasArrow;
+  const surface = ownSurface(props, POPOVER_SURFACE);
   const arrow = useMemo(
-    () => ({ placement: position.placement, register: registerArrow }),
-    [position.placement, registerArrow],
+    () => ({ placement: position.placement, surface, register: registerArrow }),
+    [position.placement, surface, registerArrow],
   );
   return createElement(
     "overlay",
@@ -294,22 +311,30 @@ const ASCII_POINTERS: Readonly<Record<PlacementSide, string>> = {
 };
 
 /**
- * A glyph that points at the trigger. It takes no layout space. On cells it lies on the popover's
- * border and assumes that border is one cell (the default); with pixels it stands between the
- * popover and the trigger. The overlay plan places it from the trigger and the popover's final
- * rectangle, so it appears in the frame that presents the popover.
+ * Points at the trigger and takes no layout space. On cells it is a glyph that lies on the
+ * popover's border and assumes that border is one cell (the default); with pixels it is a triangle
+ * in the popover's colours that stands on it, between the popover and the trigger. The overlay plan
+ * places it from the trigger and the popover's final rectangle, so it appears in the frame that
+ * presents the popover.
  */
 export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   const refProp = useRefProp(props);
   const pointers = useAscii() ? ASCII_POINTERS : POINTERS;
+  const pixels = useDrawing() !== "cells";
   const arrow = useContext(ArrowContext);
   const placement = arrow?.placement ?? "bottom";
   const register = arrow?.register;
   useLayoutEffect(() => register?.(), [register]);
+  const glyph = createElement("span", null, pointers[placement]);
+  const ownLook = props.className === undefined && props.style === undefined;
   const resolved = useRenderProps({
     ...props,
     values: { placement },
-    defaultChildren: createElement("span", null, pointers[placement]),
+    // A look of the app's own is one of text, so it keeps the glyph.
+    defaultChildren:
+      pixels && ownLook && arrow?.surface !== undefined
+        ? createElement(ArrowShape, { placement, surface: arrow.surface, glyph })
+        : glyph,
   });
   if (arrow === null) return null;
   const { children, ...rest } = resolved;

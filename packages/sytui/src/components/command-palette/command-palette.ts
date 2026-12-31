@@ -217,7 +217,7 @@ function PaletteBody(props: BodyProps): ReactElement {
             onAction: (key: Key) => run(byKey.get(String(key))),
             shouldFocusOnHover: props.shouldFocusOnHover === true,
             renderEmptyState: () =>
-              loading ? null : createElement("span", { className: classes.empty }, emptyLabel),
+              loading ? null : createElement("div", { className: classes.empty }, emptyLabel),
           },
           ...renderGroups(groups, classes),
         ),

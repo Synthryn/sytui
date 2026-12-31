@@ -34,7 +34,10 @@ const Demo = () => (
       </SidebarFooter>
     </Sidebar>
     <SidebarInset>
-      <SidebarTrigger />
+      <div className="flex flex-row items-center gap-[1ch]">
+        <SidebarTrigger />
+        <span className="font-bold">Home</span>
+      </div>
     </SidebarInset>
   </SidebarProvider>
 );
@@ -52,7 +55,10 @@ const IconRailExample = () => (
       </SidebarContent>
     </Sidebar>
     <SidebarInset>
-      <SidebarTrigger />
+      <div className="flex flex-row items-center gap-[1ch]">
+        <SidebarTrigger />
+        <span className="font-bold">Home</span>
+      </div>
     </SidebarInset>
   </SidebarProvider>
 );
@@ -62,7 +68,10 @@ const IconRailExample = () => (
 const RightExample = () => (
   <SidebarProvider className="h-[96px]">
     <SidebarInset>
-      <SidebarTrigger />
+      <div className="flex flex-row items-center gap-[1ch]">
+        <SidebarTrigger />
+        <span className="font-bold">Home</span>
+      </div>
     </SidebarInset>
     <Sidebar side="right" aria-label="Details">
       <SidebarContent>
@@ -97,7 +106,10 @@ const doc: ComponentDoc = {
       </SidebarContent>
     </Sidebar>
     <SidebarInset>
-      <SidebarTrigger />
+      <div className="flex flex-row items-center gap-[1ch]">
+        <SidebarTrigger />
+        <span className="font-bold">Home</span>
+      </div>
     </SidebarInset>
   </SidebarProvider>
 );`,
@@ -108,7 +120,10 @@ const doc: ComponentDoc = {
       source: `const RightExample = () => (
   <SidebarProvider className="h-[96px]">
     <SidebarInset>
-      <SidebarTrigger />
+      <div className="flex flex-row items-center gap-[1ch]">
+        <SidebarTrigger />
+        <span className="font-bold">Home</span>
+      </div>
     </SidebarInset>
     <Sidebar side="right" aria-label="Details">
       <SidebarContent>
@@ -189,7 +204,10 @@ const doc: ComponentDoc = {
       </SidebarFooter>
     </Sidebar>
     <SidebarInset>
-      <SidebarTrigger />
+      <div className="flex flex-row items-center gap-[1ch]">
+        <SidebarTrigger />
+        <span className="font-bold">Home</span>
+      </div>
     </SidebarInset>
   </SidebarProvider>
 );`,

@@ -1,10 +1,10 @@
 import { createElement as h } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Heading, HeadingContext } from "../../src/components/index.ts";
 import doc from "../../../../showcase/src/docs/heading/heading.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mountedInstances } from "./media-support.ts";
-import { mount } from "./support.ts";
+import { mount, unmountAll } from "./support.ts";
 
 describe("Heading", () => {
   defineLeafCells({
@@ -114,5 +114,24 @@ describe("Heading slots", () => {
     await expect(
       mount(h(HeadingContext.Provider, { value: { slots: { title: {} } } }, h(Heading, null, "x"))),
     ).rejects.toThrow(/Invalid slot/u);
+  });
+});
+
+describe("Heading on cells", () => {
+  afterEach(unmountAll);
+
+  it("draws the two highest levels in the colour of text, not in that of a link", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex flex-col" },
+        h(Heading, { level: 1, children: "Title" }),
+        h(Heading, { level: 2, children: "Section" }),
+        h("text", { className: "text-foreground" }, "Body"),
+      ),
+      { columns: 20, rows: 4, painted: true },
+    );
+    expect(view.cell("Title").foreground).toEqual(view.cell("Body").foreground);
+    expect(view.cell("Section").foreground).toEqual(view.cell("Body").foreground);
   });
 });

@@ -407,7 +407,7 @@ Every name an entry point of the package exports, generated from the source by
 | `NumberFieldContext` | value |  |
 | `NumberFieldProps` | type |  |
 | `NumberFieldRenderProps` | type |  |
-| `OverlayArrow` | function | A glyph that points at the trigger. |
+| `OverlayArrow` | function | Points at the trigger and takes no layout space. |
 | `OverlayArrowProps` | type |  |
 | `OverlayArrowRenderProps` | type |  |
 | `OverlayTriggerStateContext` | value | The open state of the overlay trigger above; `DialogTrigger` and `Popover` provide it to their children. |

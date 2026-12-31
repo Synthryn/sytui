@@ -28,12 +28,15 @@ export const HEADING_CLASS_NAME = "text-foreground font-bold";
 /** Type scale by level: level 1 `text-3xl` down to level 6 `text-sm`. */
 const HEADING_SIZE_CLASS = ["text-3xl", "text-2xl", "text-xl", "text-lg", "text-base", "text-sm"];
 
-/** Cells have one text size, so there the levels differ by colour and decoration. */
+/**
+ * Cells have one text size, so there the levels differ by decoration, weight and the muted colour.
+ * The titles keep the colour of text: a coloured, underlined line reads as a link.
+ */
 export const HEADING_CELL_CLASS: readonly string[] = [
-  "text-primary underline",
-  "text-primary",
+  "underline",
   "",
   "italic",
+  "font-normal italic",
   "text-muted-foreground",
   "text-muted-foreground italic",
 ];

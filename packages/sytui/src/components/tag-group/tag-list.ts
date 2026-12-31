@@ -35,6 +35,7 @@ import {
   type RenderValues,
   type StyleProp,
 } from "../shared/props-render.ts";
+import { EMPTY_CLASS_NAME } from "../shared/row.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { useHandleRef, useMergedRefs } from "../shared/utils.ts";
@@ -259,7 +260,11 @@ function TagListView<T>(props: {
       createElement(
         "div",
         { key: "empty", role: "row" },
-        createElement("div", { role: "gridcell" }, content(merged.renderEmptyState(values))),
+        createElement(
+          "div",
+          { role: "gridcell", className: EMPTY_CLASS_NAME },
+          content(merged.renderEmptyState(values)),
+        ),
       ),
     );
   }

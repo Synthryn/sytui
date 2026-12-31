@@ -17,7 +17,8 @@ import type { OverlayTriggerProps, TooltipTriggerState } from "react-stately";
 import { focusHostOf, instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { ButtonContext } from "../button/button.ts";
-import { ArrowContext } from "../popover/popover.ts";
+import type { ArrowSurface } from "../popover/arrow-shape.ts";
+import { ArrowContext, ownSurface } from "../popover/popover.ts";
 import {
   useOverlayPosition,
   type OverlayPosition,
@@ -64,6 +65,7 @@ export const TooltipContext = createSlotContext<TooltipProps, DirectHandle>();
 /** It takes no hit, so a press lands on the control it covers. */
 const TOOLTIP_CLASS_NAME =
   "flex justify-center max-w-[40ch] px-2 rounded-md bg-muted text-center text-foreground pointer-events-none";
+const TOOLTIP_SURFACE: ArrowSurface = ["--color-muted"];
 
 const HOST_PROPS = [
   "layer",
@@ -132,9 +134,14 @@ function TooltipOverlay(props: TooltipOverlayProps): ReactElement {
     defaultClassName: TOOLTIP_CLASS_NAME,
   });
   const { registerArrow } = props;
+  const surface = ownSurface(props, TOOLTIP_SURFACE);
   const arrow = useMemo(
-    () => ({ placement: position.placement, register: registerArrow }),
-    [position.placement, registerArrow],
+    () => ({
+      placement: position.placement,
+      surface,
+      register: registerArrow,
+    }),
+    [position.placement, surface, registerArrow],
   );
   const box = useRef<DirectHandle | null>(null);
   usePointerRest(box, trigger);
