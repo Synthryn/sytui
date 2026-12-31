@@ -237,21 +237,6 @@ function target(
   });
 }
 
-export function instanceTarget(
-  instance: DirectInstance,
-  parentId: bigint | null,
-): InteractionTarget {
-  return target(
-    instance.handle.node,
-    parentId,
-    "content",
-    isFocusable(instance),
-    isDisabled(instance),
-    "auto",
-    instance.props.pointerFocus !== false,
-  );
-}
-
 /** The host refuses a command title over 256 UTF-16 units; a longer name is cut, never mid-pair. */
 const MAX_COMMAND_TITLE = 256;
 function commandTitle(label: string): string {

@@ -133,7 +133,6 @@ export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   readonly target: DirectHandle;
   defaultPrevented = false;
   propagationStopped = false;
-  immediatePropagationStopped = false;
   #current: DirectHandle;
 
   constructor(input: NativeKey, target: DirectInstance) {
@@ -170,7 +169,6 @@ export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   }
 
   stopImmediatePropagation(): void {
-    this.immediatePropagationStopped = true;
     this.propagationStopped = true;
   }
 }
