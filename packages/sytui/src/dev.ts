@@ -229,11 +229,7 @@ function sourceMeta() {
             const extension = extname(path).slice(1);
             return {
               contents: `${source.slice(0, at)}const ${declared};${source.slice(at)}`,
-              loader: extension.endsWith("sx")
-                ? extension
-                : extension.endsWith("ts")
-                  ? "ts"
-                  : "js",
+              loader: extension.endsWith("sx") ? extension : extension.endsWith("ts") ? "ts" : "js",
             };
           }),
       },
@@ -244,9 +240,9 @@ function sourceMeta() {
 interface SourceLoads {
   readonly onLoad: (
     options: { readonly filter: RegExp },
-    load: (args: { readonly path: string }) => Promise<
-      { readonly contents: string; readonly loader: string } | undefined
-    >,
+    load: (args: {
+      readonly path: string;
+    }) => Promise<{ readonly contents: string; readonly loader: string } | undefined>,
   ) => void;
 }
 
