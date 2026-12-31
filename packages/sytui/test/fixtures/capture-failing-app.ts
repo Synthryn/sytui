@@ -2,4 +2,5 @@
 import { createElement as h, type ReactElement } from "react";
 import { ThemeProvider } from "../../src/theme-provider/index.ts";
 
-export const App = (): ReactElement => h(ThemeProvider, { theme: { primary: "#ff0000" } }, "themed");
+export const App = (): ReactElement =>
+  h(ThemeProvider, { theme: { primary: "#ff0000" } }, "themed");
