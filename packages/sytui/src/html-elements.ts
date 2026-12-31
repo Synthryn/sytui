@@ -6,11 +6,7 @@ import type {
   DirectPressEvent,
   DirectStateEvent,
 } from "./direct-event-types.ts";
-import type {
-  UIThemeGlyphName,
-  UICommonProps,
-  UIResponsiveProps,
-} from "./jsx/index.ts";
+import type { UIThemeGlyphName, UICommonProps, UIResponsiveProps } from "./jsx/index.ts";
 import type {
   DirectHandle,
   DirectLayoutEvent,
