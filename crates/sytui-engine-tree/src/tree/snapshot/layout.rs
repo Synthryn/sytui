@@ -312,12 +312,18 @@ impl Engine {
             || self.state.frame_route != fork.state.frame_route
             || self.state.text_sizing != fork.state.text_sizing
         {
-            self.state.layout_cache.stand_as_in(fork.state.layout_cache);
+            self.reclaim_scroll_positions(fork);
             return;
         }
         self.state.layout_cache = fork.state.layout_cache;
         self.state.intrinsic_measurements = fork.state.intrinsic_measurements;
         self.state.layout_revision = fork.state.layout_revision;
+    }
+
+    /// Take back from a `fork` that was refused only where its scroll containers stood: the next
+    /// solve rebuilds the layout around them.
+    pub fn reclaim_scroll_positions(&mut self, fork: Self) {
+        self.state.layout_cache.stand_as_in(fork.state.layout_cache);
     }
 
     /// Clear the previous layout result and force the next solve to rebuild.

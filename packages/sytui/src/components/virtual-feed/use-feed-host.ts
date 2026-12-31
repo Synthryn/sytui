@@ -73,12 +73,10 @@ function targetOffset(
   return top + height > viewport ? offset + top + height - viewport : offset;
 }
 
+/** The offset that shows the target as asked; below 0 when that takes items above the mounted ones. */
 const aim = (target: Pending, offset: number, viewport: number, placed: Placed): number =>
-  Math.max(
-    0,
-    targetOffset(target.align, offset, viewport, placed) +
-      Math.round((target.into ?? 0) * placed.height),
-  );
+  targetOffset(target.align, offset, viewport, placed) +
+  Math.round((target.into ?? 0) * placed.height);
 
 /** The share of a placed item above the viewport, for an item taller than the viewport only. */
 function shareAbove(placed: Placed | null, viewport: number): number {
@@ -224,8 +222,7 @@ function useFirstKept<T>(
     const row = kept === null ? undefined : handles.get(kept.key)?.getRect()?.row;
     if (kept !== null && row !== undefined && offset === kept.offset) {
       const shift = row - containerRow - kept.top;
-      if (shift !== 0) {
-        if (!enabled) return false;
+      if (shift !== 0 && enabled) {
         held.current = { ...kept, top: kept.top + shift };
         correct(offset, offset + shift);
         return true;
@@ -429,14 +426,14 @@ function scanWindow(
 
 /**
  * The host clamps a jump to the mounted content, so a target near the window's edge lands short
- * until the window grows. Re-aims at the target from its placement while the window settles.
+ * until the window grows. Re-aims at the target from its placement while the window settles; only
+ * the ends of the list, not those of the window, may keep the target from where it was asked.
  */
 function reaim(
   verifying: RefObject<{ readonly target: Pending; passes: number } | null>,
   handle: DirectHandle | null,
   window: FeedWindow,
-  offset: number,
-  viewport: number,
+  { offset, viewport, extent }: Geometry,
   placement: (index: number, containerRow: number) => Placed | null,
   count: number,
 ): void {
@@ -451,8 +448,11 @@ function reaim(
     return;
   }
   const wanted = aim(check.target, offset, viewport, placed);
-  if (wanted === offset) verifying.current = null;
-  else handle.scrollTo(wanted);
+  const end = Math.max(0, extent - viewport);
+  const short = (wanted < 0 && window.start > 0) || (wanted > end && window.end < count);
+  const nearest = Math.max(0, Math.min(wanted, end));
+  if (nearest === offset && !short) verifying.current = null;
+  else if (wanted !== offset) handle.scrollTo(Math.max(0, wanted));
 }
 
 interface FeedTuning {
@@ -491,7 +491,7 @@ function settleJump(jump: Settle): boolean {
   const placed = placement(index, containerRow);
   if (placed === null || index < window.start || index >= window.end) return false;
   const { viewport, offset } = lastRef.current;
-  handle.scrollTo(aim(wanted, offset, viewport, placed));
+  handle.scrollTo(Math.max(0, aim(wanted, offset, viewport, placed)));
   verifyingRef.current = { target: wanted, passes: JUMP_VERIFY_PASSES };
   return true;
 }
@@ -625,10 +625,12 @@ export function useFeedHost<T>(
       trimmed.current = false;
       if (!followTail) root.current?.scrollTo(offset);
     }
-    reaim(verifying, root.current, current, offset, viewport, placement, items.length);
+    // The pass that finds a jump at its target still belongs to the jump: nothing else is held.
+    const jumping = verifying.current !== null;
+    reaim(verifying, root.current, current, last.current, placement, items.length);
     if (heights.includes(null)) return;
     const live = followTail && state.current.following && offset + viewport >= extent;
-    if (keepFirst(containerRow, offset, first, verifying.current === null, live)) return;
+    if (keepFirst(containerRow, offset, first, !jumping, live)) return;
     const margin = Math.ceil(overscan * viewport);
     const next = planWindow(
       current,

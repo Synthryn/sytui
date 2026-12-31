@@ -23,6 +23,9 @@ const mixed = (count: number, from = 0): Message[] =>
     lines: 1 + ((from + index) % 4),
   }));
 
+const singles = (count: number): Message[] =>
+  Array.from({ length: count }, (_, id) => ({ id, lines: 1 }));
+
 const body = (message: Message): ReactElement => (
   <div>
     {Array.from({ length: message.lines }, (_, line) => (
@@ -214,6 +217,67 @@ describe("VirtualFeed", () => {
       await tick();
       expect(firstId(result)).toBe(target);
     }
+  });
+
+  describe("a jump near the end of the mounted items", () => {
+    // Of 30 items of one row the feed first mounts 24, twice what the screen shows.
+    const rows = 12;
+    const open = (count: number, initialPosition: "head" | "tail"): Promise<Mount> =>
+      mountFeed(singles(count), { initialPosition }, { columns: 20, rows });
+
+    it.each([
+      { align: "start", before: 0 },
+      { align: "center", before: 5 },
+      { align: "end", before: rows - 1 },
+    ] as const)("puts the item where $align asks", async ({ align, before }) => {
+      for (const initialPosition of ["head", "tail"] as const) {
+        for (const target of [0, 8, 12, 17, 23, 29]) {
+          const { result, handle } = await open(30, initialPosition);
+          await tick();
+          handle.current?.scrollToIndex(target, align);
+          await tick();
+          const top = Math.min(30 - rows, Math.max(0, target - before));
+          expect({ target, top: firstId(result) }).toEqual({ target, top });
+          expect(handle.current?.isAtTail()).toBe(top === 30 - rows);
+          await result.unmount();
+        }
+      }
+    });
+
+    it("stays on the item while new ones arrive", async () => {
+      const { result, handle, update } = await open(30, "head");
+      await tick();
+      handle.current?.scrollToIndex(12, "start");
+      for (const count of [31, 32, 40]) {
+        await update(singles(count));
+        await tick();
+        expect(firstId(result)).toBe(12);
+      }
+      expect(handle.current?.isAtTail()).toBe(false);
+    });
+
+    it("follows new items after a jump to the last one", async () => {
+      const { result, handle, update } = await open(30, "head");
+      await tick();
+      handle.current?.scrollToIndex(29, "end");
+      await tick();
+      await update(singles(33));
+      await tick();
+      expect(lines(result).at(-1)).toBe("m32");
+    });
+
+    it("stops where fast Page Downs reach the last mounted item, not at the tail", async () => {
+      const { result, handle, update } = await open(36, "head");
+      await tick();
+      // The second press comes before the feed has mounted more than its first 24 items.
+      await result.user.keyboard("{Tab}{PageDown}{PageDown}");
+      await tick();
+      expect(firstId(result)).toBe(12);
+      expect(handle.current?.isAtTail()).toBe(false);
+      await update(singles(40));
+      await tick();
+      expect(firstId(result)).toBe(12);
+    });
   });
 
   it("keeps the first visible item put while an item above the viewport grows", async () => {

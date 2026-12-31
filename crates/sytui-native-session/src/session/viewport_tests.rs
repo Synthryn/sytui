@@ -16,6 +16,7 @@ mod mouse_mode;
 mod physical_child;
 mod released_terminal;
 mod resize_probes;
+mod scroll_after_failure;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod stalled_control_pty;
 mod startup_resize;
