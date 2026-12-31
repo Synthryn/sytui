@@ -647,14 +647,36 @@ describe("an invalid calendar", () => {
   });
 });
 
+/** The days of a calendar, with nothing around them. */
+const monthCells = h(
+  CalendarGrid,
+  null,
+  h(CalendarGridBody, { children: (date) => h(CalendarCell, { date, children: days }) }),
+);
+
+const tenthChosen = (isReadOnly: boolean, isInvalid = false): ReactElement =>
+  h(
+    Calendar,
+    { "aria-label": "c", defaultValue: new CalendarDate(2026, 6, 10), isReadOnly, isInvalid },
+    monthCells,
+  );
+
+const threeChosen = (isReadOnly: boolean): ReactElement =>
+  h(
+    RangeCalendar,
+    {
+      "aria-label": "r",
+      defaultValue: {
+        start: new CalendarDate(2026, 6, 10),
+        end: new CalendarDate(2026, 6, 12),
+      },
+      isReadOnly,
+    },
+    monthCells,
+  );
+
 describe("a read-only calendar", () => {
   afterEach(unmountAll);
-
-  const cells = h(
-    CalendarGrid,
-    null,
-    h(CalendarGridBody, { children: (date) => h(CalendarCell, { date, children: days }) }),
-  );
 
   it.each(["cell", "kitty"] as const)(
     "draws its chosen days apart from days that can be chosen (%s)",
@@ -671,37 +693,13 @@ describe("a read-only calendar", () => {
         await unmountAll();
         return found;
       };
-      const single = (isReadOnly: boolean, isInvalid = false): ReactElement =>
-        h(
-          Calendar,
-          {
-            "aria-label": "c",
-            defaultValue: new CalendarDate(2026, 6, 10),
-            isReadOnly,
-            isInvalid,
-          },
-          cells,
-        );
-      const [editable] = await fills(single(false), ["10"]);
-      const [readOnly] = await fills(single(true), ["10"]);
-      const [invalid] = await fills(single(true, true), ["10"]);
+      const [editable] = await fills(tenthChosen(false), ["10"]);
+      const [readOnly] = await fills(tenthChosen(true), ["10"]);
+      const [invalid] = await fills(tenthChosen(true, true), ["10"]);
       expect(readOnly).not.toBe(editable);
       expect(invalid).not.toBe(readOnly);
-      const range = (isReadOnly: boolean): ReactElement =>
-        h(
-          RangeCalendar,
-          {
-            "aria-label": "r",
-            defaultValue: {
-              start: new CalendarDate(2026, 6, 10),
-              end: new CalendarDate(2026, 6, 12),
-            },
-            isReadOnly,
-          },
-          cells,
-        );
-      const ends = await fills(range(false), ["10", "11"]);
-      const still = await fills(range(true), ["10", "11"]);
+      const ends = await fills(threeChosen(false), ["10", "11"]);
+      const still = await fills(threeChosen(true), ["10", "11"]);
       expect(still[0]).not.toBe(ends[0]);
       expect(still[1]).not.toBe(ends[1]);
     },

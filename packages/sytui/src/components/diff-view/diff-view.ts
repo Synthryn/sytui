@@ -26,8 +26,8 @@ import {
 } from "./diff-view-defaults.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { parsePatch, withBareEnd, type DiffFile, type DiffHunk } from "./diff-patch.ts";
-import { diffRows } from "./diff-rows.ts";
-import { highlightRows } from "./diff-view-highlight.ts";
+import { diffRows, type DiffRow } from "./diff-rows.ts";
+import { highlightRows, type Highlighted } from "./diff-view-highlight.ts";
 import { noNewlineNote, renderRow } from "./diff-view-render.ts";
 import { textWidth } from "../shared/utils.ts";
 import { useWidthAsked } from "./diff-view-width.ts";
@@ -158,6 +158,32 @@ const hasChange = (files: readonly DiffFile[]): boolean =>
       file.hunks.some((hunk) => hunk.lines.some((line) => line.op !== "context")),
   );
 
+/** The tokens of `rows`, asked for again until the engine's budget has reached all of them. */
+function useHighlightedRows(
+  markup: MarkupProvider,
+  rows: readonly DiffRow[],
+  languages: ReadonlyMap<DiffHunk, string>,
+  parseBudget: number,
+): Highlighted {
+  const [pass, again] = useReducer((count: number) => count + 1, 0);
+  // A new `pass` asks again for a window the last call's budget did not reach.
+  const request = useMemo(
+    () => ({ pass, rows, languages, parseBudget }),
+    [pass, rows, languages, parseBudget],
+  );
+  const highlighted = useMemo(
+    () => highlightRows(markup, request.rows, request.languages, request.parseBudget),
+    [markup, request],
+  );
+  // Reaching a window far into a huge hunk takes several budgeted calls, as in `CodeBlock`.
+  useEffect(() => {
+    if (highlighted.complete) return undefined;
+    const timer = startTimer(again, 0);
+    return () => timer.cancel();
+  }, [highlighted]);
+  return highlighted;
+}
+
 /**
  * A diff of a unified patch, or of two texts the native engine diffs, drawn one element per
  * row. Syntax highlighting comes from the same native highlighter as `CodeBlock`; added and
@@ -169,7 +195,6 @@ export function DiffView(props: DiffViewProps): ReactElement {
   const [merged, ref] = useContextProps(props, DiffViewContext);
   const markup = useRenderContext().markup;
   if (markup === undefined) throw new MarkupUnavailableError();
-  const [pass, again] = useReducer((count: number) => count + 1, 0);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [width, setWidth] = useState<number | null>(null);
   const {
@@ -199,21 +224,7 @@ export function DiffView(props: DiffViewProps): ReactElement {
   const count = merged.range?.count ?? maxRows * (opened + 1);
   const rows = useMemo(() => all.slice(first, first + count), [all, first, count]);
   const languages = useMemo(() => languagesOf(files, merged.language), [files, merged.language]);
-  // A new `pass` asks again for a window the last call's budget did not reach.
-  const request = useMemo(
-    () => ({ pass, rows, languages, parseBudget }),
-    [pass, rows, languages, parseBudget],
-  );
-  const highlighted = useMemo(
-    () => highlightRows(markup, request.rows, request.languages, request.parseBudget),
-    [markup, request],
-  );
-  // Reaching a window far into a huge hunk takes several budgeted calls, as in `CodeBlock`.
-  useEffect(() => {
-    if (highlighted.complete) return undefined;
-    const timer = startTimer(again, 0);
-    return () => timer.cancel();
-  }, [highlighted]);
+  const highlighted = useHighlightedRows(markup, rows, languages, parseBudget);
   const onLayoutChange = useCallback(
     (event: LayoutEvent): void => setWidth(event.contentRect.width),
     [],

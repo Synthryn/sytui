@@ -264,6 +264,35 @@ function useNumberFormField(input: {
   });
 }
 
+/** The two stepper buttons of a field. A press steps and leaves the caret in the text. */
+function useSteppers(
+  state: NumberFieldState,
+  isDisabled: boolean,
+  focus: () => void,
+  locale: string,
+): Readonly<Record<"increment" | "decrement", ButtonProps>> {
+  const increaseDisabled = isDisabled || !state.canIncrement;
+  const decreaseDisabled = isDisabled || !state.canDecrement;
+  const increase = useStepperRepeat({
+    step: () => {
+      state.increment();
+      focus();
+    },
+    isDisabled: increaseDisabled,
+  });
+  const decrease = useStepperRepeat({
+    step: () => {
+      state.decrement();
+      focus();
+    },
+    isDisabled: decreaseDisabled,
+  });
+  return {
+    increment: stepperProps(increase, numberString(locale, "increase"), "+", increaseDisabled),
+    decrement: stepperProps(decrease, numberString(locale, "decrease"), "-", decreaseDisabled),
+  };
+}
+
 /**
  * A text field for a number: `NumberField` > `Group` > `Input` + `Button slot="decrement"` and
  * `Button slot="increment"`, plus `Label`, `Text slot="description"` and `FieldError`. It owns
@@ -332,21 +361,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     },
   });
 
-  // A press steps and leaves the caret in the text.
-  const increase = useStepperRepeat({
-    step: () => {
-      state.increment();
-      context.focusControl();
-    },
-    isDisabled: isDisabled || !state.canIncrement,
-  });
-  const decrease = useStepperRepeat({
-    step: () => {
-      state.decrement();
-      context.focusControl();
-    },
-    isDisabled: isDisabled || !state.canDecrement,
-  });
+  const steppers = useSteppers(state, isDisabled, () => context.focusControl(), locale);
   return createElement(
     FieldContext.Provider,
     { value: context },
@@ -366,23 +381,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
         }),
         provide(GroupContext, { isDisabled, isInvalid, isReadOnly, isRequired }),
         provide(InputContext, input),
-        provide(ButtonContext, {
-          slots: {
-            [DEFAULT_SLOT]: {},
-            increment: stepperProps(
-              increase,
-              numberString(locale, "increase"),
-              "+",
-              isDisabled || !state.canIncrement,
-            ),
-            decrement: stepperProps(
-              decrease,
-              numberString(locale, "decrease"),
-              "-",
-              isDisabled || !state.canDecrement,
-            ),
-          },
-        }),
+        provide(ButtonContext, { slots: { [DEFAULT_SLOT]: {}, ...steppers } }),
       ],
       children: createElement(
         "div",

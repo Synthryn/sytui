@@ -15,7 +15,7 @@ import type { Key, Node, TreeState } from "react-stately";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
-import { ButtonContext } from "../button/button.ts";
+import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import {
   useCollectionSource,
   type CollectionSelectionManager,
@@ -50,6 +50,7 @@ import {
   provide,
   Provider,
   useContextProps,
+  type ProvidedValue,
 } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { useEvent, useMergedRefs, useStableBy } from "../shared/utils.ts";
@@ -114,6 +115,40 @@ const treeString = defineStrings("tree", {
 function contentOf(node: Node<unknown>): TreeItemContentProps {
   const { rendered } = node;
   return isValidElement<TreeItemContentProps>(rendered) ? rendered.props : {};
+}
+
+/** The buttons of a row: all quiet, small and off the Tab walk, since the row is the one Tab stop. */
+function rowButtons(row: {
+  nodeKey: Key;
+  locale: string;
+  values: TreeItemRenderProps;
+  dnd: CollectionDnd;
+  toggle: (key: Key) => void;
+}): ProvidedValue {
+  const quiet: ButtonProps = {
+    variant: "quiet",
+    size: "small",
+    className: "self-center",
+    excludeFromTabOrder: true,
+  };
+  // The chevron has a colour of its own, which would stay on the focused row's fill.
+  const onFocusFill = row.values.isFocusVisible
+    ? { className: "self-center text-ring-foreground" }
+    : {};
+  return provide(ButtonContext, {
+    slots: {
+      // The other buttons are reached from the row with Left and Right.
+      [DEFAULT_SLOT]: quiet,
+      chevron: {
+        ...quiet,
+        isDisabled: row.values.isDisabled,
+        ...onFocusFill,
+        "aria-label": treeString(row.locale, row.values.isExpanded ? "collapse" : "expand"),
+        onPress: () => row.toggle(row.nodeKey),
+      },
+      drag: { ...row.dnd.dragButtonProps(row.nodeKey), ...quiet },
+    },
+  });
 }
 
 /** Memoised: only rows whose signature changed render on a keypress. */
@@ -183,37 +218,13 @@ const TreeRow = memo(function TreeRow(props: {
   });
   const inner = useRenderProps({ children: body.children, values });
   const { className, style, children: _children, ...data } = resolved;
-  const { isDisabled } = item.values;
-  // The chevron has a colour of its own, which would stay on the focused row's fill.
-  const onFocusFill = item.values.isFocusVisible ? { className: "text-ring-foreground" } : {};
   const contexts = [
-    provide(ButtonContext, {
-      slots: {
-        // The row is the one Tab stop; its other buttons are reached with Left and Right.
-        [DEFAULT_SLOT]: {
-          variant: "quiet",
-          size: "small",
-          className: "self-center",
-          excludeFromTabOrder: true,
-        },
-        chevron: {
-          variant: "quiet",
-          className: "self-center",
-          size: "small",
-          excludeFromTabOrder: true,
-          isDisabled,
-          ...onFocusFill,
-          "aria-label": treeString(locale, values.isExpanded ? "collapse" : "expand"),
-          onPress: () => props.toggle(node.key),
-        },
-        drag: {
-          ...dnd.dragButtonProps(node.key),
-          variant: "quiet",
-          className: "self-center",
-          size: "small",
-          excludeFromTabOrder: true,
-        },
-      },
+    rowButtons({
+      nodeKey: node.key,
+      locale,
+      values,
+      dnd,
+      toggle: props.toggle,
     }),
   ];
   return createElement(

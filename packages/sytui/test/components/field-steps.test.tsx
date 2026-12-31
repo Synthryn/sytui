@@ -226,35 +226,40 @@ describe("the wheel over a focused ColorField", () => {
   });
 });
 
+const colorForm = (sent: unknown[], props: ColorFieldProps): ReactElement =>
+  h(
+    Form,
+    { onSubmit: (event: { data: unknown }) => sent.push(event.data) },
+    h(ColorField, { "aria-label": "Colour", name: "colour", ...props }, h(Input), h(FieldError)),
+    h(Button, { type: "submit" }, "Send"),
+  );
+
 describe("a ColorField in a Form", () => {
   afterEach(unmountAll);
 
-  const form = (sent: unknown[], props: ColorFieldProps): ReactElement =>
-    h(
-      Form,
-      { onSubmit: (event: { data: unknown }) => sent.push(event.data) },
-      h(ColorField, { "aria-label": "Colour", name: "colour", ...props }, h(Input), h(FieldError)),
-      h(Button, { type: "submit" }, "Send"),
-    );
+  it.each<ColorFieldProps>([{}, { channel: "red" }])(
+    "blocks while required and empty (%j)",
+    async (props) => {
+      const sent: unknown[] = [];
+      const view = await mount(colorForm(sent, { isRequired: true, ...props }), {
+        columns: 60,
+        rows: 8,
+      });
+      await view.user.press(view.getByRole("button", { name: "Send" }));
+      expect(sent).toEqual([]);
+      expect(view.frame()).toContain(MESSAGE);
+    },
+  );
 
-  it.each([undefined, "red"] as const)("blocks while required and empty (%s)", async (channel) => {
+  it.each<[ColorFieldProps, string]>([
+    [{}, "#336699"],
+    [{ channel: "red" }, "51"],
+  ])("submits its value (%j)", async (props, value) => {
     const sent: unknown[] = [];
-    const view = await mount(form(sent, { isRequired: true, ...(channel ? { channel } : {}) }), {
+    const view = await mount(colorForm(sent, { defaultValue: "#336699", ...props }), {
       columns: 60,
       rows: 8,
     });
-    await view.user.press(view.getByRole("button", { name: "Send" }));
-    expect(sent).toEqual([]);
-    expect(view.frame()).toContain(MESSAGE);
-  });
-
-  it.each([
-    [undefined, "#336699"],
-    ["red", "51"],
-  ] as const)("submits its value (%s)", async (channel, value) => {
-    const sent: unknown[] = [];
-    const props: ColorFieldProps = { defaultValue: "#336699", ...(channel ? { channel } : {}) };
-    const view = await mount(form(sent, props), { columns: 60, rows: 8 });
     await view.user.press(view.getByRole("button", { name: "Send" }));
     expect(sent).toEqual([{ colour: value }]);
   });

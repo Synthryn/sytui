@@ -45,12 +45,13 @@ void test("allocations are compared on the recording host only", () => {
   assert.equal(countDifferences(measured, accepted, { sameHost: true }).length, 1);
 });
 
+const allocated = (bytes) => ({ "frame stream": { frameAllocBytesP95: bytes } });
+
 void test("allocations may move by a run's noise, not by a tenth of a percent", () => {
-  const accepted = { "frame stream": { frameAllocBytesP95: 6_608_579 } };
-  const run = (bytes) => ({ "frame stream": { frameAllocBytesP95: bytes } });
+  const accepted = allocated(6_608_579);
   const host = { sameHost: true };
-  assert.deepEqual(countDifferences(run(6_609_283), accepted, host), []);
-  assert.equal(countDifferences(run(6_615_200), accepted, host).length, 1);
+  assert.deepEqual(countDifferences(allocated(6_609_283), accepted, host), []);
+  assert.equal(countDifferences(allocated(6_615_200), accepted, host).length, 1);
 });
 
 const record = (ops) =>

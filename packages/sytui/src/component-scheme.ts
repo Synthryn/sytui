@@ -157,6 +157,24 @@ function followers(source: ReadonlyMap<string, string>) {
     );
 }
 
+/**
+ * The text color a ring set by `variables` takes, unless one is declared there or by the
+ * application in either scheme.
+ */
+function ringTexts(
+  source: ReadonlyMap<string, string>,
+  application: (scheme: ColorScheme) => Variables,
+): (variables: Variables, compiled: boolean) => Variables {
+  const authored =
+    source.has(RING_TEXT) || RING_TEXT in application("dark") || RING_TEXT in application("light");
+  return (variables, compiled) => {
+    if (authored || RING_TEXT in variables) return {};
+    const ring = colorOf(RING, variables, source, compiled);
+    const text = ring === undefined ? null : readableTextOn(ring);
+    return text === null ? {} : { [RING_TEXT]: text };
+  };
+}
+
 /** The component tokens of `scheme` that an `@theme` source leaves to the defaults. */
 function schemeTokens(
   declared: ReadonlyMap<string, string>,
@@ -202,14 +220,7 @@ export function createComponentScheme(
   const source = declarationsOf(theme);
   const tokens = schemeTokens(source);
   const follow = followers(source);
-  const ringTextAuthored =
-    source.has(RING_TEXT) || RING_TEXT in application("dark") || RING_TEXT in application("light");
-  const ringText = (variables: Variables, compiled: boolean): Variables => {
-    if (ringTextAuthored || RING_TEXT in variables) return {};
-    const ring = colorOf(RING, variables, source, compiled);
-    const text = ring === undefined ? null : readableTextOn(ring);
-    return text === null ? {} : { [RING_TEXT]: text };
-  };
+  const ringText = ringTexts(source, application);
   // The engine paints selected text from the root scope, which compiled classes never reach.
   const selection = Object.fromEntries(
     ["--color-selection", "--color-selection-foreground"].flatMap((name) => {
