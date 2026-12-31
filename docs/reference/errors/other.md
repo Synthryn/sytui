@@ -210,7 +210,7 @@
 
 | Code | Message | Cause and fix | Source |
 | --- | --- | --- | --- |
-| <a id="sytui_theme_invalid"></a>`SYTUI_THEME_INVALID` | tailwind.theme is not valid CSS: … at line …, column … | fix the CSS passed as tailwind.theme | `packages/sytui/src/direct-app-assembly.ts` |
+| <a id="sytui_theme_invalid"></a>`SYTUI_THEME_INVALID` | tailwind.theme: … | fix the CSS passed as tailwind.theme | `packages/sytui/src/direct-app-assembly.ts` |
 | <a id="sytui_theme_unresolved"></a>`SYTUI_THEME_UNRESOLVED` |  | A theme value cannot be used: it is malformed, or names a mode or token the theme does not have. Correct the value the message names, or add the mode or token to the theme. | `crates/sytui-engine-style/src/style_theme/model.rs` |
 
 ## TRANSACTION

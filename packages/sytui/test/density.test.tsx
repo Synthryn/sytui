@@ -11,6 +11,9 @@ const boxed = (label: string) => (
   </div>
 );
 
+const themed = (theme: string) =>
+  render(boxed("dense"), { columns: 20, rows: 8, tailwind: { theme } });
+
 describe("density", () => {
   it("rounds the padding of a subtree down and leaves the rest of the screen alone", async () => {
     const view = await render(
@@ -34,6 +37,22 @@ describe("density", () => {
         </ThemeProvider>,
       ),
     ).rejects.toThrow(/--density/u);
+  });
+
+  it.each([":root { --density: nearst }", "@theme { --density: nearst }"])(
+    "refuses a misspelt --density in tailwind.theme with the allowed values (%s)",
+    async (theme) => {
+      await expect(themed(theme)).rejects.toThrow(/"nearst" is not "floor", "nearest" or "up"/u);
+    },
+  );
+
+  it("takes --density from @theme, and :root before it", async () => {
+    const mapped = await themed("@theme { --density: floor }");
+    expect(mapped.frame().indexOf("dense")).toBe(0);
+    await mapped.unmount();
+    const root = await themed("@theme { --density: floor } :root { --density: up }");
+    expect(root.frame().split("\n")[1]?.indexOf("dense")).toBe(1);
+    await root.unmount();
   });
 
   it("starts an app that sets the density on run()", async () => {
