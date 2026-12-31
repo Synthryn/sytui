@@ -58,6 +58,7 @@ function createSelectionHandlers(
   { onKey, onKeyAsync, onMouse, onMouseAsync }: AppInputHandlers,
   custom: CustomInteractionHandlers | undefined,
   onSelectionChange: (decision: SelectionInputDecision) => void,
+  elements: DirectInputHooks | undefined,
 ) {
   // Action adapters can add synchronous widget fallbacks around an async-only
   // public callback; precedence must inspect the original callback pair.
@@ -68,6 +69,7 @@ function createSelectionHandlers(
     onMouse,
     onMouseAsync,
     onSelectionChange,
+    elements,
   );
   const dispatchKey: NonNullable<InputInteractionHostOptions["onKey"]> = (event) => {
     if (onKey?.(event) === true) return true;
@@ -134,6 +136,7 @@ export function createPublicInteraction({
           { onKey, onKeyAsync, onMouse, onMouseAsync },
           customInteractionOptions,
           onSelectionChange,
+          directKeys,
         );
   const interaction = createFacadeInteractionHost(
     {

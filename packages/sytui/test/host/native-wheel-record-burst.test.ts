@@ -142,6 +142,8 @@ function routeWithHooks(
         focusAhead: () => undefined,
         blurCovered: () => undefined,
         takeScroll: () => undefined,
+        pressKeepsText: () => false,
+        selectionStarted: () => undefined,
         pointerHeld: () => false,
         focusStaysPut: () => false,
         styleNodes: () => ({ hovered: null, active: null }),

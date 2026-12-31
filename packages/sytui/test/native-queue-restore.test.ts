@@ -109,6 +109,8 @@ describe("a later empty commit of an already admitted direct frame", () => {
           emptyCommit: () => new Uint8Array([1]),
           events: {
             takeScroll: () => undefined,
+            pressKeepsText: () => false,
+            selectionStarted: () => undefined,
             pointerHeld: () => false,
             pointerFocus: () => null,
           },

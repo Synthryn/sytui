@@ -148,6 +148,10 @@ text use Ctrl+click to extend the selection. `SYTUI_SHIFT_CLICK=1` asks the
 terminal to send Shift+click to the app instead (xterm and Ghostty do; Kitty
 cannot).
 
+A box with an `onClick` keeps the text in it selectable, as in a browser: a drag selects and does not
+click, a press and release in one place clicks. The text of a control (a button, a link with a
+handler, a list row, a tab, anything with such a `role` or `select-none`) is not selected.
+
 A text selection dragged past the edge of a scroll area scrolls it and copies everything it went
 over, in a `VirtualFeed` too, each line as it was when it left the screen. It keeps up to 10,000
 rows beyond the screen and scrolls no further then.

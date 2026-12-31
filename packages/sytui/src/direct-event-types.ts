@@ -79,6 +79,10 @@ export interface DirectInputHooks {
   takeScroll(): NativeScrollInput | undefined;
   /** The scroll areas a selection drag can scroll, once a commit has been accepted. */
   readonly selectionScroller?: TextSelectionScroller | undefined;
+  /** Whether a press on `node` may select its text although it presses a box around it. */
+  pressKeepsText(node: bigint): boolean;
+  /** The press being routed started a text selection: leaving its cell takes the press back. */
+  selectionStarted(): void;
   /** Whether a pointer is down: pressed and not yet released or cancelled. */
   pointerHeld(): boolean;
   /** Whether a press or `focus({ preventScroll: true })` gave `node` the focus it has: it is not scrolled into view. */
