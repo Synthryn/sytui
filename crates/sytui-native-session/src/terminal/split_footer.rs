@@ -169,9 +169,8 @@ impl SplitFooter {
         let body = match complete {
             Some(rest) => {
                 out.extend_from_slice(&frame[..synchronized]);
-                self.erase(&mut out, height);
+                self.erase_for_frame(&mut out, height);
                 self.check.note_new_rows();
-                self.painted.iter_mut().for_each(PaintedRow::clear);
                 self.inserted = 0;
                 rest
             }

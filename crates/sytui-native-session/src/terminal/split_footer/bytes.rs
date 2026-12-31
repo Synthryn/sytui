@@ -79,6 +79,16 @@ pub(super) fn erase(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
     csi(out, u32::from(rows.saturating_sub(1)), 'A');
 }
 
+/// As [`erase`], with a space left on the last row, which is not blank at any time in between.
+pub(super) fn erase_but_for_a_mark(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
+    out.extend_from_slice(background);
+    for _ in 1..rows {
+        out.extend_from_slice(b"\x1b[2K\x1b[B");
+    }
+    out.extend_from_slice(b"\r \x1b[K\r");
+    csi(out, u32::from(rows.saturating_sub(1)), 'A');
+}
+
 /// As [`erase`], without moving the cursor.
 pub(super) fn erase_in_place(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
     out.extend_from_slice(background);

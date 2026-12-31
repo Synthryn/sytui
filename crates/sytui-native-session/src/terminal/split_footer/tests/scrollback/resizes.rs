@@ -842,6 +842,65 @@ fn a_ghostty_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
     }
 }
 
+/// Frames of pictures leave the footer's rows blank. Those the app sends before it hears of a shorter
+/// screen push no more rows into the scrollback than Ghostty did.
+#[test]
+fn a_picture_footer_too_tall_for_a_ghostty_that_got_shorter_adds_no_blank_rows() {
+    for caret in [None, Some(7)] {
+        let after = |late_frames: usize| {
+            let mut inline = Inline::new(false, 3, Emulated::Ghostty);
+            inline.write(12);
+            inline.set_rows(8);
+            inline.paint_blank(caret);
+            inline.screen.resize(COLUMNS, 5);
+            for _ in 0..late_frames {
+                inline.paint_blank(caret);
+            }
+            inline.resize(COLUMNS, 5);
+            inline.write(2);
+            assert_eq!(names(&inline.screen), inline.written, "caret {caret:?}");
+            inline.screen.text()
+        };
+        let without = after(0);
+        assert_eq!(after(1), without, "caret {caret:?}");
+        assert_eq!(after(3), without, "caret {caret:?}");
+    }
+}
+
+#[test]
+fn a_ghostty_that_gets_shorter_while_it_reads_a_frame_of_pictures_keeps_every_line() {
+    for (height, caret) in [(8, None), (8, Some(7)), (8, Some(2)), (3, None), (3, Some(0))] {
+        for rows in [8, 5, 3] {
+            let mut part = 0;
+            loop {
+                let mut inline = Inline::new(false, 3, Emulated::Ghostty);
+                inline.write(12);
+                inline.set_rows(height);
+                inline.paint_blank(caret);
+                let frame = caret.map_or("\x1b[2J\x1b[H\x1b[?25l".to_owned(), |row| {
+                    format!("\x1b[2J\x1b[H\x1b[{};{}H\x1b[?25h", row + 1, inline.caret_column)
+                });
+                let bytes =
+                    inline.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
+                if part > bytes.len() {
+                    break;
+                }
+                let (head, tail) = bytes.split_at(part);
+                inline.screen.apply(head);
+                inline.screen.resize(COLUMNS, rows);
+                inline.read(tail);
+                inline.write(2);
+                inline.paint_blank(caret);
+                inline.resize(COLUMNS, rows);
+                inline.write(1);
+                let at = format!("{height} rows, caret {caret:?}, {part} bytes read at {rows}");
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+                part += tail.first().map_or(1, |_| bytes::token_length(tail).min(9));
+            }
+        }
+    }
+}
+
 /// Kitty takes lines back from the scrollback for the rows a wrapped footer frees. On a screen that is
 /// wide again and has not told so the footer was not wrapped, and those lines need the same room.
 #[test]

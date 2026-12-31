@@ -314,6 +314,20 @@ impl SplitFooter {
         }
     }
 
+    /// Erase the footer's `height` rows for a frame that draws them all, the cursor as in `erase`.
+    pub(super) fn erase_for_frame(&mut self, out: &mut Vec<u8>, height: u16) {
+        self.painted.iter_mut().for_each(PaintedRow::clear);
+        let Some(last) = self.painted.last_mut().filter(|_| self.reflow == Reflow::Ghostty) else {
+            self.erase(out, height);
+            return;
+        };
+        // The last row is never blank, so a Ghostty that gets shorter has not dropped it and moving down
+        // leads there. Line feeds would push rows of a footer it has no room for into the scrollback once
+        // more, as blank ones between the printed lines (see `hold_last_row`).
+        last.write(0, " ");
+        bytes::erase_but_for_a_mark(out, height, &self.background);
+    }
+
     /// Whether a shorter screen drops the rows below the cursor before it scrolls.
     fn drops_rows_below_the_cursor(&self) -> bool {
         matches!(self.reflow, Reflow::Unknown | Reflow::Tmux)
