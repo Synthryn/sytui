@@ -32,9 +32,6 @@
     "LICENSE",
     "sytui.manifest.json"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -44,6 +41,9 @@
     },
     "./manifest": "./sytui.manifest.json",
     "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/copy-page-sources.mjs",
