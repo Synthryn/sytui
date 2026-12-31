@@ -161,7 +161,6 @@
 | --- | --- | --- | --- |
 | <a id="sytui_platform_build_unsupported"></a>`SYTUI_PLATFORM_BUILD_UNSUPPORTED` | unsupported declared platform build | This build of the platform adapter is not supported. Use a supported SyTUI build. | `packages/sytui/src/host/platform-adapter.ts` |
 | <a id="sytui_platform_configuration_invalid"></a>`SYTUI_PLATFORM_CONFIGURATION_INVALID` | invalid platform route configuration | The platform adapter configuration is invalid. Correct the option named in the message. | `packages/sytui/src/host/platform-adapter.ts` |
-| <a id="sytui_platform_route_mismatch"></a>`SYTUI_PLATFORM_ROUTE_MISMATCH` | platform route evidence mismatch | The adapter was called with a route that is not its own. Use the route from the same adapter. | `packages/sytui/src/host/platform-adapter.ts` |
 | <a id="sytui_platform_version_unsupported"></a>`SYTUI_PLATFORM_VERSION_UNSUPPORTED` | unsupported platform adapter version | The platform version is older or newer than this build supports. Update SyTUI or the platform. | `packages/sytui/src/host/platform-adapter.ts` |
 
 ## PROFILE
