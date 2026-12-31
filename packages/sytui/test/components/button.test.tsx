@@ -57,6 +57,11 @@ describe("Button", () => {
     long: h(Button, null, "x".repeat(1000)),
   });
 
+  it("does not part a label where a child draws nothing", async () => {
+    const view = await mount(h(Button, null, "Save ", false, "all ", null, "now"));
+    expect(view.frame()).toContain("Save all now");
+  });
+
   it("keeps a gap between a filled button and its focus ring where the ring is pixels", async () => {
     expect(await buttonClasses("primary")).not.toContain("ring-offset");
     vi.spyOn(rootContext, "useDrawing").mockReturnValue("pixels");

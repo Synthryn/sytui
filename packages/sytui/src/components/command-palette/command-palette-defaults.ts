@@ -66,7 +66,7 @@ export const COMMAND_PALETTE_CLASSES: CommandPaletteClasses = Object.freeze({
   description: "text-muted-foreground",
   owner: "text-muted-foreground italic",
   shortcut: "rounded-md bg-muted px-2 text-center text-muted-foreground",
-  empty: "text-muted-foreground px-2",
+  empty: "text-muted-foreground px-2 pt-1",
   status: "text-muted-foreground italic px-2",
   hints: "text-muted-foreground px-2",
 });

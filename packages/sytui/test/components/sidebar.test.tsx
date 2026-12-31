@@ -302,4 +302,14 @@ describe("Sidebar", () => {
     expect(references).toHaveLength(2);
     expect(references.filter((id) => !ids.has(id))).toEqual([]);
   });
+
+  it("keeps a trigger that stands alone at the start of the content, not in its middle", async () => {
+    const view = await open();
+    const line = lineOf(view, "Page body");
+    const trigger = view
+      .frame()
+      .split("\n")
+      .find((text) => text.includes("≡"));
+    expect(trigger?.indexOf("≡")).toBeLessThanOrEqual(line.indexOf("Page body") + 2);
+  });
 });

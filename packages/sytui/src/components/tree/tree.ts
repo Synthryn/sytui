@@ -71,6 +71,7 @@ import {
 import { TREE_ITEM_CLASS_NAME, type TreeItemProps, type TreeItemRenderProps } from "./tree-item.ts";
 import type { TreeItemContentProps } from "./tree-item-content.ts";
 import { useRowClassName } from "../shared/lost-fills.ts";
+import { EMPTY_CLASS_NAME } from "../shared/row.ts";
 
 export interface TreeRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -423,7 +424,13 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
           }),
         ];
   if (isEmpty && merged.renderEmptyState !== undefined) {
-    nodes.push(createElement("div", { key: "empty" }, content(merged.renderEmptyState(values))));
+    nodes.push(
+      createElement(
+        "div",
+        { key: "empty", className: EMPTY_CLASS_NAME },
+        content(merged.renderEmptyState(values)),
+      ),
+    );
   }
   return createElement(
     "div",

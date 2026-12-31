@@ -224,7 +224,7 @@ export const selectionIndicatorAxes = axesOf({
       selectedKeys={row === "isSelected" ? ["a"] : []}
     >
       <ToggleButton id="a">
-        <SelectionIndicator isSelected={row === "isSelected"}>▸ </SelectionIndicator>
+        <SelectionIndicator isSelected={row === "isSelected"} />
         Bold
       </ToggleButton>
     </ToggleButtonGroup>

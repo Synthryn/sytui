@@ -241,6 +241,21 @@ describe("TagGroup", () => {
     expect(view.getByText("No tags")).toMatchObject({ text: "No tags" });
   });
 
+  it("insets the text of an empty list as a row is inset", async () => {
+    const view = await mountList(
+      h(
+        TagGroup,
+        { "aria-label": "Fruit" },
+        h(TagList, { renderEmptyState: () => "No tags", children: [] }),
+      ),
+    );
+    const line = view
+      .frame()
+      .split("\n")
+      .find((text) => text.includes("No tags"));
+    expect(line?.indexOf("No tags")).toBe(1);
+  });
+
   it("needs a TagGroup", async () => {
     await expect(mountList(h(TagList, null, ...tags()))).rejects.toThrow(/TagGroup/);
   });

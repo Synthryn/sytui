@@ -495,7 +495,7 @@ describe("Popover", () => {
       expect(arrowRow?.indexOf("\u25B2")).toBe(trigger.column + Math.floor(trigger.width / 2));
     });
 
-    it("stands between the popover and the trigger where the border is a line of pixels", async () => {
+    it("stands on the popover, as a shape of its own, where the border is a line of pixels", async () => {
       vi.spyOn(rootContext, "useDrawing").mockReturnValue("pixels");
       const refs: Refs = {};
       const view = await mount(
@@ -503,16 +503,17 @@ describe("Popover", () => {
           refs,
           gap: 1,
           popover: { placement: "bottom" },
-          body: [h(OverlayArrow, { key: "a" }), h("text", { key: "t" }, "body text")],
+          body: [
+            h(OverlayArrow, { key: "a", ref: refTo(refs, "arrow") }),
+            h("text", { key: "t" }, "body text"),
+          ],
         }),
         SIZE,
       );
       await open(view);
-      const row = view
-        .frame()
-        .split("\n")
-        .findIndex((line) => line.includes("\u25B2"));
-      expect(row).toBe(rect(refs, "popover").row - 1);
+      expect(rect(refs, "arrow").row).toBe(rect(refs, "popover").row - 1);
+      // The text glyph stood clear of the box, in a colour of its own.
+      expect(view.frame()).not.toContain("\u25B2");
     });
 
     it("renders nothing outside a popover", async () => {
