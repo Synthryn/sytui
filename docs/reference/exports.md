@@ -440,7 +440,7 @@ Every name an entry point of the package exports, generated from the source by
 | `RangeCalendarContext` | value | Slot context of `RangeCalendar`: a date range picker's popover provides the props of its calendar. |
 | `RangeCalendarProps` | type |  |
 | `RangeCalendarStateContext` | value | The state of the nearest `RangeCalendar`. |
-| `RenderContext` | type | Context supplied to high-level source renders: what `useRenderContext()` returns and a source `render` reads. |
+| `RenderContext` | type | The context the host renders with: what `useRenderContext()` returns and a source `render` reads. |
 | `RenderProps` | type |  |
 | `RenderValues` | type | Each value publishes a `data-*` attribute (`isHovered` -> `data-hovered`). |
 | `ResizableHandle` | function | The line between two panels: a `separator` that moves with the pointer and the arrow keys. |

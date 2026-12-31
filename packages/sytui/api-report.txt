@@ -905,12 +905,12 @@ TreeItemProps
 TreeItemRenderProps
 TreeProps
 TreeRenderProps
-UIActionContext: UIActionContext (2)
-UIActionHandler: UIActionHandler (2)
-UIChild: UIChild (2)
+UIActionContext
+UIActionHandler
+UIChild
 UIComponent
 UIElement
-UIViewport: UIViewport (2)
+UIViewport
 UseFieldProps
 UseFocusRingProps
 UseFocusableProps
@@ -6692,11 +6692,6 @@ export interface Rect {
 }
 
 ### RenderContext
-export interface RenderContext extends JsxRenderContext {
-    readonly viewport: UIViewport;
-}
-
-### RenderContext (2)
 export interface RenderContext {
     readonly viewport: UIViewport;
     readonly requestFocus?: (target: bigint | string) => void;
@@ -9744,9 +9739,6 @@ type SytuiStyleStateVariantPrefix = "focus" | "focus-within" | "hover" | "select
 ### SytuiStyleTokenName
 export type SytuiStyleTokenName = "default" | "canvas" | "surface" | "raised" | "text" | "muted" | "heading" | "accent" | "focus" | "selection" | "border" | "success" | "warning" | "danger";
 
-### SytuiStyleTokenName (2)
-type SytuiStyleTokenName = "default" | "canvas" | "surface" | "raised" | "text" | "muted" | "heading" | "accent" | "focus" | "selection" | "border" | "success" | "warning" | "danger";
-
 ### SytuiStyleUtilityToken
 export type SytuiStyleUtilityToken<TokenName extends string = SytuiStyleTokenName> = StyleUtilityLeaf<TokenName> | `${StyleUtilityVariantPrefix}:${StyleUtilityLeaf<TokenName>}` | `${SytuiStyleUtilityVariantPair}:${StyleUtilityLeaf<TokenName>}` | `${SytuiStyleNamedVariantPrefix}:${StyleUtilityLeaf<TokenName>}`;
 
@@ -9933,12 +9925,10 @@ export interface SytuiTransactionReceipt<Value> {
 export type SytuiTransactionRollbackOutcome = "completed" | "failed" | "not-requested" | "unavailable";
 
 ### SytuiUIElementKind
-export type SytuiUIElementKind = "custom-surface" | "fragment" | "input" | "overlay" | "portal" | "scroll-area" | "text" | "view";
+export type SytuiUIElementKind = UIElementKind;
 
 ### SytuiUIPropValue
-export type SytuiUIPropValue = boolean | bigint | null | number | string | Uint8Array | readonly SytuiUIPropValue[] | Readonly<{
-    readonly [key: string]: SytuiUIPropValue;
-}>;
+export type SytuiUIPropValue = UIPropValue;
 
 ### SytuiUint64String
 export type SytuiUint64String = string;
@@ -11119,21 +11109,6 @@ export interface UIActionContext {
     readonly actionId: string;
     readonly commandId: string;
     readonly inputRoute: "keyboard" | "pointer" | "programmatic";
-    readonly key?: string;
-    readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
-    readonly sequence?: readonly KeyStroke[];
-    readonly gesture?: "activate" | "context" | "drag" | "scroll";
-    readonly button?: "auxiliary" | "primary" | "secondary" | null;
-    readonly link?: UIActionLinkMetadata;
-    readonly pointer?: UIPointerActionMetadata;
-}
-
-### UIActionContext (2)
-export interface UIActionContext {
-    readonly nodeId: string;
-    readonly actionId: string;
-    readonly commandId: string;
-    readonly inputRoute: "keyboard" | "pointer" | "programmatic";
     readonly signal?: AbortSignal;
     readonly key?: string;
     readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
@@ -11150,7 +11125,7 @@ export interface UIActionDispatch {
     readonly actionId: string;
     readonly commandId: string;
     readonly inputRoute: "keyboard" | "pointer" | "programmatic";
-    readonly link?: UIActionLinkMetadata;
+    readonly link?: SytuiActionLinkMetadata;
 }
 
 ### UIActionError
@@ -11167,9 +11142,6 @@ export interface UIActionError {
 export type UIActionErrorCode = "action-handler-failed" | "action-handler-missing" | "action-invalid-input" | "action-limit-exceeded" | "action-not-found" | "action-disabled";
 
 ### UIActionHandler
-export type UIActionHandler = (context: UIActionContext) => void | Promise<void>;
-
-### UIActionHandler (2)
 export type UIActionHandler = (context: UIActionContext, interaction?: SytuiInteractionContext) => void | Promise<void>;
 
 ### UIActionInput
@@ -11182,7 +11154,7 @@ export type UIActionInput = Readonly<{
     readonly kind: "pointer";
     readonly gesture: "activate" | "context" | "drag" | "scroll";
     readonly button?: "auxiliary" | "primary" | "secondary" | null;
-    readonly pointer?: UIPointerActionMetadata;
+    readonly pointer?: SytuiActionPointerMetadata;
 }> | Readonly<{
     readonly kind: "programmatic";
     readonly commandId: string;
@@ -11190,12 +11162,6 @@ export type UIActionInput = Readonly<{
 
 ### UIActionKey
 type UIActionKey = string | KeyStroke;
-
-### UIActionLinkMetadata
-export interface UIActionLinkMetadata {
-    readonly uri: string;
-    readonly display: string;
-}
 
 ### UIActionRegistrationLease
 export interface UIActionRegistrationLease {
@@ -11237,9 +11203,6 @@ export type UIActionResult<Value> = Readonly<{
 ### UIChild
 export type UIChild = UIElement | boolean | null | number | string | bigint | readonly UIChild[];
 
-### UIChild (2)
-export type UIChild = UIElement | boolean | null | number | string | bigint | readonly UIChild[];
-
 ### UICommonProps
 export interface UICommonProps {
     readonly children?: UIChild;
@@ -11256,16 +11219,6 @@ export interface UICommonProps {
 export type UIComponent<Props extends object = object> = (props: Props) => UIElement;
 
 ### UIElement
-export interface UIElement {
-    readonly kind: SytuiUIElementKind;
-    readonly key: string | null;
-    readonly props: Readonly<{
-        readonly [key: string]: SytuiUIPropValue;
-    }>;
-    readonly children: readonly UIElement[];
-}
-
-### UIElement (2)
 export interface UIElement {
     readonly kind: UIElementKind;
     readonly key: string | null;
@@ -11357,31 +11310,6 @@ export interface UIPaintStyle {
     readonly opacity?: number;
 }
 
-### UIPointerActionMetadata
-export interface UIPointerActionMetadata {
-    readonly phase: "cancel" | "move" | "press" | "release" | "wheel";
-    readonly x: number;
-    readonly y: number;
-    readonly dx: number;
-    readonly dy: number;
-    readonly deltaColumn?: number;
-    readonly deltaRow?: number;
-    readonly axis?: "both" | "horizontal" | "none" | "vertical";
-    readonly modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
-    readonly pointerId?: number;
-    readonly device?: "mouse" | "pen" | "touch" | "trackpad" | "unknown";
-    readonly isPrimary?: boolean;
-    readonly contactCount?: number;
-    readonly contactPolicy?: "multi-contact" | "single-primary";
-    readonly wheel?: Readonly<{
-        readonly axis: "both" | "horizontal" | "none" | "vertical";
-        readonly direction: "down" | "left" | "right" | "up";
-        readonly delta: number;
-        readonly deltaColumn: number;
-        readonly deltaRow: number;
-    }>;
-}
-
 ### UIPointerRoute
 export interface UIPointerRoute {
     readonly gesture: "activate" | "context" | "drag" | "scroll";
@@ -11448,12 +11376,6 @@ export interface UIStylePatch {
 export type UIThemeGlyphName = "horizontal" | "vertical" | "corner" | "bullet" | "border" | "selection" | (string & Record<never, never>);
 
 ### UIViewport
-export interface UIViewport {
-    readonly columns: number;
-    readonly rows: number;
-}
-
-### UIViewport (2)
 export interface UIViewport {
     readonly columns: number;
     readonly rows: number;

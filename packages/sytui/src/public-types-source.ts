@@ -1,50 +1,9 @@
-import type { RenderContext as JsxRenderContext } from "./jsx/index.ts";
+import type { UIElement, UIElementKind, UIPropValue } from "./jsx/index.ts";
 
-/** Host-neutral terminal viewport supplied to source renders. */
-export interface UIViewport {
-  readonly columns: number;
-  readonly rows: number;
-}
+export type { AppRenderContext, RenderContext, UIChild, UIElement, UIViewport } from "./jsx/index.ts";
 
-/**
- * Context supplied to high-level source renders: what `useRenderContext()` returns and a source
- * `render` reads.
- */
-export interface RenderContext extends JsxRenderContext {
-  readonly viewport: UIViewport;
-}
-
-export type AppRenderContext = RenderContext;
-
-export type SytuiUIElementKind =
-  | "custom-surface"
-  | "fragment"
-  | "input"
-  | "overlay"
-  | "portal"
-  | "scroll-area"
-  | "text"
-  | "view";
-export type SytuiUIPropValue =
-  | boolean
-  | bigint
-  | null
-  | number
-  | string
-  | Uint8Array
-  | readonly SytuiUIPropValue[]
-  | Readonly<{ readonly [key: string]: SytuiUIPropValue }>;
-
-/** Child values accepted by facade-owned components before JSX normalization. */
-export type UIChild = UIElement | boolean | null | number | string | bigint | readonly UIChild[];
-
-/** Immutable element shape accepted by the facade's TSX and source APIs. */
-export interface UIElement {
-  readonly kind: SytuiUIElementKind;
-  readonly key: string | null;
-  readonly props: Readonly<{ readonly [key: string]: SytuiUIPropValue }>;
-  readonly children: readonly UIElement[];
-}
+export type SytuiUIElementKind = UIElementKind;
+export type SytuiUIPropValue = UIPropValue;
 
 /** Typed component authoring function for custom facade-owned components. */
 export type UIComponent<Props extends object = object> = (props: Props) => UIElement;
