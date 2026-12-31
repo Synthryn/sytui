@@ -105,6 +105,8 @@ impl SplitFooter {
     /// Show a footer of `rows` rows on the alternate screen, below the last printed lines.
     pub(super) fn show_overlay(&mut self, out: &mut Vec<u8>, size: (u16, u16), rows: u16) {
         out.extend_from_slice(BEGIN_SYNCHRONIZED);
+        // It was made for the footer that this one takes the place of.
+        self.together.waiting = None;
         if let Some(overlay) = &mut self.overlay {
             if rows > overlay.peak {
                 overlay.peak = rows;

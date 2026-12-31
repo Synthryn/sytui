@@ -92,6 +92,8 @@ impl Clone for ScratchSlot {
 #[derive(Clone, Copy)]
 pub(crate) struct ReuseInputs<'previous> {
     pub(crate) previous: Option<&'previous LayoutSnapshot>,
+    /// Where scroll containers stood when there is no `previous`; see [`super::LayoutCache`].
+    pub(crate) outdated: Option<&'previous LayoutSnapshot>,
     pub(crate) dirty_ids: &'previous BTreeSet<u64>,
     pub(crate) scroll_intents: &'previous BTreeMap<(u64, u64), LayoutScrollAxes>,
     pub(crate) allow_reuse: bool,
@@ -120,6 +122,8 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) measurement_cache: &'cache mut IntrinsicMeasurementCache,
     pub(crate) tree: &'cache mut LayoutTree,
     pub(crate) previous: Option<&'previous LayoutSnapshot>,
+    /// The last solve, reusable or not and maybe in other units: where scroll containers stood.
+    pub(crate) stood: Option<&'previous LayoutSnapshot>,
     pub(crate) dirty_ids: &'previous BTreeSet<u64>,
     pub(crate) scroll_intents: &'previous BTreeMap<(u64, u64), LayoutScrollAxes>,
     pub(crate) allow_reuse: bool,
@@ -218,6 +222,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             measurement_cache,
             tree,
             previous: reuse.previous,
+            stood: reuse.previous.or(reuse.outdated),
             dirty_ids: reuse.dirty_ids,
             scroll_intents: reuse.scroll_intents,
             allow_reuse: reuse.allow_reuse,

@@ -83,7 +83,7 @@ pub fn hold_stderr(restore: String) -> napi::Result<bool> {
     }
     #[cfg(not(unix))]
     {
-        let _ = restore;
+        drop(restore);
         Ok(false)
     }
 }

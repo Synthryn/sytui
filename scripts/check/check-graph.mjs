@@ -1,6 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { PREPARED_OUTPUTS_ENV } from "./prepared-output.mjs";
+import { eachScriptNames } from "./run-each-script.mjs";
 import { readWorkspacePatterns } from "./workspace-patterns.mjs";
 
 // Builds the parallel check graph from `check:serial` in package.json, so both runners enforce the
@@ -9,6 +10,7 @@ import { readWorkspacePatterns } from "./workspace-patterns.mjs";
 // - `a && b` chains split into independent tasks. The only ordering barrier inside a chain is
 //   `pnpm run build`: packages compile into dist before their tests and pack checks read it.
 // - `pnpm run <script>` (also with `--filter=<name>` or `-r --if-present`) expands recursively.
+// - `run-each-script.mjs a b c` expands to the scripts it names.
 // - `node --test a b c` becomes one task per file; `--test-concurrency=1` files share a lock.
 // - The root build becomes build:typescript and build:native side by side, then output recording.
 
@@ -187,6 +189,10 @@ class Graph {
     }
     const plainRun = /^pnpm run (\S+)$/u.exec(command);
     if (plainRun !== null) return this.expandScript(location, plainRun[1], options);
+    const each = eachScriptNames(command);
+    if (each !== undefined) {
+      return each.flatMap((name) => this.expandScript(location, name, options));
+    }
     if (PREPARED_RUNNER.test(command)) return [];
     const nodeTest = NODE_TEST.exec(command);
     if (nodeTest !== null) {

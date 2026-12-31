@@ -138,7 +138,7 @@ fn a_footer_that_gets_its_rows_back_from_a_taller_screen_is_no_menu() {
     }
     inline.resize(COLUMNS, 14);
     // The app draws on until it has laid the footer out for the new size.
-    inline.paint(5, None);
+    show(&mut inline, 5);
     show(&mut inline, 10);
     assert!(!inline.screen.shows_alternate());
     inline.check();

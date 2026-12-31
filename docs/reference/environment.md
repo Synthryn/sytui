@@ -42,6 +42,8 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `XDG_STATE_HOME` | rust, typescript | path | `$HOME/.local/state` | Base directory of the default log file. |
 | `HOME` | rust | path | unset | Fallback for the default log directory. |
 | `LOCALAPPDATA` | rust, typescript | path | set by Windows | Windows only: base directory of the default log file. |
+| `PATH` | rust | folders, separated by `;` | set by Windows | Windows only: where a `TerminalSurface` looks for a `command` without a path. Folders that are not absolute are skipped. |
+| `PATHEXT` | rust | file endings, separated by `;` | set by Windows; `.COM;.EXE;.BAT;.CMD` when unset | Windows only: the endings a `TerminalSurface` tries for a `command`, in this order. Endings other than those four are skipped. |
 | `SSH_TTY` | typescript | path | unset | Present for an allocated remote terminal: the session is routed as SSH. `SSH_CONNECTION` alone does not count. |
 | `TMUX` | rust, typescript | non-empty | unset | Marks a tmux session until the terminal's version reply says that it is not tmux (a window opened from a tmux shell only inherits the variable). Kitty graphics behind tmux need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`. |
 | `TMUX_PANE` | rust | tmux pane id, such as `%3` | unset | Set by tmux. With Kitty graphics declared behind tmux, names the pane whose clients are checked for image support; unset, tmux picks its current pane. |

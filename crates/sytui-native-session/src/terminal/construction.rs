@@ -272,6 +272,7 @@ impl NativeTerminal {
             declared_tmux: super::tmux::DeclaredTmux::default(),
             tmux_losses: super::tmux_losses::TmuxLosses::default(),
             input_before_questions: 0,
+            questions_from_ms: 0,
             probe_time_floor_ms: 0,
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
@@ -385,6 +386,13 @@ impl NativeTerminal {
     #[cfg(test)]
     pub(crate) fn set_restoration_hook(&self, hook: Arc<RestorationHook>) {
         self.restoration_owner.set_hook(hook);
+    }
+
+    /// The host has the session, so from now on writes may wait for the terminal.
+    pub(crate) fn finish_opening(&self) {
+        if let NativeTerminalBackend::Physical { session, .. } = &self.backend {
+            session.io().finish_opening();
+        }
     }
 
     #[cfg(test)]

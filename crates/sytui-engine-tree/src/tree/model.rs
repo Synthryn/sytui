@@ -161,6 +161,29 @@ impl Engine {
         self.state.scroll_feel.run(commands, &layout.placements, reduced_motion, now)
     }
 
+    /// Remember where the containers of `requests` stand in the solved `layout`, for
+    /// [`Self::reclaim_scroll_positions`]; the first place of a commit counts.
+    pub fn note_scroll_origins(
+        &mut self,
+        requests: &[crate::ScrollOffsetRequest],
+        layout: &crate::LayoutResult,
+    ) {
+        for request in requests {
+            let mut placements = layout.placements.iter();
+            let placement =
+                placements.find(|item| item.id == request.container && !item.is_overlay);
+            let (Some(placement), Ok(node)) = (placement, NodeId::new(request.container)) else {
+                continue;
+            };
+            let offset = match request.axis {
+                crate::ScrollAxis::Rows => placement.scroll_offset.rows,
+                crate::ScrollAxis::Columns => placement.scroll_offset.columns,
+            };
+            let port = (node, request.generation, request.axis);
+            self.state.scroll_origins.entry(port).or_insert(offset);
+        }
+    }
+
     /// Where snapping containers come to rest in the solved `layout`: those in `ports`, which
     /// the host itself scrolled, and those whose boxes the layout moved.
     pub fn rest_scrolled(
@@ -299,6 +322,7 @@ impl EngineState {
             program_eval: crate::ProgramEval::default(),
             resolved_styles: std::rc::Rc::default(),
             scroll_feel: crate::ScrollFeel::default(),
+            scroll_origins: BTreeMap::new(),
             scroll_links: std::collections::BTreeSet::new(),
             #[cfg(feature = "unsent-mutations")]
             style_compiler: crate::canonical_style_catalog()

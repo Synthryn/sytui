@@ -127,6 +127,14 @@ or 11 columns. Without a reported size a column is 8.
   below. Rex continues the colour of the first and last column to the edge of its window. With
   pictures a rounded box there keeps its shape; a square one, and every box on cells, runs on to
   the window's edge.
+- **Programs in a pane on Windows.** `TerminalSurface` uses the ConPTY built into Windows. It redraws
+  the whole pane at every new size, so dragging a border costs more output than on macOS and Linux.
+  If your app was started with Ctrl+C ignored (as the first process of a new process group, for
+  example by Node's `detached: true`), a program in the pane inherits that and Ctrl+C may not stop
+  it. SyTUI does not reset this, because Windows allows that only for the whole app. A process the
+  program starts through a service, WMI or the task scheduler is not ended with the pane. A Node
+  program hears of a new pane size (`process.stdout`'s `resize` event) only while it reads its input
+  in raw mode, as full-screen programs do.
 - **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
   terminal's own selection, copy, links, scrollback search and screen reader, and tmux copy mode, do
   not see it. `SYTUI_RENDERER=cell` draws all of it as terminal text, and `SYTUI_SCREEN_READER=1`
@@ -136,13 +144,6 @@ or 11 columns. Without a reported size a column is 8.
   terminal shows graphics (see [Environment variables](reference/environment.md)). Over SSH,
   inside screen or Zellij, and with `TERM=dumb` the route is chosen from the environment
   evidence listed there.
-- **Shorter tmux panes.** Making a tmux pane shorter while a tall inline reply streams can leave old
-  copies of its rows and blank rows in the scrollback; no printed line is lost. tmux tells an app of
-  the new height about a quarter of a second late, and what the footer has no room for leaves the
-  screen until then. In a test with 40 frames a second, a pane that went from 30 rows to 6 to 20
-  kept about 20 such rows of a reply of 12 rows and 150 of one of 40 rows, and two to three times as
-  many where tmux answers after 60 ms, as with ssh inside a tmux pane. A program that draws all its
-  rows with each frame leaves about 16 and 100.
 - **Tailwind.** Official Tailwind v4 compiles the classes; the engine accepts what the table
   marks `works` or `partial`. Utilities the table marks `no effect` or `rejected`
   are not guaranteed.

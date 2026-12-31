@@ -100,6 +100,7 @@ impl LayoutAdapter {
             &IdMap::default(),
             ReuseInputs {
                 previous: None,
+                outdated: None,
                 dirty_ids: &BTreeSet::new(),
                 scroll_intents: &ScrollIntents::new(),
                 allow_reuse: false,
@@ -202,10 +203,7 @@ impl LayoutAdapter {
         measurement_cache: &mut IntrinsicMeasurementCache,
         scratch: &mut SolveScratch,
     ) -> Result<LayoutResult, LayoutError> {
-        // Nothing solved in other units is of use.
-        if layout_cache.tree.as_ref().is_some_and(|tree| tree.units() != request.units) {
-            layout_cache.clear();
-        }
+        layout_cache.enter_units(request.units);
         if scroll_intents.is_empty()
             && !dirty_ids.is_empty()
             && let Some(result) = layout_cache.unchanged_result_for_dirty(&request, dirty_ids)
@@ -259,6 +257,7 @@ impl LayoutAdapter {
             &layout_cache.shifts,
             ReuseInputs {
                 previous,
+                outdated: layout_cache.outdated.as_ref(),
                 dirty_ids: &dirty_ids,
                 scroll_intents: &active_scroll_intents,
                 allow_reuse,
@@ -302,6 +301,7 @@ impl LayoutAdapter {
             rebuilt_metadata,
         };
         let (result, work) = store_snapshot(layout_cache, scratch, request, output, parts)?;
+        layout_cache.outdated = None;
         layout_cache.stats.record(work);
         layout_cache.shifts_changed = false;
         Ok(presentation_result(result, &overlays))

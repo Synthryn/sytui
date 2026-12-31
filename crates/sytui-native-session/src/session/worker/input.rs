@@ -80,6 +80,7 @@ pub(crate) fn execute_input(
         guard.input_parser.set_keys_disambiguated(runtime.terminal.keys_disambiguated());
         guard.input_parser.set_mouse_pixels(runtime.terminal.mouse_pixels());
     }
+    runtime.terminal.note_typing(&pending.record.event);
     let settled = runtime.terminal.settle_pending_frame();
     let rewrites = repaint_after_late_answer(runtime, &pending.record.event);
     // The device-attributes reply closes the identity questions, whose answers the host reads even

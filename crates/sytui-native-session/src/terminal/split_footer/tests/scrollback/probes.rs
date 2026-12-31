@@ -87,3 +87,14 @@ fn a_closing_app_does_not_take_a_tmux_that_never_answered_for_a_slow_one() {
     inline.terminal.end_footer_answers();
     assert_eq!(inline.terminal.footer_answer_wait(Duration::from_secs(1)), None);
 }
+
+/// A terminal other than tmux is asked nothing about the footer, and may have got slow all the same.
+#[test]
+fn a_closing_app_gives_a_terminal_it_never_asked_the_full_wait() {
+    let most = Duration::from_secs(1);
+    let mut inline = Inline::new(false, 3, Emulated::Kitty);
+    inline.write(1);
+    assert_eq!(inline.terminal.footer_answer_wait(most), Some(most));
+    inline.terminal.end_footer_answers();
+    assert_eq!(inline.terminal.footer_answer_wait(most), Some(most));
+}

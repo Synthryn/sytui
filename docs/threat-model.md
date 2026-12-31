@@ -36,6 +36,8 @@ Data can still leave through these routes:
 - `/usr/bin/tput`, to read terminal capabilities.
 - `defaults` on macOS and `gsettings` on Linux, to read accessibility preferences.
 - `/bin/sh`, to print held error output if the app dies, and to kill a `TerminalSurface` child that ignores a hangup.
+- `cmd.exe` on Windows, from the system folder, when the `command` of a `TerminalSurface` is a batch file. Arguments it
+  could run as commands are refused.
 - `ps`, when job control is on, to find the processes to stop with the app.
 - `wl-paste`, `xclip`, `pbpaste` or PowerShell, only when a clipboard read passes `localHelper: true`.
 - `sytui dev` and `sytui test` build and run your project's code, with your project's `esbuild`.

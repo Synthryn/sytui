@@ -1,81 +1,23 @@
 //! POSIX child process spawn: PTY allocation, close-on-exec and nonblocking descriptors.
 
-#[cfg(unix)]
 use std::io;
-#[cfg(unix)]
 use std::sync::{Arc, Mutex};
-#[cfg(unix)]
 use std::thread;
 
-#[cfg(unix)]
 use crate::TerminalSize;
 
-#[cfg(unix)]
+use super::environment::{CHILD_TERMINAL_VARIABLES, HOST_TERMINAL_VARIABLES};
 use super::io::{
     ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReader, ChildPtyResizer,
     ChildPtySpawner,
 };
-#[cfg(unix)]
 use super::validation::{ChildPtyCommand, ChildPtyError, ChildPtyExit};
-#[cfg(unix)]
 use super::{CHILD_PTY_HANGUP_CHECKS, CHILD_PTY_POLL_INTERVAL};
 
-#[cfg(all(not(unix), not(windows)))]
-pub(super) const fn unsupported_platform_name() -> &'static str {
-    "unsupported"
-}
-
-#[cfg(windows)]
-pub(super) const fn unsupported_platform_name() -> &'static str {
-    "windows"
-}
-
-/// Variables that name the terminal or multiplexer the host runs in.
-#[cfg(unix)]
-const HOST_TERMINAL_VARIABLES: [&str; 35] = [
-    "TERM_PROGRAM",
-    "TERM_PROGRAM_VERSION",
-    "LC_TERMINAL",
-    "LC_TERMINAL_VERSION",
-    "TERM_SESSION_ID",
-    "KONSOLE_VERSION",
-    "KITTY_LISTEN_ON",
-    "KITTY_INSTALLATION_DIR",
-    "KITTY_WINDOW_ID",
-    "KITTY_PID",
-    "KITTY_PUBLIC_KEY",
-    "KITTY_SHELL_INTEGRATION",
-    "WEZTERM_EXECUTABLE",
-    "WEZTERM_PANE",
-    "WEZTERM_UNIX_SOCKET",
-    "WEZTERM_CONFIG_DIR",
-    "WEZTERM_CONFIG_FILE",
-    "GHOSTTY_RESOURCES_DIR",
-    "GHOSTTY_BIN_DIR",
-    "GHOSTTY_SHELL_FEATURES",
-    "ITERM_SESSION_ID",
-    "WT_SESSION",
-    "WT_PROFILE_ID",
-    "ALACRITTY_WINDOW_ID",
-    "ALACRITTY_SOCKET",
-    "VTE_VERSION",
-    "TMUX",
-    "TMUX_PANE",
-    "STY",
-    "ZELLIJ",
-    "ZELLIJ_SESSION_NAME",
-    "REX_BLOCK",
-    "REX_SERVER",
-    "REX_SESSION",
-    "TERMINFO",
-];
-
-#[cfg(unix)]
 /// Spawner that starts children on a POSIX pseudo-terminal.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PosixChildPtySpawner;
 
-#[cfg(unix)]
 impl ChildPtySpawner for PosixChildPtySpawner {
     fn spawn(
         &self,
@@ -86,7 +28,6 @@ impl ChildPtySpawner for PosixChildPtySpawner {
     }
 }
 
-#[cfg(unix)]
 #[expect(
     unsafe_code,
     reason = "std::process::Command::pre_exec is the POSIX child-session boundary."
@@ -138,7 +79,7 @@ fn spawn_posix(
     for name in HOST_TERMINAL_VARIABLES {
         process.env_remove(name);
     }
-    process.env("TERM", "xterm-256color").env("COLORTERM", "truecolor");
+    process.envs(CHILD_TERMINAL_VARIABLES);
     process.stdin(Stdio::from(stdin)).stdout(Stdio::from(stdout)).stderr(Stdio::from(stderr));
     // SAFETY: the closure only invokes async-signal-safe POSIX setup before
     // exec. It owns the cloned slave descriptor and does not touch parent
@@ -220,17 +161,14 @@ fn mark_cloexec<Fd: rustix::fd::AsFd>(fd: Fd) -> io::Result<()> {
     Ok(rustix::io::fcntl_setfd(&fd, flags)?)
 }
 
-#[cfg(unix)]
 fn set_nonblocking<Fd: rustix::fd::AsFd>(fd: Fd) -> io::Result<()> {
     let mut flags = rustix::fs::fcntl_getfl(&fd)?;
     flags.insert(rustix::fs::OFlags::NONBLOCK);
     Ok(rustix::fs::fcntl_setfl(&fd, flags)?)
 }
 
-#[cfg(unix)]
 pub(super) type PosixMaster = Arc<Mutex<Option<std::fs::File>>>;
 
-#[cfg(unix)]
 #[derive(Debug)]
 pub(super) struct PosixChildProcess {
     pub(super) state: Arc<Mutex<PosixChildState>>,
@@ -239,7 +177,6 @@ pub(super) struct PosixChildProcess {
     pub(super) master: PosixMaster,
 }
 
-#[cfg(unix)]
 #[derive(Debug)]
 pub(super) struct PosixChildState {
     pub(super) child: std::process::Child,
@@ -247,7 +184,6 @@ pub(super) struct PosixChildState {
     pub(super) reaped: bool,
 }
 
-#[cfg(unix)]
 impl ChildPtyProcess for PosixChildProcess {
     fn try_wait(&mut self) -> io::Result<Option<ChildPtyExit>> {
         use std::os::unix::process::ExitStatusExt;
@@ -302,13 +238,11 @@ impl ChildPtyProcess for PosixChildProcess {
     }
 }
 
-#[cfg(unix)]
 #[derive(Debug)]
 struct PosixChildPtyResizer {
     master: PosixMaster,
 }
 
-#[cfg(unix)]
 impl ChildPtyResizer for PosixChildPtyResizer {
     fn resize(&self, size: TerminalSize) -> io::Result<()> {
         use rustix::termios::{Winsize, tcsetwinsize};
@@ -321,14 +255,12 @@ impl ChildPtyResizer for PosixChildPtyResizer {
     }
 }
 
-#[cfg(unix)]
 #[derive(Debug)]
 struct PosixChildKiller {
     state: Arc<Mutex<PosixChildState>>,
     master: PosixMaster,
 }
 
-#[cfg(unix)]
 impl ChildPtyKiller for PosixChildKiller {
     fn kill(&self) -> io::Result<()> {
         let pid = {
@@ -359,7 +291,6 @@ impl ChildPtyKiller for PosixChildKiller {
 ///
 /// The group id is the leader's pid, which the kernel does not reuse while any member lives, so a
 /// sweep right after the leader is reaped cannot reach a stranger. An empty group is success.
-#[cfg(unix)]
 fn terminate_group(pid: rustix::process::Pid) -> Result<(), rustix::io::Errno> {
     use rustix::process::{Signal, kill_process_group, test_kill_process_group};
 
@@ -388,7 +319,6 @@ fn terminate_group(pid: rustix::process::Pid) -> Result<(), rustix::io::Errno> {
 
 /// Starts the delayed SIGKILL of group `pid`. The outer shell returns at once and is reaped here;
 /// its background job belongs to the system from then on.
-#[cfg(unix)]
 fn kill_group_later(pid: rustix::process::Pid) -> io::Result<()> {
     use std::os::unix::process::CommandExt;
 

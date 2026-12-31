@@ -10,7 +10,8 @@
 //! all of them once the app was told a new size, until both answers are that size. Others wait for
 //! nothing, or a print every few milliseconds would keep a slow terminal from ever showing a key.
 //! Frames of a footer that may not fit a shorter pane carry a probe now and then: a question nothing
-//! waits for, whose answer only tells that there is a doubt.
+//! waits for, whose answer only tells that there is a doubt. Where tmux answers fast, those that nobody
+//! waits for ask themselves: the way down of a write that asks moves no row into the scrollback.
 //! One write goes up to the footer's top once and only down from there, so a write that is read at two
 //! sizes erases no line itself.
 //!
@@ -18,6 +19,7 @@
 //! was there. How many blank rows that leaves above the footer is measured so and not worked out from
 //! how the rows of the old one were wrapped: they are deleted later, and one too many is a printed line.
 
+mod answer;
 mod probe;
 mod rows;
 
@@ -26,6 +28,7 @@ use std::time::Duration;
 use sytui_terminal::TerminalPlatform;
 
 use super::{Above, NativeTerminal, NativeTerminalBackend, Reflow, SplitFooter};
+use answer::{answered_corner, answered_row, answered_size};
 use probe::Probe;
 
 type Size = (u16, u16);
@@ -104,7 +107,7 @@ enum Answers {
     /// None came in time, so it is not asked.
     Never,
     /// The app is closing and asks nothing more.
-    Ended { answered: bool },
+    Ended { ignored: bool },
 }
 
 /// Whether the footer may be somewhere else than the last answers told.
@@ -125,6 +128,8 @@ pub(super) struct SizeCheck {
     /// Its answer comes before all others.
     probe: Option<Probe>,
     probe_due_ms: u64,
+    /// The last answers came in the time a frame can wait.
+    quick: bool,
     /// Answers to come that nobody waits for.
     owed: usize,
     answers: Answers,
@@ -151,14 +156,30 @@ pub(super) struct SizeCheck {
 }
 
 impl SizeCheck {
-    /// Whether tmux has answered such a question.
-    const fn was_answered(&self) -> bool {
-        matches!(self.answers, Answers::Now | Answers::Before | Answers::Ended { answered: true })
+    /// Whether the terminal was asked and has never answered. One that was asked nothing here may
+    /// well answer other questions.
+    const fn was_ignored(&self) -> bool {
+        match self.answers {
+            Answers::Unknown => self.unanswered_since_ms.is_some(),
+            Answers::Never => true,
+            Answers::Now | Answers::Before => false,
+            Answers::Ended { ignored } => ignored,
+        }
     }
 
     /// Whether the last write's answers are still to come.
     pub(super) const fn waits(&self) -> bool {
         matches!(self.asked, Some(Asked { whole: true, .. }))
+    }
+
+    /// Whether questions about the footer's place are out, or a part of them.
+    pub(super) const fn is_asked(&self) -> bool {
+        self.asked.is_some()
+    }
+
+    /// Whether the app is closing.
+    pub(super) const fn is_ended(&self) -> bool {
+        matches!(self.answers, Answers::Ended { .. })
     }
 
     /// The footer's rows are made anew.
@@ -213,6 +234,13 @@ impl SizeCheck {
     /// time, so a frame that was left out for the last answers comes first.
     pub(super) fn note_new_height(&mut self) {
         if !self.owes_frame {
+            self.note_move();
+        }
+    }
+
+    /// A frame that nobody waits for goes out: it asks where the answers come fast.
+    pub(super) fn note_idle_frame(&mut self) {
+        if self.quick {
             self.note_move();
         }
     }
@@ -532,8 +560,10 @@ impl NativeTerminal {
         if self.footer_is_to_be_found() {
             return Some(self.runtime_now_ms());
         }
+        let footer = self.split_footer.as_ref()?;
         let wait = self.footer_asked_ms().map(|asked| asked.saturating_add(ANSWER_WAIT_MS));
-        wait.or_else(|| self.split_footer.as_ref()?.check.look_again_ms)
+        let check = wait.or(footer.check.look_again_ms);
+        check.into_iter().chain(footer.waiting_due_ms()).min()
     }
 
     /// Whether tmux's pane has another size and the footer has to be put in its place there. That is a
@@ -586,6 +616,11 @@ impl NativeTerminal {
             return;
         }
         let now = self.runtime_now_ms();
+        let waiting = self.split_footer.as_ref().and_then(SplitFooter::waiting_due_ms);
+        if waiting.is_some_and(|due| now >= due) {
+            self.draw_waiting_frame();
+            return;
+        }
         let told = self.told_dimensions();
         let Some(footer) = &mut self.split_footer else { return };
         if footer.check.waits() {
@@ -615,7 +650,7 @@ impl NativeTerminal {
         if matches!(footer.check.answers, Answers::Ended { .. }) {
             return;
         }
-        let answered = footer.check.was_answered();
+        let ignored = footer.check.was_ignored();
         let waited = footer.check.waits();
         if waited {
             footer.give_up_on_answers();
@@ -623,20 +658,20 @@ impl NativeTerminal {
             footer.forget_blank_rows();
             footer.check.drop_questions();
         }
-        footer.check.answers = Answers::Ended { answered };
+        footer.check.answers = Answers::Ended { ignored };
         if waited {
             self.ask_for_repaint();
         }
     }
 
-    /// How much of `most` a terminal that has answered such questions still gets for its last answers,
-    /// `None` for one that has not. One question may have been without an answer for a while already.
+    /// How much of `most` the terminal still gets for its last answers, `None` for one that never
+    /// answered about the footer. One question may have been without an answer for a while already.
     pub(in crate::terminal) fn footer_answer_wait(&self, most: Duration) -> Option<Duration> {
         let check = &self.split_footer.as_ref()?.check;
         let waited = check
             .unanswered_since_ms
             .map_or(0, |since| self.runtime_now_ms().saturating_sub(since));
-        check.was_answered().then(|| most.saturating_sub(Duration::from_millis(waited)))
+        (!check.was_ignored()).then(|| most.saturating_sub(Duration::from_millis(waited)))
     }
 
     /// Let `ms` go by, and what is due then happen.
@@ -693,8 +728,9 @@ impl NativeTerminal {
         if asked.open > 0 || !asked.whole {
             return true;
         }
-        let Asked { told, drawn, row, .. } = *asked;
+        let Asked { told, drawn, row, at_ms, .. } = *asked;
         check.asked = None;
+        check.quick = now.saturating_sub(at_ms) < FRAME_WAIT_MS;
         // The device has changed since: what it says is newer.
         check.pane = (size != told && told == told_now).then_some((size, told));
         check.look_again_ms = check.pane.map(|_| now.saturating_add(LOOK_AGAIN_MS));
@@ -750,33 +786,4 @@ impl NativeTerminal {
 
 fn columns_differ(first: Size, last: Size, columns: u16) -> bool {
     first.0 != columns || last.0 != columns
-}
-
-fn answered_size(record: &sytui_terminal::TerminalInputEvent) -> Option<Size> {
-    use sytui_terminal::{InputEvent, InputReplyKind};
-    let InputEvent::Reply { kind: InputReplyKind::Csi, command, payload } = &record.event else {
-        return None;
-    };
-    let (rows, columns) = payload.strip_prefix("8;").filter(|_| command == "t")?.split_once(';')?;
-    let side = |text: &str| text.parse::<u16>().ok().filter(|&side| side > 0);
-    Some((side(columns)?, side(rows)?))
-}
-
-/// The row of a cursor in the first column, from zero.
-fn answered_row(record: &sytui_terminal::TerminalInputEvent) -> Option<u16> {
-    let (row, column) = answered_cursor(record)?;
-    if column == 1 { row.checked_sub(1) } else { None }
-}
-
-/// The size, from the cursor in the last corner. A row is asked for in the first column.
-fn answered_corner(record: &sytui_terminal::TerminalInputEvent) -> Option<Size> {
-    answered_cursor(record).filter(|&(_, column)| column > 1).map(|(row, column)| (column, row))
-}
-
-fn answered_cursor(record: &sytui_terminal::TerminalInputEvent) -> Option<(u16, u16)> {
-    use sytui_terminal::{InputEvent, InputReplyKind};
-    let InputEvent::Reply { kind: InputReplyKind::Csi, command, payload } = &record.event else {
-        return None;
-    };
-    sytui_terminal::parse_cursor_position_report(payload).filter(|_| command == "R")
 }

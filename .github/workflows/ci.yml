@@ -117,17 +117,31 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: cargo check --workspace --locked --all-targets
+      # Programs on a real ConPTY: output, keys, paste, sizes, exit codes and what a closed pane leaves.
+      - run: cargo test --package sytui-terminal --locked --lib child_pty
+      - run: cargo test --package sytui-terminal --locked --test conpty_pane
       - run: pnpm run build:typescript
       # The native build hashes the package's copies of the legal files, which are not tracked.
       - run: node scripts/build/native-packages.mjs notices
       - run: pnpm --filter=@synthryn/sytui run build:native
       # The smoke test loads the module through the built loader, so it needs both builds.
       - run: node packages/sytui/test/host/windows-native-smoke.mjs
+      - run: node packages/sytui/test/host/windows-pane-smoke.mjs
       - run: pnpm --dir showcase run build
       - run: pnpm run pack:closure dist/packaged-closure
       - run: pnpm --filter=sytui run pack:conpty:node
         env:
           SYTUI_TEST_PACKAGED_CLOSURE_DIR: ${{ github.workspace }}/dist/packaged-closure
+      # A folder that tries programs in a pane on any Windows PC with Node. It lies outside the
+      # checkout, so it finds nothing but its own packed files.
+      - run: node scripts/release/pane-check-bundle.mjs dist/packaged-closure "${{ runner.temp }}/windows-pane-check"
+      - run: node "${{ runner.temp }}/windows-pane-check/windows-pane-check.mjs" --no-app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-pane-check
+          path: ${{ runner.temp }}/windows-pane-check
+          if-no-files-found: error
+          retention-days: 7
 
   # The oldest release of each supported line and the newest of each; "engines" allows no others.
   # 22.22.1 is what the tiers run on.

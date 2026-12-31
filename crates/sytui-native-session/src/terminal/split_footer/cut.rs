@@ -116,6 +116,7 @@ impl SplitFooter {
         }
         self.check.drop_questions();
         self.rest = None;
+        self.together.waiting = None;
         self.lost = false;
         self.repaint = true;
     }

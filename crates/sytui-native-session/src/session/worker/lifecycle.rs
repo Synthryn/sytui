@@ -106,6 +106,7 @@ fn run_started_worker(
         reason = "the receiver may already be gone; its side owns the outcome"
     )]
     let _ = startup_sender.send(Ok(Arc::clone(&restoration_owner)));
+    runtime.terminal.finish_opening();
     supervise_worker_loop(state, signal, notifier, runtime, cancel);
     mark_worker_finished(finished);
     restoration_owner.release_after_worker_quiesced();

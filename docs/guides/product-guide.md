@@ -396,8 +396,18 @@ widening it again does not bring the cut text back. `onExit` reports the exit co
 Unmounting the surface ends the child's whole process group: SIGHUP, then
 SIGKILL after 250 ms to whatever ignored it. When the child exits by itself the
 same sweep takes its background jobs with it. No descendant outlives the
-surface. PTY hosting is available on macOS and Linux; on Windows (no ConPTY
-yet) a hosted surface shows the `unsupported` state.
+surface.
+
+On Windows the child runs on a pseudo console (ConPTY, Windows 10 version 1809 or newer). It is told
+to close and killed after the same 250 ms, together with everything it started, also a program with a
+window of its own such as an editor. A `command` without a path is looked up on the `PATH` with the
+endings of `PATHEXT`, never in the current folder. A batch file (`npm` is `npm.cmd`) refuses
+arguments with a quote, a percent sign or a control character, because `cmd.exe` could run a part of
+them as a command; start the program behind it, such as `node`, to pass those. A batch file looks for
+the programs it calls in the current folder first, so do not start one with a `cwd` you do not trust.
+Arguments arrive exactly as given in programs that read them as Unicode; for an older program that
+reads them in the Windows code page, Windows can turn a look-alike such as `＂` into a real quote. A
+Windows console also sets a title when a program starts, so `onTitle` can hold the program's path.
 
 ## Diagnostics
 

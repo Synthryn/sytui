@@ -482,6 +482,31 @@ fn appended_scroll_engine(follow_end: Option<bool>) -> (Engine, HostHandle, Layo
 }
 
 #[test]
+fn a_container_told_to_follow_starts_at_the_end_it_reaches_then() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let mut solve = |follow_end: bool, heights: &[u32]| {
+        let mut request = measured_scroll_request(20, 4, heights);
+        request.root.follow_end = follow_end;
+        let result = adapter.solve_incremental(&request, &mut cache, &[]).expect("layout");
+        scroll_rows(&result, 1)
+    };
+    // At the end of what is mounted, with more to come: not at the end of the list.
+    assert_eq!(solve(false, &[4, 4]), 4);
+    assert_eq!(solve(true, &[4, 4, 4]), 4);
+    // Followed since the last frame, but not at the end.
+    assert_eq!(solve(true, &[4, 4, 5]), 4);
+    let mut end = LayoutCache::new();
+    let mut request = measured_scroll_request(20, 4, &[4, 4]);
+    request.root.follow_end = true;
+    adapter.solve_incremental(&request, &mut end, &[]).expect("layout at the end");
+    let mut grown = measured_scroll_request(20, 4, &[4, 4, 4]);
+    grown.root.follow_end = true;
+    let grown = adapter.solve_incremental(&grown, &mut end, &[]).expect("grown layout");
+    assert_eq!(scroll_rows(&grown, 1), 8);
+}
+
+#[test]
 fn scroll_owner_at_its_origin_stays_there_when_content_grows_above_the_first_child() {
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();

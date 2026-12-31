@@ -15,7 +15,7 @@
     "test:ci-unit": "pnpm run test:release && pnpm run test:release:slow && pnpm run test:ci-unit:packages",
     "test:ci-unit:packages": "pnpm --filter=@synthryn/sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=@synthryn/sytui-showcase run --if-present test:unit",
     "test:release:slow": "node --test scripts/check/prepared-output.test.mjs scripts/release/local-package-bundle.test.mjs scripts/bench/completion-smoke.test.mjs",
-    "test:ci-pty": "pnpm --filter=@synthryn/sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=@synthryn/sytui-showcase run --if-present test:pty",
+    "test:ci-pty": "pnpm --filter=@synthryn/sytui-showcase run build && pnpm exec node scripts/check/run-each-script.mjs packages/sytui#test:pty showcase#test:pty",
     "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
     "test:prepared:unit": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-unit:packages",
     "test:prepared:pty": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-pty",

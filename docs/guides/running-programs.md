@@ -36,7 +36,7 @@ interpreted here: use `TerminalSurface` for that.
 ## Give it a box
 
 `TerminalSurface` runs the program on its own pseudo-terminal and draws it inside the app, with
-colours and keys. macOS and Linux only. See
+colours and keys, on macOS, Linux and Windows 10 version 1809 or newer. See
 [the product guide](product-guide.md#images-charts-and-the-cell-fallback).
 
 ## Give it the whole terminal

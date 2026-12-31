@@ -65,31 +65,10 @@ where
             let raw_mode_restore = platform.disable_raw_mode().err();
             return Err(OpenError::RawMode { error, raw_mode_restore });
         }
-        let mut intent = RestoreIntent {
-            raw_mode: true,
-            alternate_screen: false,
-            synchronized_output: false,
-            cursor_hidden: false,
-        };
-
-        if matches!(screen_mode, TerminalScreenMode::AlternateScreen)
-            && capabilities.alternate_screen
-        {
-            if let Err(error) = platform.enter_alternate_screen() {
-                let alternate_screen_restore = platform.leave_alternate_screen().err();
-                let raw_mode_restore = platform.disable_raw_mode().err();
-                return Err(OpenError::AlternateScreen {
-                    error,
-                    alternate_screen_restore,
-                    raw_mode_restore,
-                });
-            }
-            intent.alternate_screen = true;
-        }
-
+        let intent = RestoreIntent { raw_mode: true, ..RestoreIntent::default() };
         let screen_geometry = TerminalScreenGeometry::new(screen_mode, size, footer_height);
 
-        Ok(Self {
+        let mut session = Self {
             io,
             platform,
             capabilities,
@@ -123,7 +102,58 @@ where
             probes,
             probe_input: VecDeque::new(),
             probe_input_bytes: 0,
+        };
+        if matches!(screen_mode, TerminalScreenMode::AlternateScreen)
+            && capabilities.alternate_screen
+        {
+            if let Err(error) = session.enter_alternate_screen() {
+                session.restore_on_drop = false;
+                return Err(OpenError::AlternateScreen {
+                    error,
+                    alternate_screen_restore: session.platform.leave_alternate_screen().err(),
+                    raw_mode_restore: session.platform.disable_raw_mode().err(),
+                });
+            }
+            session.intent.alternate_screen = true;
+        }
+        Ok(session)
+    }
+
+    /// Takes the alternate screen and writes its control like every other one, so that a terminal
+    /// that has stopped reading is waited for.
+    fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
+        let entry = self.platform.enter_alternate_screen()?;
+        if entry.is_empty() {
+            return Ok(());
+        }
+        self.write_control_for(entry, true).map_err(|failure| {
+            if failure.accepted == 0 {
+                self.platform.forget_alternate_screen();
+            }
+            PlatformError::Failed
         })
+    }
+
+    /// Drops what the opening wrote and a full terminal has not taken, before the session is
+    /// closed. Returns whether the terminal has had nothing at all: then only the input mode is
+    /// left to restore.
+    pub fn discard_unsent_opening(&mut self) -> bool {
+        if !self.io.discard_held() {
+            return false;
+        }
+        self.platform.forget_alternate_screen();
+        self.intent = RestoreIntent { raw_mode: self.intent.raw_mode, ..RestoreIntent::default() };
+        self.output = OutputState::default();
+        self.output_cut = None;
+        self.mouse_tracking = false;
+        self.sgr_mouse = false;
+        self.input_lease = false;
+        self.focus_reporting = false;
+        self.color_scheme_reports = false;
+        self.bidi_layout = false;
+        self.pointer_shape = "";
+        self.control_retry = 0;
+        true
     }
 
     /// Opens a session for a headless or already-managed byte boundary.
@@ -604,7 +634,7 @@ where
                 );
             }
             self.intent.alternate_screen = true;
-            if let Err(error) = self.platform.enter_alternate_screen() {
+            if let Err(error) = self.enter_alternate_screen() {
                 return self.rollback_reacquire(
                     SessionError::Platform(error),
                     raw_attempted,

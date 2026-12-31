@@ -24,6 +24,8 @@ mod region_tests;
 mod resize;
 mod state;
 mod styles;
+#[cfg(test)]
+mod styles_tests;
 mod tabs;
 #[cfg(test)]
 mod tests;

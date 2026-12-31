@@ -5,17 +5,19 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 
 use crate::{ChildVtFeed, ChildVtModel, ChildVtNotices, ChildVtParser, TerminalSize};
 
+#[cfg(windows)]
+use super::conpty::ConptyChildPtySpawner;
 use super::io::{
     ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReaderControl, ChildPtyResizer,
     ChildPtySpawner, ReaderControl, decrement_buffered, read_child_pty, spawn_child_pty_task,
 };
+use super::output::PendingOutput;
 #[cfg(unix)]
 use super::process::PosixChildPtySpawner;
-#[cfg(not(unix))]
-use super::process::unsupported_platform_name;
 use super::shutdown::{
     ConstructionPermit, acquire_construction_permit, finish_construction_cleanup,
     spawn_process_cleanup,
@@ -26,9 +28,18 @@ use super::validation::{
 };
 use super::{
     CHILD_PTY_POLL_BYTES, CHILD_PTY_POLL_EVENTS, CHILD_PTY_POLL_INTERVAL, CHILD_PTY_POLL_REPLIES,
+    CHILD_PTY_POLL_TIME,
 };
 #[cfg(test)]
 use super::{TEST_CONSTRUCTION_SERIAL_HELD, hold_test_construction_serial};
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a poll must end in real time however slowly the output applies"
+)]
+fn now() -> Instant {
+    Instant::now()
+}
 
 type ProcessSlot = Arc<std::sync::Mutex<Option<Box<dyn ChildPtyProcess>>>>;
 
@@ -128,6 +139,7 @@ pub struct ChildPty {
     pub(super) exit: Option<ChildPtyExit>,
     pub(super) error: Option<ChildPtyError>,
     pub(super) output_bytes: usize,
+    pub(super) output: Option<PendingOutput>,
     pub(super) diagnostics: usize,
     pub(super) notices: ChildVtNotices,
     pub(super) reader_closed: bool,
@@ -143,9 +155,9 @@ pub struct ChildPty {
 impl ChildPty {
     /// Open a native child PTY on the current platform.
     ///
-    /// On Windows, ConPTY is intentionally not guessed or emulated by this
-    /// boundary; callers receive [`ChildPtyError::UnsupportedPlatform`] before
-    /// any PTY or child ownership is established.
+    /// macOS and Linux use a POSIX terminal, Windows a pseudo console (`ConPTY`, Windows 10
+    /// version 1809 or newer). Elsewhere, and on an older Windows, callers receive
+    /// [`ChildPtyError::UnsupportedPlatform`] before any PTY or child ownership is established.
     ///
     /// # Errors
     ///
@@ -153,15 +165,18 @@ impl ChildPty {
     pub fn spawn(options: ChildPtyOptions) -> Result<Self, ChildPtyError> {
         #[cfg(unix)]
         {
-            let spawner = PosixChildPtySpawner;
-            Self::spawn_with(options, &spawner)
+            Self::spawn_with(options, &PosixChildPtySpawner)
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            Self::spawn_with(options, &ConptyChildPtySpawner)
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             drop(options);
             Err(ChildPtyError::UnsupportedPlatform {
-                platform: unsupported_platform_name(),
-                capability: "POSIX PTY (ConPTY is not admitted)",
+                platform: "this platform",
+                capability: "a pseudo-terminal",
             })
         }
     }
@@ -280,6 +295,7 @@ impl ChildPty {
             exit: None,
             error: None,
             output_bytes: 0,
+            output: None,
             diagnostics: 0,
             notices: ChildVtNotices::default(),
             reader_closed: false,
@@ -335,39 +351,44 @@ impl ChildPty {
 
     /// Consume currently available reader/process events without blocking.
     ///
+    /// Output that costs more than a few milliseconds is left for the next call, so a child cannot
+    /// hold the caller.
+    ///
     /// # Errors
     ///
     /// Returns a parser-model, output-limit, task, or cleanup error. The
     /// owner still transitions to a terminal failed state before returning.
     pub fn poll(&mut self) -> Result<ChildPtyPoll, ChildPtyError> {
+        let started = now();
+        self.poll_while(|| now().duration_since(started) < CHILD_PTY_POLL_TIME)
+    }
+
+    /// [`Self::poll`] with the caller's own clock: `in_time` says whether there is time left.
+    pub(super) fn poll_while(
+        &mut self,
+        mut in_time: impl FnMut() -> bool,
+    ) -> Result<ChildPtyPoll, ChildPtyError> {
         if self.receiver.is_none() {
             self.finish_pending_cleanup()?;
             return Ok(ChildPtyPoll { state: self.state, ..ChildPtyPoll::default() });
         }
         let mut progress = ChildPtyPoll { state: self.state, ..ChildPtyPoll::default() };
         self.replies_left = CHILD_PTY_POLL_REPLIES;
-        while let Some(event) = self.receiver.as_ref().map(Receiver::try_recv) {
+        while self.apply_output(&mut progress, &mut in_time)?
+            && progress.events < CHILD_PTY_POLL_EVENTS
+            && progress.output_bytes < CHILD_PTY_POLL_BYTES
+            && let Some(event) = self.receiver.as_ref().map(Receiver::try_recv)
+        {
             match event {
                 Ok(event) => {
                     progress.events = progress.events.saturating_add(1);
                     self.handle_event(event, &mut progress)?;
-                    if progress.events >= CHILD_PTY_POLL_EVENTS
-                        || progress.output_bytes >= CHILD_PTY_POLL_BYTES
-                    {
-                        break;
-                    }
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     self.reader_closed = true;
                     if self.exit.is_none() {
-                        let error = ChildPtyError::EventChannelClosed;
-                        #[expect(
-                            clippy::let_underscore_must_use,
-                            reason = "the original error is reported; a cleanup error is secondary"
-                        )]
-                        let _ = self.fail_and_cleanup(error);
-                        return Err(error);
+                        return Err(self.fail(ChildPtyError::EventChannelClosed));
                     }
                     break;
                 }
@@ -393,6 +414,9 @@ impl ChildPty {
             if !self.snapshot().cleanup_pending {
                 return Ok(self.snapshot());
             }
+            if self.output.is_some() {
+                continue;
+            }
             let Some(receiver) = self.receiver.as_ref() else { return Ok(self.snapshot()) };
             let event = receiver.recv();
             if let Ok(event) = event {
@@ -401,13 +425,7 @@ impl ChildPty {
                 self.finish_if_ready()?;
             } else {
                 self.reader_closed = true;
-                let error = ChildPtyError::EventChannelClosed;
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "the original error is reported; a cleanup error is secondary"
-                )]
-                let _ = self.fail_and_cleanup(error);
-                return Err(error);
+                return Err(self.fail(ChildPtyError::EventChannelClosed));
             }
         }
     }
@@ -492,63 +510,35 @@ impl ChildPty {
                 }
                 let actual = self.output_bytes.saturating_add(bytes.len());
                 self.output_bytes = actual;
-                let feed = self.parser.feed(&bytes);
-                self.record_feed(&feed, progress);
-                if let Err(error) = self.apply_feed_answering(&feed) {
-                    let error = ChildPtyError::Model(error);
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "the original error is reported; a cleanup error is secondary"
-                    )]
-                    let _ = self.fail_and_cleanup(error);
-                    return Err(error);
-                }
+                self.output = Some(PendingOutput::new(bytes));
             }
             ChildPtyEvent::ReaderClosed => {
                 self.reader_closed = true;
                 self.reader_active.store(false, Ordering::Release);
                 let feed = self.parser.end_of_stream();
                 self.record_feed(&feed, progress);
+                progress.operations = progress.operations.saturating_add(feed.operations.len());
                 if let Err(error) = self.model.apply_feed(&feed) {
-                    let error = ChildPtyError::Model(error);
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "the original error is reported; a cleanup error is secondary"
-                    )]
-                    let _ = self.fail_and_cleanup(error);
-                    return Err(error);
+                    return Err(self.fail(ChildPtyError::Model(error)));
                 }
             }
             ChildPtyEvent::ReaderFailed(kind) => {
                 self.reader_closed = true;
-                let error = ChildPtyError::Read(kind);
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "the original error is reported; a cleanup error is secondary"
-                )]
-                let _ = self.fail_and_cleanup(error);
-                return Err(error);
+                return Err(self.fail(ChildPtyError::Read(kind)));
             }
             ChildPtyEvent::Exited(exit) => {
                 self.exit = Some(exit);
                 self.child_active.store(false, Ordering::Release);
             }
             ChildPtyEvent::ProcessFailed(kind) => {
-                let error = ChildPtyError::Process(kind);
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "the original error is reported; a cleanup error is secondary"
-                )]
-                let _ = self.fail_and_cleanup(error);
-                return Err(error);
+                return Err(self.fail(ChildPtyError::Process(kind)));
             }
         }
         Ok(())
     }
 
-    fn record_feed(&mut self, feed: &ChildVtFeed, progress: &mut ChildPtyPoll) {
+    pub(super) fn record_feed(&mut self, feed: &ChildVtFeed, progress: &mut ChildPtyPoll) {
         progress.output_bytes = progress.output_bytes.saturating_add(feed.accepted_bytes);
-        progress.operations = progress.operations.saturating_add(feed.operations.len());
         progress.diagnostics = progress.diagnostics.saturating_add(feed.diagnostics.len());
         self.diagnostics =
             self.diagnostics.saturating_add(feed.diagnostics.len()).min(MAX_CHILD_PTY_DIAGNOSTICS);
@@ -577,14 +567,19 @@ impl ChildPty {
         cleanup_error.map_or(Ok(()), Err)
     }
 
-    fn fail_and_cleanup(&mut self, error: ChildPtyError) -> Result<(), ChildPtyError> {
+    /// Ends the child because of `error`, which is returned: an error of the cleanup is secondary.
+    pub(super) fn fail(&mut self, error: ChildPtyError) -> ChildPtyError {
         if self.error.is_none() {
             self.error = Some(error);
         }
         self.stop_reason = Some(ChildPtyStopReason::Failed);
         self.state = ChildPtyState::Stopping;
-        let result = self.terminate_resources(true);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the original error is reported; a cleanup error is secondary"
+        )]
+        let _ = self.terminate_resources(true);
         self.state = ChildPtyState::Failed;
-        result
+        error
     }
 }

@@ -24,11 +24,13 @@ struct RecordingPlatform {
     inner: FakeTerminalPlatform,
     calls: Arc<Mutex<Vec<FakePlatformOperation>>>,
     hung_up: bool,
+    /// What the session has to write to enter the alternate screen.
+    entry: &'static [u8],
 }
 
 impl RecordingPlatform {
     fn new(calls: Arc<Mutex<Vec<FakePlatformOperation>>>) -> Self {
-        Self { inner: FakeTerminalPlatform::default(), calls, hung_up: false }
+        Self { inner: FakeTerminalPlatform::default(), calls, hung_up: false, entry: &[] }
     }
 
     fn record(&self, operation: FakePlatformOperation) {
@@ -61,9 +63,9 @@ impl TerminalPlatform for RecordingPlatform {
         self.inner.disable_raw_mode()
     }
 
-    fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
+    fn enter_alternate_screen(&mut self) -> Result<&'static [u8], PlatformError> {
         self.record(FakePlatformOperation::EnterAlternateScreen);
-        self.inner.enter_alternate_screen()
+        self.inner.enter_alternate_screen().map(|_| self.entry)
     }
 
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {

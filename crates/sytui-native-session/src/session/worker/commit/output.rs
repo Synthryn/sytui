@@ -54,7 +54,7 @@ fn submit_frame(
         let mut length = 0;
         let written = runtime.terminal.write_footer_frame(|terminal| {
             let mut bytes = terminal
-                .frame_cells(frame.ansi().bytes())
+                .frame_cells_or_wait(frame.ansi().bytes())
                 .unwrap_or_else(|| frame.ansi().bytes().to_vec());
             let asks = context.animated && !bytes.is_empty() && terminal.asks_after_cell_frames();
             if asks {

@@ -157,6 +157,9 @@ pub struct EngineState {
     /// decides them.
     resolved_styles: std::rc::Rc<std::cell::RefCell<programs::ResolvedStyleCache>>,
     scroll_feel: crate::ScrollFeel,
+    /// Where the containers this commit scrolled by itself stood before, by node, generation and
+    /// axis.
+    scroll_origins: BTreeMap<(NodeId, u64, crate::ScrollAxis), u32>,
     /// Nodes that ever carried `scrollId` or `scrollThumbFor`; entries of deleted or changed nodes are skipped.
     scroll_links: BTreeSet<NodeId>,
     #[cfg(feature = "unsent-mutations")]

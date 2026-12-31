@@ -81,6 +81,7 @@ pub(crate) fn execute_commit(
         return;
     };
     if !commit.reserve_event_room() {
+        commit.abandon(runtime);
         return;
     }
     let presentation = match commit.await_presentation(runtime) {
@@ -93,6 +94,7 @@ pub(crate) fn execute_commit(
         return;
     }
     let Some(written) = commit.write_output(runtime, cancel, presentation.as_ref()) else {
+        commit.abandon(runtime);
         return;
     };
     commit.publish(runtime, presentation.as_ref(), written);

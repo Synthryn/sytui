@@ -1,13 +1,24 @@
-//! Bounded ownership of one child process attached to a POSIX PTY. A reader thread hands bounded
-//! chunks to the owner, which alone advances the child VT model. No child bytes are ever written
-//! to the parent terminal.
+//! Bounded ownership of one child process attached to its own PTY: a POSIX one, or a Windows pseudo
+//! console. A reader thread hands bounded chunks to the owner, which alone advances the child VT
+//! model. No child bytes are ever written to the parent terminal.
 
 use std::time::Duration;
 
+#[cfg(any(windows, test))]
+mod command_line;
+#[cfg(windows)]
+mod conpty;
+#[cfg(windows)]
+mod conpty_api;
+#[cfg(any(unix, windows))]
+mod environment;
 mod io;
 mod lifecycle;
+mod output;
+#[cfg(unix)]
 mod process;
-mod reports;
+#[cfg(any(windows, test))]
+mod queued_writer;
 mod shutdown;
 mod validation;
 
@@ -20,12 +31,15 @@ const CHILD_PTY_WAITER_CHECKS: usize = 2;
 const CHILD_PTY_POLL_EVENTS: usize = 32;
 /// The most output one poll takes in; the host's thread draws and reads input between polls.
 const CHILD_PTY_POLL_BYTES: usize = 256 * 1024;
+/// How long one poll applies output. It ends at most one operation later: at the largest pane one
+/// move of 131,072 cells, 1 KiB of text in insert mode, or one look for unused styles.
+const CHILD_PTY_POLL_TIME: Duration = Duration::from_millis(8);
 /// The most terminal questions one poll answers.
 const CHILD_PTY_POLL_REPLIES: usize = 64;
 /// Replies are dropped once this much input waits for a child that does not read it.
 const MAX_CHILD_PTY_QUEUED_REPLY_BYTES: usize = 4 * 1024;
-/// Polls (10 ms apart) a hung-up process group gets before SIGKILL.
-#[cfg(unix)]
+/// Polls (10 ms apart) a child that was told to go gets before it is killed.
+#[cfg(any(unix, windows))]
 const CHILD_PTY_HANGUP_CHECKS: u32 = 25;
 
 #[cfg(test)]
@@ -75,6 +89,8 @@ pub(super) fn hold_test_construction_serial() -> TestConstructionSerialGuard {
     TestConstructionSerialGuard { _guard: guard }
 }
 
+#[cfg(windows)]
+pub use conpty::ConptyChildPtySpawner;
 pub use io::{
     ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReader, ChildPtyReaderControl,
     ChildPtyResizer, ChildPtySpawner,
