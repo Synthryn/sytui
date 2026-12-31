@@ -305,13 +305,15 @@ function verify(out) {
 const isNative = (file) => PUBLISHED_CELLS.some((cell) => file.includes(`sytui-${cell}-`));
 const isShowcase = (file) => file.startsWith("synthryn-sytui-showcase-");
 
+/** 0 for a platform package, 1 for the main package, 2 for the showcase. */
+const publishRank = (file) => (isNative(file) ? 0 : isShowcase(file) ? 2 : 1);
+
 /**
  * Platform packages, then the main package, then the showcase: a package must never point at a
  * version that is not there.
  */
 function publishOrder(files) {
-  const rank = (file) => (isNative(file) ? 0 : isShowcase(file) ? 2 : 1);
-  return files.toSorted((left, right) => rank(left) - rank(right));
+  return files.toSorted((left, right) => publishRank(left) - publishRank(right));
 }
 
 function assertReleaseTarball(path) {
