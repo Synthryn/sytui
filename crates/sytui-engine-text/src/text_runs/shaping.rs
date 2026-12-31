@@ -301,8 +301,15 @@ impl TextRunBuffer {
         let row_limit = Some(row_limit.map_or(most, |limit| limit.min(most)));
         let mut state = LayoutState::default();
         for (index, atom) in self.atoms.iter().enumerate() {
-            if word_wrap && !state.wrap_before_word(&self.atoms, index, columns, row_limit) {
-                break;
+            if word_wrap {
+                if !state.wrap_before_word(&self.atoms, index, (columns, row_limit), options.cursor)
+                {
+                    break;
+                }
+                if state.hangs(atom, columns, self.profile) {
+                    state.hang(atom, options.cursor);
+                    continue;
+                }
             }
             if !state.append(atom, columns, self.profile, options, row_limit)? {
                 break;
@@ -338,6 +345,8 @@ struct LayoutState {
     cell_count: usize,
     spans: Vec<CellSpan>,
     cursor_location: Option<CursorLocation>,
+    /// Blanks hang past the end of the row, so nothing more goes on it.
+    hanging: bool,
 }
 
 fn align_spans(
@@ -403,8 +412,7 @@ impl LayoutState {
             {
                 self.cursor_location = Some(requested.located(self.row, self.column));
             }
-            self.row = self.row.saturating_add(1);
-            self.column = 0;
+            self.start_row();
             return Ok(true);
         }
         let width = atom_width(atom, self.column, profile);
@@ -455,13 +463,15 @@ impl LayoutState {
     }
 
     /// Starts a new row ahead of a word that would straddle the row end but fits a
-    /// whole row. False once the row limit is reached.
+    /// whole row, and ahead of any word after blanks that hang. A caret at the start of the word
+    /// stays at the end of the row before, unless it starts its row. False once the row limit is
+    /// reached.
     fn wrap_before_word(
         &mut self,
         atoms: &[TextAtom],
         index: usize,
-        columns: usize,
-        row_limit: Option<usize>,
+        (columns, row_limit): (usize, Option<usize>),
+        cursor: Option<TextCursor>,
     ) -> bool {
         if self.column == 0
             || !is_word_atom(&atoms[index])
@@ -469,20 +479,54 @@ impl LayoutState {
         {
             return true;
         }
-        let mut width = 0_usize;
-        for atom in atoms[index..].iter().take_while(|atom| is_word_atom(atom)) {
-            let cells = atom.width.max(1);
-            width = width.saturating_add(if cells > columns { 1 } else { cells });
-        }
-        if self.column.saturating_add(width) <= columns || width > columns {
+        if !self.hanging && self.has_room_for_word(&atoms[index..], columns) {
             return true;
+        }
+        if self.cursor_location.is_none() {
+            self.cursor_location = cursor_before_atom(cursor, &atoms[index], self.row, self.column);
         }
         if row_limit.is_some_and(|max_rows| self.row.saturating_add(1) >= max_rows) {
             return false;
         }
+        self.start_row();
+        true
+    }
+
+    /// Whether the word at the start of `atoms` stays on this row: it fits, or it is wider than a
+    /// row and breaks by cell.
+    fn has_room_for_word(&self, atoms: &[TextAtom], columns: usize) -> bool {
+        let mut width = 0_usize;
+        for atom in atoms.iter().take_while(|atom| is_word_atom(atom)) {
+            let cells = atom.width.max(1);
+            width = width.saturating_add(if cells > columns { 1 } else { cells });
+        }
+        self.column.saturating_add(width) <= columns || width > columns
+    }
+
+    fn start_row(&mut self) {
         self.row = self.row.saturating_add(1);
         self.column = 0;
-        true
+        self.hanging = false;
+    }
+
+    /// Whether `atom` is a blank past the end of the row. As in a browser it stays on that row,
+    /// where it has no cell, and the next word starts the row below.
+    fn hangs(&self, atom: &TextAtom, columns: usize, profile: UnicodeProfile) -> bool {
+        if atom.kind == UnicodeClusterKind::HardBreak || is_word_atom(atom) {
+            return false;
+        }
+        let width = atom_width(atom, self.column, profile);
+        let width = if width > columns { 1 } else { width };
+        self.hanging || self.column.saturating_add(width) > columns
+    }
+
+    fn hang(&mut self, atom: &TextAtom, cursor: Option<TextCursor>) {
+        self.hanging = true;
+        if self.cursor_location.is_none() {
+            self.cursor_location = cursor
+                .filter(|cursor| cursor.offset < atom.source_end)
+                .map(|cursor| cursor.located(self.row, self.column));
+        }
     }
 
     fn place_atom(

@@ -151,7 +151,10 @@ export function lineCellColumn(
   const current = Math.max(first, Math.min(lowerBound(boundaries, cursor), last));
   let column = 0;
   for (let index = first; index < current; index += 1) {
-    column += visualClusterWidth(value, boundaries, widths, index, column, columns);
+    const width = visualClusterWidth(value, boundaries, widths, index, column, columns);
+    // Blanks that hang past the row end take no cell.
+    if (column + width > columns) break;
+    column += width;
   }
   return column;
 }
@@ -181,7 +184,7 @@ function cursorAtCellColumn(
   let current = 0;
   for (let index = first; index < last; index += 1) {
     const width = visualClusterWidth(value, boundaries, widths, index, current, columns);
-    if (target <= current) return boundaries[index] ?? line.start;
+    if (target <= current || current + width > columns) return boundaries[index] ?? line.start;
     if (target < current + width) {
       return boundaries[index + (target - current >= Math.ceil(width / 2) ? 1 : 0)] ?? line.end;
     }
@@ -224,11 +227,16 @@ export function visualLineRanges(
     while (start < last) {
       let cursor = start;
       let occupied = 0;
+      // Blanks past the row end hang there, as in a browser: they take no cell, and the next word
+      // starts the row below. The native layout applies the same rule.
+      let hanging = false;
       while (cursor < last) {
+        const inWord = isWordCluster(value, boundaries, cursor);
+        if (hanging && inWord) break;
         if (
           wordWrap &&
           occupied > 0 &&
-          isWordCluster(value, boundaries, cursor) &&
+          inWord &&
           !(cursor > first && isWordCluster(value, boundaries, cursor - 1))
         ) {
           // A word that would straddle the row end moves whole to the next row; one wider
@@ -247,8 +255,11 @@ export function visualLineRanges(
           occupied,
           widthLimit,
         );
-        if (occupied + clusterWidth > widthLimit && cursor > start) break;
-        occupied += clusterWidth;
+        if (occupied + clusterWidth > widthLimit && cursor > start) {
+          if (!wordWrap || inWord) break;
+          hanging = true;
+        }
+        if (!hanging) occupied += clusterWidth;
         cursor += 1;
       }
       let end = cursor;
