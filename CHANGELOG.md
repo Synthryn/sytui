@@ -157,6 +157,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `SYTUI_ESCAPE_TIMEOUT_MS` sets how long a lone Escape waits for the rest of a key sequence, for slow SSH links.
 - The terminal window's focus is followed: `onFocus` receives its reports, `notify` stays quiet while the window has the focus (`always: true` sends anyway), animations slow down in a background window, and hover ends when it loses the focus.
 - On Windows the mouse and bracketed paste are requested by default, and an app follows a window resize in Windows Terminal and WezTerm.
+- `TerminalSurface` runs programs on Windows 10 version 1809 or newer, with keys, colours, exit codes and new sizes as on macOS and Linux.
 
 #### Terminal and app
 
