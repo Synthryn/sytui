@@ -143,7 +143,7 @@ pub(super) fn empty_graphics_fixture(rows: u32) -> sytui_engine::GraphicsFramePl
 
 pub(super) fn interrupted_frames() -> [(&'static [u8], usize, &'static [u8]); 4] {
     [
-        (b"\x1b[31mred", 4, b"\x1b[0m"),
+        (b"\x1b[31mred", 4, b"\x18\x1b[0m"),
         (b"\x1b_Gpayload", 4, b"\x1b\\"),
         (b"\x1bPpayload", 4, b"\x1b\\"),
         (b"\x1b[?2026hpayload", 8, b"\x1b[?2026l"),
