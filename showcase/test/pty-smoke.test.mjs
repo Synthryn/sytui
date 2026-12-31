@@ -159,7 +159,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       await app.click("Code");
       await app.until("Usage");
       await app.settled();
-      await app.click("◘  Copy");
+      await app.click("Copy");
       await app.until("Copied");
       const source = COMPONENT_DOCS.find((doc) => doc.slug === "slider")?.source;
       assert.ok(source, "the Slider doc has a source");
