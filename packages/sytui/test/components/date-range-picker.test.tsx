@@ -475,3 +475,28 @@ describe("DateRangePicker behaviour", () => {
     });
   });
 });
+
+describe("a disabled DateRangePicker in a Form", () => {
+  afterEach(unmountAll);
+
+  it("submits neither end of its range", async () => {
+    const sent: FormSubmitEvent["data"][] = [];
+    const view = await mount(
+      h(
+        Form,
+        { onSubmit: (event: FormSubmitEvent) => sent.push(event.data) },
+        h(DateRangePicker<DateValue>, {
+          "aria-label": "Stay",
+          startName: "from",
+          endName: "to",
+          isDisabled: true,
+          defaultValue: { start: new CalendarDate(2026, 6, 10), end: new CalendarDate(2026, 6, 13) },
+        }),
+        h(Button, { type: "submit" }, "Send"),
+      ),
+      { columns: 60, rows: 8 },
+    );
+    await view.user.press(view.getByRole("button", { name: "Send" }));
+    expect(sent).toEqual([{}]);
+  });
+});
