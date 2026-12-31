@@ -74,3 +74,25 @@ fn a_rewrite_after_resuming_leaves_the_scrollback_alone() {
         inline.check();
     });
 }
+
+/// `WezTerm` moves a cursor in the first column up with a new width. The app hears of one the shell saw
+/// when it is back.
+#[test]
+fn a_width_that_changed_while_the_shell_had_the_terminal_costs_no_line() {
+    for anchor in [false, true] {
+        for columns in [COLUMNS - 1, COLUMNS + 1, 25] {
+            let mut inline = Inline::new(anchor, 1, Emulated::WezTerm);
+            inline.write(1);
+            inline.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+            inline.drain();
+            inline.shell("shell", 2);
+            inline.screen.resize(columns, ROWS);
+            inline.terminal.resume().expect("resume");
+            inline.terminal.resize(columns, ROWS).expect("resize");
+            inline.drain();
+            inline.paint(3, None);
+            inline.write(1);
+            assert_eq!(names(&inline.screen), inline.written, "{anchor}, {columns}");
+        }
+    }
+}

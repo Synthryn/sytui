@@ -423,6 +423,7 @@ impl SplitFooter {
         // Whatever borrows the terminal next draws here, so the footer is placed afresh.
         self.settings = after;
         self.placed = None;
+        self.since = Since::only(size);
         self.below = None;
         self.spare = 0;
         self.above = Above::Unknown;

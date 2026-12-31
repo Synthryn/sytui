@@ -105,7 +105,9 @@ impl Since {
         self.tallest = self.tallest.max(rows);
         self.narrowest = self.narrowest.min(columns);
         self.widest = self.widest.max(columns);
-        self.turns = self.turns.saturating_add(u16::from(columns != self.width));
+        // The first size is no change.
+        let turned = self.width != 0 && columns != self.width;
+        self.turns = self.turns.saturating_add(u16::from(turned));
         self.width = columns;
         self.height_turns = self.height_turns.saturating_add(u16::from(rows != self.height));
         self.height = rows;
@@ -812,6 +814,14 @@ impl SplitFooter {
                 let bottom = !self.settings.anchor_cursor;
                 if self.lost {
                     self.leave_lost_overlay(out);
+                } else if self.reflow == Reflow::WezTerm && !bottom {
+                    // Each new width since the footer left has moved a cursor in the first column one row up,
+                    // onto what is written there.
+                    let up = self.since.at(size).turns.min(rows - 1);
+                    if up > 0 {
+                        out.extend(std::iter::repeat_n(b'\n', usize::from(up)));
+                        out.push(b'\r');
+                    }
                 }
                 out.extend_from_slice(b"\x1b[0m");
                 self.check.note_move();
