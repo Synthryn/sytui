@@ -197,6 +197,68 @@ fn a_kitty_that_is_wide_again_before_the_first_write_keeps_every_line() {
     }
 }
 
+/// Kitty and `WezTerm` wrap a footer when they get narrower. What was printed and drawn a moment before the
+/// app hears of that may have been read before or after it, and the footer is found as a whole either way.
+#[test]
+fn a_narrower_terminal_keeps_no_row_of_a_footer_it_has_just_read() {
+    for terminal in [Emulated::Kitty, Emulated::WezTerm] {
+        for (narrow, caret) in [(25, None), (25, Some(1)), (COLUMNS - 1, None), (12, None)] {
+            for late in ["", "print", "frame", "print frame", "frame print"] {
+                let mut inline = Inline::new(false, 3, terminal);
+                inline.write(12);
+                inline.paint(3, caret);
+                inline.write(1);
+                inline.paint(3, caret);
+                inline.screen.resize(narrow, ROWS);
+                for write in late.split_whitespace() {
+                    if write == "print" {
+                        inline.write(1);
+                    } else {
+                        inline.paint(3, caret);
+                    }
+                }
+                inline.terminal.resize(narrow, ROWS).expect("resize");
+                inline.width = narrow;
+                inline.drain();
+                inline.paint(3, caret);
+                inline.write(1);
+                inline.paint(3, caret);
+                let at = format!("{terminal:?}, {narrow} columns, caret {caret:?}, {late:?}");
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+                assert_eq!(doubled(&inline, 3), 0, "{at}: {:#?}", inline.screen.text());
+                let joined = |row: &String| row.contains(FOOTER) && row.contains("item");
+                assert!(!inline.screen.text().iter().any(joined), "{at}");
+            }
+        }
+    }
+}
+
+/// Kitty has put the first rows of a footer it has no room for into its scrollback by the time the app
+/// hears of that. They are taken back.
+#[test]
+fn a_kitty_shorter_than_its_footer_keeps_none_of_it_in_the_scrollback() {
+    for (height, rows) in [(8, 5), (10, 4), (9, 8)] {
+        let mut inline = Inline::new(false, 3, Emulated::Kitty);
+        inline.write(12);
+        inline.set_rows(height);
+        inline.paint(height, None);
+        for _ in 0..3 {
+            inline.write(2);
+            inline.paint(height, None);
+            inline.resize(COLUMNS, rows);
+            inline.paint(rows, None);
+            inline.write(2);
+            inline.paint(rows, None);
+            let at = format!("{height} rows on {rows}");
+            assert_eq!(names(&inline.screen), inline.written, "{at}");
+            assert_eq!(doubled(&inline, usize::from(rows)), 0, "{at}");
+            inline.resize(COLUMNS, ROWS);
+            inline.paint(height, None);
+            assert_eq!(doubled(&inline, usize::from(height)), 0, "{at}");
+        }
+    }
+}
+
 /// Ghostty reads a write in parts and can get shorter between any two. The app hears of that later, and
 /// draws and prints on until then. Blank rows below the cursor go first, those of the footer too.
 #[test]
