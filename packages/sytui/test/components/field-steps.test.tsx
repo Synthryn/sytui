@@ -131,8 +131,9 @@ describe("hex colour field", () => {
     expect(textbox(view)).toBe("#000000");
     await view.user.keyboard("{PageUp}{PageUp}{PageDown}");
     expect(textbox(view)).toBe("#000001");
-    await view.user.scroll(view.getByRole("textbox"), 2);
-    expect(textbox(view)).toBe("#000003");
+    // One notch, however many reports, is one step; up is more, as in a NumberField.
+    await view.user.scroll(view.getByRole("textbox"), -2);
+    expect(textbox(view)).toBe("#000002");
   });
 
   it("asks for a value after a required one is emptied, not after tabbing through", async () => {
@@ -205,5 +206,18 @@ describe("colour swatches", () => {
       painted: true,
     });
     expect(view.cellAt(0, 0).background).not.toEqual(view.cellAt(0, 1).background);
+  });
+});
+
+describe("the wheel over a focused ColorField", () => {
+  afterEach(unmountAll);
+
+  it("takes a channel down when turned down", async () => {
+    const view = await mount(hexField({ channel: "red", defaultValue: "#100000", autoFocus: true }), {
+      columns: 40,
+      rows: 8,
+    });
+    await view.user.scroll(view.getByRole("spinbutton"), 1);
+    expect(view.accessibility().nodes.find((node) => node.role === "spinbutton")?.value).toBe("15");
   });
 });

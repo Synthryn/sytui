@@ -200,8 +200,8 @@ interface Notch {
  * A focused field steps once for each wheel notch; an unfocused one lets the page scroll, as does a
  * sideways report.
  */
-function useWheelSteps(
-  state: NumberState,
+export function useWheelSteps(
+  state: { increment: () => void; decrement: () => void },
   steps: boolean,
 ): { onWheel?: (event: DirectWheelEvent) => void } {
   const notch = useRef<Notch>({ at: 0, direction: 0, reports: 0 });

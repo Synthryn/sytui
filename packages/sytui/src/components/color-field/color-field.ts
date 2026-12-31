@@ -1,15 +1,14 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
-import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
-import { getFocused } from "../../direct-focus.ts";
+import type { DirectHandle } from "../../react/index.ts";
 import { useValidationBehavior } from "../date-field/date-field-frame.ts";
 import { useRequired } from "../date-field/required-validation.ts";
 import { useColorChannelFieldState, useColorFieldState } from "../shared/lazy-stately.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
 import { GroupContext } from "../group/group.ts";
 import { LabelContext } from "../label/label.ts";
-import { handleKey } from "../number-field/number-field.ts";
+import { handleKey, useWheelSteps } from "../number-field/number-field.ts";
 import {
   hexOf,
   parseColor,
@@ -99,6 +98,8 @@ interface Mode {
   isEmpty: boolean;
   isInvalid: boolean;
   validationErrors: readonly string[];
+  increment: () => void;
+  decrement: () => void;
 }
 
 /**
@@ -154,6 +155,8 @@ function HexField(options: {
     isEmpty: state.inputValue === "" && name === null,
     isInvalid: merged.isInvalid === true || validation.isInvalid,
     validationErrors: validation.validationErrors,
+    increment: () => state.increment(),
+    decrement: () => state.decrement(),
     input: {
       role: "textbox",
       value: name ?? state.inputValue,
@@ -166,12 +169,6 @@ function HexField(options: {
         } else if (isNamePrefix(next)) setName(next);
       },
       onBlur: commit,
-      // As React Aria: the wheel steps a focused field, and otherwise scrolls as it would have.
-      onWheel: (event: DirectWheelEvent) => {
-        if (getFocused() !== event.target || isReadOnly || isDisabled) event.scroll(event.target);
-        else if (event.deltaRow > 0) state.increment();
-        else if (event.deltaRow < 0) state.decrement();
-      },
       onKeyDown: (event: KeyboardEvent) => {
         const plain = !event.modifiers.some((key) =>
           ["ctrl", "alt", "meta", "super"].includes(key),
@@ -227,6 +224,8 @@ function ChannelField(options: {
     isEmpty: state.inputValue === "",
     isInvalid: merged.isInvalid === true || validation.isInvalid,
     validationErrors: validation.validationErrors,
+    increment: () => state.increment(),
+    decrement: () => state.decrement(),
     input: {
       role: "spinbutton",
       value: state.inputValue,
@@ -255,6 +254,7 @@ function ColorFieldFrame(options: {
     "aria-describedby": merged["aria-describedby"],
   });
   const [within, setWithin] = useState(false);
+  const wheel = useWheelSteps(mode, within && !isDisabled && !isReadOnly);
   const onFocusWithin = useEvent(() => setWithin(true));
   const onBlurWithin = useEvent(() => setWithin(false));
   const values: ColorFieldRenderProps = {
@@ -310,6 +310,7 @@ function ColorFieldFrame(options: {
           ...resolved,
           onFocusWithin,
           onBlurWithin,
+          ...wheel,
           ref: frameRef,
         }),
       ),
