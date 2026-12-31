@@ -122,6 +122,26 @@ function Keys({
     ),
   );
 }
+/** A focusable element with one key handler inside an element with another. */
+function HandlerPair({
+  inner,
+  outer,
+}: {
+  inner: (event: KeyboardEvent) => void;
+  outer: (event: KeyboardEvent) => void;
+}): ReactElement {
+  const around = useKeyboard({
+    onKeyDown: (event) => {
+      outer(event);
+    },
+  });
+  const within = useKeyboard({ onKeyDown: inner });
+  return h(
+    "view",
+    { ...around.keyboardProps },
+    h("view", { focusable: true, ...within.keyboardProps }, h("text", null, "target")),
+  );
+}
 function Manager({ onManager }: { onManager: (manager: FocusManager) => void }): ReactElement {
   onManager(useFocusManager());
   return h("text", null, "manager");
@@ -453,6 +473,107 @@ describe("useKeyboard", () => {
     const second = await mount(h(Keys, { log: plain, continues: true }));
     await second.user.keyboard("{Enter}");
     expect(plain).toContain("press");
+  });
+
+  it("sends each character of a text to every handler in order, and stops at the one that owns it", async () => {
+    const log: string[] = [];
+    const { user } = await mount(h(Keys, { log, continues: true }));
+    await user.keyboard("ab");
+    expect(log).toEqual(["inner:a:", "outer:a", "inner:b:", "outer:b"]);
+    const owned: string[] = [];
+    const second = await mount(h(Keys, { log: owned }));
+    await second.user.keyboard("ab");
+    expect(owned).toEqual(["inner:a:", "inner:b:"]);
+  });
+
+  it("gives functions that work when taken out of the event, and says at once that it was prevented", async () => {
+    const seen: string[] = [];
+    const { user } = await mount(
+      h(HandlerPair, {
+        inner: (event) => {
+          const { continuePropagation, preventDefault } = event;
+          continuePropagation();
+          seen.push(`before:${String(event.defaultPrevented)}`);
+          preventDefault();
+          seen.push(`after:${String(event.defaultPrevented)}`);
+        },
+        outer: (event) => seen.push(`outer:${String(event.defaultPrevented)}`),
+      }),
+    );
+    await user.keyboard("{ArrowDown}");
+    expect(seen).toEqual(["before:false", "after:true", "outer:true"]);
+  });
+
+  it("stops at a stopPropagation taken out of the event, whatever else the handler asked for", async () => {
+    const outer: string[] = [];
+    const { user } = await mount(
+      h(HandlerPair, {
+        inner: (event) => {
+          const { continuePropagation, stopPropagation } = event;
+          continuePropagation();
+          stopPropagation();
+        },
+        outer: (event) => outer.push(event.key),
+      }),
+    );
+    await user.keyboard("{ArrowDown}");
+    expect(outer).toEqual([]);
+  });
+
+  it("copies whole with a spread", async () => {
+    const copies: KeyboardEvent[] = [];
+    const { user } = await mount(
+      h(HandlerPair, {
+        inner: (event) => {
+          event.preventDefault();
+          const copy = { ...event };
+          copy.continuePropagation();
+          copies.push(copy);
+        },
+        outer: (event) => copies.push({ ...event }),
+      }),
+    );
+    await user.keyboard("{Ctrl+k}");
+    const copied = {
+      type: "keydown",
+      key: "k",
+      modifiers: ["ctrl"],
+      ctrlKey: true,
+      defaultPrevented: true,
+      preventDefault: expect.any(Function),
+      stopPropagation: expect.any(Function),
+      stopImmediatePropagation: expect.any(Function),
+      continuePropagation: expect.any(Function),
+    };
+    expect(copies).toEqual([expect.objectContaining(copied), expect.objectContaining(copied)]);
+  });
+
+  it("leaves an event a handler kept as it was when later keys and handlers come", async () => {
+    const kept: KeyboardEvent[] = [];
+    const { user } = await mount(
+      h(HandlerPair, {
+        inner: (event) => {
+          kept.push(event);
+          event.continuePropagation();
+        },
+        outer: (event) => kept.push(event),
+      }),
+    );
+    await user.keyboard("abc");
+    expect(new Set(kept).size).toBe(6);
+    // The handlers of one key share what was prevented, and no other key's do.
+    kept[2]?.preventDefault();
+    expect(kept.map((event) => `${event.key}:${String(event.defaultPrevented)}`)).toEqual([
+      "a:false",
+      "a:false",
+      "b:true",
+      "b:true",
+      "c:false",
+      "c:false",
+    ]);
+    const [inner, outer] = kept;
+    expect(inner?.currentTarget).not.toBe(outer?.currentTarget);
+    expect(inner?.target).toBe(outer?.target);
   });
 });
 

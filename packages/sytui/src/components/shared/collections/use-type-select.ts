@@ -1,4 +1,4 @@
-import { startTimer, type Timer } from "../../../runtime/timers.ts";
+import { startTimer, type RestartableTimer } from "../../../runtime/timers.ts";
 import { useEffect, useRef } from "react";
 import type { Key } from "react-stately";
 import type { KeyboardEvent } from "../events.ts";
@@ -48,7 +48,7 @@ function characterOf(event: KeyboardEvent): string | null {
  */
 export function useTypeSelect(props: UseTypeSelectProps): TypeSelectResult {
   const { keyboardDelegate, selectionManager, onTypeSelect } = props;
-  const search = useRef<{ text: string; key: Key | null; timer: Timer | undefined }>({
+  const search = useRef<{ text: string; key: Key | null; timer: RestartableTimer | undefined }>({
     text: "",
     key: null,
     timer: undefined,
@@ -56,6 +56,7 @@ export function useTypeSelect(props: UseTypeSelectProps): TypeSelectResult {
   useEffect(
     () => () => {
       search.current.timer?.cancel();
+      search.current.timer = undefined;
     },
     [],
   );
@@ -84,6 +85,7 @@ export function useTypeSelect(props: UseTypeSelectProps): TypeSelectResult {
       if (key === null && props.unmatchedSpacePresses === true) {
         state.text = "";
         state.timer?.cancel();
+        state.timer = undefined;
         return false;
       }
       event.preventDefault();
@@ -94,10 +96,14 @@ export function useTypeSelect(props: UseTypeSelectProps): TypeSelectResult {
       selectionManager.setFocusedKey(key);
       onTypeSelect?.(key);
     }
-    state.timer?.cancel();
-    state.timer = startTimer(() => {
-      state.text = "";
-    }, TYPE_SELECT_TIMEOUT_MS);
+    if (state.timer === undefined) {
+      state.timer = startTimer(() => {
+        state.text = "";
+        state.timer = undefined;
+      }, TYPE_SELECT_TIMEOUT_MS);
+    } else {
+      state.timer.restart();
+    }
     return true;
   };
   return { typeSelectProps: { onKeyDown } };
