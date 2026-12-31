@@ -292,7 +292,7 @@ describe("Popover", () => {
           h(
             DialogTrigger,
             null,
-            h(Button, null, "Open"),
+            h(Button, { id: "trigger" }, "Open"),
             h(Popover, null, h("span", null, "only words")),
           ),
           h(Button, null, "Next"),
@@ -304,7 +304,7 @@ describe("Popover", () => {
       await view.findByText("only words");
       await view.user.keyboard("{Tab}{Escape}");
       await waitFor(() => expect(view.queryByText("only words")).toBeNull());
-      expect(getFocused()).toBeDefined();
+      expect(getFocused()?.id).toBe("trigger");
     });
 
     it("closes on Escape pressed on the trigger", async () => {

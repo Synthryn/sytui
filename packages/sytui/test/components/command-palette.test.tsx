@@ -360,7 +360,7 @@ describe("CommandPalette", () => {
       const paintedAt = (label: string): TerminalCell => {
         const lines = view.frame().split("\n");
         const row = lines.findIndex((line) => line.includes(label));
-        return view.cellAt(lines[row]?.indexOf(label) ?? -1, row);
+        return view.cellAt(String(lines[row]).indexOf(label), row);
       };
       await eventually(() => expect(view.frame()).toContain("core"));
       await view.user.keyboard("{ArrowDown}{ArrowUp}");

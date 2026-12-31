@@ -10,6 +10,7 @@ import {
   RangeCalendar,
   type RangeCalendarProps,
 } from "../../src/components/range-calendar/index.ts";
+import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import doc from "../../../../showcase/src/docs/range-calendar/range-calendar.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { calendarParts, focusedDay, inLocale, selectedNames } from "./picker-support.ts";
@@ -292,5 +293,65 @@ describe("RangeCalendar", () => {
       expect(focusedDay(view)).toBe("11");
       expect(selectedNames(view)).toHaveLength(2);
     });
+  });
+});
+
+/** The props of every element of the mounted tree. */
+function publishedProps(): Readonly<Record<string, unknown>>[] {
+  const all = (instance: DirectInstance): DirectInstance[] => [
+    instance,
+    ...instance.children.flatMap(all),
+  ];
+  const roots = latestFocusHost()?.roots();
+  if (roots === undefined) throw new Error("nothing is mounted");
+  return roots.flatMap(all).map((entry) => entry.props);
+}
+
+/** The colours of each label's cell. */
+const painted = async (
+  props: Partial<RangeCalendarProps<DateValue>>,
+  renderer: "cell" | "kitty",
+  labels: readonly string[],
+): Promise<readonly string[]> => {
+  const view = await mount(calendar(props), { renderer, columns: 40, rows: 26, painted: true });
+  const found = labels.map((label) => {
+    const { foreground, background } = view.cell(label);
+    return `${String(foreground)} on ${String(background)}`;
+  });
+  await unmountAll();
+  return found;
+};
+
+/** The days of the cells that carry `mark`. */
+const marked = (mark: string): number[] =>
+  publishedProps()
+    .filter((props) => props[mark] === "true")
+    .map((props) => Number(/(\d+), 2026$/u.exec(String(props["aria-label"]))?.[1]));
+
+describe("the band of a range", () => {
+  afterEach(unmountAll);
+
+  it.each(["cell", "kitty"] as const)(
+    "fills the days between the ends apart from the ends, also when read-only (%s)",
+    async (renderer) => {
+      // "17" is not in the range, "8" and "12" are its ends.
+      const [start, middle, end, other] = await painted({}, renderer, ["8", "10", "12", "17"]);
+      expect(end).toBe(start);
+      expect(middle).not.toBe(start);
+      expect(middle).not.toBe(other);
+      const still = await painted({ isReadOnly: true }, renderer, ["8", "10"]);
+      expect(still[1]).not.toBe(still[0]);
+      expect(still[1]).not.toBe(middle);
+    },
+  );
+
+  it("stays one band, with a muted month, in a disabled calendar", async () => {
+    const view = await mount(calendar({ isDisabled: true }), { columns: 40, rows: 26 });
+    expect(marked("data-band-start")).toEqual([8]);
+    expect(marked("data-band-middle")).toEqual(days(9, 11));
+    expect(marked("data-band-end")).toEqual([12]);
+    await view.unmount();
+    const [heading, day17] = await painted({ isDisabled: true }, "cell", ["June", "17"]);
+    expect(heading).toBe(day17);
   });
 });

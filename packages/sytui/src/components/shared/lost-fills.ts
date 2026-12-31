@@ -26,25 +26,36 @@ export const LOST_HOVER =
 
 /**
  * A selected row whose own fill is lost takes the border's colour across its whole box. The border
- * is drawn in the sixteen's grey, on which black reads; the text of a disabled row is white.
+ * is drawn in the sixteen's grey, on which black reads; the text of a disabled row is white. Muted
+ * words would be drawn in that grey too, so the row's muted colour becomes the colour of its text.
  */
 export const SIXTEEN_SELECTED_FILL =
-  "data-[selected]:bg-border data-[selected]:text-black data-[selected]:**:data-[slot=description]:text-black data-[selected]:data-[hovered]:bg-border data-[selected]:data-[hovered]:text-black data-[selected]:data-[pressed]:bg-border data-[selected]:data-[pressed]:text-black data-[selected]:data-[disabled]:text-white data-[selected]:data-[disabled]:**:data-[slot=description]:text-white";
+  "data-[selected]:bg-border data-[selected]:text-black data-[selected]:[--color-muted-foreground:#000000] data-[selected]:data-[hovered]:bg-border data-[selected]:data-[hovered]:text-black data-[selected]:data-[pressed]:bg-border data-[selected]:data-[pressed]:text-black data-[selected]:data-[disabled]:text-white data-[selected]:data-[disabled]:[--color-muted-foreground:#ffffff]";
 
 /** The chip of inline code where the fill of its own is lost. */
 export const SIXTEEN_CODE_FILL = "bg-border text-black";
 
 /**
- * Focus keeps its fill on a selected row, and a line tells that row from the others. The theme's
- * ring may be drawn as blue or as yellow, so black or white is picked by the entry `color` is.
+ * Focus keeps its fill. The theme's ring may be drawn as blue or as yellow, and the theme's
+ * `ring-foreground` as an entry that does not read on it, so black or white is picked by the entry
+ * `color` is. Muted words take it too.
  */
-export function selectedFocusFill(ring: "ring" | "sidebar-ring", color: string): string {
+export function rowFocusFill(ring: "ring" | "sidebar-ring", color: string): string {
   const drawn = ansi16Drawn(color);
   const picked = drawn === null ? null : readableTextOn(drawn);
   const text = picked === null ? "ring-foreground" : picked === "#000000" ? "black" : "white";
-  const focused = "data-[selected]:data-[focus-visible]";
-  const hovered = "data-[selected]:data-[hovered]:data-[focus-visible]";
-  return `${focused}:bg-${ring} ${focused}:text-${text} ${focused}:**:data-[slot=description]:text-${text} ${focused}:underline ${hovered}:bg-${ring} ${hovered}:text-${text}`;
+  const muted = picked === null ? "var(--color-ring-foreground)" : picked;
+  return [
+    "data-[focus-visible]",
+    "data-[hovered]:data-[focus-visible]",
+    "data-[selected]:data-[focus-visible]",
+    "data-[selected]:data-[hovered]:data-[focus-visible]",
+  ]
+    .map(
+      (state) =>
+        `${state}:bg-${ring} ${state}:text-${text} ${state}:[--color-muted-foreground:${muted}]`,
+    )
+    .join(" ");
 }
 
 /** A selection fill and the surfaces that rows with it stand on. */
@@ -75,8 +86,11 @@ export function useRowMarks(selection: keyof typeof SELECTIONS = "page"): string
   const [ring, names] = RINGS[selection];
   const color = useThemeValues(names);
   if (!lost) return "";
-  if (!fallen(values)) return LOST_HOVER;
-  return `${LOST_HOVER} ${SIXTEEN_SELECTED_FILL} ${selectedFocusFill(ring, color)}`;
+  const marks = `${LOST_HOVER} ${rowFocusFill(ring, color)}`;
+  // A line tells a focused selected row from the other focused rows.
+  return fallen(values)
+    ? `${marks} ${SIXTEEN_SELECTED_FILL} data-[selected]:data-[focus-visible]:underline`
+    : marks;
 }
 
 /** A row's classes: `base`, and the marks of `useRowMarks`. */

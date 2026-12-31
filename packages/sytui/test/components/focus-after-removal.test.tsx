@@ -106,6 +106,6 @@ describe("removing the focused row with its own button", () => {
     await view.user.keyboard("{Enter}");
     view.getByText("pressed d");
     await view.user.keyboard("{Enter}");
-    view.getByText("pressed a");
+    expect(view.queryByText("pressed a")).not.toBeNull();
   });
 });

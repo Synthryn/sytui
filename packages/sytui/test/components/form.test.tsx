@@ -90,7 +90,8 @@ describe("Form", () => {
       .accessibility()
       .nodes.filter((node) => node.role === "form")
       .map((node) => node.name);
-    for (const name of names) expect(name).not.toContain("member");
+    // The role stands in for the missing name.
+    expect(names).toEqual(["form"]);
   });
 
   it("submits the named values when Enter is pressed in a TextField", async () => {

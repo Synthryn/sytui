@@ -44,6 +44,15 @@ const picker = (props: Partial<DatePickerProps<DateValue>> = {}, size?: "small")
 const june10 = new CalendarDate(2026, 6, 10);
 const SIZE = { columns: 50, rows: 30 };
 
+/** The colours of a disabled picker's date and chevron. */
+async function disabledColours(isInvalid: boolean): Promise<unknown[]> {
+  const props = { defaultValue: june10, isDisabled: true, isInvalid };
+  const view = await mount(picker(props, "small"), { ...SIZE, painted: true });
+  const found = [view.cell("2026").foreground, view.cell("v").foreground];
+  await unmountAll();
+  return found;
+}
+
 describe("DatePicker", () => {
   afterEach(unmountAll);
 
@@ -57,17 +66,7 @@ describe("DatePicker", () => {
   });
 
   it("mutes its date and chevron when disabled, also while invalid", async () => {
-    const colours = async (isInvalid: boolean): Promise<unknown[]> => {
-      const props = { defaultValue: june10, isDisabled: true, isInvalid };
-      const view = await mount(picker(props, "small"), {
-        ...SIZE,
-        painted: true,
-      });
-      const found = [view.cell("2026").foreground, view.cell("v").foreground];
-      await unmountAll();
-      return found;
-    };
-    expect(await colours(true)).toEqual(await colours(false));
+    expect(await disabledColours(true)).toEqual(await disabledColours(false));
   });
 
   it("opens on Alt+ArrowDown, focuses the date, and Escape restores focus to the segment", async () => {

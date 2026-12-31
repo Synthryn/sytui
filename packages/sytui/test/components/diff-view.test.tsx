@@ -36,6 +36,10 @@ const lines = (count: number, changed?: number): string =>
     i + 1 === changed ? "CHANGED" : `line ${String(i + 1)}`,
   ).join("\n") + "\n";
 
+/** 200 lines that each differ from their pair in one word. */
+const edited = (word: string): string =>
+  Array.from({ length: 200 }, (_, at) => `zzmarker ${word} ${String(at)}`).join("\n") + "\n";
+
 describe("DiffView", () => {
   afterEach(unmountAll);
 
@@ -95,7 +99,7 @@ describe("DiffView", () => {
       ["+ const b = ", "3"],
     ] as const) {
       const row = drawn.findIndex((line) => line.includes(`${before}${word}`));
-      const start = drawn[row]?.indexOf(before) ?? -1;
+      const start = String(drawn[row]).indexOf(before);
       const changed = view.cellAt(row, start + before.length);
       expect(changed.text).toBe(word);
       // "const" is the same on both sides and keeps the line's own tint.
@@ -104,8 +108,6 @@ describe("DiffView", () => {
   });
 
   it("compares words only for the lines it draws", async () => {
-    const edited = (word: string): string =>
-      Array.from({ length: 200 }, (_, at) => `zzmarker ${word} ${String(at)}`).join("\n") + "\n";
     const match = vi.spyOn(String.prototype, "match");
     try {
       const view = await mount(

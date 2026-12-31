@@ -1,0 +1,19 @@
+import { createElement as h } from "react";
+import { CalendarDate } from "@internationalized/date";
+import { it } from "vitest";
+import { writeFileSync } from "node:fs";
+import { Button } from "../../src/components/button/button.ts";
+import { Group } from "../../src/components/group/group.ts";
+import { DatePicker } from "../../src/components/date-picker/index.ts";
+import { input } from "./picker-support.ts";
+import { mount, unmountAll } from "./support.ts";
+it("probe", async () => {
+  const out: string[] = [];
+  for (const renderer of ["cell", "kitty"] as const)
+    for (const size of [undefined, "small"]) for (const [isDisabled, isInvalid] of [[false, true], [true, false], [true, true]]) {
+      const view = await mount(h(DatePicker, { "aria-label": "d", defaultValue: new CalendarDate(2026, 6, 10), isDisabled, isInvalid }, h(Group, { className: "flex", ...(size ? { size } : {}) } as never, input(), h(Button, null, "v"))), { renderer, painted: true, columns: 50, rows: 8 });
+      out.push(`${renderer} ${size} dis=${isDisabled} inv=${isInvalid} ${view.cell("2026").foreground}/${view.cell("2026").background} v=${view.cell("v").foreground}`);
+      await unmountAll();
+    }
+  writeFileSync("/tmp/probe.txt", out.join("\n"));
+});
