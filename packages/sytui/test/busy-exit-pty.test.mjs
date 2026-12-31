@@ -15,12 +15,17 @@ const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.
 const ALTERNATE = "1049";
 const MODES = [ALTERNATE, "1000", "1002", "1003", "1004", "1006", "2004", "2026"];
 
+/** What names the terminal, link or multiplexer around the test run: it would choose the route. */
+const AROUND = /^(?:NO_COLOR$|REX_|SSH_|TERM_PROGRAM|TMUX)/u;
+
 /** Runs the app under a shell that compares the line mode before and after it. */
 async function runBusy(t, { pixels, screen, ending, from }) {
   assert.ok(nodePty, "node-pty is required");
   const line = "$(stty -a | sed -e 's/-pendin//' -e 's/pendin//')";
   const script = `before="${line}"; "$0" "$1"; echo "status:$?"; [ "$before" = "${line}" ] && echo "line mode:same" || echo "line mode:changed"`;
-  const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !AROUND.test(name)),
+  );
   const size = { cols: 60, rows: 12 };
   const terminal = nodePty.spawn("/bin/sh", ["-c", script, process.execPath, CHILD], {
     ...size,
@@ -46,8 +51,10 @@ async function runBusy(t, { pixels, screen, ending, from }) {
   });
   const shown = () => JSON.stringify(output.slice(-600));
   if (ending === "Ctrl+C") {
-    // Every frame asks the terminal whether it has taken it.
-    const frames = () => output.split("\u001b[5n").length - 1;
+    // A frame in pixels asks the terminal whether it has taken it. One in cells on a local terminal
+    // asks nothing, but writes the changed number in the default colours.
+    const mark = pixels ? "\u001b[5n" : "\u001b[0;39;49m";
+    const frames = () => output.split(mark).length - 1;
     await until(
       t.signal,
       () => frames() >= from,
