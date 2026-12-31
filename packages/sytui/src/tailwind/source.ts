@@ -7,10 +7,13 @@ import { logEvent } from "../core/logging.ts";
 import { snapshotKey } from "./snapshot.ts";
 
 export const COMPILER = "tailwindcss@4.3.5";
-/** SyTUI terminal emphasis: Tailwind has no `inverse` or `dim`; the engine lowers these properties. */
+/** What Tailwind has no classes for: terminal emphasis (`inverse`, `dim`) and the shape of the caret. */
 const SYTUI_UTILITIES = [
   "@utility inverse { text-inverse: inverse; }",
   "@utility dim { text-intensity: dim; }",
+  "@utility caret-bar { caret-shape: bar; }",
+  "@utility caret-block { caret-shape: block; }",
+  "@utility caret-underscore { caret-shape: underscore; }",
   // The route frames are drawn on: terminal cells, or pixels.
   "@custom-variant cell (@media (grid));",
   "@custom-variant pixel (@media not (grid));",

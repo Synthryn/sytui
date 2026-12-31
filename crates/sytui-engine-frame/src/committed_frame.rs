@@ -345,7 +345,12 @@ pub fn finish_frame(
         } else if let Some(grid) = options.ansi.scroll_grid.filter(|grid| {
             (usize::from(grid.columns), usize::from(grid.rows)) == (screen.columns(), screen.rows())
         }) {
-            crate::frame_diff::diff_frames_scrolling(previous_screen, screen, grid.side_margins)?
+            crate::frame_diff::diff_frames_scrolling(
+                previous_screen,
+                screen,
+                grid.side_margins,
+                recolored,
+            )?
         } else {
             crate::frame_diff::diff_screens(previous_screen, screen, recolored)?
         }
@@ -358,6 +363,13 @@ pub fn finish_frame(
         previous.is_none() && !options.ansi.plain_output && options.ansi.capabilities.cursor;
     let diff =
         if options.ansi.full_frame || repaints_blind { diff.with_unknown_cursor() } else { diff };
+    let shape_of = |frame: &CompositeFrame| {
+        frame
+            .cursor()
+            .filter(|cursor| cursor.visible())
+            .map(sytui_engine_text::CursorLocation::shape)
+    };
+    let diff = diff.with_cursor_shapes(shape_of(&composite), previous.and_then(shape_of));
     // A hidden cursor's colour was reset, so showing it again says the colour anew.
     let color_of = |frame: &CompositeFrame| {
         frame

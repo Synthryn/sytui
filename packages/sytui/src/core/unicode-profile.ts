@@ -200,7 +200,7 @@ function isZeroWidthCharacter(codePoint: number): boolean {
 function isControlGrapheme(value: string): boolean {
   for (const character of value) {
     const codePoint = character.codePointAt(0) ?? 0;
-    if (!isControl(codePoint)) return false;
+    if (!isControl(codePoint) && !isEmbedding(codePoint)) return false;
   }
   return true;
 }
@@ -216,6 +216,11 @@ function controlEscapeWidth(value: string): number {
 
 function isControl(codePoint: number): boolean {
   return codePoint < 0x20 || (codePoint >= 0x7f && codePoint < 0xa0);
+}
+
+/** The embeddings and overrides the engine writes out, because they can disguise text. */
+function isEmbedding(codePoint: number): boolean {
+  return codePoint >= 0x202a && codePoint <= 0x202e;
 }
 
 function isLineBreak(codePoint: number): boolean {

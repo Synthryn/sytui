@@ -150,9 +150,9 @@ fn a_picture_goes_out_over_several_frames_and_shows_once_whole() {
 fn pixels_sent_through_a_file_are_not_held_back() {
     let mut plan = picture_plan();
     plan.split_oversized_resources(&mut KittyPictureFacts::default());
-    let mut bridge = KittyFrameBridge::new();
+    let bridge = KittyFrameBridge::new();
     assert_eq!(bridge.deferred_placement_count(&plan), 1);
-    bridge.set_file_uploads(true);
+    plan.file_uploads = true;
     assert_eq!(bridge.deferred_placement_count(&plan), 0);
 }
 

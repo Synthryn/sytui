@@ -20,6 +20,8 @@ static EMOJI: &[u8] = include_bytes!("../../assets/fonts/NotoColorEmoji-Subset.t
 
 const MIN_WEIGHT: u16 = 100;
 const MAX_WEIGHT: u16 = 900;
+/// The lightest weight that counts as bold: a lighter face is thickened for it, as in browsers.
+const BOLD: u16 = 600;
 
 /// Error from loading fonts or resolving a request.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,8 +69,8 @@ pub struct FontRequest {
     pub italic: bool,
     /// Give every digit the same width (OpenType `tnum`).
     pub tabular_figures: bool,
-    /// Lay the text out as part of a right-to-left paragraph, whatever its first letter is;
-    /// otherwise that letter decides.
+    /// Lay the text out as part of a right-to-left paragraph instead of a left-to-right one,
+    /// whatever its first letter is.
     pub rtl: bool,
 }
 
@@ -132,6 +134,8 @@ pub struct LoadedFace {
     pub(super) units_per_em: f32,
     pub(super) ascent: f32,
     pub(super) descent: f32,
+    /// Bold was asked for and the face has no bold, so its outlines are thickened.
+    pub(super) drawn_bold: bool,
 }
 
 impl LoadedFace {
@@ -168,8 +172,8 @@ struct BundledFamilies {
     emoji: String,
 }
 
-/// What an installed face was picked for: characters, color glyphs, weight and italic.
-type FallbackKey = (Box<[char]>, bool, u16, bool);
+/// What an installed face was picked for: characters, color glyphs, monospace, weight and italic.
+type FallbackKey = (Box<[char]>, bool, bool, u16, bool);
 
 /// Font database with bundled faces, user paths and optional system fonts.
 #[expect(
@@ -383,22 +387,23 @@ impl FontSystem {
     }
 
     /// Best system face covering all of `chars`, when system fonts are enabled: sans before
-    /// serif, then the closest style and weight; with `color` only faces that carry color glyphs
-    /// qualify.
+    /// serif, then monospaced for monospaced text and proportional for other text, then the
+    /// closest style and weight; with `color` only faces that carry color glyphs qualify.
     pub(super) fn system_face_for(
         &mut self,
         chars: &[char],
-        weight: u16,
-        italic: bool,
+        request: &FontRequest,
         color: bool,
     ) -> Option<Arc<LoadedFace>> {
+        let (weight, italic) = (request.weight, request.italic);
+        let monospaced = request.family == FontFamily::Mono;
         if !self.system_loaded && self.system_on_demand {
             self.load_system_fonts();
         }
         if !self.system_loaded {
             return None;
         }
-        let key = (Box::<[char]>::from(chars), color, weight, italic);
+        let key = (Box::<[char]>::from(chars), color, monospaced, weight, italic);
         let found = if let Some(found) = self.system_fallback.get(&key) {
             *found
         } else {
@@ -409,6 +414,7 @@ impl FontSystem {
                 .filter(|info| file_covers(&self.db, info.id, chars, color))
                 .map(|info| {
                     let rank = u32::from(is_serif(&info.post_script_name)) * 10_000
+                        + u32::from(info.monospaced != monospaced) * 5000
                         + u32::from(info.style != wanted_style) * 1000
                         + u32::from(info.weight.0).abs_diff(u32::from(weight)) / 10;
                     (rank, info.id)
@@ -450,10 +456,9 @@ impl FontSystem {
                 .map(|axis| (Tag::new(tag), wanted.clamp(axis.min_value(), axis.max_value())))
         };
         let optical = (self.optical > 0).then(|| setting(b"opsz", f32::from(self.optical)));
-        let settings: Vec<_> = [setting(b"wght", f32::from(weight)), optical.flatten()]
-            .into_iter()
-            .flatten()
-            .collect();
+        let heavy = setting(b"wght", f32::from(weight));
+        let drawn_bold = heavy.is_none() && weight >= BOLD && self.db.face(id)?.weight.0 < BOLD;
+        let settings: Vec<_> = [heavy, optical.flatten()].into_iter().flatten().collect();
         let font = if settings.is_empty() {
             base
         } else {
@@ -468,6 +473,7 @@ impl FontSystem {
             units_per_em,
             ascent: line.ascender.to_f32(),
             descent: -line.descender.to_f32(),
+            drawn_bold,
         });
         self.faces.insert(key, Arc::clone(&face));
         Some(face)
@@ -489,11 +495,11 @@ fn file_covers(db: &Database, id: ID, chars: &[char], color: bool) -> bool {
     .unwrap_or(false)
 }
 
-/// Whether pixels can draw the letter `ch`.
+/// Whether pixels can draw `ch`.
 ///
-/// A bundled face has it, or it belongs to a script
-/// (symbols and marks such as ticks and spinners stay with the terminal's font) that an
-/// installed face has. Installed fonts are read once, on the first letter no bundled face has.
+/// A bundled face has it, or an installed face has it and it is a letter or an emoji (symbols and
+/// marks such as ticks and spinners stay with the terminal's font), an emoji in color. Installed
+/// fonts are read once, on the first letter no bundled face has.
 #[must_use]
 pub fn pixels_draw(ch: char) -> bool {
     static INSTALLED: LazyLock<Mutex<(Database, HashMap<char, bool>)>> = LazyLock::new(|| {
@@ -504,14 +510,15 @@ pub fn pixels_draw(ch: char) -> bool {
     if bundled_covers(ch) {
         return true;
     }
-    if !(ch < '\u{2000}' || ch.is_alphabetic()) {
+    let emoji = super::shaping::is_emoji(ch);
+    if !(emoji || ch < '\u{2000}' || ch.is_alphabetic()) {
         return false;
     }
     let mut installed = INSTALLED.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(known) = installed.1.get(&ch) {
         return *known;
     }
-    let found = installed.0.faces().any(|info| file_covers(&installed.0, info.id, &[ch], false));
+    let found = installed.0.faces().any(|info| file_covers(&installed.0, info.id, &[ch], emoji));
     installed.1.insert(ch, found);
     found
 }
@@ -530,7 +537,7 @@ mod tests {
         // Stands in for the installed fonts: every face here is covered by the search.
         let mut fonts = FontSystem::new();
         fonts.system_loaded = true;
-        assert!(fonts.system_face_for(&['a'], 400, false, false).is_some());
+        assert!(fonts.system_face_for(&['a'], &FontRequest::sans(), false).is_some());
         assert_eq!(fonts.faces.len(), 1);
     }
 
@@ -539,11 +546,23 @@ mod tests {
         let mut fonts = FontSystem::new();
         fonts.system_loaded = true;
         // No bundled face has Latin with Arabic vowel marks and Han together.
-        assert!(
-            fonts.system_face_for(&['a', '\u{4e00}', '\u{1f600}'], 400, false, false).is_none()
-        );
+        let chars = ['a', '\u{4e00}', '\u{1f600}'];
+        assert!(fonts.system_face_for(&chars, &FontRequest::sans(), false).is_none());
         assert!(is_serif("NotoSerif-Regular"));
         assert!(!is_serif("NotoSansSerif-Regular") && !is_serif("Menlo-Regular"));
+    }
+
+    #[test]
+    fn an_installed_font_is_as_wide_per_letter_as_the_text_it_stands_in() {
+        let mut fonts = FontSystem::new();
+        fonts.system_loaded = true;
+        let mut monospaced = |family| {
+            let request = FontRequest { family, ..FontRequest::sans() };
+            let face = fonts.system_face_for(&['a'], &request, false).expect("face");
+            fonts.db.face(face.key.id).expect("info").monospaced
+        };
+        assert!(!monospaced(FontFamily::Sans));
+        assert!(monospaced(FontFamily::Mono));
     }
 
     #[test]

@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use sytui_engine_text::CursorShape;
+
 use crate::{
     AnsiColor, CellRole, GlyphId, ScreenBuffer, ScreenBufferError, TextStyle, scroll::ScrollShift,
 };
@@ -78,6 +80,7 @@ pub struct FrameDiff {
     hidden_cursor: Option<(usize, usize)>,
     cursor_was_visible: bool,
     caret_changed: bool,
+    cursor_shape: CursorShape,
     cursor_color: Option<[u8; 3]>,
     previous_cursor_color: Option<[u8; 3]>,
     scroll: Option<ScrollShift>,
@@ -93,6 +96,7 @@ impl FrameDiff {
             hidden_cursor: None,
             cursor_was_visible: false,
             caret_changed: false,
+            cursor_shape: CursorShape::Bar,
             cursor_color: None,
             previous_cursor_color: None,
             scroll: None,
@@ -122,6 +126,12 @@ impl FrameDiff {
     #[must_use]
     pub const fn cursor_was_visible(&self) -> bool {
         self.cursor_was_visible
+    }
+
+    /// The shape the caret asks the terminal cursor to take (`caret-shape`).
+    #[must_use]
+    pub const fn cursor_shape(&self) -> CursorShape {
+        self.cursor_shape
     }
 
     /// The colour the caret asks the terminal cursor to take (`caret-color`), if any.
@@ -178,6 +188,18 @@ impl FrameDiff {
     #[must_use]
     pub const fn with_unknown_cursor(mut self) -> Self {
         self.cursor_was_visible = true;
+        self
+    }
+
+    /// Records the caret shapes of this frame and the one before it, `None` where there is no caret.
+    #[must_use]
+    pub fn with_cursor_shapes(
+        mut self,
+        next: Option<CursorShape>,
+        previous: Option<CursorShape>,
+    ) -> Self {
+        self.cursor_shape = next.unwrap_or(CursorShape::Bar);
+        self.caret_changed |= next.is_some() && previous.is_some() && next != previous;
         self
     }
 
@@ -252,20 +274,23 @@ impl From<ScreenBufferError> for FrameDiffError {
     }
 }
 
-/// Like [`diff_frames`], but lets the terminal move a block of rows that only changed place.
+/// Like [`diff_screens`], but lets the terminal move a block of rows that only changed place.
 /// The terminal must show `previous` over its whole screen, at the size of the frames, and have
 /// left and right margins for `side_margins`.
 pub(crate) fn diff_frames_scrolling(
     previous: Option<&ScreenBuffer>,
     next: &ScreenBuffer,
     side_margins: bool,
+    recolored_selection: bool,
 ) -> Result<FrameDiff, FrameDiffError> {
     let shift = previous.and_then(|previous| {
         crate::scroll::detect_shift(previous, next, side_margins)
             .map(|shift| (previous.scrolled(shift), shift))
     });
-    let Some((shown, shift)) = shift else { return diff_frames(previous, next) };
-    Ok(FrameDiff { scroll: Some(shift), ..diff_frames(Some(&shown), next)? })
+    let Some((shown, shift)) = shift else {
+        return diff_screens(previous, next, recolored_selection);
+    };
+    Ok(FrameDiff { scroll: Some(shift), ..diff_screens(Some(&shown), next, recolored_selection)? })
 }
 
 /// Compute a sparse, span-atomic diff from `previous` to `next`. A span that shows the same
@@ -376,6 +401,7 @@ pub(crate) fn diff_screens(
         hidden_cursor: None,
         cursor_was_visible,
         caret_changed: false,
+        cursor_shape: CursorShape::Bar,
         cursor_color: None,
         previous_cursor_color: None,
         scroll: None,

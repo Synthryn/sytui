@@ -63,7 +63,7 @@ export function Tabs(given: TabsProps): ReactElement {
     selectedKey: props.selectedKey ?? published,
     publish,
     // `aria-labelledby` splits on spaces, so a key with one is encoded.
-    idOf: (kind, key) => `${base}-${kind}-${encodeURIComponent(String(key))}`,
+    idOf: (kind, key) => `${base}-${kind}-${encodeURIComponent(String(key).toWellFormed())}`,
   };
   const resolved = useRenderProps({
     ...props,

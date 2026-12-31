@@ -517,6 +517,11 @@ fn lower_paint(property: &str, tokens: &[Tok]) -> Res<Fields> {
         "fill" => auto_color("fill", tokens),
         "accent-color" => auto_color("accent-color", tokens),
         "caret-color" => auto_color("caret-color", tokens),
+        "caret-shape" => kw(
+            "caret-shape",
+            tokens,
+            &[("auto", "auto"), ("bar", "bar"), ("block", "block"), ("underscore", "underline")],
+        ),
         "outline-color" => one("outline-color", LoweredValue::Color(parse_color(tokens)?)),
         "outline-style" => kw("outline-style", tokens, BORDER_STYLES),
         "outline-width" => one("outline-width", LoweredValue::Length(border_width_value(tokens)?)),

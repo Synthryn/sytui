@@ -540,3 +540,11 @@ fn clip_text_over_a_solid_colour_paints_the_text_in_it_and_no_block() {
     assert_eq!(text(&projection, "foreground").as_deref(), Some("truecolor:ff0000"));
     assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_CLIP_TEXT");
 }
+
+#[test]
+fn the_caret_shape_of_css_is_retained() {
+    let block = declaration("caret-shape", LoweredValue::Keyword("block"));
+    let projection = project_winners([&block].into_iter());
+    assert_eq!(text(&projection, "caret-shape").as_deref(), Some("block"));
+    assert_eq!(projection.unretained.len(), 0);
+}

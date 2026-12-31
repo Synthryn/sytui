@@ -422,3 +422,25 @@ fn an_opaque_box_in_the_same_translucent_card_covers_the_caret() {
     ));
     assert_eq!(frame.graphics().caret(), Some(PictureCaret::Unseen));
 }
+
+#[test]
+fn a_block_or_underline_caret_is_as_wide_as_the_letter_it_stands_on() {
+    let at = |shape: &str| {
+        let shape = style(handle(FIELD), "caret-shape", text(shape));
+        drawn(&mut field("iHHH", vec![caret_at(1), shape]))
+    };
+    let (block, underline) = (at("block"), at("underline"));
+    let (start, end) = letters(&block)[1];
+    let holds = |caret: PaintRect| {
+        let right = caret.x + i32::try_from(caret.width).expect("width");
+        caret.x <= start && end <= right && right <= letters(&block)[2].0 + 1
+    };
+    let (tall, thin) = (caret(&block).destination(), caret(&underline).destination());
+    assert!(holds(tall) && holds(thin), "{tall:?} and {thin:?} on {start}..{end}");
+    assert_eq!((tall.y, tall.height, thin.y, thin.height), (22, 44, 62, 4));
+    let graphics = block.graphics();
+    let reference = caret(&block).resource();
+    let picture = graphics.resources().iter().find(|resource| resource.resource() == reference);
+    let pixels = picture.expect("picture").rgba();
+    assert!(pixels.iter().skip(3).step_by(4).any(|alpha| *alpha < 200), "the letter shows through");
+}

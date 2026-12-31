@@ -220,3 +220,20 @@ fn a_radial_extent_stays_round_on_cells_unless_it_is_an_ellipse() {
         assert_eq!(colors(&frame, 0, 1).1, second_column, "{size_of_stops}");
     }
 }
+
+#[test]
+fn a_box_as_tall_as_paint_allows_keeps_its_shadow_and_outline() {
+    let mut mutations = vec![
+        style(handle(1), "padding", int(2)),
+        view(handle(2), handle(1)),
+        style(handle(2), "flex-shrink", int(0)),
+        style(handle(2), "background", word("blue")),
+        style(handle(2), "shadow", shadow(1, 0, 0)),
+        style(handle(2), "outline-style", word("solid")),
+        style(handle(2), "outline-width", int(1)),
+        style(handle(2), "outline-color", word("white")),
+    ];
+    mutations.extend(size(handle(2), 6, 32_768));
+    let frame = screen(mutations, AnsiColorDepth::TrueColor);
+    assert_eq!([row(&frame, 2), row(&frame, 7)], ["  ┌────┐    ", "  │    │    "]);
+}

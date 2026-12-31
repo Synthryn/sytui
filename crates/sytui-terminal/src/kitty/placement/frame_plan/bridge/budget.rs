@@ -31,13 +31,12 @@ pub(in crate::kitty::placement::frame_plan) struct KittyResourceBudget {
     pub(in crate::kitty::placement::frame_plan) quota: usize,
     /// Set while the terminal is behind with its answers: no image is admitted that it lacks.
     uploads_held: bool,
-    file_uploads: bool,
 }
 
 impl KittyResourceBudget {
     /// An empty record under the same quota, holding nothing back.
     pub(super) fn cleared(&self) -> Self {
-        Self { quota: self.quota, file_uploads: self.file_uploads, ..Self::default() }
+        Self { quota: self.quota, ..Self::default() }
     }
 }
 
@@ -48,17 +47,11 @@ impl Default for KittyResourceBudget {
             clock: 0,
             quota: MAX_RESIDENT_BYTES,
             uploads_held: false,
-            file_uploads: false,
         }
     }
 }
 
 impl KittyFrameBridge {
-    /// Say whether uploads go through temporary files, which widens the per-frame budget.
-    pub fn set_file_uploads(&mut self, file_uploads: bool) {
-        self.resource_budget.file_uploads = file_uploads;
-    }
-
     /// Hold back or resume image uploads. While held, frames keep showing resident images and
     /// leave every other surface to cells.
     pub fn hold_uploads(&mut self, held: bool) {
@@ -105,11 +98,8 @@ impl KittyFrameBridge {
                 key,
             )
         });
-        let upload_budget = if self.resource_budget.file_uploads {
-            MAX_FRAME_FILE_UPLOAD_BYTES
-        } else {
-            MAX_FRAME_UPLOAD_BYTES
-        };
+        let upload_budget =
+            if plan.file_uploads { MAX_FRAME_FILE_UPLOAD_BYTES } else { MAX_FRAME_UPLOAD_BYTES };
         let mut upload_bytes = 0;
         let mut transfer_left = MAX_FRAME_TRANSFER_BYTES;
         let mut sent_new = false;
@@ -123,7 +113,7 @@ impl KittyFrameBridge {
             } else {
                 resource.rgba.len()
             };
-            let costs_link = upload > 0 && !self.resource_budget.file_uploads;
+            let costs_link = upload > 0 && !plan.file_uploads;
             // A changed surface never waits for the link: cells would replace it meanwhile, for
             // good if it changes in every frame. What changed in it still counts.
             let changed = if costs_link && visible.contains(&key) {

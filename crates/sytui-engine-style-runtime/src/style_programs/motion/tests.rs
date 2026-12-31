@@ -237,6 +237,28 @@ fn a_transition_turned_back_half_way_takes_half_the_time() {
 }
 
 #[test]
+fn a_transition_turned_twice_takes_the_part_it_still_has_to_cover() {
+    let mut motion = ProgramMotion::default();
+    let declared = transition("opacity", 1000, "linear");
+    let restyle = |motion: &mut ProgramMotion, alpha: i64, painted: i64| {
+        let painted = styled("opacity", PropertyValue::Integer(painted));
+        let mut styles = styled("opacity", PropertyValue::Integer(alpha));
+        motion.restyle(node(), &declared, false, &mut styles, &painted);
+    };
+    restyle(&mut motion, 0, 0);
+    // On for 300 ms, off for 100 ms and on again: 0.2 of the way is done, 0.8 is left.
+    restyle(&mut motion, 255, 0);
+    motion.now_micros = 300_000;
+    restyle(&mut motion, 0, 77);
+    motion.now_micros = 400_000;
+    restyle(&mut motion, 255, 51);
+    let halfway = at(&mut motion, 800_000, "opacity");
+    assert_eq!(halfway, Some(PropertyValue::Integer(153)));
+    assert_ne!(at(&mut motion, 1_190_000, "opacity"), Some(PropertyValue::Integer(255)));
+    assert_eq!(at(&mut motion, 1_202_000, "opacity"), Some(PropertyValue::Integer(255)));
+}
+
+#[test]
 fn a_fade_on_cells_wakes_less_often_than_on_pixels() {
     let mut motion = ProgramMotion::default();
     motion.restyle(

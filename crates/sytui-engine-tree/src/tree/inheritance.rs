@@ -92,6 +92,16 @@ fn own_caret(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
     }
 }
 
+/// The node's own `caret-shape`; `auto` is the bar.
+fn own_caret_shape(styles: &BTreeMap<String, PropertyValue>) -> Option<crate::CursorShape> {
+    let Some(PropertyValue::Text(value)) = styles.get("caret-shape") else { return None };
+    Some(match value.as_str() {
+        "block" => crate::CursorShape::Block,
+        "underline" => crate::CursorShape::Underline,
+        _ => crate::CursorShape::Bar,
+    })
+}
+
 /// The link of a node: its own `href` when it has one (an unsafe address links nothing, and
 /// stops the parent's link too), otherwise its parent's.
 fn resolve_link(properties: &BTreeMap<String, PropertyValue>, parent: Option<u32>) -> u32 {
@@ -232,6 +242,9 @@ impl EngineState {
             let caret = own_caret(&node.styles)
                 .map(str::to_owned)
                 .or_else(|| parent.and_then(|parent| parent.resolved_caret.clone()));
+            let caret_shape = own_caret_shape(&node.styles).unwrap_or_else(|| {
+                parent.map_or(crate::CursorShape::Bar, |parent| parent.resolved_caret_shape)
+            });
             let backdrop = crate::node_compact::compact_background_color_for_node(node)
                 .filter(|color| *color != crate::CompactColor::Default)
                 .or_else(|| parent.and_then(|parent| parent.resolved_backdrop));
@@ -272,6 +285,7 @@ impl EngineState {
             if node.resolved_type == resolved_type
                 && node.resolved_foreground == foreground
                 && node.resolved_caret == caret
+                && node.resolved_caret_shape == caret_shape
                 && node.resolved_backdrop == backdrop
                 && node.resolved_filter == filter
                 && node.resolved_emphasis == emphasis
@@ -300,6 +314,7 @@ impl EngineState {
             if let Some(node) = self.node_mut(id) {
                 node.resolved_foreground = foreground;
                 node.resolved_caret = caret;
+                node.resolved_caret_shape = caret_shape;
                 node.resolved_backdrop = backdrop;
                 node.resolved_filter = filter;
                 node.resolved_emphasis = emphasis;

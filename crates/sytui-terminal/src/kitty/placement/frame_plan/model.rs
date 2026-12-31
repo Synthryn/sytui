@@ -90,6 +90,8 @@ pub struct KittyFramePlan {
     pub resources: Vec<KittyFrameResource>,
     /// Placement intents in engine source order.
     pub placements: Vec<KittyFramePlacement>,
+    /// Whether the terminal reads uploads from temporary files, which widens the per-frame budget.
+    pub file_uploads: bool,
 }
 
 /// What reading the pixels of a large picture told, for as long as frames show it: a frame that

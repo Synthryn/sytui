@@ -6,7 +6,7 @@ use sytui_engine_core::SaturatingFrom;
 
 use skrifa::GlyphId;
 use skrifa::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
-use tiny_skia::{FillRule, Paint, Path, PathBuilder, Pixmap, Transform};
+use tiny_skia::{FillRule, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 use super::color::color_glyph;
 use super::fonts::{FaceKey, LoadedFace};
@@ -215,12 +215,21 @@ fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitm
     if outline.draw(&DrawOptions::new(), DrawMemory::Scratch, &mut sink).is_err() {
         return empty_bitmap();
     }
-    sink.0.finish().map_or_else(empty_bitmap, |path| fill_outline(&path))
+    let line = if face.drawn_bold { bold_line(px) } else { 0.0 };
+    sink.0.finish().map_or_else(empty_bitmap, |path| fill_outline(&path, line))
 }
 
-/// The coverage of a filled path, in the pixels around it.
-fn fill_outline(path: &Path) -> GlyphBitmap {
+/// The width of the line that makes a glyph of `px` pixels bold, as Skia thickens one: a 24th of
+/// a small size and a 32nd of a large one.
+fn bold_line(px: f32) -> f32 {
+    let large = ((px - 9.0) / 27.0).clamp(0.0, 1.0);
+    px * (large / 32.0 + (1.0 - large) / 24.0)
+}
+
+/// The coverage of a filled path with a `line` along its edge, in the pixels around it.
+fn fill_outline(path: &Path, line: f32) -> GlyphBitmap {
     let b = path.bounds();
+    let Some(b) = b.outset(line / 2.0, line / 2.0) else { return empty_bitmap() };
     let left = i32::saturating_from(b.left().floor()) - OUTLINE_MARGIN;
     let top = i32::saturating_from(b.top().floor()) - OUTLINE_MARGIN;
     let right = i32::saturating_from(b.right().ceil()) + OUTLINE_MARGIN;
@@ -232,13 +241,13 @@ fn fill_outline(path: &Path) -> GlyphBitmap {
     let mut paint = Paint::default();
     paint.set_color_rgba8(255, 255, 255, 255);
     paint.anti_alias = true;
-    pixmap.fill_path(
-        path,
-        &paint,
-        FillRule::Winding,
-        Transform::from_translate(-(f32::saturating_from(left)), -(f32::saturating_from(top))),
-        None,
-    );
+    let place =
+        Transform::from_translate(-(f32::saturating_from(left)), -(f32::saturating_from(top)));
+    pixmap.fill_path(path, &paint, FillRule::Winding, place, None);
+    if line > 0.0 {
+        let stroke = Stroke { width: line, ..Stroke::default() };
+        pixmap.stroke_path(path, &paint, &stroke, place, None);
+    }
     let pixels = pixmap.data().as_chunks::<4>().0.iter().map(|px| px[3]).collect();
     GlyphBitmap { left, top, width, height, pixels, color: false }
 }
@@ -262,7 +271,7 @@ fn raster_braille(face: &LoadedFace, dots: u8, width: f32, px: f32, phase: f32) 
             );
         }
     }
-    path.finish().map_or_else(empty_bitmap, |path| fill_outline(&path))
+    path.finish().map_or_else(empty_bitmap, |path| fill_outline(&path, 0.0))
 }
 
 /// Premultiplied RGBA text image positioned relative to the line origin

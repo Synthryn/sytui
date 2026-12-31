@@ -42,9 +42,8 @@ pub(super) fn place(
     if on_cells || items.len() >= room {
         return Ok(None);
     }
-    let Some(Caret { bounds, color: [red, green, blue] }) = resources.text.caret(anchor)? else {
-        return Ok(None);
-    };
+    let Some(caret) = resources.text.caret(anchor)? else { return Ok(None) };
+    let Caret { bounds, color: [red, green, blue], alpha } = caret;
     let text = entry.node.stacking().order;
     let device = paint_rect(grid.geometry.device_bounds());
     let opacity = effective_context_opacity(order, entry.context);
@@ -56,7 +55,8 @@ pub(super) fn place(
         return Ok(Some((PictureCaret::Unseen, text)));
     }
     let surface = grid.surface(bounds)?;
-    let pixel = [red, green, blue, opacity];
+    let alpha = u8::try_from(u32::from(alpha) * u32::from(opacity) / 255).unwrap_or(u8::MAX);
+    let pixel = [red, green, blue, alpha];
     let inset = (bounds.x.abs_diff(surface.x), bounds.y.abs_diff(surface.y));
     let key = RasterKey::derived(|hasher| {
         "caret".hash(hasher);

@@ -381,6 +381,7 @@ fn frame_plan(
     first_destination: ClipRect,
 ) -> KittyFramePlan {
     KittyFramePlan {
+        file_uploads: false,
         geometry: KittyFrameGeometry {
             session_generation: 7,
             route_generation: String::from(KITTY_ROUTE),

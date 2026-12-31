@@ -213,12 +213,12 @@ pub(super) fn layout_from_edges(edges: Edges) -> Option<LayoutRect> {
 /// A box longer than the paint domain keeps the part near the screen: an unbroken line of
 /// text or a very tall box must not fail the frame.
 fn clamp_span(start: i32, length: u32) -> (i32, u32) {
-    let reach = i64::from(MAX_PAINT_DIMENSION / 2);
-    if length <= MAX_PAINT_DIMENSION {
+    let limit = i64::from(MAX_PAINT_DIMENSION);
+    let (from, to) = (i64::from(start), i64::from(start) + i64::from(length));
+    if length <= MAX_PAINT_DIMENSION && from.abs() <= limit && to.abs() <= limit {
         return (start, length);
     }
-    let from = i64::from(start).max(-reach);
-    let to = (i64::from(start) + i64::from(length)).min(reach);
+    let (from, to) = (from.max(-limit / 2), to.min(limit / 2));
     (i32::try_from(from).unwrap_or(start), u32::try_from(to - from).unwrap_or(0))
 }
 

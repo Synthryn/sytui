@@ -76,10 +76,12 @@ impl NativeTerminal {
         {
             return None;
         }
-        // The checks above pin every input of the lowering other than `graphics` to its identity.
+        let file_uploads =
+            evidence.graphics.transfer.supports(sytui_terminal::TransferMedia::TemporaryFile);
+        // The checks above pin the other inputs of the lowering to the identity of `graphics`.
         if let Some((_, plan)) = crate::lock::lock(&self.lowered_graphics)
             .as_ref()
-            .filter(|(source, _)| source == graphics)
+            .filter(|(source, plan)| source == graphics && plan.file_uploads == file_uploads)
         {
             return Some(Arc::clone(plan));
         }
@@ -97,6 +99,7 @@ impl NativeTerminal {
             },
             resources: Vec::new(),
             placements: Vec::with_capacity(graphics.placements().len()),
+            file_uploads,
         };
         // A footer's placements are laid out from its own top; the terminal places them below
         // the rows it scrolls into history.
@@ -363,9 +366,6 @@ impl NativeTerminal {
         let trusted_geometry = trusted.geometry.clone();
         let trusted_graphics = trusted.graphics.clone();
         self.select_placement_route(screen);
-        self.graphics.set_file_uploads(
-            trusted_graphics.transfer.supports(sytui_terminal::TransferMedia::TemporaryFile),
-        );
         let source = self.graphics.clone();
         let deferred = source.deferred_placement_count(&plan) > 0;
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;

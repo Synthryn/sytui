@@ -374,7 +374,7 @@ impl<'a> TextRaster<'a> {
                 "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
                 text_paint(self.state, node),
                 glyph_scale(node),
-                align_share(node),
+                align_share(self.state, node),
                 paint_policy(node),
                 self.cell,
                 inherited_scale(self.state, node),
