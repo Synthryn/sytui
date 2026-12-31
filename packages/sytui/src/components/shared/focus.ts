@@ -1,5 +1,5 @@
 import * as React from "react";
-import { watchHandlerResult } from "../../handler-errors.ts";
+import { watchHandlerResult } from "../../runtime/handler-result.ts";
 import { createContext, useContext, useLayoutEffect, useRef, useState, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "./events.ts";

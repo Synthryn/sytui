@@ -1,5 +1,5 @@
 import { focusReveals, passKeyRun } from "../../direct-event-records.ts";
-import { watchHandlerResult } from "../../handler-errors.ts";
+import { watchHandlerResult } from "../../runtime/handler-result.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import type { KeyboardEvent } from "./events.ts";
 import { useEvent } from "./utils.ts";

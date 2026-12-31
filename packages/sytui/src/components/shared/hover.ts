@@ -1,4 +1,4 @@
-import { watchHandlerResult } from "../../handler-errors.ts";
+import { watchHandlerResult } from "../../runtime/handler-result.ts";
 import { useEffect, useRef, useState } from "react";
 import type { StateEvent } from "./events.ts";
 import { useEvent } from "./utils.ts";

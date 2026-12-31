@@ -1,5 +1,6 @@
 import { logEvent } from "./core/logging.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
+import { isThenable, watchHandlerResult } from "./runtime/handler-result.ts";
 
 /** What was thrown, as text: `String` itself throws for an object without a usable conversion. */
 export function errorText(error: unknown): string {
@@ -66,21 +67,6 @@ export async function runContained(
   }
 }
 
-/** The reporter of the app whose event is being delivered; `null` outside of a delivery. */
-let delivering: HandlerErrorReporter | null = null;
-/** A component hands a handler's promise on to the element above it, so one promise arrives twice. */
-const watched = new WeakSet<PromiseLike<unknown>>();
-
-/** Reports the rejection of a handler that returned a promise. */
-export function watchHandlerResult(
-  result: unknown,
-  report: HandlerErrorReporter | null = delivering,
-): void {
-  if (report === null || !isThenable(result) || watched.has(result)) return;
-  watched.add(result);
-  void result.then(undefined, report);
-}
-
 type Handler = (...args: unknown[]) => unknown;
 
 const watchedHandlers = new WeakMap<Handler, Handler>();
@@ -122,26 +108,4 @@ export function watchHandlerProps<Props extends object>(props: Props): Props {
   const result = copy ?? props;
   watchedProps.set(props, result);
   return result;
-}
-
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "then" in value &&
-    typeof value.then === "function"
-  );
-}
-
-/** Runs a group of handler calls, reporting what they throw or reject with. */
-export function containHandlerErrors(run: () => unknown, report: HandlerErrorReporter): void {
-  const outer = delivering;
-  delivering = report;
-  try {
-    watchHandlerResult(run(), report);
-  } catch (error: unknown) {
-    report(error);
-  } finally {
-    delivering = outer;
-  }
 }

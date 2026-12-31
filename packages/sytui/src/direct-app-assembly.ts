@@ -37,7 +37,8 @@ import type { SytuiActionHandlers } from "./input-binding.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import { runExitSaves } from "./core/exit-saves.ts";
 import { logEvent } from "./core/logging.ts";
-import { containHandlerErrors, errorText, handlerErrorReporter } from "./handler-errors.ts";
+import { errorText, handlerErrorReporter } from "./handler-errors.ts";
+import { containHandlerErrors } from "./runtime/handler-result.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { assertThemeTokens } from "./theme-diagnostics.ts";
 

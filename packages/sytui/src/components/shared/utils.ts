@@ -1,4 +1,4 @@
-import { watchHandlerResult } from "../../handler-errors.ts";
+import { watchHandlerResult } from "../../runtime/handler-result.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import {
   useCallback,

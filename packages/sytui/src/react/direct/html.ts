@@ -1,6 +1,6 @@
 import { BORDER_CLASS_NAME, OVERRIDES } from "../../jsx/class-names.ts";
 import { ReactHostError } from "../host-props.ts";
-import { watchHandlerResult } from "../../handler-errors.ts";
+import { watchHandlerResult } from "../../runtime/handler-result.ts";
 import { isTextContent } from "./props.ts";
 import { webClassName, type WebRewrite } from "./web-preset.ts";
 
