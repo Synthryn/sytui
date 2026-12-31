@@ -230,6 +230,7 @@ function startScrolled(
   state.progress = { ...noProgress(sources), offset: area.offset };
   return {
     pinned: [],
+    footer: [],
     view,
     away: [],
     side: "view",

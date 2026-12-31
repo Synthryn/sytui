@@ -17,14 +17,18 @@ const numbered = (count: number, from = 0): readonly Line[] =>
 const texts = (lines: readonly Line[]): string => lines.map(({ text }) => text).join("\n");
 
 /** A scroll area over the top of the screen, with one row below it, and a drag in it. */
-function area(first: readonly Line[], { heading }: { readonly heading?: string } = {}) {
+function area(
+  first: readonly Line[],
+  { heading, footer }: { readonly heading?: string; readonly footer?: string } = {},
+) {
   let lines = first;
   let offset = 0;
-  const pinned = heading === undefined ? 0 : 1;
+  const pinned = Number(heading !== undefined) + Number(footer !== undefined);
   const max = () => Math.max(0, lines.length - HEIGHT + pinned);
   const frame = (): TextSelectionFrame => {
     const shown = lines.slice(offset, offset + HEIGHT - pinned);
     if (heading !== undefined) shown.unshift({ id: 99_999, text: heading });
+    if (footer !== undefined) shown.push({ id: 99_998, text: footer });
     return {
       unicodeProfile: "sytui-unicode-17-narrow-v1",
       columns: WIDTH,
@@ -109,6 +113,30 @@ describe("TextSelectionController dragged past its scroll area", () => {
     drag.move(HEIGHT, 9);
     drag.steps(80);
     expect(drag.selection.copy()).toBe(texts(lines.slice(1)));
+  });
+
+  it("copies nothing of a footer that stays at the bottom, in either direction", () => {
+    const lines = numbered(40);
+    const drag = area(lines, { footer: "Footer" });
+    drag.change(lines, 35);
+    drag.press(3, 5);
+    drag.move(0, 0);
+    drag.steps(80);
+    expect(drag.selection.copy()).toBe(texts(lines.slice(0, 39)));
+
+    drag.move(HEIGHT, 9);
+    drag.steps(120);
+    expect(drag.selection.copy().split("\n").at(-1)).toBe("row 39");
+  });
+
+  it("begins at the end of what scrolls when it is pressed on the footer", () => {
+    const lines = numbered(40);
+    const drag = area(lines, { footer: "Footer" });
+    drag.change(lines, 35);
+    drag.press(HEIGHT - 1, 5);
+    drag.move(0, 0);
+    drag.steps(80);
+    expect(drag.selection.copy()).toBe(texts(lines));
   });
 
   it("goes on from what is shown when the text jumps by more than the screen", () => {

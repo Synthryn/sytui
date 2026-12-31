@@ -23,7 +23,9 @@ interface Anchor {
 export interface FollowedRows {
   /** The rows at the top of the area that stay while the others scroll, such as a sticky heading. */
   readonly pinned: readonly KeptRow[];
-  /** What the area shows below them. */
+  /** The same at the bottom of the area. */
+  readonly footer: readonly KeptRow[];
+  /** What the area shows between them. */
   readonly view: readonly KeptRow[];
   /** The rows between the anchor and the view, in reading order; none while the anchor is in view. */
   readonly away: readonly KeptRow[];
@@ -31,6 +33,13 @@ export interface FollowedRows {
   readonly side: "above" | "below" | "view";
   readonly anchor: Anchor;
 }
+
+/** The anchor once the text it was in is gone. */
+const wholeRow = (row: KeptRow): Anchor => ({
+  row,
+  from: { column: 0 },
+  to: { column: ROW_END },
+});
 
 /** A row of the last view and where it is in the next one. */
 interface Pair {
@@ -44,22 +53,36 @@ interface Pair {
  * the area went, the rows between are given up instead.
  */
 export function followRows(
-  kept: FollowedRows,
-  shown: readonly KeptRow[],
+  last: FollowedRows,
+  all: readonly KeptRow[],
   asked: number,
   jump?: number,
 ): Readonly<{ rows: FollowedRows; moved: number }> | null {
-  const pins = countPinned(kept, shown, asked);
+  // From below, the rows between move the other way.
+  const upwards = [...last.view, ...last.footer].toReversed();
+  const foot = countPinned(upwards, all.toReversed(), -asked, last.footer.length);
+  const content = last.view.slice(0, last.view.length - Math.max(0, foot - last.footer.length));
+  const lowest = content.at(-1);
+  // A drag that began in the footer begins at the end of what scrolls.
+  const lost = last.side === "view" && !content.includes(last.anchor.row);
+  const kept = {
+    ...last,
+    anchor: lost && lowest !== undefined ? wholeRow(lowest) : last.anchor,
+    view: content,
+    footer: all.slice(all.length - foot),
+  };
+  const shown = all.slice(0, all.length - foot);
+  const pins = countPinned([...kept.pinned, ...kept.view], shown, asked, kept.pinned.length);
   const hidden = Math.max(0, pins - kept.pinned.length);
   const view = kept.view.slice(hidden);
   const next = shown.slice(pins);
   const pairs = sharedRows(view, next, asked);
   const first = pairs[0] ?? (jump === undefined ? undefined : pairAcross(view, next, jump));
-  const last = pairs.at(-1) ?? first;
-  if (first === undefined || last === undefined) return null;
+  const final = pairs.at(-1) ?? first;
+  if (first === undefined || final === undefined) return null;
   const moved = first.was - first.is;
   // Rows that went past the lower edge, or came in there when negative.
-  const under = view.length - last.was - (next.length - last.is);
+  const under = view.length - final.was - (next.length - final.is);
   const above = kept.view.slice(0, hidden + Math.max(0, moved));
   const below = under > 0 ? view.slice(-under) : [];
   const rows = { ...kept, pinned: shown.slice(0, pins), view: next };
@@ -87,20 +110,22 @@ export function followRows(
   return { rows: { ...rows, anchor: anchorIn(kept.anchor, next, at - hidden, pairs) }, moved };
 }
 
-/** The leading rows that stayed where they were while the rest moved as asked. */
-function countPinned(kept: FollowedRows, shown: readonly KeptRow[], asked: number): number {
-  const before = [...kept.pinned, ...kept.view];
+/** The leading rows that stayed where they were while the rest moved as asked; `known` did before. */
+function countPinned(
+  before: readonly KeptRow[],
+  shown: readonly KeptRow[],
+  asked: number,
+  known: number,
+): number {
   let same = 0;
-  while (
-    same < before.length &&
-    before[same]?.id === shown[same]?.id &&
-    sameRow(before[same], shown[same])
-  )
+  for (const [at, { id }] of before.entries()) {
+    if (id === null || id !== shown[at]?.id) break;
     same += 1;
+  }
   const [rest] = sharedRows(before.slice(same), shown.slice(same), 0);
   return asked !== 0 && rest !== undefined && rest.was - rest.is === asked
     ? same
-    : Math.min(same, kept.pinned.length);
+    : Math.min(same, known);
 }
 
 /** The rows both views have, from top to bottom. Without a text node in common, the drawn text tells. */
@@ -146,7 +171,7 @@ function pass(
     const rest = all.slice(-MAX_KEPT_ROWS);
     const [row = anchor.row] = rest;
     return {
-      anchor: { row, from: { column: 0 }, to: { column: ROW_END } },
+      anchor: wholeRow(row),
       away: rest,
       side: "above",
     };
@@ -202,7 +227,7 @@ function anchorIn(
 }
 
 function drawnAgain(anchor: Anchor, row: KeptRow = anchor.row): Anchor {
-  if (!sameRow(anchor.row, row)) return { row, from: { column: 0 }, to: { column: ROW_END } };
+  if (!sameRow(anchor.row, row)) return wholeRow(row);
   return {
     row,
     from: movedPoint(anchor.from, anchor.row, row),
