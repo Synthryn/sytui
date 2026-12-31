@@ -1,8 +1,13 @@
 import { createElement, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { DirectInputCutEvent, DirectPasteEvent } from "../src/direct-event-types.ts";
+import type {
+  DirectInputCutEvent,
+  DirectKeyEvent,
+  DirectPasteEvent,
+} from "../src/direct-event-types.ts";
 import type { InputEvent } from "../src/host/index.ts";
 import { normalizePaste } from "../src/paste-text.ts";
+import { useAction, useApp } from "../src/index.ts";
 import { createHostedApp, run } from "../src/react-app.ts";
 import { createFixture, h } from "./direct-events-helpers.ts";
 import { appOptions, TestInput, TestOutput, waitForInput } from "./public-facade-fixtures.ts";
@@ -204,4 +209,210 @@ describe("a paste through the native session", () => {
       expect(drawn.split("\u001b[?2026h").length - 1).toBeLessThanOrEqual(1);
     },
   );
+
+  it("gives an app its own Ctrl+C once, behind all the text that waited before it", async () => {
+    const stdin = new TestInput();
+    const stdout = new TestOutput();
+    const seen: string[] = [];
+    let kept = "";
+    const onKeyDown = (event: DirectKeyEvent): void => void seen.push(event.shortcutKey);
+    const Field = () => {
+      const [value, setValue] = useState("");
+      kept = value;
+      return createElement("input", { autoFocus: true, value, onChange: setValue, onKeyDown });
+    };
+    const handle = run(createElement(Field), {
+      advanced: { ...appOptions(stdin, stdout).advanced, interrupts: { enabled: false } },
+    });
+    await handle.whenIdle();
+    await waitForInput(stdin);
+    const typed = Array.from({ length: 6_000 }, (_, index) => String(index % 10)).join("");
+    for (let at = 0; at < typed.length; at += 1_000) {
+      stdin.emit("data", Buffer.from(typed.slice(at, at + 1_000)));
+    }
+    stdin.emit("data", Buffer.from("\u0003"));
+    stdin.emit("data", Buffer.from("z"));
+    await vi.waitFor(() => expect(kept).toHaveLength(typed.length + 1), { timeout: 10_000 });
+    expect(kept).toBe(`${typed}z`);
+    expect(seen.join("")).toBe(`${typed}cz`);
+    handle.exit();
+    await handle.waitUntilExit();
+  });
+
+  it("keeps a Ctrl+C byte inside a marked paste as text", async () => {
+    const stdin = new TestInput();
+    const stdout = new TestOutput();
+    const pasted: string[] = [];
+    let ended = false;
+    const onPaste = (event: DirectPasteEvent): void => {
+      pasted.push(event.text);
+    };
+    const handle = run(createElement("input", { autoFocus: true, rawPaste: true, onPaste }), {
+      advanced: { ...appOptions(stdin, stdout).advanced },
+    });
+    void handle.waitUntilExit().then(() => (ended = true));
+    await handle.whenIdle();
+    await waitForInput(stdin);
+    for (const chunk of ["\u001b[200~ab", "\u0003", "cd\u001b[201~"]) {
+      stdin.emit("data", Buffer.from(chunk));
+    }
+    await vi.waitFor(() => expect(pasted).toEqual(["ab\u0003cd"]));
+    await handle.whenIdle();
+    expect(ended).toBe(false);
+    handle.exit();
+    await handle.waitUntilExit();
+  });
+});
+
+const LONG = "0123456789".repeat(300);
+const digitsOnly = (event: DirectKeyEvent): void => {
+  if (!/[0-4]/u.test(event.key)) event.preventDefault();
+};
+
+/** A controlled field, and the text of its changes and the keys its parent was given. */
+async function typedField(listens: boolean, props: Record<string, unknown> = {}) {
+  const stdin = new TestInput();
+  const seen: string[] = [];
+  const changes: string[] = [];
+  const onKeyDown = (event: DirectKeyEvent): void => void seen.push(event.key);
+  const parent = listens ? { onKeyDown } : null;
+  const Field = () => {
+    const [value, setValue] = useState("");
+    const onChange = (next: string): void => {
+      changes.push(next);
+      setValue(next);
+    };
+    const input = createElement("input", { autoFocus: true, value, onChange, ...props });
+    return createElement("view", parent, input);
+  };
+  const handle = run(createElement(Field), {
+    advanced: { ...appOptions(stdin, new TestOutput()).advanced },
+  });
+  await handle.whenIdle();
+  await waitForInput(stdin);
+  const send = async (text: string): Promise<void> => {
+    stdin.emit("data", Buffer.from(text));
+    await handle.whenIdle();
+  };
+  const close = async (): Promise<void> => {
+    handle.exit();
+    await handle.waitUntilExit();
+  };
+  return { send, close, seen, changes };
+}
+
+describe("text without marks into a field", () => {
+  it.each([
+    ["nobody else", false, ""],
+    ["a key handler too", true, `${LONG}Entertail`],
+  ])("is one change up to a line break, for %s", async (_, listens, keys) => {
+    const pasted: string[] = [];
+    const onPaste = (event: DirectPasteEvent): void => void pasted.push(event.text);
+    const { send, close, seen, changes } = await typedField(listens, { onPaste });
+    await send(`${LONG}\rtail`);
+    expect(changes).toEqual([LONG, `${LONG}tail`]);
+    expect(seen.join("")).toBe(keys);
+    expect(pasted).toEqual([]);
+    await close();
+  });
+
+  it.each([false, true])("stops at maxLength (key handler: %s)", async (listens) => {
+    const { send, close, changes } = await typedField(listens, { maxLength: 12 });
+    await send(LONG);
+    expect(changes).toEqual([LONG.slice(0, 12)]);
+    await close();
+  });
+
+  it.each([false, true])(
+    "replaces a selection and is undone in one step (key handler: %s)",
+    async (listens) => {
+      const { send, close, changes } = await typedField(listens);
+      await send("\u001b[200~old text\u001b[201~");
+      // Shift+Home selects back to the start, Ctrl+Z undoes.
+      await send("\u001b[1;2H");
+      await send(LONG);
+      await send("\u001a");
+      expect(changes).toEqual(["old text", LONG, "old text"]);
+      await close();
+    },
+  );
+
+  it("leaves out what a key handler refuses", async () => {
+    const { send, close, changes } = await typedField(true, { onKeyDown: digitsOnly });
+    await send(LONG);
+    expect(changes).toEqual(["01234".repeat(300)]);
+    await close();
+  });
+});
+
+/** A message box: Ctrl+C clears what is in it, and ends the app when it is empty. */
+describe.each([
+  ["the field's own handler", true],
+  ["a key binding", false],
+])("text and Ctrl+C that waited together, for %s", (_, own) => {
+  async function messageBox() {
+    const stdin = new TestInput();
+    const box = { draft: "", cleared: [] as string[] };
+    const Box = () => {
+      const app = useApp();
+      const [draft, setDraft] = useState("");
+      box.draft = draft;
+      const onCtrlC = (): void => {
+        if (draft === "") app.exit();
+        else {
+          box.cleared.push(draft);
+          setDraft("");
+        }
+      };
+      useAction("box.interrupt", onCtrlC);
+      const onKeyDown = (event: DirectKeyEvent): void => {
+        if (event.ctrlKey && event.key === "c") onCtrlC();
+      };
+      return createElement("input", {
+        autoFocus: true,
+        value: draft,
+        onChange: setDraft,
+        ...(own ? { onKeyDown } : {}),
+      });
+    };
+    const handle = run(createElement(Box), {
+      advanced: {
+        ...appOptions(stdin, new TestOutput()).advanced,
+        interrupts: { enabled: false },
+      },
+      ...(own
+        ? {}
+        : {
+            keymap: [
+              { id: "box.interrupt", title: "clear", source: "application", keys: "Ctrl+C" },
+            ],
+          }),
+    });
+    await handle.whenIdle();
+    await waitForInput(stdin);
+    /** All in one turn, so that everything waits behind the first chunk. */
+    const send = (...chunks: readonly string[]): void => {
+      for (const chunk of chunks) stdin.emit("data", Buffer.from(chunk));
+    };
+    return { handle, box, send };
+  }
+
+  it("clears the whole text, and what is typed after it stays", async () => {
+    const { handle, box, send } = await messageBox();
+    send(LONG, LONG, "\u0003", "later");
+    await vi.waitFor(() => expect(box).toEqual({ draft: "later", cleared: [LONG + LONG] }));
+    send("\u0003");
+    await vi.waitFor(() => expect(box.draft).toBe(""));
+    await handle.whenIdle();
+    expect(box).toEqual({ draft: "", cleared: [LONG + LONG, "later"] });
+    handle.exit();
+    await handle.waitUntilExit();
+  });
+
+  it("clears with the first of two and ends with the second", async () => {
+    const { handle, box, send } = await messageBox();
+    send(LONG, "\u0003", "\u0003");
+    await handle.waitUntilExit();
+    expect(box.cleared).toEqual([LONG]);
+  });
 });

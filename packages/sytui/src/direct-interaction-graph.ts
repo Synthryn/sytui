@@ -103,6 +103,8 @@ export interface DirectInteractionGraph
   topModalScopeId(): string | null;
   /** Runs `event` capture -> target -> bubble from `node`; rethrows the first error a handler threw. */
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void;
+  /** Whether an event sent to `node` under `names` would reach a handler. */
+  listens(node: bigint, names: PropagationNames): boolean;
   /**
    * Applies the focus request that could not be honoured when it was made (the host was not
    * bound, or the node was not in a published snapshot yet). Called after an accepted publication;
@@ -437,6 +439,14 @@ class Graph implements DirectInteractionGraph {
     this.#layoutWatchers.delete(node);
     this.#modals.delete(instance);
     unbindInstanceFocus(instance);
+  }
+
+  listens(node: bigint, names: PropagationNames): boolean {
+    const handlers = [names.capture, names.bubble];
+    for (let at = this.resolve(node) ?? null; at !== null; at = at.parent) {
+      if (!isDisabled(at) && hasHandler(at, handlers)) return true;
+    }
+    return false;
   }
 
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void {

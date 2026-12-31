@@ -118,6 +118,8 @@ export function keyRunLength(records: readonly NativeInputRecord[], start: numbe
   return end - start;
 }
 
+const NO_MODIFIERS: readonly InputModifier[] = Object.freeze([]);
+
 export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   readonly type: "keydown" | "keyup";
   readonly key: string;
@@ -140,7 +142,8 @@ export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
     this.key = input.key;
     this.shortcutKey = shortcutKey(input);
     this.text = input.text;
-    this.modifiers = Object.freeze([...input.modifiers]);
+    this.modifiers =
+      input.modifiers.length === 0 ? NO_MODIFIERS : Object.freeze([...input.modifiers]);
     const keys = modifierKeys(this.modifiers);
     this.shiftKey = keys.shiftKey;
     this.ctrlKey = keys.ctrlKey;
