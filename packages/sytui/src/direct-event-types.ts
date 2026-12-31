@@ -170,7 +170,8 @@ export interface DirectPasteEvent {
 }
 
 /**
- * The event `onInputCut` receives when an input could not take all of an insertion or a paste.
+ * The event `onInputCut` receives when an input could not take all of an insertion or a paste. A
+ * password field takes none of a paste that does not fit.
  * `preventDefault()` withholds the default notice.
  */
 export interface DirectInputCutEvent {
@@ -179,7 +180,7 @@ export interface DirectInputCutEvent {
   readonly droppedBytes: number;
   /** The bound that cut them: of the field, or of one paste. */
   readonly limitBytes: number;
-  /** Set when the field's own `maxLength` refused the text; no notice is shown for it. */
+  /** Set when the field's own `maxLength` refused the text; typing past it shows no notice. */
   readonly maxLength?: number;
   readonly target: DirectHandle;
   preventDefault(): void;

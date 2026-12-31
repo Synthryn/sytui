@@ -113,8 +113,8 @@ export function inputValue(props: Props, typed?: string): string {
  */
 export const DIRECT_INPUT_MAX_BYTES = 16_384;
 
-/** The most a masked input holds: each of its bytes may be a character shown as a three-byte bullet. */
-export const MAX_MASKED_INPUT_BYTES = Math.floor(DIRECT_INPUT_MAX_BYTES / 3);
+/** The most bullets a masked input draws: at three bytes each they take the share of a full input. */
+const MAX_SHOWN_BULLETS = Math.floor(DIRECT_INPUT_MAX_BYTES / 3);
 
 /** What an ASCII and any other terminal draw for each character of a hidden value. */
 export type MaskGlyph = "*" | "\u2022";
@@ -130,18 +130,30 @@ export function shownInputProps(props: Props, typed: string | undefined, glyph: 
   // Refused as the value of any other input is: these checks see only what is shown.
   validateText(clear);
   if (!clear.isWellFormed()) throw new ReactHostError("input value contains malformed UTF-16");
-  const value = glyph.repeat(Math.min(graphemeCount(clear), MAX_MASKED_INPUT_BYTES));
+  const value = glyph.repeat(Math.min(graphemeCount(clear), MAX_SHOWN_BULLETS));
   return { ...props, value, defaultValue: undefined };
 }
 
-/** Where the first `units` UTF-16 units of a masked `value` end in the UTF-8 of what is shown for it. */
-export function maskedOffset(value: string, units: number, glyph: MaskGlyph): number {
-  return Math.min(graphemeCount(value, units), MAX_MASKED_INPUT_BYTES) * Buffer.byteLength(glyph);
+/**
+ * How many characters of a masked value of `count` stand before the first bullet drawn. A longer
+ * value than is drawn shows the part its view, scrolled to `leftColumn`, looks at.
+ */
+export function bulletsBefore(count: number, leftColumn: number): number {
+  return Math.min(leftColumn, Math.max(0, count - MAX_SHOWN_BULLETS));
 }
 
-/** How many of the characters before the caret, `units` into a masked `value`, are over what it shows. */
-export function unshownBefore(value: string, units: number): number {
-  return Math.max(0, graphemeCount(value, units) - MAX_MASKED_INPUT_BYTES);
+/**
+ * Where the first `units` UTF-16 units of a masked `value` end in the UTF-8 of what is shown for
+ * it, which starts behind its first `before` characters.
+ */
+export function maskedOffset(
+  value: string,
+  units: number,
+  before: number,
+  glyph: MaskGlyph,
+): number {
+  const bullets = Math.max(0, graphemeCount(value, units) - before);
+  return Math.min(bullets, MAX_SHOWN_BULLETS) * Buffer.byteLength(glyph);
 }
 
 function stringOf(value: unknown): string {
