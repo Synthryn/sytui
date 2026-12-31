@@ -42,11 +42,6 @@ interface InternalTerminalError {
 
 const TERMINAL_ERROR_SUMMARIES: Readonly<Record<string, Omit<InternalTerminalError, "code">>> =
   Object.freeze({
-    SYTUI_APP_ENCODE_FAILURE: Object.freeze({
-      expected: "a valid terminal transaction",
-      received: "terminal transaction encoding failed",
-      remedy: "repair the terminal app boundary and run it again",
-    }),
     SYTUI_APP_ARTIFACT_FAILURE: Object.freeze({
       expected: "valid interaction artifacts",
       received: "terminal interaction artifacts rejected",

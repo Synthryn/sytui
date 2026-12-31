@@ -1,5 +1,6 @@
 import { createElement, useRef, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
+import { useDrawing } from "../../react/root-context.ts";
 import { InToolbarContext, useRovingFocus } from "../shared/roving-focus.ts";
 import {
   useRenderProps,
@@ -30,11 +31,6 @@ export interface ToolbarProps extends RenderProps<ToolbarRenderProps> {
 
 export const ToolbarContext = createSlotContext<ToolbarProps, DirectHandle>();
 
-const TOOLBAR_CLASS_NAMES = {
-  horizontal: "flex flex-row items-center gap-1",
-  vertical: "flex flex-col gap-1",
-} as const;
-
 /** Arrow keys move between the controls; Tab leaves the toolbar and returns to the last one. */
 export function Toolbar(props: ToolbarProps): ReactElement {
   const [merged, ref] = useContextProps(props, ToolbarContext);
@@ -43,10 +39,13 @@ export function Toolbar(props: ToolbarProps): ReactElement {
   const rootRef = useMergedRefs<DirectHandle>(root, ref);
   const roving = useRovingFocus(root, orientation);
   const { size } = useControl(merged.size);
+  // On cells one cell between two controls reads as one run: the row leaves two.
+  const gap = useDrawing() === "cells" ? "gap-[2ch]" : "gap-1";
   const resolved = useRenderProps({
     ...merged,
     values: { orientation },
-    defaultClassName: TOOLBAR_CLASS_NAMES[orientation],
+    defaultClassName:
+      orientation === "vertical" ? "flex flex-col gap-1" : `flex flex-row items-center ${gap}`,
   });
   const bar = createElement(
     "div",

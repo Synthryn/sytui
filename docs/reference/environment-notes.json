@@ -357,10 +357,6 @@
       "cause": "`withTerminal` was called on an app that is closing or closed.",
       "fix": "Call it only while the app is running."
     },
-    "SYTUI_APP_ENCODE_FAILURE": {
-      "cause": "The app could not encode a frame into terminal output.",
-      "fix": "Report it with the frame content; it usually means a value the encoder cannot represent."
-    },
     "SYTUI_APP_FAILURE": {
       "cause": "The app threw an error the framework could not map to a more specific code.",
       "fix": "Read the attached cause, fix the failing component or handler, and run again."
@@ -808,10 +804,6 @@
     "SYTUI_PLATFORM_CONFIGURATION_INVALID": {
       "cause": "The platform adapter configuration is invalid.",
       "fix": "Correct the option named in the message."
-    },
-    "SYTUI_PLATFORM_ROUTE_MISMATCH": {
-      "cause": "The adapter was called with a route that is not its own.",
-      "fix": "Use the route from the same adapter."
     },
     "SYTUI_PLATFORM_VERSION_UNSUPPORTED": {
       "cause": "The platform version is older or newer than this build supports.",

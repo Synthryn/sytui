@@ -65,6 +65,12 @@ features are capability-gated and fall back to classic input.
 
 - The public API is what an entry point of the package exports, listed in
   [Public names](exports.md). Anything else, including a path into `dist`, may change at any time.
+- The types behind those names are kept in `packages/sytui/api-report.txt`. `pnpm run api:check`, a
+  part of every check tier, fails when a build differs from it, so no signature changes unseen.
+- The components follow the names and props of React Aria Components 1.23.0. Their behaviour is
+  compared with traces recorded from that version, and their state comes from `react-stately` 3.51.0.
+  A newer React Aria version is taken up in a release that says so here; not every component or prop
+  of it exists (see [Public names](exports.md)).
 - A public name or prop that is going to be removed is marked `@deprecated`, with its replacement, in
   a release before the one that removes it. While the package is alpha a change may skip that step;
   the changelog then lists it under Breaking with how to move.

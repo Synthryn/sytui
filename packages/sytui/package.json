@@ -154,6 +154,7 @@
     "@xterm/headless": "^6.0.0",
     "ajv": "8.20.0",
     "esbuild": "0.28.2",
+    "eslint": "^10.17.0",
     "get-east-asian-width": "^1.7.0",
     "node-pty": "^1.1.0",
     "oxc-parser": "0.159.0",

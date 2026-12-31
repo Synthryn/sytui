@@ -92,8 +92,9 @@ export function nativeTerminalProgress(
     setShown(progress !== null);
     const outcome = await writeSequence(bridge, bytes(sequence));
     if (outcome.written) return SET;
-    // Nothing to remove from a terminal that never showed it.
-    if (progress !== null) setShown(before);
+    // A refused write changed nothing: progress never shown needs no removal, and shown progress
+    // still has to be removed.
+    setShown(before);
     return refused(outcome.available ? "failed" : "unavailable", outcome.message);
   };
   const restore = async (): Promise<void> => {
