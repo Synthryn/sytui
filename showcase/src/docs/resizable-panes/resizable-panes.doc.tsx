@@ -78,7 +78,7 @@ const doc: ComponentDoc = {
       type: "boolean",
       default: "false",
       description:
-        "On a ResizablePanel: it folds away to 0 when a handle is dragged past half of its minSize, or by key.",
+        "On ResizablePanel: it folds away to 0 when a handle is dragged past half of its minSize, or by key.",
     },
     {
       name: "sizes",
