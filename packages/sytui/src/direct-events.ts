@@ -55,7 +55,15 @@ import {
   POINTER_PROPS,
   pointerEvent,
 } from "./direct-event-records.ts";
-import { KEY_DOWN, KEY_UP, contextAt, tabDirection, typesInto, pointsAtFocus, takesValueKeys } from "./direct-key-strokes.ts";
+import {
+  KEY_DOWN,
+  KEY_UP,
+  contextAt,
+  tabDirection,
+  typesInto,
+  pointsAtFocus,
+  takesValueKeys,
+} from "./direct-key-strokes.ts";
 import { isControlKey } from "./screen-repaint.ts";
 import { ScrollFollow } from "./direct-scroll-follow.ts";
 import type { InputModifier } from "./host/input-types.ts";

@@ -29,7 +29,10 @@ const POINTING: ReadonlySet<string> = new Set([
 
 /** A stroke that walks from or presses the focused element, so it shows where that is. */
 export function pointsAtFocus(input: NativeKey): boolean {
-  return tabDirection(input) !== null || (input.modifiers.length === 0 && POINTING.has(input.key.toLowerCase()));
+  return (
+    tabDirection(input) !== null ||
+    (input.modifiers.length === 0 && POINTING.has(input.key.toLowerCase()))
+  );
 }
 
 /** A date part, a spin button or a slider: the value keys are about it. */
