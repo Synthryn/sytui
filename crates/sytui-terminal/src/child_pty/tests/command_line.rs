@@ -51,7 +51,7 @@ fn strings(words: &[&str]) -> Vec<String> {
 fn only_arguments_that_need_quotes_get_them() {
     let line = command_line(
         r"C:\Program Files\tool.exe",
-        &strings(&["-e", "", "a b", r"C:\dir\", r"C:\my dir\", r#"say "hi""#, r#"\"#, r#"a\"b"#]),
+        &strings(&["-e", "", "a b", r"C:\dir\", r"C:\my dir\", r#"say "hi""#, r"\", r#"a\"b"#]),
     );
     assert_eq!(
         line.expect("quotable"),
@@ -73,12 +73,16 @@ proptest! {
 #[test]
 fn a_command_line_windows_would_cut_is_refused() {
     let long = vec!["x".repeat(32_000)];
-    assert!(command_line("tool.exe", &long).is_ok());
+    command_line("tool.exe", &long).expect("short enough for a program");
     assert_eq!(
         batch_command_line("tool.cmd", &long),
         Err(ChildPtyError::CommandLineLimit { actual: 32_043, maximum: 8_191 })
     );
-    assert!(command_line("tool.exe", &["x".repeat(16_000), "y".repeat(17_000)]).is_err());
+    // "tool.exe" in quotes, and a space before each argument.
+    assert_eq!(
+        command_line("tool.exe", &["x".repeat(16_000), "y".repeat(17_000)]),
+        Err(ChildPtyError::CommandLineLimit { actual: 33_012, maximum: 32_766 })
+    );
 }
 
 #[test]

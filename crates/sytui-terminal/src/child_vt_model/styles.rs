@@ -30,8 +30,8 @@ pub(super) struct StyleIndex {
 impl StyleIndex {
     pub(super) fn of(styles: &[ChildVtStyle]) -> Self {
         let hasher = RandomState::new();
-        let hashes = styles.iter().map(|style| hasher.hash_one(&style.params));
-        let places = hashes.zip(0..).collect();
+        let keys = styles.iter().map(|style| hasher.hash_one(&style.params));
+        let places = keys.zip(0..).collect();
         Self { hasher, places, compact_at: FIRST_COMPACTION.max(styles.len().saturating_mul(2)) }
     }
 }

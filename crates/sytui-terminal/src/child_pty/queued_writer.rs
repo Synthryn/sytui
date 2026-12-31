@@ -34,8 +34,8 @@ impl QueuedWriter {
 }
 
 impl Write for QueuedWriter {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let chunk = &bytes[..bytes.len().min(CHUNK_BYTES)];
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let chunk = &buf[..buf.len().min(CHUNK_BYTES)];
         match self.sender.try_send(chunk.to_vec()) {
             Ok(()) => Ok(chunk.len()),
             Err(TrySendError::Full(_)) => Err(io::Error::from(io::ErrorKind::WouldBlock)),

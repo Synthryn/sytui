@@ -19,6 +19,7 @@ use super::{
     cells::blank,
     model::{AUTOWRAP_MODE, ORIGIN_MODE, SavedCursor},
     parsing::merge_style,
+    styles::StyleIndex,
     tabs::TabStops,
     validation::{as_usize, one_based},
 };

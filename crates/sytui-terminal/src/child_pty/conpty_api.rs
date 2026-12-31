@@ -98,6 +98,7 @@ impl ConptyApi {
         let result = unsafe {
             (self.create)(size, input.as_raw_handle(), output.as_raw_handle(), 0, &raw mut handle)
         };
+        drop((input, output));
         succeeded(result)?;
         Ok(PseudoConsole { handle, api: self })
     }
@@ -128,8 +129,8 @@ impl Drop for PseudoConsole {
 }
 
 fn coordinates(size: TerminalSize) -> io::Result<COORD> {
-    let side = |cells: u16| i16::try_from(cells).map_err(|_| io::ErrorKind::InvalidInput);
-    Ok(COORD { X: side(size.columns)?, Y: side(size.rows)? })
+    let coordinate = |cells: u16| i16::try_from(cells).map_err(|_| io::ErrorKind::InvalidInput);
+    Ok(COORD { X: coordinate(size.columns)?, Y: coordinate(size.rows)? })
 }
 
 /// The Win32 code sits in the low half of a failed `HRESULT`.
@@ -314,7 +315,7 @@ pub(super) fn start(
             0,
             EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
             launch.environment.as_ptr().cast(),
-            launch.directory.as_ref().map_or(null(), |directory| directory.as_ptr()),
+            launch.directory.as_ref().map_or(null(), Vec::as_ptr),
             (&raw const startup).cast(),
             &raw mut process,
         )

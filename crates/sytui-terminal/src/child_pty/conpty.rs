@@ -142,10 +142,10 @@ fn terminated(text: &OsStr) -> Vec<u16> {
 struct ConsoleOutput(PipeReader);
 
 impl Read for ConsoleOutput {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match api::waiting_bytes(&self.0) {
             Ok(0) => Err(io::Error::from(io::ErrorKind::WouldBlock)),
-            Ok(_) => self.0.read(buffer),
+            Ok(_) => self.0.read(buf),
             Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(0),
             Err(error) => Err(error),
         }

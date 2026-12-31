@@ -22,15 +22,15 @@ fn show(child: &mut ChildPty, output: &str) {
 
 /// Every row that has text, from the oldest of the history to the last of the screen.
 fn rows(child: &ChildPty) -> Vec<String> {
-    let view = crate::ChildScreenView::of(child.model(), usize::MAX);
-    let live = crate::ChildScreenView::of(child.model(), 0);
-    let text = |line: &Vec<crate::ChildScreenRun>| {
-        line.iter().map(|run| run.text.as_str()).collect::<String>().trim_end().to_owned()
-    };
-    let mut rows: Vec<String> = view.lines.iter().take(view.history_rows).map(text).collect();
-    rows.extend(live.lines.iter().map(text));
-    rows.retain(|row| !row.is_empty());
-    rows
+    let model = child.model();
+    let frame = model.frame();
+    let live = (0..frame.rows()).map(|row| {
+        (0..frame.columns()).filter_map(|column| frame.text_at(row, column)).collect::<String>()
+    });
+    let text =
+        |row: &Vec<crate::ChildVtCell>| row.iter().map(crate::ChildVtCell::display_text).collect();
+    let rows = model.scrollback().iter().map(text).chain(live);
+    rows.map(|row: String| row.trim_end().to_owned()).filter(|row| !row.is_empty()).collect()
 }
 
 /// The redraw the console in Windows sends after a new size.
@@ -75,7 +75,7 @@ fn a_redraw_after_a_new_size_shows_no_line_twice() {
     // The console keeps the rows around its cursor, which is on the last line.
     for (columns, rows_high, kept) in [(40, 6, 6), (30, 6, 6), (30, 12, 6), (50, 8, 6)] {
         let size = TerminalSize::new(columns, rows_high);
-        child.resize(size).expect("resize");
+        child.model.resize(usize::from(columns), usize::from(rows_high)).expect("resize");
         show(&mut child, &redraw(size, &lines[lines.len() - kept..]));
         assert_eq!(rows(&child), lines, "{columns}x{rows_high}");
     }

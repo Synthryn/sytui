@@ -146,12 +146,14 @@ fn styles_no_cell_shows_are_reclaimed_so_new_colours_keep_working() {
 }
 
 /// The style of a cell that shows only this colour.
+#[expect(clippy::expect_used, reason = "a test helper fails at once")]
 fn colour(number: usize) -> ChildVtStyle {
     let [_, red, green, blue] = u32::try_from(number).expect("a colour").to_be_bytes();
     ChildVtStyle { params: vec![38, 2, red.into(), green.into(), blue.into()] }
 }
 
 /// A screenful with another colour in every cell, starting at `first`.
+#[expect(clippy::expect_used, reason = "a test helper fails at once")]
 fn colourful(columns: usize, rows: usize, first: usize) -> String {
     let mut output = String::from("\x1b[H");
     for number in first..first + columns * rows {
