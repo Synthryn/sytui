@@ -151,6 +151,7 @@ All notable changes to SyTUI are documented here. The format follows
 - the caret shapes `caret-bar`, `caret-block` and `caret-underscore`, and caret colours in text mode.
 - calendar cells carry `data-chosen` where they take the fill of a choice.
 - the error code `SYTUI_HOST_OUTPUT_FAILURE` names a write that the output refused, such as a full disk.
+- terminal progress shows in Kitty 0.47 and newer.
 
 ### Changed
 
@@ -620,6 +621,9 @@ All notable changes to SyTUI are documented here. The format follows
 - `setWorkingDirectory` also reports the folder of an app that uses the whole screen.
 - an app starts in a deleted folder and in a folder whose name holds a control character.
 - an app that is closed while its terminal is lent closes cleanly.
+- a notification also rings where the terminal may ignore OSC 777, such as Alacritty and xterm.
+- a pane's window title over 256 bytes is cut instead of dropped, and a refused clipboard text is written to the log.
+- reading the clipboard while the terminal is lent says so, with `SYTUI_CLIPBOARD_UNAVAILABLE`.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
