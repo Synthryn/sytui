@@ -69,8 +69,9 @@ function start(t, { cols, rows }, { statusAnswers = true, reply = (text) => text
       const from = output.length;
       process.kill(Number(this.markers("pid")[0]), "SIGUSR2");
       await this.until(() => output.includes(`sytui-overlay:scene:${scene}`));
+      // The marker comes before the frame, and a slow machine pauses in between.
+      await this.until(() => uploads(output.slice(from)) > 0);
       await this.quiet(500);
-      return output.slice(from);
     },
   };
 }
@@ -91,8 +92,7 @@ for (const size of [
       const settled = app.markers("route").length;
       await app.quiet(PAST_THE_ANSWER_DEADLINE_MS);
       for (const overlay of OVERLAYS) {
-        const written = await app.show(overlay);
-        assert.ok(uploads(written) > 0, `${overlay}: its surfaces are sent as pictures`);
+        await app.show(overlay);
         assert.ok(app.pictures() > 0, `${overlay}: pictures are on the screen`);
       }
       assert.deepEqual(app.markers("route").slice(settled), [], "the route never left pixels");
@@ -100,7 +100,7 @@ for (const size of [
       // This terminal's size report has no pixels, so SyTUI asks for the cell size again first.
       const resized = app.output().length;
       app.resize({ cols: size.cols - 10, rows: size.rows - 4 });
-      await app.until(() => app.output().length > resized);
+      await app.until(() => uploads(app.output().slice(resized)) > 0);
       await app.quiet(500);
       assert.equal(app.markers("route").at(-1), "kitty");
       assert.ok(app.pictures() > 0, "a resize under the dialog brings the pictures back");
@@ -132,7 +132,9 @@ test(
     await app.show("modal");
     await app.until(() => app.markers("route").at(-1) === "cell");
     await app.until(() => app.output().slice(before).includes("CELL-CLASS"));
-    assert.equal(app.pictures(), 0, "no picture stays under the cells");
+    // The end of that frame may still be on its way.
+    await app.until(() => app.pictures() === 0 || app.markers("route").at(-1) !== "cell");
+    assert.equal(app.markers("route").at(-1), "cell", "no picture stays under the cells");
 
     const onCells = app.output().length;
     await app.until(() => app.markers("route").at(-1) === "kitty" && app.pictures() > 0);
