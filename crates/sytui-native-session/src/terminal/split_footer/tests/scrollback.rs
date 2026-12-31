@@ -13,9 +13,11 @@ use crate::terminal::{NativeTerminal, NativeTerminalBackend};
 mod cuts;
 mod leaving;
 mod overlay;
+mod probes;
 mod random;
 mod refusals;
 mod resizes;
+mod streams;
 
 const COLUMNS: u16 = 40;
 const ROWS: u16 = 12;
@@ -140,6 +142,11 @@ impl Inline {
                 break;
             }
         }
+    }
+
+    fn pass(&mut self, ms: u64) {
+        self.terminal.pass_time_for_test(ms);
+        self.drain();
     }
 
     fn write(&mut self, count: u16) {

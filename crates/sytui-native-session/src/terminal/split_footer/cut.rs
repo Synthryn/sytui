@@ -145,6 +145,7 @@ impl SplitFooter {
     /// The last write was cut short on a screen of `size`.
     pub(super) fn owe(&mut self, size: (u16, u16), cut: &CutOutput) {
         self.check.cut(&cut.bytes, cut.taken);
+        self.check.note_move();
         if self.lose_rest(size) {
             return;
         }
@@ -160,6 +161,13 @@ impl NativeTerminal {
     pub(crate) fn displace_split_footer(&mut self) {
         if let Some(footer) = &mut self.split_footer {
             footer.displace();
+        }
+    }
+
+    /// Draw the footer in full with the next frame, from where it is.
+    pub(crate) fn repaint_split_footer(&mut self) {
+        if let Some(footer) = &mut self.split_footer {
+            footer.repaint = true;
         }
     }
 

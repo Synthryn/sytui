@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import test from "node:test";
@@ -21,6 +21,18 @@ const LIMIT_MS = 240_000;
 const COLUMNS = 80;
 const ROWS = 30;
 const REPLY_ROWS = 14;
+/** What the relay does with tmux's answers, and the rows of the reply in the footer. */
+const ANSWERS = {
+  "at once": ["0", 0],
+  "after 20 ms": ["20", 0],
+  "after 60 ms": ["60", 0],
+  "after 10 ms and the footer is tall": ["10", REPLY_ROWS],
+  "after 60 ms and the footer is tall": ["60", REPLY_ROWS],
+  "after the next input": ["after input", 0],
+  never: ["never", 0],
+};
+/** How long an app may print nothing, and how long nearly every key may take to show. */
+const PAUSE_MS = 250;
 const { skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const hasTmux = spawnSync("tmux", ["-V"], { stdio: "ignore" }).status === 0;
 
@@ -103,7 +115,7 @@ async function relayed(t, app, extra) {
   const count = (word) => said().filter((line) => line.startsWith(word)).length;
   const names = () => lines().map((line) => line.trimEnd().split(" ", 2).join(" "));
   await until(t.signal, () => count("pid") === 1, summary);
-  return { tmux, summary, count, lines, names, pid: Number(said()[0].split(" ")[1]) };
+  return { tmux, summary, count, said, lines, names, pid: Number(said()[0].split(" ")[1]) };
 }
 
 /** A chat with a reply streaming in its footer. */
@@ -229,3 +241,104 @@ for (const [what, footer] of Object.entries(FOOTERS)) {
     },
   );
 }
+
+/** Numbers from 0 to 1 that are the same for the same `seed`. */
+function numbers(seed) {
+  let state = seed;
+  return () => {
+    state = (state * 16_807) % 2_147_483_647;
+    return state / 2_147_483_647;
+  };
+}
+
+/** The number after `name` in `text`. */
+function number(text, name) {
+  return Number(new RegExp(`${name} (\\d+)`).exec(text)[1]);
+}
+
+for (const [what, [answers, replyRows]] of Object.entries(ANSWERS)) {
+  test(
+    `an app that prints while keys, the mouse, pastes and resizes come in never stops where tmux answers ${what}`,
+    { skip: skip || toolSkip(hasTmux, "tmux") },
+    async (t) => {
+      const seed = Number(process.env.SEED ?? 7);
+      const next = numbers(seed);
+      const upTo = (limit) => 1 + Math.floor(next() * limit);
+      const chat = await relayed(t, "./tmux-input-pty-child.mjs", {
+        ANSWERS: answers,
+        REPLY_ROWS: String(replyRows),
+      });
+      const { tmux, summary, count, said, lines } = chat;
+      const text = () => lines().join("\n");
+      await until(t.signal, () => text().includes("note 5."), summary);
+      tmux("set-buffer", "words ".repeat(20));
+      let sent = 0;
+      for (let turn = 0, turns = 100 + upTo(200); turn < turns; turn += 1) {
+        const [columns, rows] = [40 + upTo(60), 15 + upTo(15)];
+        if (turn % 40 === 39) tmux("resize-window", "-t", "app", ...size(columns, rows));
+        else if (turn % 40 === 19) tmux("paste-buffer", "-p", "-t", "app");
+        else if (next() < 0.5) {
+          tmux("send-keys", "-l", "-t", "app", "k");
+          sent += 1;
+        } else tmux("send-keys", "-l", "-t", "app", `\u001b[<35;${upTo(40)};${ROWS}M`);
+      }
+      tmux("send-keys", "-l", "-t", "app", "q");
+      await until(t.signal, () => count("ended") === 1, summary);
+
+      const report = said().join("\n");
+      const late = number(text(), "late");
+      const pause = number(report, "pause") - late;
+      const [, middle, most] = /keys (\d+) (\d+)/.exec(report).map(Number);
+      t.diagnostic(
+        `seed ${seed}: pause ${pause} ms and the app's own ${late} ms, keys ${middle} and ${most} ms`,
+      );
+      const printed = new Set(
+        Array.from(text().matchAll(/note (\d+)\./g), ([, note]) => Number(note)),
+      );
+      const all = Array.from({ length: number(text(), "lines") }, (_, note) => note);
+      assert.deepEqual(
+        all.filter((note) => !printed.has(note)),
+        [],
+        summary(),
+      );
+      assert.ok(pause < PAUSE_MS, `nothing printed for ${pause} ms`);
+      assert.ok(most < PAUSE_MS, `keys took ${most} ms to show`);
+      assert.equal(number(text(), "pressed"), sent, "keys the app has not got");
+    },
+  );
+}
+
+test(
+  "tmux goes back from the first column only into a row that goes on here, and ends that where a row is inserted and deleted",
+  { skip: skip || toolSkip(hasTmux, "tmux") },
+  async (t) => {
+    // The footer's writes find its first row so, and part its rows from printed lines (`climb` and
+    // `cut_apart` in the engine). A tmux that does otherwise would lose lines.
+    const { tmux, summary } = await relayed(t, "./tmux-input-pty-child.mjs", {});
+    tmux("respawn-pane", "-k", "-t", "app", "stty raw -echo; sleep 60");
+    tmux("resize-window", "-t", "app", ...size(40, ROWS));
+    const show = (format) => tmux("display-message", "-p", "-t", "app", format).trim();
+    await until(t.signal, () => show("#{pane_current_command}") === "sleep", summary);
+    const write = async (bytes, row) => {
+      writeFileSync(show("#{pane_tty}"), bytes);
+      await until(
+        t.signal,
+        () => show("#{cursor_y}") === String(row),
+        () => `${show("#{cursor_y}")}, not ${row}\n${summary()}`,
+      );
+    };
+    const top = "line\r\n".repeat(8);
+    const rows = ["a", "b", "c"].map((letter) => letter.repeat(40)).join("\r\n");
+    await write(`\u001b[2J\u001b[H${top}${rows}`, 10);
+    // Each of the three rows is two now; the cursor stays on the last, and lines leave at the top.
+    tmux("resize-window", "-t", "app", ...size(25, ROWS));
+    await until(t.signal, () => show("#{pane_width}") === "25", summary);
+    const start = `\r${"\b\r".repeat(3)}`;
+    const climb = `${start}\u001b[A${start}\u001b[A${start}`;
+    await write(climb, 5);
+    await write("\u001b[5B", 10);
+    await write(`${"\u001b[L\u001b[M\u001b[A".repeat(2)}\u001b[L\u001b[M`, 8);
+    await write("\u001b[2B", 10);
+    await write(climb, 8);
+  },
+);

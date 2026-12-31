@@ -206,10 +206,10 @@ impl SplitFooter {
     }
 
     /// Insert `lines` above the footer of `height` rows from its last row on, moving the footer down
-    /// without repainting it, and end on its first. The lines take `count` rows, which must fit beside
-    /// it, and the spare rows right above it first.
+    /// without repainting it, and end on its first, in tmux on its last. The lines take `count` rows,
+    /// which must fit beside it, and the spare rows right above it first.
     pub(super) fn insert_above(
-        &self,
+        &mut self,
         out: &mut Vec<u8>,
         lines: &[String],
         count: usize,
@@ -219,9 +219,13 @@ impl SplitFooter {
         let used = count.min(self.spare);
         let needed = u32::from(count - used);
         // Make room under the footer first, so the inserted lines push no footer row off the screen.
-        out.extend(std::iter::repeat_n(b'\n', needed as usize));
-        out.push(b'\r');
-        csi(out, u32::from(height - 1).saturating_add(needed), 'A');
+        if self.reflow == Reflow::Tmux {
+            self.cut_apart(out, height, needed);
+        } else {
+            out.extend(std::iter::repeat_n(b'\n', needed as usize));
+            out.push(b'\r');
+            csi(out, u32::from(height - 1).saturating_add(needed), 'A');
+        }
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(&self.background);
         csi(out, needed, 'L');
@@ -236,7 +240,56 @@ impl SplitFooter {
         // at its foot, with fewer of them between the lines and the footer than are counted.
         out.extend(std::iter::repeat_n(b'\n', usize::from(self.spare - used)));
         // On a screen that is shorter than it has told, the lines have taken the footer's rows.
-        bytes::reserve(out, height, false);
+        self.make_rows(out, height, false);
+    }
+
+    /// Make the footer's `height` rows from the cursor's on, at the foot of the screen with `bottom`. In
+    /// tmux it ends on the last one: going up and down once more would move rows a shorter pane has no
+    /// room for into the scrollback again.
+    pub(super) fn make_rows(&mut self, out: &mut Vec<u8>, height: u16, bottom: bool) {
+        if self.reflow != Reflow::Tmux {
+            bytes::reserve(out, height, bottom);
+            return;
+        }
+        bytes::make_rows(out, height, bottom);
+        self.cursor = Cell { row: height - 1, column: 0 };
+    }
+
+    /// Make room for `needed` rows under the footer from its last one, make each of the `height` screen
+    /// rows up from there a line of its own with only blank rows below, and end on the first of them.
+    ///
+    /// In a pane that got narrower and has not told so, rows of the footer are wrapped, and the lines
+    /// printed go among them: `height` screen rows below them hold fewer of its rows then. The next
+    /// write climbs `height` rows (see [`Self::climb`]) and would take a printed line for one of them.
+    /// tmux ends the wrap into a row where one is inserted or deleted. Where none is wrapped this
+    /// changes nothing on the screen.
+    ///
+    /// Line feeds go down: on a pane that gets shorter meanwhile another move would end early, and the
+    /// way up go too far.
+    fn cut_apart(&self, out: &mut Vec<u8>, height: u16, needed: u32) {
+        let borrowed = needed == 0 && self.spare > 0;
+        out.push(b'\r');
+        if borrowed {
+            // The row inserted for each cut would push the footer's last one off: a spare one goes there.
+            csi(out, u32::from(height), 'A');
+            out.extend_from_slice(b"\x1b[M");
+            out.extend(std::iter::repeat_n(b'\n', usize::from(height - 1)));
+        }
+        let below = if borrowed { 1 } else { needed };
+        if below > 0 {
+            // A row left there that goes on in one that is gone takes the next with it when the width
+            // changes.
+            out.push(b'\n');
+            bytes::delete_below(out);
+            out.extend(std::iter::repeat_n(b'\n', below as usize - 1));
+            csi(out, below, 'A');
+        }
+        for _ in 1..height {
+            out.extend_from_slice(b"\x1b[L\x1b[M\x1b[A");
+        }
+        if borrowed {
+            out.extend_from_slice(b"\x1b[L\n");
+        }
     }
 
     /// Erase `rows` rows from the cursor's on, which is at the start of the first and stays there.
@@ -253,6 +306,20 @@ impl SplitFooter {
     /// Whether a shorter screen drops the rows below the cursor before it scrolls.
     fn drops_rows_below_the_cursor(&self) -> bool {
         matches!(self.reflow, Reflow::Unknown | Reflow::Tmux)
+    }
+
+    /// Whether the footer takes more than a third of a screen of `rows` rows: one that gets shorter may
+    /// have no room for all of it.
+    pub(super) fn is_tall(&self, rows: u16) -> bool {
+        self.height(rows) > rows / 3
+    }
+
+    /// Whether a frame goes down with line feeds. They bring back the rows a pane that got shorter
+    /// meanwhile has dropped, so the cursor is on the row it counts as being on. Where the footer has
+    /// no room they move a part of it into the scrollback with each frame, so one that asks for the
+    /// size it is read at goes without, and tmux is probed between the others (see `probe`).
+    pub(super) fn feeds_down(&self, rows: u16) -> bool {
+        self.reflow == Reflow::Tmux && !(self.is_tall(rows) && self.asks())
     }
 
     /// Rows of a footer of `height` rows below the one the cursor rests on.
@@ -315,21 +382,48 @@ impl SplitFooter {
     /// rows above up under a cursor that stays put, as Kitty's does, and `WezTerm` moves a cursor in
     /// the first column one row up when the width changes, and what is erased from it would take
     /// the line above.
-    pub(super) fn park(&mut self, out: &mut Vec<u8>) {
+    ///
+    /// `feeds` goes down as `feeds_down` says; a write that asks nothing has to.
+    pub(super) fn park(&mut self, out: &mut Vec<u8>, feeds: bool) {
         let Some((_, rows)) = self.placed else { return };
+        if self.reflow == Reflow::Tmux && self.since.same_height() {
+            self.park_from(out, self.height(rows), feeds);
+            return;
+        }
         self.hold_last_row(out, rows);
         if self.cursor == Cell::default() {
-            // In tmux at the end of its text: a shorter screen drops the rows below the cursor, those
-            // the last row is wrapped to as well.
-            let end = self.painted.last().filter(|_| self.reflow == Reflow::Tmux);
-            let column = end.map_or(1, |row| row.written().saturating_sub(1).max(1));
-            let last = Cell { row: self.height(rows) - 1, column };
-            // A footer that waits for a complete frame shows no field the caret could be in.
-            self.cursor = self.caret.filter(|_| !self.repaint).unwrap_or(last);
+            self.cursor = self.rest_cell(self.height(rows));
             csi(out, u32::from(self.cursor.row), 'B');
             csi(out, u32::from(self.cursor.column) + 1, 'G');
         }
         self.hold_foot(out, rows);
+    }
+
+    /// The cell the cursor rests on in a footer of `height` rows.
+    fn rest_cell(&self, height: u16) -> Cell {
+        // In tmux at the end of its text: a shorter screen drops the rows below the cursor, those the
+        // last row is wrapped to as well.
+        let end = self.painted.last().filter(|_| self.reflow == Reflow::Tmux);
+        let column = end.map_or(1, |row| row.written().saturating_sub(1).max(1));
+        // A footer that waits for a complete frame shows no field the caret could be in.
+        self.caret.filter(|_| !self.repaint).unwrap_or(Cell { row: height - 1, column })
+    }
+
+    /// `park` in tmux, from the row the write has come to. Over the top it would go down twice, and a
+    /// pane that got shorter would lose the rows it has no room for to the scrollback twice.
+    pub(super) fn park_from(&mut self, out: &mut Vec<u8>, height: u16, feeds: bool) {
+        let down = self.rows_below(height);
+        if feeds {
+            out.extend(std::iter::repeat_n(b'\n', usize::from(down)));
+        } else {
+            csi(out, u32::from(down), 'B');
+        }
+        if self.painted.last().is_none_or(|row| row.written() == 0) {
+            self.mark_last_row(out, height);
+        }
+        self.cursor = self.rest_cell(height);
+        csi(out, u32::from(height - 1 - self.cursor.row), 'A');
+        csi(out, u32::from(self.cursor.column) + 1, 'G');
     }
 
     /// Write a space on the footer's last row where the frame left it blank, as one drawn with
@@ -615,6 +709,7 @@ impl SplitFooter {
         match self.placed {
             Some(_) if self.stands(size) => return,
             Some((_, old_rows)) => {
+                self.check.note_move();
                 self.resized(size);
                 let was_at_bottom = self.at_bottom;
                 self.come_down(out);
@@ -677,6 +772,7 @@ impl SplitFooter {
                     self.leave_lost_overlay(out);
                 }
                 out.extend_from_slice(b"\x1b[0m");
+                self.check.note_move();
                 bytes::start(out, height, columns, bottom);
                 self.at_bottom = bottom;
                 self.cursor = Cell::default();
