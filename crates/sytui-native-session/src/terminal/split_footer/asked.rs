@@ -520,15 +520,19 @@ impl SplitFooter {
     pub(super) fn climb(&self, out: &mut Vec<u8>, columns: u16) {
         let widths = &self.check.widths;
         let widest = widths.iter().copied().max().unwrap_or(0);
+        let mut up = 0;
+        out.push(b'\r');
         for row in (0..=usize::from(self.cursor.row)).rev() {
             let known = if widths.len() == self.painted.len() { widths.get(row) } else { None };
             let painted = self.painted.get(row).map_or(0, PaintedRow::written);
             let width = painted.max(known.copied().unwrap_or(widest));
-            bytes::to_line_start(out, usize::from(width.div_ceil(columns.max(1))));
-            if row > 0 {
-                out.extend_from_slice(b"\x1b[A");
+            if width > columns {
+                bytes::csi(out, std::mem::take(&mut up), 'A');
+                bytes::to_line_start(out, usize::from(width.div_ceil(columns.max(1))));
             }
+            up += u32::from(row > 0);
         }
+        bytes::csi(out, up, 'A');
     }
 }
 

@@ -439,6 +439,38 @@ fn check_told(inline: &mut Inline, rows: u16, widths: &[u16], what: &str) {
     }
 }
 
+/// tmux wraps the footer's rows in a narrower pane and tells the app later. The frames drawn until then
+/// take the place of all of them, or what is above stays among the printed lines.
+#[test]
+fn frames_drawn_before_the_app_hears_of_a_narrower_pane_leave_no_wrapped_row() {
+    for (height, columns) in [(2, 20), (3, 20), (5, 20), (6, 20), (2, 11), (3, 14)] {
+        for caret in [None, Some(0), Some(height - 1)] {
+            let mut inline = Inline::new(false, 30, Emulated::Tmux);
+            inline.write(6);
+            inline.set_rows(height);
+            inline.paint(height, caret);
+            inline.paint(height, caret);
+
+            inline.screen.resize(columns, ROWS);
+            for _ in 0..3 {
+                let bytes = inline.frame(height, caret);
+                inline.read(&bytes);
+            }
+            inline.resize(columns, ROWS);
+            inline.paint(height, caret);
+            inline.write(1);
+            inline.paint(height, caret);
+
+            let at = format!("{height} rows, {columns} columns, caret {caret:?}");
+            assert_eq!(names(&inline.screen), inline.written, "{at}");
+            let mut left = inline.screen.text();
+            left.retain(|row| !row.is_empty() && !inline.written.contains(row));
+            assert_eq!(left.len(), usize::from(height), "{at}: {left:#?}");
+            inline.assert_one_footer();
+        }
+    }
+}
+
 /// A reply grows in the footer while the width changes, and the app hears of each width late.
 #[test]
 fn a_footer_that_grows_while_the_width_changes_keeps_every_line() {

@@ -22,6 +22,9 @@ use crate::terminal::NativeTerminal;
 /// How long a frame waits for lines at most. They follow it within a millisecond or two.
 const LINES_WAIT_MS: u64 = 8;
 
+/// How much narrower than told a pane may be for a write to find the top of a footer it has wrapped.
+const MOST_NARROWED: u16 = 4;
+
 /// What lines and frames need to go out in one write.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Together {
@@ -70,10 +73,13 @@ impl SplitFooter {
         self.settle(&mut out, size);
         let height = self.height(size.1);
         let feeds = self.feeds_down(size.1);
-        if complete.is_some() && feeds {
-            // The frame itself brings back rows the screen has dropped.
-            bytes::to_top(&mut out, self.cursor.row);
-            self.cursor = Cell::default();
+        let wraps = complete.is_some() && self.reflow == Reflow::Tmux;
+        if wraps {
+            if !feeds {
+                // With line feeds the frame itself brings back rows the screen has dropped.
+                self.bring_back_rows(&mut out, size.1);
+            }
+            self.climb_wrapped(&mut out, size.0);
         } else {
             self.home(&mut out, size.1);
         }
@@ -81,6 +87,10 @@ impl SplitFooter {
             Some(rest) => {
                 if frame.starts_with(BEGIN_SYNCHRONIZED) {
                     out.extend_from_slice(BEGIN_SYNCHRONIZED);
+                }
+                if wraps {
+                    // Its rows were more than `height` on a pane that has wrapped them.
+                    bytes::delete_below(&mut out);
                 }
                 self.erase(&mut out, height);
                 rest
@@ -91,6 +101,14 @@ impl SplitFooter {
         let kept = self.reflow == Reflow::Tmux && self.is_tall(size.1);
         self.together.shown = complete.filter(|_| kept).map(|_| Arc::from(frame));
         out
+    }
+
+    /// Go up to the footer's first cell in tmux, also on a pane that got narrower than `columns` and has
+    /// not told so yet. The old rows are wrapped there. A way up by as many screen rows as the footer has
+    /// ends among them, and those above would be cut off from it for good once the others are drawn anew.
+    fn climb_wrapped(&mut self, out: &mut Vec<u8>, columns: u16) {
+        self.climb(out, columns / MOST_NARROWED);
+        self.cursor = Cell::default();
     }
 
     /// Draw `body`, which is `frame` without what clears the rows, from the footer's first cell on.
@@ -189,7 +207,7 @@ impl SplitFooter {
         let body = after_clear(&frame).unwrap_or_default();
         let body = body.strip_suffix(END_SYNCHRONIZED).unwrap_or(body);
         self.background = bytes::canvas(body).to_vec();
-        bytes::to_top(out, self.cursor.row);
+        self.climb_wrapped(out, size.0);
         csi(out, u32::from(self.spare), 'A');
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(&self.background);
