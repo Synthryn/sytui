@@ -2,6 +2,9 @@
  * What Kitty graphics draws, for tests and pictures. `capture` runs an app module in a private
  * pseudo-terminal that answers like Kitty, so the application takes the same route as on a real
  * one, and reads back the cells and the placed images. No terminal of the caller is touched.
+ *
+ * @packageDocumentation
+ * @beta
  */
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -27,12 +30,10 @@ import {
 } from "./testing-virtual-screen.ts";
 import { waitFor } from "./testing-wait.ts";
 
-/** @public */
 export type { VirtualCell as TerminalCell } from "./testing-virtual-screen.ts";
 
 /**
  * An image on the screen, as the terminal shows it.
- * @public
  */
 export interface CapturedImage {
   /** The first cell it stands in, from 0. */
@@ -408,7 +409,6 @@ async function present(handle: SytuiHandle): Promise<void> {
 /**
  * The captured process's side: run the entry module and answer the commands of `capture`.
  * Public only so that the program `capture` starts can reach it.
- * @public
  */
 export async function serveCapture(socketPath: string, entry: string): Promise<void> {
   const socket = createConnection(socketPath);

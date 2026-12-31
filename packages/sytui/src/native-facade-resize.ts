@@ -113,5 +113,5 @@ export function applyNativeFacadeViewport<State>(
   Object.assign(runtime.viewport, { columns, rows });
   runtime.viewportEpoch += 1n;
   if (!runtime.started) Object.assign(runtime.committedViewport, { columns, rows });
-  else runtime.source.invalidate?.("controller");
+  else runtime.source.invalidate?.();
 }

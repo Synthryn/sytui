@@ -510,7 +510,9 @@ export function useAction(commandId: string, handler: UIActionHandler): void {
   // A layout effect, so removal retires the handler inside the commit that
   // removes the component, before the next frame can route an input to it.
   React.useLayoutEffect(() => {
-    const registered = scope.register(commandId, (context) => latest.current(context));
+    const registered = scope.register(commandId, (context, interaction) =>
+      latest.current(context, interaction),
+    );
     if (!registered.ok) {
       throw new TypeError(`useAction could not register ${commandId}: ${registered.error.code}`);
     }

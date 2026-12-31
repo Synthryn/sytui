@@ -39,6 +39,11 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   /** Takes the focus when it mounts, if it can be focused. */
   readonly autoFocus?: boolean;
   readonly tabIndex?: number;
+  /**
+   * `true`: the element can take the focus and is a Tab stop, unless `tabIndex={-1}`. `false`: it
+   * never takes the focus, also with a press handler or `tabIndex={0}`; a click still presses it.
+   */
+  readonly focusable?: boolean;
   /** `false`: a click activates the element but leaves focus where it was; Tab still reaches it. */
   readonly pointerFocus?: boolean;
   /** Grow the pointer hit area to at least this many CSS px each way, without changing layout or drawing; a sibling's visible bounds still win. */
@@ -72,6 +77,11 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly [name: `data-${string}`]: string | number | boolean | undefined;
   /** A press: a click, or Enter or Space on the focused element. */
   readonly onClick?: (event: DirectPressEvent) => void;
+  /**
+   * The same press under the name components use. With both, each runs once with the same event,
+   * `onClick` first.
+   */
+  readonly onPress?: (event: DirectPressEvent) => void;
   readonly onKeyDown?: (event: DirectKeyEvent) => void;
   readonly onKeyUp?: (event: DirectKeyEvent) => void;
   /** Like `onKeyDown`/`onKeyUp`, on the way down to the focused element, before theirs. */

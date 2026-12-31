@@ -63,10 +63,20 @@ features are capability-gated and fall back to classic input.
 
 ## Compatibility
 
+Every export of an entry point has a release level. It is stated in the entry file, in the API
+report beside each entry point, and on an export that differs from its entry point in that
+export's doc comment and beside its name in the report.
+
+- `@public` (the root, `jsx-runtime`, `jsx-dev-runtime`, `testing`): covered by the rules below. A
+  removal or an incompatible change is listed under Breaking in the changelog, with how to move.
+- `@beta` (`testing/pixels`, `bundler`, `lint`, `starter`): may change or go in any release,
+  without a `@deprecated` release first. The changelog still names the change.
+
 - The public API is what an entry point of the package exports, listed in
   [Public names](exports.md). Anything else, including a path into `dist`, may change at any time.
 - The types behind those names are kept in `packages/sytui/api-report.txt`. `pnpm run api:check`, a
-  part of every check tier, fails when a build differs from it, so no signature changes unseen.
+  part of every check tier, fails when a build differs from it, so no signature changes unseen, and
+  when an entry point states no release level.
 - The components follow the names and props of React Aria Components 1.23.0. Their behaviour is
   compared with traces recorded from that version, and their state comes from `react-stately` 3.51.0.
   A newer React Aria version is taken up in a release that says so here; not every component or prop

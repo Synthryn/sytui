@@ -337,8 +337,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "compileKeymap",
     "compileTailwindSnapshot",
     "componentThemeCss",
-    "createSourceScheduler",
-    "createSourceTransactionScheduler",
+    "composeRenderProps",
     "createSytuiExternalEditorAdapter",
     "createSytuiFailureDiagnostic",
     "createThemeCompiler",
@@ -432,12 +431,24 @@ const REMOVED_SOURCE_FACADE_EXPORTS = Object.freeze([
   "createSytuiRenderRoot",
   "projectSytuiCellFrame",
   "projectSytuiCellFrameWindow",
+  "createSourceScheduler",
+  "createSourceTransactionScheduler",
 ]);
 const REMOVED_SOURCE_FACADE_TYPES = Object.freeze([
   "SytuiAppSource",
   "SytuiAppSourceOptions",
   "SytuiSourceRender",
   "SytuiStaticSource",
+  "SourceTransaction",
+  "SourceTransactionScheduler",
+  "SytuiSourceChange",
+  "SytuiSourceChangeKind",
+  "SytuiSourceCommit",
+  "SytuiSourceScheduler",
+  "SytuiSourceSchedulerOptions",
+  "SytuiSourceTransaction",
+  "SytuiMeasuredScroll",
+  "SytuiMeasuredScrollLookup",
 ]);
 
 test("compiled facade does not expose the removed source application entry points", () => {

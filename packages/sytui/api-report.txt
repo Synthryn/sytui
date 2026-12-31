@@ -1,6 +1,6 @@
 # Public API of @synthryn/sytui. Generated: `pnpm run api:write`.
 
-## @synthryn/sytui
+## @synthryn/sytui (@public)
 
 AppControls
 AppRenderContext
@@ -529,8 +529,6 @@ SliderTrackProps
 SliderTrackRenderProps
 SlottedContextValue
 SlottedValue
-SourceTransaction
-SourceTransactionScheduler
 SpacingDensity
 Spinner
 SpinnerProps
@@ -687,8 +685,6 @@ SytuiKeymapLegendRoute
 SytuiKeymapTimeoutProfile
 SytuiLayoutGrid
 SytuiLoggingConfig
-SytuiMeasuredScroll
-SytuiMeasuredScrollLookup
 SytuiMouseCapturePolicy
 SytuiMultiplexer
 SytuiNativeOnlyRenderOutput
@@ -737,12 +733,6 @@ SytuiSceneRenderCommandTarget
 SytuiSceneRenderParent
 SytuiSequenceReceipt
 SytuiSignalPolicy
-SytuiSourceChange
-SytuiSourceChangeKind
-SytuiSourceCommit
-SytuiSourceScheduler
-SytuiSourceSchedulerOptions
-SytuiSourceTransaction
 SytuiStepReceipt
 SytuiStrings
 SytuiStyleAttribute
@@ -907,12 +897,12 @@ TreeItemProps
 TreeItemRenderProps
 TreeProps
 TreeRenderProps
-UIActionContext: UIActionContext (2)
-UIActionHandler: UIActionHandler (2)
-UIChild: UIChild (2)
+UIActionContext
+UIActionHandler
+UIChild
 UIComponent
 UIElement
-UIViewport: UIViewport (2)
+UIViewport
 UseFieldProps
 UseFocusRingProps
 UseFocusableProps
@@ -947,10 +937,9 @@ cn
 compileKeymap
 compileTailwindSnapshot
 componentThemeCss
+composeRenderProps
 createCapabilityInspection
 createNativeVectorGraphicsEvidenceSource
-createSourceScheduler
-createSourceTransactionScheduler
 createSytuiExternalEditorAdapter
 createSytuiFailureDiagnostic
 createThemeCompiler
@@ -1020,7 +1009,7 @@ useThemeScope
 useVirtualCollection
 variants
 
-## @synthryn/sytui/starter
+## @synthryn/sytui/starter (@beta)
 
 SytuiStarterError
 SytuiStarterErrorCode
@@ -1031,7 +1020,7 @@ createSytuiStarter
 generateSytuiStarter
 parseStarterTemplate
 
-## @synthryn/sytui/testing
+## @synthryn/sytui/testing (@public)
 
 PointerAction
 PointerButton
@@ -1053,7 +1042,7 @@ expectUsable
 render
 waitFor
 
-## @synthryn/sytui/testing/pixels
+## @synthryn/sytui/testing/pixels (@beta)
 
 CaptureOptions
 CaptureSession
@@ -1068,18 +1057,18 @@ diffPixels
 pixelGolden
 serveCapture
 
-## @synthryn/sytui/bundler
+## @synthryn/sytui/bundler (@beta)
 
 writeRuntimeAssets
 
-## @synthryn/sytui/lint
+## @synthryn/sytui/lint (@beta)
 
 SytuiLintPlugin
 SytuiLintThemeOptions
 createPlugin
 default: plugin
 
-## @synthryn/sytui/jsx-runtime
+## @synthryn/sytui/jsx-runtime (@public)
 
 Fragment: import { Fragment } from "react/jsx-runtime"
 JSX
@@ -1087,7 +1076,7 @@ ReactIntrinsicProps
 jsx: import { jsx } from "react/jsx-runtime"
 jsxs: import { jsxs } from "react/jsx-runtime"
 
-## @synthryn/sytui/jsx-dev-runtime
+## @synthryn/sytui/jsx-dev-runtime (@public)
 
 Fragment: import { Fragment } from "react/jsx-dev-runtime"
 JSX
@@ -3992,6 +3981,7 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
     readonly disabled?: boolean;
     readonly autoFocus?: boolean;
     readonly tabIndex?: number;
+    readonly focusable?: boolean;
     readonly pointerFocus?: boolean;
     readonly hitSlop?: number;
     readonly role?: string;
@@ -4019,6 +4009,7 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
     readonly [name: `aria-${string}`]: string | number | boolean | undefined;
     readonly [name: `data-${string}`]: string | number | boolean | undefined;
     readonly onClick?: (event: DirectPressEvent) => void;
+    readonly onPress?: (event: DirectPressEvent) => void;
     readonly onKeyDown?: (event: DirectKeyEvent) => void;
     readonly onKeyUp?: (event: DirectKeyEvent) => void;
     readonly onKeyDownCapture?: (event: DirectKeyEvent) => void;
@@ -6694,15 +6685,8 @@ export interface Rect {
 }
 
 ### RenderContext
-export interface RenderContext extends JsxRenderContext {
-    readonly viewport: UIViewport;
-    readonly measuredScrollFor?: SytuiMeasuredScrollLookup;
-}
-
-### RenderContext (2)
 export interface RenderContext {
     readonly viewport: UIViewport;
-    readonly measuredScrollFor?: UIMeasuredScrollLookup;
     readonly requestFocus?: (target: bigint | string) => void;
     readonly textWrap?: TextWrapProvider;
     readonly markup?: MarkupProvider;
@@ -7558,12 +7542,6 @@ export interface SlottedValue<Value> {
 
 ### SnapshotOptions
 type SnapshotOptions = Omit<TailwindCompilerOptions, "snapshot">;
-
-### SourceTransaction
-export type SourceTransaction = SytuiSourceTransaction;
-
-### SourceTransactionScheduler
-export type SourceTransactionScheduler = SytuiSourceScheduler;
 
 ### SpacingDensity
 export type SpacingDensity = "floor" | "nearest" | "up";
@@ -9237,15 +9215,6 @@ export interface SytuiLoggingConfig {
     readonly file?: string;
 }
 
-### SytuiMeasuredScroll
-export interface SytuiMeasuredScroll {
-    readonly commit: NativeAppliedCommit;
-    readonly target: NativeGeometryTarget;
-}
-
-### SytuiMeasuredScrollLookup
-export type SytuiMeasuredScrollLookup = (publicNodeId: string) => SytuiMeasuredScroll | null;
-
 ### SytuiMouseCapturePolicy
 export type SytuiMouseCapturePolicy = "auto" | "capture" | "passthrough";
 
@@ -9454,7 +9423,6 @@ export type SytuiReceivedFile = Readonly<{
 export interface SytuiRenderContext {
     readonly events: readonly SytuiInteractionReceipt[];
     readonly interaction: SytuiInteractionSnapshot;
-    readonly measuredScrollFor?: PublicTypes.SytuiMeasuredScrollLookup;
     readonly previousFrame: PublicTypes.SytuiCellFrame | null;
     readonly reason: SytuiRenderReason;
     readonly width?: number;
@@ -9579,54 +9547,6 @@ export type SytuiSequenceReceipt = Readonly<{
 
 ### SytuiSignalPolicy
 export type SytuiSignalPolicy = "owned" | "caller";
-
-### SytuiSourceChange
-export interface SytuiSourceChange {
-    readonly kind: SytuiSourceChangeKind;
-    readonly source?: string;
-}
-
-### SytuiSourceChangeKind
-export type SytuiSourceChangeKind = "controller" | "local-action" | "source" | "stream";
-
-### SytuiSourceCommit
-export interface SytuiSourceCommit {
-    readonly revision: bigint;
-    readonly changes: readonly SytuiSourceChange[];
-}
-
-### SytuiSourceScheduler
-export interface SytuiSourceScheduler {
-    readonly disposed: boolean;
-    readonly pending: boolean;
-    readonly revision: bigint;
-    beginTransaction(onCancel?: () => void): SytuiSourceTransaction;
-    transaction<Value>(run: () => Value): Value;
-    runTransaction<Value>(run: () => Value): Value;
-    batch<Value>(run: () => Value): Value;
-    invalidate(change?: SytuiSourceChange | SytuiSourceChangeKind): void;
-    flush(): SytuiSourceCommit | null;
-    subscribe(listener: (commit: SytuiSourceCommit) => void): () => void;
-    whenIdle(): Promise<void>;
-    dispose(): void;
-}
-
-### SytuiSourceSchedulerOptions
-export interface SytuiSourceSchedulerOptions {
-    readonly defer?: "microtask" | "sync";
-    readonly maxChanges?: number;
-    readonly onDeferredError?: (cause: unknown) => void;
-}
-
-### SytuiSourceTransaction
-export interface SytuiSourceTransaction {
-    readonly id: bigint;
-    readonly depth: number;
-    readonly active: boolean;
-    commit(): SytuiSourceCommit | null;
-    cancel(): void;
-    rollback(): void;
-}
 
 ### SytuiStarterError
 export declare class SytuiStarterError extends Error {
@@ -9757,9 +9677,6 @@ type SytuiStyleStateVariantPrefix = "focus" | "focus-within" | "hover" | "select
 
 ### SytuiStyleTokenName
 export type SytuiStyleTokenName = "default" | "canvas" | "surface" | "raised" | "text" | "muted" | "heading" | "accent" | "focus" | "selection" | "border" | "success" | "warning" | "danger";
-
-### SytuiStyleTokenName (2)
-type SytuiStyleTokenName = "default" | "canvas" | "surface" | "raised" | "text" | "muted" | "heading" | "accent" | "focus" | "selection" | "border" | "success" | "warning" | "danger";
 
 ### SytuiStyleUtilityToken
 export type SytuiStyleUtilityToken<TokenName extends string = SytuiStyleTokenName> = StyleUtilityLeaf<TokenName> | `${StyleUtilityVariantPrefix}:${StyleUtilityLeaf<TokenName>}` | `${SytuiStyleUtilityVariantPair}:${StyleUtilityLeaf<TokenName>}` | `${SytuiStyleNamedVariantPrefix}:${StyleUtilityLeaf<TokenName>}`;
@@ -9947,12 +9864,10 @@ export interface SytuiTransactionReceipt<Value> {
 export type SytuiTransactionRollbackOutcome = "completed" | "failed" | "not-requested" | "unavailable";
 
 ### SytuiUIElementKind
-export type SytuiUIElementKind = "custom-surface" | "fragment" | "input" | "overlay" | "portal" | "scroll-area" | "text" | "view";
+export type SytuiUIElementKind = UIElementKind;
 
 ### SytuiUIPropValue
-export type SytuiUIPropValue = boolean | bigint | null | number | string | Uint8Array | readonly SytuiUIPropValue[] | Readonly<{
-    readonly [key: string]: SytuiUIPropValue;
-}>;
+export type SytuiUIPropValue = UIPropValue;
 
 ### SytuiUint64String
 export type SytuiUint64String = string;
@@ -11133,21 +11048,6 @@ export interface UIActionContext {
     readonly actionId: string;
     readonly commandId: string;
     readonly inputRoute: "keyboard" | "pointer" | "programmatic";
-    readonly key?: string;
-    readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
-    readonly sequence?: readonly KeyStroke[];
-    readonly gesture?: "activate" | "context" | "drag" | "scroll";
-    readonly button?: "auxiliary" | "primary" | "secondary" | null;
-    readonly link?: UIActionLinkMetadata;
-    readonly pointer?: UIPointerActionMetadata;
-}
-
-### UIActionContext (2)
-export interface UIActionContext {
-    readonly nodeId: string;
-    readonly actionId: string;
-    readonly commandId: string;
-    readonly inputRoute: "keyboard" | "pointer" | "programmatic";
     readonly signal?: AbortSignal;
     readonly key?: string;
     readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
@@ -11164,7 +11064,7 @@ export interface UIActionDispatch {
     readonly actionId: string;
     readonly commandId: string;
     readonly inputRoute: "keyboard" | "pointer" | "programmatic";
-    readonly link?: UIActionLinkMetadata;
+    readonly link?: SytuiActionLinkMetadata;
 }
 
 ### UIActionError
@@ -11181,9 +11081,6 @@ export interface UIActionError {
 export type UIActionErrorCode = "action-handler-failed" | "action-handler-missing" | "action-invalid-input" | "action-limit-exceeded" | "action-not-found" | "action-disabled";
 
 ### UIActionHandler
-export type UIActionHandler = (context: UIActionContext) => void | Promise<void>;
-
-### UIActionHandler (2)
 export type UIActionHandler = (context: UIActionContext, interaction?: SytuiInteractionContext) => void | Promise<void>;
 
 ### UIActionInput
@@ -11196,7 +11093,7 @@ export type UIActionInput = Readonly<{
     readonly kind: "pointer";
     readonly gesture: "activate" | "context" | "drag" | "scroll";
     readonly button?: "auxiliary" | "primary" | "secondary" | null;
-    readonly pointer?: UIPointerActionMetadata;
+    readonly pointer?: SytuiActionPointerMetadata;
 }> | Readonly<{
     readonly kind: "programmatic";
     readonly commandId: string;
@@ -11204,12 +11101,6 @@ export type UIActionInput = Readonly<{
 
 ### UIActionKey
 type UIActionKey = string | KeyStroke;
-
-### UIActionLinkMetadata
-export interface UIActionLinkMetadata {
-    readonly uri: string;
-    readonly display: string;
-}
 
 ### UIActionRegistrationLease
 export interface UIActionRegistrationLease {
@@ -11251,9 +11142,6 @@ export type UIActionResult<Value> = Readonly<{
 ### UIChild
 export type UIChild = UIElement | boolean | null | number | string | bigint | readonly UIChild[];
 
-### UIChild (2)
-export type UIChild = UIElement | boolean | null | number | string | bigint | readonly UIChild[];
-
 ### UICommonProps
 export interface UICommonProps {
     readonly children?: UIChild;
@@ -11270,16 +11158,6 @@ export interface UICommonProps {
 export type UIComponent<Props extends object = object> = (props: Props) => UIElement;
 
 ### UIElement
-export interface UIElement {
-    readonly kind: SytuiUIElementKind;
-    readonly key: string | null;
-    readonly props: Readonly<{
-        readonly [key: string]: SytuiUIPropValue;
-    }>;
-    readonly children: readonly UIElement[];
-}
-
-### UIElement (2)
 export interface UIElement {
     readonly kind: UIElementKind;
     readonly key: string | null;
@@ -11358,70 +11236,6 @@ export type UILifecycleMotionPhase = UIStyle | Readonly<{
     readonly style: UIStyle;
 }>;
 
-### UIMeasuredScroll
-export interface UIMeasuredScroll {
-    readonly commit: UIMeasuredScrollCommit;
-    readonly target: UIMeasuredScrollTarget;
-}
-
-### UIMeasuredScrollCommit
-export interface UIMeasuredScrollCommit {
-    readonly transaction: string;
-    readonly sessionGeneration: string;
-    readonly sceneRevision: string;
-    readonly rootEpoch: string;
-    readonly columns: number;
-    readonly rows: number;
-    readonly geometry?: Readonly<{
-        readonly witness?: Readonly<{
-            readonly transaction: string;
-            readonly sessionGeneration: string;
-            readonly sceneRevision: string;
-            readonly rootEpoch: string;
-            readonly columns: number;
-            readonly rows: number;
-        }>;
-        readonly placements: readonly Readonly<{
-            readonly node: string;
-            readonly generation: string;
-            readonly nativeNode: string;
-            readonly owner?: string | null;
-            readonly nativeOwner?: string | null;
-            readonly visible?: boolean;
-            readonly isOverlay?: boolean;
-            readonly rect?: Readonly<{
-                readonly row?: number;
-                readonly height: number;
-            }>;
-            readonly contentRect: Readonly<{
-                readonly row?: number;
-                readonly height: number;
-            }>;
-            readonly scrollExtent: Readonly<{
-                readonly height: number;
-            }>;
-            readonly scrollOffset: Readonly<{
-                readonly rows: number;
-            }>;
-            readonly visibleChildAnchor?: Readonly<{
-                readonly child: UIMeasuredScrollTarget;
-                readonly intraChildRow: number;
-                readonly viewportRow: number;
-            }> | null;
-        }>[];
-    }>;
-}
-
-### UIMeasuredScrollLookup
-export type UIMeasuredScrollLookup = (publicNodeId: string) => UIMeasuredScroll | null;
-
-### UIMeasuredScrollTarget
-export interface UIMeasuredScrollTarget {
-    readonly node: string;
-    readonly generation: string;
-    readonly nativeNode: string;
-}
-
 ### UIPaintStyle
 export interface UIPaintStyle {
     readonly foreground?: string;
@@ -11433,31 +11247,6 @@ export interface UIPaintStyle {
     readonly gradient?: StyleGradient;
     readonly shadow?: StyleShadow;
     readonly opacity?: number;
-}
-
-### UIPointerActionMetadata
-export interface UIPointerActionMetadata {
-    readonly phase: "cancel" | "move" | "press" | "release" | "wheel";
-    readonly x: number;
-    readonly y: number;
-    readonly dx: number;
-    readonly dy: number;
-    readonly deltaColumn?: number;
-    readonly deltaRow?: number;
-    readonly axis?: "both" | "horizontal" | "none" | "vertical";
-    readonly modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
-    readonly pointerId?: number;
-    readonly device?: "mouse" | "pen" | "touch" | "trackpad" | "unknown";
-    readonly isPrimary?: boolean;
-    readonly contactCount?: number;
-    readonly contactPolicy?: "multi-contact" | "single-primary";
-    readonly wheel?: Readonly<{
-        readonly axis: "both" | "horizontal" | "none" | "vertical";
-        readonly direction: "down" | "left" | "right" | "up";
-        readonly delta: number;
-        readonly deltaColumn: number;
-        readonly deltaRow: number;
-    }>;
 }
 
 ### UIPointerRoute
@@ -11526,12 +11315,6 @@ export interface UIStylePatch {
 export type UIThemeGlyphName = "horizontal" | "vertical" | "corner" | "bullet" | "border" | "selection" | (string & Record<never, never>);
 
 ### UIViewport
-export interface UIViewport {
-    readonly columns: number;
-    readonly rows: number;
-}
-
-### UIViewport (2)
 export interface UIViewport {
     readonly columns: number;
     readonly rows: number;
@@ -11873,6 +11656,9 @@ export declare function compileTailwindSnapshot(options: SnapshotOptions, classe
 ### componentThemeCss
 export declare function componentThemeCss(overrides?: Readonly<Partial<Record<`--color-${ComponentToken}`, string>>>): string;
 
+### composeRenderProps
+export declare function composeRenderProps<T, U, V extends T>(value: T extends unknown ? T | ((renderProps: U) => V) : never, wrap: (prevValue: T, renderProps: U) => V): (renderProps: U) => V;
+
 ### createCapabilityInspection
 export declare function createCapabilityInspection(ledger: CapabilityLedgerLike, imageRecord?: (snapshot: CapabilityLedgerSnapshotLike) => SytuiCapabilityRecord, subscribeImages?: (listener: () => void) => () => void, readTerminalReplies?: () => SytuiTerminalReplies | null, readDrawnRoute?: () => DrawnRoute | null): SytuiCapabilityInspection;
 
@@ -11889,12 +11675,6 @@ export declare function createNativeVectorGraphicsEvidenceSource(ledger: Capabil
 
 ### createPlugin
 export declare function createPlugin(options?: SytuiLintThemeOptions): Promise<SytuiLintPlugin>;
-
-### createSourceScheduler
-export declare function createSourceScheduler(options?: SytuiSourceSchedulerOptions): SytuiSourceScheduler;
-
-### createSourceTransactionScheduler
-export declare const createSourceTransactionScheduler: typeof createSourceScheduler;
 
 ### createSytuiExternalEditorAdapter
 export declare function createSytuiExternalEditorAdapter(handoff: SytuiExternalEditorHandoff, options?: SytuiExternalEditorAdapterOptions): SytuiExternalEditorAdapter;

@@ -89,13 +89,13 @@ export function createDirectEnvironment(options: DirectEnvironmentOptions = {}):
       return;
     }
     const entry: Owned = { handler, lease: null };
-    const wrapper: UIActionHandler = async (context) => {
+    const wrapper: UIActionHandler = async (context, interaction) => {
       if (disposed || owned.get(commandId) !== entry) {
         throw new TypeError("the action's component is no longer mounted");
       }
       let pending: Promise<void> = Promise.resolve();
       flushSync(() => {
-        pending = Promise.resolve(entry.handler(context));
+        pending = Promise.resolve(entry.handler(context, interaction));
       });
       await pending;
       if (root !== null) {

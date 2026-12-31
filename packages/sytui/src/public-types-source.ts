@@ -1,111 +1,15 @@
-import type { NativeAppliedCommit, NativeGeometryTarget } from "./host/index.ts";
-import type { RenderContext as JsxRenderContext } from "./jsx/index.ts";
+import type { UIElement, UIElementKind, UIPropValue } from "./jsx/index.ts";
 
-/** Host-neutral terminal viewport supplied to source renders. */
-export interface UIViewport {
-  readonly columns: number;
-  readonly rows: number;
-}
+export type {
+  AppRenderContext,
+  RenderContext,
+  UIChild,
+  UIElement,
+  UIViewport,
+} from "./jsx/index.ts";
 
-/** One accepted native scroll witness and its generation-bound owner target. */
-export interface SytuiMeasuredScroll {
-  readonly commit: NativeAppliedCommit;
-  readonly target: NativeGeometryTarget;
-}
-
-/** Resolve measured scroll geometry for one canonical public decimal node id. */
-export type SytuiMeasuredScrollLookup = (publicNodeId: string) => SytuiMeasuredScroll | null;
-
-/**
- * Context supplied to high-level source renders. It extends the host-neutral
- * `@synthryn/sytui/jsx` context with the applied-commit types, so `useRenderContext()`
- * from the React layer and a source `render` read the same fields.
- */
-export interface RenderContext extends JsxRenderContext {
-  readonly viewport: UIViewport;
-  /**
-   * Rust-applied scroll geometry from the latest accepted commit, resolved when
-   * called; `null` until a commit matching the render's viewport and scene exists.
-   */
-  readonly measuredScrollFor?: SytuiMeasuredScrollLookup;
-}
-
-export type AppRenderContext = RenderContext;
-
-export type SytuiUIElementKind =
-  | "custom-surface"
-  | "fragment"
-  | "input"
-  | "overlay"
-  | "portal"
-  | "scroll-area"
-  | "text"
-  | "view";
-export type SytuiUIPropValue =
-  | boolean
-  | bigint
-  | null
-  | number
-  | string
-  | Uint8Array
-  | readonly SytuiUIPropValue[]
-  | Readonly<{ readonly [key: string]: SytuiUIPropValue }>;
-
-/** Child values accepted by facade-owned components before JSX normalization. */
-export type UIChild = UIElement | boolean | null | number | string | bigint | readonly UIChild[];
-
-/** Immutable element shape accepted by the facade's TSX and source APIs. */
-export interface UIElement {
-  readonly kind: SytuiUIElementKind;
-  readonly key: string | null;
-  readonly props: Readonly<{ readonly [key: string]: SytuiUIPropValue }>;
-  readonly children: readonly UIElement[];
-}
+export type SytuiUIElementKind = UIElementKind;
+export type SytuiUIPropValue = UIPropValue;
 
 /** Typed component authoring function for custom facade-owned components. */
 export type UIComponent<Props extends object = object> = (props: Props) => UIElement;
-
-/** The bounded origin of one source scheduler invalidation. */
-export type SytuiSourceChangeKind = "controller" | "local-action" | "source" | "stream";
-
-/** One coalesced source change carried by an explicit commit. */
-export interface SytuiSourceChange {
-  readonly kind: SytuiSourceChangeKind;
-  /** Optional stable source identity used to coalesce independent bridges. */
-  readonly source?: string;
-}
-
-/** One published source invalidation commit. */
-export interface SytuiSourceCommit {
-  readonly revision: bigint;
-  readonly changes: readonly SytuiSourceChange[];
-}
-
-/** Handle for one nested source transaction. */
-export interface SytuiSourceTransaction {
-  readonly id: bigint;
-  readonly depth: number;
-  readonly active: boolean;
-  commit(): SytuiSourceCommit | null;
-  cancel(): void;
-  /** Alias for `cancel`. */
-  rollback(): void;
-}
-
-/** The bounded invalidation scheduler of one source bridge. */
-export interface SytuiSourceScheduler {
-  readonly disposed: boolean;
-  readonly pending: boolean;
-  readonly revision: bigint;
-  beginTransaction(onCancel?: () => void): SytuiSourceTransaction;
-  transaction<Value>(run: () => Value): Value;
-  /** Alias for `transaction`. */
-  runTransaction<Value>(run: () => Value): Value;
-  /** Alias for `transaction`. */
-  batch<Value>(run: () => Value): Value;
-  invalidate(change?: SytuiSourceChange | SytuiSourceChangeKind): void;
-  flush(): SytuiSourceCommit | null;
-  subscribe(listener: (commit: SytuiSourceCommit) => void): () => void;
-  whenIdle(): Promise<void>;
-  dispose(): void;
-}

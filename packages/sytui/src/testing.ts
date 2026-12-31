@@ -1,3 +1,9 @@
+/**
+ * `@synthryn/sytui/testing`: render an app in memory and drive it.
+ *
+ * @packageDocumentation
+ * @public
+ */
 import { stripVTControlCharacters } from "node:util";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { createAppServices } from "./app-services.ts";

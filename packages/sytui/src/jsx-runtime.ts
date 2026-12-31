@@ -1,3 +1,9 @@
+/**
+ * The automatic JSX runtime.
+ *
+ * @packageDocumentation
+ * @public
+ */
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import type { CSSProperties, JSX as ReactJSX, Key, ReactElement, ReactNode } from "react";
 import type { CustomSurfaceProps, OverlayProps } from "./jsx/index.ts";

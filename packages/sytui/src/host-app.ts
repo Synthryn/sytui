@@ -6,6 +6,7 @@ import { FocusManager } from "./core/interaction-focus.ts";
 import { HitTester } from "./core/interaction-pointer.ts";
 import { TextSelectionController } from "./controllers/index.ts";
 import type {
+  InputInteractionArtifactSnapshot,
   InputInteractionHostOptions,
   createFacadeInteractionHost,
   NativeAppliedCommit,
@@ -50,7 +51,6 @@ import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts"
 import { withDefaultNativeSession, type CapturedRowsSink } from "./native-public-bridge.ts";
 import { observeRenderFeedback } from "./feedback-loop-source.ts";
 import { trackNativeRoot } from "./native-facade.ts";
-import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
 import { profileNativeSession } from "./profile/session.ts";
 
 type NativeResize = (columns: number, rows: number) => void;
@@ -91,17 +91,35 @@ function caretInFrame(
   }
 }
 
+/** The artifacts of the last render, read until an interaction is accepted. */
+interface RecordedArtifacts {
+  readonly artifacts: InputInteractionArtifactSnapshot | null;
+  readonly record: (artifacts: InputInteractionArtifactSnapshot | null) => void;
+}
+
+function recordedArtifacts(): RecordedArtifacts {
+  let latest: InputInteractionArtifactSnapshot | null = null;
+  return {
+    get artifacts(): InputInteractionArtifactSnapshot | null {
+      return latest;
+    },
+    record: (artifacts) => {
+      latest = artifacts ?? latest;
+    },
+  };
+}
+
 /** The app's own focus: a command routed against it is checked against the same node. */
 function routedFocus<State>(
   direct: DirectFrameHost,
   interactionState: FacadeState<State>,
-  measured: ReturnType<typeof prepareSourceAppInputs<State>>["measured"],
+  recorded: RecordedArtifacts,
 ): bigint | null {
   const published = interactionState.current?.focusedNodeId ?? null;
   const focused = direct.events.focusedNode(published);
   if (focused === published || focused === null) return focused;
   // A node the visible frame lacks (a repaint still being written) takes no input yet.
-  const artifacts = interactionState.current?.artifacts ?? measured.artifacts;
+  const artifacts = interactionState.current?.artifacts ?? recorded.artifacts;
   const id = focused.toString(10);
   return artifacts?.accessibility.nodes.some((node) => node.id === id) ? focused : published;
 }
@@ -139,7 +157,7 @@ function bindDirectHost<State>(
       // the node or were overtaken by other focus moves.
       if (app.interaction.focus(node).ok) return;
       app.interaction.focusOnPublish(node);
-      source.invalidate?.("controller");
+      source.invalidate?.();
       throw new TypeError("focus is waiting for the next publication");
     },
     blur: () => void interactionState.current?.focusNode(null),
@@ -166,17 +184,14 @@ function adoptInteraction<State>(
  * `onLayoutChange` runs after both, so handlers read the same focus on either.
  */
 function directCommit(
-  direct: DirectFrameHost | undefined,
-  measured: ReturnType<typeof createNativeMeasuredScrollContext>,
+  direct: DirectFrameHost,
   inline: InlineBridge | undefined,
-  state: FacadeState<unknown>,
+  interaction: NonNullable<FacadeState<unknown>["current"]>,
 ): {
-  readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
+  readonly onAcceptedAppliedCommit: (commit: NativeAppliedCommit | null) => void;
   readonly finishOutput?: InlineBridge["finishOutput"];
   readonly capturedRows?: CapturedRowsSink;
 } {
-  const interaction = state.current;
-  if (direct === undefined || interaction === undefined) return {};
   observeAcceptedRenderPublication(interaction, () =>
     queueMicrotask(() => direct.events.announceLayouts()),
   );
@@ -186,7 +201,6 @@ function directCommit(
   };
   return {
     onAcceptedAppliedCommit: (commit) => {
-      measured.acceptedCommitCallbacks.onAcceptedAppliedCommit(commit);
       direct.events.acceptCommit(commit, commit === null || published(commit));
       if (commit !== null) direct.profile?.applied(commit.transaction);
       direct.events.syncFocus();
@@ -318,7 +332,7 @@ function prepareSourceAppInputs<State>(
     processBoundaryExplicit,
   );
   const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
-  const measured = createNativeMeasuredScrollContext();
+  const recorded = recordedArtifacts();
   return {
     actionPolicy,
     actions,
@@ -327,7 +341,7 @@ function prepareSourceAppInputs<State>(
     configuredSource,
     explicitInputBindings,
     jobControlOptions,
-    measured,
+    recorded,
     render,
     theme,
   };
@@ -429,7 +443,7 @@ export function createSourceAppInternal<State>(
       configuredSource,
       explicitInputBindings,
       jobControlOptions,
-      measured,
+      recorded,
       render,
       theme,
     } = prepareSourceAppInputs(options, runOwnedJobControl, processBoundaryExplicit, (session) => {
@@ -449,7 +463,7 @@ export function createSourceAppInternal<State>(
       explicitInputBindings,
       keymap.current,
       interactionState,
-      measured.recordArtifacts,
+      recorded.record,
     );
     const sessionLease: { session: NativeSessionHandle | null } = { session: null };
     bindDirectHost(
@@ -468,29 +482,30 @@ export function createSourceAppInternal<State>(
       actions,
       actionPolicy,
       bindings: () => explicitInputBindings,
-      currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
-      currentFocusedNodeId: () => routedFocus(source.direct, interactionState, measured),
+      currentArtifacts: () => interactionState.current?.artifacts ?? recorded.artifacts,
+      currentFocusedNodeId: () => routedFocus(source.direct, interactionState, recorded),
       directKeys: source.direct.events,
       dimensions,
       existingInteractionOptions: materializeInteractionOptions(options),
       onHandlerError: options.onHandlerError,
       initiallyAdmitted: jobControlOptions.terminalOwnership !== "native",
       interactionLifecycle,
-      invalidate: () => source.invalidate?.("controller"),
+      invalidate: () => source.invalidate?.(),
       currentKeymap: keymap.current,
       lifecycle,
       onNativeResize: (columns, rows) => nativeResize?.(columns, rows),
       textSelection,
     });
-    adoptInteraction(interactionState, interactionAssembly.publicInteraction, source.direct);
-    const acceptedCommit = directCommit(source.direct, measured, options.inline, interactionState);
+    const interaction = interactionAssembly.publicInteraction;
+    adoptInteraction(interactionState, interaction, source.direct);
+    const acceptedCommit = directCommit(source.direct, options.inline, interaction);
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
       configuredDimensions: hasExplicitViewport(advanced, render) ? terminalDimensions : undefined,
       dimensions,
       terminalDimensions,
-      interaction: interactionAssembly.publicInteraction,
+      interaction,
       interactionLifecycle,
       interactionOptions: interactionAssembly.interactionOptions,
       interactionSurface: interactionAssembly.interactionSurface,
@@ -498,14 +513,13 @@ export function createSourceAppInternal<State>(
       lifecycle,
       jobControlOptions,
       ...assemblyCallbacks(options, assemblyState, interactionState, sessionLease),
-      ...measured.acceptedCommitCallbacks,
       ...acceptedCommit,
       ...frameObservation(
         options.onFrameAccessibility,
         source.direct,
         () => interactionState.current?.artifacts,
-        { ...measured.acceptedCommitCallbacks, ...acceptedCommit }.onAcceptedAppliedCommit,
-        interactionAssembly.publicInteraction,
+        acceptedCommit.onAcceptedAppliedCommit,
+        interaction,
         options.nativeSettings?.pixelLayout,
       ),
 

@@ -1,3 +1,9 @@
+/**
+ * `@synthryn/sytui/starter`: generate a new project.
+ *
+ * @packageDocumentation
+ * @beta
+ */
 import * as fs from "node:fs";
 import {
   starterAppSource,

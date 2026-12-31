@@ -3,22 +3,7 @@ import type {
   StyleUtilityLeaf,
   StyleUtilityVariantPrefix,
 } from "./core/style-types.ts";
-
-type SytuiStyleTokenName =
-  | "default"
-  | "canvas"
-  | "surface"
-  | "raised"
-  | "text"
-  | "muted"
-  | "heading"
-  | "accent"
-  | "focus"
-  | "selection"
-  | "border"
-  | "success"
-  | "warning"
-  | "danger";
+import type { SytuiStyleTokenName } from "./public-types-style.ts";
 
 type SytuiStyleStateVariantPrefix =
   | "focus"

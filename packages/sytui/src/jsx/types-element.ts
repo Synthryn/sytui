@@ -15,62 +15,11 @@ export type UIThemeGlyphName =
   | "selection"
   | (string & Record<never, never>);
 
+/** Host-neutral terminal viewport supplied to source renders. */
 export interface UIViewport {
   readonly columns: number;
   readonly rows: number;
 }
-
-export interface UIMeasuredScrollTarget {
-  readonly node: string;
-  readonly generation: string;
-  readonly nativeNode: string;
-}
-
-/** A host's richer commit type is assignable to this. */
-export interface UIMeasuredScrollCommit {
-  readonly transaction: string;
-  readonly sessionGeneration: string;
-  readonly sceneRevision: string;
-  readonly rootEpoch: string;
-  readonly columns: number;
-  readonly rows: number;
-  readonly geometry?: Readonly<{
-    readonly witness?: Readonly<{
-      readonly transaction: string;
-      readonly sessionGeneration: string;
-      readonly sceneRevision: string;
-      readonly rootEpoch: string;
-      readonly columns: number;
-      readonly rows: number;
-    }>;
-    readonly placements: readonly Readonly<{
-      readonly node: string;
-      readonly generation: string;
-      readonly nativeNode: string;
-      readonly owner?: string | null;
-      readonly nativeOwner?: string | null;
-      readonly visible?: boolean;
-      readonly isOverlay?: boolean;
-      readonly rect?: Readonly<{ readonly row?: number; readonly height: number }>;
-      readonly contentRect: Readonly<{ readonly row?: number; readonly height: number }>;
-      readonly scrollExtent: Readonly<{ readonly height: number }>;
-      readonly scrollOffset: Readonly<{ readonly rows: number }>;
-      readonly visibleChildAnchor?: Readonly<{
-        readonly child: UIMeasuredScrollTarget;
-        readonly intraChildRow: number;
-        readonly viewportRow: number;
-      }> | null;
-    }>[];
-  }>;
-}
-
-export interface UIMeasuredScroll {
-  readonly commit: UIMeasuredScrollCommit;
-  readonly target: UIMeasuredScrollTarget;
-}
-
-/** `publicNodeId` is the public node id in decimal. */
-export type UIMeasuredScrollLookup = (publicNodeId: string) => UIMeasuredScroll | null;
 
 /**
  * Reads the content width, in cells, that the renderer's layout placed for each of `targets`,
@@ -84,19 +33,18 @@ export type ViewportLayoutMeasure = (
   role?: "content" | "box",
 ) => ReadonlyMap<UIElement, number>;
 
+/**
+ * The context the host renders with: what `useRenderContext()` returns and a source `render`
+ * reads.
+ */
 export interface RenderContext {
   readonly viewport: UIViewport;
   /**
-   * Rust-applied scroll geometry from the host's latest accepted commit,
-   * resolved when called; absent when the host measures nothing.
-   */
-  readonly measuredScrollFor?: UIMeasuredScrollLookup;
-  /**
    * Ask the host to focus a node when the next frame commits, if the node is
    * eligible then and the user has not moved focus since. Safe during render
-   * and in effects; the host renders a frame to apply it.
+   * and in effects; the host renders a frame to apply it. Takes the element's `id` prop or its
+   * native node id.
    */
-  /** Focuses the element with this `id` prop or native node id. */
   readonly requestFocus?: (target: bigint | string) => void;
   /**
    * Rust-canonical text wrapping from the host's native engine; absent when
@@ -180,8 +128,10 @@ export type UIPropValue =
   | readonly UIPropValue[]
   | Readonly<{ readonly [key: string]: UIPropValue }>;
 
+/** Child values accepted by facade-owned components before JSX normalization. */
 export type UIChild = UIElement | boolean | null | number | string | bigint | readonly UIChild[];
 
+/** Immutable element shape accepted by the facade's TSX and source APIs. */
 export interface UIElement {
   readonly kind: UIElementKind;
   readonly key: string | null;
