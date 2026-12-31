@@ -217,8 +217,6 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "PopoverContext",
     "ProgressBar",
     "Provider",
-    "REPEAT_DELAY_MS",
-    "REPEAT_INTERVAL_MS",
     "Radio",
     "RadioContext",
     "RadioGroup",
