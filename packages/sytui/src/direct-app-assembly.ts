@@ -118,7 +118,8 @@ export interface DirectAppAssembly {
   readonly namedByAria: (nodeId: string) => boolean;
   /** Settles once the application's Tailwind compiler exists; trees rendered before it wait for it. */
   readonly ready: Promise<void>;
-  readonly render: (element: ReactNode) => void;
+  /** `surround` adds the providers of the caller around the application's element. */
+  readonly render: (element: ReactNode, surround?: (app: ReactNode) => ReactNode) => void;
   /** Ends the React tree and releases every command; idempotent. */
   readonly unmount: () => void;
 }
@@ -374,20 +375,11 @@ function assemblyEvents(
 }
 
 /**
- * True when the element, or one reached through the first child of each, is `<StrictMode>`.
  * React double-invokes effects on the first mount only when StrictMode is outermost, and the
- * framework's providers surround the app.
+ * framework's providers surround the app: an app that is `<StrictMode>` at the top gets it there.
  */
-function asksStrict(element: ReactNode): boolean {
-  let node: unknown = element;
-  while (isValidElement<{ readonly children?: ReactNode }>(node)) {
-    if (node.type === StrictMode) return true;
-    const { children } = node.props;
-    const first: unknown = Array.isArray(children) ? children[0] : children;
-    node = first;
-  }
-  return false;
-}
+const isStrictRoot = (element: ReactNode): boolean =>
+  isValidElement(element) && element.type === StrictMode;
 
 /** Renders trees once the compiler exists and the host's first frame has named the viewport. */
 function createDeferredRenderer({
@@ -403,11 +395,11 @@ function createDeferredRenderer({
   readonly profiler: FrameProfiler | undefined;
   readonly compilers: ReturnType<typeof createCompilerSlot>;
 }) {
-  const held: { readonly element: ReactNode }[] = [];
+  const held: { readonly element: ReactNode; readonly strict: boolean }[] = [];
   // Components first render against the host's real viewport, so nothing renders before the first frame's context.
   let viewportKnown = false;
   let stopped = false;
-  const renderNow = (element: ReactNode): void =>
+  const renderNow = ({ element, strict }: (typeof held)[number]): void =>
     env.store.runRender("eager", () => {
       // Under `sytui dev` a throw shows on screen instead of ending the app.
       const shownElement = environmentValue("SYTUI_DEV") === "1" ? devRoot(element) : element;
@@ -419,12 +411,12 @@ function createDeferredRenderer({
         ),
       );
       const shown = profiler === undefined ? tree : profiledTree(tree, profiler, root);
-      root.render(asksStrict(element) ? createElement(StrictMode, null, shown) : shown);
+      root.render(strict ? createElement(StrictMode, null, shown) : shown);
     });
   const renderHeld = (): void => {
     if (!viewportKnown || !compilers.isReady()) return;
     const waiting = held.pop();
-    if (waiting !== undefined && !stopped) renderNow(waiting.element);
+    if (waiting !== undefined && !stopped) renderNow(waiting);
   };
   const ready = (async (): Promise<void> => {
     await compilers.ready();
@@ -432,9 +424,10 @@ function createDeferredRenderer({
   })();
   return {
     ready,
-    render: (element: ReactNode): void => {
-      if (compilers.isReady() && viewportKnown) renderNow(element);
-      else held[0] = { element }; // the latest element before the compiler and viewport exist wins
+    render: (element: ReactNode, strict: boolean): void => {
+      // The latest element before the compiler and viewport exist wins.
+      if (compilers.isReady() && viewportKnown) renderNow({ element, strict });
+      else held[0] = { element, strict };
     },
     onContext: (): void => {
       viewportKnown = true;
@@ -675,7 +668,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     leftOutOfTabOrder: (nodeId) => leftOutOfTabOrder(graph.resolve(BigInt(nodeId))),
     namedByAria: (nodeId) => namedByAria(graph.resolve(BigInt(nodeId))),
     ready: renderer.ready,
-    render: (element) => renderer.render(notice.wrap(element)),
+    render: (element, surround = (tree) => tree) =>
+      renderer.render(notice.wrap(surround(element)), isStrictRoot(element)),
     unmount,
   };
 }

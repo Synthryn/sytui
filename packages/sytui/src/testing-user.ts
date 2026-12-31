@@ -146,13 +146,11 @@ function keyBytes(name: string, held: readonly string[]): string {
   }
   if (name.length !== 1) throw new Error(`user.keyboard: unknown key {${name}}`);
   if (bits === 0) return name;
-  // A printable character: Ctrl makes a control code, Shift upper-cases, Alt prefixes ESC.
-  let character = name;
-  if (bits & CTRL) {
-    if (!/^[a-z]$/u.test(key))
-      throw new Error(`user.keyboard: unsupported key combination with Ctrl: {${name}}`);
-    character = String.fromCharCode(key.charCodeAt(0) - 96);
-  } else if (bits & SHIFT) character = name.toUpperCase();
+  // Ctrl goes in the CSI-u form: a control code cannot carry Shift, a sign or a digit, and Ctrl+i,
+  // Ctrl+m and Ctrl+h are the bytes of other keys.
+  if (bits & CTRL) return `\u001b[${String(key.codePointAt(0))};${String(1 + bits)}u`;
+  // A printable character: Shift upper-cases, Alt prefixes ESC.
+  const character = bits & SHIFT ? name.toUpperCase() : name;
   return bits & ALT ? `\u001b${character}` : character;
 }
 

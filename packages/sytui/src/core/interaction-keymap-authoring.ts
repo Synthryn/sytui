@@ -140,17 +140,10 @@ export function compileKeymap(
   let bindingCount = 0;
   const ids = new Set<string>();
   for (const spec of specs) {
-    if (!isKeymapCommandSpec(spec)) {
-      const raw: unknown = spec;
-      return invalidKeymap(
-        "well-formed keymap command specifications",
-        typeof raw === "object" && raw !== null && "id" in raw && typeof raw.id === "string"
-          ? raw.id
-          : describeReceived(raw),
-      );
-    }
+    const fault = commandFault(spec);
+    if (fault !== undefined) return fault;
     if (ids.has(spec.id)) {
-      return invalidKeymap("unique command identifiers", spec.id);
+      return invalidKeymap("unique command identifiers", spec.id, "give each command its own id");
     }
     ids.add(spec.id);
     const rawKeys = typeof spec.keys === "string" ? [spec.keys] : spec.keys;
@@ -266,17 +259,20 @@ function flattenKeymapInput(
       return invalidKeymap(
         "named layers with valid IDs and command arrays",
         describeReceived(layer),
+        "give each layer an id and a commands array",
       );
     }
-    if (ids.has(layer.id)) return invalidKeymap("unique named layer identifiers", layer.id);
+    if (ids.has(layer.id)) {
+      return invalidKeymap(
+        "unique named layer identifiers",
+        layer.id,
+        "give each layer its own id",
+      );
+    }
     ids.add(layer.id);
     for (const command of layer.commands) {
-      if (!isKeymapCommandSpec(command)) {
-        return invalidKeymap(
-          "well-formed keymap command specifications",
-          describeReceived(command),
-        );
-      }
+      const fault = commandFault(command);
+      if (fault !== undefined) return fault;
       if (command.layer !== undefined && command.layer !== layer.id) {
         return invalidKeymap("commands whose layer matches the containing layer", command.id);
       }
@@ -299,38 +295,54 @@ function boundedLayerLimit(value: number | undefined): number {
   return Math.min(MAX_KEYMAP_LAYERS, Math.max(1, Math.floor(value)));
 }
 
-function isKeymapCommandSpec(value: unknown): value is KeymapCommandSpec {
-  if (value === null || typeof value !== "object") return false;
-  const candidate = value as {
-    readonly id?: unknown;
-    readonly title?: unknown;
-    readonly source?: unknown;
-    readonly keys?: unknown;
-    readonly layer?: unknown;
-    readonly contextDomain?: unknown;
-    readonly focusScopeId?: unknown;
-  };
-  if (
-    typeof candidate.id !== "string" ||
-    typeof candidate.title !== "string" ||
-    !validIdentifier(candidate.id) ||
-    candidate.title.length === 0 ||
-    candidate.title.length > 256 ||
-    !isCommandSource(candidate.source) ||
-    (candidate.layer !== undefined &&
-      (typeof candidate.layer !== "string" || !validIdentifier(candidate.layer))) ||
-    (candidate.contextDomain !== undefined &&
-      (typeof candidate.contextDomain !== "string" || !validIdentifier(candidate.contextDomain))) ||
-    (candidate.focusScopeId !== undefined &&
-      candidate.focusScopeId !== null &&
-      (typeof candidate.focusScopeId !== "string" || !validIdentifier(candidate.focusScopeId)))
-  ) {
-    return false;
+const isIdentifier = (entry: unknown): boolean =>
+  typeof entry === "string" && validIdentifier(entry);
+
+/** What is wrong with a command: the field, by name, and the command it is missing from. */
+function commandFault(value: unknown): InteractionResult<never> | undefined {
+  if (value === null || typeof value !== "object") {
+    return invalidKeymap(
+      "a command with id, title, source and keys",
+      describeReceived(value),
+      "pass each command as an object",
+    );
   }
-  return (
-    typeof candidate.keys === "string" ||
-    (Array.isArray(candidate.keys) && candidate.keys.every((key) => typeof key === "string"))
-  );
+  const candidate = (field: string): unknown => Reflect.get(value, field);
+  const id = candidate("id");
+  const fault = (field: string, expected: string): InteractionResult<never> =>
+    failure(
+      errorRecord(
+        "interaction-command-invalid",
+        "interaction.keymap.parse",
+        [`${field}: ${expected}`],
+        [
+          typeof id === "string" ? id : "a command without an id",
+          `${candidate(field) === undefined ? "no" : "an unusable"} ${field}`,
+        ],
+        `give the command ${field === "id" ? "an" : "a"} ${field}`,
+      ),
+    );
+  if (!isIdentifier(id)) return fault("id", "letters, digits and @._:+/-, at most 128");
+  const title = candidate("title");
+  const keys = candidate("keys");
+  if (typeof title !== "string" || title.length === 0 || title.length > 256) {
+    return fault("title", "a text of 1 to 256 characters");
+  }
+  if (!isCommandSource(candidate("source"))) {
+    return fault("source", '"application", "focused-component" or another command source');
+  }
+  for (const field of ["layer", "contextDomain", "focusScopeId"] as const) {
+    const entry = candidate(field);
+    if (entry === undefined || (field === "focusScopeId" && entry === null)) continue;
+    if (!isIdentifier(entry)) return fault(field, "an identifier");
+  }
+  if (
+    typeof keys === "string" ||
+    (Array.isArray(keys) && keys.every((key) => typeof key === "string"))
+  ) {
+    return undefined;
+  }
+  return fault("keys", 'a key sequence such as "ctrl+s", or a list of them');
 }
 
 function isKeymapDocument(value: unknown): value is KeymapDocument {
@@ -399,14 +411,18 @@ function commandFromSpec(
   };
 }
 
-function invalidKeymap(expected: string, received: unknown): InteractionResult<never> {
+function invalidKeymap(
+  expected: string,
+  received: unknown,
+  remedy = "use a bounded key sequence such as ctrl+x ctrl+s",
+): InteractionResult<never> {
   return failure(
     errorRecord(
       "interaction-command-invalid",
       "interaction.keymap.parse",
       [expected],
       [describeReceived(received)],
-      "use a bounded key sequence such as ctrl+x ctrl+s",
+      remedy,
     ),
   );
 }

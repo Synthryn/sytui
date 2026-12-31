@@ -2,6 +2,7 @@ import { startTimer, type Timer } from "./runtime/timers.ts";
 import { fireAndReport } from "./runtime/promise-observation.ts";
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import * as nodeModule from "node:module";
 import { basename, dirname, extname, join, relative, resolve as resolvePath, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -164,7 +165,11 @@ interface BuiltApp {
 }
 
 /** Bundles TypeScript entries with esbuild; a string is why that failed. */
-export async function buildEntry(entry: string, outDirectory: string): Promise<BuiltApp | string> {
+export async function buildEntry(
+  entry: string,
+  outDirectory: string,
+  options: { readonly sourceMeta?: boolean } = {},
+): Promise<BuiltApp | string> {
   const entryDirectory = dirname(entry);
   const esbuild = await loadEsbuild(entryDirectory);
   if (esbuild === null) return `${basename(entry)} needs bundling but esbuild is not installed`;
@@ -187,6 +192,7 @@ export async function buildEntry(entry: string, outDirectory: string): Promise<B
       sourcemap: "linked",
       metafile: true,
       logLevel: "silent",
+      ...(options.sourceMeta === true ? sourceMeta() : {}),
     });
   } catch (cause: unknown) {
     return `build failed: ${buildFailureText(cause)}`;
@@ -194,6 +200,50 @@ export async function buildEntry(entry: string, outDirectory: string): Promise<B
   const metafile = isRecord(result) && isRecord(result.metafile) ? result.metafile : undefined;
   const inputs = isRecord(metafile?.inputs) ? Object.keys(metafile.inputs) : [entry];
   return { file: outfile, inputs: inputs.map((input) => resolvePath(entryDirectory, input)) };
+}
+
+const META_NAMES = {
+  "import.meta.url": "__sytuiMetaUrl",
+  "import.meta.dirname": "__sytuiMetaDirname",
+  "import.meta.filename": "__sytuiMetaFilename",
+};
+
+/** esbuild options under which every source keeps its own `import.meta`, not the bundle's. */
+function sourceMeta() {
+  return {
+    define: META_NAMES,
+    plugins: [
+      {
+        name: "sytui-source-meta",
+        setup: (build: SourceLoads) =>
+          // esbuild reads the filter as a Go expression, which has no `u` flag.
+          build.onLoad({ filter: /\.[mc]?[jt]sx?$/ }, async ({ path }) => {
+            const source = await readFile(path, "utf8");
+            if (!source.includes("import.meta")) return undefined;
+            const values = [pathToFileURL(path).href, dirname(path), path];
+            const declared = Object.values(META_NAMES)
+              .map((name, index) => `${name}=${JSON.stringify(values[index])}`)
+              .join(",");
+            // On the first line, so that the other lines keep their numbers; after a `#!` line.
+            const at = source.startsWith("#!") ? source.indexOf("\n") + 1 : 0;
+            const extension = extname(path).slice(1);
+            return {
+              contents: `${source.slice(0, at)}const ${declared};${source.slice(at)}`,
+              loader: extension.endsWith("sx") ? extension : extension.endsWith("ts") ? "ts" : "js",
+            };
+          }),
+      },
+    ],
+  };
+}
+
+interface SourceLoads {
+  readonly onLoad: (
+    options: { readonly filter: RegExp },
+    load: (args: {
+      readonly path: string;
+    }) => Promise<{ readonly contents: string; readonly loader: string } | undefined>,
+  ) => void;
 }
 
 /** True when the project installed what Fast Refresh needs and Node can hook module loading. */

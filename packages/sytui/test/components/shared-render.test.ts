@@ -2,15 +2,14 @@ import { createElement, createRef, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   chain,
-  dataAttrs,
   mergeProps,
   mergeRefs,
-  toIntrinsicProps,
   useRenderProps,
   type RenderValues,
   type ResolvedRenderProps,
   type UseRenderPropsInput,
 } from "../../src/components/shared/index.ts";
+import { dataAttrs, toIntrinsicProps } from "../../src/components/shared/props-render.ts";
 import { mount, unmountAll } from "./support.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 

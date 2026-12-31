@@ -74,8 +74,11 @@ export {
   useTerminalTitle,
 } from "./react/root-context.ts";
 export type { AppControls, AppServices, ScrollbackMark } from "./react/root-context.ts";
+/** The key of a collection's item and the set a `selectedKeys` prop holds. */
+export type { Key, Selection } from "react-stately";
 export type {
   DirectInputCutEvent,
+  DirectKeyEvent,
   DirectModifierKeys,
   DirectPasteEvent,
   DirectPointerEvent,

@@ -17,6 +17,7 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 
 const APP = new URL("./fixtures/capture-app.ts", import.meta.url);
 const { nodePty } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
+const PTY = nodePty === null ? {} : { pty: nodePty };
 
 const textOf = (screen: CapturedScreen): string =>
   screen.cells.map((line) => line.map((cell) => cell.text).join("")).join("\n");
@@ -33,7 +34,7 @@ describe.skipIf(nodePty === null || process.platform === "win32")("capture", () 
       cell: { width: 10, height: 20 },
       nodeArguments: ["--import", "tsx"],
       env: { SYTUI_TEST_SIGNAL_FILE: join(directory, "signal") },
-      ...(nodePty === null ? {} : { pty: nodePty }),
+      ...PTY,
     });
   });
   afterAll(async () => {
@@ -82,6 +83,20 @@ describe.skipIf(nodePty === null || process.platform === "win32")("capture", () 
     expect(textOf(screen)).toContain("count");
   });
 });
+
+describe.skipIf(nodePty === null || process.platform === "win32")(
+  "capture of a failing app",
+  () => {
+    it("rejects with why the application failed", async () => {
+      await expect(
+        capture(new URL("./fixtures/capture-failing-app.ts", import.meta.url), {
+          nodeArguments: ["--import", "tsx"],
+          ...PTY,
+        }),
+      ).rejects.toThrow(/invalid theme variable name: "primary"/u);
+    });
+  },
+);
 
 describe("diffPixels", () => {
   it("refuses screens of different sizes", () => {

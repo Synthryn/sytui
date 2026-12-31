@@ -62,6 +62,11 @@ features are capability-gated and fall back to classic input.
 
 ## Compatibility
 
+- The public API is what an entry point of the package exports, listed in
+  [Public names](exports.md). Anything else, including a path into `dist`, may change at any time.
+- A public name or prop that is going to be removed is marked `@deprecated`, with its replacement, in
+  a release before the one that removes it. While the package is alpha a change may skip that step;
+  the changelog then lists it under Breaking with how to move.
 - The core contract is `sytui.core:0.16`, versioned independently of the package. Branch migration
   logic on its `major.minor`, never on a package patch number.
 - Every package of a release has the same version and pins the others exactly.

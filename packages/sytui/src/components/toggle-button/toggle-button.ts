@@ -8,12 +8,14 @@ import {
   FILLED_ROW_FOCUS,
   focusRing,
   isFilledRow,
-  useControl, type ControlSize } from "../shared/control.ts";
+  useControl,
+  type ControlSize,
+} from "../shared/control.ts";
 import { HIT_SLOP } from "../shared/sizing.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
-import { usePress } from "../shared/press.ts";
+import { usePress, type NoClickProps } from "../shared/press.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -35,7 +37,7 @@ export interface ToggleButtonRenderProps extends RenderValues {
   isSelected: boolean;
 }
 
-export interface ToggleButtonProps extends RenderProps<ToggleButtonRenderProps> {
+export interface ToggleButtonProps extends RenderProps<ToggleButtonRenderProps>, NoClickProps {
   /** The key of the button in its `ToggleButtonGroup`; required there. */
   id?: string;
   isSelected?: boolean;

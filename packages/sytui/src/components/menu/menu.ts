@@ -62,7 +62,7 @@ export interface MenuRenderProps extends RenderValues {
 
 export interface MenuProps<T = object> extends ListCollectionProps<T>, ListBehaviorProps {
   id?: string;
-  /** Runs with the key of an item that is pressed (or Enter or Space) when it has an action rather than a selection. */
+  /** Runs with the key of an item that is chosen (a press, Enter or Space), also in a Menu that selects. */
   onAction?: (key: Key) => void;
   /** Asks the enclosing `MenuTrigger` to close the menu: called after an item is chosen. */
   onClose?: () => void;

@@ -3,6 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import type { PressEvent } from "./events.ts";
 import { useEvent } from "./utils.ts";
 
+/** Declares the web's `onClick` so that the type error for it names the prop that exists. */
+export interface NoClickProps {
+  /** Not a prop: a press, by pointer, Enter or Space, is `onPress`. */
+  onClick?: "SyTUI has no onClick: use onPress";
+}
+
 export interface UsePressProps {
   isDisabled?: boolean;
   onPress?: (event: PressEvent) => void;

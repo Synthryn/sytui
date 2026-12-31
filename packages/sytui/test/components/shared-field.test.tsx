@@ -4,7 +4,6 @@ import {
   FieldContext,
   Provider,
   provide,
-  createSlotContext,
   useContextProps,
   useField,
   useLabel,
@@ -13,6 +12,7 @@ import {
   type SlottedContextValue,
   type UseFieldProps,
 } from "../../src/components/shared/index.ts";
+import { createSlotContext } from "../../src/components/shared/slots.ts";
 import { Button } from "../../src/components/button/button.ts";
 import { FieldError, FieldErrorContext } from "../../src/components/field-error/field-error.ts";
 import { Label, LabelContext } from "../../src/components/label/label.ts";

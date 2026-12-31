@@ -13,7 +13,7 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { createElement, isValidElement, type FunctionComponent } from "react";
 import { processEnvironment } from "./env/env.ts";
-import { run } from "./react-app.ts";
+import { run, type SytuiHandle } from "./react-app.ts";
 import { isFunction, isRecord } from "./runtime/guards.ts";
 import { followedScreen, whenScreenSettled } from "./settled.ts";
 import { encodePng } from "./components/shared/png.ts";
@@ -386,12 +386,23 @@ function parseCommand(line: string): Command {
 }
 
 /** Publish the present state again, since a focus or pointer change is painted by a later frame. */
-async function present(): Promise<void> {
+async function publishAgain(): Promise<void> {
   const { app } = followedScreen();
   if (app === null) throw new Error("the application drew nothing: is standard output a terminal?");
   await whenScreenSettled(app);
   await app.invalidate();
   await whenScreenSettled(app);
+}
+
+/** As `publishAgain`; an application that failed reports why, not what was refused after it. */
+async function present(handle: SytuiHandle): Promise<void> {
+  try {
+    await publishAgain();
+  } catch (cause: unknown) {
+    handle.exit();
+    await handle.waitUntilExit();
+    throw cause;
+  }
 }
 
 /**
@@ -419,13 +430,14 @@ export async function serveCapture(socketPath: string, entry: string): Promise<v
   let sentinels = 0;
   let reads = 0;
   let readsSeen = 0;
+  let handle: SytuiHandle | undefined;
   await answer(async () => {
     const module: unknown = await import(entry);
     const root = isRecord(module) ? module.App : undefined;
     if (!isValidElement(root) && !isComponent(root)) {
       throw new Error(`${entry} exports no component or element named App`);
     }
-    run(isValidElement(root) ? root : createElement(root), {
+    handle = run(isValidElement(root) ? root : createElement(root), {
       interactionOptions: {
         onKey: (event) => {
           if (event.key !== SENTINEL_KEY) return false;
@@ -447,7 +459,7 @@ export async function serveCapture(socketPath: string, entry: string): Promise<v
         },
       },
     });
-    await present();
+    await present(handle);
     const observed = followedScreen().observe();
     if (observed?.renderBackend !== "kitty") {
       throw new Error("the application settled on cells: the graphics replies were not proven");
@@ -472,7 +484,7 @@ export async function serveCapture(socketPath: string, entry: string): Promise<v
           }
         });
       }
-      await present();
+      if (handle !== undefined) await present(handle);
     });
   }
 }

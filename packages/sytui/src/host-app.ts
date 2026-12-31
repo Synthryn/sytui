@@ -90,7 +90,6 @@ function caretInFrame(
   }
 }
 
-/** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */
 /** The app's own focus: a command routed against it is checked against the same node. */
 function routedFocus<State>(
   direct: DirectFrameHost,
@@ -106,6 +105,7 @@ function routedFocus<State>(
   return artifacts?.accessibility.nodes.some((node) => node.id === id) ? focused : published;
 }
 
+/** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */
 function bindDirectHost<State>(
   source: Pick<FrameSource<State>, "direct" | "invalidate">,
   interactionState: FacadeState<State>,
