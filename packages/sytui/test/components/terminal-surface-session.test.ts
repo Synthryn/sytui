@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChildSession } from "../../src/components/terminal-surface/terminal-surface-session.ts";
 import type {
@@ -134,5 +137,51 @@ describe("ChildSession reaching a child that has just ended", () => {
     t.session.write(new Uint8Array([6]));
     expect(t.onError).toHaveBeenCalledExactlyOnceWith("PTY read failed");
     expect(t.onExit).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChildSession notices", () => {
+  it("records a clipboard text the child's terminal refused", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-child-log-"));
+    const file = join(directory, "log.jsonl");
+    vi.stubEnv("SYTUI_LOG", `warn,file=${file}`);
+    const handle: ChildProcessHandle = {
+      poll: () => ({
+        state: "running",
+        changed: false,
+        exitCode: null,
+        signal: null,
+        error: null,
+        title: null,
+        clipboard: null,
+        clipboardRefused: true,
+        bells: 0,
+      }),
+      screen: () => SCREEN,
+      write: () => undefined,
+      resize: () => undefined,
+      close: () => undefined,
+    };
+    const session = new ChildSession({
+      provider: { spawn: () => handle },
+      executable: "x",
+      args: [],
+      cwd: undefined,
+      onExit: () => undefined,
+      onError: () => undefined,
+      onTitle: () => undefined,
+      onBell: () => undefined,
+      onClipboardWrite: () => undefined,
+    });
+    try {
+      session.start(40, 1);
+      await vi.waitFor(() =>
+        expect(readFileSync(file, "utf8")).toContain("sytui.terminal-surface.clipboard-refused"),
+      );
+    } finally {
+      session.dispose();
+      vi.unstubAllEnvs();
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

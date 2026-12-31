@@ -1,3 +1,4 @@
+import { logEvent } from "../../core/logging.ts";
 import {
   ChildProcessUnavailableError,
   type ChildProcessHandle,
@@ -142,6 +143,11 @@ export class ChildSession {
   #notify(status: ReturnType<ChildProcessHandle["poll"]>): void {
     if (status.title !== null) this.#options.onTitle(status.title);
     if (status.clipboard !== null) this.#options.onClipboardWrite(status.clipboard);
+    if (status.clipboardRefused === true) {
+      logEvent("warn", "sytui.terminal-surface.clipboard-refused", {
+        message: "the child asked to copy more than 1 MiB of base64; nothing was copied",
+      });
+    }
     if (status.bells > 0) this.#options.onBell();
   }
 

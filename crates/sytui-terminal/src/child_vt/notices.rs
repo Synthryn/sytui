@@ -6,6 +6,13 @@ use super::{ChildVtFeed, ChildVtParser};
 const MAX_CLIPBOARD_BYTES: usize = 1024 * 1024;
 
 impl ChildVtParser {
+    /// A title over the limit is cut there instead of dropped.
+    pub(super) fn title_is_full(&self, limit: usize) -> bool {
+        // Two bytes stay free for the terminator, which counts against the limit.
+        self.sequence_len.saturating_add(2) >= limit
+            && (self.string.starts_with(b"0;") || self.string.starts_with(b"2;"))
+    }
+
     /// Clipboard text is far longer than any other control string.
     pub(super) fn string_limit(&self) -> usize {
         if self.string.starts_with(b"52;") {
@@ -21,7 +28,12 @@ impl ChildVtParser {
         let Some((code, rest)) = split_field(&string) else { return };
         match code {
             b"0" | b"2" => {
-                let title = String::from_utf8_lossy(rest);
+                // A cut may fall inside a character; its first bytes are not part of the title.
+                let whole = match std::str::from_utf8(rest) {
+                    Err(error) if error.error_len().is_none() => &rest[..error.valid_up_to()],
+                    _ => rest,
+                };
+                let title = String::from_utf8_lossy(whole);
                 result.notices.title =
                     Some(title.chars().filter(|character| !character.is_control()).collect());
             }
@@ -135,6 +147,26 @@ mod tests {
         };
         assert_eq!(write(50_000), Some(150_000));
         assert_eq!(write(300_000), None);
+    }
+
+    #[test]
+    fn a_long_title_is_cut_and_a_dropped_clipboard_text_is_reported() {
+        let title = parse_child_vt(&[b"\x1b]0;".as_slice(), &b"a".repeat(400), b"\x07x"].concat());
+        let title = title.notices.title.unwrap_or_default();
+        assert!((200..=256).contains(&title.len()) && title.bytes().all(|byte| byte == b'a'));
+        // Two-byte characters: the cut may not leave half of one.
+        let wide = parse_child_vt(
+            &[b"\x1b]2;".as_slice(), "é".repeat(400).as_bytes(), b"\x1b\\"].concat(),
+        );
+        assert!(wide.notices.title.unwrap_or_default().chars().all(|character| character == 'é'));
+
+        let mut parser = ChildVtParser::new();
+        let mut notices = ChildVtNotices::default();
+        let bytes = [b"\x1b]52;c;".as_slice(), &b"YWFh".repeat(300_000), b"\x07"].concat();
+        for part in bytes.chunks(4096) {
+            notices.merge(parser.feed(part).notices);
+        }
+        assert!(notices.clipboard_refused && notices.clipboard.is_none());
     }
 
     #[test]

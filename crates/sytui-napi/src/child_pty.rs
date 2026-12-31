@@ -45,6 +45,8 @@ pub struct NativeChildPtyStatus {
     pub title: Option<String>,
     /// The newest text the child asked to put on the clipboard since the previous poll.
     pub clipboard: Option<String>,
+    /// The child asked to copy a text over the limit since the previous poll.
+    pub clipboard_refused: bool,
     /// How often the child rang the bell since the previous poll.
     pub bells: u32,
 }
@@ -211,6 +213,7 @@ impl NativeChildPty {
                 error: None,
                 title: None,
                 clipboard: None,
+                clipboard_refused: false,
                 bells: 0,
             });
         };
@@ -247,6 +250,7 @@ impl NativeChildPty {
                 .map(|error| error.to_string()),
             title: notices.title,
             clipboard: notices.clipboard,
+            clipboard_refused: notices.clipboard_refused,
             bells: notices.bells,
         })
     }

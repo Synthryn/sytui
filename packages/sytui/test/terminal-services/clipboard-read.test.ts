@@ -494,3 +494,28 @@ describe("clipboard permission prompt", () => {
     expect(sent.at(-1)).toContain(`:name=${b64("Notes")};`);
   });
 });
+
+describe("a clipboard read while the terminal is lent", () => {
+  it("says the terminal is away instead of asking it", async () => {
+    const sent: Uint8Array[] = [];
+    const clipboard = nativeClipboard(
+      {
+        session: {
+          writeTerminalSequence: (sequence: Uint8Array) => {
+            sent.push(sequence);
+            return Promise.resolve();
+          },
+        },
+        gate: { lent: true, write: (_send, accepted) => Promise.resolve(accepted) },
+      },
+      () => detectEnvironment({ environment: { KITTY_WINDOW_ID: "1" } }),
+    );
+
+    await expect(clipboard.read()).resolves.toMatchObject({
+      ok: false,
+      code: "SYTUI_CLIPBOARD_UNAVAILABLE",
+      message: "the terminal is lent; read the clipboard once withTerminal has settled",
+    });
+    expect(sent).toEqual([]);
+  });
+});

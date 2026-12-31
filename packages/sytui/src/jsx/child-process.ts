@@ -26,6 +26,8 @@ export interface ChildProcessStatus {
   readonly title: string | null;
   /** The newest text the child asked to put on the clipboard since the previous poll. */
   readonly clipboard: string | null;
+  /** The child asked to copy a text over the limit of 1 MiB as base64, which was dropped. */
+  readonly clipboardRefused?: boolean;
   /** How often the child rang the bell since the previous poll. */
   readonly bells: number;
 }

@@ -80,7 +80,8 @@ function sequenceFor(
       body: replace ? screenSafe(options.body ?? "") : (options.body ?? ""),
       urgency: options.urgency ?? "normal",
       always: options.always === true,
-      id: options.id ?? `sytui-${notificationCounter}`,
+      // An empty id would not join the parts of one notification, nor match a later update.
+      id: options.id || `sytui-${notificationCounter}`,
       appName: options.appName,
     },
     screen ? "\x07" : undefined,
@@ -111,10 +112,15 @@ export function nativeNotify(
     if (typeof route !== "string") return route;
     const wrap = route === "bell" ? null : passthroughFor(detected);
     // Also beside a sequence that may not arrive: Windows Terminal shows one only when a setting
-    // is on, and tmux drops it unless `allow-passthrough` is on. Neither can be read from here.
+    // is on, tmux drops it unless `allow-passthrough` is on, and a terminal nobody has checked may
+    // not read OSC 777 at all. None of this can be read from here.
+    const unchecked = route === "osc777" && detected.notifications.confidence === "unknown";
     const rings =
       audible &&
-      (route === "bell" || wrap === "tmux" || detected.terminal.value === "windows-terminal") &&
+      (route === "bell" ||
+        wrap === "tmux" ||
+        unchecked ||
+        detected.terminal.value === "windows-terminal") &&
       performance.now() - lastBell >= BELL_INTERVAL_MS;
     if (route === "bell" && !rings) return refused("rate-limited", "the bell rang a moment ago");
     let sequence: Uint8Array =

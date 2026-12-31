@@ -59,4 +59,35 @@ describe("terminal progress", () => {
     });
     expect(written).toEqual([]);
   });
+
+  it.each([
+    ["kitty(0.47.0)", true, ["\x1b]9;4;1;100\x07"]],
+    ["kitty(0.46.2)", false, []],
+  ])("shows progress in Kitty by its version reply %s: %s", async (version, set, sent) => {
+    const written: string[] = [];
+    const { terminalProgress } = nativeTerminalProgress(
+      {
+        session: {
+          writeTerminalSequence: (sequence: Uint8Array): Promise<void> => {
+            written.push(Buffer.from(sequence).toString("utf8"));
+            return Promise.resolve();
+          },
+        },
+      },
+      () =>
+        detectEnvironment({
+          environment: { TERM: "xterm-kitty" },
+          replies: {
+            version,
+            keyboardProtocol: true,
+            colorScheme: null,
+            primaryAttributes: null,
+            secondaryAttributes: null,
+            graphicsAttributes: null,
+          },
+        }),
+    );
+    expect(await terminalProgress({ value: 1 })).toMatchObject({ set });
+    expect(written).toEqual(sent);
+  });
 });
