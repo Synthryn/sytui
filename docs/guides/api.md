@@ -844,7 +844,8 @@ defaults. `SYTUI_PROFILE` also takes `file=<path>`.
 `TERM` and `COLORTERM` are always respected. `NO_COLOR` removes colour and, unless `SYTUI_RENDERER`
 is set, selects the cell renderer: pictures and pixel text are not drawn, because the Kitty route
 would still paint the authored colours of images and surfaces. Borders stay Unicode (ASCII comes from
-`styleEnvironment.ascii` or a `dumb` terminal), and a configured `colorDepth` with colour, or
+`styleEnvironment.ascii`, a `dumb` terminal, or an `LC_ALL`, `LC_CTYPE` or `LANG` that names `C`,
+`POSIX` or a character set other than UTF-8), and a configured `colorDepth` with colour, or
 `styleEnvironment.noColor: false`, keeps colour.
 
 Reduced motion and contrast come from `styleEnvironment.reducedMotion` and

@@ -138,3 +138,15 @@ export function lookupSystemPreferences(env: Environment): Promise<Preferences> 
   lookup ??= querySystemPreferences(process.platform, query).then((found) => (known = found));
   return lookup;
 }
+
+/**
+ * Whether the locale lets the terminal show Unicode. The first of `LC_ALL`, `LC_CTYPE` and `LANG`
+ * that is set declares it: another character set, `C` and `POSIX` do not; no locale at all does.
+ */
+export function localeShowsUnicode(env: Readonly<Record<string, string | undefined>>): boolean {
+  const locale = env["LC_ALL"] || env["LC_CTYPE"] || env["LANG"] || "";
+  const [name = ""] = locale.split("@", 1);
+  const charset = name.includes(".") ? name.slice(name.indexOf(".") + 1) : null;
+  if (charset === null) return name !== "C" && name !== "POSIX";
+  return /^utf-?8$/iu.test(charset);
+}
