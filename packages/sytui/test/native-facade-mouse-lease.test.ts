@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { admitNativeMessages } from "../src/host/native-messages.ts";
 import {
   InputInteractionHost,
   type NativeSessionHandle,
@@ -580,6 +581,39 @@ describe("native facade mouse mode lease", () => {
     expect(fixture.ingress.current).not.toBeNull();
     expect(session.isDisposed()).toBe(false);
     await fixture.bridge.dispose();
+  });
+
+  it("asks for and gives back the lease again while frames fill the native queue", async () => {
+    admitNativeMessages(
+      {
+        queueFull: "native pending work queue is full",
+        residentLimit: "resident limit",
+        incompleteDisposal: "incomplete disposal",
+      },
+      "/native.node",
+    );
+    const full = new Error(
+      "SYTUI_NAPI_INVALID_STATE: native pending work queue is full (4202278 > 4194304)",
+    );
+    const answer = vi
+      .fn<(request: NativeMouseModeLeaseRequest) => Promise<void>>()
+      .mockRejectedValueOnce(full)
+      .mockResolvedValueOnce()
+      .mockRejectedValueOnce(full)
+      .mockResolvedValueOnce();
+    const session = nativeSession(answer);
+    const fixture = createBridge(session);
+
+    await fixture.bridge.start();
+    await fixture.bridge.dispose();
+
+    expect(answer.mock.calls.map(([request]) => request.operation)).toEqual([
+      "acquire",
+      "acquire",
+      "release",
+      "release",
+    ]);
+    expect(session.isDisposed()).toBe(true);
   });
 
   it("keeps native output live without attaching ingress when mouse leasing is unavailable", async () => {

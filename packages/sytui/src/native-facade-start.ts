@@ -45,6 +45,7 @@ import {
   establishNativeSessionLease,
   nativeMouseModeRestoreConfirmed,
 } from "./native-session-lease.ts";
+import { isNativeBackpressure, nativeBackpressureWait } from "./host/native-backpressure.ts";
 import { isStaleGenerationRefusal } from "./host/native-stale-generation.ts";
 import { isStaleCommitRefusal } from "./host/native-stale-commit.ts";
 import type { nativeOutputContext } from "./native-facade-context.ts";
@@ -397,6 +398,19 @@ function createNativeMouseModeLease<State>(
   }
   const setMouseModeLease = session.setMouseModeLease;
   if (typeof setMouseModeLease !== "function") return Object.freeze({ kind: "unavailable" });
+  // Frames may still be on their way, and a large one can fill the queue: it drains.
+  const request = async (operation: "acquire" | "release"): Promise<void> => {
+    const backpressure = nativeBackpressureWait();
+    for (;;) {
+      try {
+        await setMouseModeLease.call(session, { operation });
+        return;
+      } catch (cause: unknown) {
+        if (!isNativeBackpressure(cause) || backpressure.expired()) throw cause;
+      }
+      await backpressure.wait();
+    }
+  };
   let releaseOperation: Promise<void> | null = null;
   let restorationConfirmed = false;
   const confirmRestoration = (): void => {
@@ -411,10 +425,8 @@ function createNativeMouseModeLease<State>(
       return Promise.resolve();
     }
     if (releaseOperation === null) {
-      const request = Promise.resolve().then(() =>
-        setMouseModeLease.call(session, { operation: "release" }),
-      );
-      releaseOperation = request.then(
+      const released = Promise.resolve().then(() => request("release"));
+      releaseOperation = released.then(
         () => {
           confirmRestoration();
           return undefined;
@@ -438,7 +450,7 @@ function createNativeMouseModeLease<State>(
       // and the worker then refuses the command. The terminal is the same one: ask again.
       for (;;) {
         try {
-          await setMouseModeLease.call(session, { operation });
+          await request(operation);
           return;
         } catch (cause: unknown) {
           // A later call asked for the opposite: repeating this one would undo it.

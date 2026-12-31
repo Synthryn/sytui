@@ -102,6 +102,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #scheduled = false;
   #initial = true;
   #latestReason: NativeOrchestratorReconcileReason = INITIAL_REASON;
+  /** Reconciliations finished so far, and a wait for the next change of that. */
+  #rounds = 0;
+  #roundEnd: PromiseWithResolvers<void> | null = null;
   #idle: Promise<void> | null = null;
   #resolveIdle: (() => void) | null = null;
   #lastError: unknown = null;
@@ -259,6 +262,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   settleDisposedSession(): void {
     this.#slice.settleDisposedSession();
   }
+  /**
+   * Settles once what was asked for by now is applied and its output written, or everything is
+   * idle. An app that keeps animating may never be idle: later frames are not waited for.
+   */
   async flush(): Promise<void> {
     if (this.#closed) {
       await this.disposeAsync();
@@ -278,16 +285,30 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       return;
     }
     this.#schedule();
-    await this.#whenSchedulerIdle();
+    await Promise.race([this.#whenSchedulerIdle(), this.#whenRequestedSettled()]);
     if (this.#closed) {
       await this.disposeAsync();
       this.#throwTerminalFailure();
-      return;
     }
-    // Drain a commit admitted by reconciliation before returning.
+  }
+  async #whenRequestedSettled(): Promise<void> {
+    await this.#settleRound();
+    // What the first round's commits brought up, such as a layout that answers a measured size.
+    await this.#settleRound();
+    // The turn that settled the last of them is over once its drain is.
     await this.#slice.wake();
-    // Drive the edge so admitted worker work cannot remain undrained.
-    await this.#slice.waitForIdle();
+  }
+  async #settleRound(): Promise<void> {
+    const last = this.#rounds + (this.#running ? 1 : 0) + (this.#pending > 0 ? 1 : 0);
+    while (this.#rounds < last && this.pending && !this.#closed) {
+      this.#roundEnd ??= Promise.withResolvers<void>();
+      await this.#roundEnd.promise;
+    }
+    await this.#admission.whenAdmittedSettled();
+  }
+  #endRound(): void {
+    this.#roundEnd?.resolve();
+    this.#roundEnd = null;
   }
   /** Joins native work and callbacks; a callback cannot join its own completion. */
   async whenIdle(): Promise<void> {
@@ -445,6 +466,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     } finally {
       if (this.#runOperation === operation) this.#runOperation = null;
       this.#running = false;
+      this.#endRound();
       this.#resolveIdleIfReady();
       if (!this.#closed && this.#pending > 0) this.#schedule();
     }
@@ -491,6 +513,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
           this.#recordError(error);
         }
       }
+      this.#rounds += 1;
+      this.#endRound();
     }
   }
   #isRecoveryPaused(): boolean {
@@ -758,6 +782,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   }
   #resolveIdleIfReady(): void {
     if (this.pending) return;
+    this.#endRound();
     this.#resolveIdle?.();
     this.#resolveIdle = null;
     this.#idle = null;
