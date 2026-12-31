@@ -175,6 +175,16 @@
       "default": "set by Windows",
       "effect": "Windows only: base directory of the default log file."
     },
+    "PATH": {
+      "values": "folders, separated by `;`",
+      "default": "set by Windows",
+      "effect": "Windows only: where a `TerminalSurface` looks for a `command` without a path. Folders that are not absolute are skipped."
+    },
+    "PATHEXT": {
+      "values": "file endings, separated by `;`",
+      "default": "set by Windows; `.COM;.EXE;.BAT;.CMD` when unset",
+      "effect": "Windows only: the endings a `TerminalSurface` tries for a `command`, in this order. Endings other than those four are skipped."
+    },
     "SSH_TTY": {
       "values": "path",
       "default": "unset",
