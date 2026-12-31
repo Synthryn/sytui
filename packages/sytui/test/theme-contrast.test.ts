@@ -9,7 +9,7 @@ import { completeTheme, THEMES } from "../../../showcase/src/theme.ts";
 import {
   SIXTEEN_CODE_FILL,
   SIXTEEN_SELECTED_FILL,
-  selectedFocusFill,
+  rowFocusFill,
 } from "../src/components/shared/lost-fills.ts";
 import { DEFAULT_COMPONENT_THEME, LIGHT_COMPONENT_THEME } from "../src/components/shared/tokens.ts";
 import {
@@ -197,8 +197,8 @@ function failingSixteenColorStates(): readonly string[] {
   return Object.entries(themes).flatMap(([theme, values]) =>
     [
       ...SIXTEEN_COLOR_CLASSES,
-      selectedFocusFill("ring", values["--color-ring"] ?? ""),
-      selectedFocusFill("sidebar-ring", values["--color-sidebar-ring"] ?? ""),
+      rowFocusFill("ring", values["--color-ring"] ?? ""),
+      rowFocusFill("sidebar-ring", values["--color-sidebar-ring"] ?? ""),
     ].flatMap((classes) =>
       unreadableStates(classes, values, drawn16).map((state) => `${theme} ${state}`),
     ),
