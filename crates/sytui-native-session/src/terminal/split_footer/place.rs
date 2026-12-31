@@ -153,18 +153,24 @@ impl SplitFooter {
             return;
         }
         let height = self.height(rows);
+        // The print took the row under the cursor, which the footer had left, for its own.
+        let rests_below = self.cursor.row + 1 >= height;
+        // After one change of the height the footer still ends at the foot.
+        let changed_once = self.since.same_width() && self.since.height_turns < 2;
+        let pushed_off =
+            (self.inserted + usize::from(height)).saturating_sub(usize::from(self.since.shortest));
         let kept = match self.reflow {
             Reflow::Tmux => false,
-            // The print took the row under the cursor, which the footer had left, for its own.
-            // After one change of the height the footer still ends at the foot.
-            Reflow::Kitty => {
-                self.cursor.row + 1 >= height
-                    || (self.since.same_width() && self.since.height_turns < 2)
+            // With one row pushed off only the one the cursor is on can be blank, and the cursor is right
+            // below the others whatever Kitty drops. The lines are above them all.
+            Reflow::Kitty if rests_below && changed_once && pushed_off == 1 => {
+                let above = self.painted.len().checked_sub(2).and_then(|row| self.painted.get(row));
+                above.is_some_and(|row| row.written() > 0)
             }
-            _ => true,
+            Reflow::Kitty => pushed_off == 0 && (rests_below || changed_once),
+            _ => pushed_off == 0,
         };
-        let fits = self.inserted + usize::from(height) <= usize::from(self.since.shortest);
-        if !kept || !fits {
+        if !kept {
             self.painted.iter_mut().for_each(PaintedRow::clear);
         }
         // Nor is it known how many of the blank rows the lines took.

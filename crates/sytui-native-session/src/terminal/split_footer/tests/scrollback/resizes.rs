@@ -791,6 +791,40 @@ fn a_print_made_for_a_height_before_the_app_is_told_leaves_no_blank_rows() {
     }
 }
 
+/// A line printed right before the screen gets as short as the footer leaves no second footer, whether
+/// Kitty reads it before or after that.
+#[test]
+fn a_kitty_that_gets_as_short_as_its_footer_after_a_print_leaves_no_second_one() {
+    for late in [false, true] {
+        for (height, rows, most) in [(8, 8, 1), (8, 9, 2), (5, 7, 3)] {
+            for lines in 1..=most {
+                let mut inline = Inline::new(false, 24, Emulated::Kitty);
+                inline.resize(79, 24);
+                inline.set_rows(height);
+                inline.paint(height, None);
+                inline.write(30);
+                inline.paint(height, None);
+                let printed: Vec<String> = (0..lines).map(|_| inline.line("item")).collect();
+                let cancel = AtomicBool::new(false);
+                inline.terminal.write_above(&printed, &cancel).expect("write above");
+                let output = inline.terminal.take_output(usize::MAX).expect("output");
+                if late {
+                    inline.screen.resize(79, rows);
+                }
+                inline.read(&output);
+                inline.resize(79, rows);
+                inline.paint(height, None);
+                inline.write(2);
+                let at = format!("late {late}, {height} on {rows} rows, {lines} lines");
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+                // Lines that were on their way push one row off the shorter screen themselves.
+                let left = doubled(&inline, usize::from(height));
+                assert!(left <= usize::from(late), "{at}: {left} rows of an old footer");
+            }
+        }
+    }
+}
+
 /// Another program wrote over the footer and left the cursor anywhere.
 #[test]
 fn a_repaint_puts_the_footer_below_what_another_program_wrote() {
