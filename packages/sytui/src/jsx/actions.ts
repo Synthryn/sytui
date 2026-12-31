@@ -19,7 +19,7 @@ import type {
   SytuiActionPointerMetadata,
   UIActionContext,
   UIActionHandler,
-} from "../public-types-input.ts";
+} from "./action-types.ts";
 
 const MAX_HANDLERS = 4_096;
 export const MAX_ACTION_LEASES = 4_096;
