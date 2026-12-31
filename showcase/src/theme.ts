@@ -16,6 +16,8 @@ const DERIVED = {
   "--color-sidebar-accent-foreground": "--color-accent-foreground",
   "--color-sidebar-border": "--color-border",
   "--color-sidebar-ring": "--color-ring",
+  "--color-code-keyword": "--color-ring",
+  "--color-code-number": "--color-warning",
 } as const satisfies Partial<Record<ComponentTokenName, ComponentTokenName>>;
 
 /** The tokens a theme sets. */

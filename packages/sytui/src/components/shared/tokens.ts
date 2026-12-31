@@ -28,6 +28,8 @@ export const COMPONENT_TOKENS = [
   "destructive-foreground",
   "success",
   "warning",
+  "code-keyword",
+  "code-number",
   "scrim",
   "chart-1",
   "chart-2",
@@ -73,6 +75,8 @@ export const DEFAULT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}
     "--color-destructive-foreground": "#18181b",
     "--color-success": "#4ade80",
     "--color-warning": "#fbbf24",
+    "--color-code-keyword": "#a5b4fc",
+    "--color-code-number": "#5eead4",
     "--color-scrim": "#000000cc",
     "--color-chart-1": "#5b5bf0",
     "--color-chart-2": "#4ade80",
@@ -117,6 +121,8 @@ export const LIGHT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}`,
     "--color-destructive-foreground": "#ffffff",
     "--color-success": "#166534",
     "--color-warning": "#92400e",
+    "--color-code-keyword": "#1f5cdb",
+    "--color-code-number": "#115e59",
     "--color-scrim": "#000000cc",
     "--color-chart-1": "#4035c5",
     "--color-chart-2": "#166534",
@@ -150,14 +156,27 @@ const SHAPE_AND_MOTION_THEME: Readonly<Record<`--${string}`, string>> = Object.f
   "--motion-pulse": "2000ms",
 });
 
+/**
+ * Tokens that take the value of another one where the application names that one and not them: code
+ * keeps the colors of an app's own `--color-ring` and `--color-warning`.
+ */
+export const FOLLOWING_TOKENS = [
+  ["--color-code-keyword", "--color-ring"],
+  ["--color-code-number", "--color-warning"],
+] as const;
+
 export function componentThemeCss(
   overrides: Readonly<Partial<Record<`--color-${ComponentToken}`, string>>> = {},
 ): string {
   const ring = overrides["--color-ring"];
   const ringText = ring === undefined ? null : readableTextOn(ring);
+  const following = FOLLOWING_TOKENS.filter(([, from]) => overrides[from] !== undefined);
   const values = {
     ...DEFAULT_COMPONENT_THEME,
     ...SHAPE_AND_MOTION_THEME,
+    // The default keyword color is the ring's own, so a ring declared after this text reaches it.
+    "--color-code-keyword": "var(--color-ring)",
+    ...Object.fromEntries(following.map(([name, from]) => [name, `var(${from})`])),
     ...(ringText === null ? {} : { "--color-ring-foreground": ringText }),
     ...overrides,
   };

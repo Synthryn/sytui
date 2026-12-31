@@ -597,7 +597,9 @@ The component tokens are shadcn/ui's: `background`, `foreground`, `card`,
 `sidebar-primary-foreground`, `sidebar-accent`, `sidebar-accent-foreground`,
 `sidebar-border`, `sidebar-ring`). SyTUI adds `hover` (the row under the
 pointer), `ring-foreground` (text on a focused row), `success` (added lines,
-positive marks) and `scrim` (the layer dimming the page behind a modal; its alpha is the
+positive marks), `code-keyword` and `code-number` (keywords, types and tags, and numbers
+and constants, in code; a theme that sets `ring` or `warning` and not these gives
+code that color) and `scrim` (the layer dimming the page behind a modal; its alpha is the
 dimming, default `#000000cc`). `--radius` and one set of motion defaults
 (`--default-transition-duration`, `--ease-enter`, `--ease-exit`, `--ease-move`
 and the `--motion-*` durations) come with them. A `Sheet` slides with `--motion-dialog-in` and
