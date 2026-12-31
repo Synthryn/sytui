@@ -6,7 +6,7 @@ import type { ComponentDoc } from "../src/docs/shared/doc.ts";
 import type { StateAxes, StateValue } from "../src/docs/shared/axes.ts";
 import type { ReactElement } from "react";
 import { Playground } from "../src/playground.tsx";
-import { countOf, StateGrid } from "../src/state-grid.tsx";
+import { countOf, sizesOn, StateGrid } from "../src/state-grid.tsx";
 import { AXES } from "../src/docs/axes/index.ts";
 
 /** Props whose every value belongs in the grid. */
@@ -50,6 +50,11 @@ describe("state grids", () => {
       code: () => "",
     };
     expect(countOf(axes)).toBe("2 extras · 2 bounds · 1 state");
+  });
+
+  it("offers, with pixels, only chart modes that differ there", () => {
+    const modes = sizesOn(AXES["chart"]!, true).map(({ id }) => id);
+    expect(modes).toEqual(["default", "rows", "table"]);
   });
 
   it("cover every page with a variant or a size", () => {
