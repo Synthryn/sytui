@@ -44,7 +44,6 @@ import {
   focusReveals,
   type KeyRun,
   scopeDismissals,
-  styleNodesAfter,
   keyOfRecord,
   pointerOf,
   pointerOfRecord,
@@ -68,6 +67,7 @@ import {
 import { isControlKey } from "./screen-repaint.ts";
 import { ScrollFollow } from "./direct-scroll-follow.ts";
 import type { InputModifier } from "./host/input-types.ts";
+import { Hover } from "./direct-hover.ts";
 import { ClickCount, HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
 import { LinkOpening } from "./direct-links.ts";
 import { NO_MODIFIERS, PointerPresses } from "./direct-press.ts";
@@ -86,7 +86,6 @@ import {
 /** Earlier focus targets kept to restore from when the focused element unmounts. */
 const RETURN_FOCUS_DEPTH = 16;
 
-const HOVER_PROPS: readonly string[] = ["onHoverStart", "onHoverEnd"];
 class Events implements DirectInputHooks {
   readonly #graph: DirectInteractionGraph;
   readonly #batch: (run: () => void) => void;
@@ -99,11 +98,8 @@ class Events implements DirectInputHooks {
   /** Pointers whose press an observer consumed, until their release or cancel. */
   readonly #consumed = new Set<number>();
   readonly #held = new HeldButtons();
-  #hovered: readonly DirectInstance[] = [];
-  /** The hover owner and pressed node bridge subtrees are styled from (native node ids). */
-  #styleHover: bigint | null = null;
+  readonly #hover: Hover;
   readonly #follow: ScrollFollow;
-  #styleActive: bigint | null = null;
   readonly #onStyleNodes: (() => void) | undefined;
   readonly #onReply: DirectEventsOptions["onReply"];
   readonly #notify: DirectEventsOptions["notify"];
@@ -138,6 +134,11 @@ class Events implements DirectInputHooks {
     this.#batch = options.batch ?? ((run: () => void): void => run());
     this.#focused = this.#graph.focusedNode();
     this.#onStyleNodes = options.onStyleNodes;
+    this.#hover = new Hover(
+      options.graph,
+      (instance, name, type) => this.#fire(instance, name, type),
+      options.onStyleNodes,
+    );
     this.#onReply = options.onReply;
     this.#notify = options.notify;
     this.#chordPending = options.chordPending ?? ((): boolean => false);
@@ -169,8 +170,8 @@ class Events implements DirectInputHooks {
       nodeAt: options.nodeAt,
       held: () => this.#lastAt.size > 0,
       hover: (node) => {
-        this.#hover(node);
-        this.#setStyleNodes(node, this.#styleActive);
+        this.#hover.enter(node);
+        this.#hover.setStyleNodes(node, this.#hover.styleActive);
       },
     });
     this.#keyScroll = new KeyScroll(this.#scroll, () => this.#graph.focusedNode());
@@ -315,11 +316,11 @@ class Events implements DirectInputHooks {
     if (event.type === "focus") {
       reportTerminalFocus(event.focused);
       // The pointer is elsewhere: end hover, so a tooltip does not stay up.
-      if (!event.focused) this.#hover(null);
+      if (!event.focused) this.#hover.enter(null);
     }
     if (event.type === "resize" || (event.type === "focus" && !event.focused)) {
       this.#follow.pointerAt = null;
-      this.#setStyleNodes(null, null);
+      this.#hover.setStyleNodes(null, null);
       if (event.type === "resize") this.cancelPointers();
     }
     if (event.type === "key" || (event.type === "mouse" && event.action === "press")) {
@@ -342,8 +343,8 @@ class Events implements DirectInputHooks {
       if (at.kind !== "scope") focusWithin.push(at.handle.node);
     }
     return {
-      hovered: this.#styleHover,
-      active: this.#styleActive,
+      hovered: this.#hover.styleHover,
+      active: this.#hover.styleActive,
       focused,
       focusVisible: this.#keyboardFocus,
       focusWithin,
@@ -722,36 +723,6 @@ class Events implements DirectInputHooks {
     return direction !== null && tabStep(this.#graph, direction === "forward");
   }
 
-  #hover(node: bigint | null): void {
-    const next: DirectInstance[] = [];
-    let at = node === null ? undefined : this.#graph.resolve(node);
-    for (; at !== undefined; at = at.parent ?? undefined) {
-      if (hasHandler(at, HOVER_PROPS)) next.push(at);
-    }
-    const previous = this.#hovered;
-    this.#hovered = next;
-    for (const instance of previous) {
-      if (!next.includes(instance)) this.#fire(instance, "onHoverEnd", "hoverend");
-    }
-    for (const instance of next.toReversed()) {
-      if (!previous.includes(instance)) this.#fire(instance, "onHoverStart", "hoverstart");
-    }
-  }
-
-  /** Hover owner and pressed node as the host lowering reads them from the pointer receipts. */
-  #trackStyleNodes(input: NativePointer, receipt: InputInteractionReceipt | null): void {
-    const before = { hovered: this.#styleHover, active: this.#styleActive };
-    const { hovered, active } = styleNodesAfter(input, receipt, before);
-    this.#setStyleNodes(hovered, active);
-  }
-
-  #setStyleNodes(hover: bigint | null, active: bigint | null): void {
-    if (hover === this.#styleHover && active === this.#styleActive) return;
-    this.#styleHover = hover;
-    this.#styleActive = active;
-    this.#onStyleNodes?.();
-  }
-
   #postKey(input: NativeKey | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     if (input === null || input.phase === "release") return;
@@ -853,11 +824,11 @@ class Events implements DirectInputHooks {
     // A move that names no held button after a press: the terminal lost the release.
     if (input.phase === "move" && input.button === "none") this.#cancelPointer(input.pointer);
     const swallowed = this.#observe(input);
-    this.#trackStyleNodes(input, receipt);
+    this.#hover.track(input, receipt);
     // A release or cancel the route refused names no target: it says nothing about hover.
     if (receipt !== null) this.#follow.pointerAt = input;
     if (input.phase !== "wheel") {
-      if (receipt !== null) this.#hover(input.target);
+      if (receipt !== null) this.#hover.enter(input.target);
     } else this.#wheel.route(input, receipt);
     if (swallowed) return;
     if (input.phase === "press") this.#clicks.press(input, this.#clock?.());
@@ -920,14 +891,14 @@ class Events implements DirectInputHooks {
     this.#links.cancelAll();
     const pointers = new Set([...this.#captured.keys(), ...this.#presses.pointers()]);
     for (const pointer of pointers) this.#cancelPointer(pointer);
-    this.#setStyleNodes(this.#styleHover, null);
+    this.#hover.setStyleNodes(this.#hover.styleHover, null);
   }
 
   releasePointers(): void {
     this.cancelPointers();
     this.#follow.pointerAt = null;
-    this.#hover(null);
-    this.#setStyleNodes(null, null);
+    this.#hover.enter(null);
+    this.#hover.setStyleNodes(null, null);
   }
 
   #cancelPointer(pointer: number): void {
@@ -943,7 +914,7 @@ class Events implements DirectInputHooks {
     else this.#captured.delete(pointer);
     this.#presses.end(pointer, false, null);
     this.#links.cancel(pointer);
-    this.#setStyleNodes(this.#styleHover, null);
+    this.#hover.setStyleNodes(this.#hover.styleHover, null);
   }
 }
 
