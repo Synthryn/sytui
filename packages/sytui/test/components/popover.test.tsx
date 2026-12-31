@@ -14,6 +14,7 @@ import { useHandleRef } from "../../src/components/shared/utils.ts";
 import { resolvePlacement } from "../../src/components/shared/overlay/use-overlay-position.ts";
 import doc from "../../../../showcase/src/docs/popover/popover.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
+import { waitFor } from "../../src/testing.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -281,6 +282,29 @@ describe("Popover", () => {
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("inside")).toBeNull();
       expect(getFocused()?.id).toBe("trigger");
+    });
+
+    it("keeps the focus of a popover with only text on Tab, and Escape then closes it", async () => {
+      const view = await mount(
+        h(
+          "view",
+          { className: "flex-col" },
+          h(
+            DialogTrigger,
+            null,
+            h(Button, null, "Open"),
+            h(Popover, null, h("span", null, "only words")),
+          ),
+          h(Button, null, "Next"),
+        ),
+        SIZE,
+      );
+      // The first Tab only shows the focus ring.
+      await view.user.keyboard("{Tab}{Enter}");
+      await view.findByText("only words");
+      await view.user.keyboard("{Tab}{Escape}");
+      await waitFor(() => expect(view.queryByText("only words")).toBeNull());
+      expect(getFocused()).toBeDefined();
     });
 
     it("closes on Escape pressed on the trigger", async () => {
