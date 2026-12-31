@@ -38,7 +38,7 @@ const focusLost = rule("a className function that drops the focus ring", (contex
         return;
       }
       const param = list(fn, "params")[0];
-      const source = context.sourceCode.getText(fn);
+      const source = context.textOf(fn);
       // A whole values object that is passed on may carry the default with it.
       const passedOn = param?.type === "Identifier" && !source.includes(`${nameOf(param)}.`);
       if (passedOn || source.includes("defaultClassName") || /focus/iu.test(source)) return;
