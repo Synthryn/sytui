@@ -632,6 +632,7 @@ All notable changes to SyTUI are documented here. The format follows
 - a ColorField with `channel` runs `validate`.
 - in 16 colours, text on a focus-ring fill is readable.
 - an app ends at once after Ctrl+C or `exit()` instead of waiting up to a second for answers it had already read.
+- page keys, Escape and shortcuts no longer light up a focus ring at the start, before the focus was shown.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
