@@ -23,6 +23,10 @@ cargo test --package sytui-terminal --locked --test conpty_pane
 node packages/sytui/test/host/windows-pane-smoke.mjs
 ```
 
+To try a pane on a computer without the toolchain, download the `windows-pane-check` artifact of a CI
+run (kept for 7 days) and run `node windows-pane-check.mjs` in it. It needs only Node: it installs the
+packed packages into a temporary folder, runs the checks and opens a small app with a shell in a pane.
+
 ## Checks
 
 ```sh
