@@ -311,6 +311,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
 - A signal that ends an app whose close takes too long puts the shell's own line mode back.
+- An app started in a terminal that has stopped reading waits for it instead of ending with an error, and Ctrl+C ends it. One that ends while it starts leaves no answers of the terminal in the shell.
 - An app starts with `TERM=vt100` or `ansi`, in a deleted folder, in a folder whose name holds a control character, and after a package file was touched while it ran. A wrong `footerAnchor`, `exitFooter`, `resizeScrollback`, `resizeScrollbackLimit`, `screenMode` or input binding is refused by name before the terminal opens.
 - Suspending stops the whole process group, is refused when no shell could continue the app, and never hangs or closes the app; a resize while suspended is followed on resume.
 - An app with a precompiled class snapshot no longer ends with "retired style program is still attached", and `tailwind.theme` may use `prefix(...)`, `--*: initial` and colour resets.
@@ -331,7 +332,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### tmux, Rex, Windows, SSH and other terminals
 
 - Whether an app runs in tmux is decided by the terminal's name, not an inherited `TMUX`: pictures show again in windows opened from a tmux shell, copy on select works there, and `useEnvironment()` reports tmux only where it is (also over SSH).
-- In tmux, a split footer no longer loses a printed line or mixes its text into other rows when the pane changes size, and typing and printing go on while tmux answers slowly. A pane made shorter under a tall footer can still leave old copies of its rows (see Limitations).
+- In tmux, a split footer no longer loses a printed line, shows one twice or mixes its text into other rows when the pane changes size, and typing and printing go on while tmux answers slowly.
 - In tmux: pictures no longer go missing or cut holes when sheets, palettes and dialogs open, a missing `tmux` program or failed copy no longer ends the app, and a selection is copied by default. A clipboard write also reaches `set-clipboard on` when `load-buffer` fails, and a write tmux would drop fails.
 - In Rex: no coloured strip or old footer rows at the edge, a Kitty window opened from a pane is treated as Kitty, and older versions and VS Code keep synchronized frames.
 - Windows: console modes and code page come back after a closed window or a blocked write; closing the window runs the shutdown; a failed start no longer mentions terminfo; logs go under `%LOCALAPPDATA%`; old picture files are removed; stderr no longer writes over the page.
@@ -385,6 +386,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - `DiffView` reads quoted file names, shows renames, binaries and a changed last line break, marks cut lines and draws long edits faster; `Markdown` keeps streamed tables and links equal to the finished text, wraps long words, keeps columns, stacked rows and right-to-left cells apart, and lets `copy` keep data attributes and `aria-label`.
 - `VirtualFeed` keeps a reader where they scroll. A scroll closes a tooltip that left the view, and arrow keys keep their focus under a resting pointer.
 - A list that follows its end, or a box you have scrolled, keeps its place when the terminal reports its cell size or graphics after the app has started, or when they change later.
+- `scrollToIndex` puts the item where you asked, also near the first and last items a feed has mounted, and fast Page Downs no longer skip to its end.
+- `followEnd` takes effect from the frame after it is set.
 - The type error for `onClick` on list, menu and tab items names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
 
