@@ -24,7 +24,7 @@ import type { PressEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
 import { useLocale } from "../shared/i18n.ts";
-import { usePress } from "../shared/press.ts";
+import { usePress, type NoClickProps } from "../shared/press.ts";
 import { ROW_STATES } from "../shared/row.ts";
 import { defineStrings } from "../shared/strings.ts";
 import {
@@ -98,7 +98,7 @@ export interface SidebarItemRenderProps extends RenderValues {
   isIconOnly: boolean;
 }
 
-export interface SidebarItemProps extends RenderProps<SidebarItemRenderProps> {
+export interface SidebarItemProps extends RenderProps<SidebarItemRenderProps>, NoClickProps {
   id?: string;
   /** Stands before the label, and alone on a collapsed `"icon"` sidebar. */
   icon?: ReactNode;

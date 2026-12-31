@@ -5,7 +5,7 @@ import { openAddress } from "../../terminal-services/open-address.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
-import { usePress } from "../shared/press.ts";
+import { usePress, type NoClickProps } from "../shared/press.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -24,7 +24,7 @@ export interface LinkRenderProps extends RenderValues {
   isCurrent: boolean;
 }
 
-export interface LinkProps extends RenderProps<LinkRenderProps> {
+export interface LinkProps extends RenderProps<LinkRenderProps>, NoClickProps {
   id?: string;
   /**
    * The address. A terminal that opens hyperlinks gets it with the text (`hyperlinks` run option);

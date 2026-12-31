@@ -19,7 +19,7 @@ import {
 import { HIT_SLOP } from "../shared/sizing.ts";
 import { variants } from "../shared/variants.ts";
 import { useHover } from "../shared/hover.ts";
-import { usePress } from "../shared/press.ts";
+import { usePress, type NoClickProps } from "../shared/press.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -83,7 +83,7 @@ function filledRing({ drawing }: Control, variant: ButtonVariant | undefined): s
 /** `small`, `default`, `large` or `icon`: the same heights as every other control. */
 export type ButtonSize = ControlSize;
 
-export interface ButtonProps extends RenderProps<ButtonRenderProps> {
+export interface ButtonProps extends RenderProps<ButtonRenderProps>, NoClickProps {
   id?: string;
   isDisabled?: boolean;
   /** A pending button keeps focus but ignores presses and reports `isPending`. */

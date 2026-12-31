@@ -6,7 +6,7 @@ import type { KeyboardEvent, PressEvent, StateEvent } from "./events.ts";
 import { useFocusable } from "./focus.ts";
 import { useLabel } from "./field.ts";
 import { useHover } from "./hover.ts";
-import { usePress } from "./press.ts";
+import { usePress, type NoClickProps } from "./press.ts";
 import {
   toIntrinsicProps,
   forwardedAttributes,
@@ -42,7 +42,7 @@ export const SELECTION_GLYPHS = Object.freeze({
 
 export type SelectionGlyphSet = keyof typeof SELECTION_GLYPHS;
 
-export interface SelectionInteractionProps {
+export interface SelectionInteractionProps extends NoClickProps {
   autoFocus?: boolean;
   excludeFromTabOrder?: boolean;
   onPress?: (event: PressEvent) => void;

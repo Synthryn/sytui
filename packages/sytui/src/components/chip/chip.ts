@@ -14,6 +14,7 @@ import {
 } from "../shared/props-render.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { useRefProp } from "../shared/utils.ts";
+import type { NoClickProps } from "../shared/press.ts";
 
 const chipString = defineStrings("chip", {
   en: { remove: "Remove" },
@@ -26,7 +27,7 @@ export interface ChipRenderProps extends RenderValues {
   isDisabled: boolean;
 }
 
-export interface ChipProps {
+export interface ChipProps extends NoClickProps {
   id?: string;
   "aria-label"?: string;
   ref?: Ref<DirectHandle>;
