@@ -9,7 +9,7 @@ import { mount, unmountAll, type Mounted } from "./support.ts";
 const marked = ({ text, isFocused }: { text: string; isFocused: boolean }): string =>
   isFocused ? `[${text}]` : text;
 
-const form = async (): Promise<Mounted> =>
+const form = async (isInvalid = false): Promise<Mounted> =>
   mount(
     h(
       "view",
@@ -17,7 +17,7 @@ const form = async (): Promise<Mounted> =>
       h(Button, null, "before"),
       h(
         TimeField,
-        { "aria-label": "Time", defaultValue: new Time(14, 30) },
+        { "aria-label": "Time", defaultValue: new Time(14, 30), isInvalid },
         h(DateInput, {
           children: (segment) => h(DateSegment, { segment, children: marked }),
         }),
@@ -132,8 +132,11 @@ describe("date segment focus", () => {
 describe("a date part under the pointer", () => {
   afterEach(unmountAll);
 
-  it("keeps the focus colours while hovered", async () => {
-    const view = await form();
+  it.each([
+    ["a valid", false],
+    ["an invalid", true],
+  ])("keeps the focus colours while hovered, in %s field", async (_name, isInvalid) => {
+    const view = await form(isInvalid);
     await press(view, "30");
     const at = where(view, "30");
     const colours = (): string => {

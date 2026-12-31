@@ -6,7 +6,7 @@ import { run, Scrollback, useApp, useRenderContext } from "../dist/index.js";
 // A split-footer app with two finished rows above a footer of FOOTER_ROWS rows. SIGUSR2 makes it
 // leave the terminal the way ENDING names, after adding LATE more finished rows in the same turn.
 // With REPAINT, every footer row changes all the time. With BURST, SIGUSR2 instead logs that many
-// lines and the app goes on. MARKS gives the finished rows shell marks, two of them with no usable
+// lines and the app goes on. MARKS gives the finished rows shell marks, three of them with no usable
 // exit code. With SHOW_ROWS, the first footer row says how many rows the app is given.
 const rows = Number(process.env.FOOTER_ROWS);
 function footer(tick, given) {
@@ -22,7 +22,7 @@ function footer(tick, given) {
 const late = Array.from({ length: Number(process.env.LATE ?? 0) }, (_, row) => `late ${row}`);
 let suspend = () => undefined;
 let addLate = () => undefined;
-const MARKS = ["prompt", { end: -1 }, { end: null }, { end: 0 }];
+const MARKS = ["prompt", { end: -1 }, { end: null }, { end: 256 }, { end: 0 }];
 const mark = (_item, index) => MARKS[index];
 function App() {
   const app = useApp();
@@ -31,7 +31,7 @@ function App() {
   const given = process.env.SHOW_ROWS ? ` rows=${viewport.rows}` : "";
   const [items, setItems] = useState(
     process.env.MARKS
-      ? ["item one", "item two", "item three", "item four"]
+      ? ["item one", "item two", "item three", "item four", "item five"]
       : ["item one", "item two"],
   );
   addLate = () => setItems((current) => [...current, ...late]);

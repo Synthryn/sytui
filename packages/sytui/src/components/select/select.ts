@@ -38,6 +38,7 @@ import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts"
 import { FieldContext, useField } from "../shared/field.ts";
 import { fieldBox, type FieldSize } from "../shared/field-surface.ts";
 import { useLocale } from "../shared/i18n.ts";
+import { InToolbarContext } from "../shared/roving-focus.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -141,6 +142,7 @@ function useSelectTrigger(
 ): ButtonProps & { ref?: Ref<DirectHandle> | undefined } {
   const { merged, state, triggerId, valueId, controlRef, naming } = input;
   const { direction } = useLocale();
+  const inToolbar = useContext(InToolbarContext);
   const { selectedKey } = state;
   const collator = useCollator();
   const delegate = useMemo(
@@ -210,7 +212,7 @@ function useSelectTrigger(
       if (key === "arrowdown" || key === "arrowup") {
         event.preventDefault();
         openList(key === "arrowdown" ? "first" : "last", false);
-      } else if (merged.isReadOnly !== true && (key === "arrowleft" || key === "arrowright")) {
+      } else if (!inToolbar && merged.isReadOnly !== true && isSideways(key)) {
         event.preventDefault();
         stepSelection(state, key === "arrowleft" ? "getKeyBefore" : "getKeyAfter");
       } else if (typeSelectProps.onKeyDown?.(event) !== true) event.continuePropagation();
@@ -219,7 +221,12 @@ function useSelectTrigger(
   return triggerProps;
 }
 
-/** Left and Right on the closed trigger choose the option before or after, as in a native select. */
+const isSideways = (key: string): boolean => key === "arrowleft" || key === "arrowright";
+
+/**
+ * Left and Right on the closed trigger choose the option before or after, as in a native select;
+ * in a `Toolbar` they move between its controls.
+ */
 function stepSelection(state: SelectState<unknown>, step: "getKeyBefore" | "getKeyAfter"): void {
   const { collection, selectedKey } = state;
   let key = selectedKey === null ? collection.getFirstKey() : collection[step](selectedKey);

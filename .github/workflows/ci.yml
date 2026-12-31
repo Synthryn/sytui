@@ -221,10 +221,10 @@ jobs:
       - name: Install Deno
         if: matrix.shard == 'runtime-deno'
         run: npm install --global deno@2.9.10
-      # The PTY tests require it: without it they fail where they would otherwise be skipped.
-      - name: Install tmux
+      # The PTY tests require them: without one they fail where they would otherwise be skipped.
+      - name: Install tmux and zsh
         if: matrix.shard == 'pty'
-        run: sudo apt-get update && sudo apt-get install --yes tmux
+        run: sudo apt-get update && sudo apt-get install --yes tmux zsh
       - name: Install the sanitizer toolchain
         if: startsWith(matrix.shard, 'asan-') || matrix.shard == 'tsan' || matrix.shard == 'miri'
         run: rustup toolchain install nightly-2026-09-21 --profile minimal --component rust-src,miri

@@ -1,5 +1,5 @@
 import { createElement as h, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DiffView, DIFF_VIEW_CLASSES } from "../../src/components/diff-view/index.ts";
 import { TextSelectionController } from "../../src/controllers/index.ts";
 import { createHostedApp } from "../../src/react-app.ts";
@@ -35,6 +35,10 @@ const lines = (count: number, changed?: number): string =>
   Array.from({ length: count }, (_, i) =>
     i + 1 === changed ? "CHANGED" : `line ${String(i + 1)}`,
   ).join("\n") + "\n";
+
+/** 200 lines that each differ from their pair in one word. */
+const edited = (word: string): string =>
+  Array.from({ length: 200 }, (_, at) => `zzmarker ${word} ${String(at)}`).join("\n") + "\n";
 
 describe("DiffView", () => {
   afterEach(unmountAll);
@@ -85,6 +89,44 @@ describe("DiffView", () => {
       "someFunction(argumentOne, argumentTwo,",
       "argumentThree);2",
     ]);
+  });
+
+  it("marks the changed words of an edited line on both sides", async () => {
+    const view = await mount(h(DiffView, { patch: PATCH, lineNumbers: false }), SIZE);
+    const drawn = view.frame().split("\n");
+    for (const [before, word] of [
+      ["- const b = ", "2"],
+      ["+ const b = ", "3"],
+    ] as const) {
+      const row = drawn.findIndex((line) => line.includes(`${before}${word}`));
+      const start = String(drawn[row]).indexOf(before);
+      const changed = view.cellAt(row, start + before.length);
+      expect(changed.text).toBe(word);
+      // "const" is the same on both sides and keeps the line's own tint.
+      expect(changed.background).not.toEqual(view.cellAt(row, start + 2).background);
+    }
+  });
+
+  it("compares words only for the lines it draws", async () => {
+    const match = vi.spyOn(String.prototype, "match");
+    try {
+      const view = await mount(
+        h(DiffView, {
+          oldText: edited("before"),
+          newText: edited("after"),
+          language: "plain",
+          maxRows: 20,
+        }),
+        SIZE,
+      );
+      expect(view.frame()).toContain("zzmarker before 0");
+      const compared = match.mock.contexts.filter((line) => String(line).startsWith("zzmarker"));
+      // A compared pair splits both of its lines into words: all 200 pairs would be 400 splits.
+      expect(compared.length).toBeGreaterThan(0);
+      expect(compared.length).toBeLessThanOrEqual(2 * 20);
+    } finally {
+      match.mockRestore();
+    }
   });
 
   it("tints added and removed rows and colours their markers", async () => {

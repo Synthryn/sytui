@@ -7,6 +7,7 @@ import { ComboBox } from "../../src/components/combo-box/index.ts";
 import { DateField, DateInput } from "../../src/components/date-field/index.ts";
 import { DatePicker } from "../../src/components/date-picker/index.ts";
 import { TimeField } from "../../src/components/time-field/index.ts";
+import { TextArea } from "../../src/components/text-area/index.ts";
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { Group } from "../../src/components/group/group.ts";
 import { ListBox } from "../../src/components/list-box/list-box.ts";
@@ -129,6 +130,22 @@ describe("field size", () => {
     expect(view.getByText("small").row).toBe(4);
     expect(view.getByText("after").row).toBe(5);
   });
+
+  it.each([{}, { size: "small" }] as const)(
+    "a TextArea starts its text on the row of an Input beside it with %j",
+    async (props) => {
+      const view = await mount(
+        h(
+          "view",
+          { className: "flex flex-row items-start w-[50ch]" },
+          h(Input, { "aria-label": "Name", defaultValue: "input", ...props }),
+          h(TextArea, { "aria-label": "Notes", defaultValue: "area", ...props }),
+        ),
+      );
+      expect(view.getByText("input").row).not.toBeNull();
+      expect(view.getByText("area").row).toBe(view.getByText("input").row);
+    },
+  );
 
   it("a click on the padding row of a tall Input focuses it, so typing edits it", async () => {
     const view = await mount(

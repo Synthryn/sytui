@@ -14,7 +14,7 @@ import {
   ColorSwatchPicker,
   ColorSwatchPickerItem,
 } from "../../src/components/color-swatch-picker/index.ts";
-import { DateInput, DateSegment } from "../../src/components/date-field/index.ts";
+import { DateField, DateInput, DateSegment } from "../../src/components/date-field/index.ts";
 import { DatePicker } from "../../src/components/date-picker/index.ts";
 import { Group } from "../../src/components/group/group.ts";
 import { Markdown } from "../../src/components/markdown/index.ts";
@@ -45,6 +45,8 @@ const tokens = (className: string): ReactElement =>
       h(TokenInput, { size: "small", placeholder: "ooo", className }),
     ),
   );
+
+const BUSY = "data-[pending]:bg-[#0000ff] data-[pending]:text-[#ff0000]";
 
 const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
   // August 31 2026 is the Monday of the last week: Left goes to its Sunday, in the grid's corner.
@@ -170,6 +172,20 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
       { "aria-label": "c", defaultValue: "#0000ff" },
       h(ColorSwatchPickerItem, { color: "#0000ff" }),
     ),
+  pending: () =>
+    h("div", { className: "ps-4" }, h(Button, { isPending: true, className: BUSY }, "Save")),
+  idle: () =>
+    h(
+      "div",
+      { className: "ps-4" },
+      h(Button, { className: "bg-[#0000ff] text-[#ff0000]" }, "Save"),
+    ),
+  date: () =>
+    h(
+      DateField,
+      { "aria-label": "d", autoFocus: true, defaultValue: new CalendarDate(2026, 12, 10) },
+      h(DateInput, { className: "border-0 bg-[#0000ff]" }),
+    ),
 };
 
 export function App(): ReactElement {
@@ -183,6 +199,7 @@ export function App(): ReactElement {
         "--color-foreground": "#ff0000",
         "--color-muted-foreground": "#ff0000",
         "--color-ring": "#00ff00",
+        "--color-ring-foreground": "#ffffff",
       },
     },
     h(component),

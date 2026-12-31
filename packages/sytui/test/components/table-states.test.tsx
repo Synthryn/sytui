@@ -42,6 +42,19 @@ describe("Table", () => {
     expect(view.cellAt(row + 1, 20).background).not.toEqual(fill);
   });
 
+  it("writes a selected row that is disabled apart from a selected one", async () => {
+    const view = await mount(
+      fruit({
+        selectionMode: "multiple",
+        defaultSelectedKeys: ["Apple", "Banana"],
+        disabledKeys: ["Banana"],
+        disabledBehavior: "all",
+      }),
+      { columns: 30, rows: 12, painted: true },
+    );
+    expect(view.cell("Banana").foreground).not.toEqual(view.cell("Apple").foreground);
+  });
+
   it("closes right after its last row", async () => {
     const view = await mount(fruit({}), { columns: 30, rows: 14 });
     const frame = lines(view.frame());

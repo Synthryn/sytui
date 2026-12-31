@@ -315,6 +315,21 @@ export function useFewColors(): boolean {
   return React.useContext(FewColorsContext)();
 }
 
+/**
+ * Whether characters draw the root in 16 colours. One question, so that where there are more colours
+ * the terminal's answer to the graphics probe draws nothing again.
+ */
+export function useSixteenColorCells(): boolean {
+  const app = React.useContext(AppContext);
+  const fewColors = useFewColors();
+  const noColor = useNoColor();
+  const sixteen = fewColors && !noColor;
+  return React.useSyncExternalStore(
+    app?.capabilities.subscribe ?? noSubscribe,
+    () => sixteen && app?.environment().graphics.renderer.value !== "kitty",
+  );
+}
+
 /** Whether the root draws ASCII only (`styleEnvironment.ascii`): components then pick glyphs every font has, as `<icon>` does. */
 export function useAscii(): boolean {
   return React.useContext(AsciiContext)();

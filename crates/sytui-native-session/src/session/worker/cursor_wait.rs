@@ -85,7 +85,7 @@ pub(super) fn gate_commit_on_cursor_proof(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::session::types::{CommitContext, PendingCommit, PendingInput, ViewportSnapshot};
     use sytui_protocol::{
@@ -94,7 +94,7 @@ mod tests {
     };
     use sytui_terminal::{ProbeGeneration, TerminalInputEvent};
 
-    fn commit() -> PendingWork {
+    pub(in super::super) fn commit() -> PendingWork {
         let root = HostHandle::new(
             SessionId::new(1).expect("session"),
             NodeId::new(1).expect("node"),
@@ -139,7 +139,7 @@ mod tests {
         })
     }
 
-    fn reply(kind: InputReplyKind, command: &str) -> PendingWork {
+    pub(in super::super) fn reply(kind: InputReplyKind, command: &str) -> PendingWork {
         input(InputEvent::Reply { kind, command: command.to_owned(), payload: String::new() })
     }
 

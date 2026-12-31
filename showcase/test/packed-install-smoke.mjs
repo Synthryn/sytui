@@ -23,6 +23,7 @@ import {
   packagedClosureArchives,
   resolveNpmInvocation,
 } from "../../scripts/release/packaged-closure.mjs";
+import { copyForPacking } from "../../packages/sytui/scripts/pack-registry.mjs";
 import {
   CANONICAL_NODE_ENGINE,
   supportsCanonicalNodeVersion,
@@ -816,9 +817,11 @@ async function main() {
     // The offline install has no registry, so the producer's copies of third-party packages are
     // packed and locked like the first-party closure.
     for (const [name, directory] of await thirdPartyClosure(exportRoot, candidateManifests)) {
+      const copy = path.join("third-party", name);
+      copyForPacking(path.join(exportRoot, directory), path.join(temporaryDirectory, copy));
       const archive = await pack(
-        exportRoot,
-        directory,
+        temporaryDirectory,
+        copy,
         path.join(freshDirectory, `node_modules-${name.replaceAll("/", "-")}`),
         environment,
         npm,
@@ -883,8 +886,8 @@ async function main() {
         rows: 32,
         tailwind: { theme: componentThemeCss() },
       });
-      if (!view.frame().includes("SyTUI showcase")) {
-        throw new Error("packed consumer did not render the showcase shell");
+      if (view.queryByRole("document", { name: "Button" }) === null) {
+        throw new Error("packed consumer did not open on the Button page");
       }
       await view.user.keyboard("sw");
       await view.user.keyboard("{Enter}");

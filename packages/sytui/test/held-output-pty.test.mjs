@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -14,7 +17,7 @@ const LEAVE_ALT = "\u001b[?1049l";
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
-async function start(t, mode, nodeOptions = [], onStart = () => undefined) {
+async function start(t, mode, nodeOptions = [], onStart = () => undefined, env = {}) {
   assert.ok(nodePty, "node-pty is required");
   // Under a shell, as a user runs it: a process that leads the terminal's session takes the
   // terminal with it when it dies, and nothing can be printed afterwards.
@@ -31,6 +34,7 @@ async function start(t, mode, nodeOptions = [], onStart = () => undefined) {
         TERM: "xterm-256color",
         COLORTERM: "truecolor",
         SYTUI_TEST_HELD: mode,
+        ...env,
       },
       name: "xterm-256color",
     },
@@ -157,7 +161,14 @@ for (const [mode, ending] of [
     `the shell's colours, cursor and keyboard flags are back after ${ending}`,
     { skip },
     async (t) => {
-      const run = await start(t, mode, [], answerAsThemed);
+      // It ends only once the page is up in its colours, however slow the machine is.
+      const directory = mkdtempSync(join(tmpdir(), "sytui-held-output-"));
+      t.after(() => rmSync(directory, { recursive: true, force: true }));
+      const go = join(directory, "go");
+      const run = await start(t, mode, [], answerAsThemed, { SYTUI_TEST_HELD_GO: go });
+      await seen(t, run, "page-up");
+      if (!mode.startsWith("split")) await seen(t, run, "\u001b]11;#1014");
+      writeFileSync(go, "");
       await until(
         t.signal,
         () => run.exited,
@@ -166,7 +177,6 @@ for (const [mode, ending] of [
       const last = (pattern) =>
         [...run.output.replaceAll("\u001b", "<ESC>").matchAll(pattern)].at(-1)?.[0];
       if (!mode.startsWith("split")) {
-        assert.ok(run.output.includes("\u001b]11;#1014"), "the page set no background");
         assert.equal(last(/<ESC>\]11(?:1|;#\w+)/g), "<ESC>]11;#203050");
       } else {
         assert.ok(!run.output.includes("\u001b]111"), "the background was never changed");
@@ -227,6 +237,9 @@ for (const { shell, args, interrupts } of [
       terminal.onData((chunk) => {
         run.output += chunk;
       });
+      terminal.onExit(() => {
+        run.exited = true;
+      });
       t.after(() => terminal.kill("SIGKILL"));
       // zsh writes bare line feeds while `opost` is off.
       const printed = async (line) =>
@@ -235,6 +248,22 @@ for (const { shell, args, interrupts } of [
           () => run.output.replaceAll("\r", "").includes(line),
           () => "never printed: " + JSON.stringify(run.output.slice(-600)),
         );
+      const newPrompt = async (keys) => {
+        const before = run.output.length;
+        terminal.write(keys);
+        await until(
+          t.signal,
+          () => run.output.slice(before).includes("ready> "),
+          () => "no prompt: " + JSON.stringify(run.output.slice(-600)),
+        );
+      };
+      // A shell may drop what is typed before it reads the line itself: its own prompt comes first.
+      await until(
+        t.signal,
+        () => run.exited || /[%$#] /.test(run.output),
+        () => "the shell shows no prompt: " + JSON.stringify(run.output),
+      );
+      assert.ok(!run.exited, `${shell} did not start: ${JSON.stringify(run.output)}`);
       // The quotes keep the typed line from matching what the command prints.
       terminal.write("bindkey -e 2>/dev/null; PS1='rea''dy> '\r");
       await seen(t, run, "ready> ");
@@ -242,17 +271,12 @@ for (const { shell, args, interrupts } of [
       // The held bytes are printed after the watcher's look at the line mode, so it has had its turn.
       await seen(t, run, "held-42-child");
       // A new prompt on Enter: the line editor is reading again.
-      const held = run.output.length;
-      terminal.write("\r");
-      await until(
-        t.signal,
-        () => run.output.slice(held).includes("ready> "),
-        () => "no prompt: " + JSON.stringify(run.output.slice(-600)),
-      );
+      await newPrompt("\r");
       const prompt = run.output.length;
       terminal.write("echo x''ac\u001b[Db\r");
       await printed("xabc\n");
-      if (interrupts) terminal.write("echo never''run\u0003");
+      // Ctrl-C also drops what was typed after it and not read yet.
+      if (interrupts) await newPrompt("echo never''run\u0003");
       terminal.write("echo af''ter\r");
       await printed("after\n");
       const typed = run.output.slice(prompt);

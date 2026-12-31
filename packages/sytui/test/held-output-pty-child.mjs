@@ -1,11 +1,13 @@
 import { spawn, spawnSync } from "node:child_process";
 import { error as logError, log } from "node:console";
-import { writeSync } from "node:fs";
+import { existsSync, writeSync } from "node:fs";
 import process from "node:process";
 import { createElement, useEffect } from "react";
 import { run, useApp } from "@synthryn/sytui";
 
 const mode = process.env.SYTUI_TEST_HELD;
+/** With this set, the app goes on once the file is there. */
+const goFile = process.env.SYTUI_TEST_HELD_GO;
 
 function Screen() {
   const app = useApp();
@@ -19,7 +21,7 @@ function Screen() {
       }, 1000);
       return;
     }
-    setTimeout(() => {
+    const act = () => {
       if (mode === "oom") {
         const kept = [];
         for (;;) kept.push(Array.from({ length: 100_000 }, () => ({})));
@@ -51,7 +53,16 @@ function Screen() {
         process.stdout.write("");
         app.exit();
       }, 500);
-    }, 200);
+    };
+    if (goFile === undefined) {
+      setTimeout(act, 200);
+      return;
+    }
+    const waiting = setInterval(() => {
+      if (!existsSync(goFile)) return;
+      clearInterval(waiting);
+      act();
+    }, 20);
   }, [app]);
   return createElement("div", { className: "h-full w-full bg-[#101418]" }, "page-up");
 }

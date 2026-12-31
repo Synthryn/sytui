@@ -73,13 +73,15 @@ describe("GridList", () => {
     expect(view.accessibility().nodes.filter((node) => node.role === "gridcell")).toHaveLength(5);
   });
 
-  it("names a cell by its row, without the text of its buttons", async () => {
+  it("names a row and its cell by textValue, without the text of its buttons", async () => {
     const view = await mountList(h(GridList, { "aria-label": "Fruit" }, ...rows()));
-    const names = view
-      .accessibility()
-      .nodes.filter((node) => node.role === "gridcell")
-      .map((node) => node.name);
-    expect(names[0]).toBe("Apple");
+    const namesOf = (role: string): (string | undefined)[] =>
+      view
+        .accessibility()
+        .nodes.filter((node) => node.role === role)
+        .map((node) => node.name);
+    expect(namesOf("row")).toEqual(FRUIT);
+    expect(namesOf("gridcell")).toEqual(FRUIT);
   });
 
   it("is one Tab stop; arrows move between rows; Left and Right walk the row's buttons", async () => {

@@ -67,13 +67,14 @@ const rowEnd = (view: Mounted, label: string): TerminalCell => {
 };
 const onPage = (rows: ReactElement): ReactElement =>
   h("div", { className: "bg-background w-[20ch] flex flex-col" }, rows);
-/** A list box row with a description. */
+/** A list box row with a description and another muted word. */
 const described = (id: string, name: string, isDisabled = false): ReactElement =>
   h(
     ListBoxItem,
     { id, textValue: name, isDisabled },
     name,
     h(Text, { slot: "description" }, `${name}-note`),
+    h("span", { className: "text-muted-foreground" }, `${name}-by`),
   );
 
 /** A table row of a name and a size. */
@@ -249,10 +250,29 @@ describe("quiet fills in sixteen colors", () => {
       FALLEN,
     );
     const colors = (label: string): unknown => view.cell(label).foreground;
-    expect([colors("Open"), colors("Open-note")]).toEqual([0, 0]);
-    expect([colors("Gone"), colors("Gone-note")]).toEqual([15, 15]);
+    const words = (name: string): unknown[] => [name, `${name}-note`, `${name}-by`].map(colors);
+    expect(words("Open")).toEqual([0, 0, 0]);
+    expect(words("Gone")).toEqual([15, 15, 15]);
     await view.user.keyboard("{Tab}");
-    expect(colors("Open-note")).toBe(colors("Open"));
+    expect(words("Open")).toEqual(Array.from({ length: 3 }, () => colors("Open")));
+  });
+
+  it("draws a focused row that is not selected in white on the ring's blue", async () => {
+    const view = await mount(
+      h(
+        "div",
+        { className: "bg-background w-[30ch] flex flex-col" },
+        h(ListBox, { "aria-label": "Files" }, described("a", "Open"), described("b", "Save")),
+      ),
+      SIXTEEN,
+    );
+    await view.user.keyboard("{Tab}{Tab}{ArrowDown}");
+    // The default theme's ring is drawn as bright blue, on which its dark `ring-foreground` does
+    // not read: black there is 4.43 to 1, white 4.74.
+    for (const label of ["Save", "Save-note", "Save-by"]) {
+      expect(view.cell(label), label).toMatchObject({ foreground: 15, background: 12 });
+    }
+    expect(view.cell("Open").background).not.toBe(12);
   });
 
   it("gives inline code a fill that stands on the page", async () => {

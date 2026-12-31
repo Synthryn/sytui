@@ -84,6 +84,16 @@ describe("Form", () => {
     expect(nodes.find((node) => node.role === "textbox")?.parentId).toBe(formNode?.id);
   });
 
+  it("takes no name from its content without a label", async () => {
+    const view = await mount(h(Form, null, h("div", null, "member words"), labelled("User")));
+    const names = view
+      .accessibility()
+      .nodes.filter((node) => node.role === "form")
+      .map((node) => node.name);
+    // The role stands in for the missing name.
+    expect(names).toEqual(["form"]);
+  });
+
   it("submits the named values when Enter is pressed in a TextField", async () => {
     const submitted: unknown[] = [];
     const view = await mount(

@@ -95,7 +95,36 @@ impl Inline {
 
     fn drain(&mut self) {
         let output = self.terminal.take_output(usize::MAX).expect("output");
-        self.screen.apply(&output);
+        self.read(&output);
+    }
+
+    /// The screen reads `bytes` and answers.
+    fn read(&mut self, bytes: &[u8]) {
+        self.screen.apply(bytes);
+        self.answer_sizes();
+    }
+
+    fn answer_sizes(&mut self) {
+        for (columns, rows) in std::mem::take(&mut self.screen.sizes_asked) {
+            let answer = format!("\x1b[8;{rows};{columns}t");
+            for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
+                self.terminal.take_footer_size(&record);
+            }
+        }
+        let more = self.terminal.take_output(usize::MAX).expect("output");
+        self.screen.apply(&more);
+    }
+
+    /// Time goes by until the app has looked again after a pane of another size than it was told.
+    fn look_again(&mut self) {
+        while let Some(due) = self.terminal.footer_check_due_ms() {
+            self.terminal.runtime_kitty_clock.set_for_test(due);
+            self.terminal.check_due_footer_size();
+            self.drain();
+            if self.terminal.footer_check_due_ms().is_some_and(|next| next > due) {
+                break;
+            }
+        }
     }
 
     fn write(&mut self, count: u16) {
@@ -108,7 +137,7 @@ impl Inline {
     fn rewrite(&mut self, lines: &[String]) {
         self.terminal.rewrite_above(lines, lines, 0, &AtomicBool::new(false)).expect("rewrite");
         let output = self.terminal.take_output(usize::MAX).expect("output");
-        self.screen.apply(&output);
+        self.read(&output);
         if output.windows(4).any(|bytes| bytes == b"\x1b[3J") {
             self.written = lines.to_vec();
             self.placements.clear();
@@ -122,8 +151,9 @@ impl Inline {
 
     /// A complete frame of `rows` rows, with the caret on `caret` or hidden.
     fn paint(&mut self, rows: u16, caret: Option<u16>) {
+        self.look_again();
         let bytes = self.frame(rows, caret);
-        self.screen.apply(&bytes);
+        self.read(&bytes);
     }
 
     /// The bytes of a frame, not yet at the terminal.
@@ -148,14 +178,16 @@ impl Inline {
         let frame = caret.map_or("\x1b[2J\x1b[H\x1b[?25l".to_owned(), |row| {
             format!("\x1b[2J\x1b[H\x1b[{};{}H\x1b[?25h", row + 1, self.caret_column)
         });
+        self.look_again();
         let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
-        self.screen.apply(&bytes);
+        self.read(&bytes);
     }
 
     /// A frame of what changed, which says nothing about the caret.
     fn paint_changes(&mut self, frame: &str) {
+        self.look_again();
         let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
-        self.screen.apply(&bytes);
+        self.read(&bytes);
     }
 
     fn set_rows(&mut self, rows: u16) {

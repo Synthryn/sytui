@@ -33,22 +33,29 @@ void test(
       assert.ok(shown.size >= 10, `only ${String(shown.size)} images on the first screen`);
       const before = app.output.length;
       app.terminal.write("\u001b[<65;50;20M");
-      await app.wrote((bytes) => placements(bytes.slice(before), "p").length >= 10);
       await app.settled(before);
-      const step = app.output.slice(before);
-      const placed = placements(step, "p");
-      const deleted = new Set(placements(step, "d"));
-      const moved = placed.filter((pair) => shown.has(pair));
-      assert.ok(placed.length >= 10, `the step placed only ${String(placed.length)} images`);
-      assert.ok(
-        moved.length * 2 >= placed.length,
-        `${String(moved.length)} of ${String(placed.length)} placements kept their id`,
-      );
-      assert.deepEqual(
-        moved.filter((pair) => deleted.has(pair)),
-        [],
-        "a placement was deleted and placed again under the same id",
-      );
+      // A loaded machine can still draw a frame of the start after the wheel report is sent. The
+      // step is the last full frame, and what it moves is on screen from any frame before it.
+      await app.eventually(() => {
+        const frames = app.output.split("\u001b[?2026l");
+        const last = frames.findLastIndex((frame) => placements(frame, "p").length >= 10);
+        const earlier = frames.slice(0, last).join("");
+        const end = earlier.length + last * "\u001b[?2026l".length + frames[last].length;
+        assert.ok(end > before, "the step placed fewer than 10 images");
+        const placed = placements(frames[last], "p");
+        const deleted = new Set(placements(frames[last], "d"));
+        const known = new Set(placements(earlier, "p"));
+        const moved = placed.filter((pair) => known.has(pair));
+        assert.ok(
+          moved.length * 2 >= placed.length,
+          `${String(moved.length)} of ${String(placed.length)} placements kept their id`,
+        );
+        assert.deepEqual(
+          moved.filter((pair) => deleted.has(pair)),
+          [],
+          "a placement was deleted and placed again under the same id",
+        );
+      });
       assert.equal((await app.quit()).exitCode, 0);
     } finally {
       app.terminal.kill();

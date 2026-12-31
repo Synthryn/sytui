@@ -292,6 +292,11 @@ const doc: ComponentDoc = {
       description: "On a CalendarCell: the date is inside the selected range.",
     },
     {
+      name: "data-chosen",
+      description:
+        "On a CalendarCell: selected and drawn in the fill of a choice; the days inside a range take the band's fill instead.",
+    },
+    {
       name: "data-selection-start",
       description: "On a CalendarCell: the date starts the selected range.",
     },

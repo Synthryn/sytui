@@ -157,6 +157,24 @@ describe("TerminalSurface running a child process", () => {
     });
   });
 
+  it("hands what the pane's own onError throws to the app's onError and stays up", async () => {
+    const onError = vi.fn<(error: unknown) => void>();
+    const view = await mount(
+      h(TerminalSurface, {
+        command: "/nonexistent/sytui-no-such-command",
+        columns: 40,
+        rows: 3,
+        onError: failingHandler,
+      }),
+      { onError },
+    );
+    await eventually(() => {
+      expect(onError).toHaveBeenCalledOnce();
+      expect(view.frame()).toMatch(/NotFound|No such|spawn/iu);
+    });
+    expect(onError.mock.calls[0]?.[0]).toMatchObject({ message: "from the handler" });
+  });
+
   it("scrolls the history with the wheel and returns to the prompt on typing", async () => {
     const script = "for n in 1 2 3 4 5 6 7 8 9; do echo row$n; done; cat";
     const view = await mount(surface(script, { rows: 4 }));

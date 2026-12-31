@@ -88,6 +88,22 @@ describe("flow text wrapping", () => {
     expect(broken.join("")).toContain("uvwxyz");
   });
 
+  // As a browser: a flex item does not shrink below its longest word unless `min-w-0` lets it.
+  it.each(["p", "a", "label"])(
+    "breaks a long word of a %s in a flex row only with min-w-0",
+    async (tag) => {
+      const word = "https://example.com/abcdefg";
+      const inRow = async (className: string): Promise<string[]> =>
+        rowsOf(h("div", { className: "flex w-[20ch]" }, h(tag, { className }, word)));
+      const whole = await inRow("");
+      expect(whole).toEqual([word]);
+      await unmountAll();
+      const broken = await inRow("min-w-0 break-words");
+      expect(widest(broken)).toBeLessThanOrEqual(20);
+      expect(broken.join("")).toBe(word);
+    },
+  );
+
   it("keeps one line under whitespace-nowrap and ellipsizes under truncate", async () => {
     const nowrap = await rowsOf(
       h("div", { className: "w-[20ch]" }, h("p", { className: "whitespace-nowrap" }, TEXT)),
