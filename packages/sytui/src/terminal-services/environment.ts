@@ -467,3 +467,25 @@ export function stableReader<Value>(read: () => Value): () => Value {
     return last.value;
   };
 }
+
+/**
+ * A reader that reads again only after `subscribe` told of a change: every element that draws asks
+ * for the environment at each render, and working it out costs more than most of them do.
+ */
+export function observedReader<Value extends object>(
+  subscribe: (listener: () => void) => void,
+  read: () => Value,
+): () => Value {
+  let current: Value | null = null;
+  let watching = false;
+  return () => {
+    if (!watching) {
+      watching = true;
+      subscribe(() => {
+        current = null;
+      });
+    }
+    current ??= read();
+    return current;
+  };
+}

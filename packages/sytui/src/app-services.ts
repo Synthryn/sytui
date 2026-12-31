@@ -5,7 +5,11 @@ import type { AppServices } from "./react/index.ts";
 import { acceptClipboardReply } from "./terminal-services/clipboard-read.ts";
 import { acceptProgramStatusReply } from "./terminal-services/program-status.ts";
 import { acceptTerminalColorsReply } from "./terminal-services/terminal-colors.ts";
-import { detectEnvironment, stableReader } from "./terminal-services/environment.ts";
+import {
+  detectEnvironment,
+  observedReader,
+  stableReader,
+} from "./terminal-services/environment.ts";
 
 /** `started` is read lazily: the app does not exist yet when this is built. */
 export function createAppServices(request: {
@@ -61,7 +65,10 @@ export function createAppServices(request: {
       acceptProgramStatusReply(started().programStatusSupport, reply) ||
       acceptTerminalColorsReply(started().terminalColors, reply),
     chordPending: () => (started().interaction.snapshot.keySequence?.pending.length ?? 0) > 0,
-    environment: stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
+    environment: observedReader(
+      (listener) => started().capabilities.subscribe(listener),
+      stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
+    ),
     capabilitySnapshot: stableReader(() => started().capabilities.snapshot),
     capabilities: {
       get snapshot() {
