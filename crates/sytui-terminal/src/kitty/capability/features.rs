@@ -24,6 +24,10 @@ impl TerminalIdentity {
         if !self.features_due || self.secondary_attributes.is_none() || self.prints_apc() {
             return None;
         }
+        Some(self.write_features())
+    }
+
+    pub(super) fn write_features(&mut self) -> Vec<u8> {
         self.features_due = false;
         let mut query = Vec::new();
         for (question, keys) in self.features.iter_mut().zip(FEATURE_KEYS) {
@@ -38,7 +42,7 @@ impl TerminalIdentity {
                 );
             }
         }
-        Some(query)
+        query
     }
 
     pub(super) fn observe_feature(&mut self, command: &str, payload: &str) -> bool {

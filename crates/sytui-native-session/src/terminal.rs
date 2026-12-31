@@ -390,6 +390,8 @@ pub(super) struct NativeTerminal {
     colors_again_ms: Option<u64>,
     /// The terminal prints APC commands as text, so no graphics question is written to it.
     prints_apc: bool,
+    /// The environment names a terminal that does not, so no answer has to rule that out.
+    named: bool,
     /// The background set around the grid, `None` while the terminal shows its own.
     margin_colour: Option<[u8; 3]>,
     background_origin: margin::BackgroundOrigin,

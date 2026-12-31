@@ -192,10 +192,9 @@ impl NativeTerminal {
             cancel,
         );
         terminal.paces_motion = super::is_high_latency_route(crate::config::is_present);
-        terminal.prints_apc = identity::prints_apc(
-            crate::config::terminal_program().as_deref(),
-            crate::config::term().as_deref(),
-        );
+        let (program, term) = (crate::config::terminal_program(), crate::config::term());
+        terminal.prints_apc = identity::prints_apc(program.as_deref(), term.as_deref());
+        terminal.named = identity::names_a_terminal(program.as_deref(), term.as_deref());
         terminal.behind_tmux = super::process_behind_tmux();
         terminal.dcs_passes_through = crate::config::is_present("STY");
         terminal.rex_variables =
@@ -291,6 +290,7 @@ impl NativeTerminal {
             identity_asked: false,
             colors_again_ms: None,
             prints_apc: false,
+            named: false,
             margin_colour: None,
             background_origin: super::margin::BackgroundOrigin::default(),
             app_asked_background: false,
