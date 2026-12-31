@@ -20,6 +20,8 @@ static EMOJI: &[u8] = include_bytes!("../../assets/fonts/NotoColorEmoji-Subset.t
 
 const MIN_WEIGHT: u16 = 100;
 const MAX_WEIGHT: u16 = 900;
+/// The lightest weight that counts as bold: a lighter face is thickened for it, as in browsers.
+const BOLD: u16 = 600;
 
 /// Error from loading fonts or resolving a request.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,6 +134,8 @@ pub struct LoadedFace {
     pub(super) units_per_em: f32,
     pub(super) ascent: f32,
     pub(super) descent: f32,
+    /// Bold was asked for and the face has no bold, so its outlines are thickened.
+    pub(super) drawn_bold: bool,
 }
 
 impl LoadedFace {
@@ -450,10 +454,9 @@ impl FontSystem {
                 .map(|axis| (Tag::new(tag), wanted.clamp(axis.min_value(), axis.max_value())))
         };
         let optical = (self.optical > 0).then(|| setting(b"opsz", f32::from(self.optical)));
-        let settings: Vec<_> = [setting(b"wght", f32::from(weight)), optical.flatten()]
-            .into_iter()
-            .flatten()
-            .collect();
+        let heavy = setting(b"wght", f32::from(weight));
+        let drawn_bold = heavy.is_none() && weight >= BOLD && self.db.face(id)?.weight.0 < BOLD;
+        let settings: Vec<_> = [heavy, optical.flatten()].into_iter().flatten().collect();
         let font = if settings.is_empty() {
             base
         } else {
@@ -468,6 +471,7 @@ impl FontSystem {
             units_per_em,
             ascent: line.ascender.to_f32(),
             descent: -line.descender.to_f32(),
+            drawn_bold,
         });
         self.faces.insert(key, Arc::clone(&face));
         Some(face)

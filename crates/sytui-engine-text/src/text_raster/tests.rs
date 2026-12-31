@@ -184,6 +184,26 @@ fn weights_from_100_to_900_thicken_strokes_monotonically() {
 }
 
 #[test]
+fn a_face_without_a_bold_is_thickened_for_bold_text() {
+    let mut system = FontSystem::new();
+    for text in ["مرحبا", "你好"] {
+        let mut drawn =
+            |weight| render(&mut system, text, &FontRequest::sans().with_weight(weight), 16.0, 1.0);
+        let (regular, medium, bold) = (drawn(400), drawn(500), drawn(700));
+        assert_eq!(ink(&medium), ink(&regular), "{text}");
+        assert!(ink(&bold) * 100 > ink(&regular) * 115, "{text}");
+        let shaped = |system: &mut FontSystem, weight| {
+            shape(system, text, &FontRequest::sans().with_weight(weight), 16.0).advance()
+        };
+        assert_eq!(
+            shaped(&mut system, 700).to_bits(),
+            shaped(&mut system, 400).to_bits(),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn weight_outside_css_range_is_rejected() {
     let mut system = FontSystem::new();
     for weight in [0, 99, 901] {
