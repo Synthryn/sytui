@@ -47,6 +47,8 @@ const ENDINGS = [
   ["Ctrl+C", 0],
   ["SIGTERM", 143],
 ];
+/** An app that waits for its terminal at its start must not be left behind by a closed window. */
+const ENDINGS_OF = { start: [...ENDINGS, ["SIGHUP", 129]] };
 /**
  * How long an app may take to end on a terminal that reads nothing. It takes itself for stuck,
  * waits for the terminal once more and drops what is left, which is some four seconds in all.
@@ -67,6 +69,9 @@ const flags = (output) => [...output.matchAll(KEYBOARD_FLAGS)].map(([, value]) =
  * Runs the app under a shell that then reports its status, the line mode and unread keys. The
  * terminal answers the keyboard question alone and at once, or everything `answersAfter` ms late;
  * the shell then waits longer for keys than an answer takes.
+ *
+ * Linux takes more output once a full terminal turns to raw mode. The terminal of `start` is in
+ * that mode from the outset, so that it takes nothing at all; one that answers must have been asked.
  */
 async function start(t, app, answersAfter) {
   assert.ok(nodePty, "node-pty is required");
@@ -75,6 +80,7 @@ async function start(t, app, answersAfter) {
   writeFileSync(sidecar, "");
   const line = "$(stty -a | sed -e 's/-pendin//' -e 's/pendin//')";
   const script = [
+    app === "start" && answersAfter === undefined ? "stty raw isig -echo" : ":",
     `before="${line}"`,
     '"$0" "$1"',
     'echo "status:$?."',
@@ -219,7 +225,7 @@ async function startStopped(t, app, answersAfter) {
 }
 
 for (const app of ["start", "idle", "frame", "mouse"]) {
-  for (const [signal, status] of ENDINGS) {
+  for (const [signal, status] of ENDINGS_OF[app] ?? ENDINGS) {
     test(`${signal} ends an app (${app}) whose terminal stopped reading`, { skip }, async (t) => {
       const run = await startStopped(t, app);
       run.end(signal);

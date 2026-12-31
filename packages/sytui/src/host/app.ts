@@ -845,21 +845,13 @@ export class TerminalApp {
     );
   }
 
+  /** A start that was held up may learn of the close only once that is over. */
   private lifecycleCancellation(operation: string, lifecycleGeneration?: number): TerminalAppError {
     const error = this.invalidState(operation, this.#state);
-    if (
-      this.#state === "closing" &&
-      (lifecycleGeneration === undefined || lifecycleGeneration !== this.#lifecycleGeneration)
-    ) {
-      LIFECYCLE_CANCELLATIONS.add(error);
-    }
-    if (
-      this.#closeReason === "requested" &&
-      this.#state === "closing" &&
-      (lifecycleGeneration === undefined || lifecycleGeneration !== this.#lifecycleGeneration)
-    ) {
-      REQUESTED_CLOSE_CANCELLATIONS.add(error);
-    }
+    const closed = this.#state === "closing" || this.#state === "closed";
+    if (!closed || lifecycleGeneration === this.#lifecycleGeneration) return error;
+    LIFECYCLE_CANCELLATIONS.add(error);
+    if (this.#closeReason === "requested") REQUESTED_CLOSE_CANCELLATIONS.add(error);
     return error;
   }
 

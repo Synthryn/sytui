@@ -20,6 +20,28 @@ import {
 } from "./app-fixture.ts";
 import { invokeRender, heldRunFixture, consumeDelay } from "./app-support.ts";
 
+/** A run whose close is over while its start is still held up. */
+async function closedWhileStarting() {
+  const { host, interaction } = fixture();
+  const held = Promise.withResolvers<void>();
+  const starting = Promise.withResolvers<void>();
+  const app = createTerminalApp({
+    host,
+    interaction,
+    profile: { kind: "plain" },
+    resourceProfile: resource(),
+    beforeInitialRender: () => {
+      starting.resolve();
+      return held.promise;
+    },
+    render: () => frame("1", "1   "),
+  });
+  const running = app.run();
+  await starting.promise;
+  await expect(app.close()).resolves.toMatchObject({ outcome: "closed" });
+  return { held, running };
+}
+
 describe("SyTUI terminal app runner", () => {
   it("runs the pre-close hook while the terminal host is still active", async () => {
     const hostStates: string[] = [];
@@ -239,6 +261,18 @@ describe("SyTUI terminal app runner", () => {
     expect(renders).toBe(0);
     expect(writes).toBe(0);
     expect(app.snapshot).toMatchObject({ framesWritten: 0, state: "closed" });
+  });
+
+  it("ends a run as closed whose start goes on only after the close", async () => {
+    const { held, running } = await closedWhileStarting();
+    held.resolve();
+    await expect(running).resolves.toMatchObject({ outcome: "closed", framesWritten: 0 });
+  });
+
+  it("reports a start that fails by itself after the close", async () => {
+    const { held, running } = await closedWhileStarting();
+    held.reject(new Error("the start broke"));
+    await expect(running).rejects.toMatchObject({ received: "the start broke" });
   });
 
   it("counts each input event once for single-event and batched reads", async () => {
