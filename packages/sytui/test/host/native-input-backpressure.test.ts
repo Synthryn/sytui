@@ -7,9 +7,10 @@ import {
   TerminalInputDecoder,
   SerializedWriter,
   TerminalSession,
+  type NodeTerminalHandleReadResult,
   type NodeTerminalNativeInputResult,
 } from "../../src/host/index.ts";
-import { NEVER, queuedReads, sink } from "./native-input-deadline-support.ts";
+import { NEVER, deferred, queuedReads, sink } from "./native-input-deadline-support.ts";
 
 function full(): never {
   throw new Error("SYTUI_NAPI_INVALID_STATE: native pending work queue is full");
@@ -32,14 +33,12 @@ describe("native input while the native queue is full", () => {
       routeGeneration: "1",
       writer: new SerializedWriter(sink()),
     });
+    const ended = deferred<NodeTerminalHandleReadResult>();
     const host = new NodeHostReader({
       handle: {
         open: () => ({ outcome: "opened" }),
         read: queuedReads(
-          [
-            { outcome: "input", input: Uint8Array.of(0x1b) },
-            new Promise((resolve) => setTimeout(resolve, 20, { outcome: "eof" })),
-          ],
+          [{ outcome: "input", input: Uint8Array.of(0x1b) }, ended.promise],
           Promise.resolve({ outcome: "eof" }),
         ),
         close: () => ({ outcome: "closed" }),
@@ -79,6 +78,7 @@ describe("native input while the native queue is full", () => {
     now = 11;
 
     await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [escape] });
+    ended.resolve({ outcome: "eof" });
     await expect(host.read()).resolves.toMatchObject({ outcome: "eof", error: null });
     host.beginClose();
     await session.close();
