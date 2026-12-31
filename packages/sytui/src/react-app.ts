@@ -320,7 +320,9 @@ function closeAfterDraw(running: SytuiApp<null>, output: object): void {
   // A failed close surfaces through the run that `waitUntilExit` returns.
   queueMicrotask(() => {
     // Without a terminal the last frame is all there is: draw the state being exited from.
-    const drawn = isTerminal(output) ? Promise.resolve() : running.whenIdle();
+    const drawn = isTerminal(output)
+      ? Promise.resolve()
+      : running.start().then(() => running.invalidate());
     const close = () => running.close();
     observeRejection(drawn.then(close, close));
   });

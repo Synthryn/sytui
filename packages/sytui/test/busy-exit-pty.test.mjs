@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -105,3 +106,17 @@ for (const route of [
     }
   }
 }
+
+test(
+  "exit from frame 30 prints and ends an app without a terminal whose frames never stop",
+  { skip },
+  () => {
+    const { stdout, status, signal } = spawnSync(process.execPath, [CHILD], {
+      encoding: "utf8",
+      env: { ...process.env, SCREEN: "alternate-screen", ENDING: "exit", FROM: "30" },
+    });
+    assert.equal(signal, null, "the app went on drawing");
+    assert.equal(status, 0);
+    assert.match(stdout, /busy \d+/u);
+  },
+);
