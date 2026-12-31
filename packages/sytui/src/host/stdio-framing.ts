@@ -14,6 +14,7 @@ import {
   mergeAdmittedInputs,
   inputArrivalRange,
   toInputRemainderValue,
+  MAX_INPUT_CHUNK_BYTES,
   MAX_QUEUED_INPUT_BYTES,
   type QueuedInput,
   type QueuedRead,
@@ -24,14 +25,54 @@ import type { StdioHandleState } from "./stdio-lifecycle.ts";
 // and a slow frame can let hundreds pile up. The byte bound is the memory bound; this one only
 // stops a flood of empty-handed reads.
 const MAX_QUEUED_READS = 16_384;
-// Below the native admission bound even at one event per byte.
+// Below the native admission bound even at one event per byte. Counts only bytes that can hold
+// events: a run of text is one event however long, and a paste is one once it ends.
 const MAX_MERGED_READ_BYTES = 4_096;
 const MIN_MERGED_READ_BYTES = 64;
 /** The longest one read may keep the app from drawing: queued input is split so frames show between. */
 const READ_HANDLING_BUDGET_MS = 100;
+const ESCAPE = 0x1b;
+const INTERRUPT = 0x03;
+const PASTE_START = Buffer.from("\u001b[200~");
+const PASTE_END = Buffer.from("\u001b[201~");
 const INPUT_QUEUE_OVERFLOW_REASON = "stdio input queue capacity exceeded";
 
 type PendingRead = (result: NodeTerminalHandleReadResult) => void;
+
+/** Text alone: no control byte, so the parser makes one event of it, joined with the text beside it. */
+function isPlainText(input: Uint8Array): boolean {
+  return input.every((byte) => byte >= 0x20 && byte !== 0x7f);
+}
+
+/** Whether `input` ends in the beginning of a paste's end marker, whose rest is the next chunk. */
+function endsInSplitMarker(input: Buffer): boolean {
+  const from = input.lastIndexOf(ESCAPE);
+  return from >= 0 && PASTE_END.subarray(0, input.byteLength - from).equals(input.subarray(from));
+}
+
+/**
+ * How many bytes of `input` can hold events, and whether it ends inside a bracketed paste, given
+ * whether it starts in one. A start marker split between two chunks goes unseen: that only costs
+ * the paste its larger reads.
+ */
+function weighInput(
+  input: Uint8Array,
+  startsInPaste: boolean,
+): { readonly eventBytes: number; readonly pasting: boolean } {
+  const bytes = Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+  let eventBytes = 0;
+  let pasting = startsInPaste;
+  for (let from = 0; ;) {
+    const marker = bytes.indexOf(pasting ? PASTE_END : PASTE_START, from);
+    if (!pasting) {
+      const typed = bytes.subarray(from, marker < 0 ? bytes.byteLength : marker);
+      if (!isPlainText(typed)) eventBytes += typed.byteLength;
+    }
+    if (marker < 0) return { eventBytes, pasting: pasting && !endsInSplitMarker(bytes) };
+    from = marker + PASTE_START.byteLength;
+    pasting = !pasting;
+  }
+}
 
 /** Frames input chunks and terminal events into bounded, ordered reads. */
 export class StdioInputFraming {
@@ -46,8 +87,10 @@ export class StdioInputFraming {
   #nextSequenceStartArrival = 1n;
   readonly #clock: NodeHostClock | undefined;
   #mergeLimit = MAX_MERGED_READ_BYTES;
-  /** The read the app is handling: when it was handed out and its size. */
+  /** The read the app is handling: when it was handed out and its bytes that can hold events. */
   #handling: { readonly since: number; readonly bytes: number } | null = null;
+  /** The input handed out so far ends inside a bracketed paste. */
+  #pasting = false;
 
   constructor(clock?: NodeHostClock) {
     this.#clock = clock;
@@ -102,9 +145,9 @@ export class StdioInputFraming {
           if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex += 1;
         }
       }
-      const input = this.#withQueuedInput(queued);
+      const { input, eventBytes } = this.#withQueuedInput(queued);
       const since = this.#arrivalTime();
-      if (since !== undefined) this.#handling = { since, bytes: input.byteLength };
+      if (since !== undefined) this.#handling = { since, bytes: eventBytes };
       return Promise.resolve({ outcome: "input", input });
     }
     if (this.#eof) return Promise.resolve({ outcome: "eof" });
@@ -121,7 +164,7 @@ export class StdioInputFraming {
     const handled = this.#handling;
     this.#handling = null;
     const now = handled === null ? undefined : this.#arrivalTime();
-    if (handled === null || now === undefined) return;
+    if (handled === null || handled.bytes === 0 || now === undefined) return;
     const elapsed = now - handled.since;
     const limit =
       elapsed > READ_HANDLING_BUDGET_MS
@@ -133,26 +176,34 @@ export class StdioInputFraming {
   /**
    * Chunks that queued while the caller was busy (a frame in flight) are one read: a wheel or
    * key burst then costs one admission and one frame, as if the terminal had delivered it whole.
+   * Text does not count against the merge limit, or a long paste would cost a read per chunk.
    */
-  #withQueuedInput(first: QueuedInput): Uint8Array {
-    if (!isInputRemainderEmpty(first.remainder)) return first.input;
+  #withQueuedInput(first: QueuedInput): {
+    readonly input: Uint8Array;
+    readonly eventBytes: number;
+  } {
+    let { eventBytes, pasting } = weighInput(first.input, this.#pasting);
     const inputs = [first.input];
     let bytes = first.input.byteLength;
-    for (
-      let next = this.#queuedReads[0];
-      next?.outcome === "input" &&
-      isInputRemainderEmpty(next.remainder) &&
-      bytes + next.input.byteLength <= this.#mergeLimit;
-      next = this.#queuedReads[0]
-    ) {
+    while (isInputRemainderEmpty(first.remainder)) {
+      const next = this.#queuedReads[0];
+      if (next?.outcome !== "input" || !isInputRemainderEmpty(next.remainder)) break;
+      if (bytes + next.input.byteLength > MAX_INPUT_CHUNK_BYTES) break;
+      // The parser gives up a paste that never ends for a Ctrl+C, if that comes on its own.
+      if (pasting && next.input.byteLength === 1 && next.input[0] === INTERRUPT) break;
+      const weighed = weighInput(next.input, pasting);
+      if (weighed.eventBytes > 0 && eventBytes + weighed.eventBytes > this.#mergeLimit) break;
       this.#queuedReads.shift();
       if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex -= 1;
       this.#queuedLosslessReads -= 1;
       this.#queuedInputBytes -= next.retainedBytes;
+      eventBytes += weighed.eventBytes;
+      pasting = weighed.pasting;
       inputs.push(next.input);
       bytes += next.input.byteLength;
     }
-    return inputs.length === 1 ? first.input : mergeAdmittedInputs(inputs);
+    this.#pasting = pasting;
+    return { input: inputs.length === 1 ? first.input : mergeAdmittedInputs(inputs), eventBytes };
   }
 
   enqueue(result: NodeTerminalHandleReadResult, state: StdioHandleState): void {

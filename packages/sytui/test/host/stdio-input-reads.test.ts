@@ -304,6 +304,53 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(await read(10)).toBe(270);
   });
 
+  it.each([
+    ["typed", "", ""],
+    ["pasted", "\u001b[200~", "\u001b[201~"],
+  ])("reads the waiting chunks of a long %s text at once in a slow app", async (_, start, end) => {
+    let now = 0;
+    const framing = new StdioInputFraming({ now: () => now });
+    const arrows = textBytes("\u001b[B".repeat(100));
+    framing.acceptChunk(arrows, "open");
+    await framing.read("open");
+    now += 10_000;
+    const chunk = textBytes("x".repeat(4_000));
+    framing.acceptChunk(textBytes(`${start}xx`), "open");
+    for (let index = 0; index < 15; index += 1) framing.acceptChunk(chunk, "open");
+    framing.acceptChunk(textBytes(`xx${end}`), "open");
+    // Keys behind it keep to the limit of a slow app.
+    framing.acceptChunk(arrows, "open");
+    expect(requireInputBytes(await framing.read("open"))).toEqual(
+      textBytes(`${start}${"x".repeat(60_004)}${end}`),
+    );
+    expect(requireInputBytes(await framing.read("open"))).toEqual(arrows);
+  });
+
+  it.each([
+    ["at once", ["x\u001b[201~"]],
+    ["in two chunks", ["x\u001b[20", "1~"]],
+  ])("holds keys to the limit after a paste that ends %s", async (_, ending) => {
+    let now = 0;
+    const framing = new StdioInputFraming({ now: () => now });
+    framing.acceptChunk(textBytes("\u001b[200~xx"), "open");
+    for (const chunk of ending) framing.acceptChunk(textBytes(chunk), "open");
+    while (framing.hasQueuedInput) await framing.read("open");
+    now += 1;
+    const arrows = textBytes("\u001b[B".repeat(1_000));
+    framing.acceptChunk(arrows, "open");
+    framing.acceptChunk(arrows, "open");
+    expect(requireInputBytes(await framing.read("open"))).toEqual(arrows);
+  });
+
+  it("hands out a Ctrl+C behind an unended paste on its own", async () => {
+    const framing = new StdioInputFraming();
+    for (const chunk of ["\u001b[200~xx", "xx", "\u0003"]) {
+      framing.acceptChunk(textBytes(chunk), "open");
+    }
+    expect(requireInputBytes(await framing.read("open"))).toEqual(textBytes("\u001b[200~xxxx"));
+    expect(requireInputBytes(await framing.read("open"))).toEqual(textBytes("\u0003"));
+  });
+
   it("reads resize dimensions from a proxied output without installing a global listener", async () => {
     const input = new FakeInput();
     const target = new FakeOutput();

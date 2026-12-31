@@ -1,11 +1,11 @@
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { DirectInputCutEvent, DirectPasteEvent } from "../src/direct-event-types.ts";
 import type { InputEvent } from "../src/host/index.ts";
 import { normalizePaste } from "../src/paste-text.ts";
-import { createHostedApp } from "../src/react-app.ts";
+import { createHostedApp, run } from "../src/react-app.ts";
 import { createFixture, h } from "./direct-events-helpers.ts";
-import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
+import { appOptions, TestInput, TestOutput, waitForInput } from "./public-facade-fixtures.ts";
 
 /** Renders one focused input and routes parser records to it the way the facade does. */
 async function mount(
@@ -162,4 +162,46 @@ describe("a paste through the native session", () => {
     await vi.waitFor(() => expect(cuts).toEqual([[5 << 20, 4 << 20]]), { timeout: 10_000 });
     await app.close();
   });
+
+  it.each([
+    ["typed", "", "", "text"],
+    ["pasted", "\u001b[200~", "\u001b[201~", "paste"],
+  ])(
+    "takes a long %s text that waited in one pass, between the keys around it",
+    async (_, start, end, type) => {
+      const stdin = new TestInput();
+      const stdout = new TestOutput();
+      const changes: string[] = [];
+      const reads: string[][] = [];
+      const Field = () => {
+        const [value, setValue] = useState("");
+        const onChange = (next: string): void => {
+          changes.push(next);
+          setValue(next);
+        };
+        return createElement("input", { autoFocus: true, value, onChange });
+      };
+      const onRead = (receipt: { readonly events: readonly { readonly type: string }[] }): void => {
+        reads.push(receipt.events.map((event) => event.type));
+      };
+      const handle = run(createElement(Field), {
+        advanced: { ...appOptions(stdin, stdout).advanced, onRead },
+      });
+      await handle.whenIdle();
+      await waitForInput(stdin);
+      const before = stdout.bytes.length;
+      // All in one turn, so that everything behind the first key waits.
+      stdin.emit("data", Buffer.from("\u001b[D"));
+      stdin.emit("data", Buffer.from(start));
+      for (let index = 0; index < 8; index += 1) stdin.emit("data", Buffer.from("x".repeat(1_000)));
+      stdin.emit("data", Buffer.from(end));
+      stdin.emit("data", Buffer.from("\u001b[F"));
+      stdin.emit("data", Buffer.from("\u0003"));
+      expect((await handle.waitUntilExit()).signal).toBe("interrupt");
+      expect(reads).toEqual([["key"], [type, "key", "key"]]);
+      expect(changes).toEqual(["x".repeat(8_000)]);
+      const drawn = Buffer.from(stdout.bytes.slice(before)).toString("latin1");
+      expect(drawn.split("\u001b[?2026h").length - 1).toBeLessThanOrEqual(1);
+    },
+  );
 });
