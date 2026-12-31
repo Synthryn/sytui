@@ -496,6 +496,13 @@
     "remedy": "close the route and create a fresh terminal host"
   },
   {
+    "code": "SYTUI_HOST_OUTPUT_FAILURE",
+    "area": "HOST",
+    "file": "packages/sytui/src/host/host-node-contracts.ts",
+    "message": "writing to the terminal output failed",
+    "remedy": "check that what reads or stores the output is still there and has room"
+  },
+  {
     "code": "SYTUI_HOST_ROUTE_MISMATCH",
     "area": "HOST",
     "file": "packages/sytui/src/host/host-node-contracts.ts",

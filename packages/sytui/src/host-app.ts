@@ -31,6 +31,7 @@ import type { DirectFrameHost, FrameSource, SourceAppOptions } from "./host-sour
 import { adaptPublicFailure } from "./error-boundary.ts";
 import { adaptPublicApp } from "./public-app-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
+import { configError } from "./config/validate.ts";
 import { type SytuiApp } from "./facade-types.ts";
 import { frameObservation } from "./frame-accessibility.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
@@ -203,12 +204,25 @@ function directCommit(
   };
 }
 
-function normalizeRetainLimit(value: number | undefined): number {
-  if (value === undefined) return DEFAULT_RESIZE_SCROLLBACK_LIMIT;
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new TypeError("resizeScrollbackLimit must be a positive integer");
+/** The split-footer options that would otherwise fall back to their default without a word. */
+const FOOTER_CHOICES = [
+  ["footerAnchor", ["bottom", "cursor"]],
+  ["exitFooter", ["keep", "clear"]],
+  ["resizeScrollback", ["preserve", "rebuild"]],
+] as const;
+
+/** Refuses a wrong footer option before the terminal is opened. */
+function checkFooterOptions(advanced: SourceAppOptions<unknown>["advanced"]): void {
+  for (const [name, choices] of FOOTER_CHOICES) {
+    const value: unknown = advanced?.[name];
+    if (value === undefined || choices.some((choice) => choice === value)) continue;
+    const expected = choices.map((choice) => `"${choice}"`).join(" or ");
+    throw configError(`run options.advanced.${name}`, `expected ${expected}`);
   }
-  return value;
+  const limit = advanced?.resizeScrollbackLimit;
+  if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
+    throw configError("run options.advanced.resizeScrollbackLimit", "expected a positive integer");
+  }
 }
 
 /** Tells the inline bridge how the footer is sized and what paints the finished items. */
@@ -223,7 +237,7 @@ function linkInline<State>(
     advanced?.footerHeight === "auto",
     assembled.screen.footerHeight,
     advanced?.resizeScrollback === "rebuild"
-      ? normalizeRetainLimit(advanced.resizeScrollbackLimit)
+      ? (advanced.resizeScrollbackLimit ?? DEFAULT_RESIZE_SCROLLBACK_LIMIT)
       : 0,
     advanced?.shellIntegration,
   );
@@ -293,6 +307,7 @@ function prepareSourceAppInputs<State>(
     source: configuredSource,
     theme,
   } = observeRenderFeedback(options);
+  checkFooterOptions(options.advanced);
   const advanced = profileNativeSession(
     withDefaultNativeSession(options.advanced, options.nativeSettings, onSessionOpened),
     configuredSource.direct.profile,

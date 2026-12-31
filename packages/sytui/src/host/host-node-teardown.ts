@@ -3,6 +3,7 @@ import type { ProbeBrokerSnapshot } from "./probe-contracts.ts";
 import type { SessionCloseReport } from "./session.ts";
 import {
   NodeTerminalHostError,
+  outputFailure,
   type NodeHostCloseReport,
   type NodeHostTeardownIssue,
   type NodeHostTeardownStage,
@@ -161,6 +162,20 @@ export function stepOutcome(
   return issues.length === 0 ? "completed" : "failed";
 }
 
+/** Errors only a write can raise: the close is unconfirmed because the output took nothing. */
+const WRITE_ERRORS = /\b(?:EPIPE|ENOSPC|EDQUOT|EFBIG)\b/u;
+
+function handleCloseError(value: NodeTerminalHandleCloseResult): NodeTerminalHostError {
+  if (value.outcome !== "uncertain") {
+    return new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_UNCERTAIN");
+  }
+  const failedWrite = WRITE_ERRORS.exec(value.reason)?.[0];
+  if (failedWrite !== undefined) return outputFailure(failedWrite, value.reason);
+  return new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_UNCERTAIN", {
+    cause: new Error(value.reason),
+  });
+}
+
 export function recordHandleStep(
   result: BoundedOperation<NodeTerminalHandleCloseResult>,
   steps: NodeHostTeardownStep[],
@@ -173,17 +188,7 @@ export function recordHandleStep(
       return;
     }
     steps.push(Object.freeze({ stage: "handle", outcome: "uncertain" }));
-    const { value } = result;
-    issues.push(
-      teardownIssue(
-        "handle",
-        "uncertain",
-        new NodeTerminalHostError(
-          "SYTUI_HOST_TEARDOWN_UNCERTAIN",
-          value.outcome === "uncertain" ? { cause: new Error(value.reason) } : undefined,
-        ),
-      ),
-    );
+    issues.push(teardownIssue("handle", "uncertain", handleCloseError(result.value)));
     return;
   }
   if (result.kind === "timed-out") {

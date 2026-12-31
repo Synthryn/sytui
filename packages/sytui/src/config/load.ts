@@ -31,15 +31,20 @@ function isMissingPath(error: unknown): boolean {
   );
 }
 
+/** The working directory is only asked for a relative entry: a deleted folder has none. */
+function absolute(entry: string, cwd: string | undefined): string {
+  return cwd === undefined ? resolve(entry) : resolve(cwd, entry);
+}
+
 /** The nearest directory holding a `package.json`, walking up from `entry`; `null` when there is none. */
-export function findProjectRoot(entry: string | undefined, cwd: string): string | null {
+export function findProjectRoot(entry: string | undefined, cwd?: string): string | null {
   if (entry !== undefined) {
     let directory: string;
     try {
-      directory = dirname(realpathSync(resolve(cwd, entry)));
+      directory = dirname(realpathSync(absolute(entry, cwd)));
     } catch (error: unknown) {
       if (!isMissingPath(error)) throw error;
-      directory = dirname(resolve(cwd, entry));
+      directory = dirname(absolute(entry, cwd));
     }
     for (;;) {
       if (existsSync(join(directory, "package.json"))) return directory;
@@ -55,7 +60,7 @@ export function findProjectRoot(entry: string | undefined, cwd: string): string 
 export function discoverConfigFile(
   options: { readonly entry?: string | undefined; readonly cwd?: string } = {},
 ): string | null {
-  const root = findProjectRoot(options.entry, options.cwd ?? process.cwd());
+  const root = findProjectRoot(options.entry, options.cwd);
   if (root === null) return null;
   for (const name of CONFIG_FILE_NAMES) {
     const candidate = join(root, name);

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
@@ -15,12 +18,12 @@ const skip =
       ? "no terminal to lend on Windows"
       : false;
 
-function open() {
+function open(env = {}) {
   const terminal = nodePty.spawn(process.execPath, [join(PTY_ROOT, "terminal-loan-app.mjs")], {
     cols: 100,
     rows: 30,
     cwd: PTY_ROOT,
-    env: { ...process.env, TERM: "xterm-256color" },
+    env: { ...process.env, TERM: "xterm-256color", ...env },
     name: "xterm-256color",
   });
   const session = { terminal, model: createTerminalModel(100, 30), output: "", exit: null };
@@ -117,3 +120,19 @@ void test(
     }
   },
 );
+
+void test("an app closed while its terminal is lent closes cleanly", { skip }, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "sytui-loan-"));
+  const report = join(directory, "close-outcome");
+  const session = open({ SYTUI_LOAN_CLOSE_REPORT: report });
+  try {
+    await lend(t, session);
+    await until(t.signal, () => existsSync(report) && readFileSync(report, "utf8") !== "");
+    assert.equal(readFileSync(report, "utf8"), "closed", session.describe());
+    session.terminal.write("done\r");
+    assert.equal((await session.exited).exitCode, 0);
+  } finally {
+    if (session.exit === null) session.terminal.kill("SIGKILL");
+    await rm(directory, { recursive: true });
+  }
+});

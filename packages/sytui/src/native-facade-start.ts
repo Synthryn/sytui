@@ -1,4 +1,5 @@
 import { startTimer, type Timer } from "./runtime/timers.ts";
+import { terminalLent } from "./host/held-output.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
 import { nativeSessionOptionalInputCapabilities } from "./host/native.ts";
@@ -420,7 +421,8 @@ function createNativeMouseModeLease<State>(
   const release = (): Promise<void> => {
     context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
     context.setNativePointerInputAdmission(false, true);
-    if (restorationConfirmed || nativeMouseModeRestoreConfirmed(session)) {
+    // A lent terminal had its modes restored when it was lent, and takes no write until it is back.
+    if (restorationConfirmed || terminalLent() || nativeMouseModeRestoreConfirmed(session)) {
       confirmRestoration();
       return Promise.resolve();
     }

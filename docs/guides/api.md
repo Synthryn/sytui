@@ -435,7 +435,7 @@ the shell prompt instead of at the bottom, `exitFooter: "clear"` erases it on ex
 instead of leaving it, and mouse capture defaults to `"passthrough"` so the wheel
 and text selection stay the terminal's. `<Scrollback mark>` marks prompts and
 command output for terminals with shell integration, and
-`useApp().setWorkingDirectory(path)` reports the working directory
+`useApp().setWorkingDirectory(path)` reports the working directory, on a whole screen too
 (`shellIntegration: false` turns both off). `advanced.externalOutputMode` says what happens to `console.log` and other writes
 to stdout while the app runs. The default captures them: a split footer prints them
 above itself, and the alternate screen keeps the last 1 MiB and prints it after

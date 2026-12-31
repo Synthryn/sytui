@@ -1,5 +1,6 @@
 import { isOwnedNativeLoaderError } from "./host/native-loader-error.ts";
 import { isOwnedTerminalAppError } from "./host/app-error.ts";
+import { isOutputFailure } from "./host/host-node-contracts.ts";
 import { applicationFrameRemedy } from "./host/application-frame.ts";
 import type { NativeLoaderErrorCode } from "./host/index.ts";
 import {
@@ -394,6 +395,7 @@ function adaptSerializedPublicError(value: unknown): SytuiAppError | null {
 
 function readInternalTerminalError(value: unknown): InternalTerminalError | null {
   // Only the host's private WeakSet is trusted: a structural lookalike is forgeable.
+  if (isOutputFailure(value)) return value;
   if (!isOwnedTerminalAppError(value) || !isRecord(value)) return null;
   const code = readOwnString(value, "code");
   if (code === null) return null;

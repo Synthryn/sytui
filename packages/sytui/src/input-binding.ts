@@ -50,7 +50,7 @@ import {
 import { supportedControllerInputModifiers } from "./input-text-utils.ts";
 import { isPrintableControllerKey } from "./runtime/text.ts";
 import { pressCommandNode } from "./direct-interaction-props.ts";
-import { inputFailure } from "./input-binding-errors.ts";
+import { inputFailure, checkInputBinding } from "./input-binding-errors.ts";
 import { logEvent } from "./core/logging.ts";
 import { runContained } from "./handler-errors.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
@@ -675,28 +675,21 @@ export function normalizeInputBindings(
   inputBinding: SytuiInputBinding | undefined,
   inputBindings: readonly SytuiInputBinding[] | undefined,
 ): readonly SytuiInputBinding[] {
+  if (inputBinding !== undefined) checkInputBinding(inputBinding, "inputBinding");
+  for (const [index, binding] of (inputBindings ?? []).entries()) {
+    checkInputBinding(binding, `inputBindings[${index}]`);
+  }
   const combined = [
     ...(inputBinding === undefined ? [] : [inputBinding]),
     ...(inputBindings ?? []),
   ];
   const seen = new Set<string>();
   for (const binding of combined) {
-    if (
-      typeof binding.nodeId !== "bigint" ||
-      binding.nodeId < 0n ||
-      binding.nodeId > 18_446_744_073_709_551_615n
-    ) {
-      throw inputFailure(
-        "public input binding node IDs within the scene range",
-        String(binding.nodeId),
-        "use a non-negative bigint no greater than 18446744073709551615",
-      );
-    }
     const nodeId = binding.nodeId.toString(10);
     if (seen.has(nodeId)) {
       throw inputFailure(
         "unique public input binding node IDs",
-        nodeId,
+        `two input bindings name node ID ${nodeId}`,
         "assign each bound controller to one distinct numeric Input node ID",
       );
     }
@@ -707,7 +700,7 @@ export function normalizeInputBindings(
     if (controllers.has(binding.controller)) {
       throw inputFailure(
         "one public input binding per text controller",
-        binding.nodeId.toString(10),
+        `the binding of node ID ${binding.nodeId.toString(10)} shares its controller with another`,
         "bind each text controller to exactly one Input node ID",
       );
     }

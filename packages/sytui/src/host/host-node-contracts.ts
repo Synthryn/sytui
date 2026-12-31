@@ -136,6 +136,7 @@ export type NodeTerminalHostErrorCode =
   | "SYTUI_HOST_HANDLE_REFUSED"
   | "SYTUI_HOST_INVALID_STATE"
   | "SYTUI_HOST_OPEN_FAILURE"
+  | "SYTUI_HOST_OUTPUT_FAILURE"
   | "SYTUI_HOST_ROUTE_MISMATCH"
   | "SYTUI_HOST_TEARDOWN_FAILURE"
   | "SYTUI_HOST_TEARDOWN_TIMEOUT"
@@ -174,6 +175,11 @@ const HOST_ERROR_SUMMARIES = Object.freeze({
     received: "terminal host open failed",
     remedy: "close the route and create a fresh terminal host",
   }),
+  SYTUI_HOST_OUTPUT_FAILURE: Object.freeze({
+    expected: "output that takes what the app writes",
+    received: "writing to the terminal output failed",
+    remedy: "check that what reads or stores the output is still there and has room",
+  }),
   SYTUI_HOST_ROUTE_MISMATCH: Object.freeze({
     expected: "matching current terminal route evidence",
     received: "terminal route evidence mismatch",
@@ -201,19 +207,41 @@ const HOST_ERROR_SUMMARIES = Object.freeze({
   }),
 }) satisfies Readonly<Record<NodeTerminalHostErrorCode, NodeTerminalHostErrorSummary>>;
 
+const OUTPUT_FAILURES = new WeakSet<object>();
+
+/** Whether `value` is this module's report of a failed write, which keeps its code for the app. */
+export function isOutputFailure(value: unknown): value is NodeTerminalHostError {
+  return typeof value === "object" && value !== null && OUTPUT_FAILURES.has(value);
+}
+
+/** A write the system refused, under the name it gave: a closed pipe or a full disk. */
+export function outputFailure(systemCode: string, reason: string): NodeTerminalHostError {
+  const summary = HOST_ERROR_SUMMARIES.SYTUI_HOST_OUTPUT_FAILURE;
+  const error = new NodeTerminalHostError("SYTUI_HOST_OUTPUT_FAILURE", {
+    cause: new Error(reason),
+    received: `${summary.received} with ${systemCode}`,
+  });
+  OUTPUT_FAILURES.add(error);
+  return error;
+}
+
 export class NodeTerminalHostError extends Error {
   readonly code: NodeTerminalHostErrorCode;
   readonly expected: string;
   readonly received: string;
   readonly remedy: string;
 
-  constructor(code: NodeTerminalHostErrorCode, options?: ErrorOptions) {
+  constructor(
+    code: NodeTerminalHostErrorCode,
+    options?: ErrorOptions & { readonly received?: string },
+  ) {
     const summary = HOST_ERROR_SUMMARIES[code];
-    super(`${code}: ${summary.received}`, options);
+    const received = options?.received ?? summary.received;
+    super(`${code}: ${received}`, options);
     this.name = "NodeTerminalHostError";
     this.code = code;
     this.expected = summary.expected;
-    this.received = summary.received;
+    this.received = received;
     this.remedy = summary.remedy;
   }
 }

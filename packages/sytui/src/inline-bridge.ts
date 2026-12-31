@@ -18,7 +18,10 @@ import type {
 /** The host side of an inline app: its terminal controls and the native session that paints. */
 export interface InlineHostLink {
   readonly screen: InlineScreen;
-  readonly session: () => Pick<NativeSessionHandle, "isDisposed" | "paintDetached"> | null;
+  readonly session: () => Pick<
+    NativeSessionHandle,
+    "isDisposed" | "paintDetached" | "writeTerminalSequence"
+  > | null;
 }
 
 /** Items a rebuild keeps and replays when `resizeScrollbackLimit` is not given. */
@@ -110,7 +113,7 @@ export class InlineBridge implements InlineScrollback {
     shellIntegration = true,
   ): void {
     this.#split = split;
-    this.#shell = split && shellIntegration;
+    this.#shell = shellIntegration;
     this.#auto = split && auto;
     this.#footerRows = footerRows;
     this.#retain = split ? retain : 0;
@@ -239,7 +242,23 @@ export class InlineBridge implements InlineScrollback {
     const link = this.#link;
     if (!this.#shell || link === null) return;
     const report = `\u001b]7;file://${hostname()}${pathToFileURL(path).pathname}\u001b\\`;
-    this.#enqueue(() => this.#screen(link).report(report)).catch(reportFailure);
+    this.#enqueue(() => this.#report(link, report)).catch(reportFailure);
+  }
+
+  /** A split footer's writes are the host's; on a whole screen the native session takes them between frames. */
+  async #report(link: InlineHostLink, sequence: string): Promise<void> {
+    const screen = this.#options.screen ?? (this.#split ? link.screen : undefined);
+    if (screen !== undefined) return screen.report(sequence);
+    await link.session()?.writeTerminalSequence?.(new TextEncoder().encode(sequence));
+  }
+
+  /** The start folder is reported unasked, so one that cannot be named is left out. */
+  #announceDirectory(): void {
+    try {
+      this.setWorkingDirectory(process.cwd());
+    } catch (cause: unknown) {
+      reportFailure(cause);
+    }
   }
 
   /**
@@ -282,7 +301,7 @@ export class InlineBridge implements InlineScrollback {
     }
     if (!this.#announced) {
       this.#announced = true;
-      this.setWorkingDirectory(process.cwd());
+      this.#announceDirectory();
     }
     this.#rebuild(link, commit.columns);
     this.#flush(link, commit.columns);
