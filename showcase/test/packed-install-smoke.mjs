@@ -886,8 +886,8 @@ async function main() {
         rows: 32,
         tailwind: { theme: componentThemeCss() },
       });
-      if (!view.frame().includes("SyTUI showcase")) {
-        throw new Error("packed consumer did not render the showcase shell");
+      if (view.queryByRole("document", { name: "Button" }) === null) {
+        throw new Error("packed consumer did not open on the Button page");
       }
       await view.user.keyboard("sw");
       await view.user.keyboard("{Enter}");
