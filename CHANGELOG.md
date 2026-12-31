@@ -234,6 +234,7 @@ All notable changes to SyTUI are documented here. The format follows
 - on cells, headings of level 1 and 2 use the text colour, in Markdown too.
 - a `Link`, `<a href>` or Markdown link without a handler of its own opens an http, https or mailto address on a click or Enter, not over SSH; `run({ openLinks: false })` turns it off.
 - the app draws ASCII where the locale is `C`, `POSIX` or names another character set than UTF-8.
+- a Markdown link whose address is refused shows the address after its label.
 
 ### Fixed
 
