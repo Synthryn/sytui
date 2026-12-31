@@ -8,6 +8,9 @@ import { run, Scrollback } from "../dist/index.js";
 const REPLY_ROWS = Number(process.env.REPLY_ROWS);
 const reply = Array.from({ length: REPLY_ROWS }, (_, row) => `reply ${row}`);
 
+// The test may have been cut off before it could end this.
+setTimeout(() => process.exit(1), Number(process.env.LIMIT_MS)).unref();
+
 function App() {
   const [tick, setTick] = useState(0);
   const [done, setDone] = useState(false);
