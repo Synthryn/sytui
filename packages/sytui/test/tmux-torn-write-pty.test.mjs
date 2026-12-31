@@ -18,7 +18,6 @@ const here = (name) => fileURLToPath(new URL(name, import.meta.url));
 const TMUX_COMMAND_MS = 30_000;
 /** The app and its tmux server end by themselves after this. */
 const LIMIT_MS = 240_000;
-const STOPS = ["SIGINT", "SIGTERM", "SIGHUP"];
 const COLUMNS = 80;
 const ROWS = 30;
 const REPLY_ROWS = 14;
@@ -73,27 +72,16 @@ async function streamingChat(t, extra) {
       encoding: "utf8",
       timeout: TMUX_COMMAND_MS,
     });
-  const end = () => {
-    try {
-      tmux("kill-server");
-    } finally {
-      removeOwnedDirectory(directory);
-    }
-  };
-  // The runner stops a file that takes too long with SIGTERM, which runs no teardown.
-  const stopped = () => {
-    try {
-      end();
-    } finally {
-      process.exit(1);
-    }
-  };
-  for (const signal of STOPS) process.once(signal, stopped);
+  const window = ["-P", "-F", "#{pid}", ...size(COLUMNS, ROWS), "-s", "app"];
+  const server = Number(tmux("new-session", "-d", ...window, `sleep ${LIMIT_MS / 1000}`));
+  // By its number: when the runner stops this file, the directory with the socket can be gone first.
+  const end = () => process.kill(server);
+  process.once("exit", end);
   t.after(() => {
-    for (const signal of STOPS) process.off(signal, stopped);
+    process.off("exit", end);
     end();
+    removeOwnedDirectory(directory);
   });
-  tmux("new-session", "-d", ...size(COLUMNS, ROWS), "-s", "app", `sleep ${LIMIT_MS / 1000}`);
   tmux("set-option", "-g", "remain-on-exit", "on");
   const relay = here("./tmux-torn-write-relay.mjs");
   tmux("respawn-pane", "-k", "-t", "app", process.execPath, relay);

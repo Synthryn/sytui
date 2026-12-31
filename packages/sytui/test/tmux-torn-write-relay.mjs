@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import process from "node:process";
 
@@ -88,9 +87,9 @@ process.on("SIGUSR2", () => {
   kept = "";
 });
 // The test may have been cut off, and tmux keeps the pane of a program that has ended.
-const server = process.env.TMUX.split(",")[0];
+const server = Number(process.env.TMUX.split(",")[1]);
 setTimeout(() => {
   app.kill("SIGKILL");
-  execFileSync("tmux", ["-S", server, "kill-server"]);
+  process.kill(server);
 }, Number(process.env.LIMIT_MS)).unref();
 say(`pid ${process.pid}`);
