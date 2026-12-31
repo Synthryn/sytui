@@ -59,7 +59,9 @@ function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", stdio: "pipe", ...options });
   if (result.error !== undefined) throw result.error;
   if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(" ")} failed:\n${result.stdout}${result.stderr}`);
+    // Inherited output is on the terminal already, and null here.
+    const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+    throw new Error(`${command} ${args.join(" ")} failed:\n${output}`);
   }
   return result.stdout;
 }
@@ -338,8 +340,9 @@ export function publish(out, { tag, registry, dryRun, provenance }) {
       console.log(`already published ${name}@${version}`);
       continue;
     }
-    process.stdout.write(
-      npm([
+    // npm lists a tarball's files on stderr: the publication's log keeps them.
+    npm(
+      [
         "publish",
         resolve(out, file),
         "--access",
@@ -349,7 +352,8 @@ export function publish(out, { tag, registry, dryRun, provenance }) {
         ...target,
         ...(provenance ? ["--provenance"] : []),
         ...(dryRun ? ["--dry-run"] : []),
-      ]),
+      ],
+      { stdio: "inherit" },
     );
   }
 }
