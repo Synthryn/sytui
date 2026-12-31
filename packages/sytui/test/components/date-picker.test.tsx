@@ -26,11 +26,14 @@ import { instanceOfHandle } from "../../src/react/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
-const picker = (props: Partial<DatePickerProps<DateValue>> = {}): ReactElement =>
+const picker = (
+  props: Partial<DatePickerProps<DateValue>> = {},
+  size?: "small",
+): ReactElement =>
   h(
     DatePicker<DateValue>,
     { "aria-label": "Date", ...props },
-    h(Group, { className: "flex" }, input(), h(Button, null, "v")),
+    h(Group, { className: "flex", ...(size === undefined ? {} : { size }) }, input(), h(Button, null, "v")),
     h(Text, { slot: "description" }, "Pick one"),
     h(FieldError),
     h(Popover, null, h(Dialog, null, h(Calendar, null, ...calendarParts()))),
@@ -49,6 +52,20 @@ describe("DatePicker", () => {
         .pathname,
     );
     expect(checked.size).toBeGreaterThan(0);
+  });
+
+  it("mutes its date and chevron when disabled, also while invalid", async () => {
+    const colours = async (isInvalid: boolean): Promise<unknown[]> => {
+      const props = { defaultValue: june10, isDisabled: true, isInvalid };
+      const view = await mount(picker(props, "small"), {
+        ...SIZE,
+        painted: true,
+      });
+      const found = [view.cell("2026").foreground, view.cell("v").foreground];
+      await unmountAll();
+      return found;
+    };
+    expect(await colours(true)).toEqual(await colours(false));
   });
 
   it("opens on Alt+ArrowDown, focuses the date, and Escape restores focus to the segment", async () => {
