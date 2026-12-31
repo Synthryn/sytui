@@ -251,7 +251,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let mut terminal = NativeTerminal::new_probing_for_test();
         terminal.margin_colour = Some([16, 20, 24]);
-        terminal.replay_modes(&cancel).expect("replay");
+        terminal.replay_modes(false, &cancel).expect("replay");
         assert_eq!(terminal.margin_colour, None);
 
         terminal.margin_colour = Some([16, 20, 24]);

@@ -484,7 +484,9 @@ fn execute_terminal_control(
                 NativeTerminalControl::SequenceWrite { payload, .. } => {
                     runtime.terminal.write_control_sequence(payload, cancel)
                 }
-                NativeTerminalControl::ReplayModes { .. } => runtime.terminal.replay_modes(cancel),
+                NativeTerminalControl::ReplayModes { resized, .. } => {
+                    runtime.terminal.replay_modes(*resized, cancel)
+                }
                 NativeTerminalControl::SplitFooter { operation, .. } => {
                     write_split_footer(state, runtime, operation, cancel)
                 }

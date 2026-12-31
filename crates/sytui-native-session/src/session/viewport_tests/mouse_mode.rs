@@ -255,7 +255,7 @@ fn a_resize_does_not_refuse_a_waiting_suspend_resume_or_mode_replay() {
     let controls: [(&str, Queue); 3] = [
         ("suspend", |session| session.suspend_terminal_handle(true)),
         ("resume", |session| session.suspend_terminal_handle(false)),
-        ("replay", NativeSession::replay_terminal_modes_handle),
+        ("replay", |session| session.replay_terminal_modes_handle(false)),
     ];
     for (name, queue) in controls {
         let hook = RenderDelayHook::new();

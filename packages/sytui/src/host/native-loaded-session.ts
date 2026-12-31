@@ -306,9 +306,9 @@ function installNativeLoadedSplitFooterMethods(
   }
   if (handle.replayTerminalModes !== undefined) {
     defineProperty(target, "replayTerminalModes", {
-      value: function (this: unknown) {
+      value: function (this: unknown, resized: boolean) {
         receiverGuard(this);
-        return handle.replayTerminalModes?.();
+        return handle.replayTerminalModes?.(resized);
       },
     });
   }

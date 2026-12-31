@@ -164,6 +164,13 @@ impl NativeTerminal {
         }
     }
 
+    /// Draw the footer in full with the next frame, from where it is.
+    pub(crate) fn repaint_split_footer(&mut self) {
+        if let Some(footer) = &mut self.split_footer {
+            footer.repaint = true;
+        }
+    }
+
     /// Run `write`, which lays out bytes for the footer and sends them. When the terminal took none
     /// of them, the footer is still where it was; when it took some, it still gets the others.
     pub(super) fn follow_footer_write<T, E>(

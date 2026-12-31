@@ -157,9 +157,11 @@ export class NativeFacadeRuntime<State> {
   stopAttachSignal: (() => void) | null = null;
   /** The screen may no longer show what SyTUI last wrote: say the modes again and paint it all. */
   readonly screenRepaint = new ScreenRepaint(
-    async () => {
+    async (resized) => {
       if (this.disposed || this.disposing) return;
-      if (this.nativeOutputOwnership === "native") await this.session?.replayTerminalModes?.();
+      if (this.nativeOutputOwnership === "native") {
+        await this.session?.replayTerminalModes?.(resized);
+      }
       if (this.disposed || this.disposing) return;
       this.nativeReconciler?.forceNativeFullFrame();
     },
@@ -237,7 +239,7 @@ export class NativeFacadeRuntime<State> {
         directEvents: this.source.direct.events,
         interaction: this.interaction,
         notifySourceCommit: (source) => this.notifySourceCommit?.(source),
-        repaint: () => this.screenRepaint.request(),
+        repaint: () => this.screenRepaint.request(true),
         routeGeneration: this.routeGeneration,
         renderDimensions: options.renderDimensions,
         session: () => this.session,

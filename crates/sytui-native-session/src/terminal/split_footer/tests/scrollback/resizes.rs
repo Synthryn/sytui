@@ -579,3 +579,63 @@ fn the_last_prints_of_a_closing_app_keep_every_line_without_an_answer() {
         assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
     }
 }
+
+/// The app hears only of the last of two new heights. The footer is still there, so nothing goes into
+/// the scrollback for a new one, also where the size is the one the app knows.
+#[test]
+fn a_height_the_app_never_heard_of_leaves_no_second_footer() {
+    for emulated in [Emulated::Ghostty, Emulated::WezTerm] {
+        for heights in [[24, 24, 24], [24, 20, 24], [16, 24, 24]] {
+            let mut inline = Inline::new(false, 24, emulated);
+            inline.resize(79, 24);
+            inline.set_rows(8);
+            inline.paint(8, None);
+            print(&mut inline, 30);
+            inline.paint(8, None);
+            let before = inline.screen.text();
+
+            for rows in heights {
+                let same = inline.terminal.told_dimensions() == (79, rows);
+                inline.screen.resize(79, 8);
+                inline.screen.resize(79, rows);
+                inline.terminal.resize(79, rows).expect("resize");
+                if same {
+                    let cancel = AtomicBool::new(false);
+                    inline.terminal.replay_modes(true, &cancel).expect("replay");
+                }
+                inline.drain();
+                inline.paint(8, None);
+            }
+            // Kitty has blank rows below the footer then, which the next lines take.
+            let mut after = inline.screen.text();
+            after
+                .truncate(after.iter().rposition(|row| !row.is_empty()).map_or(0, |last| last + 1));
+            assert_eq!(after, before, "{emulated:?} {heights:?}");
+            print(&mut inline, 3);
+            inline.check();
+            inline.assert_one_footer();
+        }
+    }
+}
+
+/// Another program wrote over the footer and left the cursor anywhere.
+#[test]
+fn a_repaint_puts_the_footer_below_what_another_program_wrote() {
+    for terminal in TERMINALS {
+        let inline = &mut Inline::new(false, 12, terminal);
+        inline.set_rows(3);
+        inline.paint(3, None);
+        inline.write(2);
+        inline.paint(3, None);
+        inline.screen.apply(b"\x1b[9999B\r\x1b[2A\x1b[J");
+        inline.shell("shell", 2);
+        inline.screen.apply(b"\x1b[H");
+        inline.terminal.replay_modes(false, &AtomicBool::new(false)).expect("replay");
+        inline.drain();
+        inline.paint(3, None);
+        inline.assert_one_footer();
+        inline.assert_footer_at_the_foot();
+        inline.write(2);
+        assert_eq!(names(&inline.screen), inline.written, "{terminal:?}");
+    }
+}

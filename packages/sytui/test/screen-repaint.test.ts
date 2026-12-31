@@ -28,6 +28,19 @@ describe("ScreenRepaint", () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
+  it("says that the terminal was only resized when no folded request came from elsewhere", async () => {
+    const run = vi.fn<(resized: boolean) => Promise<void>>(async () => {});
+    const repaint = new ScreenRepaint(run, vi.fn<(error: unknown) => void>());
+    repaint.request(true);
+    repaint.request(true);
+    repaint.request();
+    repaint.request(true);
+    await vi.advanceTimersByTimeAsync(SCREEN_REPAINT_INTERVAL_MS);
+    repaint.request(true);
+    await vi.advanceTimersByTimeAsync(SCREEN_REPAINT_INTERVAL_MS);
+    expect(run.mock.calls).toEqual([[true], [false], [true]]);
+  });
+
   it("reports a failed repaint and still serves the next request", async () => {
     const failure = new Error("write failed");
     const run = vi.fn<() => Promise<void>>().mockRejectedValueOnce(failure).mockResolvedValue();
