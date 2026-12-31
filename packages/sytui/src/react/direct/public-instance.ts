@@ -190,6 +190,7 @@ export interface DirectFocusHost {
 export interface DirectFocusTarget {
   focus(options?: DirectFocusOptions): void;
   blur(): void;
+  focusStaysPut(): boolean;
   rect(): DirectRect | null;
   place(point: PointerPoint): PointerPlace | null;
   scroll(): DirectScrollInfo | null;
@@ -246,6 +247,12 @@ export function pointerPlace(
 ): PointerPlace | null {
   const instance = handle === null || handle === undefined ? undefined : instances.get(handle);
   return instance === undefined ? null : (focusTargets.get(instance)?.place(point) ?? null);
+}
+
+/** Whether the focus the element of a handle has came by a press or with `preventScroll`: nothing scrolls to it. */
+export function focusStaysPut(handle: DirectHandle | null): boolean {
+  const instance = handle === null ? undefined : instances.get(handle);
+  return instance !== undefined && focusTargets.get(instance)?.focusStaysPut() === true;
 }
 
 /** Whether the pointer is on the element of a handle, to the pixel where both are known to it. */

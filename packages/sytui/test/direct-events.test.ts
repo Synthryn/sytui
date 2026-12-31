@@ -84,12 +84,12 @@ describe("direct press", () => {
     await fixture.pointer("press", "b");
     await fixture.pointer("release", "b");
     expect(fixture.host.snapshot.focusedNodeId).toBe(fixture.node("b"));
-    expect(fixture.events.pointerFocus()).toBe(fixture.node("b"));
+    expect(fixture.events.focusStaysPut(fixture.node("b"))).toBe(true);
     await fixture.key("Tab");
     expect(fixture.host.snapshot.focusedNodeId).toBe(fixture.node("b"));
     await fixture.key("Tab");
     expect(fixture.host.snapshot.focusedNodeId).toBe(fixture.node("a"));
-    expect(fixture.events.pointerFocus()).toBeNull();
+    expect(fixture.events.focusStaysPut(fixture.node("a"))).toBe(false);
   });
 
   it("ends the press without Press when the pointer is released elsewhere", async () => {

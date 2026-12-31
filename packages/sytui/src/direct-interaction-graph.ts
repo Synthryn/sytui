@@ -78,6 +78,7 @@ export interface DirectInteractionGraph
     scrollOf: (node: bigint) => DirectScrollInfo | null,
     scrollTo: (instance: DirectInstance, to: DirectScrollPosition, smooth: boolean) => void,
     scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void,
+    focusStaysPut: (node: bigint) => boolean,
   ): void;
   bindSelection(select: (instance: DirectInstance, start: number, end: number) => void): void;
   /** Hands one key stroke to the global observers, in subscription order. */
@@ -157,6 +158,7 @@ class Graph implements DirectInteractionGraph {
     () => {};
   #scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void =
     () => {};
+  #focusStaysPut: (node: bigint) => boolean = () => false;
   #select: (instance: DirectInstance, start: number, end: number) => void = () => {};
   readonly #layoutWatchers = new Map<bigint, DirectInstance>();
   /** Mounted overlays on the modal layer: empty for most of a session, which spares `topModal` its tree walk. */
@@ -250,10 +252,12 @@ class Graph implements DirectInteractionGraph {
     scrollOf: (node: bigint) => DirectScrollInfo | null,
     scrollTo: (instance: DirectInstance, to: DirectScrollPosition, smooth: boolean) => void,
     scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void,
+    focusStaysPut: (node: bigint) => boolean,
   ): void {
     this.#scrollOf = scrollOf;
     this.#scrollTo = scrollTo;
     this.#scrollIntoView = scrollIntoView;
+    this.#focusStaysPut = focusStaysPut;
   }
 
   bindSelection(select: (instance: DirectInstance, start: number, end: number) => void): void {
@@ -431,6 +435,7 @@ class Graph implements DirectInteractionGraph {
         if (this.#pendingFocus === node) this.#pendingFocus = null;
         if (this.focusedNode() === node) releaseFocus?.();
       },
+      focusStaysPut: (): boolean => this.#focusStaysPut(node),
       rect: (): DirectRect | null => this.#geometry.rect(node),
       place: (point) => this.#geometry.place(node, point),
       scroll: (): DirectScrollInfo | null => this.#scrollOf(node),

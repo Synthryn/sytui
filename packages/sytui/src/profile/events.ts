@@ -67,6 +67,6 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
       return events.selectionScroller;
     },
     pointerHeld: () => events.pointerHeld(),
-    pointerFocus: () => events.pointerFocus(),
+    focusStaysPut: (node) => events.focusStaysPut(node),
   };
 }

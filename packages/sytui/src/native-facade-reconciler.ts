@@ -1,5 +1,6 @@
 import { cloneNativeCommitContext } from "./host/native-input-publication-private.ts";
 import { planDirectOverlays } from "./direct-overlay-plan.ts";
+import type { DirectInputHooks } from "./direct-event-types.ts";
 import { DirectContextCache } from "./direct-style-states.ts";
 import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
@@ -135,11 +136,7 @@ function reconcileDirectFrame<State>(
       // Other focus waits for the release, then reveals.
       revealFocus:
         !host.events.pointerHeld() &&
-        takeFocusReveal(
-          options.interaction,
-          changed ? artifacts : null,
-          host.events.pointerFocus(),
-        ),
+        takeFocusReveal(options.interaction, changed ? artifacts : null, host.events),
       styleStates: cache.styleStates(
         targetBindings,
         artifacts,
@@ -170,7 +167,7 @@ function reconcileDirectFrame<State>(
 function takeFocusReveal(
   interaction: NativeFacadeReconcilerOptions<unknown>["interaction"],
   built: InputInteractionArtifactSnapshot | null,
-  pointerFocus: bigint | null,
+  events: Pick<DirectInputHooks, "focusStaysPut">,
 ): boolean {
   // The host's focus first: artifacts follow it only at the next React commit, and a plain control
   // just changes style on focus. A new tree names the control it is about to focus itself.
@@ -178,7 +175,7 @@ function takeFocusReveal(
   const predicted = typeof next === "string" && /^\d+$/u.test(next) ? BigInt(next) : null;
   const nodeId = interaction?.snapshot.focusedNodeId ?? predicted;
   const owed = interaction?.takeFocusReveal(nodeId) ?? false;
-  return owed && nodeId !== pointerFocus;
+  return owed && nodeId !== null && !events.focusStaysPut(nodeId);
 }
 
 function nativeFacadePendingCommit(

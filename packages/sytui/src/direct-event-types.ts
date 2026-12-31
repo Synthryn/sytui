@@ -81,8 +81,8 @@ export interface DirectInputHooks {
   readonly selectionScroller?: TextSelectionScroller | undefined;
   /** Whether a pointer is down: pressed and not yet released or cancelled. */
   pointerHeld(): boolean;
-  /** The node a press or `focus({ preventScroll: true })` focused and focus has not left since: never scrolled into view. */
-  pointerFocus(): bigint | null;
+  /** Whether a press or `focus({ preventScroll: true })` gave `node` the focus it has: it is not scrolled into view. */
+  focusStaysPut(node: bigint): boolean;
 }
 
 export interface DirectEventsOptions {

@@ -11,6 +11,7 @@ import {
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
 import type { DirectInputCutEvent, DirectPasteEvent } from "../../direct-event-types.ts";
+import { focusStaysPut } from "../../react/direct/public-instance.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { FieldGroupContext, fieldBox, type FieldSize } from "../shared/field-surface.ts";
@@ -260,12 +261,14 @@ export function Input(props: InputProps): ReactElement {
     focusFills: control.drawing === "cells" && control.size === "small",
     boxed: !grouped,
   });
-  // Focus reveals the text row alone: a box of its own is scrolled into view whole.
+  // Focus reveals the text row alone: a box of its own is scrolled into view whole, unless the
+  // focus was given without scrolling.
   const boxed = useRef<DirectHandle | null>(null);
   const attach = useMergedRefs<DirectHandle>(boxed, anchor?.attach);
   useEffect(() => {
-    if (text.values.isFocused) boxed.current?.scrollIntoView({ block: "nearest" });
-  }, [text.values.isFocused]);
+    if (text.values.isFocused && !focusStaysPut(press.target.current))
+      boxed.current?.scrollIntoView({ block: "nearest" });
+  }, [text.values.isFocused, press.target]);
   const box = useRenderProps<InputRenderProps>({
     className,
     style,

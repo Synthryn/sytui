@@ -200,6 +200,7 @@ class Events implements DirectInputHooks {
         this.#unplaced.delete(instance.handle.node);
         if (!this.#reveal(instance, reveal)) this.#unplaced.set(instance.handle.node, reveal);
       },
+      (node) => this.focusStaysPut(node),
     );
   }
 
@@ -249,8 +250,8 @@ class Events implements DirectInputHooks {
     return this.#lastAt.size > 0;
   }
 
-  pointerFocus(): bigint | null {
-    return this.#pointerFocus ?? this.#graph.preventedScroll();
+  focusStaysPut(node: bigint): boolean {
+    return node === this.#pointerFocus || node === this.#graph.preventedScroll();
   }
 
   capturesInterrupt(): boolean {
