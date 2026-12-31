@@ -11,9 +11,9 @@ has been run. "Read" means worked out from source code or documentation, not run
 | ----------------- | -------- | --------------------------------------------------- | ------------------------------------------------------------------ |
 | `linux-x64-gnu`   | Yes      | Unit, PTY, Node 22 and Bun runtime suites in CI     | Kitty 0.32.2 and 0.51.1 (X11, software GL), SSH to Debian 13, WSL2 |
 | `darwin-arm64`    | Yes      | By hand                                             | Kitty 0.49.2 and 0.51.1, Ghostty 1.3.1                             |
-| `darwin-x64`      | Yes      | Unit suite in the nightly build                     | None                                                               |
-| `linux-arm64-gnu` | Yes      | Unit suite in the nightly build                     | None                                                               |
-| `linux-x64-musl`  | Yes      | A frame on Alpine in the release and nightly builds | None                                                               |
+| `darwin-x64`      | Yes      | Not yet: the unit suite is planned                  | None                                                               |
+| `linux-arm64-gnu` | Yes      | Not yet: the unit suite is planned                  | None                                                               |
+| `linux-x64-musl`  | Yes      | Not yet: an Alpine frame is planned                 | None                                                               |
 | `win32-x64`       | Yes      | A CI job builds and smoke-tests it; input by script | Windows Terminal, the classic console, WezTerm                     |
 | Linux arm64 musl  | No       | Not checked                                         | None                                                               |
 | Windows arm64     | No       | Not checked                                         | None                                                               |
@@ -28,14 +28,14 @@ differs by a few MB.
 
 | Part                                    |        MB |
 | --------------------------------------- | --------: |
-| Native module                           |     21.65 |
-| `@synthryn/sytui` without the module    |     13.00 |
+| Native package                          |     22.41 |
+| `@synthryn/sytui` without it            |     14.22 |
 | `react-stately`                         |      5.91 |
 | `react-reconciler`                      |      1.85 |
 | `@internationalized/date`               |      1.22 |
 | `tailwindcss`                           |      0.79 |
-| `react`, `postcss` and the smaller rest |      1.38 |
-| **Total**                               | **45.80** |
+| `react`, `postcss` and the smaller rest |      1.39 |
+| **Total**                               | **47.79** |
 
 ## The Windows console
 
@@ -88,9 +88,10 @@ changes to the route have not been re-run on them.
 | iTerm2                                            | Not checked    | Read: expected to take the pixel route.                                                                                                   |
 | Any other terminal                                | Not checked    | SyTUI asks it and uses cells unless it proves the graphics route.                                                                         |
 
-tmux can opt in to Kitty graphics (see [Getting started](getting-started.md#tmux)). Measured with
-the opt-in: replies can be typed into the neighbouring pane, pixels are lost when the page changes
-behind another window, and images do not come back after attaching from another terminal.
+tmux can opt in to Kitty graphics (see [Getting started](getting-started.md#tmux)). With the opt-in
+SyTUI sends tmux no capability probes, and asks again after a resize or an attach whether pictures can
+arrive. With `allow-passthrough on` instead of `all`, tmux drops the images sent while another window
+is in front.
 
 GNU screen 5 shows 24-bit colour with `truecolor on` and `term screen-256color` in `.screenrc`
 and `FORCE_COLOR=3` for the app. SyTUI does not trust `COLORTERM` under screen: screen passes on
