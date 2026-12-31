@@ -113,6 +113,11 @@ struct Track {
     to: Value,
     start: u64,
     timed: Timed,
+    /// The value a change back goes to: where this one started, or where the change it turned
+    /// back was going.
+    back_to: Value,
+    /// The part of the way between `back_to` and `to` this one covers.
+    share: f64,
     /// No frame shows it yet: its clock starts when the first one is drawn.
     undrawn: bool,
 }
@@ -298,26 +303,35 @@ fn mix(from: u8, to: u8, progress: f64) -> u8 {
 }
 
 impl Track {
-    /// The timing of the track that replaces this one with `to`. A change back to where this
-    /// one started takes only as long as the part already played, as CSS shortens a reversal.
-    fn reversed(&self, to: &Value, timed: &Timed, now: u64) -> Timed {
-        let mut timed = timed.clone();
-        if *to != self.from {
-            return timed;
+    fn new((from, to): (Value, Value), timed: Timed, start: u64) -> Self {
+        Self { back_to: from.clone(), share: 1.0, from, to, start, timed, undrawn: true }
+    }
+
+    /// The track that replaces this one with `from` and `to`. A change back to where this one came
+    /// from takes only as long as the part already played, as CSS shortens a reversal, however
+    /// often it is turned.
+    fn turned(&self, (from, to): (Value, Value), timed: &Timed, now: u64) -> Self {
+        let next = Self::new((from, to), timed.clone(), now);
+        if next.to != self.back_to {
+            return next;
         }
         let elapsed_ms = now.saturating_sub(self.start) / 1_000;
         let Some((_, _, progress)) = self.timed.sample(elapsed_ms) else {
-            return timed;
+            return next;
         };
-        let duration = f64::from(timed.timing.duration_ms()) * progress.clamp(0.0, 1.0);
+        let share = (progress * self.share + (1.0 - self.share)).clamp(0.0, 1.0);
+        let timing = timed.timing;
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "at most the declared duration"
         )]
-        let duration = duration as u32;
-        timed.timing = Timed::new(duration, timed.timing.delay_ms(), Curve::LINEAR).timing;
-        timed
+        let duration = (f64::from(timing.duration_ms()) * share) as u32;
+        let timed = Timed {
+            timing: Timed::new(duration, timing.delay_ms(), Curve::LINEAR).timing,
+            ..next.timed
+        };
+        Self { timed, back_to: self.to.clone(), share, ..next }
     }
 
     /// The value now and whether the track is finished.
@@ -547,11 +561,10 @@ impl ProgramMotion {
                         if from == to {
                             slot.tracks.remove(key);
                         } else {
-                            let timed = slot.tracks.get(key).map_or_else(
-                                || timed.clone(),
-                                |turned| turned.reversed(&to, timed, now),
-                            );
-                            let track = Track { from, to, start: now, timed, undrawn: true };
+                            let track = match slot.tracks.get(key) {
+                                Some(playing) => playing.turned((from, to), timed, now),
+                                None => Track::new((from, to), timed.clone(), now),
+                            };
                             slot.tracks.insert(key, track);
                         }
                     }
