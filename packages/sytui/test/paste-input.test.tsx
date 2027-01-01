@@ -409,6 +409,16 @@ describe.each([
     await handle.waitUntilExit();
   });
 
+  it("is given the key first once it waited too long, without what was typed before it", async () => {
+    const { handle, box, send } = await messageBox();
+    const now = performance.now.bind(performance);
+    send(LONG, "gone", "\u0003", "later");
+    vi.spyOn(performance, "now").mockImplementation(() => now() + 5_000);
+    await vi.waitFor(() => expect(box).toEqual({ draft: "later", cleared: [LONG] }));
+    handle.exit();
+    await handle.waitUntilExit();
+  });
+
   // Family emoji of 25 bytes, so that the cuts fall inside its characters.
   const family = "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}\u200d\u{1f466}";
   it.each([1, 2, 3, 5, 9, 24])(

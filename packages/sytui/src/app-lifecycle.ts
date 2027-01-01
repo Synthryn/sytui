@@ -36,6 +36,7 @@ import { UNAVAILABLE_TERMINAL_COLORS } from "./terminal-services/terminal-colors
 import { UNAVAILABLE_TERMINAL_TITLE } from "./terminal-services/title.ts";
 import { UNAVAILABLE_WRITE_SEQUENCE } from "./terminal-services/write-sequence.ts";
 import { AppTerminalLoan, registerAppTerminalLoan } from "./app-terminal-loan.ts";
+import type { InterruptDecision } from "./host/terminal-loan.ts";
 import { bindInputBindingLifecycle } from "./input-binding-lifecycle.ts";
 import { isTerminatingRunSignal } from "./run-signal-boundary.ts";
 import {
@@ -553,7 +554,10 @@ export function bindAssembledPublicApp<State>(
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   interaction: SytuiInteraction,
   keymap: PublicKeymapControl,
-  runSignal: () => SytuiRunSignal | null,
+  interrupts: {
+    readonly interrupt: InterruptDecision;
+    readonly lifecycle: { readonly signal: () => SytuiRunSignal | null };
+  },
   interactionOptions: object | undefined,
   interactionLifecycle: SytuiInteractionLifecycle,
   textSelection: TextSelectionController,
@@ -572,6 +576,7 @@ export function bindAssembledPublicApp<State>(
     holdFrames: () => host.app.holdFrames(),
     releaseFrames: () => host.app.releaseFrames(),
     repaintInFull: () => host.repaintInFull(),
+    interrupt: interrupts.interrupt,
   });
   const app = bindInputBindingLifecycle(
     exposeLifecycle<State>(
@@ -599,7 +604,7 @@ export function bindAssembledPublicApp<State>(
           return output === "preview" ? "pixels" : nativeVectorGraphicsEvidence.drawn();
         },
       ),
-      runSignal,
+      interrupts.lifecycle.signal,
       interactionLifecycle,
       textSelection,
       suspend,

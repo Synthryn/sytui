@@ -48,7 +48,7 @@ describe("StalledInterruptWatch", () => {
     expect(closes()).toBe(1);
   });
 
-  it("leaves the Ctrl+C to an app that is slow but gets on with what lies before it", () => {
+  it("does not end an app that is slow but reads on: the key gets to it", () => {
     const { watch, closes, pass } = watching();
     watch.accept(`abc${CTRL_C}`);
     for (let key = 0; key < 20; key += 1) {
@@ -70,6 +70,13 @@ describe("StalledInterruptWatch", () => {
     pass(LIMIT);
     expect(closes()).toBe(0);
     pass(1);
+    expect(closes()).toBe(1);
+  });
+
+  it("finds the Ctrl+C behind more keys than the parser takes at once", () => {
+    const { watch, closes, pass } = watching();
+    watch.accept(`${"\u001b[B".repeat(2_000)}${CTRL_C}`);
+    pass(LIMIT);
     expect(closes()).toBe(1);
   });
 

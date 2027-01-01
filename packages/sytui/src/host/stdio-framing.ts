@@ -20,8 +20,9 @@ import {
   type QueuedRead,
 } from "./stdio-utils.ts";
 import { InputSilence } from "./input-silence.ts";
+import { InterruptOvertaking } from "./interrupt-overtake.ts";
 import type { StdioHandleState } from "./stdio-lifecycle.ts";
-import { mayInterrupt } from "./interrupt-key.ts";
+import { isLoneInterrupt, mayInterrupt } from "./interrupt-key.ts";
 
 // Reads waiting for a busy app: keys, pointer reports and resizes each arrive as their own read,
 // and a slow frame can let hundreds pile up. The byte bound is the memory bound; this one only
@@ -37,10 +38,12 @@ const READ_INPUT_AT = 0.85;
 // events: a run of text is one event however long, and a paste is one once it ends.
 const MAX_MERGED_READ_BYTES = 4_096;
 const MIN_MERGED_READ_BYTES = 64;
-/** The longest one read may keep the app from drawing: queued input is split so frames show between. */
+/**
+ * The longest one read may keep the app busy: queued input is split so that frames show between, and
+ * a Ctrl+C that is overdue does not wait for the end of a long one.
+ */
 const READ_HANDLING_BUDGET_MS = 100;
 const ESCAPE = 0x1b;
-const INTERRUPT = 0x03;
 const PASTE_START = Buffer.from("\u001b[200~");
 const PASTE_END = Buffer.from("\u001b[201~");
 const INPUT_QUEUE_OVERFLOW_REASON = "stdio input queue capacity exceeded";
@@ -103,9 +106,7 @@ export class StdioInputFraming {
   #mergeLimit = MAX_MERGED_READ_BYTES;
   /** The read the app is handling: since when, and its bytes that can hold events. */
   #handling: { readonly since: number; readonly bytes: number } | null = null;
-  #handled: (() => void)[] = [];
-  /** The input handed out so far ends inside a bracketed paste. */
-  #pasting = false;
+  readonly #overtaking = new InterruptOvertaking();
 
   /** `holdInput` stops and restarts the stream: a busy app must not take in more than it can keep. */
   constructor(clock?: NodeHostClock, holdInput?: (hold: boolean) => void) {
@@ -152,6 +153,7 @@ export class StdioInputFraming {
       return Promise.resolve({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
     }
     this.#fitMergeLimit();
+    this.#letInterruptOvertake();
     const queued = this.#queuedReads.shift();
     if (queued !== undefined) {
       if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex -= 1;
@@ -177,6 +179,7 @@ export class StdioInputFraming {
         this.#inputHeld = false;
         this.#holdInput?.(false);
       }
+      this.#overtaking.handedOut(input);
       const since = this.#arrivalTime();
       // The time that text takes says nothing about the events beside it.
       if (since !== undefined && eventBytes === input.byteLength) {
@@ -188,18 +191,20 @@ export class StdioInputFraming {
     this.#silence.rest();
     return new Promise<NodeTerminalHandleReadResult>((resolve) => {
       this.#pendingReads.push(resolve);
-      this.#noteHandled();
     });
   }
 
-  /** Resolves once the app has handled all it was given and waits for more, or reads no more. */
-  async handled(): Promise<void> {
-    if (this.#pendingReads.length > 0 || this.#queueFailure !== null || this.#eof) return;
-    await new Promise<void>((resolve) => void this.#handled.push(resolve));
-  }
-
-  #noteHandled(): void {
-    for (const resolve of this.#handled.splice(0)) resolve();
+  #letInterruptOvertake(): void {
+    const now = this.#queuedReads.length === 0 ? undefined : this.#arrivalTime();
+    const overtaking = now === undefined ? null : this.#overtaking.overtake(this.#queuedReads, now);
+    if (overtaking === null) return;
+    this.#queuedReads.splice(0, overtaking.replaced, ...overtaking.reads);
+    this.#queuedResizeIndex = this.#queuedReads.findIndex((read) => read.outcome === "resize");
+    this.#queuedLosslessReads = this.#queuedReads.length - (this.#queuedResizeIndex < 0 ? 0 : 1);
+    this.#queuedInputBytes = this.#queuedReads.reduce(
+      (bytes, read) => bytes + (read.outcome === "input" ? read.retainedBytes : 0),
+      0,
+    );
   }
 
   /** A frame is done: the read handed out ahead of it is only handled from now on. */
@@ -236,19 +241,18 @@ export class StdioInputFraming {
     readonly input: Uint8Array;
     readonly eventBytes: number;
   } {
-    let { eventBytes, pasting } = weighInput(first.input, this.#pasting);
-    // Frames wait for a Ctrl+C anyway, so there is no reason to split what stands before it.
-    const limit = this.interruptWaiting ? MAX_MERGED_READ_BYTES : this.#mergeLimit;
+    let { eventBytes, pasting } = weighInput(first.input, this.#overtaking.pasting);
     const inputs = [first.input];
     let bytes = first.input.byteLength;
+    // The parser gives up a paste that never ends for a Ctrl+C, if that comes on its own.
+    if (pasting && isLoneInterrupt(first.input)) return { input: first.input, eventBytes };
     while (isInputRemainderEmpty(first.remainder)) {
       const next = this.#queuedReads[0];
       if (next?.outcome !== "input" || !isInputRemainderEmpty(next.remainder)) break;
       if (bytes + next.input.byteLength > MAX_INPUT_CHUNK_BYTES) break;
-      // The parser gives up a paste that never ends for a Ctrl+C, if that comes on its own.
-      if (pasting && next.input.byteLength === 1 && next.input[0] === INTERRUPT) break;
+      if (pasting && isLoneInterrupt(next.input)) break;
       const weighed = weighInput(next.input, pasting);
-      if (weighed.eventBytes > 0 && eventBytes + weighed.eventBytes > limit) break;
+      if (weighed.eventBytes > 0 && eventBytes + weighed.eventBytes > this.#mergeLimit) break;
       this.#queuedReads.shift();
       if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex -= 1;
       this.#queuedLosslessReads -= 1;
@@ -258,7 +262,6 @@ export class StdioInputFraming {
       inputs.push(next.input);
       bytes += next.input.byteLength;
     }
-    this.#pasting = pasting;
     return { input: inputs.length === 1 ? first.input : mergeAdmittedInputs(inputs), eventBytes };
   }
 
@@ -325,7 +328,6 @@ export class StdioInputFraming {
   }
 
   resolvePending(result: NodeTerminalHandleReadResult): void {
-    this.#noteHandled();
     while (this.#pendingReads.length > 0) {
       this.#pendingReads.shift()?.(result);
     }
@@ -389,6 +391,7 @@ export class StdioInputFraming {
     if (admitted === null) return;
     const pending = this.#pendingReads.shift();
     if (pending !== undefined) {
+      this.#overtaking.handedOut(admitted.input);
       pending(Object.freeze({ outcome: "input", input: admitted.input }));
       if (!isInputRemainderEmpty(admitted.remainder)) {
         const continuation = admittedInput(

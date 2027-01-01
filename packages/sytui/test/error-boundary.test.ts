@@ -176,6 +176,7 @@ function lendableTerminal(source: SytuiApp<null>): AppTerminalLoan {
       holdFrames: () => Promise.resolve(),
       releaseFrames: () => undefined,
       repaintInFull: () => undefined,
+      interrupt: () => false,
     },
   );
   registerAppTerminalLoan(source, loan);

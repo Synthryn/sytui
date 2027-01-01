@@ -550,8 +550,13 @@ function interruptCallbacks(
   advanced: PublicAppAssemblyRequest<unknown>["advanced"],
   requestClose: ReturnType<typeof createInterruptLifecycle>["requestClose"],
   captured: () => boolean,
-): Pick<PublicAppAssemblyRequest<unknown>, "onRead" | "onStalledInterrupt"> {
+): Pick<PublicAppAssemblyRequest<unknown>, "interrupt" | "onRead" | "onStalledInterrupt"> {
   return {
+    interrupt: () => {
+      if (advanced?.interrupts?.enabled === false || captured()) return false;
+      requestClose("interrupt");
+      return true;
+    },
     onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, requestClose, captured),
     onStalledInterrupt:
       advanced?.interrupts?.enabled === false ? undefined : () => requestClose("interrupt"),

@@ -1,7 +1,7 @@
 import { defaultResizeSource } from "./resize-source.ts";
 import { TerminalAppError } from "./app-error.ts";
 import { releaseHeldOutput } from "./held-output.ts";
-import type { TerminalLender, TerminalLoan } from "./terminal-loan.ts";
+import type { InterruptDecision, TerminalLender, TerminalLoan } from "./terminal-loan.ts";
 import type { StdioLoanHooks } from "./stdio-lifecycle.ts";
 import { omitUndefined } from "../runtime/optional.ts";
 import { startTimer, type Timer } from "../runtime/timers.ts";
@@ -702,10 +702,10 @@ function createLender(
   kind: PlatformProfileSelection["kind"],
   sessionRef: { readonly current: TerminalSession | null },
   stdio: StdioTerminal,
-  hooks: StdioLoanHooks,
+  hooks: Omit<StdioLoanHooks, "interrupt">,
 ): TerminalLender {
   return Object.freeze({
-    lend: async (): Promise<TerminalLoan> => {
+    lend: async (interrupt: InterruptDecision): Promise<TerminalLoan> => {
       const refused =
         kind !== "posix-tty"
           ? "lending is not supported on Windows"
@@ -720,7 +720,7 @@ function createLender(
           "run the program outside the app, or resume the session first",
         );
       }
-      return await lendStdioTerminal(stdio.handle, hooks);
+      return await lendStdioTerminal(stdio.handle, { ...hooks, interrupt });
     },
   });
 }

@@ -23,6 +23,7 @@ import {
 
 const fs = vi.hoisted(() => ({ written: [] as { descriptor: number; text: string }[] }));
 const redirect = vi.hoisted(() => ({ events: [] as string[] }));
+const typed = vi.hoisted(() => ({ interrupt: false }));
 
 vi.mock("node:fs", async (importOriginal) => ({
   ...(await importOriginal<typeof NodeFs>()),
@@ -36,6 +37,7 @@ vi.mock("node:fs", async (importOriginal) => ({
 vi.mock("../../src/host/native-loader.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof NativeLoader>()),
   restoreNativeConsole: () => undefined,
+  takeNativeInterrupt: () => typed.interrupt,
   loadNativeBinding: () => ({
     heldStderr: {
       hold: () => {
@@ -62,6 +64,7 @@ function setup(options: Partial<StdioTerminalOptions> = {}) {
     suspend: vi.fn<() => void>(() => void events.push("suspend")),
     resume: vi.fn<() => void>(() => void events.push("resume")),
     stop: vi.fn<() => void>(() => void events.push("stop")),
+    interrupt: vi.fn<() => boolean>(() => false),
   };
   const terminal = createStdioTerminal({
     input,
@@ -76,6 +79,7 @@ function setup(options: Partial<StdioTerminalOptions> = {}) {
 function forget(): void {
   fs.written.length = 0;
   redirect.events.length = 0;
+  typed.interrupt = false;
 }
 
 /** Makes the process's stdout look like a terminal; returns the undo. */
@@ -225,6 +229,7 @@ describe("lending the terminal", () => {
         suspend: () => undefined,
         resume: () => undefined,
         stop: () => undefined,
+        interrupt: () => false,
       });
       expect(redirect.events).toEqual(["hold", "release"]);
       process.stderr.write("held during the loan");
@@ -350,6 +355,26 @@ describe("lending the terminal", () => {
 
     expect(restores()).toBe(1);
     expect(hooks.resume).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "hands a Ctrl+C typed while it was given away to an app that keeps the key",
+      false,
+      { outcome: "input", input: Uint8Array.of(0x03) },
+    ],
+    ["hands no Ctrl+C on that has ended the app", true, { outcome: "eof" }],
+  ])("%s, and waits for nothing", async (_, ends, read) => {
+    const { hooks, terminal } = setup();
+    hooks.interrupt.mockReturnValue(ends);
+    typed.interrupt = true;
+    // The app reads no further until the loan is over, as one does whose handler waits for it.
+    const loan = await lendStdioTerminal(terminal.handle, hooks);
+    expect(hooks.interrupt).toHaveBeenCalledOnce();
+    expect(loan.end()).toBe(true);
+    terminal.handle.enqueue({ outcome: "eof" });
+    await expect(terminal.handle.read()).resolves.toMatchObject(read);
+    await terminal.handle.close(CLOSE_PLAN);
   });
 
   it("refuses a second loan and a closed terminal", async () => {

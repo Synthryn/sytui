@@ -20,6 +20,11 @@ export function mayInterrupt(input: Uint8Array | string): boolean {
   return searched.includes(INTERRUPT) || searched.includes(INTERRUPT_KEY);
 }
 
+/** Whether `input` is the byte of a Ctrl+C and nothing else. */
+export function isLoneInterrupt(input: Uint8Array): boolean {
+  return input.byteLength === 1 && input[0] === INTERRUPT.codePointAt(0);
+}
+
 /** Keep physical Ctrl-C recognition identical across parser and native routes. */
 export function isCtrlCInterruptKey(event: InterruptKeyEvent): boolean {
   if ((event.eventType ?? event.phase) === "release") return false;

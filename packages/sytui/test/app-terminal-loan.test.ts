@@ -4,7 +4,8 @@ import { FrameHold } from "../src/host/frame-hold.ts";
 import type { TerminalLender } from "../src/host/terminal-loan.ts";
 import { writeSequence } from "../src/terminal-services/send.ts";
 
-function setup(end: () => boolean = () => true) {
+/** `interrupt` stands for a Ctrl+C typed while the terminal is given away: whether it ends the app. */
+function setup(end: () => boolean = () => true, interrupt?: boolean) {
   const events: string[] = [];
   const snapshot = { state: "active" };
   const app: LoanableApp = {
@@ -15,10 +16,12 @@ function setup(end: () => boolean = () => true) {
     },
     releaseFrames: () => void events.push("release"),
     repaintInFull: () => void events.push("repaint"),
+    interrupt: () => interrupt === true,
   };
   const lender: TerminalLender = {
-    lend: () => {
+    lend: (endsApp) => {
       events.push("lend");
+      if (interrupt !== undefined) endsApp();
       return Promise.resolve({
         run: async (work) => work(),
         end: () => {
@@ -112,6 +115,18 @@ describe("withTerminal", () => {
     await expect(loan.withTerminal(() => Promise.reject(failure))).rejects.toMatchObject({
       errors: [failure, lost],
     });
+  });
+
+  it("starts nothing once a Ctrl+C typed meanwhile ends the app", async () => {
+    const { loan } = setup(undefined, true);
+    const work = vi.fn<() => void>();
+    await expect(loan.withTerminal(work)).rejects.toMatchObject({ code: "SYTUI_APP_CLOSED" });
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it("goes on when the app keeps that Ctrl+C", async () => {
+    const { loan } = setup(undefined, false);
+    await expect(loan.withTerminal(() => "ran")).resolves.toBe("ran");
   });
 
   it("does not repaint an app that closed meanwhile", async () => {

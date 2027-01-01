@@ -376,6 +376,7 @@ describe("inline split-footer", () => {
       suspend: idle,
       resume: idle,
       stop: idle,
+      interrupt: () => false,
     });
     flush();
     view.apply(textBytes("\r\ndone\r\n"));
@@ -510,7 +511,7 @@ describe("inline split-footer", () => {
     const { terminal, view, flush, frame } = underPrompt("keep");
     await frame("\u001b[2J\u001b[Hf1\u001b[2;1Hf2\u001b[3;1Hf3");
     const idle = vi.fn<() => void>();
-    const hooks = { suspend: idle, resume: idle, stop: idle };
+    const hooks = { suspend: idle, resume: idle, stop: idle, interrupt: () => false };
     const loan = await lendStdioTerminal(terminal.handle, hooks);
     flush();
     view.apply(textBytes(`${"\r\n".repeat(12)}done\r\n`));

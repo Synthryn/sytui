@@ -14,6 +14,8 @@ interface UnreadChunk {
 /**
  * Finds a Ctrl+C that the app cannot read. Input is parsed by the worker that writes frames, so a
  * terminal that stops reading output also stops input; without this the app could not be quit.
+ * It ends the app, as nothing in it can take the key. An app that reads on, but has too much before
+ * the key, gets the key itself: see `InterruptOvertaking`.
  */
 export class StalledInterruptWatch {
   readonly #onInterrupt: () => void;
@@ -64,10 +66,16 @@ export class StalledInterruptWatch {
 
   #holdsInterrupt(): boolean {
     const decoder = new TerminalInputDecoder();
-    return this.#unread.some(({ bytes, atMs }) =>
-      decoder
-        .feed(bytes, { atMs })
-        .events.some((event) => event.type === "key" && isCtrlCInterruptKey(event)),
-    );
+    for (const { bytes, atMs } of this.#unread) {
+      // The parser gives back what was too much for one turn.
+      for (let rest = bytes; rest.length > 0;) {
+        const fed = decoder.feed(rest, { atMs });
+        if (fed.events.some((event) => event.type === "key" && isCtrlCInterruptKey(event))) {
+          return true;
+        }
+        rest = fed.remainder;
+      }
+    }
+    return false;
   }
 }
