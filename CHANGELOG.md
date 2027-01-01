@@ -334,6 +334,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Pasting more than 4 MiB into a busy app no longer ends it. The app stops reading until it has caught up, so nothing of the paste is lost.
 - An app stopped from outside (`kill -STOP`) hears keys again and repaints after `fg`. Before, only Ctrl+C reached it.
 - A window resize at the moment `withTerminal` lends the terminal no longer ends the app.
+- Ctrl+C pressed just before `withTerminal` lends the terminal is no longer lost, and an app that closes at that moment, or is asked for its terminal while it closes, no longer ends with an error.
 - A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
 
 #### Split footer and inline mode

@@ -99,8 +99,8 @@ void test(
         session.describe,
       );
       session.terminal.write("\x03");
-      await session.exited;
-      assert.ok(!session.output.includes("\x1b[?1049h"), session.describe());
+      assert.equal((await session.exited).exitCode, 0);
+      assert.ok(!session.output.includes("program ready"), session.describe());
     } finally {
       if (session.exit === null) session.terminal.kill("SIGKILL");
     }

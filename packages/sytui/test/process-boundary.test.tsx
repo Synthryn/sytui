@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   isSytuiError,
+  SytuiAppError,
   type SytuiJobControlHooks,
   type SytuiJobControlSignal,
   type SytuiOwnedProcessHooks,
@@ -341,6 +342,21 @@ describe("sytui process boundary", () => {
     expect(input.rawCalls).toEqual([true, false]);
     expect(process.rethrown).toEqual([failure]);
     expect(process.failureListenerCount("unhandledRejection")).toBe(0);
+  });
+
+  it("does not fail for a request that came while the app was closing", async () => {
+    const input = new TestInput();
+    const process = new ProcessBoundary();
+    const running = runSourceApp(options(input, new TestOutput(), process));
+
+    await waitForInput(input);
+    process.emitFailure(
+      "unhandledRejection",
+      new SytuiAppError("SYTUI_APP_CLOSED", "the app is closing or closed"),
+    );
+
+    await expect(running).resolves.toMatchObject({ outcome: "closed" });
+    expect(process.rethrown).toEqual([]);
   });
 
   for (const capability of ["raise", "onFailure", "removeFailureListener", "rethrow"] as const) {
