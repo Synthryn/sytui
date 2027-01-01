@@ -106,7 +106,7 @@ function startsString(code: number): boolean {
   return code === 0x5d || code === 0x50 || code === 0x58 || code === 0x5e || code === 0x5f;
 }
 
-export function terminalEscapeEnd(value: string, start: number): number | null {
+function terminalEscapeEnd(value: string, start: number): number | null {
   const next = value.charCodeAt(start + 1);
   if (next === 0x5b) {
     for (let index = start + 2; index < value.length; index += 1) {
