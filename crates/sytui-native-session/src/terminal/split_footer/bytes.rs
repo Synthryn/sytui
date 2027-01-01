@@ -220,6 +220,12 @@ pub(super) fn text_rows(line: &str, columns: u16) -> usize {
     wrapped_rows(plain(line).trim_end_matches(' '), columns)
 }
 
+/// Cells a printed line takes, with the blanks at its end or without.
+pub(super) fn line_cells(line: &str, blanks: bool) -> usize {
+    let text = plain(line);
+    text_width(if blanks { &text } else { text.trim_end_matches(' ') })
+}
+
 /// A wide character that does not fit starts the next row.
 fn wrapped_rows(text: &str, columns: u16) -> usize {
     let columns = usize::from(columns.max(1));

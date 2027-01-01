@@ -52,7 +52,7 @@ impl SplitFooter {
     pub(super) fn climb_untold(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         let last = self.painted.len().saturating_sub(1);
         if self.reflow != Reflow::Tmux && self.check.wrote_untold() {
-            bytes::to_top(out, self.cursor.row);
+            self.home(out, size.1);
         } else if self.reflow == Reflow::Kitty
             && self.at_bottom
             && usize::from(self.cursor.row) < last
@@ -109,6 +109,23 @@ impl SplitFooter {
             room -= 1;
             out.extend_from_slice(b"\x1b[A");
             back(out, self.cells_after_first(above), &mut room);
+        }
+        out.push(b'\r');
+        if !kitty {
+            out.extend_from_slice(b"\x1b[?45l");
+        }
+    }
+
+    /// Go on up over `lines`, the last of which ends above the cursor's row, to the start of the first.
+    pub(super) fn climb_over_lines(&self, out: &mut Vec<u8>, lines: &[String]) {
+        let kitty = self.reflow == Reflow::Kitty;
+        if !kitty {
+            out.extend_from_slice(b"\x1b[?45h");
+        }
+        for line in lines.iter().rev() {
+            out.extend_from_slice(b"\x1b[A");
+            let cells = bytes::line_cells(line, kitty).saturating_sub(1);
+            bytes::back_by_cells(out, u16::try_from(cells).unwrap_or(u16::MAX), kitty);
         }
         out.push(b'\r');
         if !kitty {

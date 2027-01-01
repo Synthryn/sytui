@@ -191,7 +191,7 @@ fn last_address(body: &[u8]) -> Option<Cell> {
 impl SplitFooter {
     /// Whether the footer goes out as text on a screen of `size`, where it stands. Its pictures would stay
     /// where they are.
-    fn is_text(&self, size: (u16, u16)) -> bool {
+    pub(super) fn is_text(&self, size: (u16, u16)) -> bool {
         matches!(self.reflow, Reflow::Kitty | Reflow::WezTerm)
             && self.overlay.is_none()
             && !self.together.pictures

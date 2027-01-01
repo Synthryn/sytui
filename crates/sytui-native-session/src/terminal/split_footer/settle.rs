@@ -186,12 +186,14 @@ impl SplitFooter {
                     .saturating_add(rows.saturating_sub(before))
                     .saturating_add(most)
                     .saturating_sub(height);
-                let under = self.stays_under_the_lines(rows);
+                let at_foot = self.stays_at_the_foot() && !self.stays_under_the_lines(rows);
+                // How many rows a wider Kitty has joined, and has blank ones for at its foot, is not known.
+                let joined = self.reflow == Reflow::Kitty && self.since.narrowest < columns;
+                let bottom = at_foot && !joined;
+                if joined {
+                    self.below = None;
+                }
                 self.home_after_resize(out, size);
-                let bottom = self.stays_at_the_foot() && !under;
-                // Kitty can have been shorter and tall again without a word, with blank rows below the
-                // footer now. At the foot it stands there without being moved.
-                let moves = bottom && !(self.reflow == Reflow::Kitty && self.since.same_width());
                 if stale > 0 {
                     csi(out, u32::from(stale + self.spare), 'A');
                     if !bottom {
@@ -215,12 +217,15 @@ impl SplitFooter {
                             self.doubt_reach(old_rows);
                         }
                     }
-                } else if bottom && was_at_bottom && found {
+                } else if at_foot && was_at_bottom && found {
                     self.reclaim(out, taken, rows, height);
                 }
+                // Kitty can have been shorter and tall again without a word, with blank rows below the
+                // footer now. At the foot it stands there without being moved.
+                let moves = bottom && !(self.reflow == Reflow::Kitty && self.since.same_width());
                 bytes::reserve(out, height, moves);
                 self.at_bottom = bottom;
-                if bottom {
+                if at_foot {
                     self.slack = 0;
                 }
                 // Of the blank rows above, only some may still be on the screen.

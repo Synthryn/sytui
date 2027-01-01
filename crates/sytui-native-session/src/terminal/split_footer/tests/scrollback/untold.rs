@@ -494,3 +494,45 @@ fn a_last_row_of_blanks_loses_no_line_when_the_height_changes() {
         }
     }
 }
+
+/// Lines are laid out again on a screen that got narrower, and the app has not heard of it.
+#[test]
+fn a_rewrite_read_by_a_narrower_screen_leaves_every_line_once() {
+    for terminal in [Emulated::WezTerm, Emulated::Kitty] {
+        for columns in [COLUMNS - 1, 25] {
+            let mut inline = Inline::new(false, 0, terminal);
+            inline.screen.resize(columns, ROWS);
+            inline.write(1);
+            let lines = inline.written.clone();
+            inline.rewrite(&lines);
+            assert_eq!(names(&inline.screen), inline.written, "{terminal:?}, {columns} columns");
+        }
+    }
+}
+
+/// A wider Kitty joins the rows of a wrapped line and has blank ones at its foot for them. The footer stays
+/// above those, and the next rewrite finds the line right above it.
+#[test]
+fn rewrites_in_a_kitty_that_joined_a_line_leave_it_there_once() {
+    for paints_first in [false, true] {
+        let mut inline = Inline::new(false, 0, Emulated::Kitty);
+        inline.resize(37, ROWS);
+        inline.paint(3, None);
+        let line = format!("item 000 {}", "x".repeat(29));
+        inline
+            .terminal
+            .write_above(std::slice::from_ref(&line), &AtomicBool::new(false))
+            .expect("write above");
+        inline.drain();
+        inline.resize(COLUMNS, ROWS);
+        if paints_first {
+            inline.paint(3, None);
+        }
+        for _ in 0..2 {
+            inline.rewrite(std::slice::from_ref(&line));
+        }
+        let text = inline.screen.text();
+        let shown = text.iter().filter(|row| row.contains("item 000")).count();
+        assert_eq!(shown, 1, "{paints_first} {text:#?}");
+    }
+}
