@@ -53,6 +53,7 @@ pub use model::NativeAnsiSpan;
 pub use model::NativeAuthoritySnapshot;
 pub use model::NativeCapabilityEvidence;
 pub use model::NativeCapabilitySnapshot;
+pub use model::NativeCoveredSpan;
 pub use model::NativeEventObservation;
 pub use model::NativeFocusSnapshot;
 pub use model::NativeFrameCell;

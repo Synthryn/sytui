@@ -6,6 +6,7 @@ import type {
   StdioJobControlSignalSource,
   StdioTerminalOptions,
 } from "./stdio.ts";
+import { omitUndefined } from "../runtime/optional.ts";
 import type { InputArrivalRange, NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
 import { resolveStdioProcessSignals } from "./stdio-signals.ts";
 import type { StdioTerminalMode } from "./stdio-mode.ts";
@@ -91,12 +92,11 @@ export function inputArrivalRange(
   byteLength: number,
   sequenceStartArrival: bigint,
   arrivedAtMs?: number,
+  quietUntilMs?: number,
 ): readonly InputArrivalRange[] {
   if (byteLength === 0) return EMPTY_INPUT_ARRIVAL_RANGES;
   const range = { start: 0, end: byteLength, sequenceStartArrival };
-  return Object.freeze([
-    Object.freeze(arrivedAtMs === undefined ? range : { ...range, arrivedAtMs }),
-  ]);
+  return Object.freeze([Object.freeze(omitUndefined({ ...range, arrivedAtMs, quietUntilMs }))]);
 }
 
 /** One input holding `inputs` in order, each keeping the arrival ranges it was admitted with. */

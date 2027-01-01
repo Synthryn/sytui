@@ -219,6 +219,7 @@ describe("where a password does not go", () => {
           onFrameAccessibility: (frame) => void frames.push(frame),
         },
       );
+      await view.user.paste("hunter-two");
       await view.user.paste("hunter-two-and-more");
       await view.user.keyboard("{Tab}{Enter}");
       expect(cuts).toHaveLength(1);

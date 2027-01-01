@@ -6,10 +6,11 @@
 use std::borrow::Cow;
 
 use pulldown_cmark::{
-    Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag,
+    TagEnd,
 };
 
-use crate::autolink::{hide_address_stars, restore_stars, split_autolinks};
+use crate::autolink::{hide_address_marks, restore_marks, split_autolinks};
 
 /// The kinds of node a parsed document holds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,7 +53,8 @@ pub enum Kind {
     TableRow,
     /// One cell inside a table row.
     TableCell,
-    /// A footnote's text; `info` is the label its references show in brackets.
+    /// A footnote's text, where the source defines it; `info` is the label its references show in
+    /// brackets. Each reference is a text of its own with the label as its `info`.
     Footnote,
 }
 
@@ -167,7 +169,7 @@ pub fn parse(source: &str) -> Vec<Node> {
     let mut offsets = Utf16Offsets::new(source);
     let mut depth = 0_usize;
     let mut span = (0_usize, 0_usize);
-    let parsed = hide_address_stars(source);
+    let parsed = hide_address_marks(source);
     for (event, range) in Parser::new_ext(&parsed, options()).into_offset_iter() {
         if depth == 0 {
             span = (range.start, range.end);
@@ -188,7 +190,7 @@ pub fn parse(source: &str) -> Vec<Node> {
     }
     let mut blocks = builder.finish();
     if matches!(parsed, Cow::Owned(_)) {
-        restore_stars(&mut blocks);
+        restore_marks(&mut blocks);
     }
     blocks
 }
@@ -238,13 +240,6 @@ impl Builder {
         while !self.stack.is_empty() {
             self.close();
         }
-        // The notes stand apart from the text above them under a rule.
-        if let Some(first) = self.blocks.iter().position(|b| b.kind == Kind::Footnote) {
-            let mut rule = Node::new(Kind::ThematicBreak);
-            rule.start = self.blocks[first].start;
-            rule.end = rule.start;
-            self.blocks.insert(first, rule);
-        }
         self.blocks
     }
 
@@ -259,7 +254,12 @@ impl Builder {
                 self.push_inline(node);
             }
             Event::InlineHtml(html) | Event::Html(html) => self.text(&html),
-            Event::FootnoteReference(label) => self.text(&format!("[{label}]")),
+            Event::FootnoteReference(label) => {
+                let mut node = Node::new(Kind::Text);
+                node.text = format!("[{label}]");
+                node.info = label.into_string();
+                self.push_inline(node);
+            }
             Event::SoftBreak => self.push_inline(Node::new(Kind::SoftBreak)),
             Event::HardBreak => self.push_inline(Node::new(Kind::HardBreak)),
             Event::Rule => self.push_block(Node::new(Kind::ThematicBreak)),
@@ -337,10 +337,14 @@ impl Builder {
             Tag::Emphasis => Node::new(Kind::Emphasis),
             Tag::Strong => Node::new(Kind::Strong),
             Tag::Strikethrough => Node::new(Kind::Strikethrough),
-            Tag::Link { dest_url, title, .. } => {
+            Tag::Link { link_type, dest_url, title, .. } => {
                 self.in_link += 1;
                 let mut node = Node::new(Kind::Link);
-                node.text = dest_url.into_string();
+                node.text = if link_type == LinkType::Email {
+                    format!("mailto:{dest_url}")
+                } else {
+                    dest_url.into_string()
+                };
                 node.info = title.into_string();
                 node
             }
@@ -424,7 +428,7 @@ impl Builder {
         }
         let mut out = Vec::with_capacity(children.len());
         for child in children {
-            if child.kind == Kind::Text {
+            if child.kind == Kind::Text && child.info.is_empty() {
                 out.extend(split_autolinks(&child.text));
             } else {
                 out.push(child);
@@ -477,6 +481,7 @@ impl Builder {
         self.open_implicit_paragraph();
         if let Some(last) = self.stack.last_mut().and_then(|p| p.children.last_mut())
             && last.kind == Kind::Text
+            && last.info.is_empty()
         {
             last.text.push_str(text);
             return;

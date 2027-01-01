@@ -7,6 +7,7 @@ import type {
 import {
   SLICE_PROTOCOL_REVISION,
   encodeSliceMutationCommit,
+  lastWrites,
   type SliceMutation,
 } from "./jsx/index.ts";
 import type { DirectCommit, InteractionDelta, ReactRootCommittedObserver } from "./react/index.ts";
@@ -14,6 +15,7 @@ import { lazyCommit } from "./react/direct/commit.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import type { SytuiRenderContext, SytuiRenderOutput } from "./facade-types.ts";
 import type { DirectFramePayload } from "./host-source.ts";
+import { planDirectOverlays, type DirectOverlays } from "./direct-overlay-plan.ts";
 import type { FrameProfiler } from "./profile/index.ts";
 
 export interface DirectFramePublisherOptions {
@@ -23,12 +25,26 @@ export interface DirectFramePublisherOptions {
   readonly onCommitted: ReactRootCommittedObserver | undefined;
   /** Present only when profiling: told each frame's encoded mutations. */
   readonly profiler?: FrameProfiler | undefined;
+  /** The overlays of the tree that is published. */
+  readonly overlays: () => DirectOverlays;
   /** Asks the host for another frame: mutations of an aborted frame wait for it. */
   readonly requestFrame: () => void;
 }
 
 function encodeOperations(operations: readonly SliceMutation[]): Uint8Array {
   return encodeSliceMutationCommit({ revision: SLICE_PROTOCOL_REVISION, operations });
+}
+
+/** Runs `work` now, and gives its result or its error to whoever asks. */
+function settled<Value>(work: () => Value): () => Value {
+  try {
+    const value = work();
+    return () => value;
+  } catch (cause: unknown) {
+    return () => {
+      throw cause;
+    };
+  }
 }
 
 function mergedDelta(
@@ -90,7 +106,7 @@ export class DirectFramePublisher {
     if (first === null) return this.stage(next);
     this.stage(
       lazyCommit(
-        [...first.operations.slice(0, -1), ...next.operations],
+        lastWrites([...first.operations.slice(0, -1), ...next.operations]),
         next.revision,
         next.handles,
         mergedDelta(first.interaction, next.interaction),
@@ -147,6 +163,7 @@ export class DirectFramePublisher {
       encoded,
       changed,
       submitted: false,
+      overlayPlan: settled(() => planDirectOverlays(this.#options.overlays())),
       restore: () => this.#restore(direct),
     };
     this.#operations.set(direct, operations);
@@ -187,7 +204,7 @@ export class DirectFramePublisher {
       return { operations: commit.operations, encoded: commit.encoded };
     }
     const own = commit?.operations ?? [this.#closing()];
-    const operations = [...this.#lost, ...own];
+    const operations = lastWrites([...this.#lost, ...own]);
     this.#lost = [];
     return { operations, encoded: encodeOperations(operations) };
   }
@@ -218,7 +235,7 @@ export class DirectFramePublisher {
     const next = this.#latest;
     const nextOperations = next === null ? undefined : this.#operations.get(next);
     if (next !== null && next !== frame && !next.submitted && nextOperations !== undefined) {
-      const merged = [...own, ...nextOperations];
+      const merged = lastWrites([...own, ...nextOperations]);
       this.#operations.set(next, merged);
       next.encoded = encodeOperations(merged);
       next.changed = true;

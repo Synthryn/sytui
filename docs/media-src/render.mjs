@@ -1,4 +1,5 @@
-// Makes every picture in docs/public/media with `pnpm media`, after `pnpm run build`.
+// `pnpm media` builds the packages and makes every picture in docs/public/media, or in
+// the directory it is given.
 // SyTUI draws each one on the Kitty graphics route: `capture` runs app.mjs behind a scripted
 // terminal and resvg rasterises what it shows, the cell text in the engine's bundled monospace
 // font. The animation also needs ffmpeg; without it the still pictures are made and the command
@@ -27,15 +28,10 @@ import { Resvg } from "@resvg/resvg-js";
 const CELL = [12, 24];
 
 const root = resolve(import.meta.dirname, "../..");
-const media = join(root, "docs/public/media");
+const media = resolve(process.argv[2] ?? join(root, "docs/public/media"));
 const app = join(import.meta.dirname, "app.mjs");
 const fonts = join(root, "crates/sytui-engine-text/assets/fonts");
 
-for (const built of ["packages/sytui/dist/testing-pixels.js", "showcase/dist/index.js"]) {
-  if (!existsSync(join(root, built))) {
-    throw new Error(`${built} is missing: run \`pnpm run build\` and then \`pnpm media\``);
-  }
-}
 const { capture } = await import("@synthryn/sytui/testing/pixels");
 const { COMPONENT_DOCS } = await import(pathToFileURL(join(root, "showcase/dist/index.js")).href);
 
@@ -137,6 +133,12 @@ const OPENS = {
   tooltip: ["\t", "\t", "\t"],
 };
 
+/**
+ * A dialog stands in the middle of the screen, far below its trigger, so cropping to what is drawn
+ * would put it at the bottom. Its picture is the whole of a window it fills well.
+ */
+const WINDOWS = { dialog: [48, 18] };
+
 async function still(file, picture, size, cell, pty, margin, keys = []) {
   const session = await open(picture, size, cell, pty);
   try {
@@ -225,7 +227,9 @@ try {
   await still("sizing-wrong.png", "sizing:wrong", [70, 10], CELL, pty, 16);
   for (const { slug } of COMPONENT_DOCS) {
     const file = `components/${slug}.png`;
-    await still(file, `demo:${slug}`, [72, 48], CELL, pty, 16, OPENS[slug]);
+    const window = WINDOWS[slug];
+    const margin = window === undefined ? 16 : undefined;
+    await still(file, `demo:${slug}`, window ?? [72, 48], CELL, pty, margin, OPENS[slug]);
   }
 
   if (spawnSync("ffmpeg", ["-version"]).status === 0) await animation(pty);

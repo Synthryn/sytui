@@ -137,7 +137,7 @@ fn partial_output_failure_requires_a_full_repaint_before_incremental_work() {
     assert!(session.output_desynchronized_for_test());
     assert_eq!(
         session.commit_handle(&batch(2)).expect_err("desynchronized session fails closed"),
-        BindingError::invalid_state(
+        BindingError::output_recovering(
             "native terminal output is desynchronized; submit a full-frame recovery commit",
         )
     );
@@ -254,7 +254,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
         .expect_err("recovery must name the failed transaction");
     assert_eq!(
         wrong_recovery,
-        BindingError::invalid_state(
+        BindingError::output_recovering(
             "native terminal output is desynchronized; submit a full-frame recovery commit",
         )
     );
@@ -349,6 +349,39 @@ fn output_failure_keeps_queued_controls_behind_the_recovery_barrier() {
             && admission.root_epoch == "1"
     }));
     assert_eq!(session.feed_input_handle(b"y").expect("input resumes after recovery"), 1);
+}
+
+#[test]
+fn recovery_crosses_the_barrier_while_queued_input_fills_the_queue() {
+    let render_delay_hook = crate::RenderDelayHook::new();
+    render_delay_hook.armed.store(false, Ordering::Release);
+    let output_failure_hook = Arc::new(crate::OutputFailureHook { armed: AtomicBool::new(false) });
+    let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
+        8,
+        Arc::clone(&render_delay_hook),
+        Arc::clone(&output_failure_hook),
+    );
+    session.commit_handle(&root_batch(1)).expect("root commit accepted");
+    drain_ready_events(&session, 1);
+    session.drain_output_handle(u32::MAX).expect("root output");
+
+    render_delay_hook.armed.store(true, Ordering::Release);
+    output_failure_hook.armed.store(true, Ordering::Release);
+    session.commit_handle(&child_batch(2)).expect("failing commit accepted");
+    render_delay_hook.entered.wait();
+    session.feed_input_handle(b"x").expect("queued input accepted");
+    render_delay_hook.release.wait();
+    wait_for_ready_events(&session);
+    session.drain_events_handle(1).expect_err("partial output failure");
+
+    session.state.lock().assert_value("state").maximum_pending_work_bytes = 1;
+    session
+        .commit_with_context_handle(&child_batch(4), recovery_context("4", Some(String::from("2"))))
+        .expect("recovery accepted past the full queue");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "4");
+    session.drain_output_handle(u32::MAX).expect("recovery output");
+    assert!(!session.output_desynchronized_for_test());
+    assert_eq!(drain_ready_input(&session, 1).events[0].kind, "text");
 }
 
 fn recovery_context(

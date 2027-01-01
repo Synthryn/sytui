@@ -110,6 +110,8 @@ interface FixtureOptions {
   readonly onCommandAsync?: (invocation: CommandInvocation) => undefined | Promise<void>;
   readonly onKey?: (event: InputKeyEvent) => boolean | void;
   readonly onWriteStart?: (writeNumber: number) => void;
+  /** Runs before each render; what it throws is the renderer's failure. */
+  readonly onRender?: (renderNumber: number) => void;
   readonly readDelay?: (readNumber: number) => Promise<void>;
   readonly reads?: readonly FixtureRead[];
   readonly trace?: string[];
@@ -264,6 +266,7 @@ export function fixture(options: FixtureOptions = {}): AppFixture {
       const id = String(frames.length + 1);
       frames.push(`${reason}:${events.length}:${previousFrame?.frameId ?? "none"}`);
       options.trace?.push("render");
+      options.onRender?.(frames.length);
       return frame(id, `${id}   `);
     },
   });

@@ -86,7 +86,8 @@ export function resize(
   rows: number,
   atMs?: number,
 ): readonly InputEvent[] {
-  assertInteractive(runtime);
+  // A size reported just before the terminal was lent arrives while it is: it is still its size.
+  if (runtime.state !== "suspended") assertInteractive(runtime);
   const events = runtime.parser.resize(columns, rows, atMs);
   if (hasEvent(events, "resize")) runtime.invalidateBaseline();
   return sessionScreen.resizeSessionScreen(runtime.screen, events, { columns, rows });

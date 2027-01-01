@@ -598,3 +598,53 @@ fn a_queued_suspend_releases_a_frame_waiting_for_event_room() {
     assert_eq!(session.pending_ready_events_handle().expect("ready event query"), 2);
     session.dispose_handle().expect("dispose");
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn the_host_may_still_decide_about_every_frame_a_suspend_wrote_ahead_of_itself() {
+    for waiting in [1, 2, 6] {
+        let session = NativeSession::with_event_limit(16);
+        session.defer_presentation_handle().expect("defer");
+        mark_test_terminal_physical(&session);
+        let decide = |transaction: u64| {
+            session
+                .present_commit_handle(&transaction.to_string(), false)?
+                .wait_handle()
+                .map(|()| transaction)
+        };
+        let mut next = 1;
+        // Suspended, resumed and suspended again: the second time nothing of the first is left.
+        for round in 0..2 {
+            let frames: Vec<u64> = (next..next + waiting).collect();
+            next += waiting;
+            for transaction in &frames {
+                let batch = if *transaction == 1 {
+                    root_batch(1)
+                } else {
+                    empty_commit_batch(*transaction)
+                };
+                // A new root each time: only those wait for the host.
+                let mut context = context(*transaction);
+                context.root_epoch = transaction.to_string();
+                session.commit_with_context_handle(&batch, context).expect("admission");
+            }
+            let control = |suspended| {
+                session
+                    .suspend_terminal_handle(suspended)
+                    .expect("control queued")
+                    .wait_handle()
+                    .expect("control ran");
+            };
+            control(true);
+            let ready = session.pending_ready_events_handle().expect("ready events");
+            assert_eq!(u64::try_from(ready).expect("count"), waiting, "round {round}");
+            drain_ready_events(&session, 16);
+            for transaction in &frames {
+                assert_eq!(decide(*transaction).expect("already written"), *transaction);
+                decide(*transaction).expect_err("decided once");
+            }
+            control(false);
+        }
+        session.dispose_handle().expect("dispose");
+    }
+}

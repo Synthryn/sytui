@@ -4,7 +4,7 @@ import type {
   NodeTerminalNativeInputResult,
 } from "./host-node-contracts.ts";
 import { mergeNativeInputResults } from "./host-node-read-receipts.ts";
-import { isNativeBackpressure, retryWhileNativeBackpressured } from "./native-backpressure.ts";
+import { isNativeRefusedForNow, retryWhileNativeBackpressured } from "./native-backpressure.ts";
 import {
   nativeInputDeadlineExpired,
   refreshNativeInputDeadline,
@@ -13,6 +13,8 @@ import {
 
 /** Below this size a refused feed is not split further: it cannot hold more events than a feed takes. */
 const SMALLEST_INPUT_PART_BYTES = 256;
+const ESCAPE = 0x1b;
+const INTERRUPT = 0x03;
 
 /** The part of `ranges` inside `[from, to)`, measured from `from`. */
 function arrivalRangesWithin(
@@ -30,6 +32,7 @@ function arrivalRangesWithin(
           end: Math.min(range.end, to) - from,
           sequenceStartArrival: range.sequenceStartArrival,
           ...(range.arrivedAtMs === undefined ? {} : { arrivedAtMs: range.arrivedAtMs }),
+          ...(range.quietUntilMs === undefined ? {} : { quietUntilMs: range.quietUntilMs }),
         }),
       ),
   );
@@ -53,7 +56,7 @@ export async function feedNativeInputInParts(
   } catch (cause: unknown) {
     if (!canContinue()) throw cause;
     if (input.byteLength <= SMALLEST_INPUT_PART_BYTES) {
-      if (!isNativeBackpressure(cause)) throw cause;
+      if (!isNativeRefusedForNow(cause)) throw cause;
       return await retryWhileNativeBackpressured(
         () => ingress.feedInput(input, ranges),
         canContinue,
@@ -82,6 +85,23 @@ interface NativeInputSegment {
   readonly input: Uint8Array;
   readonly ranges: readonly InputArrivalRange[] | undefined;
   readonly arrivedAtMs: number;
+  /** Until when it is certain that none of it had come. */
+  readonly absentUntilMs: number;
+}
+
+/**
+ * Until when it is certain that `input` had not come. A stamp alone is the time the app read it:
+ * before that it may have waited in the terminal. A Ctrl+C and the start of another sequence are
+ * keys of their own, so their stamp is enough.
+ */
+function absentUntil(
+  input: Uint8Array,
+  range: InputArrivalRange | undefined,
+  readAtMs: number,
+): number {
+  if (range?.arrivedAtMs === undefined) return readAtMs;
+  if (input[0] === ESCAPE || input[0] === INTERRUPT) return range.arrivedAtMs;
+  return range.quietUntilMs ?? Number.NEGATIVE_INFINITY;
 }
 
 /** Whether `input[0, end)` ends in a lone ESC or ESC O, which the parser holds for the Escape window. */
@@ -97,10 +117,12 @@ function segmentAt(
   readAtMs: number,
 ): NativeInputSegment {
   const first = ranges.find((range) => range.start <= from && range.end > from);
+  const part = input.subarray(from, to);
   return Object.freeze({
-    input: input.subarray(from, to),
+    input: part,
     ranges: arrivalRangesWithin(ranges, from, to),
     arrivedAtMs: first?.arrivedAtMs ?? readAtMs,
+    absentUntilMs: absentUntil(part, first, readAtMs),
   });
 }
 
@@ -116,7 +138,7 @@ function escapeWindowSegments(
   readAtMs: number,
 ): readonly NativeInputSegment[] {
   if (ranges === undefined || ranges.length === 0) {
-    return [Object.freeze({ input, ranges, arrivedAtMs: readAtMs })];
+    return [Object.freeze({ input, ranges, arrivedAtMs: readAtMs, absentUntilMs: readAtMs })];
   }
   const segments: NativeInputSegment[] = [];
   let from = 0;
@@ -149,7 +171,7 @@ async function feedSegment(
   const expired = nativeInputDeadlineExpired(
     deadline,
     ingress,
-    segment.arrivedAtMs,
+    segment.absentUntilMs,
     canContinue,
     segment.input,
   );
@@ -159,6 +181,10 @@ async function feedSegment(
     feedNativeInputInParts(ingress, segment.input, segment.ranges, canContinue),
   );
   if (!canContinue()) return false;
+  // The app was busy past the wait: what is still missing gets a whole one from here.
+  if (!expired && deadline.atMs !== null && segment.arrivedAtMs >= deadline.atMs) {
+    delete deadline.startedAtMs;
+  }
   refreshNativeInputDeadline(deadline, ingress, segment.arrivedAtMs);
   if (!canContinue()) return false;
   return mergeNativeInputResults(timeoutResult, nativeResult);

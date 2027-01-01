@@ -13,6 +13,7 @@ import {
 import { guardTerminalUntilExit } from "../../src/terminal-exit-guard.ts";
 import {
   CLOSE_PLAN,
+  DelayedOutput,
   FakeInput,
   FakeJobControlSource,
   FakeOutput,
@@ -189,6 +190,21 @@ describe("lending the terminal", () => {
     loan.end();
 
     expect(written(output).split("held line")).toHaveLength(2);
+  });
+
+  it("closes cleanly during a loan while a line from before it is still being written", async () => {
+    const output = new DelayedOutput();
+    const { hooks, terminal } = open({ output, screenMode: "split-footer", footerHeight: 4 });
+    while (output.completions.length > 0) await output.settle();
+    output.write("line from before\n");
+    const loan = await lendStdioTerminal(terminal.handle, hooks);
+
+    expect(await terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    while (output.completions.length > 0) await output.settle();
+    loan.end();
+    while (output.completions.length > 0) await output.settle();
+
+    expect(written(output).split("line from before")).toHaveLength(2);
   });
 
   it("releases standard error for the loan and holds it again after", async () => {

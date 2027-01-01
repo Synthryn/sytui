@@ -112,6 +112,35 @@ fn a_veil_fades_the_glyphs_below_it_and_keeps_their_backgrounds() {
 }
 
 #[test]
+fn in_sixteen_colors_a_scrim_dims_a_light_page_to_grey() {
+    use crate::{AnsiColor, CompactColor::TrueColor};
+    let shown = |page: u8, layers: u64, through: u8| {
+        let white = TrueColor { red: page, green: page, blue: page };
+        let black = TrueColor { red: 0, green: 0, blue: 0 };
+        let style = super::compact_style_from_parts(None, black, white);
+        let mut surfaces =
+            vec![PaintSurface::new(styled_frame("a", style), VisualLayer::Content, 0)];
+        surfaces.extend((1..=layers).map(|order| {
+            PaintSurface::new(frame("", 1), VisualLayer::Popover, order).with_veil(crate::Veil {
+                alpha: through,
+                depth: crate::AnsiColorDepth::Ansi16,
+                background: true,
+                ..veil(LayoutRect { x: 0, y: 0, width: 1, height: 1 })
+            })
+        }));
+        let composite = compose(1, 1, &surfaces).expect("composite");
+        let style = composite.screen().cell(0, 0).expect("cell").style();
+        let style = super::compact_style(style.id()).expect("compact style");
+        (style.foreground, style.background)
+    };
+    let (black, grey) = (AnsiColor::Ansi16(0), AnsiColor::Ansi16(8));
+    assert_eq!(shown(255, 1, 51), (black, grey), "the page and its text stay in sight");
+    assert_eq!(shown(255, 2, 51), (black, grey), "under a second dialog too");
+    assert_eq!(shown(12, 1, 51), (black, black), "a dark page stays dark");
+    assert_eq!(shown(255, 1, 13), (black, black), "a fill meant to hide the page hides it");
+}
+
+#[test]
 fn a_veil_leaves_the_text_it_covers_in_the_cells() {
     let text = PaintSurface::new(frame("XY", 2), VisualLayer::Content, 0);
     let veil_surface = PaintSurface::new(frame("", 2), VisualLayer::Popover, 1)

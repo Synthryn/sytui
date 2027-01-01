@@ -235,4 +235,8 @@ impl ChildPtyResizer for ConptyResizer {
         // left to tell.
         console.as_ref().map_or(Ok(()), |console| console.resize(size))
     }
+
+    fn redraws(&self) -> bool {
+        true
+    }
 }

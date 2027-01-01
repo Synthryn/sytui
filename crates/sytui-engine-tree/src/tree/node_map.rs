@@ -23,6 +23,7 @@ struct RangeFacts {
     rich: Cell<Option<(usize, usize)>>,
     stacking: Cell<Option<bool>>,
     cell_fallback: Cell<Option<bool>>,
+    input_selection: Cell<Option<bool>>,
 }
 
 type Range = Chunk<Arc<RetainedNode>, RangeFacts>;
@@ -40,6 +41,11 @@ fn shapes_stacking(node: &RetainedNode) -> bool {
             node.styles.get("opacity"),
             Some(Integer(value)) if *value != i64::from(u8::MAX)
         )
+}
+
+fn has_input_selection(node: &RetainedNode) -> bool {
+    let start = node.properties.get("inputSelectionStart");
+    start.is_some() && start != node.properties.get("inputSelectionEnd")
 }
 
 fn dirty_summary(range: &Range) -> DirtySummary {
@@ -198,6 +204,22 @@ impl NodeMap {
             })
             .flat_map(|range| range.entries().iter().map(|(_, node)| node))
             .filter(|node| crate::rich_media::is_cell_fallback(&node.properties))
+    }
+
+    /// The text field with selected text; only the focused one shows a selection.
+    pub(crate) fn input_selection(&self) -> Option<NodeId> {
+        self.0
+            .chunks()
+            .filter(|range| {
+                let facts = range.cache();
+                facts.input_selection.get().unwrap_or_else(|| {
+                    let any = range.entries().iter().any(|(_, node)| has_input_selection(node));
+                    facts.input_selection.set(Some(any));
+                    any
+                })
+            })
+            .flat_map(Chunk::entries)
+            .find_map(|(id, node)| has_input_selection(node).then_some(*id))
     }
 
     pub(crate) fn rich_bytes(&self, measure: RichStyleMeasure) -> EngineResult<usize> {

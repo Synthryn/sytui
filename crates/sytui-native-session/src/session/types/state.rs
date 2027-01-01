@@ -1,5 +1,6 @@
 //! Mutable state of one session, with the accounting of its pending work.
 
+use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard};
 
 use super::super::{
@@ -40,8 +41,9 @@ pub(crate) struct SessionState {
     pub(crate) footer_answers_ended: bool,
     pub(crate) deferred_presentation: bool,
     pub(crate) prepared_presentation: Option<PreparedPresentation>,
-    /// Transaction written for a terminal control before the host decided it.
-    pub(crate) released_presentation: Option<u64>,
+    /// Transactions written for a terminal control before the host decided them. A suspend writes
+    /// every frame queued ahead of it, and the host decides about each only afterwards.
+    pub(crate) released_presentations: BTreeSet<u64>,
     pub(crate) worker_failure: Option<BindingError>,
     pub(crate) output_desynchronized: bool,
     pub(crate) full_frame_pending: bool,
@@ -132,7 +134,7 @@ impl SessionState {
             footer_answers_ended: false,
             deferred_presentation: false,
             prepared_presentation: None,
-            released_presentation: None,
+            released_presentations: BTreeSet::new(),
             worker_failure: None,
             output_desynchronized: false,
             full_frame_pending: false,
@@ -215,6 +217,7 @@ impl SessionState {
         self.disposed = true;
         self.clear_queued_work()?;
         self.prepared_presentation = None;
+        self.released_presentations.clear();
         self.last_applied_commit = None;
         self.last_applied_commit_epoch = self.last_applied_commit_epoch.wrapping_add(1);
         self.inspection.dispose();
@@ -403,6 +406,25 @@ impl SessionState {
             .saturating_add(self.rich_execution_bytes)
             > 0;
         self.ensure_pending_residency(charged, queued, self.rich_execution_bytes, drainable)?;
+        Ok((pending, queued))
+    }
+
+    /// Like [`Self::checked_pending_work_with_rich`] for work the queue byte bound must not refuse:
+    /// the one commit that recovers the output, which the queue drains behind, a suspend or resume,
+    /// whose caller waits for it, and the route that the next frame names. The resident limit still
+    /// applies.
+    pub(crate) fn checked_exempt_work(
+        &self,
+        additional: usize,
+        rich: usize,
+    ) -> BindingResult<(usize, usize)> {
+        let pending = self.pending_work_bytes.checked_add(additional).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?;
+        let queued = self.rich_queued_bytes.checked_add(rich).ok_or_else(|| {
+            BindingError::internal("native rich queued-byte accounting overflowed")
+        })?;
+        self.ensure_pending_residency(pending, queued, self.rich_execution_bytes, true)?;
         Ok((pending, queued))
     }
 

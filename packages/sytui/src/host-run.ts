@@ -34,7 +34,10 @@ function logAppExit(
   processFailed: boolean,
   processSignal: SytuiProcessSignal | null,
 ): void {
-  const failed = processFailed || outcome.kind === "rejected";
+  const failed =
+    processFailed ||
+    outcome.kind === "rejected" ||
+    (processSignal === null && outcome.value.signal === null && outcome.value.error !== null);
   logEvent("info", "sytui.app.exit", {
     reason: failed
       ? "error"
@@ -84,6 +87,11 @@ export async function runSourceApp<State>(
       closing,
       options.advanced?.interrupts,
       (_event, cause): void => {
+        // Asked too late: the app was ending already, and that is no reason to fail.
+        if (cause instanceof SytuiAppError && cause.code === "SYTUI_APP_CLOSED") {
+          logEvent("warn", "app.request_after_close", { message: cause.message });
+          return;
+        }
         processFailure ??= Object.freeze({ cause });
       },
       ownedProcessHooks ?? undefined,

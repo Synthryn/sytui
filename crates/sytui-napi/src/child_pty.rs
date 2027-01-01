@@ -93,7 +93,9 @@ pub struct NativeChildScreen {
     pub rows: u32,
     /// Rows of history above the live screen.
     pub history_rows: u32,
-    /// How many of those rows the view is scrolled back by.
+    /// Rows that went into the history so far, with those it has dropped since.
+    pub scrolled_off: i64,
+    /// How many rows of the history the view is scrolled back by.
     pub scrolled_rows: u32,
     /// Cursor row, when the cursor is visible.
     pub cursor_row: Option<u32>,
@@ -265,6 +267,7 @@ impl NativeChildPty {
             columns: index(view.columns),
             rows: index(view.rows),
             history_rows: index(view.history_rows),
+            scrolled_off: i64::try_from(view.scrolled_off).unwrap_or(i64::MAX),
             scrolled_rows: index(view.scrolled_rows),
             cursor_row: view.cursor.map(|(row, _)| index(row)),
             cursor_column: view.cursor.map(|(_, column)| index(column)),

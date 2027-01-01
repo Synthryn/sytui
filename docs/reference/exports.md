@@ -31,6 +31,7 @@ Every name an entry point of the package exports, generated from the source by
 | `ButtonSize` | type | `small`, `default`, `large` or `icon`: the same heights as every other control. |
 | `CODE_BLOCK_CLASSES` | value |  |
 | `CODE_BLOCK_DEFAULTS` | value |  |
+| `CODE_LANGUAGES` | value | The names of the common languages `CodeBlock`, a Markdown fence and `DiffView` highlight, for a language picker or a check before drawing. |
 | `COMMAND_PALETTE_CLASSES` | value |  |
 | `COMMAND_PALETTE_DEFAULTS` | value |  |
 | `COMPONENT_TOKENS` | value |  |
@@ -246,7 +247,7 @@ Every name an entry point of the package exports, generated from the source by
 | `DropTarget` | type |  |
 | `EmptyState` | value | What stands where there is nothing to list: an icon, a title, a description and what to do next, centred. |
 | `EmptyStateAction` | value | The buttons or links, one free row below the text. |
-| `EmptyStateDescription` | value |  |
+| `EmptyStateDescription` | value | Inline text like the title, so that pixel text is centred between cells as well as on them. |
 | `EmptyStateIcon` | function | `Icon` in the muted colour. |
 | `EmptyStateTitle` | value |  |
 | `ErrorBoundary` | class | Contains a failure to its subtree: a render, effect or element error draws `fallback` there and the rest of the app stays. |

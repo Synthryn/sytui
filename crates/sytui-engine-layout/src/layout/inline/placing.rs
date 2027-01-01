@@ -10,7 +10,7 @@ use super::super::helpers::{IdMap, intersect, is_visible};
 use super::super::limits::LayoutError;
 use super::super::model::{
     LayoutInset, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutScroll,
-    LayoutScrollAxes, LayoutSize,
+    LayoutScrollAxes, LayoutSize, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::super::types::{ContainingBlock, NodeBox, NodePlacement};
 use super::{InlineFragment, InlinePlaced, Level, level};
@@ -27,20 +27,33 @@ pub(crate) struct LineFrame<'a> {
     pub(crate) shift: (i64, i64),
     pub(crate) clip: Option<LayoutRect>,
     pub(crate) block: ContainingBlock,
+    /// The width of the container, and its height where that does not follow its content: what the
+    /// percentages in the offsets of a relative box refer to.
+    pub(crate) basis: (i64, Option<i64>),
 }
 
 /// How far `position: relative` moves an inline box, with everything in it.
-fn relative_offset(node: &LayoutNode) -> (i64, i64) {
+fn relative_offset(node: &LayoutNode, (width, height): (i64, Option<i64>)) -> (i64, i64) {
     if node.position != LayoutPosition::Relative {
         return (0, 0);
     }
-    let cells = |side: LayoutInset| match side {
+    let share = |points: i32, whole: i64| {
+        let hundred = i64::from(PERCENT_BASIS_POINTS_PER_HUNDRED);
+        (i64::from(points) * whole + hundred / 2).div_euclid(hundred)
+    };
+    let cells = |side: LayoutInset, whole: Option<i64>| match side {
         LayoutInset::Fixed(cells) => Some(i64::from(cells)),
         LayoutInset::Signed(cells) => Some(i64::from(cells)),
-        LayoutInset::Unset | LayoutInset::Auto | LayoutInset::Percent(_) => None,
+        LayoutInset::Percent(points) => whole.map(|whole| share(points, whole)),
+        LayoutInset::Unset | LayoutInset::Auto => None,
     };
-    let along = |start, end| cells(start).or_else(|| cells(end).map(|cells| -cells)).unwrap_or(0);
-    (along(node.inset.left, node.inset.right), along(node.inset.top, node.inset.bottom))
+    let along = |start, end, whole| {
+        cells(start, whole).or_else(|| cells(end, whole).map(|cells| -cells)).unwrap_or(0)
+    };
+    (
+        along(node.inset.left, node.inset.right, Some(width)),
+        along(node.inset.top, node.inset.bottom, height),
+    )
 }
 
 impl SolveContext<'_, '_> {
@@ -107,6 +120,17 @@ impl SolveContext<'_, '_> {
         Arc::make_mut(&mut self.fragments).insert(id, Arc::new([part]));
     }
 
+    /// The [`LineFrame::basis`] of the container `id` with the lines `lines` in `content`.
+    pub(crate) fn line_basis(
+        &self,
+        id: u64,
+        lines: &LinePlans,
+        content: NodeBox,
+    ) -> Result<(i64, Option<i64>), LayoutError> {
+        let definite = !lines.is_empty() && self.tree.has_definite_height(id)?;
+        Ok((content.width, definite.then_some(content.height)))
+    }
+
     /// Place a node of a line and what is in it.
     pub(crate) fn place_inline(
         &mut self,
@@ -114,7 +138,7 @@ impl SolveContext<'_, '_> {
         owner_id: u64,
         frame: LineFrame<'_>,
     ) -> Result<(), LayoutError> {
-        let LineFrame { lines, shift, clip, block } = frame;
+        let LineFrame { lines, shift, clip, block, basis } = frame;
         let placed = lines.get(&node.id);
         let rect = placed.map_or(NodeBox { x: 0, y: 0, width: 0, height: 0 }, |placed| {
             let NodeBox { x, y, .. } = placed.rect;
@@ -125,6 +149,8 @@ impl SolveContext<'_, '_> {
             inherited_clip: clip,
             containing_block: Some(block),
         };
+        let (right, down) = relative_offset(node, basis);
+        let rect = NodeBox { x: rect.x + right, y: rect.y + down, ..rect };
         if !matches!(level(node), Level::Text | Level::Span) {
             // What a cut line dropped shows nothing, nor does anything in it.
             let around = self.around;
@@ -136,9 +162,8 @@ impl SolveContext<'_, '_> {
             return done;
         }
         let parts = placed.map_or_else(Arc::default, |placed| Arc::clone(&placed.parts));
-        let (right, down) = relative_offset(node);
         let shift = (shift.0 - right, shift.1 - down);
-        let rect = rect_of(NodeBox { x: rect.x + right, y: rect.y + down, ..rect })?;
+        let rect = rect_of(rect)?;
         self.work.visited_nodes = self.work.visited_nodes.saturating_add(1);
         self.work.solved_nodes = self.work.solved_nodes.saturating_add(1);
         self.inherited_clips.insert(node.id, clip);

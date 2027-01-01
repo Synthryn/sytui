@@ -18,6 +18,9 @@ pub enum BindingErrorKind {
     InvalidState,
     /// A terminal control named a generation the terminal has since left; asking again is safe.
     StaleGeneration,
+    /// A terminal write failed and the full frame that repairs the screen is not out yet; the same
+    /// request can be made again afterwards.
+    OutputRecovering,
     /// Retained node capacity was exceeded.
     NodeLimitExceeded {
         /// Maximum retained nodes.
@@ -37,6 +40,7 @@ impl BindingErrorKind {
             Self::InvalidInput => "SYTUI_NAPI_INVALID_INPUT",
             Self::InvalidState => "SYTUI_NAPI_INVALID_STATE",
             Self::StaleGeneration => "SYTUI_NAPI_STALE_GENERATION",
+            Self::OutputRecovering => "SYTUI_NAPI_OUTPUT_RECOVERING",
             Self::NodeLimitExceeded { .. } => "SYTUI_NAPI_NODE_LIMIT_EXCEEDED",
             Self::Unsupported => "SYTUI_NAPI_UNSUPPORTED",
             Self::Internal => "SYTUI_NAPI_INTERNAL",
@@ -49,6 +53,7 @@ impl BindingErrorKind {
             Self::InvalidInput
             | Self::InvalidState
             | Self::StaleGeneration
+            | Self::OutputRecovering
             | Self::NodeLimitExceeded { .. } => Status::InvalidArg,
             Self::Unsupported | Self::Internal => Status::GenericFailure,
         }
@@ -150,6 +155,11 @@ impl BindingError {
     /// Creates the refusal of a terminal control whose generation the terminal has left.
     pub fn stale_generation(message: impl Into<String>) -> Self {
         Self::new(BindingErrorKind::StaleGeneration, message)
+    }
+
+    /// Creates the refusal of a request made before the screen was repaired after a failed write.
+    pub fn output_recovering(message: impl Into<String>) -> Self {
+        Self::new(BindingErrorKind::OutputRecovering, message)
     }
 
     /// Creates an unsupported-operation error.

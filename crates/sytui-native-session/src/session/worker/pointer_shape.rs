@@ -3,21 +3,19 @@
 use sytui_engine::Engine;
 use sytui_protocol::{HostHandle, PropertyValue, SemanticEvent as ProtocolSemanticEvent};
 
-use super::input::hit_shown_at;
+use super::input::{OFF_SCREEN_ROW, hit_shown_at};
 use super::runtime::WorkerRuntime;
+use crate::session::types::PendingInput;
 
 /// Where the pointer was last reported: its column and row, and the 256ths into that cell, zero
 /// where the terminal does not tell.
 pub(crate) type PointerPosition = (i64, i64, (u8, u8));
 
 /// Takes the position of a pointer event and shows the shape of what lies there.
-pub(super) fn follow_pointer(
-    runtime: &mut WorkerRuntime,
-    event: Option<&ProtocolSemanticEvent>,
-    offset: (u8, u8),
-) {
-    if let Some(ProtocolSemanticEvent::Pointer { column, row, .. }) = event {
-        runtime.pointer = Some((i64::from(*column), i64::from(*row), offset));
+pub(super) fn follow_pointer(runtime: &mut WorkerRuntime, pending: &PendingInput) {
+    if let Some(ProtocolSemanticEvent::Pointer { column, row, .. }) = &pending.protocol_event {
+        let row = if pending.off_view { OFF_SCREEN_ROW.into() } else { i64::from(*row) };
+        runtime.pointer = Some((i64::from(*column), row, pending.cell_offset()));
         refresh_pointer_shape(runtime);
     }
 }

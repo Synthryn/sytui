@@ -1,14 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  isNativeBackpressure,
+  forgetNativeWorker,
+  isNativeRefusedForNow,
   noteNativeProgress,
   retryWhileNativeBackpressured,
+  watchNativeWorker,
 } from "../../src/host/native-backpressure.ts";
 import { loadNativeBinding } from "../../src/host/native-loader.ts";
 
 const { messages } = loadNativeBinding();
 const QUEUE_FULL = new Error(`SYTUI_NAPI_INVALID_STATE: ${messages.queueFull} (5 > 4)`);
+const RECOVERING = new Error(
+  "SYTUI_NAPI_OUTPUT_RECOVERING: native terminal output is desynchronized",
+);
 const RESIDENT_LIMIT = new Error(`SYTUI_NAPI_INVALID_STATE: ${messages.residentLimit} (9 > 8)`);
 
 function failingFirst<Value>(failures: number, failure: Error, value: Value): () => Value {
@@ -22,14 +27,43 @@ function failingFirst<Value>(failures: number, failure: Error, value: Value): ()
 
 describe("native backpressure classification", () => {
   it("retries only the drainable queue-full refusal", async () => {
-    expect(isNativeBackpressure(QUEUE_FULL)).toBe(true);
-    expect(isNativeBackpressure(RESIDENT_LIMIT)).toBe(false);
-    expect(isNativeBackpressure(new Error("something else"))).toBe(false);
+    expect(isNativeRefusedForNow(QUEUE_FULL)).toBe(true);
+    expect(isNativeRefusedForNow(RESIDENT_LIMIT)).toBe(false);
+    expect(isNativeRefusedForNow(new Error("something else"))).toBe(false);
 
     const operation = vi.fn<() => string>(failingFirst(2, QUEUE_FULL, "admitted"));
     const result = await retryWhileNativeBackpressured(operation);
     expect(result).toBe("admitted");
     expect(operation).toHaveBeenCalledTimes(3);
+  });
+
+  it("outwaits the repair of a damaged screen", async () => {
+    expect(isNativeRefusedForNow(RECOVERING)).toBe(true);
+    const operation = vi.fn<() => string>(failingFirst(3, RECOVERING, "admitted"));
+    expect(await retryWhileNativeBackpressured(operation)).toBe("admitted");
+    expect(operation).toHaveBeenCalledTimes(4);
+  });
+
+  it("ends every wait at once with the error of a repair that failed for good", async () => {
+    const failure = new Error("SYTUI_NAPI_INVALID_STATE: native terminal write failed");
+    const operations = Array.from({ length: 3 }, () =>
+      vi.fn<() => string>(failingFirst(2, RECOVERING, "admitted")),
+    );
+    for (const operation of operations)
+      operation
+        .mockImplementationOnce(() => {
+          throw RECOVERING;
+        })
+        .mockImplementationOnce(() => {
+          throw failure;
+        });
+    const waits = operations.map((operation) =>
+      Promise.resolve(retryWhileNativeBackpressured(operation)),
+    );
+    expect(await Promise.allSettled(waits)).toEqual(
+      operations.map(() => ({ status: "rejected", reason: failure })),
+    );
+    for (const operation of operations) expect(operation).toHaveBeenCalledTimes(2);
   });
 
   it("fails a permanent resident-limit refusal at once instead of waiting", () => {
@@ -54,6 +88,29 @@ describe("native backpressure limit", () => {
     expect(operation).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for room that a promise refuses as it does for a thrown refusal", async () => {
+    const admit = failingFirst(2, QUEUE_FULL, "admitted");
+    const operation = vi.fn<() => Promise<string>>(() => Promise.resolve().then(admit));
+    expect(await retryWhileNativeBackpressured(operation)).toBe("admitted");
+    expect(operation).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not count the time in which the app itself was busy", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
+    try {
+      const admit = failingFirst(3, QUEUE_FULL, "admitted");
+      const waiting = retryWhileNativeBackpressured(() => {
+        // Work that holds the event loop for longer than the whole limit.
+        vi.advanceTimersByTime(11_000);
+        return admit();
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await waiting).toBe("admitted");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("waits past the limit while work completes, then fails once the worker stalls", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
     try {
@@ -74,6 +131,32 @@ describe("native backpressure limit", () => {
       await waiting;
       expect(outcome).toBe(QUEUE_FULL);
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits as long as a stopped terminal holds the worker, then counts again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
+    const session = {};
+    let writing = true;
+    watchNativeWorker(session, () => writing);
+    try {
+      let outcome: unknown = "waiting";
+      const waiting = Promise.resolve(
+        retryWhileNativeBackpressured(() => {
+          throw QUEUE_FULL;
+        }),
+      ).catch((error: unknown) => {
+        outcome = error;
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(outcome).toBe("waiting");
+      writing = false;
+      await vi.advanceTimersByTimeAsync(11_000);
+      await waiting;
+      expect(outcome).toBe(QUEUE_FULL);
+    } finally {
+      forgetNativeWorker(session);
       vi.useRealTimers();
     }
   });

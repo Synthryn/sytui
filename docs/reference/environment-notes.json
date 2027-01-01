@@ -727,6 +727,10 @@
       "cause": "The tree has more nodes than the native engine allows.",
       "fix": "Virtualize long lists or reduce the number of rendered nodes."
     },
+    "SYTUI_NAPI_OUTPUT_RECOVERING": {
+      "cause": "A write to the terminal failed, and the full frame that repairs the screen is not out yet.",
+      "fix": "Nothing to do in an app: SyTUI asks again once the screen is repaired."
+    },
     "SYTUI_NAPI_STALE_GENERATION": {
       "cause": "A native call used a handle from an earlier tree generation.",
       "fix": "Use handles from the latest commit."

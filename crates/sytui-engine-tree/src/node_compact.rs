@@ -3,7 +3,7 @@
 use sytui_protocol::PropertyValue;
 
 use crate::TextStyle;
-use crate::node::RetainedNode;
+use crate::node::{Backdrop, RetainedNode};
 use crate::{CompactColor, compact_color, compact_style_from_parts, property_text, truecolor_rgba};
 
 /// Encode the bounded paint/emphasis values retained on one host node.
@@ -37,8 +37,8 @@ fn filter_compact(color: CompactColor, node: &RetainedNode) -> CompactColor {
 }
 
 /// The foreground a text node draws with. A translucent `truecolor:rrggbbaa` composites over
-/// the nearest opaque background at or above the node; with none, what lies behind is unknown
-/// here (the cell compositor owns that), so the color shows as authored.
+/// what lies behind the node: the nearest opaque background at or above it, else the background
+/// the terminal reported. Where neither is known the color shows as authored.
 pub(crate) fn compact_foreground_for_node(node: &RetainedNode) -> Option<CompactColor> {
     let value = node
         .resolved_foreground
@@ -48,33 +48,58 @@ pub(crate) fn compact_foreground_for_node(node: &RetainedNode) -> Option<Compact
         return compact_color(value);
     };
     let backdrop = match node.resolved_backdrop {
-        Some(CompactColor::TrueColor { red, green, blue }) => Some((red, green, blue)),
-        Some(CompactColor::Ansi16(index) | CompactColor::Ansi256(index)) => {
-            Some(crate::style_color::ansi256_rgb(index))
+        Some(Backdrop::Fill(CompactColor::TrueColor { red, green, blue })) => {
+            Some([red, green, blue])
         }
-        Some(CompactColor::Default) | None => None,
+        Some(Backdrop::Fill(CompactColor::Ansi16(index) | CompactColor::Ansi256(index))) => {
+            Some(crate::style_color::ansi256_rgb(index).into())
+        }
+        Some(Backdrop::Terminal(under)) => Some(under),
+        Some(Backdrop::Fill(CompactColor::Default)) | None => None,
     };
-    Some(match (alpha, backdrop) {
-        (u8::MAX, _) | (_, None) => CompactColor::TrueColor { red, green, blue },
-        (alpha, Some(under)) => {
-            let mix = |over: u8, under: u8| {
-                let alpha = u16::from(alpha);
-                let value =
-                    (u16::from(over) * alpha + u16::from(under) * (255 - alpha) + 127) / 255;
-                u8::try_from(value).unwrap_or(u8::MAX)
-            };
-            CompactColor::TrueColor {
-                red: mix(red, under.0),
-                green: mix(green, under.1),
-                blue: mix(blue, under.2),
-            }
-        }
-    })
+    let [red, green, blue] =
+        backdrop.map_or([red, green, blue], |under| mixed((red, green, blue, alpha), under));
+    Some(CompactColor::TrueColor { red, green, blue })
+}
+
+/// `over` composited on the opaque color `under`.
+fn mixed((red, green, blue, alpha): (u8, u8, u8, u8), under: [u8; 3]) -> [u8; 3] {
+    let mix = |over: u8, under: u8| {
+        let alpha = u16::from(alpha);
+        let value = (u16::from(over) * alpha + u16::from(under) * (255 - alpha) + 127) / 255;
+        u8::try_from(value).unwrap_or(u8::MAX)
+    };
+    [mix(red, under[0]), mix(green, under[1]), mix(blue, under[2])]
+}
+
+/// What lies behind the text of `node`, in a parent with `behind` behind its own.
+pub(crate) fn backdrop_for_node(node: &RetainedNode, behind: Option<Backdrop>) -> Option<Backdrop> {
+    let fill = compact_background_color_for_node(node);
+    if let Some(color) = fill.filter(|color| *color != CompactColor::Default) {
+        return Some(Backdrop::Fill(color));
+    }
+    let Some(Backdrop::Terminal(under)) = behind else { return behind };
+    if matches!(node.styles.get("gradient"), Some(PropertyValue::Gradient(Some(_)))) {
+        return None;
+    }
+    let Some(background) = node.styles.get("background").and_then(property_text) else {
+        return behind;
+    };
+    match truecolor_rgba(background) {
+        Some((_, _, _, 0)) => behind,
+        // Only the compositor works out how a box with an opacity of its own fades its fill.
+        _ if is_faded(node) => None,
+        Some(color) => Some(Backdrop::Terminal(mixed(color, under))),
+        None => behind,
+    }
+}
+
+fn is_faded(node: &RetainedNode) -> bool {
+    matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX))
 }
 
 pub(crate) fn compact_background_color_for_node(node: &RetainedNode) -> Option<CompactColor> {
-    if matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX))
-    {
+    if is_faded(node) {
         return None;
     }
     let value = node.styles.get("background").and_then(property_text)?;

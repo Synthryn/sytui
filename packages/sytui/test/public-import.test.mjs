@@ -48,6 +48,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "ButtonContext",
     "CODE_BLOCK_CLASSES",
     "CODE_BLOCK_DEFAULTS",
+    "CODE_LANGUAGES",
     "COMMAND_PALETTE_CLASSES",
     "COMMAND_PALETTE_DEFAULTS",
     "COMPONENT_TOKENS",

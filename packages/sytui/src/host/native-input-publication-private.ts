@@ -1,4 +1,3 @@
-import type { NativeInputAdmission } from "./native.ts";
 import type { NativeCommitEvidence } from "./native-interaction-evidence.ts";
 import {
   attachNativeRecordHitTest,
@@ -13,11 +12,9 @@ export interface NativeInputPublicationTransport {
   readonly attachPublicationAuthority: () => void;
   readonly isCurrentRoute: () => boolean;
   readonly notifyPublished: (commit: NativeCommitEvidence | null) => void;
+  readonly withdrawRoot: (rootEpoch: string) => void;
   readonly setRouteIdentity: (identity: object | null) => boolean;
-  readonly cancel: (
-    rootEpoch?: string,
-    onCancelled?: (admissions: readonly NativeInputAdmission[] | undefined) => void,
-  ) => boolean;
+  readonly cancel: () => boolean;
   readonly hasPending: () => boolean;
   readonly whenIdle: () => Promise<void>;
 }
@@ -34,11 +31,9 @@ export function registerNativeInputPublicationTransport<TReason>(
       attachPublicationAuthority: () => fence.attachPublicationAuthority(),
       isCurrentRoute: () => fence.isCurrentInputRoute(),
       notifyPublished: (commit: NativeCommitEvidence | null) => fence.notifyPublished(commit),
+      withdrawRoot: (rootEpoch: string) => fence.withdrawRoot(rootEpoch),
       setRouteIdentity: (identity: object | null) => fence.setRouteIdentity(identity),
-      cancel: (
-        rootEpoch?: string,
-        onCancelled?: (admissions: readonly NativeInputAdmission[] | undefined) => void,
-      ) => fence.cancelInputs(rootEpoch, onCancelled),
+      cancel: () => fence.cancelInputs(),
       hasPending: () => fence.hasInputWork(),
       whenIdle: () => fence.whenInputsIdle(),
     }),

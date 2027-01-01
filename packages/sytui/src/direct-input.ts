@@ -1,9 +1,5 @@
 import type { LinearField, LinearFieldSource } from "./linear-echo.ts";
-import {
-  DIRECT_INPUT_MAX_BYTES,
-  inputValue,
-  MAX_MASKED_INPUT_BYTES,
-} from "./react/direct/props.ts";
+import { bulletsBefore, DIRECT_INPUT_MAX_BYTES, inputValue } from "./react/direct/props.ts";
 import { TextInputController } from "./controllers/index.ts";
 import {
   cursorBoundary,
@@ -376,7 +372,11 @@ class Input implements DirectInput {
     const shown = clear === undefined ? value : (instance.text ?? "");
     const hit = this.#caretAt(node, box.column + column, box.row + row, shown);
     if (hit === null) return { column, row };
-    const offset = clear === undefined ? hit.offset : (clear[hit.offset] ?? value.length);
+    const before =
+      clear === undefined
+        ? 0
+        : bulletsBefore(clear.length - 1, controller.snapshot.viewport.leftColumn);
+    const offset = clear === undefined ? hit.offset : (clear[before + hit.offset] ?? value.length);
     return { column, row, offset, affinity: hit.affinity };
   }
 
@@ -542,24 +542,8 @@ class Input implements DirectInput {
     const before = controller.snapshot.value;
     const { cursor, selectionStart, selectionEnd } = controller.snapshot;
     const retained = before.slice(0, selectionStart) + before.slice(selectionEnd);
-    const { maxLength } = instance.props;
-    const limitBytes = controller.masked ? MAX_MASKED_INPUT_BYTES : DIRECT_INPUT_MAX_BYTES;
-    const within =
-      typeof maxLength === "number" ? withinLength(command, maxLength - retained.length) : null;
-    // A field at its own `maxLength` says nothing by default, as a browser; its handler is told.
-    if (within !== null && within.droppedBytes > 0) {
-      const cut = { droppedBytes: within.droppedBytes, limitBytes };
-      reportInputCut(instance, { ...cut, maxLength: Number(maxLength) }, this.#batch, undefined);
-    }
-    const { fitted, droppedBytes } = fittingInsertion(
-      within?.fitted ?? command,
-      limitBytes - Buffer.byteLength(retained),
-    );
-    if (droppedBytes > 0) {
-      const cut = { droppedBytes, limitBytes };
-      reportInputCut(instance, cut, this.#batch, this.#notify);
-    }
-    if (fitted === null || (within !== null && within.fitted === null)) {
+    const fitted = this.#fitted(instance, controller.masked, command, retained);
+    if (fitted === null) {
       this.#publish(instance, controller);
       return true;
     }
@@ -576,6 +560,46 @@ class Input implements DirectInput {
     this.#publish(instance, controller);
     this.#reportSelection(instance, { cursor, selectionStart, selectionEnd }, controller);
     return true;
+  }
+
+  /** What of `command` the field takes beside the `retained` text, null for nothing; reports the rest. */
+  #fitted(
+    instance: DirectInstance,
+    masked: boolean,
+    command: SytuiControllerInput,
+    retained: string,
+  ): SytuiControllerInput | null {
+    const text = insertedText(command);
+    if (text === null) return command;
+    const maxLength =
+      typeof instance.props.maxLength === "number" ? instance.props.maxLength : Infinity;
+    const pasted = command.kind === "command" && command.commandId === "input.paste";
+    const limitBytes = DIRECT_INPUT_MAX_BYTES;
+    const within = withinLength(command, maxLength - retained.length);
+    const room = limitBytes - Buffer.byteLength(retained);
+    const { fitted, droppedBytes } = fittingInsertion(within?.fitted ?? command, room);
+    // Nobody sees that part of a hidden value is missing. The notice is on the screen, so it does
+    // not say how long the text was.
+    if (masked && pasted && (within !== null || droppedBytes > 0)) {
+      const cut = { droppedBytes: Buffer.byteLength(text), limitBytes };
+      const most =
+        within === null ? `${String(limitBytes)} bytes` : `${String(maxLength)} characters`;
+      const notice = `Paste not inserted: the field holds at most ${most}.`;
+      const refused = within === null ? cut : { ...cut, maxLength };
+      reportInputCut(instance, refused, this.#batch, this.#notify, notice);
+      return null;
+    }
+    if (within !== null) {
+      const cut = { droppedBytes: within.droppedBytes, limitBytes, maxLength };
+      const notice = `Input cut: ${String(within.droppedBytes)} bytes dropped, the limit is ${String(maxLength)} characters.`;
+      // Typing at the limit says nothing by default, as in a browser.
+      reportInputCut(instance, cut, this.#batch, pasted ? this.#notify : undefined, notice);
+      if (within.fitted === null) return null;
+    }
+    if (droppedBytes > 0) {
+      reportInputCut(instance, { droppedBytes, limitBytes }, this.#batch, this.#notify);
+    }
+    return fitted;
   }
 
   #reportSelection(

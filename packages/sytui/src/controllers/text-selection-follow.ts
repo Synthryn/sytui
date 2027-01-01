@@ -1,3 +1,5 @@
+import { comparePoint } from "./text-selection-geometry.ts";
+import type { TextSelectionPoint } from "./text-selection-snapshot.ts";
 import { joined, movedPoint, putAway, sameRow, type KeptRow } from "./text-selection-rows.ts";
 
 /** Rows a drag keeps beyond the screen. It scrolls no further then, and forgets its start past them. */
@@ -10,13 +12,39 @@ interface Column {
   readonly column: number;
   readonly textStart?: number;
   readonly textEnd?: number;
+  /** How many rows below the anchor's row it is; above when negative. */
+  readonly below?: number;
 }
 
 /** The row a drag began in and what it selected there first: a drag back past it keeps that. */
-interface Anchor {
+export interface DragAnchor {
   readonly row: KeptRow;
   readonly from: Column;
   readonly to: Column;
+  /**
+   * The column of a drag that began beside text, in `row`. `from` is then the text after it and
+   * `to` the text before it, or the gap itself where no text was shown on that side.
+   */
+  readonly gap?: number;
+}
+
+/**
+ * Where a drag begins that reaches `end`, and whether it goes down the text. The anchor's row is
+ * `row` of the `count` rows that `end` is counted in.
+ */
+export function startOfDrag(
+  { from, to, gap }: DragAnchor,
+  row: number,
+  end: TextSelectionPoint,
+  count: number,
+): Readonly<{ forward: boolean; start: TextSelectionPoint }> {
+  const column = gap ?? from.column;
+  const forward = end.row > row || (end.row === row && end.column >= column);
+  const { below = 0, ...edge } = forward ? from : to;
+  const start = { ...edge, row: row + below };
+  const order = forward ? comparePoint(start, end) : comparePoint(end, start);
+  const isShown = start.row >= 0 && start.row < count && order <= 0;
+  return { forward, start: gap === undefined || isShown ? start : { column: gap, row } };
 }
 
 /** The rows of a drag that has scrolled its area: those on screen and those from there to its start. */
@@ -31,11 +59,11 @@ export interface FollowedRows {
   readonly away: readonly KeptRow[];
   /** Where the anchor is, seen from the view. */
   readonly side: "above" | "below" | "view";
-  readonly anchor: Anchor;
+  readonly anchor: DragAnchor;
 }
 
 /** The anchor once the text it was in is gone. */
-const wholeRow = (row: KeptRow): Anchor => ({
+const wholeRow = (row: KeptRow): DragAnchor => ({
   row,
   from: { column: 0 },
   to: { column: ROW_END },
@@ -118,8 +146,8 @@ function countPinned(
   known: number,
 ): number {
   let same = 0;
-  for (const [at, { id }] of before.entries()) {
-    if (id === null || id !== shown[at]?.id) break;
+  for (const [at, { front }] of before.entries()) {
+    if (front === null || front !== shown[at]?.front) break;
     same += 1;
   }
   const [rest] = sharedRows(before.slice(same), shown.slice(same), 0);
@@ -214,11 +242,11 @@ function returned(
 
 /** The anchor in the next view, which still shows its row unless the row was taken away. */
 function anchorIn(
-  anchor: Anchor,
+  anchor: DragAnchor,
   next: readonly KeptRow[],
   at: number,
   pairs: readonly Pair[],
-): Anchor {
+): DragAnchor {
   const known = anchor.row.id === null ? -1 : next.findIndex(({ id }) => id === anchor.row.id);
   if (known >= 0) return drawnAgain(anchor, next[known]);
   const near = pairs.findLast(({ was }) => was <= at) ?? pairs[0] ?? { was: 0, is: 0 };
@@ -226,11 +254,15 @@ function anchorIn(
   return drawnAgain(anchor, next[place]);
 }
 
-function drawnAgain(anchor: Anchor, row: KeptRow = anchor.row): Anchor {
+function drawnAgain(anchor: DragAnchor, row: KeptRow = anchor.row): DragAnchor {
   if (!sameRow(anchor.row, row)) return wholeRow(row);
+  const moved = (point: Column): Column =>
+    point.below === undefined ? movedPoint(point, anchor.row, row) : point;
+  const { gap } = anchor;
   return {
     row,
-    from: movedPoint(anchor.from, anchor.row, row),
-    to: movedPoint(anchor.to, anchor.row, row),
+    from: moved(anchor.from),
+    to: moved(anchor.to),
+    ...(gap === undefined ? {} : { gap: moved({ column: gap }).column }),
   };
 }

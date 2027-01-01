@@ -45,10 +45,20 @@ Then check that labels sit in the middle of their controls as Kitty draws them (
 python3 scripts/qualification/kitty-centring.py          # --out DIR keeps the screenshots
 ```
 
-The nightly CI run does both under a virtual display.
-
 It measures the ink of each label in Kitty's own screenshot and fails when one is more than 1.5 px
 off the middle, when controls of one size differ in height, or when a fill has a hole.
+
+On Linux with X11, check that the window of an input method stays at the caret (needs Pillow and a
+display without a window manager):
+
+```sh
+xvfb-run python3 scripts/qualification/kitty-input-method.py
+```
+
+It plays the input method: Kitty tells it where the caret is while text is composed, committed and
+typed and while the caret moves, and it fails when that place is not at the caret of the field.
+
+The nightly CI run does all three under a virtual display.
 
 For a terminal nobody has recorded, ask a user to run
 `python3 scripts/termprobe.py --label NAME --out replies.json` in it and send the file.

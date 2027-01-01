@@ -39,16 +39,16 @@ impl Canvas {
 }
 
 /// Draw the cells coloured by halves; text painted at or above them keeps its cell whole.
-pub(super) fn push_halves(
-    surfaces: &mut Vec<PaintSurface>,
+pub(super) fn half_surfaces(
     halves: Vec<Half>,
     texts: &[TextExtent],
     (sidecar, profile, depth): (&CellSidecar, UnicodeProfile, AnsiColorDepth),
-) -> Result<(), FramePipelineError> {
+) -> Result<Vec<PaintSurface>, FramePipelineError> {
+    let mut surfaces = Vec::new();
     for half in halves {
-        half.surfaces(sidecar, profile, depth, half.below(texts), surfaces)?;
+        half.surfaces(sidecar, profile, depth, half.below(texts), &mut surfaces)?;
     }
-    Ok(())
+    Ok(surfaces)
 }
 
 /// A cell coloured in two parts by a block glyph.

@@ -88,6 +88,8 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly holdStderr?: (...args: readonly unknown[]) => unknown;
   readonly releaseStderr?: (...args: readonly unknown[]) => unknown;
   readonly restoreConsole?: () => void;
+  readonly reclaimConsole?: () => unknown;
+  readonly takeInterrupt?: () => unknown;
   readonly markdownParse?: (...args: readonly unknown[]) => unknown;
   readonly highlightCode?: (...args: readonly unknown[]) => unknown;
   readonly diffText?: (...args: readonly unknown[]) => unknown;
@@ -132,6 +134,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly drainInputEventsWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly pendingInputEvents: (...args: readonly unknown[]) => unknown;
   readonly pendingReadyInputEvents?: (...args: readonly unknown[]) => unknown;
+  readonly workerHasWork?: (...args: readonly unknown[]) => unknown;
   readonly resize: (...args: readonly unknown[]) => unknown;
   readonly drainOutput: (...args: readonly unknown[]) => unknown;
   readonly pendingOutput: (...args: readonly unknown[]) => unknown;
@@ -195,6 +198,10 @@ export interface NativeBinding {
   /** Keeps descriptor 2 away from the terminal an app owns; absent from older artifacts. */
   readonly heldStderr?: HeldStderr;
   readonly restoreConsole?: () => void;
+  /** Turns raw mode on again after a shell turned it off, and tells whether it had to. */
+  readonly reclaimConsole?: () => boolean;
+  /** Tells once whether a Ctrl+C was typed while the terminal was last given back. */
+  readonly takeInterrupt?: () => boolean;
   /** Rust-canonical Markdown parsing and highlighting, absent when the artifact predates them. */
   readonly markup?: MarkupProvider;
   /** The declaration checks of program packets without a session, absent when the artifact predates them. */

@@ -71,7 +71,7 @@ pub(super) fn modify_other_keys(parsed: &ParsedCsi) -> Option<KeyEvent> {
         return None;
     }
     let key = key_from_codepoint(parsed.parameters[2]?)?;
-    let (modifiers, phase) = csi_modifiers(parsed, false)?;
+    let (modifiers, phase) = csi_modifiers(parsed)?;
     Some(KeyEvent {
         key,
         modifiers,

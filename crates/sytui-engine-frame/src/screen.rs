@@ -1,7 +1,7 @@
 //! Retained screen: cells hold glyph ids and styles, glyph text is stored once.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fmt,
     ops::{Deref, DerefMut},
     sync::Arc,
@@ -10,10 +10,13 @@ use std::{
 use crate::{CellRole, CellSpan, GlyphId, TextFrame, TextStyle};
 
 mod cell;
+mod covered;
+mod selection;
 mod sent;
 mod visual;
 mod words;
 pub use cell::*;
+pub use covered::{CoveredGlyph, MAX_COVERED_TEXT_BYTES};
 pub(crate) use sent::SentCells;
 pub use words::WordCells;
 
@@ -138,6 +141,8 @@ impl ScreenBuffer {
             glyphs: Vec::new(),
             glyph_indexes: HashMap::new(),
             free_glyph_indexes: Vec::new(),
+            covered: Vec::new(),
+            covered_bytes: 0,
         };
         Ok(Self { columns, rows, storage: Shared::new(storage), glyph_bytes: 0 })
     }
@@ -249,101 +254,6 @@ impl ScreenBuffer {
         self.glyph_at(row, column).map(ScreenGlyph::text)
     }
 
-    /// Apply one renderer-wide selection without reparsing retained text.
-    ///
-    /// A hit on any cell of a wide grapheme selects all of it. Source selections
-    /// (an input's own selection) stay selected.
-    pub fn apply_selection(&mut self, selection: Option<ScreenSelection>) {
-        for cell in &mut self.storage.cells {
-            cell.selected = cell.source_selected;
-            cell.renderer_selected = false;
-        }
-        let Some(selection) = selection else { return };
-        // Glyph ids are shared by equal graphemes, so select by screen position.
-        let mut selected_heads = HashSet::new();
-        for row in 0..self.rows {
-            for column in 0..self.columns {
-                if !selection.contains(row, column) {
-                    continue;
-                }
-                let Some(cell) = self.cell(row, column) else { continue };
-                if !cell.selectable {
-                    continue;
-                }
-                if cell.glyph.is_some() {
-                    let head_column = match cell.role {
-                        CellRole::Head => column,
-                        CellRole::Continuation { head_column } => head_column,
-                        CellRole::Empty => continue,
-                    };
-                    selected_heads.insert((row, head_column));
-                }
-            }
-        }
-        for (row, head_column) in selected_heads {
-            let mut column = head_column;
-            while column < self.columns {
-                let Some(index) = self.index(row, column) else { break };
-                let cell = self.storage.cells[index];
-                let belongs_to_head = match cell.role {
-                    CellRole::Head => column == head_column,
-                    CellRole::Continuation { head_column: owner } => owner == head_column,
-                    CellRole::Empty => false,
-                };
-                if !belongs_to_head {
-                    break;
-                }
-                if cell.selectable {
-                    self.storage.cells[index].renderer_selected = true;
-                    self.storage.cells[index].selected = true;
-                }
-                column = column.saturating_add(1);
-            }
-        }
-    }
-
-    /// Return the selected text, one line per row, trimmed on the right only.
-    #[must_use]
-    pub fn copy_selection(&self, selection: ScreenSelection) -> String {
-        let start = selection.start();
-        let end = selection.end();
-        let start_row = start.row.min(self.rows.saturating_sub(1));
-        let end_row = end.row.min(self.rows.saturating_sub(1));
-        let mut output = String::new();
-        for row in start_row..=end_row {
-            let left =
-                if row == start.row { start.column.min(self.columns.saturating_sub(1)) } else { 0 };
-            let right = if row == end.row {
-                end.column.min(self.columns.saturating_sub(1))
-            } else {
-                self.columns.saturating_sub(1)
-            };
-            let mut line = String::new();
-            let mut cursor = left;
-            for column in 0..self.columns {
-                let Some(cell) = self.cell(row, column) else { continue };
-                if !cell.renderer_selected || !cell.selectable || cell.role != CellRole::Head {
-                    continue;
-                }
-                let Some(glyph) = cell.glyph.and_then(|id| self.glyph(id)) else { continue };
-                if column.saturating_add(glyph.width()) <= left || column > right {
-                    continue;
-                }
-                if column > cursor {
-                    line.push_str(&" ".repeat(column - cursor));
-                }
-                line.push_str(glyph.text());
-                cursor = cursor.max(column.saturating_add(glyph.width()));
-            }
-            let trimmed = line.trim_end_matches(' ');
-            if row > start_row {
-                output.push('\n');
-            }
-            output.push_str(trimmed);
-        }
-        output
-    }
-
     /// Return the number of live distinct glyphs.
     #[must_use]
     pub fn glyph_count(&self) -> usize {
@@ -367,6 +277,7 @@ impl ScreenBuffer {
                 self.storage.free_glyph_indexes.capacity().saturating_mul(size_of::<usize>()),
             )
             .saturating_add(self.glyph_bytes)
+            .saturating_add(self.covered_memory_bytes())
     }
 
     /// Resize the screen and discard all previous cells and glyphs.
@@ -453,8 +364,8 @@ impl ScreenBuffer {
         let own = veils.iter().filter(|veil| veil.covers(row, column)).fold(own, |own, veil| {
             let foreground = veil.defaults.foreground;
             if veil.background {
-                crate::render::fade_compact_style(
-                    own, veil.color, veil.alpha, veil.depth, foreground, true,
+                crate::render::veil_filled_style(
+                    own, veil.color, veil.alpha, veil.depth, foreground,
                 )
             } else {
                 crate::render::veil_compact_style(
@@ -560,8 +471,10 @@ impl ScreenBuffer {
         row: usize,
         column: usize,
         style: TextStyle,
+        paint_order: u64,
     ) -> Result<(), ScreenBufferError> {
         let index = self.checked_index(row, column)?;
+        self.cover((row, column), 1, paint_order);
         self.clear_index(index);
         self.storage.cells[index] = ScreenCell { style, ..ScreenCell::empty() };
         Ok(())
@@ -770,6 +683,8 @@ impl ScreenBuffer {
         self.storage.glyphs.clear();
         self.storage.glyph_indexes.clear();
         self.storage.free_glyph_indexes.clear();
+        self.storage.covered.clear();
+        self.storage.covered_bytes = 0;
         self.glyph_bytes = 0;
     }
 

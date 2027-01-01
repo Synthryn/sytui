@@ -22,6 +22,8 @@ const SHOW_CURSOR = "\u001b[?25h";
 const VERSION_QUESTION = "\u001b[>q";
 /** Longer than every bounded wait of a run: the exit controls and a queued terminal command. */
 const LONG_STALL_MS = 6_000;
+/** Longer than the 10 s that a request waits for room in the native queue when nothing moves. */
+const STALL_PAST_QUEUE_LIMIT_MS = 12_000;
 /** Inside the 5 s a suspend waits for the terminal, and well past it. */
 const STALL_WITHIN_SUSPEND_LIMIT_MS = 1_500;
 const STALL_PAST_SUSPEND_LIMIT_MS = 8_000;
@@ -43,6 +45,32 @@ test("a terminal that stops reading during a storm pauses the run", { skip }, as
   await run.until(
     () => run.progress() >= resumed + 10 || !run.alive(),
     "progress did not resume after the stall",
+  );
+  assert.equal(run.lastEvent("run-error"), null, run.summary());
+  assert.ok(run.alive(), run.summary());
+});
+
+test("a terminal that stops reading outlasts a full native queue", { skip }, async (t) => {
+  const run = await startChild(t, "storm");
+  await run.until(() => run.progress() >= 5, "the storm never started");
+  run.pause();
+  // Whole screens, so that the terminal takes no more at once and not only after seconds.
+  for (let round = 0; round < 20; round += 1) {
+    run.resize(COLUMNS - (round % 2), ROWS);
+    // lint-tests-allow no-real-sleep: resizes closer together would be one
+    await sleep(100);
+  }
+  // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
+  await sleep(STALL_PAST_QUEUE_LIMIT_MS);
+  assert.ok(run.alive(), run.summary());
+  const asked = run.progress();
+  run.resume();
+  // A new size paints every row again, so its number stands in the output as a whole.
+  run.resize(COLUMNS, ROWS);
+  const isNew = ([, tick]) => Number(tick) > asked;
+  await run.until(
+    () => [...run.output().matchAll(/tick (\d{6})/gu)].some(isNew) || !run.alive(),
+    "no new frame came after the stall",
   );
   assert.equal(run.lastEvent("run-error"), null, run.summary());
   assert.ok(run.alive(), run.summary());
@@ -239,6 +267,38 @@ test(
   },
 );
 
+for (const { session, environment } of [
+  { session: "", environment: {} },
+  {
+    session: " and its session takes no signal",
+    environment: { SYTUI_TEST_STALL_REFUSES_SIGNALS: "1" },
+  },
+]) {
+  test(
+    `Ctrl+C ends a start whose terminal does not read${session}, and restores termios`,
+    { skip },
+    async (t) => {
+      const run = await startChild(t, "blocked", environment);
+      run.pause();
+      await run.until(() => run.lastEvent("raw") !== null, "the run never started");
+      run.write(CTRL_C);
+      await run.until(() => !run.alive(), "Ctrl+C did not end the start");
+      assert.equal(run.lastEvent("run-error"), null, run.summary());
+      assert.equal(run.lastEvent("ready"), null, "the start was over");
+      assert.ok(run.lastEvent("closed") !== null, run.summary());
+      run.resume();
+      await run.until(
+        () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
+        "no termios receipt",
+      );
+      assert.ok(
+        run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
+        "termios was not restored",
+      );
+    },
+  );
+}
+
 /** Stops reading and forces full frames until one no longer fits the terminal's queue. */
 async function stall(run) {
   run.pause();
@@ -258,7 +318,8 @@ async function startChild(t, mode, environment = {}, versionAnswer = null) {
   const sidecar = join(directory, "sidecar.jsonl");
   const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   const command = [
-    "stty sane",
+    // Linux takes more output once a full terminal stops processing it, as the start makes it do.
+    mode === "blocked" ? "stty sane -opost" : "stty sane",
     "before=$(stty -g)",
     '"$SYTUI_TEST_STALL_NODE" "$SYTUI_TEST_STALL_CHILD"',
     "status=$?",

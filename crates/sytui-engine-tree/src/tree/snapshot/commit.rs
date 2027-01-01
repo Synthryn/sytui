@@ -1,19 +1,35 @@
 //! Frame commit: cells, diff, ANSI and graphics for one retained revision.
 
+use std::borrow::Cow;
+
 use super::{
     BTreeSet, CommittedFrame, Engine, EngineError, FramePipelineError, FramePipelineOptions,
     GraphicsBudget, GraphicsFramePlan, PixelGeometry, RasterPromotionProfile, RenderCacheKey,
-    reserve_paint_cache, retained_paint_bytes,
+    cell_translate, reserve_paint_cache, retained_paint_bytes,
 };
 use sytui_engine_css::style_css::{Rgba, css_color};
+use sytui_protocol::NodeId;
 
-use crate::{PictureCaret, ROOT_THEME_SCOPE, SelectionColors, ansi_text_color};
+use crate::{
+    LayoutRect, PictureCaret, ROOT_THEME_SCOPE, SelectionColors, ThemeScopeId, ansi_text_color,
+};
+
+const SELECTION: &str = "--color-selection";
+const SELECTION_FOREGROUND: &str = "--color-selection-foreground";
 
 /// Rasterized surfaces (`None` for a cell fallback) with the plan that places them.
 type PlannedFrame = (
     (GraphicsFramePlan, Option<crate::retained_render::PlannedRasters>),
     Option<crate::frame_pipeline::CellSidecar>,
 );
+
+fn holds(rect: LayoutRect, (row, column): (usize, usize)) -> bool {
+    let within = |cell: usize, start: i32, length: u32| {
+        i64::try_from(cell)
+            .is_ok_and(|cell| (0..i64::from(length)).contains(&(cell - i64::from(start))))
+    };
+    within(row, rect.y, rect.height) && within(column, rect.x, rect.width)
+}
 
 impl Engine {
     /// Assemble one coherent cell, diff and ANSI outcome for the current revision.
@@ -38,11 +54,40 @@ impl Engine {
         self.commit_cells_with_rich_budget(&options, None)
     }
 
-    /// Selected cells take the root theme's selection pair where it declares one.
+    /// The theme the selection of the frame is in: that of the topmost box where a selection on
+    /// the screen starts, else that of the text field with selected text.
+    fn selection_scope(&self, options: &FramePipelineOptions) -> ThemeScopeId {
+        let state = &self.state;
+        if !state.programs.scopes().declares_below_root(&[SELECTION, SELECTION_FOREGROUND]) {
+            return ROOT_THEME_SCOPE;
+        }
+        let node = match options.selection {
+            Some(selection) => {
+                let start = selection.start();
+                let cell = (start.row(), start.column());
+                state.current_layout_for_columns(options.columns).and_then(|layout| {
+                    let under = layout.placements.iter().filter(|placement| {
+                        placement.clipped_rect.is_some_and(|rect| holds(rect, cell))
+                    });
+                    under
+                        .max_by_key(|placement| {
+                            (placement.is_overlay, placement.z_index, placement.source_order)
+                        })
+                        .and_then(|placement| placement.paint_source_id())
+                        .and_then(|id| NodeId::new(id).ok())
+                })
+            }
+            None => state.nodes.input_selection(),
+        };
+        node.map_or(ROOT_THEME_SCOPE, |node| state.effective_scope(node))
+    }
+
+    /// Selected cells take the selection pair of the theme they are in where it has one.
     fn theme_selection(&self, options: &mut FramePipelineOptions) {
+        let scope = self.selection_scope(options);
         let color = |name: &str, fallback| {
             let scopes = self.state.programs.scopes();
-            let value = scopes.resolve_variable(ROOT_THEME_SCOPE, name).ok().and_then(|r| r.value);
+            let value = scopes.resolve_variable(scope, name).ok().and_then(|r| r.value);
             value
                 .as_deref()
                 .and_then(|value| {
@@ -55,8 +100,8 @@ impl Engine {
         };
         let fallback = SelectionColors::default();
         options.ansi.selection_colors = SelectionColors {
-            background: color("--color-selection", fallback.background),
-            foreground: color("--color-selection-foreground", fallback.foreground),
+            background: color(SELECTION, fallback.background),
+            foreground: color(SELECTION_FOREGROUND, fallback.foreground),
         };
     }
 
@@ -339,8 +384,20 @@ impl Engine {
         // differ from device pixels, and pixel-to-cell inference cannot recover them. The
         // device-pixel paint only says which placements graphics owns.
         self.diagnostics.enter(crate::FramePhase::Style);
+        // A picture takes the letters under it, so the cells hold a translated box where that
+        // is drawn, as the cell route does.
+        let offsets = if under_graphics {
+            cell_translate::cell_offsets(&self.state, layout)
+        } else {
+            Vec::new()
+        };
+        let layout = if offsets.is_empty() {
+            Cow::Borrowed(layout)
+        } else {
+            Cow::Owned(cell_translate::moved(layout.clone(), &offsets))
+        };
         let cell_paint =
-            crate::retained_render::build_retained_paint(&self.state, layout, None, &mut None)?;
+            crate::retained_render::build_retained_paint(&self.state, &layout, None, &mut None)?;
         let proportional = crate::retained_render::ProportionalText::new(
             std::rc::Rc::clone(&self.text_fonts),
             geometry.identity().cell_dimensions(),

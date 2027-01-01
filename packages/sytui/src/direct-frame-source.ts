@@ -205,7 +205,11 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       emptyCommit: () => publisher.emptyCommit(),
       generationOf: () => 1n,
       defaultFocusTarget: options.defaultFocusTarget,
-      overlays: () => ({ roots: root.overlays, handles: root.handles }),
+      overlays: () => ({
+        roots: root.overlays,
+        handles: root.handles,
+        formerIds: root.formerIds,
+      }),
       styleNodes: () => events.styleNodes(),
       testIdOf: options.testIdOf,
       sourceTextOf: options.sourceTextOf,

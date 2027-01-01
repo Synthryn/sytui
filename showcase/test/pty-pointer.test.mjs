@@ -49,8 +49,11 @@ void test("the main controls are reached by the pointer alone", { skip }, async 
   await app.until("Picks a number or a range");
   // Its source, and the source on the clipboard.
   await press("Code", SIDEBAR);
+  // The preview has a "Copy" too, and its frame stays until the source is drawn.
+  await app.until("import { Label, Slider");
   await wheelTo("Copy", 80, SIDEBAR);
-  await app.until("Copied");
+  // "Sent" where the terminal is not known to take it, as an unnamed one is not.
+  await app.eventually(() => assert.match(app.screen(), /\b(?:Copied|Sent)\b/u));
   assert.ok(app.output.includes("\u001b]52;c;"), "the source went to the clipboard");
   // The theme, from its list.
   await press("Dark", SIDEBAR, SIZE.columns);

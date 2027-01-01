@@ -13,7 +13,7 @@ pub use core::NativeSealedExecutable;
 pub use core::{
     BindingError, BindingErrorKind, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
     NativeAuthoritySnapshot, NativeCapabilityEvidence, NativeCapabilitySnapshot,
-    NativeCommitContext, NativeCommitContextDelta, NativeCustomSurfaceCell,
+    NativeCommitContext, NativeCommitContextDelta, NativeCoveredSpan, NativeCustomSurfaceCell,
     NativeCustomSurfaceCellOutput, NativeCustomSurfaceLimits, NativeCustomSurfacePoint,
     NativeCustomSurfaceRect, NativeCustomSurfaceRenderOutput, NativeCustomSurfaceRenderRequest,
     NativeCustomSurfaceRun, NativeCustomSurfaceRunOutput, NativeCustomSurfaceSpan,
@@ -125,6 +125,24 @@ pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
 #[napi(catch_unwind)]
 pub fn restore_console() -> napi::Result<()> {
     core::restore_console().map_err(Into::into)
+}
+
+/// Turns raw mode on again if a session holds it and a shell turned it off; tells whether.
+///
+/// # Errors
+///
+/// Returns a binding error naming what the terminal refused.
+#[napi(catch_unwind)]
+pub fn reclaim_console() -> napi::Result<bool> {
+    core::reclaim_console().map_err(Into::into)
+}
+
+/// Tells once whether a Ctrl+C was typed while the terminal was last given back: it was read with
+/// the answers that were awaited.
+#[napi(catch_unwind)]
+#[must_use]
+pub fn take_interrupt() -> bool {
+    core::take_interrupt()
 }
 
 /// Parses Markdown into its top-level block tree with UTF-16 source offsets.

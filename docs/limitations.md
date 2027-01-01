@@ -40,6 +40,7 @@ grid. It has no pixels to blend, blur or place images in.
 | ----------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SYTUI_LIMIT_CELL_FILTER`           | `blur-*`, `backdrop-blur-*` and other `filter` and `backdrop-filter` values | Filters operate on pixels; a cell has one colour per layer.                                                                                                       |
 | `SYTUI_LIMIT_CELL_BLEND`            | `mix-blend-*`, `isolate`                                                    | Blending needs the pixels underneath; a cell holds only its own colours.                                                                                          |
+| `SYTUI_LIMIT_CELL_BORDER_COLOR`     | `border-t-red-500 border-b-blue-500`                                        | Box characters join at the corners, so one box has one colour, that of its first side. The Kitty route draws each side in its own and does not warn.              |
 | `SYTUI_LIMIT_CELL_SHADOW_TEXT`      | `text-shadow-*`                                                             | A glyph has no second colour layer to hold a shadow. The class has no effect on cells and warns there in development; the Kitty route draws it and does not warn. |
 | `SYTUI_LIMIT_NO_TERMINAL_FEATURE`   | `print:*`, `[mask-type:*]`                                                  | Print stylesheets and SVG masks have no counterpart in a terminal.                                                                                                |
 | `SYTUI_LIMIT_CELL_IMAGE_BACKGROUND` | `bg-[url(...)]`, image gradients beyond what cell colours express           | Images need the graphics protocol. Use the Kitty route or an `Image` with a `cellFallback`.                                                                       |
@@ -77,7 +78,7 @@ or 11 columns. Without a reported size a column is 8.
 
 | Id                                       | Utilities                                                                                                                      | State                                                                                                                                                                                                                                                                                                                                                                             |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SYTUI_LIMIT_ENGINE_TRANSFORM`           | `rotate-*`, `skew-*`, `origin-*`, `perspective-*`, `transform-gpu`, `rotate-x-*`                                               | The others are rejected on both routes. `translate-*` and `scale-*` are not part of this id: see `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM`.                                                                                                                                                                                                                                             |
+| `SYTUI_LIMIT_ENGINE_TRANSFORM`           | `rotate-*`, `skew-*`, `origin-*`, `perspective-*`, `transform-gpu`, `rotate-x-*`, `-scale-*`                                   | The others are rejected on both routes. `translate-*` and `scale-*` are not part of this id: see `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM`. A negative scale would mirror the box, which neither route draws.                                                                                                                                                                           |
 | `SYTUI_LIMIT_ENGINE_EFFECTS`             | `mix-blend-*`, `blur-*`, `backdrop-blur-*`, `bg-[url(...)]`                                                                    | Rejected on the Kitty route today; they need the pixel compositor.                                                                                                                                                                                                                                                                                                                |
 | `SYTUI_LIMIT_ENGINE_TEXT_STYLE`          | `tracking-*`, `leading-*`, `text-[length:var(...)]`                                                                            | The Kitty route measured no effect for these; letter-spacing, line-height and variable font sizes are not drawn there yet.                                                                                                                                                                                                                                                        |
 | `SYTUI_LIMIT_ENGINE_TRANSITION_BEHAVIOR` | `transition-discrete`                                                                                                          | `transition-behavior` is accepted and dropped: a discrete property such as the border style switches at once, even with a transition running. Measured on both routes.                                                                                                                                                                                                            |
@@ -135,6 +136,8 @@ or 11 columns. Without a reported size a column is 8.
   program starts through a service, WMI or the task scheduler is not ended with the pane. A Node
   program hears of a new pane size (`process.stdout`'s `resize` event) only while it reads its input
   in raw mode, as full-screen programs do.
+- **Inline apps in tmux over a slow connection.** After a pane changes size, a key can take one round
+  trip to tmux longer to show, because the next write waits until tmux has said where the footer is.
 - **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
   terminal's own selection, copy, links, scrollback search and screen reader, and tmux copy mode, do
   not see it. `SYTUI_RENDERER=cell` draws all of it as terminal text, and `SYTUI_SCREEN_READER=1`
@@ -178,10 +181,12 @@ and `meta` stays a separate modifier. What reaches the app depends on the termin
 `useEnvironment().superKey` reports `unbound-only`, `unavailable` or `unknown` from the same
 evidence. Pick a Super binding only as an addition to a chord every terminal delivers.
 
-Super and Hyper with the arrows, Home, End, Delete, Page Up, Page Down and the function keys give no
-event: their report cannot be told apart from xterm's Meta.
+Super and Hyper with the arrows, Home, End, Delete, Page Up, Page Down and the function keys give an
+event where the terminal has confirmed the Kitty keyboard protocol. Elsewhere they give none: their
+report cannot be told apart from xterm's Meta.
 
-Hyper is still refused before command matching: handle the raw key event instead.
+Shortcuts know no Hyper: a key held with it runs no command and reaches `onKeyDown`, with `hyper`
+among its modifiers.
 
 ### Clipboard, notifications and multiplexers
 
@@ -232,6 +237,21 @@ The package's engine carries Inter (with italic), JetBrains Mono (with italic), 
 Sans SC, Noto Sans Arabic and Noto Color Emoji; they are used for text drawn as pixels. A named
 `font-family` is looked up in the user's and the system's fonts. Which scripts the bundled subsets
 cover is not listed or tested. Text in cells uses the terminal's fonts.
+
+A text that holds a sign the bundled fonts lack, such as `✓` or a spinner, is drawn whole in the
+terminal's font: that font draws only in whole cells, so the sign cannot stand among proportional
+letters. Give the sign an element of its own, or use `Icon`.
+
+Letters the bundled fonts do not have (Hebrew, Hindi, Thai, Khmer, Korean and many others), flags and
+joined emoji come from the installed fonts, which are read the first time a text needs one. Each
+script gets one font: a sans serif one the system uses for its own windows or a Noto Sans, else the
+closest to the text around it. Without an installed font for it, a line with such a letter is drawn
+in the terminal's font. Bold is thickened where a font has no bold, as for the bundled Arabic.
+
+In cells, letters joined into one character (`क्ष`, `ខ្មែ`, `น้ำ`) take two cells. Kitty is told so and
+draws them across both. Other terminals do not agree on their width, so a space may follow them, and
+three or more joined letters can be cut in a terminal that gives each its own cell. A joined emoji
+takes two cells; a terminal that does not join them shows only its first part.
 
 ## Behaviour notes
 
@@ -301,6 +321,13 @@ quotes lose their frame and further lists their indentation.
 
 A paste that stalls for 5 s without its end marker has lost it: the paste is discarded, and so
 is the input that follows, until input is silent for 5 s or Ctrl+C is pressed.
+
+A paste is taken whole up to 4 MiB and refused whole above that, with a notice. Text pasted into a
+terminal that does not mark pastes counts as typed, and the app reads it at about a megabyte a
+second. Keys keep their order, so Ctrl+C behind 5 MB of such text ends the app after about five
+seconds. Behind 13 MB of mixed input with resizes to a very large terminal it takes as long.
+Keys other than text cost more, about 10 KB of them a second, and an app that is busy itself takes
+longer for all of it. SIGTERM ends the app without waiting for its input.
 
 ### Scrolling
 

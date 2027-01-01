@@ -1,3 +1,4 @@
+import { isSizeReadFailure } from "./resize-source.ts";
 import type { WriterSink, WriterWriteResult } from "./writer.ts";
 
 interface StdioWriterOutput {
@@ -57,6 +58,7 @@ function waitForDrain(output: StdioWriterOutput): DrainWait {
     finish();
   };
   const onError = (cause: unknown): void => {
+    if (isSizeReadFailure(cause)) return;
     finish(cause instanceof Error ? cause : new Error("stdio output failed"));
   };
   const onClose = (): void => {

@@ -12,7 +12,8 @@ import type {
   NativeCommitSubmission,
   NativeSessionHandle,
 } from "./native.ts";
-import { isNativeBackpressure, nativeBackpressureWait } from "./native-backpressure.ts";
+import { nativeBackpressureWait } from "./native-backpressure.ts";
+import { isNativeQueueFull } from "./native-messages.ts";
 import { nativeMotionSession, type NativeMotionFrame } from "./native-motion-session.ts";
 import { snapshotNativeCommitSubmission } from "./native-recovery-snapshot.ts";
 import {
@@ -287,7 +288,7 @@ export class NativeMotionOrchestrator {
     try {
       acknowledgement = this.#commit(submission);
     } catch (error: unknown) {
-      if (!isNativeBackpressure(error) || backpressure.expired()) throw error;
+      if (!isNativeQueueFull(error) || backpressure.expired()) throw error;
       const cancel = this.#scheduleWake(MOTION_BACKPRESSURE_RETRY_MS, () => {
         this.#retries.delete(cancel);
         if (this.#isClosed() || !this.#frames.has(transaction.transaction)) return;

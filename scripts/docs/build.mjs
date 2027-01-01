@@ -122,7 +122,7 @@ const INTRO = `# SyTUI
 - Alpha. Install with \`npm i @synthryn/sytui react\`; set \`jsx\` to \`react-jsx\` and \`jsxImportSource\` to \`@synthryn/sytui\` in tsconfig.json.
 - Start an app with \`await run(<App />).waitUntilExit()\`, importing \`run\` and components from \`@synthryn/sytui\`.
 - On the Kitty route text is proportional (sans) and \`font-mono\` keeps text on the cell grid; the cell route has one font and one size, so text sizes and font families have no effect there.
-- Style every part with \`className\`; the repository's showcase (\`pnpm run showcase\`) shows every component live.
+- Style every part with \`className\`; the showcase (\`npx @synthryn/sytui-showcase\`) shows every component live.
 `;
 
 // https://llmstxt.org

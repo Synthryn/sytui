@@ -13,8 +13,8 @@ use super::geometry::{
 use super::geometry_parts::region_parts;
 use super::geometry_shift::{optional_shifted_by, rect_shift};
 
-/// The anchors of the scroll owners at these positions, replacing the ones the owners held.
-type ChangedAnchors = Vec<(usize, NativeGeometryVisibleChildAnchor)>;
+/// What the scroll owners at these positions are anchored to now; `None` for one out of view.
+type ChangedAnchors = Vec<(usize, Option<NativeGeometryVisibleChildAnchor>)>;
 
 /// A patched geometry and the hit regions whose geometry differs from the previous one.
 pub(crate) struct GeometryPatch {
@@ -26,8 +26,7 @@ pub(crate) struct GeometryPatch {
 impl NativeInteractionGeometry {
     /// The geometry of `layout` as this one with the moved placements and the hit regions they
     /// move rewritten, or `None` when the layout is not a pure move of this one's placements: a
-    /// node came, went or changed identity or stacking, an owner gained or lost its anchor, or
-    /// more than a small share of placements changed other than by moving whole by some offset
+    /// node came, went or changed identity or stacking, or more than a small share of placements changed other than by moving whole by some offset
     /// (the full assembly is then as cheap; a shifted placement costs the host nothing to follow).
     ///
     /// The caller guarantees what the placements alone do not show: the bindings, overlays and
@@ -56,14 +55,17 @@ impl NativeInteractionGeometry {
             let mut anchor_moved = false;
             match (anchor_of(scroll_anchors, new), old.visible_child_anchor) {
                 (None, None) => {}
-                (Some(expected), Some(held)) => {
+                (Some(expected), held) => {
                     anchored += 1;
-                    if !is_anchor(&held, expected) {
-                        changed_anchors.push((index, self.anchor_for(expected)?));
+                    if !held.is_some_and(|held| is_anchor(&held, expected)) {
+                        changed_anchors.push((index, Some(self.anchor_for(expected)?)));
                         anchor_moved = true;
                     }
                 }
-                _ => return None,
+                (None, Some(_)) => {
+                    changed_anchors.push((index, None));
+                    anchor_moved = true;
+                }
             }
             let resized = native_pixel_box(drawn, index, new.rect) != old.pixel_box;
             if anchor_moved || resized || !same_geometry(new, old) {
@@ -126,7 +128,7 @@ impl NativeInteractionGeometry {
                 placement.scroll_padding = native_scroll_padding(new);
                 placement.scroll_locked = native_scroll_locked(new);
                 placement.pixel_box = native_pixel_box(drawn, index, new.rect);
-                if anchor.is_some() {
+                if let Some(anchor) = anchor {
                     placement.visible_child_anchor = anchor;
                 }
             }

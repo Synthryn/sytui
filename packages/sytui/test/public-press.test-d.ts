@@ -1,6 +1,7 @@
 import { expectTypeOf, test } from "vitest";
 import type { JSX } from "../src/jsx-runtime.ts";
 import type {
+  BreadcrumbProps,
   ButtonProps,
   LinkProps,
   ListBoxItemProps,
@@ -25,6 +26,11 @@ test("onClick on an item names what stands for it there", () => {
   expectTypeOf<TreeItemProps["onClick"]>().toEqualTypeOf<Word>();
   expectTypeOf<RowProps["onClick"]>().toEqualTypeOf<Word>();
   expectTypeOf<TabProps["onClick"]>().toEqualTypeOf<Word>();
+});
+
+test("onClick on a breadcrumb names the trail's onAction", () => {
+  type Word = "SyTUI has no onClick: use onAction on Breadcrumbs" | undefined;
+  expectTypeOf<BreadcrumbProps["onClick"]>().toEqualTypeOf<Word>();
 });
 
 test("onAction on an element takes no handler and its type says what to use", () => {

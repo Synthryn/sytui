@@ -234,6 +234,28 @@ pub struct NativeFrameSpan {
     pub renderer_selected: bool,
 }
 
+/// A selectable grapheme that something painted later lies over. It has no cells of its own.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeCoveredSpan {
+    /// Screen row.
+    pub row: u32,
+    /// Screen column of the first cell it was in.
+    pub column: u32,
+    /// Width in terminal cells.
+    pub width: u32,
+    /// Grapheme text.
+    pub text: String,
+    /// Start of the source range, in UTF-16 code units.
+    pub source_start: Option<u32>,
+    /// End of the source range, in UTF-16 code units.
+    pub source_end: Option<u32>,
+    /// Node that owns the source text.
+    pub source_node: Option<String>,
+    /// Node that is painted over it.
+    pub cover: Option<String>,
+}
+
 /// One cell in the native composed screen. The span table carries text and style data.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
@@ -284,6 +306,8 @@ pub struct NativeFrameSnapshot {
     pub spans: Vec<NativeFrameSpan>,
     /// Cells of the screen in row-major order.
     pub cells: Vec<NativeFrameCell>,
+    /// Selectable graphemes under something painted later, in the order they were covered.
+    pub covered: Vec<NativeCoveredSpan>,
     /// Resolved cursor, when one is shown.
     pub cursor: Option<NativeFrameCursor>,
 }

@@ -3,27 +3,7 @@ import type {
   NativeCommitSubmission,
   NativeSessionHandle,
 } from "./native.ts";
-import { isNativeError, isNativeUint8Array } from "../runtime/native-safe.ts";
-
-const NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION =
-  "SYTUI_NAPI_INVALID_STATE: native terminal output is desynchronized; submit a full-frame recovery commit";
-
-type NativePreAdmissionDesyncRejection = Error & {
-  readonly message: typeof NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION;
-};
-
-/** Native refused a commit before admission because earlier output needs a recovery frame. */
-export function isNativePreAdmissionDesyncRejection(
-  error: unknown,
-): error is NativePreAdmissionDesyncRejection {
-  if (!isNativeError(error)) return false;
-  try {
-    return error.message === NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION;
-  } catch {
-    // A throwing message getter on a hostile error is not the desync rejection.
-    return false;
-  }
-}
+import { isNativeUint8Array } from "../runtime/native-safe.ts";
 
 export function commitNativeSubmission(
   session: NativeSessionHandle,

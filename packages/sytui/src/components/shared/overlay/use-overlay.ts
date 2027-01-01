@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 import type { DirectHandle, DirectPointerObservation } from "../../../react/index.ts";
 import type { DirectKeyEvent } from "../../../direct-event-types.ts";
 import { scopeDismissals } from "../../../direct-event-records.ts";
+import { useEarlyEscape } from "./early-escape.ts";
 import { useInteractOutside } from "./interact-outside.ts";
 
 export interface UseOverlayProps {
@@ -14,6 +15,8 @@ export interface UseOverlayProps {
   shouldCloseOnInteractOutside?: ((target: DirectHandle | null) => boolean) | undefined;
   /** The overlay is a modal scope of its own: Escape also reaches the host, which closes that scope at once and returns focus while an exit animation still plays. */
   ownsModalScope?: boolean | undefined;
+  /** Whether the overlay is open and has yet to take the focus: Escape closes it then too. */
+  awaitsFocus: () => boolean;
 }
 
 export interface OverlayResult {
@@ -31,6 +34,12 @@ export function useOverlay(props: UseOverlayProps): OverlayResult {
       event.consume();
       onClose();
     },
+  });
+  useEarlyEscape({
+    ref: props.ref,
+    isDisabled: isKeyboardDismissDisabled,
+    isWaiting: props.awaitsFocus,
+    onEscape: onClose,
   });
   return {
     overlayProps: {

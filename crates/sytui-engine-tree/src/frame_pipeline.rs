@@ -1,3 +1,5 @@
+//! One frame from the retained tree: the cells under its pictures, composed into one screen.
+
 mod cell_backend;
 mod cell_border;
 mod cell_text;
@@ -111,20 +113,8 @@ pub(crate) fn build_composite(
         ),
     };
     sidecar.graphics_pending = options.graphics_pending;
-    let fallbacks = state.cell_fallback_index();
-    for placement in &layout.placements {
-        let Some(id) =
-            placement.paint_source_id().and_then(|id| sytui_protocol::NodeId::new(id).ok())
-        else {
-            continue;
-        };
-        let Some(fallback) = fallbacks.ancestor(state, id) else { continue };
-        let owned = state.cell_fallback_owned(fallback, &raster_node_ids);
-        if owned || options.graphics_pending {
-            sidecar.hidden_fallback_orders.insert(placement.source_order as u64);
-        }
-    }
-    let frame = cell_backend::lower_to_composite(
+    hide_fallbacks(state, &layout, &raster_node_ids, &mut sidecar);
+    let mut frame = cell_backend::lower_to_composite(
         cell_paint,
         &sidecar,
         &cell_backend::RasterOwnership {
@@ -142,10 +132,35 @@ pub(crate) fn build_composite(
         },
     )?
     .with_default_cursor_color(state.default_colors[0]);
+    frame.name_covers(|order| {
+        let placement = layout.placements.get(usize::try_from(order).ok()?)?;
+        placement.paint_source_id()
+    });
     Ok(match layer {
         CellLayer::UnderGraphics { pixel_paint, .. } => note_capped_shadows(frame, pixel_paint),
         CellLayer::Complete => frame,
     })
+}
+
+/// Leave out the cell fallbacks of what graphics draw, or are about to draw.
+fn hide_fallbacks(
+    state: &EngineState,
+    layout: &crate::LayoutResult,
+    raster_node_ids: &BTreeSet<u64>,
+    sidecar: &mut CellSidecar,
+) {
+    let fallbacks = state.cell_fallback_index();
+    for placement in &layout.placements {
+        let Some(id) =
+            placement.paint_source_id().and_then(|id| sytui_protocol::NodeId::new(id).ok())
+        else {
+            continue;
+        };
+        let Some(fallback) = fallbacks.ancestor(state, id) else { continue };
+        if sidecar.graphics_pending || state.cell_fallback_owned(fallback, raster_node_ids) {
+            sidecar.hidden_fallback_orders.insert(placement.source_order as u64);
+        }
+    }
 }
 
 const SHADOW_CAPPED_MESSAGE: &str = "shadow blur is capped at 64 px; the shadow is drawn with the \

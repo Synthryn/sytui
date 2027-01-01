@@ -28,7 +28,7 @@ pub(super) fn time_ms(tokens: &[Tok]) -> Res<i64> {
     Ok(ms)
 }
 
-/// A `<time>` that may be negative, as an animation delay is.
+/// A `<time>` that may be negative, as a delay is.
 pub(super) fn signed_time_ms(tokens: &[Tok]) -> Res<i64> {
     let groups = split_commas(tokens);
     let Some(&[Tok::Dim(value, ref unit)]) = groups.first().copied() else {
@@ -40,7 +40,7 @@ pub(super) fn signed_time_ms(tokens: &[Tok]) -> Res<i64> {
         _ => return invalid("a time uses the ms or s unit"),
     };
     if !ms.is_finite() || !(-32_768.0..=32_768.0).contains(&ms) {
-        return invalid("time is outside 0..=32768ms");
+        return invalid("time is outside -32768..=32768ms");
     }
     #[expect(clippy::cast_possible_truncation, reason = "bounded to -32768..=32768 above")]
     Ok(ms.round() as i64)
@@ -57,7 +57,8 @@ fn time_field(key: &'static str, times: &[i64]) -> (&'static str, LoweredValue) 
 
 /// `transition-duration` and `transition-delay`: a comma list of times, one per property.
 pub(super) fn transition_times(key: &'static str, tokens: &[Tok]) -> Res<Fields> {
-    let times = split_commas(tokens).into_iter().map(time_ms).collect::<Res<Vec<_>>>()?;
+    let time = if key == "transition-delay" { signed_time_ms } else { time_ms };
+    let times = split_commas(tokens).into_iter().map(time).collect::<Res<Vec<_>>>()?;
     if times.is_empty() {
         return invalid("expected a time such as 150ms or 0.2s");
     }
@@ -257,7 +258,9 @@ pub(super) fn transition_shorthand(tokens: &[Tok]) -> Res<Fields> {
         for token in group {
             let token = std::slice::from_ref(token);
             match token {
-                [Tok::Dim(..)] => times.push(time_ms(token)?),
+                // The first time is the duration, which cannot be negative; the second is the delay.
+                [Tok::Dim(..)] if times.is_empty() => times.push(time_ms(token)?),
+                [Tok::Dim(..)] => times.push(signed_time_ms(token)?),
                 [Tok::Func(..)] => timing = timing_text(token)?,
                 [Tok::Ident(word)] if word == "normal" => {}
                 [Tok::Ident(word)] if word == "allow-discrete" => discrete = true,

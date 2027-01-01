@@ -54,7 +54,43 @@ function deterministicScheduler(): {
   return { cancellations: () => cancellationCount, scheduler, timers };
 }
 
+/** Its queue is full, so it takes no signal either. */
+class FullNativeSession extends FakeNativeSession {
+  signal(): never {
+    throw new Error("SYTUI_NAPI_INVALID_STATE: native pending work queue is full (5 > 4)");
+  }
+}
+
 describe("native facade disposal", () => {
+  it.each(["close", "dispose"] as const)(
+    "%s ends a start whose session takes no signal",
+    async (end) => {
+      const session = new FullNativeSession();
+      session.delayNextCommit = true;
+      const fixture = appFixture("closed");
+      const source = directSource({ current: null });
+      await source.ready;
+      const app = attachNativeFacade(
+        fixture.app,
+        createNativeFacadeBridge({
+          ...source,
+          viewport: { columns: 80, rows: 24 },
+          sessionFactory: () => session,
+          nativeOutputOwnership: "native",
+        }),
+      );
+      const run = app.run().catch((cause: unknown) => cause);
+      await Promise.resolve();
+      const ended = app[end]();
+      session.releaseDelayedCommit();
+
+      await expect(ended).resolves.toMatchObject({ outcome: "closed" });
+      await run;
+      expect(session.isDisposed()).toBe(true);
+      expect(fixture.state()).toBe("closed");
+    },
+  );
+
   it("refuses a second run without closing the app that is running", async () => {
     const session = new FakeNativeSession();
     const fixture = appFixture("closed");
@@ -161,9 +197,9 @@ describe("native facade disposal", () => {
     callback.resolve();
   });
 
-  it("continues session disposal when state inspection reporting throws", () => {
+  it("continues session disposal when state inspection reporting throws", async () => {
     let disposeCalls = 0;
-    disposeNativeFacadeSession(
+    await disposeNativeFacadeSession(
       {
         isDisposed: () => {
           throw new Error("state inspection failed");
@@ -292,10 +328,9 @@ describe("native facade disposal", () => {
         },
         disposeSource: (): void => undefined,
         disposeReconciler: (): void => undefined,
-        disposeSession: (): void => {
-          expect(disposeNativeFacadeSession(session, (error: unknown) => errors.push(error))).toBe(
-            false,
-          );
+        disposeSession: async (): Promise<void> => {
+          const disposed = disposeNativeFacadeSession(session, (error) => errors.push(error));
+          await expect(disposed).resolves.toBe(false);
         },
         onError: (error: unknown): void => {
           errors.push(error);

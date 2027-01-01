@@ -65,13 +65,17 @@ export function Chip(props: ChipProps): ReactElement {
   });
   const label =
     onPress === undefined
-      ? createElement("span", { className: "grow px-2 text-center" }, resolved.children)
+      ? createElement(
+          "span",
+          { className: "grow px-2 text-center whitespace-nowrap" },
+          resolved.children,
+        )
       : createElement(Button, {
           slot: null,
           isDisabled,
           onPress,
           look: `${pressable} grow px-2 ${ring}`,
-          children: resolved.children,
+          children: createElement("span", { className: "whitespace-nowrap" }, resolved.children),
         });
   const remove = chipString(locale, "remove");
   const removal =

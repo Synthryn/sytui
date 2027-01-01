@@ -564,6 +564,7 @@ fn composite_surface_spans(
         if logical_reject || mask_reject || clip_reject {
             continue;
         }
+        screen.cover((row, column), span.width(), surface.paint_order());
         screen.composite_span_at(
             span,
             row,
@@ -637,7 +638,7 @@ fn fill_missing_background(
                 true,
                 crate::AnsiColorDepth::TrueColor,
             );
-            crate::render::fade_compact_style(under, veil.color, veil.alpha, veil.depth, None, true)
+            crate::render::veil_filled_style(under, veil.color, veil.alpha, veil.depth, None)
         },
     );
     for row in 0..screen.rows() {
@@ -649,13 +650,12 @@ fn fill_missing_background(
                 .iter()
                 .filter(|above| above.background && above.covers(row, column))
                 .fold(fill, |style, above| {
-                    crate::render::fade_compact_style(
+                    crate::render::veil_filled_style(
                         style,
                         above.color,
                         above.alpha,
                         above.depth,
                         None,
-                        true,
                     )
                 });
             screen.fill_missing_background_at(row, column, style)?;
@@ -694,11 +694,11 @@ fn paint_background(
                     .iter()
                     .filter(|veil| veil.background && veil.covers(row, column))
                     .fold(background.style, |style, veil| {
-                        crate::render::fade_compact_style(
-                            style, veil.color, veil.alpha, veil.depth, None, true,
+                        crate::render::veil_filled_style(
+                            style, veil.color, veil.alpha, veil.depth, None,
                         )
                     });
-                screen.write_empty_style_at(row, column, style)?;
+                screen.write_empty_style_at(row, column, style, surface.paint_order())?;
             }
         }
     }

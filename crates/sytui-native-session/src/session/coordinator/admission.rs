@@ -10,13 +10,15 @@ use super::super::{
     NativeTerminalControlCompletion, NodeGeneration, NodeId, Ordering, SessionId,
     TerminalEventAssembler, TerminalInputEvent,
 };
+use crate::messages::QUEUE_FULL_REFUSAL;
 use crate::session::types::lock_state;
 use std::sync::Arc;
+use std::time::Duration;
 use sytui_protocol::HostHandle;
 use sytui_terminal::{InputParser, ProbeGeneration};
 
 /// Longest the host waits for the worker to paint one detached subtree.
-const DETACHED_PAINT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+const DETACHED_PAINT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Largest control sequence one terminal write accepts: a 1 MiB clipboard text as base64, plus its envelope.
 const MAX_TERMINAL_SEQUENCE_BYTES: usize = 2 * 1024 * 1024;
@@ -105,7 +107,7 @@ impl NativeSession {
             let generation = requested_generation.unwrap_or(current_generation);
             ensure_native_mouse_mode_platform_supported()?;
             if state.pending_work_len() >= state.event_limit {
-                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
+                return Err(BindingError::invalid_state(QUEUE_FULL_REFUSAL));
             }
             let resident_bytes = core::mem::size_of::<PendingWork>()
                 .checked_add(generation.route().len())
@@ -186,12 +188,13 @@ impl NativeSession {
     /// Queue the release (`suspended`) or reacquisition of the terminal for job control.
     ///
     /// The worker runs it behind the frames already admitted; the completion acknowledges once
-    /// the terminal modes are restored or taken again.
+    /// the terminal modes are restored or taken again. A full queue does not refuse it: the caller is a
+    /// signal handler that blocks on it, so it cannot ask again and there is never a second one.
     ///
     /// # Errors
     ///
     /// Returns an error when the session or worker is unavailable, the terminal is not physical,
-    /// output recovery is pending, or the work queue is full.
+    /// or output recovery is pending.
     pub fn suspend_terminal_handle(
         &self,
         suspended: bool,
@@ -224,13 +227,10 @@ impl NativeSession {
                 BindingError::invalid_state("native suspend generation is invalid")
                     .with_source(&cause)
             })?;
-            if state.pending_work_len() >= state.event_limit {
-                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
-            }
             let resident_bytes = core::mem::size_of::<PendingWork>()
                 .checked_add(generation.route().len())
                 .ok_or_else(|| BindingError::invalid_input("native suspend size overflowed"))?;
-            let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            let (pending_work_bytes, _) = state.checked_exempt_work(resident_bytes, 0)?;
             state.work.push_back(PendingWork::TerminalControl {
                 command: NativeTerminalControl::Suspend { generation, suspended },
                 completion: completion_sender,
@@ -307,7 +307,7 @@ impl NativeSession {
                     .with_source(&cause)
             })?;
             if state.pending_work_len() >= state.event_limit {
-                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
+                return Err(BindingError::invalid_state(QUEUE_FULL_REFUSAL));
             }
             let resident_bytes = core::mem::size_of::<PendingWork>()
                 .checked_add(generation.route().len())
@@ -384,7 +384,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the witness is malformed, the session or
-    /// worker is unavailable, output recovery is pending, or the work queue is full.
+    /// worker is unavailable, or output recovery is pending. A full queue takes it: the next
+    /// frame names this route, and one that the session does not know ends the app.
     pub fn bind_host_route_witness_handle(
         &self,
         witness: Option<NativeHostRouteWitness>,
@@ -405,9 +406,6 @@ impl NativeSession {
             state.ensure_output_synchronized()?;
             if state.host_route_witness == witness {
                 return Ok(false);
-            }
-            if state.pending_work_len() >= state.event_limit {
-                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
             }
 
             let route_generation =
@@ -438,7 +436,7 @@ impl NativeSession {
                     BindingError::invalid_state("native graphics route generation exhausted")
                 })?;
             let resident_bytes = host_route_binding_resident_bytes(witness.as_ref(), &generation)?;
-            let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            let (pending_work_bytes, _) = state.checked_exempt_work(resident_bytes, 0)?;
             let was_empty = !state.has_pending_work();
             state.host_route_witness.clone_from(&witness);
             state.native_graphics_evidence = None;

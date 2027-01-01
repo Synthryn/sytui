@@ -12,7 +12,7 @@ use sytui_protocol::{
     CURRENT_CUSTOM_PAINT_REVISION, CURRENT_PROTOCOL_REVISION, ClipRect, CustomPaintCapability,
     CustomPaintCellFallback, CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue,
     CustomPaintPathCommand, CustomPaintPayload, CustomPaintPoint, CustomPaintSemanticRole,
-    CustomPaintSemantics, Mutation, MutationBatch, StylePaintColor, TransactionId,
+    CustomPaintSemantics, Mutation, MutationBatch, PropertyValue, StylePaintColor, TransactionId,
 };
 
 /// The visible text of an ANSI stream: control sequences removed.
@@ -185,6 +185,57 @@ fn text_without_a_colour_fades_between_the_reported_default_colours() {
     let style = AnsiStyleTable::new().get(frame.screen().cell(0, 0).expect("cell").style());
     assert_eq!(style.foreground, AnsiColor::TrueColor { red: 128, green: 128, blue: 128 });
     assert!(frame.warnings().is_empty(), "{:?}", frame.warnings());
+}
+
+/// White text at 30% in box 2 of root 1, which has the styles `over`.
+fn translucent_text(over: Vec<(&str, PropertyValue)>) -> Engine {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded("hi") },
+        style(handle(3), "foreground", word("truecolor:ffffff4d")),
+        Mutation::Append { parent: handle(2), child: handle(3) },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    mutations.extend(over.into_iter().map(|(name, value)| style(handle(2), name, value)));
+    mutations.extend(size(handle(1), 4, 1));
+    mutations.extend(size(handle(2), 4, 1));
+    engine_for(mutations, 4, 1)
+}
+
+/// The grey level of the first letter once the terminal reported `background`.
+fn letter_on(engine: &mut Engine, background: Option<[u8; 3]>) -> u8 {
+    engine.set_default_colors(Some([255, 255, 255]), background);
+    engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let options = options(4, AnsiColorDepth::TrueColor);
+    let frame = engine.commit_frame_with_options(options).expect("cell frame");
+    let style = AnsiStyleTable::new().get(frame.screen().cell(0, 0).expect("cell").style());
+    let level = match style.foreground {
+        AnsiColor::TrueColor { red, green, blue } if red == green && green == blue => Some(red),
+        _ => None,
+    };
+    level.expect("a grey letter")
+}
+
+#[test]
+fn translucent_text_mixes_with_the_background_the_terminal_reported() {
+    let mut engine = translucent_text(Vec::new());
+    assert_eq!(letter_on(&mut engine, None), 255, "nothing is known to mix with");
+    assert_eq!(letter_on(&mut engine, Some([0; 3])), 77);
+    // (255 * 77 + 100 * 178) / 255
+    assert_eq!(letter_on(&mut engine, Some([100; 3])), 147, "a later report is followed");
+    assert_eq!(letter_on(&mut engine, None), 255);
+}
+
+#[test]
+fn translucent_text_mixes_with_a_translucent_box_over_the_reported_background() {
+    let box_over = |styles| letter_on(&mut translucent_text(styles), Some([0; 3]));
+    let half_white = || ("background", word("truecolor:ffffff80"));
+    // The box shows as 128; (255 * 77 + 128 * 178) / 255
+    assert_eq!(box_over(vec![half_white()]), 166);
+    let black = StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 255 };
+    let sweep = gradient(&[(0, black), (10_000, black)]);
+    assert_eq!(box_over(vec![("gradient", sweep)]), 255, "a gradient has no one colour");
 }
 
 #[test]

@@ -25,6 +25,10 @@ function boundedIngress(limit: number): {
   };
 }
 
+function recovering(): never {
+  throw new Error("SYTUI_NAPI_OUTPUT_RECOVERING: native terminal output is desynchronized");
+}
+
 const bytesOf = (parts: readonly Uint8Array[]): number[] => parts.flatMap((part) => [...part]);
 
 describe("feeding terminal input in parts", () => {
@@ -34,6 +38,16 @@ describe("feeding terminal input in parts", () => {
     await feedNativeInputInParts(ingress, input, undefined, () => true);
     expect(fed.length).toBeGreaterThan(1);
     expect(fed.every((part) => part.byteLength <= 512)).toBe(true);
+    expect(bytesOf(fed)).toEqual([...input]);
+  });
+
+  it("keeps the order of a read that arrives while a damaged screen is repaired", async () => {
+    const input = Uint8Array.from({ length: 1000 }, (_, index) => index % 251);
+    const { ingress, fed } = boundedIngress(512);
+    const feedInput = vi.fn<typeof ingress.feedInput>(ingress.feedInput);
+    for (let refusals = 0; refusals < 6; refusals += 1)
+      feedInput.mockImplementationOnce(recovering);
+    await feedNativeInputInParts({ ...ingress, feedInput }, input, undefined, () => true);
     expect(bytesOf(fed)).toEqual([...input]);
   });
 

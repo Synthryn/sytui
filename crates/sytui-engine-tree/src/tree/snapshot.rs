@@ -159,7 +159,11 @@ impl Engine {
         if self.state.foreground_known() != foreground.is_some() {
             self.state.layout_cache.clear_snapshot();
         }
+        let refill = self.state.default_colors[1] != background;
         self.state.default_colors = colors;
+        if refill {
+            self.state.refresh_backdrops();
+        }
         self.state.render_cache.clear();
     }
 

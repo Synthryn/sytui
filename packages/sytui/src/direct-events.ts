@@ -22,6 +22,7 @@ import {
   pointOf,
   publicInstanceOf,
   type DirectInstance,
+  type DirectRect,
   type DirectScrollIntoViewOptions,
   type DirectScrollPosition,
 } from "./react/index.ts";
@@ -76,11 +77,12 @@ import { LayoutWatch } from "./direct-layout-watch.ts";
 import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
 import { createDirectScroll, type DirectScroll } from "./direct-scroll.ts";
 import {
-  hasHandler,
+  nearestWithHandler,
   isDisabled,
   isFocusable,
   pressCommandNode,
   pressKeepsText,
+  selectableAround,
   propFunction,
 } from "./direct-interaction-props.ts";
 
@@ -262,13 +264,20 @@ class Events implements DirectInputHooks {
     return this.#scroll.take();
   }
 
+  returnScroll(scroll: NativeScrollInput): void {
+    this.#scroll.giveBack(scroll);
+  }
+
   get selectionScroller(): TextSelectionScroller {
     return this.#scroll.selectionScroller;
   }
 
   pressKeepsText(node: bigint): boolean {
-    const instance = this.#graph.resolve(node);
-    return instance !== undefined && pressKeepsText(instance);
+    return pressKeepsText(this.#graph.resolve(node));
+  }
+
+  selectableBoxes(node: bigint): readonly DirectRect[] {
+    return this.#scroll.shownRects(selectableAround(this.#graph.resolve(node)));
   }
 
   selectionStarted(): void {
@@ -790,9 +799,7 @@ class Events implements DirectInputHooks {
 
   /** The nearest element at or above the native target with one of the handlers. */
   #pointerReceiver(node: bigint | null, names: readonly string[]): DirectInstance | null {
-    let at = node === null ? undefined : this.#graph.resolve(node);
-    while (at !== undefined && !hasHandler(at, names)) at = at.parent ?? undefined;
-    return at ?? null;
+    return nearestWithHandler(node === null ? undefined : this.#graph.resolve(node), names);
   }
 
   /** Tells the global pointer observers; true when one consumed a press, or this is the release of one that did. */

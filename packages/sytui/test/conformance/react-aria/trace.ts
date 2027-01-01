@@ -33,9 +33,13 @@ const ROLES: Readonly<Record<string, readonly string[]>> = {
 
 type Node = SytuiAccessibilityNode;
 
-function snapshotOf(view: RenderResult): { nodes: readonly Node[]; focused: string | null } {
+function snapshotOf(view: RenderResult) {
   const accessibility = probeOf(view).committed()?.accessibility;
-  return { nodes: accessibility?.nodes ?? [], focused: accessibility?.focusedNodeId ?? null };
+  return {
+    nodes: accessibility?.nodes ?? [],
+    lines: accessibility?.textualProjection ?? [],
+    focused: accessibility?.focusedNodeId ?? null,
+  };
 }
 
 /** A table row is named by its first data cell, as the reference names it. */
@@ -49,7 +53,7 @@ function nameOf(node: Node, nodes: readonly Node[]): string {
 }
 
 function stateOf(view: RenderResult, step: string, log: readonly string[]): State {
-  const { nodes, focused } = snapshotOf(view);
+  const { nodes, lines, focused } = snapshotOf(view);
   const named = (list: readonly Node[]): string[] => list.map((n) => nameOf(n, nodes));
   let node = nodes.find((n) => n.id === focused);
   const virtual = node?.state.activeDescendant;
@@ -58,7 +62,10 @@ function stateOf(view: RenderResult, step: string, log: readonly string[]): Stat
     step,
     log,
     focus: node === undefined ? "none" : `${node.role}|${nameOf(node, nodes)}`,
-    err: nodes.filter((n) => n.role === "status").map((n) => n.name),
+    // A status has no name; it is read by what it holds.
+    err: nodes
+      .filter((n) => n.role === "status")
+      .map((n) => lines.find((line) => line.nodeId === n.id)?.text ?? ""),
     sel: named(nodes.filter((n) => n.state.selected)),
     // The selection checkboxes a table adds by itself repeat the row state.
     chk: named(

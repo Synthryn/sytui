@@ -2,9 +2,9 @@
 
 use super::{CompactColor, compact_style_from_parts};
 use crate::{
-    AnsiColorDepth, AnsiEncodeOptions, CompositeFrame, FrameDiagnostics, FramePaintSnapshot,
-    FramePipelineOptions, PaintIR, PaintSurface, ScrollGrid, TextStyle, UnderlineSupport,
-    VisualLayer, compose, default_unicode_profile, finish_frame,
+    AnsiColorDepth, AnsiEncodeOptions, ClusterWidths, CompositeFrame, FrameDiagnostics,
+    FramePaintSnapshot, FramePipelineOptions, PaintIR, PaintSurface, ScrollGrid, TextStyle,
+    UnderlineSupport, VisualLayer, compose, default_unicode_profile, finish_frame,
 };
 use sytui_engine_text::{CursorShape, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer};
 
@@ -362,6 +362,20 @@ fn a_wide_cluster_a_terminal_may_draw_narrow_is_written_over_its_background() {
     assert!(encode("\u{2764}\u{fe0f}").contains("  \x1b[1;1H\u{2764}"));
     let ideograph = encode("\u{4e16}");
     assert!(!ideograph.contains("  "), "{ideograph:?}");
+}
+
+#[test]
+fn joined_letters_are_sent_with_their_width_to_a_terminal_that_takes_it() {
+    let encode = |cluster_widths: ClusterWidths, text: &str| {
+        let options = AnsiEncodeOptions { cluster_widths, ..AnsiEncodeOptions::default() };
+        wire(None, screen(&[text.to_owned()], 6, TextStyle::default()), options)
+    };
+    let conjunct = "\u{1781}\u{17d2}\u{1798}\u{17c2}";
+    let sent = format!("\x1b]66;w=2;{conjunct}\x1b\\");
+    assert!(encode(ClusterWidths::Stated, conjunct).contains(&sent));
+    assert!(!encode(ClusterWidths::Counted, conjunct).contains("\x1b]66"));
+    let agreed = encode(ClusterWidths::Stated, "a\u{301}\u{4e16}b");
+    assert!(!agreed.contains("\x1b]66"), "no terminal doubts these: {agreed:?}");
 }
 
 fn sixteen(text: &str, foreground: CompactColor, background: CompactColor) -> String {

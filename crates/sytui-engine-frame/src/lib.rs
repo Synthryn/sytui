@@ -54,17 +54,19 @@ pub use raster::{RasterCanvas, RasterClipShape, clip_mask, shadow_effect_bounds}
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
     AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, COMPACT_STYLE_MARKER, CellBackground,
-    CompactColor, ScrollGrid, SelectionColors, UnderlineStyle, UnderlineSupport, ansi_rgb,
-    ansi_text_color, cell_background, compact_color, compact_palette_style, compact_reverse_style,
-    compact_rgb_style, compact_style_from_parts, encode_frame_diff, encode_frame_diff_with_options,
-    one_level_off, property_text, text_scale, truecolor_rgba, with_text_scale2, without_text_scale,
+    ClusterWidths, CompactColor, ScrollGrid, SelectionColors, UnderlineStyle, UnderlineSupport,
+    ansi_rgb, ansi_text_color, cell_background, compact_color, compact_palette_style,
+    compact_reverse_style, compact_rgb_style, compact_style_from_parts, encode_frame_diff,
+    encode_frame_diff_with_options, one_level_off, property_text, text_scale, truecolor_rgba,
+    with_text_scale2, without_text_scale,
 };
 pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,
     RenderCacheKey, RenderCacheStats,
 };
 pub use screen::{
-    MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_GLYPHS,
-    MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, ScreenBuffer, ScreenBufferError, ScreenCell,
-    ScreenGlyph, ScreenPoint, ScreenSelection, WordCells,
+    CoveredGlyph, MAX_COVERED_TEXT_BYTES, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS,
+    MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS,
+    ScreenBuffer, ScreenBufferError, ScreenCell, ScreenGlyph, ScreenPoint, ScreenSelection,
+    WordCells,
 };

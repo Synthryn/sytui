@@ -63,10 +63,12 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     blurCovered: () => events.blurCovered(),
     styleNodes: () => events.styleNodes(),
     takeScroll: () => events.takeScroll(),
+    returnScroll: (scroll) => events.returnScroll(scroll),
     get selectionScroller() {
       return events.selectionScroller;
     },
     pressKeepsText: (node) => events.pressKeepsText(node),
+    selectableBoxes: (node) => events.selectableBoxes(node),
     selectionStarted: () => events.selectionStarted(),
     pointerHeld: () => events.pointerHeld(),
     focusStaysPut: (node) => events.focusStaysPut(node),

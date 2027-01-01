@@ -112,16 +112,16 @@ impl NativeTerminal {
             && !self.draws_pictures()
     }
 
+    /// Whether the terminal fits text into a stated number of cells, and gets it as it is sent.
+    pub(crate) fn fits_text_into_cells(&self) -> bool {
+        !self.behind_tmux && !self.inside_pane && self.identity.fits_text_into_cells()
+    }
+
     /// How the text of the cells is sent to this terminal.
     pub(crate) fn sent_text(&self) -> sytui_engine::SentText {
         if self.shows_text_as_written() {
             sytui_engine::SentText::AsSeen
-        } else if self.hides_words
-            && !self.behind_tmux
-            && !self.inside_pane
-            && self.identity.fits_text_into_cells()
-            && self.draws_pixel_text()
-        {
+        } else if self.hides_words && self.fits_text_into_cells() && self.draws_pixel_text() {
             sytui_engine::SentText::UnderPictures
         } else {
             sytui_engine::SentText::AsRead

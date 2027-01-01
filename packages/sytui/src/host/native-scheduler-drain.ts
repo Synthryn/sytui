@@ -6,6 +6,7 @@ import type {
   NativeSessionHandle,
 } from "./native.ts";
 import { noteNativeProgress } from "./native-backpressure.ts";
+import { isNativeOutputRecovering } from "./native-output-recovery.ts";
 import type {
   NativeSliceCommitRecovery,
   NativeSlicePendingAdmission,
@@ -147,18 +148,28 @@ function emptyResult(): NativeSliceSourceDrainResult {
   };
 }
 
+function readNativeInput({ maxDrain, session }: NativeSliceInputDrainOptions) {
+  return (
+    session.drainInputEventsWithProvenance?.(maxDrain) ??
+    Object.freeze({ bytes: session.drainInputEvents(maxDrain), admissions: undefined })
+  );
+}
+
 export async function drainNativeInputSource(
   options: NativeSliceInputDrainOptions,
 ): Promise<NativeSliceSourceDrainResult> {
-  const drained =
-    options.session.drainInputEventsWithProvenance?.(options.maxDrain) ??
-    Object.freeze({
-      bytes: options.session.drainInputEvents(options.maxDrain),
-      admissions: undefined,
-    });
+  let drained: ReturnType<typeof readNativeInput>;
+  try {
+    drained = readNativeInput(options);
+  } catch (error: unknown) {
+    // A write failed after the input was counted. It stays in native until the screen is repaired.
+    if (isNativeOutputRecovering(error)) return emptyResult();
+    throw error;
+  }
   const bytes = drained.bytes;
   if ("events" in drained && drained.events !== undefined) {
     if (drained.events.length === 0) return emptyResult();
+    noteNativeProgress();
     let failures = 0;
     if (options.onInputRecords === undefined) {
       await options.reportInputError(
@@ -182,6 +193,7 @@ export async function drainNativeInputSource(
     };
   }
   if (bytes.byteLength === 0) return emptyResult();
+  noteNativeProgress();
   const decoded = decodeInput(bytes);
   if (!decoded.ok) {
     await options.reportInputError(decoded.error);

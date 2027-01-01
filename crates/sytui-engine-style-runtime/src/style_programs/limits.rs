@@ -59,6 +59,11 @@ pub(crate) const SHADOW_TEXT: Limit = cell_only(limit(
     "HARD",
     "a glyph has no second colour layer on the cell route; the Kitty route draws the first layer only",
 ));
+pub(crate) const BORDER_COLOR: Limit = cell_only(limit(
+    "SYTUI_LIMIT_CELL_BORDER_COLOR",
+    "HARD",
+    "a border takes the colour of its first side on the cell route; the Kitty route draws each side in its own",
+));
 pub(crate) const TEXT_METRICS: Limit = limit(
     "SYTUI_LIMIT_CELL_TEXT_STYLE",
     "DESIGN",

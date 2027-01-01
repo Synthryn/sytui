@@ -83,10 +83,14 @@ impl Text {
 
 const _: () = assert!(size_of::<ChildVtCell>() <= 24);
 
+/// The bit of [`ChildVtCell::style`] that says the row goes on; the style table is far smaller.
+const WRAPS: u32 = 1 << 31;
+
 /// A single nested child terminal cell.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChildVtCell {
     text: Text,
+    /// The style, and [`WRAPS`] in the last cell of a row whose text goes on in the next one.
     style: u32,
     role: Role,
 }
@@ -135,7 +139,7 @@ impl ChildVtCell {
     /// Return the interned style identity retained by this cell.
     #[must_use]
     pub fn style(&self) -> ChildVtStyleId {
-        ChildVtStyleId(usize::try_from(self.style).unwrap_or_default())
+        ChildVtStyleId(usize::try_from(self.style & !WRAPS).unwrap_or_default())
     }
 
     /// Return the cell's grapheme ownership role.
@@ -158,7 +162,17 @@ impl ChildVtCell {
 
     pub(super) fn set_style(&mut self, style: ChildVtStyleId) {
         // The style table is bounded far below `u32`.
-        self.style = u32::try_from(style.0).unwrap_or_default();
+        self.style = u32::try_from(style.0).unwrap_or_default() | (self.style & WRAPS);
+    }
+
+    /// Whether the text of this row went on in the next one because this was its last cell. Any
+    /// write to the cell ends that.
+    pub(super) const fn wraps(&self) -> bool {
+        self.style & WRAPS != 0
+    }
+
+    pub(super) const fn set_wraps(&mut self, wraps: bool) {
+        self.style = if wraps { self.style | WRAPS } else { self.style & !WRAPS };
     }
 
     pub(super) fn set_role(&mut self, role: ChildVtCellRole) {

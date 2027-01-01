@@ -16,8 +16,12 @@ function full(): never {
   throw new Error("SYTUI_NAPI_INVALID_STATE: native pending work queue is full");
 }
 
-describe("native input while the native queue is full", () => {
-  it("waits for room when an Escape's time runs out and when input ends", async () => {
+function recovering(): never {
+  throw new Error("SYTUI_NAPI_OUTPUT_RECOVERING: native terminal output is desynchronized");
+}
+
+describe("native input that native refuses for now", () => {
+  it("waits when an Escape's time runs out and when input ends", async () => {
     admitNativeMessages(
       {
         queueFull: "native pending work queue is full",
@@ -55,14 +59,14 @@ describe("native input while the native queue is full", () => {
     const advanceInput = vi
       .fn<(generation: string) => Promise<NodeTerminalNativeInputResult>>()
       .mockImplementationOnce(full)
-      .mockImplementationOnce(full)
+      .mockImplementationOnce(recovering)
       .mockImplementation(() => {
         state = { pending: false, generation: "2", origin: "1", timeoutMs: 10 };
         return Promise.resolve({ events: [escape], receipts: [] });
       });
     const eof = vi
       .fn<() => Promise<NodeTerminalNativeInputResult>>()
-      .mockImplementationOnce(full)
+      .mockImplementationOnce(recovering)
       .mockResolvedValue({ events: [], receipts: [] });
     host.attachNativeInputIngress({
       feedInput: () => {

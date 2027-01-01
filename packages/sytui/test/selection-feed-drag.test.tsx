@@ -216,6 +216,21 @@ const grown = (items: readonly Item[], ids: readonly string[], count: number): r
       : item,
   );
 
+/** Presses a cell of the list's box that has no text, with the boxes around it. */
+const pressBeside = (run: Run, column: number, line: number) =>
+  run.selection.pointer({
+    action: "press",
+    button: "primary",
+    column,
+    row: line,
+    within: [{ column: 0, row: 3, width: COLUMNS, height: 10 }],
+  });
+const Bordered: List = ({ items }) => (
+  <div className={`${LIST} border border-white`}>{items.map(row)}</div>
+);
+const short = Array.from({ length: 40 }, (_, at) => text(`B${at}`, `line ${at} of it`));
+const shortLines = short.map((_, at) => `line ${at} of it`);
+
 describe("a selection dragged past the screen in a VirtualFeed", () => {
   afterEach(async () => {
     for (const app of open.splice(0)) await app.close();
@@ -370,5 +385,32 @@ describe("a selection dragged past the screen in a VirtualFeed", () => {
     expect(run.selection.copy()).toBe(copied);
     await run.wheelUp();
     await eventually(() => expect(run.selection.snapshot.hasSelection).toBe(false));
+  });
+
+  it.each([
+    { name: "the bar of a feed", list: Feed, column: 0, line: 3 },
+    { name: "the side border of a box", list: Bordered, column: 0, line: 4 },
+    { name: "the top border of a box", list: Bordered, column: 20, line: 3 },
+  ])("scrolls on from a press on $name", async ({ list, column, line }) => {
+    const run = await mount({ items: short }, list);
+    pressBeside(run, column, line);
+    run.hold("below");
+    for (let count = 0; count < 100; count += 1) await run.step();
+    expect(run.selection.copy()).toBe(shortLines.join("\n"));
+  });
+
+  it("selects nothing above the first line from a press on the border", async () => {
+    for (const [column, line] of [
+      [0, 4],
+      [20, 3],
+    ] as const) {
+      const run = await mount({ items: short }, Bordered);
+      pressBeside(run, column, line);
+      run.hold("above");
+      await run.step();
+      // The pointer moves on up there.
+      run.hold("above");
+      expect(run.selection.copy()).toBe("");
+    }
   });
 });
