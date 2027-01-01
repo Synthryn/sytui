@@ -393,6 +393,21 @@ describe("SyTUI terminal session", () => {
     });
   });
 
+  it("takes a size that was on its way when the terminal was suspended", async () => {
+    const harness = createSession();
+    expect(() => harness.session.resize(80, 24, 1)).toThrow("SYTUI_SESSION_INVALID_STATE");
+    await harness.session.open();
+    await harness.session.suspend();
+    expect(harness.session.resize(61, 17, 2)).toMatchObject([{ columns: 61, rows: 17 }]);
+    expect(harness.session.snapshot).toMatchObject({
+      geometry: { terminalWidth: 61, terminalHeight: 17 },
+      state: "suspended",
+    });
+    await harness.session.resume();
+    expect(harness.session.snapshot.state).toBe("active");
+    await harness.session.close();
+  });
+
   it("keeps suspension state when an in-flight send resolves late", async () => {
     const pending = Promise.withResolvers<WriterWriteResult>();
     const session = new TerminalSession({
