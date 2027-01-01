@@ -173,7 +173,8 @@ Super and Hyper with the arrows, Home, End, Delete, Page Up, Page Down and the f
 event where the terminal has confirmed the Kitty keyboard protocol. Elsewhere they give none: their
 report cannot be told apart from xterm's Meta.
 
-Hyper is still refused before command matching: handle the raw key event instead.
+Shortcuts know no Hyper: a key held with it runs no command and reaches `onKeyDown`, with `hyper`
+among its modifiers.
 
 ### Clipboard, notifications and multiplexers
 

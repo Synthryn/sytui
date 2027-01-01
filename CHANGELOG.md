@@ -353,6 +353,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Keys, mouse, paste, selection and clipboard
 
 - Ctrl and Alt shortcuts work on non-Latin keyboard layouts; Alt, Ctrl+Alt, keypad and function keys are reported on bare terminals and with the Kitty protocol under Caps or Num Lock; pasted text arrives as one paste with mouse tracking off.
+- Super with the arrows, Home, End, Delete, Page Up, Page Down and function keys arrives in terminals that confirm the Kitty keyboard protocol.
 - A key sequence in progress survives a change of commands. Keymap errors name the faulty field.
 - Clicks work without any-motion mouse reporting; a second button, Back and Forward no longer disturb a click; drags on buttons no longer select text; clicks pass through `invisible` and `pointer-events-none` content; a restyle is honoured by the next click; a lost button release or stray size report no longer leaves hover stuck or repaints without end.
 - Wheel: one notch scrolls three rows, the wheel stays with popovers, menus and toasts, a long table with a sticky header settles, and the wheel scrolls with mouse capture off.

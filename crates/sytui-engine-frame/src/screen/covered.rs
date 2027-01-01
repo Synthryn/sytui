@@ -176,7 +176,10 @@ mod tests {
 
     #[test]
     fn text_that_cannot_be_selected_or_was_clipped_away_is_not_kept() {
-        assert_eq!(covered(&composed(&[page("abcd", false), cover(0, 4)])), [] as [(usize, &str); 0]);
+        assert_eq!(
+            covered(&composed(&[page("abcd", false), cover(0, 4)])),
+            [] as [(usize, &str); 0]
+        );
         let clipped = page("abcd", true).with_clip(CompositeClip::new(0, 0, 2, 1));
         assert_eq!(covered(&composed(&[clipped, cover(0, 4)])), [(0, "a"), (1, "b")]);
     }
