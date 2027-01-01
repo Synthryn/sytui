@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { basename, isAbsolute } from "node:path";
 import { consoleOutput } from "../core/console-output.ts";
 import { logEvent } from "../core/logging.ts";
+import { resolveProfile } from "../profile/index.ts";
 import { fireAndReport } from "../runtime/promise-observation.ts";
 import { safeErrorName } from "../runtime/text.ts";
 import { unreachable } from "../runtime/unreachable.ts";
@@ -19,13 +20,15 @@ import {
   type ConsoleRequest,
 } from "./schema.ts";
 import { ConsoleServer } from "./server.ts";
-import type { PageSource } from "./sources.ts";
+import type { PageSource, TimingSource } from "./sources.ts";
+import { createTimingSource } from "./timing.ts";
 
 /** What a console is made of; a test puts its own in place. */
 export interface ConsoleParts {
   readonly place?: ConsolePlace;
   readonly clock?: ConsoleClock;
   readonly page?: PageSource;
+  readonly timing?: TimingSource;
 }
 
 /** `console` and the two streams belong to the process, so a second app has none. */
@@ -51,6 +54,9 @@ export async function openAppConsole(
 async function open(name: string | undefined, parts: ConsoleParts): Promise<AppConsole> {
   const clock = parts.clock ?? REAL_CLOCK;
   const page = parts.page ?? createPageSource();
+  const timing = parts.timing ?? createTimingSource();
+  const plainProfile = resolveProfile(true, undefined);
+  if (plainProfile === null) throw new TypeError("profiling is off");
   const place = parts.place ?? consolePlace();
   const app = describeApp(name, clock);
   const log = new ConsoleLog(clock, () => page.maskedValues());
@@ -64,7 +70,7 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
         started: app.started,
         ...page.surface(),
       }),
-      read: (request) => read(request, log, page),
+      read: (request) => read(request, log, page, timing),
       whenReadable: (ready) => log.whenReadable(ready),
       follow: (query, listener) => log.follow(query, listener),
     },
@@ -78,13 +84,25 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
   // What dead apps left is removed beside the start, which does not wait for it.
   fireAndReport(findApps(place), () => undefined);
   return {
-    attach: (view) => guarded(() => page.attach(view)),
+    profile: (own) => {
+      try {
+        return timing.profile(own);
+      } catch {
+        return own ?? plainProfile;
+      }
+    },
+    attach: (view) => {
+      guarded(() => page.attach(view));
+      guarded(() => timing.attach(view));
+    },
     started: (running) => guarded(() => page.started(running)),
     committed: (commit) => {
       guarded(() => page.committed(commit));
+      guarded(() => timing.committed(commit));
       // After the page, which then knows what the fields of this frame hold.
       guarded(() => log.committed());
     },
+    resized: (columns, rows) => guarded(() => timing.resized(columns, rows)),
     close: () => {
       if (closed) return;
       closed = true;
@@ -93,6 +111,7 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
       guarded(() => log.close());
       guarded(() => server.close());
       guarded(() => endpoint.close());
+      guarded(() => timing.close());
       opened = false;
     },
   };
@@ -113,12 +132,19 @@ function failSafe(): (work: () => void) => void {
   };
 }
 
-function read(request: ConsoleRequest, log: ConsoleLog, page: PageSource): readonly AnswerRecord[] {
+function read(
+  request: ConsoleRequest,
+  log: ConsoleLog,
+  page: PageSource,
+  timing: TimingSource,
+): readonly AnswerRecord[] {
   switch (request.kind) {
     case "console":
       return log.read(request);
     case "elements":
       return page.elements(request);
+    case "frames":
+      return timing.read(request);
     default:
       return unreachable(request);
   }

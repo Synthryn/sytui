@@ -36,6 +36,7 @@ export async function consoled(element: ReactNode): Promise<ConsoledApp> {
   const appConsole = await openAppConsole("demo", { place, clock });
   if (appConsole === null) throw new Error("the console did not open");
   const assembly = createDirectAppAssembly({
+    profile: appConsole.profile(null),
     app: createAppServices({
       exit: () => undefined,
       started: () => app,

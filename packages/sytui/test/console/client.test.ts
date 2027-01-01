@@ -110,8 +110,21 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
   });
 
   it.each([
+    [
+      "console",
+      {
+        v: 1,
+        type: "input",
+        time: HELLO.started,
+        waitingBytes: 0,
+        waitingEvents: 0,
+        oldestMs: null,
+        held: false,
+      },
+    ],
     ["console", element()],
     ["inspect", { v: 1, type: "dropped", count: 1 }],
+    ["frames", element()],
   ] as const)("takes no record that is no answer: %s", async (name, record) => {
     sends(HELLO, record);
 

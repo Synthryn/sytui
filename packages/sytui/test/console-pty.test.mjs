@@ -205,7 +205,7 @@ test(
     await running.said("both ready");
     const pid = appPid();
 
-    const answers = ["apps", "inspect"].map((name) => sytui(name, "--json"));
+    const answers = ["apps", "inspect", "frames"].map((name) => sytui(name, "--json"));
 
     assert.equal(answers[0].status, 0, `${answers[0].stderr}; ${running.shown()}`);
     assert.equal(JSON.parse(answers[0].stdout).app, "first");

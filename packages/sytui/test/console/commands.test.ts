@@ -9,7 +9,7 @@ import { executeCommand } from "../../src/console/commands.ts";
 import { readRecord } from "../../src/console/client-records.ts";
 import { HELP, type ConsoleCommand } from "../../src/console/commands-arguments.ts";
 import type { ConsoleEndpoint } from "../../src/console/folder.ts";
-import type { ElementQuery } from "../../src/console/schema.ts";
+import type { ElementQuery, FramesQuery } from "../../src/console/schema.ts";
 import type { AppConsole } from "../../src/console/port.ts";
 import { openAppConsole } from "../../src/console/start.ts";
 import { eventually } from "../support/eventually.ts";
@@ -18,6 +18,7 @@ import {
   element,
   fakeClock,
   fakePage,
+  fakeTiming,
   startApp,
   scratchPlace,
   type CommandResult,
@@ -27,12 +28,13 @@ import {
 
 /** The console of this process, which the app under test reads. */
 const printer = globalThis.console;
+const TIME = "2027-01-01T10:00:00.000Z";
 
 describe.skipIf(process.platform === "win32")("the commands that read a running app", () => {
   let place: TestPlace;
   let clock: FakeClock;
   let app: AppConsole | null;
-  const asked: ElementQuery[] = [];
+  const asked: (ElementQuery | FramesQuery)[] = [];
   const others: ConsoleEndpoint[] = [];
   let files: string;
 
@@ -64,6 +66,38 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
                   state: { checked: null, disabled: true, expanded: null, selected: null },
                 }),
               ];
+        },
+      }),
+      timing: fakeTiming({
+        read: (query) => {
+          asked.push(query);
+          return [
+            {
+              v: 1,
+              type: "frame",
+              frame: 7,
+              time: TIME,
+              cause: "key",
+              target: { id: "14", name: "Pay" },
+              totalMs: 4.25,
+              jsMs: 1,
+              nativeMs: null,
+              ops: 3,
+              outputBytes: 120,
+              columns: 80,
+              rows: 24,
+            },
+            { v: 1, type: "resize", heard: TIME, columns: 90, rows: 30, drawnFrame: null },
+            {
+              v: 1,
+              type: "input",
+              time: TIME,
+              waitingBytes: 3,
+              waitingEvents: null,
+              oldestMs: 12,
+              held: true,
+            },
+          ];
         },
       }),
     });
@@ -103,7 +137,7 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
     });
   });
 
-  it.each(["apps", "console", "inspect"] as const)(
+  it.each(["apps", "console", "inspect", "frames"] as const)(
     "end with 3 when no app runs: %s",
     async (name) => {
       app?.close();
@@ -124,9 +158,9 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
       /--app[\s\S]*billing[\s\S]*orders|--app[\s\S]*orders[\s\S]*billing/u,
     );
 
-    expect((await run("inspect", "--app", "orders")).exit).toBe(0);
-    expect((await run("inspect", "--app", String(process.pid))).exit).toBe(0);
-    expect((await run("inspect", "--app", "other")).exit).toBe(3);
+    expect((await run("frames", "--app", "orders")).exit).toBe(0);
+    expect((await run("frames", "--app", String(process.pid))).exit).toBe(0);
+    expect((await run("frames", "--app", "other")).exit).toBe(3);
   });
 
   it("end with 5 when the folder is not safe", async () => {
@@ -149,6 +183,7 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
     ["inspect", "--name", "a"],
     ["inspect", "--at", "4"],
     ["inspect", "--role"],
+    ["frames", "--limit", "121"],
     ["apps", "--app", "1"],
   ] as const)("end with 2 and the usage for a wrong flag: %s %s %s", async (...typed) => {
     const [name, ...flags] = typed;
@@ -167,7 +202,7 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
 
   it("explain themselves, and what stays of a password", async () => {
     app?.close();
-    for (const name of ["apps", "console", "inspect"] as const) {
+    for (const name of ["apps", "console", "inspect", "frames"] as const) {
       expect(await run(name, "--help")).toEqual({ exit: 0, out: HELP[name], notes: "" });
     }
     expect(HELP.console).toContain("earlier, shortened or changed copy stays");
@@ -287,6 +322,20 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
       expect((await run("inspect", "--limit", "2")).notes).toContain("only the first 2 elements");
       expect((await run("inspect", "--limit", "3")).notes).toBe("");
     });
+  });
+
+  it("print frames, resizes and waiting input", async () => {
+    const { exit, out } = await run("frames", "--limit", "5");
+
+    expect(exit).toBe(0);
+    expect(asked).toEqual([{ v: 1, kind: "frames", limit: 5 }]);
+    const [head = "", frame = "", resize = "", input = ""] = out.split("\n");
+    expect(head).toMatch(/^FRAME +TIME +CAUSE +TOTAL MS/u);
+    expect(frame).toMatch(/^7 +\S+ +key +4\.3 +1\.0 +- +3 +120 +80x24 +Pay \(id 14\)$/u);
+    expect(resize).toMatch(/^resize +\S+ +90x30 +not drawn yet$/u);
+    expect(input).toBe(
+      "Input waiting: at least 3 bytes not read (SyTUI stopped reading until the app catches up; the terminal may hold more), unhandled events not known, oldest 0.0 s",
+    );
   });
 
   it.skipIf(process.platform === "win32")(

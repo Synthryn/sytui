@@ -8,7 +8,8 @@ import { openEndpoint, type ConsoleEndpoint, type ConsolePlace } from "../../src
 import { lookAt } from "../../src/console/folder-shared.ts";
 import type { ConsoleClock } from "../../src/console/log-clock.ts";
 import type { ElementRecord } from "../../src/console/schema.ts";
-import type { PageSource } from "../../src/console/sources.ts";
+import type { PageSource, TimingSource } from "../../src/console/sources.ts";
+import { resolveProfile } from "../../src/profile/index.ts";
 
 export interface FakeClock extends ConsoleClock {
   pass(ms: number): void;
@@ -95,6 +96,20 @@ export function fakePage(parts: Partial<PageSource> = {}): PageSource {
     surface: () => ({ columns: 80, rows: 24, route: "cell", cellPixels: null }),
     elements: () => [],
     maskedValues: () => [],
+    ...parts,
+  };
+}
+
+export function fakeTiming(parts: Partial<TimingSource> = {}): TimingSource {
+  const profile = resolveProfile(true, undefined);
+  if (profile === null) throw new TypeError("profiling is on");
+  return {
+    profile: (own) => own ?? profile,
+    attach: () => undefined,
+    committed: () => undefined,
+    resized: () => undefined,
+    read: () => [],
+    close: () => undefined,
     ...parts,
   };
 }

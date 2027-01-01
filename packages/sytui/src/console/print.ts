@@ -1,5 +1,13 @@
 import { isSemanticRole, semanticRoleSemantics } from "../spec/semantic-roles.ts";
-import type { AppRecord, ConsoleLevel, ConsoleRecord, ElementRecord } from "./schema.ts";
+import type {
+  AppRecord,
+  ConsoleLevel,
+  ConsoleRecord,
+  ElementRecord,
+  FrameRecord,
+  InputRecord,
+  ResizeRecord,
+} from "./schema.ts";
 
 /** Wraps text in a style; gives it back as it is where colours are off. */
 export type Paint = (style: "dim" | "red" | "yellow", text: string) => string;
@@ -141,4 +149,69 @@ function stateOf(element: ElementRecord): string {
     );
   }
   return inline(words.filter((word) => word !== "").join(", "));
+}
+
+const ms = (value: number | null): string => (value === null ? "-" : value.toFixed(1));
+
+const targetWords = ({ id, name }: NonNullable<FrameRecord["target"]>): string =>
+  name === null || name === "" ? `id ${id}` : `${inline(name)} (id ${id})`;
+
+export function printFrames(
+  records: readonly (FrameRecord | ResizeRecord | InputRecord)[],
+): string {
+  const frames = records.filter((record) => record.type === "frame");
+  const sizes = records.filter((record) => record.type === "resize");
+  const inputs = records.filter((record) => record.type === "input");
+  return [
+    frames.length === 0
+      ? ""
+      : table([
+          [
+            "FRAME",
+            "TIME",
+            "CAUSE",
+            "TOTAL MS",
+            "JS MS",
+            "ENGINE MS",
+            "CHANGES",
+            "BYTES",
+            "SIZE",
+            "TARGET",
+          ],
+          ...frames.map((frame) => [
+            String(frame.frame),
+            clockTime(frame.time),
+            frame.cause,
+            ms(frame.totalMs),
+            ms(frame.jsMs),
+            ms(frame.nativeMs),
+            String(frame.ops),
+            String(frame.outputBytes ?? "-"),
+            `${frame.columns}x${frame.rows}`,
+            frame.target === null ? "-" : targetWords(frame.target),
+          ]),
+        ]),
+    ...sizes.map(
+      (size) =>
+        `resize  ${clockTime(size.heard)}  ${size.columns}x${size.rows}  ${
+          size.drawnFrame === null ? "not drawn yet" : `drawn in frame ${size.drawnFrame}`
+        }\n`,
+    ),
+    ...inputs.map(printInput),
+  ].join("");
+}
+
+function printInput({ waitingBytes, waitingEvents, oldestMs, held }: InputRecord): string {
+  if (waitingBytes === null && waitingEvents === null) return "Input waiting: not known\n";
+  if (waitingBytes === 0 && waitingEvents === 0) return "Input waiting: none\n";
+  const bytes =
+    waitingBytes === null
+      ? "unread bytes not known"
+      : held
+        ? `at least ${waitingBytes} bytes not read (SyTUI stopped reading until the app catches up; the terminal may hold more)`
+        : `${waitingBytes} bytes not read`;
+  const events =
+    waitingEvents === null ? "unhandled events not known" : `${waitingEvents} events not handled`;
+  const age = oldestMs === null ? "age not known" : `oldest ${(oldestMs / 1000).toFixed(1)} s`;
+  return `Input waiting: ${bytes}, ${events}, ${age}\n`;
 }

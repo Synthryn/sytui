@@ -161,13 +161,13 @@ describe.skipIf(process.platform === "win32")("the server of a console", () => {
     "no JSON": "hello\n",
     "a list": "[1]\n",
     "an unknown kind": { ...ONCE, kind: "press" },
-    "a missing field": { v: 1, kind: "console" },
+    "a missing field": { v: 1, kind: "frames" },
     "a field of the wrong type": { ...ONCE, follow: "yes" },
     "an unknown level": { ...ONCE, level: "loud" },
     "a time that is none": { ...ONCE, since: "yesterday" },
     "a limit past the most": { ...ONCE, limit: 2001 },
-    "a limit of none": { ...ONCE, limit: 0 },
-    "a fraction": { ...ONCE, limit: 1.5 },
+    "a limit of none": { v: 1, kind: "frames", limit: 0 },
+    "a fraction": { v: 1, kind: "frames", limit: 1.5 },
   };
 
   it.each(Object.entries(BAD))("refuses %s without repeating it", async (_what, sent) => {

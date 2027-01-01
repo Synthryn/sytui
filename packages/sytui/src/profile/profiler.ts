@@ -51,12 +51,14 @@ const MAX_PENDING = 64;
 
 /**
  * Only constructed when profiling is on. Each frame leaves one `sytui.profile.frame` JSONL
- * record, slow frames a `sytui.profile.slow` warning, and `finish` the exit summary.
+ * record, slow frames a `sytui.profile.slow` warning, and `finish` the exit summary. With
+ * `observedOnly` the observer gets the frames and nothing else leaves.
  */
 export class FrameProfiler {
   readonly options: ResolvedProfile;
   readonly overlay: OverlayStore;
   readonly #file: string;
+  readonly #now: () => number;
   readonly #causes = new InputCauses(() => this.#root?.pendingWork() ?? 0);
   readonly #pending = new Map<string, FrameRecord>();
   readonly #durations: number[] = [];
@@ -79,9 +81,11 @@ export class FrameProfiler {
 
   constructor(options: ResolvedProfile) {
     this.options = options;
+    this.#now = options.now ?? (() => performance.now());
     this.#file = options.file ?? logFilePath();
     this.overlay = new OverlayStore(() => this.#overlayLabel());
-    this.#idleSince = { wall: performance.now(), cpu: cpuMicros() };
+    this.#idleSince =
+      options.observedOnly === true ? null : { wall: this.#now(), cpu: cpuMicros() };
   }
 
   /** Arms the session's native completion receipts so each frame record carries the native stages. */
@@ -110,25 +114,38 @@ export class FrameProfiler {
   /** The terminal has a new size. */
   resized(): void {
     this.#wake();
-    this.#causes.resized(performance.now());
+    this.#causes.resized(this.#now());
   }
 
-  /** An input event reaches the app; `trigger` is null for one that names no frame. */
-  handling(trigger: "key" | "pointer" | null): void {
+  /**
+   * An input event reaches the app. `trigger` is null for one that names no frame, `arrivedAt` is
+   * when the terminal sent it and `node` what it went to, where those are known.
+   */
+  handling(
+    trigger: "key" | "pointer" | null,
+    arrivedAt: number | undefined,
+    node: bigint | null,
+  ): void {
+    const now = this.#now();
+    const { observer } = this.options;
     if (trigger === null) this.#causes.begin(null);
     else {
       this.#wake();
-      this.#causes.begin({ trigger, startedAt: performance.now() });
+      const target = node === null ? null : (observer?.targetOf(node) ?? null);
+      this.#causes.begin({ trigger, startedAt: now, target });
     }
+    observer?.handling(arrivedAt ?? now);
   }
 
   /** The oldest event being handled is done; `draws` when the host draws a frame for it by itself. */
   handled(draws: boolean): void {
     this.#causes.end(draws);
+    this.options.observer?.handled();
   }
 
   /** True when this key press is the overlay chord; it toggles the overlay and the key is consumed. */
   handleKey(key: string, modifiers: readonly string[]): boolean {
+    if (this.options.observedOnly === true) return false;
     if (!matchesKeyChord(this.options.overlayKey, key, modifiers)) return false;
     this.overlay.toggle();
     return true;
@@ -137,7 +154,7 @@ export class FrameProfiler {
   /** From the React `Profiler` of the root: a commit's render time and the components it rendered. */
   reactCommit(actualMs: number, components: readonly ComponentTiming[]): void {
     this.#wake();
-    this.#touch(performance.now() - actualMs);
+    this.#touch(this.#now() - actualMs);
     this.#reactRenderMs += actualMs;
     this.#reactCommits += 1;
     for (const component of components) {
@@ -153,7 +170,7 @@ export class FrameProfiler {
   renderBegin(): void {
     this.#wake();
     this.#rendering = true;
-    this.#renderStart = performance.now();
+    this.#renderStart = this.#now();
     this.#touch(this.#renderStart);
   }
 
@@ -163,16 +180,24 @@ export class FrameProfiler {
 
   renderEnd(): void {
     this.#rendering = false;
-    if (this.#renderStart !== null) this.#renderMs += performance.now() - this.#renderStart;
+    if (this.#renderStart !== null) this.#renderMs += this.#now() - this.#renderStart;
   }
 
   /** The frame's encoded mutations are staged for the native session. */
   published(operations: readonly SliceMutation[], encodedBytes: number): void {
-    const now = performance.now();
+    const now = this.#now();
     const { transaction, ops, nodes } = describeOperations(operations);
-    const { trigger, startedAt }: FrameCause = this.#causes.take(
+    const { trigger, startedAt, target }: FrameCause = this.#causes.take(
       ops === 0 && this.#reactCommits === 0,
-    ) ?? { trigger: "state", startedAt: this.#startedAt ?? now };
+    ) ?? { trigger: "state", startedAt: this.#startedAt ?? now, target: null };
+    this.options.observer?.published({
+      transaction,
+      trigger,
+      startedAt,
+      target,
+      publishedAt: now,
+      ops,
+    });
     const record: FrameRecord = {
       frame: (this.#frames += 1),
       transaction,
@@ -193,6 +218,7 @@ export class FrameProfiler {
     this.#reactRenderMs = 0;
     this.#reactCommits = 0;
     this.#components = new Map();
+    if (this.options.observedOnly === true) return;
     if (this.#session === null || transaction === null) {
       this.#emit(record, null, null);
       return;
@@ -203,7 +229,8 @@ export class FrameProfiler {
 
   /** A native commit was accepted: its frame's record is complete. */
   applied(transaction: string): void {
-    const now = performance.now();
+    const now = this.#now();
+    this.options.observer?.applied(transaction, now);
     // A commit that has no record of its own (an overlay's) closes the newest one made before it.
     const key = this.#pending.has(transaction)
       ? transaction
@@ -256,6 +283,7 @@ export class FrameProfiler {
         selfMs: round(entry.selfMs),
       })),
     };
+    if (this.options.observedOnly === true) return summary;
     this.#write("info", "sytui.profile.summary", {
       frames: summary.frames,
       frame_p50_ms: summary.p50Ms,
@@ -270,7 +298,7 @@ export class FrameProfiler {
 
   #wake(): void {
     if (this.#idleSince === null) return;
-    this.#idleWall += performance.now() - this.#idleSince.wall;
+    this.#idleWall += this.#now() - this.#idleSince.wall;
     this.#idleCpu += cpuMicros() - this.#idleSince.cpu;
     this.#idleSince = null;
   }
@@ -300,7 +328,7 @@ export class FrameProfiler {
         selfMs: (known?.selfMs ?? 0) + component.selfMs,
       });
     }
-    const now = performance.now();
+    const now = this.#now();
     this.#frameTimes.push(now);
     while ((this.#frameTimes[0] ?? now) < now - 1000) this.#frameTimes.shift();
     this.#idleSince = { wall: now, cpu: cpuMicros() };

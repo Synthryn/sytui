@@ -5,12 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consoleOutput } from "../../src/core/console-output.ts";
 import type { AppConsole } from "../../src/console/port.ts";
 import { openAppConsole } from "../../src/console/start.ts";
+import { resolveProfile } from "../../src/profile/index.ts";
 import type { NativeAppliedCommit } from "../../src/host/index.ts";
 import {
   command,
   element,
   fakeClock,
   fakePage,
+  fakeTiming,
   scratchPlace,
   type FakeClock,
   type TestPlace,
@@ -128,6 +130,7 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
       await command(place, clock, "console"),
       await command(place, clock, "inspect", "--json"),
       await command(place, clock, "inspect"),
+      await command(place, clock, "frames", "--json"),
     ];
 
     const text = JSON.stringify(answers);
@@ -140,14 +143,19 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
     const root = mkdtempSync(join(tmpdir(), "sytui-con-log-"));
     const file = join(root, "log.jsonl");
     vi.stubEnv("SYTUI_LOG", `warn,file=${file}`);
+    const own = resolveProfile(true, undefined);
     try {
       const app = await open("orders", {
         place,
         clock,
         page: fakePage({ attach: fail, started: fail, committed: fail, maskedValues: fail }),
+        timing: fakeTiming({ profile: fail, committed: fail, resized: fail, close: fail }),
       });
 
+      expect(app?.profile(own)).toBe(own);
+      expect(app?.profile(null)).toEqual(own);
       app?.committed(COMMIT);
+      app?.resized(10, 10);
       printer.log("still prints");
       app?.close();
 
@@ -158,5 +166,25 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
     } finally {
       rmSync(root, { recursive: true });
     }
+  });
+
+  it("hands frames and sizes to the parts that keep them", async () => {
+    const heard: unknown[] = [];
+    const app = await open("orders", {
+      place,
+      clock,
+      page: fakePage({ committed: () => heard.push("page") }),
+      timing: fakeTiming({
+        committed: () => heard.push("timing"),
+        resized: (...size) => heard.push(size),
+        close: () => heard.push("closed"),
+      }),
+    });
+
+    app?.committed(COMMIT);
+    app?.resized(90, 30);
+    app?.close();
+
+    expect(heard).toEqual(["page", "timing", [90, 30], "closed"]);
   });
 });

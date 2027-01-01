@@ -10,6 +10,7 @@ import { createSourceApp } from "../../src/host-app.ts";
 import type { NativeAppliedCommit } from "../../src/host/index.ts";
 import { observedHeadlessNativeSession } from "../../src/native-public-bridge.ts";
 import { InlineBridge } from "../../src/inline-bridge.ts";
+import { resolveProfile } from "../../src/profile/index.ts";
 import { observeRejection } from "../../src/runtime/promise-observation.ts";
 import { settle } from "../../src/settled.ts";
 import { TestInputStream, TestOutputStream } from "../../src/testing-streams.ts";
@@ -73,6 +74,11 @@ export async function watch(
     styleEnvironment: { colorDepth: "truecolor", mouse: true },
     source: assembly.source,
     console: {
+      profile: (own) => {
+        const profile = own ?? resolveProfile(true, undefined);
+        if (profile === null) throw new TypeError("profiling is on");
+        return profile;
+      },
       attach: (attached) => {
         view = attached;
         page.attach(attached);
@@ -82,6 +88,7 @@ export async function watch(
         last = commit;
         page.committed(commit);
       },
+      resized: () => undefined,
       close: () => undefined,
     },
   });

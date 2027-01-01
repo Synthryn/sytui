@@ -24,6 +24,14 @@ export function profiledTree(
   profiler: FrameProfiler,
   root: Pick<DirectRoot, "renderTimings">,
 ): ReactElement {
+  // Nobody reads the component times or can open the overlay.
+  if (profiler.options.observedOnly === true) {
+    return createElement(
+      Profiler,
+      { id: "sytui", onRender: (_id, _phase, duration) => profiler.reactCommit(duration, []) },
+      element,
+    );
+  }
   return createElement(
     Profiler,
     {

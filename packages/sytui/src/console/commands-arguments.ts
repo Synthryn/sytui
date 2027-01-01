@@ -9,7 +9,7 @@ import {
 } from "./schema.ts";
 import { MOST_ELEMENTS } from "./server-request.ts";
 
-export type ConsoleCommand = "apps" | "console" | "inspect";
+export type ConsoleCommand = "apps" | "console" | "inspect" | "frames";
 
 /** A wrong flag, in words for who typed it. */
 export class CommandUsageError extends Error {
@@ -51,6 +51,14 @@ ${COMMON}  What a password field holds is taken out as well as it can be: an ear
   --at <column,row>  the element at this cell, counted from 0,0
   --limit <n>        at most n elements (default 500)
 ${COMMON}`,
+  frames: `usage: sytui frames [options]
+  The newest frames with their cause and times, the resizes, and input that waits.
+  TIME is when the app was done with a frame and the engine began to draw it. JS MS is the time
+  before it, from the cause on: handlers, rendering and any wait between them. TOTAL MS is from the
+  cause to the finished drawing. The cause is the first input that asked for the frame, with the
+  TARGET it went to, or state: a timer, or state that is set after a handler waited.
+  --limit <n>        the newest n, at most ${CONSOLE_LIMITS.frames} (default 20)
+${COMMON}`,
 };
 
 const TEXT = { type: "string" } as const;
@@ -80,6 +88,7 @@ const FLAGS: Readonly<Record<ConsoleCommand, ParseArgsOptionsConfig>> = {
     at: TEXT,
     limit: TEXT,
   },
+  frames: { ...EVERY, app: TEXT, limit: TEXT },
 };
 
 /** The flags as typed: a text, `true` for a switch, null when it was not given. */
@@ -139,6 +148,8 @@ function requestOf(
       };
     case "inspect":
       return { v, ...selectorOf(given), kind: "elements" };
+    case "frames":
+      return { v, kind: "frames", limit: limitOf(given("limit"), 20, CONSOLE_LIMITS.frames) };
     default:
       return unreachable(command);
   }

@@ -318,7 +318,7 @@ describe("developer profiling", () => {
     const enableCompletionReceipts = vi.fn<() => void>();
     profiler.attachSession({ enableCompletionReceipts, completionReceipt });
     expect(enableCompletionReceipts).toHaveBeenCalledOnce();
-    profiler.handling("pointer");
+    profiler.handling("pointer", undefined, null);
     profiler.handled(true);
     profiler.published([{ kind: "commit", transaction: 7n }], 0);
     // Nothing is written until the native commit completes the record.

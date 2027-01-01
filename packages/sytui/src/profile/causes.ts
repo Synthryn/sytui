@@ -4,6 +4,8 @@ import type { FrameTrigger } from "./options.ts";
 export interface FrameCause {
   readonly trigger: FrameTrigger;
   readonly startedAt: number;
+  /** The element the input went to, where an observer names it. */
+  readonly target: string | null;
 }
 
 /**
@@ -59,7 +61,7 @@ export class InputCauses {
     const resizedAt = this.#resizedAt;
     this.#resizedAt = null;
     const input = this.settle(isEmpty);
-    return resizedAt === null ? input : { trigger: "resize", startedAt: resizedAt };
+    return resizedAt === null ? input : { trigger: "resize", startedAt: resizedAt, target: null };
   }
 
   /**

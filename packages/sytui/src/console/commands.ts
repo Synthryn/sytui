@@ -10,7 +10,14 @@ import {
 } from "./commands-arguments.ts";
 import { ConsoleFolderError, consolePlace, findApps, type ConsolePlace } from "./folder.ts";
 import { REAL_CLOCK, type ConsoleClock } from "./log-clock.ts";
-import { painter, printApps, printConsole, printElements, printPress } from "./print.ts";
+import {
+  painter,
+  printApps,
+  printConsole,
+  printElements,
+  printFrames,
+  printPress,
+} from "./print.ts";
 import {
   CONSOLE_LIMITS,
   type AnswerRecord,
@@ -200,7 +207,14 @@ async function receiverOf(
 
 function printAnswer(records: readonly AnswerRecord[]): string {
   const elements = records.filter((record) => record.type === "element");
-  return elements.length === 0 ? "" : printElements(elements);
+  return [
+    elements.length === 0 ? "" : printElements(elements),
+    printFrames(
+      records.filter(
+        (record) => record.type === "frame" || record.type === "resize" || record.type === "input",
+      ),
+    ),
+  ].join("");
 }
 
 function nothingFound(request: ConsoleRequest, say: (text: string) => void): number {
@@ -210,6 +224,9 @@ function nothingFound(request: ConsoleRequest, say: (text: string) => void): num
       return EXIT.done;
     case "elements":
       say("no element matches");
+      return EXIT.nothing;
+    case "frames":
+      say("no frame yet");
       return EXIT.nothing;
     default:
       return unreachable(request);

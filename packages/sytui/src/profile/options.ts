@@ -11,10 +11,44 @@ export interface KeyChord {
 
 export type FrameTrigger = "key" | "pointer" | "resize" | "state";
 
+/** A frame on its way to the engine; times are `performance.now()`. */
+export interface PublishedFrame {
+  readonly transaction: string | null;
+  readonly trigger: FrameTrigger;
+  /**
+   * When its cause began: the first input that asked for it, else the first render. An input that
+   * asked for no frame is the cause of none.
+   */
+  readonly startedAt: number;
+  /** What `targetOf` said of that input. */
+  readonly target: string | null;
+  readonly publishedAt: number;
+  /** Changes sent to the engine. */
+  readonly ops: number;
+}
+
+/** Told of what the profiler measures as it happens, inside the app's own work: must not throw. */
+export interface FrameObserver {
+  published(frame: PublishedFrame): void;
+  /** The engine drew the frame of this transaction. */
+  applied(transaction: string, at: number): void;
+  /** The element an input went to, asked before the app handles it; null when it is not known. */
+  targetOf(node: bigint): string | null;
+  /** An input event is being handled; `since` is when it arrived or, unknown, when its turn came. */
+  handling(since: number): void;
+  /** The oldest event being handled is done. */
+  handled(): void;
+}
+
 export interface ResolvedProfile {
   readonly budgetMs: number;
   readonly overlayKey: KeyChord;
   readonly file: string | undefined;
+  readonly observer?: FrameObserver;
+  /** Only `observer` wants the frames: no log, no exit summary and no overlay key. */
+  readonly observedOnly?: boolean;
+  /** The clock to measure with instead of `performance.now`. */
+  readonly now?: () => number;
 }
 
 const DEFAULT_BUDGET_MS = 16;

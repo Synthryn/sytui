@@ -1,7 +1,7 @@
 # Debugging
 
 A SyTUI app owns its terminal, so you watch it from a second one. Start the app with a console and ask it
-there: what it printed and which elements it shows.
+there: what it printed, which elements it shows, and how long its frames took.
 
 Without a console, text written to stdout on the alternate screen is held and printed after the app leaves (the
 last 1 MiB), and a split footer prints it above itself.
@@ -70,6 +70,23 @@ Without a selector it lists every element. Pick some with `--role button --name 
 
 With `--at`, a line below says which element a press at that cell goes to, where the app tells it:
 `a press here goes to button "Pay" (id 14)`.
+
+**`sytui frames`** shows the newest frames, their cause and their times, size changes, and typed input the app has
+not read yet.
+
+```console
+$ npx sytui frames --limit 2
+FRAME  TIME          CAUSE  TOTAL MS  JS MS  ENGINE MS  CHANGES  BYTES  SIZE   TARGET
+3      03:34:55.871  state  5.3       0.4    2.9        8        81     80x24  -
+4      03:34:55.878  state  2.9       0.2    1.7        0        0      80x24  -
+Input waiting: none
+```
+
+- The cause is the first input that asked for the frame, and the target is the element it went to. A key that changed
+  nothing is the cause of no frame. State that is set after a handler waited, for an answer from a server say, gives a
+  `state` frame.
+- The time is when the app was done with the frame and the engine began to draw it. `JS MS` is the time from the cause
+  to there: handlers, rendering and any wait between them. `TOTAL MS` is from the cause to the finished drawing.
 
 ### For scripts and agents
 

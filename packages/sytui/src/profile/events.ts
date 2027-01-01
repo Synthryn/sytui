@@ -46,23 +46,33 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     if (consumed) profiler.handled(false);
     return consumed;
   };
-  const handling = (trigger: InputTrigger): void => {
+  const handling = (
+    trigger: InputTrigger,
+    target: { readonly node: bigint | string } | null,
+    arrivedAt?: number,
+  ): void => {
     if (trigger === "resize") profiler.resized();
-    profiler.handling(trigger === "resize" ? null : trigger);
+    const named = trigger === "resize" ? null : trigger;
+    const pointed = target === null ? null : BigInt(target.node);
+    profiler.handling(
+      named,
+      arrivedAt,
+      named === "key" ? (events.styleNodes().focused ?? null) : pointed,
+    );
   };
   return {
     ...(events.fields === undefined ? {} : { fields: events.fields }),
     acceptCommit: (commit, published) => events.acceptCommit(commit, published),
     announceLayouts: () => events.announceLayouts(),
     preRouteEvent: (event) => {
-      handling(semanticTrigger(event));
+      handling(semanticTrigger(event), "target" in event ? event.target : null);
       if (event.kind === "key" && event.phase === "press") {
         if (profiler.handleKey(event.key, event.modifiers)) return taken(true);
       }
       return taken(events.preRouteEvent(event));
     },
     preRouteRecord: (record, run) => {
-      handling(recordTrigger(record));
+      handling(recordTrigger(record), record.target, record.arrivedAtMs);
       const { event } = record;
       if (event.type === "key" && (event.eventType ?? "press") === "press") {
         if (profiler.handleKey(event.key, event.modifiers)) return taken(true);
@@ -71,7 +81,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     },
     capturesInterrupt: () => events.capturesInterrupt(),
     preRouteKey: (event) => {
-      handling("key");
+      handling("key", null);
       if (event.eventType !== "release" && profiler.handleKey(event.key, event.modifiers)) {
         return taken(true);
       }

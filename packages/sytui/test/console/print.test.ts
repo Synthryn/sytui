@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readRecord } from "../../src/console/client-records.ts";
 import type { AppConsole } from "../../src/console/port.ts";
-import { painter, printConsole, printElements, printPress } from "../../src/console/print.ts";
+import {
+  painter,
+  printConsole,
+  printElements,
+  printFrames,
+  printPress,
+} from "../../src/console/print.ts";
 import type { ElementRecord, ElementState } from "../../src/console/schema.ts";
 import { openAppConsole } from "../../src/console/start.ts";
 import { growth, LINEAR, repeated } from "../support/growth.ts";
@@ -88,6 +94,25 @@ describe("what an app sends, printed as text", () => {
   it("is cleaned in a time in proportion to its length", () => {
     expect(growth(repeated("\u001b]"), read)).toBeLessThan(LINEAR);
   });
+});
+
+describe("the waiting input sytui frames prints", () => {
+  it.each([
+    [3891, 42, 1300, "3891 bytes not read, 42 events not handled, oldest 1.3 s"],
+    [0, 2, null, "0 bytes not read, 2 events not handled, age not known"],
+    [null, 2, 1300, "unread bytes not known, 2 events not handled, oldest 1.3 s"],
+    [0, 0, null, "none"],
+    [null, null, null, "not known"],
+  ])(
+    "says of %s bytes and %s events of %s ms: %s",
+    (waitingBytes, waitingEvents, oldestMs, text) => {
+      expect(
+        printFrames([
+          { v: 1, type: "input", time: TIME, waitingBytes, waitingEvents, oldestMs, held: false },
+        ]),
+      ).toBe(`Input waiting: ${text}\n`);
+    },
+  );
 });
 
 describe.skipIf(process.platform === "win32")("the states sytui inspect prints", () => {

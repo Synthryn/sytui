@@ -18,6 +18,7 @@ import {
   type ConsoleBox,
   type ElementRecord,
   type ElementState,
+  type FrameRecord,
 } from "./schema.ts";
 
 const v = CONSOLE_VERSION;
@@ -51,6 +52,38 @@ const RECORDS: {
     cut: flag(sent["cut"]),
   }),
   element: readElement,
+  frame: (sent) => ({
+    v,
+    type: "frame",
+    frame: count(sent["frame"]),
+    time: time(sent["time"]),
+    cause: oneOf("key", "pointer", "resize", "state")(sent["cause"]),
+    target: nullable(frameTarget)(sent["target"]),
+    totalMs: nullable(number)(sent["totalMs"]),
+    jsMs: number(sent["jsMs"]),
+    nativeMs: nullable(number)(sent["nativeMs"]),
+    ops: count(sent["ops"]),
+    outputBytes: nullable(count)(sent["outputBytes"]),
+    columns: count(sent["columns"]),
+    rows: count(sent["rows"]),
+  }),
+  resize: (sent) => ({
+    v,
+    type: "resize",
+    heard: time(sent["heard"]),
+    columns: count(sent["columns"]),
+    rows: count(sent["rows"]),
+    drawnFrame: nullable(count)(sent["drawnFrame"]),
+  }),
+  input: (sent) => ({
+    v,
+    type: "input",
+    time: time(sent["time"]),
+    waitingBytes: nullable(count)(sent["waitingBytes"]),
+    waitingEvents: nullable(count)(sent["waitingEvents"]),
+    oldestMs: nullable(number)(sent["oldestMs"]),
+    held: flag(sent["held"]),
+  }),
   dropped: (sent) => ({ v, type: "dropped", count: count(sent["count"]) }),
   failure: (sent) => ({
     v,
@@ -75,6 +108,11 @@ export function readRecord(line: string): AnswerRecord {
 const cellSize: Read<readonly [number, number]> = (value) => {
   const [width, height] = list(number)(value);
   return [number(width), number(height)];
+};
+
+const frameTarget: Read<NonNullable<FrameRecord["target"]>> = (value) => {
+  const sent = fields(value);
+  return { id: text(sent["id"]), name: nullable(text)(sent["name"]) };
 };
 
 const box: Read<ConsoleBox> = (value) => {

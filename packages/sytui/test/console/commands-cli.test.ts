@@ -72,7 +72,7 @@ describe("the sytui command line", () => {
   it("loads the commands that read an app only for them", () => {
     const own = sytui("--help");
     expect([own.status, own.loaded]).toEqual([0, 0]);
-    expect(own.stdout).toContain("sytui apps|console|inspect");
+    expect(own.stdout).toContain("sytui apps|console|inspect|frames");
 
     const reading = sytui("inspect", "--help");
     expect([reading.status, reading.stdout]).toEqual([0, HELP.inspect]);
@@ -80,7 +80,7 @@ describe("the sytui command line", () => {
   });
 
   it("ends with the code of the command", () => {
-    expect(sytui("inspect", "--bogus").status).toBe(2);
+    expect(sytui("frames", "--bogus").status).toBe(2);
   });
 
   describe("dev", () => {

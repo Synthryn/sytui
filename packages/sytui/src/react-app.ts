@@ -263,7 +263,8 @@ function createReactRoot(
     openLinks,
     ...hostOptions
   } = options;
-  const resolvedProfile = resolveProfile(profile, profileSetting());
+  const ownProfile = resolveProfile(profile, profileSetting());
+  const resolvedProfile = appConsole === null ? ownProfile : appConsole.profile(ownProfile);
   // Without `onError` the first handler error is kept, to be printed if nothing else records it.
   let unheard: { readonly error: unknown } | null = null;
   const report =

@@ -1,7 +1,16 @@
 import type { SytuiApp } from "../facade-types.ts";
 import type { NativeAppliedCommit } from "../host/index.ts";
+import type { ResolvedProfile } from "../profile/index.ts";
 import type { ConsoleAppView } from "./port.ts";
-import type { ElementQuery, ElementRecord, HelloRecord } from "./schema.ts";
+import type {
+  ElementQuery,
+  ElementRecord,
+  FrameRecord,
+  FramesQuery,
+  HelloRecord,
+  InputRecord,
+  ResizeRecord,
+} from "./schema.ts";
 
 /** The page as the last committed frame shows it. */
 export interface PageSource {
@@ -12,4 +21,14 @@ export interface PageSource {
   elements(query: ElementQuery): readonly ElementRecord[];
   /** What masked fields hold now: only to take it out of other text, never to answer with. */
   maskedValues(): readonly string[];
+}
+
+/** Frames, resizes and waiting input. */
+export interface TimingSource {
+  profile(own: ResolvedProfile | null): ResolvedProfile;
+  attach(view: ConsoleAppView): void;
+  committed(commit: NativeAppliedCommit): void;
+  resized(columns: number, rows: number): void;
+  read(query: FramesQuery): readonly (FrameRecord | ResizeRecord | InputRecord)[];
+  close(): void;
 }

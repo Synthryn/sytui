@@ -52,7 +52,7 @@ function upTo(most: number): (value: unknown) => number {
 
 function readQuery(sent: Fields): ConsoleRequest {
   const v = CONSOLE_VERSION;
-  const kind = oneOf("console", "elements")(sent["kind"]);
+  const kind = oneOf("console", "elements", "frames")(sent["kind"]);
   switch (kind) {
     case "console":
       return {
@@ -66,6 +66,8 @@ function readQuery(sent: Fields): ConsoleRequest {
       };
     case "elements":
       return { v, ...readElements(sent) };
+    case "frames":
+      return { v, kind, limit: upTo(CONSOLE_LIMITS.frames)(sent["limit"]) };
     default:
       return unreachable(kind);
   }

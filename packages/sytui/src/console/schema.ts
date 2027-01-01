@@ -1,4 +1,4 @@
-/** The records `sytui console` and `inspect` print with `--json`, one per line. */
+/** The records `sytui console`, `inspect` and `frames` print with `--json`, one per line. */
 
 /** Adding a field keeps the version; removing or changing one raises it. */
 export const CONSOLE_VERSION = 1;
@@ -9,6 +9,9 @@ export const CONSOLE_LIMITS = Object.freeze({
   recordBytes: 1_048_576,
   messageBytes: 8192,
   stackLines: 20,
+  frames: 120,
+  resizes: 50,
+  inputs: 100,
   requestBytes: 4096,
   answerBytes: 4_194_304,
   viewers: 4,
@@ -117,6 +120,59 @@ export interface ElementRecord extends Versioned<"element"> {
   readonly pointer: { readonly id: string | null } | null;
 }
 
+export interface FrameRecord extends Versioned<"frame"> {
+  readonly frame: number;
+  /** When the app was done with the frame and the engine began: `jsMs` after the cause. */
+  readonly time: string;
+  /**
+   * The first input that asked for the frame. `state` when none did: a timer, or state that is set
+   * after a handler waited for something.
+   */
+  readonly cause: "key" | "pointer" | "resize" | "state";
+  /** What the key or pointer went to, as the page before the frame had it; null when not known. */
+  readonly target: { readonly id: string; readonly name: string | null } | null;
+  /** From the cause to the finished drawing. */
+  readonly totalMs: number | null;
+  /**
+   * From the cause until the app was done: its handlers and its rendering, with any wait between
+   * them, for the frame before to be drawn say.
+   */
+  readonly jsMs: number;
+  /** The engine's own work on the frame. */
+  readonly nativeMs: number | null;
+  /** Changes sent to the engine. */
+  readonly ops: number;
+  /** Bytes written to the terminal. */
+  readonly outputBytes: number | null;
+  readonly columns: number;
+  readonly rows: number;
+}
+
+export interface ResizeRecord extends Versioned<"resize"> {
+  /** When the app was told. */
+  readonly heard: string;
+  readonly columns: number;
+  readonly rows: number;
+  /** The first frame at that size. */
+  readonly drawnFrame: number | null;
+}
+
+/** Input that waits; never what was typed. */
+export interface InputRecord extends Versioned<"input"> {
+  readonly time: string;
+  /**
+   * Typed and not read by the app; null without a terminal. While `held`, at least this many: the
+   * terminal may keep more that nobody can count.
+   */
+  readonly waitingBytes: number | null;
+  /** Read and not handled, at least; null without an open terminal session. */
+  readonly waitingEvents: number | null;
+  /** Null when nothing waits, or when it is not known since when. */
+  readonly oldestMs: number | null;
+  /** So much waits that SyTUI stopped reading the terminal until the app caught up. */
+  readonly held: boolean;
+}
+
 /** Records thrown away because the viewer read too slowly. */
 interface DroppedRecord extends Versioned<"dropped"> {
   readonly count: number;
@@ -143,6 +199,9 @@ export type AnswerRecord =
   | HelloRecord
   | ConsoleRecord
   | ElementRecord
+  | FrameRecord
+  | ResizeRecord
+  | InputRecord
   | DroppedRecord
   | FailureRecord;
 
@@ -169,5 +228,10 @@ export interface ElementQuery {
   readonly limit: number;
 }
 
+export interface FramesQuery {
+  readonly kind: "frames";
+  readonly limit: number;
+}
+
 /** The one line a viewer sends. Every request reads; none presses, types or changes the app. */
-export type ConsoleRequest = { readonly v: number } & (ConsoleQuery | ElementQuery);
+export type ConsoleRequest = { readonly v: number } & (ConsoleQuery | ElementQuery | FramesQuery);
