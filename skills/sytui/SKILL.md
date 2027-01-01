@@ -1,119 +1,136 @@
 ---
 name: sytui
-description: Build or modify terminal user interfaces (TUI, CLI interfaces, terminal apps) with SyTUI, the graphical terminal UI framework that runs React 19.3+ components styled with Tailwind v4 classes on a Rust engine. Use this whenever the user wants React in the terminal, Tailwind in the terminal, a web-style terminal app, Kitty graphics UI, or mentions sytui, `run(<App />)`, `@synthryn/sytui/testing` or the SyTUI showcase, even if they do not name the framework.
+description: Builds and changes terminal user interfaces with SyTUI (@synthryn/sytui), which runs React components with Tailwind classes in the terminal. Use when making or changing anything interactive in a terminal with React or TypeScript, such as a dashboard, chat, log viewer, form, picker, settings dialog or a prompt at the bottom of the shell; when writing tests for such a screen; when a terminal screen shows no focus on Tab, has controls of different heights or cuts text off in a narrow window; or when moving an Ink app. Use it even if the user does not name the framework. Not for plain command output, shell scripts, web pages or other terminal libraries.
 ---
 
 # Building terminal apps with SyTUI
 
-SyTUI renders React components styled with Tailwind v4 classes in the terminal. A Rust engine draws them as Kitty graphics (pixels) when the terminal supports it and as terminal cells otherwise, with the same layout. Write the app once; do not branch on the route.
+You write React components with Tailwind classes, and a native engine draws them in the terminal. There is no browser behind it, so a few web habits are wrong here. This page holds the rules that decide whether a screen is good.
 
-## Install
+## Open the page you need
 
-The package is `@synthryn/sytui`, an alpha; install it with `npm i @synthryn/sytui react` (React 19.3 or newer). Native packages: macOS and glibc Linux (arm64, x64), musl Linux (x64) and Windows (x64). Node must be 22.22.1+ (22.x), 24.15+ (24.x) or 26.
+- [Components](references/components.md): before you write a screen. Every component with its use, sizes and variants, and samples of the ones made of parts.
+- [Coming from the web](references/from-the-web.md): when you know a name from HTML, shadcn/ui or React Aria, or a class does nothing.
+- [Coming from Ink](references/from-ink.md): when you move an Ink app.
+- [Testing](references/testing.md): before you write or repair a test.
 
-## Set up and write an app
+Props, keys and states of one component: `node_modules/@synthryn/sytui/docs/components/<name>.md`, with the name in kebab case. The guides are in `node_modules/@synthryn/sytui/docs/` too.
 
-Set the JSX runtime so TypeScript uses SyTUI's elements without per-file pragmas:
+## Work in this order
 
-```json
-{
-  "compilerOptions": {
-    "jsx": "react-jsx",
-    "jsxImportSource": "@synthryn/sytui",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "strict": true
-  }
-}
-```
+1. New project: `npx @synthryn/sytui starter my-app`, or with `--template chat`, `logs` or `settings`. In an existing one, install `@synthryn/sytui` and `react`, and set `"jsx": "react-jsx"` and `"jsxImportSource": "@synthryn/sytui"` in `tsconfig.json`.
+2. Choose the components, then write the screen. Keep the screen in `src/app.tsx` and only the `run()` call in `src/main.tsx`, so that a test can import the screen without starting it.
+3. Run it with `npx sytui dev src/main.tsx`. It reloads on save and shows errors on the screen.
+4. Test it with `npx sytui test`, once wide and once at 40 columns.
+5. Type-check and lint: `npm run check` in a starter project. The plugin `@synthryn/sytui/lint` finds most of the mistakes named below.
 
 ```tsx
 import { useState } from "react";
-import { Button, run } from "@synthryn/sytui";
+import { Button, FieldError, Form, Input, Label, TextField } from "@synthryn/sytui";
 
-function App() {
-  const [count, setCount] = useState(0);
+export function App() {
+  const [saved, setSaved] = useState("");
   return (
-    <div className="flex flex-col gap-1 p-1">
-      <span className="font-bold text-primary">Counter</span>
-      <span>{`count: ${count}`}</span>
-      <Button onPress={() => setCount((n) => n + 1)}>Add one</Button>
+    <div className="flex flex-col gap-1 w-full h-full p-1 bg-background text-foreground">
+      <span className="font-bold text-primary">Profile</span>
+      <Form
+        aria-label="Profile"
+        className="flex flex-col gap-1 w-[40ch] max-w-full"
+        onSubmit={({ data }) => setSaved(String(data["name"]))}
+      >
+        <TextField name="name" isRequired autoFocus>
+          <Label>Name</Label>
+          <Input />
+          <FieldError />
+        </TextField>
+        <div className="flex flex-row justify-end gap-[1ch]">
+          <Button variant="secondary" type="reset">
+            Reset
+          </Button>
+          <Button type="submit">Save</Button>
+        </div>
+      </Form>
+      {saved === "" ? null : <span role="status">{`Saved ${saved}`}</span>}
     </div>
   );
 }
-
-await run(<App />).waitUntilExit();
 ```
 
-`run` owns the terminal (raw mode, signals, restore on exit) and returns a handle with `exit()`, `waitUntilExit()`, `whenIdle()`, `rerender(element)` and `setKeymap(keymap)`. Do not start a second owner of raw mode, signals or stdin inside the app. Leave with `handle.exit()` or `useApp().exit()`.
+## The look
 
-Import everything for application code from `@synthryn/sytui` (and `@synthryn/sytui/testing` in tests). The other subpaths are for tools:
+- **Use the package's components.** They come with colours, height, focus and keys. Do not rebuild one from tags.
+- **Height comes from `size`**, with the same value for all controls in a row. Never give a control a height or vertical padding. Width is yours: `w-full`, `w-[20ch]`.
+- **Emphasis comes from `variant`.** One primary button per screen; the others are `secondary` or `quiet`, and `destructive` for what cannot be undone.
+- **A `className` string adds to the look. A function replaces all of it**, the focus mark included, so start from its `defaultClassName`.
+- **Colours are theme tokens**: `bg-background`, `bg-card`, `bg-muted`, `text-foreground`, `text-muted-foreground`, `text-primary`, `text-success`, `text-warning`, `text-destructive`, `border-border`. They follow light and dark terminals; a fixed colour does not. Put `bg-background text-foreground` on the root.
+- **Think in rows and columns.** One spacing step is half a column or a quarter row, and anything above zero takes at least one whole cell: `py-1` to `py-4` are all one row, and `gap-1` in a column is an empty row. Use `ch` for columns and `lh` for rows. `sm:` starts at 80 columns, `md:` at 96.
+- **Be compact.** One row per item in a list, no gap between lines that belong together, a card for one subject and not for each item.
+- Show the loading, empty and failed state of everything that loads: `Skeleton` or `Spinner`, `EmptyState`, `Notice`.
 
-- `@synthryn/sytui/testing/pixels`: `capture` runs an app on a scripted graphics terminal and pictures it.
-- `@synthryn/sytui/bundler`: `writeRuntimeAssets` makes a bundled app self-contained.
-- `@synthryn/sytui/starter`: the starter project generator.
-- `@synthryn/sytui/lint`: the lint plugin, for oxlint and ESLint.
+## Focus and keys
 
-`defineLocale("fr", {...})` translates the words built into the components; see `docs/guides/api.md`.
-
-## Elements and components
-
-- Primitives are HTML tags: blocks (`div`, `section`, `nav`, `ul`, `table`, `tr`, ...), flow text (`p`, `h1`-`h6`, `a`, `button`, `label`, `code`, `kbd`, `span`, ...), text leaves (`img`, `progress`, `meter`), inputs (`input`, `textarea`), and `hr`/`br`. There is no DOM or browser layout; `className` utilities decide the rest.
-- A string may sit directly inside any container. Text leaves (`img`, `progress`, `meter`) hold text only; a `span` may hold inline elements.
-- `@synthryn/sytui` also exports React Aria-shaped components: `Button`, `ToggleButton`, `TextField`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`, `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker`, `Notice`, `EmptyState`, `Sidebar`, `Pagination`, `TokenField`, `HoverCard`, `ResizablePanelGroup` and more. Use them instead of building your own. They come finished: colours, size and focus ring need no classes. Import them by name from `@synthryn/sytui`: `import { Select } from "@synthryn/sytui"`.
-- A string `className` adds to a part's look and wins only where both set the same thing. A function `className` replaces the look; it receives the state and `defaultClassName`. State is also on `data-*` attributes (`data-[hovered]:`, `data-[focus-visible]:`, `data-[selected]:`).
-- Give controls an accessible name with `aria-label` or a `Label` child.
-- Focus differs from the web: at start the first focusable element already has focus without showing it, and the first Tab or Shift+Tab shows it there and moves nothing. Count that press in tests.
-
-## Tailwind
-
-`className` takes Tailwind v4 utilities, compiled to style programs the engine evaluates, so variants (`hover:`, `focus-visible:`, `data-[state]:`, `dark:`, breakpoints measured in cells) resolve in the engine. Sizes count terminal cells, not pixels.
-
-- Use `flex flex-col gap-1`, not `flex-col gap-1` alone: as in a browser they only act on a flex or grid container.
-- SyTUI adds `inverse` (reverse video) and `dim`.
-- A class with no terminal meaning is dropped with a diagnostic (`SYTUI_STYLE_NO_EFFECT`, `SYTUI_STYLE_UNKNOWN_CLASS`; see them with `SYTUI_LOG=warn`). Check `docs/tailwind-support.md` for what works per route before relying on a utility.
-
-### What differs by route
-
-- Kitty route: text is proportional (the bundled sans face, shaped and drawn as pixels), and `text-xs` to `text-9xl` change glyph size; above `text-base` a size takes whole rows. `font-mono` keeps text on the cell grid in the terminal's font: use it for code blocks, `kbd` chips, terminal surfaces and editor panes.
-- Cell route: one font and one size. Text sizes and font families have no effect, so never rely on `text-3xl` or `font-mono` to carry meaning there.
-- Box utilities (layout, spacing, borders, colour) work on both routes. Details: `docs/limitations.md`.
-
-### Control sizes
-
-Controls take `size`: `"small"`, `"default"`, `"large"` or `"icon"` (a square for one glyph). Controls of one size name share one height, so use the same name for controls in one row. Heights in rows:
-
-| `size`      | Kitty graphics | Plain cells |
-| ----------- | -------------- | ----------- |
-| `"small"`   | 1              | 1           |
-| `"default"` | 2              | 3           |
-| `"large"`   | 3              | 3           |
-| `"icon"`    | 2              | 3           |
-
-Text fields, selects, pickers, `Toolbar` and `Group` take `small`, `default` and `large`, not `icon`. Buttons inside a field's box default to `"small"`. Do not give a control padding or a height; give it `w-full` or a width. Emphasis is `variant` on `Button`: `"primary"`, `"secondary"`, `"destructive"` or `"quiet"`.
-
-ASCII terminals (`TERM=dumb`, or `styleEnvironment.ascii`) get ASCII symbols from the components themselves; app code does nothing.
-
-## Test
-
-`@synthryn/sytui/testing` mounts the tree on a real native session behind scripted streams. Query by accessible role and name, drive input with `view.user`, read `view.frame()`, and always `unmount()`:
+- The first control has focus at start without showing it. The first Tab shows it there and moves nothing; the second moves on. Put `autoFocus` on the field the user types in first.
+- Everything must work by keyboard and by mouse. Lists, tabs, tables, menus and toolbars are one Tab stop, with arrow keys inside.
+- Give every control a name: its text, a `Label` or an `aria-label`.
+- A shortcut is a command in a keymap with a `useAction()` handler, not an `onKeyDown` on the root. A plain letter goes to a focused text field first, so use a Ctrl chord for what must always work.
+- Ctrl+C ends the app, Ctrl+Z suspends it and Ctrl+L redraws it. Leave those alone.
 
 ```tsx
-import { render } from "@synthryn/sytui/testing";
-import { App } from "./app.js";
+import { run, useAction, useApp } from "@synthryn/sytui";
 
-const view = await render(<App />, { columns: 40, rows: 10 });
-try {
-  await view.user.press(view.getByRole("button", { name: "Add one" }));
-} finally {
-  await view.unmount();
+function App() {
+  const app = useApp();
+  useAction("app.quit", () => app.exit());
+  return <span>Ctrl+Q quits</span>;
 }
+
+await run(<App />, {
+  keymap: [{ id: "app.quit", title: "Quit", source: "application", keys: "ctrl+q" }],
+}).waitUntilExit();
 ```
 
-Motion runs on a native clock that only moves with `user.advanceTime(ms)`. `npx sytui test` bundles `*.test.ts(x)` files and runs them with `node --test`; it needs `esbuild` in the project. `expectUsable(view)` from the testing entry checks that controls are named, visible and reachable.
+## Two ways it is drawn
 
-## See and read more
+With Kitty graphics the app is drawn in pixels; in every other terminal, and in tmux by default, in character cells. The layout is the same. SyTUI picks the way, so write one screen and do not force `renderer`.
 
-- To see every component live with props, keyboard map and source, run `pnpm run showcase` from a SyTUI checkout (`pnpm run showcase DatePicker --light --cell` opens one page on a route).
-- Site index for agents: `llms.txt` at the docs site root, with a Markdown copy of every page.
-- In the package (`node_modules/@synthryn/sytui/docs/`) and in the repository (`docs/`): `getting-started.md`, `guides/api.md`, `guides/product-guide.md`, `guides/sizing.md`, `guides/css.md`, `guides/debugging.md`, `tailwind-support.md`, `limitations.md`.
+- Cells have one font and one text size. `text-2xl`, `font-mono` and `scale-*` show nothing there, so never let one carry the meaning alone: add `font-bold`, a colour or a word.
+- Where a class must differ, use the variants `cell:` and `pixel:`.
+- Look at both before you finish: `SYTUI_RENDERER=cell npx sytui dev src/main.tsx` shows cells in a Kitty terminal.
+
+## At the bottom of the shell
+
+An app takes the whole screen by default. To keep the shell's history above it, as a prompt or an agent does, run it as a split footer. `Scrollback` prints each finished item once above the footer, so only ever add to its `items`.
+
+```tsx
+import { ProgressBar, run, Scrollback } from "@synthryn/sytui";
+
+const done = ["compiled", "linted"];
+
+await run(
+  <div className="flex flex-col w-full">
+    <Scrollback items={done}>{(item) => <span>{item}</span>}</Scrollback>
+    <ProgressBar aria-label="Tests" value={40} />
+  </div>,
+  { advanced: { screenMode: "split-footer", footerHeight: "auto" } },
+).waitUntilExit();
+```
+
+The mouse stays with the terminal here unless you set `advanced.mouseCapture`. More under "Inline mode" in `docs/guides/api.md`.
+
+## Errors and output
+
+- An error while rendering or in an effect ends the app and is printed after the terminal is restored. Put an `ErrorBoundary` around a part that may fail alone.
+- An error in an event handler does not end the app. It goes to the `onError` option of `run()`; show the user what failed yourself.
+- `run()` owns the terminal. Do not read stdin, set raw mode or write escape codes beside it. Use `useClipboard()`, `useNotify()` and `useTerminalTitle()`, and `withTerminal` of `useApp()` to start an editor.
+- `console.log` is printed after a full-screen app has ended, and above a split footer. To debug, set `SYTUI_LOG=debug,file=app.jsonl` and read the file; a class that does nothing is logged there with its reason.
+- Pipe the output of a child process, or show it in a `TerminalSurface`. Otherwise it draws over the app.
+
+## Other entry points
+
+- `@synthryn/sytui`: everything an app imports.
+- `@synthryn/sytui/testing`: tests. `@synthryn/sytui/testing/pixels`: pictures of the app as Kitty graphics draws it.
+- `@synthryn/sytui/lint`: the plugin for oxlint and ESLint.
+- `@synthryn/sytui/bundler`: ship an app as one folder.
+- `@synthryn/sytui/starter`: write a starter project from code.
+
+`npx sytui editor-css` prints a stylesheet for class completion in an editor. `npx @synthryn/sytui-showcase` shows every component live.
