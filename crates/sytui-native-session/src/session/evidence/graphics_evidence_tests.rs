@@ -121,6 +121,7 @@ fn pending_input_hides_published_evidence() {
         sequence: 1,
         target: None,
         hit_test: None,
+        off_view: false,
         admission_id: 1,
         transaction: 0,
         context: std::sync::Arc::new(CommitContext::default()),
