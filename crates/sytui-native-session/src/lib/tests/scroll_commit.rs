@@ -284,7 +284,7 @@ fn generated_batches_patch_to_exactly_the_rebuilt_snapshot() {
             let mut operations = Vec::new();
             let mut patchable = true;
             for _ in 0..random.below(4) {
-                operations.push(match random.below(6) {
+                operations.push(match random.below(7) {
                     0 => Mutation::SetText {
                         handle: handle(if random.below(2) == 0 { 5 } else { 7 }),
                         text: bounded_text(["", "a", "wider text"][random.below(3) as usize]),
@@ -296,7 +296,14 @@ fn generated_batches_patch_to_exactly_the_rebuilt_snapshot() {
                     },
                     2 => offset_row(i64::from(random.below(4))),
                     3 => attach(&PROGRAM_IDS[..random.below(3) as usize]),
-                    4 => Mutation::RegisterPrograms { packets: vec![program_fixture(20)] },
+                    4 => property(
+                        3,
+                        "data-state",
+                        PropertyValue::Text(bounded_text(
+                            ["open", "shut"][random.below(2) as usize],
+                        )),
+                    ),
+                    5 => Mutation::RegisterPrograms { packets: vec![program_fixture(20)] },
                     _ => {
                         patchable = false;
                         property(2, "semanticName", PropertyValue::Text(bounded_text("named")))
