@@ -42,6 +42,17 @@ function conditionsOf(compiler: TailwindCompiler, candidate: string, index = 0):
   return [...record.conditions.children];
 }
 
+describe("SyTUI classes", () => {
+  it("gives the caret each of its shapes", () => {
+    for (const shape of ["bar", "block", "underscore"]) {
+      const result = tw.compileClasses(`caret-${shape}`);
+      expect(result.unknown, shape).toEqual([]);
+      expect(result.unsupported, shape).toEqual([]);
+      expect(tw.css, shape).toContain(`caret-shape: ${shape}`);
+    }
+  });
+});
+
 describe("official fixtures via the shipped compiler", () => {
   it("reproduces every committed fixture record and wire packet", async () => {
     const compiler = await createTailwindCompiler();
