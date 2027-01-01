@@ -18,7 +18,14 @@ import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
 import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
 import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config/resolve.ts";
 import { configError, validateConfigArgument } from "./config/validate.ts";
-import { publishAppLog, processEnvironment, profileSetting, logSetting } from "./env/env.ts";
+import {
+  consoleSetting,
+  publishAppLog,
+  processEnvironment,
+  profileSetting,
+  logSetting,
+} from "./env/env.ts";
+import type { AppConsole } from "./console/port.ts";
 import { environmentSwitch } from "./env/preferences.ts";
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
@@ -241,6 +248,7 @@ function createReactRoot(
   options: RunOptions,
   app: { readonly services: AppServices; readonly inline: InlineBridge } | undefined,
   locale: string,
+  appConsole: AppConsole | null = null,
 ): MountedRoot {
   const {
     actions,
@@ -255,7 +263,8 @@ function createReactRoot(
     openLinks,
     ...hostOptions
   } = options;
-  const resolvedProfile = resolveProfile(profile, profileSetting());
+  const ownProfile = resolveProfile(profile, profileSetting());
+  const resolvedProfile = appConsole === null ? ownProfile : appConsole.profile(ownProfile);
   // Without `onError` the first handler error is kept, to be printed if nothing else records it.
   let unheard: { readonly error: unknown } | null = null;
   const report =
@@ -286,6 +295,7 @@ function createReactRoot(
     hostOptions: {
       ...hostOptions,
       ...(app === undefined ? {} : { inline: app.inline }),
+      ...(appConsole === null ? {} : { console: appConsole }),
       actions: assembly.actionRegistry,
       source: assembly.source,
       onHandlerError: assembly.onHandlerError,
@@ -390,7 +400,9 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   // Once the run is over nothing may mount again: its effects would never be cleaned up.
   let ended = false;
   let stopCopyOnSelect: (() => void) | null = null;
-  const start = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
+  let appConsole: AppConsole | null = null;
+  const start: StartRun = (loaded, opened) => {
+    appConsole = opened;
     const config = mergeConfig(options, loaded, systemLocale());
     rememberDigestsIn(options.nativeTrustCache);
     const linear =
@@ -402,20 +414,16 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     bell = config.bell;
     pixels = config;
     const { root, restoreLog } = createLoggedRoot(id, settings.log ?? "", () =>
-      createReactRoot(applyConfig(shown, config), { services, inline }, config.locale),
+      createReactRoot(applyConfig(shown, config), { services, inline }, config.locale, appConsole),
     );
     mounted = root;
     configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
       app = running;
+      appConsole?.started(running);
       if (replacedKeymap !== null) running.setKeymap(replacedKeymap.keymap ?? null);
       startedApp.resolve(running);
-      if (running.textSelection !== undefined) {
-        const answered = { capabilities: running.capabilities };
-        stopCopyOnSelect = installCopyOnSelect(running.textSelection, running.clipboard, () =>
-          copiesOnSelect(config, detectEnvironment(answered)),
-        );
-      }
+      stopCopyOnSelect = copySelections(running, config);
       // Render once the app exists: the first effects may already use the hooks.
       root.render(pending);
       if (exitRequested) exit();
@@ -433,20 +441,14 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
         restoreLog();
       });
   };
-  const begin = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
-    try {
-      return start(loaded);
-    } catch (cause: unknown) {
-      return Promise.reject(cause);
-    }
-  };
-  const exited = file === null ? begin(undefined) : loadConfigFile(file).then(begin);
+  const exited = startConfigured(file, hasConsole(output), options.id, start);
   // The caller may never await the handle; a rejection stays observable through it.
   let observed = false;
   exited
     .finally(() => {
       runningIds.delete(id);
       runningOutputs.delete(output);
+      appConsole?.close();
     })
     .catch((cause: unknown) => {
       configured.reject(cause);
@@ -474,6 +476,52 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       mounted?.render(next);
     },
   });
+}
+
+type StartRun = (
+  loaded: SytuiConfig | undefined,
+  opened: AppConsole | null,
+) => Promise<SytuiRunReceipt>;
+
+/** At once without a config file and a console; else once both are loaded. */
+function startConfigured(
+  file: string | null,
+  watched: boolean,
+  name: string | undefined,
+  start: StartRun,
+): Promise<SytuiRunReceipt> {
+  if (watched) return openConsole(file, name).then(([loaded, opened]) => start(loaded, opened));
+  if (file !== null) return loadConfigFile(file).then((loaded) => start(loaded, null));
+  try {
+    return start(undefined, null);
+  } catch (cause: unknown) {
+    return Promise.reject(cause);
+  }
+}
+
+/** Only the app on the process's own terminal: any other draws for somebody else. */
+function hasConsole(output: object): boolean {
+  return output === process.stdout && isTerminal(output) && consoleSetting();
+}
+
+/** Loads the config file, then the console. */
+async function openConsole(
+  file: string | null,
+  name: string | undefined,
+): Promise<readonly [config: SytuiConfig | undefined, opened: AppConsole | null]> {
+  const config = file === null ? undefined : await loadConfigFile(file);
+  // Imported here and not at the top, so that an app without a console loads none of it.
+  const { openAppConsole } = await import("./console/start.ts");
+  return [config, await openAppConsole(name)];
+}
+
+/** Copies what is selected, where the settings ask for it; returns the end of that. */
+function copySelections(running: SytuiApp<null>, config: SytuiResolvedConfig): (() => void) | null {
+  if (running.textSelection === undefined) return null;
+  const answered = { capabilities: running.capabilities };
+  return installCopyOnSelect(running.textSelection, running.clipboard, () =>
+    copiesOnSelect(config, detectEnvironment(answered)),
+  );
 }
 
 /** The log is on only while a run uses it, so a root that fails to assemble switches it off. */

@@ -1,6 +1,6 @@
 import { createElement, useContext, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DirectHandle } from "../src/react/index.ts";
+import { latestFocusHost, type DirectFocusHost, type DirectHandle } from "../src/react/index.ts";
 import {
   DirectFocusContext,
   type DirectFocusApi,
@@ -9,6 +9,7 @@ import {
   focusNext,
   focusPrevious,
   getFocused,
+  tabStep,
 } from "../src/direct-focus.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 import { eventually } from "./support/eventually.ts";
@@ -113,6 +114,22 @@ const shell = (name: string): ReactElement =>
     stop(`${name}-child`),
   );
 
+/** The mounted application, and how often its tree was walked from the top since this call. */
+function countedTree(): { host: DirectFocusHost; walks: () => number } {
+  const host = latestFocusHost();
+  const root = host?.roots()[0];
+  if (host === undefined || root === undefined) throw new Error("nothing is mounted");
+  const { children } = root;
+  let walks = 0;
+  Object.defineProperty(root, "children", {
+    get: () => {
+      walks += 1;
+      return children;
+    },
+  });
+  return { host, walks: () => walks };
+}
+
 describe("focus model", () => {
   afterEach(async () => {
     await mounted?.unmount();
@@ -157,6 +174,15 @@ describe("focus model", () => {
     await flush();
     await result.user.keyboard("\u001b[Z");
     expect(focusedId()).toBe("a");
+  });
+
+  it("walks the tree once for the open dialog and once for the tab order on a Tab", async () => {
+    await mount(labelledTree("one"));
+    handle("a").focus();
+    const { host, walks } = countedTree();
+    expect(tabStep(host, true)).toBe(true);
+    expect(focusedId()).toBe("c");
+    expect(walks()).toBe(2);
   });
 
   it("leaves Tab to native routing when every focusable element is a tab stop", async () => {

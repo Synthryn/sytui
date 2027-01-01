@@ -122,6 +122,8 @@ or 11 columns. Without a reported size a column is 8.
   above the new one. They are more with a footer that is taller than the window, and on a busy machine.
   Where the window changes its size again before the app has heard of the last change, a printed line can
   in rare cases be there twice.
+- **Pictures in a shrinking Kitty window.** Kitty wraps its screen anew before the app can draw, so
+  old pictures can lie over each other for a moment, until the app has drawn the new size.
 - **Rex.** Rex gets pictures from version 1.0.1 on, the oldest one seen to draw them right; an older
   one, or one that does not say its version, stays on cells unless `SYTUI_GRAPHICS=kitty` asks for
   pixels. The Rex server answers for itself, also while no window shows the session; a window opened
@@ -256,13 +258,16 @@ in the terminal's font. Bold is thickened where a font has no bold, as for the b
 In cells, letters joined into one character (`क्ष`, `ខ្មែ`, `น้ำ`) take two cells. Kitty is told so and
 draws them across both. Other terminals do not agree on their width, so a space may follow them, and
 three or more joined letters can be cut in a terminal that gives each its own cell. A joined emoji
-takes two cells; a terminal that does not join them shows only its first part.
+takes two cells; a terminal that does not join them shows only its first part. Kitty leaves out some
+vowel signs of Bengali, Tamil and Burmese (`মা`, `மொ`, `ဘာ`), also in text it gets from other programs.
 
 ## Behaviour notes
 
 - **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a
   render error. Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
   `Virtualizer`, which mount only the visible rows.
+- **Fast scrolling in a `Virtualizer`.** It mounts rows up to four pages ahead. A hard fling in a long
+  list can pass them and show blank rows for a frame, on a slow machine a blank screen.
 
 Behaviour the components and engine guarantee, or do not.
 

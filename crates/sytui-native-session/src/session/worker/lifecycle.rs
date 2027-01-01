@@ -7,6 +7,7 @@ use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
 };
+use std::time::Duration;
 
 use super::super::NativeTerminalRestorationOwner;
 #[cfg(test)]
@@ -238,10 +239,11 @@ impl WorkerHandle {
         Ok(())
     }
 
-    pub(crate) fn stop_and_join(&self) -> BindingResult<()> {
+    /// Ends the worker and waits for it, for `wait` or else the whole shutdown time.
+    pub(crate) fn stop_and_join(&self, wait: Option<Duration>) -> BindingResult<()> {
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
-        let deadline = shutdown_deadline();
+        let deadline = shutdown_deadline(wait);
         let mut finished = self.finished.0.lock().map_err(|_| {
             BindingError::internal("native session worker completion lock is poisoned")
         })?;
@@ -322,7 +324,7 @@ fn receive_worker_startup(
     signal: &Arc<Condvar>,
     notifier: &WakeNotifier,
     cancel: &Arc<AtomicBool>,
-    timeout: std::time::Duration,
+    timeout: Duration,
 ) -> Arc<NativeTerminalRestorationOwner> {
     match startup_receiver.recv_timeout(timeout) {
         Ok(Ok(restoration_owner)) => restoration_owner,
@@ -480,7 +482,7 @@ mod tests {
             &Arc::new(Condvar::new()),
             &notifier,
             &Arc::new(AtomicBool::new(false)),
-            std::time::Duration::ZERO,
+            Duration::ZERO,
         );
 
         assert_eq!(

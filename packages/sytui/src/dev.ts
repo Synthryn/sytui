@@ -12,7 +12,8 @@ import type { DevChildMessage, DevParentMessage } from "./dev-child.ts";
 import { isRecord } from "./runtime/guards.ts";
 
 const DEV_USAGE =
-  "usage: sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [-- <app arguments>]\n" +
+  "usage: sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [--no-console] [-- <app arguments>]\n" +
+  "       sytui console and its sister commands can read the app; --no-console turns that off\n" +
   "       With react-refresh and oxc-transform installed, a save keeps the app's state.\n" +
   "       SYTUI_DEVTOOLS=1 (or a port) connects react-devtools-core when it is installed";
 
@@ -29,12 +30,15 @@ export interface SytuiDevArguments {
   readonly appArguments: readonly string[];
   /** Node's `--inspect` flag, for the app process only. */
   readonly inspect?: string;
+  /** False: `sytui console` and its sister commands cannot read the app. */
+  readonly console?: false;
 }
 
 export function parseDevArguments(arguments_: readonly string[]): SytuiDevArguments {
   let entry: string | undefined;
   const watchPaths: string[] = [];
   let inspect: { inspect: string } | undefined;
+  let silent: { console: false } | undefined;
   for (let index = 0; index < arguments_.length; index += 1) {
     const argument = arguments_[index] ?? "";
     if (argument === "--") {
@@ -44,6 +48,7 @@ export function parseDevArguments(arguments_: readonly string[]): SytuiDevArgume
         watch: watchPaths,
         appArguments: arguments_.slice(index + 1),
         ...inspect,
+        ...silent,
       };
     }
     if (argument === "--watch") {
@@ -55,6 +60,8 @@ export function parseDevArguments(arguments_: readonly string[]): SytuiDevArgume
       index += 1;
     } else if (/^--inspect(?:=.+)?$/u.test(argument)) {
       inspect = { inspect: argument };
+    } else if (argument === "--no-console") {
+      silent = { console: false };
     } else if (argument.startsWith("--")) {
       throw new SytuiDevError(`unknown dev option: ${argument}`);
     } else if (entry === undefined) {
@@ -64,7 +71,7 @@ export function parseDevArguments(arguments_: readonly string[]): SytuiDevArgume
     }
   }
   if (entry === undefined) throw new SytuiDevError("an entry file is required");
-  return { entry, watch: watchPaths, appArguments: [], ...inspect };
+  return { entry, watch: watchPaths, appArguments: [], ...inspect, ...silent };
 }
 
 export interface SytuiDevOptions extends SytuiDevArguments {
@@ -282,6 +289,8 @@ class DevRunner {
     this.#options = options;
     this.#cwd = options.cwd ?? process.cwd();
     this.#env = { ...(options.env ?? processEnvironment()), SYTUI_DEV: "1" };
+    if (options.console === false) this.#env.SYTUI_CONSOLE = "0";
+    else this.#env.SYTUI_CONSOLE ??= "1";
     this.#log = options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
     this.#entry = resolvePath(this.#cwd, options.entry);
     this.#outDirectory = join(dirname(this.#entry), OUT_DIRECTORY);

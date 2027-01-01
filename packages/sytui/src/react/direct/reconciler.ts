@@ -23,7 +23,7 @@ import type {
 } from "./contract.ts";
 import { createDirectHostMethods, type DirectHostContext } from "./host-config.ts";
 import { declarationReason } from "./class-limits.ts";
-import { collectComponentTimings, type ComponentTiming } from "./fiber-timings.ts";
+import { rootReads, type ComponentTiming } from "./fiber-timings.ts";
 import { classStringNaming, contextOf } from "./class-origin.ts";
 import { DirectSink } from "./sink.ts";
 import type { StyleEvidenceMap } from "./style-evidence.ts";
@@ -174,6 +174,8 @@ export interface DirectRoot extends DirectCommitSource {
   removeThemeScope(scopeId: number): void;
   /** The components the last commit rendered with their own time; call it from a `Profiler` `onRender`. */
   renderTimings(): readonly ComponentTiming[];
+  /** What React has still to render, a bit for each kind of update; 0 when it is done. */
+  pendingWork(): number;
 }
 
 interface OpaqueRoot {
@@ -421,7 +423,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       }
     },
 
-    renderTimings: (): readonly ComponentTiming[] => collectComponentTimings(root.current),
+    ...rootReads(root),
     setThemeScope: (
       scopeId: number,
       parentScopeId: number,

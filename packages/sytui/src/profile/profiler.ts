@@ -1,6 +1,6 @@
 import type { SliceMutation } from "../jsx/index.ts";
-import type { ComponentTiming } from "../react/index.ts";
-import type { NativeCompletionReceipt, NativePixelCaches } from "../host/index.ts";
+import type { ComponentTiming, DirectRoot } from "../react/index.ts";
+import type { NativeCompletionReceipt } from "../host/index.ts";
 import {
   appendLogRecord,
   logFilePath,
@@ -8,10 +8,21 @@ import {
   type LogLevel,
   type LogValue,
 } from "../core/logging.ts";
-import { matchesKeyChord, type ResolvedProfile } from "./options.ts";
+import { InputCauses, type FrameCause } from "./causes.ts";
+import {
+  cacheFields,
+  componentFields,
+  formatSummary,
+  cpuMicros,
+  nativeFields,
+  percentile,
+  round,
+  topComponents,
+  type ProfileSummary,
+} from "./fields.ts";
+import { matchesKeyChord, type FrameTrigger, type ResolvedProfile } from "./options.ts";
+import { describeOperations } from "./operations.ts";
 import { OverlayStore } from "./overlay-store.ts";
-
-export type FrameTrigger = "key" | "pointer" | "resize" | "state";
 
 /** The native completion receipt methods of a session. */
 interface ProfiledSession {
@@ -34,89 +45,51 @@ interface FrameRecord {
   readonly encodedBytes: number;
 }
 
-export interface ProfileSummary {
-  readonly frames: number;
-  readonly p50Ms: number;
-  readonly p95Ms: number;
-  readonly maxMs: number;
-  readonly idleCpuPercent: number | null;
-  readonly slowest: readonly ComponentTiming[];
-}
-
 const TOP_COMPONENTS = 8;
 const MAX_SAMPLES = 100_000;
 const MAX_PENDING = 64;
 
-const round = (value: number): number => Math.round(value * 1000) / 1000;
-const micros = (value: number): number => round(value / 1000);
-
-/** The `p`-th percentile (0..1) of already sorted values; 0 when there are none. */
-function percentile(sorted: readonly number[], p: number): number {
-  if (sorted.length === 0) return 0;
-  return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)] ?? 0;
-}
-
-function cpuMicros(): number {
-  const { user, system } = process.cpuUsage();
-  return user + system;
-}
-
-function topComponents(components: Iterable<ComponentTiming>, count: number): ComponentTiming[] {
-  return [...components].toSorted((a, b) => b.selfMs - a.selfMs).slice(0, count);
-}
-
-function describeOperations(operations: readonly SliceMutation[]): {
-  readonly transaction: string | null;
-  readonly ops: number;
-  readonly nodes: number;
-} {
-  const nodes = new Set<bigint>();
-  let transaction: string | null = null;
-  let ops = 0;
-  for (const operation of operations) {
-    if (operation.kind === "commit") {
-      transaction = operation.transaction.toString(10);
-      continue;
-    }
-    ops += 1;
-    if ("handle" in operation) nodes.add(operation.handle.node);
-    else if ("child" in operation) nodes.add(operation.child.node);
-  }
-  return { transaction, ops, nodes: nodes.size };
-}
-
 /**
  * Only constructed when profiling is on. Each frame leaves one `sytui.profile.frame` JSONL
- * record, slow frames a `sytui.profile.slow` warning, and `finish` the exit summary.
+ * record, slow frames a `sytui.profile.slow` warning, and `finish` the exit summary. With
+ * `observedOnly` the observer gets the frames and nothing else leaves.
  */
 export class FrameProfiler {
   readonly options: ResolvedProfile;
   readonly overlay: OverlayStore;
-  readonly #file: string;
+  #file: string | undefined;
+  readonly #now: () => number;
+  readonly #causes = new InputCauses(() => this.#root?.pendingWork() ?? 0);
   readonly #pending = new Map<string, FrameRecord>();
   readonly #durations: number[] = [];
   readonly #frameTimes: number[] = [];
   readonly #totals = new Map<string, ComponentTiming>();
+  #root: Pick<DirectRoot, "pendingWork"> | null = null;
   #session: ProfiledSession | null = null;
   #frames = 0;
-  /** Earliest activity (input, React render, frame render) since the last frame that carried work. */
+  /** The earliest render, React's or the frame's, since the last frame. */
   #startedAt: number | null = null;
-  #trigger: FrameTrigger = "state";
-  #carried = false;
+  /** `#startedAt` before the frame that is being rendered. */
+  #startedBefore: number | null = null;
   #renderStart: number | null = null;
+  #rendering = false;
   #renderMs = 0;
   #reactRenderMs = 0;
   #reactCommits = 0;
   #components = new Map<string, ComponentTiming>();
+  /** The newest frame that only an inspector changed. */
+  #inspected: string | null = null;
   #idleSince: { readonly wall: number; readonly cpu: number } | null;
   #idleWall = 0;
   #idleCpu = 0;
 
   constructor(options: ResolvedProfile) {
     this.options = options;
-    this.#file = options.file ?? logFilePath();
+    this.#now = options.now ?? (() => performance.now());
+    this.#file = options.file;
     this.overlay = new OverlayStore(() => this.#overlayLabel());
-    this.#idleSince = { wall: performance.now(), cpu: cpuMicros() };
+    this.#idleSince =
+      options.observedOnly === true ? null : { wall: this.#now(), cpu: cpuMicros() };
   }
 
   /** Arms the session's native completion receipts so each frame record carries the native stages. */
@@ -130,15 +103,53 @@ export class FrameProfiler {
     }
   }
 
-  /** The first input since the last frame names the frame's trigger and starts its input-to-output clock. */
-  input(trigger: FrameTrigger): void {
+  /** Learns from `root` when a commit asks for a frame and what React has still to render. */
+  watch(root: Pick<DirectRoot, "pendingWork" | "subscribe">): void {
+    this.#root = root;
+    root.subscribe(() => this.requested());
+  }
+
+  /** The app asked for a frame. */
+  requested(): void {
+    // What a frame finds to do while it renders is in that frame, and no input's doing.
+    if (!this.#rendering) this.#causes.requested();
+  }
+
+  /** The terminal has a new size. */
+  resized(): void {
     this.#wake();
-    if (this.#trigger === "state") this.#trigger = trigger;
-    this.#touch(performance.now());
+    this.#causes.resized(this.#now());
+  }
+
+  /**
+   * An input event reaches the app. `trigger` is null for one that names no frame, `arrivedAt` is
+   * when the terminal sent it and `node` what it went to, where those are known.
+   */
+  handling(
+    trigger: "key" | "pointer" | null,
+    arrivedAt: number | undefined,
+    node: bigint | null,
+  ): void {
+    const now = this.#now();
+    const { observer } = this.options;
+    if (trigger === null) this.#causes.begin(null);
+    else {
+      this.#wake();
+      const target = node === null ? null : (observer?.targetOf(node) ?? null);
+      this.#causes.begin({ trigger, startedAt: now, target });
+    }
+    observer?.handling(arrivedAt ?? now);
+  }
+
+  /** The oldest event being handled is done; `draws` when the host draws a frame for it by itself. */
+  handled(draws: boolean): void {
+    this.#causes.end(draws);
+    this.options.observer?.handled();
   }
 
   /** True when this key press is the overlay chord; it toggles the overlay and the key is consumed. */
   handleKey(key: string, modifiers: readonly string[]): boolean {
+    if (this.options.observedOnly === true) return false;
     if (!matchesKeyChord(this.options.overlayKey, key, modifiers)) return false;
     this.overlay.toggle();
     return true;
@@ -147,7 +158,7 @@ export class FrameProfiler {
   /** From the React `Profiler` of the root: a commit's render time and the components it rendered. */
   reactCommit(actualMs: number, components: readonly ComponentTiming[]): void {
     this.#wake();
-    this.#touch(performance.now() - actualMs);
+    this.#touch(this.#now() - actualMs);
     this.#reactRenderMs += actualMs;
     this.#reactCommits += 1;
     for (const component of components) {
@@ -162,7 +173,9 @@ export class FrameProfiler {
 
   renderBegin(): void {
     this.#wake();
-    this.#renderStart = performance.now();
+    this.#rendering = true;
+    this.#renderStart = this.#now();
+    this.#startedBefore = this.#startedAt;
     this.#touch(this.#renderStart);
   }
 
@@ -171,18 +184,43 @@ export class FrameProfiler {
   }
 
   renderEnd(): void {
-    if (this.#renderStart !== null) this.#renderMs += performance.now() - this.#renderStart;
+    this.#rendering = false;
+    if (this.#renderStart !== null) this.#renderMs += this.#now() - this.#renderStart;
   }
 
   /** The frame's encoded mutations are staged for the native session. */
   published(operations: readonly SliceMutation[], encodedBytes: number): void {
-    const now = performance.now();
-    const { transaction, ops, nodes } = describeOperations(operations);
+    const now = this.#now();
+    const { inspector } = this.options;
+    const { transaction, ops, nodes, foreign } = describeOperations(
+      operations,
+      (node) => inspector?.owns(node) === true,
+    );
+    if (foreign > 0 && nodes === 0 && this.#reactCommits === 0) {
+      // Not the app's frame, though one the app asked for without a change is in it.
+      this.#causes.settle(true);
+      this.#inspected = transaction;
+      this.#startedAt = this.#startedBefore;
+      this.#renderStart = null;
+      this.#renderMs = 0;
+      return;
+    }
+    const { trigger, startedAt, target }: FrameCause = this.#causes.take(
+      ops === 0 && this.#reactCommits === 0,
+    ) ?? { trigger: "state", startedAt: this.#startedAt ?? now, target: null };
+    this.options.observer?.published({
+      transaction,
+      trigger,
+      startedAt,
+      target,
+      publishedAt: now,
+      ops,
+    });
     const record: FrameRecord = {
       frame: (this.#frames += 1),
       transaction,
-      trigger: this.#trigger,
-      startedAt: this.#startedAt ?? now,
+      trigger,
+      startedAt,
       publishedAt: now,
       renderMs: this.#renderMs,
       reactRenderMs: this.#reactRenderMs,
@@ -192,19 +230,13 @@ export class FrameProfiler {
       nodes,
       encodedBytes,
     };
-    // A frame without changes leaves its input pending once: the change it caused lands in the next frame.
-    const empty = ops === 0 && this.#reactCommits === 0;
-    if (empty && this.#trigger !== "state" && !this.#carried) this.#carried = true;
-    else {
-      this.#startedAt = null;
-      this.#trigger = "state";
-      this.#carried = false;
-    }
+    this.#startedAt = null;
     this.#renderStart = null;
     this.#renderMs = 0;
     this.#reactRenderMs = 0;
     this.#reactCommits = 0;
     this.#components = new Map();
+    if (this.options.observedOnly === true) return;
     if (this.#session === null || transaction === null) {
       this.#emit(record, null, null);
       return;
@@ -215,7 +247,9 @@ export class FrameProfiler {
 
   /** A native commit was accepted: its frame's record is complete. */
   applied(transaction: string): void {
-    const now = performance.now();
+    if (transaction === this.#inspected) return;
+    const now = this.#now();
+    this.options.observer?.applied(transaction, now);
     // A commit that has no record of its own (an overlay's) closes the newest one made before it.
     const key = this.#pending.has(transaction)
       ? transaction
@@ -268,6 +302,7 @@ export class FrameProfiler {
         selfMs: round(entry.selfMs),
       })),
     };
+    if (this.options.observedOnly === true) return summary;
     this.#write("info", "sytui.profile.summary", {
       frames: summary.frames,
       frame_p50_ms: summary.p50Ms,
@@ -282,7 +317,7 @@ export class FrameProfiler {
 
   #wake(): void {
     if (this.#idleSince === null) return;
-    this.#idleWall += performance.now() - this.#idleSince.wall;
+    this.#idleWall += this.#now() - this.#idleSince.wall;
     this.#idleCpu += cpuMicros() - this.#idleSince.cpu;
     this.#idleSince = null;
   }
@@ -312,7 +347,7 @@ export class FrameProfiler {
         selfMs: (known?.selfMs ?? 0) + component.selfMs,
       });
     }
-    const now = performance.now();
+    const now = this.#now();
     this.#frameTimes.push(now);
     while ((this.#frameTimes[0] ?? now) < now - 1000) this.#frameTimes.shift();
     this.#idleSince = { wall: now, cpu: cpuMicros() };
@@ -355,40 +390,8 @@ export class FrameProfiler {
   }
 
   #write(level: LogLevel, event: string, fields: Readonly<Record<string, LogValue>>): void {
+    // The default path makes its folder, so it is asked for only when something goes there.
+    this.#file ??= logFilePath();
     appendLogRecord(this.#file, level, event, fields);
   }
-}
-
-function componentFields(component: ComponentTiming): LogValue {
-  return { name: component.name, renders: component.renders, self_ms: round(component.selfMs) };
-}
-
-function nativeFields(receipt: NativeCompletionReceipt): LogValue {
-  return {
-    apply_ms: micros(receipt.applyMicros),
-    style_ms: micros(receipt.styleMicros),
-    layout_ms: micros(receipt.layoutMicros),
-    composition_ms: micros(receipt.compositionMicros),
-    damage_ms: micros(receipt.damageMicros),
-    output_ms: micros(receipt.outputMicros),
-    receipt_ms: micros(receipt.receiptMicros),
-    scheduling_ms: micros(receipt.schedulingMicros),
-    total_ms: micros(receipt.totalMicros),
-  };
-}
-
-/** Counters since the session started: a frame's own share is the difference to the one before. */
-function cacheFields({ lines, glyphs, rasters }: NativePixelCaches): LogValue {
-  return { lines: { ...lines }, glyphs: { ...glyphs }, rasters: { ...rasters } };
-}
-
-function formatSummary(summary: ProfileSummary): string {
-  const slowest = summary.slowest
-    .map((c) => `${c.name} ${round(c.selfMs)}ms x${c.renders}`)
-    .join(", ");
-  return [
-    `sytui profile: ${summary.frames} frames, p50 ${summary.p50Ms}ms, p95 ${summary.p95Ms}ms, max ${summary.maxMs}ms`,
-    `  idle cpu: ${summary.idleCpuPercent === null ? "n/a" : `${summary.idleCpuPercent}%`}`,
-    `  slowest components: ${slowest === "" ? "none measured" : slowest}`,
-  ].join("\n");
 }

@@ -127,6 +127,11 @@ jobs:
       # The smoke test loads the module through the built loader, so it needs both builds.
       - run: node packages/sytui/test/host/windows-native-smoke.mjs
       - run: node packages/sytui/test/host/windows-pane-smoke.mjs
+      # The access lists and named pipes behind `sytui console`.
+      - run: >-
+          pnpm --filter=@synthryn/sytui exec vitest run --config vitest.config.ts
+          test/console/start-windows.test.ts test/console/folder-proof.test.ts
+          test/console/folder-access.test.ts test/console/server.test.ts
       - run: pnpm --dir showcase run build
       - run: pnpm run pack:closure dist/packaged-closure
       - run: pnpm --filter=sytui run pack:conpty:node

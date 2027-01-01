@@ -122,7 +122,7 @@ const INTRO = `# SyTUI
 - Alpha. Install with \`npm i @synthryn/sytui react\`; set \`jsx\` to \`react-jsx\` and \`jsxImportSource\` to \`@synthryn/sytui\` in tsconfig.json.
 - Start an app with \`await run(<App />).waitUntilExit()\`, importing \`run\` and components from \`@synthryn/sytui\`.
 - On the Kitty route text is proportional (sans) and \`font-mono\` keeps text on the cell grid; the cell route has one font and one size, so text sizes and font families have no effect there.
-- Style every part with \`className\`; the showcase (\`npx @synthryn/sytui-showcase\`) shows every component live.
+- Use the package's components with their \`size\` and \`variant\`; a \`className\` string adds to their look. The showcase (\`npx @synthryn/sytui-showcase\`) shows every component live.
 `;
 
 // https://llmstxt.org
@@ -159,7 +159,10 @@ export function writeAgentFiles(siteDir, sections, pages, under = "") {
     writeFileSync(join(siteDir, path), text);
   };
   for (const [path, text] of Object.entries(pages)) put(`${under}${path}`, text);
-  put(SKILL, readFileSync(join(ROOT, SKILL), "utf8"));
+  cpSync(join(ROOT, dirname(SKILL)), join(siteDir, dirname(SKILL)), {
+    recursive: true,
+    filter: (path) => !path.endsWith(".DS_Store"),
+  });
   put("llms.txt", llmsTxt(sections, pages, under));
 }
 

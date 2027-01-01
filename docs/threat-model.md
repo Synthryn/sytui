@@ -29,6 +29,22 @@ Data can still leave through these routes:
 - **`sytui dev` with `SYTUI_DEVTOOLS=1`** loads `react-devtools-core` from your project and connects it to a DevTools
   server, by default on this machine. Do not use it with data you would not show in DevTools.
 
+Inside the machine, **an app with a console** answers the programs of your user. An app has one under `sytui dev` or
+with `SYTUI_CONSOLE=1`, when it runs on its process's own terminal. Programs the app starts inherit that variable,
+except in a `TerminalSurface`.
+
+- On macOS and Linux it answers through a socket in `/tmp/sytui-<user number>`. Only you and root can open it.
+- On Windows it answers through a named pipe. Any account can find the pipe and connect, possibly also from another
+  computer over Windows file sharing, but gets no content without the secret in a file under `%LOCALAPPDATA%`. Only you,
+  the system and the administrators can read that file. In one rare case a service can act as the user who runs `sytui`.
+- It tells what the app printed and shows, and also hidden elements, the names of classes and components, file paths in
+  error stacks, the times of frames, waiting input, and pictures as they are.
+- No request changes the app, but each answer takes some of its time. An app with a console also keeps `shift+f12` for
+  itself.
+- Passwords are taken out only as far as they can be recognised, and pictures are not searched for secrets.
+
+See [who can read it](guides/debugging.md#who-can-read-it).
+
 ## Programs SyTUI runs
 
 - `tmux`, inside tmux, to ask about the terminal and to fill the paste buffer. Where images pass through tmux, the app
@@ -39,23 +55,35 @@ Data can still leave through these routes:
 - `cmd.exe` on Windows, from the system folder, when the `command` of a `TerminalSurface` is a batch file. Arguments it
   could run as commands are refused.
 - `ps`, when job control is on, to find the processes to stop with the app.
-- `wl-paste`, `xclip`, `pbpaste` or PowerShell, only when a clipboard read passes `localHelper: true`.
+- `wl-paste`, `xclip`, `pbpaste` or PowerShell, when a clipboard read passes `localHelper: true`.
+- PowerShell on Windows, from the system folder, to check who may use the folder of apps with a console: each such app
+  starts it once, again at each restart by `sytui dev`, and so do `sytui apps`, `console`, `inspect`, `screen` and
+  `frames` when they find the file of an app.
 - `open`, `xdg-open` or the `rundll32` of the Windows folder, when a person presses a web or mail link the app does not handle.
 - `sytui dev` and `sytui test` build and run your project's code, with your project's `esbuild`.
 
-A `TerminalSurface` child **inherits your app's whole environment**, including any keys or tokens in it. Only the variables
-that identify the outer terminal are changed. Its control sequences never reach your terminal. Its window title, bell and
-clipboard writes (OSC 52) go to the `onTitle`, `onBell` and `onClipboardWrite` handlers your app gives the surface, and
-are dropped without one; a clipboard query is ignored, and links and other string sequences are discarded. A handler that
-copies what it receives lets the child fill your clipboard.
+A `TerminalSurface` child **inherits your app's whole environment**, including any keys or tokens in it. Only the
+variables that identify the outer terminal are changed, and `SYTUI_CONSOLE` is removed. Its control sequences never
+reach your terminal. Its window title, bell and clipboard writes (OSC 52) go to the `onTitle`, `onBell` and
+`onClipboardWrite` handlers your app gives the surface, and are dropped without one; a clipboard query is ignored, and
+links and other string sequences are discarded. A handler that copies what it receives lets the child fill your
+clipboard.
 
 ## Files SyTUI writes
 
 - **Logs**, only when `SYTUI_LOG` or the app configuration asks. The default place is your user's state directory, the
-  file is created for you alone, and a symbolic link at the path is refused (not on Windows). A log can contain text written to stderr during a run, so read it before you share it.
+  file is created for you alone, and a symbolic link at the path is refused. On Windows neither holds: the file has
+  the access rights of its folder, and links are followed. A log can contain what your app printed to stderr and the
+  messages of its errors, so read it before you share it.
 - **A style cache**, readable by you alone and ignored if another user could have written it. On Windows only its place is checked: it must lie in your `AppData\Local`.
 - **Stored unmasked:** held error output, as it was written; profile records, with component names
-  and timings; and in the log, besides metadata, any text written to stderr during a run.
+  and timings; and in the log, besides metadata, any text written to stderr during a run, messages of errors, and the
+  file paths of their stacks.
+- **The place of an app with a console**, in `/tmp/sytui-<user number>`: a socket, and a file with the app's name, folder
+  and command without its arguments. On Windows it is one file, in `%LOCALAPPDATA%\sytui\console`, which also holds the
+  name of the app's pipe and its secret. They go when the app ends; the empty folder stays. After a crash or a kill, and
+  on Windows after a restart by `sytui dev`, they stay, still closed to other users, until the next app with a console
+  starts or a command such as `sytui apps` runs.
 - **Temporary files** for held error output and, on some graphics routes, for passing images to the terminal.
 
 ## Text from outside

@@ -13,9 +13,11 @@ import {
   deriveChartDomain,
   invertChartValue,
   normalizeChart,
+  sanitizeChartText,
   scaleChartValue,
   type ChartSeries,
 } from "../../src/components/chart/chart-model.ts";
+import { growth, LINEAR, repeated } from "../support/growth.ts";
 
 describe("chart series, domain, and scale model", () => {
   it("normalizes line, bar, and area series without rendering concerns", () => {
@@ -315,6 +317,18 @@ describe("chart series, domain, and scale model", () => {
 
     expect(invalid.state).toBe("invalid");
     expect(missing.state).toBe("empty");
+  });
+});
+
+describe("text in a chart", () => {
+  it("stays on its line and carries no terminal sequence", () => {
+    expect(sanitizeChartText("a\tb\r\nc\u001b[31md\u001b]0;title\u0007e\u001bf\u202e")).toBe(
+      "a\uFFFDb\uFFFD\uFFFDcde\uFFFDf\uFFFD",
+    );
+  });
+
+  it("is cleaned in a time in proportion to its length", () => {
+    expect(growth(repeated("\u001b]"), (text) => sanitizeChartText(text))).toBeLessThan(LINEAR);
   });
 });
 
