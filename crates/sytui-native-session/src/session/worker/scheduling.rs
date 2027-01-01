@@ -425,10 +425,15 @@ fn write_split_footer(
     match operation {
         SplitFooterOp::SetRows(rows) => terminal.set_footer_rows(*rows, cancel),
         SplitFooterOp::WriteAbove { rows, ticket } => {
+            let menu = terminal.shows_drawn_overlay();
             terminal.write_above(rows, cancel)?;
+            let cleared = menu && terminal.split_footer_needs_repaint();
             // Whatever becomes of the session now, the rows are on the terminal.
             if let Some(ticket) = ticket {
                 crate::lock::lock(state).written_above.add(*ticket);
+            }
+            if cleared {
+                runtime.deferred_uploads = DeferredUploads::redraw(runtime);
             }
             Ok(())
         }

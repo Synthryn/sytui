@@ -567,6 +567,10 @@ impl NativeTerminal {
     /// erasing from the home cell down blanks the same cells and keeps them.
     pub(crate) fn frame_cells(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
         if self.split_footer.is_some() {
+            if self.split_footer_needs_repaint() {
+                // The footer's rows were cleared since: a frame with the same bytes has to go out again.
+                self.graphics.invalidate_cell_cache();
+            }
             return self.split_footer_frame(frame);
         }
         if !self.static_probe_image_resident() {
@@ -627,6 +631,12 @@ impl NativeTerminal {
         self.split_footer.as_ref().is_some_and(|footer| {
             footer.repaint || (footer.placed.is_some() && !footer.stands(size))
         })
+    }
+
+    /// Whether a menu is on the alternate screen as the last frame drew it.
+    pub(crate) fn shows_drawn_overlay(&self) -> bool {
+        self.split_footer.as_ref().is_some_and(SplitFooter::shows_overlay)
+            && !self.split_footer_needs_repaint()
     }
 
     fn write_split_bytes(&mut self, bytes: Vec<u8>, cancel: &AtomicBool) -> BindingResult<()> {
