@@ -62,7 +62,9 @@ exit status 1, and the receipt holds the `error`.
 The in-app exit is `useApp().exit()` from `@synthryn/sytui`; the handle's `exit()`
 does the same from outside the tree. Both are idempotent and settle
 `waitUntilExit()` once the terminal is restored. `useApp()` throws outside an
-application started with `run`. `rerender(element)` replaces the tree;
+application started with `run`. A program that changes its screen mode ends one run and starts the
+next: keys typed while the first closes reach the second if it starts within a second, and for the
+few milliseconds between the two the terminal is the shell's and shows what is typed. `rerender(element)` replaces the tree;
 components that stay mounted keep their state. `setKeymap(keymap)` replaces the application keymap
 without remounting (`null` removes it), `id` is `RunOptions.id` or a generated one, unique among the
 running apps, and `config` is a promise of the merged [configuration](#configuration).
@@ -583,7 +585,7 @@ writes and notifications wait. Then it takes a new window size and draws the who
 included. The call settles as `work` does, with its result or its own error. If the terminal cannot be taken
 back, it rejects with `SYTUI_APP_TERMINAL_NOT_RETURNED`, or with an `AggregateError` of both failures.
 Inside `work`, do not wait for the app: `invalidate()`, `whenIdle()`, `step()` and `run()` reject.
-Ctrl+C reaches the other
+Keys typed while the terminal is being given away reach the app once it is back. Ctrl+C reaches the other
 program and does not end the app. The call rejects with `SytuiAppError` before the app has started,
 once it is closing, while another call runs, and where there is no terminal to give: headless apps
 and Windows.

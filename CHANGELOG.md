@@ -347,6 +347,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - An app stopped from outside (`kill -STOP`), also while it starts, hears keys again and repaints after `fg`. Before, only Ctrl+C reached it.
 - A window resize at the moment `withTerminal` lends the terminal no longer ends the app.
 - Ctrl+C pressed just before `withTerminal` lends the terminal is no longer lost, and an app that closes at that moment, or is asked for its terminal while it closes, no longer ends with an error.
+- Keys typed while an app closes are no longer lost when another `run()` follows at once, as when a program changes its screen mode, nor are keys typed while `withTerminal` gives the terminal away. The terminal also shows what is typed between two runs for a shorter time.
+- SIGTERM and other signals that arrive while an app gives its terminal back end the program. They were lost.
 - A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
 
 #### Split footer and inline mode

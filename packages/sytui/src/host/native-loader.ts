@@ -77,7 +77,7 @@ const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
 const nativeBindingCache = createNativeBindingCache<NativeBinding>(16);
 let restoreConsole: (() => void) | undefined;
 let reclaimConsole: (() => boolean) | undefined;
-let takeInterrupt: (() => boolean) | undefined;
+let takeUnread: (() => Uint8Array) | undefined;
 
 /**
  * Put the line mode, or the Windows console's modes and code page, back through the loaded native
@@ -96,9 +96,9 @@ export function reclaimNativeConsole(): boolean {
   return reclaimConsole?.() ?? false;
 }
 
-/** Tells once whether a Ctrl+C was typed while the terminal was last given back. */
-export function takeNativeInterrupt(): boolean {
-  return takeInterrupt?.() ?? false;
+/** The input that came while the session last gave the terminal back, as it arrived. Returns it once. */
+export function takeNativeUnreadInput(): Uint8Array {
+  return takeUnread?.() ?? new Uint8Array();
 }
 
 function assertAttestationDigest(attestation: JsonRecord, field: string, path: string): string {
@@ -794,7 +794,7 @@ function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {
   );
   restoreConsole = binding.restoreConsole;
   reclaimConsole = binding.reclaimConsole;
-  takeInterrupt = binding.takeInterrupt;
+  takeUnread = binding.takeUnreadInput;
   return binding;
 }
 

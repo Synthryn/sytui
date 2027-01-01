@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 #[cfg(unix)]
 use std::sync::mpsc;
 #[cfg(unix)]
+use std::sync::{Mutex, PoisonError};
+#[cfg(unix)]
 use std::thread;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
@@ -34,7 +36,7 @@ mod windows;
 #[cfg(unix)]
 pub use posix::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, reclaim_console,
-    restore_console, take_interrupt,
+    restore_console, take_unread_input,
 };
 pub use tmux::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 #[cfg(not(any(unix, windows)))]
@@ -433,6 +435,24 @@ fn wait_for_terminfo_query(duration_micros: u64) {
 
 #[cfg(unix)]
 fn terminfo_declares_truecolor(terminal_type: &str) -> bool {
+    /// The last answer: a run that follows another one must not wait for the same program again,
+    /// as the terminal echoes what is typed until it is taken.
+    static ANSWERED: Mutex<Option<(String, bool)>> = Mutex::new(None);
+
+    let mut answered = ANSWERED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((known, truecolor)) = answered.as_ref()
+        && known == terminal_type
+    {
+        return *truecolor;
+    }
+    let truecolor = ask_terminfo_for_truecolor(terminal_type);
+    *answered = Some((terminal_type.to_owned(), truecolor));
+    drop(answered);
+    truecolor
+}
+
+#[cfg(unix)]
+fn ask_terminfo_for_truecolor(terminal_type: &str) -> bool {
     let clock = terminfo_clock();
     let mut second_capability = Some("RGB");
     terminfo_query_with(
