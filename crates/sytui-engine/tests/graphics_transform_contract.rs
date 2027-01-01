@@ -84,6 +84,47 @@ fn a_rounded_box_is_one_picture_where_cells_have_few_colors() {
 }
 
 #[test]
+fn a_card_whose_shadow_is_on_its_way_has_one_border() {
+    /// A terminal that still waits for the picture of the shadow, which reaches past the card.
+    struct WaitsForShadow;
+    impl GraphicsDeferral for WaitsForShadow {
+        fn deferred_source_orders(&self, plan: &GraphicsFramePlan) -> BTreeSet<usize> {
+            let past = |width| width > CARD_WIDTH && width < u32::from(COLUMNS) * CELL.0;
+            let placements = plan.placements().iter();
+            placements
+                .filter(|placement| past(placement.destination().width))
+                .map(|placement| placement.source_order())
+                .collect()
+        }
+    }
+    let card = handle(3);
+    let black = StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 128 };
+    let shadow = StyleShadowValue::new(0, 4, 12, 0, black).expect("shadow");
+    let mut engine = scene(&[("border", "white")]);
+    amend(
+        &mut engine,
+        vec![
+            style(card, "borderWidth", PropertyValue::Integer(1)),
+            style(card, "shadow", PropertyValue::Shadow(Some(shadow))),
+        ],
+    );
+    let lines = |frame: &CommittedFrame| {
+        let cells = (0..ROWS).flat_map(|row| (0..COLUMNS).map(move |column| (row, column)));
+        cells
+            .filter_map(|(row, column)| frame.screen().text_at(row.into(), column.into()))
+            .filter(|text| text.starts_with(|glyph| ('\u{2500}'..='\u{257f}').contains(&glyph)))
+            .count()
+    };
+    let deferred = kitty_frame_deferring(&mut engine, &WaitsForShadow);
+    assert!(
+        !WaitsForShadow.deferred_source_orders(deferred.graphics()).is_empty(),
+        "the shadow is a picture of its own: {:?}",
+        surfaces(&deferred)
+    );
+    assert_eq!(lines(&deferred), 0, "the picture of the card has its border");
+}
+
+#[test]
 fn translate_moves_the_surface_by_pixels_percent_and_cells() {
     // 24 logical px at 16 px per cell height is 24 device px (three cells).
     assert_eq!(card_destination(&[("translate", "24 0 0 0 0 0")]), (CARD_LEFT + 24, 0, 64, 64));
