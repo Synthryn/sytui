@@ -21,9 +21,12 @@ import { underPointer } from "./direct-pointer-buttons.ts";
 
 export const NO_MODIFIERS: readonly InputModifier[] = Object.freeze([]);
 
-/** The nearest element at or above `hit` that has a press callback. */
+/**
+ * The nearest element at or above `hit` that has a press callback. A press on a disabled element
+ * is for nobody: its command is refused, so nothing around it is pressed either.
+ */
 function pressableAt(hit: DirectInstance | undefined): DirectInstance | null {
-  let at = hit;
+  let at = hit === undefined || isDisabled(hit) ? undefined : hit;
   while (at !== undefined && !isPressable(at)) at = at.parent ?? undefined;
   return at ?? null;
 }

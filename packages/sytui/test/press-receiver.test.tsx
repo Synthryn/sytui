@@ -40,7 +40,11 @@ const page = (
     {box(
       "card",
       { onPress: heard("card") },
-      createElement("button", { isDisabled: true, onPress: heard("disabled") }, "Off"),
+      createElement(
+        "button",
+        { className: "w-[6ch] h-[1lh]", isDisabled: true, onPress: heard("disabled") },
+        "Off",
+      ),
     )}
     {box("drag", { onPointerDown: heard("drag") }, "grip")}
     {box("covered", { onPress: heard("covered") }, "under")}
@@ -87,7 +91,8 @@ describe("pressReceiver", () => {
     const ui = mounted;
     const rows: [number, unknown, string[]][] = [
       [0, "button", ["button"]],
-      [1, "card", ["card"]],
+      // A disabled button keeps the press from the card around it.
+      [1, null, []],
       [2, "drag", ["drag"]],
       [3, null, []],
       [5, null, []],
@@ -97,6 +102,11 @@ describe("pressReceiver", () => {
     }
     expect(receiver(12, 3)).toBe("covered");
     expect(receiver(30, 0)).toBeNull();
+  });
+
+  it("names the card for a press on it beside its disabled button", async () => {
+    mounted = await render(page, { columns: 40, rows: 12 });
+    expect(await pressAt(mounted, 15, 1)).toEqual(["card", ["card"]]);
   });
 
   it("names the field and the link without focusing or opening them", async () => {
