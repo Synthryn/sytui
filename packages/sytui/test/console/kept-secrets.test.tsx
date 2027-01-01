@@ -1,8 +1,11 @@
 import { useLayoutEffect, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import type { AppConsole } from "../../src/console/port.ts";
+import { openAppConsole } from "../../src/console/start.ts";
 import { ErrorBoundary } from "../../src/index.ts";
 import { closeConsoled, consoled } from "./overlay-app.tsx";
 import { closeApps, open } from "./page-app.tsx";
+import { fakeClock, testPlace } from "./start-support.ts";
 
 const PASSWORD = "swordfish77";
 
@@ -47,6 +50,19 @@ function Clears({ onCleared }: { readonly onCleared?: () => void }) {
 }
 
 const field = (value: string) => <input type="password" aria-label="Password" value={value} />;
+
+/** A console that is told of an app, and of none of its frames. */
+async function attachable(): Promise<AppConsole> {
+  const clock = fakeClock();
+  const place = testPlace(clock);
+  const appConsole = await openAppConsole("demo", { place, clock });
+  onTestFinished(() => {
+    appConsole?.close();
+    place.remove();
+  });
+  if (appConsole === null) throw new Error("the console did not open");
+  return appConsole;
+}
 
 describe("an error that takes its password field away", () => {
   afterEach(closeConsoled);
@@ -104,6 +120,30 @@ describe("what a password field held at the last frame", () => {
     );
     await type(PASSWORD);
     expect(page.maskedValues()).toEqual([PASSWORD]);
+
+    await rerender(<p>none</p>);
+
+    expect(page.maskedValues()).toEqual([]);
+  });
+
+  it("is kept from before the first one", async () => {
+    const appConsole = await attachable();
+    const { page, rerender, type, view } = await open(
+      <input type="password" aria-label="Password" autoFocus />,
+    );
+    appConsole.attach(view());
+
+    await type(PASSWORD);
+    await rerender(<p>none</p>);
+
+    expect(page.maskedValues()).toContain(PASSWORD);
+  });
+
+  it("is not kept by a console that closed before it got the app", async () => {
+    const appConsole = await attachable();
+    const { page, rerender, view } = await open(field(PASSWORD));
+    appConsole.close();
+    appConsole.attach(view());
 
     await rerender(<p>none</p>);
 
