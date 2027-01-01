@@ -177,6 +177,15 @@ describe.skipIf(skip)('layout: "pixels"', () => {
     expect(Math.abs(before - after)).toBeLessThanOrEqual(5);
   });
 
+  it("centres an EmptyState's description under its title", async () => {
+    const screen = await shown("empty", "cells");
+    const middle = (color: "red" | "green"): number => {
+      const box = boxOf(screen, color);
+      return (box.left + box.right) / 2;
+    };
+    expect(Math.abs(middle("green") - middle("red"))).toBeLessThanOrEqual(2);
+  });
+
   it.each(["notice", "popover"])("keeps a bordered %s's text off its border", async (component) => {
     const screen = await shown(component);
     const word = band(screen, "red");
