@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { askWindows, privateFiles, type AccessQuestion, type AskAccess } from "./folder-access.ts";
 import { ConsoleGate, greetApp, randomText, type PipeSecret } from "./folder-proof.ts";
 import {
@@ -77,7 +78,7 @@ interface AppFile {
 export class PipePlace {
   readonly folder: string;
   readonly #system: PipeSystem;
-  readonly #found = new Map<number, PipeSecret>();
+  readonly #found = new Map<number, AppFile>();
 
   constructor(folder: string, system: Partial<PipeSystem> = {}) {
     this.folder = folder;
@@ -167,7 +168,7 @@ export class PipePlace {
           this.#remove(pid);
           return null;
         }
-        this.#found.set(pid, file.known);
+        this.#found.set(pid, file);
         return file.app;
       }),
     );
@@ -177,10 +178,13 @@ export class PipePlace {
   /** A connection to an app that has proved to be the one that wrote the file. */
   async connect(pid: number, timeoutMs: number): Promise<Socket> {
     if (!this.#found.has(pid)) await this.find();
-    const known = this.#found.get(pid);
-    if (known === undefined || !isAlive(pid)) {
+    const file = this.#found.get(pid);
+    // Read again: an app that closes its console removes the file before the pipe, and then anybody
+    // can listen there.
+    if (file === undefined || !isAlive(pid) || !isDeepStrictEqual(this.#read(pid), file)) {
       throw new ConsoleFolderError(`the app with pid ${pid} is gone`);
     }
+    const { known } = file;
     const socket = this.#system.dial(known.pipe);
     socket.on("error", () => undefined);
     // Its end is not waited for: while all of a pipe is taken Windows holds a connection for half a
