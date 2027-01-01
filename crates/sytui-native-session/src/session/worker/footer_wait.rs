@@ -1,4 +1,4 @@
-//! Order of the footer's writes around the answers tmux owes about the last one.
+//! Order of the footer's writes around the answers the terminal owes about the last one.
 //!
 //! Nothing is drawn on the footer before they are in. A frame waits a moment and then runs without
 //! being written. Prints and changes of the height wait until the answers come or are given up; the

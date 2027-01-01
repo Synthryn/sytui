@@ -1,6 +1,7 @@
 use std::sync::atomic::AtomicBool;
 
-use super::super::split_footer::tests::screen::Screen;
+use super::super::split_footer::tests::answer;
+use super::super::split_footer::tests::screen::{Emulated, Screen};
 use super::super::{NativeTerminal, SplitFooterSettings};
 use super::support::*;
 
@@ -141,7 +142,19 @@ const PICTURE_ROW: isize = 6;
 
 impl Shown {
     fn new() -> Self {
-        let mut shown = Self { terminal: footer_terminal(3), screen: Screen::new(10, 8) };
+        Self::started(footer_terminal(3), Emulated::default())
+    }
+
+    fn named(version: &str) -> Self {
+        let mut terminal = footer_terminal(3);
+        answer(&mut terminal, version);
+        let kitty = version.starts_with("kitty");
+        Self::started(terminal, if kitty { Emulated::Kitty } else { Emulated::Ghostty })
+    }
+
+    fn started(terminal: NativeTerminal, emulated: Emulated) -> Self {
+        let mut shown = Self { terminal, screen: Screen::new(10, 8) };
+        shown.screen.terminal = emulated;
         for line in 0..12 {
             shown.screen.apply(format!("line {line}\r\n").as_bytes());
         }
@@ -154,10 +167,15 @@ impl Shown {
     fn draw(&mut self) {
         self.terminal.retire_moved_footer_graphics(&AtomicBool::new(false));
         let rect = sytui_engine::PaintRect::new(0, 16, 8, 16);
+        let proven = self.terminal.trusted_graphics_geometry().expect("proven graphics");
+        let generation =
+            (proven.session_generation, &*proven.route_generation, proven.resize_generation);
+        let rows = self.terminal.footer_region().expect("footer").0;
+        let plan = empty_graphics_plan((proven.columns.into(), rows.into()), generation);
         self.terminal
             .write_committed_graphics_frame(
                 b"\x1b[2J\x1b[1;1H~one\x1b[3;1H~three",
-                Some(&committed_graphics_fixture_rows(0, 3, rect, Some(rect))),
+                Some(&with_image(plan, 0, (64, 64), rect, Some(rect))),
                 8,
                 &AtomicBool::new(false),
             )
@@ -168,6 +186,22 @@ impl Shown {
     fn drain(&mut self) {
         let output = self.terminal.take_output(usize::MAX).expect("output");
         self.screen.apply(&output);
+        for answer in std::mem::take(&mut self.screen.answers) {
+            for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
+                self.terminal.take_footer_size(&record);
+            }
+        }
+    }
+
+    /// The window changes, and the graphics proof comes back for its size.
+    fn resize(&mut self, columns: u16, rows: u16) {
+        self.terminal.resize(columns, rows).expect("resize");
+        self.screen.resize(columns, rows);
+        self.terminal.refresh_trusted_graphics_for_worker().expect("proof");
+        if self.terminal.wants_footer_size() {
+            self.terminal.ask_footer_size_first();
+            self.drain();
+        }
     }
 
     fn write(&mut self, lines: &[&str]) {
@@ -252,4 +286,76 @@ fn a_row_printed_after_a_change_of_font_size_is_not_lost() {
         .install_trusted_graphics_for_test(7, "kitty", 10, 8, 10, 20, 100, 160)
         .expect("proof");
     assert_prints(shown, "larger cells");
+}
+
+/// A terminal that gets taller, or a Kitty that gets wider too, has blank rows below the footer, which
+/// stays under the last line. Its picture and the pointer go by the row it is really on.
+#[test]
+fn a_footer_above_the_foot_has_its_picture_and_the_pointer_on_its_own_rows() {
+    let kitty = "kitty(0.51.1)";
+    for (version, sizes) in [
+        (kitty, &[(10, 14)][..]),
+        // The lines take a row each at ten columns, and two before that.
+        (kitty, &[(5, 8), (10, 8)]),
+        ("ghostty 1.4.0", &[(10, 30)]),
+    ] {
+        let mut shown = Shown::named(version);
+        for &(columns, rows) in sizes {
+            shown.resize(columns, rows);
+            shown.draw();
+        }
+        let rows = sizes[sizes.len() - 1].1;
+        let placed = |shown: &Shown, when: String| {
+            let text = shown.screen.visible();
+            let top = text.iter().position(|line| line == "~one").expect("the footer");
+            let case = format!("{version} {sizes:?}, {when}: {text:#?}");
+            assert_eq!(
+                shown.screen.picture_rows(),
+                [isize::try_from(top + 1).expect("row")],
+                "{case}"
+            );
+            assert_eq!(shown.terminal.top_row().map(usize::from), Some(top), "{case}");
+            top
+        };
+        // The row is known with the answer to the first frame, and the next one has the picture.
+        shown.draw();
+        assert!(placed(&shown, "drawn".to_owned()) + 3 < usize::from(rows), "above the foot");
+        for printed in 1..8 {
+            // The picture moves along in the same write, also where no frame comes between two.
+            shown.write(&["item"]);
+            placed(&shown, format!("{printed} printed"));
+            if printed % 3 == 0 {
+                shown.draw();
+                placed(&shown, format!("{printed} printed, drawn"));
+            }
+        }
+    }
+}
+
+/// Ghostty keeps the pictures of each screen apart, and those of the alternate one until it is left.
+#[test]
+fn a_menu_in_ghostty_has_its_picture_and_the_footer_gets_its_own_back() {
+    let mut shown = Shown::named("ghostty 1.4.0");
+    let cancel = AtomicBool::new(false);
+    shown.terminal.set_footer_rows(8, &cancel).expect("menu");
+    shown.draw();
+    assert!(shown.screen.shows_alternate());
+    assert_eq!(shown.screen.picture_rows(), [1], "the menu's");
+
+    shown.write(&["printed"]);
+    assert_eq!(shown.screen.picture_rows(), [1], "the line waits");
+    shown.terminal.pass_time_for_test(1_000);
+    assert!(shown.terminal.held_lines_are_due() && shown.terminal.print_held_lines());
+    let output = shown.terminal.take_output(usize::MAX).expect("output");
+    assert!(count(&output, b"\x1b[?2026h") == 1 && count(&output, b"\x1b[?2026l") == 0, "open");
+    shown.screen.apply(&output);
+    shown.draw();
+    assert_eq!(shown.screen.picture_rows(), [1], "sent again");
+
+    shown.terminal.set_footer_rows(3, &cancel).expect("closed");
+    shown.drain();
+    assert_eq!(shown.screen.picture_rows(), [0_isize; 0], "none is left on the main screen");
+    shown.draw();
+    assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "the footer's");
+    assert_eq!(shown.screen.text().iter().filter(|line| *line == "printed").count(), 1);
 }

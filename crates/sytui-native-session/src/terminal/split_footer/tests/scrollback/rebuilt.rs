@@ -389,7 +389,7 @@ fn a_ghostty_that_is_short_again_after_a_print_has_no_blank_rows_in_its_scrollba
     for told in [false, true] {
         for count in [1, 3] {
             let mut inline = Inline::new(false, 0, Emulated::Ghostty);
-            inline.set_rows(8);
+            inline.grow(8);
             inline.resize(COLUMNS, 8);
             inline.paint(8, None);
             inline.resize(COLUMNS, 24);
@@ -417,7 +417,7 @@ fn frames_on_a_screen_too_short_for_the_footer_leave_no_copies() {
         for caret in [None, Some(7)] {
             let mut inline = Inline::new(false, 0, terminal);
             inline.write(2);
-            inline.set_rows(8);
+            inline.grow(8);
             inline.paint(8, caret);
             inline.screen.resize(COLUMNS, 5);
             let before = inline.screen.text().len();

@@ -9,7 +9,7 @@ use super::supported::{direct_placement, push_frees};
 use crate::kitty_delete::KittyDeletePlan;
 use crate::{KittyProbeCapabilities, TerminalTextGeometryCapabilities};
 
-/// What to write around a scroll so that the images end up where they were.
+/// What to write around a scroll so that the images end up where their rows do.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KittyScrollGuard {
     /// Takes every placement off the screen. The terminal keeps the images.
@@ -21,7 +21,8 @@ pub struct KittyScrollGuard {
 impl KittyFrameBridge {
     /// The bytes around a scroll of rows that hold images. Terminals move a placement with a line
     /// feed but not with inserted lines, and cut one that a margin crosses, so none is left to
-    /// scroll. Empty where placeholder cells carry the images: they scroll as text.
+    /// scroll. Empty where placeholder cells carry the images: they scroll as text. The rows end up
+    /// `down` rows further down than the images were placed for.
     ///
     /// # Errors
     ///
@@ -31,6 +32,7 @@ impl KittyFrameBridge {
         &self,
         geometry: &TerminalTextGeometryCapabilities,
         graphics: &KittyProbeCapabilities,
+        down: u16,
     ) -> Result<KittyScrollGuard, KittyFramePlanError> {
         if self.placement_mode.is_placeholder() || self.placement_tokens.is_empty() {
             return Ok(KittyScrollGuard::default());
@@ -53,7 +55,9 @@ impl KittyFrameBridge {
             let delete = KittyDeletePlan::for_placement(*token)
                 .map_err(|error| invalid(error.to_string()))?;
             push_frees(&delete.commands().cloned().collect::<Vec<_>>(), &mut before)?;
-            after.push_graphics(absolute_cursor_position(result.footprint)?);
+            let mut footprint = result.footprint;
+            footprint.y += i32::from(down);
+            after.push_graphics(absolute_cursor_position(footprint)?);
             after
                 .push_command(&direct_placement(*token, *result, geometry, graphics)?)
                 .map_err(|error| invalid(error.to_string()))?;

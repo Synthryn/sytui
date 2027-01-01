@@ -135,6 +135,7 @@ impl SplitFooter {
     /// The footer is on a screen of `size` now.
     pub(super) fn place(&mut self, size: (u16, u16)) {
         self.placed = Some(size);
+        self.top_row.forget();
         self.lost = false;
         self.cursor_above = 0;
         self.check.note_new_rows();
@@ -148,7 +149,7 @@ impl SplitFooter {
         self.lose_rest(size);
         self.since.add(size);
         if let Some(overlay) = &mut self.overlay {
-            // tmux gives the main screen the new size when it shows it again.
+            // tmux gives the main screen the new size when it shows it again, any other at once.
             overlay.main.resized(size);
             return;
         }

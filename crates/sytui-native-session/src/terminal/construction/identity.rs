@@ -1,8 +1,6 @@
 //! Who the terminal is and which colours it draws with: the questions and what their answers change.
 
-use sytui_terminal::{
-    ALTERNATE_SCREEN_QUERY, DEFAULT_COLORS_QUERY, GraphicsQuestions, IdentityQuestions,
-};
+use sytui_terminal::{DEFAULT_COLORS_QUERY, GraphicsQuestions, IdentityQuestions};
 
 use super::{
     Arc, BindingError, BindingResult, DEVICE_ATTRIBUTES_QUERY, KittyFrameEnvelope,
@@ -80,11 +78,15 @@ impl NativeTerminal {
     /// Ask tmux whether it shows an alternate screen at all, which its configuration decides: a
     /// split footer draws its menus there.
     pub(in crate::terminal) fn ask_for_overlays(&mut self) -> BindingResult<()> {
-        if !self.split_footer.as_mut().is_some_and(SplitFooter::take_overlay_question) {
+        let (columns, rows) = self.live_dimensions();
+        // The question needs three rows and columns to tell by.
+        if columns.min(rows) < 3
+            || !self.split_footer.as_mut().is_some_and(SplitFooter::take_overlay_question)
+        {
             return Ok(());
         }
-        let envelope =
-            KittyFrameEnvelope::new([ALTERNATE_SCREEN_QUERY, DEVICE_ATTRIBUTES_QUERY].concat());
+        let question = self.identity.ask_alternate_screen();
+        let envelope = KittyFrameEnvelope::new([question, DEVICE_ATTRIBUTES_QUERY].concat());
         let cancel = Arc::clone(&self.cancel);
         self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
         self.track_da1(None);
@@ -106,7 +108,7 @@ impl NativeTerminal {
 
     /// Take in an answer about the terminal itself; returns whether it was one.
     pub(super) fn take_identity_answer(&mut self, record: &TerminalInputEvent) -> bool {
-        self.take_footer_size(record)
+        (!self.answers_cursor_probe(record) && self.take_footer_size(record))
             || self.take_configured_background(record)
             || self.identity.observe(record)
     }

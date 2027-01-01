@@ -26,13 +26,17 @@ pub(crate) fn answer(terminal: &mut NativeTerminal, version: &str) {
     }
 }
 
-/// Give tmux's answer that it shows an alternate screen.
+/// Ask tmux for its alternate screen, and give the answer of one that has it.
 fn answer_alternate_screen(terminal: &mut NativeTerminal) {
-    for record in sytui_terminal::InputParser::new().feed(b"\x1b[?1049;1$y", 1).events {
-        assert!(terminal.identity.observe(&record), "a mode answer");
-    }
-    assert!(terminal.identity.has_alternate_screen());
     assert!(terminal.split_footer.as_mut().expect("footer").take_overlay_question());
+    for (cursor, has) in [("\x1b[3;3R", false), ("\x1b[2;2R", true)] {
+        let question = terminal.identity.ask_alternate_screen();
+        assert!(question.ends_with(b"\x1b[?2026l"), "{question:?}");
+        for record in sytui_terminal::InputParser::new().feed(cursor.as_bytes(), 1).events {
+            assert!(terminal.identity.observe(&record), "a cursor answer");
+        }
+        assert_eq!(terminal.identity.has_alternate_screen(), has);
+    }
 }
 
 fn text(output: Vec<u8>) -> String {
@@ -72,11 +76,11 @@ mod split_footer {
         let mut terminal =
             footer(SplitFooterSettings { rows: ROWS, anchor_cursor: true, ..Default::default() });
         assert!(!first_write(&mut terminal).contains("\x1b[9999B"));
-        assert_eq!(terminal.pointer_row_offset(), None, "its screen row is unknown");
+        assert_eq!(terminal.top_row(), None, "its screen row is unknown");
 
         let rows = vec!["row".to_owned(); 5];
         terminal.write_above(&rows, &AtomicBool::new(false)).expect("write above");
-        assert_eq!(terminal.pointer_row_offset(), Some(5), "pushed to the foot");
+        assert_eq!(terminal.top_row(), Some(5), "pushed to the foot");
     }
 
     /// A caret drawn as a picture has the cursor on its cell unseen: the frame ends in its address.

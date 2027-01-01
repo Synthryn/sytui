@@ -81,7 +81,7 @@ fn a_height_the_app_never_heard_of_leaves_no_second_footer() {
         for heights in [[24, 24, 24], [24, 20, 24], [16, 24, 24]] {
             let mut inline = Inline::new(false, 24, emulated);
             inline.resize(79, 24);
-            inline.set_rows(8);
+            inline.grow(8);
             inline.paint(8, None);
             print(&mut inline, 30);
             inline.paint(8, None);
@@ -119,7 +119,7 @@ fn a_print_made_for_a_height_before_the_app_is_told_leaves_no_blank_rows() {
     for emulated in [Emulated::Ghostty, Emulated::WezTerm, Emulated::Kitty] {
         let mut inline = Inline::new(false, 24, emulated);
         inline.resize(79, 24);
-        inline.set_rows(8);
+        inline.grow(8);
         inline.paint(8, None);
         print(&mut inline, 30);
         for rows in [16, 12, 9] {
@@ -145,7 +145,7 @@ fn a_kitty_that_gets_as_short_as_its_footer_after_a_print_leaves_no_second_one()
             for lines in 1..=most {
                 let mut inline = Inline::new(false, 24, Emulated::Kitty);
                 inline.resize(79, 24);
-                inline.set_rows(height);
+                inline.grow(height);
                 inline.paint(height, None);
                 inline.write(30);
                 inline.paint(height, None);
@@ -179,7 +179,7 @@ fn a_kitty_that_is_wide_again_before_the_first_write_keeps_every_line() {
             for frame_first in [false, true] {
                 let mut inline = Inline::new(false, 3, Emulated::Kitty);
                 inline.write(12);
-                inline.set_rows(height);
+                inline.grow(height);
                 inline.paint(height, None);
                 inline.resize(narrow, ROWS);
                 inline.screen.resize(COLUMNS, rows);
@@ -240,7 +240,7 @@ fn a_kitty_shorter_than_its_footer_keeps_none_of_it_in_the_scrollback() {
     for (height, rows) in [(8, 5), (10, 4), (9, 8)] {
         let mut inline = Inline::new(false, 3, Emulated::Kitty);
         inline.write(12);
-        inline.set_rows(height);
+        inline.grow(height);
         inline.paint(height, None);
         for _ in 0..3 {
             inline.write(2);
@@ -288,7 +288,7 @@ fn a_ghostty_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
                     loop {
                         let mut inline = Inline::new(false, 3, Emulated::Ghostty);
                         inline.write(12);
-                        inline.set_rows(height);
+                        inline.grow(height);
                         inline.paint(height, caret);
                         let bytes = if print {
                             let lines = [inline.line("item"), inline.line("item")];
@@ -337,7 +337,7 @@ fn a_picture_footer_too_tall_for_a_ghostty_that_got_shorter_adds_no_blank_rows()
         let after = |late_frames: usize| {
             let mut inline = Inline::new(false, 3, Emulated::Ghostty);
             inline.write(12);
-            inline.set_rows(8);
+            inline.grow(8);
             inline.paint_blank(caret);
             inline.screen.resize(COLUMNS, 5);
             for _ in 0..late_frames {
@@ -362,7 +362,7 @@ fn a_ghostty_that_gets_shorter_while_it_reads_a_frame_of_pictures_keeps_every_li
             loop {
                 let mut inline = Inline::new(false, 3, Emulated::Ghostty);
                 inline.write(12);
-                inline.set_rows(height);
+                inline.grow(height);
                 inline.paint_blank(caret);
                 let frame = caret.map_or("\x1b[2J\x1b[H\x1b[?25l".to_owned(), |row| {
                     format!("\x1b[2J\x1b[H\x1b[{};{}H\x1b[?25h", row + 1, inline.caret_column)
@@ -397,7 +397,7 @@ fn a_kitty_that_is_wide_again_untold_keeps_the_lines_it_takes_back() {
             for shrinks in [false, true] {
                 let mut inline = Inline::new(false, 3, Emulated::Kitty);
                 inline.write(12);
-                inline.set_rows(height);
+                inline.grow(height);
                 inline.paint(height, None);
                 inline.resize(narrow, ROWS);
                 inline.write(prints);
@@ -584,7 +584,7 @@ fn a_line_on_blank_rows_above_a_wrapped_ghostty_footer_stays() {
         [(4, 17, 3, 24, 1, 24), (3, 19, 2, 33, 3, COLUMNS)]
     {
         let mut inline = Inline::new(false, 0, Emulated::Ghostty);
-        inline.set_rows(height);
+        inline.grow(height);
         inline.paint(height, None);
         inline.resize(COLUMNS, rows);
         let text = "-".repeat(usize::from(narrow));
@@ -625,7 +625,7 @@ fn a_print_in_a_ghostty_just_tall_enough_for_the_footer_leaves_no_copy_of_it() {
         for count in [1, 5, 11] {
             let mut inline = Inline::new(false, 0, Emulated::Ghostty);
             inline.resize(COLUMNS, 24);
-            inline.set_rows(8);
+            inline.grow(8);
             inline.paint(8, caret);
             inline.write(before);
             inline.paint(8, caret);
@@ -642,5 +642,45 @@ fn a_print_in_a_ghostty_just_tall_enough_for_the_footer_leaves_no_copy_of_it() {
                 inline.check();
             }
         }
+    }
+}
+
+/// Somebody set the width of the terminal device, or a serial line passes no resize on.
+#[test]
+fn a_footer_is_drawn_where_the_terminal_never_has_the_size_of_its_device() {
+    for terminal in [Emulated::Ghostty, Emulated::Kitty, Emulated::WezTerm, Emulated::Tmux] {
+        let mut inline = Inline::new(false, 30, terminal);
+        inline.write(2);
+        inline.paint(3, None);
+        inline.terminal.resize(30, ROWS).expect("resize");
+        inline.width = 30;
+        inline.drain();
+        for _ in 0..40 {
+            inline.pass(50);
+            inline.ask_first();
+            let bytes = inline.frame(3, None);
+            inline.read(&bytes);
+        }
+        inline.assert_one_footer();
+        // It is trusted from then on, and a print asks once more at most.
+        inline.write(2);
+        inline.pass(50);
+        assert!(!inline.frame(3, None).is_empty(), "{terminal:?} draws at once");
+        assert_eq!(inline.terminal.footer_check_due_ms(), None, "{terminal:?} looks no further");
+        assert_eq!(names(&inline.screen), inline.written, "{terminal:?}");
+    }
+}
+
+/// An answer about the last corner of a single column looks like one about a row.
+#[test]
+fn a_print_in_a_ghostty_of_one_column_keeps_nothing_waiting() {
+    let mut inline = Inline::new(false, 3, Emulated::Ghostty);
+    inline.write(2);
+    inline.paint(3, None);
+    inline.resize(1, ROWS);
+    for _ in 0..2 {
+        inline.terminal.write_above(&["x".to_owned()], &AtomicBool::new(false)).expect("print");
+        inline.drain();
+        assert!(!inline.terminal.footer_holds_operation());
     }
 }

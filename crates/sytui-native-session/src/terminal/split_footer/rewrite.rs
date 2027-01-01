@@ -111,6 +111,7 @@ impl SplitFooter {
         self.cursor = Cell::default();
         self.painted.clear();
         self.repaint = true;
+        self.ask_top(&mut out);
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(END_SYNCHRONIZED);
         out

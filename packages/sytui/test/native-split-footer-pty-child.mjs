@@ -8,6 +8,7 @@ import { run, Scrollback, useApp, useRenderContext } from "../dist/index.js";
 // With REPAINT, every footer row changes all the time. With BURST, SIGUSR2 instead logs that many
 // lines and the app goes on. MARKS gives the finished rows shell marks, three of them with no usable
 // exit code. With SHOW_ROWS, the first footer row says how many rows the app is given.
+// With BUTTON, a button that counts its clicks is the last footer row.
 const rows = Number(process.env.FOOTER_ROWS);
 function footer(tick, given) {
   const fill = process.env.REPAINT ? ` ${String(tick % 10).repeat(40)}` : "";
@@ -24,6 +25,10 @@ let suspend = () => undefined;
 let addLate = () => undefined;
 const MARKS = ["prompt", { end: -1 }, { end: null }, { end: 256 }, { end: 0 }];
 const mark = (_item, index) => MARKS[index];
+function Clicks() {
+  const [clicks, setClicks] = useState(0);
+  return h("button", { onClick: () => setClicks((count) => count + 1) }, `clicks ${clicks}`);
+}
 function App() {
   const app = useApp();
   suspend = () => app.suspend();
@@ -47,13 +52,14 @@ function App() {
     h(Scrollback, { items, ...(process.env.MARKS ? { mark } : {}) }, (item) =>
       h("div", { key: item }, item),
     ),
-    h("div", { className: "flex flex-col" }, footer(tick, given)),
+    h("div", { className: "flex flex-col" }, footer(tick, given), process.env.BUTTON && h(Clicks)),
   );
 }
 const app = run(h(App), {
   advanced: {
     interrupts: { jobControl: true },
     screenMode: "split-footer",
+    ...(process.env.BUTTON ? { mouseCapture: "capture" } : {}),
     footerHeight: "auto",
     footerAnchor: process.env.ANCHOR,
     exitFooter: process.env.EXIT_FOOTER,

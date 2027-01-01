@@ -98,9 +98,10 @@ impl NativeTerminal {
         Some(evidence)
     }
 
-    /// Whether frames are drawn with pictures: graphics are proven and the screen admits them.
+    /// Whether frames are drawn with pictures: graphics are proven, the screen admits them, and the row they
+    /// start at is known.
     fn draws_pictures(&self) -> bool {
-        self.places_pictures() && self.renders_kitty_graphics()
+        self.places_pictures() && self.top_row().is_some() && self.renders_kitty_graphics()
     }
 
     /// Whether right-to-left text has to be sent in the order it is to be seen: the terminal draws
@@ -223,9 +224,8 @@ impl NativeTerminal {
     /// decides `pixel:` and `cell:`, and matches the route the host is told.
     pub(crate) fn lays_out_for_pictures(&self) -> bool {
         self.previews_pictures
-            || (self.places_pictures()
-                && (self.renders_kitty_graphics()
-                    || (self.graphics_pending_window() && self.expects_pictures)))
+            || self.draws_pictures()
+            || (self.places_pictures() && self.graphics_pending_window() && self.expects_pictures)
     }
 
     /// Records that a frame left its fallbacks blank: the host repaints when the window ends.
@@ -328,7 +328,7 @@ impl NativeTerminal {
 
     /// Geometry of the layout viewport: the terminal, or the split footer's region of it.
     pub(crate) fn layout_graphics_geometry(&self) -> Option<KittyFrameGeometry> {
-        if !self.places_pictures() {
+        if !self.places_pictures() || self.top_row().is_none() {
             return None;
         }
         let mut geometry = self.trusted_graphics_geometry()?;
