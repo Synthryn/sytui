@@ -3,9 +3,7 @@
 
 use std::{cell::OnceCell, cmp::Ordering};
 
-use sytui_engine::{
-    HalfRows, IdMap, IdSet, LayoutPlacement, LayoutResult, LayoutVisibleChildAnchor,
-};
+use sytui_engine::{HalfRows, IdMap, LayoutPlacement, LayoutResult, LayoutVisibleChildAnchor};
 
 use super::super::{
     NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryScroll, NativeGeometryTarget,
@@ -18,8 +16,8 @@ use super::geometry_patch::{GeometryPatch, anchor_for, anchor_of};
 /// The target bindings of a commit beside those of the geometry it may follow.
 pub(crate) struct BindingEdit<'a> {
     all: &'a [TargetBinding],
-    /// The native nodes whose binding came, went or changed.
-    changed: IdSet<u64>,
+    /// The native nodes whose binding came, went or changed, with the generation bound now.
+    changed: IdMap<u64, Option<u64>>,
     generations: OnceCell<IdMap<u64, u64>>,
 }
 
@@ -27,17 +25,17 @@ impl<'a> BindingEdit<'a> {
     /// `None` when the bindings differ and a node goes by another public name than its native one:
     /// a geometry that follows another names no node anew.
     pub(crate) fn between(before: &[TargetBinding], after: &'a [TargetBinding]) -> Option<Self> {
-        let mut changed = IdSet::default();
+        let mut changed = IdMap::default();
         if !std::ptr::eq(before, after) {
             // The bindings that stay keep their order, and those that came follow them.
             let mut rest = after.iter().peekable();
             for held in before {
                 if rest.next_if_eq(&held).is_none() {
-                    changed.insert(held.native_node);
-                    rest.next_if(|next| next.native_node == held.native_node);
+                    let now = rest.next_if(|next| next.native_node == held.native_node);
+                    changed.insert(held.native_node, now.map(|binding| binding.generation));
                 }
             }
-            changed.extend(rest.map(|binding| binding.native_node));
+            changed.extend(rest.map(|binding| (binding.native_node, Some(binding.generation))));
         }
         if !changed.is_empty()
             && after.iter().any(|binding| binding.public_node != binding.native_node)
@@ -52,6 +50,9 @@ impl<'a> BindingEdit<'a> {
     }
 
     fn binds(&self, node: u64, generation: u64) -> bool {
+        if let Some(bound) = self.changed.get(&node) {
+            return *bound == Some(generation);
+        }
         let generations = self.generations.get_or_init(|| {
             self.all.iter().map(|binding| (binding.native_node, binding.generation)).collect()
         });
@@ -150,7 +151,7 @@ impl NativeInteractionGeometry {
             .iter()
             .zip(&held_regions)
             .map(|(placement, held)| match held {
-                Held::Placed { region } if !bindings.changed.contains(&placement.id) => {
+                Held::Placed { region } if !bindings.changed.contains_key(&placement.id) => {
                     region.is_some()
                 }
                 _ => bindings.binds(placement.id, placement.generation),
