@@ -1,3 +1,6 @@
+//! An ordered map by node id, stored in shared chunks of neighbouring ids: clones are cheap, and two
+//! clones are compared at the cost of what was edited between them.
+
 use std::{collections::BTreeMap, sync::Arc};
 
 use sytui_protocol::NodeId;
@@ -33,6 +36,10 @@ impl<V, C> Chunk<V, C> {
 
     fn position(&self, id: NodeId) -> Result<usize, usize> {
         self.entries.binary_search_by(|(key, _)| key.cmp(&id))
+    }
+
+    fn get(&self, id: NodeId) -> Option<&V> {
+        self.position(id).ok().map(|index| &self.entries[index].1)
     }
 }
 
@@ -73,8 +80,7 @@ impl<V, C> ChunkedMap<V, C> {
     /// The value under `id`.
     #[must_use]
     pub fn get(&self, id: &NodeId) -> Option<&V> {
-        let chunk = self.chunks.get(&chunk_key(*id))?;
-        chunk.position(*id).ok().map(|index| &chunk.entries[index].1)
+        self.chunks.get(&chunk_key(*id))?.get(*id)
     }
 
     /// Whether `id` has a value.
@@ -96,6 +102,47 @@ impl<V, C> ChunkedMap<V, C> {
     /// The chunks in id order.
     pub fn chunks(&self) -> impl Iterator<Item = &Chunk<V, C>> {
         self.chunks.values().map(|chunk| &**chunk)
+    }
+
+    /// Visit each id whose value in `next` differs from the one held here, with the value it has
+    /// there, and return how many entries were compared. Ranges the two maps share are skipped, so
+    /// between clones the cost is that of the edits.
+    pub fn changes_to<'a>(
+        &self,
+        next: &'a Self,
+        mut visit: impl FnMut(NodeId, Option<&'a V>),
+    ) -> usize
+    where
+        V: PartialEq,
+    {
+        let mut compared = 0;
+        let mut kept_ranges = 0;
+        for (key, chunk) in &next.chunks {
+            let held = self.chunks.get(key);
+            kept_ranges += usize::from(held.is_some());
+            if held.is_some_and(|held| Arc::ptr_eq(held, chunk)) {
+                continue;
+            }
+            let held = held.map(|held| &**held);
+            compared += chunk.entries.len();
+            for (id, value) in &chunk.entries {
+                if held.and_then(|held| held.get(*id)) != Some(value) {
+                    visit(*id, Some(value));
+                }
+            }
+            for (id, _) in held.map_or(&[][..], Chunk::entries) {
+                if chunk.get(*id).is_none() {
+                    visit(*id, None);
+                }
+            }
+        }
+        if kept_ranges < self.chunks.len() {
+            for (_, chunk) in self.chunks.iter().filter(|(key, _)| !next.chunks.contains_key(key)) {
+                compared += chunk.entries.len();
+                chunk.entries.iter().for_each(|(id, _)| visit(*id, None));
+            }
+        }
+        compared
     }
 
     /// Remove every entry.
@@ -177,5 +224,39 @@ impl<'a, V, C> IntoIterator for &'a ChunkedMap<V, C> {
 
     fn into_iter(self) -> Self::IntoIter {
         Box::new(self.iter())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(value: u64) -> NodeId {
+        NodeId::new(value).expect("id")
+    }
+
+    fn changes(from: &ChunkedMap<u64>, to: &ChunkedMap<u64>) -> (usize, Vec<(u64, Option<u64>)>) {
+        let mut found = Vec::new();
+        let compared = from.changes_to(to, |id, value| found.push((id.get(), value.copied())));
+        found.sort_unstable();
+        (compared, found)
+    }
+
+    #[test]
+    fn changes_between_clones_cost_the_edited_ranges() {
+        let mut base = ChunkedMap::<u64>::default();
+        for value in 1..=1000 {
+            base.insert(id(value), value);
+        }
+        let mut next = base.clone();
+        assert_eq!(changes(&base, &next), (0, vec![]));
+        next.insert(id(40), 7);
+        next.remove(&id(41));
+        next.insert(id(2000), 2000);
+        let (compared, found) = changes(&base, &next);
+        assert_eq!(found, [(40, Some(7)), (41, None), (2000, Some(2000))]);
+        assert!(compared <= 64, "{compared} entries compared");
+        let (_, back) = changes(&next, &base);
+        assert_eq!(back, [(40, Some(40)), (41, Some(41)), (2000, None)]);
     }
 }

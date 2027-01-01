@@ -19,7 +19,7 @@ use std::sync::atomic::AtomicBool;
 use sytui_terminal::{CLEAR_KEYBOARD_FLAGS, SET_KEYBOARD_FLAGS};
 
 use super::bytes::{self, Cell};
-use super::draw::Change;
+use super::draw::Growth;
 use super::place::Reflow;
 use super::{
     Arc, BEGIN_SYNCHRONIZED, BindingResult, END_SYNCHRONIZED, KittyScrollGuard, NativeTerminal,
@@ -156,14 +156,12 @@ impl SplitFooter {
     pub(super) fn overlays_at(&mut self, size: (u16, u16), rows: u16) -> bool {
         let pressed = self.together.pressed;
         self.together.pressed &= rows == self.settings.rows;
-        let changed = self.together.change;
-        if rows != self.settings.rows {
-            self.together.change =
-                if rows > self.settings.rows { Change::Grew } else { Change::Shrank };
+        if rows < self.settings.rows {
+            self.together.growth = Growth::Unknown;
         }
         let least = if pressed {
             LEAST_PRESSED_GROWTH
-        } else if self.overlay.is_none() && changed == Change::Shrank {
+        } else if self.overlay.is_none() && self.together.growth == Growth::Unknown {
             MOST_BLANK + 1
         } else {
             LEAST_GROWTH
@@ -172,16 +170,16 @@ impl SplitFooter {
         let available = self.overlays == Overlays::Available;
         // Rows it gets back from a screen that is taller again are no menu that opened.
         let jumps = after >= before.max(self.cut).saturating_add(least);
-        match &self.overlay {
-            Some(overlay) => {
-                available
-                    && after > overlay.main.height(size.1)
-                    && (jumps
-                        || after <= overlay.peak.min(size.1)
-                        || (overlay.growths < MOST_GROWTHS && !overlay.small))
-            }
-            None => jumps && available && self.at_bottom && self.stands(size),
+        let Some(overlay) = &self.overlay else {
+            return jumps && available && self.at_bottom && self.stands(size);
+        };
+        let stays = jumps
+            || after <= overlay.peak.min(size.1)
+            || (overlay.growths < MOST_GROWTHS && !overlay.small);
+        if !stays {
+            self.together.growth = Growth::Steps;
         }
+        stays && available && after > overlay.main.height(size.1)
     }
 
     /// The footer gets `rows` rows after `previous` on a screen of `screen_rows`. What it had before that became
@@ -268,7 +266,7 @@ impl SplitFooter {
         let rows = self.settings.rows;
         let mut main = *overlay.main;
         main.together.pressed = self.together.pressed;
-        main.together.change = self.together.change;
+        main.together.growth = self.together.growth;
         *self = Self {
             recent: Arc::clone(&self.recent),
             background: std::mem::take(&mut self.background),

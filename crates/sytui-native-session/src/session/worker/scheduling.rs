@@ -218,9 +218,8 @@ fn pick_work(
             })
             .and_then(|index| guard.work.remove(index))
     } else {
-        // Only the first commit waits for the startup answers, and only briefly: the host reads
-        // no further input while a key waits for a commit, so an answer behind that key would
-        // never arrive.
+        // Only the first commit waits for the startup answers, and only briefly; the gate ends
+        // the wait when something else the host read is queued behind it.
         let wait_for_graphics = matches!(guard.work.front(), Some(PendingWork::Commit(_)))
             && runtime.terminal.holds_first_frame();
         let gate =

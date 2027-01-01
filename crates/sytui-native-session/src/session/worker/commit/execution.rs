@@ -346,7 +346,7 @@ fn may_be_refused(pending: &PendingCommit, prior: Option<&CommitContext>) -> boo
         || prior.selection.is_some()
         || context.selection.is_some()
         || pending.batch.operations().len() > 1
-        || context.style_states.iter().any(|(_, state)| state.active == Some(true))
+        || context.style_states.any_active()
 }
 
 /// The presented engine's last commit is the one whose geometry a text-only commit can share.

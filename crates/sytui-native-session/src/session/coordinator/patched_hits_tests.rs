@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use sytui_engine::{
     Engine, LayoutOverlay, LayoutOverlayAlign, LayoutOverlayRule, LayoutOverlaySide,
-    StyleCacheNodeIdentity, StyleLocalVariantContext, take_visits,
+    StyleCacheNodeIdentity, StyleLocalVariantContext, StyleStates, take_visits,
 };
 use sytui_protocol::{HostHandle, Mutation, PropertyValue};
 
@@ -282,9 +282,11 @@ impl Page {
         });
         let state = |node| StyleLocalVariantContext::new().with_hover(self.hovered == Some(node));
         let states = self.rows.iter().flat_map(|row| [*row, button(*row)]);
-        let states = states.map(|node| (StyleCacheNodeIdentity::new(node, 1), state(node)));
+        let states = states
+            .map(|node| (StyleCacheNodeIdentity::new(node, 1), state(node)))
+            .collect::<Vec<_>>();
         CommitContext {
-            style_states: Arc::new(states.collect()),
+            style_states: Arc::new(StyleStates::from_evidence(&states).expect("states")),
             columns: COLUMNS,
             rows: ROWS,
             target_bindings: Arc::new([LIST, MENU].into_iter().chain(nodes).map(binding).collect()),

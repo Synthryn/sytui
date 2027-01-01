@@ -256,24 +256,28 @@ fn a_reply_that_grows_by_a_few_rows_at_a_time_can_be_scrolled_to() {
 fn a_menu_of_any_size_leaves_three_blank_rows_at_most() {
     for terminal in APART {
         for (key, lines) in [(None, 0), (None, 1), (Some(b"/"), 0), (Some(b"/"), 1)] {
-            for growth in 1..=8 {
+            // The footer may have grown by a row before, as it does when an app starts.
+            for (before, growth) in
+                [3, 4].into_iter().flat_map(|rows| (1..=8).map(move |by| (rows, by)))
+            {
                 let mut inline = app(terminal);
+                show(&mut inline, before);
                 if let Some(key) = key {
                     press(&mut inline, key);
                 }
-                show(&mut inline, 3 + growth);
+                show(&mut inline, before + growth);
                 if lines > 0 {
                     inline.write(lines);
-                    inline.paint(3 + growth, None);
+                    inline.paint(before + growth, None);
                 }
-                show(&mut inline, 3);
+                show(&mut inline, before);
                 inline.check();
                 let text = inline.screen.text();
                 let foot = text.iter().position(|line| line.starts_with(FOOTER)).expect("footer");
                 let blank = text[..foot].iter().rev().take_while(|line| line.is_empty()).count();
                 assert!(
                     blank <= 3,
-                    "{terminal:?}, {growth} rows, {key:?}, {lines} lines: {text:#?}"
+                    "{terminal:?}, {before} and {growth} rows, {key:?}, {lines} lines: {text:#?}"
                 );
             }
         }

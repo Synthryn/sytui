@@ -9,10 +9,6 @@ use super::{
     StyleCatalog, StyleProgram, StyleProgramId, StyleTheme,
 };
 
-fn exiting(node: &crate::node::RetainedNode) -> bool {
-    node.properties.contains_key("data-exiting")
-}
-
 impl Default for EngineState {
     fn default() -> Self {
         Self::new(Limits::default(), crate::MAX_LAYOUT_NODES)
@@ -97,8 +93,7 @@ impl Engine {
     #[must_use]
     pub fn settled_exits(&self) -> Vec<NodeId> {
         let motion = &self.state.program_eval.motion;
-        let exiting = self.state.nodes.iter().filter(|(_, node)| exiting(node));
-        exiting.map(|(id, _)| *id).filter(|id| !motion.transitioning(*id)).collect()
+        self.state.exiting.iter().copied().filter(|id| !motion.transitioning(*id)).collect()
     }
 
     /// Say whether frames are drawn as cells, which paces fades and loops down.
@@ -113,7 +108,7 @@ impl Engine {
     pub fn motion_wake_delay_micros(&self, visible: impl Fn(NodeId) -> bool) -> Option<u64> {
         let scroll = self.state.scroll_feel.wake_delay_micros();
         // A box waiting to be removed keeps its clock wherever it is.
-        let seen = |id| visible(id) || self.state.nodes.get(&id).is_some_and(|node| exiting(node));
+        let seen = |id| visible(id) || self.state.exiting.contains(&id);
         match (self.state.program_eval.motion.wake_delay(seen), scroll) {
             (Some(style), Some(scroll)) => Some(style.min(scroll)),
             (style, scroll) => style.or(scroll),
@@ -296,6 +291,7 @@ impl EngineState {
             roots: Vec::new(),
             detached: BTreeSet::new(),
             hit_test: HitTestIndex::with_max_regions(max_hit_regions),
+            unhittable: Vec::new(),
             intrinsic_measurements: IntrinsicMeasurementCache::unvalidated(
                 IntrinsicMeasurementLimits::default(),
             ),
@@ -324,13 +320,13 @@ impl EngineState {
             scroll_feel: crate::ScrollFeel::default(),
             scroll_origins: BTreeMap::new(),
             scroll_links: std::collections::BTreeSet::new(),
+            exiting: std::collections::BTreeSet::new(),
             #[cfg(feature = "unsent-mutations")]
             style_compiler: crate::canonical_style_catalog()
                 .ok()
                 .map(StyleDynamicClassCompiler::new),
             style_cache_context: StyleCacheContext::new(),
             style_evidence: super::style_evidence::StyleEvidence::default(),
-            style_state_source: None,
             style_context_changed: false,
             style_state_changed: false,
             hit_style_revision: 0,

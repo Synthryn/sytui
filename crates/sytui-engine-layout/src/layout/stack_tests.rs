@@ -363,6 +363,32 @@ fn stacked_columns_solve_like_columns_without_stacks() {
     assert!(runs > steps / 4, "{runs} runs copied whole in {steps} steps");
 }
 
+/// A box that clips what is in it, as a code block does: boxes past its edge, a positioned box, a
+/// clip in the clip and a part that is not shown.
+fn clipping_box(rng: &mut Rng, ids: &mut u64, depth: u32) -> LayoutNode {
+    *ids += 1;
+    let mut clipping = LayoutNode::new(*ids);
+    clipping.overflow_x = Some(LayoutOverflow::Hidden);
+    clipping.overflow_y = Some(LayoutOverflow::Hidden);
+    clipping.height = LayoutLength::fixed(1 + rng.below(16));
+    clipping.padding.top = rng.below(2);
+    if rng.chance(40) {
+        clipping.position = LayoutPosition::Relative;
+    }
+    for _ in 0..=rng.below(4) {
+        let mut inside = child(rng, ids, 20);
+        match rng.below(8) {
+            0 => inside.display = LayoutDisplay::None,
+            1 => inside.position = LayoutPosition::Absolute,
+            2 if depth > 0 => inside = clipping_box(rng, ids, depth - 1),
+            _ => {}
+        }
+        inside.flex_shrink = 0;
+        clipping.push_child(inside);
+    }
+    clipping
+}
+
 /// Scrolls the root and the column of `scene` to random rows.
 fn scroll(scene: &mut Scene, rng: &mut Rng) -> [LayoutScrollIntent; 2] {
     scene.request.root.scroll.rows = rng.below(30);
@@ -380,6 +406,14 @@ fn scrolled_columns_solve_like_fresh_ones() {
         let mut scene = build(&mut rng);
         // A reversed column begins at its end, which only a column nobody scrolled does.
         scene.column().reverse = false;
+        for _ in 0..rng.below(5) {
+            let mut ids = scene.next_id;
+            let clipping = clipping_box(&mut rng, &mut ids, 2);
+            scene.next_id = ids;
+            let column = scene.column();
+            let at = rng.index(column.children.len());
+            column.children.insert(at, Rc::new(clipping));
+        }
         let mut cache = LayoutCache::new();
         for step in 0..16 {
             let mut dirty = Vec::new();
@@ -407,14 +441,26 @@ fn scrolled_columns_solve_like_fresh_ones() {
 }
 
 #[test]
-fn a_scrolled_list_moves_its_rows_in_one_run() {
+fn a_scrolled_list_moves_its_rows_in_one_run_past_those_that_clip() {
     let mut list = LayoutNode::new(COLUMN);
     list.height = LayoutLength::fixed(10);
     list.overflow_y = Some(LayoutOverflow::Scroll);
     for id in 10..50 {
         let mut row = LayoutNode::new(id);
         row.height = LayoutLength::fixed(2);
-        row.intrinsic = Some(LayoutSize { width: 4, height: 2 });
+        if id % 5 == 0 {
+            let mut clipping = LayoutNode::new(100 + id);
+            clipping.height = LayoutLength::fixed(2);
+            clipping.flex_shrink = 0;
+            clipping.overflow_y = Some(LayoutOverflow::Hidden);
+            let mut inside = LayoutNode::new(200 + id);
+            inside.intrinsic = Some(LayoutSize { width: 4, height: 9 });
+            inside.flex_shrink = 0;
+            clipping.push_child(inside);
+            row.push_child(clipping);
+        } else {
+            row.intrinsic = Some(LayoutSize { width: 4, height: 2 });
+        }
         list.push_child(row);
     }
     let mut root = LayoutNode::new(1);

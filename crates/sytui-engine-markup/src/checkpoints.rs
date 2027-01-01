@@ -15,6 +15,19 @@ pub(crate) struct Checkpoint {
     pub(crate) parser: (ParseState, ScopeStack),
 }
 
+impl Checkpoint {
+    pub(crate) fn new(line: usize, byte: usize, parser: &(ParseState, ScopeStack)) -> Self {
+        Self { line, byte, parser: parser.clone() }
+    }
+}
+
+/// What one highlight passed on its way: states in line order, and the one at its last line.
+#[derive(Default)]
+pub(crate) struct Passed {
+    pub(crate) points: Vec<Checkpoint>,
+    pub(crate) tail: Option<Checkpoint>,
+}
+
 struct Entry {
     language: String,
     code: String,
@@ -36,8 +49,7 @@ impl CheckpointCache {
     /// The latest checkpoint at or before line `first_line` that is still valid for `code`.
     ///
     /// Makes the entry for `language` current: points past the first byte where `code` differs
-    /// from what they were taken from are dropped, and later [`Self::remember`] calls belong to
-    /// `code`.
+    /// from what they were taken from are dropped.
     pub(crate) fn resume(
         &mut self,
         language: &str,
@@ -76,11 +88,7 @@ impl CheckpointCache {
         let reaches = |point: &&Checkpoint| point.line <= first_line;
         let best = entry.points.iter().rev().find(reaches);
         let best = best.into_iter().chain(entry.tail.iter().filter(reaches));
-        let best = best.max_by_key(|point| point.line).map(|point| Checkpoint {
-            line: point.line,
-            byte: point.byte,
-            parser: point.parser.clone(),
-        });
+        let best = best.max_by_key(|point| point.line).cloned();
         self.entries.push(entry);
         if self.entries.len() > ENTRIES {
             self.entries.remove(0);
@@ -88,22 +96,19 @@ impl CheckpointCache {
         best
     }
 
-    /// Remember the parser state at the start of the last line of the current entry.
-    pub(crate) fn remember_tail(
-        &mut self,
-        line: usize,
-        byte: usize,
-        parser: &(ParseState, ScopeStack),
-    ) {
-        let Some(entry) = self.entries.last_mut() else { return };
-        entry.tail = Some(Checkpoint { line, byte, parser: parser.clone() });
-    }
-
-    /// Remember the parser state at the start of `line` for the current entry.
-    pub(crate) fn remember(&mut self, line: usize, byte: usize, parser: &(ParseState, ScopeStack)) {
-        let Some(entry) = self.entries.last_mut() else { return };
-        if entry.points.last().is_none_or(|last| last.line < line) {
-            entry.points.push(Checkpoint { line, byte, parser: parser.clone() });
+    /// Keeps what highlighting `code` passed, unless its entry was dropped in the meantime.
+    pub(crate) fn record(&mut self, language: &str, code: &str, passed: Passed) {
+        let mut newest_first = self.entries.iter_mut().rev();
+        let Some(entry) = newest_first.find(|e| e.language == language && e.code == code) else {
+            return;
+        };
+        for point in passed.points {
+            if entry.points.last().is_none_or(|last| last.line < point.line) {
+                entry.points.push(point);
+            }
+        }
+        if passed.tail.is_some() {
+            entry.tail = passed.tail;
         }
     }
 }

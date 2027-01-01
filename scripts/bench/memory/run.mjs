@@ -5,11 +5,12 @@
  * rise is memory somebody still holds.
  *
  * usage: node scripts/bench/memory/run.mjs [--route cell|kitty] [--tours N] [--pages 7,8]
- *          [--rows-only | --soak-only] [--json FILE]
+ *          [--rows-only | --soak-only | --spinner-only] [--json FILE]
  *
  * The soak tours showcase pages, ten events on each: a click, pointer moves and Tab presses. It samples
  * after every tour, on the same page, and judges the second half, when the caches are full. The row
- * cost is the difference between two lists of mounted rows.
+ * cost is the difference between two lists of mounted rows. The spinner measure runs only when asked
+ * for: it prints what an app that only waits takes over its first minute, and judges nothing.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,6 +27,7 @@ const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const GEOMETRY = { cols: 150, rows: 45, cellPixelWidth: 9, cellPixelHeight: 19 };
 const ROWS = [200, 1200];
 const EVENTS_PER_PAGE = 10;
+const SPINNER_SECONDS = [2, 5, 10, 20, 30, 45, 60];
 
 const lines = (file) => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : []);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -40,7 +42,7 @@ function soakEvent(index, pages) {
   return turn < 7 ? `\x1b[<35;${40 + turn * 12};${8 + turn * 4}M` : "\t";
 }
 
-async function start({ command, route, env, dir }) {
+async function start({ command, route, env, dir, settleMs = 20_000 }) {
   const heapFile = join(dir, "heap");
   const mallocFile = join(dir, "malloc");
   for (const file of [heapFile, mallocFile]) rmSync(file, { force: true });
@@ -93,7 +95,7 @@ async function start({ command, route, env, dir }) {
       await pause(50);
     }
   };
-  await settle(1000, 20_000);
+  await settle(1000, settleMs);
   return { terminal, settle, sample, stop: () => terminal.kill("SIGKILL") };
 }
 
@@ -127,6 +129,26 @@ async function rows({ route, dir }) {
   return samples;
 }
 
+/** `resident` is read before the collection, as a process monitor sees the app. */
+async function spinner({ route, dir }) {
+  const command = ["scripts/bench/pty-latency/fixtures/spinner.mjs"];
+  const began = performance.now();
+  // A spinner never falls silent, so the start must not wait for that.
+  const app = await start({ command, route, dir, settleMs: 1000 });
+  const samples = [];
+  try {
+    for (const seconds of SPINNER_SECONDS) {
+      await pause(seconds * 1000 - (performance.now() - began));
+      const status = readFileSync(`/proc/${app.terminal.pid}/status`, "utf8");
+      const resident = Number(/^VmRSS:\s+(\d+)/mu.exec(status)?.[1]) * 1024;
+      samples.push({ seconds, resident, ...(await app.sample()) });
+    }
+  } finally {
+    app.stop();
+  }
+  return samples;
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -135,6 +157,7 @@ async function main() {
       pages: { type: "string", default: "7,8,9,10,13,14,15" },
       "rows-only": { type: "boolean", default: false },
       "soak-only": { type: "boolean", default: false },
+      "spinner-only": { type: "boolean", default: false },
       json: { type: "string" },
     },
   });
@@ -153,6 +176,12 @@ async function main() {
       { encoding: "utf8" },
     );
     if (built.status !== 0) throw new Error(`cc failed: ${built.stderr}`);
+    if (values["spinner-only"]) {
+      result.spinner = await spinner({ route, dir });
+      for (const sample of result.spinner) process.stdout.write(`${JSON.stringify(sample)}\n`);
+      if (values.json !== undefined) writeFileSync(values.json, JSON.stringify(result, null, 2));
+      return;
+    }
     if (!values["soak-only"]) {
       result.rows = await rows({ route, dir });
       result.bytesPerRow = rowCost(result.rows);

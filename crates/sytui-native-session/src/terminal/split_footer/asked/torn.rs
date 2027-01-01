@@ -168,7 +168,9 @@ impl SplitFooter {
             self.stand_as((size.0, left));
         }
         self.check.widths = self.painted.iter().map(PaintedRow::written).collect();
-        if left < height && let Some(width) = self.check.widths.last_mut() {
+        if left < height
+            && let Some(width) = self.check.widths.last_mut()
+        {
             // More than one of the frame's rows were drawn on it.
             *width = size.0;
         }
