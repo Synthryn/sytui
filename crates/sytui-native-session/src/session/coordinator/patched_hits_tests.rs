@@ -1,10 +1,11 @@
 //! A commit that patches the hit regions of the one before answers every cell as one that builds
 //! them all again.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use sytui_engine::{
-    Engine, LayoutOverlay, LayoutOverlayAlign, LayoutOverlayRule, LayoutOverlaySide, take_visits,
+    Engine, LayoutOverlay, LayoutOverlayAlign, LayoutOverlayRule, LayoutOverlaySide,
+    StyleCacheNodeIdentity, StyleLocalVariantContext, take_visits,
 };
 use sytui_protocol::{HostHandle, Mutation, PropertyValue};
 
@@ -50,6 +51,59 @@ const fn label(row: u64) -> u64 {
     row + 3
 }
 
+/// What hovering a button or a row can change. The first two only paint.
+const HOVERS: [(&str, &str); 14] = [
+    ("background-color", "red"),
+    ("color", "blue"),
+    ("min-width", "56px"),
+    ("padding-left", "16px"),
+    ("margin-left", "24px"),
+    ("visibility", "hidden"),
+    ("pointer-events", "none"),
+    ("display", "none"),
+    ("position", "relative"),
+    ("z-index", "5"),
+    ("opacity", "0.5"),
+    ("overflow", "hidden"),
+    ("translate", "16px 0"),
+    ("order", "-1"),
+];
+
+/// The record of a class that sets `property` while its element is hovered.
+fn hover_program(id: usize, (property, value): (&str, &str)) -> Vec<u8> {
+    let number = |packet: &mut Vec<u8>, value: usize| {
+        packet.extend(u32::try_from(value).expect("small number").to_le_bytes());
+    };
+    let word = |packet: &mut Vec<u8>, value: &str| {
+        number(packet, value.len());
+        packet.extend(value.bytes());
+    };
+    let mut packet = b"SYTP\x00\x00\x04\x00".to_vec();
+    number(&mut packet, id);
+    word(&mut packet, "class");
+    word(&mut packet, &format!("hover:{property}"));
+    number(&mut packet, 1);
+    word(&mut packet, property);
+    word(&mut packet, value);
+    packet.push(0);
+    word(&mut packet, "utilities");
+    // The specificity and the order of the rule.
+    for part in [0, 2, 0, id] {
+        number(&mut packet, part);
+    }
+    packet.push(3);
+    word(&mut packet, "hover");
+    word(&mut packet, "self");
+    packet.push(0);
+    // No filter and no custom properties.
+    number(&mut packet, 0);
+    number(&mut packet, 0);
+    word(&mut packet, "tailwindcss@4.3.5");
+    word(&mut packet, "test");
+    word(&mut packet, ".hover:hover");
+    packet
+}
+
 struct Page {
     random: Random,
     engine: Engine,
@@ -63,6 +117,9 @@ struct Page {
     rows: Vec<u64>,
     next_node: u64,
     menu_at: Option<u64>,
+    hovered: Option<u64>,
+    /// The buttons and rows by the index of what hovering them changes.
+    hovers: BTreeMap<u64, usize>,
 }
 
 impl Page {
@@ -81,9 +138,14 @@ impl Page {
             rows: Vec::new(),
             next_node: 10,
             menu_at: None,
+            hovered: None,
+            hovers: BTreeMap::new(),
         };
         let mut operations = vec![
             Mutation::CreateRoot { handle: handle(1) },
+            Mutation::RegisterPrograms {
+                packets: (1..).zip(HOVERS).map(|(id, hover)| hover_program(id, hover)).collect(),
+            },
             style(1, "direction", PropertyValue::Text(text("column"))),
             Mutation::CreateView { handle: handle(LIST), parent: handle(1) },
             style(LIST, "height", PropertyValue::Integer(7)),
@@ -109,7 +171,14 @@ impl Page {
         let slop = [16, 24, 48, 64][self.random.below(4)];
         // A row that scrolls by itself is anchored to what it shows, as long as it is in view.
         let overflow = ["visible", "scroll"][self.random.below(2)];
-        vec![
+        let hovers = [row, button(row)].map(|node| (node, self.random.below(HOVERS.len())));
+        self.hovers.extend(hovers);
+        let attached = hovers.map(|(node, hover)| Mutation::AttachPrograms {
+            handle: handle(node),
+            program_ids: vec![u32::try_from(hover + 1).expect("small number")],
+            theme_scope_id: 0,
+        });
+        let mut operations = vec![
             Mutation::CreateView { handle: handle(row), parent: handle(LIST) },
             style(row, "direction", PropertyValue::Text(text("row"))),
             style(row, "height", PropertyValue::Integer(height)),
@@ -130,7 +199,19 @@ impl Page {
                 parent: handle(row),
                 text: text("label"),
             },
-        ]
+        ];
+        operations.extend(attached);
+        operations
+    }
+
+    /// The pointer goes to `node`: as a control does, both nodes say so in a property too.
+    fn hover(&mut self, node: Option<u64>) -> Vec<Mutation> {
+        let name = || text("data-hovered");
+        let left = std::mem::replace(&mut self.hovered, node)
+            .map(|node| Mutation::RemoveProperty { handle: handle(node), name: name() });
+        let value = || PropertyValue::Text(text("true"));
+        let entered = node.map(|node| property(node, "data-hovered", value()));
+        left.into_iter().chain(entered).collect()
     }
 
     /// One change of a page in use: mostly typing and scrolling, sometimes more.
@@ -140,7 +221,7 @@ impl Page {
             return Vec::new();
         }
         let Some(row) = self.random.pick(&self.rows) else { return self.added_row() };
-        match self.random.below(12) {
+        match self.random.below(18) {
             0..5 => {
                 let typed = "typed text".get(..self.random.below(10)).unwrap_or_default();
                 vec![
@@ -159,11 +240,22 @@ impl Page {
                 if self.menu_at == Some(row) {
                     self.menu_at = None;
                 }
+                if self.hovered.is_some_and(|node| (row..row + PARTS).contains(&node)) {
+                    self.hovered = None;
+                }
                 vec![Mutation::Delete { handle: handle(row) }]
             }
             10 => {
                 self.menu_at = Some(row);
                 Vec::new()
+            }
+            11 => {
+                let slop = [0, 32, 80][self.random.below(3)];
+                vec![property(button(row), "hitSlop", PropertyValue::Integer(slop))]
+            }
+            12..17 => {
+                let over = [None, Some(row), Some(button(row))][self.random.below(3)];
+                self.hover(over)
             }
             _ => {
                 let width = 1 + i64::try_from(self.random.below(8)).expect("small number");
@@ -188,7 +280,11 @@ impl Page {
             };
             LayoutOverlay::placed(90, MENU, MENU, under_the_button, 1)
         });
+        let state = |node| StyleLocalVariantContext::new().with_hover(self.hovered == Some(node));
+        let states = self.rows.iter().flat_map(|row| [*row, button(*row)]);
+        let states = states.map(|node| (StyleCacheNodeIdentity::new(node, 1), state(node)));
         CommitContext {
+            style_states: Arc::new(states.collect()),
             columns: COLUMNS,
             rows: ROWS,
             target_bindings: Arc::new([LIST, MENU].into_iter().chain(nodes).map(binding).collect()),
@@ -287,6 +383,38 @@ fn patched_hit_regions_answer_every_cell_like_rebuilt_ones() {
             patched += u64::from(page.commit(operations));
         }
     }
-    // Most commits of a page in use only type or scroll, and those are patched.
+    // Most commits of a page in use only type, scroll or hover, and those are patched.
     assert!(patched > PAGES * COMMITS / 3, "only {patched} commits were patched");
+}
+
+#[test]
+fn hovering_a_control_builds_no_hit_region_unless_it_changes_what_is_hit() {
+    let mut page = Page::new(1);
+    for _ in 0..COMMITS {
+        let row = page.added_row();
+        page.commit(row);
+    }
+    let mut builds = BTreeMap::new();
+    for (node, hover) in page.hovers.clone() {
+        let entered = page.hover(Some(node));
+        let entered = page.commit(entered);
+        let left = page.hover(None);
+        let left = page.commit(left);
+        builds.entry(HOVERS[hover].0).or_insert((entered, left));
+    }
+    let patched = builds.iter().filter(|(_, patched)| **patched == (true, true));
+    let patched = patched.map(|(hover, _)| *hover).collect::<Vec<_>>();
+    assert_eq!(
+        patched,
+        [
+            "background-color",
+            "color",
+            "margin-left",
+            "min-width",
+            "order",
+            "overflow",
+            "padding-left"
+        ]
+    );
+    assert_eq!(builds.len(), HOVERS.len());
 }
