@@ -607,7 +607,8 @@ export interface NativeSessionHandle {
     readonly nativeRouteGeneration: string;
     readonly resizeGeneration: string;
   }> | null;
-  dispose(): void;
+  /** Ends the session. With `waitMs`, an unfinished shutdown throws after about that long. */
+  dispose(waitMs?: number): void;
   close(): void;
   isDisposed(): boolean;
   /** Select Rust layout preparation before terminal presentation, before the first commit. */

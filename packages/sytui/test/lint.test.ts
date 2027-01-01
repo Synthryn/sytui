@@ -154,7 +154,6 @@ describe("lint plugin", () => {
       "no-control-height",
       "no-inert-tag",
       "no-inert-tag",
-      "text-in-one-line",
       "use-component",
     ]);
   });
@@ -172,6 +171,7 @@ describe("lint plugin", () => {
       `export const a = (
         <div className="flex flex-col gap-2">
           <p>Total: <span>1</span></p>
+          <div>Total: <span>1</span> <b>of 2</b></div>
           <Button className={({ isFocusVisible }) => (isFocusVisible ? "underline" : "")}>Go</Button>
           <Button className={({ defaultClassName }) => \`\${defaultClassName} w-full\`}>Go</Button>
           <Button size="small" className="bg-accent" aria-label="x" />

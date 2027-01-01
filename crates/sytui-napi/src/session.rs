@@ -1,5 +1,7 @@
 //! Node-API wrapper for the shared native session core.
 
+use std::time::Duration;
+
 use napi::bindgen_prelude::Object;
 use napi_derive::napi;
 
@@ -131,10 +133,15 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when bounded worker or terminal cleanup is not
-    /// complete; retry disposal after the reported prerequisite settles.
+    /// complete; retry disposal after the reported prerequisite settles. With
+    /// `wait_ms` it says so after about that long.
     #[napi(catch_unwind)]
-    pub fn dispose(&self) -> napi::Result<()> {
-        self.inner.dispose_handle().map_err(Into::into)
+    pub fn dispose(&self, wait_ms: Option<u32>) -> napi::Result<()> {
+        match wait_ms {
+            Some(wait) => self.inner.dispose_within_handle(Duration::from_millis(wait.into())),
+            None => self.inner.dispose_handle(),
+        }
+        .map_err(Into::into)
     }
 
     /// Reports whether this handle has completed all native disposal cleanup.

@@ -1,62 +1,5 @@
 /** Rules about HTML tags that behave differently from a browser. */
-import {
-  attribute,
-  child,
-  classesOf,
-  classNamesOf,
-  list,
-  nameOf,
-  rule,
-  tagOf,
-  utilityOf,
-  type Node,
-  type Rule,
-} from "./ast.ts";
-
-const STACKS = new Set(
-  "div section header footer nav main article aside form fieldset dialog".split(" "),
-);
-const INLINE = new Set("span a strong em b i u s small mark code kbd label".split(" "));
-const TEXT_EXPRESSIONS = new Set([
-  "Identifier",
-  "MemberExpression",
-  "TemplateLiteral",
-  "BinaryExpression",
-  "Literal",
-]);
-
-const isText = (node: Node): boolean => node.type === "JSXText" && String(node.value).trim() !== "";
-const isInline = (node: Node): boolean =>
-  node.type === "JSXElement" && INLINE.has(tagOf(child(node, "openingElement")) ?? "");
-
-function isPiece(node: Node): boolean {
-  if (isText(node) || isInline(node)) return true;
-  if (node.type !== "JSXExpressionContainer") return false;
-  const expression = child(node, "expression");
-  return (
-    expression !== undefined &&
-    TEXT_EXPRESSIONS.has(expression.type) &&
-    typeof expression.value !== "boolean"
-  );
-}
-
-const textInOneLine = rule("text and inline tags in a block stand under each other", (context) => ({
-  JSXElement(node) {
-    const open = child(node, "openingElement");
-    const tag = tagOf(open);
-    if (open === undefined || tag === undefined || !STACKS.has(tag)) return;
-    const value = classNamesOf(open);
-    const laidOut = /^(?:(?:inline-)?(?:flex|grid)|hidden)$/u;
-    if (value.dynamic || classesOf(value).some((token) => laidOut.test(utilityOf(token)))) return;
-    const pieces = list(node, "children").filter(isPiece);
-    // Two expressions alone may be elements; written text or an inline tag says they are not.
-    if (pieces.length < 2 || !pieces.some((piece) => isText(piece) || isInline(piece))) return;
-    context.report({
-      node: open,
-      message: `<${tag}> puts each piece of text on its own line. For one line use <p>, one template string, or className="flex gap-1"; for lines say "flex flex-col".`,
-    });
-  },
-}));
+import { attribute, child, nameOf, rule, tagOf, type Rule } from "./ast.ts";
 
 const INERT: Readonly<Record<string, string>> = { select: "Select", details: "Disclosure" };
 
@@ -134,7 +77,6 @@ const useComponent = rule("a hand-made control the framework already ships", (co
 }));
 
 export const markupRules: Readonly<Record<string, Rule>> = {
-  "text-in-one-line": textInOneLine,
   "no-inert-tag": noInertTag,
   "use-component": useComponent,
 };

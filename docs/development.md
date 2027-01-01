@@ -139,7 +139,7 @@ shows up in review.
 pnpm --dir web install
 pnpm run docs:build            # checks links and anchors, then builds the site
 pnpm run docs:dev
-pnpm run docs:examples:check   # type-checks the ts/tsx blocks in the guides
+pnpm run docs:examples:check   # type-checks the ts/tsx blocks in the guides, checks the agent skill
 pnpm run docs:reference:check  # environment variables and error codes match the source
 ```
 

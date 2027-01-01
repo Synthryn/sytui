@@ -2,11 +2,17 @@
 // source, so a sample cannot name an export or a prop that does not exist. A block that is a
 // deliberate fragment carries `<!-- docs-example: skip -->` on the last non-blank line before its fence.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+/** The pages of the agent skill, as paths from the repository root. */
+export const SKILL_PAGES = Object.freeze(
+  globSync("skills/**/*.md", { cwd: ROOT })
+    .map((path) => path.replaceAll(sep, "/"))
+    .toSorted(),
+);
 const SKIP_MARKER = "<!-- docs-example: skip -->";
 
 export const DOCUMENTS = Object.freeze([
@@ -25,7 +31,7 @@ export const DOCUMENTS = Object.freeze([
   "docs/guides/from-ink.md",
   "docs/guides/from-web.md",
   "README.md",
-  "skills/sytui/SKILL.md",
+  ...SKILL_PAGES,
 ]);
 
 /** The `ts`/`tsx` fenced blocks of one Markdown source, with the line each starts on. */
@@ -53,26 +59,44 @@ export function extractExamples(markdown) {
 }
 
 /**
- * Compiles the checked examples of `documents` and returns one message per diagnostic, each
- * naming the Markdown file and line. `root` holds the documents and the package source.
+ * Writes the samples of `documents` that are not skipped into `directory`, one file each. Returns
+ * what each file, by its absolute path, came from: the document, the line and the source.
  */
-export function checkExamples(documents = DOCUMENTS, root = ROOT) {
+export function writeExamples(documents, root, directory) {
+  const origins = new Map();
+  for (const document of documents) {
+    const examples = extractExamples(readFileSync(join(root, document), "utf8"));
+    for (const [index, { language, line, skipped, source }] of examples.entries()) {
+      if (skipped) continue;
+      const name = `${document.replaceAll(/[^a-z0-9]+/giu, "-")}-${index + 1}.${language}`;
+      const file = resolve(directory, name);
+      // `export {}` keeps each sample a module, so samples do not share one global scope.
+      writeFileSync(file, `${source}export {};\n`);
+      origins.set(file, { document, line, source });
+    }
+  }
+  return origins;
+}
+
+/** Calls `work` with a directory for samples below `root`, where they find its packages. */
+export function withExampleDirectory(root, work) {
   const cache = join(root, ".cache");
   mkdirSync(cache, { recursive: true });
   const directory = mkdtempSync(join(cache, "docs-examples-"));
   try {
-    const origins = new Map();
-    for (const document of documents) {
-      const examples = extractExamples(readFileSync(join(root, document), "utf8"));
-      for (const [index, example] of examples.entries()) {
-        if (example.skipped) continue;
-        const name = `${document.replaceAll(/[^a-z0-9]+/giu, "-")}-${index + 1}.${example.language}`;
-        const file = join(directory, name);
-        // `export {}` keeps each sample a module, so samples do not share one global scope.
-        writeFileSync(file, `${example.source}export {};\n`);
-        origins.set(resolve(file), { document, line: example.line });
-      }
-    }
+    return work(directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Compiles the checked examples of `documents` and returns one message per diagnostic, each
+ * naming the Markdown file and line. `root` holds the documents and the package source.
+ */
+export function checkExamples(documents = DOCUMENTS, root = ROOT) {
+  return withExampleDirectory(root, (directory) => {
+    const origins = writeExamples(documents, root, directory);
     // Samples that test an app import it from `./app.tsx`; this stands in for the reader's file.
     writeFileSync(
       join(directory, "app.tsx"),
@@ -110,9 +134,7 @@ export function checkExamples(documents = DOCUMENTS, root = ROOT) {
       throw new Error(`the compiler failed outside the samples:\n${unplaced.join("\n")}`);
     }
     return { checked: origins.size, failures };
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  });
 }
 
 const invoked = process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1]));

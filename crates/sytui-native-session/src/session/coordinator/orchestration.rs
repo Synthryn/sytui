@@ -219,10 +219,20 @@ impl NativeSession {
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn dispose_handle(&self) -> BindingResult<()> {
-        self.dispose_gate.run(|| self.dispose_once())
+        self.dispose_gate.run(|| self.dispose_once(None))
     }
 
-    fn dispose_once(&self) -> BindingResult<()> {
+    /// [`Self::dispose_handle`] that gives up after about `wait`, for a caller that tries again.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` like [`Self::dispose_handle`]; the shutdown goes on behind an
+    /// incomplete one.
+    pub fn dispose_within_handle(&self, wait: Duration) -> BindingResult<()> {
+        self.dispose_gate.run(|| self.dispose_once(Some(wait)))
+    }
+
+    fn dispose_once(&self, wait: Option<Duration>) -> BindingResult<()> {
         {
             let _dispatch = self.wake_dispatch.lock().map_err(|_| {
                 BindingError::internal("native session wake dispatch lock is poisoned")
@@ -246,20 +256,21 @@ impl NativeSession {
 
         // A cancellation flag cannot preempt an in-flight physical write. Join
         // the worker before restoring modes so no stale bytes can follow it.
-        let restored = self.worker.stop_and_join().and_then(|()| {
+        let restored = self.worker.stop_and_join(wait).and_then(|()| {
             self.worker.restoration_owner.release_after_worker_quiesced();
             self.worker.request_restoration()?;
-            self.worker.restoration_owner.wait_for_restore(
+            self.worker.restoration_owner.wait_for_restore(wait.unwrap_or_else(|| {
                 worker_shutdown_timeout()
                     + RESTORE_WRITE_ALLOWANCE
-                    + Duration::from_millis(crate::config::write_retry_deadline_ms()),
-            )
+                    + Duration::from_millis(crate::config::write_retry_deadline_ms())
+            }))
         });
         // A console that holds a write (a selection, the held scroll bar) must not keep raw mode and
         // the changed code page as well. Elsewhere raw mode stays for the next try: the terminal's
-        // late answers would be echoed.
+        // late answers would be echoed. After a short wait the terminal may still be in use.
         #[cfg(windows)]
-        if restored.is_err()
+        if wait.is_none()
+            && restored.is_err()
             && let Err(failure) = sytui_terminal::restore_console()
         {
             tracing::warn!(%failure, "console modes could not be restored");
