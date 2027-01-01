@@ -2,6 +2,7 @@ import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/i
 
 import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from "../host-props.ts";
+import { graphemeCount } from "../../runtime/graphemes.ts";
 import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
 import { PAGE_CLASS_NAME } from "../../jsx/class-names.ts";
 import { contextOf } from "./class-origin.ts";
@@ -31,12 +32,12 @@ import {
   inputValue,
   isTextContent,
   inlineStyleOf,
+  bulletsBefore,
   maskedOffset,
   type MaskGlyph,
   samePropertyValue,
   shownInputProps,
   textOfChildren,
-  unshownBefore,
   utf8Offset,
 } from "./props.ts";
 import type { WebRewrite } from "./web-preset.ts";
@@ -415,10 +416,14 @@ export class DirectSink {
     const caret = this.#carets.get(instance);
     if (caret === undefined || !instance.emitted) return;
     const value = inputValue(instance.props, this.#typed.get(instance));
+    const masked = instance.props.inputMask === true;
+    const before = masked
+      ? bulletsBefore(graphemeCount(value), caret.viewport?.leftColumn ?? 0)
+      : 0;
     const offset = (units: number): SlicePropertyValue =>
       integer(
-        instance.props.inputMask === true
-          ? maskedOffset(value, Math.min(units, value.length), this.#maskGlyph())
+        masked
+          ? maskedOffset(value, Math.min(units, value.length), before, this.#maskGlyph())
           : utf8Offset(value, Math.min(units, value.length)),
       );
     const next = new Map<string, SlicePropertyValue>([
@@ -433,12 +438,7 @@ export class DirectSink {
     if (caret.viewport !== undefined) {
       // A single-line input scrolls horizontally to keep its caret in view; a multiline one wraps.
       next.set("inputViewportTopLine", integer(caret.viewport.topLine));
-      // The view keeps its place around the caret, which stands behind the last bullet shown.
-      const unshown = instance.props.inputMask === true ? unshownBefore(value, caret.cursor) : 0;
-      next.set(
-        "inputViewportLeftColumn",
-        integer(Math.max(0, caret.viewport.leftColumn - unshown)),
-      );
+      next.set("inputViewportLeftColumn", integer(caret.viewport.leftColumn - before));
       next.set("inputWrap", {
         kind: "bool",
         value: instance.props.multiline === true,
@@ -451,8 +451,8 @@ export class DirectSink {
     const sent = this.#sentCarets.get(instance) ?? new Map<string, SlicePropertyValue>();
     this.#sentCarets.set(instance, sent);
     for (const [name, property] of next) {
-      const before = sent.get(name);
-      if (before === undefined || !samePropertyValue(before, property)) {
+      const last = sent.get(name);
+      if (last === undefined || !samePropertyValue(last, property)) {
         this.#operations.push({
           kind: "set-property",
           handle: instance.handle,
