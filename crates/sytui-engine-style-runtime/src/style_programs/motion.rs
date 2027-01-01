@@ -10,7 +10,7 @@ mod easing;
 use sytui_protocol::{BoundedText, NodeId, PropertyValue};
 
 use super::project::rgba_text;
-use crate::style_css::{LoweredValue, Rgba};
+use crate::style_css::{LoweredValue, Rgba, transition_sample};
 use crate::{
     MOTION_PROGRESS_MAX, MotionEasing, MotionRepeat, MotionTimelinePhase, MotionTiming,
     sample_motion_timing,
@@ -357,15 +357,7 @@ impl Track {
         let value = match (&self.from, &self.to) {
             (Value::Alpha(from), Value::Alpha(to)) => Value::Alpha(mix(*from, *to, progress)),
             (Value::Color(from), Value::Color(to)) => {
-                // A transparent end keeps the other end's hue, so fades never pass through black.
-                let seed = |own: Rgba, other: Rgba| if own.a == 0 { other } else { own };
-                let (a, b) = (seed(*from, *to), seed(*to, *from));
-                Value::Color(Rgba {
-                    r: mix(a.r, b.r, progress),
-                    g: mix(a.g, b.g, progress),
-                    b: mix(a.b, b.b, progress),
-                    a: mix(from.a, to.a, progress),
-                })
+                Value::Color(transition_sample(*from, *to, progress))
             }
             (Value::Numbers(from), Value::Numbers(to)) => Value::Numbers(
                 from.iter().zip(to).map(|(from, to)| from + (to - from) * progress).collect(),

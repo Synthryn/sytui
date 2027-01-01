@@ -297,16 +297,28 @@ impl BorderBox {
                 thickness == 1 && !blocked(edge) && (!self.yields || visible(edge, clip))
             })
             .collect::<Vec<_>>();
+        // A side is lost only where the box's own edge beside it is in view: one that is scrolled
+        // away with its edge is not missing from what is shown.
+        let lost = [(0, 1), (0, -1), (1, 0), (-1, 0)].into_iter().zip(edges).zip(&drawn).any(
+            |(((dx, dy), edge), drawn)| {
+                let own = LayoutRect {
+                    x: edge.x.saturating_add(dx),
+                    y: edge.y.saturating_add(dy),
+                    ..edge
+                };
+                !drawn && (blocked(edge) || visible(edge, clip) || visible(own, clip))
+            },
+        );
         // A ring that would lose a side to content outside the box is drawn on the box's own
         // edge cells instead, so it stays a whole frame.
         if self.yields
-            && drawn.iter().any(|drawn| !drawn)
+            && lost
             && let Some(inside) = self.drawn_inside()
         {
             return inside.append(surfaces, lines, order, layer, profile, depth, blocked, joins);
         }
         // With both its top and bottom lost to content, only two bars would remain.
-        if self.yields && !drawn[0] && !drawn[1] {
+        if self.yields && lost && !drawn[0] && !drawn[1] {
             return Ok(());
         }
         let line = if self.terminal_default {

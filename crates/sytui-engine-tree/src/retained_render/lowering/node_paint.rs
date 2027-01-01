@@ -1,8 +1,8 @@
 //! Steps that lower one retained placement into paint nodes, in paint order.
 
-use sytui_protocol::{PropertyValue, StylePaintColor, StyleShadowValue};
+use sytui_protocol::{PropertyValue, StyleGradientValue, StylePaintColor, StyleShadowValue};
 
-use super::super::model::{Moved, PlacementPaint, contains_rect};
+use super::super::model::{LengthScale, Moved, PlacementPaint, contains_rect};
 use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
@@ -10,7 +10,8 @@ use super::{
     native_text_source, outline_nodes, pixel_border_colors, pixel_outline_node, ring_nodes,
     rounded_corners,
 };
-use crate::style_color::resolved_paint_color;
+use crate::style_color::{filter_style_color, resolved_paint_color};
+use crate::style_css::{Color, Rgba, parse_chain, stops_on_line};
 use crate::{
     EngineError, FramePipelineError, GradientStop, PaintClip, PaintClipChain, PaintColor,
     PaintNode, PaintPoint, PaintRect, PaintResourceRef, RasterPromotionReason, StackingMetadata,
@@ -220,6 +221,61 @@ impl NodePaint<'_> {
         parsed.unwrap_or(shape)
     }
 
+    /// The stops of the node's gradient on the line it is drawn along; positions authored as
+    /// lengths are resolved on that line in logical pixels.
+    fn gradient_stops(
+        &self,
+        gradient: &StyleGradientValue,
+        shape: crate::GradientShape,
+        (bounds, start, end): (PaintRect, PaintPoint, PaintPoint),
+    ) -> Vec<GradientStop> {
+        let Some(PropertyValue::Text(lengths)) = self.node.styles.get("gradientLengths") else {
+            return gradient
+                .stops()
+                .iter()
+                .map(|stop| GradientStop::new(stop.position(), resolved_paint_color(stop.color())))
+                .collect();
+        };
+        // The logical pixels of one unit, a device pixel or a cell, as layout counts them.
+        let cell = self.state.layout_cell().map_or((8, 16), |cell| (cell.width(), cell.height()));
+        let logical = 1.0 / LengthScale::new(cell.1).device(1.0);
+        let (across, down) = if self.record.pixel {
+            (logical, logical)
+        } else {
+            (f64::from(cell.0) * logical, f64::from(cell.1) * logical)
+        };
+        let line = match shape {
+            crate::GradientShape::Line => {
+                let (dx, dy) = (end.x.abs_diff(start.x), end.y.abs_diff(start.y));
+                (f64::from(dx) * across).hypot(f64::from(dy) * down)
+            }
+            crate::GradientShape::Ellipse { radius_x, .. } => f64::from(radius_x) * across,
+            crate::GradientShape::Radial => {
+                f64::from(bounds.width) * across * std::f64::consts::FRAC_1_SQRT_2
+            }
+            crate::GradientShape::Conic { .. } => 1.0,
+        };
+        let chain = self.node.resolved_filter.as_deref().map_or_default(parse_chain);
+        let stops = stops_on_line(lengths.as_str(), line).unwrap_or_default();
+        stops
+            .into_iter()
+            .filter_map(|stop| {
+                let Color::Rgba(Rgba { r: red, g: green, b: blue, a: alpha }) = stop.color else {
+                    return None;
+                };
+                let color = StylePaintColor::Rgba { red, green, blue, alpha };
+                let color = resolved_paint_color(filter_style_color(color, &chain));
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "positions on the line are 0 to 100 percent"
+                )]
+                let position = (stop.position * 100.0).round().clamp(0.0, 10_000.0) as u16;
+                Some(GradientStop::new(position, color))
+            })
+            .collect()
+    }
+
     /// One explicit radius on a side of `length`, whose unit is `cell` logical pixels on cells.
     fn explicit_radius(&self, text: &str, length: u32, cell: u32) -> Option<u32> {
         if let Some(percent) = text.strip_suffix('%') {
@@ -274,31 +330,19 @@ impl NodePaint<'_> {
                     end_point(bounds, "gradient", "graphics paint")?,
                 ),
             };
-            let bytes = gradient
-                .stops()
-                .len()
-                .checked_mul(core::mem::size_of::<GradientStop>())
-                .ok_or_else(|| {
+            let shape = self.gradient_shape(bounds);
+            let stops = self.gradient_stops(gradient, shape, (bounds, start, end));
+            let bytes =
+                stops.len().checked_mul(core::mem::size_of::<GradientStop>()).ok_or_else(|| {
                     FramePipelineError::Engine(EngineError::invalid_input(
                         "rich paint stop storage overflowed",
                     ))
                 })?;
             crate::reserve_rich(rich_budget, bytes).map_err(FramePipelineError::Engine)?;
             let mut gradient = PaintNode::Gradient(
-                crate::Gradient::new(
-                    bounds,
-                    start,
-                    end,
-                    gradient
-                        .stops()
-                        .iter()
-                        .map(|stop| {
-                            GradientStop::new(stop.position(), resolved_paint_color(stop.color()))
-                        })
-                        .collect(),
-                )
-                .with_shape(self.gradient_shape(bounds))
-                .with_cell_blocks(self.cell_blocks()),
+                crate::Gradient::new(bounds, start, end, stops)
+                    .with_shape(shape)
+                    .with_cell_blocks(self.cell_blocks()),
             )
             .with_stacking(stacking);
             // The box's own clip rounds the border box only; a smaller background has its own.

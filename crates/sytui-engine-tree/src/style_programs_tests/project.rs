@@ -130,6 +130,7 @@ fn gradients_project_stops_direction_and_shape() {
         kind: GradientKind::Linear(LinearDirection::Corner("top-right")),
         space: InterpolationSpace::Srgb,
         stops: stops.clone(),
+        lengths: None,
     };
     let winner = declaration("background-image", LoweredValue::Gradient(Some(linear)));
     let projection = project_winners([&winner].into_iter());
@@ -150,6 +151,7 @@ fn gradients_project_stops_direction_and_shape() {
         }),
         space: InterpolationSpace::Srgb,
         stops: stops.clone(),
+        lengths: None,
     };
     let centred =
         declaration("background-image", LoweredValue::Gradient(Some(radial((50.0, 50.0)))));
@@ -517,6 +519,7 @@ fn clip_text_keeps_gradient_headings_readable() {
             GradientStop { color: rgba(255, 0, 0, 255), position: 0.0 },
             GradientStop { color: rgba(0, 0, 255, 255), position: 100.0 },
         ],
+        lengths: None,
     };
     let winners = [
         declaration("background-image", LoweredValue::Gradient(Some(gradient))),
