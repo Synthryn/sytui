@@ -303,7 +303,7 @@ test(
     assert.equal(found(), "abc", running.shown());
     const events = readFileSync(log, "utf8")
       .split("\n")
-      .filter((line) => line.includes("console"));
+      .filter((line) => line.includes('"event":"sytui.console.'));
     assert.equal(events.length, 1, events.join("\n"));
     assert.match(events[0], /sytui\.console\.unavailable.*EACCES/u);
     assert.ok(!existsSync(join(closed, "apps")));
