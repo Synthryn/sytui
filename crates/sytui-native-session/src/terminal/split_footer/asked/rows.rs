@@ -43,15 +43,19 @@ impl SplitFooter {
     pub(super) fn was_read_at(&mut self, first: Size, last: Size, row: Option<u16>) {
         let Some((width, rows)) = self.placed else { return };
         let blank = self.check.blank.take();
-        if self.stands(first) && first == last {
+        let as_made = first == last && self.placed == Some(first);
+        // The app can hear of the next size before it takes in this answer. Another width leaves blank rows
+        // as many as they are.
+        if as_made && self.since.same_height() {
             if let Some(blank) = blank {
                 self.count_blank_rows(blank, row, rows);
             }
-            return;
-        }
-        // Blank rows are counted on a screen of the size the write was made for, and a wrapped row that
-        // is left right above the footer takes some of them when it is joined.
-        if self.spare > 0 || blank.is_some() || columns_differ(first, last, width) {
+            if self.stands(first) {
+                return;
+            }
+        } else if self.spare > 0 || blank.is_some() || columns_differ(first, last, width) {
+            // Blank rows are counted on a screen of the size the write was made for, and a wrapped row that
+            // is left right above the footer takes some of them when it is joined.
             self.spare = 0;
             self.above = self.above.max(Above::LinesFurtherUp);
         }

@@ -272,6 +272,41 @@ fn a_print_that_finds_wezterm_wider_takes_the_rows_a_frame_has_freed() {
     }
 }
 
+/// The same for rows a print has freed, whether the footer is drawn again before the next line or not, and
+/// also where the app hears of the next size before the answers about that print.
+#[test]
+fn a_print_that_finds_wezterm_wider_takes_the_rows_a_print_has_freed() {
+    for (columns, caret) in [(30, None), (25, None), (30, Some(2)), (25, Some(2))] {
+        for (drawn, late) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut inline = Inline::new(false, 0, Emulated::WezTerm);
+            inline.paint(3, caret);
+            for _ in 0..3 {
+                inline.resize(columns, ROWS);
+                if late {
+                    let line = inline.line("item");
+                    inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("print");
+                    let output = inline.terminal.take_output(usize::MAX).expect("output");
+                    inline.screen.apply(&output);
+                    inline.screen.resize(COLUMNS, ROWS);
+                    inline.terminal.resize(COLUMNS, ROWS).expect("resize");
+                    inline.width = COLUMNS;
+                    inline.answer_sizes();
+                } else {
+                    inline.write(1);
+                    inline.resize(COLUMNS, ROWS);
+                }
+                if drawn {
+                    inline.paint(3, caret);
+                }
+                inline.write(4);
+                inline.paint(3, caret);
+                inline.check();
+                inline.assert_no_stale_footer(false);
+            }
+        }
+    }
+}
+
 /// The same in a narrower Ghostty, for one line and for more than the free rows take.
 #[test]
 fn a_print_that_finds_ghostty_narrower_leaves_no_blank_rows_above_its_lines() {

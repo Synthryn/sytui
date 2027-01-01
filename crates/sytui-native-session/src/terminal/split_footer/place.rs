@@ -118,7 +118,7 @@ impl Since {
         self
     }
 
-    fn same_height(self) -> bool {
+    pub(super) fn same_height(self) -> bool {
         self.shortest == self.tallest
     }
 
