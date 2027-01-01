@@ -2,17 +2,27 @@ use sytui_protocol::{KeyPhase, Modifiers};
 
 use super::encoding::ParsedCsi;
 
-pub(super) fn csi_modifiers(
+/// The modifiers of an arrow, Home, End, `~` or function key. xterm's Meta and Kitty's Super are
+/// the same bit there, so that bit counts only from a terminal whose use of the Kitty protocol is
+/// `confirmed`.
+pub(super) fn functional_modifiers(
     parsed: &ParsedCsi,
-    reject_ambiguous_kitty_super: bool,
+    confirmed: bool,
 ) -> Option<(Modifiers, KeyPhase)> {
+    if confirmed {
+        kitty_modifiers(parsed)
+    } else if has_ambiguous_kitty_super_modifier(parsed) {
+        None
+    } else {
+        csi_modifiers(parsed)
+    }
+}
+
+pub(super) fn csi_modifiers(parsed: &ParsedCsi) -> Option<(Modifiers, KeyPhase)> {
     let Some(field) = parsed.subparameters.get(1) else {
         return Some((Modifiers::empty(), KeyPhase::Press));
     };
     if field.len() > 2 {
-        return None;
-    }
-    if reject_ambiguous_kitty_super && has_ambiguous_kitty_super_modifier(parsed) {
         return None;
     }
     if field.first().is_some_and(Option::is_none) {
@@ -41,7 +51,7 @@ pub(super) fn csi_modifiers(
     Some((modifiers, phase))
 }
 
-pub(super) fn has_ambiguous_kitty_super_modifier(parsed: &ParsedCsi) -> bool {
+fn has_ambiguous_kitty_super_modifier(parsed: &ParsedCsi) -> bool {
     let Some(field) = parsed.subparameters.get(1) else { return false };
     let Some(Some(code)) = field.first().copied() else { return false };
     (1..=256).contains(&code) && code.saturating_sub(1) & 0b1000 != 0
