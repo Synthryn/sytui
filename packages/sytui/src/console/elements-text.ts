@@ -73,7 +73,7 @@ const shortened = (text: string, length: number): string =>
   `${text.slice(0, length).toWellFormed()}…`;
 
 /** Where to cut `text`, whose end is missing: at `most`, or before a word that may be a secret. */
-function beforeTorn(text: string, most: number): number {
+export function beforeTorn(text: string, most: number): number {
   let end = most;
   while (isWordPart(text, end)) end += 1;
   if (end < text.length) return most;

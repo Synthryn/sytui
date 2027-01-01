@@ -238,21 +238,25 @@ describe("the console of an app", () => {
     rmSync(root, { recursive: true });
   });
 
-  it("asks for no masked value once it closed, while the app goes on", async () => {
-    let asked = 0;
-    const maskedValues = (): string[] => {
-      asked += 1;
-      return [PASSWORD];
-    };
-    const app = await open("orders", { place, clock, page: fakePage({ maskedValues }) });
+  it("keeps what masked fields hold at each frame, and nothing once it closed", async () => {
+    const heard: string[] = [];
+    const app = await open("orders", {
+      place,
+      // The log fails at its end, as it then has a timer to cancel.
+      clock: { ...clock, after: () => ({ cancel: fail }) },
+      page: fakePage({
+        keepMasked: () => void heard.push("kept"),
+        dropMasked: () => void heard.push("dropped"),
+      }),
+    });
+    printer.log("waits to be read");
     app?.committed(COMMIT);
-    expect(asked).toBeGreaterThan(0);
+    app?.committed(COMMIT);
 
     app?.close();
-    asked = 0;
     app?.committed(COMMIT);
 
-    expect(asked).toBe(0);
+    expect(heard).toEqual(["kept", "kept", "dropped"]);
   });
 
   it("hands frames and sizes to the parts that keep them", async () => {

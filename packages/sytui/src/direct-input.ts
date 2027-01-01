@@ -153,6 +153,8 @@ class Input implements DirectInput {
   readonly #controllers = new WeakMap<DirectInstance, TextInputController>();
   /** The inputs that hide their value or did: what the app replaces there never comes back by undo. */
   readonly #hidden = new WeakSet<DirectInstance>();
+  /** What `keepHidden` found and hidden fields took since; null unless a console asked for it. */
+  #kept: Set<string> | null = null;
   readonly #setCaret: DirectInputOptions["setCaret"];
   readonly #notify: DirectInputOptions["notify"];
   readonly #drawnLine = new WeakMap<DirectInstance, number>();
@@ -196,6 +198,18 @@ class Input implements DirectInput {
   }
 
   hiddenValues(): readonly string[] {
+    return [...new Set([...(this.#kept ?? []), ...this.#hiddenNow()])];
+  }
+
+  keepHidden(): void {
+    this.#kept = this.#hiddenNow();
+  }
+
+  dropHidden(): void {
+    this.#kept = null;
+  }
+
+  #hiddenNow(): Set<string> {
     const values = new Set<string>();
     for (const instance of this.#graph.mounted()) {
       if (instance.kind !== "input") continue;
@@ -205,7 +219,7 @@ class Input implements DirectInput {
       values.add(this.#controllers.get(instance)?.snapshot.value ?? "");
     }
     values.delete("");
-    return [...values];
+    return values;
   }
 
   observeSubmit(listener: (node: bigint, field: LinearField) => void): void {
@@ -566,6 +580,8 @@ class Input implements DirectInput {
     dispatchInputController(controller, fitted);
     const after = controller.snapshot.value;
     if (after !== before) {
+      // The app can fail over this value, and its error is told once the field is gone.
+      if (after !== "" && this.#hidden.has(instance)) this.#kept?.add(after);
       const onChange = propFunction(instance, "onChange");
       if (onChange !== null) this.#batch(() => onChange(after));
       const settled = controlled(instance);

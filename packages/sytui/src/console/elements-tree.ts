@@ -100,11 +100,19 @@ export function ownText(instance: Instance): string | null {
   return texts.length === 0 ? null : texts.map(({ text }) => text ?? "").join("");
 }
 
+/** All that an element or a field was given to show; null for a hidden value and without any. */
+export function writtenText({ direct }: ConsoleAppView, node: bigint): string | null {
+  const instance = direct.elementOf(node);
+  if (instance === undefined) return null;
+  const text = ownText(instance) ?? direct.events.fields?.field(node)?.value ?? "";
+  return text === "" ? null : text;
+}
+
 /** Whether a field hides what is typed. */
 export function isMasked({ kind, props }: Instance): boolean {
   return kind === "input" && props.inputMask === true;
 }
 
-/** What the password fields hold this moment: only to take it out of other text. */
+/** What the password fields hold, or held at the last frame: only to take it out of other text. */
 export const maskedValues = (view: ConsoleAppView): readonly string[] =>
   view.direct.events.fields?.hiddenValues() ?? [];

@@ -24,8 +24,14 @@ export interface PageSource {
   elements(query: ElementQuery): Iterable<ElementRecord>;
   /** Null before the first frame. */
   screen(query: ScreenQuery): ScreenRecord | null;
-  /** What masked fields hold now: only to take it out of other text, never to answer with. */
+  /**
+   * What masked fields hold now and what was kept of them: only to take it out of other text, never
+   * to answer with.
+   */
   maskedValues(): readonly string[];
+  /** Keeps what masked fields hold until the next call: text can outlast the field it is from. */
+  keepMasked(): void;
+  dropMasked(): void;
 }
 
 /** Frames, resizes and waiting input. */

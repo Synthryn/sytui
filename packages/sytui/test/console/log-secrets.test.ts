@@ -70,35 +70,6 @@ describe("a secret", () => {
     expect(long).toMatch(/^x+$/u);
   });
 
-  it("is taken out after its field is gone, and until the next frame", () => {
-    let shown = ["swordfish"];
-    const { target, log, messages } = setup(() => shown);
-
-    log.committed();
-    shown = [];
-    target.log("refused swordfish");
-    log.committed();
-    target.log("a swordfish is a fish");
-
-    expect(messages()).toEqual(["refused <redacted>", "a swordfish is a fish"]);
-  });
-
-  it("is held for one frame after it changed, and not after the end", () => {
-    let shown = ["swordfish"];
-    const { log } = setup(() => shown);
-    const held: unknown[] = [];
-    for (const next of [["marlin"], ["sturgeon"], []]) {
-      log.committed();
-      shown = next;
-      held.push(log.masked());
-    }
-    expect(held).toEqual([["swordfish", "marlin"], ["marlin", "sturgeon"], ["sturgeon"]]);
-
-    log.close();
-
-    expect(log.masked()).toEqual([]);
-  });
-
   it("is taken out when only its first half is looked at", () => {
     const { target, messages } = setup(() => ["swordfish"]);
 
@@ -107,6 +78,26 @@ describe("a secret", () => {
 
     expect(messages()[0]).toMatch(/^x x /u);
     expect(messages()[0]).not.toContain("s");
+  });
+
+  it.each([
+    ["a token", `eyJhbGciOi.${"a".repeat(30_000)}.sig`],
+    ["an address", `https://user:${"p".repeat(30_000)}@example.com`],
+  ])("leaves nothing of %s whose end is not looked at", (_what, secret) => {
+    const { target, messages } = setup();
+
+    target.log(`${"x ".repeat(3000)}${secret}`);
+
+    expect(messages()).toEqual(["x ".repeat(3000)]);
+  });
+
+  it("leaves nothing of a long value that quotes made longer", () => {
+    const value = `"x`.repeat(1200);
+    const { target, messages } = setup(() => [value]);
+
+    target.log(`${"x ".repeat(3600)}${JSON.stringify(value)} and more`);
+
+    expect(messages()[0]).toMatch(/^(?:x )+x?$/u);
   });
 
   it("is not read by anybody before the frame that follows", () => {

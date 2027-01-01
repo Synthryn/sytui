@@ -1,4 +1,5 @@
 import { replaceTerminalControls, sanitizeSytuiReceiptText } from "../core/diagnostic-text.ts";
+import { beforeTorn } from "./elements-text.ts";
 import { CONSOLE_LIMITS } from "./schema.ts";
 
 export const REDACTED = "<redacted>";
@@ -28,8 +29,9 @@ export function cleanText(value: string, masked: readonly string[] | null): stri
   const clean = sanitizeSytuiReceiptText(read, Number.POSITIVE_INFINITY).replace(/\r\n?/gu, "\n");
   const text = withoutMasked(clean, masked);
   if (!long || text === REDACTED) return text;
-  const torn = masked.reduce((most, one) => Math.max(most, one.length), TORN);
-  return text.slice(0, -torn);
+  // Escaped inside quotes a value can be twice as long.
+  const torn = masked.reduce((most, one) => Math.max(most, one.length * 2), TORN);
+  return text.slice(0, beforeTorn(text, Math.max(0, text.length - torn)));
 }
 
 /** A shorter value is taken out only where it is a whole word: the gaps would give it away. */

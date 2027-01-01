@@ -48,5 +48,7 @@ export function createPageSource(): PageSource {
         ? null
         : screenRecord(readPage(view, last, running?.styleEnvironment ?? null), svg),
     maskedValues: () => (view === null ? [] : maskedValues(view)),
+    keepMasked: () => view?.direct.events.fields?.keepHidden(),
+    dropMasked: () => view?.direct.events.fields?.dropHidden(),
   };
 }

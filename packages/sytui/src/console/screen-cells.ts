@@ -1,7 +1,7 @@
 import { retainedNativeFrame } from "../host/native-frame.ts";
 import type { NativeFrameCell } from "../host/index.ts";
 import { WITHHELD } from "./elements-text.ts";
-import { ownText, type Page } from "./elements-tree.ts";
+import { writtenText, type Page } from "./elements-tree.ts";
 
 /** One character as it is drawn; a wide one covers two cells. */
 export interface ScreenGlyph {
@@ -90,7 +90,7 @@ function hiddenIn(page: Page, drawn: readonly Drawn[]): ReadonlySet<number> {
   return hidden;
 }
 
-/** Whether the text of a source looks like a secret, also one that is too long for a row. */
+/** Whether the text of a source looks like a secret, also where the rows show only pieces of it. */
 function isSecret(
   page: Page,
   source: string,
@@ -101,12 +101,9 @@ function isSecret(
   // The cleaner answers with one word for a text that holds a secret, wherever in it that is.
   const holdsSecret = (text: string): boolean => page.clean(text.replace(UNSEEN, "")) === WITHHELD;
   if (holdsSecret(textOf(drawn, places, hidden, " "))) return true;
-  const isWrapped = drawn[places[0] ?? 0]?.row !== drawn[places.at(-1) ?? 0]?.row;
-  if (!isWrapped || !holdsSecret(textOf(drawn, places, hidden, ""))) return false;
-  // Two words with a line end between them can look like one secret; their own text has the blank.
-  const element = page.view.direct.elementOf(BigInt(source));
-  const own = element === undefined ? null : ownText(element);
-  return own === null || holdsSecret(own);
+  // At the end of a row nobody sees whether a word ends there too: the text the app wrote tells.
+  const written = writtenText(page.view, BigInt(source));
+  return holdsSecret(written ?? textOf(drawn, places, hidden, ""));
 }
 
 /** Marks where one of `values` is drawn, also over the end of a line: blanks do not count. */

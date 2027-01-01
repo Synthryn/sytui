@@ -115,6 +115,8 @@ export function withOverlay(source: PageSource): PageWithOverlay {
       elements: (query) => source.elements(query),
       screen: (query) => source.screen(query),
       maskedValues: () => source.maskedValues(),
+      keepMasked: () => source.keepMasked(),
+      dropMasked: () => source.dropMasked(),
     },
     profile: (profile) => ({ ...profile, inspector: { element, input, owns } }),
   };

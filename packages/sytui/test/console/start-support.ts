@@ -109,6 +109,8 @@ export function fakePage(parts: Partial<PageSource> = {}): PageSource {
     elements: () => [],
     screen: () => null,
     maskedValues: () => [],
+    keepMasked: () => undefined,
+    dropMasked: () => undefined,
     ...parts,
   };
 }

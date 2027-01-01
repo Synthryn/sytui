@@ -95,6 +95,8 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
     guarded(() => capture.close());
     consoleOutput.current = null;
     guarded(() => log.close());
+    // Apart from the log, whose end still asks for it and can fail.
+    guarded(() => page.dropMasked());
     guarded(() => server.close());
     guarded(() => endpoint.close());
     guarded(() => timing.close());
@@ -115,6 +117,8 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
     attach: (view) => {
       guarded(() => page.attach(view));
       guarded(() => timing.attach(view));
+      // What is pasted before the first frame counts too.
+      if (!closed) guarded(() => page.keepMasked());
     },
     started: (running) => guarded(() => page.started(running)),
     committed: (commit) => {
@@ -125,6 +129,8 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
       // After the page, which then knows what the fields of this frame hold.
       guarded(() => capture.committed());
       guarded(() => log.committed());
+      // Last: until here it was what the frame before held, which the text above can have.
+      guarded(() => page.keepMasked());
     },
     resized: (columns, rows) => guarded(() => timing.resized(columns, rows)),
     close,

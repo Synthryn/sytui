@@ -69,6 +69,7 @@ describe("the screen as text", () => {
     ["a JWT", `${HEADER}.${CLAIMS}.${SIGNATURE}`],
     ["a JWT with places to wrap", `${HEADER}\u200B.${CLAIMS}\u200B.${SIGNATURE}`],
     ["a JWT in a sentence", `your pass is ${HEADER}.${CLAIMS}.${SIGNATURE} for today`],
+    ["a JWT after a word that ends a row", `the login key ${HEADER}.${CLAIMS}.${SIGNATURE}`],
     ["an AWS key", "the key AKIAIOSFODNN7EXAMPLE"],
     ["a Google key", `AIza${"Sy1".repeat(10)}`],
     ["a provider's token", `id: ${"x".repeat(7)} npm_abcdefgh123456`],
@@ -102,6 +103,14 @@ describe("the screen as text", () => {
       { columns: 24, rows: 9 },
     );
     expect(page.screen({ kind: "screen", svg: false })?.text.join("")).toMatch(/^•+$/u);
+  });
+
+  it("has bullets for the piece of a token that a narrow field shows", async () => {
+    const { page } = await open(
+      <input aria-label="Pass" defaultValue={`key ${HEADER}.${CLAIMS}.${SIGNATURE}`} />,
+      { columns: 24, rows: 1 },
+    );
+    expect(page.screen({ kind: "screen", svg: false })?.text.join("")).toMatch(/^[• ]+$/u);
   });
 
   it("keeps words that only look like a secret when they stand row under row", async () => {
