@@ -11,12 +11,11 @@ import {
 } from "../../src/components/index.ts";
 import { mount, unmountAll } from "./support.ts";
 
+const BROKEN = "safe\nmiddle\u2028last";
+const row = (child: ReactElement): ReactElement => h("div", { className: "flex flex-row" }, child);
+
 describe("Badge and Card", () => {
   afterEach(unmountAll);
-
-  const BROKEN = "safe\nmiddle\u2028last";
-  const row = (child: ReactElement): ReactElement =>
-    h("div", { className: "flex flex-row" }, child);
 
   it.each([
     ["a Badge as the root", h(Badge, null, BROKEN)],

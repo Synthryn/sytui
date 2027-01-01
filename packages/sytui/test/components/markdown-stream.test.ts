@@ -30,6 +30,10 @@ const paragraph = (index: number): string =>
 const whole = (source: string): readonly MarkdownNode[] =>
   new MarkdownStream(real).update(source, false).blocks;
 
+/** Each block of a whole parse: a footnote by its label, any other by its kind. */
+const shown = (source: string): string[] =>
+  whole(source).map(({ kind, info }) => (info === "" ? kind : info));
+
 /** Nodes as JSON without their source offsets, which differ between a stream and one parse. */
 function strip(nodes: readonly unknown[]): string {
   return JSON.stringify(nodes, withoutOffsets);
@@ -172,8 +176,6 @@ describe("MarkdownStream", () => {
   });
 
   it("puts used footnotes behind the text and leaves out the others", () => {
-    const shown = (source: string): string[] =>
-      whole(source).map(({ kind, info }) => (info === "" ? kind : info));
     expect(shown("[^1]: the note\n\nword[^")).toEqual(["paragraph"]);
     expect(shown("[^1]: the note\n\nword[^1]")).toEqual(["paragraph", "thematicBreak", "1"]);
     // `b` is used through `a`; a reference in itself does not make `c` used.
