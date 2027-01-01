@@ -1,6 +1,4 @@
 //! `background-image` gradients and `box-shadow` lists.
-use std::fmt::Write as _;
-
 use super::{
     color::{angle_degrees, gradient_sample, is_color_start, parse_color},
     length::{RADIUS, STOP, parse_length, parse_px},
@@ -127,17 +125,15 @@ fn lengths_text(
     hue: &str,
 ) -> Res<String> {
     let space = SPACES.iter().find(|(_, known)| *known == space).map_or("srgb", |(name, _)| *name);
-    let mut text = format!("{} {space} {hue}", if repeating { "repeat" } else { "once" });
+    let mut words = vec![format!("{} {space} {hue}", if repeating { "repeat" } else { "once" })];
     for stop in raw {
         let Color::Rgba(Rgba { r, g, b, a }) = stop.color else {
             return unsupported("`currentcolor` is not lowered in a gradient");
         };
-        let _ = write!(text, " {r:02x}{g:02x}{b:02x}{a:02x}");
-        if let Some(Place { percent, px }) = stop.position {
-            let _ = write!(text, ":{percent}:{px}");
-        }
+        let place = stop.position.map(|at| format!(":{}:{}", at.percent, at.px));
+        words.push(format!("{r:02x}{g:02x}{b:02x}{a:02x}{}", place.unwrap_or_default()));
     }
-    Ok(text)
+    Ok(words.join(" "))
 }
 
 /// The stops of [`Gradient::lengths`] on a gradient line of `line` CSS pixels; `None` where the
