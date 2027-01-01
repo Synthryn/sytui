@@ -407,7 +407,9 @@ describe("a selection dragged past the screen in a VirtualFeed", () => {
       const run = await mount({ items: short }, Bordered);
       pressBeside(run, column, line);
       run.hold("above");
-      for (let count = 0; count < 5; count += 1) await run.step();
+      await run.step();
+      // The pointer moves on up there.
+      run.hold("above");
       expect(run.selection.copy()).toBe("");
     }
   });
