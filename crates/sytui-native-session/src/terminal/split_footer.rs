@@ -128,6 +128,9 @@ pub(crate) struct SplitFooter {
     /// The width of the narrowest Kitty screen since the lines were last written again, and the rows it
     /// had for them (see `note_joined_lines`).
     joined: Option<(u16, u16)>,
+    /// The widest and the narrowest tmux pane since the lines were last written again, where one got narrower
+    /// with its footer above the foot (see `note_wrapped_lines`).
+    wrapped: Option<(u16, u16)>,
     reflow: Reflow,
     above: Above,
     drawing: FooterDrawing,
