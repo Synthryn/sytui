@@ -187,6 +187,57 @@ fn text_without_a_colour_fades_between_the_reported_default_colours() {
     assert!(frame.warnings().is_empty(), "{:?}", frame.warnings());
 }
 
+/// White text at 30% in box 2 of root 1, which has the styles `over`.
+fn translucent_text(over: Vec<(&str, PropertyValue)>) -> Engine {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded("hi") },
+        style(handle(3), "foreground", word("truecolor:ffffff4d")),
+        Mutation::Append { parent: handle(2), child: handle(3) },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    mutations.extend(over.into_iter().map(|(name, value)| style(handle(2), name, value)));
+    mutations.extend(size(handle(1), 4, 1));
+    mutations.extend(size(handle(2), 4, 1));
+    engine_for(mutations, 4, 1)
+}
+
+/// The grey level of the first letter once the terminal reported `background`.
+fn letter_on(engine: &mut Engine, background: Option<[u8; 3]>) -> u8 {
+    engine.set_default_colors(Some([255, 255, 255]), background);
+    engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let options = options(4, AnsiColorDepth::TrueColor);
+    let frame = engine.commit_frame_with_options(options).expect("cell frame");
+    let style = AnsiStyleTable::new().get(frame.screen().cell(0, 0).expect("cell").style());
+    let AnsiColor::TrueColor { red, green, blue } = style.foreground else {
+        panic!("a colour: {:?}", style.foreground)
+    };
+    assert_eq!((red, green), (green, blue));
+    red
+}
+
+#[test]
+fn translucent_text_mixes_with_the_background_the_terminal_reported() {
+    let mut engine = translucent_text(Vec::new());
+    assert_eq!(letter_on(&mut engine, None), 255, "nothing is known to mix with");
+    assert_eq!(letter_on(&mut engine, Some([0; 3])), 77);
+    // (255 * 77 + 100 * 178) / 255
+    assert_eq!(letter_on(&mut engine, Some([100; 3])), 147, "a later report is followed");
+    assert_eq!(letter_on(&mut engine, None), 255);
+}
+
+#[test]
+fn translucent_text_mixes_with_a_translucent_box_over_the_reported_background() {
+    let box_over = |styles| letter_on(&mut translucent_text(styles), Some([0; 3]));
+    let half_white = || ("background", word("truecolor:ffffff80"));
+    // The box shows as 128; (255 * 77 + 128 * 178) / 255
+    assert_eq!(box_over(vec![half_white()]), 166);
+    let black = StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 255 };
+    let sweep = gradient(&[(0, black), (10_000, black)]);
+    assert_eq!(box_over(vec![("gradient", sweep)]), 255, "a gradient has no one colour");
+}
+
 #[test]
 fn a_translucent_gradient_without_a_known_backdrop_shows_unfaded_with_a_warning() {
     // Not a group: a (255, 0, 0) paint at alpha 128 straight over the terminal default.
