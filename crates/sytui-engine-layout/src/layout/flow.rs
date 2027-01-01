@@ -201,6 +201,7 @@ impl SolveContext<'_, '_> {
             shift: (shift_x, shift_y),
             clip: child_clip,
             block: child_containing_block,
+            basis: self.line_basis(node.id, &lines, content)?,
         };
         let mut index = 0;
         while index < node.children.len() {

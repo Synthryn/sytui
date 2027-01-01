@@ -3,7 +3,7 @@
 use super::{
     length::{UNSIGNED, parse_length},
     tokens::{Tok, split_commas},
-    value::{Length, LengthExpr, Reason, Res, fail, invalid, unsupported},
+    value::{Length, LengthExpr, LengthSum, Reason, Res, fail, invalid, unsupported},
 };
 
 /// Largest expanded track count, repeat count, and line/span magnitude.
@@ -62,11 +62,29 @@ fn track(tok: &Tok, bound: Bound) -> Res<String> {
     }
 }
 
+/// The value of `vmin` or `vmax` in the two sides it is the smaller or the larger of.
+fn viewport_sides(sides: &[LengthExpr]) -> Option<f64> {
+    let [LengthExpr::Sum(width), LengthExpr::Sum(height)] = sides else { return None };
+    let value = width.vw;
+    let same = *width == LengthSum { vw: value, ..LengthSum::default() }
+        && *height == LengthSum { vh: value, ..LengthSum::default() };
+    same.then_some(value)
+}
+
 /// A track length: one unit, since a list keeps each track as a word.
 fn fixed_track(tokens: &[Tok]) -> Res<String> {
     let mix = || unsupported("a track size takes one unit or a percentage, not a mix");
-    let Length::Expr(LengthExpr::Sum(sum)) = parse_length(tokens, UNSIGNED)? else {
-        return mix();
+    let Length::Expr(length) = parse_length(tokens, UNSIGNED)? else { return mix() };
+    let sum = match length {
+        LengthExpr::Sum(sum) => sum,
+        LengthExpr::Min(sides) => {
+            let Some(value) = viewport_sides(&sides) else { return mix() };
+            return Ok(format!("{}vmin", format_number(value)));
+        }
+        LengthExpr::Max(sides) => {
+            let Some(value) = viewport_sides(&sides) else { return mix() };
+            return Ok(format!("{}vmax", format_number(value)));
+        }
     };
     let parts = [
         (sum.px, "px"),
@@ -106,7 +124,9 @@ fn line_names(names: &[Tok]) -> Res<String> {
 /// Whether a lowered track has a definite side, which auto repetition needs to count itself.
 fn has_fixed_side(track: &str) -> bool {
     let fixed = |side: &str| {
-        ["%", "px", "ch", "em", "vw", "vh"].into_iter().any(|unit| side.ends_with(unit))
+        ["%", "px", "ch", "em", "vw", "vh", "vmin", "vmax"]
+            .into_iter()
+            .any(|unit| side.ends_with(unit))
     };
     match track.strip_prefix("minmax(").and_then(|rest| rest.strip_suffix(')')) {
         Some(sides) => sides.split(", ").any(fixed),

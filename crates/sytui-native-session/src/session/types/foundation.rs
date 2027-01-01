@@ -343,7 +343,7 @@ mod disposal_gate_tests {
 }
 
 pub(crate) fn output_recovery_error() -> BindingError {
-    BindingError::invalid_state(
+    BindingError::output_recovering(
         "native terminal output is desynchronized; submit a full-frame recovery commit",
     )
 }

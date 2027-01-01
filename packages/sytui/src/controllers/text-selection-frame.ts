@@ -7,6 +7,8 @@ export interface TextSelectionFrame {
   readonly rows: number;
   readonly spans: readonly TextSelectionSpan[];
   readonly cells?: readonly TextSelectionCell[];
+  /** Selectable text that something drawn later lies over: nothing shows it, a copy has it. */
+  readonly covered?: readonly TextSelectionCoveredSpan[];
 }
 
 interface TextSelectionSpan {
@@ -26,6 +28,11 @@ interface TextSelectionSpan {
   readonly sourceNode?: string | null;
   readonly sourceStart?: number | null;
   readonly sourceEnd?: number | null;
+}
+
+interface TextSelectionCoveredSpan extends TextSelectionSpan {
+  /** The element that is drawn over it. */
+  readonly cover?: string | null;
 }
 
 interface TextSelectionCell {
@@ -86,13 +93,32 @@ export function normalizeFrame(frame: TextSelectionFrame | null): TextSelectionF
     frame.cells === undefined
       ? undefined
       : normalizeCells(frame.cells, spans, frame.columns, cellCount);
+  const covered = normalizeCovered(frame);
   return Object.freeze({
     unicodeProfile: frame.unicodeProfile,
     columns: frame.columns,
     rows: frame.rows,
     spans: Object.freeze(spans),
     ...(cells === undefined ? {} : { cells }),
+    ...(covered.length === 0 ? {} : { covered }),
   });
+}
+
+/** Covered text lies over other text by nature, and counts apart from what is shown. */
+function normalizeCovered(frame: TextSelectionFrame): readonly TextSelectionCoveredSpan[] {
+  const covered = frame.covered ?? [];
+  if (covered.length === 0) return [];
+  const budget: SelectionFrameBudget = { textBytes: 0, textUnits: 0, spanCells: 0 };
+  for (const [index, span] of covered.entries())
+    validateSpanBudget(span, index, frame.columns, frame.rows, budget);
+  return Object.freeze(
+    covered.map((span) =>
+      Object.freeze({
+        ...normalizeSpan(span),
+        ...(typeof span.cover === "string" ? { cover: span.cover } : {}),
+      }),
+    ),
+  );
 }
 
 function boundedFrameShape(frame: TextSelectionFrame): boolean {
@@ -104,7 +130,8 @@ function boundedFrameShape(frame: TextSelectionFrame): boolean {
     frame.rows >= 1 &&
     frame.columns <= MAX_SELECTION_COLUMNS &&
     frame.rows <= MAX_SELECTION_ROWS &&
-    Array.isArray(frame.spans)
+    Array.isArray(frame.spans) &&
+    (frame.covered === undefined || Array.isArray(frame.covered))
   );
 }
 

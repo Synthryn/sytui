@@ -8,10 +8,11 @@ import {
   MAX_NATIVE_INPUT_ADMISSIONS,
 } from "./native-input-private.ts";
 import {
-  inputAdmissionsHaveRootEpoch,
   nativeInputBatchSegmentGraphBytes,
   nativeInputBatchSegments,
+  admissionsUnderCommit,
   nativeInputPublicationPending,
+  recordsWithoutWitness,
   nativeInputRecordSegments,
   nativeInputSegmentGraphBytes,
   NATIVE_INPUT_ROUTE_TOKEN_BYTES,
@@ -52,6 +53,9 @@ export type NativeRecoveryFenceInput =
       readonly admissionCount: number;
       readonly retainedGraphBytes: number;
     }>;
+
+/** Enough for every frame that can still have unread input; older ones are long delivered. */
+const MAX_WITHDRAWN_ROOTS = 64;
 
 interface NativeRecoveryInputGroup {
   remainingSegments: number;
@@ -113,6 +117,8 @@ export class NativeRecoveryFence<TReason> {
   #inputAdmissionCount = 0;
   #publishedCommit: NativeCommitEvidence | null = null;
   #publicationAuthorityAttached = false;
+  /** Frames given up before publication, each with the frame that was published at that time. */
+  readonly #withdrawnRoots = new Map<string, NativeCommitEvidence | null>();
   readonly #inputContext = new AsyncLocalStorage<NativeRecoveryFenceInput>();
   #routeIdentity: object | null = null;
   #routeIdentityGeneration = 0;
@@ -308,6 +314,19 @@ export class NativeRecoveryFence<TReason> {
       this.#options.onInputsReady?.();
   }
 
+  /**
+   * A frame that is given up is never published, yet input may have been read under it. That
+   * input keeps its place and counts as read under the frame published before it.
+   */
+  withdrawRoot(rootEpoch: string): void {
+    this.#withdrawnRoots.set(rootEpoch, this.#publishedCommit);
+    for (const oldest of this.#withdrawnRoots.keys()) {
+      if (this.#withdrawnRoots.size <= MAX_WITHDRAWN_ROOTS) break;
+      this.#withdrawnRoots.delete(oldest);
+    }
+    if (this.#inputs.length > 0 && !this.#options.isClosed()) this.#options.onInputsReady?.();
+  }
+
   setRouteIdentity(identity: object | null): boolean {
     if (identity === this.#routeIdentity) return false;
     this.#routeIdentity = identity;
@@ -315,25 +334,13 @@ export class NativeRecoveryFence<TReason> {
     return this.cancelInputs();
   }
 
-  cancelInputs(
-    rootEpoch?: string,
-    onCancelled?: (admissions: readonly NativeInputAdmission[] | undefined) => void,
-  ): boolean {
-    const matches = (input: NativeRecoveryFenceInput): boolean =>
-      rootEpoch === undefined || inputAdmissionsHaveRootEpoch(input.admissions, rootEpoch);
-    let changed = false;
+  cancelInputs(): boolean {
+    const changed = this.hasInputWork();
     for (const input of this.#inputs.slice()) {
-      if (!matches(input)) continue;
-      changed = true;
       input.cancellation.cancel();
       this.#dropQueuedInput(input);
-      onCancelled?.(input.admissions);
     }
-    if (this.#activeInput !== null && matches(this.#activeInput)) {
-      changed = true;
-      this.#activeInput.cancellation.cancel();
-      onCancelled?.(this.#activeInput.admissions);
-    }
+    this.#activeInput?.cancellation.cancel();
     if (changed) this.#options.onInputsReady?.();
     this.#resolveInputsIdle();
     return changed;
@@ -403,7 +410,14 @@ export class NativeRecoveryFence<TReason> {
   #publicationPending(input: NativeRecoveryFenceInput): boolean {
     return (
       this.#publicationAuthorityAttached &&
+      (this.#publishedCommit === null || !this.#isWithdrawn(input)) &&
       nativeInputPublicationPending(input.publication, this.#publishedCommit)
+    );
+  }
+
+  #isWithdrawn(input: NativeRecoveryFenceInput): boolean {
+    return (
+      input.publication !== null && this.#withdrawnRoots.has(String(input.publication.rootEpoch))
     );
   }
 
@@ -485,8 +499,17 @@ export class NativeRecoveryFence<TReason> {
   }
 
   async #deliverInput(input: NativeRecoveryFenceInput): Promise<void> {
-    if (input.kind === "batch") await this.#options.deliverBatch(input.batch, input.admissions);
-    else await this.#options.deliverRecords(input.records, input.admissions);
+    const shown = this.#isWithdrawn(input)
+      ? (this.#withdrawnRoots.get(String(input.publication?.rootEpoch)) ?? this.#publishedCommit)
+      : null;
+    const admissions =
+      shown === null ? input.admissions : admissionsUnderCommit(input.admissions, shown);
+    if (input.kind === "batch") await this.#options.deliverBatch(input.batch, admissions);
+    else
+      await this.#options.deliverRecords(
+        shown === null ? input.records : recordsWithoutWitness(input.records, input.cancellation),
+        admissions,
+      );
   }
 
   setRecoveryTransaction(failedTransaction: string, recoveryTransaction: string): boolean {

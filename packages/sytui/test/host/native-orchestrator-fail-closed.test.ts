@@ -384,7 +384,7 @@ describe("native orchestrator", () => {
     expect(terminalFailures).toHaveLength(1);
     expect(terminalFailures[0]).toMatchObject({
       cause: publicationFailure,
-      message: "native commit admission observer failed: <unprintable thrown value>",
+      message: "native commit admission observer failed: admission publication failed",
       name: "NativeCommitAdmissionObserverError",
     });
     expect(errors[0]).toBe(terminalFailures[0]);
@@ -491,9 +491,7 @@ describe("native orchestrator", () => {
     const failureError = requireError(failure);
 
     expect(failureError.name).toBe("NativeCommitAdmissionObserverError");
-    expect(failureError.message).toBe(
-      "native commit admission observer failed: <unprintable thrown value>",
-    );
+    expect(failureError.message).toBe("native commit admission observer failed: observer failure");
     expect(failureError.cause).toBe(thrown.thrown);
     expect(thrown.attempts()).toBe(0);
     expect(terminalFailures).toEqual([failure]);

@@ -173,7 +173,7 @@ impl NativeSession {
             return Err(BindingError::invalid_state("drain prepared layout before presentation"));
         }
         let (sender, receiver) = std::sync::mpsc::channel();
-        if state.released_presentation.take_if(|released| *released == transaction).is_some() {
+        if state.released_presentations.remove(&transaction) {
             // Already written ahead of a terminal control; there is nothing left to decide.
             sender.send(Ok(())).map_err(|_| {
                 BindingError::internal("native presentation completion was dropped")

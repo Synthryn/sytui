@@ -76,6 +76,7 @@ const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
 });
 const nativeBindingCache = createNativeBindingCache<NativeBinding>(16);
 let restoreConsole: (() => void) | undefined;
+let reclaimConsole: (() => boolean) | undefined;
 
 /**
  * Put the line mode, or the Windows console's modes and code page, back through the loaded native
@@ -84,6 +85,14 @@ let restoreConsole: (() => void) | undefined;
  */
 export function restoreNativeConsole(): void {
   restoreConsole?.();
+}
+
+/**
+ * Turn raw mode on again if a session holds it and a shell turned it off; tells whether it did.
+ * Throws what the terminal refused.
+ */
+export function reclaimNativeConsole(): boolean {
+  return reclaimConsole?.() ?? false;
 }
 
 function assertAttestationDigest(attestation: JsonRecord, field: string, path: string): string {
@@ -778,6 +787,7 @@ function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {
     admission.optionalPaths,
   );
   restoreConsole = binding.restoreConsole;
+  reclaimConsole = binding.reclaimConsole;
   return binding;
 }
 

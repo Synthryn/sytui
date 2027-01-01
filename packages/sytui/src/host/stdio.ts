@@ -196,7 +196,9 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#resizeSource = configuration.resizeSource;
     this.#dimensions = configuration.dimensions;
     this.#geometry = configuration.geometry;
-    this.#framing = new StdioInputFraming(configuration.clock);
+    this.#framing = new StdioInputFraming(configuration.clock, (hold) => {
+      this.#lifecycle.holdInput(hold);
+    });
     this.#interruptWatch =
       options.onStalledInterrupt === undefined
         ? null

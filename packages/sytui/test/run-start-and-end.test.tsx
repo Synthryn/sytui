@@ -133,6 +133,29 @@ describe("start and end", () => {
     });
   });
 
+  it("says that the terminal could not be read, and fails", async () => {
+    const input = new TestInput();
+    const printed: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation((text) => {
+      printed.push(`raw ${input.isRaw}: ${String(text)}`);
+      return true;
+    });
+    const status = process.exitCode;
+    const handle = run(<span>up</span>, { advanced: { input, output: new TestOutput() } });
+    await handle.whenIdle();
+
+    input.emit("error", new Error("EIO"));
+    const receipt = await handle.waitUntilExit();
+    const ended = process.exitCode;
+    process.exitCode = status;
+
+    expect(receipt).toMatchObject({ outcome: "unavailable", error: { code: "SYTUI_APP_FAILURE" } });
+    expect(ended).toBe(1);
+    expect(printed).toEqual([
+      expect.stringMatching(/^raw false: \nThe terminal app ended because/),
+    ]);
+  });
+
   it.each([reportHandlerFailure, reportRunFailure])(
     "reports a thrown value that has no text",
     (report) => {

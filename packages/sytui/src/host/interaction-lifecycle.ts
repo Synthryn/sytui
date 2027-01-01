@@ -534,7 +534,7 @@ export function dispatchInteractionKey(
     );
     if (!handler.ok) return handler;
   } else {
-    if (normalized.value.key === "escape" && normalized.value.modifiers?.length === 0) {
+    if (normalized.value?.key === "escape" && normalized.value.modifiers?.length === 0) {
       const escaped = context.focus.handleEscape();
       if (!escaped.ok) return failure(escaped.error);
       if (escaped.value.handled) {
@@ -548,7 +548,10 @@ export function dispatchInteractionKey(
         );
       }
     }
-    const focusDirection = focusDirectionForKey(normalized.value.key, normalized.value.modifiers);
+    const focusDirection =
+      normalized.value === null
+        ? null
+        : focusDirectionForKey(normalized.value.key, normalized.value.modifiers);
     if (focusDirection !== null) {
       const composition = cancelInteractionComposition(context);
       if (!composition.ok) return failure(composition.error);
@@ -619,7 +622,7 @@ export async function dispatchInteractionKeyAsync(
     );
     if (!handler.ok) return handler;
   } else {
-    if (normalized.value.key === "escape" && normalized.value.modifiers?.length === 0) {
+    if (normalized.value?.key === "escape" && normalized.value.modifiers?.length === 0) {
       const composition = await cancelInteractionCompositionAsync(context);
       if (!composition.ok) return failure(composition.error);
       const current = assertCurrent(context);
@@ -637,7 +640,10 @@ export async function dispatchInteractionKeyAsync(
         );
       }
     }
-    const focusDirection = focusDirectionForKey(normalized.value.key, normalized.value.modifiers);
+    const focusDirection =
+      normalized.value === null
+        ? null
+        : focusDirectionForKey(normalized.value.key, normalized.value.modifiers);
     if (focusDirection !== null) {
       const composition = await cancelInteractionCompositionAsync(context);
       if (!composition.ok) return failure(composition.error);

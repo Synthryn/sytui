@@ -3,6 +3,7 @@
 | Code | Message | Cause and fix | Source |
 | --- | --- | --- | --- |
 | <a id="sytui_limit_cell_blend"></a>`SYTUI_LIMIT_CELL_BLEND` | blending needs the pixels underneath; a cell holds only its own colours |  | `crates/sytui-engine-style-runtime/src/style_programs/limits.rs` |
+| <a id="sytui_limit_cell_border_color"></a>`SYTUI_LIMIT_CELL_BORDER_COLOR` | a border takes the colour of its first side on the cell route; the Kitty route draws each side in its own |  | `crates/sytui-engine-style-runtime/src/style_programs/limits.rs` |
 | <a id="sytui_limit_cell_filter"></a>`SYTUI_LIMIT_CELL_FILTER` | filters work on pixels; a cell holds one colour per layer |  | `crates/sytui-engine-style-runtime/src/style_programs/limits.rs` |
 | <a id="sytui_limit_cell_image_background"></a>`SYTUI_LIMIT_CELL_IMAGE_BACKGROUND` | images need the graphics protocol; use the Kitty route or an Image with a cell fallback |  | `crates/sytui-engine-style-runtime/src/style_programs/limits.rs` |
 | <a id="sytui_limit_cell_shadow_text"></a>`SYTUI_LIMIT_CELL_SHADOW_TEXT` | a glyph has no second colour layer on the cell route; the Kitty route draws the first layer only |  | `crates/sytui-engine-style-runtime/src/style_programs/limits.rs` |

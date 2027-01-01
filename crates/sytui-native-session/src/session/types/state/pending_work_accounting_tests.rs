@@ -22,6 +22,7 @@ fn pending_input(context: &Arc<CommitContext>, context_bytes: usize) -> PendingI
         sequence: 1,
         target: None,
         hit_test: None,
+        off_view: false,
         admission_id: 1,
         transaction: 0,
         context: Arc::clone(context),

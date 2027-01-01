@@ -156,6 +156,7 @@ export class MirrorTree {
       classes: string;
       children: string[];
       parent: string | null;
+      properties: Map<string, string>;
     }
   >();
   #root: string | null = null;
@@ -171,6 +172,7 @@ export class MirrorTree {
             classes: "",
             children: [],
             parent: null,
+            properties: new Map(),
           });
           break;
         case "create-view":
@@ -181,6 +183,7 @@ export class MirrorTree {
             classes: "",
             children: [],
             parent: null,
+            properties: new Map(),
           });
           this.#link(op.parent, op.handle, null);
           break;
@@ -202,6 +205,12 @@ export class MirrorTree {
         case "delete":
           this.#nodes.delete(mirrorNode(op.handle));
           break;
+        case "set-property":
+          this.#get(op.handle).properties.set(op.name, value(op.value));
+          break;
+        case "remove-property":
+          this.#get(op.handle).properties.delete(op.name);
+          break;
         case "callback-token":
         case "commit":
         case "delete-text":
@@ -211,10 +220,8 @@ export class MirrorTree {
         case "remove-theme-scope":
         case "set-style-classes":
         case "insert-text":
-        case "remove-property":
         case "remove-style":
         case "set-custom-paint":
-        case "set-property":
         case "set-style":
         case "set-style-authoring":
         case "set-style-authoring-theme":
@@ -222,6 +229,17 @@ export class MirrorTree {
           break;
       }
     }
+  }
+
+  /** Every node of the tree with its properties, in the order of `dump`. */
+  properties(): readonly (readonly [string, Readonly<Record<string, string>>])[] {
+    const walk = (key: string): (readonly [string, Readonly<Record<string, string>>])[] => {
+      const entry = this.#nodes.get(key);
+      if (entry === undefined) throw new Error(`dangling node ${key}`);
+      const names = [...entry.properties].toSorted(([a], [b]) => a.localeCompare(b));
+      return [[key, Object.fromEntries(names)], ...entry.children.flatMap(walk)];
+    };
+    return this.#root === null ? [] : walk(this.#root);
   }
 
   dump(): string {
@@ -237,7 +255,11 @@ export class MirrorTree {
     return walk(this.#root);
   }
 
-  #get(handle: SliceHandle): { text: string | null; classes: string } {
+  #get(handle: SliceHandle): {
+    text: string | null;
+    classes: string;
+    readonly properties: Map<string, string>;
+  } {
     const entry = this.#nodes.get(mirrorNode(handle));
     if (entry === undefined) throw new Error(`unknown node ${mirrorNode(handle)}`);
     return entry;

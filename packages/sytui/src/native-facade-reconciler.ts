@@ -1,5 +1,4 @@
 import { cloneNativeCommitContext } from "./host/native-input-publication-private.ts";
-import { planDirectOverlays } from "./direct-overlay-plan.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import { DirectContextCache } from "./direct-style-states.ts";
 import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
@@ -19,7 +18,7 @@ import type { UnicodeProfileId } from "./core/unicode-profile.ts";
 import { nativeCommitContext } from "./native-facade-context.ts";
 import type { NativeFacadeCommitAuthority } from "./native-facade-authority.ts";
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
-import type { DirectFrameHost, DirectFramePayload, FrameSource } from "./host-source.ts";
+import type { DirectFrameHost, FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 
 export interface NativeFacadeReconcilerOptions<State> {
@@ -57,6 +56,8 @@ export function createNativeFacadeReconciler<State>(
   options: NativeFacadeReconcilerOptions<State>,
 ): NativeFacadeReconciler {
   let fullFramePending = false;
+  // A full frame was dropped unsent. The frame that replaces what it was dropped with is full instead.
+  let fullFrameOwed = false;
   let paint: NativeSelectionPaintTicket | undefined;
   return Object.freeze({
     reconcile: () => {
@@ -67,9 +68,13 @@ export function createNativeFacadeReconciler<State>(
         options,
         options.source.direct,
         () => {
-          const pending = fullFramePending;
+          const due = fullFramePending || (ticket === undefined && fullFrameOwed);
           fullFramePending = false;
-          return pending;
+          if (ticket === undefined) fullFrameOwed = false;
+          return due;
+        },
+        () => {
+          fullFrameOwed = true;
         },
         ticket,
       );
@@ -82,6 +87,7 @@ export function createNativeFacadeReconciler<State>(
     },
     dispose: () => {
       fullFramePending = false;
+      fullFrameOwed = false;
     },
     forceNativeFullFrame: () => {
       fullFramePending = true;
@@ -101,6 +107,7 @@ function reconcileDirectFrame<State>(
   options: NativeFacadeReconcilerOptions<State>,
   host: DirectFrameHost,
   consumeFullFrame: () => boolean,
+  oweFullFrame: () => void,
   paint?: NativeSelectionPaintTicket,
 ): ReturnType<NativeOrchestratorReconciler["reconcile"]> {
   const preparedRoot = options.preparedRootCommit() ?? options.committedRootCommit();
@@ -109,7 +116,7 @@ function reconcileDirectFrame<State>(
   if (preparedRoot === null || frame === undefined || artifacts === undefined) return null;
   const viewport = preparedRoot.viewport ?? options.committedViewport;
   // An overlay that cannot be placed throws, and the frame stays unsubmitted.
-  const plan = planDirectOverlays(host.overlays());
+  const plan = frame.overlayPlan();
   const changed = !frame.submitted && frame.changed;
   const bytes = frame.submitted ? host.emptyCommit() : frame.encoded;
   frame.submitted = true;
@@ -152,7 +159,12 @@ function reconcileDirectFrame<State>(
   const submitted = cloneNativeCommitContext(selectionPaintContext(paint, context, plan));
   options.pendingCommitQueue.push(
     withSelectionPaintTicket(
-      nativeFacadePendingCommit(bytes, submitted, artifacts, plan, changed ? frame : undefined),
+      nativeFacadePendingCommit(bytes, submitted, artifacts, plan, () => {
+        if (changed) frame.restore();
+        if (fullFrame) oweFullFrame();
+        if (scroll !== undefined) host.events.returnScroll(scroll);
+        if (context.revealFocus === true) options.interaction?.returnFocusReveal();
+      }),
       paint,
     ),
   );
@@ -183,14 +195,14 @@ function nativeFacadePendingCommit(
   context: NativeFacadePendingCommit["context"],
   artifacts: InputInteractionArtifactSnapshot | null | undefined,
   nativeOverlayPlan: NativeOverlayPlan | null,
-  direct: DirectFramePayload | undefined,
+  restore: () => void,
 ): NativeFacadePendingCommit {
   return Object.freeze({
     bytes: new Uint8Array(bytes),
     context,
     ...(artifacts === undefined || artifacts === null ? {} : { artifacts }),
     ...(nativeOverlayPlan === null ? {} : { nativeOverlayPlan }),
-    ...(direct === undefined ? {} : { direct }),
+    restore,
   });
 }
 

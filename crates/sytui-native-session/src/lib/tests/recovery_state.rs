@@ -93,6 +93,37 @@ fn failed_full_repaint_reports_completed_input_as_unavailable() {
 }
 
 #[test]
+fn an_escape_outlives_a_write_that_fails_before_its_deadline_is_read() {
+    let output_failure_hook = Arc::new(crate::OutputFailureHook { armed: AtomicBool::new(false) });
+    let session = NativeSession::with_event_limit_and_output_failure_hook(
+        4,
+        Arc::clone(&output_failure_hook),
+    );
+    session.commit_handle(&root_batch(1)).expect("root commit accepted");
+    drain_ready_events(&session, 1);
+
+    assert_eq!(session.feed_input_handle(b"\x1b").expect("escape input"), 0);
+    output_failure_hook.armed.store(true, Ordering::Release);
+    session.commit_handle(&child_batch(2)).expect("incremental commit accepted");
+    wait_for_ready_events(&session);
+    session.drain_events_handle(1).expect_err("incremental output failure");
+
+    let deadline = session.pending_input_deadline_handle().expect("the deadline stays readable");
+    assert!(deadline.pending);
+    let generation = deadline.generation.to_string();
+    assert_eq!(
+        session.advance_input_handle(&generation).expect_err("refused for now").kind(),
+        BindingErrorKind::OutputRecovering
+    );
+
+    session
+        .commit_with_context_handle(&child_batch(3), full_frame_context("3", "0", 80, 24))
+        .expect("full-frame recovery accepted");
+    drain_ready_events(&session, 1);
+    assert_eq!(session.advance_input_handle(&generation).expect("escape timeout").count, 1);
+}
+
+#[test]
 fn failed_full_repaint_orders_completed_input_before_queued_cancellations() {
     let render_delay_hook = crate::RenderDelayHook::new();
     render_delay_hook.armed.store(false, Ordering::Release);

@@ -271,12 +271,132 @@ describe("direct overlay host", () => {
     expect(mounted.frame()).not.toContain("popover");
   });
 
+  it("stays where it was while its anchor is gone, and follows it again after", async () => {
+    const refs: Refs = {};
+    mounted = await render(h(RowsWithMenu, { refs }), SIZE);
+    const view = mounted;
+    const placed = refs.menu?.getRect();
+    expect(placed).toEqual({ column: 0, row: 2, width: 7, height: 1 });
+    expect(view.frame()).toContain("^");
+
+    await view.user.keyboard("r");
+    expect(view.frame()).not.toContain("open");
+    expect(view.frame()).toContain("popover");
+    expect(view.frame()).toContain("more");
+    expect(refs.menu?.getRect()).toEqual(placed);
+
+    await view.user.keyboard("r");
+    expect(view.frame()).toMatch(/open[^]*\^/u);
+    expect(refs.menu?.getRect()).toEqual(placed);
+  });
+
+  it("keeps the keys of a modal overlay in sight when its anchor goes", async () => {
+    const pressed: string[] = [];
+    mounted = await render(h(RowsWithDialog, { onKey: (key) => pressed.push(key) }), SIZE);
+    const view = mounted;
+    await view.user.keyboard("r");
+    expect(view.frame()).not.toContain("open");
+    expect(view.frame()).toContain("dialog");
+
+    await view.user.keyboard("{Escape}");
+    expect(view.frame()).not.toContain("dialog");
+    await view.user.keyboard("p");
+    expect(pressed).toEqual(["dialog r", "dialog Escape", "page p"]);
+  });
+
+  it("opens beside its owner in the step that removes its anchor", async () => {
+    mounted = await render(h("view", { id: "trigger" }, h("text", null, "open")), SIZE);
+    await mounted.rerender(
+      h(
+        "view",
+        null,
+        h("text", { className: "block" }, "end"),
+        h("overlay", { layer: "popover", anchorId: "trigger" }, h("text", null, "popover")),
+      ),
+    );
+    expect(mounted.frame()).toContain("popover");
+  });
+
   it("rejects a missing anchor", async () => {
     await expect(
       render(h("overlay", { layer: "popover", anchorId: "nothing" }, h("text", null, "x")), SIZE),
     ).rejects.toThrow("references a missing anchor");
   });
 });
+
+let toggleRow = (): void => undefined;
+
+/** A row with its own state, so that removing it does not render what is anchored to it. */
+function RemovableRow(): ReactElement {
+  const [removed, setRemoved] = useState(false);
+  toggleRow = () => setRemoved((was) => !was);
+  return h(
+    "view",
+    { className: "h-[16px]" },
+    removed ? null : h("view", { id: "trigger", className: "w-[64px]" }, h("text", null, "open")),
+  );
+}
+
+/** "r" removes the row under an open menu with an arrow and a submenu, and brings it back. */
+function RowsWithMenu({ refs }: { refs: Refs }): ReactElement {
+  return h(
+    "view",
+    { className: "flex flex-col", tabIndex: 0, autoFocus: true, onKeyDown: () => toggleRow() },
+    h(RemovableRow, { key: "rows" }),
+    h(
+      "overlay",
+      {
+        key: "menu",
+        layer: "popover",
+        anchorId: "trigger",
+        offset: 1,
+        ref: refTo(refs, "menu"),
+        "data-arrow-gap": true,
+      },
+      h("text", { id: "item", className: "block" }, "popover"),
+      h("overlay", { arrow: true }, h("text", null, "^")),
+      h("overlay", { layer: "popover", anchorId: "item" }, h("text", null, "more")),
+    ),
+  );
+}
+
+/** "r" removes the row under an open dialog and Escape closes the dialog. */
+function RowsWithDialog({ onKey }: { onKey: (key: string) => void }): ReactElement {
+  const [open, setOpen] = useState(true);
+  return h(
+    "view",
+    { className: "flex flex-col" },
+    h(
+      "view",
+      {
+        key: "page",
+        tabIndex: 0,
+        onKeyDown: (event: { key: string }) => onKey(`page ${event.key}`),
+      },
+      h(RemovableRow),
+    ),
+    open
+      ? h(
+          "overlay",
+          { key: "dialog", layer: "modal", anchorId: "trigger" },
+          h("view", { stacking: "backdrop", className: "absolute inset-0" }),
+          h(
+            "view",
+            {
+              tabIndex: 0,
+              autoFocus: true,
+              onKeyDown: (event: { key: string }) => {
+                onKey(`dialog ${event.key}`);
+                if (event.key === "r") toggleRow();
+                if (event.key === "Escape") setOpen(false);
+              },
+            },
+            h("text", null, "dialog"),
+          ),
+        )
+      : null,
+  );
+}
 
 /** A modal overlay: a full-viewport container with a passive backdrop and its content. */
 function modal(content: ReactNode, props: Record<string, unknown> = {}): ReactElement {

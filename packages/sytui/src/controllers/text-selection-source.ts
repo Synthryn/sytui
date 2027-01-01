@@ -14,6 +14,19 @@ export interface TextSelectionSource {
   readonly box: string | null;
   /** The table cell it is in: cells of one row are copied tab-separated, rows line-separated. */
   readonly cell: string | null;
+  /** The elements it is in, from the root down to its own node. */
+  readonly path?: () => readonly TextSelectionStep[];
+  /**
+   * The box that covers this text where the element `node` is drawn over it: the largest one that
+   * holds `node` and not this text. `null` when there is none.
+   */
+  readonly cover?: (node: string) => string | null;
+}
+
+/** An element on the way down to a text, and its place among the children of its parent. */
+export interface TextSelectionStep {
+  readonly node: string;
+  readonly index: number;
 }
 
 /** Looks a native text node up by its decimal id; `undefined` once it is gone. */

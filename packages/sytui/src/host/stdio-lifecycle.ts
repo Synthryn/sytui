@@ -201,6 +201,12 @@ export class StdioLifecycle {
     }
   };
 
+  /** A terminal that is suspended or lent is read again when it is taken back. */
+  holdInput(hold: boolean): void {
+    if (hold) this.#inputFlow.hold();
+    else if (this.#loan === null && this.#jobControlPhase === "active") this.#inputFlow.flow();
+  }
+
   /** Restore the handle's modes and stop reading; returns why that failed. */
   #giveBackModes(): string | null {
     this.#outputIo.leaveFooter();
@@ -524,6 +530,7 @@ export class StdioLifecycle {
 
   #failAndClose(reason: string): void {
     if (this.#state !== "open") return;
+    logEvent("warn", "terminal.failed", { reason });
     this.#framing.fail(reason);
     void this.#closeInternal();
   }

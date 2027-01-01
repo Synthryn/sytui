@@ -16,16 +16,26 @@ use sytui_engine::{Engine, HitTestResult};
 use sytui_protocol::{
     HostHandle, NodeGeneration, NodeId, PointerPhase, SemanticEvent as ProtocolSemanticEvent,
 };
-use sytui_terminal::{InputEvent, is_device_attributes};
+use sytui_terminal::{InputEvent, MouseAction, MouseButton, is_device_attributes};
 
-/// Turn a pointer report from screen rows into rows of what is drawn. A report while that is
-/// unknown lands off screen, so it hits nothing.
+/// Where a pointer on nothing is reported: no screen has the row, so no later hit test finds
+/// anything there either.
+pub(super) const OFF_SCREEN_ROW: u16 = u16::MAX;
+
+/// Turn a pointer report from screen rows into rows of what is drawn. A row above that, or any
+/// row while that is unknown, is on nothing. What was pressed on the view follows the pointer out
+/// of it, so a held button and its release are reported at the edge the pointer left by.
 fn localize_pointer(rows_above: Option<u16>, pending: &mut PendingInput) {
-    if let InputEvent::Mouse(mouse) = &mut pending.record.event {
-        mouse.row = rows_above.map_or(u16::MAX, |above| mouse.row.saturating_sub(above));
-    }
+    let InputEvent::Mouse(mouse) = &mut pending.record.event else { return };
+    let drawn = rows_above.and_then(|above| mouse.row.checked_sub(above));
+    pending.off_view = drawn.is_none();
+    mouse.row = drawn.unwrap_or(match mouse.action {
+        MouseAction::Release => 0,
+        MouseAction::Motion if mouse.button != MouseButton::None => 0,
+        _ => OFF_SCREEN_ROW,
+    });
     if let Some(ProtocolSemanticEvent::Pointer { row, .. }) = pending.protocol_event.as_mut() {
-        *row = rows_above.map_or(-1, |above| row.saturating_sub(i32::from(above)));
+        *row = mouse.row.into();
     }
 }
 
@@ -100,7 +110,9 @@ pub(crate) fn execute_input(
     });
     localize_pointer(runtime.terminal.pointer_row_offset(), &mut pending);
     let offset = pending.cell_offset();
-    if let Some(event) = pending.protocol_event.as_mut() {
+    if !pending.off_view
+        && let Some(event) = pending.protocol_event.as_mut()
+    {
         match resolve_input_target(
             &runtime.engine,
             event,
@@ -122,7 +134,7 @@ pub(crate) fn execute_input(
             }
         }
     }
-    pending.hit_test = match pending.protocol_event.as_ref() {
+    pending.hit_test = match pending.protocol_event.as_ref().filter(|_| !pending.off_view) {
         Some(event) => match resolve_hit_test(&runtime.engine, event, offset) {
             Ok(hit_test) => with_press_selectability(state, event, hit_test),
             Err(error) => {
@@ -139,7 +151,7 @@ pub(crate) fn execute_input(
         },
         None => None,
     };
-    follow_pointer(runtime, pending.protocol_event.as_ref(), offset);
+    follow_pointer(runtime, &pending);
     if let Some(ProtocolSemanticEvent::Focus { focused, .. }) = pending.protocol_event.as_ref() {
         follow_terminal_focus(state, runtime, *focused, native_focus_target);
     }
@@ -399,17 +411,15 @@ pub(crate) fn refresh_input_target(
 mod tests {
     use std::sync::atomic::AtomicBool;
 
+    use super::*;
+    use crate::session::coordinator::{FrameEncoding, frame_options};
+    use crate::session::types::{CommitContext, CompletedInput, ParsedTerminalModes};
+    use crate::terminal::{NativeTerminal, NativeTerminalMode, SplitFooterSettings};
     use sytui_engine::{HitRegion, InteractionRect, LayoutViewport};
     use sytui_protocol::{
         BoundedText, EventSequence, MAX_TEXT_BYTES, Modifiers, Mutation, PointerButton, PointerId,
         SessionId, TransactionId,
     };
-    use sytui_terminal::MouseAction;
-
-    use super::*;
-    use crate::session::coordinator::{FrameEncoding, frame_options};
-    use crate::session::types::{CommitContext, CompletedInput, ParsedTerminalModes};
-    use crate::terminal::{NativeTerminal, NativeTerminalMode};
 
     const HEBREW: &str = "\u{5d0}\u{5d1}\u{5d2}";
     const XTERM: &[u8] = b"\x1bP>|XTerm(390)\x1b\\\x1b[?64;1;2c";
@@ -529,6 +539,7 @@ mod tests {
                     sequence: 1,
                     target: None,
                     hit_test: None,
+                    off_view: false,
                     admission_id: 1,
                     transaction: 1,
                     context: Arc::new(self.context.clone()),
@@ -590,5 +601,49 @@ mod tests {
         let mut plain = Shown::new("abc", b"");
         plain.receive(XTERM);
         assert_eq!(generation(&plain), "0");
+    }
+
+    /// The rows a one-row footer at the foot of eight reports for `bytes`, with the node hit.
+    fn in_footer(anchor_cursor: bool, bytes: &[u8]) -> (Option<u32>, Option<String>) {
+        let mut shown = Shown::new("abc", b"");
+        let mut terminal = NativeTerminal::new_injected(10, 8, 64 * 1024).expect("terminal");
+        terminal.enable_split_footer(SplitFooterSettings {
+            rows: 1,
+            anchor_cursor,
+            ..Default::default()
+        });
+        terminal.write_above(&["item".to_owned()], &AtomicBool::new(false)).expect("write above");
+        shown.runtime.terminal = terminal;
+        let event = shown.receive(bytes);
+        let state = crate::lock::lock(&shown.state);
+        assert!(state.completed_input.is_empty(), "no error was published beside the event");
+        drop(state);
+        assert_eq!(
+            event.target.as_ref().map(|target| &target.node),
+            event.hit_test.as_ref().map(|hit| &hit.target.node)
+        );
+        (event.row, event.hit_test.map(|hit| hit.target.node))
+    }
+
+    #[test]
+    fn a_pointer_above_a_split_footer_is_on_nothing() {
+        let off_screen = (Some(u32::from(u16::MAX)), None);
+        // A press, a wheel step and a pointer passing by, on the first screen row and on the last
+        // one above the footer.
+        for report in ["\x1b[<0;1;1M", "\x1b[<0;1;7M", "\x1b[<64;1;1M", "\x1b[<35;1;7M"] {
+            assert_eq!(in_footer(false, report.as_bytes()), off_screen, "{report:?}");
+        }
+        // A button held on the way up, and let go there: the pointer stays at the edge it left by.
+        for report in ["\x1b[<32;1;1M", "\x1b[<32;1;7M", "\x1b[<0;1;1m"] {
+            assert_eq!(in_footer(false, report.as_bytes()), (Some(0), None), "{report:?}");
+        }
+        // On the footer itself, and below the screen.
+        let node = Some("1".to_owned());
+        assert_eq!(in_footer(false, b"\x1b[<0;1;8M"), (Some(0), node));
+        assert_eq!(in_footer(false, b"\x1b[<0;1;60000M").1, None);
+        // A footer under the cursor whose screen row nobody knows yet.
+        for report in ["\x1b[<0;1;1M", "\x1b[<0;1;8M", "\x1b[<35;1;3M"] {
+            assert_eq!(in_footer(true, report.as_bytes()), off_screen, "{report:?}");
+        }
     }
 }

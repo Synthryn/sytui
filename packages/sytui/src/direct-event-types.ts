@@ -13,6 +13,7 @@ import type {
   DirectHandle,
   DirectInputCaret,
   DirectInstance,
+  DirectRect,
   TerminalReplyRecord,
 } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
@@ -77,10 +78,14 @@ export interface DirectInputHooks {
   announceLayouts(): void;
   /** The scroll gestures queued since the last commit, to ride its context; Rust does the scrolling. */
   takeScroll(): NativeScrollInput | undefined;
+  /** Takes back what `takeScroll` handed to a frame that was never sent. */
+  returnScroll(scroll: NativeScrollInput): void;
   /** The scroll areas a selection drag can scroll, once a commit has been accepted. */
   readonly selectionScroller?: TextSelectionScroller | undefined;
   /** Whether a press on `node` may select its text although it presses a box around it. */
   pressKeepsText(node: bigint): boolean;
+  /** The boxes around `node` in which a drag may start beside the text, innermost first; empty for none. */
+  selectableBoxes(node: bigint): readonly DirectRect[];
   /** The press being routed started a text selection: leaving its cell takes the press back. */
   selectionStarted(): void;
   /** Whether a pointer is down: pressed and not yet released or cancelled. */
@@ -170,7 +175,8 @@ export interface DirectPasteEvent {
 }
 
 /**
- * The event `onInputCut` receives when an input could not take all of an insertion or a paste.
+ * The event `onInputCut` receives when an input could not take all of an insertion or a paste. A
+ * password field takes none of a paste that does not fit.
  * `preventDefault()` withholds the default notice.
  */
 export interface DirectInputCutEvent {
@@ -179,7 +185,7 @@ export interface DirectInputCutEvent {
   readonly droppedBytes: number;
   /** The bound that cut them: of the field, or of one paste. */
   readonly limitBytes: number;
-  /** Set when the field's own `maxLength` refused the text; no notice is shown for it. */
+  /** Set when the field's own `maxLength` refused the text; typing past it shows no notice. */
   readonly maxLength?: number;
   readonly target: DirectHandle;
   preventDefault(): void;

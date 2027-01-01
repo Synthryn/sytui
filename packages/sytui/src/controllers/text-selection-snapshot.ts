@@ -5,7 +5,8 @@ import {
   MAX_CONTROLLER_LISTENERS,
   type ControllerResult,
 } from "./shared.ts";
-import { extractSelection, withinBox } from "./text-selection-geometry.ts";
+import { extractSelection } from "./text-selection-extract.ts";
+import { withinBox } from "./text-selection-geometry.ts";
 import { isScrolled, scrolledText } from "./text-selection-scrolled-text.ts";
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
 import type { TextInputWordPolicy } from "./text-input-navigation.ts";
@@ -60,6 +61,14 @@ export interface TextSelectionControllerOptions {
   readonly onChange?: (snapshot: TextSelectionSnapshot) => void;
 }
 
+/** A box on the screen, in cells. */
+export interface TextSelectionBox {
+  readonly column: number;
+  readonly row: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface TextSelectionPointerInput {
   readonly action?: "cancel" | "move" | "press" | "release" | "wheel";
   readonly button?: "none" | "primary" | "middle" | "secondary";
@@ -71,6 +80,11 @@ export interface TextSelectionPointerInput {
   readonly modifiers?: readonly string[];
   /** When the report arrived; multi-clicks count by it, not by when the app got to it. */
   readonly arrivedAtMs?: number;
+  /**
+   * On a press: the boxes around the pointer whose text can be selected, innermost first. With
+   * them a press on no text starts at the nearest text; without them it changes nothing.
+   */
+  readonly within?: readonly TextSelectionBox[];
 }
 
 export interface TextSelectionKeyboardInput {
@@ -108,7 +122,7 @@ export function createTextSelectionSnapshot(state: TextSelectionRuntime): TextSe
       : isScrolled(scrolled, state.selection ?? selection)
         ? // The kept rows of a long drag never change, so they are read only when someone asks.
           readOnce(() => scrolledText(scrolled))
-        : always(extractSelection(frame, selection, state.source));
+        : always(extractSelection(frame, selection, state.source, state.ends));
   return Object.freeze({
     revision: state.revision,
     get frame() {

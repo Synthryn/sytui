@@ -162,25 +162,29 @@ describe("SyTUI input interaction host", () => {
     });
   });
 
-  it("rejects Kitty hyper keys before ordinary command matching", () => {
+  it("gives a Kitty hyper key to the key handler and to no command", () => {
     const commandsSeen: string[] = [];
+    const keysSeen: string[] = [];
     const { focus, host } = hostFixture({
+      onKey: (event) => {
+        keysSeen.push([...event.modifiers, event.key].join("+"));
+        return event.key !== "q";
+      },
       onCommand: (invocation) => {
         commandsSeen.push(invocation.commandId);
       },
     });
     expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
 
-    const result = host.dispatch({
-      type: "key",
-      key: "q",
-      modifiers: ["hyper"],
-      routeGeneration: "0",
-    });
-    expect(result).toMatchObject({
-      ok: false,
-      error: { code: "interaction-command-invalid", redacted: true },
-    });
+    const press = (key: string, ...held: readonly ("ctrl" | "hyper" | "shift")[]) =>
+      host.dispatch({ type: "key", key, modifiers: held, routeGeneration: "0" });
+    expect(press("q", "hyper")).toMatchObject({ ok: true, value: { handled: false } });
+    expect(press("Enter", "hyper", "ctrl")).toMatchObject({ ok: true, value: { handled: true } });
+    // Neither moves the focus nor leaves it.
+    expect(press("Tab", "hyper", "shift")).toMatchObject({ ok: true, value: { command: null } });
+    expect(press("Escape", "hyper")).toMatchObject({ ok: true, value: { command: null } });
+    expect(focus.state.focusedNodeId).toBe(2n);
+    expect(keysSeen).toEqual(["hyper+q", "hyper+ctrl+Enter", "hyper+shift+Tab", "hyper+Escape"]);
     expect(commandsSeen).toEqual([]);
   });
 

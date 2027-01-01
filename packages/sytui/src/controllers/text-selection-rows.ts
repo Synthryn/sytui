@@ -1,4 +1,6 @@
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
+import { ancestryOfElement, layersOf, type SelectionLayers } from "./text-selection-layers.ts";
+import type { TextSelectionScrollArea } from "./text-selection-scroll.ts";
 import type { TextSelectionSource, TextSelectionSourceLookup } from "./text-selection-source.ts";
 
 type Span = TextSelectionFrame["spans"][number];
@@ -7,11 +9,16 @@ export type TextSources = ReadonlyMap<string, TextSelectionSource>;
 
 /** One row a scroll area has shown, readable after its text has left the screen or the tree. */
 export interface KeptRow {
+  /** The text of the row, also where something covers it. */
   readonly spans: readonly Span[];
-  /** The drawn text: an element that was unmounted and came back is another node with the same text. */
+  /** The text of the boxes drawn over it. */
+  readonly over: readonly Readonly<{ box: string; spans: readonly Span[] }>[];
+  /** What `spans` read: an element that was unmounted and came back is another node with the same text. */
   readonly text: string;
   /** The first text node of the row and where in it the row starts; `null` when nothing says. */
   readonly id: string | null;
+  /** The same for what is drawn, which tells a row that stays in place while others scroll. */
+  readonly front: string | null;
   readonly sources: TextSources;
 }
 
@@ -26,7 +33,8 @@ export function readSources(
 ): TextSources {
   const sources = new Map<string, TextSelectionSource>();
   const flows = new Map<string, ReadonlyMap<string, string>>();
-  for (const { sourceNode: node } of frame.spans) {
+  const covered = frame.covered ?? [];
+  for (const { sourceNode: node } of [...frame.spans, ...covered]) {
     if (typeof node !== "string" || sources.has(node)) continue;
     const source = lookup?.(node);
     if (source === undefined) {
@@ -36,51 +44,111 @@ export function readSources(
     }
     const texts = flows.get(source.flow) ?? source.texts();
     flows.set(source.flow, texts);
-    sources.set(node, { ...source, texts: () => texts });
+    const placed = covered.length === 0 ? {} : readPlace(node, source, covered);
+    sources.set(node, { ...source, texts: () => texts, ...placed });
   }
   return sources;
 }
 
+/** Where a text is in the document and what covers it, read now. */
+function readPlace(
+  node: string,
+  source: TextSelectionSource,
+  covered: NonNullable<TextSelectionFrame["covered"]>,
+): Pick<TextSelectionSource, "path" | "cover"> {
+  const path = source.path?.() ?? [];
+  const boxes = new Map<string, string | null>();
+  for (const { sourceNode, cover } of covered)
+    if (sourceNode === node && typeof cover === "string" && !boxes.has(cover))
+      boxes.set(cover, source.cover?.(cover) ?? null);
+  return { path: () => path, cover: (over) => boxes.get(over) ?? null };
+}
+
+/** The layers of a frame as the text in a scroll area has them. */
+export const layersInside = (
+  frame: TextSelectionFrame,
+  area: TextSelectionScrollArea,
+  known: TextSources,
+): SelectionLayers => {
+  const lookup = (node: string) => known.get(node);
+  const isCovered = (frame.covered ?? []).length > 0;
+  return layersOf(frame, lookup, isCovered ? [ancestryOfElement(frame, lookup, area.node)] : []);
+};
+
 /** The rows of a frame inside a scroll area, from top to bottom. */
 export function rowsInside(
   frame: TextSelectionFrame,
-  area: Readonly<{ column: number; row: number; width: number; height: number }>,
+  area: TextSelectionScrollArea,
   known: TextSources,
 ): readonly KeptRow[] {
-  const drawn = Array.from({ length: area.height }, (): Span[] => []);
-  for (const span of frame.spans)
-    if (span.column >= area.column && span.column < area.column + area.width)
-      drawn[span.row - area.row]?.push(span);
-  return drawn.map((spans) => {
+  const inArea = (spans: readonly Span[]): readonly (readonly Span[])[] => {
+    const rows = Array.from({ length: area.height }, (): Span[] => []);
+    for (const span of spans)
+      if (span.column >= area.column && span.column < area.column + area.width)
+        rows[span.row - area.row]?.push(span);
+    return rows;
+  };
+  const { page, over } = layersInside(frame, area, known);
+  const boxes = over.map(({ box, frame: { spans } }) => ({ box, rows: inArea(spans) }));
+  const drawn = page === frame ? null : inArea(frame.spans);
+  return inArea(page.spans).map((spans, row) => {
+    const above = boxes.flatMap(({ box, rows }) => {
+      const covering = rows[row] ?? [];
+      return covering.length === 0 ? [] : [{ box, spans: covering }];
+    });
     const sources = new Map<string, TextSelectionSource>();
-    for (const { sourceNode: node } of spans) {
+    for (const { sourceNode: node } of [spans, ...above.map((box) => box.spans)].flat()) {
       if (typeof node !== "string" || sources.has(node)) continue;
       const source = known.get(node);
       if (source !== undefined) sources.set(node, source);
     }
-    const first = spans.find((span) => typeof span.sourceNode === "string");
+    const id = startOf(spans);
+    // At the end of the area no more comes out from under a box there: what it covers is a row too.
+    const isAtEnd = row < area.height / 2 ? area.offset === 0 : area.offset >= area.max;
     return {
       spans,
+      over: above,
       text: spans.map((span) => span.text).join(""),
-      id: first === undefined ? null : `${first.sourceNode}:${first.sourceStart}`,
+      id,
+      front: drawn === null || isAtEnd ? id : startOf(drawn[row] ?? []),
       sources,
     };
   });
 }
 
+/** The first text node in `spans` and where in it they start. */
+function startOf(spans: readonly Span[]): string | null {
+  const first = spans.find((span) => typeof span.sourceNode === "string");
+  return first === undefined ? null : `${first.sourceNode}:${first.sourceStart}`;
+}
+
 /** The rows as they are kept once they leave the screen, where there can be thousands. */
 export const putAway = (rows: readonly KeptRow[]): readonly KeptRow[] =>
-  rows.map((row) => ({ ...row, spans: packed(row.spans) }));
+  rows.map((row) => ({
+    ...row,
+    spans: packed(row.spans),
+    over: row.over.map(({ box, spans }) => ({ box, spans: packed(spans) })),
+  }));
 
-/** The rows as one frame, and what stands for their text nodes. */
-export function asFrame(
+/** The rows as the layers of one frame, and what stands for their text nodes. */
+export function asLayers(
   rows: readonly KeptRow[],
   { columns, unicodeProfile }: Pick<TextSelectionFrame, "columns" | "unicodeProfile">,
-): Readonly<{ frame: TextSelectionFrame; lookup: TextSelectionSourceLookup }> {
+): Readonly<{ layers: SelectionLayers; lookup: TextSelectionSourceLookup }> {
   const sources = new Map(rows.flatMap((row) => [...row.sources]));
-  const spans = rows.flatMap((row, at) => row.spans.map((span) => ({ ...span, row: at })));
+  const asFrame = (spansOf: (row: KeptRow) => readonly Span[]): TextSelectionFrame => ({
+    unicodeProfile,
+    columns,
+    rows: Math.max(1, rows.length),
+    spans: rows.flatMap((row, at) => spansOf(row).map((span) => ({ ...span, row: at }))),
+  });
+  const boxes = new Set(rows.flatMap(({ over }) => over.map(({ box }) => box)));
+  const over = Array.from(boxes, (box) => ({
+    box,
+    frame: asFrame((row) => row.over.find((covering) => covering.box === box)?.spans ?? []),
+  }));
   return {
-    frame: { unicodeProfile, columns, rows: Math.max(1, rows.length), spans },
+    layers: { page: asFrame((row) => row.spans), over },
     lookup: (node) => sources.get(node),
   };
 }

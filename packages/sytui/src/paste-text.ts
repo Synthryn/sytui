@@ -34,6 +34,7 @@ export function reportInputCut(
   cut: InputCut,
   batch: (run: () => void) => void,
   notify: ((message: string) => void) | undefined,
+  notice = `Input cut: ${String(cut.droppedBytes)} bytes dropped, the limit is ${String(cut.limitBytes)} bytes.`,
 ): void {
   let prevented = false;
   const handler = target === undefined ? null : propFunction(target, "onInputCut");
@@ -48,11 +49,7 @@ export function reportInputCut(
     };
     batch(() => handler(event));
   }
-  if (!prevented) {
-    notify?.(
-      `Input cut: ${String(cut.droppedBytes)} bytes dropped, the limit is ${String(cut.limitBytes)} bytes.`,
-    );
-  }
+  if (!prevented) notify?.(notice);
 }
 
 /** The cut an input error reports when the parser discarded a paste over its limit, else null. */

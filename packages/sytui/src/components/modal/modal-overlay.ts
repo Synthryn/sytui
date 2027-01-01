@@ -130,6 +130,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
   const { state, isDismissable = false, isKeyboardDismissDisabled = false } = props;
   const root = useRef<DirectHandle | null>(null);
   const surface = useHandleRef();
+  const focused = useRef(false);
   const { overlayProps } = useOverlay({
     ref: surface,
     onClose: () => state.close(),
@@ -137,19 +138,19 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
     isKeyboardDismissDisabled,
     shouldCloseOnInteractOutside: (target) => !inSystemLayer(target),
     ownsModalScope: true,
+    awaitsFocus: () => !focused.current && !props.isExiting,
   });
   const ref = useMergedRefProp<DirectHandle>(root, props);
   const manager = useFocusManagerRef(root);
   const scopeProps = useFocusScope(root, { restoreFocus: true });
   // The content only exists natively once the host placed it, so focus moves in on the first layout,
   // unless a child (`autoFocus`) already took it; then `initialFocus`, then the first control. A dialog with nothing to tab to takes it itself.
-  const focused = useRef(false);
   const claim = useRef(false);
   const claimFocus = useEvent((): void => {
     claim.current = true;
   });
   const onLayoutChange = useEvent((_event: LayoutEvent): void => {
-    if (focused.current) return;
+    if (focused.current || props.isExiting) return;
     focused.current = true;
     if (claim.current || holdsAutoFocus(root.current)) return;
     props.initialFocus?.current?.focus();
