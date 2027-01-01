@@ -70,6 +70,52 @@ for (const mode of ["full-screen", "split-footer"]) {
   );
 }
 
+for (const mode of ["full-screen", "split-footer"]) {
+  void test(
+    `${mode}: an app stopped from outside hears keys again after fg`,
+    {
+      skip:
+        nodePty === null
+          ? "node-pty unavailable"
+          : process.platform === "win32"
+            ? "no job control"
+            : false,
+    },
+    async (t) => {
+      const args = [join(PTY_ROOT, "suspend-key-app.mjs")];
+      if (mode === "split-footer") args.push("--split-footer");
+      const terminal = nodePty.spawn("bash", jobControlShell([process.execPath, ...args]), {
+        cols: 100,
+        rows: 30,
+        cwd: PTY_ROOT,
+        env: { ...process.env, TERM: "xterm-256color" },
+        name: "xterm-256color",
+      });
+      const model = createTerminalModel(100, 30);
+      terminal.onData((chunk) => model.replay(chunk));
+      let exit = null;
+      terminal.onExit((result) => {
+        exit = result;
+      });
+      const screen = () => model.snapshot().join("\n");
+      try {
+        await until(t.signal, () => screen().includes("presses 0"), screen);
+        const pid = Number(/pid (\d+)/.exec(screen())[1]);
+        process.kill(pid, "SIGSTOP");
+        await until(t.signal, () => stopped(pid), screen);
+        // The shell took the terminal's line mode for itself.
+        terminal.write("\r");
+        await until(t.signal, () => !stopped(pid), screen);
+        terminal.write("q");
+        await until(t.signal, () => exit !== null, screen);
+        assert.equal(exit.exitCode, 0);
+      } finally {
+        if (exit === null) terminal.kill("SIGKILL");
+      }
+    },
+  );
+}
+
 for (const { route, delay, environment } of [
   { route: "a network hop", delay: 60, environment: {} },
   {

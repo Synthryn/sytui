@@ -93,6 +93,17 @@ pub fn restore_console() -> BindingResult<()> {
     sytui_terminal::restore_console()
         .map_err(|error| BindingError::internal(format!("console restore failed: {error}")))
 }
+
+/// Turn raw mode on again if a session holds it and a shell turned it off; tells whether.
+///
+/// # Errors
+///
+/// Returns an error naming what the terminal refused.
+#[cfg(feature = "napi")]
+pub fn reclaim_console() -> BindingResult<bool> {
+    sytui_terminal::reclaim_console()
+        .map_err(|error| BindingError::internal(format!("console reclaim failed: {error}")))
+}
 #[cfg(feature = "napi")]
 pub use wrap_window::{
     NativeWrapRowCountRequest, NativeWrapWindowOutput, NativeWrapWindowRequest,
