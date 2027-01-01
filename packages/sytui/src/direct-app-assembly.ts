@@ -638,7 +638,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   });
 
   const profiler = options.profile === undefined ? undefined : new FrameProfiler(options.profile);
-  const signals = new DirectFrameSignals();
+  const signals = new DirectFrameSignals(profiler);
   const root = createDirectRoot({
     onError: signals.fail,
     onHandledError: (error) =>
@@ -663,13 +663,13 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   });
   env.attach(root);
   const theme = themeScopesOn(root, options, themed, compilers.compiler);
-  const requestFrame = (): void => queueMicrotask(signals.notify);
-  hostLink.onFocusRequest(requestFrame);
+  profiler?.watch(root);
+  hostLink.onFocusRequest(signals.requestFrameSoon);
   const notice = createInputNotice();
   const events = assemblyEvents(
     env,
     root,
-    requestFrame,
+    signals.requestFrameSoon,
     profiler,
     hostLink,
     options,
@@ -683,7 +683,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     onCommitted: options.onCommitted,
     profiler,
     overlays: () => source.direct.overlays(),
-    requestFrame,
+    requestFrame: signals.requestFrameSoon,
   });
   const renderRoot: SytuiRenderRoot = (_element, context) => {
     assertStyleTheme(style());

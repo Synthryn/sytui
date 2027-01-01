@@ -30,6 +30,11 @@ export class DirectFrameSignals {
   wake = false;
   /** The next frame throws it, so the run fails like the host path. */
   failure: { readonly error: unknown } | null = null;
+  readonly #profiler: Pick<FrameProfiler, "requested"> | undefined;
+
+  constructor(profiler: Pick<FrameProfiler, "requested"> | undefined) {
+    this.#profiler = profiler;
+  }
 
   readonly notify = (): void => {
     for (const listener of this.listeners) listener();
@@ -37,8 +42,15 @@ export class DirectFrameSignals {
 
   /** Work requested while a frame renders goes into one more pass of that frame. */
   readonly requestFrame = (): void => {
+    this.#profiler?.requested();
     if (this.framing) this.wake = true;
     else this.notify();
+  };
+
+  /** As `requestFrame`, once the running code is done. */
+  readonly requestFrameSoon = (): void => {
+    this.#profiler?.requested();
+    queueMicrotask(this.notify);
   };
 
   readonly fail = (error: unknown): void => {

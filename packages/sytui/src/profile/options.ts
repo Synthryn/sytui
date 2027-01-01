@@ -9,6 +9,8 @@ export interface KeyChord {
   readonly super: boolean;
 }
 
+export type FrameTrigger = "key" | "pointer" | "resize" | "state";
+
 export interface ResolvedProfile {
   readonly budgetMs: number;
   readonly overlayKey: KeyChord;
