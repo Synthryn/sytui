@@ -39,6 +39,7 @@ const NEVER_REFUSED = new Set([
   "nativeVectorGraphicsEvidence",
   "nextMotionWake",
   "outputRecoveryTransaction",
+  "outputStopped",
   "paintDetached",
   "peekOutputWithProvenance",
   "pendingEvents",

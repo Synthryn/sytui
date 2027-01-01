@@ -85,6 +85,7 @@ fn next_work(
     cancel: &Arc<AtomicBool>,
 ) -> Option<PendingWork> {
     let mut guard = crate::lock::lock(state);
+    guard.output_stopped = false;
     loop {
         if guard.disposed || guard.worker_failure.is_some() || cancel.load(Ordering::Acquire) {
             return None;
@@ -105,6 +106,17 @@ fn next_work(
         if !runtime.terminal_released && runtime.terminal.footer_check_is_due() {
             drop(guard);
             runtime.terminal.check_due_footer_size();
+            guard = crate::lock::lock(state);
+            continue;
+        }
+        if !runtime.terminal_released
+            && !guard.output_desynchronized
+            && runtime.terminal.held_lines_are_due()
+        {
+            drop(guard);
+            if runtime.terminal.print_held_lines() {
+                runtime.deferred_uploads = DeferredUploads::redraw(runtime);
+            }
             guard = crate::lock::lock(state);
             continue;
         }
@@ -207,9 +219,8 @@ fn pick_work(
             })
             .and_then(|index| guard.work.remove(index))
     } else {
-        // Only the first commit waits for the startup answers, and only briefly: the host reads
-        // no further input while a key waits for a commit, so an answer behind that key would
-        // never arrive.
+        // Only the first commit waits for the startup answers, and only briefly; the gate ends
+        // the wait when something else the host read is queued behind it.
         let wait_for_graphics = matches!(guard.work.front(), Some(PendingWork::Commit(_)))
             && runtime.terminal.holds_first_frame();
         let gate =
@@ -226,7 +237,7 @@ fn pick_work(
     Ok(work)
 }
 
-fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
+pub(super) fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
     guard.in_flight_work = Some(match work {
         PendingWork::Commit(pending) => InFlightWork::Commit {
             transaction: pending.transaction,
@@ -235,7 +246,8 @@ fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
         },
         PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => InFlightWork::Input {
             identity: InFlightInputIdentity::from_pending(pending),
-            published: false,
+            waiting: (!pending.handed_on).then(|| Box::new(pending.clone())),
+            published: pending.handed_on,
             retain_pending: false,
         },
         PendingWork::HostRouteBinding { resident_bytes, .. } => {
@@ -425,10 +437,15 @@ fn write_split_footer(
     match operation {
         SplitFooterOp::SetRows(rows) => terminal.set_footer_rows(*rows, cancel),
         SplitFooterOp::WriteAbove { rows, ticket } => {
+            let menu = terminal.shows_drawn_overlay();
             terminal.write_above(rows, cancel)?;
+            let cleared = menu && terminal.split_footer_needs_repaint();
             // Whatever becomes of the session now, the rows are on the terminal.
             if let Some(ticket) = ticket {
                 crate::lock::lock(state).written_above.add(*ticket);
+            }
+            if cleared {
+                runtime.deferred_uploads = DeferredUploads::redraw(runtime);
             }
             Ok(())
         }

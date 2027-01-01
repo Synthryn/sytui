@@ -1,6 +1,6 @@
 //! What the process that outlives this one has to put back on the terminal should this one die.
 
-use super::split_footer::SplitFooter;
+use super::split_footer::{Keys, SplitFooter};
 use super::{NativeTerminal, NativeTerminalBackend};
 
 impl NativeTerminal {
@@ -8,7 +8,8 @@ impl NativeTerminal {
     pub(super) fn note_changes(&mut self) {
         let NativeTerminalBackend::Physical { session, .. } = &self.backend else { return };
         let shows_overlay = self.split_footer.as_ref().is_some_and(SplitFooter::shows_overlay);
-        let mut bytes = if shows_overlay { b"\x1b[?1049l".to_vec() } else { Vec::new() };
+        let mut bytes =
+            if shows_overlay { Keys::of(self.keys_disambiguated()).leave() } else { Vec::new() };
         bytes.extend(session.changed_settings().restore_bytes());
         if bytes == self.noted_changes {
             return;

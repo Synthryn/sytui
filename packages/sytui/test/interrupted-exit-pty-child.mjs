@@ -11,7 +11,8 @@ import { until } from "./support/until.mjs";
 // has nothing to write then, `frame` a frame and `mouse` the mouse modes. The terminal of `start`
 // takes nothing before the app even starts. `queue` goes on until the engine's queue is full as well
 // and refuses a frame, `queue-footer` does so in a split footer. `late` is too busy to close in the time a signal gives.
-const { APP, SIDECAR } = process.env;
+// With OWN_ENDING the app handles Ctrl+C and SIGTERM itself and ends with `exit()`.
+const { APP, OWN_ENDING, SIDECAR } = process.env;
 const fillsQueue = APP.startsWith("queue");
 const KEY_MS = 100;
 const LATE_MS = 4_000;
@@ -19,18 +20,27 @@ const work = (milliseconds) => {
   const done = performance.now() + milliseconds;
   while (performance.now() < done);
 };
+const forever = new AbortController().signal;
 const record = (event) => appendFileSync(SIDECAR, `${event}\n`);
 /** More than the engine's queue takes. */
 const SEQUENCES = 5_000;
+let session;
+/**
+ * A finished frame keeps its place in the queue until the app collects it, and the app draws the
+ * next one only after that. Filled around such a frame, the queue would refuse sequences alone.
+ */
+const noFrameUnderway = () =>
+  until(forever, () => !session.workerHasWork() && session.pendingEvents() === 0);
 
 if (fillsQueue) {
   const load = process.dlopen.bind(process);
   process.dlopen = (module, ...rest) => {
     load(module, ...rest);
-    const session = module.exports.NativeSession.prototype;
-    const commit = session.commitWithContext;
+    const { prototype } = module.exports.NativeSession;
+    const commit = prototype.commitWithContext;
     let refused = false;
-    session.commitWithContext = function (...values) {
+    prototype.commitWithContext = function (...values) {
+      session = this;
       try {
         return commit.apply(this, values);
       } catch (error) {
@@ -58,8 +68,17 @@ function Screen() {
     {
       focusable: true,
       autoFocus: true,
+      onPaste: (event) => {
+        record(`paste:${event.text}`);
+      },
+      onPointerDown: () => record("mouse"),
       onKeyDown: (event) => {
         if (APP === "slow") work(KEY_MS);
+        if (OWN_ENDING && event.ctrlKey && event.key === "c") {
+          record("own Ctrl+C");
+          app.exit();
+          return;
+        }
         record(`key:${event.key}`);
         setKeys((before) => before + event.key);
       },
@@ -68,7 +87,6 @@ function Screen() {
   );
 }
 
-const forever = new AbortController().signal;
 const askedToFill = () => until(forever, () => existsSync(`${SIDECAR}.fill`));
 /** Ctrl+C is a key from then on, not a signal of the terminal. */
 const readsKeys = () =>
@@ -82,15 +100,19 @@ if (APP === "start") {
   await askedToFill();
   fillTerminal(true);
 }
-const handle = run(
-  h(Screen),
-  APP === "queue-footer" ? { advanced: { screenMode: "split-footer" } } : undefined,
-);
+const handle = run(h(Screen), {
+  advanced: {
+    ...(APP === "queue-footer" ? { screenMode: "split-footer" } : {}),
+    ...(OWN_ENDING ? { interrupts: { enabled: false } } : {}),
+  },
+});
+if (OWN_ENDING) process.on("SIGTERM", () => app.exit());
 if (APP === "start") {
   await until(forever, readsKeys);
   record("full");
 } else if (APP !== "slow") {
   await askedToFill();
+  if (fillsQueue) await noFrameUnderway();
   fillTerminal(true);
   if (fillsQueue) {
     // Asked for by a signal: waiting for a file would keep a process that has ended its app.

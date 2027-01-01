@@ -107,6 +107,34 @@ void test(
   },
 );
 
+void test(
+  "keys typed while the terminal is being given away reach the app once it is back",
+  { skip },
+  async (t) => {
+    const session = open();
+    try {
+      await until(t.signal, () => session.screen().includes("status idle"), session.describe);
+      session.output = "";
+      session.terminal.write("\r");
+      await until(
+        t.signal,
+        () => session.output.includes("\x1b[5n\x1b[c\x1b[5n"),
+        session.describe,
+      );
+      session.terminal.write("a\x1b[<35;4;4Mb\x1b[0n\x1b[?62;22c\x1b[0n");
+      await until(t.signal, () => session.output.includes("program ready"), session.describe);
+      session.terminal.write("done\r");
+      await until(t.signal, () => session.screen().includes("typed <ab>"), session.describe);
+      const lent = session.output.slice(0, session.output.lastIndexOf("\x1b[?1049h"));
+      assert.ok(lent.includes("got <done>") && !lent.includes("^["), session.describe());
+      session.terminal.write("q");
+      assert.equal((await session.exited).exitCode, 0);
+    } finally {
+      if (session.exit === null) session.terminal.kill("SIGKILL");
+    }
+  },
+);
+
 void test("the terminal can be lent again", { skip }, async (t) => {
   const session = open();
   try {

@@ -43,6 +43,14 @@ fn the_outer_terminal_is_not_named_whatever_the_case() {
 }
 
 #[test]
+fn the_console_of_the_host_is_not_switched_on_in_the_child() {
+    assert_eq!(
+        entries(&[("SYTUI_CONSOLE", "1"), ("SYTUI_LOG", "warn")]),
+        ["COLORTERM=truecolor", "SYTUI_LOG=warn", "TERM=xterm-256color"]
+    );
+}
+
+#[test]
 fn a_name_given_twice_keeps_its_last_value() {
     assert_eq!(entries(&[("PATH", "a"), ("Path", "b")])[1], "Path=b");
 }

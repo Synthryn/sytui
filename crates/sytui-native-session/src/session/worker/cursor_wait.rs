@@ -65,6 +65,18 @@ pub(super) fn gate_commit_on_cursor_proof(
     }) {
         return CursorGate::Prefer(resume);
     }
+    // The host reads no further input while anything it has read waits for its turn, so behind a
+    // key or a report no further graphics answer arrives: the first frame waits only for what is
+    // already queued to advance the probes. Without this, what is typed at the start holds the
+    // last answer until its deadline, and the screen stays on cells.
+    let advances = |queued: &PendingWork| match queued {
+        PendingWork::Resize { .. } | PendingWork::HostRouteBinding { .. } => true,
+        PendingWork::Input(input) => matches!(input.record.event, InputEvent::Reply { .. }),
+        PendingWork::Commit(_) | PendingWork::TerminalControl { .. } => false,
+    };
+    let wait_for_graphics = wait_for_graphics
+        && (work.iter().any(advances)
+            || !work.iter().any(|queued| matches!(queued, PendingWork::Input(_))));
     if !wait_for_graphics
         && (!terminal.cursor_probe_in_flight()
             || !cursor_admission_waits_for_proof(terminal, &pending.context))
@@ -132,6 +144,7 @@ pub(super) mod tests {
             target: None,
             hit_test: None,
             off_view: false,
+            handed_on: false,
             admission_id: 0,
             transaction: 0,
             context: std::sync::Arc::new(CommitContext::default()),
@@ -157,9 +170,12 @@ pub(super) mod tests {
         let mut work = VecDeque::from([commit()]);
         assert!(matches!(gate_commit_on_cursor_proof(&work, &terminal, true), CursorGate::Wait));
 
+        // Typed while the terminal is still answering: the host reads no more until it is
+        // painted, so the held answers cannot arrive and the frame must not wait for them.
         work.push_back(input(InputEvent::Text("x".to_owned())));
-        assert!(matches!(gate_commit_on_cursor_proof(&work, &terminal, true), CursorGate::Wait));
+        assert!(matches!(gate_commit_on_cursor_proof(&work, &terminal, true), CursorGate::Run));
 
+        // An answer already queued behind it still runs first.
         work.push_back(reply(InputReplyKind::Apc, "Gi=31"));
         assert!(matches!(
             gate_commit_on_cursor_proof(&work, &terminal, true),

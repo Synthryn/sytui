@@ -13,7 +13,9 @@ const UNIT: i32 = 256;
 const STROKE: i32 = 2;
 
 /// Name, cell character and ASCII character. The cell characters are in WGL4 or older, which the
-/// console fonts of every platform cover; none is private use. Each cell character stands for one icon.
+/// console fonts of every platform cover, except those of `search` and `copy`: WGL4 has no sign for
+/// them, so some fonts leave these two to the terminal's fallback font. None is private use or an
+/// emoji, and each stands for one icon.
 const GLYPHS: &[(&str, &str, &str)] = &[
     ("check", "√", "y"),
     ("close", "×", "x"),
@@ -27,7 +29,7 @@ const GLYPHS: &[(&str, &str, &str)] = &[
     ("arrow-down", "↓", "v"),
     ("arrow-left", "←", "<"),
     ("arrow-right", "→", ">"),
-    ("search", "○", "/"),
+    ("search", "⌕", "/"),
     ("menu", "≡", "="),
     ("info", "i", "i"),
     ("warning", "‼", "!"),
@@ -36,7 +38,7 @@ const GLYPHS: &[(&str, &str, &str)] = &[
     ("heart", "♥", "h"),
     ("folder", "■", "d"),
     ("file", "□", "f"),
-    ("copy", "◘", "c"),
+    ("copy", "❐", "c"),
     ("trash", "Ø", "t"),
     ("settings", "☼", "%"),
     ("play", "►", ">"),

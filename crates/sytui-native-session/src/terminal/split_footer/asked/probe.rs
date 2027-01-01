@@ -59,7 +59,10 @@ impl SplitFooter {
     pub(super) fn probed(&mut self, probe: Probe, size: Size, told: Size, now_ms: u64) {
         self.check.took_ms = Some(now_ms.saturating_sub(probe.at_ms));
         // Questions that went out since tell more, and so does a resize the app has heard of.
-        if size == told || probe.told != told || self.check.asked.is_some() {
+        if probe.told != told
+            || self.check.asked.is_some()
+            || self.check.believed(size, told, now_ms) == told
+        {
             return;
         }
         self.check.pane = Some((size, told));

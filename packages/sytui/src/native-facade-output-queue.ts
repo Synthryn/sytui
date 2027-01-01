@@ -18,7 +18,7 @@ interface NativeFacadeOutputQueueOptions {
   readonly session: () => NativeSessionHandle | null;
 }
 
-const ABANDONED: NativeOutputDrainResult = Object.freeze({ watermarkSettled: true });
+const NOTHING_LEFT: NativeOutputDrainResult = Object.freeze({ watermarkSettled: true });
 
 export class NativeFacadeOutputQueue {
   readonly #nativeOutputAuthority: boolean;
@@ -33,6 +33,7 @@ export class NativeFacadeOutputQueue {
   #failure: unknown = null;
   #sequence = 0;
   #abandoned = false;
+  #finished = false;
   #onMoved: (() => void) | null = null;
 
   constructor(options: NativeFacadeOutputQueueOptions) {
@@ -64,6 +65,7 @@ export class NativeFacadeOutputQueue {
 
   /** Lets a commit write its frame and delivers the bytes, or discards both. A frame native already wrote is always delivered: the next one is a change to it. */
   queue(watermark?: NativeOutputWatermark, discard = false): Promise<NativeOutputDrainResult> {
+    if (this.#finished) return this.#tail.then(() => NOTHING_LEFT);
     const presented = watermark !== undefined && this.#presented.delete(watermark.transaction);
     const operation = this.#tail.then(() =>
       this.#deliver(watermark, discard, discard && !presented ? undefined : this.#onOutput),
@@ -93,7 +95,7 @@ export class NativeFacadeOutputQueue {
     discard: boolean,
     onOutput: NativeOutputHandler | undefined,
   ): Promise<NativeOutputDrainResult> {
-    if (this.#abandoned) return ABANDONED;
+    if (this.#abandoned) return NOTHING_LEFT;
     try {
       if (watermark !== undefined && this.#prepared.delete(watermark.transaction)) {
         await this.#session()?.presentCommit?.(watermark.transaction, discard);
@@ -109,7 +111,7 @@ export class NativeFacadeOutputQueue {
         ...(watermark === undefined ? {} : { watermark }),
       });
     } catch (error: unknown) {
-      if (this.#abandoned) return ABANDONED;
+      if (this.#abandoned) return NOTHING_LEFT;
       throw error;
     }
   }
@@ -119,6 +121,16 @@ export class NativeFacadeOutputQueue {
       if (result.watermarkSettled) this.settle();
       return undefined;
     });
+  }
+
+  /**
+   * Delivers what the session still holds, as the last one to read from it: the session closes next.
+   * Who queues later waits for this delivery and gets nothing more.
+   */
+  finish(): Promise<void> {
+    const last = this.queueAndSettle();
+    this.#finished = true;
+    return last;
   }
 
   remember(watermark: NativeOutputWatermark): void {

@@ -208,17 +208,22 @@ fn a_box_translated_past_the_viewport_is_not_visible() {
 
 #[test]
 fn an_exiting_box_with_nothing_to_play_is_settled() {
+    let none = [] as [sytui_protocol::NodeId; 0];
+    let name = || BoundedText::try_from_str("data-exiting", 64).expect("name");
+    let exit = || Mutation::SetProperty {
+        handle: handle(3),
+        name: name(),
+        value: PropertyValue::Bool(true),
+    };
     let mut engine = scene(&[]);
-    assert_eq!(engine.settled_exits(), [] as [sytui_protocol::NodeId; 0]);
-    amend(
-        &mut engine,
-        vec![Mutation::SetProperty {
-            handle: handle(3),
-            name: BoundedText::try_from_str("data-exiting", 64).expect("name"),
-            value: PropertyValue::Bool(true),
-        }],
-    );
+    assert_eq!(engine.settled_exits(), none);
+    amend(&mut engine, vec![exit()]);
     assert_eq!(engine.settled_exits(), [handle(3).node()]);
+    amend(&mut engine, vec![Mutation::RemoveProperty { handle: handle(3), name: name() }]);
+    assert_eq!(engine.settled_exits(), none, "it stays after all");
+    amend(&mut engine, vec![exit()]);
+    amend(&mut engine, vec![Mutation::Delete { handle: handle(3) }]);
+    assert_eq!(engine.settled_exits(), none, "it is gone");
 }
 
 #[test]

@@ -6,6 +6,7 @@ import type {
 import {
   inputRemainderByteLengthWithOverflow,
   isInputRemainderEmpty,
+  takeInputBytes,
   toInputRemainder,
   type InputRemainder,
 } from "./input-remainder.ts";
@@ -13,6 +14,7 @@ import {
   admittedInput,
   mergeAdmittedInputs,
   inputArrivalRange,
+  inputArrivalRanges,
   toInputRemainderValue,
   MAX_INPUT_CHUNK_BYTES,
   MAX_QUEUED_INPUT_BYTES,
@@ -88,6 +90,15 @@ function weighInput(
   }
 }
 
+/** How much input waits to be read, never what it is. */
+export interface StdioWaitingInput {
+  readonly bytes: number;
+  /** Host clock time the oldest of it arrived; null when none waits. */
+  readonly since: number | null;
+  /** The stream is stopped until the app catches up: the terminal may hold more. */
+  readonly held: boolean;
+}
+
 /** Frames input chunks and terminal events into bounded, ordered reads. */
 export class StdioInputFraming {
   readonly #queuedReads: QueuedRead[] = [];
@@ -115,6 +126,8 @@ export class StdioInputFraming {
   #handedOutAt: number | undefined;
   /** When the last frame was done. */
   #drawnAt: number | undefined;
+  /** Older input still waits behind a Ctrl+C that was handed out. */
+  #overtaken = false;
 
   /** `holdInput` stops and restarts the stream: a busy app must not take in more than it can keep. */
   constructor(clock?: NodeHostClock, holdInput?: (hold: boolean) => void) {
@@ -143,6 +156,13 @@ export class StdioInputFraming {
   #frameDue(): boolean {
     const now = this.#arrivalTime();
     return now !== undefined && this.#drawnAt !== undefined && now - this.#drawnAt >= HELD_FRAME_MS;
+  }
+
+  waiting(): StdioWaitingInput {
+    const oldest = this.#queuedReads.find((read) => read.outcome === "input");
+    const since =
+      oldest === undefined ? undefined : inputArrivalRanges(oldest.input)[0]?.arrivedAtMs;
+    return { bytes: this.#queuedInputBytes, since: since ?? null, held: this.#inputHeld };
   }
 
   get queueFailure(): string | null {
@@ -211,6 +231,7 @@ export class StdioInputFraming {
       }
       return Promise.resolve({ outcome: "input", input });
     }
+    this.#overtaken = false;
     if (this.#eof) return Promise.resolve({ outcome: "eof" });
     this.#silence.rest();
     return new Promise<NodeTerminalHandleReadResult>((resolve) => {
@@ -222,6 +243,7 @@ export class StdioInputFraming {
     const now = this.#queuedReads.length === 0 ? undefined : this.#arrivalTime();
     const overtaking = now === undefined ? null : this.#overtaking.overtake(this.#queuedReads, now);
     if (overtaking === null) return;
+    this.#overtaken = true;
     this.#queuedReads.splice(0, overtaking.replaced, ...overtaking.reads);
     this.#queuedResizeIndex = this.#queuedReads.findIndex((read) => read.outcome === "resize");
     this.#queuedLosslessReads = this.#queuedReads.length - (this.#queuedResizeIndex < 0 ? 0 : 1);
@@ -314,9 +336,7 @@ export class StdioInputFraming {
       return;
     }
     if (this.#queuedLosslessReads >= MAX_QUEUED_READS) {
-      this.#queuedReads.length = 0;
-      this.#queuedInputBytes = this.#queuedLosslessReads = 0;
-      this.#queuedResizeIndex = -1;
+      this.#clearQueue();
       this.#queueFailure = INPUT_QUEUE_OVERFLOW_REASON;
       return;
     }
@@ -344,12 +364,22 @@ export class StdioInputFraming {
     this.#queuedResizeIndex = -1;
   }
 
+  /** Take back what no read has had yet. What a Ctrl+C overtook was given up with it. */
+  takeQueuedInput(): readonly Uint8Array[] {
+    const reads = this.#overtaken ? [] : this.#queuedReads;
+    const inputs = reads.flatMap((read) =>
+      read.outcome === "input"
+        ? [read.input, takeInputBytes(read.remainder, MAX_QUEUED_INPUT_BYTES).bytes]
+        : [],
+    );
+    this.#clearQueue();
+    return inputs;
+  }
+
   close(): void {
     this.#silence.stop();
     this.resolvePending({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
-    this.#queuedReads.length = 0;
-    this.#queuedInputBytes = this.#queuedLosslessReads = 0;
-    this.#queuedResizeIndex = -1;
+    this.#clearQueue();
   }
 
   resolvePending(result: NodeTerminalHandleReadResult): void {
@@ -362,8 +392,12 @@ export class StdioInputFraming {
     if (this.#queueFailure !== null || this.#eof) return;
     this.#queueFailure = reason;
     this.#silence.stop();
-    this.#queuedReads.length = 0;
+    this.#clearQueue();
     this.resolvePending({ outcome: "unavailable", reason });
+  }
+
+  #clearQueue(): void {
+    this.#queuedReads.length = 0;
     this.#queuedInputBytes = this.#queuedLosslessReads = 0;
     this.#queuedResizeIndex = -1;
   }

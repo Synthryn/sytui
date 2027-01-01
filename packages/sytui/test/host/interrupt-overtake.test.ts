@@ -11,6 +11,14 @@ const PASTE_END = "\u001b[201~";
 const LIMIT_MS = 5_000;
 const ARROWS = "\u001b[B".repeat(100);
 
+/** A report of Ctrl+C in the Kitty protocol and in the form of xterm, cut at every place. */
+const CUT_KEYS = ["\u001b[99;5u", "\u001b[27;5;99~"].flatMap((key) =>
+  Array.from({ length: key.length - 1 }, (_, index) => [
+    key.slice(0, index + 1),
+    key.slice(index + 1),
+  ]),
+);
+
 /** A terminal and an app behind it that reads when told to, as the parser sees it. */
 class SlowApp {
   #now = 0;
@@ -120,6 +128,16 @@ describe("a Ctrl+C behind more input than the app gets through", () => {
     const seen = await app.readAll();
     expect(seen.slice(1)).toEqual(["after", "last"]);
     expect(seen[0]).toMatch(/^ctrl\+.$/u);
+  });
+
+  it.each(CUT_KEYS)("is read next too if two reads share it: %j and %j", async (start, end) => {
+    const unread = new SlowApp().type(`gone${start}`, `${end}after`).wait(LIMIT_MS);
+    expect(await unread.readAll()).toEqual([INTERRUPT, "after"]);
+
+    const begun = new SlowApp().type(`read${start}`);
+    expect(await begun.read()).toEqual(["read"]);
+    begun.type(`${end}after`).wait(LIMIT_MS);
+    expect(await begun.readAll()).toEqual([INTERRUPT, "after"]);
   });
 
   it("overtakes input that one chunk brought and one read cannot hold", async () => {

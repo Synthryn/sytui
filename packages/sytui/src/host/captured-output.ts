@@ -28,6 +28,7 @@ import {
   type TerminalScreenGeometry,
   type TerminalScreenOptions,
 } from "./screen.ts";
+import { consoleOutput } from "../core/console-output.ts";
 import { concatBytes } from "./stdio-utils.ts";
 import { CapturedRows, type CaptureRoute } from "./captured-rows.ts";
 
@@ -104,7 +105,10 @@ export class CapturedOutput {
     this.#output = output;
     this.#observedWriter = Reflect.get(output, "write");
     this.#prototypeWriter = inheritedWrite(output);
-    this.#write = (...arguments_: unknown[]): boolean => this.#capture(arguments_);
+    this.#write = (...arguments_: unknown[]): boolean => {
+      if (processCapture.current === this) consoleOutput.current?.written("stdout", arguments_);
+      return this.#capture(arguments_);
+    };
   }
 
   activate(): void {
@@ -177,7 +181,10 @@ export class CapturedOutput {
     if (!processTerminal) return;
     processCapture.current = this;
     if (this.#screen.screenMode === "split-footer") {
-      this.#releaseStderr = captureStderr(this.#write);
+      this.#releaseStderr = captureStderr((...arguments_) => {
+        consoleOutput.current?.written("stderr", arguments_);
+        return this.#capture(arguments_);
+      });
       this.#rows.route = processCapture.route ?? this.#rows.route;
     }
     this.#forgetExit = onHeldOutputExit(() => {

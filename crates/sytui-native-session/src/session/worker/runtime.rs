@@ -41,6 +41,7 @@ pub(crate) struct WorkerRuntime {
     pub(crate) detached_context: Option<crate::session::types::CommitContext>,
     /// The viewport of the last commit, for drawing its scene again.
     pub(crate) committed_viewport: Option<crate::session::types::ViewportSnapshot>,
+    pub(crate) committed_transaction: u64,
     pub(crate) frame_columns: u16,
     pub(crate) frame_rows: u16,
     /// The last focus target admitted by the native interaction authority.
@@ -157,6 +158,7 @@ impl WorkerRuntime {
             terminal,
             detached_context: None,
             committed_viewport: None,
+            committed_transaction: 0,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             terminal_released: false,

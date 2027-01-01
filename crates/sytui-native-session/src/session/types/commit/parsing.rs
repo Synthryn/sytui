@@ -6,9 +6,11 @@ use super::{
     MAX_STYLE_DATA_STATE_ENTRIES, MAX_TARGET_BINDINGS, NativeAnsiSpan, NativeCapabilitySnapshot,
     NativeOutputProfile, NativeStyleStateEvidence, NativeTerminalModes, NativeTextSelection,
     OutputProfileKind, ParsedCapabilitySnapshot, ParsedOutputProfile, ParsedScroll,
-    ParsedTerminalModes, ScreenPoint, ScreenSelection, StyleCacheNodeIdentity, StyleLocalStateKey,
+    ParsedTerminalModes, ScreenPoint, ScreenSelection, StyleLocalStateKey,
     StyleLocalVariantContext, UnicodeProfile, unicode_profile,
 };
+use sytui_protocol::NodeId;
+
 use crate::{NativeScrollCommand, NativeScrollInput};
 
 pub(crate) fn parse_color_depth(value: &str) -> BindingResult<AnsiColorDepth> {
@@ -177,7 +179,7 @@ pub(crate) fn parse_capability_snapshot(
 
 pub(crate) fn parse_style_states(
     states: Option<Vec<NativeStyleStateEvidence>>,
-) -> BindingResult<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>> {
+) -> BindingResult<Vec<(NodeId, u64, StyleLocalVariantContext)>> {
     let states = states.unwrap_or_default();
     if states.len() > MAX_TARGET_BINDINGS {
         return Err(BindingError::invalid_input(
@@ -188,7 +190,10 @@ pub(crate) fn parse_style_states(
     states
         .into_iter()
         .map(|state| {
-            let node = parse_binding_id(&state.node, "style state node", false)?;
+            let node = NodeId::new(parse_binding_id(&state.node, "style state node", false)?)
+                .map_err(|cause| {
+                    BindingError::invalid_input("style state node is invalid").with_source(&cause)
+                })?;
             let generation = parse_binding_id(&state.generation, "style state generation", false)?;
             if !seen.insert(node) {
                 return Err(BindingError::invalid_input(
@@ -263,7 +268,7 @@ pub(crate) fn parse_style_states(
                     ))
                 })?;
             }
-            Ok((StyleCacheNodeIdentity::new(node, generation), context))
+            Ok((node, generation, context))
         })
         .collect()
 }

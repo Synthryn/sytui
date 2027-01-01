@@ -2,7 +2,7 @@
 
 use super::{
     Engine, EngineError, EngineResult, EngineState, HostHandle, NodeId, NodeKind, SessionId,
-    StyleCacheNodeIdentity, StyleLocalVariantContext,
+    StyleStates,
 };
 
 mod admission;
@@ -42,72 +42,17 @@ impl Engine {
 }
 
 impl EngineState {
-    /// [`Self::replace_style_state_evidence`] from a shared list, skipped when the map holds
-    /// exactly what it last took from that list.
-    pub(super) fn replace_shared_style_state_evidence(
-        &mut self,
-        evidence: &std::sync::Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>,
-    ) -> EngineResult<()> {
-        if self
-            .style_state_source
-            .as_ref()
-            .is_some_and(|source| std::sync::Arc::ptr_eq(source, evidence))
-        {
-            return Ok(());
-        }
-        self.replace_style_state_evidence(evidence)?;
-        self.style_state_source = Some(std::sync::Arc::clone(evidence));
-        Ok(())
-    }
-
     pub(super) fn replace_style_state_evidence(
         &mut self,
-        evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
+        states: &StyleStates,
     ) -> EngineResult<()> {
-        self.style_state_source = None;
         let maximum = usize::try_from(self.limits.max_records()).unwrap_or(usize::MAX);
-        if evidence.len() > maximum {
+        if states.len() > maximum {
             return Err(EngineError::invalid_input(
                 "style state evidence exceeds the retained node limit",
             ));
         }
-        // Only entries that differ are written, so a commit that repeats the evidence of the last
-        // one copies none of it and the retained map stays shared with the engine it forked from.
-        let mut seen = std::collections::HashSet::with_capacity(evidence.len());
-        let mut ids = Vec::with_capacity(evidence.len());
-        for (identity, _) in evidence {
-            let id = NodeId::new(identity.id)
-                .ok()
-                .filter(|_| identity.generation != 0)
-                .ok_or_else(|| {
-                    EngineError::invalid_input("style state evidence identities must be non-zero")
-                })?;
-            if !seen.insert(identity.id) {
-                return Err(EngineError::invalid_input(
-                    "style state evidence contains duplicate node identities",
-                ));
-            }
-            ids.push(id);
-        }
-        let mut changed = false;
-        for ((identity, context), id) in evidence.iter().zip(ids) {
-            let same = self.style_evidence.get(id).is_some_and(|(generation, known)| {
-                *generation == identity.generation && known == context
-            });
-            if !same {
-                self.style_evidence.insert(id, identity.generation, context.clone());
-                changed = true;
-            }
-        }
-        if seen.len() != self.style_evidence.len() {
-            let gone: Vec<NodeId> =
-                self.style_evidence.ids().filter(|id| !seen.contains(&id.get())).collect();
-            for id in gone {
-                self.style_evidence.remove(id);
-            }
-            changed = true;
-        }
-        self.style_state_changed |= changed;
+        self.style_state_changed |= self.style_evidence.follow(states);
         Ok(())
     }
 
@@ -128,7 +73,6 @@ impl EngineState {
                     .is_none_or(|node| node.handle.generation().get() != *generation)
             });
             if stale {
-                self.style_state_source = None;
                 self.style_evidence.remove(node_id);
             }
         }

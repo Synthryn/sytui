@@ -33,13 +33,31 @@ function nameOf(type: unknown): string {
   return typeof inner === "function" && inner.name !== "" ? inner.name : "Anonymous";
 }
 
+interface OpaqueRoot {
+  readonly current: unknown;
+}
+
+const laneOf = (root: object, name: string): number => {
+  const lanes: unknown = Reflect.get(root, name);
+  return typeof lanes === "number" ? lanes : 0;
+};
+
+/**
+ * The lanes React has still to render in a root, a bit for each kind of update; 0 when it is done.
+ * Work that is suspended counts once what it waits for came.
+ */
+function pendingWork(root: object): number {
+  const suspended = laneOf(root, "suspendedLanes") & ~laneOf(root, "pingedLanes");
+  return laneOf(root, "pendingLanes") & ~suspended;
+}
+
 /**
  * Walks the committed fiber tree for components that rendered in the last commit. Durations
  * exist only under a React `Profiler` in a development or profiling React build; elsewhere
  * `selfMs` is 0. Subtrees React reused untouched (`child` shared with the alternate) are
  * skipped, which also keeps their stale durations out.
  */
-export function collectComponentTimings(rootFiber: unknown): readonly ComponentTiming[] {
+function collectComponentTimings(rootFiber: unknown): readonly ComponentTiming[] {
   if (!isFiber(rootFiber)) return [];
   const byName = new Map<string, { renders: number; selfMs: number }>();
   const visit = (first: Fiber | null): void => {
@@ -64,3 +82,14 @@ export function collectComponentTimings(rootFiber: unknown): readonly ComponentT
   visit(rootFiber);
   return [...byName].map(([name, entry]) => ({ name, ...entry }));
 }
+
+/** What a profiler reads of a React root, worked out when it asks. */
+export const rootReads = (
+  root: OpaqueRoot,
+): {
+  readonly renderTimings: () => readonly ComponentTiming[];
+  readonly pendingWork: () => number;
+} => ({
+  renderTimings: () => collectComponentTimings(root.current),
+  pendingWork: () => pendingWork(root),
+});

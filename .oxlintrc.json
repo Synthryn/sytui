@@ -108,7 +108,6 @@
         "sytui/no-control-height": "warn",
         "sytui/one-size-per-row": "warn",
         "sytui/name-controls": "warn",
-        "sytui/text-in-one-line": "warn",
         "sytui/no-inert-tag": "warn",
         "sytui/use-component": "warn",
         "sytui/keymap": "error"

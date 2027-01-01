@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { admitNativeMessages } from "../src/host/native-messages.ts";
 import {
   awaitNativeFacadeRoute,
   detachNativeFacadeResources,
@@ -61,7 +62,58 @@ class FullNativeSession extends FakeNativeSession {
   }
 }
 
+const INCOMPLETE = "the fixture shutdown did not complete";
+
+/** As the real one: it needs two attempts to close, and gives no output once the first was made. */
+class SlowClosingNativeSession extends FakeNativeSession {
+  #closing = false;
+  onClosing = noop;
+
+  override dispose(): void {
+    if (this.#closing) {
+      super.dispose();
+      return;
+    }
+    this.#closing = true;
+    this.onClosing();
+    throw new Error(INCOMPLETE);
+  }
+
+  override pendingOutput(): number {
+    if (this.#closing)
+      throw new Error("SYTUI_NAPI_INVALID_STATE: native session is already disposed");
+    return super.pendingOutput();
+  }
+}
+
 describe("native facade disposal", () => {
+  it("reads nothing more from a closing session for who waits until the app is idle", async () => {
+    admitNativeMessages(
+      { queueFull: "full", residentLimit: "limit", incompleteDisposal: INCOMPLETE },
+      "fixture",
+    );
+    const session = new SlowClosingNativeSession();
+    const errors: unknown[] = [];
+    const source = directSource({ current: null });
+    await source.ready;
+    const bridge = createNativeFacadeBridge({
+      ...source,
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      onError: (error) => void errors.push(error),
+    });
+    await bridge.start();
+    const idle = Promise.withResolvers<void>();
+    session.onClosing = () => idle.resolve(bridge.whenIdle());
+
+    const closed = bridge.dispose();
+
+    await expect(idle.promise).resolves.toBeUndefined();
+    await expect(closed).resolves.toBeUndefined();
+    expect(session.isDisposed()).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   it.each(["close", "dispose"] as const)(
     "%s ends a start whose session takes no signal",
     async (end) => {

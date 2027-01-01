@@ -4,12 +4,14 @@ use std::collections::BTreeSet;
 
 use sytui_engine_core::ChunkedMap;
 
+use super::style_states::{StyleState, StyleStates};
 use super::{NodeId, StyleLocalVariantContext};
+use crate::{VisitStage, count_visits};
 
 /// Evidence by node with the generation it was reported for.
 #[derive(Clone, Debug, Default)]
 pub(super) struct StyleEvidence {
-    entries: ChunkedMap<(u64, StyleLocalVariantContext)>,
+    entries: ChunkedMap<StyleState>,
     /// The nodes whose evidence names a container.
     containers: BTreeSet<NodeId>,
     /// Entries written since the last prune. Deleting a node drops its own entry, so only a
@@ -25,6 +27,7 @@ pub(super) struct StyleEvidence {
 }
 
 impl StyleEvidence {
+    #[cfg(test)]
     pub(super) const fn len(&self) -> usize {
         self.entries.len()
     }
@@ -41,12 +44,25 @@ impl StyleEvidence {
         &self.containers
     }
 
-    pub(super) fn insert(
-        &mut self,
-        id: NodeId,
-        generation: u64,
-        context: StyleLocalVariantContext,
-    ) {
+    /// Take over `states`; whether they differ from the evidence held. What differs is looked for
+    /// only in the id ranges that are not shared with the last ones taken over.
+    pub(super) fn follow(&mut self, states: &StyleStates) -> bool {
+        let mut changed = Vec::new();
+        let compared =
+            self.entries.changes_to(states.entries(), |id, state| changed.push((id, state)));
+        count_visits(VisitStage::Evidence, compared);
+        for (id, state) in &changed {
+            match state {
+                Some((_, context)) => self.note_written(*id, context),
+                None => self.note_removed(*id),
+            }
+        }
+        // Also where nothing differs: the next ones are compared by the ranges they share.
+        self.entries = states.entries().clone();
+        !changed.is_empty()
+    }
+
+    fn note_written(&mut self, id: NodeId, context: &StyleLocalVariantContext) {
         if context.container().is_some() {
             self.containers.insert(id);
         } else {
@@ -57,8 +73,15 @@ impl StyleEvidence {
         if self.mirrors && before != rtl {
             self.redirected.insert(id);
         }
-        self.entries.insert(id, (generation, context));
         self.unchecked.push(id);
+        self.unfed.insert(id);
+    }
+
+    fn note_removed(&mut self, id: NodeId) {
+        if self.rtl(id).is_some() && self.mirrors {
+            self.redirected.insert(id);
+        }
+        self.containers.remove(&id);
         self.unfed.insert(id);
     }
 
@@ -81,12 +104,9 @@ impl StyleEvidence {
     }
 
     pub(super) fn remove(&mut self, id: NodeId) {
-        if self.rtl(id).is_some() && self.mirrors {
-            self.redirected.insert(id);
-        }
-        if self.entries.remove(&id).is_some() {
-            self.containers.remove(&id);
-            self.unfed.insert(id);
+        if self.entries.contains_key(&id) {
+            self.note_removed(id);
+            self.entries.remove(&id);
         }
     }
 

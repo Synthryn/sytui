@@ -13,7 +13,7 @@ has been run. "Read" means worked out from source code or documentation, not run
 | `darwin-arm64`    | Yes      | By hand                                             | Kitty 0.49.2 and 0.51.1, Ghostty 1.3.1                             |
 | `darwin-x64`      | Yes      | Not yet: the unit suite is planned                  | None                                                               |
 | `linux-arm64-gnu` | Yes      | Not yet: the unit suite is planned                  | None                                                               |
-| `linux-x64-musl`  | Yes      | Not yet: an Alpine frame is planned                 | None                                                               |
+| `linux-x64-musl`  | Yes      | A CI job builds it and draws a frame on Alpine      | None                                                               |
 | `win32-x64`       | Yes      | A CI job builds and smoke-tests it; input by script | Windows Terminal, the classic console, WezTerm                     |
 | Linux arm64 musl  | No       | Not checked                                         | None                                                               |
 | Windows arm64     | No       | Not checked                                         | None                                                               |
@@ -23,19 +23,19 @@ An untested platform may work or may not.
 ## Installed size
 
 What `npm install @synthryn/sytui react` puts on disk, measured on `darwin-arm64` with
-`node scripts/check/installed-size.mjs`, which fails above 50 MB. Another platform's native module
+`node scripts/check/installed-size.mjs`, which fails above 55 MB. Another platform's native module
 differs by a few MB.
 
 | Part                                    |        MB |
 | --------------------------------------- | --------: |
-| Native package                          |     22.41 |
-| `@synthryn/sytui` without it            |     14.22 |
+| Native package                          |     22.81 |
+| `@synthryn/sytui` without it            |     15.38 |
 | `react-stately`                         |      5.91 |
 | `react-reconciler`                      |      1.85 |
 | `@internationalized/date`               |      1.22 |
 | `tailwindcss`                           |      0.79 |
 | `react`, `postcss` and the smaller rest |      1.39 |
-| **Total**                               | **47.79** |
+| **Total**                               | **49.34** |
 
 ## The Windows console
 

@@ -115,14 +115,26 @@ or 11 columns. Without a reported size a column is 8.
   lines and leaves the cursor in the first column lost lines in 20 of 20 runs between 79 and 50
   columns (234 of 2,400), and none with its cursor behind a prompt (WezTerm
   20240203-110809-5046fc22). Inline, SyTUI rests elsewhere, and from the foot of the screen it finds its
-  way back to a text cursor in the first column. With `advanced.footerAnchor: "cursor"` or
-  `advanced.resizeScrollback: "rebuild"` the footer can stand higher up, and there a line can still be lost
-  while the text cursor is in the first column, as in an empty field with nothing before it. Put a prompt
-  or a space before the field.
+  way back to a text cursor in the first column. With `advanced.footerAnchor: "cursor"` the footer can
+  stand higher up, and there a line can still be lost while the text cursor is in the first column, as in
+  an empty field with nothing before it. Put a prompt or a space before the field.
+- **Blank rows after an inline menu.** When a menu or page above the prompt closes, Kitty takes its
+  printed lines back, and tmux, WezTerm and Ghostty have shown the menu on the alternate screen, so no blank
+  rows stay. In Rex, and in tmux with `alternate-screen off` or with pictures, as many blank rows stay above
+  the footer as the menu had; the next printed lines fill them. In tmux, WezTerm and Ghostty that is so for
+  what grows row by row, and for a menu of two or three rows that no key or click has opened or that something
+  was printed under. It is so too in a Ghostty whose window was made taller, while the footer does not
+  stand at the foot of it yet. A plain script that erases the rows it had printed leaves as many blank, below
+  its prompt instead of above it: the footer stays at the bottom of the terminal.
+- **Lines printed under an open menu in Ghostty.** They appear within a second, together, because the menu's
+  pictures have to be sent again each time. They are printed at once when the menu closes or the app exits; an
+  app that is killed meanwhile loses them.
 - **WezTerm, Kitty and Ghostty.** After a resize right behind a print, rows of the old footer can stay
   above the new one. They are more with a footer that is taller than the window, and on a busy machine.
   Where the window changes its size again before the app has heard of the last change, a printed line can
   in rare cases be there twice.
+- **Pictures in a shrinking Kitty window.** Kitty wraps its screen anew before the app can draw, so
+  old pictures can lie over each other for a moment, until the app has drawn the new size.
 - **Rex.** Rex gets pictures from version 1.0.1 on, the oldest one seen to draw them right; an older
   one, or one that does not say its version, stays on cells unless `SYTUI_GRAPHICS=kitty` asks for
   pixels. The Rex server answers for itself, also while no window shows the session; a window opened
@@ -138,8 +150,14 @@ or 11 columns. Without a reported size a column is 8.
   program starts through a service, WMI or the task scheduler is not ended with the pane. A Node
   program hears of a new pane size (`process.stdout`'s `resize` event) only while it reads its input
   in raw mode, as full-screen programs do.
+- **Output of other programs while the app runs.** On Windows only writes through `process.stderr`
+  are held, so native output still reaches the console. A child program's standard output is not
+  held: pipe it, or run the program inside `useApp().withTerminal`.
 - **Inline apps in tmux over a slow connection.** After a pane changes size, a key can take one round
   trip to tmux longer to show, because the next write waits until tmux has said where the footer is.
+- **Inline apps in WezTerm over a slow connection.** Each key that changes the footer sends the whole footer,
+  about 1,400 bytes with 12 rows of 79 columns instead of about 70, because SyTUI can then find its place
+  after a resize it has not been told of.
 - **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
   terminal's own selection, copy, links, scrollback search and screen reader, and tmux copy mode, do
   not see it. `SYTUI_RENDERER=cell` draws all of it as terminal text, and `SYTUI_SCREEN_READER=1`
@@ -157,8 +175,10 @@ or 11 columns. Without a reported size a column is 8.
 ### Non-Latin layouts
 
 Shortcuts match the US key at the pressed position only where the terminal reports it (Kitty
-keyboard protocol). Punctuation shortcuts such as Ctrl+/ still follow the typed character, so on a
-Russian layout they do not fire. Plain letters such as `j` and `k` are matched as typed.
+keyboard protocol). There a plain letter such as `j` or `k` matches by its position too, unless a
+shortcut is bound to the letter that was typed; your own handlers compare `shortcutKey` for the same
+effect. Punctuation shortcuts such as Ctrl+/ still follow the typed character, so on a Russian
+layout they do not fire.
 
 On macOS, Option types characters unless the terminal is told to send it as Alt (Kitty
 `macos_option_as_alt`, Ghostty `macos-option-as-alt`, iTerm2 "Left Option key: Esc+"). Not tested
@@ -254,13 +274,16 @@ in the terminal's font. Bold is thickened where a font has no bold, as for the b
 In cells, letters joined into one character (`क्ष`, `ខ្មែ`, `น้ำ`) take two cells. Kitty is told so and
 draws them across both. Other terminals do not agree on their width, so a space may follow them, and
 three or more joined letters can be cut in a terminal that gives each its own cell. A joined emoji
-takes two cells; a terminal that does not join them shows only its first part.
+takes two cells; a terminal that does not join them shows only its first part. Kitty leaves out some
+vowel signs of Bengali, Tamil and Burmese (`মা`, `மொ`, `ဘာ`), also in text it gets from other programs.
 
 ## Behaviour notes
 
 - **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a
   render error. Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
   `Virtualizer`, which mount only the visible rows.
+- **Fast scrolling in a `Virtualizer`.** It mounts rows up to four pages ahead. A hard fling in a long
+  list can pass them and show blank rows for a frame, on a slow machine a blank screen.
 
 Behaviour the components and engine guarantee, or do not.
 

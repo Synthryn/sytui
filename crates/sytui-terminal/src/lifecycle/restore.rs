@@ -11,8 +11,9 @@ use super::model::{
 use super::mouse_encoding::mouse_tracking_bytes;
 use crate::config::shift_click_reported;
 use crate::output::{
-    CANCEL_SEQUENCE, ENABLE_AUTOWRAP, END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR,
-    RESET_SCROLL_REGION, RESET_SIDE_MARGINS, RESET_STYLE, SHOW_CURSOR, STRING_TERMINATOR,
+    CANCEL_SEQUENCE, DISABLE_REVERSE_WRAP, ENABLE_AUTOWRAP, END_SYNCHRONIZED_OUTPUT,
+    PendingControl, RESET_CURSOR_COLOR, RESET_SCROLL_REGION, RESET_SIDE_MARGINS, RESET_STYLE,
+    SHOW_CURSOR, STRING_TERMINATOR,
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
@@ -28,6 +29,10 @@ const PASTE_ENABLE: &[u8] = b"\x1b[?2004h\x1b[>4;1m";
 const PASTE_DISABLE: &[u8] = b"\x1b[?2004l\x1b[>4m";
 const PASTE_AND_KEYS_ENABLE: &[u8] = b"\x1b[?2004h\x1b[=5;1u";
 const KEYBOARD_DISAMBIGUATE: &[u8] = b"\x1b[>4m\x1b[=5;1u";
+/// The same flags for the other screen, which has its own, while it is shown in between.
+pub const SET_KEYBOARD_FLAGS: &[u8] = b"\x1b[=5;1u";
+/// Takes them off that screen again, for the next program that shows it.
+pub const CLEAR_KEYBOARD_FLAGS: &[u8] = b"\x1b[=0;1u";
 /// DEC focus reporting (`?1004h` / `?1004l`).
 const FOCUS_REPORTING_ENABLE: &[u8] = b"\x1b[?1004h";
 const FOCUS_REPORTING_DISABLE: &[u8] = b"\x1b[?1004l";
@@ -714,9 +719,11 @@ where
             self.output.cursor_shape_restored();
         }
         // A frame cut short inside a scroll region would leave the shell scrolling in a strip,
-        // and one cut with autowrap off would leave it overwriting the last column.
+        // and one cut with autowrap off would leave it overwriting the last column. With reverse wrap on, a
+        // backspace at the start of a line goes on in the one above.
         for (left_set, reset) in [
             (self.output.autowrap_off(), ENABLE_AUTOWRAP),
+            (self.output.reverse_wrap(), DISABLE_REVERSE_WRAP),
             (self.output.side_margins(), RESET_SIDE_MARGINS),
             (self.output.scroll_region(), RESET_SCROLL_REGION),
         ] {

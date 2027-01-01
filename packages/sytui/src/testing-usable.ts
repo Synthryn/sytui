@@ -187,7 +187,7 @@ function outset({ column, row, width, height, coordinateSpace }: Bounds): Bounds
 
 /**
  * Whether a cell of the control, or one beside it, differs with focus. A cell outside it that also
- * borders another control could be that one's ring, so it does not count.
+ * borders the control with the focus in `rest` could have lost that one's ring, so it does not count.
  */
 function focusShows(id: string, focused: Shot, rest: Shot): boolean {
   const on = focused.nodes.get(id)?.bounds;
@@ -195,16 +195,15 @@ function focusShows(id: string, focused: Shot, rest: Shot): boolean {
   if (on === undefined || on === null || off === undefined || off === null) return true;
   const { cursor } = focused.screen;
   if (cursor.visible && contains(on, cursor.column, cursor.row)) return true;
-  const others = controls(focused).flatMap((node) =>
-    node.id === id || node.bounds === null ? [] : [outset(node.bounds)],
-  );
+  const other = rest.focused === null ? null : (rest.nodes.get(rest.focused)?.bounds ?? null);
+  const otherRing = other === null ? null : outset(other);
   for (let row = -1; row <= on.height; row += 1) {
     for (let column = -1; column <= on.width; column += 1) {
-      const at = { column: on.column + column, row: on.row + row };
-      const inside = contains(on, at.column, at.row);
-      if (!inside && others.some((other) => contains(other, at.column, at.row))) continue;
-      const now = focused.screen.cells[at.row]?.[at.column];
-      const before = rest.screen.cells[off.row + row]?.[off.column + column];
+      const at = { column: off.column + column, row: off.row + row };
+      const inside = contains(off, at.column, at.row);
+      if (!inside && otherRing !== null && contains(otherRing, at.column, at.row)) continue;
+      const now = focused.screen.cells[on.row + row]?.[on.column + column];
+      const before = rest.screen.cells[at.row]?.[at.column];
       if (!sameCell(now, before)) return true;
     }
   }

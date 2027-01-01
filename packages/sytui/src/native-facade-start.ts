@@ -1,3 +1,4 @@
+import { isNativeOutputStopped } from "./host/native-session-runtime-private.ts";
 import { startTimer, type Timer } from "./runtime/timers.ts";
 import { terminalLent } from "./host/held-output.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
@@ -304,7 +305,7 @@ export async function startNativeFacade<State>(
     // pointer records stay fenced until the lease is requested.
     const arrivalGate = hasMouseModeLease ? createPointerArrivalGate() : undefined;
     if (mouseModeLease.kind !== "unavailable") {
-      attachNativeInputIngress(context, inputCapabilities, arrivalGate);
+      attachNativeInputIngress(context, session, inputCapabilities, arrivalGate);
     }
     assertNativeFacadeStarting(context, hasMouseModeLease);
     await orchestrator.flush();
@@ -527,6 +528,7 @@ function awaitNativeMouseModeRelease(
 
 function attachNativeInputIngress<State>(
   context: NativeFacadeStartContext<State>,
+  session: NativeSessionHandle,
   inputCapabilities: ReturnType<typeof nativeSessionOptionalInputCapabilities>,
   arrivalGate?: PointerArrivalGate,
 ): void {
@@ -542,6 +544,7 @@ function attachNativeInputIngress<State>(
           throw error;
         }
       },
+      outputStopped: () => isNativeOutputStopped(session),
       ...(inputCapabilities.pendingInputDeadline === undefined
         ? {}
         : { pendingDeadline: context.nativeInputCallbacks.pendingDeadlineNativeInput }),
@@ -643,6 +646,7 @@ function createNativeFacadeStartOrchestrator<State>(
       failNativeCommit(context, transaction, recoveryRequired, error),
     onOutputPending: () => context.output.queueAndSettle(),
     onNativeWake: () => context.onNativeWake?.(),
+    onOutputStopped: () => context.inputIngressHost?.primeInputRead?.(),
     onTerminalFailure: terminalFailure,
     onStyleDiagnostics: (diagnostics) => {
       try {
@@ -703,7 +707,7 @@ function createNativeFacadeStartOrchestrator<State>(
         }),
       );
     },
-    beforeSessionDispose: () => context.output.queueAndSettle(),
+    beforeSessionDispose: () => context.output.finish(),
     reconciler,
     columns: context.viewport.columns,
     rows: context.viewport.rows,

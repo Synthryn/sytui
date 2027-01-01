@@ -62,7 +62,9 @@ exit status 1, and the receipt holds the `error`.
 The in-app exit is `useApp().exit()` from `@synthryn/sytui`; the handle's `exit()`
 does the same from outside the tree. Both are idempotent and settle
 `waitUntilExit()` once the terminal is restored. `useApp()` throws outside an
-application started with `run`. `rerender(element)` replaces the tree;
+application started with `run`. A program that changes its screen mode ends one run and starts the
+next: keys typed while the first closes reach the second if it starts within a second, and for about
+a hundredth of a second between the two the terminal is the shell's and shows what is typed. `rerender(element)` replaces the tree;
 components that stay mounted keep their state. `setKeymap(keymap)` replaces the application keymap
 without remounting (`null` removes it), `id` is `RunOptions.id` or a generated one, unique among the
 running apps, and `config` is a promise of the merged [configuration](#configuration).
@@ -378,7 +380,7 @@ element without a role or a name has `role`, `name` and `state` null, but still
 has its id and cells.
 
 ```tsx
-import { run, type SytuiFrameAccessibility } from "@synthryn/sytui";
+import { Button, run, type SytuiFrameAccessibility } from "@synthryn/sytui";
 
 const onFrameAccessibility = (frame: SytuiFrameAccessibility): void => {
   const send = frame.nodes.find((node) => node.testId === "composer-send");
@@ -387,7 +389,7 @@ const onFrameAccessibility = (frame: SytuiFrameAccessibility): void => {
   }
 };
 
-await run(<button data-testid="composer-send">Send</button>, {
+await run(<Button data-testid="composer-send">Send</Button>, {
   onFrameAccessibility,
 }).waitUntilExit();
 ```
@@ -469,7 +471,7 @@ wrap the subtree in `ErrorBoundary`:
 
 ```tsx
 import type { ReactElement } from "react";
-import { ErrorBoundary } from "@synthryn/sytui";
+import { Button, ErrorBoundary } from "@synthryn/sytui";
 
 function PreviewPane({
   fileId,
@@ -481,7 +483,7 @@ function PreviewPane({
   return (
     <ErrorBoundary
       resetKeys={[fileId]}
-      fallback={(_error, retry) => <button onClick={retry}>Retry</button>}
+      fallback={(_error, retry) => <Button onPress={retry}>Retry</Button>}
     >
       {preview}
     </ErrorBoundary>
@@ -563,7 +565,7 @@ back when `work` settles. Start the program inside `work` with `stdio: "inherit"
 ```tsx
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { run, useApp } from "@synthryn/sytui";
+import { Button, run, useApp } from "@synthryn/sytui";
 
 function EditButton({ file }: { readonly file: string }) {
   const app = useApp();
@@ -572,7 +574,7 @@ function EditButton({ file }: { readonly file: string }) {
       const editor = spawn(process.env.EDITOR ?? "vi", [file], { stdio: "inherit" });
       await once(editor, "close");
     });
-  return <button onClick={edit}>Edit</button>;
+  return <Button onPress={edit}>Edit</Button>;
 }
 
 await run(<EditButton file="notes.txt" />).waitUntilExit();
@@ -583,7 +585,7 @@ writes and notifications wait. Then it takes a new window size and draws the who
 included. The call settles as `work` does, with its result or its own error. If the terminal cannot be taken
 back, it rejects with `SYTUI_APP_TERMINAL_NOT_RETURNED`, or with an `AggregateError` of both failures.
 Inside `work`, do not wait for the app: `invalidate()`, `whenIdle()`, `step()` and `run()` reject.
-Ctrl+C reaches the other
+Keys typed while the terminal is being given away reach the app once it is back. Ctrl+C reaches the other
 program and does not end the app. The call rejects with `SytuiAppError` before the app has started,
 once it is closing, while another call runs, and where there is no terminal to give: headless apps
 and Windows.
@@ -964,8 +966,15 @@ terminal stays open and go on where they stopped. Set `SYTUI_WRITE_RETRY_MS=<mil
 the run with an error instead after that long with zero bytes drained; every drained byte renews
 the wait. In split-footer mode, scrollback rows and footer heights of which the terminal took nothing
 are sent again instead; rows it took in part end the run. A closed terminal or an I/O error ends the run at once. Ctrl+C, SIGTERM and closing the
-app still end it within a few seconds while the terminal is stopped, unless the app turned the
-interrupt key off. Closing then waits half a second for the last frame and drops the rest of it, also
+app still end it within a few seconds while the terminal is stopped.
+
+Half a second after such a terminal took its last byte, your handlers get keys, pastes, mouse events
+and resizes again, in order and each once. An app that turned the interrupt key off can therefore
+end itself with `exit()` on its own Ctrl+C. Mouse events are matched with the last page that was
+written; before the first page they reach nothing. What handlers change is drawn together once the
+terminal reads again. On Windows input waits until the terminal reads.
+
+Closing such an app waits half a second for the last frame and drops the rest of it, also
 on a link that is slow but still reading. Suspending (SIGTSTP) waits up to 5 seconds for the terminal
 to read again. After that the suspend is dropped and the app keeps running; suspend again once the
 terminal reads. Resuming (SIGCONT) waits until the terminal reads again or closes. Ctrl+C and SIGTERM
@@ -986,21 +995,27 @@ Three hooks report and use the terminal the app runs in. All three need an app s
 `environment` you pass) and, when you pass the app's `capabilities`, its probe evidence.
 
 ```tsx
-import { detectEnvironment, useClipboard, useEnvironment, useNotify } from "@synthryn/sytui";
+import {
+  Button,
+  detectEnvironment,
+  useClipboard,
+  useEnvironment,
+  useNotify,
+} from "@synthryn/sytui";
 
 export function Status() {
   const environment = useEnvironment();
   const clipboard = useClipboard();
   const notify = useNotify();
   return (
-    <button
-      onClick={() => {
+    <Button
+      onPress={() => {
         void clipboard.write("copied", { target: "clipboard" });
         void notify({ title: "Build", body: "finished", urgency: "normal" });
       }}
     >
       {environment.terminal.value} {environment.multiplexer.value ?? "no multiplexer"}
-    </button>
+    </Button>
   );
 }
 
@@ -1557,8 +1572,8 @@ not accepted as high-level terminal options.
 - `advanced.footerHeight`: a row count, or `"auto"` to follow the height of the content. `advanced.footerMaxHeight` caps an auto footer (default: the terminal height). A border takes a row at the top and one at the bottom, so a bordered root needs at least three rows; in one row only its border shows.
 - `<Scrollback items={items}>{(item, index) => node}</Scrollback>` writes each finished item above the footer once, in order, at the full terminal width; it then leaves the live tree. `items` is append-only: changing or removing an item that was already written has no effect. Outside split-footer the items render in normal flow.
 - `useApp().clearScrollback()` clears the screen and scrollback and repaints the footer. It rejects outside split-footer.
-- Resizing preserves the scrollback already written. With `advanced.resizeScrollback: "rebuild"`, each width change clears the screen and scrollback and writes the most recent `<Scrollback>` items again, laid out at the new width, then repaints the footer. What stood in the terminal before the app started goes with it. `advanced.resizeScrollbackLimit` caps the items kept and replayed (default 500); older items stay cleared. A height-only change never rebuilds, and `clearScrollback()` drops the kept items.
-- An item written in the moment the window changes its width can lose rows, because the terminal may read it after it has wrapped the footer. It is rare, and more likely where the footer is drawn from cells and in tmux, which reports a change up to a quarter of a second late. A change of the height alone keeps the items; rows of the old footer can then stay between them. In a terminal SyTUI does not know, a row of the old footer can stay on screen after the window gets narrower.
+- Resizing preserves the scrollback already written. With `advanced.resizeScrollback: "rebuild"`, each width change writes the most recent `<Scrollback>` items again, laid out at the new width, then repaints the footer. Items that are all still on screen are replaced where they stand. Otherwise the screen and scrollback are cleared first, and what stood in the terminal before the app started goes with them. `advanced.resizeScrollbackLimit` caps the items kept and replayed (default 500); older items stay cleared. A height-only change never rebuilds, and `clearScrollback()` drops the kept items.
+- An item written in the moment the window changes its width can lose rows, because the terminal may read it after it has wrapped the footer. It is rare, and more likely where the footer is drawn from cells and in tmux, which reports a change up to a quarter of a second late. A change of the height alone keeps the items; rows of the old footer can then stay between them. In a terminal SyTUI does not know, rows of the old footer can stay on screen after the window gets narrower.
 - Items take the background of the page: the root's, or that of your app's outermost element where it is as wide as the terminal. A filled row inside it does not colour them.
 - A clean exit leaves the footer on screen; `advanced.exitFooter: "clear"` erases it. The one that stays is drawn from cells, also where the running app shows pictures: they leave with the app, so its text takes the terminal's font and its corners are square.
 - `advanced.footerAnchor: "cursor"` starts the footer under the shell prompt instead of at the bottom. In WezTerm, narrowing the window before the footer is drawn, at start or right after `fg`, can then erase the last line above it.

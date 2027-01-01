@@ -16,6 +16,15 @@ export interface LinearFieldSource {
   dialogBody(node: bigint): string;
   /** Hears of each Enter in a field, before the application handles it. */
   observeSubmit(listener: (node: bigint, field: LinearField) => void): void;
+  /**
+   * What the fields that hide their text hold, and after `keepHidden` also what they held then and
+   * took since: only to take it out of other text.
+   */
+  hiddenValues(): readonly string[];
+  /** Keeps what those fields hold in place of what was kept before; a console asks at each frame. */
+  keepHidden(): void;
+  /** Keeps nothing any longer. */
+  dropHidden(): void;
 }
 
 export interface FieldEchoOutput {

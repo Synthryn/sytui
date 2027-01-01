@@ -139,7 +139,7 @@ shows up in review.
 pnpm --dir web install
 pnpm run docs:build            # checks links and anchors, then builds the site
 pnpm run docs:dev
-pnpm run docs:examples:check   # type-checks the ts/tsx blocks in the guides
+pnpm run docs:examples:check   # type-checks the ts/tsx blocks in the guides, checks the agent skill
 pnpm run docs:reference:check  # environment variables and error codes match the source
 ```
 
@@ -152,8 +152,9 @@ variable needs a description in `docs/reference/environment-notes.json`. Navigat
 pictures, the link preview of the site and one picture per component page. `pnpm media <directory>`
 writes them there instead, to look at them first. `docs/media-src` runs
 each with `@synthryn/sytui/testing/pixels`, so no terminal or screen is needed; macOS or Linux only.
-The animation also needs `ffmpeg`; without it the still pictures are made and the command fails
-naming it. Run it after a change of the look and commit the result.
+One picture of `docs/guides/from-web.md` is made with Chrome and the animation with `ffmpeg`; without
+them the other pictures are made and the command fails naming what is missing. Run it after a change
+of the look and commit the result.
 
 ## Dependency advisories
 

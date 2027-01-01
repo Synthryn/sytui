@@ -314,6 +314,24 @@ fn a_percentage_height_refers_to_the_solved_line_and_row() {
 }
 
 #[test]
+fn a_percentage_height_beside_a_taller_sibling_needs_a_line_of_known_height() {
+    let row = |parent: Css<'_>| {
+        solve(&[
+            Node(0, parent, ""),
+            Node(1, &[FLEX, ("width", "320px")], ""),
+            Node(2, &[("height", "50%")], "ab"),
+            Node(2, &[("width", "32px"), ("height", "64px")], ""),
+        ])[1..]
+            .iter()
+            .map(|cells| cells.3)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(row(&[("display", "block")]), [4, 1, 4]);
+    let column = [FLEX, ("flex-direction", "column"), ("height", "320px")];
+    assert_eq!(row(&column), [4, 2, 4]);
+}
+
+#[test]
 fn a_percentage_inside_a_shrink_wrapped_box_counts_as_its_content() {
     let limits = [("width", "50%"), ("max-width", "calc(100% - 8px)")];
     let boxes = solve(&[

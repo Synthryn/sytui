@@ -15,6 +15,7 @@ import { adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiApp, SytuiProcessSignal, SytuiRunReceipt } from "./facade-types.ts";
 import { logEvent } from "./core/logging.ts";
+import { startImmediate } from "./runtime/timers.ts";
 import { guardTerminalUntilExit } from "./terminal-exit-guard.ts";
 import type { NativeSessionHandle } from "./host/index.ts";
 
@@ -44,6 +45,16 @@ function logAppExit(
       : (processSignal ?? (outcome.kind === "fulfilled" ? outcome.value.signal : null) ?? "normal"),
     framesWritten: outcome.kind === "fulfilled" ? outcome.value.framesWritten : null,
   });
+}
+
+/**
+ * Resolves once the signals that came so far have reached their listeners. Closing blocks this thread
+ * until the terminal answers, and a signal that came meanwhile is lost if its listener goes first.
+ */
+async function arrivedSignals(): Promise<void> {
+  // Signals are read between two turns, and the first of these may still belong to the current one.
+  await new Promise<void>((resolve) => void startImmediate(resolve));
+  await new Promise<void>((resolve) => void startImmediate(resolve));
 }
 
 /** Run a source-backed app with process-owned signals, failures and cleanup until exit. Internal: see `run`. */
@@ -115,6 +126,9 @@ export async function runSourceApp<State>(
     }
     outcome = Object.freeze({ kind: "rejected", cause: failure });
   }
+  // Only giving a terminal back blocks. Without one, the SIGPIPE beside a write that failed would
+  // hide why the run failed.
+  if (removeSignals !== null && dropExitGuard !== null) await arrivedSignals();
   dropExitGuard?.();
   outcome = cleanupRunHandlers(outcome, removeSignals, removeProcessFailures);
   const pendingProcessFailure = processFailure as {

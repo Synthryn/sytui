@@ -291,7 +291,7 @@ fn a_footer_drawn_on_a_shorter_screen_than_told_leaves_no_whole_copy() {
         for caret in [None, Some(8), Some(6)] {
             let mut inline = Inline::new(false, 30, terminal);
             inline.write(6);
-            inline.set_rows(10);
+            inline.grow(10);
             inline.paint(10, caret);
             for rows in [6, 20, 8, ROWS] {
                 inline.pass(100);
@@ -317,7 +317,7 @@ fn a_footer_as_tall_as_every_screen_leaves_no_whole_copy_when_the_height_changes
     for caret in [None, Some(8), Some(6)] {
         let mut inline = Inline::new(false, 30, Emulated::Tmux);
         inline.write(6);
-        inline.set_rows(10);
+        inline.grow(10);
         inline.paint(10, caret);
         for rows in [6, 20, 8, 5, ROWS] {
             inline.pass(100);
@@ -386,7 +386,7 @@ fn a_pane_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
                 loop {
                     let mut inline = Inline::new(false, 3, Emulated::Tmux);
                     inline.write(lines);
-                    inline.set_rows(height);
+                    inline.grow(height);
                     inline.paint(height, caret);
                     inline.pass(100);
                     let bytes = if print {
@@ -549,7 +549,7 @@ fn frames_drawn_before_the_app_hears_of_a_narrower_pane_leave_no_wrapped_row() {
         for caret in [None, Some(0), Some(height - 1)] {
             let mut inline = Inline::new(false, 30, Emulated::Tmux);
             inline.write(6);
-            inline.set_rows(height);
+            inline.grow(height);
             inline.paint(height, caret);
             inline.paint(height, caret);
 
@@ -710,5 +710,23 @@ fn a_repaint_puts_the_footer_below_what_another_program_wrote() {
         inline.assert_footer_at_the_foot();
         inline.write(2);
         assert_eq!(names(&inline.screen), inline.written, "{terminal:?}");
+    }
+}
+
+/// A window that is dragged wider has one size right after the other. A terminal that is not known to wrap
+/// its rows differently is taken by its word.
+#[test]
+fn a_window_dragged_wider_right_after_a_frame_leaves_no_old_footer_in_an_unknown_terminal() {
+    for caret in [None, Some(1)] {
+        let mut inline = Inline::new(false, 30, Emulated::Xterm);
+        inline.hurried = true;
+        inline.write(2);
+        inline.paint(3, caret);
+        for columns in [50, 60] {
+            inline.resize(columns, ROWS);
+        }
+        inline.paint(3, caret);
+        inline.check();
+        inline.assert_one_footer();
     }
 }

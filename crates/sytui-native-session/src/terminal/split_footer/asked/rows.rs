@@ -2,10 +2,19 @@
 
 use super::super::bytes::{self, PaintedRow};
 use super::super::place::Since;
-use super::super::{Above, Reflow, SplitFooter};
-use super::{Drawn, Size, SizeCheck, columns_differ};
+use super::super::{Above, NativeTerminal, Reflow, SplitFooter};
+use super::{Drawn, Size, SizeCheck};
 
 impl SizeCheck {
+    /// The cursor was on `row` at the question for it in the write whose answers come in.
+    pub(in crate::terminal::split_footer) fn note_row(&mut self, row: u16) {
+        if self.owed == 0
+            && let Some(asked) = self.asked.as_mut().filter(|asked| asked.first.is_some())
+        {
+            asked.row = Some(row);
+        }
+    }
+
     /// The footer is written as text.
     pub(in crate::terminal::split_footer) const fn note_text(&mut self) {
         self.drawn = Drawn::Text;
@@ -135,6 +144,7 @@ impl SplitFooter {
             return;
         }
         let left = height - gone;
+        self.top_row.forget();
         self.painted.drain(..usize::from(gone).min(self.painted.len()));
         self.check.widths.drain(..usize::from(gone).min(self.check.widths.len()));
         self.cursor.row = self.cursor.row.saturating_sub(gone);
@@ -184,5 +194,27 @@ impl SplitFooter {
             up += u32::from(row > 0);
         }
         bytes::csi(out, up, 'A');
+    }
+}
+
+fn columns_differ(first: Size, last: Size, columns: u16) -> bool {
+    first.0 != columns || last.0 != columns
+}
+
+impl NativeTerminal {
+    /// Take the cursor off the printed lines at once: a pane that gets shorter again would drop those
+    /// below it.
+    pub(super) fn leave_printed_lines(&mut self) {
+        let cancel = std::sync::Arc::clone(&self.cancel);
+        let left = self.follow_footer_write(|terminal| {
+            let mut out = Vec::new();
+            if let Some(footer) = &mut terminal.split_footer {
+                footer.come_down(&mut out);
+            }
+            terminal.write_split_bytes(out, &cancel)
+        });
+        if let Err(error) = left {
+            tracing::debug!(event = "sytui.terminal.footer-not-left", reason = error.message());
+        }
     }
 }

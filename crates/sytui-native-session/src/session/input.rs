@@ -209,9 +209,7 @@ impl NativeSession {
             .checked_add(1)
             .ok_or_else(|| BindingError::internal("native input deadline generation exhausted"))?;
         let event_count = events.len();
-        if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
-            return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
-        }
+        state.ensure_input_room(events.len())?;
         let (applied_transaction, applied_context, context_allocated_bytes) =
             state.applied_input_context()?;
         let pending_bytes = pending_input_records_resident_bytes(&events)?;
@@ -285,9 +283,7 @@ impl NativeSession {
         };
         let offsets = vec![None; records.len()];
         let events = assemble_input(records, offsets, &mut assembler)?;
-        if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
-            return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
-        }
+        state.ensure_input_room(events.len())?;
         let next_deadline_generation = state
             .input_deadline_generation
             .checked_add(1)
@@ -438,9 +434,7 @@ impl NativeSession {
                 })?;
             let events = assemble_input(records, offsets, &mut assembler)?;
             let event_count = events.len();
-            if state.pending_work_len().saturating_add(event_count) > state.event_limit {
-                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
-            }
+            state.ensure_input_room(event_count)?;
             let (applied_transaction, applied_context, context_allocated_bytes) =
                 state.applied_input_context()?;
             let pending_bytes = pending_input_records_resident_bytes(&events)?;

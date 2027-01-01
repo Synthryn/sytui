@@ -15,7 +15,7 @@ import {
 } from "./react/index.ts";
 import { createComponentScheme } from "./component-scheme.ts";
 import { ThemeColorContext } from "./theme-provider/theme-colors.ts";
-import { createClassPolicy } from "./react/direct/classes.ts";
+import { classLists, createClassPolicy, type RefusedClass } from "./react/direct/classes.ts";
 import type { DirectInstance } from "./react/direct/contract.ts";
 import { isInlineTag } from "./react/direct/html.ts";
 import {
@@ -30,7 +30,7 @@ import { createInputNotice } from "./input-notice.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 import { createDirectInteractionGraph } from "./direct-interaction-graph.ts";
-import { leftOutOfTabOrder, namedByAria, testIdOf } from "./direct-interaction-props.ts";
+import { leftOutOfTabOrder, namedByAria } from "./direct-interaction-props.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiActionHandlers } from "./input-binding.ts";
@@ -49,7 +49,7 @@ import {
   type AppTailwindOptions,
   type TailwindCompilerOptions,
 } from "./tailwind/compiler.ts";
-import { encodeProgramRecord } from "./tailwind/contract.ts";
+import { encodeProgramRecord, type ProgramRecord } from "./tailwind/contract.ts";
 import { defaultTailwindCompiler, withComponentTheme } from "./tailwind/default-compiler.ts";
 import {
   createThemeScopeHost,
@@ -609,6 +609,38 @@ function htmlOptions(preflight: boolean | undefined, preset: AppTailwindOptions[
   return { preflight: preflight ?? true, onRewrite };
 }
 
+/** What a console reads of a mounted element. */
+function elementReads(
+  graph: Pick<ReturnType<typeof createDirectInteractionGraph>, "resolve">,
+  compiler: TailwindCompiler,
+): {
+  readonly elementOf: (node: bigint) => DirectInstance | undefined;
+  readonly classRecords: (node: bigint) => readonly ProgramRecord[];
+  readonly refusedClasses: (node: bigint) => readonly RefusedClass[];
+} {
+  // The plain form of attached classes is pinned in the compiler, so this compiles no new class.
+  const compiled = (node: bigint) => {
+    const classes = graph.resolve(node)?.classes ?? "";
+    return classes === "" ? null : compiler.compileClasses(classLists(classes).plain);
+  };
+  return {
+    elementOf: (node) => graph.resolve(node),
+    classRecords: (node) => compiled(node)?.records ?? [],
+    refusedClasses: (node) => {
+      const result = compiled(node);
+      if (result === null) return [];
+      // A class can be refused in part, or only change nothing beside another: those still apply.
+      const applied = new Set(result.records.map(({ candidate }) => candidate));
+      return [
+        ...result.unknown.map((name) => ({ name, reason: "unknown" as const })),
+        ...result.unsupported
+          .filter(({ candidate }) => !applied.has(candidate))
+          .map(({ candidate }) => ({ name: candidate, reason: "unsupported" as const })),
+      ];
+    },
+  };
+}
+
 const hasFewColors = (depth: string | undefined): boolean =>
   depth === "ansi16" || depth === "monochrome";
 
@@ -638,7 +670,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   });
 
   const profiler = options.profile === undefined ? undefined : new FrameProfiler(options.profile);
-  const signals = new DirectFrameSignals();
+  const signals = new DirectFrameSignals(profiler);
   const root = createDirectRoot({
     onError: signals.fail,
     onHandledError: (error) =>
@@ -663,13 +695,13 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   });
   env.attach(root);
   const theme = themeScopesOn(root, options, themed, compilers.compiler);
-  const requestFrame = (): void => queueMicrotask(signals.notify);
-  hostLink.onFocusRequest(requestFrame);
+  profiler?.watch(root);
+  hostLink.onFocusRequest(signals.requestFrameSoon);
   const notice = createInputNotice();
   const events = assemblyEvents(
     env,
     root,
-    requestFrame,
+    signals.requestFrameSoon,
     profiler,
     hostLink,
     options,
@@ -683,7 +715,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     onCommitted: options.onCommitted,
     profiler,
     overlays: () => source.direct.overlays(),
-    requestFrame,
+    requestFrame: signals.requestFrameSoon,
   });
   const renderRoot: SytuiRenderRoot = (_element, context) => {
     assertStyleTheme(style());
@@ -703,7 +735,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     defaultFocusTarget,
     pendingFocus: graph.pendingFocusTarget.bind(graph),
     holdOffset: graph.holdOffset.bind(graph),
-    testIdOf: (node) => testIdOf(graph.resolve(node)),
+    ...elementReads(graph, compilers.compiler),
     sourceTextOf: (node) => sourceTextOf(graph, node),
     renderRoot,
     tellArrivals: (placements, batch) => graph.tellArrivals(placements, batch),

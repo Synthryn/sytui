@@ -30,7 +30,7 @@ impl Stream {
     fn new(terminal: Emulated, height: u16, lag: Option<usize>, caret: Option<(u16, u16)>) -> Self {
         let mut inline = Inline::new(false, 30, terminal);
         inline.write(6);
-        inline.set_rows(height);
+        inline.grow(height);
         let mut stream = Self {
             inline,
             height,

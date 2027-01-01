@@ -115,7 +115,7 @@ fn verify_and_fill_tty_output() -> Result<(), String> {
     verify_linux_tty_proxies(&tty_name)
         .map_err(|error| format!("ttyname proxy validation: {error}"))?;
 
-    output.finish_opening();
+    output.finish_opening(Box::new(|_| {}));
     // A write that blocked on the unread terminal would never return; the parent kills that.
     let mut total = 0;
     let chunk = [b'x'; 16 * 1024];

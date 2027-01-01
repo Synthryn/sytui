@@ -6,7 +6,7 @@ use super::{
     CommitContext, NativeInputDispatcher, TargetBinding, authority_snapshot, committed_focus,
     native_input_observation,
 };
-use sytui_engine::{Engine, StyleCacheNodeIdentity, StyleLocalVariantContext};
+use sytui_engine::{Engine, StyleCacheNodeIdentity, StyleLocalVariantContext, StyleStates};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, EventSequence, HostHandle, KeyPhase,
     Modifiers, Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue, SemanticEvent,
@@ -176,6 +176,7 @@ fn pending_event(engine: &Engine, mut event: SemanticEvent) -> PendingInput {
         target,
         hit_test: None,
         off_view: false,
+        handed_on: false,
         admission_id: sequence,
         transaction: 1,
         context: std::sync::Arc::new(CommitContext::default()),
@@ -245,11 +246,15 @@ fn stale_focus_event_is_rejected_without_retargeting_input() {
     assert_eq!(error.message(), "focus target is stale");
 }
 
+fn focus_on(node: u64) -> StyleStates {
+    let state = StyleLocalVariantContext::new().with_focus(true);
+    StyleStates::from_evidence(&[(StyleCacheNodeIdentity::new(node, 1), state)]).expect("focus")
+}
+
 #[test]
 fn focus_style_evidence_for_a_removed_node_leaves_focus_where_it_was() {
     let engine = routed_engine(false);
-    let focused =
-        vec![(StyleCacheNodeIdentity::new(2, 1), StyleLocalVariantContext::new().with_focus(true))];
+    let focused = focus_on(2);
     assert_eq!(
         committed_focus(&engine, &focused, None)
             .expect("focus evidence")
@@ -257,8 +262,7 @@ fn focus_style_evidence_for_a_removed_node_leaves_focus_where_it_was() {
         Some(2)
     );
 
-    let stale =
-        vec![(StyleCacheNodeIdentity::new(3, 1), StyleLocalVariantContext::new().with_focus(true))];
+    let stale = focus_on(3);
     let previous = committed_focus(&engine, &focused, None).expect("focus evidence");
     assert_eq!(
         committed_focus(&engine, &stale, previous)

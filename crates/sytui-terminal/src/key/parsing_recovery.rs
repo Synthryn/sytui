@@ -108,19 +108,37 @@ impl InputParser {
 
     pub(super) fn finish_utf8(&mut self, events: &mut Vec<TerminalInputEvent>) {
         let bytes = core::mem::take(&mut self.utf8_bytes);
+        let length = bytes.len();
         self.utf8_expected = 0;
         self.sequence_started_at = None;
-        match String::from_utf8(bytes) {
-            Ok(text) => text.chars().for_each(|character| self.append_text(character, events)),
-            Err(_) => self.emit_error(
-                events,
-                InputErrorCode::MalformedUtf8,
-                InputErrorClass::InvalidInput,
-                "well-formed UTF-8",
-                "malformed UTF-8",
-                "replace or remove the malformed UTF-8 sequence",
-            ),
+        if let Ok(text) = String::from_utf8(bytes) {
+            text.chars().for_each(|character| self.append_text(character, events));
+        } else {
+            let end = self.current_byte_offset.saturating_add(1);
+            self.emit_malformed_utf8(events, length, end);
         }
+    }
+
+    /// Report the `length` malformed bytes before the stream offset `end`. Bytes that follow other
+    /// malformed ones belong to the same error: a pasted binary file is one mistake, not thousands.
+    pub(super) fn emit_malformed_utf8(
+        &mut self,
+        events: &mut Vec<TerminalInputEvent>,
+        length: usize,
+        end: u64,
+    ) {
+        let start = end.saturating_sub(length as u64);
+        if self.malformed_until.replace(end) == Some(start) {
+            return;
+        }
+        self.emit_error(
+            events,
+            InputErrorCode::MalformedUtf8,
+            InputErrorClass::InvalidInput,
+            "well-formed UTF-8",
+            "malformed UTF-8",
+            "replace or remove the malformed UTF-8 bytes",
+        );
     }
 
     pub(super) fn has_pending(&self) -> bool {

@@ -436,6 +436,11 @@ where
         self.output.cleanup_required() || self.control_retry != 0
     }
 
+    /// Whether the session itself holds an update open, and not only the last bytes written.
+    pub(crate) const fn owns_synchronized_output(&self) -> bool {
+        self.intent.synchronized_output || self.control_retry & RETRY_SYNCHRONIZED_OUTPUT != 0
+    }
+
     pub(super) const fn pending_restore_intent(&self) -> RestoreIntent {
         RestoreIntent {
             raw_mode: self.intent.raw_mode,

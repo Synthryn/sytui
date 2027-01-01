@@ -1,6 +1,6 @@
 // The application render.mjs captures. SYTUI_MEDIA_PICTURE names what it shows:
 // `page:<slug>` a showcase page, `demo:<slug>` one component's example, `sizing:<right|wrong>` the
-// two buttons of docs/guides/sizing.md.
+// two buttons of docs/guides/sizing.md, `web:page` the page of docs/guides/from-web.md.
 import process from "node:process";
 import { Button, Input, ThemeProvider } from "@synthryn/sytui";
 import { createElement as h } from "react";
@@ -11,6 +11,7 @@ import {
   THEME_INFO,
   completeTheme,
 } from "../../showcase/dist/index.js";
+import { PAGE } from "./from-web-page.mjs";
 
 const [kind, name] = (process.env.SYTUI_MEDIA_PICTURE ?? "").split(":");
 
@@ -64,5 +65,8 @@ export function App() {
   if (kind === "demo") return demo();
   if (kind === "sizing") return sizing();
   if (kind === "page") return h(Showcase, { initialSlug: name });
-  throw new Error("set SYTUI_MEDIA_PICTURE to page:<slug>, demo:<slug> or sizing:<right|wrong>");
+  if (kind === "web") return PAGE;
+  throw new Error(
+    "set SYTUI_MEDIA_PICTURE to page:<slug>, demo:<slug>, sizing:<right|wrong> or web:page",
+  );
 }

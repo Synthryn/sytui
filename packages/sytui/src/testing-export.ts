@@ -1,6 +1,9 @@
+import { cssColor } from "./core/palette-css.ts";
 import type { VirtualCell, VirtualScreenSnapshot } from "./testing-virtual-screen.ts";
 
 const RESET = "\u001b[0m";
+
+export { cssColor };
 
 /** SGR parameters of a cell's style; empty for the terminal's default. */
 function sgr(cell: VirtualCell): string {
@@ -20,27 +23,6 @@ function colorParameters(color: VirtualCell["foreground"], layer: "38" | "48"): 
   if (color === null) return "";
   if (typeof color === "number") return `${layer};5;${String(color)}`;
   return `${layer};2;${color.slice(4, -1).replaceAll(",", ";")}`;
-}
-
-/** The 16 base colours as xterm draws them. */
-const BASE_COLORS = [
-  "#000000 #cd0000 #00cd00 #cdcd00 #0000ee #cd00cd #00cdcd #e5e5e5",
-  "#7f7f7f #ff0000 #00ff00 #ffff00 #5c5cff #ff00ff #00ffff #ffffff",
-]
-  .join(" ")
-  .split(" ");
-const CUBE_LEVELS = [0, 95, 135, 175, 215, 255];
-
-export function cssColor(color: VirtualCell["foreground"]): string | null {
-  if (typeof color !== "number") return color;
-  if (color < 16) return BASE_COLORS[color] ?? null;
-  if (color < 232) {
-    const index = color - 16;
-    const levels = [Math.floor(index / 36), Math.floor(index / 6) % 6, index % 6];
-    return `rgb(${levels.map((level) => String(CUBE_LEVELS[level])).join(",")})`;
-  }
-  const grey = String(8 + (color - 232) * 10);
-  return `rgb(${grey},${grey},${grey})`;
 }
 
 function css(cell: VirtualCell): string {

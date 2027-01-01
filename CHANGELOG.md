@@ -12,7 +12,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Layout follows the browser more closely: inline elements share lines, fixed sizes shrink, breakpoints and `ch` changed. Check your screens.
 - A string `className` now adds to a component's classes, and the sizes are `small`, `default`, `large` and `icon`.
 - Some keys and key bindings are named differently, and faulty keymaps and `run()` options are refused.
-- New: many components, `sytui test`, a lint plugin, a linear mode for screen readers, `layout: "pixels"` and picture tests.
+- New: many components, `sytui test`, `sytui console` and an inspector for running apps, a lint plugin, a linear mode for screen readers, `layout: "pixels"` and picture tests.
 - `sytui dev` keeps state across saves and stays up after errors.
 - Many fixes to split footers, tmux, forms, tables, overlays and text in other scripts.
 
@@ -191,6 +191,8 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Testing, tools, packages and documentation
 
 - `npx @synthryn/sytui-showcase` starts the component showcase without a checkout. It is published with every release and nightly; an unsupported Node version gets a message that names the supported ones.
+- `sytui console` reads a running app from a second terminal: what it printed and logged. `sytui inspect` lists its elements with their text, place and styles, `sytui screen` shows what stands on the screen, `sytui frames` how long its frames took, and `sytui apps` which apps can be asked. They only read, and answer only the user the app runs as. An app under `sytui dev` can be asked, any other with `SYTUI_CONSOLE=1`; `--no-console` turns it off.
+- `shift+f12` in such an app opens a panel that marks the element under the pointer or with the focus and shows its styles and the classes they come from.
 - `sytui test` bundles and runs TypeScript tests, and `sytui editor-css` writes a stylesheet for Tailwind class completion.
 - `@synthryn/sytui/lint`, a plugin for oxlint and ESLint with class, focus, keymap and component rules.
 - `sytui starter --template chat|logs|settings` writes a tested example app, and new projects get `dev`, `lint` and `check` scripts, agent notes and the SyTUI skill.
@@ -201,7 +203,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Every package entry loads with `require()`, and the package imports under Deno.
 - Native packages for Alpine/musl Linux (x64) and Windows (x64).
 - A Node newer than the tested range runs with a warning instead of being refused, and the native packages no longer declare `engines`, so an install on an unsupported Node is repaired by switching Node.
-- The npm package ships the documentation, `llms.txt`, the agent skill and the examples.
+- The npm package ships the documentation, `llms.txt`, the agent skill and the examples. The skill has a page with every component, pages for apps that come from the web or from Ink, and one on testing; a starter project gets all of them.
 - New guides for CSS, debugging, CI testing, running other programs, updating from outside React, serving over SSH and moving from Ink or the web, and a [threat model](docs/threat-model.md).
 - A guide with three complete apps: a to-do list, a chat and a dashboard.
 - Showcase pages show every size and state, with grids for `HoverCard`, `ResizablePanelGroup`, `Sidebar` and `TokenField`, and an `ErrorBoundary` page.
@@ -236,6 +238,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `GridList` rows have no gap with pixels.
 - On cells the x axis of a chart has a row of its own, and with pixels axis labels use the page font.
 - Task boxes in Markdown are written `[ ]` and `[✓]` on cells.
+- On cells the search icon is a magnifier (`⌕`) and the copy icon two sheets (`❐`) instead of `○` and `◘`.
 - A focused one-row primary or destructive button keeps its fill and shows brackets on cells. Large fields on cells have wider padding, and small controls on pixels have smaller corners.
 - The tracks of `ProgressBar` and `Meter`, skeletons and the spinner's frames are easier to see.
 - Showcase cards, tabs and component stages share one look, and the editor page colours code like `CodeBlock`.
@@ -276,7 +279,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A Markdown link whose address is refused shows the address after its label.
 - A `StrictMode` deeper than the app's top element no longer makes the whole app strict.
 - A fast scroll in a windowed list mounts further ahead, so fewer blank rows show.
-- A `Button` with `className="h-auto"` grows with its content and is never lower than its size.
+- A `Button` with `className="h-auto"` grows with its content and is never lower than its size, also where a `className` function adds `h-auto` to `defaultClassName`.
 
 #### Terminals, input and settings
 
@@ -320,7 +323,9 @@ Read this first when updating from 0.1.0-alpha.1:
 - A dialog that opens or closes while the window changes size, or Ctrl+Z followed by `bg`, no longer ends the app.
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
+- An app gets keys, pastes, mouse events and resizes while its terminal has stopped reading, so one that turned the interrupt key off and handles Ctrl+C itself can end with `exit()`. Before, they waited until the terminal read again. Not on Windows.
 - A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it. Behind megabytes of keys and mouse reports, a busy app now sees the key within seconds; before, it could stay in the terminal for a minute.
+- While an app closes on a slow terminal, its timers and other work go on. Before, each try to close could hold them up for 100 ms or more.
 - A signal that ends an app whose close takes too long puts the shell's own line mode back.
 - An app started in a terminal that has stopped reading waits for it instead of ending with an error, and Ctrl+C ends it. One that ends while it starts leaves no answers of the terminal in the shell.
 - An app starts with `TERM=vt100` or `ansi`, in a deleted folder, in a folder whose name holds a control character, and after a package file was touched while it ran. A wrong `footerAnchor`, `exitFooter`, `resizeScrollback`, `resizeScrollbackLimit`, `screenMode` or input binding is refused by name before the terminal opens.
@@ -345,6 +350,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - An app stopped from outside (`kill -STOP`), also while it starts, hears keys again and repaints after `fg`. Before, only Ctrl+C reached it.
 - A window resize at the moment `withTerminal` lends the terminal no longer ends the app.
 - Ctrl+C pressed just before `withTerminal` lends the terminal is no longer lost, and an app that closes at that moment, or is asked for its terminal while it closes, no longer ends with an error.
+- Keys typed while an app closes are no longer lost when another `run()` follows at once, as when a program changes its screen mode, nor are keys typed while `withTerminal` gives the terminal away. The terminal also shows what is typed between two runs for a shorter time.
+- SIGTERM and other signals that arrive while an app gives its terminal back end the program. They were lost.
 - A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
 
 #### Split footer and inline mode
@@ -355,6 +362,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Printed text takes the page's background, a filled footer row no longer colours the rows above it, the caret stays in its field while lines are printed, and C1 controls in captured output are treated as their escape forms.
 - Making a window smaller and back again at once no longer leaves a second footer in the scrollback.
 - With mouse capture on, a click, wheel step or pointer above a split footer no longer ends the app, and presses nothing in the footer. A drag that leaves the footer upwards keeps its selection or slider.
+- A menu that closes, also a small one opened with a key or a click, leaves no blank rows above the prompt in WezTerm, in Ghostty and in tmux before 3.7. Lines printed while it is open no longer clear it, and keys are reported the same way meanwhile.
 - An invalid exit code in `<Scrollback mark>` no longer stops later items, and Kitty no longer erases messages marked as prompts on resize.
 
 #### tmux, Rex, Windows, SSH and other terminals
@@ -369,6 +377,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Under GNU screen, titles and notifications are ASCII and arrive whole, and `FORCE_COLOR=3` gives 24-bit colour. Apple Terminal over SSH no longer prints picture questions. Kitty before 0.40 shows headings at normal size.
 - Terminals that fail a picture check or show no pictures get cells laid out for cells; the renderer and image capability say so; the real cell size is used when the terminal answers no query; a terminal that does not answer status queries keeps its pictures.
 - Replies meant for an earlier program are not taken as answers, keys typed ahead are kept, forged terminal replies typed into input are ignored, and an SSH link no longer leaves answers at the prompt on quit.
+- A key typed while the app is starting no longer leaves it on cells in a terminal that draws pictures. The first frame waited for an answer that could not be read while the key waited for that frame.
 
 #### Keys, mouse, paste, selection and clipboard
 
@@ -389,6 +398,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Page Up, Page Down, Home and End scroll the page before any focus shows, and an `onKeyDownCapture` handler counts every press of a held arrow key.
 - Copying rendered Markdown keeps the address of a link it refuses to open.
 - A selection drag that starts on the border or bar of a scroll area scrolls it and copies what it passed.
+- A run of bytes that are not UTF-8 in typed or unbracketed input is one input error, not one for every byte.
 
 #### Terminal panes
 
@@ -465,6 +475,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
 - Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.
+- Scrolling a long document is faster: in 5,000 lines of Markdown, a line scrolled with the wheel showed after 109 ms and now shows after 83. An arrow key that scrolls took 103 ms and takes 79.
+- A Markdown document with code blocks shows its first picture sooner: a code block no longer waits until the grammars of other languages are ready. For 200 lines it took 1.34 seconds and takes 1.15.
 - Everything that turns or moves on its own (`Spinner`, an indeterminate `ProgressBar`) steps in one frame, and such a frame no longer checks the whole page again: a page with several spinners takes about a quarter of the processor time it took.
 - Key presses and pointer moves no longer leave a little memory behind each for as long as the app runs.
 

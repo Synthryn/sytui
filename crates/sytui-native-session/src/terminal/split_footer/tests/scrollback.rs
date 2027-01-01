@@ -55,6 +55,8 @@ struct Inline {
     /// The screen column, from one, a shown caret is on.
     caret_column: u16,
     tells: Tells,
+    /// The sizes follow each other, and the writes, within a moment.
+    hurried: bool,
 }
 
 impl Inline {
@@ -82,6 +84,7 @@ impl Inline {
             gaps: false,
             caret_column: 3,
             tells: Tells::Everything,
+            hurried: false,
         };
         inline.screen.terminal = terminal;
         inline
@@ -275,7 +278,7 @@ impl Inline {
 
     /// Time goes by after the last write, if the app has heard of the size the screen has.
     fn rest(&mut self) {
-        if self.screen.size() == self.terminal.told_dimensions() {
+        if !self.hurried && self.screen.size() == self.terminal.told_dimensions() {
             self.terminal.pass_time_for_test(NOTICE_MS);
             self.drain();
         }
@@ -292,10 +295,12 @@ impl Inline {
         self.drain();
     }
 
-    /// Every written line is there once, in order, with no blank line between two of them.
+    /// Every written line is there once, in order, with no blank line between two of them, but for those
+    /// that wait under a menu.
     fn check(&self) {
+        let written = &self.written[..self.written.len() - self.terminal.held_lines_for_test()];
         if self.gaps {
-            assert_eq!(names(&self.screen), self.written, "screen: {:#?}", self.screen.visible());
+            assert_eq!(names(&self.screen), written, "screen: {:#?}", self.screen.visible());
             return;
         }
         let mut kept: Vec<String> =
@@ -312,7 +317,7 @@ impl Inline {
         }
         let first = kept.iter().position(|line| !line.is_empty()).unwrap_or(kept.len());
         let end = kept.iter().rposition(|line| !line.is_empty()).map_or(first, |last| last + 1);
-        assert_eq!(kept[first..end], self.written, "screen: {:#?}", self.screen.visible());
+        assert_eq!(kept[first..end], *written, "screen: {:#?}", self.screen.visible());
     }
 
     /// No screen row holds a footer row other than the current footer's. On a terminal that gives
@@ -553,7 +558,7 @@ fn several_growths_and_items_in_one_frame_keep_every_line() {
         inline.paint(12, None);
         inline.set_rows(6);
         inline.write(3);
-        inline.set_rows(12);
+        inline.grow(12);
         inline.write(14);
         inline.set_rows(2);
         inline.set_rows(9);
@@ -570,7 +575,7 @@ fn output_written_while_the_footer_grows_keeps_every_line() {
         inline.write(3);
         inline.paint(10, None);
         inline.write(2);
-        inline.set_rows(10);
+        inline.grow(10);
         inline.write(2);
         inline.paint(10, None);
         inline.check();

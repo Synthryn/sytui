@@ -3,6 +3,8 @@ import { isNativeIncompleteDisposal } from "./native-messages.ts";
 
 const DISPOSE_RETRY_WINDOW_MS = 5_000;
 const DISPOSE_RETRY_PAUSE_MS = 10;
+/** How long one attempt of the asynchronous form may hold the thread. */
+const DISPOSE_SHORT_WAIT_MS = 10;
 const FIRST_FAILURES = new WeakMap<object, Error>();
 
 /**
@@ -22,25 +24,32 @@ export function disposeNativeSessionWithRetry(
 }
 
 /**
- * {@link disposeNativeSessionWithRetry} that leaves the thread free between the attempts. The first
- * one is made before it returns.
+ * {@link disposeNativeSessionWithRetry} that leaves the thread free: each attempt waits only briefly
+ * and other work runs between them. The first one is made before it returns. Once the window has
+ * elapsed, a last one waits as long as the native side allows.
  */
 export async function disposeNativeSessionWithRetryAsync(
-  session: { dispose(): void },
+  session: { dispose(waitMs?: number): void },
   windowMs: number = DISPOSE_RETRY_WINDOW_MS,
 ): Promise<void> {
   const deadline = performance.now() + windowMs;
-  while (!attemptDisposal(session, deadline)) {
+  while (performance.now() < deadline) {
+    if (attemptDisposal(session, Number.POSITIVE_INFINITY, DISPOSE_SHORT_WAIT_MS)) return;
     await new Promise<void>((resolve) => {
       startEngineTimer(resolve, DISPOSE_RETRY_PAUSE_MS);
     });
   }
+  attemptDisposal(session, deadline);
 }
 
 /** Whether disposal completed; false when a later attempt can complete it. */
-function attemptDisposal(session: { dispose(): void }, deadline: number): boolean {
+function attemptDisposal(
+  session: { dispose(waitMs?: number): void },
+  deadline: number,
+  waitMs?: number,
+): boolean {
   try {
-    session.dispose();
+    session.dispose(waitMs);
     return true;
   } catch (error: unknown) {
     if (!isNativeIncompleteDisposal(error) || performance.now() >= deadline) {

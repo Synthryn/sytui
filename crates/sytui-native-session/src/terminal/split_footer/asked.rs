@@ -1,7 +1,7 @@
-//! The size tmux had when it read a write.
+//! The size the terminal had when it read a write: tmux, Ghostty and `WezTerm` are asked for it.
 //!
-//! tmux tells a pane of a resize a quarter of a second late, and it can resize one while it has read
-//! only half a write. A pane that gets shorter then drops the rows below the cursor, so the footer is
+//! An app hears of a resize after the terminal has changed, a quarter of a second later in tmux, and the
+//! terminal can change while it has read only half a write. A pane that gets shorter then drops the rows below the cursor, so the footer is
 //! not where the whole write puts it, and the next one would go over printed lines. A terminal
 //! answers in the order it reads, so a question at each end of a write tells both: the size it was
 //! read at, and whether that changed on the way. Nothing else is drawn before the answers are in.
@@ -23,6 +23,7 @@ mod answer;
 mod first;
 mod probe;
 mod rows;
+mod trust;
 
 use std::time::Duration;
 
@@ -31,13 +32,14 @@ use sytui_terminal::TerminalPlatform;
 use super::{Above, NativeTerminal, NativeTerminalBackend, Reflow, SplitFooter};
 use answer::{answered_corner, answered_row, answered_size};
 use probe::Probe;
+use trust::Mismatch;
 
 type Size = (u16, u16);
 
 /// tmux answers with `CSI 8 ; rows ; columns t`.
 const QUESTION: &[u8] = b"\x1b[18t";
 /// Answered with `CSI row ; column R`. The column is always the first.
-const ROW_QUESTION: &[u8] = b"\x1b[6n";
+pub(super) const ROW_QUESTION: &[u8] = b"\x1b[6n";
 /// Ghostty answers that one with the size it has a moment later. The cursor's place in the last corner is
 /// from when it reads this: `CSI rows ; columns R`.
 const CORNER_QUESTION: &[u8] = b"\x1b7\x1b[9999;9999H\x1b[6n\x1b8";
@@ -47,7 +49,7 @@ const RESTORE_CURSOR: &[u8] = b"\x1b8";
 const FRAME_WAIT_MS: u64 = 20;
 /// How long a print or a change of the height waits, and when a tmux that never answered counts as
 /// one that does not.
-const ANSWER_WAIT_MS: u64 = 2_000;
+pub(super) const ANSWER_WAIT_MS: u64 = 2_000;
 /// When to look again whether a pane is back at the size the app was told: tmux says nothing then.
 const LOOK_AGAIN_MS: u64 = 50;
 
@@ -143,11 +145,14 @@ pub(super) struct SizeCheck {
     /// The size of the pane where it is another one than the app was told, and that one.
     pane: Option<(Size, Size)>,
     look_again_ms: Option<u64>,
+    mismatch: Option<Mismatch>,
     /// A frame was left out, or the last one is not on the screen as it was drawn.
     owes_frame: bool,
     /// The last write took rows of the footer to be off a screen of the size it was made for.
     hides_rows: bool,
     doubt: Doubt,
+    /// When the write that is being laid out goes out.
+    now_ms: u64,
     drawn: Drawn,
     /// When the last write went out that the terminal did not tell its size at.
     untold_ms: Option<u64>,
@@ -182,6 +187,15 @@ impl SizeCheck {
         self.asked.is_some()
     }
 
+    pub(super) const fn now_ms(&self) -> u64 {
+        self.now_ms
+    }
+
+    /// Whether the terminal gets no more questions: it answers none, or the app is closing.
+    pub(super) const fn asks_nothing(&self) -> bool {
+        matches!(self.answers, Answers::Never | Answers::Ended { .. })
+    }
+
     /// Whether the app is closing.
     pub(super) const fn is_ended(&self) -> bool {
         matches!(self.answers, Answers::Ended { .. })
@@ -201,6 +215,7 @@ impl SizeCheck {
 
     /// It is `now_ms`, and the app has been told of every size from before the last moment.
     pub(super) fn pass_time(&mut self, now_ms: u64) {
+        self.now_ms = now_ms;
         self.untold_ms = self.untold_ms.filter(|wrote| now_ms.saturating_sub(*wrote) < NOTICE_MS);
     }
 
@@ -222,6 +237,7 @@ impl SizeCheck {
     pub(super) const fn note_resize(&mut self) {
         self.doubt = Doubt::Resized;
         self.ahead = None;
+        self.mismatch = None;
     }
 
     /// Fewer of the rows on the screen are the footer's for certain than it was made with.
@@ -378,7 +394,7 @@ impl SplitFooter {
                 let main = &overlay.main.check;
                 main.drawn == Drawn::Print || main.blank.is_some()
             })
-            && !matches!(self.check.answers, Answers::Never | Answers::Ended { .. })
+            && !self.check.asks_nothing()
     }
 
     /// The blank rows the last write left are not right above the footer. In tmux they are not counted then.
@@ -398,6 +414,7 @@ impl SplitFooter {
         if self.may_ask() && self.check.asked.is_none() {
             self.check.blank = Some(Blank { before, height: Some(height), passed: false });
             out.extend_from_slice(ROW_QUESTION);
+            self.top_row.note_other_question(self.check.now_ms);
         } else {
             self.above = self.above.max(Above::LinesFurtherUp);
         }
@@ -495,6 +512,8 @@ impl SplitFooter {
             return bytes;
         }
         self.check.note_write(now_ms);
+        // In a single column the corner is answered as a row is.
+        let asks = asks && (told.0 > 1 || self.reflow != Reflow::Ghostty);
         if !(asks || self.check.asked.is_some()) {
             self.forget_what_was_drawn();
             return bytes;
@@ -548,7 +567,7 @@ impl NativeTerminal {
 
     /// The terminal's size now, which can be ahead of the size the app has laid out for, and in tmux
     /// ahead of the size it was told.
-    pub(super) fn live_dimensions(&self) -> Size {
+    pub(in crate::terminal) fn live_dimensions(&self) -> Size {
         let told = self.told_dimensions();
         let pane = self.split_footer.as_ref().and_then(|footer| footer.check.pane);
         pane.filter(|(_, then)| *then == told).map_or(told, |(pane, _)| pane)
@@ -698,6 +717,7 @@ impl NativeTerminal {
             footer.check.asked = None;
             footer.check.probe = None;
             footer.check.owed = 0;
+            footer.top_row.drop_questions();
             footer.check.unanswered_since_ms = None;
             footer.forget_blank_rows();
         }
@@ -742,11 +762,21 @@ impl NativeTerminal {
         let Asked { told, drawn, row, at_ms, .. } = *asked;
         check.asked = None;
         check.took_ms = Some(now.saturating_sub(at_ms));
+        let believed = if told == told_now { check.believed(size, told, now) } else { size };
+        let steady = first == size;
+        // A write that was made for the terminal's own size was read at that.
+        let apart = check.pane.is_some();
+        let trusted = believed != size;
+        let (first, size) =
+            if trusted && !apart && steady { (believed, believed) } else { (first, size) };
         // The device has changed since: what it says is newer.
-        check.pane = (size != told && told == told_now).then_some((size, told));
+        check.pane = (believed != told && told == told_now).then_some((believed, told));
         check.look_again_ms = check.pane.map(|_| now.saturating_add(LOOK_AGAIN_MS));
         footer.answered(first, size, row, drawn);
-        if first == size && size == told_now && footer.stands(size) {
+        if trusted && apart {
+            footer.count_rows_once();
+        }
+        if steady && believed == told_now && footer.stands(believed) {
             footer.check.doubt = Doubt::None;
         } else {
             footer.check.note_move();
@@ -760,41 +790,4 @@ impl NativeTerminal {
         }
         true
     }
-
-    /// The cursor was on `row`. The answer comes between those about the size, so one that comes while
-    /// older ones are still owed is as old as they are.
-    fn take_footer_row(&mut self, row: u16) -> bool {
-        let Some(footer) = self.footer_mut() else { return false };
-        if !footer.reflow.tells_its_size() {
-            return false;
-        }
-        let check = &mut footer.check;
-        if check.owed == 0
-            && let Some(asked) = &mut check.asked
-            && asked.first.is_some()
-        {
-            asked.row = Some(row);
-        }
-        true
-    }
-
-    /// Take the cursor off the printed lines at once: a pane that gets shorter again would drop those
-    /// below it.
-    fn leave_printed_lines(&mut self) {
-        let cancel = std::sync::Arc::clone(&self.cancel);
-        let left = self.follow_footer_write(|terminal| {
-            let mut out = Vec::new();
-            if let Some(footer) = &mut terminal.split_footer {
-                footer.come_down(&mut out);
-            }
-            terminal.write_split_bytes(out, &cancel)
-        });
-        if let Err(error) = left {
-            tracing::debug!(event = "sytui.terminal.footer-not-left", reason = error.message());
-        }
-    }
-}
-
-fn columns_differ(first: Size, last: Size, columns: u16) -> bool {
-    first.0 != columns || last.0 != columns
 }

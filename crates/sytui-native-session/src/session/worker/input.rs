@@ -4,10 +4,12 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use super::super::evidence::native_vector_graphics_evidence_is_current;
 use super::super::semantic_observables::semantic_focusable_node;
-use super::super::types::{InputTarget, PendingInput, SessionState, WorkerOperationKind};
+use super::super::types::{
+    AppliedCommit, InputTarget, PendingInput, SessionState, WorkerOperationKind,
+};
 use super::super::{focusable_node, native_input_dispatch, native_input_observation};
 use super::dispatch::WakeNotifier;
-use super::outcome::{publish_input_error, publish_input_event};
+use super::outcome::{finish_handed_on_input, publish_input_error, publish_input_event};
 use super::pointer_shape::follow_pointer;
 use super::runtime::WorkerRuntime;
 use crate::session::types::lock_state;
@@ -25,7 +27,7 @@ pub(super) const OFF_SCREEN_ROW: u16 = u16::MAX;
 /// Turn a pointer report from screen rows into rows of what is drawn. A row above that, or any
 /// row while that is unknown, is on nothing. What was pressed on the view follows the pointer out
 /// of it, so a held button and its release are reported at the edge the pointer left by.
-fn localize_pointer(rows_above: Option<u16>, pending: &mut PendingInput) {
+pub(super) fn localize_pointer(rows_above: Option<u16>, pending: &mut PendingInput) {
     let InputEvent::Mouse(mouse) = &mut pending.record.event else { return };
     let drawn = rows_above.and_then(|above| mouse.row.checked_sub(above));
     pending.off_view = drawn.is_none();
@@ -71,13 +73,12 @@ fn follow_terminal_focus(
     }
 }
 
-pub(crate) fn execute_input(
+/// What the terminal side makes of a record. Returns whether that changed what the host draws for.
+fn take_in_at_terminal(
     state: &Arc<Mutex<SessionState>>,
-    signal: &Arc<Condvar>,
-    notifier: &WakeNotifier,
     runtime: &mut WorkerRuntime,
-    mut pending: PendingInput,
-) {
+    pending: &PendingInput,
+) -> bool {
     let route = runtime.terminal.drawn_route();
     let color_depth = runtime.terminal.capabilities().color_depth;
     if let Err(error) =
@@ -104,11 +105,34 @@ pub(crate) fn execute_input(
         publish_terminal_observation(state, runtime);
     }
     refresh_native_graphics_evidence(state, runtime);
+    settled || rewrites
+}
+
+pub(crate) fn execute_input(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    mut pending: PendingInput,
+) {
+    let settled = take_in_at_terminal(state, runtime, &pending);
     let native_focus_target = pending.protocol_event.as_ref().and_then(|event| match event {
         ProtocolSemanticEvent::Focus { target, .. } => *target,
         _ => None,
     });
-    localize_pointer(runtime.terminal.pointer_row_offset(), &mut pending);
+    localize_pointer(runtime.terminal.top_row(), &mut pending);
+    if pending.handed_on {
+        follow_pointer(runtime, &pending);
+        if let Some(ProtocolSemanticEvent::Focus { focused, .. }) = pending.protocol_event.as_ref()
+        {
+            follow_terminal_focus(state, runtime, *focused, native_focus_target);
+        }
+        finish_handed_on_input(state, signal, pending.resident_bytes);
+        if settled {
+            wake_host(notifier);
+        }
+        return;
+    }
     let offset = pending.cell_offset();
     if !pending.off_view
         && let Some(event) = pending.protocol_event.as_mut()
@@ -211,7 +235,19 @@ pub(crate) fn execute_resize(
     runtime.frame_rows = rows;
     publish_terminal_observation(state, runtime);
     refresh_native_graphics_evidence(state, runtime);
+    if pending.handed_on {
+        finish_handed_on_input(state, signal, pending.resident_bytes);
+        wake_host(notifier);
+        return;
+    }
     publish_input_event(state, signal, notifier, pending, WorkerOperationKind::Resize);
+}
+
+/// The host was told of the input before the terminal took it in: what that changed is news.
+fn wake_host(notifier: &WakeNotifier) {
+    let _dispatch = crate::lock::lock(&notifier.dispatch);
+    #[expect(clippy::let_underscore_must_use, reason = "the observation stays readable")]
+    let _ = notifier.dispatch_held();
 }
 
 pub(crate) fn publish_terminal_observation(
@@ -245,6 +281,7 @@ pub(crate) fn refresh_native_graphics_evidence(
         .filter(|evidence| native_vector_graphics_evidence_is_current(&guard, evidence));
     guard.native_graphics_evidence = current;
     guard.startup_probes_in_flight = runtime.terminal.startup_probe_in_flight();
+    guard.pointer_rows_above = runtime.terminal.top_row();
     guard.motion_hold = runtime.terminal.motion_hold();
 }
 
@@ -295,23 +332,33 @@ pub(crate) fn resolve_input_target(
             generation: public_target.generation().get(),
         }));
     }
-    if let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = event {
-        let place = ((*column).into(), (*row).into());
-        let resolved = hit_shown_at(engine, pointer.get(), place, offset)
-            .map_err(|error| {
-                BindingError::invalid_input(format!("pointer targeting failed: {error}"))
-            })?
-            .map(|hit| hit.target());
-        let public_target =
-            resolved.map(|target| bound_target_handle(target, target_bindings)).transpose()?;
-        *target = public_target;
-        return Ok(public_target.map(|target| InputTarget {
-            session: target.session().get(),
-            node: target.node().get(),
-            generation: target.generation().get(),
-        }));
-    }
-    Ok(None)
+    point_at(event, target_bindings, |pointer, column, row| {
+        hit_shown_at(engine, pointer, (column, row), offset)
+    })
+    .map(|(target, _)| target)
+}
+
+/// What `hit_at` finds under a pointer report; nothing for any other event.
+pub(super) fn point_at(
+    event: &mut ProtocolSemanticEvent,
+    target_bindings: &[TargetBinding],
+    hit_at: impl FnOnce(u64, i64, i64) -> sytui_engine::EngineResult<Option<HitTestResult>>,
+) -> BindingResult<(Option<InputTarget>, Option<HitTestResult>)> {
+    let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = event else {
+        return Ok((None, None));
+    };
+    let hit = hit_at(pointer.get(), (*column).into(), (*row).into()).map_err(|error| {
+        BindingError::invalid_input(format!("pointer targeting failed: {error}"))
+    })?;
+    let public_target =
+        hit.as_ref().map(|hit| bound_target_handle(hit.target(), target_bindings)).transpose()?;
+    *target = public_target;
+    let input_target = public_target.map(|target| InputTarget {
+        session: target.session().get(),
+        node: target.node().get(),
+        generation: target.generation().get(),
+    });
+    Ok((input_target, hit))
 }
 
 /// What the pointer is on: the hit test of the text shown at `column`, whose place in the layout
@@ -335,16 +382,23 @@ fn with_press_selectability(
     hit_test: Option<HitTestResult>,
 ) -> Option<HitTestResult> {
     let hit = hit_test?;
+    Some(press_selectability(crate::lock::lock(state).last_applied_commit.as_ref(), event, hit))
+}
+
+pub(super) fn press_selectability(
+    applied: Option<&AppliedCommit>,
+    event: &ProtocolSemanticEvent,
+    hit: HitTestResult,
+) -> HitTestResult {
     if !matches!(event, ProtocolSemanticEvent::Pointer { phase: PointerPhase::Press, .. }) {
-        return Some(hit);
+        return hit;
     }
-    let guard = crate::lock::lock(state);
-    let Some(applied) = guard.last_applied_commit.as_ref() else { return Some(hit) };
+    let Some(applied) = applied else { return hit };
     let selectable = match (u32::try_from(hit.text_column()), u32::try_from(hit.cell_row())) {
         (Ok(column), Ok(row)) => applied.applied.native_frame.selectable_at(column, row),
         _ => false,
     };
-    Some(hit.with_selectable_text(selectable))
+    hit.with_selectable_text(selectable)
 }
 
 pub(crate) fn resolve_hit_test(
@@ -540,6 +594,7 @@ mod tests {
                     target: None,
                     hit_test: None,
                     off_view: false,
+                    handed_on: false,
                     admission_id: 1,
                     transaction: 1,
                     context: Arc::new(self.context.clone()),

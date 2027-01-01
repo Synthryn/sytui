@@ -187,16 +187,16 @@ pub use kitty_placeholder::{
     KittyPlaceholderBackground, KittyPlacementMode,
 };
 pub use kitty_probe::{
-    ALTERNATE_SCREEN_QUERY, DEFAULT_COLORS_QUERY, DEFAULT_KITTY_PROBE_DEADLINE_MS,
-    GraphicsQuestions, IdentityQuestions, KITTY_DEVICE_ATTRIBUTES_QUERY, KITTY_GRAPHICS_QUERY,
-    KITTY_GRAPHICS_QUERY_ID, KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY,
-    KITTY_RGBA_GRAPHICS_QUERY, KITTY_RGBA_GRAPHICS_QUERY_ID, KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD,
-    KITTY_RGBA_PROBE_QUERY, KittyDeviceAttributes, KittyFeatureAnswer, KittyGraphicsProbe,
-    KittyProbeCapabilities, KittyProbeError, KittyProbeReply, KittyProbeRequest, KittyProbeStart,
-    KittyProbeStatus, KittyQueryId, KittyQueryIdAllocator, KittyStaticProbe,
-    KittyStaticProbeRequest, MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES,
-    TerminalIdentity, is_device_attributes, kitty_static_probe_deadline_ms,
-    parse_device_attributes, parse_kitty_reply, parse_kitty_reply_payload, rex_draws_pictures,
+    DEFAULT_COLORS_QUERY, DEFAULT_KITTY_PROBE_DEADLINE_MS, GraphicsQuestions, IdentityQuestions,
+    KITTY_DEVICE_ATTRIBUTES_QUERY, KITTY_GRAPHICS_QUERY, KITTY_GRAPHICS_QUERY_ID,
+    KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY, KITTY_RGBA_GRAPHICS_QUERY,
+    KITTY_RGBA_GRAPHICS_QUERY_ID, KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD, KITTY_RGBA_PROBE_QUERY,
+    KittyDeviceAttributes, KittyFeatureAnswer, KittyGraphicsProbe, KittyProbeCapabilities,
+    KittyProbeError, KittyProbeReply, KittyProbeRequest, KittyProbeStart, KittyProbeStatus,
+    KittyQueryId, KittyQueryIdAllocator, KittyStaticProbe, KittyStaticProbeRequest,
+    MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, TerminalIdentity,
+    is_device_attributes, kitty_static_probe_deadline_ms, parse_device_attributes,
+    parse_kitty_reply, parse_kitty_reply_payload, rex_draws_pictures,
 };
 pub use kitty_profile::{KittyStaticFeature, KittyStaticProfile};
 pub use kitty_stacking::{
@@ -215,9 +215,9 @@ pub use kitty_temp_file::{
     KittyTempFile, KittyTempFileError, KittyTempFileLedger, MAX_PENDING_KITTY_TEMP_FILES,
 };
 pub use lifecycle::{
-    ChangedSettings, CutOutput, LifecycleState, OpenError, Operation, PointerShapeNames,
-    RestoreError, RestoreIntent, RestoreOutcome, SessionError, TerminalSession, WritePolicy,
-    WriteReceipt, pointer_shape_name, set_background,
+    CLEAR_KEYBOARD_FLAGS, ChangedSettings, CutOutput, LifecycleState, OpenError, Operation,
+    PointerShapeNames, RestoreError, RestoreIntent, RestoreOutcome, SET_KEYBOARD_FLAGS,
+    SessionError, TerminalSession, WritePolicy, WriteReceipt, pointer_shape_name, set_background,
 };
 pub use motion::{
     DEFAULT_MOTION_DEADLINE_ENTRIES, HIGH_LATENCY_MOTION_FRAME_INTERVAL_MS,
@@ -234,7 +234,7 @@ pub use platform::{
 };
 pub use platform::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 #[cfg(unix)]
-pub use platform::{reclaim_console, take_interrupt};
+pub use platform::{reclaim_console, take_unread_input};
 
 /// Turn raw mode on again. Nothing but the session changes it on this platform.
 ///
@@ -246,12 +246,11 @@ pub const fn reclaim_console() -> std::io::Result<bool> {
     Ok(false)
 }
 
-/// Whether a Ctrl+C was typed while the terminal was last given back. Nothing is awaited then on
-/// this platform.
+/// The input that came while the terminal was last given back. None is read then on this platform.
 #[cfg(not(unix))]
 #[must_use]
-pub const fn take_interrupt() -> bool {
-    false
+pub const fn take_unread_input() -> Vec<u8> {
+    Vec::new()
 }
 
 /// Put back the modes of the terminal. There is none to put back on this platform.

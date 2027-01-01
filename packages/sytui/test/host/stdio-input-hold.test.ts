@@ -50,6 +50,29 @@ describe("stdio input of a busy app", () => {
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
+  it("is counted and timed while it waits, and says when the terminal is not read on", async () => {
+    const typing = new Typing();
+    let now = 0;
+    const handle = createStdioTerminalHandle({
+      input: typing.input,
+      output: new FakeOutput(),
+      rawMode: false,
+      clock: { now: () => (now += 10) },
+    });
+    expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    expect(handle.waitingInput()).toEqual({ bytes: 0, since: null, held: false });
+    typing.input.emit("data", "abc");
+    typing.input.emit("data", "de");
+    expect(handle.waitingInput()).toEqual({ bytes: 5, since: 10, held: false });
+
+    typing.push(MAX_QUEUED_INPUT_BYTES / MAX_INPUT_CHUNK_BYTES);
+    typing.send(CHUNK);
+    expect(handle.waitingInput()).toMatchObject({ since: 10, held: true });
+    while (handle.waitingInput().bytes > 0) await handle.read();
+    expect(handle.waitingInput()).toEqual({ bytes: 0, since: null, held: false });
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
   it("lets the app catch up while it is held, as a Ctrl+C that is read would", async () => {
     const typing = new Typing();
     const handle = createStdioTerminalHandle({
