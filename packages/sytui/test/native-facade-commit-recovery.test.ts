@@ -410,7 +410,7 @@ describe("native public facade bridge", () => {
     expect(session.contexts).toHaveLength(3);
     const [empty, first, later] = session.contexts;
     // React has the overlay already, but this frame was made before it.
-    expect(empty?.overlays ?? []).toEqual([]);
+    expect(empty?.overlays).toBeUndefined();
     const root = first?.overlays?.[0];
     expect(root).toMatchObject({ kind: "retained", owner: "4", retainedRoot: "4" });
     expect(root).toHaveProperty("placement", { kind: "within" });
