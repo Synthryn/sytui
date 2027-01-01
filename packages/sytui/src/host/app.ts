@@ -536,7 +536,8 @@ export class TerminalApp {
   }
 
   private async stepOnceInternal(): Promise<TerminalAppStepReceipt> {
-    await this.start();
+    // A close may come between the request for a step and its turn: that ends the run, it does not fail it.
+    if (this.#state !== "closing" && this.#state !== "closed") await this.start();
     if (this.#state !== "active") throw this.lifecycleCancellation("step");
     // Held back for a Ctrl+C that turned out to be none, in a read that left nothing to step over.
     if (!this.leavesFramesToSteps) await this.renderDeferredInput();
