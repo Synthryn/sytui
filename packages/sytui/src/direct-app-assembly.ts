@@ -15,7 +15,7 @@ import {
 } from "./react/index.ts";
 import { createComponentScheme } from "./component-scheme.ts";
 import { ThemeColorContext } from "./theme-provider/theme-colors.ts";
-import { classLists, createClassPolicy } from "./react/direct/classes.ts";
+import { classLists, createClassPolicy, type RefusedClass } from "./react/direct/classes.ts";
 import type { DirectInstance } from "./react/direct/contract.ts";
 import { isInlineTag } from "./react/direct/html.ts";
 import {
@@ -616,14 +616,27 @@ function elementReads(
 ): {
   readonly elementOf: (node: bigint) => DirectInstance | undefined;
   readonly classRecords: (node: bigint) => readonly ProgramRecord[];
+  readonly refusedClasses: (node: bigint) => readonly RefusedClass[];
 } {
+  // The plain form of attached classes is pinned in the compiler, so this compiles no new class.
+  const compiled = (node: bigint) => {
+    const classes = graph.resolve(node)?.classes ?? "";
+    return classes === "" ? null : compiler.compileClasses(classLists(classes).plain);
+  };
   return {
     elementOf: (node) => graph.resolve(node),
-    classRecords: (node) => {
-      const classes = graph.resolve(node)?.classes ?? "";
-      if (classes === "") return [];
-      // The plain form of attached classes is pinned in the compiler, so this compiles no new class.
-      return compiler.compileClasses(classLists(classes).plain).records;
+    classRecords: (node) => compiled(node)?.records ?? [],
+    refusedClasses: (node) => {
+      const result = compiled(node);
+      if (result === null) return [];
+      // A class can be refused in part, or only change nothing beside another: those still apply.
+      const applied = new Set(result.records.map(({ candidate }) => candidate));
+      return [
+        ...result.unknown.map((name) => ({ name, reason: "unknown" as const })),
+        ...result.unsupported
+          .filter(({ candidate }) => !applied.has(candidate))
+          .map(({ candidate }) => ({ name: candidate, reason: "unsupported" as const })),
+      ];
     },
   };
 }

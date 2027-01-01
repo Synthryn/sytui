@@ -1,7 +1,27 @@
 import type { NativeSessionHandle } from "../host/index.ts";
 import { idOf, type Instance, type Page } from "./elements-tree.ts";
+import type { ElementClass, ElementStyle } from "./schema.ts";
 import { resolveStyles, type Outcome, type Resolved } from "./styles-cascade.ts";
+import { classesOf } from "./styles-classes.ts";
 import { parentOf, type ConditionFacts } from "./styles-conditions.ts";
+
+const SIDES = ["top", "right", "bottom", "left"];
+
+/** Properties that are told as one when every part has the same value from the same class. */
+const TOGETHER: readonly (readonly [whole: string, parts: readonly string[]])[] = [
+  ["margin", SIDES.map((side) => `margin-${side}`)],
+  ["padding", SIDES.map((side) => `padding-${side}`)],
+  ["inset", SIDES],
+  ["border-width", SIDES.map((side) => `border-${side}-width`)],
+  ["border-style", SIDES.map((side) => `border-${side}-style`)],
+  ["border-color", SIDES.map((side) => `border-${side}-color`)],
+  [
+    "border-radius",
+    ["top-left", "top-right", "bottom-right", "bottom-left"].map((at) => `border-${at}-radius`),
+  ],
+  ["gap", ["row-gap", "column-gap"]],
+  ["overflow", ["overflow-x", "overflow-y"]],
+];
 
 /** The element and everything around it, from `node` up. */
 function chainOf(page: Page, node: bigint | null | undefined): ReadonlySet<Instance> {
@@ -65,5 +85,47 @@ export class PageStyles {
   #factsNow(): ConditionFacts {
     this.#facts ??= factsOf(this.#page);
     return this.#facts;
+  }
+
+  /** What became of each class of an element; null when that cannot be told. */
+  classes(instance: Instance): readonly ElementClass[] | null {
+    const outcome = this.#outcome(instance);
+    if (outcome === null) return null;
+    const { clean } = this.#page;
+    const found = classesOf(this.#page, this.#factsNow(), instance, outcome, (at) => this.of(at));
+    return found.map(({ name, state, to, reason }) => ({
+      name: clean(name),
+      state,
+      to: to === null ? null : clean(to),
+      reason,
+    }));
+  }
+
+  /** The same as an answer holds it; null when it cannot be told. */
+  list(instance: Instance): readonly ElementStyle[] | null {
+    const resolved = this.of(instance);
+    if (resolved === null) return null;
+    const left = new Map(resolved);
+    const { clean } = this.#page;
+    const styles: ElementStyle[] = [];
+    const add = (property: string, { value, from }: Resolved): void => {
+      styles.push({
+        property,
+        value: clean(value),
+        // The engine has no read for it, and a value worked out here could differ from what it uses.
+        computed: null,
+        from: from === null ? null : clean(from),
+      });
+    };
+    for (const [whole, parts] of TOGETHER) {
+      const all = parts.map((part) => left.get(part));
+      const [first] = all;
+      if (first === undefined) continue;
+      if (!all.every((one) => one?.value === first.value && one.from === first.from)) continue;
+      add(whole, first);
+      for (const part of parts) left.delete(part);
+    }
+    for (const [property, value] of left) add(property, value);
+    return styles.toSorted((a, b) => (a.property < b.property ? -1 : 1));
   }
 }

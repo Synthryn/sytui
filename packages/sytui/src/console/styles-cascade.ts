@@ -188,9 +188,9 @@ function winner(list: readonly Declared[] | undefined): (Declared & { sure: bool
   return { ...found, sure };
 }
 
-const isVariable = (property: string): boolean => property.startsWith("--");
+export const isVariable = (property: string): boolean => property.startsWith("--");
 /** Tailwind's own variables pass a value between the classes of one element. */
-const isPassed = (name: string): boolean => name.startsWith("--tw-");
+export const isPassed = (name: string): boolean => name.startsWith("--tw-");
 /** The innermost `var()` of a value: its name and its fallback. */
 const VARIABLE = /var\(\s*(--[^\s,()]+)\s*(?:,((?:[^()]|\((?:[^()]|\([^()]*\))*\))*))?\)/u;
 /** More than any value Tailwind writes refers to, and an end for one that refers to itself. */

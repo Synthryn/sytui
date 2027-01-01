@@ -84,6 +84,8 @@ export function element(fields: Partial<ElementRecord> = {}): ElementRecord {
     clippedBy: null,
     scroll: null,
     pointer: null,
+    styles: null,
+    classes: null,
     ...fields,
   };
 }

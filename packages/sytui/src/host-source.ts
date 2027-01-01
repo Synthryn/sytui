@@ -3,6 +3,7 @@ import type { InputCaretQuery } from "./direct-input.ts";
 import type { AppConsole } from "./console/port.ts";
 import type { NativeStyleProblem, StyleEvidenceMap } from "./react/index.ts";
 import type { DirectInstance } from "./react/direct/contract.ts";
+import type { RefusedClass } from "./react/direct/classes.ts";
 import type { ProgramRecord } from "./tailwind/contract.ts";
 import type { InlineBridge } from "./inline-bridge.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
@@ -63,6 +64,8 @@ export interface DirectFrameHost {
   elementOf(node: bigint): Readonly<DirectInstance> | undefined;
   /** What the classes attached to a node compiled to, in class order; compiles nothing new. */
   classRecords(node: bigint): readonly ProgramRecord[];
+  /** The classes attached to a node that set nothing because the compiler refused them. */
+  refusedClasses(node: bigint): readonly RefusedClass[];
   /** The text a live text node was given and the text line it is a run of, by decimal native id. */
   readonly sourceTextOf?: TextSelectionSourceLookup;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */

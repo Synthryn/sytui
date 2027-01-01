@@ -203,7 +203,16 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
           role: hostile,
           name: hostile,
           value: hostile,
+          styles: [
+            {
+              property: hostile,
+              value: hostile,
+              computed: { kind: "list", text: hostile, items: [{ kind: "color", text: hostile }] },
+              from: hostile,
+            },
+          ],
           pointer: { id: hostile },
+          classes: [{ name: hostile, state: "lost", to: hostile, reason: null }],
         }),
       );
 

@@ -71,6 +71,47 @@ export interface ElementState {
   readonly selected: boolean | null;
 }
 
+/** A style value as the engine uses it. `text` is to be read, the rest to be worked with. */
+export type ComputedValue =
+  /** `#314158`, with alpha `#31415880`. */
+  | { readonly kind: "color"; readonly text: string }
+  /** `4 cells` or `8px`. */
+  | {
+      readonly kind: "length";
+      readonly text: string;
+      readonly cells: number | null;
+      readonly pixels: number | null;
+    }
+  | { readonly kind: "number"; readonly text: string; readonly number: number }
+  /** `center`, `auto`. */
+  | { readonly kind: "keyword"; readonly text: string }
+  /** A shadow, or the tracks of a grid. */
+  | { readonly kind: "list"; readonly text: string; readonly items: readonly ComputedValue[] };
+
+export interface ElementStyle {
+  readonly property: string;
+  /** As it is written in the class or the `style`. */
+  readonly value: string;
+  /** What the engine makes of it; null where it does not tell. */
+  readonly computed: ComputedValue | null;
+  /** The class the value comes from, or `style`; null where that is not known exactly. */
+  readonly from: string | null;
+}
+
+/** A class on the element, and what became of it. */
+export interface ElementClass {
+  readonly name: string;
+  /**
+   * `lost`: each value it sets is known to come from something else. `off`: its condition
+   * (`hover:`, `sm:`) does not hold now. `rejected`: the compiler refused it.
+   */
+  readonly state: "applies" | "lost" | "off" | "rejected" | "unknown";
+  /** The class it lost to, or `style`; null where that is more than one. */
+  readonly to: string | null;
+  /** Why it is `rejected`: Tailwind has no such class, or SyTUI does not draw what it sets. */
+  readonly reason: "unknown" | "unsupported" | null;
+}
+
 export interface ElementRecord extends Versioned<"element"> {
   /** The frame this describes. */
   readonly frame: string;
@@ -118,6 +159,10 @@ export interface ElementRecord extends Versioned<"element"> {
    * unless asked for a cell.
    */
   readonly pointer: { readonly id: string | null } | null;
+  /** Null unless asked for. */
+  readonly styles: readonly ElementStyle[] | null;
+  /** Every class on it in its order, told with `styles`; null where that is not known. */
+  readonly classes: readonly ElementClass[] | null;
 }
 
 export interface FrameRecord extends Versioned<"frame"> {
@@ -225,6 +270,7 @@ export interface ElementQuery {
   readonly name: string | null;
   readonly text: string | null;
   readonly at: { readonly column: number; readonly row: number } | null;
+  readonly styles: boolean;
   readonly limit: number;
 }
 

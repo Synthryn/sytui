@@ -64,6 +64,16 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
                   focused: true,
                   box: { column: 2, row: 3, width: 20, height: 1 },
                   state: { checked: null, disabled: true, expanded: null, selected: null },
+                  styles: query.styles
+                    ? [
+                        {
+                          property: "color",
+                          value: "#ff0000",
+                          computed: null,
+                          from: "text-red-500",
+                        },
+                      ]
+                    : null,
                 }),
               ];
         },
@@ -285,20 +295,21 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
 
   describe("inspect", () => {
     it("prints one aligned line per element", async () => {
-      const { exit, out } = await run("inspect");
+      const { exit, out } = await run("inspect", "--styles");
 
       expect(exit).toBe(0);
       expect(out.split("\n")).toEqual([
         "ID   ELEMENT  NAME            TESTID    BOX       STATE",
         "e1   main     Orders                    0,0 5x1",
         "e12  textbox  Password again  password  2,3 20x1  focused, value withheld, disabled",
+        "    color: #ff0000  from text-red-500",
         "",
       ]);
     });
 
     it("asks for what the flags say", async () => {
       await run("inspect", "--role", "textbox", "--name=Password", "--limit", "3");
-      await run("inspect", "--at", "4,2");
+      await run("inspect", "--at", "4,2", "--styles");
 
       const none = { id: null, testId: null, role: null, name: null, text: null, at: null };
       expect(asked).toEqual([
@@ -308,9 +319,10 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
           ...none,
           role: "textbox",
           name: "Password",
+          styles: false,
           limit: 3,
         },
-        { v: 1, kind: "elements", ...none, at: { column: 4, row: 2 }, limit: 500 },
+        { v: 1, kind: "elements", ...none, at: { column: 4, row: 2 }, styles: true, limit: 500 },
       ]);
     });
 

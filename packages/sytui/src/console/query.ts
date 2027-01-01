@@ -16,7 +16,8 @@ import type { ElementQuery, ElementRecord } from "./schema.ts";
 export function queryElements(page: Page, query: ElementQuery): readonly ElementRecord[] {
   const { limit } = query;
   const styles = new PageStyles(page);
-  const record = (element: PageElement): ElementRecord => elementRecord(page, styles, element);
+  const record = (element: PageElement): ElementRecord =>
+    elementRecord(page, styles, element, query.styles);
   const records = (elements: readonly (PageElement | undefined)[]): readonly ElementRecord[] =>
     elements
       .filter((element) => element !== undefined)

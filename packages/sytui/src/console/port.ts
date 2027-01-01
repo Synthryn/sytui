@@ -13,7 +13,7 @@ import type { ResolvedProfile } from "../profile/index.ts";
 export interface ConsoleAppView {
   readonly direct: Pick<
     DirectFrameHost,
-    "elementOf" | "testIdOf" | "styleNodes" | "classRecords" | "styleEvidence"
+    "elementOf" | "testIdOf" | "styleNodes" | "classRecords" | "refusedClasses" | "styleEvidence"
   > & {
     readonly events: Pick<DirectInputHooks, "fields"> & {
       /** What a press at a cell would go to, null for nobody; absent where the host does not tell. */

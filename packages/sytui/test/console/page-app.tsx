@@ -33,6 +33,7 @@ export const EVERYTHING: ElementQuery = {
   name: null,
   text: null,
   at: null,
+  styles: false,
   limit: 500,
 };
 
@@ -146,4 +147,18 @@ export function engineHit({ view }: WatchedApp, column: number, row: number): st
   let instance = direct.elementOf(BigInt(hit.target.node));
   while (instance?.type.startsWith("#") === true) instance = instance.parent ?? undefined;
   return instance?.handle.node.toString(10);
+}
+
+/** How the engine drew an element: its size, and its text with the style of each piece. */
+export function drawnOf(app: WatchedApp, testId: string) {
+  const [element] = app.list({ testId });
+  if (element === undefined) throw new Error(`no element ${testId}`);
+  const { box } = element;
+  const spans = app.commit().nativeFrame?.spans ?? [];
+  const inside = spans.filter(({ row }) => row >= box.row && row < box.row + box.height);
+  return {
+    width: box.width,
+    height: box.height,
+    spans: inside.map(({ text, styleId, column }) => ({ text, styleId, column })),
+  };
 }

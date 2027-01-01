@@ -74,6 +74,7 @@ export interface DirectFrameSourceOptions {
   readonly focusTarget: (target: bigint | string) => boolean;
   readonly elementOf: FrameSource<null>["direct"]["elementOf"];
   readonly classRecords: FrameSource<null>["direct"]["classRecords"];
+  readonly refusedClasses: FrameSource<null>["direct"]["refusedClasses"];
   readonly sourceTextOf: TextSelectionSourceLookup;
 
   /** Tells the elements that wait for their first place, each inside `batch`. */
@@ -113,9 +114,11 @@ function layoutEffects({ root, env, tellArrivals }: DirectFrameSourceOptions): R
 const elementReads = ({
   elementOf,
   classRecords,
-}: Pick<DirectFrameSourceOptions, "elementOf" | "classRecords">) => ({
+  refusedClasses,
+}: Pick<DirectFrameSourceOptions, "elementOf" | "classRecords" | "refusedClasses">) => ({
   elementOf,
   classRecords,
+  refusedClasses,
 });
 
 /** The frame source the host drives: it flushes React, then stages the commit `renderRoot` publishes. */

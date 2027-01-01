@@ -181,7 +181,7 @@ async function show(
   const found = records.find((record) => record.type === "element");
   if (request.kind === "elements" && found !== undefined && found.pointer !== null) {
     const receiver = await receiverOf(found, (id) =>
-      ask(pid, { ...request, at: null, id }, { ...system, place }),
+      ask(pid, { ...request, at: null, id, styles: false }, { ...system, place }),
     );
     await system.write(printPress(found, receiver));
   }

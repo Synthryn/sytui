@@ -37,6 +37,99 @@ const message = (text: string) => ({
 
 const read = (text: string): unknown => readRecord(JSON.stringify(message(text)));
 
+const sent = (value: unknown): string =>
+  JSON.stringify({
+    ...element(),
+    styles: [{ property: "box-shadow", value: "x", computed: value, from: null }],
+  });
+
+describe("the styles of an element", () => {
+  const computed = { kind: "length", text: "8 cells", cells: 8, pixels: null } as const;
+
+  it.each([
+    ["h-4", "calc(var(--spacing) * 4)", null, "calc(var(--spacing) * 4)  from h-4"],
+    ["h-4", "calc(var(--spacing) * 4)", computed, "8 cells  (calc(var(--spacing) * 4))  from h-4"],
+    [null, "8 cells", computed, "8 cells"],
+  ])("are printed as the engine uses them, else as written: %s, %s", (from, value, used, line) => {
+    const printed = printElements([
+      element({ styles: [{ property: "height", value, computed: used, from }] }),
+    ]);
+    expect(printed.split("\n").slice(2)).toEqual([`    height: ${line}`, ""]);
+  });
+
+  it("are followed by the classes that do not apply, and why", () => {
+    const printed = printElements([
+      element({
+        classes: [
+          { name: "text-zinc-400", state: "applies", to: null, reason: null },
+          { name: "text-green-500", state: "lost", to: "text-zinc-400", reason: null },
+          { name: "p-4", state: "lost", to: null, reason: null },
+          { name: "hover:bg-red-500", state: "off", to: null, reason: null },
+          { name: "no-such-class", state: "rejected", to: null, reason: "unknown" },
+          { name: "float-left", state: "rejected", to: null, reason: "unsupported" },
+          { name: "text-inherit", state: "unknown", to: null, reason: null },
+        ],
+      }),
+    ]);
+    expect(printed.split("\n").slice(2)).toEqual([
+      "    text-green-500  lost to text-zinc-400",
+      "    p-4  lost to more than one class",
+      "    hover:bg-red-500  off",
+      "    no-such-class  not a Tailwind class",
+      "    float-left  SyTUI does not draw this",
+      "    text-inherit  not known whether it applies",
+      "",
+    ]);
+  });
+
+  it("are read with what became of each class", () => {
+    const classes = [
+      { name: "h-4", state: "lost", to: "h-8", reason: null },
+      { name: "h-8", state: "applies", to: null, reason: null },
+      { name: "h-none", state: "rejected", to: null, reason: "unknown" },
+    ];
+    expect(readRecord(JSON.stringify({ ...element(), classes }))).toMatchObject({ classes });
+    for (const wrong of [{ state: "gone" }, { reason: "gone" }]) {
+      const unheard = { ...element(), classes: [{ ...classes[0], ...wrong }] };
+      expect(() => readRecord(JSON.stringify(unheard))).toThrow(TypeError);
+    }
+  });
+
+  const nested = (levels: number): object =>
+    levels === 0
+      ? { kind: "keyword", text: "inset" }
+      : { kind: "list", text: "one", items: [nested(levels - 1)] };
+
+  it("are read with every kind of value", () => {
+    const shadow = {
+      kind: "list",
+      text: "inset 1 cell #31415880 0.5",
+      items: [
+        { kind: "keyword", text: "inset" },
+        { kind: "length", text: "1 cell", cells: 1, pixels: null },
+        { kind: "color", text: "#31415880" },
+        { kind: "number", text: "0.5", number: 0.5 },
+      ],
+    };
+    for (const value of [null, shadow, ...shadow.items, nested(4)]) {
+      expect(readRecord(sent(value))).toMatchObject({ styles: [{ computed: value }] });
+    }
+  });
+
+  it.each([
+    "center",
+    { kind: "angle", text: "1deg" },
+    { kind: "color" },
+    { kind: "length", text: "1 cell", cells: "1", pixels: null },
+    { kind: "length", text: "1 cell", cells: 1 },
+    { kind: "number", text: "1" },
+    { kind: "list", text: "one", items: [{ kind: "number", text: "1" }] },
+    nested(5),
+  ])("are refused with a value of no such form: %j", (value) => {
+    expect(() => readRecord(sent(value))).toThrow(TypeError);
+  });
+});
+
 describe("what a press goes to", () => {
   it.each([
     [{ pointer: null }, undefined, ""],
@@ -69,9 +162,11 @@ describe("what an app sends, printed as text", () => {
         testId: forged,
         clippedBy: forged,
         visibility: "clipped",
+        styles: [{ property: forged, value: forged, computed: null, from: forged }],
+        classes: [{ name: forged, state: "lost", to: forged, reason: null }],
       }),
     ]);
-    expect(rows.split(/[\n\u2028\u2029]/u)).toHaveLength(3);
+    expect(rows.split(/[\n\u2028\u2029]/u)).toHaveLength(5);
 
     const [, ...further] = printConsole(message(forged), painter(false))
       .trimEnd()

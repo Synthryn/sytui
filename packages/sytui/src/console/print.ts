@@ -3,7 +3,9 @@ import type {
   AppRecord,
   ConsoleLevel,
   ConsoleRecord,
+  ElementClass,
   ElementRecord,
+  ElementStyle,
   FrameRecord,
   InputRecord,
   ResizeRecord,
@@ -91,7 +93,7 @@ export function printConsole(record: ConsoleRecord, paint: Paint): string {
 }
 
 export function printElements(elements: readonly ElementRecord[]): string {
-  return table([
+  const rows = [
     ["ID", "ELEMENT", "NAME", "TESTID", "BOX", "STATE"],
     ...elements.map((element) => [
       inline(element.id, 40),
@@ -101,7 +103,17 @@ export function printElements(elements: readonly ElementRecord[]): string {
       `${element.box.column},${element.box.row} ${element.box.width}x${element.box.height}`,
       stateOf(element),
     ]),
-  ]);
+  ];
+  const lines = table(rows).split("\n");
+  return elements.reduce(
+    (text, { styles, classes }, index) =>
+      [
+        `${text}${lines[index + 1] ?? ""}\n`,
+        ...(styles ?? []).map(printStyle),
+        ...(classes ?? []).filter(({ state }) => state !== "applies").map(printClass),
+      ].join(""),
+    `${lines[0] ?? ""}\n`,
+  );
 }
 
 /** What a press goes to; `receiver` is that element where it is known. */
@@ -119,6 +131,32 @@ export function printPress(
     ...(name === null ? [] : [JSON.stringify(inline(name, 40))]),
   ];
   return `a press here goes to ${words.join(" ")} (id ${id})\n`;
+}
+
+/** What the engine uses, then what is written where that differs; only the latter while it does not tell. */
+function printStyle({ property, value, computed, from }: ElementStyle): string {
+  const used = computed?.text ?? value;
+  const written = used === value ? "" : `  (${inline(value, 80)})`;
+  const origin = from === null ? "" : `  from ${inline(from, 80)}`;
+  return `    ${inline(property, 40)}: ${inline(used, 80)}${written}${origin}\n`;
+}
+
+const OUTCOMES: Readonly<Record<ElementClass["state"], string>> = {
+  applies: "applies",
+  lost: "lost to more than one class",
+  off: "off",
+  rejected: "rejected",
+  unknown: "not known whether it applies",
+};
+const REASONS: Readonly<Record<NonNullable<ElementClass["reason"]>, string>> = {
+  unknown: "not a Tailwind class",
+  unsupported: "SyTUI does not draw this",
+};
+
+function printClass({ name, state, to, reason }: ElementClass): string {
+  const outcome =
+    reason !== null ? REASONS[reason] : to !== null ? `lost to ${inline(to, 80)}` : OUTCOMES[state];
+  return `    ${inline(name, 80)}  ${outcome}\n`;
 }
 
 /**

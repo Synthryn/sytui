@@ -46,6 +46,12 @@ interface ProgramCompileResult<Program extends ProgramIdentity> {
   readonly generation: number;
 }
 
+/** A class the compiler refused: one Tailwind does not have, or one SyTUI does not draw. */
+export interface RefusedClass {
+  readonly name: string;
+  readonly reason: "unknown" | "unsupported";
+}
+
 export interface ProgramIdentity {
   readonly programId: number;
   readonly declarations?: readonly {

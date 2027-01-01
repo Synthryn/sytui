@@ -81,6 +81,8 @@ describe("the list of elements", () => {
       scroll: null,
       pixels: null,
       pointer: null,
+      styles: null,
+      classes: null,
       box: { column: 0, row: 0, width: 40, height: 1 },
     });
     expect(paragraph?.component).toContain("Card");

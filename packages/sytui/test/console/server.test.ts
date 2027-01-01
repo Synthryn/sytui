@@ -191,6 +191,7 @@ describe.skipIf(process.platform === "win32")("the server of a console", () => {
       name: null,
       text: null,
       at: null,
+      styles: false,
       limit: 5,
     };
 

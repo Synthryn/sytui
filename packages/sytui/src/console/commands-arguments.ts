@@ -49,6 +49,7 @@ ${COMMON}  What a password field holds is taken out as well as it can be: an ear
   --role <role>      elements with this role; --name <name> narrows it
   --text <text>      elements with this text
   --at <column,row>  the element at this cell, counted from 0,0
+  --styles           each style value and the class it comes from, and the classes that do not apply
   --limit <n>        at most n elements (default 500)
 ${COMMON}`,
   frames: `usage: sytui frames [options]
@@ -86,6 +87,7 @@ const FLAGS: Readonly<Record<ConsoleCommand, ParseArgsOptionsConfig>> = {
     name: TEXT,
     text: TEXT,
     at: TEXT,
+    styles: SWITCH,
     limit: TEXT,
   },
   frames: { ...EVERY, app: TEXT, limit: TEXT },
@@ -147,7 +149,7 @@ function requestOf(
         limit: limitOf(given("limit"), 200, CONSOLE_LIMITS.records),
       };
     case "inspect":
-      return { v, ...selectorOf(given), kind: "elements" };
+      return { v, ...selectorOf(given), styles: on("styles"), kind: "elements" };
     case "frames":
       return { v, kind: "frames", limit: limitOf(given("limit"), 20, CONSOLE_LIMITS.frames) };
     default:

@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import {
   count,
   fields,
@@ -15,9 +16,12 @@ import {
 import {
   CONSOLE_VERSION,
   type AnswerRecord,
+  type ComputedValue,
   type ConsoleBox,
+  type ElementClass,
   type ElementRecord,
   type ElementState,
+  type ElementStyle,
   type FrameRecord,
 } from "./schema.ts";
 
@@ -145,9 +149,59 @@ const state: Read<ElementState> = (value) => {
   };
 };
 
+/** How deep lists of a value may lie in one another: shadows hold lengths, tracks hold `minmax()`. */
+const DEEPEST_LIST = 4;
+
+const computed =
+  (depth: number): Read<ComputedValue> =>
+  (value) => {
+    const sent = fields(value);
+    const kind = oneOf("color", "length", "number", "keyword", "list")(sent["kind"]);
+    const words = text(sent["text"]);
+    switch (kind) {
+      case "color":
+      case "keyword":
+        return { kind, text: words };
+      case "length":
+        return {
+          kind,
+          text: words,
+          cells: nullable(number)(sent["cells"]),
+          pixels: nullable(number)(sent["pixels"]),
+        };
+      case "number":
+        return { kind, text: words, number: number(sent["number"]) };
+      case "list":
+        if (depth === DEEPEST_LIST) throw wrong("a value of too many levels");
+        return { kind, text: words, items: list(computed(depth + 1))(sent["items"]) };
+      default:
+        return unreachable(kind);
+    }
+  };
+
+const style: Read<ElementStyle> = (value) => {
+  const sent = fields(value);
+  return {
+    property: text(sent["property"]),
+    value: text(sent["value"]),
+    computed: nullable(computed(0))(sent["computed"]),
+    from: nullable(text)(sent["from"]),
+  };
+};
+
 const pointer: Read<NonNullable<ElementRecord["pointer"]>> = (value) => ({
   id: nullable(text)(fields(value)["id"]),
 });
+
+const elementClass: Read<ElementClass> = (value) => {
+  const sent = fields(value);
+  return {
+    name: text(sent["name"]),
+    state: oneOf("applies", "lost", "off", "rejected", "unknown")(sent["state"]),
+    to: nullable(text)(sent["to"]),
+    reason: nullable(oneOf("unknown", "unsupported"))(sent["reason"]),
+  };
+};
 
 function readElement(sent: Fields): ElementRecord {
   return {
@@ -173,5 +227,7 @@ function readElement(sent: Fields): ElementRecord {
     clippedBy: nullable(text)(sent["clippedBy"]),
     scroll: nullable(area)(sent["scroll"]),
     pointer: nullable(pointer)(sent["pointer"]),
+    styles: nullable(list(style))(sent["styles"]),
+    classes: nullable(list(elementClass))(sent["classes"]),
   };
 }

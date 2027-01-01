@@ -20,8 +20,13 @@ function pixelsOf({ rect, pixelBox }: NativeGeometryPlacement): ElementRecord["p
 /** The number of the frame a page comes from. */
 const frameOf = ({ commit }: Pick<Page, "commit">): string => commit.frame ?? commit.transaction;
 
-/** Everything about one element of the page. */
-export function elementRecord(page: Page, styles: PageStyles, element: PageElement): ElementRecord {
+/** Everything about one element of the page; its styles only where asked for. */
+export function elementRecord(
+  page: Page,
+  styles: PageStyles,
+  element: PageElement,
+  withStyles: boolean,
+): ElementRecord {
   const { view, accessibility, clean } = page;
   const { id, instance, placement } = element;
   const published = accessibility.get(id);
@@ -54,6 +59,8 @@ export function elementRecord(page: Page, styles: PageStyles, element: PageEleme
     clippedBy: clippedBy(page, styles, element),
     scroll: scrollOf(styles, element),
     pointer: null,
+    styles: withStyles ? styles.list(instance) : null,
+    classes: withStyles ? styles.classes(instance) : null,
   };
 }
 

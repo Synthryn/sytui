@@ -85,6 +85,7 @@ function readElements(sent: Fields): ElementQuery {
       const cell = fields(value);
       return { column: count(cell["column"]), row: count(cell["row"]) };
     })(sent["at"]),
+    styles: flag(sent["styles"]),
     limit: upTo(MOST_ELEMENTS)(sent["limit"]),
   };
   const selectors = [query.id, query.testId, query.role, query.text, query.at];
