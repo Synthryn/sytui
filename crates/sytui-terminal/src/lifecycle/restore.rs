@@ -29,6 +29,10 @@ const PASTE_ENABLE: &[u8] = b"\x1b[?2004h\x1b[>4;1m";
 const PASTE_DISABLE: &[u8] = b"\x1b[?2004l\x1b[>4m";
 const PASTE_AND_KEYS_ENABLE: &[u8] = b"\x1b[?2004h\x1b[=5;1u";
 const KEYBOARD_DISAMBIGUATE: &[u8] = b"\x1b[>4m\x1b[=5;1u";
+/// The same flags for the other screen, which has its own, while it is shown in between.
+pub const SET_KEYBOARD_FLAGS: &[u8] = b"\x1b[=5;1u";
+/// Takes them off that screen again, for the next program that shows it.
+pub const CLEAR_KEYBOARD_FLAGS: &[u8] = b"\x1b[=0;1u";
 /// DEC focus reporting (`?1004h` / `?1004l`).
 const FOCUS_REPORTING_ENABLE: &[u8] = b"\x1b[?1004h";
 const FOCUS_REPORTING_DISABLE: &[u8] = b"\x1b[?1004l";

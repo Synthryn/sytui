@@ -63,9 +63,9 @@ pub struct IdentityQuestions {
     pub text_sizing: bool,
 }
 
-/// Whether the terminal draws text sizing (OSC 66).
+/// Whether the terminal did what it was asked to, which the cursor's place shows.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-enum TextSizing {
+enum Shown {
     #[default]
     NotAsked,
     Asked,
@@ -86,11 +86,10 @@ pub struct TerminalIdentity {
     /// Whether a wavy underline came back; `None` until an answer proves either.
     wavy_underline: Option<bool>,
     cursor_shape: Option<u8>,
-    text_sizing: TextSizing,
+    text_sizing: Shown,
     default_foreground: Option<[u8; 3]>,
     default_background: Option<[u8; 3]>,
-    /// Whether the terminal said it shows its alternate screen, while it was asked to.
-    alternate_screen: bool,
+    alternate_screen: Shown,
     /// DEC private modes the terminal answered it can switch.
     switchable_modes: u8,
     // Unicode placeholders, then placement relative to a parent below text.
@@ -106,7 +105,6 @@ const TRUE_COLOR_QUERY: &[u8] = b"\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[m";
 /// tells the truth: xterm.js answers `0` whatever is set. Asked apart from the colour, which some
 /// terminals replace on this underline.
 const WAVY_UNDERLINE_QUERY: &[u8] = b"\x1b[1m\x1b[4:3m\x1bP$qm\x1b\\\x1b[m";
-
 /// Ask the default foreground and background (OSC 10 and 11).
 pub const DEFAULT_COLORS_QUERY: &[u8] = b"\x1b]10;?\x1b\\\x1b]11;?\x1b\\";
 
@@ -123,10 +121,10 @@ const TEXT_SIZING_QUERY: &[u8] = b"\x1b7\x1b[H\x1b]66;s=2; \x07\x1b[?6n\x1b8";
 
 /// Ask which pointer shape is shown; only a terminal that takes shapes answers (OSC 22).
 const POINTER_SHAPE_QUERY: &[u8] = b"\x1b]22;?__current__\x1b\\";
-/// Ask whether the alternate screen is shown (DECRQM 1049) between entering and leaving it: tmux can
-/// be configured to ignore both.
-pub const ALTERNATE_SCREEN_QUERY: &[u8] =
-    b"\x1b[?2026h\x1b[?1049h\x1b[?1049$p\x1b[?1049l\x1b[?2026l";
+/// Go to the alternate screen and back, and ask where the cursor is: back at row 2, or still at row 3
+/// where tmux is configured to ignore both. Before 3.7 it does not answer DECRQM 1049.
+const ALTERNATE_SCREEN_QUERY: &[u8] =
+    b"\x1b[?2026h\x1b7\x1b[2;2H\x1b[?1049h\x1b[3;3H\x1b[?1049l\x1b[6n\x1b8\x1b[?2026l";
 /// Ask whether the terminal can report the mouse in pixels (DECRQM 1016).
 const PIXEL_MOUSE_QUERY: &[u8] = b"\x1b[?1016$p";
 /// Ask whether the terminal has left and right margins (DECRQM 69).
@@ -156,7 +154,7 @@ impl TerminalIdentity {
         }
         if questions.text_sizing {
             query.extend_from_slice(TEXT_SIZING_QUERY);
-            self.text_sizing = TextSizing::Asked;
+            self.text_sizing = Shown::Asked;
         }
         self.features_due = questions.graphics != GraphicsQuestions::Never;
         if self.features_due {
@@ -203,13 +201,17 @@ impl TerminalIdentity {
                 self.version = answer(&version);
                 true
             }
-            InputReplyKind::Csi
-                if command == "R"
-                    && self.text_sizing == TextSizing::Asked
-                    && matches!(payload.as_str(), "1;1" | "1;3") =>
-            {
-                self.text_sizing = TextSizing::Answered(payload == "1;3");
-                true
+            InputReplyKind::Csi if command == "R" => {
+                let (asked, shown) = match payload.as_str() {
+                    "1;1" | "1;3" => (&mut self.text_sizing, "1;3"),
+                    "2;2" | "3;3" => (&mut self.alternate_screen, "2;2"),
+                    _ => return false,
+                };
+                let waits = *asked == Shown::Asked;
+                if waits {
+                    *asked = Shown::Answered(payload == shown);
+                }
+                waits
             }
             InputReplyKind::Csi if command == "u" => {
                 self.keyboard_flags = payload.trim_start_matches('?').parse().ok().or(Some(0));
@@ -217,10 +219,6 @@ impl TerminalIdentity {
             }
             InputReplyKind::Csi if command == "y" => {
                 let Some((mode, state)) = payload.split_once(';') else { return false };
-                if mode == "1049" {
-                    self.alternate_screen = state.trim_end_matches('$') == "1";
-                    return true;
-                }
                 let mode = match mode {
                     "1016" => PIXEL_MOUSE,
                     "2031" => COLOR_SCHEME_REPORTS,
@@ -379,10 +377,17 @@ impl TerminalIdentity {
         self.switchable_modes & COLOR_SCHEME_REPORTS != 0
     }
 
+    /// The question whether the terminal has an alternate screen.
+    #[must_use]
+    pub const fn ask_alternate_screen(&mut self) -> &'static [u8] {
+        self.alternate_screen = Shown::Asked;
+        ALTERNATE_SCREEN_QUERY
+    }
+
     /// Whether the terminal showed its alternate screen when asked to.
     #[must_use]
     pub const fn has_alternate_screen(&self) -> bool {
-        self.alternate_screen
+        matches!(self.alternate_screen, Shown::Answered(true))
     }
 
     /// Whether the terminal can report the mouse in pixels.

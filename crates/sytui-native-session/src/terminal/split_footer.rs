@@ -26,6 +26,7 @@ use sytui_terminal::{KittyFrameEnvelope, KittyScrollGuard};
 use self::asked::SizeCheck;
 use self::bytes::{Cell, PaintedRow, csi};
 use self::draw::{Together, Waiting};
+pub(super) use self::overlay::Keys;
 use self::overlay::{Overlay, Overlays};
 use self::place::{Reflow, Since};
 use self::top::TopRow;
@@ -130,6 +131,7 @@ pub(crate) struct SplitFooter {
     above: Above,
     drawing: FooterDrawing,
     overlays: Overlays,
+    keys: Keys,
     /// The rows the footer had before the screen became too short for them, while it fills that.
     cut: u16,
     /// Set while the alternate screen is shown.
@@ -156,9 +158,9 @@ impl SplitFooter {
             self.show_overlay(&mut out, size, rows);
             return out;
         }
-        self.hide_overlay(&mut out);
+        let hidden = self.hide_overlay(&mut out, size).is_some();
         out.extend_from_slice(&self.set_rows_on_main(size, rows));
-        out
+        if hidden { bytes::one_block(&out) } else { out }
     }
 
     fn set_rows_on_main(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
@@ -237,17 +239,6 @@ impl SplitFooter {
         out.extend_from_slice(END_SYNCHRONIZED);
         self.repaint = true;
         out
-    }
-
-    /// Print `lines` above the footer, on the main screen.
-    fn write_above(
-        &mut self,
-        size: (u16, u16),
-        lines: &[String],
-        images: &KittyScrollGuard,
-    ) -> Vec<u8> {
-        self.keep_lines(lines);
-        self.on_main_screen(size, |footer| footer.print_above(size, lines, images))
     }
 
     /// Print `lines` above the footer. The screen scrolls for those the spare rows do not take,
@@ -342,10 +333,10 @@ impl SplitFooter {
         out
     }
 
-    /// Leave the terminal below a kept footer, or on the erased rows of a cleared one.
-    fn leave(&mut self, size: (u16, u16), clear: bool) -> Vec<u8> {
+    /// As [`Self::leave`], for the main screen.
+    fn leave_main(&mut self, size: (u16, u16), clear: bool) -> Vec<u8> {
         let mut out = Vec::new();
-        let shown_rows = self.hide_overlay(&mut out);
+        let shown_rows = self.hide_overlay(&mut out, size);
         let settings = self.settings;
         // The app goes on with the height it asked for, should it come back.
         let after = SplitFooterSettings { rows: shown_rows.unwrap_or(settings.rows), ..settings };
@@ -429,11 +420,13 @@ impl NativeTerminal {
     /// The footer, told what the terminal can do as far as it has answered by now.
     fn footer_mut(&mut self) -> Option<&mut SplitFooter> {
         let reflow = self.reflow();
-        // tmux would keep the footer's pictures on the main screen.
-        let overlays = reflow == Reflow::Tmux
-            && self.identity.has_alternate_screen()
-            && !self.renders_kitty_graphics();
+        // The footer's pictures would stay on the main screen of tmux. Rex was not tried.
+        let overlays = reflow.keeps_lines_under_menus(self.identity.has_alternate_screen())
+            && !self.identity.is_rex()
+            && (reflow == Reflow::Ghostty || !self.renders_kitty_graphics());
+        let keys = Keys::of(self.keys_disambiguated());
         let footer = self.split_footer.as_mut()?;
+        footer.keys = keys;
         footer.reflow = reflow;
         footer.overlays.follow(overlays);
         Some(footer)
@@ -576,6 +569,10 @@ impl NativeTerminal {
     /// erasing from the home cell down blanks the same cells and keeps them.
     pub(crate) fn frame_cells(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
         if self.split_footer.is_some() {
+            if self.split_footer_needs_repaint() {
+                // The footer's rows were cleared since: a frame with the same bytes has to go out again.
+                self.graphics.invalidate_cell_cache();
+            }
             return self.split_footer_frame(frame);
         }
         if !self.static_probe_image_resident() {
@@ -706,12 +703,16 @@ impl NativeTerminal {
         rows: &[String],
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
+        if self.holds_lines_back(rows) {
+            return Ok(());
+        }
         let size = self.live_dimensions();
         let room = self.footer_region().map_or(0, |(_, offset)| usize::from(offset));
         // Rows that leave no room beside the footer are printed over it. A footer that takes a new
         // place, and a terminal of another size than the images were placed for, show them on
-        // other rows.
+        // other rows. Those of a menu go with its screen.
         let moves = self.split_footer_needs_repaint()
+            || self.split_footer.as_ref().is_some_and(SplitFooter::shows_overlay)
             || size != self.terminal_dimensions()
             || room == 0
             || rows.iter().any(|row| bytes::screen_rows(row, size.0) > room);

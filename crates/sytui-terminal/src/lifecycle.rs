@@ -17,3 +17,4 @@ pub use model::{
     SessionError, TerminalSession, WritePolicy, WriteReceipt,
 };
 pub use pointer::{PointerShapeNames, pointer_shape_name};
+pub use restore::{CLEAR_KEYBOARD_FLAGS, SET_KEYBOARD_FLAGS};
