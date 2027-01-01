@@ -468,10 +468,9 @@ impl SplitFooter {
         self.check.drop_questions();
         match self.check.answers {
             Answers::Unknown | Answers::Never => self.check.answers = Answers::Never,
-            Answers::Ended { .. } => {}
             // Printed lines may be anywhere on the screen.
             Answers::Before if moved => self.lose(),
-            Answers::Before => {}
+            Answers::Before | Answers::Ended { .. } => {}
             Answers::Now => {
                 // Those that came were for these questions.
                 self.check.owed = 0;
