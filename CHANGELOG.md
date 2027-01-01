@@ -408,7 +408,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Lines break where a browser breaks them (also Thai, Lao, Khmer and Burmese), long words and unspaced text no longer freeze or cut, wrapped code and diffs break between words.
 - Arabic, Hebrew and Hindi keep their letters and order (in xterm and Alacritty too, and with pictures), direction marks take no cell, narrow emoji leave no remnants, Sinhala and Indic words stay whole in titles, and bold CJK and Arabic are bold.
 - With pictures, scripts such as Hebrew, Hindi, Khmer, Burmese and Korean are drawn in the font the system uses for them, not in a monospaced one or, on macOS, as boxes with a question mark. Long texts in them no longer stop the app for seconds, and joined emoji no longer take 190 MB of memory on macOS.
-- In cells, joined letters of Khmer, Burmese, Balinese and Javanese and Thai words such as น้ำ have room for all their letters, and Kitty no longer cuts them or those of Hindi and Bengali.
+- In cells, joined letters of Khmer, Burmese, Balinese and Javanese and Thai words such as น้ำ have room for all their letters, and Kitty draws them, and those of Hindi and Bengali, across two cells instead of cutting them to one.
 - Copying keeps spaces between styled words and Tab-containing text reads without errors.
 
 #### Drawing with pictures

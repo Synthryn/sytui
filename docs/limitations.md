@@ -230,9 +230,9 @@ closest to the text around it. Without an installed font for it, a line with suc
 in the terminal's font. Bold is thickened where a font has no bold, as for the bundled Arabic.
 
 In cells, letters joined into one character (`क्ष`, `ខ្មែ`, `น้ำ`) take two cells. Kitty is told so and
-draws them whole. Other terminals do not agree on their width, so a space may follow them, and three
-or more joined letters can be cut in a terminal that gives each its own cell. A joined emoji takes two
-cells; a terminal that does not join them shows only its first part.
+draws them across both. Other terminals do not agree on their width, so a space may follow them, and
+three or more joined letters can be cut in a terminal that gives each its own cell. A joined emoji
+takes two cells; a terminal that does not join them shows only its first part.
 
 ## Behaviour notes
 
