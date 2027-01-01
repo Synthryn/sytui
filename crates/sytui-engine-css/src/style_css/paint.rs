@@ -1,4 +1,6 @@
 //! `background-image` gradients and `box-shadow` lists.
+use std::fmt::Write as _;
+
 use super::{
     color::{angle_degrees, gradient_sample, is_color_start, parse_color},
     length::{RADIUS, STOP, parse_length, parse_px},
@@ -130,9 +132,9 @@ fn lengths_text(
         let Color::Rgba(Rgba { r, g, b, a }) = stop.color else {
             return unsupported("`currentcolor` is not lowered in a gradient");
         };
-        text.push_str(&format!(" {r:02x}{g:02x}{b:02x}{a:02x}"));
+        let _ = write!(text, " {r:02x}{g:02x}{b:02x}{a:02x}");
         if let Some(Place { percent, px }) = stop.position {
-            text.push_str(&format!(":{percent}:{px}"));
+            let _ = write!(text, ":{percent}:{px}");
         }
     }
     Ok(text)
@@ -257,12 +259,12 @@ fn tile(stops: &[GradientStop], widen: bool) -> Res<Vec<GradientStop>> {
     if before + after + 1.0 > room {
         // Each side rounds up to a whole repetition of its own.
         if widen && room >= 3.0 {
-            let wider = ((before + after + 1.0) / (room - 2.0).max(1.0)).ceil();
+            let factor = ((before + after + 1.0) / (room - 2.0).max(1.0)).ceil();
             let scaled: Vec<_> = stops
                 .iter()
                 .map(|stop| GradientStop {
                     color: stop.color,
-                    position: first.position + (stop.position - first.position) * wider,
+                    position: first.position + (stop.position - first.position) * factor,
                 })
                 .collect();
             return tile(&scaled, widen);
