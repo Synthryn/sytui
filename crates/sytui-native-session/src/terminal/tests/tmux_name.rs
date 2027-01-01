@@ -125,3 +125,21 @@ fn a_terminal_without_a_version_is_told_from_tmux_by_its_secondary_attributes() 
         }
     }
 }
+
+/// tmux 3.4 reads `DCS $ q m` as a picture and then drops pictures sent around it. A terminal that
+/// only inherited `TMUX` names itself and is asked everything.
+#[test]
+fn tmux_is_asked_for_the_cursor_shape_and_for_no_attribute() {
+    for (named, attributes) in [(false, false), (true, true)] {
+        let mut terminal =
+            started(NativeGraphicsRoute::TmuxKitty, true, NativeGraphicsRoute::Direct);
+        let _startup = terminal.take_output(usize::MAX).expect("startup output");
+        terminal.named = named;
+        terminal.identity_asked = false;
+        terminal.ask_terminal_identity().expect("identity questions");
+        let written = terminal.take_output(usize::MAX).expect("output");
+        let written = String::from_utf8_lossy(&written);
+        assert_eq!(written.contains("\x1bP$qm"), attributes, "{written:?}");
+        assert!(written.contains("\x1bP$q q"), "{written:?}");
+    }
+}

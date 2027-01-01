@@ -37,6 +37,8 @@ impl NativeTerminal {
                 GraphicsQuestions::FeaturesLater
             },
             settings: !self.prints_apc && !self.dcs_passes_through,
+            // `TMUX` alone is inherited by a terminal opened from a tmux shell, which names itself.
+            tmux: self.behind_tmux && !self.named,
             // The first page paints over the scaled space only on a screen of its own.
             text_sizing: self.draws_own_screen,
         });
