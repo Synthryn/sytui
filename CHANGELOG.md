@@ -323,6 +323,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A dialog that opens or closes while the window changes size, or Ctrl+Z followed by `bg`, no longer ends the app.
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
+- An app gets keys, pastes, mouse events and resizes while its terminal has stopped reading, so one that turned the interrupt key off and handles Ctrl+C itself can end with `exit()`. Before, they waited until the terminal read again. Not on Windows.
 - A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it.
 - While an app closes on a slow terminal, its timers and other work go on. Before, each try to close could hold them up for 100 ms or more.
 - A signal that ends an app whose close takes too long puts the shell's own line mode back.

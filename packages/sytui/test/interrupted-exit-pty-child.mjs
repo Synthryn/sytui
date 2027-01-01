@@ -11,7 +11,8 @@ import { until } from "./support/until.mjs";
 // has nothing to write then, `frame` a frame and `mouse` the mouse modes. The terminal of `start`
 // takes nothing before the app even starts. `queue` goes on until the engine's queue is full as well
 // and refuses a frame, `queue-footer` does so in a split footer. `late` is too busy to close in the time a signal gives.
-const { APP, SIDECAR } = process.env;
+// With OWN_ENDING the app handles Ctrl+C and SIGTERM itself and ends with `exit()`.
+const { APP, OWN_ENDING, SIDECAR } = process.env;
 const fillsQueue = APP.startsWith("queue");
 const KEY_MS = 100;
 const LATE_MS = 4_000;
@@ -67,8 +68,17 @@ function Screen() {
     {
       focusable: true,
       autoFocus: true,
+      onPaste: (event) => {
+        record(`paste:${event.text}`);
+      },
+      onPointerDown: () => record("mouse"),
       onKeyDown: (event) => {
         if (APP === "slow") work(KEY_MS);
+        if (OWN_ENDING && event.ctrlKey && event.key === "c") {
+          record("own Ctrl+C");
+          app.exit();
+          return;
+        }
         record(`key:${event.key}`);
         setKeys((before) => before + event.key);
       },
@@ -90,10 +100,13 @@ if (APP === "start") {
   await askedToFill();
   fillTerminal(true);
 }
-const handle = run(
-  h(Screen),
-  APP === "queue-footer" ? { advanced: { screenMode: "split-footer" } } : undefined,
-);
+const handle = run(h(Screen), {
+  advanced: {
+    ...(APP === "queue-footer" ? { screenMode: "split-footer" } : {}),
+    ...(OWN_ENDING ? { interrupts: { enabled: false } } : {}),
+  },
+});
+if (OWN_ENDING) process.on("SIGTERM", () => app.exit());
 if (APP === "start") {
   await until(forever, readsKeys);
   record("full");

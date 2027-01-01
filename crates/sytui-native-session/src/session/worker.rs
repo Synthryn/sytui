@@ -13,6 +13,7 @@ mod presentation;
 mod rich_budget;
 mod runtime;
 mod scheduling;
+mod stopped;
 mod witness;
 
 #[cfg(feature = "napi")]

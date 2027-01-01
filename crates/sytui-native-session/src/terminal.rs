@@ -268,6 +268,7 @@ impl NativeGraphicsRoute {
     }
 }
 
+pub(crate) use io::OutputWatch;
 #[cfg(test)]
 pub(super) use io::{OutputDelayHook, RestorationHook};
 pub use restoration::NativeMouseModeRestoreStatus;

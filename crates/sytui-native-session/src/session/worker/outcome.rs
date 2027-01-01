@@ -411,7 +411,7 @@ pub(crate) fn publish_worker_panic(
                 finish_in_flight(&mut guard, true, resident_bytes, false);
                 (!published).then_some(transaction)
             }
-            Some(InFlightWork::Input { identity, published, retain_pending }) => {
+            Some(InFlightWork::Input { identity, published, retain_pending, .. }) => {
                 finish_in_flight(&mut guard, false, 0, !published || retain_pending);
                 if !published {
                     guard.completed_input.push_back(CompletedInput::Unavailable(Box::new(
@@ -473,7 +473,9 @@ fn take_queued_work_outcomes(
             PendingWork::Commit(pending) => Some(pending.resident_bytes),
             PendingWork::HostRouteBinding { resident_bytes, .. }
             | PendingWork::TerminalControl { resident_bytes, .. } => Some(*resident_bytes),
-            PendingWork::Input(_) | PendingWork::Resize { .. } => None,
+            PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
+                pending.handed_on.then_some(pending.resident_bytes)
+            }
         })
         .try_fold(0usize, |total, resident_bytes| {
             total.checked_add(resident_bytes).ok_or_else(|| {
@@ -491,10 +493,15 @@ fn take_queued_work_outcomes(
                     recovery_required: false,
                 }));
             }
-            PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
+            PendingWork::Input(pending) | PendingWork::Resize { pending, .. }
+                if !pending.handed_on =>
+            {
                 canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
             }
-            PendingWork::HostRouteBinding { .. } | PendingWork::TerminalControl { .. } => {}
+            PendingWork::Input(_)
+            | PendingWork::Resize { .. }
+            | PendingWork::HostRouteBinding { .. }
+            | PendingWork::TerminalControl { .. } => {}
         }
     }
     state.release_pending_work(canceled_commit_bytes)?;
@@ -532,30 +539,54 @@ pub(crate) fn publish_input_event(
     #[cfg(test)]
     notifier.panic_worker_at(operation, WorkerPanicPoint::BeforePublication);
     let _dispatch = crate::lock::lock(&notifier.dispatch);
-    let ready_edge = {
+    let wakes = {
         let mut guard = crate::lock::lock(state);
         if guard.disposed {
             finish_in_flight(&mut guard, false, pending.resident_bytes, false);
             signal.notify_all();
             return;
         }
-        let ready_edge = !guard.has_ready_work();
-        guard.completed_input.push_back(CompletedInput::Event(Box::new(pending)));
-        mark_in_flight_published(&mut guard, true);
+        // Told of the input before, the host is woken for what the terminal made of it.
+        let told = was_handed_on(&guard);
+        let wakes = told || !guard.has_ready_work();
+        if !told {
+            guard.completed_input.push_back(CompletedInput::Event(Box::new(pending)));
+            mark_in_flight_published(&mut guard, true);
+        }
         finish_in_flight(&mut guard, false, 0, true);
         guard.in_flight_work = None;
-        ready_edge
+        wakes
     };
     #[cfg(test)]
     notifier.panic_worker_at(operation, WorkerPanicPoint::AfterPublication);
     signal.notify_all();
-    if ready_edge {
+    if wakes {
         #[expect(
             clippy::let_underscore_must_use,
             reason = "best-effort wake notification after the outcome is already recorded"
         )]
         let _ = notifier.dispatch_worker_held(operation);
     }
+}
+
+/// Whether the host was told of the input the worker is at, which then owns its queued bytes.
+const fn was_handed_on(state: &SessionState) -> bool {
+    matches!(
+        state.in_flight_work,
+        Some(InFlightWork::Input { published: true, retain_pending: true, .. })
+    )
+}
+
+/// Ends the terminal half of input that the host was told of before.
+pub(crate) fn finish_handed_on_input(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    resident_bytes: usize,
+) {
+    let mut guard = crate::lock::lock(state);
+    finish_in_flight(&mut guard, false, resident_bytes, false);
+    guard.in_flight_work = None;
+    signal.notify_all();
 }
 
 pub(crate) fn publish_input_error(
@@ -576,6 +607,7 @@ pub(crate) fn publish_input_error(
             signal.notify_all();
             return;
         }
+        let resident_bytes = if was_handed_on(&guard) { 0 } else { resident_bytes };
         let ready_edge = !guard.has_ready_work();
         guard.completed_input.push_back(CompletedInput::Error(error));
         mark_in_flight_published(&mut guard, false);

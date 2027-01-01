@@ -42,9 +42,13 @@ import { nativeOutputCloseError } from "./native-output.ts";
 
 /** Reads begun ahead of the consumer stop here; the consumer's own reads continue the stream. */
 const MAXIMUM_PRIMED_READS = 8;
+/** The consumer may wait for a frame that a stopped terminal never takes, while a key is to end the app. */
+const MAXIMUM_PRIMED_READS_WHILE_STOPPED = 4096;
 
 export class NodeTerminalHostLifecycle {
   readonly #runtime: NodeTerminalHostRuntime;
+  /** The last primed read has ended at the limit, without another one behind it. */
+  #primingEnded = false;
 
   constructor(runtime: NodeTerminalHostRuntime) {
     this.#runtime = runtime;
@@ -86,16 +90,20 @@ export class NodeTerminalHostLifecycle {
   /**
    * Start reading now and keep reading until the caller takes over, so input
    * that arrives before the first `read()` call, such as probe replies during
-   * the first commit, reaches the attached ingress.
+   * the first commit, reaches the attached ingress. Reads that ended at the
+   * limit go on once the terminal has stopped.
    */
   primeRead(): void {
     const runtime = this.#runtime;
-    if (runtime.primedReads.length > 0 || runtime.state !== "active") return;
+    if (runtime.state !== "active") return;
+    if (runtime.primedReads.length > 0 && !(this.#primingEnded && this.#primesOnWhileStopped()))
+      return;
     this.queuePrimedRead();
   }
 
   private queuePrimedRead(): void {
     const runtime = this.#runtime;
+    this.#primingEnded = false;
     const operation = this.readNow();
     runtime.primedReads.push(operation);
     void this.continuePrimedRead(operation);
@@ -124,13 +132,18 @@ export class NodeTerminalHostLifecycle {
       // A failed primed read stays retained for its consumer, which reports it; probing stops here.
       return;
     }
-    if (
-      runtime.state === "active" &&
-      runtime.primedReads.length < MAXIMUM_PRIMED_READS &&
-      runtime.primedReads.includes(operation)
-    ) {
+    if (runtime.state !== "active" || !runtime.primedReads.includes(operation)) return;
+    if (runtime.primedReads.length < MAXIMUM_PRIMED_READS || this.#primesOnWhileStopped())
       this.queuePrimedRead();
-    }
+    else this.#primingEnded = true;
+  }
+
+  #primesOnWhileStopped(): boolean {
+    const { primedReads, reader } = this.#runtime;
+    return (
+      primedReads.length < MAXIMUM_PRIMED_READS_WHILE_STOPPED &&
+      reader.nativeInputIngress?.outputStopped?.() === true
+    );
   }
 
   private readNow(): Promise<NodeHostReadReceipt> {

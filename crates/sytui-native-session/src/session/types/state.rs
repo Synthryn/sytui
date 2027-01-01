@@ -67,6 +67,10 @@ pub(crate) struct SessionState {
     /// Size of the newest admitted resize, which the worker may not have executed yet.
     pub(crate) last_resize: Option<(u16, u16)>,
     pub(crate) startup_probes_in_flight: bool,
+    /// A write waits for a terminal that has stopped reading.
+    pub(crate) output_stopped: bool,
+    /// Screen rows above the view, `None` while unknown.
+    pub(crate) pointer_rows_above: Option<u16>,
     pub(crate) motion_hold: Option<crate::terminal::MotionHold>,
     pub(crate) next_input_timestamp: u64,
     pub(crate) input_deadline_generation: u64,
@@ -156,6 +160,8 @@ impl SessionState {
             frame_rows: DEFAULT_ROWS,
             last_resize: None,
             startup_probes_in_flight: false,
+            output_stopped: false,
+            pointer_rows_above: None,
             motion_hold: None,
             next_input_timestamp: 1,
             input_deadline_generation: 0,
@@ -346,6 +352,9 @@ impl SessionState {
         context: &Arc<CommitContext>,
         context_bytes: usize,
     ) -> BindingResult<usize> {
+        if self.output_stopped {
+            return self.checked_control_input_total(additional, context, context_bytes);
+        }
         self.checked_pending_work_with_rich(
             additional,
             0,
@@ -619,6 +628,18 @@ impl SessionState {
         self.retained_observable_text_bytes = next.observable_text_bytes;
         self.last_applied_commit = Some(next);
         self.last_applied_commit_epoch = self.last_applied_commit_epoch.wrapping_add(1);
+        Ok(())
+    }
+
+    /// Refuses `additional` inputs that the queue has no place for. While a write waits for a
+    /// stopped terminal nothing leaves the queue, so input then has places of its own: it may be
+    /// what ends the app.
+    pub(crate) fn ensure_input_room(&self, additional: usize) -> BindingResult<()> {
+        let queued =
+            if self.output_stopped { self.pending_input_len() } else { self.pending_work_len() };
+        if queued.saturating_add(additional) > self.event_limit {
+            return Err(BindingError::invalid_state(QUEUE_FULL_REFUSAL));
+        }
         Ok(())
     }
 

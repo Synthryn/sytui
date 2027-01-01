@@ -450,6 +450,15 @@ impl NativeSession {
         Ok(state.in_flight > 0 || (!state.output_desynchronized && !state.work.is_empty()))
     }
 
+    /// Whether a write waits for a terminal that has stopped reading.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session state is unavailable.
+    pub fn output_stopped_handle(&self) -> BindingResult<bool> {
+        Ok(lock_state(&self.state)?.output_stopped)
+    }
+
     /// Wait for one exact commit completion without spinning on the state
     /// mutex. This is used only by the synchronous component-test
     /// boundary; production hosts use the wake-driven asynchronous scheduler.

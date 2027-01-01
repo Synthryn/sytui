@@ -966,8 +966,15 @@ terminal stays open and go on where they stopped. Set `SYTUI_WRITE_RETRY_MS=<mil
 the run with an error instead after that long with zero bytes drained; every drained byte renews
 the wait. In split-footer mode, scrollback rows and footer heights of which the terminal took nothing
 are sent again instead; rows it took in part end the run. A closed terminal or an I/O error ends the run at once. Ctrl+C, SIGTERM and closing the
-app still end it within a few seconds while the terminal is stopped, unless the app turned the
-interrupt key off. Closing then waits half a second for the last frame and drops the rest of it, also
+app still end it within a few seconds while the terminal is stopped.
+
+Half a second after such a terminal took its last byte, your handlers get keys, pastes, mouse events
+and resizes again, in order and each once. An app that turned the interrupt key off can therefore
+end itself with `exit()` on its own Ctrl+C. Mouse events are matched with the last page that was
+written; before the first page they reach nothing. What handlers change is drawn together once the
+terminal reads again. On Windows input waits until the terminal reads.
+
+Closing such an app waits half a second for the last frame and drops the rest of it, also
 on a link that is slow but still reading. Suspending (SIGTSTP) waits up to 5 seconds for the terminal
 to read again. After that the suspend is dropped and the app keeps running; suspend again once the
 terminal reads. Resuming (SIGCONT) waits until the terminal reads again or closes. Ctrl+C and SIGTERM

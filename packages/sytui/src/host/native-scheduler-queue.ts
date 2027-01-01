@@ -17,6 +17,7 @@ import {
   type NativeSlicePriority,
 } from "./native-scheduler-validation.ts";
 import { isNativeUint8Array, nativeFailure } from "../runtime/native-safe.ts";
+import { isNativeOutputStopped } from "./native-session-runtime-private.ts";
 import type { NativeSliceSchedulerState } from "./native-scheduler-state.ts";
 import type { NativeSliceCommitSubmission } from "./native-scheduler-types.ts";
 
@@ -128,6 +129,24 @@ export class NativeSliceSchedulerQueue {
     );
   }
 
+  /**
+   * Takes input in beside a drain that waits for a frame: a terminal that has stopped reading
+   * holds the frame up for as long as it likes, and a key may be what ends the app.
+   */
+  async drainInputWhileStopped(): Promise<void> {
+    while (this.#isOutputStopped() && this.pendingCounts().input > 0) {
+      const { source } = await this.drainSource("input");
+      if (source === null) return;
+    }
+  }
+
+  #isOutputStopped(): boolean {
+    const { closed, session, signal } = this.#state;
+    return (
+      !closed && signal?.aborted !== true && !session.isDisposed() && isNativeOutputStopped(session)
+    );
+  }
+
   pendingCounts(): { readonly commits: number; readonly input: number } {
     return {
       commits: this.#state.session.pendingReadyEvents?.() ?? this.#state.session.pendingEvents(),
@@ -142,7 +161,7 @@ export class NativeSliceSchedulerQueue {
   }): "input" | "commit" {
     if (pending.commits === 0) return "input";
     if (pending.input === 0) return "commit";
-    return this.#state.nextPriority;
+    return this.#isOutputStopped() ? "input" : this.#state.nextPriority;
   }
 
   private async drainSource(source: "input" | "commit"): Promise<NativeSliceSourceDrainResult> {

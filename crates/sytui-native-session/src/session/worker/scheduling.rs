@@ -85,6 +85,7 @@ fn next_work(
     cancel: &Arc<AtomicBool>,
 ) -> Option<PendingWork> {
     let mut guard = crate::lock::lock(state);
+    guard.output_stopped = false;
     loop {
         if guard.disposed || guard.worker_failure.is_some() || cancel.load(Ordering::Acquire) {
             return None;
@@ -236,7 +237,7 @@ fn pick_work(
     Ok(work)
 }
 
-fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
+pub(super) fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
     guard.in_flight_work = Some(match work {
         PendingWork::Commit(pending) => InFlightWork::Commit {
             transaction: pending.transaction,
@@ -245,7 +246,8 @@ fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
         },
         PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => InFlightWork::Input {
             identity: InFlightInputIdentity::from_pending(pending),
-            published: false,
+            waiting: (!pending.handed_on).then(|| Box::new(pending.clone())),
+            published: pending.handed_on,
             retain_pending: false,
         },
         PendingWork::HostRouteBinding { resident_bytes, .. } => {
