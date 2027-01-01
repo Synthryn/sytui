@@ -8,6 +8,7 @@ use harfrust::{Buffer, Script, Tag};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::raw::TableProvider;
 use skrifa::{FontRef, MetadataProvider};
+use unicode_segmentation::UnicodeSegmentation;
 
 use super::fonts::{FontFamily, FontRequest, bundled_covers};
 use super::shaping::is_emoji;
@@ -202,11 +203,18 @@ fn with_covering<T>(
     })?
 }
 
+/// Whether `ch` is written in the letters of a text: a letter, or a mark of one script, such as the
+/// sign that joins two Javanese letters. Ticks, spinners and arrows over letters are not.
+fn is_of_letters(ch: char) -> bool {
+    let joins_a_letter = || String::from_iter(['a', ch]).graphemes(true).count() == 1;
+    ch < '\u{2000}' || ch.is_alphabetic() || (script_of(&[ch]).is_some() && joins_a_letter())
+}
+
 /// Whether pixels can draw `ch`.
 ///
-/// A bundled face has it, or an installed face has it and it is a letter or an emoji (symbols and
-/// marks such as ticks and spinners stay with the terminal's font), an emoji in color. Installed
-/// fonts are read once, on the first letter no bundled face has.
+/// A bundled face has it, or an installed face has it and it is a letter, a mark of a script or an
+/// emoji (symbols such as ticks and spinners stay with the terminal's font), an emoji in color.
+/// Installed fonts are read once, on the first letter no bundled face has.
 #[must_use]
 pub fn pixels_draw(ch: char) -> bool {
     static KNOWN: LazyLock<Mutex<HashMap<char, bool>>> = LazyLock::new(Mutex::default);
@@ -214,7 +222,7 @@ pub fn pixels_draw(ch: char) -> bool {
         return true;
     }
     let emoji = is_emoji(ch);
-    if !(emoji || ch < '\u{2000}' || ch.is_alphabetic()) {
+    if !(emoji || is_of_letters(ch)) {
         return false;
     }
     let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -276,5 +284,14 @@ mod tests {
     fn symbols_stay_with_the_terminal_font() {
         assert!(pixels_draw('a'));
         assert!(!pixels_draw('\u{2714}') && !pixels_draw('\u{280b}'));
+        assert!(!is_of_letters('\u{20d7}'), "an arrow over a letter");
+    }
+
+    #[test]
+    fn the_signs_that_join_letters_of_a_script_are_drawn_with_them() {
+        // Javanese, Meetei Mayek, Saurashtra and Chakma.
+        for sign in ['\u{a9c0}', '\u{abed}', '\u{a8c4}', '\u{11133}'] {
+            assert!(is_of_letters(sign), "{sign:?}");
+        }
     }
 }
