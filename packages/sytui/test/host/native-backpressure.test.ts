@@ -189,14 +189,13 @@ describe("native backpressure limit", () => {
 
     vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
     try {
-      const waiting = Promise.resolve(
+      const outcome = Promise.allSettled([
         retryWhileNativeBackpressured(() => {
           throw QUEUE_FULL;
         }),
-      );
-      const refused = expect(waiting).rejects.toBe(QUEUE_FULL);
+      ]);
       await vi.advanceTimersByTimeAsync(11_000);
-      await refused;
+      expect(await outcome).toEqual([{ status: "rejected", reason: QUEUE_FULL }]);
     } finally {
       vi.useRealTimers();
     }
