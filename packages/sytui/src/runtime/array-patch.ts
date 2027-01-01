@@ -69,6 +69,29 @@ export function patchedPositions(
   if (next.length !== base.length) return undefined;
   const recorded = recordedPositions(next, base);
   if (recorded !== undefined) return recorded;
+  return Array.isArray(next) && Array.isArray(base)
+    ? differingItems(next, base)
+    : differingEntries(next, base);
+}
+
+/** As `differingEntries`: reading arrays by index is many times faster than through `at`. */
+function differingItems(
+  next: readonly unknown[],
+  base: readonly unknown[],
+): readonly number[] | undefined {
+  const found: number[] = [];
+  for (let position = 0; position < next.length; position += 1) {
+    if (next[position] === base[position]) continue;
+    if (found.length >= MAX_SCANNED) return undefined;
+    found.push(position);
+  }
+  return found;
+}
+
+function differingEntries(
+  next: Entries<unknown>,
+  base: Entries<unknown>,
+): readonly number[] | undefined {
   const found: number[] = [];
   for (let position = 0; position < next.length; position += 1) {
     if (next.at(position) === base.at(position)) continue;
