@@ -1,5 +1,6 @@
 import { registerCustomSurfaceNativeSession } from "../core/custom-surface-authority.ts";
 import { nativeSurfaceAdapter } from "./native-custom-surface-session.ts";
+import { watchNativeWorker } from "./native-backpressure.ts";
 import { invalidNativeArtifact, NativeLoaderError } from "./native-loader-error.ts";
 import {
   freezeNativeArtifactValue,
@@ -92,7 +93,7 @@ export function nativeSessionHandle(
   headless = false,
 ): NativeSessionHandle {
   assertNativeSessionValue(value, artifactPath, invalidNativeArtifact);
-  const { setWakeHandler, wakeCount } = value;
+  const { setWakeHandler, wakeCount, workerHasWork } = value;
   const state = {
     disposed: false,
     disposing: false,
@@ -162,5 +163,8 @@ export function nativeSessionHandle(
     registerCustomSurfaceNativeSession,
   );
   registerLoadedNativeSession(createdHandle);
+  if (isFunction(workerHasWork)) {
+    watchNativeWorker(value, () => workerHasWork.call(value) === true);
+  }
   return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);
 }

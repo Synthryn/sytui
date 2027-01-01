@@ -17,6 +17,23 @@ export function noteNativeProgress(): void {
   progress += 1;
 }
 
+/** Open native sessions, and whether the worker of each still has work. */
+const workers = new Map<object, () => boolean>();
+
+/** A terminal that stopped reading holds the worker for as long as it likes: that is no stall. */
+export function watchNativeWorker(session: object, hasWork: () => boolean): void {
+  workers.set(session, hasWork);
+}
+
+export function forgetNativeWorker(session: object): void {
+  workers.delete(session);
+}
+
+function isWorkerBusy(): boolean {
+  for (const hasWork of workers.values()) if (hasWork()) return true;
+  return false;
+}
+
 /**
  * Whether native takes the same request a little later: a full queue drains, and a screen that a
  * failed write left damaged is repaired. No wait admits what the permanent resident limit refuses.
@@ -59,7 +76,8 @@ export function nativeBackpressureWait(): {
   readonly expired: () => boolean;
   readonly wait: () => Promise<void>;
 } {
-  // The limit bounds a stall, not the wait: completed work starts it again.
+  // The limit bounds a stall, not the wait: completed work starts it again, and it does not run
+  // while the worker has work. What is left is a host that does not take what the worker finished.
   let seen = progress;
   let stalled = 0;
   let delay = BACKPRESSURE_FIRST_DELAY_MS;
@@ -71,7 +89,7 @@ export function nativeBackpressureWait(): {
       delay = Math.min(delay * 2, BACKPRESSURE_MAX_DELAY_MS);
       await sleep(current);
       stalled =
-        seen === progress
+        seen === progress && !isWorkerBusy()
           ? stalled + Math.min(performance.now() - began, BACKPRESSURE_COUNTED_DELAY_MS)
           : 0;
       seen = progress;

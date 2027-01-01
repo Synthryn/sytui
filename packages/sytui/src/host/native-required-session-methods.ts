@@ -1,3 +1,4 @@
+import { forgetNativeWorker } from "./native-backpressure.ts";
 import { nativeCommitAcknowledgement } from "./native-commit.ts";
 import { nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
 import { nativeDrainEvents } from "./native-drain-events.ts";
@@ -116,6 +117,7 @@ export function nativeRequiredSessionMethods(
     try {
       dispose.call(value);
       state.disposed = true;
+      forgetNativeWorker(value);
     } finally {
       state.disposing = false;
     }

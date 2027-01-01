@@ -14,6 +14,7 @@ import type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
 } from "./host-node-contracts.ts";
+import { takeNativeInterrupt } from "./native-loader.ts";
 import type { PlatformOpenPlan, PlatformTeardownPlan } from "./platform-adapter.ts";
 import { isSizeReadFailure, readSizeAgain } from "./resize-source.ts";
 import type { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
@@ -243,11 +244,14 @@ export class StdioLifecycle {
     const loan: ActiveLoan = { hooks, interrupts: null };
     this.#loan = loan;
     let ownerSuspended = false;
+    let interrupted = false;
     try {
       const failed = this.#giveBackModes();
       if (failed !== null) throw new Error(failed);
       ownerSuspended = true;
       hooks.suspend();
+      // Typed before the terminal was lent, so it is the app's.
+      interrupted = takeNativeInterrupt();
       lendStderr();
       this.#listenForInterrupts(false);
     } catch (cause: unknown) {
@@ -262,6 +266,11 @@ export class StdioLifecycle {
     }
     // A paused stdin stops reading one turn later.
     await new Promise<void>((resolve) => void startImmediate(resolve));
+    if (interrupted) {
+      this.#onData(Uint8Array.of(0x03));
+      // An app that it ends starts nothing in its terminal any more.
+      await this.#framing.handled();
+    }
     let returned: boolean | undefined;
     return Object.freeze({
       run: async <Result>(work: () => Promise<Result> | Result): Promise<Result> =>
@@ -491,7 +500,8 @@ export class StdioLifecycle {
     if (this.#outputIo.restoreError !== null) {
       failures.push({ cause: this.#outputIo.restoreError, stage: "output" });
     }
-    if (this.#outputIo.pending) {
+    // A lent terminal's held output waits for the loan to end, and so does what is still written.
+    if (this.#loan === null && this.#outputIo.pending) {
       failures.push({
         cause: new Error("stdio captured output is waiting for write settlement"),
         stage: "output",
@@ -501,7 +511,6 @@ export class StdioLifecycle {
       failures.length === 0
         ? Object.freeze({ outcome: "closed" })
         : Object.freeze({ outcome: "uncertain", reason: describeCleanupFailures(failures) });
-    // A lent terminal's held output waits for the loan to end.
     if (this.#loan === null) releaseStderr();
     this.#state = "closed";
     if (result.outcome === "closed") this.#closeResult = result;

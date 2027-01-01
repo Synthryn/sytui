@@ -314,6 +314,8 @@ A paste is taken whole up to 4 MiB and refused whole above that, with a notice. 
 terminal that does not mark pastes counts as typed, and the app reads it at about a megabyte a
 second. Keys keep their order, so Ctrl+C behind 5 MB of such text ends the app after about five
 seconds. Behind 13 MB of mixed input with resizes to a very large terminal it takes as long.
+Keys other than text cost more, about 10 KB of them a second, and an app that is busy itself takes
+longer for all of it. SIGTERM ends the app without waiting for its input.
 
 ### Scrolling
 
