@@ -50,7 +50,7 @@ fn headless_graphics_evidence_remains_unknown_before_and_after_close() {
     let session = NativeSession::wrap(core::NativeSession::new_headless_handle());
 
     assert_eq!(session.native_vector_graphics_evidence().expect("unknown evidence"), None);
-    session.dispose().expect("dispose headless session");
+    session.dispose(None).expect("dispose headless session");
     assert_eq!(session.native_vector_graphics_evidence().expect("closed evidence"), None);
 }
 
@@ -88,7 +88,7 @@ fn native_mouse_restore_status_remains_queryable_after_disposal() {
     let session = NativeSession::wrap(core::NativeSession::new_headless_handle());
 
     assert_eq!(session.mouse_mode_restore_status(), NativeMouseModeRestoreStatus::Unknown);
-    session.dispose().expect("dispose headless session");
+    session.dispose(None).expect("dispose headless session");
     assert_eq!(
         session.mouse_mode_restore_status(),
         NativeMouseModeRestoreStatus::from(session.inner.mouse_mode_restore_status_handle()),
@@ -123,5 +123,5 @@ fn host_route_witness_binding_rebinds_unbinds_and_rejects_malformed_values() {
     };
     session.bind_host_route_witness(Some(malformed)).unwrap_err();
     assert_eq!(session.native_vector_graphics_evidence().expect("unknown evidence"), None);
-    session.dispose().expect("dispose headless session");
+    session.dispose(None).expect("dispose headless session");
 }
