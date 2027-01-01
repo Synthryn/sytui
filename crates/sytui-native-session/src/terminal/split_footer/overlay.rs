@@ -263,6 +263,7 @@ impl SplitFooter {
             }
             if small == Some(true) {
                 out.extend_from_slice(&self.set_rows_on_main(size, rows));
+                out.extend_from_slice(END_SYNCHRONIZED);
                 return out;
             }
             self.show_overlay(&mut out, size, rows);
