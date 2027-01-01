@@ -17,20 +17,30 @@ export function noteNativeProgress(): void {
   progress += 1;
 }
 
-/** Open native sessions, and whether the worker of each still has work. */
-const workers = new Map<object, () => boolean>();
+type WorkerQuestion = (this: object) => unknown;
+
+/**
+ * Open native sessions, and how each is asked whether its worker still has work. Held weakly: a
+ * session that nobody disposed must neither stay for that nor count as busy for ever.
+ */
+const workers = new Map<WeakRef<object>, WorkerQuestion>();
 
 /** A terminal that stopped reading holds the worker for as long as it likes: that is no stall. */
-export function watchNativeWorker(session: object, hasWork: () => boolean): void {
-  workers.set(session, hasWork);
+export function watchNativeWorker(session: object, hasWork: WorkerQuestion): void {
+  workers.set(new WeakRef(session), hasWork);
 }
 
 export function forgetNativeWorker(session: object): void {
-  workers.delete(session);
+  for (const watched of workers.keys()) if (watched.deref() === session) workers.delete(watched);
 }
 
+/** Any session counts: a wait does not know its own, and lasting longer harms none of them. */
 function isWorkerBusy(): boolean {
-  for (const hasWork of workers.values()) if (hasWork()) return true;
+  for (const [watched, hasWork] of workers) {
+    const session = watched.deref();
+    if (session === undefined) workers.delete(watched);
+    else if (hasWork.call(session) === true) return true;
+  }
   return false;
 }
 

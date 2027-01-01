@@ -1,3 +1,6 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -9,12 +12,28 @@ import {
 } from "../../src/host/native-backpressure.ts";
 import { loadNativeBinding } from "../../src/host/native-loader.ts";
 
+setFlagsFromString("--expose-gc");
+const isCollector = (value: unknown): value is () => void => typeof value === "function";
+const collect: unknown = runInNewContext("gc");
+
 const { messages } = loadNativeBinding();
 const QUEUE_FULL = new Error(`SYTUI_NAPI_INVALID_STATE: ${messages.queueFull} (5 > 4)`);
 const RECOVERING = new Error(
   "SYTUI_NAPI_OUTPUT_RECOVERING: native terminal output is desynchronized",
 );
 const RESIDENT_LIMIT = new Error(`SYTUI_NAPI_INVALID_STATE: ${messages.residentLimit} (9 > 8)`);
+
+function collectGarbage(): void {
+  if (!isCollector(collect)) throw new Error("no garbage collector to ask");
+  collect();
+}
+
+/** Its own function, so that no frame of a test still holds the session. */
+function watchDroppedWorker(): WeakRef<object> {
+  const session = {};
+  watchNativeWorker(session, () => true);
+  return new WeakRef(session);
+}
 
 function failingFirst<Value>(failures: number, failure: Error, value: Value): () => Value {
   let remaining = failures;
@@ -157,6 +176,27 @@ describe("native backpressure limit", () => {
       expect(outcome).toBe(QUEUE_FULL);
     } finally {
       forgetNativeWorker(session);
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not wait for the worker of a session that was dropped and never disposed", async () => {
+    const watched = watchDroppedWorker();
+    // A target that was just referred to stays until the current job is over.
+    await new Promise(setImmediate);
+    collectGarbage();
+    expect(watched.deref()).toBeUndefined();
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
+    try {
+      const outcome = Promise.allSettled([
+        retryWhileNativeBackpressured(() => {
+          throw QUEUE_FULL;
+        }),
+      ]);
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(await outcome).toEqual([{ status: "rejected", reason: QUEUE_FULL }]);
+    } finally {
       vi.useRealTimers();
     }
   });
