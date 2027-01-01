@@ -85,7 +85,8 @@ for (const mode of ["full-screen", "split-footer"]) {
     async (t) => {
       const args = [join(PTY_ROOT, "suspend-key-app.mjs")];
       if (mode === "split-footer") args.push("--split-footer");
-      const terminal = nodePty.spawn("bash", jobControlShell([process.execPath, ...args]), {
+      const shell = jobControlShell([process.execPath, ...args], { setsLineMode: true });
+      const terminal = nodePty.spawn("bash", shell, {
         cols: 100,
         rows: 30,
         cwd: PTY_ROOT,
@@ -106,9 +107,9 @@ for (const mode of ["full-screen", "split-footer"]) {
       try {
         await until(t.signal, () => screen().includes("presses 0"), screen);
         const pid = Number(/pid (\d+)/.exec(screen())[1]);
+        output = "";
         process.kill(pid, "SIGSTOP");
-        await until(t.signal, () => stopped(pid), screen);
-        // The shell took the terminal's line mode for itself.
+        await until(t.signal, () => stopped(pid) && output.includes("taken"), screen);
         output = "";
         terminal.write("\r");
         await until(
