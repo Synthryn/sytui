@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, atomic::AtomicBool};
 
 use sytui_engine::{EngineResult, RichStyleBudget};
 
-use super::super::types::SessionState;
+use super::super::types::{SessionState, ViewportSnapshot};
 use super::deferred_uploads::compose_committed_scene;
 use super::runtime::WorkerRuntime;
 use crate::terminal::split_footer::FooterDrawing;
@@ -35,21 +35,29 @@ pub(super) fn redraw_kept_footer(
     {
         return;
     }
-    let Some(viewport) = runtime.committed_viewport else { return };
+    let Some(committed) = runtime.committed_viewport else { return };
     let Some(mut context) = runtime.detached_context.clone() else { return };
     context.full_frame = true;
     let Ok(mut candidate) = runtime.engine.try_fork_rich_for_commit(&mut Uncharged) else {
         return;
     };
+    let (columns, rows) = runtime.terminal.kept_footer_viewport(committed.rows);
+    let viewport = ViewportSnapshot { columns, rows };
     runtime.terminal.draw_footer_with(FooterDrawing::CellsOnly);
     let frame =
         compose_committed_scene(&mut candidate, runtime, &context, viewport, &mut Uncharged);
     runtime.terminal.draw_footer_with(FooterDrawing::Pictures);
-    if let Some(frame) = frame
-        && let Err(error) =
-            runtime.terminal.redraw_split_footer(frame.ansi().bytes(), &AtomicBool::new(false))
-    {
-        tracing::debug!(event = "sytui.terminal.footer-not-redrawn", reason = error.message());
+    if let Some(frame) = frame {
+        // An app that comes back goes on with the height it asked for.
+        let needed = u16::try_from(frame.screen().rows()).unwrap_or(rows).max(1);
+        let drawn = runtime.terminal.redraw_split_footer(
+            frame.ansi().bytes(),
+            (!suspending).then_some(needed),
+            &AtomicBool::new(false),
+        );
+        if let Err(error) = drawn {
+            tracing::debug!(event = "sytui.terminal.footer-not-redrawn", reason = error.message());
+        }
     }
     runtime.engine.reclaim_layout(candidate);
 }
@@ -61,14 +69,19 @@ mod tests {
         MutationBatch, NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
     };
 
+    use sytui_terminal::InputParser;
+
     use super::*;
-    use crate::session::types::{CommitContext, ParsedTerminalModes, ViewportSnapshot};
-    use crate::terminal::split_footer::tests::screen::Screen;
+    use crate::session::types::{CommitContext, ParsedTerminalModes};
+    use crate::terminal::split_footer::tests::screen::{Emulated, Screen};
+    use crate::terminal::split_footer::tests::{answer, leave, tell_device};
     use crate::terminal::{NativeTerminal, NativeTerminalMode, SplitFooterSettings};
 
+    const ROWS: [&str; 2] = ["first", "second"];
     const VIEWPORT: ViewportSnapshot = ViewportSnapshot { columns: 10, rows: 2 };
 
-    fn scene() -> MutationBatch {
+    /// Two lines; with `fits` the footer has as many rows as they take.
+    fn scene([first, second]: [&str; 2], fits: bool) -> MutationBatch {
         let handle = |node: u64| {
             HostHandle::new(
                 SessionId::new(1).expect("session"),
@@ -99,15 +112,24 @@ mod tests {
             style("fontFamily", "sans"),
             style("foreground", "truecolor:ffffff"),
         ];
-        operations.extend(line(2, "first"));
-        operations.extend(line(3, "second"));
+        operations.push(Mutation::SetProperty {
+            handle: handle(1),
+            name: text("fitHeight"),
+            value: PropertyValue::Bool(fits),
+        });
+        operations.extend(line(2, first));
+        operations.extend(line(3, second));
         operations
             .push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
         MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch")
     }
 
-    /// A footer of two lines whose text a terminal of 10x6 cells shows as pictures.
-    fn shown_with_pictures(clear_on_exit: bool) -> (WorkerRuntime, Screen) {
+    /// A session with a footer of two rows on a terminal of `columns` and `rows` that shows pictures.
+    fn worker(
+        (columns, rows): (u16, u16),
+        clear_on_exit: bool,
+        scene: &MutationBatch,
+    ) -> (WorkerRuntime, CommitContext) {
         let mut runtime = WorkerRuntime::new(
             NativeTerminalMode::Headless,
             Arc::new(Mutex::new(None)),
@@ -120,9 +142,11 @@ mod tests {
             false,
         )
         .expect("runtime");
-        let mut terminal = NativeTerminal::new_injected(10, 6, 4 * 1024 * 1024).expect("terminal");
+        let mut terminal =
+            NativeTerminal::new_injected(columns, rows, 4 * 1024 * 1024).expect("terminal");
+        let pixels = (u32::from(columns) * 8, u32::from(rows) * 16);
         terminal
-            .install_trusted_graphics_for_test(7, "kitty", 10, 6, 8, 16, 80, 96)
+            .install_trusted_graphics_for_test(7, "kitty", columns, rows, 8, 16, pixels.0, pixels.1)
             .expect("trusted evidence");
         terminal.enable_split_footer(SplitFooterSettings {
             rows: VIEWPORT.rows,
@@ -130,17 +154,21 @@ mod tests {
             ..SplitFooterSettings::default()
         });
         runtime.terminal = terminal;
-        runtime.engine.apply_batch(&scene()).expect("scene");
+        runtime.engine.apply_batch(scene).expect("scene");
         let context = CommitContext {
             full_frame: true,
             color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
             modes: Some(ParsedTerminalModes { cursor: true, mouse: false }),
             ..CommitContext::default()
         };
+        (runtime, context)
+    }
+
+    /// Commit the scene in `viewport`.
+    fn draw(runtime: &mut WorkerRuntime, context: &CommitContext, viewport: ViewportSnapshot) {
         let mut drawn = runtime.engine.try_fork_rich_for_commit(&mut Uncharged).expect("fork");
-        let frame =
-            compose_committed_scene(&mut drawn, &runtime, &context, VIEWPORT, &mut Uncharged)
-                .expect("frame");
+        let frame = compose_committed_scene(&mut drawn, runtime, context, viewport, &mut Uncharged)
+            .expect("frame");
         runtime
             .terminal
             .write_committed_graphics_frame(
@@ -150,8 +178,14 @@ mod tests {
                 &AtomicBool::new(false),
             )
             .expect("written");
-        runtime.detached_context = Some(context);
-        runtime.committed_viewport = Some(VIEWPORT);
+        runtime.detached_context = Some(context.clone());
+        runtime.committed_viewport = Some(viewport);
+    }
+
+    /// A footer of two lines whose text a terminal of 10x6 cells shows as pictures.
+    fn shown_with_pictures(clear_on_exit: bool) -> (WorkerRuntime, Screen) {
+        let (mut runtime, context) = worker((10, 6), clear_on_exit, &scene(ROWS, false));
+        draw(&mut runtime, &context, VIEWPORT);
         let mut screen = Screen::new(10, 6);
         screen.apply(&runtime.terminal.take_output(usize::MAX).expect("output"));
         assert!(!screen.picture_rows().is_empty(), "the text is drawn with pictures");
@@ -176,5 +210,204 @@ mod tests {
         let (mut runtime, _) = shown_with_pictures(true);
         redraw_kept_footer(&Arc::default(), &mut runtime, false);
         assert_eq!(runtime.terminal.take_output(usize::MAX).expect("output"), b"");
+    }
+
+    /// What goes on around a resize, one piece of the worker's work or the terminal's at a time.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Step {
+        /// The terminal gets another size, and the app has not heard of it.
+        Resize(u16, u16),
+        /// The app hears of it.
+        Hear,
+        Print,
+        Frame,
+        /// What the terminal was asked comes in.
+        Answers,
+    }
+
+    struct App {
+        runtime: WorkerRuntime,
+        screen: Screen,
+        printed: Vec<String>,
+        context: CommitContext,
+        /// The size the app lays out for.
+        size: (u16, u16),
+        /// The rows its footer may take.
+        most: u16,
+    }
+
+    const SCREEN: (u16, u16) = (20, 12);
+
+    impl App {
+        /// Below `lines` lines of the shell.
+        fn started(
+            terminal: Emulated,
+            clear_on_exit: bool,
+            lines: u16,
+            scene: &MutationBatch,
+        ) -> Self {
+            let (columns, rows) = SCREEN;
+            let (mut runtime, context) = worker(SCREEN, clear_on_exit, scene);
+            answer(&mut runtime.terminal, terminal.version());
+            let mut screen = Screen::new(columns, rows);
+            screen.terminal = terminal;
+            let printed: Vec<String> = (0..lines).map(|line| format!("line {line}")).collect();
+            for line in &printed {
+                screen.apply(format!("{line}\r\n").as_bytes());
+            }
+            Self { runtime, screen, printed, context, size: SCREEN, most: VIEWPORT.rows }
+        }
+
+        fn drain(&mut self) {
+            let output = self.runtime.terminal.take_output(usize::MAX).expect("output");
+            self.screen.apply(&output);
+        }
+
+        fn run(&mut self, step: Step) {
+            let cancel = AtomicBool::new(false);
+            match step {
+                Step::Resize(columns, rows) => {
+                    tell_device(&self.runtime.terminal, columns, rows);
+                    self.screen.resize(columns, rows);
+                }
+                Step::Hear => {
+                    self.size = self.screen.size();
+                    self.runtime.terminal.resize(self.size.0, self.size.1).expect("resize");
+                    self.runtime.reset_frame_baselines();
+                }
+                Step::Print => {
+                    let line = format!("line {}", self.printed.len());
+                    let lines = std::slice::from_ref(&line);
+                    self.runtime.terminal.write_above(lines, &cancel).expect("print");
+                    self.printed.push(line);
+                }
+                Step::Frame => {
+                    let viewport =
+                        ViewportSnapshot { columns: self.size.0, rows: self.most.min(self.size.1) };
+                    self.runtime.terminal.retire_moved_footer_graphics(&cancel);
+                    draw(&mut self.runtime, &self.context, viewport);
+                }
+                Step::Answers => {
+                    for answer in std::mem::take(&mut self.screen.answers) {
+                        for record in InputParser::new().feed(answer.as_bytes(), 1).events {
+                            self.runtime.terminal.observe_probe_record(&record).expect("answer");
+                        }
+                    }
+                }
+            }
+            self.drain();
+        }
+
+        /// The app leaves, and the shell goes on.
+        fn exit(mut self) -> Screen {
+            redraw_kept_footer(&Arc::default(), &mut self.runtime, false);
+            self.drain();
+            leave(&mut self.runtime.terminal);
+            self.drain();
+            self.screen.apply(b"after\r\n");
+            self.screen
+        }
+    }
+
+    /// Two resizes, the second while the first is still being taken in.
+    fn around(first: (u16, u16), second: (u16, u16)) -> Vec<Step> {
+        use Step::{Answers, Frame, Hear, Print, Resize};
+        let (first, second) = (Resize(first.0, first.1), Resize(second.0, second.1));
+        vec![
+            Frame, Answers, Frame, Print, Frame, Answers, //
+            first, Print, Frame, Answers, Print, Hear, Print, Frame, Answers, Frame, Print, //
+            second, Frame, Answers, Print, Hear, Answers, Frame, Answers, Frame, Answers,
+        ]
+    }
+
+    /// What is wrong with the `screen` an app has left that printed `expected`.
+    fn fault(screen: &Screen, mut expected: Vec<String>, clear: bool) -> Option<&'static str> {
+        let text = screen.text();
+        if !clear {
+            expected.extend(["first".to_owned(), "second".to_owned()]);
+        }
+        expected.push("after".to_owned());
+        let left: Vec<&String> = text.iter().filter(|row| !row.trim().is_empty()).collect();
+        let last = text.iter().position(|row| row == "after").unwrap_or_default();
+        if left != expected.iter().collect::<Vec<_>>() {
+            Some("rows")
+        } else if !clear && text[last - 2..last] != ["first", "second"] {
+            Some("a blank row in or below the footer")
+        } else if !screen.picture_rows().is_empty() {
+            Some("pictures")
+        } else {
+            None
+        }
+    }
+
+    /// Leave an app at each of the moments around a resize, and collect what is wrong then.
+    fn leave_around_resizes(clear: bool) {
+        let scene = scene(ROWS, false);
+        let (mut pictures, mut faults) = (0, Vec::new());
+        for (first, second, lines, prints) in [
+            ((20, 6), SCREEN, 30, true),
+            ((20, 16), (20, 6), 30, true),
+            ((12, 12), (30, 9), 3, true),
+            ((20, 6), SCREEN, 30, false),
+        ] {
+            let mut steps = around(first, second);
+            // Without prints only the frames touch the footer.
+            steps.retain(|step| prints || *step != Step::Print);
+            let start = steps.iter().position(|step| matches!(step, Step::Resize(..)));
+            for end in start.expect("a resize")..=steps.len() {
+                for terminal in [Emulated::Ghostty, Emulated::Kitty] {
+                    let steps = &steps[..end];
+                    let mut app = App::started(terminal, clear, lines, &scene);
+                    for step in steps {
+                        app.run(*step);
+                    }
+                    pictures += usize::from(!app.screen.picture_rows().is_empty());
+                    let printed = app.printed.clone();
+                    let screen = app.exit();
+                    if let Some(fault) = fault(&screen, printed, clear) {
+                        let text = screen.text();
+                        faults.push(format!(
+                            "{fault}: {terminal:?}, {lines} lines, {steps:?}: {text:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(
+            faults.is_empty(),
+            "{} faults: {:#?}",
+            faults.len(),
+            &faults[..faults.len().min(4)]
+        );
+        assert!(pictures >= 20, "the app left {pictures} times while pictures were shown");
+    }
+
+    #[test]
+    fn a_kept_footer_is_whole_text_whenever_the_app_leaves_around_a_resize() {
+        leave_around_resizes(false);
+    }
+
+    #[test]
+    fn a_cleared_footer_is_gone_whenever_the_app_leaves_around_a_resize() {
+        leave_around_resizes(true);
+    }
+
+    /// The footer has more rows at the width the terminal has by then.
+    #[test]
+    fn a_kept_footer_that_follows_its_content_is_whole_at_a_width_the_app_has_not_heard_of() {
+        let scene = scene(["one two three", "four five six"], true);
+        for terminal in [Emulated::Ghostty, Emulated::Kitty] {
+            let mut app = App::started(terminal, false, 30, &scene);
+            app.most = u16::MAX;
+            for step in [Step::Frame, Step::Answers, Step::Frame, Step::Resize(8, 12)] {
+                app.run(step);
+            }
+            let printed = app.printed.clone();
+            let text = app.exit().text();
+            assert_eq!(text[..printed.len()], printed, "{terminal:?}: {text:#?}");
+            let end = text.iter().position(|row| row == "after").expect("the shell");
+            let kept = ["one two", "three", "four", "five six"];
+            assert_eq!(text[end - 4..end], kept, "{terminal:?}: {text:#?}");
+        }
     }
 }
