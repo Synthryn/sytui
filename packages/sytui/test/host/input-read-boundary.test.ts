@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { NodeHostReader } from "../../src/host/host-node-read.ts";
 import {
@@ -14,7 +14,10 @@ import {
 
 const NEVER = new Promise<void>(() => undefined);
 
-function reader(reads: readonly NodeTerminalHandleReadResult[]): {
+function reader(
+  reads: readonly NodeTerminalHandleReadResult[],
+  readCancellation: Promise<void> = NEVER,
+): {
   readonly host: NodeHostReader;
   readonly session: TerminalSession;
 } {
@@ -45,7 +48,7 @@ function reader(reads: readonly NodeTerminalHandleReadResult[]): {
   const host = new NodeHostReader({
     handle,
     onLateIssue: () => undefined,
-    readCancellation: NEVER,
+    readCancellation,
     readClock: () => 1,
     scheduler,
     session,
@@ -56,6 +59,27 @@ function reader(reads: readonly NodeTerminalHandleReadResult[]): {
 }
 
 describe("SyTUI classic input read boundary", () => {
+  it("leaves nothing on the close signal for a read that came back", async () => {
+    const closing = new Promise<void>(() => undefined);
+    const waits = vi.spyOn(closing, "then");
+    const typed = Array.from({ length: 20 }, () => ({
+      outcome: "input" as const,
+      input: Uint8Array.of(0x61),
+    }));
+    const fixture = reader(typed, closing);
+    await fixture.session.open();
+    for (const _ of typed) expect((await fixture.host.read()).outcome).toBe("events");
+    expect(waits).toHaveBeenCalledTimes(1);
+    await fixture.session.close();
+  });
+
+  it("returns what was read when the host closes at the same moment", async () => {
+    const fixture = reader([{ outcome: "input", input: Uint8Array.of(0x61) }], Promise.resolve());
+    await fixture.session.open();
+    expect((await fixture.host.read()).outcome).toBe("events");
+    await fixture.session.close();
+  });
+
   it("returns one receipt for a split Escape-prefixed control byte", async () => {
     const fixture = reader([
       { outcome: "input", input: Uint8Array.of(0x1b) },
