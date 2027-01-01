@@ -545,7 +545,7 @@ export interface NativeSessionHandle {
   /**
    * Writes one complete control sequence (an OSC 52 clipboard write, a notification), already
    * wrapped for the terminal's route, serialized with frames. Resolves after the sequence is
-   * written; terminals send no acceptance reply.
+   * written; terminals send no acceptance reply. Throws when the session does not take it.
    */
   readonly writeTerminalSequence?: (sequence: Uint8Array) => Promise<void>;
   /** Split-footer terminal only: resize the footer; resolves once the terminal bytes are written. */
