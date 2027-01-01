@@ -9,6 +9,7 @@ use unicode_bidi::{BidiInfo, Level};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::fonts::{FaceKey, FontError, FontRequest, FontSystem, LoadedFace};
+use super::installed::script_of;
 use crate::SYTUI_TAB_SIZE;
 
 /// Maximum source bytes shaped as one string.
@@ -236,7 +237,8 @@ impl FontSystem {
         let mut runs: Vec<(Arc<LoadedFace>, Range<usize>)> = Vec::new();
         for (offset, grapheme) in text[range.clone()].grapheme_indices(true) {
             let start = range.start + offset;
-            let face = self.face_for(grapheme, chain, request);
+            let before = runs.last().map(|(face, _)| face);
+            let face = self.face_for(grapheme, chain, request, before);
             match runs.last_mut() {
                 Some((last, run)) if last.key == face.key => run.end = start + grapheme.len(),
                 _ => runs.push((face, start..start + grapheme.len())),
@@ -250,6 +252,7 @@ impl FontSystem {
         grapheme: &str,
         chain: &[Arc<LoadedFace>],
         request: &FontRequest,
+        before: Option<&Arc<LoadedFace>>,
     ) -> Arc<LoadedFace> {
         // Braille is drawn as dots, not from a font: the requested face only gives its cell.
         if braille_dots(grapheme).is_some() {
@@ -273,6 +276,12 @@ impl FontSystem {
             return face;
         }
         if let Some(face) = chain.iter().find(|face| probe.iter().all(|c| face.covers(*c))) {
+            return Arc::clone(face);
+        }
+        // Punctuation that several scripts share looks like the word it ends.
+        if let Some(face) = before.filter(|face| probe.iter().all(|c| face.covers(*c)))
+            && script_of(&probe).is_none()
+        {
             return Arc::clone(face);
         }
         // The whole cluster from one face, so that marks stack; else what its first letter has.

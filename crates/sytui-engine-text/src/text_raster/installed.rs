@@ -1,0 +1,280 @@
+//! Installed fonts: which of them stands in for letters no bundled face has.
+
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
+
+use fontdb::{Database, FaceInfo, ID, Stretch, Style};
+use harfrust::{Buffer, Script, Tag};
+use skrifa::instance::{LocationRef, Size};
+use skrifa::raw::TableProvider;
+use skrifa::{FontRef, MetadataProvider};
+
+use super::fonts::{FontFamily, FontRequest, bundled_covers};
+use super::shaping::is_emoji;
+
+/// The fonts of this computer, read once, the first time a text needs one of them.
+pub(super) fn installed() -> &'static Database {
+    static INSTALLED: LazyLock<Database> = LazyLock::new(|| {
+        let mut db = Database::new();
+        db.load_system_fonts();
+        let unfit: Vec<ID> = db.faces().filter(|info| !draws_letters(info)).map(|i| i.id).collect();
+        for id in unfit {
+            db.remove_face(id);
+        }
+        db
+    });
+    &INSTALLED
+}
+
+/// Whether the face has letters to show. The ones of last resort have a box with a code for every
+/// character there is, and a name that starts with a dot keeps a font for the system itself.
+fn draws_letters(info: &FaceInfo) -> bool {
+    !info.post_script_name.contains("LastResort")
+        && !info.families.iter().any(|(name, _)| name.starts_with('.'))
+}
+
+/// The script of the first character that belongs to one; digits and punctuation belong to none.
+pub(super) fn script_of(chars: &[char]) -> Option<Script> {
+    let mut buffer = Buffer::new();
+    for ch in chars {
+        buffer.push(u32::from(*ch), 0);
+    }
+    buffer.guess_segment_properties();
+    buffer.script()
+}
+
+/// What a text wants of the face that stands in for its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) struct Look {
+    monospaced: bool,
+    italic: bool,
+    pub(super) weight: u16,
+    /// Only a face with color glyphs will do.
+    color: bool,
+}
+
+impl Look {
+    pub(super) fn of(request: &FontRequest, color: bool) -> Self {
+        Self {
+            monospaced: request.family == FontFamily::Mono,
+            italic: request.italic,
+            weight: request.weight,
+            color,
+        }
+    }
+}
+
+/// The ways a face differs from the one a text wants, the most visible first: five faults, the
+/// distance in weight, whether the font leaves out what its letters look like, and the number of
+/// Unicode ranges it says it is for.
+type Misfit = ([bool; 5], u16, bool, u32);
+
+/// The families macOS, Windows and Linux set their own windows in, for one script or a few each.
+const SYSTEM_TEXT: [&str; 33] = [
+    "Apple SD Gothic Neo",
+    "Arial Hebrew",
+    "Bangla Sangam MN",
+    "Ebrima",
+    "Gadugi",
+    "Gujarati Sangam MN",
+    "Gurmukhi Sangam MN",
+    "Hiragino Sans",
+    "Javanese Text",
+    "Kailasa",
+    "Kannada Sangam MN",
+    "Kefa III",
+    "Khmer Sangam MN",
+    "Kohinoor Bangla",
+    "Kohinoor Devanagari",
+    "Kohinoor Gujarati",
+    "Kohinoor Telugu",
+    "Lao Sangam MN",
+    "Leelawadee UI",
+    "Malayalam Sangam MN",
+    "Malgun Gothic",
+    "Microsoft Himalaya",
+    "Microsoft YaHei",
+    "Myanmar Text",
+    "Nirmala UI",
+    "Oriya Sangam MN",
+    "PingFang SC",
+    "Segoe UI",
+    "Sinhala Sangam MN",
+    "Tamil Sangam MN",
+    "Telugu Sangam MN",
+    "Thonburi",
+    "Yu Gothic UI",
+];
+
+/// Unicode ranges of a font for everything: Arial Unicode says 70, a large family such as
+/// Helvetica Neue below 30.
+const EVERYTHING: u32 = 50;
+
+/// The faces of `db` with all of `chars`, the one that suits `look` best first.
+pub(super) fn suited(db: &Database, chars: &[char], look: Look) -> Vec<ID> {
+    let mut found: Vec<(Misfit, ID)> = db
+        .faces()
+        .filter_map(|info| {
+            let read = |font: &FontRef<'_>| misfit(info, font, look);
+            Some((with_covering(db, info.id, chars, look.color, read)?, info.id))
+        })
+        .collect();
+    found.sort_by_key(|(misfit, _)| *misfit);
+    found.into_iter().map(|(_, id)| id).collect()
+}
+
+fn misfit(info: &FaceInfo, font: &FontRef<'_>, look: Look) -> Misfit {
+    let os2 = font.os2().ok();
+    let sans = is_sans(&info.post_script_name, os2.as_ref().map_or(&[], |os2| os2.panose_10()));
+    let ranges: u32 = os2.map_or(0, |os2| {
+        [
+            os2.ul_unicode_range_1(),
+            os2.ul_unicode_range_2(),
+            os2.ul_unicode_range_3(),
+            os2.ul_unicode_range_4(),
+        ]
+        .into_iter()
+        .map(u32::count_ones)
+        .sum()
+    });
+    let any_weight = font.axes().get_by_tag(Tag::new(b"wght")).is_some();
+    let of_system = |(name, _): &(String, _)| {
+        name.starts_with("Noto Sans") || SYSTEM_TEXT.contains(&name.as_str())
+    };
+    let faults = [
+        sans == Some(false),
+        (info.monospaced || one_width(font)) != look.monospaced,
+        !info.families.iter().any(of_system),
+        (info.style != Style::Normal) != look.italic || info.stretch != Stretch::Normal,
+        // Each script in it is drawn worse than by a font made for that one.
+        ranges > EVERYTHING,
+    ];
+    let weight = if any_weight { 0 } else { info.weight.0.abs_diff(look.weight) };
+    (faults, weight, sans.is_none(), ranges)
+}
+
+/// Whether the narrowest and the widest letter take the same width: fonts with added icons are
+/// monospaced without saying so.
+fn one_width(font: &FontRef<'_>) -> bool {
+    let (map, metrics) =
+        (font.charmap(), font.glyph_metrics(Size::unscaled(), LocationRef::default()));
+    let width = |letter: char| map.map(letter).and_then(|glyph| metrics.advance_width(glyph));
+    width('i').is_some_and(|narrow| width('m') == Some(narrow))
+}
+
+/// Whether the letters are plain ones, without serifs, handwriting or ornaments. Fonts name their
+/// serif and sans cuts; for the rest the PANOSE numbers of the face tell, if they are filled in.
+fn is_sans(post_script_name: &str, panose: &[u8]) -> Option<bool> {
+    if post_script_name.contains("Sans") {
+        return Some(true);
+    }
+    if post_script_name.contains("Serif") {
+        return Some(false);
+    }
+    match panose {
+        // Latin text whose serif style is "normal sans" to "rounded", then one with serifs.
+        [2, 11..=15, ..] => Some(true),
+        [2, 2..=10, ..] | [3..=5, ..] => Some(false),
+        _ => None,
+    }
+}
+
+/// `read` of the face when it draws all of `chars` (with `color`, in color). The file is mapped
+/// for the call only, so searching every installed font keeps none of them.
+fn with_covering<T>(
+    db: &Database,
+    id: ID,
+    chars: &[char],
+    color: bool,
+    read: impl FnOnce(&FontRef<'_>) -> T,
+) -> Option<T> {
+    db.with_face_data(id, |data, index| {
+        let font = FontRef::from_index(data, index).ok()?;
+        let (map, outlines) = (font.charmap(), font.outline_glyphs());
+        let drawn = |ch: &char| {
+            map.map(*ch).is_some_and(|glyph| {
+                glyph.to_u32() != 0 && (color || outlines.get(glyph).is_some())
+            })
+        };
+        let colored =
+            || !font.bitmap_strikes().is_empty() || font.table_data(Tag::new(b"COLR")).is_some();
+        (chars.iter().all(drawn) && (!color || colored())).then(|| read(&font))
+    })?
+}
+
+/// Whether pixels can draw `ch`.
+///
+/// A bundled face has it, or an installed face has it and it is a letter or an emoji (symbols and
+/// marks such as ticks and spinners stay with the terminal's font), an emoji in color. Installed
+/// fonts are read once, on the first letter no bundled face has.
+#[must_use]
+pub fn pixels_draw(ch: char) -> bool {
+    static KNOWN: LazyLock<Mutex<HashMap<char, bool>>> = LazyLock::new(Mutex::default);
+    if bundled_covers(ch) {
+        return true;
+    }
+    let emoji = is_emoji(ch);
+    if !(emoji || ch < '\u{2000}' || ch.is_alphabetic()) {
+        return false;
+    }
+    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    *known.entry(ch).or_insert_with(|| {
+        let db = installed();
+        db.faces().any(|info| with_covering(db, info.id, &[ch], emoji, |_| ()).is_some())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use fontdb::Source;
+    use std::sync::Arc;
+
+    use super::*;
+
+    const TEXT: &[u8] = include_bytes!("../../assets/fonts/Inter-Variable.ttf");
+    const CODE: &[u8] = include_bytes!("../../assets/fonts/JetBrainsMono-Variable.ttf");
+
+    /// One face from `data` under the given names, as an installed font would describe it.
+    fn add(db: &mut Database, data: &'static [u8], family: &str, post_script_name: &str) -> ID {
+        let mut own = Database::new();
+        let id = own.load_font_source(Source::Binary(Arc::new(data)))[0];
+        let mut info = own.face(id).expect("info").clone();
+        info.families[0].0 = family.to_owned();
+        info.post_script_name = post_script_name.to_owned();
+        info.monospaced = false;
+        db.push_face_info(info)
+    }
+
+    #[test]
+    fn the_best_suited_font_is_plain_then_as_wide_as_asked_then_one_of_the_system() {
+        let mut db = Database::new();
+        let serif = add(&mut db, TEXT, "Noto Serif", "NotoSerif-Regular");
+        // Monospaced, and it does not say so.
+        let code = add(&mut db, CODE, "Noto Sans Code", "NotoSansCode-Regular");
+        let other = add(&mut db, TEXT, "Other", "OtherSans-Regular");
+        let system = add(&mut db, TEXT, "Segoe UI", "SegoeUI");
+        let best = |request: FontRequest| suited(&db, &['a'], Look::of(&request, false));
+        assert_eq!(best(FontRequest::sans()), [system, other, code, serif]);
+        assert_eq!(best(FontRequest::mono()), [code, system, other, serif]);
+    }
+
+    #[test]
+    fn fonts_of_the_system_itself_and_of_last_resort_are_not_used() {
+        let mut db = Database::new();
+        for (family, name, used) in [
+            (".LastResort", "LastResort", false),
+            ("Last Resort High-Efficiency", "LastResortHE-Regular", false),
+            (".SF Hebrew", "SFHebrew-Regular", false),
+            ("Arial Hebrew", "ArialHebrew", true),
+        ] {
+            let id = add(&mut db, TEXT, family, name);
+            assert_eq!(draws_letters(db.face(id).expect("info")), used, "{family}");
+        }
+    }
+
+    #[test]
+    fn symbols_stay_with_the_terminal_font() {
+        assert!(pixels_draw('a'));
+        assert!(!pixels_draw('\u{2714}') && !pixels_draw('\u{280b}'));
+    }
+}
