@@ -256,7 +256,9 @@ fn batches_that_change_observables_are_not_patchable() {
         name: bounded_text(name),
         value: PropertyValue::Integer(1),
     };
-    for name in ["offsetRow", "value", "inputCursor", "inputSelectionEnd", "inputFocused"] {
+    for name in
+        ["offsetRow", "value", "semanticValue", "inputCursor", "inputSelectionEnd", "inputFocused"]
+    {
         assert!(patches(property(name)), "{name}");
     }
     assert!(patches(Mutation::RemoveProperty {
@@ -265,7 +267,7 @@ fn batches_that_change_observables_are_not_patchable() {
     }));
     assert!(patches(Mutation::RetirePrograms { program_ids: vec![1] }));
     // Any other property may be a role, a name, a route, a hit state or the cell fallback mark.
-    for name in ["semanticRole", "semanticValue", "disabled", "hitSlop", "cellFallback"] {
+    for name in ["semanticRole", "disabled", "hitSlop", "cellFallback"] {
         assert!(!patches(property(name)), "{name}");
     }
     assert!(!patches(Mutation::SetStyleClasses { handle: handle(3), source: bounded_text("p-1") }));
@@ -299,11 +301,18 @@ fn typing_patches_the_value_and_its_projection_to_exactly_the_rebuilt_snapshot()
     let mut held = authority_snapshot(&engine, 1, &context, None).expect("snapshot");
     // The second step changes the value while the drawn text stays, as a masked field does.
     for (transaction, shown, value) in [(2, "ab", "ab"), (3, "ab", "abc"), (4, "", "")] {
+        // A plain field also publishes its value for screen readers, and none while it is empty.
+        let published = if value.is_empty() {
+            Mutation::RemoveProperty { handle: handle(2), name: bounded_text("semanticValue") }
+        } else {
+            text_property("semanticValue", value)
+        };
         let batch = MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
             vec![
                 Mutation::SetText { handle: handle(2), text: bounded_text(shown) },
                 text_property("value", value),
+                published,
                 Mutation::Commit { transaction: TransactionId::new(transaction).expect("id") },
             ],
         )
