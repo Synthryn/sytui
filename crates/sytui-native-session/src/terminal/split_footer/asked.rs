@@ -1,7 +1,7 @@
-//! The size tmux had when it read a write.
+//! The size the terminal had when it read a write: tmux, Ghostty and `WezTerm` are asked for it.
 //!
-//! tmux tells a pane of a resize a quarter of a second late, and it can resize one while it has read
-//! only half a write. A pane that gets shorter then drops the rows below the cursor, so the footer is
+//! An app hears of a resize after the terminal has changed, a quarter of a second later in tmux, and the
+//! terminal can change while it has read only half a write. A pane that gets shorter then drops the rows below the cursor, so the footer is
 //! not where the whole write puts it, and the next one would go over printed lines. A terminal
 //! answers in the order it reads, so a question at each end of a write tells both: the size it was
 //! read at, and whether that changed on the way. Nothing else is drawn before the answers are in.
@@ -23,6 +23,7 @@ mod answer;
 mod first;
 mod probe;
 mod rows;
+mod trust;
 
 use std::time::Duration;
 
@@ -31,6 +32,7 @@ use sytui_terminal::TerminalPlatform;
 use super::{Above, NativeTerminal, NativeTerminalBackend, Reflow, SplitFooter};
 use answer::{answered_corner, answered_row, answered_size};
 use probe::Probe;
+use trust::Mismatch;
 
 type Size = (u16, u16);
 
@@ -143,6 +145,7 @@ pub(super) struct SizeCheck {
     /// The size of the pane where it is another one than the app was told, and that one.
     pane: Option<(Size, Size)>,
     look_again_ms: Option<u64>,
+    mismatch: Option<Mismatch>,
     /// A frame was left out, or the last one is not on the screen as it was drawn.
     owes_frame: bool,
     /// The last write took rows of the footer to be off a screen of the size it was made for.
@@ -234,6 +237,7 @@ impl SizeCheck {
     pub(super) const fn note_resize(&mut self) {
         self.doubt = Doubt::Resized;
         self.ahead = None;
+        self.mismatch = None;
     }
 
     /// Fewer of the rows on the screen are the footer's for certain than it was made with.
@@ -508,6 +512,8 @@ impl SplitFooter {
             return bytes;
         }
         self.check.note_write(now_ms);
+        // In a single column the corner is answered as a row is.
+        let asks = asks && (told.0 > 1 || self.reflow != Reflow::Ghostty);
         if !(asks || self.check.asked.is_some()) {
             self.forget_what_was_drawn();
             return bytes;
@@ -756,11 +762,21 @@ impl NativeTerminal {
         let Asked { told, drawn, row, at_ms, .. } = *asked;
         check.asked = None;
         check.took_ms = Some(now.saturating_sub(at_ms));
+        let believed = if told == told_now { check.believed(size, told, now) } else { size };
+        let steady = first == size;
+        // A write that was made for the terminal's own size was read at that.
+        let apart = check.pane.is_some();
+        let trusted = believed != size;
+        let (first, size) =
+            if trusted && !apart && steady { (believed, believed) } else { (first, size) };
         // The device has changed since: what it says is newer.
-        check.pane = (size != told && told == told_now).then_some((size, told));
+        check.pane = (believed != told && told == told_now).then_some((believed, told));
         check.look_again_ms = check.pane.map(|_| now.saturating_add(LOOK_AGAIN_MS));
         footer.answered(first, size, row, drawn);
-        if first == size && size == told_now && footer.stands(size) {
+        if trusted && apart {
+            footer.count_rows_once();
+        }
+        if steady && believed == told_now && footer.stands(believed) {
             footer.check.doubt = Doubt::None;
         } else {
             footer.check.note_move();
@@ -773,21 +789,5 @@ impl NativeTerminal {
             self.leave_printed_lines();
         }
         true
-    }
-
-    /// Take the cursor off the printed lines at once: a pane that gets shorter again would drop those
-    /// below it.
-    fn leave_printed_lines(&mut self) {
-        let cancel = std::sync::Arc::clone(&self.cancel);
-        let left = self.follow_footer_write(|terminal| {
-            let mut out = Vec::new();
-            if let Some(footer) = &mut terminal.split_footer {
-                footer.come_down(&mut out);
-            }
-            terminal.write_split_bytes(out, &cancel)
-        });
-        if let Err(error) = left {
-            tracing::debug!(event = "sytui.terminal.footer-not-left", reason = error.message());
-        }
     }
 }

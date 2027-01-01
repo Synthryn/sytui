@@ -644,3 +644,43 @@ fn a_print_in_a_ghostty_just_tall_enough_for_the_footer_leaves_no_copy_of_it() {
         }
     }
 }
+
+/// Somebody set the width of the terminal device, or a serial line passes no resize on.
+#[test]
+fn a_footer_is_drawn_where_the_terminal_never_has_the_size_of_its_device() {
+    for terminal in [Emulated::Ghostty, Emulated::Kitty, Emulated::WezTerm, Emulated::Tmux] {
+        let mut inline = Inline::new(false, 30, terminal);
+        inline.write(2);
+        inline.paint(3, None);
+        inline.terminal.resize(30, ROWS).expect("resize");
+        inline.width = 30;
+        inline.drain();
+        for _ in 0..40 {
+            inline.pass(50);
+            inline.ask_first();
+            let bytes = inline.frame(3, None);
+            inline.read(&bytes);
+        }
+        inline.assert_one_footer();
+        // It is trusted from then on, and a print asks once more at most.
+        inline.write(2);
+        inline.pass(50);
+        assert!(!inline.frame(3, None).is_empty(), "{terminal:?} draws at once");
+        assert_eq!(inline.terminal.footer_check_due_ms(), None, "{terminal:?} looks no further");
+        assert_eq!(names(&inline.screen), inline.written, "{terminal:?}");
+    }
+}
+
+/// An answer about the last corner of a single column looks like one about a row.
+#[test]
+fn a_print_in_a_ghostty_of_one_column_keeps_nothing_waiting() {
+    let mut inline = Inline::new(false, 3, Emulated::Ghostty);
+    inline.write(2);
+    inline.paint(3, None);
+    inline.resize(1, ROWS);
+    for _ in 0..2 {
+        inline.terminal.write_above(&["x".to_owned()], &AtomicBool::new(false)).expect("print");
+        inline.drain();
+        assert!(!inline.terminal.footer_holds_operation());
+    }
+}
