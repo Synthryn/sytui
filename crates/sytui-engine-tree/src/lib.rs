@@ -140,6 +140,7 @@ pub use sytui_engine_text::CacheCounters;
 pub use tree::StyleClassProducer;
 pub use tree::{
     ComputedLength, ComputedValue, Engine, FrameBaseline, StyleClassCapture, StyleMergeProducer,
+    StyleStates,
 };
 
 // For sibling crates only; `sytui-engine` does not re-export these.

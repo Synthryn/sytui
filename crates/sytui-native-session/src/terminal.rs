@@ -309,6 +309,9 @@ const UNMEASURED_SSH_HOLD_MS: u64 = 600;
 /// A page never waits longer than this for the probes.
 const MAX_FIRST_FRAME_HOLD_MS: u64 = 1_500;
 
+/// A plan, the screen row it was lowered for, and what Kitty gets for it.
+type LoweredGraphics = (sytui_engine::GraphicsFramePlan, u16, Arc<sytui_terminal::KittyFramePlan>);
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "the flags vary independently; an enum would add states that cannot occur"
@@ -329,8 +332,7 @@ pub(super) struct NativeTerminal {
     /// The plan last lowered for Kitty and what it was lowered from. One commit asks for the
     /// same lowering three times: the deferral verdict it is composed under, the deferred
     /// count and the write.
-    lowered_graphics:
-        Mutex<Option<(sytui_engine::GraphicsFramePlan, Arc<sytui_terminal::KittyFramePlan>)>>,
+    lowered_graphics: Mutex<Option<LoweredGraphics>>,
     /// What the last lowering read from its large pictures, for the next one to split them by.
     picture_facts: Mutex<sytui_terminal::KittyPictureFacts>,
     /// What [`Self::prepare_graphics_uploads`] computed for the plan it was given, until the

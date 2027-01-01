@@ -346,3 +346,79 @@ void test(
     });
   },
 );
+
+void test(
+  "a click finds the footer's button in a Kitty that got taller",
+  // lint-tests-allow no-timeout-override: drives a real shell and app in a PTY, which a loaded machine starts slowly
+  { skip, timeout: HANG_MS },
+  async (t) => {
+    const taller = 2 * ROWS;
+    const environment = { FOOTER_ROWS: "2", BUTTON: "1", BURST: "1", TERM_PROGRAM: "" };
+    const app = nodePty.spawn(
+      "bash",
+      ["--norc", "--noprofile", "-c", SCRIPT, process.execPath, CHILD],
+      {
+        cols: COLUMNS,
+        rows: ROWS,
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        env: { ...process.env, ...environment, TERM: "xterm-kitty" },
+        name: "xterm-kitty",
+      },
+    );
+    t.after(() => app.kill("SIGKILL"));
+    // Without a scrollback to take lines from, it adds blank rows at the foot as Kitty does.
+    const kitty = new xterm.Terminal({
+      cols: COLUMNS,
+      rows: ROWS,
+      scrollback: 0,
+      allowProposedApi: true,
+      // Kitty tells its size in cells when asked.
+      windowOptions: { getWinSizeChars: true },
+    });
+    kitty.parser.registerCsiHandler({ prefix: ">", final: "q" }, () => {
+      app.write("\u001bP>|kitty(0.51.1)\u001b\\");
+      return true;
+    });
+    let rowsTold = 0;
+    kitty.onData((answer) => {
+      if (answer.startsWith("\u001b[") && answer.endsWith("R")) rowsTold += 1;
+      app.write(answer);
+    });
+    app.onData((chunk) => kitty.write(chunk));
+    const lines = () =>
+      Array.from({ length: kitty.rows }, (_, row) =>
+        kitty.buffer.active.getLine(row).translateToString(true).trimEnd(),
+      );
+    const rowOf = (text) => lines().findIndex((line) => line.startsWith(text));
+    const shows = (text) =>
+      until(
+        t.signal,
+        () => rowOf(text) >= 0,
+        () => lines().join("\n"),
+      );
+    const click = async (clicks) => {
+      const at = `1;${rowOf("clicks ") + 1}`;
+      app.write(`\u001b[<0;${at}M\u001b[<0;${at}m`);
+      await shows(`clicks ${clicks}`);
+    };
+    await shows("clicks 0");
+    await click(1);
+    const resized = new Promise((resolve) => kitty.onResize(resolve));
+    kitty.resize(COLUMNS, taller);
+    await resized;
+    const toldBefore = rowsTold;
+    app.resize(COLUMNS, taller);
+    // The app takes clicks again once it has read where its footer stands, and it reads that answer first.
+    await until(
+      t.signal,
+      () => rowsTold > toldBefore,
+      () => lines().join("\n"),
+    );
+    await click(2);
+    assert.ok(rowOf("clicks ") < taller - 1, `above the foot: ${lines().join("\n")}`);
+    process.kill(Number(/pid (\d+)/.exec(lines()[rowOf("footer 0 pid")])[1]), "SIGUSR2");
+    await shows("burst 0");
+    await click(3);
+    assert.ok(rowOf("clicks ") < taller - 1, `above the foot: ${lines().join("\n")}`);
+  },
+);

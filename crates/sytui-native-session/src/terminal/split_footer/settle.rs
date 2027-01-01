@@ -157,6 +157,19 @@ impl SplitFooter {
             && (self.since.shortest < rows || !self.at_bottom)
     }
 
+    /// Whether Kitty has joined rows on a screen of `columns`, and has blank ones for them at its foot. How many
+    /// is not known.
+    fn has_joined_rows(&self, columns: u16) -> bool {
+        self.reflow == Reflow::Kitty && self.since.narrowest < columns
+    }
+
+    /// Whether the next write puts the footer at the foot of a screen of `size` that it does not stand on.
+    pub(super) fn goes_to_the_foot(&self, (columns, rows): (u16, u16)) -> bool {
+        self.stays_at_the_foot()
+            && !self.stays_under_the_lines(rows)
+            && !self.has_joined_rows(columns)
+    }
+
     /// Whether no screen since the footer was placed was too short for all its rows, wrapped ones too.
     fn was_shown_whole(&self, old_rows: u16) -> bool {
         self.reflowed(self.height(old_rows), self.since.narrowest) <= self.since.shortest
@@ -236,9 +249,8 @@ impl SplitFooter {
                     .saturating_add(most)
                     .saturating_sub(height);
                 let at_foot = self.stays_at_the_foot() && !self.stays_under_the_lines(rows);
-                // How many rows a wider Kitty has joined, and has blank ones for at its foot, is not known.
-                let joined = self.reflow == Reflow::Kitty && self.since.narrowest < columns;
-                let bottom = at_foot && !joined;
+                let joined = self.has_joined_rows(columns);
+                let bottom = self.goes_to_the_foot(size);
                 // Nor how many a wider `WezTerm` has, which joins the lines above the footer too.
                 if joined || (self.reflow == Reflow::WezTerm && self.since.narrowest < columns) {
                     self.below = None;
@@ -305,6 +317,7 @@ impl SplitFooter {
         }
         self.painted.clear();
         self.place(size);
+        self.ask_top(out);
         printed
     }
 

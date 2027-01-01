@@ -65,7 +65,8 @@ On plain cells `default` and `large` differ only in the space beside the words.
 
 For content of more than one line, such as a name with its path under it, give a `Button`
 `className="h-auto"`. With one line it keeps the height of its size; with more it grows by their
-rows and keeps the space above and below even.
+rows and keeps the space above and below even. A `className` function does the same when it keeps
+`defaultClassName`.
 
 A `Toolbar` or a `TabList` can give its size to everything inside it; a control's own `size` wins:
 

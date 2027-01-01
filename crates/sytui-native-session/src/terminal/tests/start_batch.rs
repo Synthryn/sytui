@@ -224,3 +224,20 @@ fn a_terminal_without_a_name_is_asked_for_its_whole_proof_in_one_write_after_a_r
         assert!(written.contains(question), "{question:?}: {written:?}");
     }
 }
+
+/// The footer of a Ghostty asks for the cursor in the last corner while the start still asks where it is.
+#[test]
+fn a_footer_that_asks_for_its_size_leaves_the_start_its_answer() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal
+        .enable_split_footer(super::super::SplitFooterSettings { rows: 3, ..Default::default() });
+    crate::terminal::split_footer::tests::answer(&mut terminal, "ghostty 1.2.3");
+    let challenge = terminal.cursor_probe.as_ref().expect("cursor probe").challenge();
+    terminal
+        .write_above(&["item".to_owned()], &std::sync::atomic::AtomicBool::new(false))
+        .expect("print");
+    assert!(terminal.footer_holds_operation(), "the footer has asked");
+    let answer = csi_reply(&terminal, "R", &challenge.reply_payload());
+    terminal.observe_probe_record(&answer).expect("answer");
+    assert!(terminal.has_current_cursor_proof());
+}

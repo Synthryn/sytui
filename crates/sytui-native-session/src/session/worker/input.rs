@@ -108,7 +108,7 @@ pub(crate) fn execute_input(
         ProtocolSemanticEvent::Focus { target, .. } => *target,
         _ => None,
     });
-    localize_pointer(runtime.terminal.pointer_row_offset(), &mut pending);
+    localize_pointer(runtime.terminal.top_row(), &mut pending);
     let offset = pending.cell_offset();
     if !pending.off_view
         && let Some(event) = pending.protocol_event.as_mut()

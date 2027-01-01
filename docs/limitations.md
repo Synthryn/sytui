@@ -115,10 +115,9 @@ or 11 columns. Without a reported size a column is 8.
   lines and leaves the cursor in the first column lost lines in 20 of 20 runs between 79 and 50
   columns (234 of 2,400), and none with its cursor behind a prompt (WezTerm
   20240203-110809-5046fc22). Inline, SyTUI rests elsewhere, and from the foot of the screen it finds its
-  way back to a text cursor in the first column. With `advanced.footerAnchor: "cursor"` or
-  `advanced.resizeScrollback: "rebuild"` the footer can stand higher up, and there a line can still be lost
-  while the text cursor is in the first column, as in an empty field with nothing before it. Put a prompt
-  or a space before the field.
+  way back to a text cursor in the first column. With `advanced.footerAnchor: "cursor"` the footer can
+  stand higher up, and there a line can still be lost while the text cursor is in the first column, as in
+  an empty field with nothing before it. Put a prompt or a space before the field.
 - **WezTerm, Kitty and Ghostty.** After a resize right behind a print, rows of the old footer can stay
   above the new one. They are more with a footer that is taller than the window, and on a busy machine.
   Where the window changes its size again before the app has heard of the last change, a printed line can
@@ -145,6 +144,9 @@ or 11 columns. Without a reported size a column is 8.
   held: pipe it, or run the program inside `useApp().withTerminal`.
 - **Inline apps in tmux over a slow connection.** After a pane changes size, a key can take one round
   trip to tmux longer to show, because the next write waits until tmux has said where the footer is.
+- **Inline apps in WezTerm over a slow connection.** Each key that changes the footer sends the whole footer,
+  about 1,400 bytes with 12 rows of 79 columns instead of about 70, because SyTUI can then find its place
+  after a resize it has not been told of.
 - **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
   terminal's own selection, copy, links, scrollback search and screen reader, and tmux copy mode, do
   not see it. `SYTUI_RENDERER=cell` draws all of it as terminal text, and `SYTUI_SCREEN_READER=1`

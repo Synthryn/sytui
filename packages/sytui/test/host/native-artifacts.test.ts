@@ -235,7 +235,7 @@ describe("native artifact release matrix", () => {
           producer: {
             image:
               "ghcr.io/rust-cross/rust-musl-cross@sha256:df3a237bd30b35c63398598d15165bf7ff7a32c263fac6227f727256a274fabb",
-            closureSha256: "3ea3c580a132e375f45aa6cbc1663e6df917a1a69cfbc456b8b3f8aacf9b187b",
+            closureSha256: "32e898991da23897e3f8254309b675f14b1ec23e144e6b5431dde9bc1545a877",
             driver: "bin/aarch64-unknown-linux-musl-gcc",
           },
           dynamicDependencies: ["libgcc_s.so.1", "libc.so"],
@@ -245,7 +245,7 @@ describe("native artifact release matrix", () => {
           producer: {
             image:
               "ghcr.io/rust-cross/rust-musl-cross@sha256:fb7229c2a7dd84957e3a46f8bec7d01c4ec7c295ad159606623093a0a9286253",
-            closureSha256: "9c3fcac483d814152aca1db0e0ece70803a5b106888af81e24c8ec2ce86947a2",
+            closureSha256: "ec4f397f637f399403be88943d891598ac99c0655c718dfe3186ea6515a65e9a",
             driver: "bin/x86_64-unknown-linux-musl-gcc",
           },
           dynamicDependencies: ["libgcc_s.so.1", "libc.so"],
