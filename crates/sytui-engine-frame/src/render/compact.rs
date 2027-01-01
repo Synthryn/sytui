@@ -385,8 +385,7 @@ pub fn ansi_text_color(value: &str) -> Option<AnsiColor> {
 /// Parse a CSS color string into a compact color, or `None` when unrecognised.
 pub fn compact_color(value: &str) -> Option<CompactColor> {
     let normalized = value.to_ascii_lowercase();
-    let sixteen =
-        normalized.strip_prefix("ansi16:").or_else(|| normalized.strip_prefix("ansi16-"));
+    let sixteen = normalized.strip_prefix("ansi16:").or_else(|| normalized.strip_prefix("ansi16-"));
     if let Some(index) = sixteen.and_then(|index| index.parse::<u8>().ok()) {
         return (index < 16).then_some(CompactColor::Ansi16(index));
     }
