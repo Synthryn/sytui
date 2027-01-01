@@ -47,7 +47,7 @@ const MIN_MERGED_READ_BYTES = 64;
  */
 const READ_HANDLING_BUDGET_MS = 100;
 /** So often an app whose input is held still shows a frame: the held input may never end. */
-const HELD_FRAME_MS = 1_000;
+const HELD_FRAME_MS = 250;
 const ESCAPE = 0x1b;
 const PASTE_START = Buffer.from("\u001b[200~");
 const PASTE_END = Buffer.from("\u001b[201~");
