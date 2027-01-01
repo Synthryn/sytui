@@ -203,9 +203,10 @@ impl SplitFooter {
         self.settle_over(out, size, &[]);
     }
 
-    /// As [`Self::settle`], with `lines` printed where the old footer started if it goes to the foot of the
-    /// screen in a terminal that tells its rows; whether they were. Rows the old footer was wrapped to are
-    /// then between them and the new one, where later prints go, and not above them for good.
+    /// As [`Self::settle`], with `lines` printed where the old footer started if that is known in a terminal
+    /// that tells its rows, and it goes to the foot of the screen or the terminal is Ghostty; whether they
+    /// were. Rows the old footer was wrapped to are then between them and the new one, where later prints
+    /// go, and not above them for good.
     pub(super) fn settle_over(
         &mut self,
         out: &mut Vec<u8>,
@@ -297,6 +298,13 @@ impl SplitFooter {
                         self.doubt_blank_rows();
                         if was_at_bottom {
                             self.doubt_reach(old_rows);
+                        }
+                        if whole && !lines.is_empty() && self.reflow == Reflow::Ghostty {
+                            // On a screen that is as short again and has not told, rows made for the footer
+                            // first would go into the scrollback, blank, to make room for the lines.
+                            bytes::print_lines(out, lines, &self.background, false);
+                            self.pass_blank_rows();
+                            printed = true;
                         }
                     }
                 } else if at_foot && was_at_bottom && found {

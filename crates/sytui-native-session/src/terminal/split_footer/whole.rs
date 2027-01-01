@@ -434,6 +434,13 @@ impl SplitFooter {
                 self.check.note_new_rows();
             }
             self.pushed = lines.iter().map(|line| bytes::screen_rows(line, size.0)).sum();
+            if !self.at_bottom {
+                // The footer stands below them, that much nearer to the foot.
+                let rows = u16::try_from(self.pushed).unwrap_or(u16::MAX);
+                self.below = self.below.map(|below| below.saturating_sub(rows));
+                self.slack = self.slack.saturating_sub(rows);
+                self.at_bottom = self.pushed >= usize::from(size.1 - self.height(size.1));
+            }
             out.extend_from_slice(RESET);
         }
         goes
