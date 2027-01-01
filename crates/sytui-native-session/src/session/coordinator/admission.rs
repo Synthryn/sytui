@@ -384,7 +384,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the witness is malformed, the session or
-    /// worker is unavailable, output recovery is pending, or the work queue is full.
+    /// worker is unavailable, or output recovery is pending. A full queue takes it: the next
+    /// frame names this route, and one that the session does not know ends the app.
     pub fn bind_host_route_witness_handle(
         &self,
         witness: Option<NativeHostRouteWitness>,
@@ -405,9 +406,6 @@ impl NativeSession {
             state.ensure_output_synchronized()?;
             if state.host_route_witness == witness {
                 return Ok(false);
-            }
-            if state.pending_work_len() >= state.event_limit {
-                return Err(BindingError::invalid_state(QUEUE_FULL_REFUSAL));
             }
 
             let route_generation =
