@@ -121,6 +121,8 @@ pub struct EngineState {
     handles: Option<HandleArena>,
     detached: BTreeSet<NodeId>,
     hit_test: HitTestIndex,
+    /// Nodes the running batch took out of the tree and `hit_test` still holds.
+    unhittable: Vec<NodeId>,
     intrinsic_measurements: IntrinsicMeasurementCache,
     layout_cache: LayoutCache,
     pending_scroll_intents: BTreeSet<LayoutScrollIntent>,
@@ -162,6 +164,8 @@ pub struct EngineState {
     scroll_origins: BTreeMap<(NodeId, u64, crate::ScrollAxis), u32>,
     /// Nodes that ever carried `scrollId` or `scrollThumbFor`; entries of deleted or changed nodes are skipped.
     scroll_links: BTreeSet<NodeId>,
+    /// The nodes that carry `data-exiting`.
+    exiting: BTreeSet<NodeId>,
     #[cfg(feature = "unsent-mutations")]
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,

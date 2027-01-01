@@ -237,6 +237,10 @@ impl EngineState {
         let Some(transaction) = commit else {
             return Err(EngineError::invalid_input("mutation batch is missing commit"));
         };
+        // One pass over the regions for the whole batch, however many nodes it took out.
+        if !self.unhittable.is_empty() {
+            self.hit_test.remove_nodes(&std::mem::take(&mut self.unhittable).into_iter().collect());
+        }
         self.refresh_after_batch(pending_dirty, budget, style_parameter_changed)?;
         self.finish_style_capture(transaction);
         self.last_transaction = Some(transaction);

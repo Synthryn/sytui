@@ -13,6 +13,9 @@ use super::{
 use crate::SpacingRounding;
 use sytui_protocol::BoundedText;
 
+/// Marks a node that plays its last transitions before the host removes it.
+const PROPERTY_EXITING: &str = "data-exiting";
+
 impl EngineState {
     pub(in super::super) fn apply_operation(
         &mut self,
@@ -278,6 +281,9 @@ impl EngineState {
         }
         node.properties.insert(name.to_owned(), value.clone());
         node.remask();
+        if name == PROPERTY_EXITING {
+            self.exiting.insert(id);
+        }
         Ok(true)
     }
 
@@ -292,6 +298,9 @@ impl EngineState {
             self.node_mut(id).ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         let removed = node.properties.remove(name).is_some();
         node.remask();
+        if name == PROPERTY_EXITING {
+            self.exiting.remove(&id);
+        }
         Ok(removed)
     }
 

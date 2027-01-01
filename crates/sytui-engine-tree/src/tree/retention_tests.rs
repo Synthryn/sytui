@@ -1,9 +1,11 @@
+use sytui_engine_core::take_visits;
+use sytui_engine_layout::InteractionRect;
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
     NodeId, SessionId, TransactionId,
 };
 
-use crate::{Engine, LayoutViewport};
+use crate::{Engine, HitRegion, LayoutViewport};
 
 fn handle(node: u64) -> HostHandle {
     HostHandle::new(
@@ -90,4 +92,30 @@ fn mounting_and_deleting_subtrees_returns_engine_state_to_baseline() {
         // Debug dumps embed ids, so allow digit-width drift but not per-cycle growth.
         assert!(*now <= before + before / 20 + 16, "{name} grew: {before} -> {now}");
     }
+}
+
+#[test]
+fn nodes_removed_in_one_batch_leave_the_hit_regions_in_one_pass() {
+    let mut engine = Engine::new();
+    let mut transaction = 0;
+    let children = (2..=41).map(handle).collect::<Vec<_>>();
+    let mut operations = vec![Mutation::CreateRoot { handle: handle(1) }];
+    operations.extend(
+        children.iter().map(|child| Mutation::CreateView { handle: *child, parent: handle(1) }),
+    );
+    apply(&mut engine, &mut transaction, operations);
+    let regions = children
+        .iter()
+        .map(|child| HitRegion::new(*child, *child, InteractionRect::new(0, 0, 1, 1)))
+        .collect();
+    engine.replace_hit_regions_owned(regions).expect("regions");
+
+    let (gone, kept) = children.split_at(30);
+    let removed = gone.iter().map(|child| Mutation::Remove { parent: handle(1), child: *child });
+    let _earlier = take_visits();
+    apply(&mut engine, &mut transaction, removed.collect());
+    assert_eq!(take_visits().hit_regions, children.len());
+    let held = engine.hit_test_snapshot();
+    let left = (0..held.region_count()).filter_map(|index| held.region(index));
+    assert_eq!(left.map(|region| region.target).collect::<Vec<_>>(), kept);
 }

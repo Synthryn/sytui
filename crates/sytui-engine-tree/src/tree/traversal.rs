@@ -250,7 +250,7 @@ impl EngineState {
         }
         let mut subtree = Vec::new();
         self.collect_subtree(child_id, &mut subtree)?;
-        self.hit_test.remove_nodes(&subtree);
+        self.unhittable.extend(subtree);
         self.node_mut(parent_id)
             .ok_or_else(|| EngineError::internal("validated parent disappeared"))?
             .children
@@ -283,12 +283,13 @@ impl EngineState {
         self.detached.remove(&id);
         let mut subtree = Vec::new();
         self.collect_subtree(id, &mut subtree)?;
-        self.hit_test.remove_nodes(&subtree);
+        self.unhittable.extend_from_slice(&subtree);
         for child in subtree.iter().rev() {
             let node = self
                 .nodes
                 .remove(child)
                 .ok_or_else(|| EngineError::internal("retained subtree node disappeared"))?;
+            self.exiting.remove(child);
             let bytes = if budget.is_some() {
                 super::rich_residency::rich_node_bytes(&node, crate::RichStyleMeasure::Resident)?
             } else {
