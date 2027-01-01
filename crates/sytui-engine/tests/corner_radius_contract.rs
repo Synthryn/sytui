@@ -351,7 +351,7 @@ fn a_radial_size_covers_the_same_cells_as_its_pixels() {
 #[test]
 fn a_shadow_covers_the_same_cells_as_its_pixels() {
     let blue = StylePaintColor::Rgba { red: 0, green: 0, blue: 255, alpha: 255 };
-    let shadow = StyleShadowValue::new(28, 32, 0, 0, blue).expect("shadow");
+    let shadow = StyleShadowValue::new(30, 32, 0, 0, blue).expect("shadow");
     let [drawn, shown] = blue_cells(&[
         ("position", text("absolute")),
         ("top", PropertyValue::Integer(1)),
