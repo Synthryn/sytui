@@ -50,10 +50,6 @@ struct NativeTerminalControlTask {
 }
 
 impl NativeTerminalControlTask {
-    fn admit_sequence_write(session: &CoreNativeSession, sequence: &[u8]) -> Self {
-        Self { completion: session.write_terminal_sequence_handle(sequence) }
-    }
-
     fn admit_mode_replay(session: &CoreNativeSession, resized: bool) -> Self {
         Self { completion: session.replay_terminal_modes_handle(resized) }
     }
@@ -491,13 +487,19 @@ impl NativeSession {
     /// notification already wrapped for the terminal's route, on the worker that
     /// writes frames, so it never interleaves with one. The promise resolves after
     /// the sequence is written; terminals send no acceptance reply.
+    ///
+    /// # Errors
+    ///
+    /// Throws when the session does not take the sequence, so the caller knows at once whether
+    /// what it writes next would overtake it.
     #[napi(catch_unwind)]
     pub fn write_terminal_sequence<'env>(
         &self,
         env: &'env Env,
         sequence: Buffer,
     ) -> napi::Result<Object<'env>> {
-        self.settle(env, NativeTerminalControlTask::admit_sequence_write(&self.inner, &sequence))
+        let completion = self.inner.write_terminal_sequence_handle(&sequence)?;
+        self.settle(env, NativeTerminalControlTask { completion: Ok(completion) })
     }
 
     /// Restores the terminal modes this session owns for job-control suspend and returns once

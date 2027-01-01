@@ -54,6 +54,29 @@ describe("native backpressure limit", () => {
     expect(operation).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for room that a promise refuses as it does for a thrown refusal", async () => {
+    const admit = failingFirst(2, QUEUE_FULL, "admitted");
+    const operation = vi.fn<() => Promise<string>>(() => Promise.resolve().then(admit));
+    expect(await retryWhileNativeBackpressured(operation)).toBe("admitted");
+    expect(operation).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not count the time in which the app itself was busy", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
+    try {
+      const admit = failingFirst(3, QUEUE_FULL, "admitted");
+      const waiting = retryWhileNativeBackpressured(() => {
+        // Work that holds the event loop for longer than the whole limit.
+        vi.advanceTimersByTime(11_000);
+        return admit();
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await waiting).toBe("admitted");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("waits past the limit while work completes, then fails once the worker stalls", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
     try {

@@ -406,6 +406,24 @@ impl SessionState {
         Ok((pending, queued))
     }
 
+    /// Like [`Self::checked_pending_work_with_rich`] for work the queue byte bound must not refuse:
+    /// the one commit that recovers the output, which the queue drains behind, and a suspend or
+    /// resume, whose caller waits for it. The resident limit still applies.
+    pub(crate) fn checked_exempt_work(
+        &self,
+        additional: usize,
+        rich: usize,
+    ) -> BindingResult<(usize, usize)> {
+        let pending = self.pending_work_bytes.checked_add(additional).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?;
+        let queued = self.rich_queued_bytes.checked_add(rich).ok_or_else(|| {
+            BindingError::internal("native rich queued-byte accounting overflowed")
+        })?;
+        self.ensure_pending_residency(pending, queued, self.rich_execution_bytes, true)?;
+        Ok((pending, queued))
+    }
+
     /// Visits each distinct context shared by queued, in-flight and completed input.
     fn for_each_input_context(&self, mut visit: impl FnMut(&Arc<CommitContext>, usize)) {
         let mut seen: Vec<*const CommitContext> = Vec::new();
