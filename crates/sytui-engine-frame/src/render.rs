@@ -271,6 +271,9 @@ pub struct AnsiEncodeOptions {
     /// The page's own background. A complete frame names it right after it clears the screen, for
     /// whoever writes rows beside the frame.
     pub canvas: Option<AnsiColor>,
+    /// Whether the terminal fits text into a stated number of cells (OSC 66 with `w=`). Letters
+    /// joined into one cluster are then sent with their width, which not every terminal counts alike.
+    pub states_widths: bool,
     /// Maximum encoded bytes admitted for this operation.
     pub maximum_bytes: usize,
 }
@@ -317,6 +320,7 @@ impl Default for AnsiEncodeOptions {
             scroll_grid: None,
             own_background: None,
             canvas: None,
+            states_widths: false,
             maximum_bytes: crate::MAX_TEXT_BUFFER_BYTES,
         }
     }

@@ -364,6 +364,18 @@ fn a_wide_cluster_a_terminal_may_draw_narrow_is_written_over_its_background() {
     assert!(!ideograph.contains("  "), "{ideograph:?}");
 }
 
+#[test]
+fn joined_letters_are_sent_with_their_width_to_a_terminal_that_takes_it() {
+    let encode = |states_widths: bool, text: &str| {
+        let options = AnsiEncodeOptions { states_widths, ..AnsiEncodeOptions::default() };
+        wire(None, screen(&[text.to_owned()], 6, TextStyle::default()), options)
+    };
+    let conjunct = "\u{1781}\u{17d2}\u{1798}\u{17c2}";
+    assert!(encode(true, conjunct).contains(&format!("\x1b]66;w=2;{conjunct}\x1b\\")));
+    assert!(!encode(false, conjunct).contains("\x1b]66"));
+    assert!(!encode(true, "a\u{301}\u{4e16}b").contains("\x1b]66"), "no terminal doubts these");
+}
+
 fn sixteen(text: &str, foreground: CompactColor, background: CompactColor) -> String {
     let style = compact_style_from_parts(None, foreground, background);
     let mut options = AnsiEncodeOptions::default();
