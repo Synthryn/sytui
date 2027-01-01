@@ -426,6 +426,9 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Layout, CSS and colours
 
+- Gradient stops take `px`, `rem` and `calc()`, also in repeating gradients. Before, such a gradient was not drawn.
+- Colour transitions mix in Oklab, as browsers do with Tailwind's palette: red to green passes through orange instead of olive.
+- On cells, a ring or outline keeps its place while an end of its box is scrolled out of view.
 - Hand-written CSS: layer order, selector lists, `:root`, `:host` and `html` variables, `@import "tailwindcss"`, `@layer` with class rules in `@media`, `@supports` and `@container`, nested rules, shadcn HSL triplets; one unusable rule no longer drops the others, errors name `tailwind.theme`, and strict mode accepts classes naming `svg`.
 - Layout: no stale sizes after changes, percentage offsets and `calc()` resolve, rows fit `flex-1` items, reversed rows keep their places, a menu escapes clipping, fixed boxes stay put, overflow and long lines can be scrolled to, and a change lays out like a fresh draw.
 - Styles: `whitespace-nowrap`, `break-all`, truncation and clamping with inline boxes, `normal-case`, `not-italic` and `break-normal` overrides, negative scale reported as unsupported, `group-hover:focus:` accepted, `color: inherit` without a warning, inline styles read theme variables, and warnings name the class string.
