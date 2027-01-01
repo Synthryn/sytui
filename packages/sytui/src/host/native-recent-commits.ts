@@ -39,7 +39,10 @@ export class NativeRecentCommits {
       transaction: BigInt(transaction),
       focus,
       control: focusedControl(focus, artifacts, evidence),
-      commands: focus === null ? unfocusedRouting(artifacts) : focusedCommands(focus, artifacts),
+      commands:
+        focus === null || artifacts === null
+          ? unfocusedRouting(artifacts)
+          : focusedCommands(focus, artifacts, evidence),
       frame: { artifacts, evidence },
     });
     if (this.#entries.length > MAX_RECENT_COMMITS) this.#entries.shift();
@@ -73,13 +76,14 @@ export class NativeRecentCommits {
   ): boolean {
     if (artifacts === null || evidence === null) return false;
     const frame = this.#shown(commit)?.frame;
-    if (frame === undefined) return false;
+    if (frame === undefined || frame.artifacts === null) return false;
+    const shown = frame.artifacts;
     return nodes.every((node) => {
-      const control = focusedControl(node, frame.artifacts, frame.evidence);
+      const control = focusedControl(node, shown, frame.evidence);
       return (
         control !== null &&
         control === focusedControl(node, artifacts, evidence) &&
-        focusedCommands(node, frame.artifacts) === focusedCommands(node, artifacts)
+        focusedCommands(node, shown, frame.evidence) === focusedCommands(node, artifacts, evidence)
       );
     });
   }
@@ -105,7 +109,7 @@ export class NativeRecentCommits {
     if (earlier.control === null) return false;
     if (earlier.control !== focusedControl(focus, artifacts, evidence)) return false;
     if (insertion && isFocusedTextInput(artifacts, focus)) return true;
-    return earlier.commands === focusedCommands(focus, artifacts);
+    return earlier.commands === focusedCommands(focus, artifacts, evidence);
   }
 
   /** Records that a key admitted under `admission` reached its handler. */
@@ -146,6 +150,29 @@ function commitKey(commit: NativeCommitKey): string {
   return `${commit.transaction}/${commit.sceneRevision}/${commit.rootEpoch}`;
 }
 
+/** What was read of single nodes in a snapshot, which never changes: a new frame brings a new one. */
+interface KnownNodes {
+  readonly evidence: NativeIdentityIndex;
+  readonly controls: Map<bigint, string | null>;
+  readonly commands: Map<bigint, string>;
+}
+
+// Each event of a read asks several times about the same few nodes, and each answer takes a
+// search through all nodes and commands of two frames.
+const knownNodes = new WeakMap<InputInteractionArtifactSnapshot, KnownNodes>();
+
+function knownNodesOf(
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeIdentityIndex,
+): KnownNodes {
+  let known = knownNodes.get(artifacts);
+  if (known?.evidence !== evidence) {
+    known = { evidence, controls: new Map(), commands: new Map() };
+    knownNodes.set(artifacts, known);
+  }
+  return known;
+}
+
 // The focused control is the same one only if its native generation, its target flags and
 // the focus scopes containing it are unchanged; streamed content adds and moves other nodes
 // every frame, so the rest of the scene is deliberately not compared.
@@ -155,6 +182,20 @@ function focusedControl(
   evidence: NativeIdentityIndex,
 ): string | null {
   if (focus === null || artifacts === null) return null;
+  const { controls } = knownNodesOf(artifacts, evidence);
+  let control = controls.get(focus);
+  if (control === undefined) {
+    control = readControl(focus, artifacts, evidence);
+    controls.set(focus, control);
+  }
+  return control;
+}
+
+function readControl(
+  focus: bigint,
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeIdentityIndex,
+): string | null {
   const identity = evidence.byNode.get(focus.toString(10));
   const target = artifacts.targets.find((candidate) => candidate.nodeId === focus);
   if (identity === undefined || target === undefined) return null;
@@ -169,10 +210,20 @@ function focusedControl(
 // A key does the same thing only if the commands targeting the focused control and every
 // binding that can act on it (eligibility, routes and predicates included) are unchanged.
 function focusedCommands(
-  focus: bigint | null,
-  artifacts: InputInteractionArtifactSnapshot | null,
-): string | null {
-  if (focus === null || artifacts === null) return null;
+  focus: bigint,
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeIdentityIndex,
+): string {
+  const { commands } = knownNodesOf(artifacts, evidence);
+  let acting = commands.get(focus);
+  if (acting === undefined) {
+    acting = readCommands(focus, artifacts);
+    commands.set(focus, acting);
+  }
+  return acting;
+}
+
+function readCommands(focus: bigint, artifacts: InputInteractionArtifactSnapshot): string {
   return digest([
     (artifacts.commandTargets ?? []).filter((command) => command.nodeId === focus),
     artifacts.bindings.filter(
