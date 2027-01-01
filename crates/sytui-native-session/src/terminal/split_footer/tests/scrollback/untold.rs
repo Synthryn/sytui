@@ -329,6 +329,61 @@ fn a_ghostty_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
     }
 }
 
+/// Kitty gets shorter at any place in a write. The footer's rows are taken back from its scrollback afterwards,
+/// and no printed line with them.
+#[test]
+fn a_kitty_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
+    for (print, was_short) in [(false, false), (false, true), (true, false), (true, true)] {
+        for (height, caret) in [(9, None), (9, Some(4)), (6, None), (3, Some(0))] {
+            for (rows, more) in [(8, 1), (5, 1), (5, 4), (3, 0)] {
+                let mut part = 0;
+                loop {
+                    let mut inline = Inline::new(false, 3, Emulated::Kitty);
+                    inline.write(12);
+                    inline.set_rows(height);
+                    inline.paint(height, caret);
+                    if was_short {
+                        // The rows it adds are blank and below the footer.
+                        inline.resize(COLUMNS, 5);
+                        inline.paint(height.min(5), None);
+                        inline.resize(COLUMNS, ROWS);
+                        inline.paint(height, caret);
+                        inline.write(2);
+                        inline.paint(height, caret);
+                    }
+                    let bytes = if print {
+                        let lines = [inline.line("item"), inline.line("item")];
+                        let cancel = AtomicBool::new(false);
+                        inline.terminal.write_above(&lines, &cancel).expect("write above");
+                        inline.terminal.take_output(usize::MAX).expect("output")
+                    } else {
+                        inline.frame(height, caret)
+                    };
+                    if part > bytes.len() {
+                        break;
+                    }
+                    let (head, tail) = bytes.split_at(part);
+                    inline.screen.apply(head);
+                    inline.screen.resize(COLUMNS, rows);
+                    inline.read(tail);
+                    inline.paint(height, caret);
+                    inline.write(more);
+                    inline.resize(COLUMNS, rows);
+                    inline.write(1);
+                    inline.paint(height.min(rows), None);
+                    inline.write(1);
+                    let at = format!(
+                        "print {print}, was short {was_short}, {height} rows, caret {caret:?}, {part} bytes \
+                         read at {rows}, {more} lines"
+                    );
+                    assert_eq!(names(&inline.screen), inline.written, "{at}");
+                    part += tail.first().map_or(1, |_| bytes::token_length(tail).min(9));
+                }
+            }
+        }
+    }
+}
+
 /// Frames of pictures leave the footer's rows blank. Those the app sends before it hears of a shorter
 /// screen push no more rows into the scrollback than Ghostty did.
 #[test]
