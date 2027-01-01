@@ -4,14 +4,15 @@ use crate::terminal::split_footer::asked::NOTICE_MS;
 use std::fmt::Write as _;
 use std::sync::atomic::AtomicBool;
 
-use sytui_terminal::{TerminalIoError, TerminalSize};
+use sytui_terminal::TerminalIoError;
 
 use super::super::bytes::PaintedRow;
 use super::screen::{Emulated, Screen};
-use super::{SplitFooterSettings, answer, answer_alternate_screen, footer_of};
+use super::{SplitFooterSettings, answer, answer_alternate_screen, footer_of, tell_device};
 use crate::terminal::{NativeTerminal, NativeTerminalBackend};
 
 mod cuts;
+mod joins;
 mod leaving;
 mod overlay;
 mod probes;
@@ -19,6 +20,7 @@ mod random;
 mod rebuilt;
 mod refusals;
 mod resizes;
+mod short_again;
 mod streams;
 mod together;
 mod torn;
@@ -265,16 +267,8 @@ impl Inline {
     /// The terminal changes size; the app has not heard of it yet.
     fn reshape(&mut self, columns: u16, rows: u16) {
         self.rest();
-        self.tell_device(columns, rows);
+        tell_device(&self.terminal, columns, rows);
         self.screen.resize(columns, rows);
-    }
-
-    /// The app's terminal device has the size; the session has not heard of it yet.
-    fn tell_device(&mut self, columns: u16, rows: u16) {
-        let NativeTerminalBackend::Injected { platform, .. } = &self.terminal.backend else {
-            panic!("an injected terminal");
-        };
-        platform.set_size(TerminalSize::new(columns, rows)).expect("size");
     }
 
     /// Time goes by after the last write, if the app has heard of the size the screen has.

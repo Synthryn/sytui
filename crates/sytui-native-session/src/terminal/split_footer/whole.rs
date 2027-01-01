@@ -38,12 +38,15 @@ struct Text<'a> {
     caret: Option<Cell>,
     lead: Vec<u8>,
     at: Cell,
+    /// Where its row starts in `out`.
+    start: usize,
     /// Where the frame goes on.
     to: Cell,
     background: &'a [u8],
     style: Vec<u8>,
     columns: u16,
     reflow: Reflow,
+    one_step: bool,
     /// Written on a row that has to hold something.
     mark: &'static str,
 }
@@ -80,6 +83,15 @@ impl Text<'_> {
         if self.mark == " " {
             self.fill(1);
         }
+        if self.one_step && self.at.column > self.columns / MOST_NARROWED {
+            // A Kitty that gets just as narrow as what it has read of a row puts the cursor on its last character,
+            // for the next to go over, and the way up would be a cell too long. It does not in a row
+            // that has all its cells already.
+            let mut blanks = b"\x1b[?7l ".to_vec();
+            csi(&mut blanks, u32::from(self.at.column - 1), 'b');
+            blanks.extend_from_slice(b"\x1b[?7h\r");
+            self.out.splice(self.start..self.start, blanks);
+        }
     }
 
     /// Go on to where the frame does, over blank cells and new rows. None where that is further up.
@@ -93,6 +105,9 @@ impl Text<'_> {
         }
         let background = self.background;
         let plain = self.style.is_empty() && background.is_empty();
+        // One step down from a row's end: if Kitty got narrower between two, the next row would be that row's own
+        // second part, and the footer would have fewer rows than the way up counts.
+        let one_step = self.one_step;
         if !plain {
             self.pass(RESET);
             self.pass(background);
@@ -112,10 +127,10 @@ impl Text<'_> {
             if fits {
                 // On a screen that has become too short for the footer, a line feed would scroll its first rows
                 // into the scrollback with each frame.
-                self.out.extend_from_slice(b"\r\x1b[B");
+                self.out.extend_from_slice(if one_step { bytes::NEXT_ROW } else { b"\r\x1b[B" });
             } else {
                 self.over = &[];
-                self.out.extend_from_slice(b"\r\n");
+                self.out.extend_from_slice(if one_step { bytes::NEXT_LINE } else { b"\r\n" });
             }
             if self.keeps && usize::from(self.at.row) + 2 == self.painted.len() {
                 // Rows of the old footer that were wrapped can be below this one, the last.
@@ -124,6 +139,7 @@ impl Text<'_> {
                 self.out.extend_from_slice(b"\x1b[2K");
             }
             self.at = Cell { row: self.at.row + 1, column: 0 };
+            self.start = self.out.len();
             if self.on_caret_row() {
                 self.lead.clear();
                 self.lead.extend_from_slice(background);
@@ -273,11 +289,13 @@ impl SplitFooter {
             caret: caret.filter(|caret| !clipped && caret.column < size.0),
             lead: Vec::new(),
             at: Cell::default(),
+            start: 0,
             to: Cell::default(),
             background: &self.background,
             style: Vec::new(),
             columns: size.0,
             reflow: self.reflow,
+            one_step: self.is_kitty(),
             mark: if self.reflow == Reflow::WezTerm { "\u{a0}" } else { " " },
         };
         text.lay_out(body)?;
@@ -350,7 +368,7 @@ impl SplitFooter {
         if synchronized {
             out.extend_from_slice(END_SYNCHRONIZED);
         }
-        self.together.shown = Some(Arc::from(frame));
+        self.together.show(Some(Arc::from(frame)));
         true
     }
 
@@ -373,12 +391,12 @@ impl SplitFooter {
         let text = if self.repaint {
             None
         } else {
-            let Some(frame) = self.together.shown.clone() else { return false };
+            let Some(frame) = self.together.latest() else { return false };
             let Some(text) = self.as_text(size, &frame, false) else { return false };
             Some((text.painted, text.caret, text.out, text.lead))
         };
         self.clear_footer(out, size, self.spare);
-        bytes::print_lines(out, lines, &self.background, false);
+        self.print_lines(out, size, lines);
         let left = usize::from(self.spare).saturating_sub(count);
         out.extend(std::iter::repeat_n(b'\n', left));
         self.spare = u16::try_from(left).unwrap_or(u16::MAX);
@@ -434,6 +452,15 @@ impl SplitFooter {
                 self.check.note_new_rows();
             }
             self.pushed = lines.iter().map(|line| bytes::screen_rows(line, size.0)).sum();
+            if !self.at_bottom {
+                // A resize before the next frame leaves it open what is right above the footer, as after any print.
+                self.inserted = self.pushed;
+                // The footer stands below them, that much nearer to the foot.
+                let rows = u16::try_from(self.pushed).unwrap_or(u16::MAX);
+                self.below = self.below.map(|below| below.saturating_sub(rows));
+                self.slack = self.slack.saturating_sub(rows);
+                self.at_bottom = self.pushed >= usize::from(size.1 - self.height(size.1));
+            }
             out.extend_from_slice(RESET);
         }
         goes

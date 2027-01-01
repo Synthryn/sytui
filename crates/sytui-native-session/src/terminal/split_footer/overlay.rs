@@ -195,6 +195,24 @@ impl SplitFooter {
         self.shown = rows.min(screen_rows);
     }
 
+    pub(super) fn set_rows(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
+        let mut out = Vec::new();
+        if self.overlays_at(size, rows) {
+            self.show_overlay(&mut out, size, rows);
+            return out;
+        }
+        let hidden = self.hide_overlay(&mut out, size).is_some();
+        out.extend_from_slice(&self.set_rows_on_main(size, rows));
+        if !hidden {
+            return out;
+        }
+        if !self.stands(size) {
+            // One that had this height before the menu is looked for too: the terminal has moved it.
+            self.settle(&mut out, size);
+        }
+        bytes::one_block(&out)
+    }
+
     /// Show a footer of `rows` rows on the alternate screen, below the last printed lines.
     pub(super) fn show_overlay(&mut self, out: &mut Vec<u8>, size: (u16, u16), rows: u16) {
         out.extend_from_slice(BEGIN_SYNCHRONIZED);
@@ -271,6 +289,7 @@ impl SplitFooter {
             recent: Arc::clone(&self.recent),
             background: std::mem::take(&mut self.background),
             reflow: self.reflow,
+            backspace: self.backspace,
             overlays: self.overlays,
             keys: self.keys,
             drawing: self.drawing,

@@ -324,7 +324,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
 - An app gets keys, pastes, mouse events and resizes while its terminal has stopped reading, so one that turned the interrupt key off and handles Ctrl+C itself can end with `exit()`. Before, they waited until the terminal read again. Not on Windows.
-- A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it.
+- A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it. Behind megabytes of keys and mouse reports, a busy app now sees the key within seconds; before, it could stay in the terminal for a minute. An app under keys or mouse reports without end goes on drawing, and handles those that wait behind a frame faster.
 - While an app closes on a slow terminal, its timers and other work go on. Before, each try to close could hold them up for 100 ms or more.
 - A signal that ends an app whose close takes too long puts the shell's own line mode back.
 - An app started in a terminal that has stopped reading waits for it instead of ending with an error, and Ctrl+C ends it. One that ends while it starts leaves no answers of the terminal in the shell.
@@ -361,8 +361,12 @@ Read this first when updating from 0.1.0-alpha.1:
 - Console output appears complete, in order and at once; of more than 1 MiB waiting for the terminal the oldest lines are dropped and a line says how many. Rows not yet at the terminal are printed on exit.
 - Printed text takes the page's background, a filled footer row no longer colours the rows above it, the caret stays in its field while lines are printed, and C1 controls in captured output are treated as their escape forms.
 - Making a window smaller and back again at once no longer leaves a second footer in the scrollback.
+- A kept footer no longer disappears when the app ends while the window is being resized, and in Ghostty lines printed during a resize have no blank rows between them.
 - With mouse capture on, a click, wheel step or pointer above a split footer no longer ends the app, and presses nothing in the footer. A drag that leaves the footer upwards keeps its selection or slider.
 - A menu that closes, also a small one opened with a key or a click, leaves no blank rows above the prompt in WezTerm, in Ghostty and in tmux before 3.7. Lines printed while it is open no longer clear it, and keys are reported the same way meanwhile.
+- A menu that closes after the window got narrower no longer erases the last printed line.
+- An app stopped with Ctrl+Z right after a print under an open menu goes on with `fg`.
+- With `resizeScrollback: "rebuild"`, lines no longer appear twice after a tmux pane gets narrower while the footer stands above the bottom.
 - An invalid exit code in `<Scrollback mark>` no longer stops later items, and Kitty no longer erases messages marked as prompts on resize.
 
 #### tmux, Rex, Windows, SSH and other terminals

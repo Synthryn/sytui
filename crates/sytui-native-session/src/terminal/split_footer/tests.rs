@@ -1,7 +1,9 @@
 use std::sync::atomic::AtomicBool;
 
+use sytui_terminal::TerminalSize;
+
 use super::SplitFooterSettings;
-use crate::terminal::NativeTerminal;
+use crate::terminal::{NativeTerminal, NativeTerminalBackend};
 
 pub(crate) mod screen;
 mod scrollback;
@@ -20,10 +22,28 @@ fn footer_of(columns: u16, rows: u16, settings: SplitFooterSettings) -> NativeTe
 
 /// Give the terminal's answer to the version question.
 pub(crate) fn answer(terminal: &mut NativeTerminal, version: &str) {
-    let answer = format!("\x1bP>|{version}\x1b\\");
+    let mut answer = format!("\x1bP>|{version}\x1b\\");
+    if let Some(minor) = version.strip_prefix("kitty(0.").and_then(|rest| rest.split('.').next()) {
+        answer = format!("{answer}\x1b[>1;4000;{minor}c");
+    }
     for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
         assert!(terminal.identity.observe(&record), "a version answer");
     }
+}
+
+/// The app's terminal device has the size; the session has not heard of it yet.
+pub(crate) fn tell_device(terminal: &NativeTerminal, columns: u16, rows: u16) {
+    let NativeTerminalBackend::Injected { platform, .. } = &terminal.backend else {
+        panic!("an injected terminal");
+    };
+    platform.set_size(TerminalSize::new(columns, rows)).expect("size");
+}
+
+/// What the end of the session writes for the footer and its pictures.
+pub(crate) fn leave(terminal: &mut NativeTerminal) {
+    let cancel = AtomicBool::new(false);
+    terminal.retire_footer_graphics(&cancel);
+    terminal.leave_split_footer(false, &cancel).expect("exit");
 }
 
 /// Ask tmux for its alternate screen, and give the answer of one that has it.

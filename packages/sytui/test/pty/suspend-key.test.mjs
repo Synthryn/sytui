@@ -260,7 +260,8 @@ for (const mode of ["full-screen", "split-footer"]) {
     async (t) => {
       const args = [join(PTY_ROOT, "suspend-key-app.mjs")];
       if (mode === "split-footer") args.push("--split-footer");
-      const terminal = nodePty.spawn("bash", jobControlShell([process.execPath, ...args]), {
+      const shell = jobControlShell([process.execPath, ...args], { setsLineMode: true });
+      const terminal = nodePty.spawn("bash", shell, {
         cols: 100,
         rows: 30,
         cwd: PTY_ROOT,
@@ -282,7 +283,8 @@ for (const mode of ["full-screen", "split-footer"]) {
         await until(t.signal, () => screen().includes("presses 0"), screen);
         const pid = Number(/pid (\d+)/.exec(screen())[1]);
         terminal.write("z");
-        await until(t.signal, () => stopped(pid), screen);
+        // Until the shell has the terminal, the app is not in the background and would just run on.
+        await until(t.signal, () => stopped(pid) && output.includes("taken"), screen);
         // It runs once this returns. Taking the terminal back, which is the shell's, stops it again.
         process.kill(pid, "SIGCONT");
         await until(t.signal, () => stopped(pid), screen);

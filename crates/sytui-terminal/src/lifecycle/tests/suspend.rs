@@ -29,6 +29,21 @@ fn suspend_resume_preserves_probe_and_output_ownership() {
     session.close().expect("close succeeds");
 }
 
+/// The program the terminal is lent to draws in between, and no frame has to follow the one that opened it.
+#[test]
+fn an_update_that_the_last_write_left_open_is_not_opened_again_by_a_resume() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+    session.write_frame(b"\x1b[?2026hprinted").expect("write");
+    assert!(session.restore_intent().synchronized_output);
+
+    session.suspend().expect("suspend succeeds");
+    session.reacquire().expect("resume succeeds");
+    assert!(!session.restore_intent().synchronized_output);
+    session.close().expect("close succeeds");
+}
+
 #[test]
 fn suspend_resume_reacquires_the_mouse_mode_lease() {
     let mut session =

@@ -33,11 +33,7 @@ impl SplitFooter {
         if let Some((_, old_rows)) = moved {
             self.note_joined_lines(old_rows, size);
         }
-        if let Some((width, room)) = self.joined.take()
-            && self.rewrapped(replaced, width).is_none_or(|rows| rows > usize::from(room))
-        {
-            self.above = self.above.max(Above::LinesFurtherUp);
-        }
+        self.doubt_noted_lines(replaced);
         if !self.stale.is_empty() {
             self.above = self.above.max(Above::LinesFurtherUp);
         }
@@ -86,7 +82,7 @@ impl SplitFooter {
         self.climb_to_replaced(&mut out, replaced, above, columns);
         out.extend_from_slice(b"\x1b[0m");
         self.clear_below(&mut out);
-        bytes::print_lines(&mut out, fresh, &self.background, false);
+        self.print_lines(&mut out, size, fresh);
         let bottom = !self.settings.anchor_cursor;
         // Fewer or shorter rows than before leave blank ones: above a footer that goes back to
         // the foot, under one that stays where the rows end.
@@ -123,6 +119,19 @@ impl SplitFooter {
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(END_SYNCHRONIZED);
         out
+    }
+
+    /// Whether the noted screens had rows for all `replaced` lines. Where not, some are out of reach.
+    fn doubt_noted_lines(&mut self, replaced: &[String]) {
+        let joined = self.joined.take().is_some_and(|(width, room)| {
+            self.rewrapped(replaced, width).is_none_or(|rows| rows > usize::from(room))
+        });
+        let wrapped = self.wrapped.take().is_some_and(|(wide, narrow)| {
+            self.rewrapped(replaced, narrow) > self.rewrapped(replaced, wide)
+        });
+        if joined || wrapped {
+            self.above = self.above.max(Above::LinesFurtherUp);
+        }
     }
 
     /// Go from the footer's top to the start of the `replaced` lines, `above` rows further up for a terminal
