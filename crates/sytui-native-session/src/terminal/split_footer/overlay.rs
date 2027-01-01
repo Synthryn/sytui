@@ -7,12 +7,14 @@
 //! it brings back the main screen, resized as if it had been shown all along. A footer that grows
 //! row by row, as a reply does, stays on the main screen, where its lines can be scrolled to.
 //!
-//! A reply can also grow by a few rows at a time. A growth that small counts as a menu only right after
-//! a key or a click, and it goes to the main screen as soon as it grows on or something is printed.
+//! A reply can also grow by a few rows at a time. A growth that small goes to the main screen as soon as it
+//! grows on. One by so few rows that they may stay blank counts as a menu only right after a key or a
+//! click, and only until something is printed.
 
 use sytui_terminal::{CLEAR_KEYBOARD_FLAGS, SET_KEYBOARD_FLAGS};
 
 use super::bytes::{self, Cell};
+use super::draw::Change;
 use super::place::Reflow;
 use super::{Arc, BEGIN_SYNCHRONIZED, END_SYNCHRONIZED, KittyScrollGuard, SplitFooter};
 
@@ -20,6 +22,8 @@ use super::{Arc, BEGIN_SYNCHRONIZED, END_SYNCHRONIZED, KittyScrollGuard, SplitFo
 const LEAST_GROWTH: u16 = 5;
 /// As that, where something was pressed since its height changed last.
 const LEAST_PRESSED_GROWTH: u16 = 2;
+/// Rows that may stay blank above a footer that shrinks.
+const MOST_BLANK: u16 = 3;
 /// How often it may grow there by less. A menu that loads more does so a few times, a reply all the
 /// time.
 const MOST_GROWTHS: u8 = 3;
@@ -131,7 +135,18 @@ impl SplitFooter {
     pub(super) fn overlays_at(&mut self, size: (u16, u16), rows: u16) -> bool {
         let pressed = self.together.pressed;
         self.together.pressed &= rows == self.settings.rows;
-        let least = if pressed { LEAST_PRESSED_GROWTH } else { LEAST_GROWTH };
+        let changed = self.together.change;
+        if rows != self.settings.rows {
+            self.together.change =
+                if rows > self.settings.rows { Change::Grew } else { Change::Shrank };
+        }
+        let least = if pressed {
+            LEAST_PRESSED_GROWTH
+        } else if self.overlay.is_none() && changed == Change::Shrank {
+            MOST_BLANK + 1
+        } else {
+            LEAST_GROWTH
+        };
         let (before, after) = (self.height(size.1), rows.min(size.1).max(1));
         let available = self.overlays == Overlays::Available;
         // Rows it gets back from a screen that is taller again are no menu that opened.
@@ -218,6 +233,7 @@ impl SplitFooter {
         let rows = self.settings.rows;
         let mut main = *overlay.main;
         main.together.pressed = self.together.pressed;
+        main.together.change = self.together.change;
         *self = Self {
             recent: Arc::clone(&self.recent),
             background: std::mem::take(&mut self.background),
@@ -243,14 +259,23 @@ impl SplitFooter {
         }
     }
 
-    /// Run `operation` on the main screen, and show the alternate one again if it was shown. A small
-    /// footer stays on the main one.
+    /// Whether the footer goes to the main screen with the next print: the rows it leaves there are few.
+    fn leaves_with_lines(&self) -> bool {
+        self.overlay.as_ref().is_some_and(|overlay| {
+            overlay.small
+                && self.settings.rows.saturating_sub(overlay.main.settings.rows) <= MOST_BLANK
+        })
+    }
+
+    /// Run `operation` on the main screen, and show the alternate one again if it was shown. The smallest
+    /// footers stay on the main one.
     pub(super) fn on_main_screen(
         &mut self,
         size: (u16, u16),
         operation: impl FnOnce(&mut Self) -> Vec<u8>,
     ) -> Vec<u8> {
         let mut out = Vec::new();
+        let leaves = self.leaves_with_lines();
         let small = self.overlay.as_ref().map(|overlay| overlay.small);
         if small.is_some() {
             out.extend_from_slice(BEGIN_SYNCHRONIZED);
@@ -261,14 +286,14 @@ impl SplitFooter {
             if self.placed.is_none() || !self.stands(size) {
                 self.settle(&mut out, size);
             }
-            if small == Some(true) {
+            if leaves {
                 out.extend_from_slice(&self.set_rows_on_main(size, rows));
                 out.extend_from_slice(END_SYNCHRONIZED);
                 return out;
             }
             self.show_overlay(&mut out, size, rows);
             if let Some(overlay) = &mut self.overlay {
-                overlay.small = false;
+                overlay.small = small == Some(true);
             }
         }
         out

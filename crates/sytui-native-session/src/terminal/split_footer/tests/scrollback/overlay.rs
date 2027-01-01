@@ -201,9 +201,15 @@ fn a_reply_that_grows_by_a_few_rows_at_a_time_can_be_scrolled_to() {
             let mut inline = app(terminal);
             press(&mut inline, b"hello");
             press(&mut inline, b"\r");
-            for rows in (3..=12).step_by(growth) {
+            for (step, rows) in (3..=12).step_by(growth).enumerate() {
                 show(&mut inline, rows);
-                assert!(!inline.screen.shows_alternate(), "{terminal:?}, {rows} by {growth}");
+                // Four rows may be a menu, as long as they do not grow on.
+                let may_be_menu = growth == 4 && step == 1;
+                assert_eq!(
+                    inline.screen.shows_alternate(),
+                    may_be_menu,
+                    "{terminal:?}, {rows} by {growth}"
+                );
             }
             inline.check();
             // What is typed meanwhile makes a menu of one growth and not of the next.
@@ -218,6 +224,36 @@ fn a_reply_that_grows_by_a_few_rows_at_a_time_can_be_scrolled_to() {
                 );
             }
             inline.check();
+        }
+    }
+}
+
+/// Only menus of up to three rows leave their rows blank, and only without a key or with a line printed
+/// under them.
+#[test]
+fn a_menu_of_any_size_leaves_three_blank_rows_at_most() {
+    for terminal in APART {
+        for (key, lines) in [(None, 0), (None, 1), (Some(b"/"), 0), (Some(b"/"), 1)] {
+            for growth in 1..=8 {
+                let mut inline = app(terminal);
+                if let Some(key) = key {
+                    press(&mut inline, key);
+                }
+                show(&mut inline, 3 + growth);
+                if lines > 0 {
+                    inline.write(lines);
+                    inline.paint(3 + growth, None);
+                }
+                show(&mut inline, 3);
+                inline.check();
+                let text = inline.screen.text();
+                let foot = text.iter().position(|line| line.starts_with(FOOTER)).expect("footer");
+                let blank = text[..foot].iter().rev().take_while(|line| line.is_empty()).count();
+                assert!(
+                    blank <= 3,
+                    "{terminal:?}, {growth} rows, {key:?}, {lines} lines: {text:#?}"
+                );
+            }
         }
     }
 }

@@ -34,6 +34,14 @@ pub(super) enum Looks {
     Pictures,
 }
 
+/// How the footer's height changed last.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Change {
+    #[default]
+    Shrank,
+    Grew,
+}
+
 /// What lines and frames need to go out in one write.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Together {
@@ -48,6 +56,7 @@ pub(super) struct Together {
     typed: bool,
     /// A key or a button was pressed since the footer's height changed last.
     pub(super) pressed: bool,
+    pub(super) change: Change,
     /// The operation being laid out has left the cursor where it rests.
     parked: bool,
 }
