@@ -319,7 +319,7 @@ export class TerminalApp {
     // Native routing hands the handlers their events one at a time; a render between two events
     // of one read would present the state the first left behind on its own.
     const routing =
-      (this.#stepReading && this.#host.nativeInputRouting) || this.#host.interruptWaiting;
+      (this.#stepReading && this.#host.nativeInputRouting) || this.leavesFramesToSteps;
     if (this.#inputDispatching || routing) {
       const deferred = this.#deferredInputRender.defer();
       if (routing || options?.settleDuringInput === "acknowledge") {
@@ -539,7 +539,7 @@ export class TerminalApp {
     await this.start();
     if (this.#state !== "active") throw this.lifecycleCancellation("step");
     // Held back for a Ctrl+C that turned out to be none, in a read that left nothing to step over.
-    if (!this.#host.interruptWaiting) await this.renderDeferredInput();
+    if (!this.leavesFramesToSteps) await this.renderDeferredInput();
     const lifecycleGeneration = this.#lifecycleGeneration;
     const requestsBeforeRead = this.#coverage.requested;
     let read: Awaited<ReturnType<NodeTerminalHost["read"]>>;
@@ -635,11 +635,19 @@ export class TerminalApp {
   }
 
   /**
+   * Whether frames wait for a later step because a Ctrl+C may have arrived. Only a run is sure to
+   * take one: a start that waited for such a frame would never get to its run.
+   */
+  private get leavesFramesToSteps(): boolean {
+    return this.#runOperation !== null && this.#host.interruptWaiting;
+  }
+
+  /**
    * Whether a frame about to start is left to a later step instead: a Ctrl+C may be among the
    * input that has arrived, and whoever pressed it waits for the app to get there, not for frames.
    */
   private deferFrame(): boolean {
-    if (this.#state !== "active" || !this.#host.interruptWaiting) return false;
+    if (this.#state !== "active" || !this.leavesFramesToSteps) return false;
     observeRejection(this.#deferredInputRender.defer());
     return true;
   }
