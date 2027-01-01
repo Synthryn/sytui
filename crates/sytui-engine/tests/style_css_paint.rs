@@ -7,6 +7,7 @@ use style_css_common::{
 use sytui_engine::style_css::{
     Color, Gradient, GradientKind, InterpolationSpace, Length, LinearDirection, LoweredDeclaration,
     LoweredValue, RadialRadius, RadialShape, Reason, Rgba, lower_programs, stops_on_line,
+    transition_sample,
 };
 
 #[test]
@@ -818,4 +819,17 @@ fn a_negative_scale_is_refused_instead_of_shrinking_the_box_away() {
     let set = lower(&[("scale", "-1 1")]);
     assert_eq!(set.diagnostics.len(), 1);
     assert_eq!(set.diagnostics[0].reason, Reason::UnsupportedValue);
+}
+
+#[test]
+fn a_colour_fading_in_keeps_its_hue_and_an_overshoot_stays_a_colour() -> TestResult {
+    let clear = Rgba { r: 0, g: 0, b: 0, a: 0 };
+    let orange = Rgba { r: 240, g: 120, b: 20, a: 255 };
+    for (from, to) in [(clear, orange), (orange, clear)] {
+        assert_close(transition_sample(from, to, 0.5), [240, 120, 20, 128], 1);
+    }
+    let (black, grey) = (Rgba { a: 255, ..clear }, Rgba { r: 99, g: 99, b: 99, a: 255 });
+    assert!(transition_sample(black, grey, 1.1).r > 99, "follows the curve past its end");
+    assert_close(transition_sample(grey, black, 1.1), [0, 0, 0, 255], 1);
+    Ok(())
 }
