@@ -34,7 +34,7 @@ function demo() {
     doc.stage === "wide"
       ? h("div", { className: "flex flex-col w-full max-w-[56ch]" }, example)
       : doc.stage === "center"
-        ? h("div", { className: "flex flex-row justify-center" }, example)
+        ? h("div", { className: "flex flex-row justify-center w-full" }, example)
         : example;
   // A tooltip opens when focus moves to its trigger, so its picture needs a second, blank stop.
   const elsewhere = name === "tooltip" ? h("div", { tabIndex: 0, className: "w-1 h-4" }) : null;
