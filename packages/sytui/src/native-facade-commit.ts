@@ -56,7 +56,8 @@ export {
 
 export interface NativeFacadePendingCommit {
   readonly selectionPaint?: NativeSelectionPaintTicket;
-  readonly direct?: { readonly restore: () => void };
+  /** Hands back what the frame owed the screen, when it is dropped before native admitted it. */
+  readonly restore?: () => void;
   readonly bytes: Uint8Array;
   readonly context: NativeCommitContext;
   readonly motionIntents?: readonly NativeMotionIntent[];

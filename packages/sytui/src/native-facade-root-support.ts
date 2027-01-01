@@ -28,13 +28,14 @@ export function discardPendingNativeCommit(
   }
 }
 
-// A queued entry was never admitted, so its mutations are still owed to a later frame.
+// A queued entry was never admitted, so what it carried is still owed to a later frame. Its
+// submission may wait for room in the native queue: without an entry it is no longer admitted.
 export function removeQueuedNativeCommit(
   pendingCommitQueue: NativeFacadePendingCommit[],
   index: number,
 ): void {
   const [pending] = pendingCommitQueue.splice(index, 1);
-  pending?.direct?.restore();
+  pending?.restore?.();
 }
 
 export function clearQueuedNativeCommits(pendingCommitQueue: NativeFacadePendingCommit[]): void {

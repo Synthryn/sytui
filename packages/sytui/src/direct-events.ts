@@ -262,6 +262,10 @@ class Events implements DirectInputHooks {
     return this.#scroll.take();
   }
 
+  returnScroll(scroll: NativeScrollInput): void {
+    this.#scroll.giveBack(scroll);
+  }
+
   get selectionScroller(): TextSelectionScroller {
     return this.#scroll.selectionScroller;
   }

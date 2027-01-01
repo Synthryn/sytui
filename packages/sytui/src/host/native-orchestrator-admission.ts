@@ -15,7 +15,7 @@ import {
   snapshotNativeCommitSubmission,
 } from "./native-recovery-snapshot.ts";
 import { isStaleCommitRefusal } from "./native-stale-commit.ts";
-import { isNativeUint8Array } from "../runtime/native-safe.ts";
+import { isNativeError, isNativeUint8Array } from "../runtime/native-safe.ts";
 
 const MAX_QUARANTINED_COMMITS = 256;
 
@@ -53,10 +53,23 @@ class NativeCommitAdmissionCollisionError extends NativeCommitAdmissionError {
   }
 }
 
+/** What an observer threw, in words. Runs no accessor: the value can come from application code. */
+function thrownMessage(error: unknown): string {
+  try {
+    const message: unknown = isNativeError(error)
+      ? Object.getOwnPropertyDescriptor(error, "message")?.value
+      : undefined;
+    if (typeof message === "string" && message !== "") return message;
+  } catch {
+    // A hostile proxy trap that throws leaves nothing to print.
+  }
+  return "<unprintable thrown value>";
+}
+
 class NativeCommitAdmissionObserverError extends NativeCommitAdmissionError {
   constructor(error: unknown) {
     super(
-      "native commit admission observer failed: <unprintable thrown value>",
+      `native commit admission observer failed: ${thrownMessage(error)}`,
       "NativeCommitAdmissionObserverError",
       { cause: error },
     );

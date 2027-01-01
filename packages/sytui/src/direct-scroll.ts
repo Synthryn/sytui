@@ -76,6 +76,8 @@ export interface DirectScroll {
   cancel(node: bigint, axis?: "x"): void;
   /** Hands the queued gestures (and the configured feel) to the next commit context; undefined when there is nothing to say. */
   take(): NativeScrollInput | undefined;
+  /** Queues the gestures of a frame that was never sent again, ahead of the ones made since. */
+  giveBack(scroll: NativeScrollInput): void;
   /** The border box of a node in the last accepted commit, or null when that commit did not place it. */
   rect(node: bigint): DirectRect | null;
   /** The border box of a node and a pointer, to the pixel where both are known to it, or null when that commit did not place the node. */
@@ -213,6 +215,10 @@ class Scroll implements DirectScroll {
           }),
       commands,
     };
+  }
+
+  giveBack({ commands }: NativeScrollInput): void {
+    this.#commands = [...commands, ...this.#commands].slice(0, MAX_COMMANDS);
   }
 
   /**

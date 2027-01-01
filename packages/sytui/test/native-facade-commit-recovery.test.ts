@@ -486,7 +486,7 @@ describe("native public facade bridge", () => {
     const failure = requireError(await bridge.start().catch((error: unknown) => error));
     expect(failure.cause).toBe(observerFailure);
     expect(failure.message).toBe(
-      "native commit admission observer failed: <unprintable thrown value>",
+      "native commit admission observer failed: native output correlation observer failed",
     );
     expect(failure.name).toBe("NativeCommitAdmissionObserverError");
     expect(bridge.lastError).toBe(failure);
@@ -531,7 +531,7 @@ describe("native public facade bridge", () => {
 
     const failure = requireError(await fixture.bridge.whenIdle().catch((error: unknown) => error));
     expect(failure.message).toBe(
-      "native commit admission observer failed: <unprintable thrown value>",
+      "native commit admission observer failed: publish current native target evidence before routing the event",
     );
     expect(failure.name).toBe("NativeCommitAdmissionObserverError");
     expect(requireError(failure.cause).message).toBe(
