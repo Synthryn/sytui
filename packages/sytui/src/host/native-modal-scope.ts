@@ -14,6 +14,7 @@ import type {
   NativeInteractionEvidence,
 } from "./native-interaction-evidence.ts";
 import { incrementalIndex } from "./incremental-index.ts";
+import { placementsOf } from "./placement-list.ts";
 import { success, failure } from "../runtime/result.ts";
 import { compareOrdinal } from "../runtime/text.ts";
 
@@ -216,7 +217,9 @@ export function validateNativeModalGeometryDelta(
   placementPositions: readonly number[],
   regionPositions: readonly number[],
 ): InteractionResult<boolean> | undefined {
-  const placements = placementPositions.flatMap((position) => geometry.placements[position] ?? []);
+  const placements = placementPositions.flatMap(
+    (position) => placementsOf(geometry).at(position) ?? [],
+  );
   const regions = regionPositions.flatMap((position) => geometry.hitRegions[position] ?? []);
   try {
     const scopeNodes = new Set<string>();

@@ -30,6 +30,7 @@ import {
   type NativePresentationReceipt,
   type RenderPublicationAttempt,
 } from "./host/render-publication-private.ts";
+import { placementsOf } from "./host/placement-list.ts";
 import { sameSelectionPresentationFrame } from "./jsx/index.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { RootPublicationContext } from "./native-facade-root-apply.ts";
@@ -55,7 +56,8 @@ function changedGeometry(
   return (
     left === undefined ||
     right === undefined ||
-    !isDeepStrictEqual(left.placements, right.placements) ||
+    (placementsOf(left) !== placementsOf(right) &&
+      !isDeepStrictEqual(left.placements, right.placements)) ||
     !isDeepStrictEqual(left.hitRegions, right.hitRegions) ||
     !isDeepStrictEqual(left.activeConditions, right.activeConditions)
   );

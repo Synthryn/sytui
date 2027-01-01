@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { NativeGeometryAssembler } from "../../src/host/native-geometry-assembler.ts";
 import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
+import { PlacementList, placementsOf } from "../../src/host/placement-list.ts";
 import { patchShifts, rewrittenPositions } from "../../src/runtime/array-patch.ts";
 import { at } from "../../src/runtime/indexed.ts";
 import { packGeometry, type PackedGeometryWire } from "./native-geometry-packed-fixture.ts";
@@ -302,7 +303,7 @@ const shiftColumn = (count: number): Snapshot => ({
 });
 
 const listOf = (geometry: ReturnType<NativeGeometryAssembler["apply"]>) =>
-  geometry === null ? [] : geometry.placements;
+  geometry === null ? PlacementList.of([]) : placementsOf(geometry);
 
 describe("native geometry delta assembly", () => {
   it("rebuilds the object parser's snapshot across random geometry change sequences", () => {

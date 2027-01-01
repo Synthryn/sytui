@@ -1,4 +1,4 @@
-import { patchStep } from "../runtime/array-patch.ts";
+import { patchStep, type Entries } from "../runtime/array-patch.ts";
 
 /**
  * A `Map` index of an immutable array, derived from the index of the array it replaces at the cost
@@ -129,12 +129,12 @@ export interface PositionIndex<Item, Key> extends Iterable<readonly [Key, Item]>
 }
 
 class Positions<Item extends object, Key> implements PositionIndex<Item, Key> {
-  readonly items: readonly Item[];
+  readonly items: Entries<Item>;
   readonly at: Map<Key, number>;
   /** No key repeats, so removing a record removes exactly its entry. */
   readonly unique: boolean;
 
-  constructor(items: readonly Item[], at: Map<Key, number>, unique: boolean) {
+  constructor(items: Entries<Item>, at: Map<Key, number>, unique: boolean) {
     this.items = items;
     this.at = at;
     this.unique = unique;
@@ -146,7 +146,7 @@ class Positions<Item extends object, Key> implements PositionIndex<Item, Key> {
 
   get(key: Key): Item | undefined {
     const position = this.at.get(key);
-    return position === undefined ? undefined : this.items[position];
+    return position === undefined ? undefined : this.items.at(position);
   }
 
   has(key: Key): boolean {
@@ -155,7 +155,7 @@ class Positions<Item extends object, Key> implements PositionIndex<Item, Key> {
 
   *[Symbol.iterator](): Iterator<readonly [Key, Item]> {
     for (const [key, position] of this.at) {
-      const item = this.items[position];
+      const item = this.items.at(position);
       if (item !== undefined) yield [key, item];
     }
   }
@@ -168,28 +168,30 @@ class Positions<Item extends object, Key> implements PositionIndex<Item, Key> {
 export function positionIndex<Item extends object, Key>(
   keyOf: (item: Item) => Key,
   firstWins: boolean,
-): (items: readonly Item[]) => PositionIndex<Item, Key> {
-  const built = new WeakMap<readonly Item[], Positions<Item, Key>>();
+): (items: Entries<Item>) => PositionIndex<Item, Key> {
+  const built = new WeakMap<Entries<Item>, Positions<Item, Key>>();
   let held: Positions<Item, Key> | undefined;
 
-  const scratch = (items: readonly Item[]): Positions<Item, Key> => {
+  const scratch = (items: Entries<Item>): Positions<Item, Key> => {
     const at = new Map<Key, number>();
     let unique = true;
-    items.forEach((item, position) => {
+    for (let position = 0; position < items.length; position += 1) {
+      const item = items.at(position);
+      if (item === undefined) continue;
       const key = keyOf(item);
       if (at.has(key)) {
         unique = false;
-        if (firstWins) return;
+        if (firstWins) continue;
       }
       at.set(key, position);
-    });
+    }
     return new Positions(items, at, unique);
   };
 
   /** Puts the records of `items` at `added` in place of those of `from` at `removed`. */
   const exchange = (
     from: Positions<Item, Key>,
-    items: readonly Item[],
+    items: Entries<Item>,
     removed: Iterable<number>,
     added: Iterable<number>,
   ): Positions<Item, Key> => {
@@ -197,11 +199,11 @@ export function positionIndex<Item extends object, Key>(
     built.delete(from.items);
     const { at } = from;
     for (const position of removed) {
-      const gone = from.items[position];
+      const gone = from.items.at(position);
       if (gone !== undefined) at.delete(keyOf(gone));
     }
     for (const position of added) {
-      const item = items[position];
+      const item = items.at(position);
       if (item === undefined) continue;
       const key = keyOf(item);
       // A key that is already indexed repeats: only a fresh index orders the records.
@@ -211,7 +213,7 @@ export function positionIndex<Item extends object, Key>(
     return new Positions(items, at, true);
   };
 
-  const derive = (from: Positions<Item, Key>, items: readonly Item[]): Positions<Item, Key> => {
+  const derive = (from: Positions<Item, Key>, items: Entries<Item>): Positions<Item, Key> => {
     if (!from.unique) return scratch(items);
     const before = from.items;
     const patch = patchStep(items);
@@ -220,11 +222,11 @@ export function positionIndex<Item extends object, Key>(
     }
     const shared = Math.min(before.length, items.length);
     let head = 0;
-    while (head < shared && before[head] === items[head]) head += 1;
+    while (head < shared && before.at(head) === items.at(head)) head += 1;
     let tail = 0;
     while (
       tail < shared - head &&
-      before[before.length - 1 - tail] === items[items.length - 1 - tail]
+      before.at(before.length - 1 - tail) === items.at(items.length - 1 - tail)
     ) {
       tail += 1;
     }
@@ -235,7 +237,7 @@ export function positionIndex<Item extends object, Key>(
     const next = exchange(from, items, range(head, head + removed), range(head, head + added));
     if (removed !== added && next.unique) {
       for (let position = head + added; position < items.length; position += 1) {
-        const item = items[position];
+        const item = items.at(position);
         if (item !== undefined) next.at.set(keyOf(item), position);
       }
     }

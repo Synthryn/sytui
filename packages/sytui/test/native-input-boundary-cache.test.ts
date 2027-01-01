@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { PlacementList, geometryOf } from "../src/host/placement-list.ts";
 import { createAccessibilitySnapshot } from "../src/core/accessibility.ts";
 import type {
   InputInteractionArtifactSnapshot,
@@ -310,6 +311,34 @@ describe("native input boundary record reuse", () => {
     };
     return nativeEvidence(commit, { ...baseArtifacts(), targets, focusScopes }, geometry, bindings);
   }
+
+  it("binds a scroll without building the placements it moved", () => {
+    const input = scene();
+    const list = PlacementList.of(input.placements);
+    const moved = list.revised([{ start: 1, count: 2, columns: 0, rows: -3 }], new Map());
+    const show = (placements: PlacementList) => {
+      step += 1;
+      const commit: NativeCommitEvidence = {
+        acknowledged: true,
+        transaction: String(step),
+        sessionGeneration: 9n,
+        sceneRevision: "4",
+        rootEpoch: "2",
+        viewport: { columns: 80, rows: 24 },
+      };
+      const envelope = { geometryHash: String(step), witness: witnessFor(commit) };
+      const geometry = geometryOf(envelope, placements, input.hitRegions);
+      const artifacts = { ...baseArtifacts(), targets: input.targets };
+      return nativeEvidence(commit, artifacts, geometry, input.bindings).commit.geometry;
+    };
+    const before = show(list);
+    using whole = vi.spyOn(PlacementList.prototype, "toArray");
+    const after = show(moved);
+    expect(whole).not.toHaveBeenCalled();
+    expect(after?.placements.map((entry) => [entry.node, entry.rect.row])).toEqual(
+      before?.placements.map((entry, at) => [entry.node, entry.rect.row - 3 * Math.sign(at)]),
+    );
+  });
 
   it("returns the derived arrays of the previous commit for the same records in new arrays", () => {
     const input = scene();

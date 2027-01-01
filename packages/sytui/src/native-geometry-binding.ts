@@ -10,8 +10,9 @@ import {
   patchedPositions,
   recordArrayPatch,
   rewrittenPositions,
+  type Entries,
 } from "./runtime/array-patch.ts";
-import { shiftPlacement } from "./host/geometry-translation.ts";
+import { PlacementList, geometryOf, placementsOf } from "./host/placement-list.ts";
 import { incrementalIndex, positionIndex, type PositionIndex } from "./host/incremental-index.ts";
 
 const MAX_NATIVE_TARGET_BINDINGS = 65_536;
@@ -36,7 +37,7 @@ export const MAX_PATCHED_ENTRIES = 1024;
 
 interface BoundMemo {
   readonly bindings: readonly NativeTargetBinding[];
-  readonly placements: readonly NativeGeometryPlacement[];
+  readonly placements: PlacementList;
   readonly hitRegions: readonly NativeGeometryHitRegion[] | undefined;
   readonly bound: NativeInteractionGeometry;
 }
@@ -49,8 +50,8 @@ let lastBound: BoundMemo | undefined;
  * With `ignoreMoves`, entries that only moved whole are not reported.
  */
 export function replacedBy<Entry extends object>(
-  next: readonly Entry[] | undefined,
-  base: readonly Entry[] | undefined,
+  next: Entries<Entry> | undefined,
+  base: Entries<Entry> | undefined,
   same: (before: Entry, after: Entry) => boolean,
   ignoreMoves = false,
 ): readonly number[] | undefined {
@@ -58,8 +59,8 @@ export function replacedBy<Entry extends object>(
   const positions = ignoreMoves ? rewrittenPositions(next, base) : patchedPositions(next, base);
   if (positions === undefined || positions.length > MAX_PATCHED_ENTRIES) return undefined;
   for (const position of positions) {
-    const before = base[position];
-    const after = next[position];
+    const before = base.at(position);
+    const after = next.at(position);
     if (before === undefined || after === undefined || !same(before, after)) return undefined;
   }
   return positions;
@@ -95,44 +96,39 @@ function patchBoundGeometry(
   const last = lastBound;
   if (last === undefined || !sameRecords(last.bindings, bindings, Object.isFrozen))
     return undefined;
+  const placements = placementsOf(geometry);
   // A placement that only moved keeps its binding, and only a patch of exactly the last list
   // names its moves.
-  const moves = patchShifts(geometry.placements, last.placements) ?? [];
+  const moves = patchShifts(placements, last.placements) ?? [];
   const replacedPlacements = replacedBy(
-    geometry.placements,
+    placements,
     last.placements,
     sameFixedPlacement,
     moves.length > 0,
   );
   const replacedRegions = replacedBy(geometry.hitRegions, last.hitRegions, sameHitRegionPair);
   if (replacedPlacements === undefined || replacedRegions === undefined) return undefined;
-  const boundPlacements = last.bound.placements;
+  const lastPlacements = placementsOf(last.bound);
   const boundRegions = last.bound.hitRegions;
   const byNative = bindingsByNative(bindings);
-  let placements = boundPlacements;
-  if (replacedPlacements.length > 0 || moves.length > 0) {
-    const patched = [...boundPlacements];
-    for (const position of replacedPlacements) {
-      const placement = geometry.placements[position];
-      if (placement === undefined) return undefined;
-      patched[position] = boundGeometryPlacement(placement, byNative, new Set());
-    }
-    for (const run of moves) {
-      for (let position = run.start; position < run.start + run.count; position += 1) {
-        const bound = boundPlacements[position];
-        const raw = geometry.placements[position];
-        if (bound === undefined || raw === undefined) return undefined;
-        // Bindings that rename nothing leave the placement as its own bound form.
-        patched[position] =
-          bound === last.placements[position] ? raw : shiftPlacement(bound, run.columns, run.rows);
-      }
-    }
-    placements = Object.freeze(patched);
-    recordArrayPatch(placements, boundPlacements, replacedPlacements, moves);
+  const rebound = new Map<number, NativeGeometryPlacement>();
+  let renamed = false;
+  for (const position of replacedPlacements) {
+    const placement = placements.at(position);
+    if (placement === undefined) return undefined;
+    const bound = boundGeometryPlacement(placement, byNative, new Set());
+    renamed ||= bound !== placement;
+    rebound.set(position, bound);
+  }
+  let boundPlacements = lastPlacements;
+  // Bindings that rename nothing leave the list as its own bound form.
+  if (lastPlacements === last.placements && !renamed) boundPlacements = placements;
+  else if (rebound.size > 0 || moves.length > 0) {
+    boundPlacements = lastPlacements.revised(moves, rebound);
   }
   let hitRegions = boundRegions;
   if (replacedRegions.length > 0) {
-    const placementsByNative = placementsByNativeNode(geometry.placements);
+    const placementsByNative = placementsByNativeNode(placements);
     const patched = [...boundRegions];
     for (const position of replacedRegions) {
       const region = geometry.hitRegions[position];
@@ -151,8 +147,8 @@ function patchBoundGeometry(
     hitRegions = Object.freeze(patched);
     recordArrayPatch(hitRegions, boundRegions, replacedRegions);
   }
-  const bound = Object.freeze({ ...geometry, placements, hitRegions });
-  lastBound = { bindings, placements: geometry.placements, hitRegions: geometry.hitRegions, bound };
+  const bound = geometryOf(geometry, boundPlacements, hitRegions);
+  lastBound = { bindings, placements, hitRegions: geometry.hitRegions, bound };
   return bound;
 }
 
@@ -167,7 +163,8 @@ export function boundGeometry(
   const patched = patchBoundGeometry(geometry, bindings);
   if (patched !== undefined) return patched;
   const bound = bindGeometryFully(geometry, bindings);
-  lastBound = { bindings, placements: geometry.placements, hitRegions: geometry.hitRegions, bound };
+  const placements = placementsOf(geometry);
+  lastBound = { bindings, placements, hitRegions: geometry.hitRegions, bound };
   return bound;
 }
 
@@ -182,7 +179,7 @@ function bindGeometryFully(
   if (byNative.size !== bindings.length || bindingsByPublic(bindings).size !== bindings.length) {
     throw new Error("native target binding map contains duplicate nodes");
   }
-  const placementsByNative = placementsByNativeNode(geometry.placements);
+  const placementsByNative = placementsByNativeNode(placementsOf(geometry));
   if (placementsByNative.size !== geometry.placements.length) {
     const seen = new Set<string>();
     for (const placement of geometry.placements) {
@@ -193,18 +190,21 @@ function bindGeometryFully(
     }
   }
   const placementNodes = new Set<string>();
-  const placements = geometry.placements.map((placement) =>
-    boundGeometryPlacement(placement, byNative, placementNodes),
-  );
+  let renamed = false;
+  const placements = geometry.placements.map((placement) => {
+    const bound = boundGeometryPlacement(placement, byNative, placementNodes);
+    renamed ||= bound !== placement;
+    return bound;
+  });
   const hitRegionKeys = new Set<string>();
   const hitRegions = geometry.hitRegions.map((region, index) =>
     boundGeometryHitRegion(region, index, byNative, placementsByNative, hitRegionKeys),
   );
-  return Object.freeze({
-    ...geometry,
-    placements: Object.freeze(placements),
-    hitRegions: Object.freeze(hitRegions),
-  });
+  return geometryOf(
+    geometry,
+    renamed ? PlacementList.of(Object.freeze(placements)) : placementsOf(geometry),
+    Object.freeze(hitRegions),
+  );
 }
 
 // The assembler keeps unchanged geometry objects identical across commits.
