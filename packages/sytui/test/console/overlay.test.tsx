@@ -121,7 +121,7 @@ describe("the element inspector", () => {
     expect(app.seen().find((line) => line.startsWith(" role "))).toMatch(/^ role +button/u);
     expect(app.seen().find((line) => line.startsWith(" id "))).toContain(String(record?.["id"]));
     expect(app.seen().find((line) => line.startsWith(" box "))).toContain("20 x 1 at 0,5");
-    expect(shown(app)).toMatch(/background-color +var\(--color-red-700\) +bg-red-700/u);
+    expect(shown(app)).toMatch(/background-color +#c10007 +bg-red-700/u);
   });
 
   it("says what cuts an element off and marks where it would be", async () => {
