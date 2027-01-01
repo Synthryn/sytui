@@ -199,10 +199,14 @@ impl SizeCheck {
         }
     }
 
-    /// Whether the terminal may have read the last write at a size the app has not been told of by `now_ms`.
-    pub(super) fn wrote_untold(&self, now_ms: u64) -> bool {
-        self.rows_in_doubt
-            || self.untold_ms.is_some_and(|wrote| now_ms.saturating_sub(wrote) < NOTICE_MS)
+    /// It is `now_ms`, and the app has been told of every size from before the last moment.
+    pub(super) fn pass_time(&mut self, now_ms: u64) {
+        self.untold_ms = self.untold_ms.filter(|wrote| now_ms.saturating_sub(*wrote) < NOTICE_MS);
+    }
+
+    /// Whether the terminal may have read the last write at a size the app has not been told of.
+    pub(super) const fn wrote_untold(&self) -> bool {
+        self.rows_in_doubt || self.untold_ms.is_some()
     }
 
     /// A print or another height is written for a terminal of `size`, and the app has laid out for `known`.

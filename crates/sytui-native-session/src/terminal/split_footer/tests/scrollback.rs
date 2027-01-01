@@ -699,14 +699,17 @@ fn a_rewrite_after_the_frame_at_a_new_width_leaves_every_line_once() {
 fn a_frame_on_its_way_while_the_terminal_narrows_scrolls_nothing() {
     each(|inline| {
         inline.write(2);
-        inline.size(8);
-        let frame = inline.frame(8, None);
+        // One of text is wrapped like one drawn before, and has to fit the screen with that.
+        let text = matches!(inline.screen.terminal, Emulated::Kitty | Emulated::WezTerm);
+        let height = if text { 5 } else { 8 };
+        inline.size(height);
+        let frame = inline.frame(height, None);
         inline.reshape(30, ROWS);
         let scrolled = inline.screen.scrolled();
         inline.screen.apply(&frame);
         assert_eq!(inline.screen.scrolled(), scrolled, "{:#?}", inline.screen.visible());
         inline.resize(30, ROWS);
-        inline.paint(8, None);
+        inline.paint(height, None);
         inline.check();
     });
 }

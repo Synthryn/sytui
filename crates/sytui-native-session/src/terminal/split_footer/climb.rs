@@ -43,8 +43,27 @@ impl SplitFooter {
     /// Go up to the first cell of a footer that stands at `size`, also where it has been wrapped since and the
     /// app has not been told. A way up by as many screen rows as the footer has ends among them, and those
     /// above would be cut off from it for good once the others are drawn anew.
+    ///
+    /// A print that was not made for text has left just as many screen rows for the footer below its lines,
+    /// wrapped ones or not, so in Kitty and `WezTerm` those are counted after it.
+    ///
+    /// Kitty scrolls the footer up from under a cursor with rows below it that are wrapped now. From the foot
+    /// the way is right there, and ends too low at most where the screen has become wider or taller.
     pub(super) fn climb_untold(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
-        self.climb(out, size, size.0 / MOST_NARROWED);
+        let last = self.painted.len().saturating_sub(1);
+        if self.reflow != Reflow::Tmux && self.check.wrote_untold() {
+            bytes::to_top(out, self.cursor.row);
+        } else if self.reflow == Reflow::Kitty
+            && self.at_bottom
+            && usize::from(self.cursor.row) < last
+            && !self.last_row_is_blank()
+        {
+            bytes::to_foot(out);
+            let from = (last, self.cells_after_first(last));
+            self.climb_by_cells(out, from, 0, size.0, size.1.saturating_sub(1));
+        } else {
+            self.climb(out, size, size.0 / MOST_NARROWED);
+        }
         self.cursor = Cell::default();
     }
 
@@ -103,7 +122,7 @@ impl SplitFooter {
         width.saturating_sub(1)
     }
 
-    /// A write goes out for `size` at `now_ms`, or the app is `told` of it. A terminal that has had another
+    /// A write goes out for `size`, or the app is `told` of it. A terminal that has had another
     /// width for a moment may have read the last write at that. The lines of a print are then among the
     /// rows it had wrapped the footer to, and it has cut those of a frame, so the footer has only as many
     /// for certain as it was made with. Where the terminal is wider again it has joined some of those, and
@@ -112,7 +131,7 @@ impl SplitFooter {
     /// are not certain stay, and no printed line goes.
     ///
     /// Ghostty goes up only over what it has wrapped, and tmux has a print take the rows apart.
-    pub(super) fn doubt_rows(&mut self, size: (u16, u16), told: bool, now_ms: u64) {
+    pub(super) fn doubt_rows(&mut self, size: (u16, u16), told: bool) {
         let Some((placed, rows)) = self.placed else { return };
         let columns = size.0;
         let back = told
@@ -122,7 +141,7 @@ impl SplitFooter {
         let same = self.since.same_width();
         if self.goes_up_exactly()
             || (same && columns == placed && !back)
-            || !self.check.wrote_untold(now_ms)
+            || !self.check.wrote_untold()
         {
             return;
         }
@@ -145,7 +164,7 @@ impl SplitFooter {
     /// The way from the foot of the screen back to the caret, for a write that is about to start there.
     /// `WezTerm` has moved a cursor in the first column up if its width has changed by the time it
     /// reads this, and has not told so yet.
-    pub(super) fn back_to_caret(&self, now_ms: u64) -> Vec<u8> {
+    pub(super) fn back_to_caret(&self) -> Vec<u8> {
         let mut out = Vec::new();
         let last = self.painted.len().saturating_sub(1);
         if let Some((columns, rows)) = self.placed
@@ -154,7 +173,7 @@ impl SplitFooter {
         {
             bytes::to_foot(&mut out);
             let caret = usize::from(self.cursor.row).min(last);
-            if self.check.wrote_untold(now_ms) {
+            if self.check.wrote_untold() {
                 // As many rows as that write counted are below the lines it printed, wrapped ones or not.
                 csi(&mut out, u32::try_from(last - caret).unwrap_or(u32::MAX), 'A');
                 out.push(b'\r');

@@ -85,8 +85,12 @@ impl SplitFooter {
     fn shown_again(&mut self, out: &mut Vec<u8>, old_rows: u16, rows: u16) -> u16 {
         let height = self.height(old_rows);
         if self.reflow == Reflow::Kitty {
-            // It keeps them in its scrollback, from where they come back to be erased.
-            if self.top_after_shrink((self.since.width, rows)).is_some() {
+            // It keeps them in its scrollback, from where they come back to be erased. A footer that filled
+            // the screen ends at its foot, also where it was not put there.
+            let size = (self.since.width, rows);
+            if self.top_after_shrink(size).is_some()
+                || (self.since.same_width() && self.ends_at_the_foot(size))
+            {
                 unscroll(out, height.saturating_sub(self.since.shortest.min(rows)));
             }
             return 0;
@@ -119,17 +123,6 @@ impl SplitFooter {
         let shown = self.stale.min(above);
         self.stale -= shown;
         shown
-    }
-
-    /// Rows of a footer made for a screen of `old_rows` that a Kitty of `size` has no room for, at the end of
-    /// its scrollback. The way up to the footer ends at the top of the screen then, and they come back above
-    /// that to be erased with the others.
-    fn rows_to_take_back(&self, old_rows: u16, size: (u16, u16)) -> u16 {
-        if self.since.at(size).same_width() && self.ends_at_the_foot(size) {
-            self.height(old_rows).saturating_sub(size.1)
-        } else {
-            0
-        }
     }
 
     /// Leave no blank rows where a footer at the foot took `taken` rows and now takes `height`.
@@ -194,9 +187,7 @@ impl SplitFooter {
                     .saturating_add(most)
                     .saturating_sub(height);
                 let under = self.stays_under_the_lines(rows);
-                let hidden = self.rows_to_take_back(old_rows, size);
                 self.home_after_resize(out, size);
-                unscroll(out, hidden);
                 let bottom = self.stays_at_the_foot() && !under;
                 // Kitty can have been shorter and tall again without a word, with blank rows below the
                 // footer now. At the foot it stands there without being moved.

@@ -431,7 +431,8 @@ impl NativeTerminal {
         let size = self.terminal_dimensions();
         let now = self.runtime_now_ms();
         if let Some(footer) = &mut self.split_footer {
-            footer.doubt_rows(size, true, now);
+            footer.check.pass_time(now);
+            footer.doubt_rows(size, true);
             // The app lays the next one out for that size.
             footer.repaint |= footer.together.waiting.take().is_some();
             footer.resized(size);
@@ -528,6 +529,7 @@ impl NativeTerminal {
         let pictures = self.has_graphics_state();
         self.footer_mut().map(|footer| {
             footer.together.pictures = pictures;
+            footer.check.pass_time(now);
             let waiting = footer.together.waiting.take().filter(|_| frame.is_empty());
             let frame = waiting.as_ref().map_or(frame, Waiting::frame);
             if live == size && !footer.check.waits() {
@@ -535,8 +537,7 @@ impl NativeTerminal {
                 footer.check.pay_frame();
                 let asked = footer.asks();
                 // The rest of a write that was cut short puts the cursor in its place itself.
-                let mut start =
-                    if rest.is_empty() { footer.back_to_caret(now) } else { Vec::new() };
+                let mut start = if rest.is_empty() { footer.back_to_caret() } else { Vec::new() };
                 let bytes = footer.frame(size, frame);
                 if bytes.is_empty() {
                     start.clear();
@@ -662,11 +663,12 @@ impl NativeTerminal {
                 BindingError::invalid_state("native terminal is not a split footer")
             })?;
             // It can be ahead of the session, which has yet to hear of the size.
-            footer.doubt_rows(size, false, now);
+            footer.check.pass_time(now);
+            footer.doubt_rows(size, false);
             footer.check.note_size(size, known);
             let rest = footer.take_rest(size);
             let asked = footer.asks();
-            let start = if rest.is_empty() { footer.back_to_caret(now) } else { Vec::new() };
+            let start = if rest.is_empty() { footer.back_to_caret() } else { Vec::new() };
             let mut bytes = operation(footer, size);
             let asks = asked || footer.asks();
             let drawn = footer.take_parked();
