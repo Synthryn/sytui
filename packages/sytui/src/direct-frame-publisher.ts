@@ -7,6 +7,7 @@ import type {
 import {
   SLICE_PROTOCOL_REVISION,
   encodeSliceMutationCommit,
+  lastWrites,
   type SliceMutation,
 } from "./jsx/index.ts";
 import type { DirectCommit, InteractionDelta, ReactRootCommittedObserver } from "./react/index.ts";
@@ -90,7 +91,7 @@ export class DirectFramePublisher {
     if (first === null) return this.stage(next);
     this.stage(
       lazyCommit(
-        [...first.operations.slice(0, -1), ...next.operations],
+        lastWrites([...first.operations.slice(0, -1), ...next.operations]),
         next.revision,
         next.handles,
         mergedDelta(first.interaction, next.interaction),
@@ -187,7 +188,7 @@ export class DirectFramePublisher {
       return { operations: commit.operations, encoded: commit.encoded };
     }
     const own = commit?.operations ?? [this.#closing()];
-    const operations = [...this.#lost, ...own];
+    const operations = lastWrites([...this.#lost, ...own]);
     this.#lost = [];
     return { operations, encoded: encodeOperations(operations) };
   }
@@ -218,7 +219,7 @@ export class DirectFramePublisher {
     const next = this.#latest;
     const nextOperations = next === null ? undefined : this.#operations.get(next);
     if (next !== null && next !== frame && !next.submitted && nextOperations !== undefined) {
-      const merged = [...own, ...nextOperations];
+      const merged = lastWrites([...own, ...nextOperations]);
       this.#operations.set(next, merged);
       next.encoded = encodeOperations(merged);
       next.changed = true;

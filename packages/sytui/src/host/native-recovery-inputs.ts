@@ -252,11 +252,29 @@ export function nativeInputPublicationPending(
   return transaction === null || transaction < watermark.transaction;
 }
 
-export function inputAdmissionsHaveRootEpoch(
+/** The same admissions, read under `commit` instead of the frame that was given up. */
+export function admissionsUnderCommit(
   admissions: readonly NativeInputAdmission[] | undefined,
-  rootEpoch: string,
-): boolean {
-  return admissions?.some((admission) => admission.rootEpoch === rootEpoch) ?? false;
+  commit: NativeCommitEvidence,
+): readonly NativeInputAdmission[] | undefined {
+  return admissions?.map((admission) => ({
+    ...admission,
+    transaction: commit.transaction,
+    sceneRevision: String(commit.sceneRevision),
+    rootEpoch: String(commit.rootEpoch),
+  }));
+}
+
+/** The same records without the targets and hits that only the given-up frame had. */
+export function recordsWithoutWitness(
+  records: readonly NativeInputRecord[],
+  cancellation: NativeInputRouteCancellation,
+): readonly NativeInputRecord[] {
+  return records.map((record) => {
+    const untargeted: NativeInputRecord = { ...record, target: null };
+    attachNativeRecordRouteCancellation(untargeted, cancellation);
+    return untargeted;
+  });
 }
 
 function parseNativeInputWatermark(value: string | bigint): bigint | null {

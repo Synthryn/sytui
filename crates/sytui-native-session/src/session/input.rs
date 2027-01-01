@@ -333,6 +333,7 @@ impl NativeSession {
             sequence: event.sequence,
             target: None,
             hit_test: None,
+            off_view: false,
             admission_id,
             transaction: applied_transaction,
             context: applied_context,

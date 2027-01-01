@@ -77,12 +77,30 @@ class ControlledInputSession extends FakeNativeSession {
     NativeInputAdmission,
     "transaction" | "sceneRevision" | "rootEpoch"
   > | null = null;
+  /** The engine refuses the next commit because a newer one is already on the screen. */
+  refuseNextCommit = false;
+  #refusedCommit: string | null = null;
   #sequence = 0;
   #drainWaiters: Array<() => void> = [];
   #drain: Readonly<{
     readonly events: readonly NativeInputRecord[];
     readonly admissions: readonly NativeInputAdmission[];
   }> | null = null;
+
+  override drainEvents(maximum: number) {
+    const events = super.drainEvents(maximum);
+    const refused = this.refuseNextCommit ? events[0] : undefined;
+    if (refused === undefined) return events;
+    this.refuseNextCommit = false;
+    this.#refusedCommit = refused.transaction;
+    throw new Error("native commit is stale after a newer commit was applied");
+  }
+
+  override failedCommitTransaction(): string | null {
+    const refused = this.#refusedCommit;
+    this.#refusedCommit = null;
+    return refused ?? super.failedCommitTransaction();
+  }
 
   override feedInputWithAdmission(bytes: Uint8Array) {
     this.fedInput.push(new Uint8Array(bytes));
@@ -448,7 +466,7 @@ describe("native facade input publication ordering", () => {
     await fixture.bridge.dispose();
   });
 
-  it("keeps an unrelated active physical read when a queued root aborts", async () => {
+  it("keeps the active read and delivers the key behind it when a queued root aborts", async () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const keys: string[] = [];
@@ -489,28 +507,108 @@ describe("native facade input publication ordering", () => {
     release.resolve();
     expect(requireInputResult(await input).receipts).toHaveLength(1);
     await fixture.bridge.whenIdle();
-    expect(keys).toEqual(["x"]);
+    expect(keys).toEqual(["x", "other"]);
     await fixture.bridge.dispose();
   });
 
-  it("rejects a waiting record when its prepared root aborts", async () => {
+  it("delivers a key that waits for a frame which is given up, without another frame", async () => {
     const keys: string[] = [];
     const fixture = await createPublicationFixture((key) => {
       keys.push(key);
     });
     await fixture.bridge.start();
-    const next = fixture.renderButton(2);
+    const next = fixture.renderButton(1);
     next.onPrepare?.();
     await fixture.bridge.whenIdle();
 
     const drained = fixture.session.waitForNextDrain();
     const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
     await drained;
+    expect(keys).toEqual([]);
     next.onAbort?.();
 
-    await expect(input).rejects.toThrow("native input admission root was aborted");
+    expect(requireInputResult(await input).receipts).toHaveLength(1);
+    expect(keys).toEqual(["x"]);
     await fixture.bridge.whenIdle();
-    expect(keys).toEqual([]);
+    expect(fixture.bridge.lastError).toBeNull();
+    await fixture.bridge.dispose();
+  });
+
+  it("delivers a key read under a given-up frame that is still on the terminal", async () => {
+    const keys: string[] = [];
+    const fixture = await createPublicationFixture((key) => {
+      keys.push(key);
+    });
+    await fixture.bridge.start();
+    const next = fixture.renderButton(1);
+    next.onPrepare?.();
+    await fixture.bridge.whenIdle();
+    next.onAbort?.();
+
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    expect(requireInputResult(await input).receipts).toHaveLength(1);
+    expect(keys).toEqual(["x"]);
+    await fixture.bridge.dispose();
+  });
+
+  it("goes on when the control a waiting key was meant for is gone", async () => {
+    const keys: string[] = [];
+    const fixture = await createPublicationFixture((key) => {
+      keys.push(key);
+    });
+    await fixture.bridge.start();
+    const next = fixture.renderButton(1);
+    next.onPrepare?.();
+    await fixture.bridge.whenIdle();
+    const previous = required(fixture.session.lastAppliedCommit(), "native commit missing");
+    const drained = fixture.session.waitForNextDrain();
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    await drained;
+    // The same step gives the frame up and publishes one with another control in its place.
+    next.onAbort?.();
+    const replacement = fixture.renderButton(2);
+    replacement.onPrepare?.();
+    await fixture.bridge.flush();
+    replacement.onCommit?.();
+    requireInputResult(await input);
+    await fixture.bridge.whenIdle();
+
+    expect(fixture.session.lastAppliedCommit()?.transaction).not.toBe(previous.transaction);
+    expect(fixture.bridge.lastError).toBeNull();
+    const later = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    expect(requireInputResult(await later).receipts).toHaveLength(1);
+    expect(keys.at(-1)).toBe("x");
+    await fixture.bridge.dispose();
+  });
+
+  it.each([
+    ["is refused as stale", (session: ControlledInputSession) => (session.refuseNextCommit = true)],
+    [
+      "fails and is sent again",
+      (session: ControlledInputSession) => (session.failNextDrainWithRecovery = true),
+    ],
+  ])("keeps a waiting key when a later frame %s", async (_name, arrange) => {
+    const keys: string[] = [];
+    const fixture = await createPublicationFixture((key) => {
+      keys.push(key);
+    });
+    await fixture.bridge.start();
+    const next = fixture.renderButton(1);
+    next.onPrepare?.();
+    await fixture.bridge.whenIdle();
+    const drained = fixture.session.waitForNextDrain();
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    await drained;
+
+    arrange(fixture.session);
+    for (const frame of [fixture.renderButton(1), fixture.renderButton(1)]) {
+      frame.onPrepare?.();
+      await fixture.bridge.flush();
+      frame.onCommit?.();
+    }
+
+    expect(requireInputResult(await input).receipts).toHaveLength(1);
+    expect(keys).toEqual(["x"]);
     await fixture.bridge.dispose();
   });
 

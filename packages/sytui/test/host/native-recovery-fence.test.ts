@@ -206,7 +206,7 @@ function mixedRootFenceFixture(kind: "records" | "semantic") {
   fence.notifyPublished(nativePublication("11"));
   const admissions = [
     { sequence: "1", transaction: "11", sceneRevision: "11", rootEpoch: "10" },
-    { sequence: "2", transaction: "11", sceneRevision: "11", rootEpoch: "20" },
+    { sequence: "2", transaction: "12", sceneRevision: "12", rootEpoch: "20" },
     { sequence: "3", transaction: "11", sceneRevision: "11", rootEpoch: "10" },
   ];
   return {
@@ -800,21 +800,21 @@ describe("native recovery fence", () => {
   });
 
   it.each(["records", "semantic"] as const)(
-    "cancels only matching roots in one mixed-root %s drain",
+    "delivers %s input in order when the frame some of it was read under is given up",
     async (kind) => {
       const fixture = mixedRootFenceFixture(kind);
       expect(fixture.enqueue()).toBeUndefined();
       const drain = fixture.fence.drainDeferredInputs();
       await fixture.entered.promise;
       const idle = fixture.fence.whenInputsIdle();
-      expect(fixture.fence.cancelInputs("20")).toBe(true);
+      fixture.fence.withdrawRoot("20");
       expect(fixture.activeCancelled()).toBe(false);
       expect(fixture.fence.hasInputWork()).toBe(true);
       fixture.release.resolve();
       await drain;
       await idle;
-      expect(fixture.seen).toEqual(["1", "3"]);
-      expect(fixture.cancelledAfterDelivery).toEqual([false, false]);
+      expect(fixture.seen).toEqual(["1", "2", "3"]);
+      expect(fixture.cancelledAfterDelivery).toEqual([false, false, false]);
       expect(fixture.fence.hasInputWork()).toBe(false);
     },
   );

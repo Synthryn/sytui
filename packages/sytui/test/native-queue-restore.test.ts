@@ -133,7 +133,7 @@ function submitting(
           pointerFocus: () => null,
           focusStaysPut: () => false,
         },
-        overlays: () => ({ roots: [], handles: new Map() }),
+        overlays: () => ({ roots: [], handles: new Map(), formerIds: new Set() }),
         styleNodes: () => ({}),
         styleEvidence: () => ({}),
         generationOf: () => 1n,

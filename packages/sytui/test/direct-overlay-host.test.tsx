@@ -271,12 +271,67 @@ describe("direct overlay host", () => {
     expect(mounted.frame()).not.toContain("popover");
   });
 
+  it("is not shown while its anchor is gone, and is back with it", async () => {
+    mounted = await render(h(RowsWithMenu), SIZE);
+    const view = mounted;
+    expect(view.frame()).toContain("more");
+
+    await view.user.keyboard("r");
+    expect(view.frame()).toContain("end");
+    expect(view.frame()).not.toMatch(/open|popo|\^|more/u);
+
+    await view.user.keyboard("r");
+    expect(view.frame()).toContain("^");
+    expect(view.frame()).toContain("more");
+  });
+
+  it("opens without an error in the step that removes its anchor", async () => {
+    mounted = await render(h("view", { id: "trigger" }, h("text", null, "open")), SIZE);
+    await mounted.rerender(
+      h(
+        "view",
+        null,
+        h("text", null, "end"),
+        h("overlay", { layer: "popover", anchorId: "trigger" }, h("text", null, "popover")),
+      ),
+    );
+    expect(mounted.frame()).toContain("end");
+    expect(mounted.frame()).not.toContain("popover");
+  });
+
   it("rejects a missing anchor", async () => {
     await expect(
       render(h("overlay", { layer: "popover", anchorId: "nothing" }, h("text", null, "x")), SIZE),
     ).rejects.toThrow("references a missing anchor");
   });
 });
+
+/** A row with its own state that "r" removes and brings back, beside an open menu with a submenu. */
+function RowsWithMenu(): ReactElement {
+  return h(
+    "view",
+    { className: "flex flex-col" },
+    h(RemovableRow, { key: "rows" }),
+    h(
+      "overlay",
+      { key: "menu", layer: "popover", anchorId: "trigger" },
+      h("text", { id: "item", className: "block" }, "popover"),
+      h("overlay", { arrow: true }, h("text", null, "^")),
+      h("overlay", { layer: "popover", anchorId: "item" }, h("text", null, "more")),
+    ),
+    h("text", { key: "end" }, "end"),
+  );
+}
+
+function RemovableRow(): ReactElement {
+  const [removed, setRemoved] = useState(false);
+  return h(
+    "view",
+    { tabIndex: 0, autoFocus: true, onKeyDown: () => setRemoved((was) => !was) },
+    h("text", { className: "block" }, "row"),
+    removed ? null : h("view", { id: "trigger" }, h("text", null, "open")),
+  );
+}
 
 /** A modal overlay: a full-viewport container with a passive backdrop and its content. */
 function modal(content: ReactNode, props: Record<string, unknown> = {}): ReactElement {

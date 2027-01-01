@@ -244,7 +244,7 @@ export function dispatchTextSelectionPointer(
   }
   const after = pointerTextSelection(state, input);
   const action = input.action ?? "release";
-  const point = checkedPoint(textPoint(input), state.frame);
+  const point = pointerPoint(input, state.frame);
   const selectablePoint =
     point !== null &&
     state.frame !== null &&
@@ -261,6 +261,18 @@ export function dispatchTextSelectionPointer(
     changed: after.revision !== before.revision,
     snapshot: after,
   });
+}
+
+/** Where the pointer is in the frame. A drag that leaves it stays at the edge, a press starts only on it. */
+function pointerPoint(
+  input: TextSelectionPointerInput,
+  frame: TextSelectionRuntime["frame"],
+): TextSelectionPoint | null {
+  const point = textPoint(input);
+  const outside =
+    frame !== null &&
+    (point.row < 0 || point.row >= frame.rows || point.column < 0 || point.column >= frame.columns);
+  return input.action === "press" && outside ? null : checkedPoint(point, frame);
 }
 
 function textPoint(input: TextSelectionPointerInput): {
@@ -364,7 +376,7 @@ export function pointerTextSelection(
   if (input.button !== undefined && input.button !== "none" && input.button !== "primary") {
     return createTextSelectionSnapshot(state);
   }
-  const point = checkedPoint(textPoint(input), state.frame);
+  const point = pointerPoint(input, state.frame);
   if (point === null) return createTextSelectionSnapshot(state);
   if (action === "press") return pressSelection(state, state.frame, input, point);
   if (action === "move") {

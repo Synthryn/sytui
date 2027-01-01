@@ -14,6 +14,8 @@ export interface DirectOverlays {
   readonly roots: Iterable<DirectInstance>;
   /** Native handle by `id` prop, which `anchorId` resolves through. */
   readonly handles: ReadonlyMap<string, SliceHandle>;
+  /** Ids that elements had until lately. */
+  readonly formerIds: ReadonlySet<string>;
 }
 
 type Binding = NonNullable<ReturnType<NativeOverlayPlan["bindings"]["get"]>>;
@@ -39,6 +41,7 @@ export function planDirectOverlays(overlays: DirectOverlays): NativeOverlayPlan 
   const retained = new Set<string>();
   let nextId = FIRST_DIRECT_OVERLAY_ID;
   for (const root of roots) {
+    if (isWithoutAnchor(root, overlays)) continue;
     const group = collectGroup(root);
     const placement = rootPlacement(root, overlays.handles);
     const retainedRoot = root.handle.node.toString(10);
@@ -77,11 +80,41 @@ export function planDirectOverlays(overlays: DirectOverlays): NativeOverlayPlan 
       }
     }
   }
+  if (descriptors.length === 0) return null;
   return Object.freeze({
     overlays: Object.freeze(descriptors),
     bindings,
     retainedNativeNodes: retained,
   });
+}
+
+/** Overlay roots that were placed beside their anchor once. */
+const anchoredBefore = new WeakSet<DirectInstance>();
+
+/**
+ * Whether the element that `root`, or an overlay around it, was anchored to is gone. Such an
+ * overlay is not painted, like one whose anchor is hidden, until the anchor is back or the app
+ * closes it. An anchor that never was there is a mistake in the app and is reported.
+ */
+function isWithoutAnchor(root: DirectInstance, overlays: DirectOverlays): boolean {
+  for (let at = root; at.type !== ROOT_TYPE; at = nativeParent(at)) {
+    if (at.kind !== "overlay" || !isPlacedByAnchor(at)) continue;
+    const { anchorId } = at.props;
+    if (typeof anchorId !== "string" || overlays.handles.has(anchorId)) continue;
+    if (anchoredBefore.has(at) || overlays.formerIds.has(anchorId)) return true;
+  }
+  return false;
+}
+
+/** Whether nothing that `rootPlacement` prefers to the anchor is set. */
+function isPlacedByAnchor({ props }: DirectInstance): boolean {
+  return (
+    props.arrow !== true &&
+    props.placementColumn === undefined &&
+    props.placementRow === undefined &&
+    props.placementRight === undefined &&
+    props.placementBottom === undefined
+  );
 }
 
 /** One overlay root and the native nodes that belong to it, in paint order (root, backdrop, content). */
@@ -263,6 +296,7 @@ function rootPlacement(
       `native overlay ${root.handle.node} references a missing anchor ${JSON.stringify(anchorId)}`,
     );
   }
+  anchoredBefore.add(root);
   const { placement, shouldFlip } = props;
   if (placement !== undefined && typeof placement !== "string") {
     throw new TypeError("native overlay placement must be text");
