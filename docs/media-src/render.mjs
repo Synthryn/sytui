@@ -133,6 +133,12 @@ const OPENS = {
   tooltip: ["\t", "\t", "\t"],
 };
 
+/**
+ * A dialog stands in the middle of the screen, far below its trigger, so cropping to what is drawn
+ * would put it at the bottom. Its picture is the whole of a window it fills well.
+ */
+const WINDOWS = { dialog: [48, 18] };
+
 async function still(file, picture, size, cell, pty, margin, keys = []) {
   const session = await open(picture, size, cell, pty);
   try {
@@ -221,7 +227,9 @@ try {
   await still("sizing-wrong.png", "sizing:wrong", [70, 10], CELL, pty, 16);
   for (const { slug } of COMPONENT_DOCS) {
     const file = `components/${slug}.png`;
-    await still(file, `demo:${slug}`, [72, 48], CELL, pty, 16, OPENS[slug]);
+    const window = WINDOWS[slug];
+    const margin = window === undefined ? 16 : undefined;
+    await still(file, `demo:${slug}`, window ?? [72, 48], CELL, pty, margin, OPENS[slug]);
   }
 
   if (spawnSync("ffmpeg", ["-version"]).status === 0) await animation(pty);
