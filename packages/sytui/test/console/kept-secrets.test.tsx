@@ -29,9 +29,7 @@ function App() {
 function Refuses() {
   const [password, setPassword] = useState("");
   if (password !== "") throw new Error(`refused ${password}`);
-  return (
-    <input type="password" aria-label="Password" value="" autoFocus onChange={setPassword} />
-  );
+  return <input type="password" aria-label="Password" value="" autoFocus onChange={setPassword} />;
 }
 
 /** Empties its field at the first key, while its button and its text still have the password. */
@@ -115,9 +113,7 @@ describe("what a password field held at the last frame", () => {
   it("is in no element and not on the screen while the next one is drawn", async () => {
     const answers: unknown[] = [];
     const { page, list, type } = await open(
-      <Clears
-        onCleared={() => answers.push(list(), page.screen({ kind: "screen", svg: true }))}
-      />,
+      <Clears onCleared={() => answers.push(list(), page.screen({ kind: "screen", svg: true }))} />,
     );
     page.keepMasked();
 

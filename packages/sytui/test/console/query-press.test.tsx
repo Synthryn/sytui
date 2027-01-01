@@ -130,7 +130,9 @@ describe("what a press at a cell goes to", () => {
     page.committed(app.commit());
     expect(only([...page.elements({ ...EVERYTHING, testId: "save" })]).pointer).toBeNull();
     expect(asked).toBe(0);
-    expect(only([...page.elements({ ...EVERYTHING, at: { column: 1, row: 0 } })]).pointer).toBeNull();
+    expect(
+      only([...page.elements({ ...EVERYTHING, at: { column: 1, row: 0 } })]).pointer,
+    ).toBeNull();
     expect(asked).toBe(1);
   });
 });
