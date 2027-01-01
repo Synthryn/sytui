@@ -5,6 +5,7 @@ import { feedEscapeWindowSegments } from "../../src/host/native-input-parts.ts";
 import { settledInput } from "../../src/host/native-input-deadline.ts";
 import { inputArrivalRanges } from "../../src/host/stdio-utils.ts";
 import { StdioInputFraming } from "../../src/host/stdio-framing.ts";
+import { requireInputBytes } from "./stdio-support.ts";
 import {
   SerializedWriter,
   TerminalInputDecoder,
@@ -97,7 +98,7 @@ async function feedsFor(
   const ingress = {
     feedInput: (bytes: Uint8Array) => {
       held += Buffer.from(bytes).toString();
-      operations.push(JSON.stringify(Buffer.from(bytes).toString()));
+      operations.push(Buffer.from(bytes).toString());
     },
     pendingDeadline: () => ({
       pending: held.endsWith("\u001b"),
@@ -108,8 +109,7 @@ async function feedsFor(
     resize: () => undefined,
   };
   while (framing.hasQueuedInput) {
-    const read = await framing.read("open");
-    const input = (read as { readonly input: Uint8Array }).input;
+    const input = requireInputBytes(await framing.read("open"));
     await feedEscapeWindowSegments(input, inputArrivalRanges(input), Date.now(), {
       admit: (feed) => feed(),
       advance: () => {
@@ -143,7 +143,7 @@ describe("a key that arrives in two halves", () => {
   it.each(SPLIT_KEYS)("stays one key in a busy app: $name, split at $at", async ({ key, at }) => {
     const fed = await feedsFor([key.slice(0, at), key.slice(at)], { afterMs: 300, blocked: true });
     expect(fed).not.toContain("Escape");
-    expect(fed.map((part) => JSON.parse(part) as string).join("")).toBe(key);
+    expect(fed.join("")).toBe(key);
   });
 
   it("stays one key in three parts", async () => {
@@ -155,7 +155,7 @@ describe("a key that arrives in two halves", () => {
     "is an Escape and %j when the terminal was empty between them",
     async (next) => {
       const fed = await feedsFor(["\u001b", next], { afterMs: 200, blocked: false });
-      expect(fed).toEqual([JSON.stringify("\u001b"), "Escape", JSON.stringify(next)]);
+      expect(fed).toEqual(["\u001b", "Escape", next]);
     },
   );
 
@@ -171,7 +171,7 @@ describe("a key that arrives in two halves", () => {
 
   it("leaves a Ctrl+C alone that was read late", async () => {
     const fed = await feedsFor(["\u001b", "\u0003"], { afterMs: 300, blocked: true });
-    expect(fed).toEqual([JSON.stringify("\u001b"), "Escape", JSON.stringify("\u0003")]);
+    expect(fed).toEqual(["\u001b", "Escape", "\u0003"]);
   });
 });
 

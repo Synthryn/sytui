@@ -346,7 +346,9 @@ describe("native orchestrator", () => {
 
   it("keeps input that a failed write hides between its count and its drain", async () => {
     const fixture = fakeSession();
-    const refused = vi.fn<(maximum: number) => Uint8Array>(fixture.session.drainInputEvents);
+    const refused = vi.fn<(maximum: number) => Uint8Array>((maximum) =>
+      fixture.session.drainInputEvents(maximum),
+    );
     refused.mockImplementationOnce(() => {
       throw new Error(outputDesynchronizedRejection);
     });
