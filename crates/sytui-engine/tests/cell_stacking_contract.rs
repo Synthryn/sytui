@@ -237,3 +237,31 @@ fn a_box_as_tall_as_paint_allows_keeps_its_shadow_and_outline() {
     let frame = screen(mutations, AnsiColorDepth::TrueColor);
     assert_eq!([row(&frame, 2), row(&frame, 7)], ["  ┌────┐    ", "  │    │    "]);
 }
+
+#[test]
+fn selectable_text_under_an_absolute_box_is_kept_with_the_node_that_covers_it() {
+    let selectable = |node| Mutation::SetProperty {
+        handle: node,
+        name: cell_degradation_common::bounded("selectable"),
+        value: PropertyValue::Bool(true),
+    };
+    let mut mutations = vec![
+        style(handle(1), "position", word("relative")),
+        text_node(handle(2), handle(1), "under"),
+        selectable(handle(2)),
+        view(handle(3), handle(1)),
+        style(handle(3), "background", word("blue")),
+    ];
+    mutations.extend(absolute(handle(3), 0, 3, 1));
+    let frame = screen(mutations, AnsiColorDepth::TrueColor);
+    assert_eq!(row(&frame, 0), "   er       ");
+    let covered = frame.screen().covered().iter();
+    let kept: Vec<_> = covered
+        .map(|covered| {
+            let glyph = covered.glyph();
+            (covered.row(), covered.column(), glyph.text(), glyph.source_owner(), covered.cover())
+        })
+        .collect();
+    let under = |column, text| (0, column, text, Some(2), Some(3));
+    assert_eq!(kept, [under(0, "u"), under(1, "n"), under(2, "d")]);
+}

@@ -223,9 +223,9 @@ pub(crate) struct RetainedNode {
     /// CSS `color` after inheritance: the node's own `foreground` unless it is absent or
     /// `inherit`, then the parent's. Maintained by the tree whenever styles or topology change.
     pub(crate) resolved_foreground: Option<String>,
-    /// The nearest opaque background at or above this node, which a translucent text color mixes
-    /// with. Maintained with `resolved_foreground`.
-    pub(crate) resolved_backdrop: Option<crate::CompactColor>,
+    /// What a translucent text color of this node mixes with; `None` where that is unknown.
+    /// Maintained with `resolved_foreground`.
+    pub(crate) resolved_backdrop: Option<Backdrop>,
     /// CSS `filter` chain that paints this node: its own functions, then each ancestor's (a
     /// filter applies to the element and all its descendants). `None` when no ancestor-or-self
     /// filters. Maintained with `resolved_foreground`.
@@ -261,6 +261,15 @@ pub(crate) struct RetainedNode {
     /// CSS `caret-shape` after inheritance.
     pub(crate) resolved_caret_shape: crate::CursorShape,
     pub(crate) dirty: DirtyState,
+}
+
+/// What lies behind the text of a node.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Backdrop {
+    /// The nearest opaque background at or above the node.
+    Fill(crate::CompactColor),
+    /// The background the terminal reported, with the translucent ones between it and the text.
+    Terminal([u8; 3]),
 }
 
 impl RetainedNode {

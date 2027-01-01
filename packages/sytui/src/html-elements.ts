@@ -68,7 +68,10 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly max?: number;
   readonly multiline?: boolean;
   readonly label?: string;
-  /** On `span`: let the text be selected. */
+  /**
+   * On `span`: let the text be selected. On an element around such text, as the class
+   * `select-text`: a drag may also start beside the text, anywhere in the element but on a control.
+   */
   readonly selectable?: boolean;
   /** On `span`: the name of a theme glyph. */
   readonly glyph?: UIThemeGlyphName;

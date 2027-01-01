@@ -144,6 +144,7 @@ function routeWithHooks(
         takeScroll: () => undefined,
         returnScroll: () => undefined,
         pressKeepsText: () => false,
+        selectableBoxes: () => [],
         selectionStarted: () => undefined,
         pointerHeld: () => false,
         focusStaysPut: () => false,

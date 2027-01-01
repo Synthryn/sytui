@@ -140,7 +140,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Calendar cells carry `data-chosen` where they take the fill of a choice.
 - The types `Key`, `Selection` and `DirectKeyEvent`, and a list of every public name in the reference.
 - The theme colours `focus` and `focus-foreground` set the fill and text of whatever holds the keyboard focus on cells. They follow `ring` and `ring-foreground`.
-- `TextField` takes `type="password"`. It draws one bullet per character (`*` on ASCII terminals), treats the value as one word, and gives it to `onChange` and the form only: not to copies, page selections, linear mode, the accessibility tree or `selectedText`. `Input` and `<input type="password">` follow the same rules, and a password field holds up to 5,461 bytes.
+- `TextField` takes `type="password"`. It draws one bullet per character (`*` on ASCII terminals), treats the value as one word, and gives it to `onChange` and the form only: not to copies, page selections, linear mode, the accessibility tree or `selectedText`. `Input` and `<input type="password">` follow the same rules, and a password field holds 16,384 bytes like any input. A paste that does not fit is refused whole, with a notice.
 - `composeRenderProps`, as in React Aria, `onPress` and `focusable` on HTML elements, and the type `DirectPressEvent`.
 - The reference names a release level for every entry point: the package root, the JSX runtimes and `testing` are public, the others beta.
 
@@ -150,7 +150,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Pointer events report held `buttons` and a `clickCount`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, and hover events `pointerType`.
 - Where the terminal reports the mouse in pixels (mode 1016), sliders, colour areas and small targets follow the pointer within a cell, and pointer events carry `columnFraction` and `rowFraction`.
 - In a text field a click places the caret, a drag selects, a double click selects a word and a triple click a line, and typing replaces the selection. Ctrl+click extends a selection, and the wheel scrolls a `TextArea`.
-- `onPaste` on an input receives the whole paste before it is inserted and can take it over; `onInputCut` reports text a field or the 4 MiB paste limit dropped, with a default notice; `rawPaste` keeps a field's pasted text as it arrived.
+- `onPaste` on an input receives the whole paste before it is inserted and can take it over; `onInputCut` reports text a field, its `maxLength` or the 4 MiB paste limit dropped, with a default notice (none for typing past `maxLength`); `rawPaste` keeps a field's pasted text as it arrived.
 - In terminals that take pointer shapes, the pointer is a hand over a link or button, a beam over a text field and "not allowed" over a disabled control; every `cursor-*` class sets it.
 - `SYTUI_SHIFT_CLICK=1` asks the terminal for Shift+click, which otherwise stays with the terminal's own selection.
 - Key events carry `shortcutKey`, the key to compare with your own shortcuts: the US key at the pressed position when a modifier other than Shift is held on a non-Latin layout.
@@ -354,6 +354,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Keys, mouse, paste, selection and clipboard
 
 - Ctrl and Alt shortcuts work on non-Latin keyboard layouts; Alt, Ctrl+Alt, keypad and function keys are reported on bare terminals and with the Kitty protocol under Caps or Num Lock; pasted text arrives as one paste with mouse tracking off.
+- Super with the arrows, Home, End, Delete, Page Up, Page Down and function keys arrives in terminals that confirm the Kitty keyboard protocol.
 - A key sequence in progress survives a change of commands. Keymap errors name the faulty field.
 - Clicks work without any-motion mouse reporting; a second button, Back and Forward no longer disturb a click; drags on buttons no longer select text; clicks pass through `invisible` and `pointer-events-none` content; a restyle is honoured by the next click; a lost button release or stray size report no longer leaves hover stuck or repaints without end.
 - Wheel: one notch scrolls three rows, the wheel stays with popovers, menus and toasts, a long table with a sticky header settles, and the wheel scrolls with mouse capture off.

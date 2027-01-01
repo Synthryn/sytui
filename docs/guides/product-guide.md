@@ -152,6 +152,11 @@ A box with an `onClick` keeps the text in it selectable, as in a browser: a drag
 click, a press and release in one place clicks. The text of a control (a button, a link with a
 handler, a list row, a tab, anything with such a `role` or `select-none`) is not selected.
 
+With `selectable` or the class `select-text` on an element around the text, a drag may also start on
+an empty place in it: in the gap between two paragraphs, in the padding or past the end of a line. It
+begins at the nearest text, and a click there takes a selection away. Text without `selectable`
+stays out of the selection.
+
 A text selection dragged past the edge of a scroll area scrolls it and copies everything it went
 over, in a `VirtualFeed` too, each line as it was when it left the screen. It keeps up to 10,000
 rows beyond the screen and scrolls no further then.

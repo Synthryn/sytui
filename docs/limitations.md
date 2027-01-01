@@ -40,6 +40,7 @@ grid. It has no pixels to blend, blur or place images in.
 | ----------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SYTUI_LIMIT_CELL_FILTER`           | `blur-*`, `backdrop-blur-*` and other `filter` and `backdrop-filter` values | Filters operate on pixels; a cell has one colour per layer.                                                                                                       |
 | `SYTUI_LIMIT_CELL_BLEND`            | `mix-blend-*`, `isolate`                                                    | Blending needs the pixels underneath; a cell holds only its own colours.                                                                                          |
+| `SYTUI_LIMIT_CELL_BORDER_COLOR`     | `border-t-red-500 border-b-blue-500`                                        | Box characters join at the corners, so one box has one colour, that of its first side. The Kitty route draws each side in its own and does not warn.              |
 | `SYTUI_LIMIT_CELL_SHADOW_TEXT`      | `text-shadow-*`                                                             | A glyph has no second colour layer to hold a shadow. The class has no effect on cells and warns there in development; the Kitty route draws it and does not warn. |
 | `SYTUI_LIMIT_NO_TERMINAL_FEATURE`   | `print:*`, `[mask-type:*]`                                                  | Print stylesheets and SVG masks have no counterpart in a terminal.                                                                                                |
 | `SYTUI_LIMIT_CELL_IMAGE_BACKGROUND` | `bg-[url(...)]`, image gradients beyond what cell colours express           | Images need the graphics protocol. Use the Kitty route or an `Image` with a `cellFallback`.                                                                       |
@@ -77,7 +78,7 @@ or 11 columns. Without a reported size a column is 8.
 
 | Id                                       | Utilities                                                                                                                      | State                                                                                                                                                                                                                                                                                                                                                                             |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SYTUI_LIMIT_ENGINE_TRANSFORM`           | `rotate-*`, `skew-*`, `origin-*`, `perspective-*`, `transform-gpu`, `rotate-x-*`                                               | The others are rejected on both routes. `translate-*` and `scale-*` are not part of this id: see `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM`.                                                                                                                                                                                                                                             |
+| `SYTUI_LIMIT_ENGINE_TRANSFORM`           | `rotate-*`, `skew-*`, `origin-*`, `perspective-*`, `transform-gpu`, `rotate-x-*`, `-scale-*`                                   | The others are rejected on both routes. `translate-*` and `scale-*` are not part of this id: see `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM`. A negative scale would mirror the box, which neither route draws.                                                                                                                                                                           |
 | `SYTUI_LIMIT_ENGINE_EFFECTS`             | `mix-blend-*`, `blur-*`, `backdrop-blur-*`, `bg-[url(...)]`                                                                    | Rejected on the Kitty route today; they need the pixel compositor.                                                                                                                                                                                                                                                                                                                |
 | `SYTUI_LIMIT_ENGINE_TEXT_STYLE`          | `tracking-*`, `leading-*`, `text-[length:var(...)]`                                                                            | The Kitty route measured no effect for these; letter-spacing, line-height and variable font sizes are not drawn there yet.                                                                                                                                                                                                                                                        |
 | `SYTUI_LIMIT_ENGINE_TRANSITION_BEHAVIOR` | `transition-discrete`                                                                                                          | `transition-behavior` is accepted and dropped: a discrete property such as the border style switches at once, even with a transition running. Measured on both routes.                                                                                                                                                                                                            |
@@ -168,10 +169,12 @@ and `meta` stays a separate modifier. What reaches the app depends on the termin
 `useEnvironment().superKey` reports `unbound-only`, `unavailable` or `unknown` from the same
 evidence. Pick a Super binding only as an addition to a chord every terminal delivers.
 
-Super and Hyper with the arrows, Home, End, Delete, Page Up, Page Down and the function keys give no
-event: their report cannot be told apart from xterm's Meta.
+Super and Hyper with the arrows, Home, End, Delete, Page Up, Page Down and the function keys give an
+event where the terminal has confirmed the Kitty keyboard protocol. Elsewhere they give none: their
+report cannot be told apart from xterm's Meta.
 
-Hyper is still refused before command matching: handle the raw key event instead.
+Shortcuts know no Hyper: a key held with it runs no command and reaches `onKeyDown`, with `hyper`
+among its modifiers.
 
 ### Clipboard, notifications and multiplexers
 
@@ -222,6 +225,10 @@ The package's engine carries Inter (with italic), JetBrains Mono (with italic), 
 Sans SC, Noto Sans Arabic and Noto Color Emoji; they are used for text drawn as pixels. A named
 `font-family` is looked up in the user's and the system's fonts. Which scripts the bundled subsets
 cover is not listed or tested. Text in cells uses the terminal's fonts.
+
+A text that holds a sign the bundled fonts lack, such as `✓` or a spinner, is drawn whole in the
+terminal's font: that font draws only in whole cells, so the sign cannot stand among proportional
+letters. Give the sign an element of its own, or use `Icon`.
 
 ## Behaviour notes
 

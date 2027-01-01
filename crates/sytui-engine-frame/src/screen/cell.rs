@@ -58,6 +58,9 @@ pub(super) struct ScreenStorage {
     pub(super) glyphs: Vec<Option<ScreenGlyph>>,
     pub(super) glyph_indexes: HashMap<GlyphId, usize>,
     pub(super) free_glyph_indexes: Vec<usize>,
+    /// What later paint took the cells of, in the order it was covered.
+    pub(super) covered: Vec<super::CoveredGlyph>,
+    pub(super) covered_bytes: usize,
 }
 
 pub(super) struct ScreenGlyphInput<'a> {

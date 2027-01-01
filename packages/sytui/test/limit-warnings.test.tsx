@@ -59,6 +59,7 @@ async function warningsFor(
 
 const EXPECTED: Readonly<Record<string, string>> = {
   "text-shadow-sm": "SYTUI_LIMIT_CELL_SHADOW_TEXT",
+  "[border-color:red_blue]": "SYTUI_LIMIT_CELL_BORDER_COLOR",
   "drop-shadow-md": "SYTUI_LIMIT_DESIGN_SHADOW_DROP",
   "leading-tight": "SYTUI_LIMIT_CELL_TEXT_STYLE",
   "tracking-wide": "SYTUI_LIMIT_CELL_TEXT_STYLE",

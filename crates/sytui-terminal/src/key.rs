@@ -33,7 +33,7 @@ use encoding::{
     csi_key, keypad_key, kitty_key, kitty_text_only, modify_other_keys, parse_csi, parse_sgr_mouse,
     tilde_key,
 };
-use modifier::{csi_modifiers, kitty_modifiers, mouse_modifiers};
+use modifier::{csi_modifiers, functional_modifiers, kitty_modifiers, mouse_modifiers};
 use validation::{
     completes_escape_sequence, is_prefix, is_utf8_continuation, safe_payload, utf8_expected_length,
     valid_utf16_offset,

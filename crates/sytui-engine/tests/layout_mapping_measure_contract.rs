@@ -467,3 +467,36 @@ fn an_input_on_a_line_of_text_is_twenty_columns_whatever_its_value() {
     });
     assert_eq!(widths, [(5, 20, 1); 3]);
 }
+
+#[test]
+fn a_low_input_keeps_a_whole_line_of_its_text_size() {
+    let (root, field) = (handle(1), handle(2));
+    let row = || PropertyValue::Text(text("sum(16,0,0,0,0,0)"));
+    let height = |size: i64| {
+        let set = |name, value| Mutation::SetStyle { handle: field, name: text(name), value };
+        let mut engine = Engine::new();
+        engine.set_pixel_text(true);
+        engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(8, 16).expect("cell")));
+        let operations = vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: field, parent: root, text: text("name") },
+            Mutation::SetProperty {
+                handle: field,
+                name: text("value"),
+                value: PropertyValue::Text(text("name")),
+            },
+            set("border-top-width", row()),
+            set("border-bottom-width", row()),
+            set("height", PropertyValue::Integer(3)),
+            set("fontSize", PropertyValue::Integer(size)),
+            Mutation::Append { parent: root, child: field },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ];
+        engine.apply_batch(&batch(operations)).expect("styles apply");
+        let result = engine.layout(LayoutViewport { columns: 20, rows: 8 }).expect("layout");
+        let placement = result.placements.iter().find(|placement| placement.id == 2);
+        placement.expect("field").rect.height
+    };
+    assert_eq!(height(1), 3, "the border and one row fit");
+    assert_eq!(height(2), 4, "two rows of text and the border do not");
+}

@@ -279,6 +279,20 @@ describe("Markdown", () => {
     expect(copied).toEqual(["Title\n\nSome bold text", source]);
   });
 
+  it("draws and copies used footnotes at the end in the order of their references", async () => {
+    const copied: string[] = [];
+    const source =
+      "[^b]: second\n\none[^a] two[^b]\n\n[^c]: unused\n\n[^a]: first\n\n[site](https://a.io)";
+    const view = await mount(
+      h(Markdown, { source, onCopy: (text: string) => copied.push(text) }),
+      SIZE,
+    );
+    expect(view.frame()).toMatch(/one\[a\] two\[b\][^]*site[^]*\[a\] first[^]*\[b\] second/u);
+    expect(view.frame()).not.toContain("unused");
+    await view.user.keyboard("{Tab}y");
+    expect(copied).toEqual(["one[a] two[b]\n\nsite\n\n\n\n[a] first\n\n[b] second"]);
+  });
+
   it("copies a refused link with the address it shows, and an app link by its label", async () => {
     const copied: string[] = [];
     const view = await mount(

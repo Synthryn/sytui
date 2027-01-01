@@ -118,7 +118,8 @@ an item keeps the width of its longest word, so the word is clipped instead: giv
 Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `focusable`, `role`,
 `aria-*`, `data-*`, `title`, `href`, `src`, `alt`, `type`, `name`, `value`,
 `defaultValue`, `checked`, `placeholder`, `autoFocus`, and on `span` `selectable`, which lets the
-pointer select its text. `focusable` makes the element take the focus and a place in the Tab order
+pointer select its text. On an element around such text, `selectable` or the class `select-text`
+lets a drag start beside the text too. `focusable` makes the element take the focus and a place in the Tab order
 (`tabIndex={-1}` takes it out of that order, leaving `ref.focus()` and a click);
 `focusable={false}` keeps the focus off it, also with a press handler or `tabIndex={0}`. White space in text is kept as written, except where text shares a line with
 inline elements: there leading, repeated and trailing spaces collapse as in HTML (`whitespace-pre`
@@ -239,7 +240,10 @@ const token = (
   that a value your app replaces still does not come back by undo.
 - A value your app replaces, or a form reset, takes the undo steps with it. It also ends an open input
   method composition, as in every input.
-- It holds up to 5,461 bytes, enough for that many letters and digits (see [Limits](#limits)).
+- It holds as much as any input, 16,384 bytes. A paste that does not fit is refused whole instead of
+  cut, because nobody would see the missing part (see [Limits](#limits)).
+- It is one line: a line break in a paste becomes a space, as in a browser, and one at either end goes. A
+  key that needs its line breaks keeps them with `rawPaste` on the `Input`.
 
 It does not protect the value from the application itself: what your handlers log, an error message
 your `validate` returns, `onPaste` and `onKeyDown` handlers, React DevTools and the memory of the
@@ -722,8 +726,8 @@ outlines and the borders of focused three-row fields stay `ring`. A `Sidebar` fi
 which a theme that names `focus` and not `sidebar-ring` gets from `focus`.
 
 Text the user selects is painted with `selection` and `selection-foreground` as `tailwind.theme` or
-the `theme` option of `run` sets them. There is one pair for the whole screen: a `ThemeProvider`'s are
-not read.
+the `theme` option of `run` sets them, or as a `ThemeProvider` around the text does. One selection has
+one pair, that of the theme it starts in, also where it goes on into text of another theme.
 
 Styles come from class names. A rule in `tailwind.theme` whose selector has none is logged at
 start as `sytui.tailwind.rule-never-applies`, with its selector and line.
@@ -1300,7 +1304,6 @@ likely to meet:
 | All text painted in one frame | 262,144 bytes         |
 | Width or height of one box    | 32,768 cells          |
 | Text held by one `Input`      | 16,384 bytes of UTF-8 |
-| Text held by a password field | 5,461 bytes of UTF-8  |
 | Accessibility nodes           | 4,096                 |
 | Elements mounted in one app   | 65,536                |
 
@@ -1310,14 +1313,15 @@ logged; the rest of the screen draws.
 Past 4,096 accessibility nodes the app keeps running: the nodes after the limit are left out of what
 assistive output reads (the focused element always stays in), and a warning is printed once.
 
-An `Input` keeps the beginning of a paste that is larger than it can hold. It never cuts silently:
-`onInputCut` receives `droppedBytes` and `limitBytes`, and a notice is shown unless the handler calls
-`preventDefault()`. One paste holds at most 4 MiB; a longer one is dropped whole and reported the same
-way. While it is held, a paste takes up to 4 MiB in the parser (12 MiB if its bytes are not UTF-8).
+An `Input` keeps the beginning of a paste that is larger than it can hold or than its `maxLength`. It
+never cuts silently: `onInputCut` receives `droppedBytes` and `limitBytes`, and a notice is shown unless
+the handler calls `preventDefault()`. Typing at `maxLength` calls `onInputCut` too but shows nothing.
+One paste holds at most 4 MiB; a longer one is dropped whole and reported the same way. While it is
+held, a paste takes up to 4 MiB in the parser (12 MiB if its bytes are not UTF-8).
 
-A [password field](#password-fields) holds a third of that, because each character is drawn as a bullet of
-three bytes: 5,461 letters or digits, fewer of other characters. A longer value the app sets is kept
-whole, and 5,461 of its characters are shown.
+A [password field](#password-fields) takes nothing of a paste that is too large, and reports it the same
+way; the notice does not say how long the paste was. It draws at most 5,461 bullets, the part around
+the caret when the value is longer.
 
 `onPaste` on an input receives the whole text before it is inserted; `preventDefault()` takes the
 paste over. Pasted text is normalised: CR and CRLF become LF, control characters other than tab and

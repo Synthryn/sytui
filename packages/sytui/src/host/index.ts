@@ -308,6 +308,7 @@ export type {
   NativeFrameCursor,
   NativeFrameSnapshot,
   NativeFrameSpan,
+  NativeCoveredSpan,
   NativeCommitContext,
   NativeCommitSubmission,
   NativeOverlay,

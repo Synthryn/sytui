@@ -72,7 +72,13 @@ function area(
   return {
     selection,
     press: (row: number, column = 0) =>
-      selection.pointer({ action: "press", button: "primary", column, row }),
+      selection.pointer({
+        action: "press",
+        button: "primary",
+        column,
+        row,
+        within: [{ column: 0, row: 0, width: WIDTH, height: HEIGHT }],
+      }),
     move: (row: number, column: number) =>
       selection.pointer({ action: "move", button: "primary", column, row }),
     steps: (count: number) => {
@@ -87,6 +93,20 @@ function area(
     offset: () => offset,
   };
 }
+
+/** Every second row is empty. */
+const spaced = (): readonly Line[] =>
+  numbered(40).map((line, at) => ({
+    id: line.id,
+    text: at % 2 === 0 ? `row ${at}` : "",
+  }));
+const rows = (...at: readonly number[]): string => at.map((row) => `row ${row}`).join("\n");
+const held = (drag: ReturnType<typeof area>): string =>
+  drag.selection.copy().replaceAll(/\n+/gu, "\n");
+
+/** The lines with those from 13 to 19 empty. */
+const withGap = (lines: readonly Line[]): readonly Line[] =>
+  lines.map((line, at) => (at > 12 && at < 20 ? { ...line, text: "" } : line));
 
 describe("TextSelectionController dragged past its scroll area", () => {
   it("scrolls no further than the rows it keeps, and drops the oldest when they are pushed on", () => {
@@ -176,5 +196,61 @@ describe("TextSelectionController dragged past its scroll area", () => {
     drag.change([...lines.slice(0, 2), ...lines.slice(3)], 1);
     drag.steps(80);
     expect(drag.selection.copy()).toBe(texts(lines.slice(3)));
+  });
+
+  describe("from a place beside the text", () => {
+    it("takes no letter of the other side when it turns back past its start", () => {
+      const drag = area(spaced());
+      drag.change(spaced(), 10);
+      drag.press(3, 5);
+      drag.move(0, 0);
+      drag.steps(6);
+      expect(held(drag)).toMatch(/row 10\nrow 12$/u);
+      drag.move(HEIGHT, 9);
+      drag.steps(60);
+      expect(held(drag)).toBe(rows(14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38));
+      drag.move(0, 0);
+      drag.steps(80);
+      expect(held(drag)).toBe(rows(0, 2, 4, 6, 8, 10, 12));
+    });
+
+    it("is empty at its start again after it has scrolled", () => {
+      const drag = area(spaced());
+      drag.change(spaced(), 10);
+      drag.press(3, 5);
+      drag.move(0, 0);
+      drag.steps(1);
+      const start = 13 - drag.offset();
+      drag.move(start, 7);
+      expect(drag.selection.copy()).toBe("");
+      expect(drag.selection.active).toBe(false);
+      drag.move(start + 1, 2);
+      expect(drag.selection.copy()).toBe("row");
+      drag.move(start - 1, 5);
+      expect(drag.selection.copy()).toBe("2");
+    });
+
+    it("turns back in a line without the letter before its start", () => {
+      const lines = numbered(40, 10);
+      const drag = area(lines);
+      drag.change(lines, 10);
+      drag.press(3, 8);
+      drag.move(0, 0);
+      drag.steps(1);
+      drag.move(HEIGHT, 9);
+      drag.steps(60);
+      expect(drag.selection.copy()).toBe(texts(lines.slice(14)));
+    });
+
+    it("scrolls to text when none is shown on the side it is held at", () => {
+      const lines = withGap(numbered(40));
+      const drag = area(lines);
+      drag.change(lines, 16);
+      drag.press(2, 5);
+      drag.move(0, 0);
+      expect(drag.selection.copy()).toBe("");
+      drag.steps(80);
+      expect(held(drag)).toBe(texts(lines.slice(0, 13)));
+    });
   });
 });

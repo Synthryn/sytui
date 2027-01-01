@@ -127,6 +127,7 @@ function submitting(
         events: {
           ...scroll,
           pressKeepsText: () => false,
+          selectableBoxes: () => [],
           selectionStarted: () => undefined,
           pointerHeld: () => false,
           pointerFocus: () => null,
