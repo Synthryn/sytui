@@ -254,7 +254,8 @@ in the terminal's font. Bold is thickened where a font has no bold, as for the b
 In cells, letters joined into one character (`क्ष`, `ខ្មែ`, `น้ำ`) take two cells. Kitty is told so and
 draws them across both. Other terminals do not agree on their width, so a space may follow them, and
 three or more joined letters can be cut in a terminal that gives each its own cell. A joined emoji
-takes two cells; a terminal that does not join them shows only its first part.
+takes two cells; a terminal that does not join them shows only its first part. Kitty leaves out some
+vowel signs of Bengali, Tamil and Burmese (`মা`, `மொ`, `ဘာ`), also in text it gets from other programs.
 
 ## Behaviour notes
 

@@ -378,6 +378,18 @@ fn joined_letters_are_sent_with_their_width_to_a_terminal_that_takes_it() {
     assert!(!agreed.contains("\x1b]66"), "no terminal doubts these: {agreed:?}");
 }
 
+#[test]
+fn a_letter_and_its_vowel_sign_are_sent_together() {
+    for cluster in ["\u{9ae}\u{9be}", "\u{bae}\u{bca}"] {
+        for cluster_widths in [ClusterWidths::Counted, ClusterWidths::Stated] {
+            let options = AnsiEncodeOptions { cluster_widths, ..AnsiEncodeOptions::default() };
+            let cells = screen(&[format!("a{cluster}b")], 6, TextStyle::default());
+            let sent = wire(None, cells, options);
+            assert!(sent.contains(cluster), "{sent:?}");
+        }
+    }
+}
+
 fn sixteen(text: &str, foreground: CompactColor, background: CompactColor) -> String {
     let style = compact_style_from_parts(None, foreground, background);
     let mut options = AnsiEncodeOptions::default();
