@@ -243,6 +243,12 @@ impl SplitFooter {
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(&self.background);
         csi(out, needed, 'L');
+        if self.reflow == Reflow::Ghostty && needed == 0 && used > 0 {
+            // In one that is narrower by now rows of the footer are wrapped, and the next write would take a
+            // line for one of them. A row inserted or deleted ends that for those below, and where none is
+            // needed a spare one goes and comes back.
+            out.extend_from_slice(b"\x1b[A\x1b[M\x1b[L\n");
+        }
         csi(out, u32::from(self.spare), 'A');
         // A resize may have left rows of an old footer there, and a terminal that wrapped one would
         // wrap the line written over it into what follows.

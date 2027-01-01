@@ -573,3 +573,26 @@ fn a_kitty_that_gets_shorter_and_then_narrower_keeps_the_whole_line() {
     let text = inline.screen.text();
     assert!(text.contains(&line), "{text:#?}");
 }
+
+/// A Ghostty that got narrower and shorter without a word has wrapped the footer's row. A line printed on
+/// the blank rows above the footer stays there, also when the next write goes up by the footer's cells.
+#[test]
+fn a_line_on_blank_rows_above_a_wrapped_ghostty_footer_stays() {
+    // The footer's height, the taller screen, the row of the text, and the narrow width, one too few for
+    // that text; then how many lines are printed there, and the width the app hears of next.
+    for (height, rows, row, narrow, lines, told) in
+        [(4, 17, 3, 24, 1, 24), (3, 19, 2, 33, 3, COLUMNS)]
+    {
+        let mut inline = Inline::new(false, 0, Emulated::Ghostty);
+        inline.set_rows(height);
+        inline.paint(height, None);
+        inline.resize(COLUMNS, rows);
+        let text = "-".repeat(usize::from(narrow));
+        inline.paint_changes(&format!("\x1b[2J\x1b[H\x1b[{row};1H~{text}\x1b[?25l"));
+        inline.screen.resize(narrow, 12);
+        inline.write(lines);
+        inline.resize(told, 12);
+        inline.write(1);
+        assert_eq!(names(&inline.screen), inline.written, "{narrow}");
+    }
+}
