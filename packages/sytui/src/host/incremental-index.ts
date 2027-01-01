@@ -120,3 +120,138 @@ export function incrementalIndex<Item extends object, Key, Value>(
     return next.map;
   };
 }
+
+/** Finds the records of an immutable array by their key. */
+export interface PositionIndex<Item, Key> extends Iterable<readonly [Key, Item]> {
+  readonly size: number;
+  get(key: Key): Item | undefined;
+  has(key: Key): boolean;
+}
+
+class Positions<Item extends object, Key> implements PositionIndex<Item, Key> {
+  readonly items: readonly Item[];
+  readonly at: Map<Key, number>;
+  /** No key repeats, so removing a record removes exactly its entry. */
+  readonly unique: boolean;
+
+  constructor(items: readonly Item[], at: Map<Key, number>, unique: boolean) {
+    this.items = items;
+    this.at = at;
+    this.unique = unique;
+  }
+
+  get size(): number {
+    return this.at.size;
+  }
+
+  get(key: Key): Item | undefined {
+    const position = this.at.get(key);
+    return position === undefined ? undefined : this.items[position];
+  }
+
+  has(key: Key): boolean {
+    return this.at.has(key);
+  }
+
+  *[Symbol.iterator](): Iterator<readonly [Key, Item]> {
+    for (const [key, position] of this.at) {
+      const item = this.items[position];
+      if (item !== undefined) yield [key, item];
+    }
+  }
+}
+
+/**
+ * An [`incrementalIndex`] that holds where each record stands instead of the record: records that
+ * keep their key and their place, as those a scroll moves do, cost nothing.
+ */
+export function positionIndex<Item extends object, Key>(
+  keyOf: (item: Item) => Key,
+  firstWins: boolean,
+): (items: readonly Item[]) => PositionIndex<Item, Key> {
+  const built = new WeakMap<readonly Item[], Positions<Item, Key>>();
+  let held: Positions<Item, Key> | undefined;
+
+  const scratch = (items: readonly Item[]): Positions<Item, Key> => {
+    const at = new Map<Key, number>();
+    let unique = true;
+    items.forEach((item, position) => {
+      const key = keyOf(item);
+      if (at.has(key)) {
+        unique = false;
+        if (firstWins) return;
+      }
+      at.set(key, position);
+    });
+    return new Positions(items, at, unique);
+  };
+
+  /** Puts the records of `items` at `added` in place of those of `from` at `removed`. */
+  const exchange = (
+    from: Positions<Item, Key>,
+    items: readonly Item[],
+    removed: Iterable<number>,
+    added: Iterable<number>,
+  ): Positions<Item, Key> => {
+    // From here the previous array's map is edited: it no longer indexes that array.
+    built.delete(from.items);
+    const { at } = from;
+    for (const position of removed) {
+      const gone = from.items[position];
+      if (gone !== undefined) at.delete(keyOf(gone));
+    }
+    for (const position of added) {
+      const item = items[position];
+      if (item === undefined) continue;
+      const key = keyOf(item);
+      // A key that is already indexed repeats: only a fresh index orders the records.
+      if (at.has(key)) return scratch(items);
+      at.set(key, position);
+    }
+    return new Positions(items, at, true);
+  };
+
+  const derive = (from: Positions<Item, Key>, items: readonly Item[]): Positions<Item, Key> => {
+    if (!from.unique) return scratch(items);
+    const before = from.items;
+    const patch = patchStep(items);
+    if (patch?.base === before && before.length === items.length) {
+      return exchange(from, items, patch.changed, patch.changed);
+    }
+    const shared = Math.min(before.length, items.length);
+    let head = 0;
+    while (head < shared && before[head] === items[head]) head += 1;
+    let tail = 0;
+    while (
+      tail < shared - head &&
+      before[before.length - 1 - tail] === items[items.length - 1 - tail]
+    ) {
+      tail += 1;
+    }
+    const removed = before.length - head - tail;
+    const added = items.length - head - tail;
+    // Past half of the records the edit costs more than a fresh index.
+    if ((removed + added) * 2 > items.length + before.length) return scratch(items);
+    const next = exchange(from, items, range(head, head + removed), range(head, head + added));
+    if (removed !== added && next.unique) {
+      for (let position = head + added; position < items.length; position += 1) {
+        const item = items[position];
+        if (item !== undefined) next.at.set(keyOf(item), position);
+      }
+    }
+    return next;
+  };
+
+  return (items) => {
+    const known = built.get(items);
+    if (known !== undefined) return known;
+    const next = held === undefined ? scratch(items) : derive(held, items);
+    held = next;
+    built.set(items, next);
+    return next;
+  };
+}
+
+function* range(from: number, to: number): Iterable<number> {
+  for (let position = from; position < to; position += 1) yield position;
+}

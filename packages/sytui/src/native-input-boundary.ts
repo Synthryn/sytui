@@ -11,7 +11,7 @@ import type {
   NativeTargetBinding,
 } from "./host/index.ts";
 import { recordArrayPatch } from "./runtime/array-patch.ts";
-import { incrementalIndex } from "./host/incremental-index.ts";
+import { incrementalIndex, positionIndex } from "./host/incremental-index.ts";
 import {
   MAX_PATCHED_ENTRIES,
   boundGeometry,
@@ -25,9 +25,8 @@ import { MAX_NATIVE_INPUT_ADMISSIONS } from "./host/native-input-publication-pri
 export { MAX_NATIVE_INPUT_ADMISSIONS };
 
 // Evidence building looks up every node: each source array is indexed from the previous one's index.
-const placementsByNode = incrementalIndex(
+const placementsByNode = positionIndex(
   (placement: NativeInteractionGeometry["placements"][number]) => placement.node,
-  (placement) => placement,
   true,
 );
 const hitRegionsByNode = incrementalIndex(

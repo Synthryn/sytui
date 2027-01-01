@@ -1,3 +1,4 @@
+import type { PositionIndex } from "./incremental-index.ts";
 import type { NativeGeometryPlacement, NativeGeometryWitness } from "./native-geometry-model.ts";
 
 /**
@@ -5,7 +6,7 @@ import type { NativeGeometryPlacement, NativeGeometryWitness } from "./native-ge
  * commit that follows a focus change scrolls the owner to reveal the focused node.
  */
 export function scrollRevealableNodeIds(
-  placements: ReadonlyMap<string, NativeGeometryPlacement>,
+  placements: PositionIndex<NativeGeometryPlacement, string>,
 ): ReadonlySet<string> {
   const revealable = new Set<string>();
   const lifted = new Map<string, boolean>();
@@ -41,7 +42,7 @@ export function isOffScreen(
 
 export function isScrollRevealable(
   placement: NativeGeometryPlacement,
-  placements: ReadonlyMap<string, NativeGeometryPlacement>,
+  placements: PositionIndex<NativeGeometryPlacement, string>,
 ): boolean {
   return (
     !placement.visible &&
@@ -57,7 +58,7 @@ export function isScrollRevealable(
  */
 function hasVisibleScrollableAncestor(
   ownerId: string,
-  placements: ReadonlyMap<string, NativeGeometryPlacement>,
+  placements: PositionIndex<NativeGeometryPlacement, string>,
   lifted: Map<string, boolean>,
 ): boolean {
   const chain: string[] = [];

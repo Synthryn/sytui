@@ -12,7 +12,7 @@ import {
   rewrittenPositions,
 } from "./runtime/array-patch.ts";
 import { shiftPlacement } from "./host/geometry-translation.ts";
-import { incrementalIndex } from "./host/incremental-index.ts";
+import { incrementalIndex, positionIndex, type PositionIndex } from "./host/incremental-index.ts";
 
 const MAX_NATIVE_TARGET_BINDINGS = 65_536;
 
@@ -26,9 +26,8 @@ const bindingsByPublic = incrementalIndex(
   (binding) => binding,
   true,
 );
-const placementsByNativeNode = incrementalIndex(
+const placementsByNativeNode = positionIndex(
   (placement: NativeGeometryPlacement) => placement.nativeNode,
-  (placement) => placement,
   true,
 );
 
@@ -301,7 +300,7 @@ function boundGeometryHitRegion(
   region: NativeGeometryHitRegion,
   index: number,
   bindings: ReadonlyMap<string, NativeTargetBinding>,
-  placements: ReadonlyMap<string, NativeGeometryPlacement>,
+  placements: PositionIndex<NativeGeometryPlacement, string>,
   hitRegionKeys: Set<string>,
 ): NativeGeometryHitRegion {
   const targetPlacement = placements.get(region.target.nativeNode);
