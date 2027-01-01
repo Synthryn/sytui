@@ -123,6 +123,8 @@ or 11 columns. Without a reported size a column is 8.
   above the new one. They are more with a footer that is taller than the window, and on a busy machine.
   Where the window changes its size again before the app has heard of the last change, a printed line can
   in rare cases be there twice.
+- **Pictures in a shrinking Kitty window.** Kitty wraps its screen anew before the app can draw, so
+  old pictures can lie over each other for a moment, until the app has drawn the new size.
 - **Rex.** Rex gets pictures from version 1.0.1 on, the oldest one seen to draw them right; an older
   one, or one that does not say its version, stays on cells unless `SYTUI_GRAPHICS=kitty` asks for
   pixels. The Rex server answers for itself, also while no window shows the session; a window opened
