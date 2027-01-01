@@ -801,6 +801,12 @@
     "remedy": ""
   },
   {
+    "code": "SYTUI_NAPI_OUTPUT_RECOVERING",
+    "area": "NAPI",
+    "file": "crates/sytui-native-session/src/error.rs",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_NAPI_STALE_GENERATION",
     "area": "NAPI",
     "file": "crates/sytui-native-session/src/error.rs",

@@ -22,7 +22,7 @@ const cancelMotionIntent: NativeMotionCancelIntent = Object.freeze({
 export const cancelMotionIntents = Object.freeze([cancelMotionIntent]);
 
 export const outputDesynchronizedRejection =
-  "SYTUI_NAPI_INVALID_STATE: native terminal output is desynchronized; submit a full-frame recovery commit";
+  "SYTUI_NAPI_OUTPUT_RECOVERING: native terminal output is desynchronized; submit a full-frame recovery commit";
 
 export function motionReconcileResult(
   submission: NativeCommitSubmission | Uint8Array | null,
