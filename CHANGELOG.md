@@ -471,6 +471,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
 - Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.
+- Scrolling a long document is faster: in 5,000 lines of Markdown, a line scrolled with the wheel showed after 118 ms and now shows after 85. An arrow key that scrolls took 111 ms and takes 80.
+- A Markdown document with code blocks shows its first picture sooner: a code block no longer waits until the grammars of other languages are ready. For 200 lines it took 1.35 seconds and takes 1.15.
 - Everything that turns or moves on its own (`Spinner`, an indeterminate `ProgressBar`) steps in one frame, and such a frame no longer checks the whole page again: a page with several spinners takes about a quarter of the processor time it took.
 - Key presses and pointer moves no longer leave a little memory behind each for as long as the app runs.
 
