@@ -14,10 +14,12 @@ use super::{
 
 mod cell_translate;
 mod commit;
+mod computed;
 mod detached;
 mod layout;
 
 pub(crate) use cell_translate::CellOffset;
+pub use computed::{ComputedLength, ComputedValue};
 
 /// The retained record of a presented frame, see [`Engine::frame_baseline`].
 #[derive(Clone, Debug)]

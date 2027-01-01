@@ -113,3 +113,32 @@ fn paint_detached_returns_coloured_rows_without_cursor_movement() {
     }
     session.paint_detached_handle(&target(99), 20).assert_error("unknown node");
 }
+
+fn value(
+    values: &[crate::NativeComputedStyleProperty],
+    property: &str,
+) -> Option<crate::NativeComputedStyleValue> {
+    values.iter().find(|entry| entry.property == property).assert_value("property").value.clone()
+}
+
+#[test]
+fn computed_styles_are_read_from_the_committed_frame_and_refused_without_one() {
+    let session = NativeSession::with_event_limit(8);
+    session.read_computed_style_handle(&target(2)).assert_error("no frame yet");
+    let (session, _applied) = commit(true);
+    let values = session.read_computed_style_handle(&target(11)).assert_value("read");
+    let color = value(&values, "color").assert_value("inherited color");
+    assert_eq!((color.kind.as_str(), color.color.as_deref()), ("color", Some("#ff0000")));
+    // Held out of the frame, so it has no size to tell.
+    assert_eq!(value(&values, "width"), None);
+    let values = session.read_computed_style_handle(&target(2)).assert_value("read");
+    assert_eq!(value(&values, "color"), None, "the terminal decides the text colour");
+    let height = value(&values, "height").assert_value("height");
+    assert_eq!((height.kind.as_str(), height.cells), ("length", Some(1.0)));
+
+    session.read_computed_style_handle(&target(99)).assert_error("unknown node");
+    let stale = NativeInputTarget { generation: String::from("2"), ..target(2) };
+    session.read_computed_style_handle(&stale).assert_error("stale node");
+    session.dispose_handle().assert_value("dispose");
+    session.read_computed_style_handle(&target(2)).assert_error("disposed");
+}

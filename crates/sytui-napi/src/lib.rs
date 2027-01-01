@@ -42,6 +42,7 @@ pub use core::{
     NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation,
     NativeTextSelection, NativeTextSelectionPoint,
 };
+pub use core::{NativeComputedStyleProperty, NativeComputedStyleValue};
 pub use core::{
     NativeDiffRequest, NativeHighlightLine, NativeHighlightOutput, NativeHighlightRequest,
     NativeHighlightToken, NativeMarkdownNode, NativeMarkdownRequest,

@@ -11,7 +11,7 @@ use super::super::{
 };
 use super::{
     AppliedCommit, CommitContext, CompletedCommit, CompletedInput, DEFAULT_COMPLETED_EVENT_BYTES,
-    DEFAULT_EVENT_LIMIT, DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, DetachedPaint,
+    DEFAULT_EVENT_LIMIT, DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, EngineRead,
     InFlightWork, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES, MAX_COMPLETION_RECEIPTS,
     MAX_PENDING_OUTPUT_RECORDS, NativeHostRouteWitness, NativeTerminalControl,
     NativeVectorGraphicsEvidence, OutputRecord, PendingWork, PreparedPresentation,
@@ -49,8 +49,8 @@ pub(crate) struct SessionState {
     pub(crate) full_frame_pending: bool,
     pub(crate) recovery_transaction: Option<u64>,
     pub(crate) work: VecDeque<PendingWork>,
-    /// Detached paints the worker serves between units of work; they never queue behind input.
-    pub(crate) detached_paints: VecDeque<DetachedPaint>,
+    /// Reads the worker serves between units of work; they never queue behind input.
+    pub(crate) engine_reads: VecDeque<EngineRead>,
     pub(crate) completed: VecDeque<CompletedCommit>,
     pub(crate) worker_completion_receipts: BTreeMap<u64, WorkerCompletionReceiptState>,
     pub(crate) worker_completion_probe_enabled: bool,
@@ -140,7 +140,7 @@ impl SessionState {
             full_frame_pending: false,
             recovery_transaction: None,
             work: VecDeque::new(),
-            detached_paints: VecDeque::new(),
+            engine_reads: VecDeque::new(),
             completed: VecDeque::new(),
             worker_completion_receipts: BTreeMap::new(),
             worker_completion_probe_enabled: false,
