@@ -4,7 +4,11 @@ import type {
   NativeStyleStateEvidence,
   NativeTargetBinding,
 } from "./host/index.ts";
-import { cloneNativeSnapshot, sameNativeData } from "./host/native-input-publication-private.ts";
+import {
+  cloneNativeSnapshot,
+  replaceInNativeSnapshot,
+  sameNativeData,
+} from "./host/native-input-publication-private.ts";
 import type { DirectStyleEvidence, StyleEvidenceMap } from "./react/index.ts";
 import type { DirectStyleNodes } from "./direct-event-types.ts";
 
@@ -490,8 +494,7 @@ export class DirectContextCache {
     const bound = bindings.length;
     if (moved.size * 4 > bound) return false;
     const last = this.#styles;
-    // Copied on the first replaced entry: a patch that replaces none keeps the session's array.
-    let entries: NativeStyleStateEvidence[] | undefined;
+    const replaced = new Map<number, NativeStyleStateEvidence>();
     for (const node of moved) {
       const id = node.toString(10);
       const position = build.index.get(id);
@@ -500,9 +503,7 @@ export class DirectContextCache {
         if (binding === undefined) continue;
         const entry = this.#entry(boundState(build, binding, evidence.get(node)));
         this.#styleByNode.set(id, entry);
-        if (entry !== (entries ?? last)[position]) {
-          (entries ??= last.slice(0, bound))[position] = entry;
-        }
+        if (entry !== last[position]) replaced.set(position, entry);
         continue;
       }
       const markered = evidence.get(node);
@@ -523,12 +524,12 @@ export class DirectContextCache {
     for (const entry of this.#focusOnly) this.#styleByNode.set(entry.node, entry);
     const tail = [...this.#unbound.values(), ...this.#focusOnly];
     // Entries are shared records, so a patch that changed none keeps the array the session has.
+    if (replaced.size > 0) this.#styles = replaceInNativeSnapshot(last, replaced);
     if (
-      entries !== undefined ||
       last.length !== bound + tail.length ||
       tail.some((entry, at) => entry !== last[bound + at])
     ) {
-      this.#styles = cloneNativeSnapshot((entries ?? last.slice(0, bound)).concat(tail));
+      this.#styles = cloneNativeSnapshot(this.#styles.slice(0, bound).concat(tail));
     }
     return true;
   }
