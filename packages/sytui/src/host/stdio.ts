@@ -7,7 +7,7 @@ import type {
 } from "./host-node.ts";
 import { resizeDimensions, sameDimensions } from "./stdio-dimensions.ts";
 import { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
-import { StdioInputFraming } from "./stdio-framing.ts";
+import { StdioInputFraming, type StdioWaitingInput } from "./stdio-framing.ts";
 import { StdioLifecycle, type StdioLoanHooks } from "./stdio-lifecycle.ts";
 import type { TerminalLoan } from "./terminal-loan.ts";
 import { StdioOutputIo } from "./stdio-io.ts";
@@ -360,6 +360,10 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
 
   interruptWaiting(): boolean {
     return this.#framing.interruptWaiting;
+  }
+
+  waitingInput(): StdioWaitingInput {
+    return this.#framing.waiting();
   }
 
   inputArrivalWatermark(): bigint {

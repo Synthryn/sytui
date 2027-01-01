@@ -70,6 +70,23 @@ const WEZTERM: Profile = Profile {
     ..KITTY_0_32_2
 };
 
+/// The same nightly through the Windows console, seen from WSL (`nightly-wsl.in`): it looks for the
+/// temporary file on the Windows side.
+const WEZTERM_WINDOWS: Profile = Profile {
+    temporary_file: Answer::Refused(
+        "ERROR:The system cannot find the file specified. (os error 2)",
+    ),
+    ..WEZTERM
+};
+
+/// Rex on Windows, seen from WSL (`rex-wsl.in`), where its variables do not arrive.
+const REX_WINDOWS: Profile = Profile {
+    device_attributes: "\x1b[?62;22c",
+    temporary_file: Answer::Refused("EINVAL: invalid data"),
+    drops_unplaced: false,
+    ..KITTY_0_32_2
+};
+
 /// Ghostty 1.4.1-dev, 2026-12-24 (`probe-ghostty.json`): behaves as a current Kitty.
 const GHOSTTY: Profile =
     Profile { device_attributes: "\x1b[?62;22;52c", drops_unplaced: false, ..KITTY_0_32_2 };
@@ -273,6 +290,8 @@ fn recorded_terminals_take_their_route() {
         ("kitty 0.32.2", KITTY_0_32_2, true),
         ("konsole 23.08.5", KONSOLE_23_08_5, false),
         ("wezterm", WEZTERM, false),
+        ("wezterm through the Windows console", WEZTERM_WINDOWS, false),
+        ("rex through the Windows console", REX_WINDOWS, true),
         ("ghostty", GHOSTTY, true),
         ("vscode, images off", VSCODE_DEFAULT, false),
         // xterm.js passes the proof but draws images over the labels: its version reply refuses it.

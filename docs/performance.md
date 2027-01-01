@@ -38,6 +38,17 @@ What is checked where:
   through pages no more than 4 KiB of heap and 8 KiB of native memory per event.
 - Memory is judged on the highest of five starts, idle CPU on the median, on every machine.
 
+What the memory script found on Linux:
+
+- No leak of native memory showed. On a tour of 14,000 events through showcase pages with pictures,
+  what is in use stayed between 122 and 131 MB from event 1,400 to the end. The process holds about as
+  much again in free pages that the allocator keeps for later, so its size says little about what the
+  app needs.
+- An app that shows only a spinner grows by about 20 MB in its first half minute and by up to 20 MB more
+  in the second, then hardly at all. Under 4 MB of that is memory in use; the rest is free pages and V8's
+  young generation, which the flag under [Keep your app fast](#keep-your-app-fast) caps.
+  `node scripts/bench/memory/run.mjs --spinner-only` measures it.
+
 ## Hard limits
 
 - At most 65,536 elements are mounted at once. Past it, mounting throws a `RangeError`.

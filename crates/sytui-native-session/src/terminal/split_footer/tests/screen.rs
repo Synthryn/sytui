@@ -373,8 +373,8 @@ impl Screen {
         let first = values.next().unwrap_or(0);
         let count = first.max(1);
         let (bottom, right) = (self.lines.len() - 1, self.columns - 1);
-        // A cursor movement ends a pending wrap.
-        if last != 'm' {
+        // A cursor movement ends a pending wrap. Kitty keeps it where it erases the rest of the row: nothing.
+        if last != 'm' && !(last == 'K' && self.terminal == Emulated::Kitty) {
             self.column = self.column.min(right);
         }
         // tmux ends the wrap into a row that is erased from its first cell on.

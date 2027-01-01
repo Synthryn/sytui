@@ -56,9 +56,12 @@ jobs:
           cache: "false"
           gnu-closure: ${{ matrix.cell != 'linux-x64-musl' }}
           musl-closure: ${{ matrix.cell == 'linux-x64-musl' }}
+      # It compares the package's copies of the legal files, which are not tracked.
       - name: Check the release contract
         if: matrix.cell == 'linux-x64-gnu'
-        run: node scripts/release/release-check.mjs
+        run: |
+          node scripts/build/native-packages.mjs notices
+          node scripts/release/release-check.mjs
       - name: Build
         env:
           # A musl module is cross-built from the glibc runner; every other cell is the host's own.

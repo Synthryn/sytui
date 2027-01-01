@@ -14,7 +14,9 @@ import { resolveNpmInvocation } from "../release/packaged-closure.mjs";
 const ROOT = resolve(import.meta.dirname, "../..");
 const PACKAGE = join(ROOT, "packages/sytui");
 /** About a tenth above the largest measured install; raise it on purpose, with the reason. */
-const MAX_INSTALL_BYTES = 50_000_000;
+const MAX_INSTALL_BYTES = 55_000_000;
+/** What darwin-x64, the largest install, has over linux-x64-gnu, the only one CI measures. */
+const DARWIN_X64_EXTRA_BYTES = 1_400_000;
 
 const manifestOf = (directory) => JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
 
@@ -84,8 +86,7 @@ function builtCell() {
 }
 
 /** The main package with the docs and skills staging adds, and the host's native package. */
-async function ownRows() {
-  const cell = builtCell();
+async function ownRows(cell) {
   const native = join(ROOT, "native", cell);
   const main = withPackageCopy(
     PACKAGE,
@@ -101,13 +102,17 @@ async function ownRows() {
 const megabytes = (bytes) => (bytes / 1_000_000).toFixed(2);
 
 try {
-  const rows = [...(await ownRows()), ...dependencyRows()].toSorted((a, b) => b.bytes - a.bytes);
+  const cell = builtCell();
+  const budget = MAX_INSTALL_BYTES - (cell === "linux-x64-gnu" ? DARWIN_X64_EXTRA_BYTES : 0);
+  const rows = [...(await ownRows(cell)), ...dependencyRows()].toSorted(
+    (a, b) => b.bytes - a.bytes,
+  );
   const total = rows.reduce((sum, row) => sum + row.bytes, 0);
   console.log("| Part | MB |\n| --- | ---: |");
   for (const row of rows) console.log(`| ${row.name} | ${megabytes(row.bytes)} |`);
   console.log(`| **total** | **${megabytes(total)}** |`);
-  if (total > MAX_INSTALL_BYTES) {
-    console.error(`installed-size: ${total} bytes, above the budget of ${MAX_INSTALL_BYTES}`);
+  if (total > budget) {
+    console.error(`installed-size: ${total} bytes, above the budget of ${budget} for ${cell}`);
     process.exitCode = 1;
   }
 } catch (error) {

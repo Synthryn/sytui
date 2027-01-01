@@ -404,7 +404,7 @@ const artifactParentsByNode = incrementalIndex(
 );
 
 export function artifactTarget(
-  artifacts: InputInteractionArtifactSnapshot,
+  artifacts: Pick<InputInteractionArtifactSnapshot, "targets">,
   node: string,
 ): InteractionTarget | undefined {
   return artifactTargetsByNode(artifacts.targets).get(node);

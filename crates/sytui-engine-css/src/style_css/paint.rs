@@ -253,14 +253,19 @@ fn tile(stops: &[GradientStop], widen: bool) -> Res<Vec<GradientStop>> {
     #[expect(clippy::cast_precision_loss, reason = "stop counts are bounded by 256")]
     let room = (MAX_GRADIENT_STOPS / stops.len()) as f64;
     if before + after + 1.0 > room {
-        // Each side rounds up to a whole repetition of its own.
-        if widen && room >= 3.0 {
-            let factor = ((before + after + 1.0) / (room - 2.0).max(1.0)).ceil();
+        if widen && room >= 1.0 {
+            // Each side rounds up to a whole repetition of its own. A pattern with no room for
+            // three is drawn once over the line, and a little further so that it reaches the end.
+            let (start, factor) = if room >= 3.0 {
+                (first.position, ((before + after + 1.0) / (room - 2.0)).ceil())
+            } else {
+                (0.0, 100.01 / period)
+            };
             let scaled: Vec<_> = stops
                 .iter()
                 .map(|stop| GradientStop {
                     color: stop.color,
-                    position: first.position + (stop.position - first.position) * factor,
+                    position: start + (stop.position - first.position) * factor,
                 })
                 .collect();
             return tile(&scaled, widen);

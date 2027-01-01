@@ -231,8 +231,15 @@ const PATCHED_PROPERTIES: [&str; 12] = [
     "value",
 ];
 
-/// Whether a batch leaves tree structure, class sources, callbacks and every property but
-/// [`PATCHED_PROPERTIES`] alone: the previous authority snapshot can be patched and the input
+/// Whether writing `name` leaves the observables, input routes and hit states alone or is checked
+/// by `patched`. A control writes its state as `data-*`, which only programs read: what those
+/// restyle is dirtied. `data-exiting` is different, the engine keeps a node that has it.
+fn patches_property(name: &str) -> bool {
+    PATCHED_PROPERTIES.contains(&name) || (name.starts_with("data-") && name != "data-exiting")
+}
+
+/// Whether a batch leaves tree structure, class sources, callbacks and every property but those
+/// of [`patches_property`] alone: the previous authority snapshot can be patched and the input
 /// routes kept, and only a restyle or a move can change the interaction geometry.
 pub(super) fn patches_observables(batch: &MutationBatch) -> bool {
     batch.operations().iter().all(|operation| match operation {
@@ -244,7 +251,7 @@ pub(super) fn patches_observables(batch: &MutationBatch) -> bool {
         | Mutation::RetirePrograms { .. }
         | Mutation::Commit { .. } => true,
         Mutation::SetProperty { name, .. } | Mutation::RemoveProperty { name, .. } => {
-            PATCHED_PROPERTIES.contains(&name.as_str())
+            patches_property(name.as_str())
         }
         #[cfg(feature = "unsent-mutations")]
         Mutation::InsertText { .. } | Mutation::DeleteText { .. } => true,

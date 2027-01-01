@@ -378,7 +378,7 @@ element without a role or a name has `role`, `name` and `state` null, but still
 has its id and cells.
 
 ```tsx
-import { run, type SytuiFrameAccessibility } from "@synthryn/sytui";
+import { Button, run, type SytuiFrameAccessibility } from "@synthryn/sytui";
 
 const onFrameAccessibility = (frame: SytuiFrameAccessibility): void => {
   const send = frame.nodes.find((node) => node.testId === "composer-send");
@@ -387,7 +387,7 @@ const onFrameAccessibility = (frame: SytuiFrameAccessibility): void => {
   }
 };
 
-await run(<button data-testid="composer-send">Send</button>, {
+await run(<Button data-testid="composer-send">Send</Button>, {
   onFrameAccessibility,
 }).waitUntilExit();
 ```
@@ -469,7 +469,7 @@ wrap the subtree in `ErrorBoundary`:
 
 ```tsx
 import type { ReactElement } from "react";
-import { ErrorBoundary } from "@synthryn/sytui";
+import { Button, ErrorBoundary } from "@synthryn/sytui";
 
 function PreviewPane({
   fileId,
@@ -481,7 +481,7 @@ function PreviewPane({
   return (
     <ErrorBoundary
       resetKeys={[fileId]}
-      fallback={(_error, retry) => <button onClick={retry}>Retry</button>}
+      fallback={(_error, retry) => <Button onPress={retry}>Retry</Button>}
     >
       {preview}
     </ErrorBoundary>
@@ -563,7 +563,7 @@ back when `work` settles. Start the program inside `work` with `stdio: "inherit"
 ```tsx
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { run, useApp } from "@synthryn/sytui";
+import { Button, run, useApp } from "@synthryn/sytui";
 
 function EditButton({ file }: { readonly file: string }) {
   const app = useApp();
@@ -572,7 +572,7 @@ function EditButton({ file }: { readonly file: string }) {
       const editor = spawn(process.env.EDITOR ?? "vi", [file], { stdio: "inherit" });
       await once(editor, "close");
     });
-  return <button onClick={edit}>Edit</button>;
+  return <Button onPress={edit}>Edit</Button>;
 }
 
 await run(<EditButton file="notes.txt" />).waitUntilExit();
@@ -986,21 +986,27 @@ Three hooks report and use the terminal the app runs in. All three need an app s
 `environment` you pass) and, when you pass the app's `capabilities`, its probe evidence.
 
 ```tsx
-import { detectEnvironment, useClipboard, useEnvironment, useNotify } from "@synthryn/sytui";
+import {
+  Button,
+  detectEnvironment,
+  useClipboard,
+  useEnvironment,
+  useNotify,
+} from "@synthryn/sytui";
 
 export function Status() {
   const environment = useEnvironment();
   const clipboard = useClipboard();
   const notify = useNotify();
   return (
-    <button
-      onClick={() => {
+    <Button
+      onPress={() => {
         void clipboard.write("copied", { target: "clipboard" });
         void notify({ title: "Build", body: "finished", urgency: "normal" });
       }}
     >
       {environment.terminal.value} {environment.multiplexer.value ?? "no multiplexer"}
-    </button>
+    </Button>
   );
 }
 

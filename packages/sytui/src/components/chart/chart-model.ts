@@ -1,5 +1,5 @@
 import { at } from "../../runtime/indexed.ts";
-import { terminalEscapeEnd } from "../../core/diagnostic-text.ts";
+import { replaceTerminalControls } from "../../core/diagnostic-text.ts";
 export const MAX_CHART_SERIES = 32;
 export const MAX_CHART_POINTS_PER_SERIES = 4_096;
 export const MAX_CHART_POINTS = 16_384;
@@ -613,34 +613,7 @@ export function sanitizeChartText(
 }
 
 function sanitizeTerminalText(value: string): string {
-  value = value.toWellFormed();
-  let output = "";
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code === 0x1b) {
-      const end = terminalEscapeEnd(value, index);
-      if (end !== null) {
-        index = end;
-        continue;
-      }
-      output += "�";
-      continue;
-    }
-    output += isTerminalControl(code) ? "�" : value.charAt(index);
-  }
-  return output;
-}
-
-function isTerminalControl(code: number): boolean {
-  return (
-    code <= 0x1f ||
-    (code >= 0x7f && code <= 0x9f) ||
-    code === 0x061c ||
-    code === 0x200e ||
-    code === 0x200f ||
-    (code >= 0x202a && code <= 0x202e) ||
-    (code >= 0x2066 && code <= 0x2069)
-  );
+  return replaceTerminalControls(value.toWellFormed()).replace(/[\t\n\r]/gu, "\uFFFD");
 }
 
 function finiteValue(value: ChartPointValue): number | null {

@@ -90,7 +90,7 @@ impl NodePaint<'_> {
             }
             color => resolved_paint_color(color),
         };
-        let (cell_width, cell_height) = self.cell;
+        let (cell_width, cell_height) = self.logical_unit();
         // A cell paint list is in cells: converting the authored pixels to whole cells here means
         // the cell backend never sees a length that rounds to nothing.
         let (offset, blur, spread) = if record.pixel {
@@ -201,6 +201,18 @@ impl NodePaint<'_> {
         (inside, self.box_radii().inset([top, right, bottom, left]))
     }
 
+    /// The logical pixels of one unit of the paint list across and down, as layout counts them: of
+    /// a device pixel, or of a cell.
+    fn logical_unit(&self) -> (f64, f64) {
+        let cell = self.state.layout_cell().map_or((8, 16), |cell| (cell.width(), cell.height()));
+        let logical = 1.0 / LengthScale::new(cell.1).device(1.0);
+        if self.record.pixel {
+            (logical, logical)
+        } else {
+            (f64::from(cell.0) * logical, f64::from(cell.1) * logical)
+        }
+    }
+
     /// The shape of the node's gradient over `bounds`; an explicit radial size or extent is
     /// resolved on it in device pixels, or in cells.
     fn gradient_shape(&self, bounds: PaintRect) -> crate::GradientShape {
@@ -209,11 +221,12 @@ impl NodePaint<'_> {
             return shape;
         };
         let parsed = size.as_str().split_once(' ').and_then(|(across, down)| {
+            let (unit_x, unit_y) = self.logical_unit();
             let [radius_x, radius_y] = match across {
                 "circle" | "ellipse" => self.extent_radii(bounds, across == "circle", down),
                 _ => [
-                    self.explicit_radius(across, bounds.width, self.cell.0)?,
-                    self.explicit_radius(down, bounds.height, self.cell.1)?,
+                    self.explicit_radius(across, bounds.width, unit_x)?,
+                    self.explicit_radius(down, bounds.height, unit_y)?,
                 ],
             };
             Some(crate::GradientShape::Ellipse { radius_x, radius_y })
@@ -236,14 +249,7 @@ impl NodePaint<'_> {
                 .map(|stop| GradientStop::new(stop.position(), resolved_paint_color(stop.color())))
                 .collect();
         };
-        // The logical pixels of one unit, a device pixel or a cell, as layout counts them.
-        let cell = self.state.layout_cell().map_or((8, 16), |cell| (cell.width(), cell.height()));
-        let logical = 1.0 / LengthScale::new(cell.1).device(1.0);
-        let (across, down) = if self.record.pixel {
-            (logical, logical)
-        } else {
-            (f64::from(cell.0) * logical, f64::from(cell.1) * logical)
-        };
+        let (across, down) = self.logical_unit();
         let line = match shape {
             crate::GradientShape::Line => {
                 let (dx, dy) = (end.x.abs_diff(start.x), end.y.abs_diff(start.y));
@@ -277,7 +283,7 @@ impl NodePaint<'_> {
     }
 
     /// One explicit radius on a side of `length`, whose unit is `cell` logical pixels on cells.
-    fn explicit_radius(&self, text: &str, length: u32, cell: u32) -> Option<u32> {
+    fn explicit_radius(&self, text: &str, length: u32, cell: f64) -> Option<u32> {
         if let Some(percent) = text.strip_suffix('%') {
             let fraction = percent.parse::<f64>().ok()? / 100.0;
             return Some(super::share(fraction, length));
@@ -293,9 +299,9 @@ impl NodePaint<'_> {
     /// The radii of an extent keyword about the centre of `bounds`: to its sides or its corners.
     /// A circle is round on screen, so on cells it is measured in logical pixels.
     fn extent_radii(&self, bounds: PaintRect, circle: bool, extent: &str) -> [u32; 2] {
-        let unit = if self.record.pixel { (1, 1) } else { self.cell };
-        let half_width = f64::from(bounds.width) * f64::from(unit.0) / 2.0;
-        let half_height = f64::from(bounds.height) * f64::from(unit.1) / 2.0;
+        let (unit_x, unit_y) = self.logical_unit();
+        let half_width = f64::from(bounds.width) * unit_x / 2.0;
+        let half_height = f64::from(bounds.height) * unit_y / 2.0;
         let (across, down) = if circle {
             let radius = match extent {
                 "closest-side" => half_width.min(half_height),
@@ -306,7 +312,7 @@ impl NodePaint<'_> {
         } else {
             (half_width, half_height)
         };
-        [super::share(across / f64::from(unit.0), 1), super::share(down / f64::from(unit.1), 1)]
+        [super::share(across / unit_x, 1), super::share(down / unit_y, 1)]
     }
 
     pub(super) fn push_fill(
@@ -485,7 +491,7 @@ impl NodePaint<'_> {
                 record.bounds,
                 self.stacking,
                 ascii_lines,
-                self.cell,
+                self.logical_unit(),
             );
             // An outline draws over a ring on the same cells, as in CSS.
             // A one-row box cannot host an outer frame without painting the rows above and
@@ -687,11 +693,9 @@ fn round_px(px: f64) -> u32 {
 
 /// A shadow spread in rows. Growing never rounds to nothing, like any shadow length; shrinking
 /// rounds to nearest, so the small negative spread of a preset does not erase its cell shadow.
-fn cell_spread(px: i32, cell_height: u32) -> i32 {
+fn cell_spread(px: i32, cell_height: f64) -> i32 {
     if px >= 0 {
         return cells_of(i64::from(px), cell_height);
     }
-    let unit = i64::from(cell_height.max(1));
-    let rows = (2 * i64::from(px).abs() + unit) / (2 * unit);
-    i32::try_from(-rows).unwrap_or(i32::MIN)
+    super::super::transform::device(f64::from(px) / cell_height)
 }

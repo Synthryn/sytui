@@ -112,14 +112,8 @@ impl InputParser {
                 }
                 return true;
             }
-            self.emit_error(
-                events,
-                InputErrorCode::MalformedUtf8,
-                InputErrorClass::InvalidInput,
-                "UTF-8 continuation byte",
-                "non-continuation byte",
-                "replace or remove the malformed UTF-8 byte",
-            );
+            let end = self.current_byte_offset;
+            self.emit_malformed_utf8(events, self.utf8_bytes.len(), end);
             self.utf8_bytes.clear();
             self.utf8_expected = 0;
             self.sequence_started_at = None;
@@ -185,14 +179,7 @@ impl InputParser {
             return true;
         }
         if byte >= 0x80 {
-            self.emit_error(
-                events,
-                InputErrorCode::MalformedUtf8,
-                InputErrorClass::InvalidInput,
-                "UTF-8 leading byte",
-                "malformed UTF-8",
-                "replace or remove the malformed UTF-8 byte",
-            );
+            self.emit_malformed_utf8(events, 1, self.current_byte_offset.saturating_add(1));
             return true;
         }
         if (0x20..=0x7e).contains(&byte) {

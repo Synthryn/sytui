@@ -2,6 +2,17 @@
 
 You write React and Tailwind, and there is no DOM, no browser layout and no CSS cascade to lean on.
 
+The same tags with the same Tailwind classes, first in Chrome and then in a terminal that shows
+pictures:
+
+| Chrome                                                                                                               | SyTUI                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| ![A sign-in card in Chrome: a title, an email field, a blue button and a link](../public/media/from-web-browser.png) | ![The same card drawn by SyTUI in a terminal, with boxes and text on whole cells](../public/media/from-web-terminal.png) |
+
+Boxes and lines of text stand on whole cells, so gaps and heights round to them. With
+[`layout: "pixels"`](api.md#usepixellayout) they keep the browser's pixels. Terminals without pictures show
+the same layout in characters.
+
 | On the web                       | In SyTUI                                                                       |
 | -------------------------------- | ------------------------------------------------------------------------------ |
 | Pixels                           | Cells: a spacing step is half a column, `rem` is 2 columns by 1 row            |

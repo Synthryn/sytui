@@ -109,8 +109,9 @@ await run(
 
 `Form` groups fields: Enter in a text field submits it, native validation
 blocks an invalid submit, and server errors reach the fields by `name`.
-`NumberField`, `Checkbox`, `RadioGroup` and `Switch` are not submitted and do
-not block a submit. A field is a `TextField` that composes `Label`, `Input`, a
+`NumberField`, `Select`, `Checkbox`, `CheckboxGroup`, `RadioGroup` and `Switch` are
+submitted under their `name` too. With `isRequired` an empty one blocks the submit,
+except a `Switch`; a `Checkbox` or `Switch` that is off is not in the data. A field is a `TextField` that composes `Label`, `Input`, a
 description and `FieldError`:
 
 ```tsx

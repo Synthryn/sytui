@@ -81,6 +81,10 @@ describe("sytui starter", () => {
         "AGENTS.md",
         "CLAUDE.md",
         ".claude/skills/sytui/SKILL.md",
+        ".claude/skills/sytui/references/components.md",
+        ".claude/skills/sytui/references/from-ink.md",
+        ".claude/skills/sytui/references/from-the-web.md",
+        ".claude/skills/sytui/references/testing.md",
       ]);
       expect(secondResult.files).toEqual(firstResult.files);
       expect(readGeneratedFiles(first, firstResult.files)).toEqual(
@@ -264,8 +268,7 @@ describe("sytui starter", () => {
 
       const occupied = join(root, "occupied");
       const occupiedFile = join(occupied, "keep.txt");
-      const result = generateSytuiStarter({ directory: occupied, name: "occupied" });
-      expect(result.files).toHaveLength(14);
+      generateSytuiStarter({ directory: occupied, name: "occupied" });
       fs.writeFileSync(occupiedFile, "keep\n");
       expect(() => generateSytuiStarter({ directory: occupied, name: "occupied" })).toThrowError(
         expect.objectContaining({ code: "starter-directory-not-empty" }),
@@ -338,8 +341,9 @@ describe("sytui starter", () => {
 
     try {
       const result = generateSytuiStarter({ directory: destination, name: "fallback" });
-      expect(result.files).toHaveLength(14);
-      expect(fs.existsSync(join(destination, "package.json"))).toBe(true);
+      expect(result.files).toContain("package.json");
+      for (const file of result.files)
+        expect(fs.existsSync(join(destination, file)), file).toBe(true);
     } finally {
       hooks.rename = undefined;
       cleanup(root);

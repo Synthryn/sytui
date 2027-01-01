@@ -13,6 +13,7 @@ import {
   admittedInput,
   mergeAdmittedInputs,
   inputArrivalRange,
+  inputArrivalRanges,
   toInputRemainderValue,
   MAX_INPUT_CHUNK_BYTES,
   MAX_QUEUED_INPUT_BYTES,
@@ -85,6 +86,15 @@ function weighInput(
   }
 }
 
+/** How much input waits to be read, never what it is. */
+export interface StdioWaitingInput {
+  readonly bytes: number;
+  /** Host clock time the oldest of it arrived; null when none waits. */
+  readonly since: number | null;
+  /** The stream is stopped until the app catches up: the terminal may hold more. */
+  readonly held: boolean;
+}
+
 /** Frames input chunks and terminal events into bounded, ordered reads. */
 export class StdioInputFraming {
   readonly #queuedReads: QueuedRead[] = [];
@@ -130,6 +140,13 @@ export class StdioInputFraming {
   get interruptWaiting(): boolean {
     if (this.#inputHeld) return true;
     return this.#queuedReads.some((read) => read.outcome === "input" && mayInterrupt(read.input));
+  }
+
+  waiting(): StdioWaitingInput {
+    const oldest = this.#queuedReads.find((read) => read.outcome === "input");
+    const since =
+      oldest === undefined ? undefined : inputArrivalRanges(oldest.input)[0]?.arrivedAtMs;
+    return { bytes: this.#queuedInputBytes, since: since ?? null, held: this.#inputHeld };
   }
 
   get queueFailure(): string | null {

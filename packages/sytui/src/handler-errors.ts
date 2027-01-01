@@ -1,4 +1,4 @@
-import { logEvent } from "./core/logging.ts";
+import { logEvent, takesEvents } from "./core/logging.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { isThenable, watchHandlerResult } from "./runtime/handler-result.ts";
 
@@ -12,13 +12,39 @@ export function errorText(error: unknown): string {
   }
 }
 
+const STACK_LINES = 20;
+
+/** Where an error was made, one call per line; null for what has no stack that can be read. */
+function callsOf(error: unknown): string | null {
+  try {
+    if (!(error instanceof Error)) return null;
+    const { stack, message } = error;
+    if (typeof stack !== "string") return null;
+    // The stack begins with the message, which can hold lines that look like calls.
+    const at = stack.indexOf(message);
+    const calls = stack
+      .slice(at < 0 ? 0 : at + message.length)
+      .split("\n")
+      .filter((line) => /^\s+at /u.test(line))
+      .slice(0, STACK_LINES);
+    return calls.length === 0 ? null : calls.map((line) => line.trim()).join("\n");
+  } catch {
+    return null;
+  }
+}
+
 export function handlerErrorReporter(
   onError: ((error: unknown) => void) | undefined,
 ): HandlerErrorReporter {
   return (error) => {
-    logEvent("error", "sytui.handler.error", {
-      message: errorText(error),
-    });
+    // The stack can be a getter of the app.
+    if (takesEvents("error")) {
+      const stack = callsOf(error);
+      logEvent("error", "sytui.handler.error", {
+        message: errorText(error),
+        ...(stack === null ? {} : { stack }),
+      });
+    }
     try {
       onError?.(error);
     } catch (reportFailure: unknown) {

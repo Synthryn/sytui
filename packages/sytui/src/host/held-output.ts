@@ -3,6 +3,7 @@ import { shiftClickSetting } from "../env/env.ts";
 import { writeSync } from "node:fs";
 import { logEvent } from "../core/logging.ts";
 import { loadNativeBinding } from "./native-loader.ts";
+import { consoleOutput } from "../core/console-output.ts";
 import type { HeldStderr } from "./native-session-types.ts";
 import { isSizeReadFailure } from "./resize-source.ts";
 
@@ -184,6 +185,7 @@ function writeLent(
   callback?: () => void,
 ): boolean {
   if (writesForLoan()) return writeHeld(chunk, encoding, callback);
+  consoleOutput.current?.written("stderr", [chunk, encoding]);
   keptStderr.add(
     typeof chunk === "string"
       ? Buffer.from(chunk, typeof encoding === "string" ? encoding : undefined)
@@ -199,6 +201,7 @@ function writeHeld(
   encoding?: BufferEncoding | (() => void),
   callback?: () => void,
 ): boolean {
+  consoleOutput.current?.written("stderr", [chunk, encoding]);
   writeAll(
     2,
     typeof chunk === "string"
@@ -239,7 +242,9 @@ export function releaseStderr(): void {
   process.stderr.off("error", ignoreSizeFailure);
   const bytes = keptStderr.take();
   if (bytes === null) return;
-  logEvent("warn", "terminal.held_stderr", { text: Buffer.from(bytes).toString() });
+  const text = Buffer.from(bytes).toString();
+  // A password field that held a part of this may be empty by now, so nothing could take it out.
+  logEvent("warn", "terminal.held_stderr", { text }, { bytes: bytes.byteLength });
   writeAll(2, bytes);
 }
 

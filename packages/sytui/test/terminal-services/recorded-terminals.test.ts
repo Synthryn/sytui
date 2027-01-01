@@ -79,6 +79,17 @@ function colorDepthOf(variables: Record<string, string>): string | undefined {
   }).colorDepth;
 }
 
+/** The first device attributes in a start-up exchange that was recorded as one stream. */
+function streamAttributes(name: string): string {
+  const path = new URL(
+    `../../../../crates/sytui-terminal/tests/fixtures/terminals/${name}.in`,
+    import.meta.url,
+  );
+  const attributes = /\[\?([\d;]+)c/u.exec(readFileSync(path, "latin1"))?.[1];
+  if (attributes === undefined) throw new Error(`${name} holds no device attributes`);
+  return attributes;
+}
+
 describe("recorded terminals", () => {
   it.each([
     // recording, terminal, multiplexer, inline images before any probe, colour depth
@@ -132,5 +143,22 @@ describe("recorded terminals", () => {
       multiplexer: detected.multiplexer.value,
     }).toEqual({ terminal: [terminal, confidence], multiplexer });
     expect(colorDepthOf(variables)).toBe(colorDepth);
+  });
+
+  // Recorded from WSL through the Windows console as one stream, with no answer to the version
+  // question: nothing in it names the terminal, so none may be guessed.
+  it.each(["nightly-wsl", "rex-wsl"])("%s is not given a name", (name) => {
+    const detected = detectEnvironment({
+      environment: { TERM: "xterm-256color" },
+      replies: {
+        version: null,
+        keyboardProtocol: false,
+        primaryAttributes: streamAttributes(name),
+        secondaryAttributes: null,
+        graphicsAttributes: null,
+        colorScheme: null,
+      },
+    });
+    expect([detected.terminal.value, detected.multiplexer.value]).toEqual(["unknown", null]);
   });
 });

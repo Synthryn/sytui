@@ -16,7 +16,8 @@ export interface NativeContextTransport {
 
 interface Retained<Entry> {
   readonly list: readonly Entry[];
-  readonly byKey: ReadonlyMap<string, Entry>;
+  /** Absent after a change that kept the keys: only a later one that moves them needs it. */
+  readonly byKey: ReadonlyMap<string, Entry> | undefined;
 }
 
 interface Admitted {
@@ -59,21 +60,23 @@ function diff<Entry extends object>(
   }
   const same = sameEntries(previous, next, keyOf);
   if (same !== null) return same;
+  const before = previous.byKey ?? retain(previous.list, keyOf)?.byKey;
+  if (before === undefined) return null;
   const byKey = new Map<string, Entry>();
   const changed: Entry[] = [];
   for (const entry of next) {
     const key = keyOf(entry);
     if (typeof key !== "string" || byKey.has(key)) return null;
     byKey.set(key, entry);
-    const old = previous.byKey.get(key);
+    const old = before.get(key);
     if (old !== entry && !sameNativeData(old, entry)) changed.push(entry);
   }
   const removed: string[] = [];
-  for (const key of previous.byKey.keys()) if (!byKey.has(key)) removed.push(key);
+  for (const key of before.keys()) if (!byKey.has(key)) removed.push(key);
   return { changed, removed, retained: { list: next, byKey } };
 }
 
-/** The difference when `next` holds the keys of `previous` in the same order: its map is kept while no entry changed. */
+/** The difference when `next` holds the keys of `previous` in the same order. */
 function sameEntries<Entry extends object>(
   previous: Retained<Entry>,
   next: readonly Entry[],
@@ -81,16 +84,15 @@ function sameEntries<Entry extends object>(
 ): Diff<Entry> | null {
   if (next.length !== previous.list.length) return null;
   const changed: Entry[] = [];
-  for (const [index, entry] of next.entries()) {
+  for (let index = 0; index < next.length; index += 1) {
     const old = previous.list[index];
+    const entry = next[index];
     if (old === entry) continue;
-    if (old === undefined || keyOf(old) !== keyOf(entry)) return null;
+    if (old === undefined || entry === undefined || keyOf(old) !== keyOf(entry)) return null;
     if (!sameNativeData(old, entry)) changed.push(entry);
   }
   if (changed.length === 0) return { changed, removed: [], retained: previous };
-  const byKey = new Map(previous.byKey);
-  for (const entry of changed) byKey.set(String(keyOf(entry)), entry);
-  return { changed, removed: [], retained: { list: next, byKey } };
+  return { changed, removed: [], retained: { list: next, byKey: undefined } };
 }
 
 function retain<Entry extends object>(

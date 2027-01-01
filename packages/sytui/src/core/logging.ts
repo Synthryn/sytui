@@ -2,6 +2,7 @@ import { closeSync, constants, mkdirSync, openSync, writeSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { sanitizeSytuiReceiptText } from "./diagnostic-text.ts";
+import { consoleOutput } from "./console-output.ts";
 import { environmentValue, logSetting } from "../env/env.ts";
 import { isNativeError } from "../runtime/native-safe.ts";
 import { safeErrorName } from "../runtime/text.ts";
@@ -23,12 +24,24 @@ const LEVELS: Readonly<Record<LogLevel, number>> = {
   trace: 4,
 };
 
-/** SYTUI_LOG=<level>[,file=<path>]; diagnostic I/O failures never interrupt a session. */
+/** Whether anyone takes an event of `level`, so that what costs or runs code is read only then. */
+export function takesEvents(level: LogLevel): boolean {
+  if (consoleOutput.current !== null) return true;
+  const threshold = (logSetting() ?? "").split(",file=", 1)[0] ?? "";
+  return isLogLevel(threshold) && LEVELS[level] <= LEVELS[threshold];
+}
+
+/**
+ * SYTUI_LOG=<level>[,file=<path>]; diagnostic I/O failures never interrupt a session. A console
+ * gets `told` in place of `fields`.
+ */
 export function logEvent(
   level: LogLevel,
   event: string,
   fields: Readonly<Record<string, LogValue>> = {},
+  told = fields,
 ): Error | null {
+  consoleOutput.current?.logged(level, event, told);
   const setting = logSetting();
   if (setting === undefined || setting === "" || setting === "off") return null;
   try {

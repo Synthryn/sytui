@@ -2,6 +2,7 @@ import { MAX_INTERACTION_DEPTH } from "../core/interaction-shared.ts";
 import { type EventDispatcher, type InteractionTarget } from "../core/interaction-events.ts";
 import { type FocusManager, type FocusScopeDefinition } from "../core/interaction-focus.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
+import { artifactTarget } from "./native-modal-scope.ts";
 
 type FocusLookup = Pick<FocusManager, "allowsNode" | "state">;
 type TargetLookup = Pick<EventDispatcher, "getTarget">;
@@ -29,8 +30,7 @@ export function isPointerTargetAllowed(
   if (!pointerTargetEnabled(target) || !pointerTargetEnabled(owner)) return false;
   if (
     scopes !== undefined &&
-    (!scopedTargetEnabled(scopes.targets, targetId) ||
-      !scopedTargetEnabled(scopes.targets, ownerId))
+    (!scopedTargetEnabled(scopes, targetId) || !scopedTargetEnabled(scopes, ownerId))
   ) {
     return false;
   }
@@ -49,8 +49,8 @@ export function isPointerTargetAllowed(
   );
 }
 
-function scopedTargetEnabled(targets: readonly InteractionTarget[], nodeId: bigint): boolean {
-  const target = targets.find((candidate) => candidate.nodeId === nodeId);
+function scopedTargetEnabled(scopes: PointerAuthorizationScopes, nodeId: bigint): boolean {
+  const target = artifactTarget(scopes, nodeId.toString(10));
   return target !== undefined && pointerTargetEnabled(target);
 }
 

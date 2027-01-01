@@ -703,7 +703,7 @@ function createNativeFacadeStartOrchestrator<State>(
         }),
       );
     },
-    beforeSessionDispose: () => context.output.queueAndSettle(),
+    beforeSessionDispose: () => context.output.finish(),
     reconciler,
     columns: context.viewport.columns,
     rows: context.viewport.rows,

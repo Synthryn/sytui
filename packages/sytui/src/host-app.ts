@@ -51,6 +51,7 @@ import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts"
 import { withDefaultNativeSession, type CapturedRowsSink } from "./native-public-bridge.ts";
 import { observeRenderFeedback } from "./feedback-loop-source.ts";
 import { trackNativeRoot } from "./native-facade.ts";
+import type { AppConsole } from "./console/port.ts";
 import { profileNativeSession } from "./profile/session.ts";
 
 type NativeResize = (columns: number, rows: number) => void;
@@ -185,8 +186,10 @@ function adoptInteraction<State>(
  */
 function directCommit(
   direct: DirectFrameHost,
-  inline: InlineBridge | undefined,
+  { inline, console: appConsole, nativeSettings }: SourceAppOptions<unknown>,
   interaction: NonNullable<FacadeState<unknown>["current"]>,
+  lease: { readonly session: NativeSessionHandle | null },
+  terminal: Pick<AssemblyState<unknown>, "assembled">,
 ): {
   readonly onAcceptedAppliedCommit: (commit: NativeAppliedCommit | null) => void;
   readonly finishOutput?: InlineBridge["finishOutput"];
@@ -195,6 +198,13 @@ function directCommit(
   observeAcceptedRenderPublication(interaction, () =>
     queueMicrotask(() => direct.events.announceLayouts()),
   );
+  appConsole?.attach({
+    direct,
+    artifacts: () => interaction.artifacts,
+    pixelLayout: nativeSettings?.pixelLayout === true,
+    session: () => lease.session,
+    waitingInput: () => terminal.assembled?.stdio?.handle.waitingInput() ?? null,
+  });
   const published = (commit: NativeAppliedCommit): boolean => {
     const revision = interaction.artifacts?.sceneRevision;
     return revision !== undefined && BigInt(revision) >= BigInt(commit.sceneRevision);
@@ -205,6 +215,7 @@ function directCommit(
       if (commit !== null) direct.profile?.applied(commit.transaction);
       direct.events.syncFocus();
       inline?.onApplied(commit);
+      if (commit !== null) appConsole?.committed(commit);
     },
     ...(inline === undefined
       ? {}
@@ -215,6 +226,15 @@ function directCommit(
             finish: (ended) => inline.finishRows(ended),
           },
         }),
+  };
+}
+
+/** The app's resize, which its console hears of first. */
+function watchedResize(appConsole: AppConsole | undefined, resize: NativeResize): NativeResize {
+  if (appConsole === undefined) return resize;
+  return (columns, rows) => {
+    appConsole.resized(columns, rows);
+    resize(columns, rows);
   };
 }
 
@@ -498,7 +518,7 @@ export function createSourceAppInternal<State>(
     });
     const interaction = interactionAssembly.publicInteraction;
     adoptInteraction(interactionState, interaction, source.direct);
-    const acceptedCommit = directCommit(source.direct, options.inline, interaction);
+    const accepted = directCommit(source.direct, options, interaction, sessionLease, assemblyState);
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
@@ -513,12 +533,12 @@ export function createSourceAppInternal<State>(
       lifecycle,
       jobControlOptions,
       ...assemblyCallbacks(options, assemblyState, interactionState, sessionLease),
-      ...acceptedCommit,
+      ...accepted,
       ...frameObservation(
         options.onFrameAccessibility,
         source.direct,
         () => interactionState.current?.artifacts,
-        acceptedCommit.onAcceptedAppliedCommit,
+        accepted.onAcceptedAppliedCommit,
         interaction,
         options.nativeSettings?.pixelLayout,
       ),
@@ -537,7 +557,7 @@ export function createSourceAppInternal<State>(
       ownsTextSelection,
       trackedRoot,
     });
-    nativeResize = resize;
+    nativeResize = watchedResize(options.console, resize);
     return publicApp(lifecycle, attachedApp, source.direct);
   } catch (cause: unknown) {
     const ownedSelection = ownsTextSelection ? textSelection : null;

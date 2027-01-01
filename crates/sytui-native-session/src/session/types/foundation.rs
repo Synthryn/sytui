@@ -89,11 +89,13 @@ pub(crate) fn remaining_completion_time(deadline: Instant) -> Duration {
     clippy::disallowed_methods,
     reason = "The worker shutdown boundary needs a real monotonic deadline for Condvar timeouts."
 )]
-pub(crate) fn shutdown_deadline() -> Instant {
+pub(crate) fn shutdown_deadline(wait: Option<Duration>) -> Instant {
     // The worker restores the terminal modes before it ends, and that waits for a slow terminal.
     Instant::now()
-        + worker_shutdown_timeout()
-        + Duration::from_millis(crate::config::write_retry_deadline_ms())
+        + wait.unwrap_or_else(|| {
+            worker_shutdown_timeout()
+                + Duration::from_millis(crate::config::write_retry_deadline_ms())
+        })
 }
 
 #[expect(

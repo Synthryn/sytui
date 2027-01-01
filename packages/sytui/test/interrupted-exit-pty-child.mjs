@@ -19,18 +19,27 @@ const work = (milliseconds) => {
   const done = performance.now() + milliseconds;
   while (performance.now() < done);
 };
+const forever = new AbortController().signal;
 const record = (event) => appendFileSync(SIDECAR, `${event}\n`);
 /** More than the engine's queue takes. */
 const SEQUENCES = 5_000;
+let session;
+/**
+ * A finished frame keeps its place in the queue until the app collects it, and the app draws the
+ * next one only after that. Filled around such a frame, the queue would refuse sequences alone.
+ */
+const noFrameUnderway = () =>
+  until(forever, () => !session.workerHasWork() && session.pendingEvents() === 0);
 
 if (fillsQueue) {
   const load = process.dlopen.bind(process);
   process.dlopen = (module, ...rest) => {
     load(module, ...rest);
-    const session = module.exports.NativeSession.prototype;
-    const commit = session.commitWithContext;
+    const { prototype } = module.exports.NativeSession;
+    const commit = prototype.commitWithContext;
     let refused = false;
-    session.commitWithContext = function (...values) {
+    prototype.commitWithContext = function (...values) {
+      session = this;
       try {
         return commit.apply(this, values);
       } catch (error) {
@@ -68,7 +77,6 @@ function Screen() {
   );
 }
 
-const forever = new AbortController().signal;
 const askedToFill = () => until(forever, () => existsSync(`${SIDECAR}.fill`));
 /** Ctrl+C is a key from then on, not a signal of the terminal. */
 const readsKeys = () =>
@@ -91,6 +99,7 @@ if (APP === "start") {
   record("full");
 } else if (APP !== "slow") {
   await askedToFill();
+  if (fillsQueue) await noFrameUnderway();
   fillTerminal(true);
   if (fillsQueue) {
     // Asked for by a signal: waiting for a file would keep a process that has ended its app.

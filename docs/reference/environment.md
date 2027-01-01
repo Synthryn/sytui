@@ -26,6 +26,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `SYTUI_IMAGE_COLOR_SPACE` | rust | `srgb`, `display-p3` | Display P3 on Ghostty on macOS, otherwise sRGB | Color space of uploaded image samples. |
 | `SYTUI_SETTLED_FD` | typescript | a file descriptor, 3 or above | unset | The app writes the line `settled` to it once its first screen is final: pictures proven or ruled out, the screen painted and no image upload outstanding. For recorders. |
 | `SYTUI_DEV` | typescript | `1` | unset | Set by `sytui dev` on the app it restarts; apps can read it to know they run under the dev command. |
+| `SYTUI_CONSOLE` | typescript | `1` or `0` | `1` under `sytui dev`, otherwise `0` | With `1`, `sytui apps`, `console`, `inspect`, `screen` and `frames` can read what the app on the process's own terminal prints, shows and does. Only programs of the same user can, and those of the computer's administrators and of the system itself. Programs the app starts inherit it, except in a `TerminalSurface`. On Windows the app starts Windows PowerShell once, beside its own start, to check who may read its folder. |
 | `SYTUI_DEVTOOLS` | typescript | `1` | unset | With `sytui dev`, `1` or a port connects react-devtools-core to the child. |
 | `NO_COLOR` | typescript | any non-empty value | unset | Removes colour and, unless `SYTUI_RENDERER` is set, selects the cell renderer: pictures and pixel text are not drawn. |
 | `TERM` | rust, typescript | terminal name | unset | Capability evidence and terminal identity (`xterm-kitty`, `xterm-ghostty`, `foot`, `alacritty`, `wezterm`, `tmux*`, `screen*`); `TERM=dumb` disables control sequences. |
@@ -41,7 +42,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `LANG` | rust, typescript | locale | unset | Locale fallback after `LC_ALL` and `LC_MESSAGES`; `C` and `POSIX` mean no locale. |
 | `XDG_STATE_HOME` | rust, typescript | path | `$HOME/.local/state` | Base directory of the default log file. |
 | `HOME` | rust | path | unset | Fallback for the default log directory. |
-| `LOCALAPPDATA` | rust, typescript | path | set by Windows | Windows only: base directory of the default log file. |
+| `LOCALAPPDATA` | rust, typescript | path | set by Windows | Windows only: base directory of the default log file, and of the folder in which `sytui apps` finds running apps. |
 | `PATH` | rust | folders, separated by `;` | set by Windows | Windows only: where a `TerminalSurface` looks for a `command` without a path. Folders that are not absolute are skipped. |
 | `PATHEXT` | rust | file endings, separated by `;` | set by Windows; `.COM;.EXE;.BAT;.CMD` when unset | Windows only: the endings a `TerminalSurface` tries for a `command`, in this order. Endings other than those four are skipped. |
 | `SSH_TTY` | typescript | path | unset | Present for an allocated remote terminal: the session is routed as SSH. `SSH_CONNECTION` alone does not count. |

@@ -47,6 +47,22 @@ describe("native recovery snapshot byte detection", () => {
     expect(probes()).toBe(0);
   });
 
+  it("replaces entries of a list as a clone of the whole list would", async () => {
+    const { snapshot } = await loadWithByteLengthProbe();
+    const entry = (node: string, hover: boolean) => snapshot.cloneNativeSnapshot({ node, hover });
+    const base = snapshot.cloneNativeSnapshot([entry("1", false), entry("2", false)]);
+    const plain = { node: "another", hover: true };
+    for (const added of [entry("longer than before", true), plain]) {
+      const list = snapshot.replaceInNativeSnapshot(base, new Map([[1, added]]));
+      const { value, graphBytes } = snapshot.cloneNativeSnapshotWithSize([base[0], added]);
+
+      expect(list).toEqual(value);
+      expect([list, ...list].filter((held) => !Object.isFrozen(held))).toEqual([]);
+      expect(snapshot.cloneNativeSnapshotWithSize(list)).toEqual({ value: list, graphBytes });
+    }
+    expect(base[1]).toEqual({ node: "2", hover: false });
+  });
+
   it("still clones real byte arrays defensively through the getter", async () => {
     const { snapshot, probes } = await loadWithByteLengthProbe();
     const bytes = new Uint8Array([1, 2, 3]);

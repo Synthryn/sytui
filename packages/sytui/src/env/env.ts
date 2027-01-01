@@ -67,3 +67,8 @@ export function shiftClickSetting(): boolean {
 export function profileSetting(): string | undefined {
   return process.env.SYTUI_PROFILE;
 }
+
+/** `SYTUI_CONSOLE=1`: `sytui console` and its sister commands can read this app. */
+export function consoleSetting(): boolean {
+  return process.env.SYTUI_CONSOLE === "1";
+}

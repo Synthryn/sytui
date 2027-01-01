@@ -16,6 +16,7 @@ import {
   waitForFrames,
   waitForInput,
 } from "./public-facade-fixtures.ts";
+import { rootReads } from "../src/react/direct/fiber-timings.ts";
 import { omitUndefined } from "../src/runtime/optional.ts";
 
 const directories: string[] = [];
@@ -288,6 +289,12 @@ describe("developer profiling", () => {
     expect(() => resolveProfile({ overlayKey: "hyper+x" }, undefined)).toThrow(TypeError);
   });
 
+  it("takes React for done when its root does not tell what is pending", () => {
+    expect(rootReads({ current: null }).pendingWork()).toBe(0);
+    const other = { current: null, pendingLanes: 4n, suspendedLanes: null };
+    expect(rootReads(other).pendingWork()).toBe(0);
+  });
+
   it("completes a record with the native stages of its receipt and summarizes on finish", () => {
     const file = profileFile();
     const profiler = new FrameProfiler(requireProfile({ file }, undefined));
@@ -312,7 +319,8 @@ describe("developer profiling", () => {
     const enableCompletionReceipts = vi.fn<() => void>();
     profiler.attachSession({ enableCompletionReceipts, completionReceipt });
     expect(enableCompletionReceipts).toHaveBeenCalledOnce();
-    profiler.input("pointer");
+    profiler.handling("pointer", undefined, null);
+    profiler.handled(true);
     profiler.published([{ kind: "commit", transaction: 7n }], 0);
     // Nothing is written until the native commit completes the record.
     expect(records(file)).toEqual([]);

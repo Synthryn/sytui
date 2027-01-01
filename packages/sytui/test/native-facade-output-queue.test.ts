@@ -96,4 +96,41 @@ describe("native facade output queue", () => {
     expect(failed).toEqual([]);
     expect(queue.failure).toBeNull();
   });
+
+  it("reads nothing from the session after the last delivery, and joins that one", async () => {
+    const session = new FakeNativeSession();
+    const read = vi.spyOn(session, "pendingOutput");
+    const taken = Promise.withResolvers<void>();
+    const written: Uint8Array[] = [];
+    const queue = new NativeFacadeOutputQueue({
+      nativeOutputAuthority: false,
+      onComplete: undefined,
+      onOutput: async (bytes) => {
+        written.push(new Uint8Array(bytes));
+        await taken.promise;
+        return nativeOutputReceipt(bytes, written.length);
+      },
+      recordError: (error) => {
+        throw error;
+      },
+      session: () => session,
+    });
+    session.output.push(FRAME);
+
+    const last = queue.finish();
+    let joined = false;
+    const late = queue.queue().then((result) => {
+      joined = true;
+      return result;
+    });
+    await vi.waitFor(() => expect(written).toEqual([FRAME]));
+    expect(joined).toBe(false);
+    taken.resolve();
+    await last;
+    const reads = read.mock.calls.length;
+
+    await expect(late).resolves.toEqual({ watermarkSettled: true });
+    await queue.queueAndSettle();
+    expect(read).toHaveBeenCalledTimes(reads);
+  });
 });

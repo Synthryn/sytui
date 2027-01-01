@@ -101,7 +101,7 @@ export function moduleExports(path, read = readSource, seen = new Map()) {
 }
 
 /** Entry point to source module, from the package's `exports` map; JSX runtimes are the compiler's. */
-function entryPoints(read) {
+export function entryPoints(read = readSource) {
   const manifest = JSON.parse(read(`${PACKAGE}/package.json`));
   return Object.entries(manifest.exports)
     .filter(([name, target]) => typeof target === "object" && !name.includes("jsx"))

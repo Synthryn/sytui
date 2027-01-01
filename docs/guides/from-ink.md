@@ -39,8 +39,8 @@ await run(
 Differences you will meet:
 
 - The mouse works: hover, click, wheel and selection.
-- `Input` reports `onChange` with the text, and key events have `modifiers` (`["ctrl"]`), not
-  `ctrlKey`.
+- `Input` reports `onChange` with the text. Key events have `key`, `modifiers` (`["ctrl"]`) and
+  `ctrlKey`, `shiftKey`, `altKey` and `metaKey`.
 - The first focusable element has focus at start without showing it: the first Tab shows it.
 - The app takes the alternate screen. For output that stays in the shell, use inline mode
   (`advanced.screenMode: "split-footer"`, see [the API guide](api.md#inline-mode)).

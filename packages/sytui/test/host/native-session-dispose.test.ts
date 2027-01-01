@@ -63,11 +63,24 @@ describe("disposal that leaves the thread free", () => {
     expect(state.calls).toBeGreaterThan(1);
   });
 
+  it("lets an attempt hold the thread only briefly, until the window has elapsed", async () => {
+    const waits: (number | undefined)[] = [];
+    vi.spyOn(performance, "now").mockImplementation(() => waits.length * 10);
+    const slow = {
+      dispose(waitMs?: number): void {
+        waits.push(waitMs);
+        throw new Error(INCOMPLETE);
+      },
+    };
+    await expect(disposeNativeSessionWithRetryAsync(slow, 20)).rejects.toThrow(/did not complete/);
+    expect(waits).toEqual([10, 10, undefined]);
+  });
+
   it("gives up once the window elapses, and at once on a different error", async () => {
     const stuck = flakySession(Number.POSITIVE_INFINITY);
     vi.spyOn(performance, "now").mockImplementation(() => stuck.calls * 10);
     await expect(disposeNativeSessionWithRetryAsync(stuck, 30)).rejects.toThrow(/did not complete/);
-    expect(stuck.calls).toBe(3);
+    expect(stuck.calls).toBe(4);
     const broken = flakySession(1, "something else");
     await expect(disposeNativeSessionWithRetryAsync(broken)).rejects.toThrow("something else");
     expect(broken.calls).toBe(1);

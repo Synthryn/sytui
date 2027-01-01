@@ -1,6 +1,6 @@
 import { createElement as h, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Button, ButtonContext } from "../../src/components/button/index.ts";
+import { Button, ButtonContext, type ButtonProps } from "../../src/components/button/index.ts";
 import { Provider, provide } from "../../src/components/shared/index.ts";
 import doc from "../../../../showcase/src/docs/button/button.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
@@ -372,12 +372,15 @@ const line = (text: string): ReactElement => h("div", null, text);
 
 const SIZES = ["small", "default", "large", "icon"] as const;
 
+const keepsDefaults: ButtonProps["className"] = ({ defaultClassName }) =>
+  `${String(defaultClassName)} h-auto`;
+
 /** The rows of a `Button` of `size` around `lines` lines of text. */
 const rowsOf = async (
   size: (typeof SIZES)[number],
   renderer: "cell" | "kitty",
   lines: number,
-  className = "",
+  className: NonNullable<ButtonProps["className"]> = "",
 ): Promise<number> => {
   const words = Array.from({ length: lines }, (_, index) => line(index === 0 ? "A" : "B"));
   await mount(
@@ -427,6 +430,19 @@ describe('Button with className="h-auto"', () => {
     for (const size of SIZES)
       expect(await rowsOf(size, renderer, 2, "h-auto"), size).toBe(rows[size]);
   });
+
+  it.each(["cell", "kitty"] as const)(
+    "counts in a function that keeps the default classes, and not in one that drops them (%s route)",
+    async (renderer) => {
+      for (const size of SIZES)
+        for (const lines of [1, 2])
+          expect(
+            await rowsOf(size, renderer, lines, keepsDefaults),
+            `${size}, ${String(lines)}`,
+          ).toBe(await rowsOf(size, renderer, lines, "h-auto"));
+      expect(await rowsOf("large", renderer, 1, () => "h-auto")).toBe(1);
+    },
+  );
 
   it("stands where the plain button does around terminal text, and grows", async () => {
     vi.spyOn(rootContext, "useDrawing").mockReturnValue("mixed");

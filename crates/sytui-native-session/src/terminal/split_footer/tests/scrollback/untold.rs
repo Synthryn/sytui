@@ -329,6 +329,79 @@ fn a_ghostty_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
     }
 }
 
+/// The terminal gets shorter at any place in a write. The footer's rows are taken back from Kitty's scrollback
+/// afterwards, and no printed line with them. With `sized` text the footer is drawn as one with pictures is.
+fn write_read_by_a_shorter_screen(terminal: Emulated, print: bool, sized: bool) {
+    let compose = |inline: &mut Inline, height: u16, caret: Option<u16>| {
+        let frame = inline.composed(height, caret);
+        let first = if sized { "\x1b[H\x1b]66;s=1;~\x1b\\" } else { "\x1b[H" };
+        frame.replacen("\x1b[H", first, 1)
+    };
+    let draw = |inline: &mut Inline, height: u16, caret: Option<u16>| {
+        let frame = compose(inline, height, caret);
+        inline.paint_changes(&frame);
+    };
+    for (height, caret) in [(9, None), (9, Some(4)), (6, None), (3, Some(0))] {
+        for (rows, more, was_short) in
+            [(8, 1, false), (5, 1, true), (5, 4, false), (5, 4, true), (3, 0, true)]
+        {
+            let mut part = 0;
+            loop {
+                let mut inline = Inline::new(false, 3, terminal);
+                inline.write(12);
+                inline.set_rows(height);
+                draw(&mut inline, height, caret);
+                if was_short {
+                    // The rows Kitty adds are blank and below the footer.
+                    inline.resize(COLUMNS, 5);
+                    draw(&mut inline, height.min(5), None);
+                    inline.resize(COLUMNS, ROWS);
+                    draw(&mut inline, height, caret);
+                    inline.write(2);
+                    draw(&mut inline, height, caret);
+                }
+                let bytes = if print {
+                    let lines = [inline.line("item"), inline.line("item")];
+                    let cancel = AtomicBool::new(false);
+                    inline.terminal.write_above(&lines, &cancel).expect("write above");
+                    inline.terminal.take_output(usize::MAX).expect("output")
+                } else {
+                    let frame = compose(&mut inline, height, caret);
+                    inline.terminal.split_footer_frame(frame.as_bytes()).expect("split footer")
+                };
+                if part > bytes.len() {
+                    break;
+                }
+                let (head, tail) = bytes.split_at(part);
+                inline.screen.apply(head);
+                inline.screen.resize(COLUMNS, rows);
+                inline.read(tail);
+                draw(&mut inline, height, caret);
+                inline.write(more);
+                inline.resize(COLUMNS, rows);
+                inline.write(1);
+                draw(&mut inline, height.min(rows), None);
+                inline.write(1);
+                let at = format!(
+                    "{terminal:?}, print {print}, sized {sized}, was short {was_short}, {height} rows, caret \
+                     {caret:?}, {part} bytes read at {rows}, {more} lines"
+                );
+                assert_eq!(names(&inline.screen), inline.written, "{at}");
+                part += tail.first().map_or(1, |_| bytes::token_length(tail).min(9));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_terminal_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
+    for terminal in [Emulated::Kitty, Emulated::Ghostty] {
+        for (print, sized) in [(false, false), (false, true), (true, false), (true, true)] {
+            write_read_by_a_shorter_screen(terminal, print, sized);
+        }
+    }
+}
+
 /// Frames of pictures leave the footer's rows blank. Those the app sends before it hears of a shorter
 /// screen push no more rows into the scrollback than Ghostty did.
 #[test]
