@@ -41,12 +41,17 @@ describe("strict utilities", () => {
     expect(app.frame()).toContain("a");
   });
 
-  it.each([
-    ["-scale-x-100", "a negative scale mirrors the box, which is not drawn"],
-    ["grid grid-cols-[10vmin_1fr]", "vmin and vmax cannot be used in grid tracks"],
-    ["grid grid-rows-[10vmax_1fr]", "vmin and vmax cannot be used in grid tracks"],
-  ])("says what %s asks for", async (className, reason) => {
-    await expect(strict(className)).rejects.toThrow(reason);
+  it.each(["grid grid-cols-[10vmin_1fr]", "grid grid-rows-[10vmax_1fr]"])(
+    "takes the track sizes of %s",
+    async (className) => {
+      expect((await strict(className)).frame()).toContain("a");
+    },
+  );
+
+  it("says what -scale-x-100 asks for", async () => {
+    await expect(strict("-scale-x-100")).rejects.toThrow(
+      "a negative scale mirrors the box, which is not drawn",
+    );
   });
 
   it.each([
