@@ -291,7 +291,7 @@ fn a_footer_drawn_on_a_shorter_screen_than_told_leaves_no_whole_copy() {
         for caret in [None, Some(8), Some(6)] {
             let mut inline = Inline::new(false, 30, terminal);
             inline.write(6);
-            inline.set_rows(10);
+            inline.grow(10);
             inline.paint(10, caret);
             for rows in [6, 20, 8, ROWS] {
                 inline.pass(100);
@@ -317,7 +317,7 @@ fn a_footer_as_tall_as_every_screen_leaves_no_whole_copy_when_the_height_changes
     for caret in [None, Some(8), Some(6)] {
         let mut inline = Inline::new(false, 30, Emulated::Tmux);
         inline.write(6);
-        inline.set_rows(10);
+        inline.grow(10);
         inline.paint(10, caret);
         for rows in [6, 20, 8, 5, ROWS] {
             inline.pass(100);
@@ -386,7 +386,7 @@ fn a_pane_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
                 loop {
                     let mut inline = Inline::new(false, 3, Emulated::Tmux);
                     inline.write(lines);
-                    inline.set_rows(height);
+                    inline.grow(height);
                     inline.paint(height, caret);
                     inline.pass(100);
                     let bytes = if print {
@@ -549,7 +549,7 @@ fn frames_drawn_before_the_app_hears_of_a_narrower_pane_leave_no_wrapped_row() {
         for caret in [None, Some(0), Some(height - 1)] {
             let mut inline = Inline::new(false, 30, Emulated::Tmux);
             inline.write(6);
-            inline.set_rows(height);
+            inline.grow(height);
             inline.paint(height, caret);
             inline.paint(height, caret);
 

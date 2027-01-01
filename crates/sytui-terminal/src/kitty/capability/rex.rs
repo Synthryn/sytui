@@ -3,11 +3,17 @@
 use super::TerminalIdentity;
 
 impl TerminalIdentity {
+    /// Whether the terminal is Rex.
+    #[must_use]
+    pub fn is_rex(&self) -> bool {
+        self.version().is_some_and(|version| version.starts_with("rex"))
+    }
+
     /// Whether the terminal continues the colour of the first and last column into its window
     /// margin, as Rex does on every row. Ghostty can, but not unless it is configured to.
     #[must_use]
     pub fn fills_margin_from_edge_cells(&self) -> bool {
-        self.version().is_some_and(|version| version.starts_with("rex"))
+        self.is_rex()
     }
 
     /// Whether this is a Rex that is not known to draw pictures correctly.

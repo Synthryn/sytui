@@ -158,9 +158,9 @@ impl SplitFooter {
             self.show_overlay(&mut out, size, rows);
             return out;
         }
-        self.hide_overlay(&mut out);
+        let hidden = self.hide_overlay(&mut out, size).is_some();
         out.extend_from_slice(&self.set_rows_on_main(size, rows));
-        out
+        if hidden { bytes::one_block(&out) } else { out }
     }
 
     fn set_rows_on_main(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
@@ -332,10 +332,10 @@ impl SplitFooter {
         out
     }
 
-    /// Leave the terminal below a kept footer, or on the erased rows of a cleared one.
-    fn leave(&mut self, size: (u16, u16), clear: bool) -> Vec<u8> {
+    /// As [`Self::leave`], for the main screen.
+    fn leave_main(&mut self, size: (u16, u16), clear: bool) -> Vec<u8> {
         let mut out = Vec::new();
-        let shown_rows = self.hide_overlay(&mut out);
+        let shown_rows = self.hide_overlay(&mut out, size);
         let settings = self.settings;
         // The app goes on with the height it asked for, should it come back.
         let after = SplitFooterSettings { rows: shown_rows.unwrap_or(settings.rows), ..settings };
@@ -419,9 +419,10 @@ impl NativeTerminal {
     /// The footer, told what the terminal can do as far as it has answered by now.
     fn footer_mut(&mut self) -> Option<&mut SplitFooter> {
         let reflow = self.reflow();
-        // The footer's pictures would stay on the main screen.
+        // The footer's pictures would stay on the main screen of tmux. Rex was not tried.
         let overlays = reflow.keeps_lines_under_menus(self.identity.has_alternate_screen())
-            && !self.renders_kitty_graphics();
+            && !self.identity.is_rex()
+            && (reflow == Reflow::Ghostty || !self.renders_kitty_graphics());
         let keys = Keys::of(self.keys_disambiguated());
         let footer = self.split_footer.as_mut()?;
         footer.keys = keys;
@@ -633,12 +634,6 @@ impl NativeTerminal {
         })
     }
 
-    /// Whether a menu is on the alternate screen as the last frame drew it.
-    pub(crate) fn shows_drawn_overlay(&self) -> bool {
-        self.split_footer.as_ref().is_some_and(SplitFooter::shows_overlay)
-            && !self.split_footer_needs_repaint()
-    }
-
     fn write_split_bytes(&mut self, bytes: Vec<u8>, cancel: &AtomicBool) -> BindingResult<()> {
         if bytes.is_empty() {
             return Ok(());
@@ -707,12 +702,16 @@ impl NativeTerminal {
         rows: &[String],
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
+        if self.holds_lines_back(rows) {
+            return Ok(());
+        }
         let size = self.live_dimensions();
         let room = self.footer_region().map_or(0, |(_, offset)| usize::from(offset));
         // Rows that leave no room beside the footer are printed over it. A footer that takes a new
         // place, and a terminal of another size than the images were placed for, show them on
-        // other rows.
+        // other rows. Those of a menu go with its screen.
         let moves = self.split_footer_needs_repaint()
+            || self.split_footer.as_ref().is_some_and(SplitFooter::shows_overlay)
             || size != self.terminal_dimensions()
             || room == 0
             || rows.iter().any(|row| bytes::screen_rows(row, size.0) > room);

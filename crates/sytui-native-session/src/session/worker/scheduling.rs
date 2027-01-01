@@ -110,6 +110,17 @@ fn next_work(
         }
         if !runtime.terminal_released
             && !guard.output_desynchronized
+            && runtime.terminal.held_lines_are_due()
+        {
+            drop(guard);
+            if runtime.terminal.print_held_lines() {
+                runtime.deferred_uploads = DeferredUploads::redraw(runtime);
+            }
+            guard = crate::lock::lock(state);
+            continue;
+        }
+        if !runtime.terminal_released
+            && !guard.output_desynchronized
             && asks_footer_size_first(&guard.work, &runtime.terminal)
         {
             drop(guard);

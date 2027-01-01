@@ -170,7 +170,8 @@ impl Shown {
         let proven = self.terminal.trusted_graphics_geometry().expect("proven graphics");
         let generation =
             (proven.session_generation, &*proven.route_generation, proven.resize_generation);
-        let plan = empty_graphics_plan((proven.columns.into(), 3), generation);
+        let rows = self.terminal.footer_region().expect("footer").0;
+        let plan = empty_graphics_plan((proven.columns.into(), rows.into()), generation);
         self.terminal
             .write_committed_graphics_frame(
                 b"\x1b[2J\x1b[1;1H~one\x1b[3;1H~three",
@@ -329,4 +330,32 @@ fn a_footer_above_the_foot_has_its_picture_and_the_pointer_on_its_own_rows() {
             }
         }
     }
+}
+
+/// Ghostty keeps the pictures of each screen apart, and those of the alternate one until it is left.
+#[test]
+fn a_menu_in_ghostty_has_its_picture_and_the_footer_gets_its_own_back() {
+    let mut shown = Shown::named("ghostty 1.4.0");
+    let cancel = AtomicBool::new(false);
+    shown.terminal.set_footer_rows(8, &cancel).expect("menu");
+    shown.draw();
+    assert!(shown.screen.shows_alternate());
+    assert_eq!(shown.screen.picture_rows(), [1], "the menu's");
+
+    shown.write(&["printed"]);
+    assert_eq!(shown.screen.picture_rows(), [1], "the line waits");
+    shown.terminal.pass_time_for_test(1_000);
+    assert!(shown.terminal.held_lines_are_due() && shown.terminal.print_held_lines());
+    let output = shown.terminal.take_output(usize::MAX).expect("output");
+    assert!(count(&output, b"\x1b[?2026h") == 1 && count(&output, b"\x1b[?2026l") == 0, "open");
+    shown.screen.apply(&output);
+    shown.draw();
+    assert_eq!(shown.screen.picture_rows(), [1], "sent again");
+
+    shown.terminal.set_footer_rows(3, &cancel).expect("closed");
+    shown.drain();
+    assert_eq!(shown.screen.picture_rows(), [0_isize; 0], "none is left on the main screen");
+    shown.draw();
+    assert_eq!(shown.screen.picture_rows(), [PICTURE_ROW], "the footer's");
+    assert_eq!(shown.screen.text().iter().filter(|line| *line == "printed").count(), 1);
 }
