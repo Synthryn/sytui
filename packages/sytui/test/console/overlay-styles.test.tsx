@@ -135,8 +135,36 @@ describe("the styles in the element inspector", () => {
     const short = [style("height", "6lh", "h-[6lh]"), style("flex-wrap", "nowrap", "flex-nowrap")];
     const [cells = -1] = starts(await shown(short, 80), ["flex-nowrap"]);
     const [graphics = -1] = starts(await shown(short, 80, 24, true), ["flex-nowrap"]);
-    expect(graphics).toBeGreaterThan(cells + 1);
+    expect(graphics).toBeGreaterThan(cells);
   });
+
+  it.each([false, true])(
+    "of a button stand beside its fields at 80 columns, graphics %s",
+    async (graphics) => {
+      const rows = await shown(
+        [
+          style("background-color", "var(--color-primary)", "bg-primary", {
+            kind: "color",
+            text: "#5b5bf0",
+          }),
+          style("box-shadow", `0 1px 2px ${"0 1px 2px ".repeat(12)}`, "shadow-lg"),
+          style("color", "var(--color-primary-foreground)", "text-primary-foreground", {
+            kind: "color",
+            text: "#ffffff",
+          }),
+          style("display", "inline-flex", "inline-flex", { kind: "keyword", text: "inline-flex" }),
+          style("justify-content", "center", "justify-center", { kind: "keyword", text: "center" }),
+        ],
+        80,
+        24,
+        graphics,
+      );
+
+      expect(rows.find((row) => row.includes(" box "))).toMatch(/ #5b5bf0 +bg-primary$/u);
+      expect(rows.find((row) => row.includes("box-shadow"))).toMatch(/… +shadow-lg$/u);
+      expect(rows.find((row) => row.includes("#ffffff"))).toMatch(/ text-primary.*…$/u);
+    },
+  );
 
   it("cut a value that is longer than any other before the classes", async () => {
     const shadow = `0 1px 2px ${"0 1px 2px ".repeat(12)}`;

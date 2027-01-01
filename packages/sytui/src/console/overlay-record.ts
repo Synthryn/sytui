@@ -82,7 +82,7 @@ export function recordLines(inspected: Inspected): readonly RecordLine[] {
 export interface StyleRow {
   readonly property: string;
   readonly value: string;
-  /** What the class has written, where the engine makes something else of it. */
+  /** What the class has written, where the engine makes something else of it and it fits. */
   readonly written: string;
   readonly from: string;
 }
@@ -106,12 +106,24 @@ const LEAST_CLASS = 12;
 /** A longer value is cut before its class moves: the lines of all others would pay for it. */
 const MOST_VALUE = 32;
 
-const longest = (texts: readonly string[]): number =>
-  texts.reduce((most, { length }) => Math.max(most, length), 0);
+const NARROW = /[iljI.,:;'|! ]/u;
+const SLIM = /[ftr()[\]-]/u;
+const BROAD = /[mwMW@%]/u;
 
-/** Cells that hold the longest of `texts`; some letters of a proportional font are wider than one. */
+/** About the cells of `text` in a proportional font. */
+function spread(text: string): number {
+  let cells = 0;
+  for (const letter of text) {
+    cells += NARROW.test(letter) ? 0.5 : SLIM.test(letter) ? 0.8 : BROAD.test(letter) ? 1.5 : 1.1;
+  }
+  return cells;
+}
+
+/** Cells that hold the longest of `texts`. */
 const cellsFor = (texts: readonly string[], graphics: boolean): number =>
-  Math.ceil(longest(texts) * (graphics ? 1.2 : 1));
+  Math.ceil(texts.reduce((most, text) => Math.max(most, graphics ? spread(text) : text.length), 0));
+
+const both = ({ value, written }: StyleRow): string => `${value} ${written}`.trimEnd();
 
 /**
  * The styles in `width` cells. The value has the first right to the room, then the class, then what
@@ -135,33 +147,30 @@ export function styleTable({ record, graphics }: Inspected, width: number): Styl
     graphics,
   );
   const room = Math.max(1, width - property - COLUMN_GAP);
-  const needed = Math.min(
-    cellsFor(
-      rows.map(({ value }) => value),
-      graphics,
-    ),
-    MOST_VALUE,
-  );
+  // What is only written can be long, and is cut before the values the engine tells.
+  const told = (styles ?? []).flatMap(({ computed }) => (computed === null ? [] : [computed.text]));
+  const values = told.length > 0 ? told : rows.map(({ value }) => value);
+  const needed = Math.min(cellsFor(values, graphics), MOST_VALUE);
   const classes = cellsFor(
     rows.map(({ from }) => from),
     graphics,
   );
   const left = room - needed - COLUMN_GAP;
+  /** Without what is written where the value leaves too little room for all of it. */
+  const fitted = (cells: number): readonly StyleRow[] =>
+    rows.map((row) => (cellsFor([both(row)], graphics) > cells ? { ...row, written: "" } : row));
   if (left < Math.min(classes, LEAST_CLASS)) {
     return {
       property,
       value: room,
       from: 0,
-      rows: rows.flatMap((row) => [
+      rows: fitted(room).flatMap((row) => [
         { ...row, from: "" },
         { property: "", value: "", written: row.from, from: "" },
       ]),
     };
   }
   const from = Math.min(classes, left);
-  const whole = cellsFor(
-    rows.map(({ value, written }) => (written === "" ? value : `${value} ${written}`)),
-    graphics,
-  );
-  return { property, value: Math.min(whole, room - from - COLUMN_GAP), from, rows };
+  const value = Math.min(cellsFor(rows.map(both), graphics), room - from - COLUMN_GAP);
+  return { property, value, from, rows: fitted(value) };
 }
