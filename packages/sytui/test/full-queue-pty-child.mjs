@@ -63,6 +63,7 @@ const NEVER_REFUSED = new Set([
   "testAdvanceMotionClock",
   "waitForCommit",
   "wakeCount",
+  "workerHasWork",
   "wroteAbove",
 ]);
 const QUEUE_FULL = "SYTUI_NAPI_INVALID_STATE: native pending work queue is full (5 > 4)";

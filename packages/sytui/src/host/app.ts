@@ -487,16 +487,11 @@ export class TerminalApp {
         throw combineRenderFailures(cause, [cleanup]);
       }
       if (this.#failure !== null) throw this.#failure;
-      if (
-        this.#closeReason === "requested" &&
-        close.outcome === "closed" &&
-        isRequestedCloseCancellation(cause)
-      ) {
-        outcome = "closed";
-        error = null;
-      } else {
-        throw cause;
-      }
+      if (this.#closeReason !== "requested" || !isRequestedCloseCancellation(cause)) throw cause;
+      // What the requested close cut off is no failure of the run; what the close reports is.
+      if (close.outcome !== "closed") throw close.issues[0]?.error ?? cause;
+      outcome = "closed";
+      error = null;
     }
     return Object.freeze({
       close,

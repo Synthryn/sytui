@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  forgetNativeWorker,
   isNativeRefusedForNow,
   noteNativeProgress,
   retryWhileNativeBackpressured,
+  watchNativeWorker,
 } from "../../src/host/native-backpressure.ts";
 import { loadNativeBinding } from "../../src/host/native-loader.ts";
 
@@ -129,6 +131,32 @@ describe("native backpressure limit", () => {
       await waiting;
       expect(outcome).toBe(QUEUE_FULL);
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits as long as a stopped terminal holds the worker, then counts again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
+    const session = {};
+    let writing = true;
+    watchNativeWorker(session, () => writing);
+    try {
+      let outcome: unknown = "waiting";
+      const waiting = Promise.resolve(
+        retryWhileNativeBackpressured(() => {
+          throw QUEUE_FULL;
+        }),
+      ).catch((error: unknown) => {
+        outcome = error;
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(outcome).toBe("waiting");
+      writing = false;
+      await vi.advanceTimersByTimeAsync(11_000);
+      await waiting;
+      expect(outcome).toBe(QUEUE_FULL);
+    } finally {
+      forgetNativeWorker(session);
       vi.useRealTimers();
     }
   });
