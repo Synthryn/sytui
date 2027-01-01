@@ -1,6 +1,7 @@
 /** @jsxImportSource @synthryn/sytui */
 /** A frame that waits for room while the frame before it is given up. */
 /* oxlint-disable typescript/unbound-method, typescript/no-this-alias -- the output stream is spied on at its prototype to capture what the app writes */
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SharedElement, SharedElementTransition } from "../src/index.ts";
 import type * as CommitDispatch from "../src/host/native-commit-dispatch.ts";
@@ -8,15 +9,18 @@ import type * as RootAbort from "../src/native-facade-root-abort.ts";
 import type * as Reconciler from "../src/native-facade-reconciler.ts";
 import { render } from "../src/testing.ts";
 import { TestOutputStream } from "../src/testing-streams.ts";
+import { eventually } from "./support/eventually.ts";
 
+const NEW_COLUMNS = 30;
 const CLEAR_SCREEN = "\u001b[2J";
 
 const lab = vi.hoisted(() => ({
   repaint: (): void => undefined,
-  /** Ask for a repaint behind the next frame, and refuse every frame until `roomAfter` happened. */
+  change: (): void => undefined,
+  /** Ask for a repaint behind the next frame, and refuse every frame until what `roomAfter` names. */
   armed: false,
   full: false,
-  roomAfter: "given up" as "given up" | "render retired",
+  roomAfter: "given up" as "given up" | "render retired" | "a frame for the new size",
   refusals: 0,
   givenUp: 0,
   commits: 0,
@@ -42,16 +46,19 @@ vi.mock("../src/host/native-commit-dispatch.ts", async (original) => {
   return {
     ...actual,
     commitNativeSubmission: (...args: Parameters<typeof actual.commitNativeSubmission>) => {
+      const [, submission] = args;
+      const context = "context" in submission ? submission.context : undefined;
       if (lab.full) {
         lab.refusals += 1;
+        if (lab.roomAfter === "a frame for the new size" && context?.columns === NEW_COLUMNS)
+          lab.full = false;
         throw new Error(
           "SYTUI_NAPI_INVALID_STATE: native pending work queue is full (4194419 > 4194304)",
         );
       }
       const acknowledgement = actual.commitNativeSubmission(...args);
-      const [, submission] = args;
       lab.commits += 1;
-      if ("context" in submission && submission.context?.fullFrame === true) lab.fullFrames += 1;
+      if (context?.fullFrame === true) lab.fullFrames += 1;
       if (lab.armed) {
         lab.armed = false;
         lab.full = true;
@@ -106,6 +113,12 @@ function Scene({ right, label }: { readonly right: boolean; readonly label: stri
   );
 }
 
+function Changing() {
+  const [changed, setChanged] = useState(false);
+  lab.change = () => setChanged(true);
+  return <Scene right={changed} label={changed ? "after" : "before"} />;
+}
+
 /** Collects what the app writes to the terminal. */
 function watchOutput(): { text: string } {
   const output = { text: "" };
@@ -149,6 +162,30 @@ describe("a repaint that waits for room behind a frame that is given up", () => 
       await view.unmount();
     },
   );
+
+  it("is made when the app does nothing more after the change that overtook it", async () => {
+    const view = await render(<Changing />, { columns: 40, rows: 5 });
+    Object.assign(lab, { armed: true, roomAfter: "given up", fullFrames: 0 });
+
+    lab.change();
+
+    await eventually(() => expect(lab).toMatchObject({ givenUp: 1, fullFrames: 1 }));
+    await eventually(() => expect(view.frame()).toContain("after"));
+    await view.unmount();
+  });
+
+  it("is made at the new size when the window is resized while it waits", async () => {
+    const view = await render(<Scene right={false} label="resting" />, { columns: 40, rows: 5 });
+    Object.assign(lab, { full: true, roomAfter: "a frame for the new size", fullFrames: 0 });
+    lab.repaint();
+    await eventually(() => expect(lab.refusals).toBeGreaterThan(0));
+
+    await view.user.resize(NEW_COLUMNS, 5);
+
+    expect(lab.fullFrames).toBe(1);
+    expect(view.frame()).toContain("resting");
+    await view.unmount();
+  });
 
   it("is made once per request while every frame is given up, and then the app rests", async () => {
     const view = await render(<Scene right={false} label="start" />, { columns: 40, rows: 5 });
