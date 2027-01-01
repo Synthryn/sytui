@@ -237,7 +237,6 @@ pub(super) fn patches_observables(batch: &MutationBatch) -> bool {
         // No observable reads a program; what programs restyle is dirtied, and `patched`
         // checks it.
         Mutation::SetText { .. }
-        | Mutation::InsertText { .. }
         | Mutation::RegisterPrograms { .. }
         | Mutation::AttachPrograms { .. }
         | Mutation::RetirePrograms { .. }
@@ -246,7 +245,7 @@ pub(super) fn patches_observables(batch: &MutationBatch) -> bool {
             PATCHED_PROPERTIES.contains(&name.as_str())
         }
         #[cfg(feature = "unsent-mutations")]
-        Mutation::DeleteText { .. } => true,
+        Mutation::InsertText { .. } | Mutation::DeleteText { .. } => true,
         _ => false,
     })
 }

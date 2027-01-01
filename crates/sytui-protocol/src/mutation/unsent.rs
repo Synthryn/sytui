@@ -1,5 +1,5 @@
 //! Wire handling of the mutations no product host sends: callback tokens, style removal, text
-//! deletion, style parameters, class sources, style authoring and custom paint.
+//! insertion and deletion, style parameters, class sources, style authoring and custom paint.
 
 use alloc::vec::Vec;
 
@@ -10,8 +10,8 @@ use super::encoding::{
     put_u32, put_u64, text_size,
 };
 use super::model::{
-    MUTATION_TAG_CALLBACK_TOKEN, MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_REMOVE_STYLE,
-    MUTATION_TAG_SET_CUSTOM_PAINT, MUTATION_TAG_SET_STYLE_AUTHORING,
+    MUTATION_TAG_CALLBACK_TOKEN, MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_INSERT_TEXT,
+    MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_CUSTOM_PAINT, MUTATION_TAG_SET_STYLE_AUTHORING,
     MUTATION_TAG_SET_STYLE_AUTHORING_THEME, MUTATION_TAG_SET_STYLE_CLASSES,
     MUTATION_TAG_SET_STYLE_PARAMETER, Mutation, U64_BYTES,
 };
@@ -28,6 +28,7 @@ pub(super) const fn handles(tag: u8) -> bool {
         tag,
         MUTATION_TAG_CALLBACK_TOKEN
             | MUTATION_TAG_REMOVE_STYLE
+            | MUTATION_TAG_INSERT_TEXT
             | MUTATION_TAG_DELETE_TEXT
             | MUTATION_TAG_SET_STYLE_PARAMETER
             | MUTATION_TAG_SET_STYLE_CLASSES
@@ -52,6 +53,11 @@ pub(super) fn decode(
         MUTATION_TAG_REMOVE_STYLE => Mutation::RemoveStyle {
             handle: read_handle(bytes, cursor)?,
             name: read_text(bytes, cursor, maximum_text_bytes)?,
+        },
+        MUTATION_TAG_INSERT_TEXT => Mutation::InsertText {
+            handle: read_handle(bytes, cursor)?,
+            offset: read_u32(bytes, cursor)?,
+            text: read_text(bytes, cursor, maximum_text_bytes)?,
         },
         MUTATION_TAG_DELETE_TEXT => Mutation::DeleteText {
             handle: read_handle(bytes, cursor)?,
@@ -138,6 +144,14 @@ pub(super) fn scan(
                 return Err(CodecError::InvalidOperation { tag }.into());
             }
         }
+        MUTATION_TAG_INSERT_TEXT => {
+            read_handle(bytes, cursor)?;
+            read_u32(bytes, cursor)?;
+            scanned.text_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
+            if scanned.text_bytes == 0 {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+        }
         MUTATION_TAG_SET_CUSTOM_PAINT => {
             read_handle(bytes, cursor)?;
             scanned.text_bytes = match take(bytes, cursor, 1)?[0] {
@@ -156,6 +170,7 @@ pub(super) fn validate(operation: &Mutation) -> Result<(), ProtocolError> {
     let invalid = |tag| Err(CodecError::InvalidOperation { tag }.into());
     match operation {
         Mutation::RemoveStyle { name, .. } if name.is_empty() => invalid(MUTATION_TAG_REMOVE_STYLE),
+        Mutation::InsertText { text, .. } if text.is_empty() => invalid(MUTATION_TAG_INSERT_TEXT),
         Mutation::DeleteText { length: 0, .. } => invalid(MUTATION_TAG_DELETE_TEXT),
         Mutation::SetStyleParameter { parameter, value } => {
             parameter.validate()?;
@@ -186,6 +201,7 @@ pub(super) fn validate(operation: &Mutation) -> Result<(), ProtocolError> {
 pub(super) fn text_bytes(operation: &Mutation) -> usize {
     match operation {
         Mutation::RemoveStyle { name, .. } => name.len(),
+        Mutation::InsertText { text, .. } => text.len(),
         Mutation::SetStyleParameter { value, .. } => value.encoded_bytes(),
         Mutation::SetStyleClasses { source, .. } => source.len(),
         Mutation::SetCustomPaint { value, .. } => {
@@ -200,6 +216,7 @@ pub(super) fn encoded_size(operation: &Mutation) -> Result<usize, ProtocolError>
     Ok(match operation {
         Mutation::CallbackToken { .. } => 1 + handle_size() + U64_BYTES,
         Mutation::RemoveStyle { name, .. } => 1 + handle_size() + text_size(name),
+        Mutation::InsertText { text, .. } => 1 + handle_size() + U32_BYTES + text_size(text),
         Mutation::DeleteText { .. } => 1 + handle_size() + 2 * U32_BYTES,
         Mutation::SetStyleParameter { value, .. } => {
             1 + style_parameter_id_size() + style_parameter_value_size(value)?
@@ -229,6 +246,11 @@ pub(super) fn encode(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pr
         }
         Mutation::RemoveStyle { handle, name } => {
             put_tagged_handle_text(bytes, MUTATION_TAG_REMOVE_STYLE, *handle, name)?;
+        }
+        Mutation::InsertText { handle, offset, text } => {
+            put_tagged_handles(bytes, MUTATION_TAG_INSERT_TEXT, &[*handle]);
+            put_u32(bytes, *offset);
+            put_text(bytes, text)?;
         }
         Mutation::DeleteText { handle, offset, length } => {
             put_tagged_handles(bytes, MUTATION_TAG_DELETE_TEXT, &[*handle]);

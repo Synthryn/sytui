@@ -194,6 +194,7 @@ pub enum Mutation {
         name: BoundedText,
     },
     /// Insert text into a text node.
+    #[cfg(feature = "unsent-mutations")]
     InsertText {
         /// The node.
         handle: HostHandle,

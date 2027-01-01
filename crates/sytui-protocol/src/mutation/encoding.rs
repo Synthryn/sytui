@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use super::model::{
     MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_COMMIT,
     MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT, MUTATION_TAG_CREATE_VIEW,
-    MUTATION_TAG_DELETE, MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
+    MUTATION_TAG_DELETE, MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_REMOVE,
     MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE,
     MUTATION_TAG_SET_TEXT, Mutation, MutationBatch, PropertyValue, U64_BYTES,
 };
@@ -52,9 +52,7 @@ fn payload_bytes(operations: &[Mutation], limits: Limits) -> Result<(usize, usiz
     let mut media_total = 0_usize;
     for operation in operations {
         let (text, media) = match operation {
-            Mutation::CreateText { text, .. }
-            | Mutation::SetText { text, .. }
-            | Mutation::InsertText { text, .. } => (text.len(), 0),
+            Mutation::CreateText { text, .. } | Mutation::SetText { text, .. } => (text.len(), 0),
             Mutation::SetProperty { name, value, .. } | Mutation::SetStyle { name, value, .. } => {
                 match value {
                     PropertyValue::Bytes(bytes) => {
@@ -78,6 +76,7 @@ fn payload_bytes(operations: &[Mutation], limits: Limits) -> Result<(usize, usiz
             Mutation::SetThemeScope { .. } => (super::programs::text_bytes(operation), 0),
             #[cfg(feature = "unsent-mutations")]
             Mutation::RemoveStyle { .. }
+            | Mutation::InsertText { .. }
             | Mutation::SetStyleParameter { .. }
             | Mutation::SetStyleClasses { .. }
             | Mutation::SetCustomPaint { .. } => (super::unsent::text_bytes(operation), 0),
@@ -104,10 +103,10 @@ fn encoded_size(operations: &[Mutation]) -> Result<usize, ProtocolError> {
                 1 + handle_size() + text_size(name) + property_value_size(value)
             }
             Mutation::RemoveProperty { name, .. } => 1 + handle_size() + text_size(name),
-            Mutation::InsertText { text, .. } => 1 + handle_size() + U32_BYTES + text_size(text),
             #[cfg(feature = "unsent-mutations")]
             Mutation::CallbackToken { .. }
             | Mutation::RemoveStyle { .. }
+            | Mutation::InsertText { .. }
             | Mutation::DeleteText { .. }
             | Mutation::SetStyleParameter { .. }
             | Mutation::SetStyleClasses { .. }
@@ -132,8 +131,13 @@ fn property_value_size(value: &PropertyValue) -> usize {
         PropertyValue::Integer(_) => core::mem::size_of::<i64>(),
         PropertyValue::Text(value) => text_size(value),
         PropertyValue::Bytes(value) => U32_BYTES + value.len(),
+        #[cfg(feature = "unsent-mutations")]
         PropertyValue::Gradient(value) => super::paint_value::gradient_size(value.as_ref()),
+        #[cfg(feature = "unsent-mutations")]
         PropertyValue::Shadow(value) => super::paint_value::shadow_size(*value),
+        // Refused by `put_property_value`, so nothing is reserved for them.
+        #[cfg(not(feature = "unsent-mutations"))]
+        PropertyValue::Gradient(_) | PropertyValue::Shadow(_) => 0,
     }
 }
 
@@ -183,14 +187,10 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
             put_tagged_handle_text(bytes, MUTATION_TAG_SET_STYLE, *handle, name)?;
             put_property_value(bytes, value)?;
         }
-        Mutation::InsertText { handle, offset, text } => {
-            put_tagged_handles(bytes, MUTATION_TAG_INSERT_TEXT, &[*handle]);
-            put_u32(bytes, *offset);
-            put_text(bytes, text)?;
-        }
         #[cfg(feature = "unsent-mutations")]
         Mutation::CallbackToken { .. }
         | Mutation::RemoveStyle { .. }
+        | Mutation::InsertText { .. }
         | Mutation::DeleteText { .. }
         | Mutation::SetStyleParameter { .. }
         | Mutation::SetStyleClasses { .. }
@@ -247,14 +247,20 @@ fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) -> Result<(), 
             put_u32(bytes, length);
             bytes.extend_from_slice(value.as_bytes());
         }
+        #[cfg(feature = "unsent-mutations")]
         PropertyValue::Gradient(value) => {
             bytes.push(4);
             super::paint_value::put_gradient(bytes, value.as_ref())?;
         }
+        #[cfg(feature = "unsent-mutations")]
         PropertyValue::Shadow(value) => {
             bytes.push(5);
             super::paint_value::put_shadow(bytes, *value);
         }
+        #[cfg(not(feature = "unsent-mutations"))]
+        PropertyValue::Gradient(_) => return Err(CodecError::InvalidOperation { tag: 4 }.into()),
+        #[cfg(not(feature = "unsent-mutations"))]
+        PropertyValue::Shadow(_) => return Err(CodecError::InvalidOperation { tag: 5 }.into()),
     }
     Ok(())
 }
