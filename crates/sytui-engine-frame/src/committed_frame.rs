@@ -64,7 +64,7 @@ pub struct FramePipelineOptions {
     pub one_image_per_cell: bool,
     /// The terminal continues the colour of the first and last column into its window margin.
     pub edge_cells_fill_margin: bool,
-    /// What a frame that changes some cells draws.
+    /// What a frame draws that changes some cells or takes the caret to another row.
     pub redraw: Redraw,
     /// How the text of the cells is sent.
     pub sent_text: SentText,
@@ -73,7 +73,7 @@ pub struct FramePipelineOptions {
 /// What a frame draws that differs from the one before.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Redraw {
-    /// The cells that differ.
+    /// The cells that differ, and the caret.
     #[default]
     ChangedCells,
     /// Everything, as with [`AnsiEncodeOptions::full_frame`]: the last frame may stand on other rows
@@ -369,10 +369,14 @@ pub fn finish_frame(
             crate::frame_diff::diff_screens(previous_screen, screen, recolored)?
         }
     };
+    let caret_row = |frame: &CompositeFrame| {
+        frame.sent_caret(true).or_else(|| frame.sent_caret(false)).map(|(row, _)| row)
+    };
+    // The way to another row counts rows as well.
     let redraws = options.redraw == Redraw::AllRows
-        && previous.is_some()
         && !options.ansi.plain_output
-        && !diff.is_noop();
+        && previous
+            .is_some_and(|frame| !diff.is_noop() || caret_row(frame) != caret_row(&composite));
     let diff = if redraws { diff_frames(None, screen)? } else { diff };
     let full_frame = options.ansi.full_frame || redraws;
     let was = |visible| previous.and_then(|frame| frame.sent_caret(visible));

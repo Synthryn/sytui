@@ -225,18 +225,6 @@ impl SplitFooter {
         Some(text)
     }
 
-    /// Clear the footer and the spare rows above it, and be at the start of the first of all.
-    fn clear_text(&mut self, out: &mut Vec<u8>, size: (u16, u16), spare: u16) {
-        let from = (usize::from(self.cursor.row), self.cells_to_cursor(size.0));
-        let room = size.1.saturating_sub(self.rows_from_cursor(size.0).max(1));
-        self.climb_by_cells(out, from, 0, size.0, room);
-        csi(out, u32::from(spare), 'A');
-        out.extend_from_slice(RESET);
-        out.extend_from_slice(&self.background);
-        self.clear_below(out);
-        self.cursor = Cell::default();
-    }
-
     /// Write the footer that `text` and its caret were laid out for from the cursor's row on.
     fn put_text(
         &mut self,
@@ -283,7 +271,7 @@ impl SplitFooter {
         if synchronized {
             out.extend_from_slice(BEGIN_SYNCHRONIZED);
         }
-        self.clear_text(out, size, 0);
+        self.clear_footer(out, size, 0);
         self.put_text(out, size, (painted, caret, text, lead));
         if synchronized {
             out.extend_from_slice(END_SYNCHRONIZED);
@@ -311,7 +299,7 @@ impl SplitFooter {
             let Some(text) = self.as_text(size, &frame) else { return false };
             Some((text.painted, text.caret, text.out, text.lead))
         };
-        self.clear_text(out, size, self.spare);
+        self.clear_footer(out, size, self.spare);
         bytes::print_lines(out, lines, &self.background, false);
         let left = usize::from(self.spare).saturating_sub(count);
         out.extend(std::iter::repeat_n(b'\n', left));

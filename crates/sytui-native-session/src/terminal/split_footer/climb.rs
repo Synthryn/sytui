@@ -1,8 +1,11 @@
 //! The way up to the footer's top on a screen whose width is not known.
 
-use super::bytes::csi;
+use super::bytes::{Cell, csi};
 use super::place::Reflow;
 use super::{Above, SplitFooter, bytes};
+
+/// How much narrower than told a tmux pane may be for a write to find the top of a footer it has wrapped.
+const MOST_NARROWED: u16 = 4;
 
 impl SplitFooter {
     /// A write as the terminal is to read it. `WezTerm` applies a synchronized block as one, and lets a
@@ -14,6 +17,44 @@ impl SplitFooter {
         } else {
             bytes
         }
+    }
+
+    /// Whether there is a way up to the footer's first cell that is right at any width.
+    pub(super) const fn climbs(&self) -> bool {
+        matches!(self.reflow, Reflow::Tmux | Reflow::Ghostty | Reflow::WezTerm | Reflow::Kitty)
+    }
+
+    /// Go up to the footer's first cell, on a screen of `size` or one of another width that has not told so.
+    ///
+    /// tmux goes back over the start of a row only into one that is wrapped there, so the way may be made
+    /// for more rows than there are: as many as at the width `narrowest`. Kitty and `WezTerm` go back into
+    /// any row, so there the cells are counted.
+    pub(super) fn climb(&self, out: &mut Vec<u8>, size: (u16, u16), narrowest: u16) {
+        if self.reflow == Reflow::Tmux {
+            self.climb_wraps(out, narrowest);
+            return;
+        }
+        let (columns, rows) = size;
+        let from = (usize::from(self.cursor.row), self.cells_to_cursor(columns));
+        let room = rows.saturating_sub(self.rows_from_cursor(columns).max(1));
+        self.climb_by_cells(out, from, 0, columns, room);
+    }
+
+    /// Go up to the first cell of a footer that stands at `size`, also where it has been wrapped since and the
+    /// app has not been told. A way up by as many screen rows as the footer has ends among them, and those
+    /// above would be cut off from it for good once the others are drawn anew.
+    pub(super) fn climb_untold(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
+        self.climb(out, size, size.0 / MOST_NARROWED);
+        self.cursor = Cell::default();
+    }
+
+    /// Clear that footer and the `spare` rows above it, and be at the start of the first of all.
+    pub(super) fn clear_footer(&mut self, out: &mut Vec<u8>, size: (u16, u16), spare: u16) {
+        self.climb_untold(out, size);
+        csi(out, u32::from(spare), 'A');
+        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(&self.background);
+        self.clear_below(out);
     }
 
     /// Go up to the start of the footer's row `to` from its row `row`, `cells` cells after the start of that.

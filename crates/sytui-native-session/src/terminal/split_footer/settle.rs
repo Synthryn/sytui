@@ -37,12 +37,8 @@ impl SplitFooter {
         } else if self.last_row_was_dropped(size) {
             // With none of the footer left, the last line can stand at the foot, and the cursor on it.
             out.extend_from_slice(b"\r\n");
-        } else if self.reflow == Reflow::Tmux {
-            self.climb(out, self.since.at(size).narrowest);
-        } else if self.follows() || self.reflow == Reflow::Kitty {
-            let from = (usize::from(self.cursor.row), self.cells_to_cursor(columns));
-            let room = rows.saturating_sub(self.rows_from_cursor(columns).max(1));
-            self.climb_by_cells(out, from, 0, columns, room);
+        } else if self.climbs() {
+            self.climb(out, size, self.since.at(size).narrowest);
         } else {
             let row = self
                 .reflowed(self.cursor.row, columns)

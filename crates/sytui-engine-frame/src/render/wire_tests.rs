@@ -628,3 +628,31 @@ fn a_changed_cell_draws_all_rows_where_they_may_have_moved() {
     assert!(!same.ansi().as_str().contains("at 2"), "{:?}", same.ansi().as_str());
     assert!(!same.ansi().clears_screen());
 }
+
+/// The rows between the two are counted on the way to the caret, and they may have moved too.
+#[test]
+fn a_caret_on_another_row_draws_all_rows_where_they_may_have_moved() {
+    let options =
+        FramePipelineOptions { redraw: crate::Redraw::AllRows, ..FramePipelineOptions::new(8) };
+    let sent = |previous: Option<&CompositeFrame>, before: usize, visible: bool| {
+        let caret = TextCursor::new(before, CursorShape::Bar, visible);
+        let run = TextRun::new("one\ntwo", TextStyle::default()).expect("text run");
+        let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("text buffer")
+            .layout(8, TextLayoutOptions { cursor: Some(caret), ..TextLayoutOptions::default() })
+            .expect("text frame");
+        let page =
+            compose(8, 2, &[PaintSurface::new(frame, VisualLayer::Content, 0)]).expect("composite");
+        let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
+        finish_frame(previous, 1, page, &options, paint, &mut FrameDiagnostics::default())
+            .expect("frame")
+    };
+    for visible in [true, false] {
+        let first = sent(None, 1, visible);
+        let beside = sent(Some(first.composite()), 2, visible);
+        assert!(!beside.ansi().clears_screen(), "{:?}", beside.ansi().as_str());
+        let below = sent(Some(beside.composite()), 5, visible);
+        assert!(below.ansi().clears_screen(), "{:?}", below.ansi().as_str());
+        assert!(below.ansi().as_str().contains("one"), "{:?}", below.ansi().as_str());
+    }
+}

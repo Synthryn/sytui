@@ -12,7 +12,7 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::InputEvent;
 
-use super::bytes::{self, Cell, PaintedRow, csi};
+use super::bytes::{self, Cell, PaintedRow};
 use super::place::Reflow;
 use super::{
     AUTOWRAP, BEGIN_SYNCHRONIZED, CLEAR_SCREEN, END_SYNCHRONIZED, NO_AUTOWRAP, SplitFooter,
@@ -84,10 +84,13 @@ impl SplitFooter {
         let before = self.text_extent();
         let height = self.height(size.1);
         let feeds = self.feeds_down(size.1);
-        if complete.is_some() && feeds {
-            // The frame itself brings back rows the screen has dropped.
-            bytes::to_top(&mut out, self.cursor.row);
-            self.cursor = Cell::default();
+        let wraps = complete.is_some() && self.reflow == Reflow::Tmux;
+        if wraps {
+            if !feeds {
+                // With line feeds the frame itself brings back rows the screen has dropped.
+                self.bring_back_rows(&mut out, size.1);
+            }
+            self.climb_untold(&mut out, size);
         } else {
             self.home(&mut out, size.1);
         }
@@ -96,6 +99,10 @@ impl SplitFooter {
             Some(rest) => {
                 if frame.starts_with(BEGIN_SYNCHRONIZED) {
                     out.extend_from_slice(BEGIN_SYNCHRONIZED);
+                }
+                if wraps {
+                    // Its rows were more than `height` on a pane that has wrapped them.
+                    bytes::delete_below(&mut out);
                 }
                 self.erase_for_frame(&mut out, height);
                 rest
@@ -207,11 +214,7 @@ impl SplitFooter {
         let body = after_clear(&frame).unwrap_or_default();
         let body = body.strip_suffix(END_SYNCHRONIZED).unwrap_or(body);
         self.background = bytes::canvas(body).to_vec();
-        bytes::to_top(out, self.cursor.row);
-        csi(out, u32::from(self.spare), 'A');
-        out.extend_from_slice(b"\x1b[0m");
-        out.extend_from_slice(&self.background);
-        bytes::delete_below(out);
+        self.clear_footer(out, size, self.spare);
         bytes::print_lines(out, lines, &self.background, false);
         let left = usize::from(self.spare).saturating_sub(count);
         out.extend(std::iter::repeat_n(b'\n', left));
