@@ -435,6 +435,8 @@ impl SplitFooter {
             }
             self.pushed = lines.iter().map(|line| bytes::screen_rows(line, size.0)).sum();
             if !self.at_bottom {
+                // A resize before the next frame leaves it open what is right above the footer, as after any print.
+                self.inserted = self.pushed;
                 // The footer stands below them, that much nearer to the foot.
                 let rows = u16::try_from(self.pushed).unwrap_or(u16::MAX);
                 self.below = self.below.map(|below| below.saturating_sub(rows));
