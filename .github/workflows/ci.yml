@@ -328,7 +328,8 @@ jobs:
           SYTUI_RENDER_PROPERTY_SEEDS=5000 pnpm exec vitest run test/render-diff-repaint.test.tsx
           SYTUI_RENDER_PROPERTY_SEEDS=2000 node --test --test-timeout=3600000 test/render-diff-kitty-pty.test.mjs
 
-  # Only a real terminal draws: the pictures a real Kitty keeps, and where it puts each label's ink.
+  # Only a real terminal draws: the pictures a real Kitty keeps, where it puts each label's ink, and
+  # where it tells an input method the caret is.
   # The current release, pinned by checksum, on a virtual display with software GL.
   kitty:
     name: Real Kitty
@@ -376,6 +377,12 @@ jobs:
           xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24"
           python3 scripts/qualification/kitty-centring.py
           --kitty "$RUNNER_TEMP/kitty/bin/kitty" --out "$RUNNER_TEMP/kitty-centring"
+      - name: Check that the window of an input method stays at the caret
+        if: ${{ !cancelled() }}
+        run: >-
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24"
+          python3 scripts/qualification/kitty-input-method.py
+          --kitty "$RUNNER_TEMP/kitty/bin/kitty" --out "$RUNNER_TEMP/kitty-input-method"
       - name: Keep the recordings and photographs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
