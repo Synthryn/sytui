@@ -148,6 +148,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Input
 
+- `DirectInputHooks.pressReceiver(column, row)` tells which element a primary press at a cell would go to, without moving focus or running a handler.
 - `useFocusRequest` moves focus by element `id`, and `isFocusVisible` turns on when the user switches to the keys.
 - Pointer events report held `buttons` and a `clickCount`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, and hover events `pointerType`.
 - Where the terminal reports the mouse in pixels (mode 1016), sliders, colour areas and small targets follow the pointer within a cell, and pointer events carry `columnFraction` and `rowFraction`.

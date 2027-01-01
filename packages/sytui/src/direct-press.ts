@@ -1,17 +1,61 @@
-/** The presses held by the mouse: which element each pointer pressed, and whether it is still on it. */
+/**
+ * Which element a press goes to, and the presses held by the mouse: which element each pointer
+ * pressed, and whether it is still on it.
+ */
 
 import type { InputInteractionReceipt } from "./host/index.ts";
 import type { InputModifier } from "./host/input-types.ts";
-import type { NativePointer } from "./direct-event-records.ts";
+import { POINTER_PROPS, type NativePointer } from "./direct-event-records.ts";
 import type { DirectPressEvent } from "./direct-event-types.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import type { DirectInstance, PointerPlace, PointerPoint } from "./react/index.ts";
 import { overColumn } from "./core/pointer-column.ts";
 import { reachable } from "./direct-focus.ts";
-import { isPressable, pressCommandId } from "./direct-interaction-props.ts";
+import {
+  isDisabled,
+  isPressable,
+  nearestWithHandler,
+  pressCommandId,
+} from "./direct-interaction-props.ts";
 import { underPointer } from "./direct-pointer-buttons.ts";
 
 export const NO_MODIFIERS: readonly InputModifier[] = Object.freeze([]);
+
+/** The nearest element at or above `hit` that has a press callback. */
+function pressableAt(hit: DirectInstance | undefined): DirectInstance | null {
+  let at = hit;
+  while (at !== undefined && !isPressable(at)) at = at.parent ?? undefined;
+  return at ?? null;
+}
+
+/** The element that gets the pointer events of a press on `hit`; a disabled one keeps them to itself. */
+export function pointerTaker(hit: DirectInstance | undefined): DirectInstance | null {
+  return nearestWithHandler(hit, POINTER_PROPS);
+}
+
+/**
+ * Which element a primary press on `hit` goes to: `field`, the input it places the caret in, else
+ * the innermost of those at or above it that take the press with a pointer handler, a press
+ * callback or as `link`. Null when none does, or the open `modal` covers it.
+ */
+export function pressReceiverOf(
+  hit: DirectInstance,
+  field: DirectInstance | null,
+  link: DirectInstance | null,
+  modal: DirectInstance | undefined,
+): DirectInstance | null {
+  let receiver = field;
+  if (receiver === null) {
+    const pointer = pointerTaker(hit);
+    const press = pressableAt(hit);
+    for (let at: DirectInstance | null = hit; at !== null; at = at.parent) {
+      if (at !== press && at !== link && (at !== pointer || isDisabled(at))) continue;
+      receiver = at;
+      break;
+    }
+  }
+  return receiver !== null && reachable(receiver, modal) ? receiver : null;
+}
 
 export interface PointerPressesOptions {
   readonly graph: DirectInteractionGraph;
@@ -45,11 +89,9 @@ export class PointerPresses {
     return this.#pressed.has(pointer);
   }
 
-  /** The nearest element at or above the native target that has a press callback. */
+  /** The element the native target presses. */
   #target(node: bigint | null): DirectInstance | null {
-    let at = node === null ? undefined : this.#options.graph.resolve(node);
-    while (at !== undefined && !isPressable(at)) at = at.parent ?? undefined;
-    return at ?? null;
+    return pressableAt(node === null ? undefined : this.#options.graph.resolve(node));
   }
 
   /** `selects`: the press also started a text selection. */

@@ -53,7 +53,6 @@ import {
   firedEvent,
   leftBehind,
   POINTER_EVENTS,
-  POINTER_PROPS,
   pointerEvent,
 } from "./direct-event-records.ts";
 import {
@@ -71,7 +70,12 @@ import type { InputModifier } from "./host/input-types.ts";
 import { Hover } from "./direct-hover.ts";
 import { ClickCount, HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
 import { LinkOpening } from "./direct-links.ts";
-import { NO_MODIFIERS, PointerPresses } from "./direct-press.ts";
+import {
+  NO_MODIFIERS,
+  PointerPresses,
+  pointerTaker,
+  pressReceiverOf,
+} from "./direct-press.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { LayoutWatch } from "./direct-layout-watch.ts";
 import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
@@ -90,6 +94,7 @@ import {
 const RETURN_FOCUS_DEPTH = 16;
 
 class Events implements DirectInputHooks {
+  readonly #nodeAt: DirectEventsOptions["nodeAt"];
   readonly #graph: DirectInteractionGraph;
   readonly #batch: (run: () => void) => void;
   readonly #presses: PointerPresses;
@@ -136,6 +141,7 @@ class Events implements DirectInputHooks {
 
   constructor(options: DirectEventsOptions) {
     this.#graph = options.graph;
+    this.#nodeAt = options.nodeAt;
     this.#batch = options.batch ?? ((run: () => void): void => run());
     this.#focused = this.#graph.focusedNode();
     this.#onStyleNodes = options.onStyleNodes;
@@ -172,7 +178,7 @@ class Events implements DirectInputHooks {
       graph: options.graph,
       scroll: this.#scroll,
       batch: this.#batch,
-      nodeAt: options.nodeAt,
+      nodeAt: this.#nodeAt,
       held: () => this.#lastAt.size > 0,
       hover: (node) => {
         this.#hover.enter(node);
@@ -270,6 +276,19 @@ class Events implements DirectInputHooks {
 
   get selectionScroller(): TextSelectionScroller {
     return this.#scroll.selectionScroller;
+  }
+
+  pressReceiver(column: number, row: number): bigint | null {
+    const node = this.#nodeAt?.(column, row) ?? null;
+    const hit = node === null ? undefined : this.#graph.resolve(node);
+    if (hit === undefined) return null;
+    const receiver = pressReceiverOf(
+      hit,
+      this.#input.fieldAt(hit.handle.node),
+      this.#links.at(hit)?.link ?? null,
+      this.#graph.topModal(),
+    );
+    return receiver?.handle.node ?? null;
   }
 
   pressKeepsText(node: bigint): boolean {
@@ -762,7 +781,9 @@ class Events implements DirectInputHooks {
     const done = input.phase === "release" || input.phase === "cancel";
     let receiver = this.#captured.get(input.pointer) ?? null;
     if (input.phase === "press") {
-      receiver = this.#pointerReceiver(input.target, POINTER_PROPS);
+      receiver = pointerTaker(
+        input.target === null ? undefined : this.#graph.resolve(input.target),
+      );
       if (receiver !== null && !isDisabled(receiver)) this.#captured.set(input.pointer, receiver);
     } else if (receiver === null && input.phase === "move") {
       receiver = this.#pointerReceiver(input.target, [POINTER_EVENTS.move.name]);
