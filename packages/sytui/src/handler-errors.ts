@@ -1,4 +1,4 @@
-import { logEvent } from "./core/logging.ts";
+import { logEvent, takesEvents } from "./core/logging.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { isThenable, watchHandlerResult } from "./runtime/handler-result.ts";
 
@@ -37,11 +37,14 @@ export function handlerErrorReporter(
   onError: ((error: unknown) => void) | undefined,
 ): HandlerErrorReporter {
   return (error) => {
-    const stack = callsOf(error);
-    logEvent("error", "sytui.handler.error", {
-      message: errorText(error),
-      ...(stack === null ? {} : { stack }),
-    });
+    // The stack can be a getter of the app.
+    if (takesEvents("error")) {
+      const stack = callsOf(error);
+      logEvent("error", "sytui.handler.error", {
+        message: errorText(error),
+        ...(stack === null ? {} : { stack }),
+      });
+    }
     try {
       onError?.(error);
     } catch (reportFailure: unknown) {

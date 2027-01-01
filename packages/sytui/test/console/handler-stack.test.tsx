@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { handlerErrorReporter } from "../../src/handler-errors.ts";
 import { isRecord } from "../../src/runtime/guards.ts";
 import { closeConsoled, consoled, type Answer } from "./overlay-app.tsx";
 
@@ -15,6 +16,26 @@ function fail(failure: unknown): never {
 function errorFrom(depth: number): Error {
   return depth > 0 ? errorFrom(depth - 1) : new Error("deep");
 }
+
+describe("the stack of what a handler threw", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["", false],
+    ["off", false],
+    ["error,file=/dev/null", true],
+  ])("is asked for only when the event goes somewhere: SYTUI_LOG=%s", (setting, asked) => {
+    vi.stubEnv("SYTUI_LOG", setting);
+    const stack = vi.fn<() => string>(() => "");
+    const heard: unknown[] = [];
+    const failure = Object.defineProperty(new Error("no order"), "stack", { get: stack });
+
+    handlerErrorReporter((error) => heard.push(error))(failure);
+
+    expect(stack.mock.calls.length > 0).toBe(asked);
+    expect(heard).toEqual([failure]);
+  });
+});
 
 describe("a handler that throws", () => {
   let folder: string;

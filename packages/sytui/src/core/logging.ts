@@ -24,6 +24,13 @@ const LEVELS: Readonly<Record<LogLevel, number>> = {
   trace: 4,
 };
 
+/** Whether anyone takes an event of `level`, so that what costs or runs code is read only then. */
+export function takesEvents(level: LogLevel): boolean {
+  if (consoleOutput.current !== null) return true;
+  const threshold = (logSetting() ?? "").split(",file=", 1)[0] ?? "";
+  return isLogLevel(threshold) && LEVELS[level] <= LEVELS[threshold];
+}
+
 /**
  * SYTUI_LOG=<level>[,file=<path>]; diagnostic I/O failures never interrupt a session. A console
  * gets `told` in place of `fields`.
