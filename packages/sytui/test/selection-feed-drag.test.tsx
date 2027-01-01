@@ -216,6 +216,21 @@ const grown = (items: readonly Item[], ids: readonly string[], count: number): r
       : item,
   );
 
+/** Presses a cell of the list's box that has no text, with the boxes around it. */
+const pressBeside = (run: Run, column: number, line: number) =>
+  run.selection.pointer({
+    action: "press",
+    button: "primary",
+    column,
+    row: line,
+    within: [{ column: 0, row: 3, width: COLUMNS, height: 10 }],
+  });
+const Bordered: List = ({ items }) => (
+  <div className={`${LIST} border border-white`}>{items.map(row)}</div>
+);
+const short = Array.from({ length: 40 }, (_, at) => text(`B${at}`, `line ${at} of it`));
+const shortLines = short.map((_, at) => `line ${at} of it`);
+
 describe("a selection dragged past the screen in a VirtualFeed", () => {
   afterEach(async () => {
     for (const app of open.splice(0)) await app.close();
@@ -371,21 +386,6 @@ describe("a selection dragged past the screen in a VirtualFeed", () => {
     await run.wheelUp();
     await eventually(() => expect(run.selection.snapshot.hasSelection).toBe(false));
   });
-
-  /** Presses a cell of the list's box that has no text, with the boxes around it. */
-  const pressBeside = (run: Run, column: number, line: number) =>
-    run.selection.pointer({
-      action: "press",
-      button: "primary",
-      column,
-      row: line,
-      within: [{ column: 0, row: 3, width: COLUMNS, height: 10 }],
-    });
-  const Bordered: List = ({ items }) => (
-    <div className={`${LIST} border border-white`}>{items.map(row)}</div>
-  );
-  const short = Array.from({ length: 40 }, (_, at) => text(`B${at}`, `line ${at} of it`));
-  const shortLines = short.map((_, at) => `line ${at} of it`);
 
   it.each([
     { name: "the bar of a feed", list: Feed, column: 0, line: 3 },
