@@ -22,6 +22,7 @@ pub(crate) const RESET_SCROLL_REGION: &[u8] = b"\x1b[r";
 pub(crate) const RESET_SIDE_MARGINS: &[u8] = b"\x1b[?69l";
 /// DEC private mode 7 on: text past the last column goes to the next row again.
 pub(crate) const ENABLE_AUTOWRAP: &[u8] = b"\x1b[?7h";
+pub(crate) const DISABLE_REVERSE_WRAP: &[u8] = b"\x1b[?45l";
 pub(crate) const STRING_TERMINATOR: &[u8] = b"\x1b\\";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -101,6 +102,8 @@ pub(crate) struct OutputState {
     side_margins: bool,
     /// Autowrap (DEC private mode 7) was switched off and not on again.
     autowrap_off: bool,
+    /// Reverse wrap (DEC private mode 45) was switched on and not off again.
+    reverse_wrap: bool,
     /// An OSC 11 set the terminal's background and no OSC 111 has reset it.
     background_colored: bool,
     /// The first bytes of the OSC string being read: enough for `12;#rrggbb` and to see that more
@@ -216,6 +219,10 @@ impl OutputState {
         self.autowrap_off
     }
 
+    pub(crate) const fn reverse_wrap(self) -> bool {
+        self.reverse_wrap
+    }
+
     pub(crate) const fn needs_cleanup(self) -> bool {
         self.pending_control().is_some()
             || self.synchronized_output
@@ -226,6 +233,7 @@ impl OutputState {
             || self.scroll_region
             || self.side_margins
             || self.autowrap_off
+            || self.reverse_wrap
             || self.style_dirty
             || self.cleanup_required
     }
@@ -240,6 +248,7 @@ impl OutputState {
             && !self.scroll_region
             && !self.side_margins
             && !self.autowrap_off
+            && !self.reverse_wrap
             && !self.style_dirty
         {
             self.cleanup_required = false;
@@ -327,6 +336,8 @@ impl OutputState {
             self.side_margins = final_byte == b'h';
         } else if csi.is(b"?7") && matches!(final_byte, b'h' | b'l') {
             self.autowrap_off = final_byte == b'l';
+        } else if csi.is(b"?45") && matches!(final_byte, b'h' | b'l') {
+            self.reverse_wrap = final_byte == b'h';
         }
 
         // `CSI > 4 ; 1 m` and its kin set keyboard modes, not colors.
