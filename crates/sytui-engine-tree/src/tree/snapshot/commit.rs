@@ -1,9 +1,11 @@
 //! Frame commit: cells, diff, ANSI and graphics for one retained revision.
 
+use std::borrow::Cow;
+
 use super::{
     BTreeSet, CommittedFrame, Engine, EngineError, FramePipelineError, FramePipelineOptions,
     GraphicsBudget, GraphicsFramePlan, PixelGeometry, RasterPromotionProfile, RenderCacheKey,
-    reserve_paint_cache, retained_paint_bytes,
+    cell_translate, reserve_paint_cache, retained_paint_bytes,
 };
 use sytui_engine_css::style_css::{Rgba, css_color};
 
@@ -339,8 +341,20 @@ impl Engine {
         // differ from device pixels, and pixel-to-cell inference cannot recover them. The
         // device-pixel paint only says which placements graphics owns.
         self.diagnostics.enter(crate::FramePhase::Style);
+        // A picture takes the letters under it, so the cells hold a translated box where that
+        // is drawn, as the cell route does.
+        let offsets = if under_graphics {
+            cell_translate::cell_offsets(&self.state, layout)
+        } else {
+            Vec::new()
+        };
+        let layout = if offsets.is_empty() {
+            Cow::Borrowed(layout)
+        } else {
+            Cow::Owned(cell_translate::moved(layout.clone(), &offsets))
+        };
         let cell_paint =
-            crate::retained_render::build_retained_paint(&self.state, layout, None, &mut None)?;
+            crate::retained_render::build_retained_paint(&self.state, &layout, None, &mut None)?;
         let proportional = crate::retained_render::ProportionalText::new(
             std::rc::Rc::clone(&self.text_fonts),
             geometry.identity().cell_dimensions(),

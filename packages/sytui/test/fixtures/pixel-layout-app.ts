@@ -214,6 +214,16 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
         "Nothing here yet",
       ),
     ),
+  // A filled box over text, drawn away from where layout put it.
+  translated: () =>
+    h(
+      "div",
+      { className: "relative flex flex-col" },
+      h(CodeBlock, { code: "left half of the line right half of it" }),
+      h("div", {
+        className: "absolute top-4 left-0 w-[15ch] h-4 translate-x-full bg-[#0000ff]",
+      }),
+    ),
   popover: () =>
     h(
       DialogTrigger,
