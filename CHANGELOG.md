@@ -462,6 +462,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Testing and tools
 
+- The screen of `sytui test` follows a list that scrolls: it runs the sequences that move, insert and delete lines and cells, and no longer shows stale rows.
 - `user.press` presses an element that spans lines, `user.keyboard` sends Ctrl with Shift, signs and digits as named, and a local bundle works with npm 10.
 - `@synthryn/sytui/lint` type-checks in a TypeScript ESLint config.
 
