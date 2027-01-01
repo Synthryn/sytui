@@ -5,7 +5,7 @@ import type {
 } from "../host/index.ts";
 import type { StyleEnvironment } from "../public-types-style.ts";
 import type { DirectInstance } from "../react/index.ts";
-import { textCleaner, type TextCleaner } from "./elements-text.ts";
+import { startCleaner, textCleaner, type TextCleaner } from "./elements-text.ts";
 import type { ConsoleAppView } from "./port.ts";
 
 export type Instance = Readonly<DirectInstance>;
@@ -29,6 +29,8 @@ export interface Page {
   readonly accessibility: ReadonlyMap<string, Accessibility["nodes"][number]>;
   readonly focused: string | null;
   readonly clean: TextCleaner;
+  /** For text that can be very long: looks only at the start that is shown. */
+  readonly cleanStart: TextCleaner;
   /** What the password fields hold: for the pieces of text `clean` cannot see as a whole. */
   readonly masked: readonly string[];
   /** What the app knows of its terminal: null before it started. */
@@ -81,6 +83,7 @@ export function readPage(
     accessibility: new Map(accessibility?.nodes.map((node) => [node.id, node])),
     focused: accessibility?.focusedNodeId ?? null,
     clean: textCleaner(masked),
+    cleanStart: startCleaner(masked),
     masked,
     environment,
   };

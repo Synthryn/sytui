@@ -1,7 +1,5 @@
 import type { NativeGeometryHitRegion, NativeGeometryRect } from "../host/index.ts";
-import { isInlineTag } from "../react/direct/html.ts";
-import { at } from "../runtime/indexed.ts";
-import { elementRecord, fieldValue } from "./elements.ts";
+import { elementRecord } from "./elements.ts";
 import {
   idOf,
   isPageElement,
@@ -9,6 +7,7 @@ import {
   type Page,
   type PageElement,
 } from "./elements-tree.ts";
+import { holdersOf } from "./query-text.ts";
 import { PageStyles } from "./styles.ts";
 import type { ElementQuery, ElementRecord } from "./schema.ts";
 
@@ -103,38 +102,4 @@ function pressAt(
   const element = elementAround(page, receiver);
   // Not on the page: the element inspector lies over the cell, or the element is gone already.
   return element === undefined ? null : { id: element.id };
-}
-
-/** One space for each run of blanks, as a reader of the page sees them. */
-const spaced = (text: string): string => text.replace(/\s+/gu, " ").trim();
-
-/** The text of an element with what is inside it, a space where a block begins or ends. */
-function fullText(page: Page, instance: Instance): string {
-  if (instance.hidden) return "";
-  if (instance.kind === "input") return fieldValue(page, instance) ?? "";
-  const own = instance.text ?? "";
-  if (instance.children.length === 0) return own;
-  const inside = instance.children.map((child) => {
-    const text = fullText(page, child);
-    return !isPageElement(child) || isInlineTag(child.tag) ? text : ` ${text} `;
-  });
-  return own + inside.join("");
-}
-
-/** The innermost elements whose text, with what is inside them, contains `wanted`. */
-function holdersOf(page: Page, wanted: string): readonly PageElement[] {
-  const text = spaced(wanted);
-  if (text === "") return [];
-  const holders = new Set<PageElement>();
-  const outer = new Set<PageElement>();
-  // Backwards, every element comes after what is inside it.
-  for (let index = page.elements.length - 1; index >= 0; index -= 1) {
-    const element = at(page.elements, index);
-    const holds =
-      outer.has(element) || spaced(page.clean(fullText(page, element.instance))).includes(text);
-    if (!holds) continue;
-    if (!outer.has(element)) holders.add(element);
-    for (let up = element.parent; up !== null && !outer.has(up); up = up.parent) outer.add(up);
-  }
-  return page.elements.filter((element) => holders.has(element));
 }

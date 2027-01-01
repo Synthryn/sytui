@@ -28,14 +28,14 @@ export function elementRecord(
   element: PageElement,
   withStyles: boolean,
 ): ElementRecord {
-  const { view, accessibility, clean } = page;
+  const { view, accessibility, clean, cleanStart } = page;
   const { id, instance, placement } = element;
   const published = accessibility.get(id);
   const redacted = published?.redacted === true || isMasked(instance);
   const shown = shownRect(placement);
   const text = ownText(instance);
   const cleaned = (value: string | null | undefined): string | null =>
-    value === null || value === undefined ? null : clean(value);
+    value === null || value === undefined ? null : cleanStart(value);
   return {
     v: CONSOLE_VERSION,
     type: "element",

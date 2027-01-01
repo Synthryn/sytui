@@ -1,5 +1,8 @@
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { readPage } from "../../src/console/elements-tree.ts";
 import { createPageSource } from "../../src/console/page.ts";
+import { queryElements } from "../../src/console/query.ts";
 import type { ElementRecord } from "../../src/console/schema.ts";
 import { closeApps, engineHit, EVERYTHING, open } from "./page-app.tsx";
 
@@ -84,6 +87,59 @@ describe("a query for elements", () => {
   });
 });
 
+/** `inside` with `depth` blocks around it. */
+function nested(depth: number, inside: ReactNode): ReactNode {
+  return depth === 0 ? inside : <div>{nested(depth - 1, inside)}</div>;
+}
+
+describe("the work of a query", () => {
+  afterEach(closeApps);
+
+  it("cleans each text once, however deep it stands", async () => {
+    const words = "some words that are long enough to be counted";
+    const { view, commit } = await open(
+      <div>
+        {nested(
+          30,
+          Array.from({ length: 10 }, (_v, i) => <p key={i}>{`${i} ${words}`}</p>),
+        )}
+      </div>,
+    );
+    const page = readPage(view(), commit(), null);
+    let read = 0;
+    const cleanStart = (text: string): string => {
+      read += text.length;
+      return page.cleanStart(text);
+    };
+    const query = { ...EVERYTHING, text: "nothing that is there" };
+    expect([...queryElements({ ...page, cleanStart }, query)]).toEqual([]);
+    expect(read).toBe(10 * (words.length + 2));
+  });
+});
+
+describe("a query for a secret", () => {
+  afterEach(closeApps);
+
+  it("finds none that only several pieces make up", async () => {
+    const pieces = ["hun", "ter22"];
+    const { list } = await open(
+      <div>
+        <input type="password" aria-label="Password" defaultValue="hunter22" />
+        <p data-testid="texts">{pieces}</p>
+        <p data-testid="tags">
+          say hun<b>ter22</b> twice
+        </p>
+      </div>,
+    );
+    expect(list({ text: "hunter22" })).toEqual([]);
+    expect(list({ text: "say hunter22" })).toEqual([]);
+    // The tag shows its piece alone; the two pieces of one element are taken out together.
+    expect(list({ text: "ter22" }).map(label)).toEqual(["b"]);
+    expect(list({ text: "ter22 twice" }).map(label)).toEqual([]);
+    expect(list({ text: "twice" }).map(label)).toEqual(["tags"]);
+  });
+});
+
 /** The page of `form` in an app that tells `receiver` of a press. */
 async function told(receiver: (node: (testId: string) => bigint) => bigint | null) {
   const { view, commit, list } = await open(form);
@@ -100,7 +156,7 @@ async function told(receiver: (node: (testId: string) => bigint) => bigint | nul
     direct: { ...direct, events: { ...direct.events, pressReceiver } },
   });
   page.committed(commit());
-  const at = first(page.elements({ ...EVERYTHING, at: { column: 1, row: 0 } }));
+  const at = first([...page.elements({ ...EVERYTHING, at: { column: 1, row: 0 } })]);
   return { page, cells, at, node };
 }
 
@@ -125,7 +181,7 @@ describe("what a press at a cell goes to", () => {
   it("is asked for a cell only", async () => {
     const { page, cells } = await told(() => null);
     cells.length = 0;
-    const all = page.elements({ ...EVERYTHING, testId: "save" });
+    const all = [...page.elements({ ...EVERYTHING, testId: "save" })];
     expect(first(all).pointer).toBeNull();
     expect(cells).toEqual([]);
   });
