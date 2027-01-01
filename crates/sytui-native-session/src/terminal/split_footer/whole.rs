@@ -393,9 +393,7 @@ impl SplitFooter {
         lines: &[String],
     ) -> bool {
         let holds = self.reflow == Reflow::WezTerm && self.together.looks != Looks::Pictures;
-        // At another width a print Ghostty read before the app heard of it can be among the footer's rows.
-        let clear = self.reflow == Reflow::Ghostty && self.since.at(size).same_width();
-        let goes = (holds || clear)
+        let goes = (holds || self.reflow == Reflow::Ghostty)
             && self.placed.is_some()
             && self.overlay.is_none()
             && self.may_ask()

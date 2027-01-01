@@ -252,6 +252,29 @@ fn a_print_that_finds_wezterm_narrower_leaves_no_blank_rows_above_its_line() {
     }
 }
 
+/// The same in a narrower Ghostty, for one line and for more than the free rows take.
+#[test]
+fn a_print_that_finds_ghostty_narrower_leaves_no_blank_rows_above_its_lines() {
+    for columns in [30, 25] {
+        for caret in [None, Some(2)] {
+            for count in [1, 3, 8] {
+                let mut inline = Inline::new(false, 0, Emulated::Ghostty);
+                inline.write(30);
+                inline.paint(3, caret);
+                for at in [columns, COLUMNS, columns] {
+                    inline.resize(at, ROWS);
+                    inline.write(count);
+                    inline.paint(3, caret);
+                    inline.write(4);
+                    inline.paint(3, caret);
+                    inline.check();
+                    inline.assert_no_stale_footer(false);
+                }
+            }
+        }
+    }
+}
+
 /// A Ghostty that gets taller takes its scrollback back, and has blank rows below where that is not enough. The
 /// first lines printed on it come right below the older ones, and those after them take the blank rows.
 #[test]
