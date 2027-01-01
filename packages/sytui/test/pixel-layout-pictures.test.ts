@@ -188,7 +188,9 @@ describe.skipIf(skip)('layout: "pixels"', () => {
 
   it("takes the text from under a translated box where it is drawn, not where layout put it", async () => {
     const screen = await shown("translated", "cells");
-    expect(screen.cells[1]?.map((cell) => cell.text || " ").join("")).toBe(" left half of t".padEnd(30));
+    expect(screen.cells[1]?.map((cell) => cell.text.padEnd(1)).join("")).toBe(
+      " left half of t".padEnd(30),
+    );
   });
 
   it.each(["notice", "popover"])("keeps a bordered %s's text off its border", async (component) => {

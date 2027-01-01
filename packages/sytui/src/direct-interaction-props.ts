@@ -427,17 +427,10 @@ export function accessibilitySource(
           : null);
   if (role === null) return null;
   const input = instance.kind === "input";
-  const name = recordText(
-    (labelledBy.text.length > 0
-      ? labelledBy.text
-      : (label ?? givenName(instance, role))
-    ).slice(0, MAX_NAME),
-  ).trim();
+  const given = labelledBy.text.length > 0 ? labelledBy.text : (label ?? givenName(instance, role));
+  const name = recordText(given.slice(0, MAX_NAME)).trim();
   // What the element holds, which an unnamed one is still read by.
-  const held =
-    name.length === 0 && !input
-      ? recordText(textOf(instance, { left: MAX_NAME }).slice(0, MAX_NAME)).trim()
-      : "";
+  const held = name.length === 0 && !input ? ownText(instance, MAX_NAME) : "";
   if (name.length === 0 && !input && held.length === 0 && !LANDMARKS.has(role)) return null;
   const placeholder = typeof props.placeholder === "string" ? recordText(props.placeholder) : "";
   const focusable = isFocusable(instance);
@@ -446,32 +439,45 @@ export function accessibilitySource(
   const announced =
     (live ?? semanticRoleSemantics(role).defaultLive) === "off"
       ? ""
-      : recordText(textOf(instance, { left: MAX_LIVE_TEXT }).slice(0, MAX_LIVE_TEXT)).trim();
-  const recorded = recordedValue(instance);
-  // A combobox shows its value as its content, as a `<select>` does.
-  const value = recorded.value ?? (role === "combobox" && held !== "" ? held : undefined);
-  // What an unnamed element is read by.
-  const read = [held, value === held ? "" : (value ?? ""), describedBy.text]
-    .filter((part) => part !== "")
-    .join(": ");
+      : ownText(instance, MAX_LIVE_TEXT);
   return {
     id: instance.handle.node,
     parentId,
     role,
     name: name.length === 0 && input ? placeholder.trim() : name,
     description: describedBy.text.length > 0 ? recordText(describedBy.text) : null,
-    ...recorded,
-    ...(value === undefined ? {} : { value }),
+    ...readContent(instance, role, held, announced, describedBy.text),
     state: accessibilityState(instance, role, lookup),
     relationships: Object.freeze([...labelledBy.nodes, ...describedBy.nodes]),
     ...(live === null ? {} : { live }),
-    ...(announced !== "" ? { text: announced } : held !== "" ? { text: recordText(read) } : {}),
     actions: Object.freeze([
       ...(pressable ? (["activate"] as const) : []),
       ...(focusable ? (["focus"] as const) : []),
       ...(input ? (["set-value"] as const) : []),
     ]),
   };
+}
+
+function ownText(instance: DirectInstance, limit: number): string {
+  return recordText(textOf(instance, { left: limit }).slice(0, limit)).trim();
+}
+
+/** The value an element publishes, and the text it is read by where its name does not say it. */
+function readContent(
+  instance: DirectInstance,
+  role: SemanticRole,
+  held: string,
+  announced: string,
+  description: string,
+): Pick<AccessibilitySourceNode, "value" | "sensitive" | "text"> {
+  const recorded = recordedValue(instance);
+  // A combobox shows its value as its content, as a `<select>` does.
+  const value = recorded.value ?? (role === "combobox" && held !== "" ? held : null);
+  const unnamed = [held, value === held ? "" : (value ?? ""), description]
+    .filter((part) => part !== "")
+    .join(": ");
+  const text = announced !== "" ? announced : held !== "" ? recordText(unnamed) : "";
+  return { ...recorded, value, ...(text === "" ? {} : { text }) };
 }
 
 /** The name a fieldset's `legend`, the element's own text or its `title` gives, in that order. */

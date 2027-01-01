@@ -272,8 +272,9 @@ function queryAllText(
 }
 
 function projected(app: SytuiApp<null>, id: string): string | undefined {
-  return app.interaction.artifacts?.accessibility.textualProjection.find((line) => line.nodeId === id)
-    ?.text;
+  return app.interaction.artifacts?.accessibility.textualProjection.find(
+    (line) => line.nodeId === id,
+  )?.text;
 }
 
 function nodeHandle(

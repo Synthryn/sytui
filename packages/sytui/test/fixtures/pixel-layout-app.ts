@@ -208,11 +208,7 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
       EmptyState,
       { className: "py-0" },
       h(EmptyStateTitle, { className: "text-[#ff0000]" }, "No projects yet"),
-      h(
-        EmptyStateDescription,
-        { className: "text-[#00ff00]" },
-        "Nothing here yet",
-      ),
+      h(EmptyStateDescription, { className: "text-[#00ff00]" }, "Nothing here yet"),
     ),
   // A filled box over text, drawn away from where layout put it.
   translated: () =>

@@ -33,7 +33,7 @@ describe("an element's accessible name", () => {
       { columns: 30, rows: 12 },
     );
     expect(view.screen.getByRole("list", { name: "Steps" }).role).toBe("list");
-expect(view.screen.getByRole("list", { name: "Runs" }).role).toBe("list");
+    expect(view.screen.getByRole("list", { name: "Runs" }).role).toBe("list");
     expect(view.screen.getByRole("group", { name: "Delivery" }).role).toBe("group");
   });
 });

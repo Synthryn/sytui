@@ -595,20 +595,6 @@ pub(super) fn gradient_sample(
     finish(mix(a, b, 1.0 - t, t, 1.0, space, hue_method))
 }
 
-/// `ansi16-<name>` and `ansi256-<index>`.
-fn terminal(name: &str) -> Option<Color> {
-    const NAMES: [&str; 8] =
-        ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
-    if let Some(index) = name.strip_prefix("ansi256-") {
-        let digits = !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit());
-        return index.parse().ok().filter(|_| digits).map(Color::Ansi256);
-    }
-    let name = name.strip_prefix("ansi16-")?;
-    let (base, name) = name.strip_prefix("bright-").map_or((0, name), |name| (8, name));
-    let index = NAMES.iter().position(|known| *known == name)?;
-    u8::try_from(index).ok().map(|index| Color::Ansi16(base + index))
-}
-
 fn parse_parsed(tokens: &[Tok]) -> Res<Parsed> {
     match tokens {
         [Tok::Ident(name)] => match name.as_str() {
@@ -621,7 +607,7 @@ fn parse_parsed(tokens: &[Tok]) -> Res<Parsed> {
                     f64::from(rgb & 0xff) / 255.0,
                     1.0,
                 ))),
-                None => terminal(other).map_or_else(
+                None => Color::terminal(other).map_or_else(
                     || unsupported(format!("`{other}` is not a supported colour keyword")),
                     |color| Ok(Parsed::Terminal(color)),
                 ),
