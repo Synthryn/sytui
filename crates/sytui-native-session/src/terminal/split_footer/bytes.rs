@@ -141,12 +141,9 @@ pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]
     }
 }
 
-/// As [`print_lines`] in Kitty from 0.43 on, from a blank row on. A line ends in one step: if Kitty got
+/// As [`print_lines`] in Kitty, from a blank row on. A line ends in one step: if Kitty got
 /// narrower between two, a long one would have other rows, and the next would start on the last of them.
 pub(super) fn print_lines_in_kitty(out: &mut Vec<u8>, lines: &[String], background: &[u8]) {
-    if !lines.is_empty() {
-        out.extend_from_slice(END_WRAP);
-    }
     for line in lines {
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(background);

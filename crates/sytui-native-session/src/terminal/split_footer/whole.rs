@@ -46,7 +46,7 @@ struct Text<'a> {
     style: Vec<u8>,
     columns: u16,
     reflow: Reflow,
-    steps_back: bool,
+    one_step: bool,
     /// Written on a row that has to hold something.
     mark: &'static str,
 }
@@ -83,7 +83,7 @@ impl Text<'_> {
         if self.mark == " " {
             self.fill(1);
         }
-        if self.steps_back && self.at.column > self.columns / MOST_NARROWED {
+        if self.one_step && self.at.column > self.columns / MOST_NARROWED {
             // A Kitty that gets just as narrow as what it has read of a row puts the cursor on its last character,
             // for the next to go over, and the way up would be a cell too long. It does not in a row
             // that has all its cells already.
@@ -107,7 +107,7 @@ impl Text<'_> {
         let plain = self.style.is_empty() && background.is_empty();
         // One step down from a row's end: if Kitty got narrower between two, the next row would be that row's own
         // second part, and the footer would have fewer rows than the way up counts.
-        let one_step = self.steps_back;
+        let one_step = self.one_step;
         if !plain {
             self.pass(RESET);
             self.pass(background);
@@ -295,7 +295,7 @@ impl SplitFooter {
             style: Vec::new(),
             columns: size.0,
             reflow: self.reflow,
-            steps_back: self.steps_back(),
+            one_step: self.is_kitty(),
             mark: if self.reflow == Reflow::WezTerm { "\u{a0}" } else { " " },
         };
         text.lay_out(body)?;

@@ -491,10 +491,10 @@ impl SplitFooter {
         }
     }
 
-    /// As [`Self::hold_cursor_row`], on the blank rows below that one in Kitty from 0.43 on, in which a print draws
-    /// them anew. A change of height moves the footer up and leaves the cursor, on any of them.
+    /// As [`Self::hold_cursor_row`], on the blank rows below that one where it is Kitty for certain: a print draws
+    /// them anew there. A change of height moves the footer up and leaves the cursor, on any of them.
     pub(super) fn hold_rows_below(&mut self, out: &mut Vec<u8>) {
-        if !self.steps_back() || self.rows_below_may_be_gone() {
+        if !self.is_kitty() || self.rows_below_may_be_gone() {
             return;
         }
         let (first, mut at) = (self.cursor.row, self.cursor.row);

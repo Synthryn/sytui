@@ -12,23 +12,24 @@ pub(super) const MOST_NARROWED: u16 = 4;
 pub(super) const REVERSE_WRAP: &[u8] = b"\x1b[?45h";
 pub(super) const NO_REVERSE_WRAP: &[u8] = b"\x1b[?45l";
 
-/// Where a backspace leads from the first column.
+/// Where a backspace leads from the first column in Kitty.
 ///
-/// Only in a Kitty in which it leads to the row before is an old footer row kept apart from printed lines at any
-/// width. An older one, and one that does not say which it is, gets none of what that takes.
+/// Only where it leads to the row before is an old footer row kept apart from printed lines at any width. An older
+/// Kitty gets none of what that takes, and one that does not say for certain which it is, nothing at all.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Backspace {
     #[default]
+    Unknown,
     Nowhere,
     ToRowBefore,
 }
 
 impl Backspace {
     pub(super) fn of(reflow: Reflow, identity: &TerminalIdentity) -> Self {
-        if reflow == Reflow::Kitty && identity.is_kitty_that_steps_back() {
-            Self::ToRowBefore
-        } else {
-            Self::Nowhere
+        match identity.sure_kitty_version().filter(|_| reflow == Reflow::Kitty) {
+            None => Self::Unknown,
+            Some(version) if version < (0, 43) => Self::Nowhere,
+            Some(_) => Self::ToRowBefore,
         }
     }
 }
@@ -36,6 +37,12 @@ impl Backspace {
 impl SplitFooter {
     pub(super) const fn steps_back(&self) -> bool {
         matches!(self.backspace, Backspace::ToRowBefore)
+    }
+
+    /// Whether this is Kitty for certain. It reads no line above rows it can wrap then: each print is followed by
+    /// the footer.
+    pub(super) const fn is_kitty(&self) -> bool {
+        !matches!(self.backspace, Backspace::Unknown)
     }
 
     /// A write as the terminal is to read it. `WezTerm` applies a synchronized block as one, and lets a
@@ -92,7 +99,7 @@ impl SplitFooter {
             && !self.settings.rebuilds
             && self.wraps_from(self.cursor.row, size.0 / 2)
         {
-            if self.steps_back() {
+            if self.is_kitty() {
                 bytes::to_last_cell(out);
             } else {
                 bytes::to_foot(out);
@@ -174,8 +181,12 @@ impl SplitFooter {
     /// one, which ends before they are printed. On a screen that is shorter or narrower than told the lines can
     /// start at its top, with the other row in the scrollback.
     pub(super) fn print_lines(&self, out: &mut Vec<u8>, size: (u16, u16), lines: &[String]) {
-        if !self.steps_back() {
+        if !self.is_kitty() {
             bytes::print_lines(out, lines, &self.background, false);
+            return;
+        }
+        if !self.steps_back() {
+            bytes::print_lines_in_kitty(out, lines, &self.background);
             return;
         }
         let is_below = self.at_bottom && self.spare < size.1 - self.height(size.1);
@@ -186,6 +197,9 @@ impl SplitFooter {
                 // There may be none: at the top this puts a blank row between, and changes nothing further down.
                 out.extend_from_slice(b"\x1bM\n");
             }
+        }
+        if !lines.is_empty() {
+            out.extend_from_slice(bytes::END_WRAP);
         }
         bytes::print_lines_in_kitty(out, lines, &self.background);
     }

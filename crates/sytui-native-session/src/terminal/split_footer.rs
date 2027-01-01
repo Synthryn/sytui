@@ -277,7 +277,7 @@ impl SplitFooter {
         let text = self.print_over_text(&mut out, size, (lines, inserted));
         let together = if text { None } else { self.frame_below_lines(size) };
         let tight = room == 0 || heights.iter().any(|&taken| taken > room);
-        let over = !text && together.is_none() && (tight || self.steps_back());
+        let over = !text && together.is_none() && (tight || self.is_kitty());
         if over {
             // The footer fills the screen, one line is taller than the area above, or Kitty is to read no line
             // above rows it can wrap: print over the footer and place it again below.
@@ -725,7 +725,7 @@ impl NativeTerminal {
         self.footer_operation(cancel, |footer, size| {
             footer.together.looks = looks;
             footer.together.printed_ms = Some(now);
-            if looks == draw::Looks::Pictures && !footer.steps_back() {
+            if looks == draw::Looks::Pictures && !footer.is_kitty() {
                 // The frame alone does not draw those again. In Kitty the guard does.
                 footer.together.show(None);
             }

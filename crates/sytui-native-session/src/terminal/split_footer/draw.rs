@@ -186,7 +186,7 @@ impl SplitFooter {
             self.check.note_changes(self.text_is_as_before(before));
         }
         let kept = self.keeps_frame(size.1);
-        if complete.is_none() && self.steps_back() {
+        if complete.is_none() && self.is_kitty() {
             self.together.change(frame);
         } else {
             self.together.show(complete.filter(|_| kept).map(|_| Arc::from(frame)));
@@ -278,7 +278,7 @@ impl SplitFooter {
     fn keeps_frame(&self, rows: u16) -> bool {
         // Here a single line on a screen of a third of the rows is enough to push the footer's first row out.
         let pushed = self.reflow == Reflow::Ghostty && self.height(rows) >= rows / 3;
-        pushed || self.steps_back() || (self.reflow == Reflow::Tmux && self.is_tall(rows))
+        pushed || self.is_kitty() || (self.reflow == Reflow::Tmux && self.is_tall(rows))
     }
 
     /// The frame to draw below lines printed now, if they go out together.
@@ -310,7 +310,7 @@ impl SplitFooter {
         let body = after_clear(&frame).unwrap_or_default();
         let body = body.strip_suffix(END_SYNCHRONIZED).unwrap_or(body);
         self.background = bytes::canvas(body).to_vec();
-        if self.steps_back() {
+        if self.is_kitty() {
             self.clear_rows(out, size.1);
         } else {
             self.clear_footer(out, size, self.spare);

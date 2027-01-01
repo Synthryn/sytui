@@ -4,9 +4,12 @@ use super::super::super::bytes;
 use super::super::super::climb::Backspace;
 use super::*;
 
-/// The last Kitty in which a backspace stays in the first column. It gets what it got before the others were
-/// told apart, and an old footer row can be joined to a printed line there.
+/// The last Kitty in which a backspace stays in the first column. An old footer row can be joined to a printed line
+/// there.
+const KITTY: &str = Emulated::Kitty.version();
 const OLDER: &str = "kitty(0.42.2)";
+/// Nobody knows whether this is one.
+const UNSURE: &str = "kitty";
 
 /// How the footer's rows are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,14 +33,14 @@ struct Case {
     back: bool,
     /// The app lays its last lines out again once it has heard of the size.
     rebuilds: bool,
-    older: bool,
+    version: &'static str,
 }
 
 /// Take the character from the printed line that it misses. A Kitty that gets just as narrow as what it has read
 /// of a long line puts the cursor on the last one, and the next goes over it. Nothing around the line prevents
 /// that.
 fn overwrite(written: &mut [String], head: &str, tail: &str, columns: u16) {
-    let read = head.rsplit_once("\x1b[0m").map_or("", |(_, read)| read);
+    let read = head.rsplit_once("\x1b[0m").map_or("", |(_, read)| read.trim_start_matches('\r'));
     if !read.is_empty()
         && !tail.starts_with('\x1b')
         && read.len().is_multiple_of(columns.into())
@@ -68,9 +71,8 @@ impl Case {
     /// A Kitty with lines above the footer, and the bytes of a frame or a print that it has not read.
     fn start(&self, print: bool) -> (Inline, String) {
         let mut inline = Inline::unnamed(false, Emulated::Kitty);
-        let version = if self.older { OLDER } else { Emulated::Kitty.version() };
-        answer(&mut inline.terminal, version);
-        if self.older {
+        answer(&mut inline.terminal, self.version);
+        if self.version != Emulated::Kitty.version() {
             inline.screen.backspace = Backspace::Nowhere;
         }
         inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = self.rebuilds;
@@ -121,7 +123,7 @@ impl Case {
         inline.set_rows(self.height);
         print_lines(&mut inline);
         self.draw(&mut inline, self.height.min(rows));
-        if self.older {
+        if self.version == OLDER {
             let cut = cut_line(&inline.screen, &inline.written);
             assert_eq!(cut, None, "between {head:?} and {tail:?}: {:#?}", inline.screen.text());
             return Some(part + step(tail));
@@ -163,7 +165,7 @@ fn print_lines(inline: &mut Inline) {
     inline.drain();
 }
 
-fn at_each_cut(drawn: Drawn, print: bool, older: bool) {
+fn at_each_cut(drawn: Drawn, print: bool, version: &'static str) {
     for (height, caret, rebuilds) in [
         (1, None, true),
         (2, Some(0), true),
@@ -185,7 +187,7 @@ fn at_each_cut(drawn: Drawn, print: bool, older: bool) {
                 // them. They are there twice, as before.
                 continue;
             }
-            let case = Case { drawn, height, caret, size, back, rebuilds, older };
+            let case = Case { drawn, height, caret, size, back, rebuilds, version };
             let mut part = Some(0);
             while let Some(at) = part {
                 part = case.run(print, at);
@@ -196,37 +198,35 @@ fn at_each_cut(drawn: Drawn, print: bool, older: bool) {
 
 #[test]
 fn a_kitty_that_changes_while_it_reads_a_frame_joins_no_line_to_its_old_footer() {
-    at_each_cut(Drawn::Text, false, false);
+    at_each_cut(Drawn::Text, false, KITTY);
 }
 
 #[test]
 fn a_kitty_that_changes_while_it_reads_a_print_joins_no_line_to_its_old_footer() {
-    at_each_cut(Drawn::Text, true, false);
-    at_each_cut(Drawn::Changed, true, false);
+    at_each_cut(Drawn::Text, true, KITTY);
+    at_each_cut(Drawn::Changed, true, KITTY);
 }
 
 #[test]
 fn a_kitty_that_changes_while_it_reads_pictures_joins_no_line_to_its_old_footer() {
     for drawn in [Drawn::Sized, Drawn::Blank] {
         for print in [false, true] {
-            at_each_cut(drawn, print, false);
+            at_each_cut(drawn, print, KITTY);
         }
     }
 }
 
-/// The lines of a print go above the footer's rows there, and those are wrapped while it reads them.
 #[test]
-#[ignore = "expected loss: a Kitty before 0.43 that changes its size in the middle of a print"]
 fn an_older_kitty_that_changes_while_it_reads_loses_no_line() {
     for drawn in [Drawn::Text, Drawn::Changed, Drawn::Sized, Drawn::Blank] {
         for print in [false, true] {
-            at_each_cut(drawn, print, true);
+            at_each_cut(drawn, print, OLDER);
         }
     }
 }
 
 /// What Kitty gets for frames, changed cells and prints at several heights and sizes.
-fn writes(drawn: Drawn, older: bool) -> Vec<Vec<u8>> {
+fn writes(drawn: Drawn, version: &'static str) -> Vec<Vec<u8>> {
     let case = Case {
         drawn,
         height: 3,
@@ -234,7 +234,7 @@ fn writes(drawn: Drawn, older: bool) -> Vec<Vec<u8>> {
         size: (25, 8),
         back: false,
         rebuilds: false,
-        older,
+        version,
     };
     let (mut inline, bytes) = case.start(true);
     let mut all = vec![bytes.into_bytes()];
@@ -261,13 +261,13 @@ fn writes(drawn: Drawn, older: bool) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn an_older_kitty_gets_what_it_got_before_the_others_were_told_apart() {
+fn a_kitty_that_does_not_say_its_version_gets_what_it_got_before() {
     for (drawn, before) in [
-        (Drawn::Text, include_str!("joins/older_kitty_text.txt")),
-        (Drawn::Blank, include_str!("joins/older_kitty_pictures.txt")),
+        (Drawn::Text, include_str!("joins/unsure_kitty_text.txt")),
+        (Drawn::Blank, include_str!("joins/unsure_kitty_pictures.txt")),
     ] {
         let now: Vec<String> =
-            writes(drawn, true).iter().map(|bytes| bytes.escape_ascii().to_string()).collect();
+            writes(drawn, UNSURE).iter().map(|bytes| bytes.escape_ascii().to_string()).collect();
         for (number, (now, before)) in now.iter().zip(before.lines()).enumerate() {
             assert_eq!(now, before, "{drawn:?}, write {number}");
         }
@@ -280,7 +280,7 @@ fn an_older_kitty_gets_what_it_got_before_the_others_were_told_apart() {
 fn a_screen_that_goes_down_by_a_row_and_back_does_so_in_one_update() {
     for drawn in [Drawn::Text, Drawn::Changed, Drawn::Sized, Drawn::Blank] {
         let mut moved = 0;
-        for bytes in writes(drawn, false) {
+        for bytes in writes(drawn, KITTY) {
             let text = String::from_utf8(bytes).expect("terminal bytes are text");
             if text.contains("\x1b[1+T") || text.contains("\x1bM") {
                 moved += 1;

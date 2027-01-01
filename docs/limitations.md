@@ -139,9 +139,9 @@ or 11 columns. Without a reported size a column is 8.
   every program. And where Kitty has wrapped a row of the old footer in front of a wide character, such as a
   Chinese one or an emoji, and left the last column blank, the next printed line can be joined to that row.
 - **Kitty before 0.43.** If the window changes its size while Kitty reads, a printed line can be joined to a
-  row of the old footer, and such rows can stay between the lines. In the middle of a print a part of a line,
-  or a short line, can also be lost. What prevents both needs a cursor move that Kitty has from 0.43 on. The
-  same is so where Kitty does not say its version.
+  row of the old footer, and such rows can stay between the lines. What keeps them apart needs a cursor move
+  that Kitty has from 0.43 on. Where Kitty does not say its version for certain, a print that it reads at that
+  moment can also lose a line or a part of one.
 - **Pictures in a shrinking Kitty window.** Kitty wraps its screen anew before the app can draw, so
   old pictures can lie over each other for a moment, until the app has drawn the new size.
 - **Rex.** Rex gets pictures from version 1.0.1 on, the oldest one seen to draw them right; an older
