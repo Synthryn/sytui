@@ -134,7 +134,7 @@ export function printPress(
   return `a press here goes to ${words.join(" ")} (id ${id})\n`;
 }
 
-/** What the engine uses, then what is written where that differs; only the latter while it does not tell. */
+/** What the engine uses, then what is written where that differs; only the latter where it does not tell. */
 function printStyle({ property, value, computed, from }: ElementStyle): string {
   const used = computed?.text ?? value;
   const written = used === value ? "" : `  (${inline(value, 80)})`;

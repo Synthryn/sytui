@@ -77,7 +77,7 @@ export interface ElementState {
 export type ComputedValue =
   /** `#314158`, with alpha `#31415880`. */
   | { readonly kind: "color"; readonly text: string }
-  /** `4 cells` or `8px`. */
+  /** `4 cells` or `8px`; `pixels` are those of CSS, 16 to the height of a cell. */
   | {
       readonly kind: "length";
       readonly text: string;
@@ -87,14 +87,14 @@ export type ComputedValue =
   | { readonly kind: "number"; readonly text: string; readonly number: number }
   /** `center`, `auto`. */
   | { readonly kind: "keyword"; readonly text: string }
-  /** A shadow, or the tracks of a grid. */
+  /** The tracks of a grid, or sides, corners and axes that differ, in the order of CSS. */
   | { readonly kind: "list"; readonly text: string; readonly items: readonly ComputedValue[] };
 
 export interface ElementStyle {
   readonly property: string;
   /** As it is written in the class or the `style`. */
   readonly value: string;
-  /** What the engine makes of it; null where it does not tell. */
+  /** What the engine makes of it; null where the terminal decides or it is not known. */
   readonly computed: ComputedValue | null;
   /** The class the value comes from, or `style`; null where that is not known exactly. */
   readonly from: string | null;

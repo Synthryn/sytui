@@ -89,7 +89,7 @@ describe("the class a style comes from", () => {
     expect(styleOf(records, "background-color")).toEqual({
       property: "background-color",
       value: "#00ff00",
-      computed: null,
+      computed: { kind: "color", text: "#00ff00" },
       from: "style",
     });
     expect(styleOf(records, "margin-bottom")?.from).toBe("space-y-4");
