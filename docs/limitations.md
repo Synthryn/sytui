@@ -223,6 +223,10 @@ Sans SC, Noto Sans Arabic and Noto Color Emoji; they are used for text drawn as 
 `font-family` is looked up in the user's and the system's fonts. Which scripts the bundled subsets
 cover is not listed or tested. Text in cells uses the terminal's fonts.
 
+A text that holds a sign the bundled fonts lack, such as `✓` or a spinner, is drawn whole in the
+terminal's font: that font draws only in whole cells, so the sign cannot stand among proportional
+letters. Give the sign an element of its own, or use `Icon`.
+
 ## Behaviour notes
 
 - **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a

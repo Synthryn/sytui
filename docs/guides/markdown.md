@@ -22,6 +22,9 @@ address in running text becomes a link, with the trailing punctuation GFM leaves
 Raw HTML never becomes markup: an inline tag is literal text and an HTML block is a code block
 of language `html`.
 
+Footnotes stand at the end under a rule, in the order the text first refers to them, wherever the
+source defines them. One that nothing refers to is not drawn.
+
 | Markdown         | Element                                     | Class map keys                                                                                                                        |
 | ---------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Heading          | `h1` to `h6`                                | `heading1` to `heading6`                                                                                                              |
@@ -115,7 +118,8 @@ window far into a huge input shows plain text for the render that cannot reach i
 ### Highlighted languages
 
 These names work in `language`, in a Markdown fence and as a file extension of a `DiffView` file
-name. Other grammars of the set are found by their own names. PowerShell has none and draws plain.
+name; `CODE_LANGUAGES` holds them as a list. Other grammars of the set are found by their own names.
+PowerShell has none and draws plain.
 
 | Language         | Names                                    |
 | ---------------- | ---------------------------------------- |

@@ -25,6 +25,7 @@ ButtonRenderProps
 ButtonSize
 CODE_BLOCK_CLASSES
 CODE_BLOCK_DEFAULTS
+CODE_LANGUAGES
 COMMAND_PALETTE_CLASSES
 COMMAND_PALETTE_DEFAULTS
 COMPONENT_TOKENS
@@ -1346,6 +1347,9 @@ export declare const CODE_BLOCK_CLASSES: CodeBlockClasses;
 
 ### CODE_BLOCK_DEFAULTS
 export declare const CODE_BLOCK_DEFAULTS: CodeBlockDefaults;
+
+### CODE_LANGUAGES
+export declare const CODE_LANGUAGES: readonly string[];
 
 ### COMMAND_PALETTE_CLASSES
 export declare const COMMAND_PALETTE_CLASSES: CommandPaletteClasses;
