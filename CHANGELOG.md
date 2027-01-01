@@ -371,6 +371,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Under GNU screen, titles and notifications are ASCII and arrive whole, and `FORCE_COLOR=3` gives 24-bit colour. Apple Terminal over SSH no longer prints picture questions. Kitty before 0.40 shows headings at normal size.
 - Terminals that fail a picture check or show no pictures get cells laid out for cells; the renderer and image capability say so; the real cell size is used when the terminal answers no query; a terminal that does not answer status queries keeps its pictures.
 - Replies meant for an earlier program are not taken as answers, keys typed ahead are kept, forged terminal replies typed into input are ignored, and an SSH link no longer leaves answers at the prompt on quit.
+- A key typed while the app is starting no longer leaves it on cells in a terminal that draws pictures. The first frame waited for an answer that could not be read while the key waited for that frame.
 
 #### Keys, mouse, paste, selection and clipboard
 
