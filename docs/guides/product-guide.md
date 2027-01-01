@@ -4,7 +4,7 @@ Application code imports from `@synthryn/sytui` and test code `render` from `@sy
 The [API guide](api.md) documents the facade. These examples assume the JSX settings from the
 [package README](../../packages/sytui/README.md).
 
-The showcase (`pnpm run showcase` from a checkout) is the per-component
+The showcase (`npx @synthryn/sytui-showcase`) is the per-component
 reference: every component has a page with live demos, props, keyboard map and
 accessibility notes.
 
