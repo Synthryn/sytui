@@ -491,7 +491,8 @@ export class StdioLifecycle {
     if (this.#outputIo.restoreError !== null) {
       failures.push({ cause: this.#outputIo.restoreError, stage: "output" });
     }
-    if (this.#outputIo.pending) {
+    // A lent terminal's held output waits for the loan to end, and so does what is still written.
+    if (this.#loan === null && this.#outputIo.pending) {
       failures.push({
         cause: new Error("stdio captured output is waiting for write settlement"),
         stage: "output",
@@ -501,7 +502,6 @@ export class StdioLifecycle {
       failures.length === 0
         ? Object.freeze({ outcome: "closed" })
         : Object.freeze({ outcome: "uncertain", reason: describeCleanupFailures(failures) });
-    // A lent terminal's held output waits for the loan to end.
     if (this.#loan === null) releaseStderr();
     this.#state = "closed";
     if (result.outcome === "closed") this.#closeResult = result;

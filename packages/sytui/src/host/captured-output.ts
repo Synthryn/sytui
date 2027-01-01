@@ -183,10 +183,7 @@ export class CapturedOutput {
     this.#forgetExit = onHeldOutputExit(() => {
       this.#rows.printUnsettled(writeToStdout);
       // Lines still waiting for a frame would end with the process.
-      for (const operation of this.#queue) {
-        if (operation.kind === "captured") this.#held.add(operation.bytes);
-      }
-      for (const chunk of this.#chunks) this.#held.add(chunk);
+      this.#holdUnwritten();
       this.#printHeld(writeToStdout);
     });
   }
@@ -390,6 +387,8 @@ export class CapturedOutput {
     CAPTURE_LEASES.delete(output);
     this.#descriptor = undefined;
     this.#patched = false;
+    // An app that closed while its terminal was lent wrote nothing more.
+    this.#holdUnwritten();
     this.#printHeld((bytes) => void this.#writeOutput(bytes));
   }
 
@@ -402,6 +401,16 @@ export class CapturedOutput {
   /** The terminal was given back with every row sent so far on it. */
   rowsWritten(): void {
     this.#rows.written();
+  }
+
+  /** Lines that no frame took to the terminal are printed with the held ones. */
+  #holdUnwritten(): void {
+    this.#releaseDeferredCallbacks();
+    this.#flushCaptured();
+    for (const operation of this.#queue.splice(0)) {
+      if (operation.kind === "captured") this.#held.add(operation.bytes);
+      this.#complete(operation);
+    }
   }
 
   #printHeld(write: (bytes: Uint8Array) => void): void {
