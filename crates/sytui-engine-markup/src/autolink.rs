@@ -1,3 +1,5 @@
+//! Web and mail addresses written in text without link marks.
+
 use std::borrow::Cow;
 
 use crate::markdown::{Kind, Node};
