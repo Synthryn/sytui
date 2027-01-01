@@ -92,8 +92,10 @@ fn set_class(rng: &mut Rng, node: &mut LayoutNode) {
                 LayoutPosition::Relative,
                 LayoutPosition::Absolute,
             ]);
-            node.inset.left = rng.one(&[LayoutInset::Unset, LayoutInset::Fixed(1)]);
-            node.inset.top = rng.one(&[LayoutInset::Unset, LayoutInset::Fixed(1)]);
+            node.inset.left =
+                rng.one(&[LayoutInset::Unset, LayoutInset::Fixed(1), LayoutInset::Percent(5_000)]);
+            node.inset.top =
+                rng.one(&[LayoutInset::Unset, LayoutInset::Fixed(1), LayoutInset::Percent(5_000)]);
         }
         4 => {
             let of = [LayoutLength::Auto, LayoutLength::Fixed(4), LayoutLength::Percent(5_000)];

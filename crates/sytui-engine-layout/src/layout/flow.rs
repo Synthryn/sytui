@@ -201,6 +201,11 @@ impl SolveContext<'_, '_> {
             shift: (shift_x, shift_y),
             clip: child_clip,
             block: child_containing_block,
+            basis: (
+                content.width,
+                (!lines.is_empty() && self.tree.has_definite_height(node.id)?)
+                    .then_some(content.height),
+            ),
         };
         let mut index = 0;
         while index < node.children.len() {
