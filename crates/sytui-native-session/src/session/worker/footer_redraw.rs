@@ -49,10 +49,10 @@ pub(super) fn redraw_kept_footer(
     runtime.terminal.draw_footer_with(FooterDrawing::Pictures);
     if let Some(frame) = frame {
         // An app that comes back goes on with the height it asked for.
-        let content = u16::try_from(frame.screen().rows()).unwrap_or(rows).max(1);
+        let needed = u16::try_from(frame.screen().rows()).unwrap_or(rows).max(1);
         let drawn = runtime.terminal.redraw_split_footer(
             frame.ansi().bytes(),
-            (!suspending).then_some(content),
+            (!suspending).then_some(needed),
             &AtomicBool::new(false),
         );
         if let Err(error) = drawn {
@@ -277,7 +277,8 @@ mod tests {
                 }
                 Step::Print => {
                     let line = format!("line {}", self.printed.len());
-                    self.runtime.terminal.write_above(&[line.clone()], &cancel).expect("print");
+                    let lines = std::slice::from_ref(&line);
+                    self.runtime.terminal.write_above(lines, &cancel).expect("print");
                     self.printed.push(line);
                 }
                 Step::Frame => {
@@ -357,7 +358,9 @@ mod tests {
                 for terminal in [Emulated::Ghostty, Emulated::Kitty] {
                     let steps = &steps[..end];
                     let mut app = App::started(terminal, clear, lines, &scene);
-                    steps.iter().for_each(|step| app.run(*step));
+                    for step in steps {
+                        app.run(*step);
+                    }
                     pictures += usize::from(!app.screen.picture_rows().is_empty());
                     let printed = app.printed.clone();
                     let screen = app.exit();
