@@ -1,13 +1,18 @@
-import { patchedPositions, rewrittenPositions } from "../runtime/array-patch.ts";
+import { listEdit } from "../runtime/list-edit.ts";
 import { incrementalIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import type { FocusDirection, FocusScopeDefinition } from "../core/interaction-focus.ts";
 import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import type { InteractionRect, VisualLayer } from "../core/interaction-pointer.ts";
 import { nativeRect, safeInteger } from "./native-interaction-hit-projection.ts";
-import { carryRegionPairs, regionsReadingArtifacts } from "./native-region-pairs.ts";
+import {
+  evidenceArrays,
+  evidenceEdits,
+  goneArtifactTargets,
+  matchingArtifactRegion,
+  type EvidenceArrays,
+} from "./native-evidence-edits.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
-import { placementsOf, type PlacementList } from "./placement-list.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "./native.ts";
 import {
@@ -84,8 +89,13 @@ export interface NativeInteractionEvidence {
   readonly focusCandidates?: readonly NativeInteractionFocusCandidate[];
 }
 
+/** Finds the generation witness of a node. */
+interface WitnessIndex {
+  get(node: string): NativeInteractionTarget | undefined;
+}
+
 export interface NativeIdentityIndex {
-  readonly byNode: ReadonlyMap<string, NativeInteractionTarget>;
+  readonly byNode: WitnessIndex;
   readonly sceneRevision: string;
   readonly commit: NativeCommitEvidence;
 }
@@ -120,18 +130,9 @@ export function hasNativeModalGeometry(
   );
 }
 
-interface ValidatedEvidence {
+interface ValidatedEvidence extends EvidenceArrays {
   readonly session: string;
-  readonly artifactTargets: InputInteractionArtifactSnapshot["targets"];
-  readonly artifactHitRegions: InputInteractionArtifactSnapshot["hitRegions"];
-  readonly artifactFocusScopes: InputInteractionArtifactSnapshot["focusScopes"];
-  readonly targets: NativeInteractionEvidence["targets"];
-  readonly hitRegions: NativeInteractionEvidence["hitRegions"];
-  readonly focusCandidates: NativeInteractionEvidence["focusCandidates"];
-  readonly placements: PlacementList | undefined;
-  readonly geometryHitRegions: NativeInteractionGeometry["hitRegions"] | undefined;
-  readonly byNode: ReadonlyMap<string, NativeInteractionTarget>;
-  /** The geometry held no modal scope, so a commit that replaced a few entries need not recheck all. */
+  /** The geometry held no modal scope, so a commit that changed a few entries need not recheck all. */
   readonly noModalScope: boolean;
 }
 
@@ -267,23 +268,6 @@ export function nodeKey(nodeId: bigint): string {
   return nodeId.toString(10);
 }
 
-type ArtifactRegion = InputInteractionArtifactSnapshot["hitRegions"][number];
-
-// The first region of each target/owner pair, as `Array.find` would match it.
-const artifactRegionsByPair = incrementalIndex(
-  (region: ArtifactRegion) => `${region.targetId}/${region.ownerId}`,
-  (region) => region,
-  true,
-);
-
-export function matchingArtifactRegion(
-  artifacts: InputInteractionArtifactSnapshot,
-  target: NativeInteractionTarget,
-  owner: NativeInteractionTarget,
-): InputInteractionArtifactSnapshot["hitRegions"][number] | undefined {
-  return artifactRegionsByPair(artifacts.hitRegions).get(`${target.node}/${owner.node}`);
-}
-
 export function targetError(
   operation: string,
   expected: string,
@@ -355,19 +339,35 @@ export function validateNativeTarget(
   }
 }
 
+const witnessesByNode = incrementalIndex(
+  (candidate: NativeInteractionTarget) => nativeTarget(candidate, "evidence.target").node,
+  (candidate) => nativeTarget(candidate, "evidence.target").target,
+  true,
+);
+
+const WITNESS_INDEXES = new WeakMap<NativeInteractionEvidence["targets"], WitnessIndex>();
+
+/** Finds the witnesses of `targets`, which stay its own when a later commit takes over the index. */
+function witnessIndex(targets: NativeInteractionEvidence["targets"]): WitnessIndex {
+  let index = WITNESS_INDEXES.get(targets);
+  if (index === undefined) {
+    index = { get: (node) => witnessesByNode(targets).get(node) };
+    WITNESS_INDEXES.set(targets, index);
+  }
+  return index;
+}
+
+/** Whether the witnesses of `targets`, or those at `positions` alone, are current and name a target. */
 function validateEvidenceTargets(
   artifacts: InputInteractionArtifactSnapshot,
-  evidence: NativeInteractionEvidence,
+  targets: NativeInteractionEvidence["targets"],
   expectedSession: string,
-  sceneRevision: string,
-  commit: NativeCommitEvidence,
-): InteractionResult<NativeIdentityIndex> {
-  const byNode = new Map<string, NativeInteractionTarget>();
+  positions?: readonly number[],
+): InteractionResult<true> {
+  const candidates = positions?.flatMap((position) => targets[position] ?? []) ?? targets;
   try {
-    for (const candidate of evidence.targets) {
-      const { target: checked, session, node: key } = nativeTarget(candidate, "evidence.target");
-      if (byNode.has(key))
-        return targetError("interaction.native.evidence", "one generation witness per node", key);
+    for (const candidate of candidates) {
+      const { session, node } = nativeTarget(candidate, "evidence.target");
       if (session !== expectedSession) {
         return targetError(
           "interaction.native.evidence",
@@ -375,16 +375,22 @@ function validateEvidenceTargets(
           session,
         );
       }
-      if (artifactTarget(artifacts, key) === undefined) {
+      if (artifactTarget(artifacts, node) === undefined) {
         return targetError(
           "interaction.native.evidence",
           "targets from the current TypeScript scene",
-          key,
+          node,
         );
       }
-      byNode.set(key, checked);
     }
-    return success({ byNode, sceneRevision, commit });
+    if (witnessesByNode(targets).size === targets.length) return success(true);
+    const seen = new Set<bigint>();
+    const repeated = targets.find(({ node }) => seen.size === seen.add(node).size);
+    return targetError(
+      "interaction.native.evidence",
+      "one generation witness per node",
+      String(repeated?.node),
+    );
   } catch (cause: unknown) {
     return targetError(
       "interaction.native.evidence.targets",
@@ -431,7 +437,7 @@ function outsideArtifactHitMap(
   owner: NativeInteractionTarget,
 ): InteractionResult<never> | null {
   if (
-    matchingArtifactRegion(artifacts, target, owner) !== undefined ||
+    matchingArtifactRegion(artifacts, target.node, owner.node) !== undefined ||
     (artifacts.hitRegions.length === 0 && artifactOwnerMatches(artifacts, target.node, owner.node))
   ) {
     return null;
@@ -599,63 +605,46 @@ function validateEvidenceContents(
   sceneRevision: string,
   commit: NativeCommitEvidence,
 ): InteractionResult<NativeIdentityIndex> {
-  const placements = placementsOf(evidence.commit.geometry);
-  const geometryHitRegions = evidence.commit.geometry?.hitRegions;
-  const elsewhere = (entry: ValidatedEvidence): boolean =>
-    entry.session === expectedSession &&
-    entry.artifactTargets === artifacts.targets &&
-    entry.artifactFocusScopes === artifacts.focusScopes &&
-    entry.targets === evidence.targets &&
-    entry.hitRegions === evidence.hitRegions &&
-    entry.focusCandidates === evidence.focusCandidates &&
-    entry.placements === placements &&
-    entry.geometryHitRegions === geometryHitRegions;
-  const known =
-    recentValidations.find(
-      (entry) => entry.artifactHitRegions === artifacts.hitRegions && elsewhere(entry),
-    ) ?? recentValidations.find(elsewhere);
-  if (known !== undefined) {
-    if (known.artifactHitRegions !== artifacts.hitRegions) {
-      const regions = evidence.hitRegions ?? [];
-      const reading = regionsReadingArtifacts(
-        regions,
-        known.artifactHitRegions,
-        artifacts.hitRegions,
-      );
-      for (const region of reading === undefined ? regions : reading.map((at) => regions[at])) {
-        if (region === undefined) continue;
-        const outside = outsideArtifactHitMap(artifacts, region.target, region.owner);
-        if (outside !== null) return outside;
-      }
-      recentValidations.remember({ ...known, artifactHitRegions: artifacts.hitRegions });
-    }
-    return success({ byNode: known.byNode, sceneRevision, commit });
+  const arrays = evidenceArrays(artifacts, evidence);
+  const identities = { byNode: witnessIndex(evidence.targets), sceneRevision, commit };
+  const elsewhere = recentValidations
+    .entries()
+    .filter(
+      (entry) =>
+        entry.session === expectedSession &&
+        entry.artifactTargets === arrays.artifactTargets &&
+        entry.artifactFocusScopes === arrays.artifactFocusScopes &&
+        entry.targets === arrays.targets &&
+        entry.hitRegions === arrays.hitRegions &&
+        entry.focusCandidates === arrays.focusCandidates &&
+        entry.placements === arrays.placements &&
+        entry.geometryHitRegions === arrays.geometryHitRegions,
+    );
+  if (elsewhere.some((entry) => entry.artifactHitRegions === arrays.artifactHitRegions)) {
+    return success(identities);
   }
-  const patched = validatePatchedEvidence(
-    artifacts,
-    evidence,
-    expectedSession,
-    sceneRevision,
-    commit,
-  );
+  const patched = validatePatchedEvidence(artifacts, arrays, expectedSession, identities);
   if (patched !== undefined) return patched;
-  const targets = validateEvidenceTargets(
-    artifacts,
-    evidence,
-    expectedSession,
-    sceneRevision,
-    commit,
-  );
+  const [known] = elsewhere;
+  if (known !== undefined) {
+    for (const region of arrays.hitRegions ?? []) {
+      const outside = outsideArtifactHitMap(artifacts, region.target, region.owner);
+      if (outside !== null) return outside;
+    }
+    recentValidations.remember({ ...known, ...arrays });
+    return success(identities);
+  }
+  const targets = validateEvidenceTargets(artifacts, evidence.targets, expectedSession);
   if (!targets.ok) return targets;
-  const modalGeometry = validateNativeModalGeometry(artifacts, evidence, targets.value);
+  const modalGeometry = validateNativeModalGeometry(artifacts, evidence, identities);
   if (!modalGeometry.ok) return modalGeometry;
   for (const region of evidence.hitRegions ?? []) {
-    const valid = validateHitRegion(artifacts, region, expectedSession, targets.value);
+    const valid = validateHitRegion(artifacts, region, expectedSession, identities);
     if (!valid.ok) return valid;
   }
   const directional = new Set<string>();
   for (const candidate of evidence.focusCandidates ?? []) {
-    const valid = validateFocusCandidate(artifacts, candidate, expectedSession, targets.value);
+    const valid = validateFocusCandidate(artifacts, candidate, expectedSession, identities);
     if (!valid.ok) return valid;
     const key = `${candidate.source.node.toString(10)}:${candidate.direction}`;
     if (directional.has(key))
@@ -671,115 +660,135 @@ function validateEvidenceContents(
     directional.add(key);
   }
   recentValidations.remember({
+    ...arrays,
     session: expectedSession,
-    artifactTargets: artifacts.targets,
-    artifactHitRegions: artifacts.hitRegions,
-    artifactFocusScopes: artifacts.focusScopes,
-    targets: evidence.targets,
-    hitRegions: evidence.hitRegions,
-    focusCandidates: evidence.focusCandidates,
-    placements,
-    geometryHitRegions,
-    byNode: targets.value.byNode,
     noModalScope: modalGeometry.value,
   });
-  return targets;
+  return success(identities);
+}
+
+const sameTreePlace = (
+  before: InputInteractionArtifactSnapshot["targets"][number],
+  after: InputInteractionArtifactSnapshot["targets"][number],
+): boolean => before.parentId === after.parentId && before.layer === after.layer;
+
+/** What an edit of evidence that passed leaves to check, and what the kept part may then not name. */
+interface Rechecks {
+  readonly witnesses: readonly number[];
+  readonly placements: readonly number[];
+  readonly geometryRegions: readonly number[];
+  readonly regions: readonly number[];
 }
 
 /**
- * The most replaced entries rechecked one by one before the whole evidence is checked again: a
- * screenful of placements that a scroll moved is still far fewer than a long document holds.
+ * What is new in `arrays` since `base` passed. `undefined` when too much is, or when an entry that
+ * stays names a target or witness that does not.
  */
-const MAX_PATCHED_RECHECKS = 1024;
+function rechecksSince(
+  base: ValidatedEvidence,
+  artifacts: InputInteractionArtifactSnapshot,
+  arrays: EvidenceArrays,
+): Rechecks | undefined {
+  const edits = evidenceEdits(arrays, base);
+  const witnesses = listEdit(arrays.targets, base.targets);
+  if (edits === undefined || witnesses === undefined || witnesses.fresh.length > MAX_RECHECKS) {
+    return undefined;
+  }
+  const gone = goneArtifactTargets(
+    base.artifactTargets,
+    artifacts,
+    edits.artifactTargets,
+    sameTreePlace,
+  );
+  if (gone === undefined) return undefined;
+  const byNode = witnessesByNode(arrays.targets);
+  const lost = new Set(gone);
+  if (gone.some((node) => byNode.has(nodeKey(node)))) return undefined;
+  for (const position of witnesses.gone) {
+    const before = base.targets[position];
+    if (before === undefined) continue;
+    if (byNode.get(nodeKey(before.node))?.generation !== before.generation) lost.add(before.node);
+  }
+  if (
+    lost.size > 0 &&
+    (arrays.hitRegions?.some(
+      ({ target, owner }) => lost.has(target.node) || lost.has(owner.node),
+    ) === true ||
+      arrays.geometryHitRegions?.some(({ target }) => lost.has(BigInt(target.node))) === true)
+  ) {
+    return undefined;
+  }
+  return {
+    witnesses: witnesses.fresh,
+    placements: edits.placements.fresh,
+    geometryRegions: edits.geometryRegions.fresh,
+    regions: edits.regionPositions,
+  };
+}
+
+/** Focus candidates read targets, witnesses and scopes: with any, all three must be as they were. */
+const sameCandidates = (base: EvidenceArrays, next: EvidenceArrays): boolean =>
+  base.focusCandidates === next.focusCandidates &&
+  base.artifactTargets === next.artifactTargets &&
+  base.artifactFocusScopes === next.artifactFocusScopes &&
+  base.targets === next.targets;
+
+const withoutCandidates = ({ focusCandidates }: EvidenceArrays): boolean =>
+  (focusCandidates?.length ?? 0) === 0;
+
+/** The most new entries rechecked one by one before the whole evidence is checked again. */
+const MAX_RECHECKS = 1024;
 
 /**
- * Evidence that only replaced hit regions and placements of evidence that passed under the same
- * semantic arrays and witnesses (the commit that rewrote one node's text): the replaced entries
- * are rechecked alone. `undefined` when the evidence differs from any checked one in more.
+ * Evidence that differs in a few entries from evidence that passed (the commit that rewrote one
+ * node's text, or added some): the new entries are checked alone. `undefined` when it differs from
+ * any checked one in more.
  */
 function validatePatchedEvidence(
   artifacts: InputInteractionArtifactSnapshot,
-  evidence: NativeInteractionEvidence,
+  arrays: EvidenceArrays,
   expectedSession: string,
-  sceneRevision: string,
-  commit: NativeCommitEvidence,
+  identities: NativeIdentityIndex,
 ): InteractionResult<NativeIdentityIndex> | undefined {
-  const geometry = evidence.commit.geometry;
+  const geometry = identities.commit.geometry;
   if (geometry === undefined) return undefined;
-  for (const base of recentValidations.entries()) {
+  // The newest differs least.
+  for (const base of recentValidations.entries().toReversed()) {
     if (
       !base.noModalScope ||
       base.session !== expectedSession ||
-      base.artifactTargets !== artifacts.targets ||
-      base.artifactFocusScopes !== artifacts.focusScopes ||
-      base.targets !== evidence.targets ||
-      base.focusCandidates !== evidence.focusCandidates ||
-      base.placements === undefined ||
-      base.hitRegions === undefined ||
-      evidence.hitRegions === undefined
+      !(sameCandidates(base, arrays) || (withoutCandidates(base) && withoutCandidates(arrays)))
     ) {
       continue;
     }
-    // A placement that only moved keeps its identity, scope and visibility: nothing to recheck.
-    const placementPositions = rewrittenPositions(placementsOf(geometry), base.placements);
-    const geometryRegionPositions = replacedOrSame(geometry.hitRegions, base.geometryHitRegions);
-    const replacedRegions = patchedPositions(evidence.hitRegions, base.hitRegions);
-    if (replacedRegions !== undefined) carryRegionPairs(evidence.hitRegions, base.hitRegions);
-    const reading = regionsReadingArtifacts(
-      evidence.hitRegions,
-      base.artifactHitRegions,
-      artifacts.hitRegions,
+    const rechecks = rechecksSince(base, artifacts, arrays);
+    if (rechecks === undefined) continue;
+    const targets = validateEvidenceTargets(
+      artifacts,
+      arrays.targets,
+      expectedSession,
+      rechecks.witnesses,
     );
-    if (
-      placementPositions === undefined ||
-      geometryRegionPositions === undefined ||
-      replacedRegions === undefined ||
-      reading === undefined
-    ) {
-      continue;
-    }
-    const regionPositions = [...new Set([...replacedRegions, ...reading])];
-    if (
-      placementPositions.length + geometryRegionPositions.length + regionPositions.length >
-      MAX_PATCHED_RECHECKS
-    ) {
-      continue;
-    }
-    const index: NativeIdentityIndex = { byNode: base.byNode, sceneRevision, commit };
+    if (!targets.ok) return targets;
     const modal = validateNativeModalGeometryDelta(
       artifacts,
       geometry,
-      index,
-      placementPositions,
-      geometryRegionPositions,
+      identities,
+      rechecks.placements,
+      rechecks.geometryRegions,
     );
     if (modal === undefined) continue;
     if (!modal.ok) return modal;
-    for (const position of regionPositions) {
-      const region = evidence.hitRegions?.[position];
+    for (const position of rechecks.regions) {
+      const region = arrays.hitRegions?.[position];
       if (region === undefined) return undefined;
-      const valid = validateHitRegion(artifacts, region, expectedSession, index);
+      const valid = validateHitRegion(artifacts, region, expectedSession, identities);
       if (!valid.ok) return valid;
     }
-    recentValidations.remember({
-      ...base,
-      artifactHitRegions: artifacts.hitRegions,
-      hitRegions: evidence.hitRegions,
-      placements: placementsOf(geometry),
-      geometryHitRegions: geometry.hitRegions,
-    });
-    return success(index);
+    recentValidations.remember({ ...arrays, session: expectedSession, noModalScope: true });
+    return success(identities);
   }
   return undefined;
-}
-
-/** The positions `next` replaced in `base`, `[]` when both are absent or the same array. */
-export function replacedOrSame(
-  next: readonly object[] | undefined,
-  base: readonly object[] | undefined,
-): readonly number[] | undefined {
-  if (next === undefined || base === undefined) return next === base ? [] : undefined;
-  return patchedPositions(next, base);
 }
 
 export function validateNativeEvidence(

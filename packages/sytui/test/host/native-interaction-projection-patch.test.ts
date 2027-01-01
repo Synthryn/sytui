@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InteractionTarget } from "../../src/core/interaction-events.ts";
-import { patchStep, recordArrayPatch } from "../../src/runtime/array-patch.ts";
+import { patchStep } from "../../src/runtime/array-patch.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeInteractionEvidence,
@@ -75,8 +75,13 @@ function scene(): InputInteractionArtifactSnapshot {
   };
 }
 
-const shownAfterFlips = (item: number): boolean =>
-  item < 20 ? item !== 2 && item !== 3 : item < 22;
+/** `placements` with those at `positions` shown where they were hidden, and the other way round. */
+const flipped = (placements: readonly NativeGeometryPlacement[], positions: readonly number[]) =>
+  Object.freeze(
+    placements.map((entry, at) =>
+      positions.includes(at) ? placement(entry.node, entry.owner, !entry.visible) : entry,
+    ),
+  );
 
 const byNode = (placements: readonly NativeGeometryPlacement[]) =>
   new Map(placements.map((item) => [item.node, item]));
@@ -118,9 +123,7 @@ const shownRows = (snapshot: InputInteractionArtifactSnapshot): number[] =>
 describe("projecting targets of placements that came into or left view", () => {
   it("projects the targets that flipped alone, to what a whole projection gives", () => {
     const before = listPlacements((item) => item < 20, 1);
-    const after = listPlacements(shownAfterFlips, 1);
-    const flipped = [3, 4, 21, 22];
-    recordArrayPatch(after, before, flipped);
+    const after = flipped(before, [3, 4, 21, 22]);
     const artifacts = scene();
     const sharedIndex = index();
 
@@ -139,7 +142,6 @@ describe("projecting targets of placements that came into or left view", () => {
   it("projects again from scratch when a scroll owner stops showing", () => {
     const before = listPlacements((item) => item < 20, 100);
     const after = Object.freeze([placement(OWNER, null, false, 100), ...before.slice(1)]);
-    recordArrayPatch(after, before, [0]);
     const artifacts = scene();
     const sharedIndex = index();
 
