@@ -1,9 +1,29 @@
-//! A menu or a page in tmux and `WezTerm`, which cannot take lines back out of their scrollback.
+//! A menu or a page in tmux, `WezTerm` and Ghostty, which cannot take lines back out of their scrollback.
 
 use super::*;
 use crate::terminal::split_footer::Keys;
 
-const APART: [Emulated; 2] = [Emulated::Tmux, Emulated::WezTerm];
+const APART: [Emulated; 3] = [Emulated::Tmux, Emulated::WezTerm, Emulated::Ghostty];
+
+impl Inline {
+    /// The footer grows to `rows` rows as a reply does, which stays on the main screen.
+    pub(super) fn grow(&mut self, rows: u16) {
+        let before = self.terminal.split_footer.as_ref().expect("footer").settings.rows;
+        for step in (before + 3..rows).step_by(3).chain([rows]) {
+            self.set_rows(step);
+        }
+    }
+
+    /// The lines that wait under an open menu are printed.
+    pub(super) fn print_held(&mut self) {
+        if self.terminal.held_lines_for_test() > 0 {
+            self.terminal.pass_time_for_test(1_000);
+            assert!(self.terminal.held_lines_are_due());
+            assert!(self.terminal.print_held_lines(), "printed");
+            self.drain();
+        }
+    }
+}
 
 /// A terminal with an alternate screen, ten printed lines and a footer of three rows.
 fn app(terminal: Emulated) -> Inline {
@@ -73,6 +93,7 @@ fn lines_printed_under_an_open_menu_are_above_it_and_in_the_scrollback() {
         let mut inline = app(terminal);
         show(&mut inline, 8);
         inline.write(2);
+        inline.print_held();
         inline.paint(8, None);
         assert_eq!(inline.screen.visible()[..4], inline.written[9..], "above the menu");
         inline.write(20);
@@ -169,8 +190,9 @@ fn a_footer_that_gets_its_rows_back_from_a_taller_screen_is_no_menu() {
         inline.check();
         inline.assert_footer_at_the_foot();
 
-        // A menu that opens after that is one.
+        // A menu that opens after that is one. In Ghostty the footer is at the foot once more is printed.
         show(&mut inline, 3);
+        inline.write(12);
         show(&mut inline, 10);
         assert!(inline.screen.shows_alternate());
     }
@@ -313,4 +335,39 @@ fn a_menu_gets_the_keyboard_flags_of_the_main_screen_and_leaves_none() {
         assert!(has(&footer.set_rows((COLUMNS, ROWS), 9), b"\x1b[?1049h\x1b[=5;1u"));
         assert!(has(&footer.set_rows((COLUMNS, ROWS), 3), b"\x1b[=0;1u\x1b[?1049l"));
     }
+}
+
+/// The pictures of a menu go with its screen, so Ghostty is not sent to the other one for each line.
+#[test]
+fn lines_printed_under_a_menu_in_ghostty_wait_and_are_printed_together() {
+    let mut inline = app(Emulated::Ghostty);
+    show(&mut inline, 9);
+    let menu = inline.screen.visible();
+    for _ in 0..3 {
+        inline.write(1);
+        assert_eq!(inline.screen.visible(), menu, "the menu stays as it is");
+    }
+    assert!(!inline.terminal.held_lines_are_due());
+    inline.print_held();
+    assert_eq!(names(&inline.screen), inline.written);
+    inline.paint(9, None);
+    assert_eq!(inline.screen.visible()[..3], inline.written[11..], "above the menu");
+
+    // What waits is printed at once by all that leaves the menu, and when it is too much.
+    inline.write(2);
+    show(&mut inline, 3);
+    assert_eq!(names(&inline.screen), inline.written);
+    assert_no_gap(&inline);
+    show(&mut inline, 9);
+    inline.write(2);
+    for _ in 0..2 {
+        let long = ["x".repeat(20_000)];
+        inline.terminal.write_above(&long, &AtomicBool::new(false)).expect("write above");
+        inline.drain();
+    }
+    assert_eq!(names(&inline.screen), inline.written);
+    inline.write(2);
+    inline.terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+    inline.drain();
+    assert_eq!(names(&inline.screen), inline.written);
 }

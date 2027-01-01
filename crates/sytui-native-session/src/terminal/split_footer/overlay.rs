@@ -1,5 +1,5 @@
-//! A footer that becomes taller at once, such as an open menu or page, on the alternate screen of tmux
-//! and `WezTerm`.
+//! A footer that becomes taller at once, such as an open menu or page, on the alternate screen of tmux,
+//! `WezTerm` and Ghostty.
 //!
 //! On the main screen a taller footer moves lines into the scrollback. These terminals cannot take them
 //! back out, so a menu that closes would leave as many blank rows above the footer as it had. On the
@@ -10,13 +10,21 @@
 //! A reply can also grow by a few rows at a time. A growth that small goes to the main screen as soon as it
 //! grows on. One by so few rows that they may stay blank counts as a menu only right after a key or a
 //! click, and only until something is printed.
+//!
+//! Ghostty has the menu's pictures on the alternate screen, and they are gone whenever that is left. So
+//! what is printed under a menu there waits, to be printed together within a second.
+
+use std::sync::atomic::AtomicBool;
 
 use sytui_terminal::{CLEAR_KEYBOARD_FLAGS, SET_KEYBOARD_FLAGS};
 
 use super::bytes::{self, Cell};
 use super::draw::Growth;
 use super::place::Reflow;
-use super::{Arc, BEGIN_SYNCHRONIZED, END_SYNCHRONIZED, KittyScrollGuard, SplitFooter};
+use super::{
+    Arc, BEGIN_SYNCHRONIZED, BindingResult, END_SYNCHRONIZED, KittyScrollGuard, NativeTerminal,
+    SplitFooter,
+};
 
 /// Rows a footer must gain at once to be drawn there.
 const LEAST_GROWTH: u16 = 5;
@@ -29,6 +37,9 @@ const MOST_BLANK: u16 = 3;
 const MOST_GROWTHS: u8 = 3;
 /// Printed lines kept to be shown above it: more than a screen holds.
 const KEPT_LINES: usize = 256;
+/// How long lines wait to be printed under a menu with pictures, and how many bytes of them.
+const HELD_MS: u64 = 1_000;
+const HELD_BYTES: usize = 64 * 1024;
 
 const ENTER: &[u8] = b"\x1b[?1049h";
 const LEAVE: &[u8] = b"\x1b[?1049l";
@@ -81,6 +92,16 @@ pub(super) struct Overlay {
     growths: u8,
     /// It has grown so little that it may be a reply: it is there until something is printed.
     small: bool,
+    held: Held,
+}
+
+/// Lines to be printed once the main screen is shown.
+#[derive(Clone, Debug, Default)]
+struct Held {
+    /// Shared, because every write keeps a copy of the footer to go back to.
+    lines: Arc<Vec<String>>,
+    bytes: usize,
+    due_ms: u64,
 }
 
 impl Reflow {
@@ -90,7 +111,7 @@ impl Reflow {
     pub(super) const fn keeps_lines_under_menus(self, answered: bool) -> bool {
         match self {
             Self::Tmux => answered,
-            Self::WezTerm => true,
+            Self::WezTerm | Self::Ghostty => true,
             _ => false,
         }
     }
@@ -100,7 +121,7 @@ impl SplitFooter {
     /// Keep the last printed `lines`, which the alternate screen shows again.
     pub(super) fn keep_lines(&mut self, lines: &[String]) {
         // The first lines can be printed before the terminal has given its name.
-        if !matches!(self.reflow, Reflow::Tmux | Reflow::WezTerm | Reflow::Unknown) {
+        if matches!(self.reflow, Reflow::Kitty | Reflow::XtermJs) {
             return;
         }
         let recent = Arc::make_mut(&mut self.recent);
@@ -178,7 +199,8 @@ impl SplitFooter {
             self.bring_back_rows(out, size.1);
             self.park(out, true);
             let main = Box::new(self.clone());
-            self.overlay = Some(Overlay { main, peak: rows, growths: 0, small });
+            self.overlay =
+                Some(Overlay { main, peak: rows, growths: 0, small, held: Held::default() });
         }
         self.settings.rows = rows;
         self.paint_overlay(out, size);
@@ -223,9 +245,9 @@ impl SplitFooter {
         self.repaint = true;
     }
 
-    /// Go back to the main screen, where the footer is as it was before; returns the rows it had on
-    /// the alternate one.
-    pub(super) fn hide_overlay(&mut self, out: &mut Vec<u8>) -> Option<u16> {
+    /// Go back to the main screen, where the footer is as it was before, and print what waits for that;
+    /// returns the rows the footer had on the alternate one.
+    pub(super) fn hide_overlay(&mut self, out: &mut Vec<u8>, size: (u16, u16)) -> Option<u16> {
         let overlay = self.overlay.take()?;
         out.extend_from_slice(&self.keys.leave());
         let rows = self.settings.rows;
@@ -245,6 +267,10 @@ impl SplitFooter {
             ..main
         };
         out.extend_from_slice(&self.back_to_caret());
+        let lines = overlay.held.lines;
+        if !lines.is_empty() {
+            out.extend_from_slice(&self.print_above(size, &lines, &KittyScrollGuard::default()));
+        }
         Some(rows)
     }
 
@@ -274,37 +300,34 @@ impl SplitFooter {
     ) -> Vec<u8> {
         let mut out = Vec::new();
         let leaves = self.leaves_with_lines();
-        let small = self.overlay.as_ref().map(|overlay| overlay.small);
-        if small.is_some() {
-            out.extend_from_slice(BEGIN_SYNCHRONIZED);
-        }
-        let rows = self.hide_overlay(&mut out);
+        let small = self.overlay.as_ref().is_some_and(|overlay| overlay.small);
+        let rows = self.hide_overlay(&mut out, size);
         out.extend_from_slice(&operation(self));
-        if let Some(rows) = rows {
-            if self.placed.is_none() || !self.stands(size) {
-                self.settle(&mut out, size);
-            }
-            if leaves {
-                out.extend_from_slice(&self.set_rows_on_main(size, rows));
-                out.extend_from_slice(END_SYNCHRONIZED);
-                return out;
-            }
+        let Some(rows) = rows else { return out };
+        if self.placed.is_none() || !self.stands(size) {
+            self.settle(&mut out, size);
+        }
+        if leaves {
+            out.extend_from_slice(&self.set_rows_on_main(size, rows));
+        } else {
             self.show_overlay(&mut out, size, rows);
             if let Some(overlay) = &mut self.overlay {
-                overlay.small = small == Some(true);
+                overlay.small = small;
             }
         }
-        out
+        bytes::one_block(&out)
     }
 
     /// Put the footer of the main screen in its place at a new size, and show the alternate one again.
     pub(super) fn settle_under_overlay(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
-        let small = self.overlay.as_ref().is_some_and(|overlay| overlay.small);
-        let Some(rows) = self.hide_overlay(out) else { return };
+        let Some(overlay) = &mut self.overlay else { return };
+        // What waits is not printed along with a frame: one that is cut short can be dropped.
+        let (small, held) = (overlay.small, std::mem::take(&mut overlay.held));
+        let Some(rows) = self.hide_overlay(out, size) else { return };
         self.settle(out, size);
         self.show_overlay(out, size, rows);
         if let Some(overlay) = &mut self.overlay {
-            overlay.small = small;
+            (overlay.small, overlay.held) = (small, held);
         }
     }
 
@@ -319,12 +342,103 @@ impl SplitFooter {
         self.on_main_screen(size, |footer| footer.print_above(size, lines, images))
     }
 
+    /// Whether `lines` wait under a menu, from `now_ms` on, instead of being printed: `most` bytes do.
+    fn holds_back(&mut self, lines: &[String], most: usize, now_ms: u64) -> bool {
+        if self.leaves_with_lines() {
+            return false;
+        }
+        let Some(overlay) = &mut self.overlay else { return false };
+        let bytes = overlay.held.bytes + lines.iter().map(String::len).sum::<usize>();
+        if self.reflow != Reflow::Ghostty || bytes > most {
+            return false;
+        }
+        if overlay.held.lines.is_empty() {
+            overlay.held.due_ms = now_ms.saturating_add(HELD_MS);
+        }
+        overlay.held.bytes = bytes;
+        Arc::make_mut(&mut overlay.held.lines).extend_from_slice(lines);
+        self.keep_lines(lines);
+        true
+    }
+
+    /// Leave the terminal below a kept footer, or on the erased rows of a cleared one.
+    pub(super) fn leave(&mut self, size: (u16, u16), clear: bool) -> Vec<u8> {
+        let shown = self.shows_overlay();
+        let out = self.leave_main(size, clear);
+        // The last write can have left its update open for the next frame.
+        if shown { bytes::one_block(&out) } else { out }
+    }
+
     /// Put the footer of the alternate screen on the main one, for what stays on the terminal.
     pub(super) fn end_overlay(&mut self, size: (u16, u16)) -> Vec<u8> {
         let mut out = Vec::new();
-        if let Some(rows) = self.hide_overlay(&mut out) {
+        if let Some(rows) = self.hide_overlay(&mut out, size) {
             out.extend_from_slice(&self.set_rows_on_main(size, rows));
         }
         out
+    }
+}
+
+impl NativeTerminal {
+    /// Whether a menu is on the alternate screen as the last frame drew it.
+    pub(crate) fn shows_drawn_overlay(&self) -> bool {
+        self.split_footer.as_ref().is_some_and(SplitFooter::shows_overlay)
+            && !self.split_footer_needs_repaint()
+    }
+
+    /// Whether `lines` are kept to be printed under the open menu together with others.
+    pub(super) fn holds_lines_back(&mut self, lines: &[String]) -> bool {
+        let now = self.runtime_now_ms();
+        // They go out in one write, with the menu's lines.
+        let most = self.maximum_output().map_or(0, |bytes| HELD_BYTES.min(bytes / 2));
+        self.footer_mut().is_some_and(|footer| footer.holds_back(lines, most, now))
+    }
+
+    fn held_lines(&self) -> Option<&Held> {
+        let overlay = self.split_footer.as_ref()?.overlay.as_ref()?;
+        (!overlay.held.lines.is_empty()).then_some(&overlay.held)
+    }
+
+    /// When the lines kept back have to be printed.
+    pub(in crate::terminal) fn held_lines_due_ms(&self) -> Option<u64> {
+        self.held_lines().map(|held| held.due_ms)
+    }
+
+    pub(crate) fn held_lines_are_due(&self) -> bool {
+        self.held_lines_due_ms().is_some_and(|due| self.runtime_now_ms() >= due)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn held_lines_for_test(&self) -> usize {
+        self.held_lines().map_or(0, |held| held.lines.len())
+    }
+
+    /// Print the lines kept back; returns whether the menu has to be drawn again. The update goes on
+    /// until that is done, so that the screen is not seen without it.
+    pub(crate) fn print_held_lines(&mut self) -> bool {
+        let printed = self.write_held_lines();
+        if let Err(error) = &printed {
+            tracing::debug!(event = "sytui.terminal.lines-held", reason = error.message());
+            let again = self.runtime_now_ms().saturating_add(HELD_MS);
+            if let Some(overlay) =
+                self.split_footer.as_mut().and_then(|footer| footer.overlay.as_mut())
+            {
+                overlay.held.due_ms = again;
+            }
+        }
+        printed.is_ok()
+    }
+
+    fn write_held_lines(&mut self) -> BindingResult<()> {
+        let cancel: Arc<AtomicBool> = Arc::clone(&self.cancel);
+        let images = self.images_to_take_along()?;
+        let deletes = images.as_ref().map_or(&[][..], |(_, envelope)| envelope.as_bytes());
+        self.footer_operation(&cancel, |footer, size| {
+            let shown = footer.on_main_screen(size, |_| Vec::new());
+            let mut update = bytes::one_block(&[deletes, &shown].concat());
+            update.truncate(update.len() - END_SYNCHRONIZED.len());
+            update
+        })?;
+        images.map_or(Ok(()), |(bare, envelope)| self.took_images_along(bare, &envelope))
     }
 }

@@ -295,10 +295,12 @@ impl Inline {
         self.drain();
     }
 
-    /// Every written line is there once, in order, with no blank line between two of them.
+    /// Every written line is there once, in order, with no blank line between two of them, but for those
+    /// that wait under a menu.
     fn check(&self) {
+        let written = &self.written[..self.written.len() - self.terminal.held_lines_for_test()];
         if self.gaps {
-            assert_eq!(names(&self.screen), self.written, "screen: {:#?}", self.screen.visible());
+            assert_eq!(names(&self.screen), written, "screen: {:#?}", self.screen.visible());
             return;
         }
         let mut kept: Vec<String> =
@@ -315,7 +317,7 @@ impl Inline {
         }
         let first = kept.iter().position(|line| !line.is_empty()).unwrap_or(kept.len());
         let end = kept.iter().rposition(|line| !line.is_empty()).map_or(first, |last| last + 1);
-        assert_eq!(kept[first..end], self.written, "screen: {:#?}", self.screen.visible());
+        assert_eq!(kept[first..end], *written, "screen: {:#?}", self.screen.visible());
     }
 
     /// No screen row holds a footer row other than the current footer's. On a terminal that gives
@@ -556,7 +558,7 @@ fn several_growths_and_items_in_one_frame_keep_every_line() {
         inline.paint(12, None);
         inline.set_rows(6);
         inline.write(3);
-        inline.set_rows(12);
+        inline.grow(12);
         inline.write(14);
         inline.set_rows(2);
         inline.set_rows(9);
@@ -573,7 +575,7 @@ fn output_written_while_the_footer_grows_keeps_every_line() {
         inline.write(3);
         inline.paint(10, None);
         inline.write(2);
-        inline.set_rows(10);
+        inline.grow(10);
         inline.write(2);
         inline.paint(10, None);
         inline.check();

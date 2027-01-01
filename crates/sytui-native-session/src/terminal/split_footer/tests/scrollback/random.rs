@@ -235,8 +235,15 @@ impl Run {
             self.lines[start..].iter().map(|line| decorated(line, line.len())).collect();
         let cancel = AtomicBool::new(false);
         self.inline.ask_first();
+        let held = self.inline.terminal.held_lines_for_test();
         if self.refuses() {
-            self.inline.terminal.write_above(&lines, &cancel).expect_err("refused");
+            let refused = self.inline.terminal.write_above(&lines, &cancel);
+            if refused.is_ok() {
+                // Nothing is written yet under a menu in Ghostty.
+                assert!(self.inline.terminal.held_lines_for_test() > held, "refused");
+                self.inline.accept();
+                return;
+            }
         }
         self.inline.terminal.write_above(&lines, &cancel).expect("write above");
         self.inline.drain();
@@ -278,6 +285,9 @@ impl Run {
             // One of a tall footer can carry a probe. An app that has not heard of a new width for this
             // long takes it that there is none, and only tmux is asked.
             self.inline.pass(100);
+        }
+        if self.steps.len().is_multiple_of(2) {
+            self.inline.print_held();
         }
         let frame = self.frame();
         self.steps.push(format!("frame {frame:?}"));
@@ -407,6 +417,7 @@ impl Run {
 
     fn check(&self) {
         let (screen, written) = (&self.inline.screen, &self.inline.written);
+        let written = &written[..written.len() - self.inline.terminal.held_lines_for_test()];
         let text = screen.text();
         let named: Vec<&str> =
             written.iter().map(|line| &line[..line.find(' ').unwrap_or(0) + 4]).collect();
@@ -489,7 +500,7 @@ fn widths_told_too_late_lose_no_line() {
 /// As those, with small menus on a screen of their own.
 #[test]
 fn small_menus_lose_no_line() {
-    for terminal in [Emulated::WezTerm, Emulated::Tmux] {
+    for terminal in [Emulated::Ghostty, Emulated::WezTerm, Emulated::Tmux] {
         for late_widths in [false, true] {
             for seed in 0..RUNS {
                 let mut run = Run { late_widths, presses: true, ..Run::new(terminal, seed) };

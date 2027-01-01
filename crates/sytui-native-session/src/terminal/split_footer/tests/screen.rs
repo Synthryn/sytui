@@ -71,6 +71,7 @@ struct Main {
     lines: Vec<Line>,
     row: usize,
     column: usize,
+    pictures: BTreeMap<(u32, u32), isize>,
 }
 
 #[derive(Clone)]
@@ -138,6 +139,7 @@ impl Screen {
                 lines: std::mem::replace(&mut self.lines, lines),
                 row: self.row,
                 column: self.column,
+                pictures: std::mem::take(&mut self.pictures),
             });
         }
     }
@@ -148,6 +150,7 @@ impl Screen {
         let size = [self.columns, self.lines.len()].map(|side| u16::try_from(side).expect("size"));
         (self.columns, self.lines) = (main.columns, main.lines);
         (self.row, self.column) = (main.row, main.column);
+        self.pictures = main.pictures;
         if (usize::from(size[0]), usize::from(size[1])) != (self.columns, self.lines.len()) {
             self.resize(size[0], size[1]);
         }
@@ -159,6 +162,7 @@ impl Screen {
         std::mem::swap(&mut self.lines, &mut other.lines);
         std::mem::swap(&mut self.row, &mut other.row);
         std::mem::swap(&mut self.column, &mut other.column);
+        std::mem::swap(&mut self.pictures, &mut other.pictures);
     }
 
     /// Rows that have scrolled off the screen.
