@@ -106,3 +106,12 @@ fn text_below_the_cursor_is_kept_when_the_lines_above_it_take_more_rows() {
     assert_eq!(all_text(&model), "one\nline\ntwo\nline\n>\nhelp");
     assert_eq!(cursor(&model), (2, 2));
 }
+
+#[test]
+fn a_redraw_of_the_console_leaves_the_start_of_a_line_in_the_history() {
+    let mut model = screen(4, 2, "abcdef\r\ng");
+    assert_eq!(model.scrollback_len(), 1);
+    model.resize_redrawn(8, 2).expect("wider");
+    feed(&mut model, "\x1b[Hef\x1b[K\r\ng\x1b[K");
+    assert_eq!(all_text(&model), "abcd\nef\ng");
+}

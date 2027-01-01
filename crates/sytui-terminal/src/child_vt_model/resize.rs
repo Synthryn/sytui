@@ -19,7 +19,9 @@ impl ChildVtScreen {
     /// Rows go at the top, into the history, until the cursor fits, and the text below it as far as
     /// the cursor stays on the screen. When a wider screen joins rows above a cursor on the last
     /// row, rows come back from the history, so it stays there. The history of `self` is taken.
-    fn rewrapped(&mut self, columns: usize, rows: usize, autowrap: bool) -> Self {
+    ///
+    /// `redrawn` when the console keeps this screen itself: see [`ChildVtModel::resize_redrawn`].
+    fn rewrapped(&mut self, columns: usize, rows: usize, autowrap: bool, redrawn: bool) -> Self {
         let history = self.scrollback.len();
         let place = |row: usize, right: usize| (history.saturating_add(row), right);
         // Text that waits to wrap goes on after the cell under the cursor.
@@ -32,13 +34,21 @@ impl ChildVtScreen {
             let mut lines = Arc::unwrap_or_clone(std::mem::take(&mut self.scrollback));
             lines.extend(screen.map(<[ChildVtCell]>::to_vec));
             (lines, places)
+        } else if redrawn {
+            let kept = self.scrollback.iter().map(Vec::as_slice);
+            let (mut lines, []) = reflow(kept, columns, []);
+            let places = places.map(|(row, right)| (row.saturating_sub(history), right));
+            let (screen, places) = reflow(screen, columns, places);
+            let kept = lines.len();
+            lines.extend(screen);
+            (lines, places.map(|(row, right)| (row.saturating_add(kept), right)))
         } else {
             reflow(self.scrollback.iter().map(Vec::as_slice).chain(screen), columns, places)
         };
 
         let last_row = rows.saturating_sub(1);
         let mut top = first.0;
-        if columns > self.columns && self.cursor_row.saturating_add(1) == self.rows {
+        if !redrawn && columns > self.columns && self.cursor_row.saturating_add(1) == self.rows {
             top = top.min(cursor.0.saturating_sub(self.cursor_row));
         }
         let has_text = |row: &Vec<ChildVtCell>| row.iter().any(|cell| !cell.is_empty());
@@ -109,8 +119,29 @@ impl ChildVtModel {
     /// Returns an error when the requested dimensions exceed the configured
     /// dimension or cell bounds.
     pub fn resize(&mut self, columns: usize, rows: usize) -> Result<(), ChildVtModelError> {
+        self.resize_screens(columns, rows, false)
+    }
+
+    /// [`Self::resize`] for a console that keeps the screen itself and sends it again afterwards.
+    ///
+    /// It knows nothing of the history: a line that starts there goes on in the first row of its
+    /// screen. Joined, the redraw would overwrite the start of the line, so the history keeps it.
+    pub(crate) fn resize_redrawn(
+        &mut self,
+        columns: usize,
+        rows: usize,
+    ) -> Result<(), ChildVtModelError> {
+        self.resize_screens(columns, rows, true)
+    }
+
+    fn resize_screens(
+        &mut self,
+        columns: usize,
+        rows: usize,
+        redrawn: bool,
+    ) -> Result<(), ChildVtModelError> {
         checked_dimensions(columns, rows, self.limits)?;
-        let mut primary = self.primary.rewrapped(columns, rows, self.autowrap());
+        let mut primary = self.primary.rewrapped(columns, rows, self.autowrap(), redrawn);
         let mut alternate = self.alternate.cropped(columns, rows);
         let keep = self.scrollback_rows(columns, rows);
         for screen in [&mut primary, &mut alternate] {
