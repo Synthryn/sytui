@@ -247,7 +247,7 @@ Every name an entry point of the package exports, generated from the source by
 | `DropTarget` | type |  |
 | `EmptyState` | value | What stands where there is nothing to list: an icon, a title, a description and what to do next, centred. |
 | `EmptyStateAction` | value | The buttons or links, one free row below the text. |
-| `EmptyStateDescription` | value |  |
+| `EmptyStateDescription` | value | Inline text like the title, so that pixel text is centred between cells as well as on them. |
 | `EmptyStateIcon` | function | `Icon` in the muted colour. |
 | `EmptyStateTitle` | value |  |
 | `ErrorBoundary` | class | Contains a failure to its subtree: a render, effect or element error draws `fallback` there and the rest of the app stays. |

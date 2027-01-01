@@ -11,7 +11,7 @@ interface NativeFacadeDetachedDisposalOptions {
   readonly disposeOrchestrator?: () => Promise<void>;
   readonly disposeSource: () => void;
   readonly disposeReconciler: () => void;
-  readonly disposeSession: () => boolean;
+  readonly disposeSession: () => Promise<boolean>;
   readonly onError: (error: unknown) => void;
   readonly onFailure: (routeSettled: boolean) => void;
   readonly onRouteSettled?: (error: unknown) => void;
@@ -68,9 +68,9 @@ export function detachNativeFacadeBridgeResources(
         reconciler?.dispose();
         if (reconciler !== null) options.clearReconcilerIfCurrent(reconciler);
       },
-      disposeSession: () => {
+      disposeSession: async () => {
         let reportedFailure = false;
-        const disposed = disposeNativeFacadeSession(session, (error: unknown) => {
+        const disposed = await disposeNativeFacadeSession(session, (error: unknown) => {
           reportedFailure = true;
           options.onError(error);
         });
@@ -124,8 +124,8 @@ function detachNativeFacadeResourcesWithStatus(
       : { disposeOrchestrator: options.disposeOrchestrator }),
     disposeSource: options.disposeSource,
     disposeReconciler: options.disposeReconciler,
-    disposeSession: () => {
-      if (!options.disposeSession()) markFailure();
+    disposeSession: async () => {
+      if (!(await options.disposeSession())) markFailure();
     },
     onError: options.onError,
     onFailure: markFailure,

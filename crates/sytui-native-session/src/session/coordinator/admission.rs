@@ -436,7 +436,7 @@ impl NativeSession {
                     BindingError::invalid_state("native graphics route generation exhausted")
                 })?;
             let resident_bytes = host_route_binding_resident_bytes(witness.as_ref(), &generation)?;
-            let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            let (pending_work_bytes, _) = state.checked_exempt_work(resident_bytes, 0)?;
             let was_empty = !state.has_pending_work();
             state.host_route_witness.clone_from(&witness);
             state.native_graphics_evidence = None;

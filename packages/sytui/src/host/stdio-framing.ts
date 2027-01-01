@@ -103,6 +103,7 @@ export class StdioInputFraming {
   #mergeLimit = MAX_MERGED_READ_BYTES;
   /** The read the app is handling: since when, and its bytes that can hold events. */
   #handling: { readonly since: number; readonly bytes: number } | null = null;
+  #handled: (() => void)[] = [];
   /** The input handed out so far ends inside a bracketed paste. */
   #pasting = false;
 
@@ -187,7 +188,18 @@ export class StdioInputFraming {
     this.#silence.rest();
     return new Promise<NodeTerminalHandleReadResult>((resolve) => {
       this.#pendingReads.push(resolve);
+      this.#noteHandled();
     });
+  }
+
+  /** Resolves once the app has handled all it was given and waits for more, or reads no more. */
+  async handled(): Promise<void> {
+    if (this.#pendingReads.length > 0 || this.#queueFailure !== null || this.#eof) return;
+    await new Promise<void>((resolve) => void this.#handled.push(resolve));
+  }
+
+  #noteHandled(): void {
+    for (const resolve of this.#handled.splice(0)) resolve();
   }
 
   /** A frame is done: the read handed out ahead of it is only handled from now on. */
@@ -313,6 +325,7 @@ export class StdioInputFraming {
   }
 
   resolvePending(result: NodeTerminalHandleReadResult): void {
+    this.#noteHandled();
     while (this.#pendingReads.length > 0) {
       this.#pendingReads.shift()?.(result);
     }

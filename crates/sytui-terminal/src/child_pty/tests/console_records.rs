@@ -75,7 +75,7 @@ fn a_redraw_after_a_new_size_shows_no_line_twice() {
     // The console keeps the rows around its cursor, which is on the last line.
     for (columns, rows_high, kept) in [(40, 6, 6), (30, 6, 6), (30, 12, 6), (50, 8, 6)] {
         let size = TerminalSize::new(columns, rows_high);
-        child.model.resize(usize::from(columns), usize::from(rows_high)).expect("resize");
+        child.model.resize_redrawn(usize::from(columns), usize::from(rows_high)).expect("resize");
         show(&mut child, &redraw(size, &lines[lines.len() - kept..]));
         assert_eq!(rows(&child), lines, "{columns}x{rows_high}");
     }

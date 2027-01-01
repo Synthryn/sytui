@@ -283,7 +283,7 @@ describe("TextField", () => {
       await view.user.type("abc");
       expect(view.queryByRole("status")).toBeNull();
       await view.user.keyboard("{Tab}");
-      view.getByRole("status", { name: "Needs an @" });
+      expect(view.getByRole("status").text).toBe("Needs an @");
       const input = view.accessibility().nodes.find((n) => n.role === "textbox");
       expect(input?.description).toBe("Needs an @");
       expect(inputProps()["aria-invalid"]).toBe(true);
@@ -294,7 +294,7 @@ describe("TextField", () => {
       await view.user.keyboard("{Tab}");
       await view.user.type("abc");
       await view.user.keyboard("{Enter}");
-      view.getByRole("status", { name: "Needs an @" });
+      expect(view.getByRole("status").text).toBe("Needs an @");
       await view.user.type("@");
       await view.user.keyboard("{Enter}");
       expect(view.queryByRole("status")).toBeNull();
@@ -304,7 +304,7 @@ describe("TextField", () => {
       const view = await mount(withError({ validate: needsAt, validationBehavior: "aria" }));
       await view.user.keyboard("{Tab}");
       await view.user.type("a");
-      view.getByRole("status", { name: "Needs an @" });
+      expect(view.getByRole("status").text).toBe("Needs an @");
       await view.user.type("@");
       expect(view.queryByRole("status")).toBeNull();
     });
@@ -316,7 +316,7 @@ describe("TextField", () => {
       const many = await mount(
         withError({ validate: () => ["Too short", "No digit"], validationBehavior: "aria" }),
       );
-      many.getByRole("status", { name: "Too short No digit" });
+      expect(many.getByRole("status").text).toBe("Too short No digit");
     });
 
     it("does not report an error for a required empty field until a form submits it", async () => {

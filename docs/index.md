@@ -56,7 +56,7 @@ per route.
 - Reference: [environment variables](reference/environment.md), [error codes](reference/error-codes.md).
 - [Advanced options](guides/api.md#advanced-options): route knobs and custom
   surfaces. Getting started never needs them.
-- The showcase is the live demo of every component: from a checkout, `pnpm run showcase`.
+- The showcase is the live demo of every component: `npx @synthryn/sytui-showcase`.
 - [Development](development.md), [architecture](architecture.md), [release](release.md).
 
 ## For agents

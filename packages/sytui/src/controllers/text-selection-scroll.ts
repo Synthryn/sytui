@@ -28,7 +28,7 @@ export interface TextSelectionScrollArea {
 }
 
 export interface TextSelectionScroller {
-  /** The innermost area with rows to scroll under a cell. */
+  /** The innermost area with rows to scroll that has a cell in its box, border and padding included. */
   at(point: TextSelectionPoint): TextSelectionScrollArea | null;
   area(node: string): TextSelectionScrollArea | null;
   /** Scrolls by rows from wherever the next frame finds the area: what it holds can move meanwhile. */
@@ -146,10 +146,7 @@ export function installScrolledFrame(state: TextSelectionRuntime): void {
     state,
     edge === 0
       ? state.dragPointer
-      : {
-          column: edge > 0 ? area.column + area.width - 1 : area.column,
-          row: edge > 0 ? area.row + area.height - 1 : area.row,
-        },
+      : { ...state.dragPointer, row: edge > 0 ? area.row + area.height : area.row - 1 },
   );
 }
 
@@ -185,12 +182,14 @@ export function moveScrolled(state: TextSelectionRuntime, pointer: TextSelection
   if (scrolled === null || frame === null || area === null) return;
   const top = area.row + scrolled.pinned.length;
   const bottom = top + scrolled.view.length - 1;
+  const { anchor, side } = scrolled;
+  // A drag from the border beside a row has that row's text on one side only.
+  const { gap: beside = area.column } = anchor;
   let { column, row } = pointer;
-  if (row > bottom) [column, row] = [area.column + area.width - 1, bottom];
-  else if (row < top) [column, row] = [area.column, top];
+  if (row > bottom) [column, row] = [Math.max(area.column + area.width - 1, beside), bottom];
+  else if (row < top) [column, row] = [Math.min(area.column, beside), top];
   // A pointer over a box that covers the text reaches the text under it.
   const { page } = layersInside(frame, area, state.progress.sources);
-  const { anchor, side } = scrolled;
   const anchorRow = side === "view" ? top + scrolled.view.indexOf(anchor.row) : top;
   let reached: TextSelectionPoint | null;
   if (anchor.gap === undefined) reached = nearestSelectable(page, { column, row });

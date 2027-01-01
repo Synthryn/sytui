@@ -33,7 +33,7 @@ describe("FieldError", () => {
   it("renders the joined errors as a polite status while invalid", async () => {
     const view = await mount(withError({ isInvalid: false, validationErrors: [] }));
     await view.rerender(withError(invalid("Too short", "No digit")));
-    view.getByRole("status", { name: "Too short No digit" });
+    expect(view.getByRole("status").text).toBe("Too short No digit");
     expect(view.accessibility().liveUpdates.some((update) => update.politeness === "polite")).toBe(
       true,
     );

@@ -132,6 +132,7 @@ function checkedScreen(raw: unknown, invalid: (message: string) => Error): Child
     !isCount(raw.columns) ||
     !isCount(raw.rows) ||
     !isCount(raw.historyRows) ||
+    !isCount(raw.scrolledOff) ||
     !isCount(raw.scrolledRows) ||
     !Array.isArray(raw.styles) ||
     !Array.isArray(raw.lines) ||
@@ -168,6 +169,7 @@ function checkedScreen(raw: unknown, invalid: (message: string) => Error): Child
     mouse: raw.mouse,
     mouseSgr: raw.mouseSgr === true,
     historyRows: raw.historyRows,
+    scrolledOff: raw.scrolledOff,
     scrolledRows: raw.scrolledRows,
     styles: goodStyles,
     lines: goodLines.flatMap((line) => (line === undefined ? [] : [line])),

@@ -45,7 +45,7 @@ describe("direct accessibility publication", () => {
       ),
     );
     expect(view.getByRole("button", { name: "a\ufffd[31mb" })).toMatchObject({ role: "button" });
-    expect(view.getByRole("status", { name: "cut \ufffd" })).toMatchObject({ role: "status" });
+    expect(view.getByRole("status")).toMatchObject({ text: "cut \ufffd" });
   });
 
   it("names an input from aria-labelledby, before its placeholder", async () => {
@@ -107,8 +107,8 @@ describe("direct accessibility publication", () => {
     const input = nodeNamed(nodes, "Password");
     expect(input.description).toBe("At least 8 characters Too short");
     // The hint text publishes no node, so only the status node is a relationship.
-    const status = nodeNamed(nodes, "Too short");
-    expect(input.relationships).toEqual([status.id]);
+    const status = nodes.find((node) => node.role === "status");
+    expect(input.relationships).toEqual([status?.id]);
   });
 
   it("publishes aria-valuetext, else aria-valuenow, else a string value for non-inputs", async () => {

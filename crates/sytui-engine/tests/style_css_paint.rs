@@ -641,7 +641,7 @@ fn gradient_mixes_like_a_browser_and_is_cut_at_the_ends_of_its_line() -> TestRes
             .iter()
             .filter_map(|stop| match stop.color {
                 Color::Rgba(c) => Some((c.r, c.g, c.b, c.a, stop.position)),
-                Color::CurrentColor { .. } => None,
+                Color::CurrentColor { .. } | Color::Ansi16(_) | Color::Ansi256(_) => None,
             })
             .collect())
     };

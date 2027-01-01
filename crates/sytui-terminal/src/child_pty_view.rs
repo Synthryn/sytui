@@ -55,7 +55,9 @@ pub struct ChildScreenView {
     pub rows: usize,
     /// Rows of history above the live screen.
     pub history_rows: usize,
-    /// How many of those rows the view is scrolled back by; 0 shows the live screen.
+    /// Rows that went into the history so far, with those it has dropped since.
+    pub scrolled_off: u64,
+    /// How many rows of the history the view is scrolled back by; 0 shows the live screen.
     pub scrolled_rows: usize,
     /// Visible cursor as `(row, column)`.
     pub cursor: Option<(usize, usize)>,
@@ -121,6 +123,7 @@ impl ChildScreenView {
             columns,
             rows: frame.rows(),
             history_rows: history.len(),
+            scrolled_off: model.active_screen().scrolled_off(),
             scrolled_rows,
             cursor,
             alternate: frame.screen() == ChildVtScreenKind::Alternate,
@@ -260,6 +263,21 @@ mod tests {
         assert_eq!(oldest.scrolled_rows, 2);
         assert_eq!([row_text(&oldest, 0), row_text(&oldest, 1)], ["one", "two"]);
         assert_eq!(oldest.styles[oldest.lines[0][0].style].foreground, "red");
+    }
+
+    #[test]
+    fn a_full_history_still_counts_the_rows_that_reach_it() {
+        let limits =
+            crate::ChildVtModelLimits { max_scrollback: 3, ..crate::ChildVtModelLimits::DEFAULT };
+        let mut model = ChildVtModel::with_limits(6, 2, limits).expect("model");
+        model.apply_feed(parse_child_vt(b"1\r\n2\r\n3\r\n4\r\n5\r\n6")).expect("feed");
+        let read = ChildScreenView::of(&model, 2);
+        assert_eq!((read.history_rows, read.scrolled_off, row_text(&read, 0)), (3, 4, "3".into()));
+
+        model.apply_feed(parse_child_vt(b"\r\n7")).expect("feed");
+        let moved = ChildScreenView::of(&model, 3);
+        assert_eq!((moved.history_rows, moved.scrolled_off), (3, 5));
+        assert_eq!(row_text(&moved, 0), "3", "back by the growth of the count, the row stays");
     }
 
     #[test]

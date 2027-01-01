@@ -147,12 +147,14 @@ class Scroll implements DirectScroll {
   #scrolled: readonly string[] = [];
 
   readonly selectionScroller: TextSelectionScroller = {
-    // The smallest scrollable content box under the cell is the innermost one.
+    // The smallest scrollable box under the cell is the innermost one; its border and bar are of it.
     at: ({ column, row }) =>
       this.#placements
-        .filter(({ contentRect: box, ...placement }) => {
+        .filter((placement) => {
+          const box = placement.clippedRect;
           return (
-            maxRow({ ...placement, contentRect: box }) > 0 &&
+            box !== null &&
+            maxRow(placement) > 0 &&
             column >= box.column &&
             column < box.column + box.width &&
             row >= box.row &&

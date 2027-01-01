@@ -13,7 +13,7 @@ const UNIT: i32 = 256;
 const STROKE: i32 = 2;
 
 /// Name, cell character and ASCII character. The cell characters are in WGL4 or older, which the
-/// console fonts of every platform cover; none is private use.
+/// console fonts of every platform cover; none is private use. Each cell character stands for one icon.
 const GLYPHS: &[(&str, &str, &str)] = &[
     ("check", "√", "y"),
     ("close", "×", "x"),
@@ -31,13 +31,13 @@ const GLYPHS: &[(&str, &str, &str)] = &[
     ("menu", "≡", "="),
     ("info", "i", "i"),
     ("warning", "‼", "!"),
-    ("error", "×", "#"),
+    ("error", "●", "#"),
     ("star", "*", "*"),
     ("heart", "♥", "h"),
-    ("folder", "▬", "d"),
+    ("folder", "■", "d"),
     ("file", "□", "f"),
     ("copy", "◘", "c"),
-    ("trash", "×", "t"),
+    ("trash", "Ø", "t"),
     ("settings", "☼", "%"),
     ("play", "►", ">"),
     ("pause", "║", "|"),
@@ -82,6 +82,7 @@ pub fn path(name: &str, bounds: PaintRect, color: PaintColor) -> Option<Path> {
 #[cfg(test)]
 mod tests {
     use super::{glyph, names};
+    use std::collections::BTreeSet;
 
     #[test]
     fn every_bundled_icon_has_a_one_character_cell_form() {
@@ -91,6 +92,14 @@ mod tests {
             assert_eq!(unicode.chars().count(), 1, "{name}");
             assert!(!unicode.chars().any(|c| ('\u{e000}'..='\u{f8ff}').contains(&c)), "{name}");
             assert!(ascii.len() == 1 && ascii.is_ascii(), "{name}");
+        }
+    }
+
+    #[test]
+    fn no_two_icons_share_a_cell_sign() {
+        let mut seen = BTreeSet::new();
+        for name in names() {
+            assert!(seen.insert(glyph(name, false)), "{name} looks like another icon");
         }
     }
 }

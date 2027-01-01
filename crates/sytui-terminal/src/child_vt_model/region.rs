@@ -3,10 +3,20 @@
 use crate::{ChildVtEdit, ChildVtModel};
 
 use super::{
-    ChildVtCell, ChildVtCellRole, cells::blank, state::normalize_row, validation::as_usize,
+    ChildVtCell, ChildVtCellRole,
+    cells::blank,
+    state::{cell_index, normalize_row},
+    validation::as_usize,
 };
 
 impl ChildVtModel {
+    /// Says whether the text of `row` goes on in the next one.
+    pub(super) fn set_row_wraps(&mut self, row: usize, wraps: bool) {
+        let screen = self.active_mut();
+        let last = cell_index(row, screen.columns, screen.columns.saturating_sub(1));
+        screen.cells[last].set_wraps(wraps);
+    }
+
     pub(super) fn apply_edit(&mut self, edit: ChildVtEdit) {
         let screen = self.active_screen();
         let (row, column) = screen.cursor_position();
@@ -82,6 +92,7 @@ impl ChildVtModel {
         let style = self.active_screen().style;
         let amount = amount.min(columns - column);
         self.clear_span_range(row, column, column + amount, style);
+        self.set_row_wraps(row, false);
         let screen = self.active_mut();
         let line = &mut screen.cells[row * columns..(row + 1) * columns];
         line[column..].rotate_left(amount);

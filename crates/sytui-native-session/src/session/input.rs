@@ -4,8 +4,7 @@ use super::input_coalesce::coalesce_pointer_motion;
 use super::types::{
     CompletedInput, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHitTestWitness,
     PendingInput, PendingWork, input_drain_snapshot, parse_binding_id,
-    pending_input_records_resident_bytes, pending_input_resident_bytes,
-    pending_inputs_from_records,
+    pending_input_records_resident_bytes, pending_inputs_from_records,
 };
 use super::worker::bound_target_handle;
 use super::{
@@ -264,9 +263,6 @@ impl NativeSession {
         }
         state.ensure_worker_available()?;
         state.ensure_output_synchronized()?;
-        if state.pending_work_len() >= state.event_limit {
-            return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
-        }
         let timestamp = state.next_input_timestamp;
         let next_timestamp = timestamp
             .checked_add(1)
@@ -288,57 +284,42 @@ impl NativeSession {
             parser.resize(columns, rows, timestamp)
         };
         let offsets = vec![None; records.len()];
-        let mut events = assemble_input(records, offsets, &mut assembler)?;
+        let events = assemble_input(records, offsets, &mut assembler)?;
+        if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
+            return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
+        }
         let next_deadline_generation = state
             .input_deadline_generation
             .checked_add(1)
             .ok_or_else(|| BindingError::internal("native input deadline generation exhausted"))?;
-        let Some(event) = events.pop() else {
-            return Err(BindingError::internal(
-                "native resize parser did not produce one protocol event",
-            ));
-        };
-        if !events.is_empty() {
-            return Err(BindingError::internal(
-                "native resize parser produced multiple protocol events",
-            ));
-        }
-        let sequence = match event.protocol_event.as_ref() {
-            Some(ProtocolSemanticEvent::Resize { sequence, .. }) => sequence.get(),
-            _ => {
-                return Err(BindingError::internal(
-                    "native resize parser produced a non-resize event",
-                ));
-            }
-        };
         let (applied_transaction, applied_context, context_allocated_bytes) =
             state.applied_input_context()?;
         let admission_id = state.next_input_admission;
         let next_admission = admission_id
             .checked_add(1)
             .ok_or_else(|| BindingError::internal("native input admission sequence exhausted"))?;
-        let resident_bytes =
-            pending_input_resident_bytes(event.protocol_event.as_ref(), &event.record)?;
         let next_pending_work_bytes = state.checked_pending_input_total(
-            resident_bytes,
+            pending_input_records_resident_bytes(&events)?,
             &applied_context,
             context_allocated_bytes,
         )?;
-        let pending = PendingInput {
-            protocol_event: event.protocol_event,
-            record: event.record,
-            arrived_at_ms: crate::terminal::input_arrival_ms(),
-            input_offset: event.input_offset,
-            sequence: event.sequence,
-            target: None,
-            hit_test: None,
-            off_view: false,
+        // A resize cuts off what the parser was reading. What it says about that, such as a paste
+        // over its limit, comes first.
+        let mut cut_off = pending_inputs_from_records(
+            events,
             admission_id,
-            transaction: applied_transaction,
-            context: applied_context,
-            context_bytes: context_allocated_bytes,
-            resident_bytes,
-        };
+            applied_transaction,
+            &applied_context,
+            context_allocated_bytes,
+        )?;
+        let pending = cut_off
+            .pop_if(|last| {
+                matches!(last.protocol_event, Some(ProtocolSemanticEvent::Resize { .. }))
+            })
+            .ok_or_else(|| {
+                BindingError::internal("native resize parser did not end in a resize event")
+            })?;
+        let sequence = pending.sequence;
         let was_empty = !state.has_pending_work();
         state.frame_columns = columns;
         state.frame_rows = rows;
@@ -349,6 +330,7 @@ impl NativeSession {
         state.next_input_timestamp = next_timestamp;
         state.input_deadline_generation = next_deadline_generation;
         state.next_input_admission = next_admission;
+        state.work.extend(cut_off.into_iter().map(PendingWork::Input));
         state.work.push_back(PendingWork::Resize { columns, rows, pending, unchanged });
         state.pending_work_bytes = next_pending_work_bytes;
         Ok((was_empty, sequence))

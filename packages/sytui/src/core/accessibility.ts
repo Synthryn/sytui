@@ -429,7 +429,7 @@ function accessibilityText(
 ): string {
   const supplied = sensitive || text === undefined ? "" : boundedText(text, "accessibility text");
   if (supplied !== "") return supplied;
-  const parts = [boundedText(name, "accessibility name")];
+  const parts = name === "" ? [] : [boundedText(name, "accessibility name")];
   if (!sensitive && value !== null && value !== "")
     parts.push(boundedText(value, "accessibility value"));
   if (description !== null && description !== "") {
@@ -440,7 +440,10 @@ function accessibilityText(
 
 function accessibilityName(value: string): string {
   const bounded = boundedText(value, "accessibility name");
-  if (bounded.trim().length === 0) invalid("a non-empty accessibility name", "empty");
+  // Empty is a node without a name, as the web leaves a list or a form.
+  if (bounded !== "" && bounded.trim().length === 0) {
+    invalid("an accessibility name with more than spaces", "blank");
+  }
   return bounded;
 }
 
