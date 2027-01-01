@@ -9,7 +9,7 @@ import { run } from "@synthryn/sytui";
 const [initial, extra] = process.argv.slice(2);
 const mono = extra === "mono";
 const rectsPath = mono ? undefined : extra;
-const AREAS = 3;
+const AREAS = 4;
 const handles = new Map();
 const area = (name) => (handle) => {
   if (handle) handles.set(name, handle);
@@ -17,12 +17,11 @@ const area = (name) => (handle) => {
 
 const box = (className, ...children) => h("div", { className }, ...children);
 const line = (text, className = "") => h("span", { className }, text);
-const heading = (text) => line(text, "font-sans text-2xl");
+const heading = (text) => line(text, mono ? "" : "font-sans text-2xl");
 
 // One colour all over, drawn as a picture because it is a gradient.
 const PICTURE = "bg-gradient-to-r from-[#1d4ed8] to-[#1d4ed8]";
 const CELLS = "bg-[#1d4ed8]";
-
 const footer = () => box("w-[30ch] rounded-lg bg-[#334155] px-[2ch] py-[16px]", line("tide table"));
 
 const PAGES = {
@@ -50,26 +49,23 @@ const PAGES = {
     ),
   ],
   seams: () => [
-    // Pictures beside and under pictures, and under and beside cells, without a gap.
+    // A picture over cells, without a gap.
     h(
       "div",
       { ref: area("joined"), className: "flex flex-col w-[48ch]" },
-      box(
-        "flex flex-row h-[48px]",
-        box(`w-[16ch] ${CELLS}`),
-        box(`w-[16ch] ${PICTURE}`),
-        box(`w-[16ch] ${PICTURE}`),
-      ),
-      box(`w-full h-[48px] ${PICTURE}`),
+      box(`w-full h-[96px] ${PICTURE}`),
       box(`w-full h-[32px] ${CELLS}`),
     ),
     // A picture's corners beside its own straight middle.
     h("div", { ref: area("rounded"), className: `w-[48ch] h-[80px] rounded-xl ${CELLS}` }),
-    // Text drawn as a picture on its background.
+    // Four corner pictures that meet each other.
+    h("div", { ref: area("small"), className: `w-[4ch] h-[32px] rounded-xl ${CELLS}` }),
+    // Text drawn as a picture on its background, and under other such text.
     h(
       "div",
       { ref: area("text"), className: `flex flex-col w-[48ch] px-[2ch] py-[16px] ${CELLS}` },
       line("Even around large text", "font-sans text-2xl text-[#ffffff]"),
+      line("and between its lines", "font-sans text-2xl text-[#ffffff]"),
       line("and around cells", "font-mono text-[#ffffff]"),
     ),
   ],

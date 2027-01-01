@@ -166,7 +166,15 @@ class Kitty:
             [kitty, "--config=NONE", f"--start-as={start_as(kitty)}", *(a for o in options for a in ("-o", o)),
              "--listen-on", self.socket, "--", *command],
             env=clean_env(),
+            stdout=sys.stderr,
         )
+        # Remote control answers once the socket exists.
+        wait_until(self.listening, "Kitty's remote control")
+
+    def listening(self):
+        if self.process.poll() is not None:
+            raise RuntimeError(f"Kitty did not start (exit status {self.process.returncode})")
+        return os.path.exists(self.socket.removeprefix("unix:"))
 
     def __enter__(self):
         return self

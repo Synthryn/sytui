@@ -13,7 +13,7 @@ tmux   inside tmux inside Kitty, with tmux's default settings and with `allow-pa
        resize, and the shell as it was after the app's exit.
 
 Starts hidden Kitty windows and prints one JSON line per check. Needs a display (`xvfb-run` when
-headless), tmux for `tmux`, and Pillow for `seams`.
+headless), tmux for `tmux`, and Pillow for `seams`, which needs a Kitty with `@ screenshot`.
 """
 import argparse, base64, collections, hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile, zlib
 
@@ -26,7 +26,8 @@ RELAY = os.path.join(HERE, "real_terminal.py")
 FILL, SAME, INK, REACH = (0x1D, 0x4E, 0xD8), 2, 150, 3
 FONT_SIZES = (9, 10, 11, 12, 13)
 # The pictures an area must hold at least, or it measures cells only.
-AREA_PICTURES = {"joined": 2, "rounded": 1, "text": 1}
+AREA_PICTURES = {"joined": 1, "rounded": 4, "small": 4, "text": 2}
+ROUNDED = ("rounded", "small")
 
 # The commands and cursor moves that decide which pictures are on the screen, and where.
 SCREEN = re.compile(rb"\x1b_G(?P<control>[^;\x1b]*)(?:;(?P<payload>[^\x1b]*))?\x1b\\|\x1b\[(?P<row>\d*)(?:;(?P<column>\d*))?H|(?P<save>\x1b7)|(?P<restore>\x1b8)|(?P<clear>\x1b\[2J)")
@@ -133,9 +134,18 @@ def pictures(log):
 # ---- seams ----
 
 
-def blemishes(px, boxes):
-    """Pixels of `boxes` that are neither the fill nor the soft edge of a white letter."""
-    seen = {(x, y) for x1, y1, x2, y2 in boxes for x in range(x1, x2) for y in range(y1, y2)}
+def outside(x, y, box, radius):
+    """Whether the pixel lies beyond a corner of `box` rounded by `radius`."""
+    x1, y1, x2, y2 = box
+    dx, dy = max(x1 + radius - x, x - (x2 - 1 - radius), 0), max(y1 + radius - y, y - (y2 - 1 - radius), 0)
+    return dx * dx + dy * dy > radius * radius
+
+
+def blemishes(px, box, radius):
+    """Pixels of `box`, its corners rounded by `radius`, that are neither the fill nor the soft
+    edge of a white letter."""
+    x1, y1, x2, y2 = box
+    seen = {(x, y) for x in range(x1, x2) for y in range(y1, y2) if not (radius and outside(x, y, box, radius))}
     ink = {p for p in seen if px[p][0] >= INK}
     near = range(-REACH, REACH + 1)
     return sorted(
@@ -150,6 +160,9 @@ def blemishes(px, boxes):
 
 
 def seams(kitty, out):
+    if subprocess.run([kitty, "@", "screenshot", "--help"], capture_output=True).returncode:
+        yield dict(check="seams", ok=True, skipped="this Kitty has no screenshot command: nothing was measured")
+        return
     from PIL import Image
 
     odd = False
@@ -173,15 +186,14 @@ def seams(kitty, out):
             rect = areas[name]
             left, top, right, bottom = rect["column"], rect["row"], rect["column"] + rect["width"], rect["row"] + rect["height"]
             x1, y1, x2, y2 = left * cw, top * ch, right * cw, bottom * ch
-            # A rounded area is measured without its corners.
-            boxes = [(x1, y1 + ch, x2, y2 - ch), (x1 + 2 * cw, y1, x2 - 2 * cw, y2)] if name == "rounded" else [(x1, y1, x2, y2)]
             inside = sum(
                 row - 1 < bottom and row - 1 + max(r, 1) > top and column - 1 < right and column - 1 + max(c, 1) > left
                 for row, column, _, _, c, r, *_ in placed
             )
             if inside < least:
                 problems.append(f"{name}: {inside} pictures, not {least}: nothing to measure")
-            bad = blemishes(px, boxes)
+            # Rounded by a whole cell, which is more than the box is: its own soft edge stays out.
+            bad = blemishes(px, (x1, y1, x2, y2), ch if name in ROUNDED else 0)
             if bad:
                 x, y = bad[0]
                 problems.append(f"{name}: {len(bad)} pixels off, first {x},{y} is {px[x, y]} in cell {x // cw},{y // ch}")
@@ -200,13 +212,46 @@ def seen(terminal, log, page):
     return terminal.screen("--ansi"), pictures(log)
 
 
+SGR = re.compile(r"\x1b\[([0-9:;]*)m")
+
+
+def shown_text(ansi):
+    """`ansi` as one list of cells per row. The colour of a letter that is not there does not show,
+    so a blank cell keeps only its background and the lines drawn through it."""
+    rows = []
+    for line in ansi.split("\n"):
+        style, cells = {}, []
+        for index, part in enumerate(SGR.split(line)):
+            if index % 2:
+                for code in part.split(";"):
+                    number = int(code.split(":")[0] or 0)
+                    if number == 0:
+                        style = {}
+                    elif number in (38, 39) or 30 <= number <= 37 or 90 <= number <= 97:
+                        style["foreground"] = code
+                    elif number in (48, 49) or 40 <= number <= 47 or 100 <= number <= 107:
+                        style["background"] = code
+                    else:
+                        style[{22: 1, 23: 3, 24: 4, 27: 7, 29: 9}.get(number, number)] = code
+                continue
+            lined = any(style.get(key, "").split(":")[0] in ("4", "7", "9") for key in (4, 7, 9))
+            for character in part:
+                drawn = {k: v for k, v in style.items() if k in ("background", 4, 7, 9) or character != " " or lined}
+                cells.append((character, tuple(sorted(map(str, drawn.values())))))
+        while cells and cells[-1] == (" ", ()):
+            cells.pop()
+        rows.append(cells)
+    return rows
+
+
 def differences(direct, returned):
     (text, placed), (other_text, other_placed) = direct, returned
     problems = []
-    if text != other_text:
-        lines, others = text.split("\n"), other_text.split("\n")
-        row = next((i for i, (a, b) in enumerate(zip(lines, others)) if a != b), min(len(lines), len(others)))
-        problems.append(f"text differs from row {row + 1}: {lines[row:row + 1]!r} opened, {others[row:row + 1]!r} returned to")
+    rows, others = shown_text(text), shown_text(other_text)
+    if rows != others:
+        row = next((i for i, (a, b) in enumerate(zip(rows, others)) if a != b), min(len(rows), len(others)))
+        a, b = (text.split("\n")[row : row + 1], other_text.split("\n")[row : row + 1])
+        problems.append(f"text differs from row {row + 1}: {a!r} opened, {b!r} returned to")
     opened, came = collections.Counter(placed), collections.Counter(other_placed)
     for what, extra in (("left over", came - opened), ("missing", opened - came)):
         if extra:

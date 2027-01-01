@@ -57,7 +57,8 @@ python3 scripts/qualification/real-terminals.py          # --only seams|pages|tm
 It fails on a line or gap inside an area of one colour, on text or pictures that differ between a page
 opened directly and the same page returned to, and on a refused picture command or stray characters
 in tmux. The nightly CI run does all three checks under a virtual display with the current Kitty; a
-person starts them for Kitty 0.32.2 (`--kitty PATH`), and Windows Terminal needs a look by eye.
+person starts it for Kitty 0.32.2 (`--kitty PATH`), which has no screenshot command and so leaves
+the even areas unmeasured, and Windows Terminal needs a look by eye.
 
 For a terminal nobody has recorded, ask a user to run
 `python3 scripts/termprobe.py --label NAME --out replies.json` in it and send the file.
