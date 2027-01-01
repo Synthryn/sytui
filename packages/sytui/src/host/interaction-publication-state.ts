@@ -80,6 +80,11 @@ export class InputInteractionPublicationState {
     return true;
   }
 
+  /** The commit that was to scroll the focus into view was never sent: the next one does. */
+  returnFocusReveal(): void {
+    this.#revealedFocus = null;
+  }
+
   #currentFocusRequest(): bigint | null {
     const request = this.#focusRequest;
     if (request === null) return null;

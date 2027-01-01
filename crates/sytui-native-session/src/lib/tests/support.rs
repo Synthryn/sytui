@@ -351,7 +351,7 @@ pub(super) fn target_binding(
 }
 
 pub(super) fn assert_recovery_rejects_input_and_controls(session: &NativeSession) {
-    let expected = crate::BindingError::invalid_state(
+    let expected = crate::BindingError::output_recovering(
         "native terminal output is desynchronized; submit a full-frame recovery commit",
     );
     assert_eq!(session.feed_input_handle(b"control").assert_error("input is rejected"), expected);

@@ -31,7 +31,8 @@ export interface MarkdownNode {
   /**
    * By kind: a code block's info string, a link or image title, a block quote's alert kind
    * (`note`, `tip`, `important`, `warning`, `caution`), a task item's `checked` or `unchecked`,
-   * a table's comma-separated column alignments.
+   * a table's comma-separated column alignments, a footnote's label, and that label again on the
+   * text that refers to it.
    */
   readonly info: string;
   /** A heading's level (1 to 6) or an ordered list's first number. */
@@ -122,7 +123,10 @@ export interface HighlightResult {
 
 /** Every method is synchronous and pure. */
 export interface MarkupProvider {
-  /** The top-level blocks of `source`, with `start` and `end` offsets into it. */
+  /**
+   * The top-level blocks of `source`, with `start` and `end` offsets into it. A footnote stands
+   * where the source defines it, used or not; `MarkdownStream` puts the used ones at the end.
+   */
   parseMarkdown(source: string): readonly MarkdownNode[];
   highlight(request: HighlightRequest): HighlightResult;
   /**

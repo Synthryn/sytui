@@ -564,6 +564,7 @@ fn composite_surface_spans(
         if logical_reject || mask_reject || clip_reject {
             continue;
         }
+        screen.cover((row, column), span.width(), surface.paint_order());
         screen.composite_span_at(
             span,
             row,
@@ -697,7 +698,7 @@ fn paint_background(
                             style, veil.color, veil.alpha, veil.depth, None,
                         )
                     });
-                screen.write_empty_style_at(row, column, style)?;
+                screen.write_empty_style_at(row, column, style, surface.paint_order())?;
             }
         }
     }

@@ -1,7 +1,9 @@
 import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/index.ts";
+import { lastWrites } from "../../jsx/last-writes.ts";
 
 import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from "../host-props.ts";
+import { graphemeCount } from "../../runtime/graphemes.ts";
 import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
 import { PAGE_CLASS_NAME } from "../../jsx/class-names.ts";
 import { contextOf } from "./class-origin.ts";
@@ -31,17 +33,19 @@ import {
   inputValue,
   isTextContent,
   inlineStyleOf,
+  bulletsBefore,
   maskedOffset,
   type MaskGlyph,
   samePropertyValue,
   shownInputProps,
   textOfChildren,
-  unshownBefore,
   utf8Offset,
 } from "./props.ts";
 import type { WebRewrite } from "./web-preset.ts";
 
 type Props = Readonly<Record<string, unknown>>;
+/** Gathered operations between two takes are merged from this count on, and at each doubling. */
+const MERGE_FROM = 1_024;
 const NO_PROGRAMS: readonly number[] = Object.freeze([]);
 
 function integer(value: number): SlicePropertyValue {
@@ -97,6 +101,8 @@ function nestedInText(parent: DirectInstance, child: DirectInstance): ReactHostE
   );
 }
 
+const MAX_FORMER_IDS = 1024;
+
 /**
  * The instance tree plus the native mutations its changes imply. React's host
  * config calls the tree methods; `take` seals everything since the last call
@@ -105,6 +111,8 @@ function nestedInText(parent: DirectInstance, child: DirectInstance): ReactHostE
 export class DirectSink {
   readonly root: DirectInstance;
   readonly handles = new Map<string, SliceHandle>();
+  /** The `id`s removed last, without those in use again: what named one of them is not a mistake. */
+  readonly formerIds = new Set<string>();
 
   /** Overlay instances currently emitted, for the host to plan their placement. */
   readonly overlays = new Set<DirectInstance>();
@@ -115,6 +123,11 @@ export class DirectSink {
   readonly #options: DirectSinkOptions;
 
   #operations: SliceMutation[] = [];
+  /** The instances written since the last take. React may commit many times before the host takes. */
+  readonly #written = new Set<DirectInstance>();
+  #rewritten = false;
+  /** The count of operations from which the replaced ones are dropped before the take. */
+  #mergeAt = MERGE_FROM;
   #revision = 0n;
   #mounted = 0;
   #unmounted = 0;
@@ -279,7 +292,20 @@ export class DirectSink {
     this.#release(child);
   }
 
+  /** `instance` is about to be written. */
+  #noteWrite(instance: DirectInstance): void {
+    if (!this.#written.has(instance)) {
+      this.#written.add(instance);
+      return;
+    }
+    this.#rewritten = true;
+    if (this.#operations.length < this.#mergeAt) return;
+    this.#operations = lastWrites(this.#operations);
+    this.#mergeAt = Math.max(MERGE_FROM, this.#operations.length * 2);
+  }
+
   update(instance: DirectInstance, previous: Props, next: Props): void {
+    this.#noteWrite(instance);
     instance.props = next;
     if (instance.kind === "scope") {
       if (previous.scopeId !== next.scopeId) {
@@ -382,6 +408,7 @@ export class DirectSink {
   setInputValue(instance: DirectInstance, value: string): void {
     validateText(value);
     if (instance.kind !== "input" || instance.props.value !== undefined) return;
+    this.#noteWrite(instance);
     const before = this.#typed.get(instance);
     this.#typed.set(instance, value);
     const shown = this.#shown(instance, instance.props, value);
@@ -396,6 +423,7 @@ export class DirectSink {
   /** Records the caret the host reports for an input; native offsets are bytes of its current value. */
   setInputCaret(instance: DirectInstance, caret: DirectInputCaret): void {
     if (instance.kind !== "input") return;
+    this.#noteWrite(instance);
     this.#carets.set(instance, caret);
     this.#emitCaret(instance);
   }
@@ -415,10 +443,14 @@ export class DirectSink {
     const caret = this.#carets.get(instance);
     if (caret === undefined || !instance.emitted) return;
     const value = inputValue(instance.props, this.#typed.get(instance));
+    const masked = instance.props.inputMask === true;
+    const before = masked
+      ? bulletsBefore(graphemeCount(value), caret.viewport?.leftColumn ?? 0)
+      : 0;
     const offset = (units: number): SlicePropertyValue =>
       integer(
-        instance.props.inputMask === true
-          ? maskedOffset(value, Math.min(units, value.length), this.#maskGlyph())
+        masked
+          ? maskedOffset(value, Math.min(units, value.length), before, this.#maskGlyph())
           : utf8Offset(value, Math.min(units, value.length)),
       );
     const next = new Map<string, SlicePropertyValue>([
@@ -433,12 +465,7 @@ export class DirectSink {
     if (caret.viewport !== undefined) {
       // A single-line input scrolls horizontally to keep its caret in view; a multiline one wraps.
       next.set("inputViewportTopLine", integer(caret.viewport.topLine));
-      // The view keeps its place around the caret, which stands behind the last bullet shown.
-      const unshown = instance.props.inputMask === true ? unshownBefore(value, caret.cursor) : 0;
-      next.set(
-        "inputViewportLeftColumn",
-        integer(Math.max(0, caret.viewport.leftColumn - unshown)),
-      );
+      next.set("inputViewportLeftColumn", integer(caret.viewport.leftColumn - before));
       next.set("inputWrap", {
         kind: "bool",
         value: instance.props.multiline === true,
@@ -451,8 +478,8 @@ export class DirectSink {
     const sent = this.#sentCarets.get(instance) ?? new Map<string, SlicePropertyValue>();
     this.#sentCarets.set(instance, sent);
     for (const [name, property] of next) {
-      const before = sent.get(name);
-      if (before === undefined || !samePropertyValue(before, property)) {
+      const last = sent.get(name);
+      if (last === undefined || !samePropertyValue(last, property)) {
         this.#operations.push({
           kind: "set-property",
           handle: instance.handle,
@@ -476,6 +503,7 @@ export class DirectSink {
   /** Sets the scroll row or column the host chose; it outlives re-renders until the author changes `offsetRow`/`offsetColumn`. */
   scrollTo(instance: DirectInstance, offset: number, axis?: "x"): void {
     if (!instance.emitted || instance.hidden || !Number.isSafeInteger(offset)) return;
+    this.#noteWrite(instance);
     this.#operations.push({
       kind: "set-property",
       handle: instance.handle,
@@ -485,6 +513,7 @@ export class DirectSink {
   }
 
   updateText(instance: DirectInstance, text: string): void {
+    this.#noteWrite(instance);
     instance.text = this.#syncText(instance, shownText(text, this.#options.onTextCut));
   }
 
@@ -571,11 +600,14 @@ export class DirectSink {
     const operations = [
       ...flush.register,
       ...this.#scopeHead,
-      ...this.#operations,
+      ...(this.#rewritten ? lastWrites(this.#operations) : this.#operations),
       ...flush.retire,
       ...this.#scopeTail,
     ];
     this.#operations = [];
+    this.#written.clear();
+    this.#rewritten = false;
+    this.#mergeAt = MERGE_FROM;
     this.#scopeHead = [];
     this.#scopeTail = [];
     return sealCommit(
@@ -890,11 +922,19 @@ export class DirectSink {
 
   #registerId(instance: DirectInstance): void {
     const id = idKey(instance.props.id);
-    if (id !== null) this.handles.set(id, instance.handle);
+    if (id === null) return;
+    this.handles.set(id, instance.handle);
+    this.formerIds.delete(id);
   }
 
   #unregisterId(instance: DirectInstance, id: unknown): void {
     const key = idKey(id);
-    if (key !== null && this.handles.get(key) === instance.handle) this.handles.delete(key);
+    if (key === null || this.handles.get(key) !== instance.handle) return;
+    this.handles.delete(key);
+    this.formerIds.add(key);
+    for (const oldest of this.formerIds) {
+      if (this.formerIds.size <= MAX_FORMER_IDS) break;
+      this.formerIds.delete(oldest);
+    }
   }
 }

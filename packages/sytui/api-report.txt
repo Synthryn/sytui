@@ -25,6 +25,7 @@ ButtonRenderProps
 ButtonSize
 CODE_BLOCK_CLASSES
 CODE_BLOCK_DEFAULTS
+CODE_LANGUAGES
 COMMAND_PALETTE_CLASSES
 COMMAND_PALETTE_DEFAULTS
 COMPONENT_TOKENS
@@ -1346,6 +1347,9 @@ export declare const CODE_BLOCK_CLASSES: CodeBlockClasses;
 
 ### CODE_BLOCK_DEFAULTS
 export declare const CODE_BLOCK_DEFAULTS: CodeBlockDefaults;
+
+### CODE_LANGUAGES
+export declare const CODE_LANGUAGES: readonly string[];
 
 ### COMMAND_PALETTE_CLASSES
 export declare const COMMAND_PALETTE_CLASSES: CommandPaletteClasses;
@@ -3200,6 +3204,7 @@ export interface DirectFramePayload {
     encoded: Uint8Array;
     changed: boolean;
     submitted: boolean;
+    readonly overlayPlan: () => NativeOverlayPlan | null;
     readonly restore: () => void;
 }
 
@@ -5174,6 +5179,18 @@ export interface NativeCompletionReceipt {
     readonly caches: NativePixelCaches | null;
 }
 
+### NativeCoveredSpan
+export interface NativeCoveredSpan {
+    readonly row: number;
+    readonly column: number;
+    readonly width: number;
+    readonly text: string;
+    readonly sourceStart: number | null;
+    readonly sourceEnd: number | null;
+    readonly sourceNode: string | null;
+    readonly cover: string | null;
+}
+
 ### NativeEventObservation
 export interface NativeEventObservation {
     readonly callbackToken?: string;
@@ -5295,6 +5312,7 @@ export interface NativeFrameSnapshot {
     readonly rows: number;
     readonly spans: readonly NativeFrameSpan[];
     readonly cells: readonly NativeFrameCell[];
+    readonly covered?: readonly NativeCoveredSpan[];
     readonly cursor: NativeFrameCursor | null;
 }
 
@@ -5709,6 +5727,29 @@ interface NativeOverlayBase {
     readonly backdrop?: boolean;
 }
 
+### NativeOverlayBinding
+interface NativeOverlayBinding {
+    readonly semanticNode: string;
+    readonly semanticOwner: string | null;
+    readonly nativeNode: string;
+    readonly generation: string;
+    readonly nativeOwner: string | null;
+    readonly ownerGeneration: string;
+}
+
+### NativeOverlayDescriptor
+export interface NativeOverlayDescriptor {
+    readonly kind: "retained";
+    readonly id: string;
+    readonly owner: string;
+    readonly x: number;
+    readonly y: number;
+    readonly zIndex: number;
+    readonly retainedRoot: string;
+    readonly backdrop: boolean;
+    readonly placement?: NativeOverlayPlacement;
+}
+
 ### NativeOverlayPlacement
 export type NativeOverlayPlacement = Readonly<{
     readonly kind: "anchored";
@@ -5733,6 +5774,13 @@ export type NativeOverlayPlacement = Readonly<{
     readonly side: NativeOverlaySide;
     readonly gap: boolean;
 }>;
+
+### NativeOverlayPlan
+export interface NativeOverlayPlan {
+    readonly overlays: readonly NativeOverlayDescriptor[];
+    readonly bindings: ReadonlyMap<string, NativeOverlayBinding>;
+    readonly retainedNativeNodes: ReadonlySet<string>;
+}
 
 ### NativeOverlaySide
 type NativeOverlaySide = "top" | "bottom" | "left" | "right";
@@ -10371,6 +10419,14 @@ export interface TextQueryOptions {
 ### TextRenderProps
 export type TextRenderProps = RenderValues;
 
+### TextSelectionBox
+export interface TextSelectionBox {
+    readonly column: number;
+    readonly row: number;
+    readonly width: number;
+    readonly height: number;
+}
+
 ### TextSelectionCell
 interface TextSelectionCell {
     readonly kind: "empty" | "head" | "continuation";
@@ -10426,6 +10482,11 @@ export interface TextSelectionControllerOptions {
     readonly onChange?: (snapshot: TextSelectionSnapshot) => void;
 }
 
+### TextSelectionCoveredSpan
+interface TextSelectionCoveredSpan extends TextSelectionSpan {
+    readonly cover?: string | null;
+}
+
 ### TextSelectionDispatch
 export interface TextSelectionDispatch {
     readonly handled: boolean;
@@ -10440,6 +10501,7 @@ export interface TextSelectionFrame {
     readonly rows: number;
     readonly spans: readonly TextSelectionSpan[];
     readonly cells?: readonly TextSelectionCell[];
+    readonly covered?: readonly TextSelectionCoveredSpan[];
 }
 
 ### TextSelectionGranularity
@@ -10470,6 +10532,7 @@ export interface TextSelectionPointerInput {
     readonly clickCount?: number;
     readonly modifiers?: readonly string[];
     readonly arrivedAtMs?: number;
+    readonly within?: readonly TextSelectionBox[];
 }
 
 ### TextSelectionRange
@@ -10523,6 +10586,8 @@ export interface TextSelectionSource {
     readonly texts: () => ReadonlyMap<string, string>;
     readonly box: string | null;
     readonly cell: string | null;
+    readonly path?: () => readonly TextSelectionStep[];
+    readonly cover?: (node: string) => string | null;
 }
 
 ### TextSelectionSourceLookup
@@ -10542,6 +10607,12 @@ interface TextSelectionSpan {
     readonly sourceNode?: string | null;
     readonly sourceStart?: number | null;
     readonly sourceEnd?: number | null;
+}
+
+### TextSelectionStep
+export interface TextSelectionStep {
+    readonly node: string;
+    readonly index: number;
 }
 
 ### TextSize

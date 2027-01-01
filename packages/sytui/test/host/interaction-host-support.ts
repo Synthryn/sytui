@@ -15,6 +15,7 @@ import {
   type InputInteractionAsyncCommandHandler,
   type InputInteractionCommandHandler,
   type InputInteractionHandlerResult,
+  type InputInteractionKeyHandler,
   type InputInteractionArtifactPreparation,
   type InputMouseEvent,
   type InputEvent,
@@ -74,6 +75,7 @@ export function hostFixture(
   overrides: Readonly<{
     readonly onCommand?: InputInteractionCommandHandler;
     readonly onCommandAsync?: InputInteractionAsyncCommandHandler;
+    readonly onKey?: InputInteractionKeyHandler;
     readonly onMouse?: (event: InputMouseEvent) => InputInteractionHandlerResult;
     readonly onMouseAsync?: (
       event: InputMouseEvent,
@@ -106,6 +108,7 @@ export function hostFixture(
       hitTester,
       onCommand: overrides.onCommand,
       onCommandAsync: overrides.onCommandAsync,
+      onKey: overrides.onKey,
       onMouse: overrides.onMouse,
       onMouseAsync: overrides.onMouseAsync,
       onPointerContinuation: overrides.onPointerContinuation,

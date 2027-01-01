@@ -6,6 +6,7 @@ import {
   type KeyStroke,
   type PointerEventMetadata,
 } from "../core/interaction-shared.ts";
+import { success } from "../runtime/result.ts";
 import { layoutFallbackKey } from "../runtime/layout-fallback-key.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type { InputKeyEvent, InputModifier, InputMouseEvent, InputTextEvent } from "./index.ts";
@@ -129,12 +130,14 @@ export function keyboardInput(
   return { kind: "keyboard", sequence: [{ key, modifiers: keyModifiers(modifiers) }] };
 }
 
-/** Normalize host key aliases for lifecycle routes without changing receipts. */
-export function normalizedInputKey(event: InputKeyEvent): InteractionResult<KeyStroke> {
-  const unsupported = event.modifiers.filter((modifier) => modifier === "hyper");
-  if (unsupported.length > 0) {
-    return rejectUnsupportedKittyModifiers(unsupported);
-  }
+/** Commands and lifecycle routes know no `hyper`: a key held with it is theirs in no case. */
+export function isHyperKey(event: InputKeyEvent): boolean {
+  return event.modifiers.includes("hyper");
+}
+
+/** Normalize host key aliases for lifecycle routes without changing receipts; `null` for a key that is for none of them. */
+export function normalizedInputKey(event: InputKeyEvent): InteractionResult<KeyStroke | null> {
+  if (isHyperKey(event)) return success(null);
   return normalizeKeyStroke({ key: event.key, modifiers: keyModifiers(event.modifiers) });
 }
 
@@ -143,23 +146,6 @@ function keyModifiers(modifiers: readonly InputModifier[]): KeyModifier[] {
   return modifiers
     .filter((modifier) => modifier !== "hyper")
     .map((modifier) => (modifier === "ctrl" ? "control" : modifier));
-}
-
-export function rejectUnsupportedKittyModifiers<Value>(
-  modifiers: readonly InputModifier[],
-): InteractionResult<Value> {
-  return {
-    ok: false,
-    error: {
-      code: "interaction-command-invalid",
-      operation: "interaction.key",
-      expected: ["a key route that explicitly handles Kitty hyper"],
-      received: modifiers,
-      remedy: "handle the raw Kitty key event before command dispatch",
-      severity: "error",
-      redacted: true,
-    },
-  };
 }
 
 export function dispatchKeyboardWithBaseLayout<Value>(

@@ -90,6 +90,14 @@ export function registerNativeFacadeCommit(
   return true;
 }
 
+/** Whether the entry a submission was queued with is still there: the frame is withdrawn without it. */
+export function isNativeCommitQueued(
+  pendingCommitQueue: readonly NativeFacadePendingCommit[],
+  submission: NativeCommitSubmission,
+): boolean {
+  return pendingCommitIndex(pendingCommitQueue, submission) !== -1;
+}
+
 function pendingCommitIndex(
   pendingCommitQueue: readonly NativeFacadePendingCommit[],
   submission: NativeCommitSubmission | Uint8Array | undefined,

@@ -76,8 +76,8 @@ export interface NativeFacadeInputCallbacks {
   ) => void | Promise<NodeTerminalNativeInputResult | void>;
   readonly notifyNativeCommitPublished: (commit: NativeCommitEvidence | null) => void;
   readonly cancelDeferredRoutes: (error?: unknown) => void;
-  readonly cancelDeferredRoutesForRootEpoch: (rootEpoch: string, error?: unknown) => void;
-  readonly cancelDeferredRoutesForFailure: (error?: unknown) => void;
+  /** The frame is given up: input read under it is delivered under the frame before it. */
+  readonly withdrawRoot: (rootEpoch: string) => void;
   readonly setRouteIdentity: (identity: object | null) => void;
   readonly hasDeferredRoutes: () => boolean;
   readonly isCurrentRoute: () => boolean;
@@ -117,25 +117,12 @@ export function createNativeFacadeInputCallbacks(
     routeNativeInput,
     routeNativeInputRecords,
     notifyNativeCommitPublished: (commit: NativeCommitEvidence | null) => {
-      const transport = getNativeInputPublicationTransport(state.orchestrator());
-      if (commit === null) {
-        transport?.notifyPublished(null);
-        if (transport?.cancel())
-          rejectPendingInput(state, new Error("native input publication was invalidated"));
-      } else transport?.notifyPublished(commit);
+      getNativeInputPublicationTransport(state.orchestrator())?.notifyPublished(commit);
     },
     cancelDeferredRoutes: (error?: unknown) => cancelDeferredRoutes(state, error),
-    cancelDeferredRoutesForRootEpoch: (rootEpoch: string, error?: unknown) =>
-      cancelDeferredRoutes(
-        state,
-        error ?? new Error("native input admission root was aborted"),
-        rootEpoch,
-      ),
-    cancelDeferredRoutesForFailure: (error?: unknown) =>
-      cancelDeferredRoutes(
-        state,
-        error ?? new Error("native commit failed before input publication"),
-      ),
+    withdrawRoot: (rootEpoch: string) => {
+      getNativeInputPublicationTransport(state.orchestrator())?.withdrawRoot(rootEpoch);
+    },
     setRouteIdentity: (identity: object | null) => {
       const changed =
         getNativeInputPublicationTransport(state.orchestrator())?.setRouteIdentity(identity) ??
@@ -278,26 +265,9 @@ function nativeInputRouteState(
   };
 }
 
-function cancelDeferredRoutes(
-  state: NativeFacadeInputCallbackState,
-  error?: unknown,
-  rootEpoch?: string,
-): void {
-  const failure = error ?? new Error("native input publication was cancelled");
-  getNativeInputPublicationTransport(state.orchestrator())?.cancel(rootEpoch, (admissions) => {
-    const pending = state.pending();
-    if (pending === null) return;
-    if (
-      rootEpoch === undefined ||
-      (pending.admissionId === null
-        ? pending.admissionContext?.rootEpoch === rootEpoch
-        : admissions?.some(
-            (admission) =>
-              admission.admissionId === pending.admissionId && admission.rootEpoch === rootEpoch,
-          ))
-    )
-      rejectPendingInput(state, failure);
-  });
+function cancelDeferredRoutes(state: NativeFacadeInputCallbackState, error?: unknown): void {
+  if (getNativeInputPublicationTransport(state.orchestrator())?.cancel())
+    rejectPendingInput(state, error ?? new Error("native input publication was cancelled"));
 }
 
 function rejectPendingInput(state: NativeFacadeInputCallbackState, error: unknown): void {

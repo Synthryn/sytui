@@ -618,6 +618,13 @@
     "remedy": ""
   },
   {
+    "code": "SYTUI_LIMIT_CELL_BORDER_COLOR",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "a border takes the colour of its first side on the cell route; the Kitty route draws each side in its own",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_LIMIT_CELL_FILTER",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
@@ -789,6 +796,12 @@
   },
   {
     "code": "SYTUI_NAPI_NODE_LIMIT_EXCEEDED",
+    "area": "NAPI",
+    "file": "crates/sytui-native-session/src/error.rs",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_NAPI_OUTPUT_RECOVERING",
     "area": "NAPI",
     "file": "crates/sytui-native-session/src/error.rs",
     "remedy": ""

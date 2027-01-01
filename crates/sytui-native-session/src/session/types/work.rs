@@ -35,6 +35,9 @@ pub(crate) struct PendingInput {
     pub(crate) sequence: u64,
     pub(crate) target: Option<InputTarget>,
     pub(crate) hit_test: Option<HitTestResult>,
+    /// The pointer is on a screen row the app does not draw: whatever row it reports, it is on
+    /// nothing.
+    pub(crate) off_view: bool,
     pub(crate) admission_id: u64,
     pub(crate) transaction: u64,
     pub(crate) context: Arc<CommitContext>,
@@ -116,6 +119,7 @@ impl InFlightInputIdentity {
             sequence: self.sequence,
             target: None,
             hit_test: None,
+            off_view: false,
             admission_id: self.admission_id,
             transaction: self.transaction,
             context_bytes: 0,
@@ -156,6 +160,7 @@ pub(crate) fn pending_inputs_from_records(
             sequence: record.sequence,
             target: None,
             hit_test: None,
+            off_view: false,
             admission_id,
             transaction,
             context: Arc::clone(context),

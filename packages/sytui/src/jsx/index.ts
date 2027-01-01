@@ -69,6 +69,7 @@ export type {
   NativeOverlayPlan,
 } from "./native-overlay.ts";
 export type { InputSelection, InputSelectionViewport } from "./input-selection.ts";
+export { lastWrites } from "./last-writes.ts";
 export { decodeSliceMutationCommit, encodeSliceMutationCommit } from "./host-identity-commit.ts";
 export {
   decodeSliceMutationBatch,

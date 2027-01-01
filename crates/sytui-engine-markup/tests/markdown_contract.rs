@@ -5,7 +5,8 @@ fn show(node: &Node) -> String {
     let name = node.kind.name();
     let mut parts: Vec<String> = Vec::new();
     match node.kind {
-        Kind::Text => return format!("{:?}", node.text),
+        Kind::Text if node.info.is_empty() => return format!("{:?}", node.text),
+        Kind::Text => return format!("mark({})", node.info),
         Kind::InlineCode => return format!("code{:?}", node.text),
         Kind::SoftBreak => return "soft".to_owned(),
         Kind::HardBreak => return "hard".to_owned(),
@@ -22,6 +23,7 @@ fn show(node: &Node) -> String {
         Kind::Paragraph if node.flag => parts.push("tight".into()),
         Kind::BlockQuote if !node.info.is_empty() => parts.push(format!("alert:{}", node.info)),
         Kind::Table => parts.push(format!("align:{}", node.info)),
+        Kind::Footnote => parts.push(node.info.clone()),
         Kind::TableRow if node.flag => parts.push("head".into()),
         _ => {}
     }
@@ -138,6 +140,7 @@ fn task_lists_mark_items_checked_or_unchecked() {
 fn links_images_and_autolinks() {
     assert_eq!(doc("[a](https://x.y \"t\")"), "paragraph(link(->https://x.y \"a\"))");
     assert_eq!(doc("<https://x.y>"), "paragraph(link(->https://x.y \"https://x.y\"))");
+    assert_eq!(doc("<a@x.io>"), "paragraph(link(->mailto:a@x.io \"a@x.io\"))");
     assert_eq!(doc("[a][r]\n\n[r]: https://x.y"), "paragraph(link(->https://x.y \"a\"))");
     assert_eq!(doc("![alt](p.png)"), "paragraph(image(\"alt\"))");
     assert_eq!(doc("[**b**](u)"), "paragraph(link(->u strong(\"b\")))");
@@ -258,8 +261,39 @@ fn a_link_past_the_nesting_limit_does_not_swallow_later_addresses() {
 }
 
 #[test]
-fn footnotes_keep_their_text_and_their_labels() {
-    let shown = doc("word[^1]\n\n[^1]: the note");
-    assert!(shown.contains("[1]") && shown.contains("the note"), "{shown}");
-    assert!(!shown.contains("link"), "{shown}");
+fn footnotes_stand_where_they_are_defined_and_references_name_them() {
+    assert_eq!(
+        doc("[^b]: second\n\none[^a] https://a.io[^B] x[^c]\n\n[^a]: first"),
+        "footnote(b paragraph(\"second\")) \
+         paragraph(\"one\" mark(a) \" \" link(->https://a.io \"https://a.io\") mark(B) \" x[^c]\") \
+         footnote(a paragraph(\"first\"))"
+    );
+}
+
+#[test]
+fn bare_addresses_are_links_where_commonmark_alone_reads_text() {
+    assert_eq!(
+        doc("go < https://a.io > there"),
+        "paragraph(\"go < \" link(->https://a.io \"https://a.io\") \" > there\")"
+    );
+    assert_eq!(doc("https://a.io"), "paragraph(link(->https://a.io \"https://a.io\"))");
+    assert_eq!(doc("me@a.io"), "paragraph(link(->mailto:me@a.io \"me@a.io\"))");
+}
+
+#[test]
+fn the_extensions_differ_from_github_in_four_places() {
+    // GitHub ends the address before a tail that looks like an entity.
+    assert_eq!(
+        doc("www.a.io/b?c&d;"),
+        "paragraph(link(->http://www.a.io/b?c&d; \"www.a.io/b?c&d;\"))"
+    );
+    // GitHub links an email address whose domain ends in one letter.
+    assert_eq!(doc("me@a.b"), "paragraph(\"me@a.b\")");
+    // GitHub links an address right behind a colon.
+    assert_eq!(doc("see:https://a.io"), "paragraph(\"see:https://a.io\")");
+    // GitHub shows the brackets of a task without text.
+    assert_eq!(
+        doc("- [ ]\n- [x] b"),
+        "list(ul item(unchecked) item(checked paragraph(tight \"b\")))"
+    );
 }

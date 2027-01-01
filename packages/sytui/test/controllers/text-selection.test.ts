@@ -39,6 +39,25 @@ describe("TextSelectionController", () => {
     });
   });
 
+  it("starts nothing on a press outside the frame and keeps a drag that leaves it", () => {
+    for (const outside of [
+      { column: 1, row: 65_535 },
+      { column: 65_535, row: 0 },
+    ]) {
+      const controller = new TextSelectionController({ frame });
+      const press = { action: "press", button: "primary", ...outside } as const;
+      expect(controller.dispatchPointer(press).handled).toBe(false);
+      controller.pointer({ action: "move", button: "primary", column: 1, row: 1 });
+      expect(controller.snapshot).toMatchObject({ selection: null, dragging: false });
+
+      controller.pointer({ action: "press", button: "primary", column: 1, row: 0 });
+      controller.pointer({ action: "move", button: "primary", ...outside });
+      controller.pointer({ action: "release", button: "primary", ...outside });
+      expect(controller.snapshot.dragging).toBe(false);
+      expect(controller.copy()).not.toBe("");
+    }
+  });
+
   it("forgets a click once the double-click time has passed", () => {
     const now = vi.spyOn(performance, "now").mockReturnValue(1000);
     const controller = new TextSelectionController({ frame });

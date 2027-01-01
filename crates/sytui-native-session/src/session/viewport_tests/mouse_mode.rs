@@ -675,6 +675,27 @@ fn a_full_queue_refuses_neither_suspend_nor_resume() {
     }
 }
 
+#[test]
+fn a_full_queue_takes_the_route_that_the_next_frame_names() {
+    let hook = RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(1, Arc::clone(&hook));
+    session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+    hook.entered.wait();
+
+    // The first one fills the queue.
+    let bound = ["host-2", "host-3"].map(|generation| {
+        session.bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+            route: String::from("direct"),
+            route_generation: String::from(generation),
+            epoch: String::from("2"),
+        }))
+    });
+    hook.release.wait();
+    for route in bound {
+        assert!(route.expect("queued all the same"));
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn suspend_wait_fails_closed_when_the_worker_is_stuck_behind_a_frame() {

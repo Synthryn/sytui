@@ -365,7 +365,8 @@ impl LayoutMapper {
             Self::defer_grid_calc(&retained.styles, &mut node, &style_context);
         }
         if is_input(retained) {
-            keep_a_text_row(&mut node, self.on(StyleUnitAxis::Height, 1));
+            let line = self.text_size(retained);
+            keep_a_text_row(&mut node, self.on(StyleUnitAxis::Height, line));
         }
         // A text area's default width still fits its container.
         if wraps(retained) && node.max_width.is_none() {

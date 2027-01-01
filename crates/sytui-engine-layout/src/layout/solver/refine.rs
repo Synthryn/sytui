@@ -303,6 +303,11 @@ impl LayoutTree {
         })
     }
 
+    /// [`Self::definite_height`] of the node `id`.
+    pub(crate) fn has_definite_height(&self, id: u64) -> Result<bool, LayoutError> {
+        self.definite_height(self.entry(id)?.node)
+    }
+
     /// Whether the width of `node` is known without looking at its content.
     fn definite_width(&self, root: NodeId, node: NodeId) -> Result<bool, LayoutError> {
         let Some(parent) = self.tree.parent(node).filter(|_| node != root) else {

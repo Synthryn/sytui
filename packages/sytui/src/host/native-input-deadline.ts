@@ -1,3 +1,4 @@
+import { startImmediate } from "../runtime/timers.ts";
 import type { NativeInputDeadline, NodeTerminalNativeInputIngress } from "./host-node-contracts.ts";
 
 export interface NativeInputDeadlineState {
@@ -83,9 +84,17 @@ export function refreshNativeInputDeadline(
 type Fulfilled<Value> = Readonly<{ kind: "fulfilled"; value: Value }>;
 
 /**
+ * The event loop read the terminal once more. An immediate alone may run before it does, and a zero
+ * timer may too: in a busy app it is due before the timers that run now are through.
+ */
+function terminalRead(): Promise<void> {
+  return new Promise((resolve) => void startImmediate(() => void startImmediate(resolve)));
+}
+
+/**
  * A deadline that fired while the event loop was late precedes input that is already readable:
- * wait one more scheduler turn (a zero timer runs after the next I/O poll) and return the read
- * when it settled with input. Anything else keeps its place behind the deadline. Only the
+ * wait one more scheduler turn and one more read of the terminal, and return the read when it
+ * settled with input. Anything else keeps its place behind the deadline. Only the
  * native parser joins such a late continuation; the host parser flushes by timestamp.
  */
 export async function settledInput<Value extends Readonly<{ outcome: string }>>(
@@ -106,7 +115,7 @@ export async function settledInput<Value extends Readonly<{ outcome: string }>>(
           ? Object.freeze({ kind: "fulfilled" as const, value })
           : null,
       ),
-      turn.expired.then(() => null),
+      turn.expired.then(terminalRead).then(() => null),
     ]);
   } catch {
     // The read's own rejection is surfaced by its owner; here a failed read just loses to the deadline.

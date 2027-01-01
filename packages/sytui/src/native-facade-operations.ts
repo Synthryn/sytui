@@ -13,6 +13,7 @@ import {
   disposeNativeFacadeFinalResources,
   disposeNativeFacadeResources,
   disposeNativeFacadeSession,
+  releaseWaitingStart,
 } from "./native-facade-disposal.ts";
 import { detachNativeFacadeBridgeResources } from "./native-facade-detached.ts";
 import {
@@ -163,9 +164,7 @@ export class NativeFacadeOperations<State> {
   }
 
   forceNativeFullFrameAfterNextRoot(): void {
-    const runtime = this.#runtime;
-    if (runtime.disposed) return;
-    this.#forceFullFrameAfterRootEpoch = runtime.rootEpoch;
+    if (!this.#runtime.disposed) this.#forceFullFrameAfterRootEpoch = this.#runtime.rootEpoch;
   }
 
   repaint(): void {
@@ -244,7 +243,7 @@ export class NativeFacadeOperations<State> {
    * for the terminal's first answer.
    */
   async joinStart(started: Promise<void>): Promise<void> {
-    if (!this.#runtime.started) this.#runtime.session?.signal?.("terminate");
+    if (!this.#runtime.started) releaseWaitingStart(this.#runtime.session);
     const stalledFrame = this.cancelStalledFrame(() => {
       this.#startIsGivenUp = true;
       this.#startGivenUp.resolve();
@@ -600,6 +599,9 @@ export class NativeFacadeOperations<State> {
         runtime.preparedRootCommit = runtime.committedRootCommit = null;
         runtime.pendingNativePublications.length = 0;
         runtime.output.clear();
+        runtime.nativeInputCallbacks.cancelDeferredRoutes(
+          new Error("native input publication was invalidated"),
+        );
         this.#capabilities.setLastNativeCommit(null);
         runtime.started = false;
       },
@@ -696,7 +698,7 @@ export class NativeFacadeOperations<State> {
       return;
     const join = this.#publicationJoin;
     if (join !== null && samePublicationRoot(commit, join.prepared)) this.#publicationJoin = null;
-    runtime.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(String(commit.epoch));
+    runtime.nativeInputCallbacks.withdrawRoot(String(commit.epoch));
     abortNativeFacadeRootCommit(commit, {
       matchesContext: (context) => contextMatchesRoot(context, commit),
       invalidateAuthority: () => {

@@ -101,8 +101,8 @@ export function registerTerminalAppRenderWait(app: object, wait: () => Promise<v
 
 /**
  * How many times one publication renders again because a pointer press had to be cancelled
- * under it. Presses can keep arriving while a slow frame is prepared, so the bound is generous;
- * past it the render fails instead of spinning.
+ * under it. Presses can keep arriving while a slow frame is prepared: past the bound the frame
+ * is shown as it is, and what the cancelled press changed is drawn by the next one.
  */
 const POINTER_CANCEL_REPLACEMENTS = 16;
 interface TerminalRenderCandidate {
@@ -288,7 +288,8 @@ async function executeLeasedTerminalRender(
 ): Promise<NodeHostWriteReceipt | null> {
   const control = getRenderPublicationControl(options.interaction);
   let outdatedReplaced = false;
-  for (let replacement = 0; replacement < POINTER_CANCEL_REPLACEMENTS; replacement += 1) {
+  let pointerReplacements = 0;
+  for (;;) {
     const { rendered, candidate } = await renderWithCancellation(options, options.context());
     try {
       options.assertLifecycle();
@@ -333,19 +334,12 @@ async function executeLeasedTerminalRender(
           options.assertLifecycle();
           const current = control.check(preparation);
           if (!current.ok) throw artifactFailure(options, current.error);
-          if (cancelled.value) {
+          if (cancelled.value && pointerReplacements < POINTER_CANCEL_REPLACEMENTS) {
+            pointerReplacements += 1;
             await layout?.finish(true);
             retireRenderCandidate(candidate, options);
-            if (replacement < POINTER_CANCEL_REPLACEMENTS - 1) {
-              options.onReplaceCandidate();
-              continue;
-            }
-            throw options.createError(
-              "SYTUI_APP_RENDER_FAILURE",
-              "one current replacement after pointer cancellation",
-              "repeated render invalidation",
-              "settle pointer cancellation before rendering again",
-            );
+            options.onReplaceCandidate();
+            continue;
           }
         }
         if (options.presentation !== undefined) {
@@ -396,7 +390,6 @@ async function executeLeasedTerminalRender(
       throw combineRenderFailures(cause, failures);
     }
   }
-  throw options.cancellation();
 }
 
 function renderFailure(

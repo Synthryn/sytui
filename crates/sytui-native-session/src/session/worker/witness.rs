@@ -73,7 +73,9 @@ fn refresh_target(
     focused_node: Option<HostHandle>,
 ) -> BindingResult<()> {
     let offset = pending.cell_offset();
-    if let Some(event) = pending.protocol_event.as_mut() {
+    if !pending.off_view
+        && let Some(event) = pending.protocol_event.as_mut()
+    {
         pending.target = refresh_input_target(
             engine,
             event,
@@ -92,7 +94,9 @@ fn refresh_target_and_hit(
 ) -> BindingResult<()> {
     refresh_target(engine, pending, focused_node)?;
     let offset = pending.cell_offset();
-    if let Some(event) = pending.protocol_event.as_ref() {
+    if !pending.off_view
+        && let Some(event) = pending.protocol_event.as_ref()
+    {
         pending.hit_test = resolve_hit_test(engine, event, offset)?;
     }
     Ok(())

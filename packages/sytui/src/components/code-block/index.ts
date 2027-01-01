@@ -5,6 +5,7 @@ export {
   type CodeBlockProps,
   type CodeBlockRange,
 } from "./code-block.ts";
+export { CODE_LANGUAGES } from "./code-languages.ts";
 export {
   CODE_BLOCK_CLASSES,
   CODE_BLOCK_DEFAULTS,

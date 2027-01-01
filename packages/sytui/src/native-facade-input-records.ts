@@ -10,7 +10,7 @@ import type {
 } from "./native-facade-input.ts";
 
 import { keyRunLength } from "./direct-event-records.ts";
-import type { InteractionError } from "./core/interaction-shared.ts";
+import type { InteractionError, InteractionErrorCode } from "./core/interaction-shared.ts";
 import { interactionFailureOf } from "./host/interaction-handlers.ts";
 import { logEvent } from "./core/logging.ts";
 
@@ -98,13 +98,30 @@ export async function routeNativeInputRecordsInOrder(
   else await state.suppressNativeResize(route);
 }
 
-/** Rejections caused by what the terminal sent, which the app can neither prevent nor repair. */
-const TOLERATED_ROUTE_REJECTIONS: ReadonlySet<string> = new Set([
-  "interaction-target-invalid",
+/**
+ * Whether an error code says that the event itself cannot be routed: what the terminal sent names no
+ * key, place or target the app has. The app can neither prevent nor repair that. The other codes
+ * tell of a handler that failed or of a host in a state it must never be in, and end the app.
+ */
+const REFUSES_EVENT: Readonly<Record<InteractionErrorCode, boolean>> = {
+  "interaction-command-conflict": false,
+  "interaction-command-invalid": true,
+  "interaction-command-missing": true,
+  "interaction-event-failed": false,
+  "interaction-focus-invalid": true,
+  "interaction-hit-test-invalid": true,
+  "interaction-limit-exceeded": false,
+  "interaction-modal-invalid": false,
   // A press while another contact is down (two buttons, or a release lost to a resize), a
   // multi-contact sample, or a release with no press before it.
-  "interaction-pointer-invalid",
-]);
+  "interaction-pointer-invalid": true,
+  "interaction-target-invalid": true,
+};
+
+/** A command that needs arguments and is bound to a key shares a code with a key nobody knows. */
+function refusesEvent(error: InteractionError): boolean {
+  return REFUSES_EVENT[error.code] && error.operation !== "interaction.command.arguments";
+}
 
 /**
  * An unroutable event is not fatal; record why in the SYTUI_LOG file, never on the TTY. A terminal
@@ -118,9 +135,7 @@ export function tolerateNativeRouteRejection(
   input: string,
   release = false,
 ): void {
-  if (!TOLERATED_ROUTE_REJECTIONS.has(error.code)) {
-    throw interactionFailureOf(error);
-  }
+  if (!refusesEvent(error)) throw interactionFailureOf(error);
   if (input === "reply" || input === "resize") return;
   const level = release && error.received[0] === "none" ? "debug" : "warn";
   logEvent(level, "sytui.native.route-rejected", {

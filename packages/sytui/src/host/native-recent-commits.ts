@@ -10,6 +10,7 @@ const MAX_TARGET_COMMITS = 8;
 
 interface RecentCommit {
   readonly key: string;
+  readonly transaction: bigint;
   readonly focus: bigint | null;
   readonly control: string | null;
   readonly commands: string | null;
@@ -35,6 +36,7 @@ export class NativeRecentCommits {
     const focus = displayed === null ? null : BigInt(displayed);
     this.#entries.push({
       key: `${transaction}/${sceneRevision}/${rootEpoch}`,
+      transaction: BigInt(transaction),
       focus,
       control: focusedControl(focus, artifacts, evidence),
       commands: focus === null ? unfocusedRouting(artifacts) : focusedCommands(focus, artifacts),
@@ -43,6 +45,18 @@ export class NativeRecentCommits {
     if (this.#entries.length > MAX_RECENT_COMMITS) this.#entries.shift();
     const expired = this.#entries.at(-MAX_TARGET_COMMITS - 1);
     if (expired !== undefined) delete expired.frame;
+  }
+
+  // A frame can be replaced before it is published: input read under it was aimed at the frame
+  // published before. Input older than every remembered frame, or ahead of all, has none.
+  #shown(commit: NativeCommitKey): RecentCommit | undefined {
+    const key = commitKey(commit);
+    const exact = this.#entries.find((entry) => entry.key === key);
+    const newest = this.#entries.at(-1);
+    const transaction = BigInt(commit.transaction);
+    if (exact !== undefined || newest === undefined || transaction >= newest.transaction)
+      return exact;
+    return this.#entries.findLast((entry) => entry.transaction < transaction);
   }
 
   /**
@@ -58,7 +72,7 @@ export class NativeRecentCommits {
     evidence: NativeIdentityIndex | null,
   ): boolean {
     if (artifacts === null || evidence === null) return false;
-    const frame = this.#entries.find((entry) => entry.key === commitKey(commit))?.frame;
+    const frame = this.#shown(commit)?.frame;
     if (frame === undefined) return false;
     return nodes.every((node) => {
       const control = focusedControl(node, frame.artifacts, frame.evidence);
@@ -84,8 +98,7 @@ export class NativeRecentCommits {
     evidence: NativeIdentityIndex | null,
   ): boolean {
     if (artifacts === null || evidence === null) return false;
-    const key = commitKey(commit);
-    const earlier = this.#entries.find((entry) => entry.key === key);
+    const earlier = this.#shown(commit);
     if (earlier === undefined || earlier.focus !== focus) return false;
     if (focus === null)
       return earlier.commands !== null && earlier.commands === unfocusedRouting(artifacts);
@@ -120,7 +133,7 @@ export class NativeRecentCommits {
     if (evidence === null || evidence.commit.rootEpoch !== commit.rootEpoch) return false;
     if (this.#routedAdmission < 0n || BigInt(commit.transaction) < this.#routedAdmission)
       return false;
-    const earlier = this.#entries.find((entry) => entry.key === commitKey(commit));
+    const earlier = this.#shown(commit);
     return (
       earlier !== undefined &&
       earlier.control !== null &&

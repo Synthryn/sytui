@@ -51,6 +51,19 @@ describe("fields and lists", () => {
     expect(onInputCut.mock.calls.at(-1)?.[0]).toMatchObject({ droppedBytes: 3, maxLength: 3 });
   });
 
+  it("shows that a paste was cut at maxLength, and says nothing about typing past it", async () => {
+    const view = await mount(h(Input, { "aria-label": "code", autoFocus: true, maxLength: 3 }), {
+      columns: 80,
+      rows: 12,
+    });
+    await view.user.type("abcdef");
+    expect(view.frame()).not.toContain("Input cut");
+    await view.user.keyboard("{Backspace}");
+    await view.user.paste("xyz");
+    await view.findByText(/Input cut: 2 bytes dropped, the limit is 3 characters/u);
+    expect(view.frame()).toContain("abx");
+  });
+
   it("names a table row by its row header cell", async () => {
     const view = await mount(
       h(

@@ -29,6 +29,8 @@ pub(super) fn publish_prepared_presentation(
     }
     let prepared = event.take().ok_or(())?;
     let ready_edge = !guard.has_ready_work();
+    // A frame laid out again under the same transaction is decided on its own.
+    guard.released_presentations.remove(&transaction);
     guard.prepared_presentation = Some(PreparedPresentation { transaction, decision: None });
     guard.completed.push_back(CompletedCommit::Event {
         event: Box::new(prepared),
@@ -106,7 +108,8 @@ pub(super) fn await_presentation_decision(
             return Ok(Some(PresentationDecision { discard, completion }));
         }
         if control_queued {
-            guard.released_presentation = Some(prepared.transaction);
+            let transaction = prepared.transaction;
+            guard.released_presentations.insert(transaction);
             guard.prepared_presentation = None;
             return Ok(None);
         }

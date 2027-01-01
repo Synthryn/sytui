@@ -82,6 +82,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Running an app
 
 - An app ended by an error prints why and exits with status 1, also with `advanced.interrupts.enabled: false`. Check scripts that relied on ignored failures.
+- An app whose terminal can no longer be read prints why and exits with status 1. Before, it ended without a word and with status 0. `waitUntilExit()` still resolves, with the error in the receipt. A terminal that hangs up ends the app as before.
 - A second `run()` on a terminal that already has an app throws. Close the first app before starting another.
 - On the alternate screen, stdout writes are held and printed after the app leaves it. An app that writes its own escape codes needs `advanced.externalOutputMode: "passthrough"`, or `writeSequence` for OSC strings.
 - `screenMode: "main-screen"` is refused with a message before the terminal is touched. Use the alternate screen or `"split-footer"`.
@@ -140,7 +141,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Calendar cells carry `data-chosen` where they take the fill of a choice.
 - The types `Key`, `Selection` and `DirectKeyEvent`, and a list of every public name in the reference.
 - The theme colours `focus` and `focus-foreground` set the fill and text of whatever holds the keyboard focus on cells. They follow `ring` and `ring-foreground`.
-- `TextField` takes `type="password"`. It draws one bullet per character (`*` on ASCII terminals), treats the value as one word, and gives it to `onChange` and the form only: not to copies, page selections, linear mode, the accessibility tree or `selectedText`. `Input` and `<input type="password">` follow the same rules, and a password field holds up to 5,461 bytes.
+- `TextField` takes `type="password"`. It draws one bullet per character (`*` on ASCII terminals), treats the value as one word, and gives it to `onChange` and the form only: not to copies, page selections, linear mode, the accessibility tree or `selectedText`. `Input` and `<input type="password">` follow the same rules, and a password field holds 16,384 bytes like any input. A paste that does not fit is refused whole, with a notice.
 - `composeRenderProps`, as in React Aria, `onPress` and `focusable` on HTML elements, and the type `DirectPressEvent`.
 - The reference names a release level for every entry point: the package root, the JSX runtimes and `testing` are public, the others beta.
 
@@ -150,7 +151,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Pointer events report held `buttons` and a `clickCount`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, and hover events `pointerType`.
 - Where the terminal reports the mouse in pixels (mode 1016), sliders, colour areas and small targets follow the pointer within a cell, and pointer events carry `columnFraction` and `rowFraction`.
 - In a text field a click places the caret, a drag selects, a double click selects a word and a triple click a line, and typing replaces the selection. Ctrl+click extends a selection, and the wheel scrolls a `TextArea`.
-- `onPaste` on an input receives the whole paste before it is inserted and can take it over; `onInputCut` reports text a field or the 4 MiB paste limit dropped, with a default notice; `rawPaste` keeps a field's pasted text as it arrived.
+- `onPaste` on an input receives the whole paste before it is inserted and can take it over; `onInputCut` reports text a field, its `maxLength` or the 4 MiB paste limit dropped, with a default notice (none for typing past `maxLength`); `rawPaste` keeps a field's pasted text as it arrived.
 - In terminals that take pointer shapes, the pointer is a hand over a link or button, a beam over a text field and "not allowed" over a disabled control; every `cursor-*` class sets it.
 - `SYTUI_SHIFT_CLICK=1` asks the terminal for Shift+click, which otherwise stays with the terminal's own selection.
 - Key events carry `shortcutKey`, the key to compare with your own shortcuts: the US key at the pressed position when a modifier other than Shift is held on a non-Latin layout.
@@ -308,6 +309,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A failed run releases the terminal and its log. After exit, `rerender` does nothing and `whenIdle` resolves; an async `app.interaction` dispatch that finishes after a close was asked rejects.
 - `process.exit()`, an immediate end, a crash or a kill leave the terminal usable: modes, cursor, background, keyboard flags, window title, margin and colour-scheme reports come back, no terminal answers reach the prompt, text written right before the exit is printed once, and refused progress is not cleared.
 - `console.log`, warnings and crash reports no longer paint over the page or vanish with it; after a crash, stderr that goes to the terminal is printed (held `console.log` output is lost then).
+- A dialog that opens or closes while the window changes size, or Ctrl+Z followed by `bg`, no longer ends the app.
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
 - A signal that ends an app whose close takes too long puts the shell's own line mode back.
@@ -318,8 +320,21 @@ Read this first when updating from 0.1.0-alpha.1:
 - A closed or restored-mode failure is no longer reported when the terminal window closes.
 - Links go on working after 65,535 different addresses.
 - Terminal progress is removed when the app closes, even if the terminal refused an earlier removal.
-- An app under load no longer ends by itself with an error while its input queue is full, also when it draws the screen again after a resize or Ctrl+L, stops on Ctrl+Z or was busy for ten seconds. Titles, progress, clipboard text, the working directory and `clearScrollback` wait for room instead of failing. An app that ends no longer reports an error for a resize that still waited or a frame the terminal never took.
+- An app under load no longer ends by itself with an error while its input queue is full, also when it draws the screen again after a resize or Ctrl+L, stops on Ctrl+Z or was busy for ten seconds. A full redraw that waited for room there is no longer lost when the app changes the screen meanwhile. Titles, progress, clipboard text, the working directory and `clearScrollback` wait for room instead of failing. An app that ends no longer reports an error for a resize that still waited or a frame the terminal never took.
+- A key pressed while a frame is replaced before it is shown is delivered. Before, the app could end without a message.
+- Many quick clicks on a button that the next frame moves or removes no longer end the app.
+- An open popover or menu whose trigger disappears stays where it was until the app closes it. Before, the app ended with an error.
+- `whenIdle()` called in a hook the app waits for, such as `onKeyAsync`, only rejects. Before, it also closed the app.
+- An app that is closed while it starts restores the terminal also when its input queue is full.
+- In a busy app, an arrow or another key that arrives in two parts stays one key. Before, it could turn into Escape and single characters, which closed menus.
+- After a failed write to the terminal, keys, resizes and other requests wait until the screen is repaired. Before, one that came too early could end the app. The refusal has its own code, `SYTUI_NAPI_OUTPUT_RECOVERING`.
 - A window resize no longer ends the app with `getWindowSize ENOTTY` when Node cannot read the size of its stderr or stdout.
+- Ctrl+Z while several page changes wait for the terminal no longer ends the app.
+- A flood of keys into a text field no longer ends the app with `commit bytes … exceed limit`. Between two frames only the last text and the last value of a property are kept.
+- Pasting more than 4 MiB into a busy app no longer ends it. The app stops reading until it has caught up, so nothing of the paste is lost.
+- An app stopped from outside (`kill -STOP`) hears keys again and repaints after `fg`. Before, only Ctrl+C reached it.
+- A window resize at the moment `withTerminal` lends the terminal no longer ends the app.
+- A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
 
 #### Split footer and inline mode
 
@@ -328,6 +343,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Console output appears complete, in order and at once; of more than 1 MiB waiting for the terminal the oldest lines are dropped and a line says how many. Rows not yet at the terminal are printed on exit.
 - Printed text takes the page's background, a filled footer row no longer colours the rows above it, the caret stays in its field while lines are printed, and C1 controls in captured output are treated as their escape forms.
 - Making a window smaller and back again at once no longer leaves a second footer in the scrollback.
+- With mouse capture on, a click, wheel step or pointer above a split footer no longer ends the app, and presses nothing in the footer. A drag that leaves the footer upwards keeps its selection or slider.
 - An invalid exit code in `<Scrollback mark>` no longer stops later items, and Kitty no longer erases messages marked as prompts on resize.
 
 #### tmux, Rex, Windows, SSH and other terminals
@@ -344,6 +360,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Keys, mouse, paste, selection and clipboard
 
 - Ctrl and Alt shortcuts work on non-Latin keyboard layouts; Alt, Ctrl+Alt, keypad and function keys are reported on bare terminals and with the Kitty protocol under Caps or Num Lock; pasted text arrives as one paste with mouse tracking off.
+- Super with the arrows, Home, End, Delete, Page Up, Page Down and function keys arrives in terminals that confirm the Kitty keyboard protocol.
 - A key sequence in progress survives a change of commands. Keymap errors name the faulty field.
 - Clicks work without any-motion mouse reporting; a second button, Back and Forward no longer disturb a click; drags on buttons no longer select text; clicks pass through `invisible` and `pointer-events-none` content; a restyle is honoured by the next click; a lost button release or stray size report no longer leaves hover stuck or repaints without end.
 - Wheel: one notch scrolls three rows, the wheel stays with popovers, menus and toasts, a long table with a sticky header settles, and the wheel scrolls with mouse capture off.

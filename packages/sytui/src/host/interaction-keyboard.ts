@@ -6,13 +6,14 @@ import { type PointerOutcome } from "../core/interaction-pointer.ts";
 import type { InputInteractionReceipt, InputInteractionRoute } from "./interaction-host.ts";
 import type { InputEvent } from "./input-types.ts";
 import type { InputKeyEvent, InputTextEvent } from "./index.ts";
+import { success } from "../runtime/result.ts";
 import { createCommandContext } from "./interaction-dispatch-support.ts";
 import {
   dispatchKeyboardWithBaseLayout,
+  isHyperKey,
   isSinglePrintable,
   keyboardInput,
   printableKeyEvent,
-  rejectUnsupportedKittyModifiers,
 } from "./interaction-event-normalization.ts";
 import {
   invokeInputAsync,
@@ -42,8 +43,14 @@ export function dispatchKeyboardEvent(
   authorize?: () => InteractionResult<boolean>,
   commandContext: (published: CommandContext) => CommandContext = (published) => published,
 ): InteractionResult<KeyboardOutcome> {
-  const unsupported = event.modifiers.filter((modifier) => modifier === "hyper");
-  if (unsupported.length > 0) return rejectUnsupportedKittyModifiers(unsupported);
+  if (isHyperKey(event))
+    return success({
+      targetId: focus.state.focusedNodeId,
+      command: null,
+      event: null,
+      handled: false,
+      unhandledReason: "unmatched-route",
+    });
   return dispatchKeyboardWithBaseLayout(
     event,
     (key) =>

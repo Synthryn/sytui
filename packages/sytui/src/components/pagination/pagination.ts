@@ -2,6 +2,7 @@ import { watchHandlerProps } from "../../handler-errors.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle } from "../../react/index.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { useAscii, useNoColor } from "../../react/root-context.ts";
 import { Icon } from "../icon/icon.ts";
 import { Link } from "../link/link.ts";
@@ -64,6 +65,10 @@ const paginationString = defineStrings("pagination", {
 
 const LINK_CLASS_NAME = `${CENTRED} w-fit min-w-[5ch] text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[current]:bg-primary data-[current]:text-primary-foreground data-[current]:data-[hovered]:bg-primary/80 data-[current]:data-[pressed]:bg-primary/90 data-[current]:data-[pressed]:text-primary-foreground forced-colors:data-[current]:underline data-[disabled]:text-muted-foreground data-[current]:data-[disabled]:bg-muted data-[current]:data-[disabled]:text-muted-foreground`;
 
+/** In 16 colours the muted fill is the page's own black: the disabled current page takes the border's grey. */
+const LOST_CURRENT =
+  "data-[current]:data-[disabled]:bg-border data-[current]:data-[disabled]:text-white";
+
 /**
  * Previous, page and next links, as a `navigation` region; the current page's link carries
  * `aria-current="page"`. Each link is a Tab stop that Enter or a click presses.
@@ -84,7 +89,7 @@ export function Pagination(given: PaginationProps): ReactElement {
   const noColor = useNoColor();
   const lost = useLostFills();
   // Brackets need a positioned link; without colour they stand round the current page only.
-  const linkClassName = `${LINK_CLASS_NAME} relative ${control.box}`;
+  const linkClassName = cn(LINK_CLASS_NAME, "relative", control.box, lost && LOST_CURRENT);
   const ascii = useAscii();
   const link = (options: {
     key: string;

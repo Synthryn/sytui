@@ -175,7 +175,7 @@ describe("a hidden value the app replaced", () => {
 describe("the size of a hidden value", () => {
   afterEach(unmountAll);
 
-  const HELD = 5461;
+  const HELD = 16_384;
 
   it("keeps the screen up with two full fields", async () => {
     const seen: string[] = [];
@@ -190,15 +190,17 @@ describe("the size of a hidden value", () => {
       onError: (error) => void errors.push(error),
     });
     await view.user.keyboard("{Tab}");
-    await view.user.paste("x".repeat(20_000));
+    await view.user.paste("x".repeat(HELD));
+    await view.user.paste("x");
     await view.user.keyboard("{Tab}");
-    await view.user.paste("x".repeat(20_000));
+    await view.user.paste("x".repeat(HELD));
+    await view.user.paste("x");
     expect(errors).toEqual([]);
     expect(view.frame()).toContain("still here");
     expect(seen.map((text) => text.length)).toEqual([HELD, HELD]);
     expect(cuts).toEqual([
-      [20_000 - HELD, HELD],
-      [20_000 - HELD, HELD],
+      [1, HELD],
+      [1, HELD],
     ]);
   });
 

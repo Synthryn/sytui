@@ -34,7 +34,10 @@ function logAppExit(
   processFailed: boolean,
   processSignal: SytuiProcessSignal | null,
 ): void {
-  const failed = processFailed || outcome.kind === "rejected";
+  const failed =
+    processFailed ||
+    outcome.kind === "rejected" ||
+    (processSignal === null && outcome.value.signal === null && outcome.value.error !== null);
   logEvent("info", "sytui.app.exit", {
     reason: failed
       ? "error"

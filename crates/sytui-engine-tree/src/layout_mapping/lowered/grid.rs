@@ -43,12 +43,19 @@ fn track_bound(word: &str, basis: &Basis, min_side: bool) -> Option<LayoutGridBo
 fn length(word: &str) -> Option<Expr> {
     let unit = word.trim_start_matches(|byte: char| !byte.is_ascii_alphabetic());
     let value = word.strip_suffix(unit)?.parse::<f64>().ok()?;
-    let mut parts = [0; 6];
-    let slot = ["px", "%", "vw", "vh", "em", "ch"].iter().position(|name| *name == unit)?;
     #[expect(clippy::cast_possible_truncation, reason = "a bounded length to five decimals")]
     let scaled = (value * 100_000.0).round() as i128;
-    parts[slot] = scaled;
-    Some(Expr::Sum(parts))
+    let sum = |unit: &str| {
+        let mut parts = [0; 6];
+        let slot = ["px", "%", "vw", "vh", "em", "ch"].iter().position(|name| *name == unit)?;
+        parts[slot] = scaled;
+        Some(Expr::Sum(parts))
+    };
+    match unit {
+        "vmin" => Some(Expr::Min(vec![sum("vw")?, sum("vh")?])),
+        "vmax" => Some(Expr::Max(vec![sum("vw")?, sum("vh")?])),
+        _ => sum(unit),
+    }
 }
 
 fn one_track(text: &str, basis: &Basis) -> Option<LayoutGridTrack> {

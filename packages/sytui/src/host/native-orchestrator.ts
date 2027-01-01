@@ -16,6 +16,7 @@ import type {
   NativeCommitContext,
   NativeCommitSubmission,
   NativeSessionHandle,
+  NativeResizeAcknowledgement,
 } from "./native.ts";
 import { NativeMotionOrchestrator } from "./native-motion-orchestrator.ts";
 import { createNativeOrchestratorSchedulers } from "./native-orchestrator-scheduler.ts";
@@ -39,14 +40,12 @@ import {
 import { cloneNativeReconcileReason } from "./native-orchestrator-reason.ts";
 import {
   admitWithBackpressure,
-  isNativeBackpressure,
   NativeBackpressureRetry,
   retryWhileNativeBackpressured,
 } from "./native-backpressure.ts";
-import {
-  commitNativeSubmission,
-  isNativePreAdmissionDesyncRejection,
-} from "./native-commit-dispatch.ts";
+import { commitNativeSubmission } from "./native-commit-dispatch.ts";
+import { isNativeQueueFull } from "./native-messages.ts";
+import { isNativeOutputRecovering } from "./native-output-recovery.ts";
 import { isNativeUint8Array, nativeFailure } from "../runtime/native-safe.ts";
 import {
   aggregateDisposeFailures,
@@ -504,11 +503,12 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         const resize = this.#resizePending;
         this.#resizePending = null;
         try {
-          const acknowledgement = await retryWhileNativeBackpressured(
-            () => this.#session.resize(resize.columns, resize.rows),
-            () => !this.#closed,
-          );
-          await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
+          if (!(await this.#offerResize(resize))) {
+            if (this.#closed) return;
+            this.#resizePending ??= resize;
+            this.#pending = 1;
+            if (this.#isRecoveryPaused()) return;
+          }
         } catch (error: unknown) {
           this.#recordError(error);
         }
@@ -576,8 +576,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       acknowledgement = commitNativeSubmission(this.#session, nativeSubmission);
     } catch (error: unknown) {
       // The native queue is full, not broken: the caller waits for the worker and retries.
-      if (deferOnBackpressure && isNativeBackpressure(error)) throw new NativeBackpressureRetry();
-      if (isNativePreAdmissionDesyncRejection(error)) {
+      if (deferOnBackpressure && isNativeQueueFull(error)) throw new NativeBackpressureRetry();
+      // Never waits: the recovery fence holds the commit, and the recovery frame goes ahead of it.
+      if (isNativeOutputRecovering(error)) {
         try {
           this.#queueRejectedRecoverySubmission(
             cloneNativeCommitSubmission(privateSnapshot.submission),
@@ -756,14 +757,37 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       throw error;
     }
   }
+  /**
+   * Gives native a new size. False once closed, and while a failed write is not repaired: that must
+   * not be waited for here, because the replay after a recovery holds up the drain that would start
+   * the next one.
+   */
+  async #offerResize(resize: NativeOrchestratorPendingResize): Promise<boolean> {
+    const offer = (): NativeResizeAcknowledgement | null => {
+      try {
+        return this.#session.resize(resize.columns, resize.rows);
+      } catch (error: unknown) {
+        if (isNativeOutputRecovering(error)) return null;
+        throw error;
+      }
+    };
+    let acknowledgement: NativeResizeAcknowledgement | null;
+    try {
+      acknowledgement = await retryWhileNativeBackpressured(offer, () => !this.#closed);
+    } catch (error: unknown) {
+      // An app that closes has no use for a new size.
+      if (this.#closed) return false;
+      throw error;
+    }
+    if (acknowledgement === null) return false;
+    await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
+    return true;
+  }
   async #replayPendingResize(): Promise<void> {
     while (this.#resizePending !== null && !this.#closed) {
       const resize = this.#resizePending;
-      const acknowledgement = await retryWhileNativeBackpressured(
-        () => this.#session.resize(resize.columns, resize.rows),
-        () => !this.#closed,
-      );
-      await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
+      // Another write failed meanwhile: its own recovery replays the resize.
+      if (!(await this.#offerResize(resize))) return;
       // A resize requested during the replay stays pending.
       if (this.#resizePending === resize) this.#resizePending = null;
     }

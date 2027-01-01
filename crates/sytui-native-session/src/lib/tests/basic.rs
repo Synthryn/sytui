@@ -51,6 +51,45 @@ fn native_frame_preserves_source_owner_and_hashes_owner_identity() {
 }
 
 #[test]
+fn a_frame_reports_the_text_under_later_paint_and_hashes_it() {
+    fn frame(under: &str) -> crate::NativeFrameSnapshot {
+        let surface = |text: &str, layer| {
+            let run = sytui_engine::TextRun::new(text, sytui_engine::TextStyle::default())
+                .expect("run")
+                .with_selectable(true)
+                .with_source_owner(41);
+            let frame =
+                sytui_engine::TextRunBuffer::new(&[run], sytui_engine::default_unicode_profile())
+                    .expect("text buffer")
+                    .layout(2, sytui_engine::TextLayoutOptions::default())
+                    .expect("text frame");
+            sytui_engine::PaintSurface::new(frame, layer, 0)
+        };
+        let mut composed = sytui_engine::compose(
+            2,
+            1,
+            &[
+                surface(under, sytui_engine::VisualLayer::Content),
+                surface("x", sytui_engine::VisualLayer::Popover),
+            ],
+        )
+        .expect("composed");
+        composed.name_covers(|_| Some(7));
+        crate::NativeFrameSnapshot::from_screen(composed.screen(), None).expect("native frame")
+    }
+
+    let first = frame("ab");
+    let covered = first.covered.first().expect("covered text");
+    assert_eq!((covered.row, covered.column, covered.width), (0, 0, 1));
+    assert_eq!(
+        (covered.text.as_str(), covered.source_start, covered.source_end),
+        ("a", Some(0), Some(1))
+    );
+    assert_eq!((covered.source_node.as_deref(), covered.cover.as_deref()), (Some("41"), Some("7")));
+    assert_ne!(first.frame_hash, frame("cb").frame_hash, "only the covered text differs");
+}
+
+#[test]
 fn worker_startup_failure_is_recorded_before_work_can_be_admitted() {
     let startup_error = BindingError::internal("injected native worker startup failure");
     let session = NativeSession::with_event_limit_and_startup_error(2, startup_error.clone());

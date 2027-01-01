@@ -46,7 +46,7 @@ import {
   establishNativeSessionLease,
   nativeMouseModeRestoreConfirmed,
 } from "./native-session-lease.ts";
-import { isNativeBackpressure, nativeBackpressureWait } from "./host/native-backpressure.ts";
+import { isNativeRefusedForNow, nativeBackpressureWait } from "./host/native-backpressure.ts";
 import { isStaleGenerationRefusal } from "./host/native-stale-generation.ts";
 import { isStaleCommitRefusal } from "./host/native-stale-commit.ts";
 import type { nativeOutputContext } from "./native-facade-context.ts";
@@ -399,7 +399,7 @@ function createNativeMouseModeLease<State>(
   }
   const setMouseModeLease = session.setMouseModeLease;
   if (typeof setMouseModeLease !== "function") return Object.freeze({ kind: "unavailable" });
-  // Frames may still be on their way, and a large one can fill the queue: it drains.
+  // Frames may still be on their way: a large one can fill the queue, and a failed one is repaired.
   const request = async (operation: "acquire" | "release"): Promise<void> => {
     const backpressure = nativeBackpressureWait();
     for (;;) {
@@ -407,7 +407,7 @@ function createNativeMouseModeLease<State>(
         await setMouseModeLease.call(session, { operation });
         return;
       } catch (cause: unknown) {
-        if (!isNativeBackpressure(cause) || backpressure.expired()) throw cause;
+        if (!isNativeRefusedForNow(cause) || backpressure.expired()) throw cause;
       }
       await backpressure.wait();
     }
@@ -592,7 +592,6 @@ function failNativeCommit<State>(
 ): ReturnType<typeof handleNativeFacadeCommitFailure> {
   const failed = transaction === null ? undefined : context.pendingCommits.get(transaction);
   failNativeRenderLayout(context.interaction, error, failed?.context.frame);
-  const rootEpoch = failed?.context.rootEpoch;
   try {
     return handleNativeFacadeCommitFailure({
       transaction,
@@ -611,14 +610,6 @@ function failNativeCommit<State>(
       if (failed !== undefined && context.rootEpoch() > BigInt(failed.context.rootEpoch)) {
         context.getNativeReconciler()?.forceNativeFullFrame();
       } else context.forceFullFrameAfterNextRoot();
-    }
-    const inputFailure = new Error("native commit failed before input publication", {
-      cause: error,
-    });
-    if (recoveryRequired === true || rootEpoch === undefined) {
-      context.nativeInputCallbacks.cancelDeferredRoutesForFailure(inputFailure);
-    } else {
-      context.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(rootEpoch, inputFailure);
     }
   }
 }

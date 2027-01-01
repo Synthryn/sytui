@@ -39,6 +39,7 @@ import { runExitSaves } from "./core/exit-saves.ts";
 import { logEvent } from "./core/logging.ts";
 import { errorText, handlerErrorReporter } from "./handler-errors.ts";
 import { containHandlerErrors } from "./runtime/handler-result.ts";
+import type { TextSelectionStep } from "./controllers/text-selection-source.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { assertThemeTokens } from "./theme-diagnostics.ts";
 
@@ -571,7 +572,28 @@ function sourceTextOf(graph: ReturnType<typeof createHostLink>["graph"], node: s
     texts: () => textsIn(flow),
     box,
     cell,
+    path: () => pathTo(instance),
+    cover: (over: string) => coverOf(graph.resolve(BigInt(over)), instance),
   };
+}
+
+function pathTo(instance: DirectInstance): readonly TextSelectionStep[] {
+  const path: TextSelectionStep[] = [];
+  for (let at: DirectInstance | null = instance; at !== null; at = at.parent)
+    path.push({
+      node: at.handle.node.toString(10),
+      index: at.parent?.children.indexOf(at) ?? 0,
+    });
+  return path.toReversed();
+}
+
+/** The largest element that holds `over` and not `text`. */
+function coverOf(over: DirectInstance | undefined, text: DirectInstance): string | null {
+  const around = new Set<DirectInstance>();
+  for (let at: DirectInstance | null = text; at !== null; at = at.parent) around.add(at);
+  let box: DirectInstance | null = null;
+  for (let at = over ?? null; at !== null && !around.has(at); at = at.parent) box = at;
+  return box?.handle.node.toString(10) ?? null;
 }
 
 /** How HTML tags are lowered; the web preset implies `preflight` and logs each rewrite once. */
@@ -619,11 +641,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const signals = new DirectFrameSignals();
   const root = createDirectRoot({
     onError: signals.fail,
-    onHandledError: (error) => {
-      logEvent("warn", "sytui.react.error-handled", {
-        message: errorText(error),
-      });
-    },
+    onHandledError: (error) =>
+      logEvent("warn", "sytui.react.error-handled", { message: errorText(error) }),
     nodeAllocator,
     transactionAllocator,
     ascii,
@@ -663,6 +682,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     transactionAllocator,
     onCommitted: options.onCommitted,
     profiler,
+    overlays: () => source.direct.overlays(),
     requestFrame,
   });
   const renderRoot: SytuiRenderRoot = (_element, context) => {

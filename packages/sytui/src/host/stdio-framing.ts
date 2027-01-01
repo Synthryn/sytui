@@ -19,6 +19,7 @@ import {
   type QueuedInput,
   type QueuedRead,
 } from "./stdio-utils.ts";
+import { InputSilence } from "./input-silence.ts";
 import type { StdioHandleState } from "./stdio-lifecycle.ts";
 import { mayInterrupt } from "./interrupt-key.ts";
 
@@ -26,6 +27,12 @@ import { mayInterrupt } from "./interrupt-key.ts";
 // and a slow frame can let hundreds pile up. The byte bound is the memory bound; this one only
 // stops a flood of empty-handed reads.
 const MAX_QUEUED_READS = 16_384;
+/**
+ * From this share of either bound on, the input is not read; below the second one it is again. Both
+ * are high: a Ctrl+C that is not read yet cannot hurry the app.
+ */
+const HOLD_INPUT_AT = 0.95;
+const READ_INPUT_AT = 0.85;
 // Below the native admission bound even at one event per byte. Counts only bytes that can hold
 // events: a run of text is one event however long, and a paste is one once it ends.
 const MAX_MERGED_READ_BYTES = 4_096;
@@ -87,14 +94,22 @@ export class StdioInputFraming {
   #startupResizeConsumed = false;
   #nextSequenceStartArrival = 1n;
   readonly #clock: NodeHostClock | undefined;
+  readonly #holdInput: ((hold: boolean) => void) | undefined;
+  #inputHeld = false;
+  readonly #silence = new InputSilence(
+    () => this.#arrivalTime(),
+    () => this.#inputHeld,
+  );
   #mergeLimit = MAX_MERGED_READ_BYTES;
   /** The read the app is handling: since when, and its bytes that can hold events. */
   #handling: { readonly since: number; readonly bytes: number } | null = null;
   /** The input handed out so far ends inside a bracketed paste. */
   #pasting = false;
 
-  constructor(clock?: NodeHostClock) {
+  /** `holdInput` stops and restarts the stream: a busy app must not take in more than it can keep. */
+  constructor(clock?: NodeHostClock, holdInput?: (hold: boolean) => void) {
     this.#clock = clock;
+    this.#holdInput = holdInput;
   }
 
   get eof(): boolean {
@@ -107,9 +122,11 @@ export class StdioInputFraming {
 
   /**
    * Whether a chunk that waits looks as if it held a Ctrl+C. One inside a paste counts too: this
-   * only says that the app should catch up, not that the key was pressed.
+   * only says that the app should catch up, not that the key was pressed. So does input that is
+   * held: nobody knows what the terminal still has.
    */
   get interruptWaiting(): boolean {
+    if (this.#inputHeld) return true;
     return this.#queuedReads.some((read) => read.outcome === "input" && mayInterrupt(read.input));
   }
 
@@ -155,6 +172,10 @@ export class StdioInputFraming {
         }
       }
       const { input, eventBytes } = this.#withQueuedInput(queued);
+      if (this.#inputHeld && !this.#isFilledTo(READ_INPUT_AT)) {
+        this.#inputHeld = false;
+        this.#holdInput?.(false);
+      }
       const since = this.#arrivalTime();
       // The time that text takes says nothing about the events beside it.
       if (since !== undefined && eventBytes === input.byteLength) {
@@ -163,6 +184,7 @@ export class StdioInputFraming {
       return Promise.resolve({ outcome: "input", input });
     }
     if (this.#eof) return Promise.resolve({ outcome: "eof" });
+    this.#silence.rest();
     return new Promise<NodeTerminalHandleReadResult>((resolve) => {
       this.#pendingReads.push(resolve);
     });
@@ -283,6 +305,7 @@ export class StdioInputFraming {
   }
 
   close(): void {
+    this.#silence.stop();
     this.resolvePending({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
     this.#queuedReads.length = 0;
     this.#queuedInputBytes = this.#queuedLosslessReads = 0;
@@ -298,6 +321,7 @@ export class StdioInputFraming {
   fail(reason: string): void {
     if (this.#queueFailure !== null || this.#eof) return;
     this.#queueFailure = reason;
+    this.#silence.stop();
     this.#queuedReads.length = 0;
     this.resolvePending({ outcome: "unavailable", reason });
     this.#queuedInputBytes = this.#queuedLosslessReads = 0;
@@ -315,6 +339,17 @@ export class StdioInputFraming {
     this.#queuedReads.push(input);
     this.#queuedInputBytes += input.retainedBytes;
     this.#queuedLosslessReads += 1;
+    if (this.#isFilledTo(HOLD_INPUT_AT)) {
+      this.#inputHeld = true;
+      this.#holdInput?.(true);
+    }
+  }
+
+  #isFilledTo(share: number): boolean {
+    return (
+      this.#queuedInputBytes > MAX_QUEUED_INPUT_BYTES * share ||
+      this.#queuedLosslessReads > MAX_QUEUED_READS * share
+    );
   }
 
   #enqueueInput(
@@ -335,6 +370,7 @@ export class StdioInputFraming {
       retainedBytes,
       sequenceStartArrival,
       arrivedAtMs,
+      this.#silence.endedBy(ArrayBuffer.isView(input) ? input : null, arrivedAtMs),
     );
     const admitted = admittedInput(input, arrivalRanges, retainedBytes);
     if (admitted === null) return;

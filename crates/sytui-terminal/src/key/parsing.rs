@@ -28,7 +28,7 @@ pub struct InputParser {
     /// Replies that begin before this stream offset answer another program.
     pub(super) own_replies_from: u64,
     /// Whether the terminal holds the keyboard flags that tell Escape apart from a prefix.
-    keys_disambiguated: bool,
+    pub(super) keys_disambiguated: bool,
     pub(super) sequence_started_at: Option<u64>,
     pub(super) sequence_bytes: usize,
     pub(super) sequence_kind: Option<InputStringKind>,
