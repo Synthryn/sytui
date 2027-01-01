@@ -158,9 +158,9 @@
     },
     "keyrepeat-text-field": {
       "frames": 16,
-      "ops": 6029,
+      "ops": 6025,
       "nodes": 1478,
-      "encodedBytes": 415977,
+      "encodedBytes": 415765,
       "reactCommits": 21,
       "rendered": 2237,
       "outputBytes": 23946,
