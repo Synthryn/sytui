@@ -12,7 +12,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
-use rustix::io::Errno;
+use rustix::io::{Errno, retry_on_intr};
 use rustix::termios::{
     LocalModes, OptionalActions, QueueSelector, Termios, isatty, tcflush, tcgetattr, tcgetwinsize,
     tcsetattr,
@@ -115,7 +115,7 @@ pub fn reclaim_console() -> io::Result<bool> {
     }
     let mut raw = termios.clone();
     raw.make_raw();
-    tcsetattr(&input, OptionalActions::Now, &raw)?;
+    set_mode(&input, &raw)?;
     fcntl_setfl(&input, *flags | OFlags::NONBLOCK)?;
     drop(original);
     Ok(true)
@@ -312,7 +312,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         raw.make_raw();
         keep_original_mode(Some((state.original_termios.clone(), state.original_flags)));
         // Not after the queued output: a terminal that stopped reading never drains it.
-        if tcsetattr(&state.input, OptionalActions::Now, &raw).is_err() {
+        if set_mode(&state.input, &raw).is_err() {
             keep_original_mode(None);
             return Err(PlatformError::Failed);
         }
@@ -321,7 +321,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         let mut flags = state.original_flags;
         flags.insert(OFlags::NONBLOCK);
         if fcntl_setfl(&state.input, flags).is_err() {
-            if tcsetattr(&state.input, OptionalActions::Now, &state.original_termios).is_ok() {
+            if set_mode(&state.input, &state.original_termios).is_ok() {
                 state.raw_mode = false;
                 keep_original_mode(None);
             }
@@ -505,6 +505,14 @@ fn leave_raw_mode(state: &mut PosixState) -> Result<(), Errno> {
     Ok(())
 }
 
+/// Set the line mode at once.
+///
+/// A process that a shell continued in the background is stopped here until it is in the
+/// foreground again, and the call then reports an interruption.
+fn set_mode(input: &Stdin, mode: &Termios) -> Result<(), Errno> {
+    retry_on_intr(|| tcsetattr(input, OptionalActions::Now, mode))
+}
+
 /// Restore the saved terminal mode and discard unread input.
 ///
 /// `TCSAFLUSH` also waits for queued output to drain, which never ends on a
@@ -514,7 +522,7 @@ fn leave_raw_mode(state: &mut PosixState) -> Result<(), Errno> {
 /// input queue is flushed, so flushing first would leave the restored mode
 /// differing from the saved one.
 fn restore_termios(input: &Stdin, original: &Termios) -> Result<(), Errno> {
-    tcsetattr(input, OptionalActions::Now, original)?;
+    set_mode(input, original)?;
     // Best effort: leftover typeahead is not worth failing restoration for.
     #[expect(
         clippy::let_underscore_must_use,
