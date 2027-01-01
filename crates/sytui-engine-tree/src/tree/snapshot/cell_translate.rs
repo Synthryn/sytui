@@ -99,17 +99,13 @@ fn clip_of(
 
 /// The placements of `result` that a `translate` moves.
 pub(crate) fn cell_offsets(state: &EngineState, result: &LayoutResult) -> Vec<CellOffset> {
+    if !state.nodes.translates() {
+        return Vec::new();
+    }
     let node_of = |id: Option<u64>| {
         let id = NodeId::new(id?).ok()?;
         state.nodes.get(&id).map(|node| (id, node))
     };
-    let translated = result.placements.iter().any(|placement| {
-        node_of(placement.paint_source_id())
-            .is_some_and(|(_, node)| node.styles.contains_key("translate"))
-    });
-    if !translated {
-        return Vec::new();
-    }
     let mut moved = BTreeMap::<NodeId, Moved>::new();
     let mut offsets = Vec::new();
     for (index, placement) in result.placements.iter().enumerate() {

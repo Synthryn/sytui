@@ -1,6 +1,5 @@
 import type { ReactElement } from "react";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { Button, Input } from "../src/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
 const COLUMNS = 30;
@@ -47,19 +46,29 @@ function changed(page: Page, below: (limit: number) => number, id: number): Page
   return { ...page, covered: !page.covered };
 }
 
-/** Every box tells `seen` when the pointer moves over it. */
-function view(page: Page, seen: (name: string) => void): ReactElement {
+/**
+ * Every box tells `seen` when the pointer moves over it. The list mounts at row `mountedAt`. Plain
+ * elements: a component that shows the pointer over it makes the host build all regions again, which
+ * hides a wrong one from every later question.
+ */
+function view(page: Page, seen: (name: string) => void, mountedAt = 0): ReactElement {
+  const offset = { offsetRow: mountedAt };
   const on = (name: string) => ({ onPointerMove: () => seen(name) });
   return (
     <div className="relative flex h-full w-full flex-col">
-      <div className="h-24 flex-none overflow-y-auto" data-testid="list" {...on("list")}>
+      <div
+        className="h-24 flex-none overflow-y-auto"
+        data-testid="list"
+        {...offset}
+        {...on("list")}
+      >
         {page.rows.map((row) => (
           <div key={row.id} className="flex flex-none flex-row" {...on(`row ${row.id}`)}>
             <div {...on(`field ${row.id}`)}>
-              <Input aria-label={`field ${row.id}`} value={row.typed} />
+              <input aria-label={`field ${row.id}`} className="h-3 w-12 border" value={row.typed} />
             </div>
             <div {...on(`button ${row.id}`)}>
-              <Button size="small">{row.label}</Button>
+              <button hitSlop={48}>{row.label}</button>
             </div>
           </div>
         ))}
@@ -109,9 +118,9 @@ describe("hit regions of a page that changed a little", () => {
       await used.rerender(view(page, note));
       await scrollTo(used, page.offset);
     }
-    const afresh = await render(view(page, note), { columns: COLUMNS, rows: ROWS });
+    // Mounted where it is looked at: scrolling there would change its regions the way under test.
+    const afresh = await render(view(page, note, page.offset), { columns: COLUMNS, rows: ROWS });
     onTestFinished(() => afresh.unmount());
-    await scrollTo(afresh, page.offset);
 
     expect(used.frame()).toBe(afresh.frame());
     const expected = await answers(afresh, seen);

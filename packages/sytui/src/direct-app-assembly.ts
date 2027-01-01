@@ -702,6 +702,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     focusedNode,
     defaultFocusTarget,
     pendingFocus: graph.pendingFocusTarget.bind(graph),
+    holdOffset: graph.holdOffset.bind(graph),
     testIdOf: (node) => testIdOf(graph.resolve(node)),
     sourceTextOf: (node) => sourceTextOf(graph, node),
     renderRoot,
