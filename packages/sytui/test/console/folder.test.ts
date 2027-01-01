@@ -15,6 +15,7 @@ import {
 import { createRequire } from "node:module";
 import { createServer, type Server } from "node:net";
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -205,6 +206,24 @@ describe.skipIf(process.platform === "win32")("the folder of running apps on Uni
         `${other}.json`,
         "notes.txt",
       ].toSorted(),
+    );
+  });
+
+  it("is rid of the socket of an app that was killed before it gave it its name", async () => {
+    mkdirSync(place.folder, { mode: 0o700 });
+    const dead = deadPid();
+    leaveSocket(`${dead}.0123abcd`);
+    leaveSocket(`${process.ppid}.0123abcd`);
+    writeFileSync(path(`${dead}.4567abcd`), "no socket");
+    // Of an app in another container, whose process is not seen here.
+    const elsewhere = createServer().listen(path(`${dead}.89abcdef`));
+    servers.push(elsewhere);
+    await once(elsewhere, "listening");
+
+    expect(await findApps(place)).toEqual([]);
+
+    expect(readdirSync(place.folder).toSorted()).toEqual(
+      [`${process.ppid}.0123abcd`, `${dead}.4567abcd`, `${dead}.89abcdef`].toSorted(),
     );
   });
 

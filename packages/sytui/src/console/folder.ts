@@ -134,23 +134,25 @@ function pathOf({ folder }: UnixPlace, pid: number, kind: Kind): string {
 }
 
 /** Whether this user's own socket or file is there; a link, or anything else, is not. */
-function isOwn(place: UnixPlace, pid: number, kind: Kind): boolean {
-  const found = place.look(pathOf(place, pid, kind));
+function isOwn(place: UnixPlace, path: string, kind: Kind): boolean {
+  const found = place.look(path);
   return found?.kind === KINDS[kind] && found.uid === place.uid;
 }
 
-/** Removes them from the folder of this identity only: one put in its place since is not touched. */
 function removeOwn(place: UnixPlace, pid: number, identity: string): void {
   for (const kind of ["sock", "json"] as const) {
-    try {
-      const folder = place.look(place.folder);
-      if (folder?.kind !== "folder" || folder.identity !== identity) return;
-      if (folder.uid === place.uid && isOwn(place, pid, kind)) {
-        unlinkSync(pathOf(place, pid, kind));
-      }
-    } catch {
-      // Gone already, or no longer writable: the next start tries again.
-    }
+    removePath(place, pathOf(place, pid, kind), kind, identity);
+  }
+}
+
+/** Removes it from the folder of this identity only: one put in its place since is not touched. */
+function removePath(place: UnixPlace, path: string, kind: Kind, identity: string): void {
+  try {
+    const folder = place.look(place.folder);
+    if (folder?.kind !== "folder" || folder.identity !== identity) return;
+    if (folder.uid === place.uid && isOwn(place, path, kind)) unlinkSync(path);
+  } catch {
+    // Gone already, or no longer writable: the next start tries again.
   }
 }
 
@@ -164,8 +166,9 @@ export async function openEndpoint(
   const identity = makeFolder(place);
   const { pid } = app;
   // An earlier process had this number, or it lives in another container that shares the folder.
-  if (isOwn(place, pid, "sock") && (await isAnswered(place, pid))) {
-    throw new ConsoleFolderError(`another app uses ${pathOf(place, pid, "sock")}`);
+  const own = pathOf(place, pid, "sock");
+  if (isOwn(place, own, "sock") && (await isAnswered(own))) {
+    throw new ConsoleFolderError(`another app uses ${own}`);
   }
   removeOwn(place, pid, identity);
   for (const kind of ["sock", "json"] as const) {
@@ -225,21 +228,41 @@ export async function findApps(place: ConsolePlace): Promise<AppRecord[]> {
   if (place instanceof PipePlace) return await place.find();
   const identity = checkFolder(place);
   if (identity === null) return [];
+  const names = readdirSync(place.folder);
+  await removeUnnamed(place, names, identity);
   const pids = new Set(
-    readdirSync(place.folder).flatMap((name) => {
+    names.flatMap((name) => {
       const pid = /^([1-9]\d{0,9})\.(?:sock|json)$/u.exec(name)?.[1];
       return pid === undefined ? [] : [Number(pid)];
     }),
   );
   const found = await Promise.all(
     [...pids].map(async (pid) => {
-      if (isOwn(place, pid, "sock") && (await isAnswered(place, pid))) return readApp(place, pid);
+      const path = pathOf(place, pid, "sock");
+      if (isOwn(place, path, "sock") && (await isAnswered(path))) return readApp(place, pid);
       // A process that lives keeps its files: it may be starting, or have too many viewers waiting.
       if (!isAlive(pid)) removeOwn(place, pid, identity);
       return null;
     }),
   );
   return found.filter((app) => app !== null).toSorted(byStart);
+}
+
+/** Removes the sockets of apps that were killed before they gave them their name. */
+async function removeUnnamed(
+  place: UnixPlace,
+  names: readonly string[],
+  identity: string,
+): Promise<void> {
+  for (const name of names) {
+    const pid = /^([1-9]\d{0,9})\.[\da-f]{8}$/u.exec(name)?.[1];
+    if (pid === undefined || isAlive(Number(pid))) continue;
+    const path = join(place.folder, name);
+    // Its process can also live in another container that shares the folder.
+    if (isOwn(place, path, "sock") && !(await isAnswered(path))) {
+      removePath(place, path, "sock", identity);
+    }
+  }
 }
 
 /** Removes what dead apps left. */
@@ -255,7 +278,7 @@ export async function connectTo(
   timeoutMs: number,
 ): Promise<Socket> {
   if (place instanceof PipePlace) return await place.connect(pid, timeoutMs);
-  if (checkFolder(place) === null || !isOwn(place, pid, "sock")) {
+  if (checkFolder(place) === null || !isOwn(place, pathOf(place, pid, "sock"), "sock")) {
     throw new ConsoleFolderError(`the app with pid ${pid} is gone`);
   }
   const socket = connect({ path: pathOf(place, pid, "sock") });
@@ -265,9 +288,9 @@ export async function connectTo(
 }
 
 /** False only when nobody listens at the socket: that is a dead app, a stuck one is still there. */
-function isAnswered(place: UnixPlace, pid: number): Promise<boolean> {
+function isAnswered(path: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const probe = connect({ path: pathOf(place, pid, "sock") });
+    const probe = connect({ path });
     probe.once("connect", () => {
       resolve(true);
       probe.destroy();
