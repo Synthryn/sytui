@@ -15,6 +15,7 @@ import { lazyCommit } from "./react/direct/commit.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import type { SytuiRenderContext, SytuiRenderOutput } from "./facade-types.ts";
 import type { DirectFramePayload } from "./host-source.ts";
+import { planDirectOverlays, type DirectOverlays } from "./direct-overlay-plan.ts";
 import type { FrameProfiler } from "./profile/index.ts";
 
 export interface DirectFramePublisherOptions {
@@ -24,12 +25,26 @@ export interface DirectFramePublisherOptions {
   readonly onCommitted: ReactRootCommittedObserver | undefined;
   /** Present only when profiling: told each frame's encoded mutations. */
   readonly profiler?: FrameProfiler | undefined;
+  /** The overlays of the tree that is published. */
+  readonly overlays: () => DirectOverlays;
   /** Asks the host for another frame: mutations of an aborted frame wait for it. */
   readonly requestFrame: () => void;
 }
 
 function encodeOperations(operations: readonly SliceMutation[]): Uint8Array {
   return encodeSliceMutationCommit({ revision: SLICE_PROTOCOL_REVISION, operations });
+}
+
+/** Runs `work` now, and gives its result or its error to whoever asks. */
+function settled<Value>(work: () => Value): () => Value {
+  try {
+    const value = work();
+    return () => value;
+  } catch (cause: unknown) {
+    return () => {
+      throw cause;
+    };
+  }
 }
 
 function mergedDelta(
@@ -148,6 +163,7 @@ export class DirectFramePublisher {
       encoded,
       changed,
       submitted: false,
+      overlayPlan: settled(() => planDirectOverlays(this.#options.overlays())),
       restore: () => this.#restore(direct),
     };
     this.#operations.set(direct, operations);

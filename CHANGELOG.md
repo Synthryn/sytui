@@ -82,6 +82,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Running an app
 
 - An app ended by an error prints why and exits with status 1, also with `advanced.interrupts.enabled: false`. Check scripts that relied on ignored failures.
+- An app whose terminal can no longer be read prints why and exits with status 1. Before, it ended without a word and with status 0. `waitUntilExit()` still resolves, with the error in the receipt. A terminal that hangs up ends the app as before.
 - A second `run()` on a terminal that already has an app throws. Close the first app before starting another.
 - On the alternate screen, stdout writes are held and printed after the app leaves it. An app that writes its own escape codes needs `advanced.externalOutputMode: "passthrough"`, or `writeSequence` for OSC strings.
 - `screenMode: "main-screen"` is refused with a message before the terminal is touched. Use the alternate screen or `"split-footer"`.
@@ -308,6 +309,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A failed run releases the terminal and its log. After exit, `rerender` does nothing and `whenIdle` resolves; an async `app.interaction` dispatch that finishes after a close was asked rejects.
 - `process.exit()`, an immediate end, a crash or a kill leave the terminal usable: modes, cursor, background, keyboard flags, window title, margin and colour-scheme reports come back, no terminal answers reach the prompt, text written right before the exit is printed once, and refused progress is not cleared.
 - `console.log`, warnings and crash reports no longer paint over the page or vanish with it; after a crash, stderr that goes to the terminal is printed (held `console.log` output is lost then).
+- A dialog that opens or closes while the window changes size, or Ctrl+Z followed by `bg`, no longer ends the app.
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
 - A signal that ends an app whose close takes too long puts the shell's own line mode back.
@@ -330,6 +332,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Ctrl+Z while several page changes wait for the terminal no longer ends the app.
 - A flood of keys into a text field no longer ends the app with `commit bytes … exceed limit`. Between two frames only the last text and the last value of a property are kept.
 - Pasting more than 4 MiB into a busy app no longer ends it. The app stops reading until it has caught up, so nothing of the paste is lost.
+- An app stopped from outside (`kill -STOP`) hears keys again and repaints after `fg`. Before, only Ctrl+C reached it.
 - A window resize at the moment `withTerminal` lends the terminal no longer ends the app.
 - A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
 

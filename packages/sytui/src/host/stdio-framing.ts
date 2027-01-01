@@ -27,9 +27,12 @@ import { mayInterrupt } from "./interrupt-key.ts";
 // and a slow frame can let hundreds pile up. The byte bound is the memory bound; this one only
 // stops a flood of empty-handed reads.
 const MAX_QUEUED_READS = 16_384;
-/** From this share of either bound on, the input is not read; below the second one it is again. */
-const HOLD_INPUT_AT = 0.75;
-const READ_INPUT_AT = 0.5;
+/**
+ * From this share of either bound on, the input is not read; below the second one it is again. Both
+ * are high: a Ctrl+C that is not read yet cannot hurry the app.
+ */
+const HOLD_INPUT_AT = 0.95;
+const READ_INPUT_AT = 0.85;
 // Below the native admission bound even at one event per byte. Counts only bytes that can hold
 // events: a run of text is one event however long, and a paste is one once it ends.
 const MAX_MERGED_READ_BYTES = 4_096;
@@ -119,9 +122,11 @@ export class StdioInputFraming {
 
   /**
    * Whether a chunk that waits looks as if it held a Ctrl+C. One inside a paste counts too: this
-   * only says that the app should catch up, not that the key was pressed.
+   * only says that the app should catch up, not that the key was pressed. So does input that is
+   * held: nobody knows what the terminal still has.
    */
   get interruptWaiting(): boolean {
+    if (this.#inputHeld) return true;
     return this.#queuedReads.some((read) => read.outcome === "input" && mayInterrupt(read.input));
   }
 

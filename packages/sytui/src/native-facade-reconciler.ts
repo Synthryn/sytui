@@ -1,5 +1,4 @@
 import { cloneNativeCommitContext } from "./host/native-input-publication-private.ts";
-import { planDirectOverlays } from "./direct-overlay-plan.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import { DirectContextCache } from "./direct-style-states.ts";
 import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
@@ -117,7 +116,7 @@ function reconcileDirectFrame<State>(
   if (preparedRoot === null || frame === undefined || artifacts === undefined) return null;
   const viewport = preparedRoot.viewport ?? options.committedViewport;
   // An overlay that cannot be placed throws, and the frame stays unsubmitted.
-  const plan = planDirectOverlays(host.overlays());
+  const plan = frame.overlayPlan();
   const changed = !frame.submitted && frame.changed;
   const bytes = frame.submitted ? host.emptyCommit() : frame.encoded;
   frame.submitted = true;

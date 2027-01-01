@@ -78,6 +78,19 @@ function defaultJobControlStop(): void {
   process.kill(0, "SIGSTOP");
 }
 
+/** Runs `listener` whenever the process is continued, until the app closes. */
+export function onContinue(
+  { source }: JobControlOptions,
+  closed: AbortSignal,
+  listener: () => void,
+): void {
+  if (source === undefined || closed.aborted) return;
+  source.on("SIGCONT", listener);
+  closed.addEventListener("abort", () => source.removeListener("SIGCONT", listener), {
+    once: true,
+  });
+}
+
 /** Call as Ctrl+Z arrives, ahead of the handlers that may answer it with `SytuiApp.suspend`. */
 export function noteSuspendKey({ requests }: JobControlOptions): void {
   if (requests !== undefined) requests.beforeKey = requests.made;

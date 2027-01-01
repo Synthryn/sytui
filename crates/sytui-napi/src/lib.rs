@@ -127,6 +127,16 @@ pub fn restore_console() -> napi::Result<()> {
     core::restore_console().map_err(Into::into)
 }
 
+/// Turns raw mode on again if a session holds it and a shell turned it off; tells whether.
+///
+/// # Errors
+///
+/// Returns a binding error naming what the terminal refused.
+#[napi(catch_unwind)]
+pub fn reclaim_console() -> napi::Result<bool> {
+    core::reclaim_console().map_err(Into::into)
+}
+
 /// Parses Markdown into its top-level block tree with UTF-16 source offsets.
 ///
 /// # Errors

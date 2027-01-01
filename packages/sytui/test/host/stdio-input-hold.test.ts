@@ -50,6 +50,27 @@ describe("stdio input of a busy app", () => {
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
+  it("lets the app catch up while it is held, as a Ctrl+C that is read would", async () => {
+    const typing = new Typing();
+    const handle = createStdioTerminalHandle({
+      input: typing.input,
+      output: new FakeOutput(),
+      rawMode: false,
+    });
+    expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    typing.push(1);
+    typing.send(CHUNK);
+    expect(handle.interruptWaiting()).toBe(false);
+
+    typing.push((MAX_QUEUED_INPUT_BYTES * 2) / MAX_INPUT_CHUNK_BYTES);
+    typing.send(CHUNK);
+    expect(handle.interruptWaiting()).toBe(true);
+
+    while (typing.input.paused) await handle.read();
+    expect(handle.interruptWaiting()).toBe(false);
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
   it("is held by the number of keys too", async () => {
     const typing = new Typing();
     const handle = createStdioTerminalHandle({

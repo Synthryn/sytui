@@ -530,6 +530,7 @@ export class StdioLifecycle {
 
   #failAndClose(reason: string): void {
     if (this.#state !== "open") return;
+    logEvent("warn", "terminal.failed", { reason });
     this.#framing.fail(reason);
     void this.#closeInternal();
   }
