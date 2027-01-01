@@ -21,6 +21,7 @@ import {
   type QueuedInput,
   type QueuedRead,
 } from "./stdio-utils.ts";
+import { InputIntake } from "./input-intake.ts";
 import { InputSilence } from "./input-silence.ts";
 import { InterruptOvertaking } from "./interrupt-overtake.ts";
 import type { StdioHandleState } from "./stdio-lifecycle.ts";
@@ -45,6 +46,8 @@ const MIN_MERGED_READ_BYTES = 64;
  * a Ctrl+C that is overdue does not wait for the end of a long one.
  */
 const READ_HANDLING_BUDGET_MS = 100;
+/** So often an app whose input is held still shows a frame: the held input may never end. */
+const HELD_FRAME_MS = 250;
 const ESCAPE = 0x1b;
 const PASTE_START = Buffer.from("\u001b[200~");
 const PASTE_END = Buffer.from("\u001b[201~");
@@ -118,6 +121,11 @@ export class StdioInputFraming {
   /** The read the app is handling: since when, and its bytes that can hold events. */
   #handling: { readonly since: number; readonly bytes: number } | null = null;
   readonly #overtaking = new InterruptOvertaking();
+  readonly #intake = new InputIntake();
+  /** When the app got its last input. */
+  #handedOutAt: number | undefined;
+  /** When the last frame was done. */
+  #drawnAt: number | undefined;
   /** Older input still waits behind a Ctrl+C that was handed out. */
   #overtaken = false;
 
@@ -138,11 +146,16 @@ export class StdioInputFraming {
   /**
    * Whether a chunk that waits looks as if it held a Ctrl+C. One inside a paste counts too: this
    * only says that the app should catch up, not that the key was pressed. So does input that is
-   * held: nobody knows what the terminal still has.
+   * held, as nobody knows what the terminal still has, except when a frame is due.
    */
   get interruptWaiting(): boolean {
-    if (this.#inputHeld) return true;
+    if (this.#inputHeld && !this.#frameDue()) return true;
     return this.#queuedReads.some((read) => read.outcome === "input" && mayInterrupt(read.input));
+  }
+
+  #frameDue(): boolean {
+    const now = this.#arrivalTime();
+    return now !== undefined && this.#drawnAt !== undefined && now - this.#drawnAt >= HELD_FRAME_MS;
   }
 
   waiting(): StdioWaitingInput {
@@ -163,6 +176,16 @@ export class StdioInputFraming {
   /** Preserve a pre-open stream failure without resolving or clearing reads. */
   recordFailure(reason: string): void {
     this.#queueFailure ??= reason;
+  }
+
+  /** To wait for before the next read, or null if the terminal has nothing more for a busy app. */
+  takeIn(): Promise<void> | null {
+    if (this.#queuedReads.length === 0 || !this.#intake.due) return null;
+    // This time is not the app's.
+    this.#fitMergeLimit();
+    const now = this.#arrivalTime();
+    const since = this.#handedOutAt;
+    return this.#intake.run(now === undefined || since === undefined ? 0 : now - since);
   }
 
   read(state: StdioHandleState): Promise<NodeTerminalHandleReadResult> {
@@ -201,6 +224,7 @@ export class StdioInputFraming {
       }
       this.#overtaking.handedOut(input);
       const since = this.#arrivalTime();
+      this.#handedOutAt = since;
       // The time that text takes says nothing about the events beside it.
       if (since !== undefined && eventBytes === input.byteLength) {
         this.#handling = { since, bytes: eventBytes };
@@ -231,7 +255,8 @@ export class StdioInputFraming {
 
   /** A frame is done: the read handed out ahead of it is only handled from now on. */
   frameDrawn(): void {
-    const now = this.#handling === null ? undefined : this.#arrivalTime();
+    const now = this.#arrivalTime();
+    this.#drawnAt = now;
     if (this.#handling !== null && now !== undefined) {
       this.#handling = { ...this.#handling, since: now };
     }
@@ -423,9 +448,12 @@ export class StdioInputFraming {
     );
     const admitted = admittedInput(input, arrivalRanges, retainedBytes);
     if (admitted === null) return;
+    // Text is read faster than it is pasted: a wait for more would only cost frames.
+    if (!isPlainText(admitted.input)) this.#intake.arrived(retainedBytes);
     const pending = this.#pendingReads.shift();
     if (pending !== undefined) {
       this.#overtaking.handedOut(admitted.input);
+      this.#handedOutAt = arrivedAtMs;
       pending(Object.freeze({ outcome: "input", input: admitted.input }));
       if (!isInputRemainderEmpty(admitted.remainder)) {
         const continuation = admittedInput(
