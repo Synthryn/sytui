@@ -322,6 +322,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A window resize no longer ends the app with `getWindowSize ENOTTY` when Node cannot read the size of its stderr or stdout.
 - Ctrl+Z while several page changes wait for the terminal no longer ends the app.
 - A flood of keys into a text field no longer ends the app with `commit bytes … exceed limit`. Between two frames only the last text and the last value of a property are kept.
+- A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
 
 #### Split footer and inline mode
 
