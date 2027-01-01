@@ -12,7 +12,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Layout follows the browser more closely: inline elements share lines, fixed sizes shrink, breakpoints and `ch` changed. Check your screens.
 - A string `className` now adds to a component's classes, and the sizes are `small`, `default`, `large` and `icon`.
 - Some keys and key bindings are named differently, and faulty keymaps and `run()` options are refused.
-- New: many components, `sytui test`, a lint plugin, a linear mode for screen readers, `layout: "pixels"` and picture tests.
+- New: many components, `sytui test`, `sytui console` and an inspector for running apps, a lint plugin, a linear mode for screen readers, `layout: "pixels"` and picture tests.
 - `sytui dev` keeps state across saves and stays up after errors.
 - Many fixes to split footers, tmux, forms, tables, overlays and text in other scripts.
 
@@ -191,6 +191,8 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Testing, tools, packages and documentation
 
 - `npx @synthryn/sytui-showcase` starts the component showcase without a checkout. It is published with every release and nightly; an unsupported Node version gets a message that names the supported ones.
+- `sytui console` reads a running app from a second terminal: what it printed and logged. `sytui inspect` lists its elements with their text, place and styles, `sytui screen` shows what stands on the screen, `sytui frames` how long its frames took, and `sytui apps` which apps can be asked. They only read, and answer only the user the app runs as. An app under `sytui dev` can be asked, any other with `SYTUI_CONSOLE=1`; `--no-console` turns it off.
+- `shift+f12` in such an app opens a panel that marks the element under the pointer or with the focus and shows its styles and the classes they come from.
 - `sytui test` bundles and runs TypeScript tests, and `sytui editor-css` writes a stylesheet for Tailwind class completion.
 - `@synthryn/sytui/lint`, a plugin for oxlint and ESLint with class, focus, keymap and component rules.
 - `sytui starter --template chat|logs|settings` writes a tested example app, and new projects get `dev`, `lint` and `check` scripts, agent notes and the SyTUI skill.
