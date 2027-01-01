@@ -380,25 +380,39 @@ function writeStarterFile(directory: string, file: StarterFile): void {
   fs.writeFileSync(output, file.contents, { encoding: "utf8", flag: "wx" });
 }
 
-/** A file the package ships outside `dist`, read from the built module or from the source tree. */
-function shipped(path: string): string | undefined {
-  const url = [`../${path}`, `../../../${path}`]
+/** What the package ships outside `dist`, found from the built module or from the source tree. */
+function shippedUrl(path: string): URL | undefined {
+  return [`../${path}`, `../../../${path}`]
     .map((candidate) => new URL(candidate, import.meta.url))
     .find((candidate) => fs.existsSync(candidate));
+}
+
+function shipped(path: string): string | undefined {
+  const url = shippedUrl(path);
   return url === undefined ? undefined : fs.readFileSync(url, "utf8");
 }
 
-/** The package's instructions for coding agents, copied into the project. */
+/**
+ * The package's instructions for coding agents, copied into the project: `AGENTS.md` to its root,
+ * the rest of the skill's folder to where agents look for skills.
+ */
 function agentFiles(): readonly StarterFile[] {
   const notes = shipped("skills/sytui/AGENTS.md");
-  const skill = shipped("skills/sytui/SKILL.md");
-  return notes === undefined || skill === undefined
-    ? []
-    : [
-        { path: "AGENTS.md", contents: notes },
-        { path: "CLAUDE.md", contents: "@AGENTS.md\n" },
-        { path: ".claude/skills/sytui/SKILL.md", contents: skill },
-      ];
+  const folder = shippedUrl("skills/sytui/");
+  if (notes === undefined || folder === undefined) return [];
+  const pages = fs
+    .readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .map((name) => name.replaceAll(sep, "/"))
+    .filter((name) => name.endsWith(".md") && name !== "AGENTS.md")
+    .toSorted();
+  return [
+    { path: "AGENTS.md", contents: notes },
+    { path: "CLAUDE.md", contents: "@AGENTS.md\n" },
+    ...pages.map((name) => ({
+      path: `.claude/skills/sytui/${name}`,
+      contents: fs.readFileSync(new URL(name, folder), "utf8"),
+    })),
+  ];
 }
 
 /** The app of a template: the tested example of that name, with imports as `tsc` emits them. */
@@ -426,7 +440,6 @@ function lintConfig(): string {
   const warnings = [
     "inert-class",
     "flex-needs-flex",
-    "text-in-one-line",
     "no-inert-tag",
     "use-component",
     "no-control-height",

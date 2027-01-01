@@ -159,7 +159,10 @@ export function writeAgentFiles(siteDir, sections, pages, under = "") {
     writeFileSync(join(siteDir, path), text);
   };
   for (const [path, text] of Object.entries(pages)) put(`${under}${path}`, text);
-  put(SKILL, readFileSync(join(ROOT, SKILL), "utf8"));
+  cpSync(join(ROOT, dirname(SKILL)), join(siteDir, dirname(SKILL)), {
+    recursive: true,
+    filter: (path) => !path.endsWith(".DS_Store"),
+  });
   put("llms.txt", llmsTxt(sections, pages, under));
 }
 
