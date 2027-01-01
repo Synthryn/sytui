@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { PlacementList, geometryOf } from "../src/host/placement-list.ts";
+import { patchStep } from "../src/runtime/array-patch.ts";
 import { createAccessibilitySnapshot } from "../src/core/accessibility.ts";
 import type {
   InputInteractionArtifactSnapshot,
@@ -9,8 +10,6 @@ import type {
   NativeTargetBinding,
 } from "../src/host/index.ts";
 import { nativeEvidence } from "../src/native-input-boundary.ts";
-
-const NODES = 8;
 
 type ArtifactTarget = InputInteractionArtifactSnapshot["targets"][number];
 
@@ -112,6 +111,24 @@ interface Slot {
   hitRegion: NativeGeometryHitRegion;
   layer: ArtifactTarget["layer"];
   artifact: ArtifactTarget;
+  /** Its target has no placement and no region, as that of a node that is not laid out. */
+  unplaced: boolean;
+}
+
+interface SequenceOptions {
+  readonly nodes: number;
+  /** How much rarer than in the basic sequence a node changes. */
+  readonly calm: number;
+  /** Nothing can change a frozen record, so evidence may keep what it derived from it. */
+  readonly frozen: boolean;
+}
+
+function deepFreeze<Value>(value: Value): Value {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
 }
 
 function outcome<Value>(run: () => Value): { value: Value } | { error: string } {
@@ -122,16 +139,26 @@ function outcome<Value>(run: () => Value): { value: Value } | { error: string } 
   }
 }
 
-function runSequences() {
+function runSequences({ nodes, calm, frozen }: SequenceOptions) {
+  const keep = frozen ? deepFreeze : <Value>(value: Value): Value => value;
   let reused = 0;
-  const pairs: [unknown, unknown][] = [];
+  const inputs: Parameters<typeof nativeEvidence>[] = [];
   for (let seed = 1; seed <= 60; seed += 1) {
     const next = random(seed);
+    const known = new Map<string, NativeTargetBinding>();
+    const bindingOf = (node: number, generation: string): NativeTargetBinding => {
+      const key = `${node}/${generation}`;
+      const binding =
+        known.get(key) ??
+        keep({ publicNode: String(node), nativeNode: String(100 + node), generation });
+      if (frozen) known.set(key, binding);
+      return binding;
+    };
     const slots = new Map<number, Slot>();
     for (let step = 1; step <= 30; step += 1) {
-      for (let node = 1; node <= NODES; node += 1) {
+      for (let node = 1; node <= nodes; node += 1) {
         const slot = slots.get(node);
-        const roll = next();
+        const roll = step === 1 ? next() : next() * calm;
         if (slot === undefined) {
           if (roll < 0.7) {
             slots.set(node, {
@@ -141,6 +168,7 @@ function runSequences() {
               hitRegion: hitRegion(node, 1, node),
               layer: "content",
               artifact: artifactTarget(BigInt(node), "content"),
+              unplaced: false,
             });
           }
         } else if (roll < 0.1) {
@@ -159,11 +187,15 @@ function runSequences() {
         } else if (roll < 0.6) {
           slot.layer = slot.layer === "content" ? "modal" : "content";
           slot.artifact = artifactTarget(BigInt(node), slot.layer);
+        } else if (frozen && roll < 0.8) {
+          slot.unplaced = !slot.unplaced;
         } else {
           reused += 1;
         }
       }
-      const live = [...slots.entries()];
+      // Nodes in the order of their numbers: a new one comes between those that stay.
+      const live = [...slots.entries()].toSorted(([a], [b]) => a - b);
+      const placed = live.filter(([, slot]) => !slot.unplaced);
       const commit: NativeCommitEvidence = {
         acknowledged: true,
         transaction: String(step),
@@ -172,41 +204,43 @@ function runSequences() {
         rootEpoch: "2",
         viewport: { columns: 80, rows: 24 },
       };
-      const artifacts = { ...baseArtifacts(), targets: live.map(([, slot]) => slot.artifact) };
+      const artifacts = {
+        ...baseArtifacts(),
+        targets: live.map(([, slot]) => keep(slot.artifact)),
+      };
       const bindings: NativeTargetBinding[] = live
         .filter(([node]) => node % 2 === 0)
-        .map(([node, slot]) => ({
-          publicNode: String(node),
-          nativeNode: String(100 + node),
-          generation: String(slot.generation),
-        }));
+        .map(([node, slot]) => bindingOf(node, String(slot.generation)));
       const geometry = {
         geometryHash: String(step),
         witness: witnessFor(commit),
-        placements: live.map(([, slot]) => slot.placement),
-        hitRegions: live.map(([, slot]) => slot.hitRegion),
+        placements: placed.map(([, slot]) => keep(slot.placement)),
+        hitRegions: placed.map(([, slot]) => keep(slot.hitRegion)),
       };
-      const cached = outcome(() => nativeEvidence(commit, artifacts, geometry, bindings));
-      const fresh = outcome(() =>
-        nativeEvidence(
-          structuredClone(commit),
-          structuredClone(artifacts),
-          structuredClone(geometry),
-          structuredClone(bindings),
-        ),
-      );
-      pairs.push([cached, fresh]);
+      inputs.push([commit, artifacts, geometry, bindings]);
     }
   }
+  // The cache holds one entry, so the warm pass runs alone before the cold copies.
+  const warm = inputs.map((input) => outcome(() => nativeEvidence(...input)));
+  const cold = inputs.map((input) => outcome(() => nativeEvidence(...structuredClone(input))));
+  const patched = warm.filter(
+    (entry) => "value" in entry && patchStep(entry.value.targets) !== undefined,
+  ).length;
   // The property is vacuous unless entries were actually kept between commits.
-  return { reused, pairs };
+  return { reused, patched, warm, cold };
 }
 
 describe("native input boundary reuse", () => {
   it("returns the same evidence from reused objects as from fresh ones over random commits", () => {
-    const { reused, pairs } = runSequences();
-    expect(pairs.map(([cached]) => cached)).toEqual(pairs.map(([, fresh]) => fresh));
+    const { reused, warm, cold } = runSequences({ nodes: 8, calm: 1, frozen: false });
+    expect(warm).toEqual(cold);
     expect(reused).toBeGreaterThan(500);
+  });
+
+  it("derives only what came, went or changed between commits, and the same as from fresh ones", () => {
+    const { patched, warm, cold } = runSequences({ nodes: 60, calm: 20, frozen: true });
+    expect(warm).toEqual(cold);
+    expect(patched).toBeGreaterThan(500);
   });
 });
 
@@ -315,7 +349,9 @@ describe("native input boundary record reuse", () => {
   it("binds a scroll without building the placements it moved", () => {
     const input = scene();
     const list = PlacementList.of(input.placements);
-    const moved = list.revised([{ start: 1, count: 2, columns: 0, rows: -3 }], new Map());
+    const moved = list.revised([{ start: 1, count: 2, columns: 0, rows: -3 }], {
+      replaced: new Map(),
+    });
     const show = (placements: PlacementList) => {
       step += 1;
       const commit: NativeCommitEvidence = {

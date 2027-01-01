@@ -1,13 +1,14 @@
-import type { PositionIndex } from "./incremental-index.ts";
 import type { NativeGeometryPlacement, NativeGeometryWitness } from "./native-geometry-model.ts";
+
+type PlacementsByNode = Iterable<readonly [string, NativeGeometryPlacement]> & {
+  get(node: string): NativeGeometryPlacement | undefined;
+};
 
 /**
  * Nodes out of view only because a scroll owner clipped them. They stay focusable: the native
  * commit that follows a focus change scrolls the owner to reveal the focused node.
  */
-export function scrollRevealableNodeIds(
-  placements: PositionIndex<NativeGeometryPlacement, string>,
-): ReadonlySet<string> {
+export function scrollRevealableNodeIds(placements: PlacementsByNode): ReadonlySet<string> {
   const revealable = new Set<string>();
   const lifted = new Map<string, boolean>();
   for (const [node, placement] of placements) {
@@ -42,7 +43,7 @@ export function isOffScreen(
 
 export function isScrollRevealable(
   placement: NativeGeometryPlacement,
-  placements: PositionIndex<NativeGeometryPlacement, string>,
+  placements: PlacementsByNode,
 ): boolean {
   return (
     !placement.visible &&
@@ -58,7 +59,7 @@ export function isScrollRevealable(
  */
 function hasVisibleScrollableAncestor(
   ownerId: string,
-  placements: PositionIndex<NativeGeometryPlacement, string>,
+  placements: PlacementsByNode,
   lifted: Map<string, boolean>,
 ): boolean {
   const chain: string[] = [];

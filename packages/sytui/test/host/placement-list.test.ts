@@ -3,11 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { shiftPlacement } from "../../src/host/geometry-translation.ts";
 import type { NativeGeometryPlacement } from "../../src/host/native-geometry-model.ts";
 import { PlacementList, geometryOf, placementsOf } from "../../src/host/placement-list.ts";
-import {
-  patchShifts,
-  rewrittenPositions,
-  type PositionShift,
-} from "../../src/runtime/array-patch.ts";
+import { patchShifts, type PositionShift } from "../../src/runtime/array-patch.ts";
+import { listEdit } from "../../src/runtime/list-edit.ts";
 
 vi.mock(import("../../src/host/geometry-translation.ts"), async (original) => {
   const actual = await original();
@@ -58,20 +55,41 @@ function randomRuns(next: () => number, length: number) {
   });
 }
 
-/** `placements` with every one of `runs` moved at once, and then `replaced` put in place. */
+interface Entry {
+  readonly placement: NativeGeometryPlacement;
+  /** The run that moved it, or how it came into the list. */
+  readonly from: PositionShift | "stays" | "replaced" | "added";
+}
+
+/** `placements` with every one of `runs` moved at once, and then the others put in, out and behind. */
 function movedEagerly(
   placements: readonly NativeGeometryPlacement[],
   runs: readonly PositionShift[],
   replaced: ReadonlyMap<number, NativeGeometryPlacement>,
-): readonly NativeGeometryPlacement[] {
-  return placements.map((entry, position) => {
+  removed: readonly number[],
+  added: readonly NativeGeometryPlacement[],
+): readonly Entry[] {
+  const kept = placements.flatMap((entry, position): Entry[] => {
+    if (removed.includes(position)) return [];
+    const replacement = replaced.get(position);
+    if (replacement !== undefined) return [{ placement: replacement, from: "replaced" }];
     const run = runs.find(({ start, count }) => position >= start && position < start + count);
-    return (
-      replaced.get(position) ??
-      (run === undefined ? entry : shiftPlacement(entry, run.columns, run.rows))
-    );
+    return [
+      run === undefined
+        ? { placement: entry, from: "stays" }
+        : { placement: shiftPlacement(entry, run.columns, run.rows), from: run },
+    ];
   });
+  return [...kept, ...added.map((entry): Entry => ({ placement: entry, from: "added" }))];
 }
+
+const shiftedPositions = (next: PlacementList, base: PlacementList): readonly number[] =>
+  (patchShifts(next, base) ?? []).flatMap(({ start, count }) =>
+    Array.from({ length: count }, (_, at) => start + at),
+  );
+
+const positionsOf = (entries: readonly Entry[], ...from: readonly Entry["from"][]) =>
+  entries.flatMap((entry, at) => (from.includes(entry.from) ? [at] : []));
 
 describe("PlacementList", () => {
   afterEach(() => vi.mocked(shiftPlacement).mockClear());
@@ -86,29 +104,39 @@ describe("PlacementList", () => {
       () => expect(list.toArray()).toEqual(eager),
     ];
     for (let step = 0; step < 2_000; step += 1) {
-      const runs = randomRuns(next, 60);
+      const runs = randomRuns(next, list.length);
+      const some = (most: number) =>
+        Array.from({ length: Math.floor(next() * most) }, () => Math.floor(next() * list.length));
+      // Every other step only moves and replaces, as a scroll does.
+      const removed = [...new Set(some(4 * (step % 2)))].toSorted((a, b) => a - b);
+      const added = some(4 * (step % 2)).map((position) => placement(position, step));
       const replaced = new Map(
-        Array.from({ length: Math.floor(next() * 4) }, () => {
-          const position = Math.floor(next() * 60);
-          return [position, placement(position, step)] as const;
-        }),
+        some(4)
+          .filter((position) => !removed.includes(position))
+          .map((position) => [position, placement(position, step)] as const),
       );
       const before = list;
-      list = list.revised(runs, replaced);
-      eager = movedEagerly(eager, runs, replaced);
+      list = list.revised(runs, { replaced, removed, added });
+      const entries = movedEagerly(eager, runs, replaced, removed, added);
+      eager = entries.map((entry) => entry.placement);
       read[Math.floor(next() * 3)]?.();
-      expect(patchShifts(list, before)).toEqual(runs);
-      expect(rewrittenPositions(list, before)).toEqual(
-        [...replaced.keys()].toSorted((a, b) => a - b),
-      );
+      expect(
+        shiftedPositions(list, before).filter((at) => entries[at]?.from !== "replaced"),
+      ).toEqual(positionsOf(entries, ...runs));
+      expect(listEdit(list, before, true)).toEqual({
+        gone: [...replaced.keys(), ...removed].toSorted((a, b) => a - b),
+        fresh: positionsOf(entries, "replaced", "added"),
+      });
     }
-    expect(Array.from({ length: 60 }, (_, at) => list.at(at))).toEqual(eager);
+    expect(Array.from({ length: list.length }, (_, at) => list.at(at))).toEqual(eager);
   });
 
   it("builds only the moved placements somebody reads, each once", () => {
     let list = PlacementList.of(column(10_000));
     for (let step = 0; step < 50; step += 1) {
-      list = list.revised([{ start: 10, count: 9_990, columns: 0, rows: -1 }], new Map());
+      list = list.revised([{ start: 10, count: 9_990, columns: 0, rows: -1 }], {
+        replaced: new Map(),
+      });
     }
     expect(shiftPlacement).not.toHaveBeenCalled();
     expect(list.at(9_000)?.rect.row).toBe(8_950);
@@ -119,10 +147,10 @@ describe("PlacementList", () => {
   it("keeps a placement the same object while it stays where it is", () => {
     const moved = PlacementList.of(column(20)).revised(
       [{ start: 0, count: 20, columns: 0, rows: 2 }],
-      new Map(),
+      { replaced: new Map() },
     );
     const seen = moved.at(5);
-    const replaced = moved.revised([], new Map([[6, placement(6, 40)]]));
+    const replaced = moved.revised([], { replaced: new Map([[6, placement(6, 40)]]) });
     expect(replaced.at(5)).toBe(seen);
     expect(replaced.toArray()[5]).toBe(seen);
     expect(moved.toArray()[5]).toBe(seen);
@@ -132,7 +160,7 @@ describe("PlacementList", () => {
   it("is found from a geometry without building its placements", () => {
     const moved = PlacementList.of(column(20)).revised(
       [{ start: 0, count: 20, columns: 0, rows: 2 }],
-      new Map(),
+      { replaced: new Map() },
     );
     const witness = {
       transaction: "1",

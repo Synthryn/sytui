@@ -1,4 +1,5 @@
-import { patchStep, type Entries } from "../runtime/array-patch.ts";
+import type { Entries } from "../runtime/array-patch.ts";
+import { comparedEdit, keptRuns, listEdit, recordedEdit } from "../runtime/list-edit.ts";
 
 /**
  * A `Map` index of an immutable array, derived from the index of the array it replaces at the cost
@@ -38,74 +39,23 @@ export function incrementalIndex<Item extends object, Key, Value>(
     return { items, map, unique };
   };
 
-  /** `items` as the patch recorded for it replaced and moved the entries of `from`, or `undefined`. */
-  const derivePatched = (
-    from: Held<Item, Key, Value>,
-    items: readonly Item[],
-  ): Held<Item, Key, Value> | undefined => {
-    const patch = patchStep(items);
+  const derive = (from: Held<Item, Key, Value>, items: readonly Item[]): Held<Item, Key, Value> => {
     const before = from.items;
-    if (patch?.base !== before || !from.unique || before.length !== items.length) return undefined;
+    const edit = from.unique ? listEdit(items, before) : undefined;
+    if (edit === undefined) return scratch(items);
+    const map = from.map;
     // From here the previous array's map is edited: it no longer indexes that array.
     built.delete(before);
-    const map = from.map;
-    for (const position of patch.changed) {
+    for (const position of edit.gone) {
       const gone = before[position];
       if (gone !== undefined) map.delete(keyOf(gone));
     }
-    // A run moves entries by their position only: each keeps its key and swaps its value.
-    for (const { start, count } of patch.shifts) {
-      for (let position = start; position < start + count; position += 1) {
-        const item = items[position];
-        if (item !== undefined) map.set(keyOf(item), valueOf(item));
-      }
-    }
-    for (const position of patch.changed) {
+    for (const position of edit.fresh) {
       const item = items[position];
       if (item === undefined) continue;
       const key = keyOf(item);
       // A key that is already indexed repeats: only a fresh index orders the records.
       if (map.has(key)) return scratch(items);
-      map.set(key, valueOf(item));
-    }
-    return { items, map, unique: true };
-  };
-
-  const derive = (from: Held<Item, Key, Value>, items: readonly Item[]): Held<Item, Key, Value> => {
-    const patched = derivePatched(from, items);
-    if (patched !== undefined) return patched;
-    const before = from.items;
-    const shared = Math.min(before.length, items.length);
-    let head = 0;
-    while (head < shared && before[head] === items[head]) head += 1;
-    let tail = 0;
-    while (
-      tail < shared - head &&
-      before[before.length - 1 - tail] === items[items.length - 1 - tail]
-    ) {
-      tail += 1;
-    }
-    const removed = before.length - head - tail;
-    const added = items.length - head - tail;
-    // Past half of the records the edit costs more than a fresh index.
-    if (!from.unique || (removed + added) * 2 > items.length + before.length) {
-      return scratch(items);
-    }
-    const map = from.map;
-    // From here the previous array's map is edited: it no longer indexes that array.
-    built.delete(before);
-    for (let at = head; at < head + removed; at += 1) {
-      const gone = before[at];
-      if (gone !== undefined) map.delete(keyOf(gone));
-    }
-    for (let at = head; at < head + added; at += 1) {
-      const item = items[at];
-      if (item === undefined) continue;
-      const key = keyOf(item);
-      if (map.has(key)) {
-        // A key that is already indexed repeats: only a fresh index orders the records.
-        return scratch(items);
-      }
       map.set(key, valueOf(item));
     }
     return { items, map, unique: true };
@@ -126,6 +76,7 @@ export interface PositionIndex<Item, Key> extends Iterable<readonly [Key, Item]>
   readonly size: number;
   get(key: Key): Item | undefined;
   has(key: Key): boolean;
+  positionOf(key: Key): number | undefined;
 }
 
 type ReadEntry<Items, Item> = (items: Items, position: number) => Item | undefined;
@@ -155,6 +106,10 @@ class Positions<Items, Item, Key> implements PositionIndex<Item, Key> {
 
   has(key: Key): boolean {
     return this.at.has(key);
+  }
+
+  positionOf(key: Key): number | undefined {
+    return this.at.get(key);
   }
 
   *[Symbol.iterator](): Iterator<readonly [Key, Item]> {
@@ -194,21 +149,23 @@ export function positionIndex<Items extends Entries<unknown>, Item extends objec
     return new Positions(items, at, unique, read);
   };
 
-  /** Puts the records of `items` at `added` in place of those of `from` at `removed`. */
-  const exchange = (
-    from: Positions<Items, Item, Key>,
-    items: Items,
-    removed: Iterable<number>,
-    added: Iterable<number>,
-  ): Positions<Items, Item, Key> => {
+  const readAll = (items: Items): readonly unknown[] =>
+    Array.from({ length: items.length }, (_, position) => read(items, position));
+
+  const derive = (from: Positions<Items, Item, Key>, items: Items): Positions<Items, Item, Key> => {
+    const before = from.items;
+    const edit = from.unique
+      ? (recordedEdit(items, before, true) ?? comparedEdit(readAll(items), readAll(before)))
+      : undefined;
+    if (edit === undefined) return scratch(items);
     // From here the previous array's map is edited: it no longer indexes that array.
-    built.delete(from.items);
+    built.delete(before);
     const { at } = from;
-    for (const position of removed) {
-      const gone = read(from.items, position);
+    for (const position of edit.gone) {
+      const gone = read(before, position);
       if (gone !== undefined) at.delete(keyOf(gone));
     }
-    for (const position of added) {
+    for (const position of edit.fresh) {
       const item = read(items, position);
       if (item === undefined) continue;
       const key = keyOf(item);
@@ -216,38 +173,14 @@ export function positionIndex<Items extends Entries<unknown>, Item extends objec
       if (at.has(key)) return scratch(items);
       at.set(key, position);
     }
-    return new Positions(items, at, true, read);
-  };
-
-  const derive = (from: Positions<Items, Item, Key>, items: Items): Positions<Items, Item, Key> => {
-    if (!from.unique) return scratch(items);
-    const before = from.items;
-    const patch = patchStep(items);
-    if (patch?.base === before && before.length === items.length) {
-      return exchange(from, items, patch.changed, patch.changed);
-    }
-    const shared = Math.min(before.length, items.length);
-    let head = 0;
-    while (head < shared && read(before, head) === read(items, head)) head += 1;
-    let tail = 0;
-    while (
-      tail < shared - head &&
-      read(before, before.length - 1 - tail) === read(items, items.length - 1 - tail)
-    ) {
-      tail += 1;
-    }
-    const removed = before.length - head - tail;
-    const added = items.length - head - tail;
-    // Past half of the records the edit costs more than a fresh index.
-    if ((removed + added) * 2 > items.length + before.length) return scratch(items);
-    const next = exchange(from, items, range(head, head + removed), range(head, head + added));
-    if (removed !== added && next.unique) {
-      for (let position = head + added; position < items.length; position += 1) {
+    for (const { base, next, count } of keptRuns(edit, items.length)) {
+      if (base === next) continue;
+      for (let position = next; position < next + count; position += 1) {
         const item = read(items, position);
-        if (item !== undefined) next.at.set(keyOf(item), position);
+        if (item !== undefined) at.set(keyOf(item), position);
       }
     }
-    return next;
+    return new Positions(items, at, true, read);
   };
 
   return (items) => {
@@ -258,8 +191,4 @@ export function positionIndex<Items extends Entries<unknown>, Item extends objec
     built.set(items, next);
     return next;
   };
-}
-
-function* range(from: number, to: number): Iterable<number> {
-  for (let position = from; position < to; position += 1) yield position;
 }

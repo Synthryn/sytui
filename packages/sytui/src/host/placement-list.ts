@@ -1,4 +1,11 @@
 import { recordArrayPatch, type Entries, type PositionShift } from "../runtime/array-patch.ts";
+import {
+  carried,
+  editedList,
+  revisionEdit,
+  type ListEdit,
+  type ListRevision,
+} from "../runtime/list-edit.ts";
 import { shiftPlacement } from "./geometry-translation.ts";
 import type {
   NativeGeometryHitRegion,
@@ -15,6 +22,9 @@ export type PlacementIdentity = Omit<
   NativeGeometryPlacement,
   "rect" | "contentRect" | "clippedRect" | "pixelBox"
 >;
+
+type PlacementRevision = Pick<ListRevision<NativeGeometryPlacement>, "replaced"> &
+  Partial<ListRevision<NativeGeometryPlacement>>;
 
 const LISTS = new WeakMap<object, PlacementList>();
 
@@ -94,23 +104,36 @@ export class PlacementList implements Entries<NativeGeometryPlacement> {
   }
 
   /**
-   * This list with the placements of `runs` moved and then those of `replaced` put in their
-   * positions, recorded as a patch of this one.
+   * This list with the placements of `runs` moved and then `revision` applied, recorded as a patch
+   * of this one.
    */
   revised(
     runs: readonly PositionShift[],
-    replaced: ReadonlyMap<number, NativeGeometryPlacement>,
+    { replaced, removed = [], added = [] }: PlacementRevision,
   ): PlacementList {
     // An array somebody already asked for is the better one to stand on.
     const from = this.#array === undefined ? this : PlacementList.of(this.#array);
     const list = from.#after(runs, replaced);
-    recordArrayPatch(
-      list,
-      this,
-      [...replaced.keys()].toSorted((a, b) => a - b),
-      runs,
+    const { edit } = revisionEdit(this.length, { replaced, removed, added });
+    if (removed.length === 0 && added.length === 0) {
+      recordArrayPatch(list, this, edit.fresh, runs);
+      return list;
+    }
+    const spliced = list.#spliced(removed, added);
+    recordArrayPatch(spliced, this, edit.fresh, carriedRuns(runs, removed), edit.gone);
+    return spliced;
+  }
+
+  /** This list without the placements at `removed` and with `added` at its end. */
+  #spliced(removed: readonly number[], added: readonly NativeGeometryPlacement[]): PlacementList {
+    const end = this.length - removed.length;
+    const edit: ListEdit = { gone: removed, fresh: added.map((_, at) => end + at) };
+    return new PlacementList(
+      Object.freeze(editedList(this.#settled, edit, added)),
+      carriedRuns(this.#moves, removed),
+      carriedEntries(this.#replaced, removed),
+      carriedEntries(this.#read, removed),
     );
-    return list;
   }
 
   #after(
@@ -139,6 +162,38 @@ export class PlacementList implements Entries<NativeGeometryPlacement> {
       ? PlacementList.of(next.toArray())
       : next;
   }
+}
+
+/** What an entry at each of `removed` leaves of `entries`, at the positions they then have. */
+function carriedEntries(
+  entries: ReadonlyMap<number, NativeGeometryPlacement>,
+  removed: readonly number[],
+): Map<number, NativeGeometryPlacement> {
+  if (removed.length === 0) return new Map(entries);
+  const gone = new Set(removed);
+  const kept = [...entries]
+    .filter(([position]) => !gone.has(position))
+    .toSorted(([a], [b]) => a - b);
+  const positions = carried(
+    kept.map(([position]) => position),
+    removed,
+    [],
+  );
+  return new Map(kept.map(([old, entry], at) => [positions[at] ?? old, entry]));
+}
+
+/** `runs` once the entries at `removed` are out of the list. */
+function carriedRuns(
+  runs: readonly PositionShift[],
+  removed: readonly number[],
+): readonly PositionShift[] {
+  if (removed.length === 0) return runs;
+  const before = (end: number): number => removed.filter((position) => position < end).length;
+  return runs.flatMap((run) => {
+    const start = run.start - before(run.start);
+    const count = run.start + run.count - before(run.start + run.count) - start;
+    return count > 0 ? [{ ...run, start, count }] : [];
+  });
 }
 
 /** The moves that lead where `first` and then `second` do. */
