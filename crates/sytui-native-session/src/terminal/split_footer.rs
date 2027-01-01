@@ -153,17 +153,6 @@ impl SplitFooter {
         self.settings.rows.min(terminal_rows).max(1)
     }
 
-    fn set_rows(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
-        let mut out = Vec::new();
-        if self.overlays_at(size, rows) {
-            self.show_overlay(&mut out, size, rows);
-            return out;
-        }
-        let hidden = self.hide_overlay(&mut out, size).is_some();
-        out.extend_from_slice(&self.set_rows_on_main(size, rows));
-        if hidden { bytes::one_block(&out) } else { out }
-    }
-
     fn set_rows_on_main(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
         let previous = std::mem::replace(&mut self.settings.rows, rows);
         if rows >= size.1 {
