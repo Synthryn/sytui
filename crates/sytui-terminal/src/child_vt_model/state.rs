@@ -354,6 +354,7 @@ impl ChildVtModel {
             self.clear_span_range(row, column, columns, style);
             return;
         }
+        self.set_row_wraps(row, false);
         let screen = self.active_mut();
         let previous = screen.cells[row_range(row, columns)].to_vec();
         let mut next = vec![ChildVtCell::blank(style); columns];
@@ -414,11 +415,16 @@ impl ChildVtModel {
         }
     }
 
+    /// Moves the cursor down a row; `wrapped` when text goes on there past the last column.
     pub(super) fn line_feed(&mut self, wrapped: bool) {
         let screen = self.active_screen();
         let row = screen.cursor_position().0;
         let rows = screen.rows();
-        if row == screen.scroll_bottom {
+        let at_region_end = row == screen.scroll_bottom;
+        if wrapped && (at_region_end || row.saturating_add(1) < rows) {
+            self.set_row_wraps(row, true);
+        }
+        if at_region_end {
             self.scroll_up();
             if wrapped {
                 self.active_mut().cursor_column = 0;
