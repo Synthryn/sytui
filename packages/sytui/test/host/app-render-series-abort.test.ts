@@ -9,6 +9,7 @@ import {
   isNativeOutputAbortCancellation,
   NativeOutputBarrierQueue,
 } from "../../src/host/native-output.ts";
+import { fixture } from "./app-fixture.ts";
 
 async function abortError(): Promise<unknown> {
   const queue = new NativeOutputBarrierQueue();
@@ -34,6 +35,37 @@ function failingFirst<Value>(
     return attempts <= failures ? Promise.reject(error) : Promise.resolve(value());
   };
 }
+
+describe("a frame owed to a request that came during a read", () => {
+  it("is rebuilt when a resize aborts its root", async () => {
+    const abort = await abortError();
+    const onRender = vi
+      .fn<(render: number) => void>()
+      .mockReturnValueOnce()
+      .mockImplementationOnce(() => {
+        throw abort;
+      });
+    let interruptWaiting = false;
+    const { app, frames } = fixture({
+      reads: [{ outcome: "eof" }],
+      // Nothing is drawn while a Ctrl+C may be waiting, so the request is owed its frame.
+      interruptWaiting: () => interruptWaiting,
+      readDelay: async () => {
+        interruptWaiting = true;
+        await app.requestRender();
+        interruptWaiting = false;
+      },
+      onRender,
+    });
+    await app.run();
+    expect(onRender.mock.results.map((result) => result.type)).toEqual([
+      "return",
+      "throw",
+      "return",
+    ]);
+    expect(frames).toHaveLength(3);
+  });
+});
 
 describe("retryAfterNativeAbort", () => {
   it("recognises an aborted root, also through a wrapping cause", async () => {
