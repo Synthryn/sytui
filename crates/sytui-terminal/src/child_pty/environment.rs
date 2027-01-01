@@ -1,7 +1,8 @@
 //! The variables a child inherits: what names the outer terminal goes, what names its own comes.
 
-/// Variables that name the terminal or multiplexer the host runs in.
-pub(super) const HOST_TERMINAL_VARIABLES: [&str; 35] = [
+/// Variables that name the terminal or multiplexer the host runs in, and `SYTUI_CONSOLE`, which lets
+/// other programs read the host: a SyTUI app in the child must not open itself to them by that.
+pub(super) const HOST_TERMINAL_VARIABLES: [&str; 36] = [
     "TERM_PROGRAM",
     "TERM_PROGRAM_VERSION",
     "LC_TERMINAL",
@@ -37,6 +38,7 @@ pub(super) const HOST_TERMINAL_VARIABLES: [&str; 35] = [
     "REX_SERVER",
     "REX_SESSION",
     "TERMINFO",
+    "SYTUI_CONSOLE",
 ];
 
 /// The terminal the child does see.
