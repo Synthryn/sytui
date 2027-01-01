@@ -9,3 +9,5 @@ allowBuilds:
 
 overrides:
   vite: ^6.4.6
+  # wrangler's miniflare pins 8.23.1, which four advisories name.
+  ws: ^8.23.4
