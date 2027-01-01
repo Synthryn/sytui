@@ -20,9 +20,9 @@ enum Step {
 }
 use Step::{Footer, Frame, Print, Rebuild, Told, Untold};
 
-/// Takes `steps` in `terminal`, and returns each printed line with how often it is there.
-fn run(terminal: Emulated, steps: &[Step]) -> Vec<(String, usize)> {
-    let mut inline = Inline::new(false, 0, terminal);
+/// Takes `steps` in `terminal`, with the footer right below the lines if `anchored`, and returns each printed line with how often it is there.
+fn run(terminal: Emulated, anchored: bool, steps: &[Step]) -> Vec<(String, usize)> {
+    let mut inline = Inline::new(anchored, 0, terminal);
     inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
     let mut lines: Vec<String> = Vec::new();
     for &step in steps {
@@ -57,9 +57,9 @@ fn run(terminal: Emulated, steps: &[Step]) -> Vec<(String, usize)> {
     lines.into_iter().map(|line| (line.clone(), shown.matches(&line[..8]).count())).collect()
 }
 
-fn leaves_each_line_once(terminal: Emulated, forms: &[&[Step]]) {
+fn leaves_each_line_once(terminal: Emulated, anchored: bool, forms: &[&[Step]]) {
     for steps in forms {
-        let lines = run(terminal, steps);
+        let lines = run(terminal, anchored, steps);
         assert!(lines.iter().all(|(_, count)| *count == 1), "{terminal:?} {steps:?}: {lines:#?}");
     }
 }
@@ -70,6 +70,7 @@ fn leaves_each_line_once(terminal: Emulated, forms: &[&[Step]]) {
 fn a_kitty_that_got_taller_without_a_word_keeps_each_line_once() {
     leaves_each_line_once(
         Emulated::Kitty,
+        false,
         &[
             &[
                 Print(0),
@@ -111,6 +112,7 @@ fn a_kitty_that_got_taller_without_a_word_keeps_each_line_once() {
 fn a_kitty_that_got_shorter_without_a_word_keeps_each_line_once() {
     leaves_each_line_once(
         Emulated::Kitty,
+        false,
         &[
             &[Untold(13), Frame(Some((1, 0))), Print(0), Told(41, 12), Frame(None), Rebuild(1)],
             &[
@@ -146,6 +148,7 @@ fn a_kitty_that_got_shorter_without_a_word_keeps_each_line_once() {
 fn a_line_a_wider_kitty_joined_in_the_scrollback_is_there_once() {
     leaves_each_line_once(
         Emulated::Kitty,
+        false,
         &[
             &[
                 Print(36),
@@ -183,6 +186,7 @@ fn a_line_a_wider_kitty_joined_in_the_scrollback_is_there_once() {
 fn a_print_in_a_wezterm_that_got_taller_without_a_word_stays_by_the_footer() {
     leaves_each_line_once(
         Emulated::WezTerm,
+        false,
         &[
             &[Footer(1), Untold(16), Print(0), Told(41, 12), Frame(None), Rebuild(1)],
             &[
@@ -205,6 +209,7 @@ fn a_print_in_a_wezterm_that_got_taller_without_a_word_stays_by_the_footer() {
 fn blank_rows_a_shorter_wezterm_hid_are_no_lines() {
     leaves_each_line_once(
         Emulated::WezTerm,
+        false,
         &[
             &[Print(0), Told(39, 12), Frame(None), Told(40, 5), Print(0), Told(40, 12), Rebuild(2)],
             &[
@@ -287,4 +292,68 @@ fn frames_on_a_screen_too_short_for_the_footer_leave_no_copies() {
             assert_eq!(text.len(), before, "{terminal:?} {caret:?} {text:#?}");
         }
     }
+}
+
+/// A `WezTerm` too short for the rows it wrapped the footer to has the first of them in its scrollback, and the
+/// row at the top of the screen goes on from there. A line printed there would be a part of that row.
+#[test]
+fn a_line_printed_below_a_wrapped_footer_in_the_scrollback_is_there_once() {
+    leaves_each_line_once(
+        Emulated::WezTerm,
+        false,
+        &[&[
+            Told(13, 11),
+            Frame(None),
+            Rebuild(0),
+            Print(19),
+            Told(40, 12),
+            Frame(None),
+            Rebuild(1),
+        ]],
+    );
+}
+
+/// A wider `WezTerm` joins the lines above the footer too, which is further up then than the foot.
+#[test]
+fn a_footer_a_wider_wezterm_moved_up_is_not_at_the_foot() {
+    leaves_each_line_once(
+        Emulated::WezTerm,
+        true,
+        &[&[
+            Print(28),
+            Print(40),
+            Told(12, 12),
+            Frame(None),
+            Rebuild(2),
+            Told(40, 12),
+            Frame(None),
+            Rebuild(1),
+            Frame(Some((0, 0))),
+            Frame(None),
+            Told(39, 12),
+            Frame(None),
+            Rebuild(1),
+        ]],
+    );
+}
+
+/// A Ghostty that gets taller and narrower at once leaves a line in its scrollback that the shorter screen had
+/// no room for above the footer.
+#[test]
+fn a_line_a_shorter_ghostty_scrolled_off_is_there_once() {
+    leaves_each_line_once(
+        Emulated::Ghostty,
+        true,
+        &[&[
+            Print(0),
+            Print(0),
+            Told(54, 12),
+            Frame(None),
+            Rebuild(2),
+            Told(54, 4),
+            Told(40, 12),
+            Frame(None),
+            Rebuild(2),
+        ]],
+    );
 }

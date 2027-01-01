@@ -189,10 +189,9 @@ impl SplitFooter {
                 self.come_down(out);
                 let found = !self.may_leave_rows(size);
                 // With a part of it in the scrollback the next row would go on from a wrapped one there.
-                let whole = found
-                    && self.stale == 0
-                    && self.reflowed(self.height(old_rows), self.since.narrowest)
-                        <= self.since.shortest;
+                let fits = self.reflowed(self.height(old_rows), self.since.narrowest)
+                    <= self.since.shortest;
+                let whole = found && self.stale == 0 && fits;
                 let stale = self.shown_again(out, old_rows, rows);
                 let taken = self.taken(self.height(old_rows), columns).saturating_add(stale);
                 let most = taken.max(self.reflowed(self.height(old_rows), columns));
@@ -212,7 +211,8 @@ impl SplitFooter {
                 // How many rows a wider Kitty has joined, and has blank ones for at its foot, is not known.
                 let joined = self.reflow == Reflow::Kitty && self.since.narrowest < columns;
                 let bottom = at_foot && !joined;
-                if joined {
+                // Nor how many a wider `WezTerm` has, which joins the lines above the footer too.
+                if joined || (self.reflow == Reflow::WezTerm && self.since.narrowest < columns) {
                     self.below = None;
                 }
                 self.home_after_resize(out, size);
@@ -242,6 +242,10 @@ impl SplitFooter {
                             self.clear_below(out);
                             bytes::print_lines(out, lines, &self.background, false);
                             printed = true;
+                        }
+                        if !fits && self.reflow == Reflow::WezTerm {
+                            // The first cleared row goes on from one in the scrollback, and so will a line there.
+                            self.above = self.above.max(Above::LinesFurtherUp);
                         }
                         self.ask_blank_rows(out, height);
                     } else {
