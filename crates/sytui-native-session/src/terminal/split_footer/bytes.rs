@@ -309,6 +309,22 @@ pub(super) struct Cell {
     pub(super) column: u16,
 }
 
+/// What a frame writes on every so many rows on its way over the footer.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Mark {
+    pub(super) text: &'static [u8],
+    /// Each row whose number this divides has it.
+    pub(super) every: u16,
+}
+
+impl Mark {
+    pub(super) const NONE: Self = Self { text: b"", every: 1 };
+
+    pub(super) const fn is_on(self, row: u16) -> bool {
+        !self.text.is_empty() && row.is_multiple_of(self.every)
+    }
+}
+
 /// Where [`relative`] left the cursor.
 pub(super) struct Placed {
     pub(super) cursor: Cell,
@@ -341,13 +357,13 @@ impl Placed {
 /// `painted` holds one entry for each footer row: what is written on it so far. A frame laid
 /// out for a taller footer draws nothing below the last of them, where it would land on rows that
 /// are not the footer's. `feeds` goes down with line feeds, which also get to rows the screen has
-/// dropped. `mark` is written after each move to another row.
+/// dropped. `mark` is written after each move to a row that has it, and after one that leads up again.
 pub(super) fn relative(
     out: &mut Vec<u8>,
     frame: &[u8],
     painted: &mut [PaintedRow],
     feeds: bool,
-    mark: &[u8],
+    mark: Mark,
 ) -> Placed {
     let mut marked = Vec::new();
     let mut cell = Cell::default();
@@ -385,8 +401,9 @@ pub(super) fn relative(
                     csi(out, u32::from(at) + 1, 'G');
                 }
                 last_move = Some((start..out.len(), cell.row));
-                if !mark.is_empty() && marked.last() != Some(&row) {
-                    out.extend_from_slice(mark);
+                let goes_up = row < cell.row && !mark.text.is_empty();
+                if (mark.is_on(row) || goes_up) && marked.last() != Some(&row) {
+                    out.extend_from_slice(mark.text);
                     marked.push(row);
                 }
                 cell = Cell { row, column: at };

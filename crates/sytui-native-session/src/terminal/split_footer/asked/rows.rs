@@ -1,6 +1,6 @@
 //! Which rows are still the footer's after a write the terminal read at another size.
 
-use super::super::bytes::{self, PaintedRow};
+use super::super::bytes::{self, Mark, PaintedRow};
 use super::super::hidden::Hidden;
 use super::super::place::Since;
 use super::super::{Above, NativeTerminal, Reflow, SplitFooter};
@@ -193,33 +193,35 @@ impl SplitFooter {
     /// Go up to the footer's first cell from the row the cursor counts as being on, in a tmux pane that may
     /// have got as narrow as `columns`.
     pub(in crate::terminal::split_footer) fn climb_wraps(&self, out: &mut Vec<u8>, columns: u16) {
-        self.climb_wraps_asking(out, columns, b"");
+        self.climb_wraps_asking(out, columns, Mark::NONE);
     }
 
-    /// As [`Self::climb_wraps`], with `question` on each row before the way leads on from it. Returns these rows.
+    /// As [`Self::climb_wraps`], with `mark` on the rows that have it before the way leads on from there. Returns
+    /// these rows.
     pub(super) fn climb_wraps_asking(
         &self,
         out: &mut Vec<u8>,
         columns: u16,
-        question: &[u8],
+        mark: Mark,
     ) -> Vec<u16> {
         let mut asked_on = Vec::new();
         let widths = &self.check.widths;
         let widest = widths.iter().copied().max().unwrap_or(0);
         let mut up = 0;
         out.push(b'\r');
-        for row in (0..=usize::from(self.cursor.row)).rev() {
-            let known = if widths.len() == self.painted.len() { widths.get(row) } else { None };
-            let painted = self.painted.get(row).map_or(0, PaintedRow::written);
+        for row in (0..=self.cursor.row).rev() {
+            let at = usize::from(row);
+            let known = if widths.len() == self.painted.len() { widths.get(at) } else { None };
+            let painted = self.painted.get(at).map_or(0, PaintedRow::written);
             let width = painted.max(known.copied().unwrap_or(widest));
             if width > columns {
                 bytes::csi(out, std::mem::take(&mut up), 'A');
                 bytes::to_line_start(out, usize::from(width.div_ceil(columns.max(1))));
             }
-            if !question.is_empty() {
+            if mark.is_on(row) {
                 bytes::csi(out, std::mem::take(&mut up), 'A');
-                out.extend_from_slice(question);
-                asked_on.push(u16::try_from(row).unwrap_or(u16::MAX));
+                out.extend_from_slice(mark.text);
+                asked_on.push(row);
             }
             up += u32::from(row > 0);
         }

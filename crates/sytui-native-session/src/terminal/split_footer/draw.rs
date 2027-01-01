@@ -161,7 +161,7 @@ impl SplitFooter {
             self.inserted = 0;
         }
         out.extend_from_slice(NO_AUTOWRAP);
-        let mark = self.asks_on_rows(feeds);
+        let mark = self.asks_on_rows(self.height(size.1), feeds);
         let mut drawn = bytes::relative(out, body, &mut self.painted, feeds, mark);
         self.check.note_rows_drawn(std::mem::take(&mut drawn.marked));
         self.cursor = drawn.cursor;

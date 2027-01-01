@@ -49,14 +49,14 @@ fn each_tear(height: u16, caret: Option<u16>, size: (u16, u16), check: impl Fn(u
     }
 }
 
-/// As tall again, the pane shows all rows it had no room for, and they are erased. Where the cursor was on its way
-/// from one row to another one may stay, and as many as are below the caret at the end of the frame.
+/// As tall again, the pane shows all rows it had no room for, and they are erased. A frame asks on eight rows each
+/// way at most, and those between two of them may stay, and as many as are below the caret at the end of the frame.
 #[test]
 fn a_pane_that_gets_shorter_while_it_reads_a_tall_footer_keeps_no_copy_of_it() {
     for height in [TALL, ROWS] {
         for caret in [None, Some(7)] {
             for rows in [8, 4] {
-                let most = 1 + caret.map_or(0, |row| height - 1 - row);
+                let most = height.div_ceil(8) + caret.map_or(0, |row| height - 1 - row);
                 each_tear(height, caret, (COLUMNS, rows), |left, at| {
                     assert!(left <= usize::from(most), "{at}: {left} rows stayed");
                 });

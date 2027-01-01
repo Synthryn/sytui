@@ -4,15 +4,19 @@
 //! A pane that gets shorter drops the rows below its cursor first and moves those at its top into the
 //! scrollback for the rest. So how many of the footer's rows it still has depends on the row the cursor was
 //! on, which is anywhere in the footer while a frame is read. Taken for fewer than there are, the others would
-//! stay above the footer as an old copy of it. A frame of a tall footer asks for the size on each row, on its
-//! way up and on its way down, and the first other answer tells where the cursor was.
+//! stay above the footer as an old copy of it. A frame of a tall footer asks for the size on some of its rows,
+//! on its way up and on its way down, and the first other answer tells where the cursor was.
 
-use super::super::bytes::{Cell, PaintedRow};
+use super::super::bytes::{Cell, Mark, PaintedRow};
 use super::super::climb::MOST_NARROWED;
 use super::super::hidden::Rows;
 use super::super::place::{Reflow, Since};
 use super::super::{Above, SplitFooter};
 use super::{Cells, QUESTION, Size, SizeCheck};
+
+/// Rows a frame asks on each way, at most: the host gets every answer as an event, which takes it longer than
+/// the row itself. As many rows as are between two of them can stay as an old copy.
+const MOST_ASKED: u16 = 8;
 
 /// What a frame went over, the rows it asked for the size on, and the answers.
 #[derive(Clone, Debug, Default)]
@@ -76,7 +80,7 @@ impl FrameSizes {
 }
 
 impl SizeCheck {
-    /// The frame goes down over these `rows` and asks for the size on each.
+    /// The frame goes down over the footer and asks for the size on these `rows`.
     pub(in crate::terminal::split_footer) fn note_rows_drawn(&mut self, rows: Vec<u16>) {
         self.frame_sizes.down = rows;
         self.frame_sizes.sizes.clear();
@@ -89,24 +93,31 @@ impl SizeCheck {
 }
 
 impl SplitFooter {
-    /// What a frame asks with on each of its rows, where that tells more than the questions at its ends: the
-    /// way down of one that `feeds` brings back what the pane has dropped.
-    pub(in crate::terminal::split_footer) fn asks_on_rows(&self, feeds: bool) -> &'static [u8] {
+    /// What a frame asks with on its rows, where that tells more than the questions at its ends: the way down of
+    /// one that `feeds` brings back what the pane has dropped.
+    pub(in crate::terminal::split_footer) fn asks_on_rows(&self, height: u16, feeds: bool) -> Mark {
         let tells =
             self.reflow == Reflow::Tmux && !feeds && self.at_bottom && self.overlay.is_none();
-        if tells { QUESTION } else { b"" }
+        if tells {
+            Mark { text: QUESTION, every: height.div_ceil(MOST_ASKED).max(1) }
+        } else {
+            Mark::NONE
+        }
     }
 
     /// The way up of a frame to the footer's first cell, `over` these rows of it.
     pub(in crate::terminal::split_footer) fn climb_asking(
         &mut self,
         out: &mut Vec<u8>,
-        (columns, _): Size,
+        size: Size,
         over: Option<Rows>,
         feeds: bool,
     ) {
-        let question = if over.is_some() { self.asks_on_rows(feeds) } else { b"" };
-        let up = self.climb_wraps_asking(out, columns / MOST_NARROWED, question);
+        let mark = match over {
+            Some(_) => self.asks_on_rows(self.height(size.1), feeds),
+            None => Mark::NONE,
+        };
+        let up = self.climb_wraps_asking(out, size.0 / MOST_NARROWED, mark);
         self.check.frame_sizes = FrameSizes { over, up, ..FrameSizes::default() };
         self.cursor = Cell::default();
     }
