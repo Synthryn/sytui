@@ -120,6 +120,8 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
     committed: (commit) => {
       guarded(() => page.committed(commit));
       guarded(() => timing.committed(commit));
+      // The app can outlive its console, which then keeps nothing of a field any more.
+      if (closed) return;
       // After the page, which then knows what the fields of this frame hold.
       guarded(() => capture.committed());
       guarded(() => log.committed());

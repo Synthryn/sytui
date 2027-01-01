@@ -94,7 +94,8 @@ if (MODE === "clears") {
   await handle.whenIdle();
   // The one signal stops the app and the other ends it.
   process.once("SIGUSR2", () => handle.exit());
-  finish("cleared");
+  finish(FOLDER === "" ? { loaded } : "cleared");
+  if (FOLDER === "") handle.exit();
 }
 if (MODE === "report") run(createElement(Report));
 if (MODE === "keys") run(createElement(Keys));

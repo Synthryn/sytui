@@ -83,6 +83,22 @@ describe("a secret", () => {
     expect(messages()).toEqual(["refused <redacted>", "a swordfish is a fish"]);
   });
 
+  it("is held for one frame after it changed, and not after the end", () => {
+    let shown = ["swordfish"];
+    const { log } = setup(() => shown);
+    const held: unknown[] = [];
+    for (const next of [["marlin"], ["sturgeon"], []]) {
+      log.committed();
+      shown = next;
+      held.push(log.masked());
+    }
+    expect(held).toEqual([["swordfish", "marlin"], ["marlin", "sturgeon"], ["sturgeon"]]);
+
+    log.close();
+
+    expect(log.masked()).toEqual([]);
+  });
+
   it("is taken out when only its first half is looked at", () => {
     const { target, messages } = setup(() => ["swordfish"]);
 

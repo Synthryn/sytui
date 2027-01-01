@@ -134,6 +134,15 @@ for (const environment of [{}, { SYTUI_CONSOLE: "0" }]) {
   );
 }
 
+test("an app without a console loads nothing that could keep a password", { skip }, async (t) => {
+  const { app, found } = scene(t);
+  const running = app("clears", {});
+
+  await running.ended();
+
+  assert.deepEqual(found(), { loaded: [] }, running.shown());
+});
+
 test("an app has a console with SYTUI_CONSOLE=1", { skip }, async (t) => {
   const { app, found, files, on } = scene(t);
   const running = app("report", on);

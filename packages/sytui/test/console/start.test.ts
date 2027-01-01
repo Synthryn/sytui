@@ -238,6 +238,23 @@ describe("the console of an app", () => {
     rmSync(root, { recursive: true });
   });
 
+  it("asks for no masked value once it closed, while the app goes on", async () => {
+    let asked = 0;
+    const maskedValues = (): string[] => {
+      asked += 1;
+      return [PASSWORD];
+    };
+    const app = await open("orders", { place, clock, page: fakePage({ maskedValues }) });
+    app?.committed(COMMIT);
+    expect(asked).toBeGreaterThan(0);
+
+    app?.close();
+    asked = 0;
+    app?.committed(COMMIT);
+
+    expect(asked).toBe(0);
+  });
+
   it("hands frames and sizes to the parts that keep them", async () => {
     const heard: unknown[] = [];
     const app = await open("orders", {
