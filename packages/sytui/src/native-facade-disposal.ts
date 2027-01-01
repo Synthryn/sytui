@@ -487,7 +487,12 @@ export function detachNativeFacadeResources(
       notifyFailure();
       reportNativeFacadeError(onError, error, "native facade orchestrator disposal failed");
     }
-    for (const dispose of [disposeSource, disposeReconciler, disposeSession]) {
+    const disposals: readonly (() => void | Promise<void>)[] = [
+      disposeSource,
+      disposeReconciler,
+      disposeSession,
+    ];
+    for (const dispose of disposals) {
       try {
         await dispose();
       } catch (error: unknown) {
