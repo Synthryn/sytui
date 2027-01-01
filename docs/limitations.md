@@ -137,7 +137,8 @@ or 11 columns. Without a reported size a column is 8.
   those the pane has no room for into its scrollback, where no program can erase them, so rows of the unfinished
   reply can stay above the finished one. With a reply as tall as the pane and 24 sizes, four widths again and
   again, about 270 of 2,000 words were there twice, and about 890 from a plain script that draws the same reply.
-  Where only the height changes, a few rows can stay in rare cases.
+  Where only the height changes, rows can stay in rare cases: a few, or a dozen where the app is busy for tens of
+  milliseconds with each frame.
 - **Pictures in a shrinking Kitty window.** Kitty wraps its screen anew before the app can draw, so
   old pictures can lie over each other for a moment, until the app has drawn the new size.
 - **Rex.** Rex gets pictures from version 1.0.1 on, the oldest one seen to draw them right; an older
