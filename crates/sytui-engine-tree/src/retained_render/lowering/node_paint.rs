@@ -2,7 +2,7 @@
 
 use sytui_protocol::{PropertyValue, StyleGradientValue, StylePaintColor, StyleShadowValue};
 
-use super::super::model::{Moved, PlacementPaint, contains_rect};
+use super::super::model::{LengthScale, Moved, PlacementPaint, contains_rect};
 use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
@@ -236,11 +236,13 @@ impl NodePaint<'_> {
                 .map(|stop| GradientStop::new(stop.position(), resolved_paint_color(stop.color())))
                 .collect();
         };
+        // The logical pixels of one unit, a device pixel or a cell, as layout counts them.
+        let cell = self.state.layout_cell().map_or((8, 16), |cell| (cell.width(), cell.height()));
+        let logical = 1.0 / LengthScale::new(cell.1).device(1.0);
         let (across, down) = if self.record.pixel {
-            let logical = 1.0 / self.record.scale.device(1.0);
             (logical, logical)
         } else {
-            (f64::from(self.cell.0), f64::from(self.cell.1))
+            (f64::from(cell.0) * logical, f64::from(cell.1) * logical)
         };
         let line = match shape {
             crate::GradientShape::Line => {

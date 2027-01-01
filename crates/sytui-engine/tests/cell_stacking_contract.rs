@@ -10,7 +10,9 @@ mod cell_degradation_common;
 mod handle_fixture;
 use cell_degradation_common::*;
 
-use sytui_engine::{AnsiColor, AnsiColorDepth, AnsiStyleTable, CommittedFrame};
+use sytui_engine::{
+    AnsiColor, AnsiColorDepth, AnsiStyleTable, CommittedFrame, LayoutViewport, PixelDimensions,
+};
 use sytui_protocol::{HostHandle, Mutation, PropertyValue, StylePaintColor, StyleShadowValue};
 
 const COLUMNS: u16 = 12;
@@ -329,4 +331,26 @@ fn a_gradient_stop_at_a_length_falls_on_that_column() {
         let found: Vec<_> = (0..8).filter(|&at| colors(&frame, 0, at).1 == blue).collect();
         assert_eq!(found, blue_columns, "{lengths}");
     }
+}
+
+#[test]
+fn a_gradient_stop_is_measured_like_a_width_on_any_cell_size() {
+    // 48 logical pixels are three columns of a square cell, as `w-[48px]` is, whatever its size.
+    let red = StylePaintColor::Rgba { red: 255, green: 0, blue: 0, alpha: 255 };
+    let mut mutations = vec![Mutation::CreateRoot { handle: handle(1) }];
+    mutations.extend(size(handle(1), i64::from(COLUMNS), 8));
+    mutations.extend([
+        view(handle(2), handle(1)),
+        style(handle(2), "gradient", gradient(&[(0, red), (10_000, red)])),
+        style(handle(2), "gradientLengths", word("once srgb shorter ff0000ff:0:48 0000ffff:0:48")),
+        style(handle(2), "gradientDirection", word("90deg")),
+    ]);
+    mutations.extend(size(handle(2), 8, 2));
+    let mut engine = engine_for(mutations, u32::from(COLUMNS), 8);
+    engine.set_reported_cell_size(Some(PixelDimensions::try_new(20, 20).expect("cell")));
+    engine.layout(LayoutViewport { columns: u32::from(COLUMNS), rows: 8 }).expect("layout");
+    let frame = render(engine, COLUMNS, AnsiColorDepth::TrueColor).1;
+    let blue = AnsiColor::TrueColor { red: 0, green: 0, blue: 255 };
+    let first = (0..8).find(|&at| colors(&frame, 0, at).1 == blue);
+    assert_eq!(first, Some(3));
 }
