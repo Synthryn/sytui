@@ -6,6 +6,9 @@ use super::{Above, SplitFooter, bytes};
 
 /// How much narrower than told a tmux pane may be for a write to find the top of a footer it has wrapped.
 pub(super) const MOST_NARROWED: u16 = 4;
+/// With it a backspace in the first column goes on in the row before, where that is wrapped into this one.
+pub(super) const REVERSE_WRAP: &[u8] = b"\x1b[?45h";
+pub(super) const NO_REVERSE_WRAP: &[u8] = b"\x1b[?45l";
 
 impl SplitFooter {
     /// A write as the terminal is to read it. `WezTerm` applies a synchronized block as one, and lets a
@@ -126,7 +129,7 @@ impl SplitFooter {
             *room -= cells / columns;
         };
         if !kitty {
-            out.extend_from_slice(b"\x1b[?45h");
+            out.extend_from_slice(REVERSE_WRAP);
         }
         back(out, cells, &mut room);
         for above in (to..row).rev() {
@@ -139,7 +142,7 @@ impl SplitFooter {
         }
         out.push(b'\r');
         if !kitty {
-            out.extend_from_slice(b"\x1b[?45l");
+            out.extend_from_slice(NO_REVERSE_WRAP);
         }
     }
 
@@ -147,7 +150,7 @@ impl SplitFooter {
     pub(super) fn climb_over_lines(&self, out: &mut Vec<u8>, lines: &[String]) {
         let kitty = self.reflow == Reflow::Kitty;
         if !kitty {
-            out.extend_from_slice(b"\x1b[?45h");
+            out.extend_from_slice(REVERSE_WRAP);
         }
         for line in lines.iter().rev() {
             out.extend_from_slice(b"\x1b[A");
@@ -156,7 +159,7 @@ impl SplitFooter {
         }
         out.push(b'\r');
         if !kitty {
-            out.extend_from_slice(b"\x1b[?45l");
+            out.extend_from_slice(NO_REVERSE_WRAP);
         }
     }
 
@@ -174,25 +177,21 @@ impl SplitFooter {
     /// missed another one, unless it had read that size from the terminal before it was told. Rows that
     /// are not certain stay, and no printed line goes.
     ///
-    /// Ghostty goes up only over what it has wrapped, and tmux has a print take the rows apart.
+    /// Ghostty goes up only over what it has wrapped, and tmux has a print take the rows apart. A terminal
+    /// that is not known to wrap has each of its rows counted once anyway.
     pub(super) fn doubt_rows(&mut self, size: (u16, u16), told: bool) {
         let Some((placed, rows)) = self.placed else { return };
         let columns = size.0;
-        let back = told
-            && self.reflow != Reflow::Unknown
-            && self.stands(size)
-            && !self.check.was_ahead_at(size);
+        let back = told && self.stands(size) && !self.check.was_ahead_at(size);
         let same = self.since.same_width();
-        if self.goes_up_exactly()
+        if matches!(self.reflow, Reflow::Ghostty | Reflow::Tmux | Reflow::Unknown)
             || (same && columns == placed && !back)
             || !self.check.wrote_untold()
         {
             return;
         }
         self.check.doubt_rows();
-        self.painted.iter_mut().for_each(|row| row.cut(1));
-        self.spare = 0;
-        self.above = self.above.max(Above::LinesFurtherUp);
+        self.count_rows_once();
         if back || (!same && columns > self.since.narrowest) {
             let gone = self.height(rows) - 1;
             self.cursor_above = self.cursor_above.max(gone.saturating_sub(self.cursor.row));
@@ -201,8 +200,11 @@ impl SplitFooter {
         }
     }
 
-    const fn goes_up_exactly(&self) -> bool {
-        matches!(self.reflow, Reflow::Ghostty | Reflow::Tmux)
+    /// The terminal has not had the size the footer is drawn for next, and wrapped no row for that.
+    pub(super) fn count_rows_once(&mut self) {
+        self.painted.iter_mut().for_each(|row| row.cut(1));
+        self.spare = 0;
+        self.above = self.above.max(Above::LinesFurtherUp);
     }
 
     /// The way from the foot of the screen back to the caret, for a write that is about to start there.

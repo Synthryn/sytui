@@ -55,6 +55,8 @@ struct Inline {
     /// The screen column, from one, a shown caret is on.
     caret_column: u16,
     tells: Tells,
+    /// The sizes follow each other, and the writes, within a moment.
+    hurried: bool,
 }
 
 impl Inline {
@@ -82,6 +84,7 @@ impl Inline {
             gaps: false,
             caret_column: 3,
             tells: Tells::Everything,
+            hurried: false,
         };
         inline.screen.terminal = terminal;
         inline
@@ -275,7 +278,7 @@ impl Inline {
 
     /// Time goes by after the last write, if the app has heard of the size the screen has.
     fn rest(&mut self) {
-        if self.screen.size() == self.terminal.told_dimensions() {
+        if !self.hurried && self.screen.size() == self.terminal.told_dimensions() {
             self.terminal.pass_time_for_test(NOTICE_MS);
             self.drain();
         }

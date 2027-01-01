@@ -23,7 +23,9 @@ pub(super) fn answered_row(record: &TerminalInputEvent) -> Option<u16> {
 
 /// The size, from the cursor in the last corner. A row is asked for in the first column.
 pub(super) fn answered_corner(record: &TerminalInputEvent) -> Option<Size> {
-    answered_cursor(record).filter(|&(_, column)| column > 1).map(|(row, column)| (column, row))
+    answered_cursor(record)
+        .filter(|&(row, column)| row > 0 && column > 1)
+        .map(|(row, column)| (column, row))
 }
 
 fn answered_cursor(record: &TerminalInputEvent) -> Option<(u16, u16)> {

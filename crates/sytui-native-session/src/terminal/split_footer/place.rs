@@ -135,6 +135,7 @@ impl SplitFooter {
     /// The footer is on a screen of `size` now.
     pub(super) fn place(&mut self, size: (u16, u16)) {
         self.placed = Some(size);
+        self.top_row.forget();
         self.lost = false;
         self.cursor_above = 0;
         self.check.note_new_rows();
@@ -333,13 +334,15 @@ impl SplitFooter {
     /// Erase the footer's `height` rows for a frame that draws them all, the cursor as in `erase`.
     pub(super) fn erase_for_frame(&mut self, out: &mut Vec<u8>, height: u16) {
         self.painted.iter_mut().for_each(PaintedRow::clear);
-        let Some(last) = self.painted.last_mut().filter(|_| self.reflow == Reflow::Ghostty) else {
+        let marked = matches!(self.reflow, Reflow::Ghostty | Reflow::Kitty);
+        let Some(last) = self.painted.last_mut().filter(|_| marked) else {
             self.erase(out, height);
             return;
         };
-        // The last row is never blank, so a Ghostty that gets shorter has not dropped it and moving down
-        // leads there. Line feeds would push rows of a footer it has no room for into the scrollback once
-        // more, as blank ones between the printed lines (see `hold_last_row`).
+        // The last row is never blank, so a terminal that gets shorter has not dropped it and moving down
+        // leads there. And Kitty has scrolled off as many rows then as are taken back from its scrollback.
+        // Line feeds would push rows of a footer it has no room for into the scrollback once more, as blank
+        // ones between the printed lines (see `hold_last_row`).
         last.write(0, " ");
         bytes::erase_but_for_a_mark(out, height, &self.background);
     }

@@ -106,7 +106,7 @@ impl NativeTerminal {
 
     /// Take in an answer about the terminal itself; returns whether it was one.
     pub(super) fn take_identity_answer(&mut self, record: &TerminalInputEvent) -> bool {
-        self.take_footer_size(record)
+        (!self.answers_cursor_probe(record) && self.take_footer_size(record))
             || self.take_configured_background(record)
             || self.identity.observe(record)
     }

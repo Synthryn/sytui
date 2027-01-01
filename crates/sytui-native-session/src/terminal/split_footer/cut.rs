@@ -14,7 +14,7 @@ use sytui_terminal::CutOutput;
 
 use super::asked;
 use super::bytes::{self, text_width, token_length, without_leading_zeros};
-use super::{Above, NativeTerminal, SplitFooter};
+use super::{Above, NativeTerminal, SplitFooter, climb};
 use crate::BindingResult;
 
 /// The bytes that make up for what the terminal has not taken, from where it stands after the
@@ -22,7 +22,7 @@ use crate::BindingResult;
 pub(super) fn rest_of(cut: &CutOutput) -> Vec<u8> {
     let (bytes, taken) = (cut.bytes.as_slice(), cut.taken);
     let mut out = Vec::new();
-    let mut autowrap = true;
+    let (mut autowrap, mut reverse_wrap) = (true, false);
     let mut next = 0;
     while next < taken {
         let piece = &bytes[next..next + token_length(&bytes[next..])];
@@ -42,9 +42,17 @@ pub(super) fn rest_of(cut: &CutOutput) -> Vec<u8> {
             super::AUTOWRAP => true,
             _ => autowrap,
         };
+        reverse_wrap = match piece {
+            climb::REVERSE_WRAP => true,
+            climb::NO_REVERSE_WRAP => false,
+            _ => reverse_wrap,
+        };
     }
     if !autowrap {
         out.extend_from_slice(super::NO_AUTOWRAP);
+    }
+    if reverse_wrap {
+        out.extend_from_slice(climb::REVERSE_WRAP);
     }
     if next < taken {
         next = resumed_at(&mut out, bytes, next, taken);

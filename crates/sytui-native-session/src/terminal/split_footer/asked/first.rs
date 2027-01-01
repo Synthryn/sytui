@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use super::super::{NativeTerminal, Reflow, SplitFooter};
-use super::{Answers, Doubt};
+use super::Doubt;
 use crate::BindingResult;
 
 impl SplitFooter {
@@ -28,7 +28,7 @@ impl SplitFooter {
             && !self.check.is_asked()
             && self.placed.is_some()
             && self.rest.is_none()
-            && !matches!(self.check.answers, Answers::Never | Answers::Ended { .. })
+            && !self.check.asks_nothing()
     }
 }
 
