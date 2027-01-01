@@ -1,4 +1,4 @@
-/** The records `sytui console` prints with `--json`, one per line. */
+/** The records `sytui console` and `inspect` print with `--json`, one per line. */
 
 /** Adding a field keeps the version; removing or changing one raises it. */
 export const CONSOLE_VERSION = 1;
@@ -16,6 +16,14 @@ export const CONSOLE_LIMITS = Object.freeze({
   answerTimeoutMs: 2000,
   slowReaderMs: 10_000,
 });
+
+/** Whole cells from the top left of the screen. */
+export interface ConsoleBox {
+  readonly column: number;
+  readonly row: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 interface Versioned<Type extends string> {
   readonly v: typeof CONSOLE_VERSION;
@@ -53,6 +61,62 @@ export interface ConsoleRecord extends Versioned<"console"> {
   readonly cut: boolean;
 }
 
+export interface ElementState {
+  readonly checked: boolean | "mixed" | null;
+  readonly disabled: boolean;
+  readonly expanded: boolean | null;
+  readonly selected: boolean | null;
+}
+
+export interface ElementRecord extends Versioned<"element"> {
+  /** The frame this describes. */
+  readonly frame: string;
+  /** The same while the element stays mounted. */
+  readonly id: string;
+  readonly parent: string | null;
+  /** The tag the app wrote. */
+  readonly tag: string;
+  /** The React owners, `App > Card`; empty outside development builds. */
+  readonly component: string;
+  readonly testId: string | null;
+  readonly role: string | null;
+  readonly name: string | null;
+  /** The element's own text, without control codes. */
+  readonly text: string | null;
+  /** A field's or slider's value; null when `redacted`. */
+  readonly value: string | null;
+  readonly redacted: boolean;
+  /** Null for an element without a role and a name. */
+  readonly state: ElementState | null;
+  readonly focused: boolean;
+  /** As laid out, also out of view. */
+  readonly box: ConsoleBox;
+  /** The part on screen. */
+  readonly shown: ConsoleBox | null;
+  /** In device pixels where layout is in pixels. */
+  readonly pixels: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  } | null;
+  readonly visibility: "visible" | "clipped" | "hidden";
+  /** The id of the element that cuts it, or `screen`. */
+  readonly clippedBy: string | null;
+  /** Offset and content size of a scroll container. */
+  readonly scroll: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  } | null;
+  /**
+   * What a press at the asked cell goes to, `id` null for nobody. Null where it is not told, and
+   * unless asked for a cell.
+   */
+  readonly pointer: { readonly id: string | null } | null;
+}
+
 /** Records thrown away because the viewer read too slowly. */
 interface DroppedRecord extends Versioned<"dropped"> {
   readonly count: number;
@@ -75,7 +139,12 @@ export interface AppRecord extends Versioned<"app"> {
   readonly started: string;
 }
 
-export type AnswerRecord = HelloRecord | ConsoleRecord | DroppedRecord | FailureRecord;
+export type AnswerRecord =
+  | HelloRecord
+  | ConsoleRecord
+  | ElementRecord
+  | DroppedRecord
+  | FailureRecord;
 
 export interface ConsoleQuery {
   readonly kind: "console";
@@ -87,5 +156,18 @@ export interface ConsoleQuery {
   readonly limit: number;
 }
 
+/** At most one of the selectors is set. */
+export interface ElementQuery {
+  readonly kind: "elements";
+  readonly id: string | null;
+  readonly testId: string | null;
+  readonly role: string | null;
+  /** Only with `role`. */
+  readonly name: string | null;
+  readonly text: string | null;
+  readonly at: { readonly column: number; readonly row: number } | null;
+  readonly limit: number;
+}
+
 /** The one line a viewer sends. Every request reads; none presses, types or changes the app. */
-export type ConsoleRequest = { readonly v: number } & ConsoleQuery;
+export type ConsoleRequest = { readonly v: number } & (ConsoleQuery | ElementQuery);

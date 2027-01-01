@@ -30,8 +30,8 @@ Data can still leave through these routes:
   server, by default on this machine. Do not use it with data you would not show in DevTools.
 
 Inside the machine, **an app with a console** (`sytui dev`, or `SYTUI_CONSOLE=1`) answers every program of your user
-through a socket in `/tmp/sytui-<user number>`, which other users cannot open. The console tells what the app printed,
-and changes nothing in it. Passwords are taken out only as far as they can be recognised: see
+through a socket in `/tmp/sytui-<user number>`, which other users cannot open. The console tells what the app printed
+and shows, and changes nothing in it. Passwords are taken out only as far as they can be recognised: see
 [who can read it](guides/debugging.md#who-can-read-it).
 
 ## Programs SyTUI runs

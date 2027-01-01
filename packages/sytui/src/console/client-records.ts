@@ -12,7 +12,13 @@ import {
   type Fields,
   type Read,
 } from "./log-fields.ts";
-import { CONSOLE_VERSION, type AnswerRecord } from "./schema.ts";
+import {
+  CONSOLE_VERSION,
+  type AnswerRecord,
+  type ConsoleBox,
+  type ElementRecord,
+  type ElementState,
+} from "./schema.ts";
 
 const v = CONSOLE_VERSION;
 
@@ -44,6 +50,7 @@ const RECORDS: {
     stack: nullable(text)(sent["stack"]),
     cut: flag(sent["cut"]),
   }),
+  element: readElement,
   dropped: (sent) => ({ v, type: "dropped", count: count(sent["count"]) }),
   failure: (sent) => ({
     v,
@@ -69,3 +76,64 @@ const cellSize: Read<readonly [number, number]> = (value) => {
   const [width, height] = list(number)(value);
   return [number(width), number(height)];
 };
+
+const box: Read<ConsoleBox> = (value) => {
+  const sent = fields(value);
+  return {
+    column: number(sent["column"]),
+    row: number(sent["row"]),
+    width: number(sent["width"]),
+    height: number(sent["height"]),
+  };
+};
+
+const area: Read<NonNullable<ElementRecord["scroll"]>> = (value) => {
+  const sent = fields(value);
+  return {
+    x: number(sent["x"]),
+    y: number(sent["y"]),
+    width: number(sent["width"]),
+    height: number(sent["height"]),
+  };
+};
+
+const state: Read<ElementState> = (value) => {
+  const sent = fields(value);
+  return {
+    checked: nullable(oneOf<boolean | "mixed">(true, false, "mixed"))(sent["checked"]),
+    disabled: flag(sent["disabled"]),
+    expanded: nullable(flag)(sent["expanded"]),
+    selected: nullable(flag)(sent["selected"]),
+  };
+};
+
+const pointer: Read<NonNullable<ElementRecord["pointer"]>> = (value) => ({
+  id: nullable(text)(fields(value)["id"]),
+});
+
+function readElement(sent: Fields): ElementRecord {
+  return {
+    v,
+    type: "element",
+    frame: text(sent["frame"]),
+    id: text(sent["id"]),
+    parent: nullable(text)(sent["parent"]),
+    tag: text(sent["tag"]),
+    component: text(sent["component"]),
+    testId: nullable(text)(sent["testId"]),
+    role: nullable(text)(sent["role"]),
+    name: nullable(text)(sent["name"]),
+    text: nullable(text)(sent["text"]),
+    value: nullable(text)(sent["value"]),
+    redacted: flag(sent["redacted"]),
+    state: nullable(state)(sent["state"]),
+    focused: flag(sent["focused"]),
+    box: box(sent["box"]),
+    shown: nullable(box)(sent["shown"]),
+    pixels: nullable(area)(sent["pixels"]),
+    visibility: oneOf("visible", "clipped", "hidden")(sent["visibility"]),
+    clippedBy: nullable(text)(sent["clippedBy"]),
+    scroll: nullable(area)(sent["scroll"]),
+    pointer: nullable(pointer)(sent["pointer"]),
+  };
+}

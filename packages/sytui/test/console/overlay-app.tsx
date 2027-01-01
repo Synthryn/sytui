@@ -65,6 +65,7 @@ export async function consoled(element: ReactNode): Promise<ConsoledApp> {
   });
   const running = app.run();
   observeRejection(running);
+  appConsole.started(app);
   await app.start();
   await settle(app);
   open.add(async () => {

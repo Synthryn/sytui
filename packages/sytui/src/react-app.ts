@@ -419,6 +419,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
       app = running;
+      appConsole?.started(running);
       if (replacedKeymap !== null) running.setKeymap(replacedKeymap.keymap ?? null);
       startedApp.resolve(running);
       stopCopyOnSelect = copySelections(running, config);

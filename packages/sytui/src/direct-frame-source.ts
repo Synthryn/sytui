@@ -10,6 +10,7 @@ import { predictedFocus } from "./direct-style-states.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
+import { testIdOf } from "./direct-interaction-props.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import type { RenderLayoutEffects } from "./host/render-layout-effects.ts";
 import type * as PublicTypes from "./public-types.ts";
@@ -71,7 +72,8 @@ export interface DirectFrameSourceOptions {
   /** The node a refused `ref.focus()` waits to focus once publication creates it. */
   readonly pendingFocus: () => bigint | null;
   readonly focusTarget: (target: bigint | string) => boolean;
-  readonly testIdOf: (node: bigint) => string | undefined;
+  readonly elementOf: FrameSource<null>["direct"]["elementOf"];
+  readonly classRecords: FrameSource<null>["direct"]["classRecords"];
   readonly sourceTextOf: TextSelectionSourceLookup;
 
   /** Tells the elements that wait for their first place, each inside `batch`. */
@@ -107,6 +109,14 @@ function layoutEffects({ root, env, tellArrivals }: DirectFrameSourceOptions): R
     return changed;
   };
 }
+
+const elementReads = ({
+  elementOf,
+  classRecords,
+}: Pick<DirectFrameSourceOptions, "elementOf" | "classRecords">) => ({
+  elementOf,
+  classRecords,
+});
 
 /** The frame source the host drives: it flushes React, then stages the commit `renderRoot` publishes. */
 export function createDirectFrameSource(options: DirectFrameSourceOptions): FrameSource<null> {
@@ -223,7 +233,8 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
         formerIds: root.formerIds,
       }),
       styleNodes: () => events.styleNodes(),
-      testIdOf: options.testIdOf,
+      testIdOf: (node: bigint) => testIdOf(options.elementOf(node)),
+      ...elementReads(options),
       sourceTextOf: options.sourceTextOf,
       styleEvidence: () => root.styleEvidence,
       reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]) => {

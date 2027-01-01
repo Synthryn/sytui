@@ -2,6 +2,8 @@ import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import type { InputCaretQuery } from "./direct-input.ts";
 import type { AppConsole } from "./console/port.ts";
 import type { NativeStyleProblem, StyleEvidenceMap } from "./react/index.ts";
+import type { DirectInstance } from "./react/direct/contract.ts";
+import type { ProgramRecord } from "./tailwind/contract.ts";
 import type { InlineBridge } from "./inline-bridge.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
 import type { DirectOverlays } from "./direct-overlay-plan.ts";
@@ -57,6 +59,10 @@ export interface DirectFrameHost {
   styleNodes(): DirectStyleNodes;
   /** The `data-testid` of a live node, undefined when it has none. */
   testIdOf(node: bigint): string | undefined;
+  /** The live element behind a node, undefined when it has none. */
+  elementOf(node: bigint): Readonly<DirectInstance> | undefined;
+  /** What the classes attached to a node compiled to, in class order; compiles nothing new. */
+  classRecords(node: bigint): readonly ProgramRecord[];
   /** The text a live text node was given and the text line it is a run of, by decimal native id. */
   readonly sourceTextOf?: TextSelectionSourceLookup;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */

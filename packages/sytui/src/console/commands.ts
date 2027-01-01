@@ -1,4 +1,5 @@
 import { environmentValue } from "../env/env.ts";
+import { unreachable } from "../runtime/unreachable.ts";
 import { ask, ConsoleClientError } from "./client.ts";
 import {
   CommandUsageError,
@@ -9,17 +10,19 @@ import {
 } from "./commands-arguments.ts";
 import { ConsoleFolderError, consolePlace, findApps, type ConsolePlace } from "./folder.ts";
 import { REAL_CLOCK, type ConsoleClock } from "./log-clock.ts";
-import { painter, printApps, printConsole } from "./print.ts";
+import { painter, printApps, printConsole, printElements, printPress } from "./print.ts";
 import {
   CONSOLE_LIMITS,
   type AnswerRecord,
   type AppRecord,
   type ConsoleRequest,
+  type ElementRecord,
 } from "./schema.ts";
 
 /** What the commands end with. */
 const EXIT = Object.freeze({
   done: 0,
+  nothing: 1,
   usage: 2,
   noApp: 3,
   severalApps: 4,
@@ -152,6 +155,7 @@ async function show(
   say: (text: string) => void,
 ): Promise<number> {
   const paint = painter(system.colors);
+  const records: AnswerRecord[] = [];
   let printed = 0;
   for await (const record of ask(pid, request, { ...system, place })) {
     if (record.type !== "hello") printed += 1;
@@ -161,8 +165,53 @@ async function show(
       await system.write(printConsole(record, paint));
     } else if (record.type === "dropped") {
       await system.write(paint("dim", `(${record.count} records left out: read too slowly)\n`));
+    } else {
+      records.push(record);
     }
   }
-  if (printed === 0) say("nothing printed yet");
+  if (printed === 0) return nothingFound(request, say);
+  await system.write(printAnswer(records));
+  const found = records.find((record) => record.type === "element");
+  if (request.kind === "elements" && found !== undefined && found.pointer !== null) {
+    const receiver = await receiverOf(found, (id) =>
+      ask(pid, { ...request, at: null, id }, { ...system, place }),
+    );
+    await system.write(printPress(found, receiver));
+  }
+  if (request.kind === "elements" && printed === request.limit) {
+    say(`only the first ${request.limit} elements; --limit <n> shows more`);
+  }
   return EXIT.done;
+}
+
+/** The element a press goes to; `record` has only its id, so the app is asked for that one too. */
+async function receiverOf(
+  record: ElementRecord,
+  askFor: (id: string) => AsyncIterable<AnswerRecord>,
+): Promise<ElementRecord | undefined> {
+  const id = record.pointer?.id ?? null;
+  if (id === null) return undefined;
+  if (id === record.id) return record;
+  for await (const other of askFor(id)) {
+    if (other.type === "element") return other;
+  }
+  return undefined;
+}
+
+function printAnswer(records: readonly AnswerRecord[]): string {
+  const elements = records.filter((record) => record.type === "element");
+  return elements.length === 0 ? "" : printElements(elements);
+}
+
+function nothingFound(request: ConsoleRequest, say: (text: string) => void): number {
+  switch (request.kind) {
+    case "console":
+      say("nothing printed yet");
+      return EXIT.done;
+    case "elements":
+      say("no element matches");
+      return EXIT.nothing;
+    default:
+      return unreachable(request);
+  }
 }

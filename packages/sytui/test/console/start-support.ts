@@ -7,6 +7,7 @@ import type { ConsoleCommand } from "../../src/console/commands-arguments.ts";
 import { openEndpoint, type ConsoleEndpoint, type ConsolePlace } from "../../src/console/folder.ts";
 import { lookAt } from "../../src/console/folder-shared.ts";
 import type { ConsoleClock } from "../../src/console/log-clock.ts";
+import type { ElementRecord } from "../../src/console/schema.ts";
 import type { PageSource } from "../../src/console/sources.ts";
 
 export interface FakeClock extends ConsoleClock {
@@ -58,11 +59,41 @@ export function scratchPlace(): TestPlace {
   };
 }
 
+export function element(fields: Partial<ElementRecord> = {}): ElementRecord {
+  return {
+    v: 1,
+    type: "element",
+    frame: "1",
+    id: "e1",
+    parent: null,
+    tag: "div",
+    component: "App",
+    testId: null,
+    role: null,
+    name: null,
+    text: null,
+    value: null,
+    redacted: false,
+    state: null,
+    focused: false,
+    box: { column: 0, row: 0, width: 5, height: 1 },
+    shown: null,
+    pixels: null,
+    visibility: "visible",
+    clippedBy: null,
+    scroll: null,
+    pointer: null,
+    ...fields,
+  };
+}
+
 export function fakePage(parts: Partial<PageSource> = {}): PageSource {
   return {
     attach: () => undefined,
+    started: () => undefined,
     committed: () => undefined,
     surface: () => ({ columns: 80, rows: 24, route: "cell", cellPixels: null }),
+    elements: () => [],
     maskedValues: () => [],
     ...parts,
   };

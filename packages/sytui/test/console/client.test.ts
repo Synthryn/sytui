@@ -1,10 +1,11 @@
 import type { Socket } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ConsoleEndpoint } from "../../src/console/folder.ts";
-import type { AnswerRecord, ConsoleRecord, HelloRecord } from "../../src/console/schema.ts";
+import type { AnswerRecord, HelloRecord } from "../../src/console/schema.ts";
 import { eventually } from "../support/eventually.ts";
 import {
   command,
+  element,
   fakeClock,
   startApp,
   scratchPlace,
@@ -23,17 +24,6 @@ const HELLO: HelloRecord = {
   rows: 24,
   route: "cell",
   cellPixels: [10, 20],
-};
-const PRINTED: ConsoleRecord = {
-  v: 1,
-  type: "console",
-  seq: 1,
-  time: "2027-01-01T10:00:00.000Z",
-  level: "info",
-  source: "app",
-  message: "late",
-  stack: null,
-  cut: false,
 };
 
 /** Commands against an app that answers as the test says. */
@@ -74,7 +64,7 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
 
   it("gives up after two seconds without an answer", async () => {
     answer = () => undefined;
-    const result = command(place, clock, "console");
+    const result = command(place, clock, "inspect");
     await eventually(() => expect(asked).toBe(1));
 
     clock.pass(2000);
@@ -86,7 +76,7 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
   it("gives up when the rest of an answer does not come", async () => {
     answer = (socket) => void socket.write(`${JSON.stringify(HELLO)}\n{"v":1,`);
     let ended = false;
-    const result = command(place, clock, "console").finally(() => (ended = true));
+    const result = command(place, clock, "inspect").finally(() => (ended = true));
     await eventually(() => expect(asked).toBe(1));
 
     await eventually(() => {
@@ -103,7 +93,7 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
       viewer = socket;
     };
     let ended = false;
-    const result = command(place, clock, "console").finally(() => (ended = true));
+    const result = command(place, clock, "inspect").finally(() => (ended = true));
     await eventually(() => expect(asked).toBe(1));
 
     let parts = 0;
@@ -119,15 +109,38 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
     expect(parts).toBeGreaterThanOrEqual(100);
   });
 
+  it.each([
+    ["console", element()],
+    ["inspect", { v: 1, type: "dropped", count: 1 }],
+  ] as const)("takes no record that is no answer: %s", async (name, record) => {
+    sends(HELLO, record);
+
+    const { exit, out, notes } = await command(place, clock, name, "--json");
+
+    expect([exit, out]).toEqual([5, expect.not.stringContaining(record.type)]);
+    expect(notes).toContain("something else than an answer");
+  });
+
   it("waits without end for an app it follows", async () => {
     let viewer: Socket | undefined;
     answer = (socket) => {
       viewer = socket;
       socket.write(`${JSON.stringify(HELLO)}\n`);
     };
+    const record = {
+      v: 1,
+      type: "console",
+      seq: 1,
+      time: "2027-01-01T10:00:00.000Z",
+      level: "info",
+      source: "app",
+      message: "late",
+      stack: null,
+      cut: false,
+    };
     const result = command(place, clock, "console", "--follow", "--json");
     await eventually(() => expect(asked).toBe(1));
-    viewer?.write(`${JSON.stringify(PRINTED)}\n`);
+    viewer?.write(`${JSON.stringify(record)}\n`);
     clock.pass(3_600_000);
     viewer?.end();
 
@@ -136,19 +149,19 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
   });
 
   it.each([
-    ["no greeting", [PRINTED]],
+    ["no greeting", [element()]],
     ["two greetings", [HELLO, HELLO]],
     ["text", ["hello\n"]],
     ["an unknown record", [HELLO, { v: 1, type: "press" }]],
     ["another version", [{ ...HELLO, v: 2 }]],
-    ["a wrong type", [HELLO, { ...PRINTED, cut: "yes" }]],
-    ["a missing field", [HELLO, { v: 1, type: "dropped" }]],
-    ["half an answer", [HELLO, '{"v":1,"type":"con']],
+    ["a wrong type", [HELLO, { ...element(), focused: "yes" }]],
+    ["a missing field", [HELLO, { ...element(), box: { column: 1 } }]],
+    ["half an answer", [HELLO, '{"v":1,"type":"ele']],
     ["nothing", []],
   ])("ends with 5 when it gets %s", async (_what, lines) => {
     sends(...lines);
 
-    expect(await command(place, clock, "console")).toMatchObject({ exit: 5 });
+    expect(await command(place, clock, "inspect")).toMatchObject({ exit: 5 });
   });
 
   it("says why the app refused", async () => {
@@ -159,20 +172,26 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
       message: `4 others${ESC}[2J\nsytui: run this`,
     });
 
-    expect(await command(place, clock, "console")).toEqual({
+    expect(await command(place, clock, "inspect")).toEqual({
       exit: 5,
       out: "",
-      notes: "sytui console: 4 others sytui: run this\n",
+      notes: "sytui inspect: 4 others sytui: run this\n",
     });
   });
 
-  it.each([[["console"]], [["console", "--json"]]] as const)(
+  it.each([[["inspect"]], [["inspect", "--json"]]] as const)(
     "prints no control code of the app with %j",
     async ([name, ...flags]) => {
       const hostile = `a${ESC}]52;c;aGk=\u0007b\u009b2J\u202e\rfake`;
       sends(
         { ...HELLO, app: hostile },
-        { ...PRINTED, level: "error", message: hostile, stack: hostile },
+        element({
+          id: hostile,
+          role: hostile,
+          name: hostile,
+          value: hostile,
+          pointer: { id: hostile },
+        }),
       );
 
       const { exit, out } = await command(place, clock, name, ...flags);
@@ -185,9 +204,9 @@ describe.skipIf(process.platform === "win32")("a command and an app it cannot tr
   );
 
   it("does not pass on what is no field of a record", async () => {
-    sends(HELLO, { ...PRINTED, password: "hunter2" });
+    sends(HELLO, { ...element(), password: "hunter2" });
 
-    const { exit, out } = await command(place, clock, "console", "--json");
+    const { exit, out } = await command(place, clock, "inspect", "--json");
 
     expect(exit).toBe(0);
     expect(out).not.toContain("hunter2");

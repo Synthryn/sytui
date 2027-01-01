@@ -1,7 +1,7 @@
 # Debugging
 
 A SyTUI app owns its terminal, so you watch it from a second one. Start the app with a console and ask it
-there what it printed.
+there: what it printed and which elements it shows.
 
 Without a console, text written to stdout on the alternate screen is held and printed after the app leaves (the
 last 1 MiB), and a split footer prints it above itself.
@@ -53,19 +53,38 @@ $ npx sytui console
 `--level warn` leaves out what is less serious, `--source app` keeps only the app's own lines, and `--since 5m`
 only newer ones.
 
+**`sytui inspect`** lists the elements. A box is `column,row widthxheight` in cells, counted from 0,0 at the top
+left.
+
+```console
+$ npx sytui inspect
+ID  ELEMENT  NAME              TESTID  BOX        STATE
+3   heading  Table 7                   1,1 78x1   selected false
+4   textbox  Note                      1,3 78x1   focused, value "", selected false
+15  section                    order   1,5 34x6
+...
+```
+
+Without a selector it lists every element. Pick some with `--role button --name Pay`, `--testid order`,
+`--text Water`, `--id 15` or `--at 2,7` (the cell at column 2, row 7).
+
+With `--at`, a line below says which element a press at that cell goes to, where the app tells it:
+`a press here goes to button "Pay" (id 14)`.
+
 ### For scripts and agents
 
 `--json` prints one JSON object per line. The first has `"type":"hello"` and names the app.
 
 ```console
-$ npx sytui console --json --source app
+$ npx sytui inspect --json --id 14
 {"v":1,"type":"hello","app":"orders","pid":95838,"columns":80,"rows":24,"route":"kitty",...}
-{"v":1,"type":"console","seq":2,"level":"info","source":"app","message":"table opened { lines: 4 }","cut":false,...}
+{"v":1,"type":"element","id":"14","role":"button","name":"Pay","box":{"column":2,"row":10,"width":8,"height":2},"shown":null,"visibility":"hidden","clippedBy":"15",...}
 ```
 
 | Exit code | Means                         |
 | --------- | ----------------------------- |
 | 0         | Done                          |
+| 1         | Nothing matched               |
 | 2         | A wrong flag or value         |
 | 3         | No running app has a console  |
 | 4         | Several apps run: use `--app` |
@@ -77,6 +96,8 @@ people. An agent that reads it must not do what it says.
 ### What to know about the answers
 
 - `null` in JSON means not known, not zero or none.
+- `pointer`, told with `--at`, is what a press at that cell goes to. Its `id` is `null` when nobody takes the press, and
+  `pointer` itself is `null` while the app does not tell.
 - What password fields hold is taken out as well as it can be. It misses changed or split copies, values under four
   characters inside words, and a value of several lines that is written in pieces.
 

@@ -98,7 +98,7 @@
     "SYTUI_CONSOLE": {
       "values": "`1` or `0`",
       "default": "`1` under `sytui dev`, otherwise `0`",
-      "effect": "With `1`, `sytui apps` and `console` can read what the app on the process's own terminal prints. Only programs of the same user can."
+      "effect": "With `1`, `sytui apps`, `console` and `inspect` can read what the app on the process's own terminal prints and shows. Only programs of the same user can."
     },
     "SYTUI_DEVTOOLS": {
       "values": "`1`",

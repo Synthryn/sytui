@@ -25,6 +25,12 @@ const ROOM = 65_536;
 /** How long a whole answer may be waited for, however steadily its parts come. */
 const ANSWER_MS = CONSOLE_LIMITS.slowReaderMs;
 
+/** What an answer to each request is made of. An app could send the rest without end. */
+const BELONGS: Readonly<Record<ConsoleRequest["kind"], ReadonlySet<AnswerRecord["type"]>>> = {
+  console: new Set(["hello", "console", "dropped", "failure"]),
+  elements: new Set(["hello", "element", "failure"]),
+};
+
 /** Each record of the answer, checked. The app is read only as fast as the records are taken. */
 export async function* ask(
   pid: number,
@@ -32,7 +38,7 @@ export async function* ask(
   { place, clock, timeoutMs }: AskOptions,
 ): AsyncGenerator<AnswerRecord, void, undefined> {
   const socket = connectTo(place, pid);
-  const { follow } = request;
+  const follow = request.kind === "console" && request.follow;
   let greeted = false;
   try {
     socket.write(`${JSON.stringify(request)}\n`);
@@ -61,6 +67,7 @@ export async function* ask(
       length += line.length;
       if (!follow && length > CONSOLE_LIMITS.answerBytes + ROOM) throw unreadable(pid);
       const record = checked(line, pid);
+      if (!BELONGS[request.kind].has(record.type)) throw unreadable(pid);
       if (record.type === "failure") throw new ConsoleClientError(inline(record.message));
       if (greeted === (record.type === "hello")) throw unreadable(pid);
       greeted = true;

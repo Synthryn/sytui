@@ -185,7 +185,7 @@ function adoptInteraction<State>(
  */
 function directCommit(
   direct: DirectFrameHost,
-  { inline, console: appConsole }: SourceAppOptions<unknown>,
+  { inline, console: appConsole, nativeSettings }: SourceAppOptions<unknown>,
   interaction: NonNullable<FacadeState<unknown>["current"]>,
   lease: { readonly session: NativeSessionHandle | null },
 ): {
@@ -196,7 +196,12 @@ function directCommit(
   observeAcceptedRenderPublication(interaction, () =>
     queueMicrotask(() => direct.events.announceLayouts()),
   );
-  appConsole?.attach({ direct, session: () => lease.session });
+  appConsole?.attach({
+    direct,
+    artifacts: () => interaction.artifacts,
+    pixelLayout: nativeSettings?.pixelLayout === true,
+    session: () => lease.session,
+  });
   const published = (commit: NativeAppliedCommit): boolean => {
     const revision = interaction.artifacts?.sceneRevision;
     return revision !== undefined && BigInt(revision) >= BigInt(commit.sceneRevision);

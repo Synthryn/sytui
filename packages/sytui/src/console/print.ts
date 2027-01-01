@@ -1,4 +1,5 @@
-import type { AppRecord, ConsoleLevel, ConsoleRecord } from "./schema.ts";
+import { isSemanticRole, semanticRoleSemantics } from "../spec/semantic-roles.ts";
+import type { AppRecord, ConsoleLevel, ConsoleRecord, ElementRecord } from "./schema.ts";
 
 /** Wraps text in a style; gives it back as it is where colours are off. */
 export type Paint = (style: "dim" | "red" | "yellow", text: string) => string;
@@ -79,4 +80,65 @@ export function printConsole(record: ConsoleRecord, paint: Paint): string {
     (place === "" ? "" : `\n${indent}${paint("dim", inline(place))}`) +
     "\n"
   );
+}
+
+export function printElements(elements: readonly ElementRecord[]): string {
+  return table([
+    ["ID", "ELEMENT", "NAME", "TESTID", "BOX", "STATE"],
+    ...elements.map((element) => [
+      inline(element.id, 40),
+      inline(element.role ?? element.tag, 20),
+      inline(element.name ?? element.text ?? "", 40),
+      inline(element.testId ?? "", 30),
+      `${element.box.column},${element.box.row} ${element.box.width}x${element.box.height}`,
+      stateOf(element),
+    ]),
+  ]);
+}
+
+/** What a press goes to; `receiver` is that element where it is known. */
+export function printPress(
+  { pointer }: Pick<ElementRecord, "pointer">,
+  receiver: ElementRecord | undefined,
+): string {
+  if (pointer === null) return "";
+  if (pointer.id === null) return "a press here goes to nobody\n";
+  const id = inline(pointer.id, 40);
+  if (receiver === undefined) return `a press here goes to id ${id}\n`;
+  const name = receiver.name ?? receiver.text ?? receiver.testId;
+  const words = [
+    inline(receiver.role ?? receiver.tag, 20),
+    ...(name === null ? [] : [JSON.stringify(inline(name, 40))]),
+  ];
+  return `a press here goes to ${words.join(" ")} (id ${id})\n`;
+}
+
+/**
+ * Whether this role always has a selection. Elsewhere `selected` is false also where nothing can
+ * be selected, as in most menus and lists.
+ */
+function hasSelection(role: string | null): boolean {
+  return isSemanticRole(role) && semanticRoleSemantics(role).state.selected === "required";
+}
+
+function stateOf(element: ElementRecord): string {
+  const { state, value } = element;
+  const words = [
+    element.visibility === "visible" ? "" : element.visibility,
+    element.clippedBy === null ? "" : `by ${inline(element.clippedBy, 40)}`,
+    element.focused ? "focused" : "",
+    element.redacted ? "value withheld" : "",
+    value === null ? "" : `value ${JSON.stringify(inline(value, 40))}`,
+  ];
+  if (state !== null) {
+    words.push(
+      state.disabled ? "disabled" : "",
+      state.checked === null ? "" : `checked ${state.checked}`,
+      state.expanded === null ? "" : `expanded ${state.expanded}`,
+      state.selected === true || (state.selected === false && hasSelection(element.role))
+        ? `selected ${state.selected}`
+        : "",
+    );
+  }
+  return inline(words.filter((word) => word !== "").join(", "));
 }

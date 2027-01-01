@@ -4,6 +4,7 @@ import { consoleOutput } from "../core/console-output.ts";
 import { logEvent } from "../core/logging.ts";
 import { fireAndReport } from "../runtime/promise-observation.ts";
 import { safeErrorName } from "../runtime/text.ts";
+import { unreachable } from "../runtime/unreachable.ts";
 import { ConsoleCapture } from "./capture.ts";
 import { consolePlace, findApps, openEndpoint, type ConsolePlace } from "./folder.ts";
 import { ConsoleLog, quietly } from "./log.ts";
@@ -11,7 +12,12 @@ import { REAL_CLOCK, type ConsoleClock } from "./log-clock.ts";
 import { cleanText } from "./log-text.ts";
 import { createPageSource } from "./page.ts";
 import type { AppConsole } from "./port.ts";
-import { CONSOLE_VERSION, type AppRecord } from "./schema.ts";
+import {
+  CONSOLE_VERSION,
+  type AnswerRecord,
+  type AppRecord,
+  type ConsoleRequest,
+} from "./schema.ts";
 import { ConsoleServer } from "./server.ts";
 import type { PageSource } from "./sources.ts";
 
@@ -58,7 +64,7 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
         started: app.started,
         ...page.surface(),
       }),
-      read: (request) => log.read(request),
+      read: (request) => read(request, log, page),
       whenReadable: (ready) => log.whenReadable(ready),
       follow: (query, listener) => log.follow(query, listener),
     },
@@ -73,6 +79,7 @@ async function open(name: string | undefined, parts: ConsoleParts): Promise<AppC
   fireAndReport(findApps(place), () => undefined);
   return {
     attach: (view) => guarded(() => page.attach(view)),
+    started: (running) => guarded(() => page.started(running)),
     committed: (commit) => {
       guarded(() => page.committed(commit));
       // After the page, which then knows what the fields of this frame hold.
@@ -104,6 +111,17 @@ function failSafe(): (work: () => void) => void {
       quietly(() => void logEvent("warn", "sytui.console.failed", { error: safeErrorName(cause) }));
     }
   };
+}
+
+function read(request: ConsoleRequest, log: ConsoleLog, page: PageSource): readonly AnswerRecord[] {
+  switch (request.kind) {
+    case "console":
+      return log.read(request);
+    case "elements":
+      return page.elements(request);
+    default:
+      return unreachable(request);
+  }
 }
 
 function describeApp(name: string | undefined, clock: ConsoleClock): AppRecord {

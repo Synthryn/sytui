@@ -9,12 +9,15 @@ import { executeCommand } from "../../src/console/commands.ts";
 import { readRecord } from "../../src/console/client-records.ts";
 import { HELP, type ConsoleCommand } from "../../src/console/commands-arguments.ts";
 import type { ConsoleEndpoint } from "../../src/console/folder.ts";
+import type { ElementQuery } from "../../src/console/schema.ts";
 import type { AppConsole } from "../../src/console/port.ts";
 import { openAppConsole } from "../../src/console/start.ts";
 import { eventually } from "../support/eventually.ts";
 import {
   command,
+  element,
   fakeClock,
+  fakePage,
   startApp,
   scratchPlace,
   type CommandResult,
@@ -29,6 +32,7 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
   let place: TestPlace;
   let clock: FakeClock;
   let app: AppConsole | null;
+  const asked: ElementQuery[] = [];
   const others: ConsoleEndpoint[] = [];
   let files: string;
 
@@ -36,7 +40,33 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
     clock = fakeClock();
     place = scratchPlace();
     files = mkdtempSync(join(tmpdir(), "sytui-con-out-"));
-    app = await openAppConsole("orders", { place, clock });
+    asked.length = 0;
+    app = await openAppConsole("orders", {
+      place,
+      clock,
+      page: fakePage({
+        elements: (query) => {
+          asked.push(query);
+          return query.testId === "none"
+            ? []
+            : [
+                element({ id: "e1", role: "main", name: "Orders" }),
+                element({
+                  id: "e12",
+                  parent: "e1",
+                  tag: "input",
+                  role: "textbox",
+                  name: "Password\nagain",
+                  testId: "password",
+                  redacted: true,
+                  focused: true,
+                  box: { column: 2, row: 3, width: 20, height: 1 },
+                  state: { checked: null, disabled: true, expanded: null, selected: null },
+                }),
+              ];
+        },
+      }),
+    });
   });
   afterEach(() => {
     app?.close();
@@ -73,27 +103,30 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
     });
   });
 
-  it.each(["apps", "console"] as const)("end with 3 when no app runs: %s", async (name) => {
-    app?.close();
+  it.each(["apps", "console", "inspect"] as const)(
+    "end with 3 when no app runs: %s",
+    async (name) => {
+      app?.close();
 
-    const { exit, out, notes } = await run(name);
+      const { exit, out, notes } = await run(name);
 
-    expect([exit, out]).toEqual([3, ""]);
-    expect(notes).toContain("SYTUI_CONSOLE=1");
-  });
+      expect([exit, out]).toEqual([3, ""]);
+      expect(notes).toContain("SYTUI_CONSOLE=1");
+    },
+  );
 
   it("end with 4 and a list when several apps run, and take the one that is named", async () => {
     await addApp("billing");
 
-    const several = await run("console");
+    const several = await run("inspect");
     expect([several.exit, several.out]).toEqual([4, ""]);
     expect(several.notes).toMatch(
       /--app[\s\S]*billing[\s\S]*orders|--app[\s\S]*orders[\s\S]*billing/u,
     );
 
-    expect((await run("console", "--app", "orders")).exit).toBe(0);
-    expect((await run("console", "--app", String(process.pid))).exit).toBe(0);
-    expect((await run("console", "--app", "other")).exit).toBe(3);
+    expect((await run("inspect", "--app", "orders")).exit).toBe(0);
+    expect((await run("inspect", "--app", String(process.pid))).exit).toBe(0);
+    expect((await run("inspect", "--app", "other")).exit).toBe(3);
   });
 
   it("end with 5 when the folder is not safe", async () => {
@@ -112,6 +145,10 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
     ["console", "--limit", "2001"],
     ["console", "--limit", "ten"],
     ["console", "--since", "yesterday"],
+    ["inspect", "--id", "a", "--role", "b"],
+    ["inspect", "--name", "a"],
+    ["inspect", "--at", "4"],
+    ["inspect", "--role"],
     ["apps", "--app", "1"],
   ] as const)("end with 2 and the usage for a wrong flag: %s %s %s", async (...typed) => {
     const [name, ...flags] = typed;
@@ -121,9 +158,16 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
     expect(notes).toContain(`usage: sytui ${name}`);
   });
 
+  it("end with 2 when a selector is longer than a request may be", async () => {
+    const { exit, notes } = await run("inspect", "--text", "é".repeat(3000));
+
+    expect(exit).toBe(2);
+    expect(notes).toContain("4096");
+  });
+
   it("explain themselves, and what stays of a password", async () => {
     app?.close();
-    for (const name of ["apps", "console"] as const) {
+    for (const name of ["apps", "console", "inspect"] as const) {
       expect(await run(name, "--help")).toEqual({ exit: 0, out: HELP[name], notes: "" });
     }
     expect(HELP.console).toContain("earlier, shortened or changed copy stays");
@@ -201,6 +245,47 @@ describe.skipIf(process.platform === "win32")("the commands that read a running 
 
       expect(await ended).toBe(0);
       expect(out).toContain("\u001b[33mlast words\u001b[0m");
+    });
+  });
+
+  describe("inspect", () => {
+    it("prints one aligned line per element", async () => {
+      const { exit, out } = await run("inspect");
+
+      expect(exit).toBe(0);
+      expect(out.split("\n")).toEqual([
+        "ID   ELEMENT  NAME            TESTID    BOX       STATE",
+        "e1   main     Orders                    0,0 5x1",
+        "e12  textbox  Password again  password  2,3 20x1  focused, value withheld, disabled",
+        "",
+      ]);
+    });
+
+    it("asks for what the flags say", async () => {
+      await run("inspect", "--role", "textbox", "--name=Password", "--limit", "3");
+      await run("inspect", "--at", "4,2");
+
+      const none = { id: null, testId: null, role: null, name: null, text: null, at: null };
+      expect(asked).toEqual([
+        {
+          v: 1,
+          kind: "elements",
+          ...none,
+          role: "textbox",
+          name: "Password",
+          limit: 3,
+        },
+        { v: 1, kind: "elements", ...none, at: { column: 4, row: 2 }, limit: 500 },
+      ]);
+    });
+
+    it("ends with 1 when nothing matches", async () => {
+      expect(await run("inspect", "--testid", "none")).toMatchObject({ exit: 1, out: "" });
+    });
+
+    it("says when there may be more", async () => {
+      expect((await run("inspect", "--limit", "2")).notes).toContain("only the first 2 elements");
+      expect((await run("inspect", "--limit", "3")).notes).toBe("");
     });
   });
 

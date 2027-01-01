@@ -111,7 +111,7 @@ export class ConsoleServer {
         refuse(failure("failed", "the app could not read this of itself"));
         return;
       }
-      if (!request.follow) {
+      if (request.kind !== "console" || !request.follow) {
         viewer.end();
         return;
       }
@@ -120,7 +120,8 @@ export class ConsoleServer {
       socket.once("end", () => socket.destroy());
       if (socket.readableEnded) socket.destroy();
     };
-    this.#answers.whenReadable(() => quietly(answer));
+    if (request.kind === "console") this.#answers.whenReadable(() => quietly(answer));
+    else answer();
   }
 
   /** Null when they are more than one answer may hold. */

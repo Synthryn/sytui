@@ -7,8 +7,9 @@ import {
   type ConsoleRequest,
   type ConsoleSource,
 } from "./schema.ts";
+import { MOST_ELEMENTS } from "./server-request.ts";
 
-export type ConsoleCommand = "apps" | "console";
+export type ConsoleCommand = "apps" | "console" | "inspect";
 
 /** A wrong flag, in words for who typed it. */
 export class CommandUsageError extends Error {
@@ -41,6 +42,15 @@ export const HELP: Readonly<Record<ConsoleCommand, string>> = {
   --limit <n>        the newest n, at most ${CONSOLE_LIMITS.records} (default 200)
 ${COMMON}  What a password field holds is taken out as well as it can be: an earlier, shortened or changed copy stays.
 `,
+  inspect: `usage: sytui inspect [one selector] [options]
+  The elements of a running app, with their boxes in cells from the top left corner.
+  --id <id>          the element with this id
+  --testid <id>      elements with this data-testid
+  --role <role>      elements with this role; --name <name> narrows it
+  --text <text>      elements with this text
+  --at <column,row>  the element at this cell, counted from 0,0
+  --limit <n>        at most n elements (default 500)
+${COMMON}`,
 };
 
 const TEXT = { type: "string" } as const;
@@ -57,6 +67,17 @@ const FLAGS: Readonly<Record<ConsoleCommand, ParseArgsOptionsConfig>> = {
     since: TEXT,
     level: TEXT,
     source: TEXT,
+    limit: TEXT,
+  },
+  inspect: {
+    ...EVERY,
+    app: TEXT,
+    id: TEXT,
+    testid: TEXT,
+    role: TEXT,
+    name: TEXT,
+    text: TEXT,
+    at: TEXT,
     limit: TEXT,
   },
 };
@@ -87,7 +108,13 @@ export function parseCommand(
     app: given("app"),
   };
   if (common.help) return { ...common, request: null };
-  return { ...common, request: requestOf(command, given, on, now) };
+  const request = requestOf(command, given, on, now);
+  if (Buffer.byteLength(JSON.stringify(request)) > CONSOLE_LIMITS.requestBytes) {
+    throw new CommandUsageError(
+      `what to look for is too long: a request has at most ${CONSOLE_LIMITS.requestBytes} bytes`,
+    );
+  }
+  return { ...common, request };
 }
 
 function requestOf(
@@ -110,6 +137,8 @@ function requestOf(
         source: choice<ConsoleSource>("source", given("source"), SOURCES),
         limit: limitOf(given("limit"), 200, CONSOLE_LIMITS.records),
       };
+    case "inspect":
+      return { v, ...selectorOf(given), kind: "elements" };
     default:
       return unreachable(command);
   }
@@ -160,4 +189,31 @@ function sinceOf(value: string | null, now: Date): string | null {
     throw new CommandUsageError("--since is 10s, 5m, 2h or a time such as 2027-01-31T12:00:00Z");
   }
   return since.toISOString();
+}
+
+function selectorOf(given: Given) {
+  const at = given("at");
+  const selectors = {
+    id: given("id"),
+    testId: given("testid"),
+    role: given("role"),
+    text: given("text"),
+    at: at === null ? null : cellOf(at),
+  };
+  if (Object.values(selectors).filter((one) => one !== null).length > 1) {
+    throw new CommandUsageError("use one of --id, --testid, --role, --text and --at");
+  }
+  const name = given("name");
+  if (name !== null && selectors.role === null) {
+    throw new CommandUsageError("--name needs --role");
+  }
+  return { ...selectors, name, limit: limitOf(given("limit"), 500, MOST_ELEMENTS) };
+}
+
+function cellOf(value: string): { readonly column: number; readonly row: number } {
+  const [, column, row] = /^(\d{1,6}),(\d{1,6})$/u.exec(value) ?? [];
+  if (column === undefined || row === undefined) {
+    throw new CommandUsageError("--at is a column and a row, such as 10,4");
+  }
+  return { column: Number(column), row: Number(row) };
 }

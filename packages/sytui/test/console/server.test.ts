@@ -10,7 +10,7 @@ import { readRecord } from "../../src/console/client-records.ts";
 import type { AnswerRecord, ConsoleRecord, ConsoleRequest } from "../../src/console/schema.ts";
 import { ConsoleServer, type ConsoleAnswers } from "../../src/console/server.ts";
 import { eventually } from "../support/eventually.ts";
-import { fakeClock, type FakeClock } from "./start-support.ts";
+import { element, fakeClock, type FakeClock } from "./start-support.ts";
 
 const FOLLOW: ConsoleRequest = {
   v: 1,
@@ -181,6 +181,28 @@ describe.skipIf(process.platform === "win32")("the server of a console", () => {
     ]);
   });
 
+  it("refuses two selectors, and a name without a role", async () => {
+    const query = {
+      v: 1,
+      kind: "elements",
+      id: null,
+      testId: null,
+      role: null,
+      name: null,
+      text: null,
+      at: null,
+      limit: 5,
+    };
+
+    expect(await view(query).all).toEqual([answers.hello()]);
+    for (const wrong of [
+      { ...query, id: "a", role: "b" },
+      { ...query, name: "a" },
+    ]) {
+      expect(await view(wrong).all).toMatchObject([{ type: "failure", reason: "request" }]);
+    }
+  });
+
   it("says which version it speaks", async () => {
     const records = await view({ ...ONCE, v: 2 }).all;
 
@@ -209,7 +231,7 @@ describe.skipIf(process.platform === "win32")("the server of a console", () => {
   });
 
   it("refuses an answer of more than 4 MiB as a whole", async () => {
-    answer = Array.from({ length: 50 }, (_, seq) => printed(seq, "x".repeat(100_000)));
+    answer = Array.from({ length: 50 }, () => element({ text: "x".repeat(100_000) }));
 
     expect(await view(ONCE).all).toMatchObject([{ type: "failure", reason: "too-large" }]);
   });
@@ -259,7 +281,7 @@ describe.skipIf(process.platform === "win32")("the server of a console", () => {
   });
 
   it("cuts off a viewer that reads nothing for ten seconds", async () => {
-    answer = Array.from({ length: 30 }, (_, seq) => printed(seq, "x".repeat(100_000)));
+    answer = Array.from({ length: 30 }, () => element({ text: "x".repeat(100_000) }));
     const stuck = view(ONCE);
     stuck.socket.pause();
     const closed = once(stuck.socket, "close");

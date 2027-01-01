@@ -164,7 +164,10 @@ export function withoutOverridden<Program extends ProgramIdentity>(
 }
 
 /** `source` without its separators, and its lists in rising priority. */
-function classLists(source: string): { readonly plain: string; readonly lists: readonly string[] } {
+export function classLists(source: string): {
+  readonly plain: string;
+  readonly lists: readonly string[];
+} {
   if (!source.includes(OVERRIDES)) return { plain: source, lists: [source] };
   const lists = source
     .split(/(?:^|\s+)\|(?=\s|$)/u)

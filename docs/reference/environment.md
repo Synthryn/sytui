@@ -26,7 +26,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `SYTUI_IMAGE_COLOR_SPACE` | rust | `srgb`, `display-p3` | Display P3 on Ghostty on macOS, otherwise sRGB | Color space of uploaded image samples. |
 | `SYTUI_SETTLED_FD` | typescript | a file descriptor, 3 or above | unset | The app writes the line `settled` to it once its first screen is final: pictures proven or ruled out, the screen painted and no image upload outstanding. For recorders. |
 | `SYTUI_DEV` | typescript | `1` | unset | Set by `sytui dev` on the app it restarts; apps can read it to know they run under the dev command. |
-| `SYTUI_CONSOLE` | typescript | `1` or `0` | `1` under `sytui dev`, otherwise `0` | With `1`, `sytui apps` and `console` can read what the app on the process's own terminal prints. Only programs of the same user can. |
+| `SYTUI_CONSOLE` | typescript | `1` or `0` | `1` under `sytui dev`, otherwise `0` | With `1`, `sytui apps`, `console` and `inspect` can read what the app on the process's own terminal prints and shows. Only programs of the same user can. |
 | `SYTUI_DEVTOOLS` | typescript | `1` | unset | With `sytui dev`, `1` or a port connects react-devtools-core to the child. |
 | `NO_COLOR` | typescript | any non-empty value | unset | Removes colour and, unless `SYTUI_RENDERER` is set, selects the cell renderer: pictures and pixel text are not drawn. |
 | `TERM` | rust, typescript | terminal name | unset | Capability evidence and terminal identity (`xterm-kitty`, `xterm-ghostty`, `foot`, `alacritty`, `wezterm`, `tmux*`, `screen*`); `TERM=dumb` disables control sequences. |

@@ -8,6 +8,7 @@ import { openAppConsole } from "../../src/console/start.ts";
 import type { NativeAppliedCommit } from "../../src/host/index.ts";
 import {
   command,
+  element,
   fakeClock,
   fakePage,
   scratchPlace,
@@ -102,6 +103,7 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
       clock,
       page: fakePage({
         maskedValues: () => [PASSWORD].slice(empty),
+        elements: () => [element({ redacted: true })],
         committed: () => {
           empty = 1 - empty;
         },
@@ -124,6 +126,8 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
       await command(place, clock, "apps", "--json"),
       await command(place, clock, "console", "--json"),
       await command(place, clock, "console"),
+      await command(place, clock, "inspect", "--json"),
+      await command(place, clock, "inspect"),
     ];
 
     const text = JSON.stringify(answers);
@@ -140,7 +144,7 @@ describe.skipIf(process.platform === "win32")("the console of an app", () => {
       const app = await open("orders", {
         place,
         clock,
-        page: fakePage({ attach: fail, committed: fail, maskedValues: fail }),
+        page: fakePage({ attach: fail, started: fail, committed: fail, maskedValues: fail }),
       });
 
       app?.committed(COMMIT);
