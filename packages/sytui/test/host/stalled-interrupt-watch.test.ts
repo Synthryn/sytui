@@ -97,6 +97,15 @@ describe("StalledInterruptWatch", () => {
     expect(closes()).toBe(1);
   });
 
+  it("finds it behind a sequence that never ends, in time proportional to its length", () => {
+    const { watch, closes, pass } = watching();
+    watch.accept(`\u001b[${"9".repeat(200_000)}`);
+    watch.accept(`\u001b[99;${"1".repeat(200_000)}`);
+    watch.accept(CTRL_C);
+    pass(LIMIT);
+    expect(closes()).toBe(1);
+  });
+
   it("does not parse megabytes of other keys to find it, at the first look or a later one", () => {
     const feed = vi.spyOn(TerminalInputDecoder.prototype, "feed");
     const { watch, closes, pass } = watching();

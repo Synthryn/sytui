@@ -11,9 +11,12 @@ const CTRL_C = "\u0003";
 const ESC = "\u001b";
 const PASTE_START = `${ESC}[200~`;
 const PASTE_END = `${ESC}[201~`;
-/** The byte, or a report of the C key in the Kitty protocol or xterm's, with its modifiers and event. */
+/**
+ * The byte, or a report of the C key in the Kitty protocol or xterm's, with its modifiers and event.
+ * Every repetition is bounded: megabytes of digits are searched in proportion to their length.
+ */
 const INTERRUPT_KEY = new RegExp(
-  String.raw`\u0003|${ESC}\[[\d:]*99[\d:]*;(?<held>\d+)(?<event>:\d+)?[\d:;]*u|${ESC}\[27;(?<xtermHeld>\d+);99~`,
+  String.raw`\u0003|${ESC}\[[\d:]{0,24}99[\d:]{0,24};(?<held>\d{1,5})(?<event>:\d{1,5})?[\d:;]{0,64}u|${ESC}\[27;(?<xtermHeld>\d{1,5});99~`,
   "gu",
 );
 const BEGUN_KEY = new RegExp(String.raw`${ESC}(?:\[[\d:;]*)?$`, "u");
