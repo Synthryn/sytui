@@ -63,6 +63,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     blurCovered: () => events.blurCovered(),
     styleNodes: () => events.styleNodes(),
     takeScroll: () => events.takeScroll(),
+    returnScroll: (scroll) => events.returnScroll(scroll),
     get selectionScroller() {
       return events.selectionScroller;
     },

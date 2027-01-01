@@ -1,7 +1,12 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion -- partial reconciler and queue stubs stand in for native-backed state */
 import { describe, expect, it, vi } from "vitest";
-import { NativeMutationTransactionAllocator } from "../src/host/index.ts";
+import {
+  NativeMutationTransactionAllocator,
+  type InputInteractionHost,
+  type NativeScrollInput,
+} from "../src/host/index.ts";
 import { lazyCommit } from "../src/react/direct/commit.ts";
+import { createDirectScroll } from "../src/direct-scroll.ts";
 import { createDirectInteractionGraph } from "../src/direct-interaction-graph.ts";
 import { DirectFramePublisher } from "../src/direct-frame-publisher.ts";
 import type { NativeFacadePendingCommit } from "../src/native-facade-commit.ts";
@@ -17,11 +22,14 @@ import {
 } from "../src/native-facade-root-abort.ts";
 import { discardPendingNativeCommit } from "../src/native-facade-root-support.ts";
 import type { SytuiRenderOutput } from "../src/facade-types.ts";
+import type { DirectInputHooks } from "../src/direct-event-types.ts";
 import type { DirectFramePayload } from "../src/host-source.ts";
 import { renderContext as context } from "./native-facade-fixtures.ts";
 
 vi.mock("../src/native-facade-context.ts", () => ({
-  nativeCommitContext: () => ({
+  nativeCommitContext: ({ revealFocus, scroll }: { revealFocus: boolean; scroll: unknown }) => ({
+    revealFocus,
+    scroll,
     sessionGeneration: "1",
     sceneRevision: "1",
     rootEpoch: "7",
@@ -41,7 +49,7 @@ const handle = { session: 1n, node: 9n, generation: 1n };
 function entry(rootEpoch: string, restore?: () => void): NativeFacadePendingCommit {
   return {
     context: { rootEpoch },
-    ...(restore === undefined ? {} : { direct: { restore } }),
+    ...(restore === undefined ? {} : { restore }),
   } as unknown as NativeFacadePendingCommit;
 }
 
@@ -50,11 +58,11 @@ function direct(output: SytuiRenderOutput): DirectFramePayload {
 }
 
 describe("discarding never-admitted queued commits", () => {
-  it("restores once, only for the discarded epoch's entry that carries a direct frame", () => {
+  it("restores once, only for the discarded epoch's entry that owes something", () => {
     const restored = vi.fn<() => void>();
     const other = vi.fn<() => void>();
-    const withDirect = entry("7", restored);
-    const queue = [entry("7"), withDirect, entry("8", other)];
+    const owing = entry("7", restored);
+    const queue = [entry("7"), owing, entry("8", other)];
     discardPendingNativeCommit(queue, 7n);
     expect(restored).toHaveBeenCalledOnce();
     expect(other).not.toHaveBeenCalled();
@@ -63,74 +71,145 @@ describe("discarding never-admitted queued commits", () => {
   });
 });
 
-describe("a later empty commit of an already admitted direct frame", () => {
-  it("carries no direct frame, so discarding it never gives back admitted mutations", () => {
-    const transactionAllocator = new NativeMutationTransactionAllocator();
-    const publisher = new DirectFramePublisher({
-      graph: createDirectInteractionGraph({}),
-      sessionGeneration: 1n,
-      transactionAllocator,
-      onCommitted: undefined,
-      requestFrame: vi.fn<() => void>(),
-    });
-    publisher.stage(
-      lazyCommit(
-        [
-          { kind: "set-text", handle, text: "once" },
-          { kind: "commit", transaction: transactionAllocator.allocate() },
-        ],
-        1n,
-        new Map(),
-        null,
-      ),
-    );
-    const frame = direct(publisher.publish(context));
-    const restore = vi.spyOn(frame, "restore");
-    const queue: NativeFacadePendingCommit[] = [];
-    const reconciler = createNativeFacadeReconciler({
-      pendingCommitQueue: queue,
-      preparedRootCommit: () => null,
-      committedRootCommit: () => ({
-        epoch: 7n,
-        direct: frame,
-        artifacts: { accessibility: { focusedNodeId: null }, targets: [] },
-        viewport: { columns: 80, rows: 24 },
-      }),
-      committedViewport: { columns: 80, rows: 24 },
-      committedViewportEpoch: () => 1n,
-      rootEpoch: () => 7n,
-      nativeRootEpoch: () => -1n,
-      nativeViewportEpoch: () => -1n,
-      setNativeViewportEpoch: vi.fn<(epoch: bigint) => void>(),
-      setNativeRootEpoch: vi.fn<(epoch: bigint) => void>(),
-      interaction: undefined,
-      source: {
-        direct: {
-          emptyCommit: () => new Uint8Array([1]),
-          events: {
-            takeScroll: () => undefined,
-            pressKeepsText: () => false,
-            selectableBoxes: () => [],
-            selectionStarted: () => undefined,
-            pointerHeld: () => false,
-            pointerFocus: () => null,
-          },
-          overlays: () => ({ roots: [], handles: new Map() }),
-          styleNodes: () => ({}),
-          styleEvidence: () => ({}),
-          generationOf: () => 1n,
-          defaultFocusTarget: () => null,
+const noScroll: Pick<DirectInputHooks, "takeScroll" | "returnScroll"> = {
+  takeScroll: () => undefined,
+  returnScroll: () => undefined,
+};
+
+/** A published frame and the reconciler that submits it, over a queue the native side never takes from. */
+function submitting(
+  scroll: typeof noScroll = noScroll,
+  interaction?: Pick<InputInteractionHost, "takeFocusReveal" | "returnFocusReveal" | "snapshot">,
+) {
+  const transactionAllocator = new NativeMutationTransactionAllocator();
+  const publisher = new DirectFramePublisher({
+    graph: createDirectInteractionGraph({}),
+    sessionGeneration: 1n,
+    transactionAllocator,
+    onCommitted: undefined,
+    requestFrame: vi.fn<() => void>(),
+  });
+  publisher.stage(
+    lazyCommit(
+      [
+        { kind: "set-text", handle, text: "once" },
+        { kind: "commit", transaction: transactionAllocator.allocate() },
+      ],
+      1n,
+      new Map(),
+      null,
+    ),
+  );
+  const frame = direct(publisher.publish(context));
+  const queue: NativeFacadePendingCommit[] = [];
+  const requestReconcile = vi.fn<(source: string) => void>();
+  const reconciler = createNativeFacadeReconciler({
+    pendingCommitQueue: queue,
+    preparedRootCommit: () => null,
+    committedRootCommit: () => ({
+      epoch: 7n,
+      direct: frame,
+      artifacts: { accessibility: { focusedNodeId: null }, targets: [] },
+      viewport: { columns: 80, rows: 24 },
+    }),
+    committedViewport: { columns: 80, rows: 24 },
+    committedViewportEpoch: () => 1n,
+    rootEpoch: () => 7n,
+    nativeRootEpoch: () => -1n,
+    nativeViewportEpoch: () => -1n,
+    setNativeViewportEpoch: vi.fn<(epoch: bigint) => void>(),
+    setNativeRootEpoch: vi.fn<(epoch: bigint) => void>(),
+    requestReconcile,
+    interaction,
+    source: {
+      direct: {
+        emptyCommit: () => new Uint8Array([1]),
+        events: {
+          ...scroll,
+          pressKeepsText: () => false,
+          selectableBoxes: () => [],
+          selectionStarted: () => undefined,
+          pointerHeld: () => false,
+          pointerFocus: () => null,
+          focusStaysPut: () => false,
         },
+        overlays: () => ({ roots: [], handles: new Map() }),
+        styleNodes: () => ({}),
+        styleEvidence: () => ({}),
+        generationOf: () => 1n,
+        defaultFocusTarget: () => null,
       },
-    } as unknown as NativeFacadeReconcilerOptions<unknown>);
+    },
+  } as unknown as NativeFacadeReconcilerOptions<unknown>);
+  const submit = (): NativeFacadePendingCommit | undefined => {
     void reconciler.reconcile(undefined as never, undefined as never);
-    void reconciler.reconcile(undefined as never, undefined as never);
+    return queue.at(-1);
+  };
+  return { frame, queue, reconciler, requestReconcile, submit };
+}
+
+describe("a later empty commit of an already admitted direct frame", () => {
+  it("never gives back admitted mutations when it is discarded", () => {
+    const { frame, queue, submit } = submitting();
+    const restore = vi.spyOn(frame, "restore");
+    submit();
+    submit();
     expect(queue).toHaveLength(2);
-    expect(queue[0]?.direct).toBe(frame);
-    expect(queue[1]?.direct).toBeUndefined();
     queue.shift(); // native admitted the first frame
     discardPendingNativeCommit(queue, 7n);
+    expect(queue).toHaveLength(0);
     expect(restore).not.toHaveBeenCalled();
+  });
+});
+
+describe("a queued frame dropped before native admitted it", () => {
+  it("leaves its full repaint to the next frame, once, and asks for no frame of its own", () => {
+    const { queue, reconciler, requestReconcile, submit } = submitting();
+    reconciler.forceNativeFullFrame();
+    expect(submit()?.context.fullFrame).toBe(true);
+    requestReconcile.mockClear();
+
+    discardPendingNativeCommit(queue, 7n);
+
+    expect(requestReconcile).not.toHaveBeenCalled();
+    expect(submit()?.context.fullFrame).toBe(true);
+    expect(submit()?.context.fullFrame).toBeUndefined();
+  });
+
+  it("hands back scrolls of several frames in the order they were made, ahead of later ones", () => {
+    const graph = { topModal: (): undefined => undefined };
+    const scroll = createDirectScroll({ graph });
+    const { queue, submit } = submitting({
+      takeScroll: () => scroll.take(),
+      returnScroll: (returned) => scroll.giveBack(returned),
+    });
+    for (const rows of [1, 2]) {
+      scroll.wheel(9n, rows, rows);
+      submit();
+    }
+    scroll.wheel(9n, 3, 3);
+
+    discardPendingNativeCommit(queue, 7n);
+
+    expect(scroll.take()?.commands.map((command) => command.amount)).toEqual([1, 2, 3]);
+  });
+
+  it("hands back the scroll and the focus it was to bring into view", () => {
+    const scroll = { commands: [{ kind: "page", node: "9", amount: 1, atMillis: 1 }] } as const;
+    const returnScroll = vi.fn<(scroll: NativeScrollInput) => void>();
+    const returnFocusReveal = vi.fn<() => void>();
+    const { queue, submit } = submitting(
+      { takeScroll: () => scroll, returnScroll },
+      {
+        snapshot: { focusedNodeId: 9n } as InputInteractionHost["snapshot"],
+        takeFocusReveal: () => true,
+        returnFocusReveal,
+      },
+    );
+    submit();
+    discardPendingNativeCommit(queue, 7n);
+    expect(returnScroll).toHaveBeenCalledExactlyOnceWith(scroll);
+    expect(returnFocusReveal).toHaveBeenCalledOnce();
   });
 });
 

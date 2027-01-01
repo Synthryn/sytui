@@ -5,6 +5,7 @@ import type {
   NativeCommitSubmission,
 } from "./host/index.ts";
 
+import { isNativeCommitQueued } from "./native-facade-admission.ts";
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import {
   discardPendingNativeCommit,
@@ -164,7 +165,10 @@ export function createNativeFacadeCommitAdmission(
       discardPendingNativeCommit(pendingCommitQueue, context.rootEpoch);
       return false;
     }
-    if (isNativeFacadeCommitCurrent({ context }, authority())) return true;
+    if (isNativeFacadeCommitCurrent({ context }, authority())) {
+      // The frame before it can be given up, and take this one along, while it waits for room.
+      return isNativeCommitQueued(pendingCommitQueue, submission);
+    }
     discardPendingNativeCommit(pendingCommitQueue, context.rootEpoch);
     onStale(context.rootEpoch);
     return false;

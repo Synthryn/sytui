@@ -78,6 +78,8 @@ export interface DirectInputHooks {
   announceLayouts(): void;
   /** The scroll gestures queued since the last commit, to ride its context; Rust does the scrolling. */
   takeScroll(): NativeScrollInput | undefined;
+  /** Takes back what `takeScroll` handed to a frame that was never sent. */
+  returnScroll(scroll: NativeScrollInput): void;
   /** The scroll areas a selection drag can scroll, once a commit has been accepted. */
   readonly selectionScroller?: TextSelectionScroller | undefined;
   /** Whether a press on `node` may select its text although it presses a box around it. */
