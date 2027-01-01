@@ -58,8 +58,13 @@ impl LayoutCache {
     }
 
     fn placement(&self, id: u64) -> Option<&LayoutPlacement> {
-        let snapshot = self.snapshot.as_ref()?;
-        snapshot.result.placements.get(snapshot.places.range(id)?.start)
+        self.snapshot.as_ref()?.result.placements.get(self.placement_index(id)?)
+    }
+
+    /// Where the placement of the node `id` stands among those of the retained layout.
+    #[must_use]
+    pub fn placement_index(&self, id: u64) -> Option<usize> {
+        Some(self.snapshot.as_ref()?.places.range(id)?.start)
     }
 }
 

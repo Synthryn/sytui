@@ -3,7 +3,7 @@
 use sytui_engine::{HalfRows, LayoutPlacement, LayoutResult, LayoutVisibleChildAnchor};
 
 use super::super::{
-    NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryTarget,
+    NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryRect, NativeGeometryTarget,
     NativeGeometryVisibleChildAnchor, NativeGeometryWitness, NativeId, NativeInteractionGeometry,
 };
 use super::geometry::{
@@ -89,7 +89,7 @@ impl NativeInteractionGeometry {
     }
 
     /// `None` when the hit regions do not follow the placements in order, a region for each
-    /// bound one.
+    /// bound one, or a node does not follow the one it is in.
     fn moved_by(
         &self,
         reported: &[LayoutPlacement],
@@ -98,21 +98,15 @@ impl NativeInteractionGeometry {
         drawn: (&LayoutResult, Option<&HalfRows>),
     ) -> Option<GeometryPatch> {
         let layout = drawn.0;
-        // A region spans its owner's visible part, so the owner moving moves the span.
-        let mut owners = moved
-            .iter()
-            .map(|index| {
-                let new = &reported[*index];
-                (new.id, new.clipped_rect.map(native_geometry_rect))
-            })
-            .collect::<Vec<_>>();
-        owners.sort_unstable_by_key(|(node, _)| *node);
         let mut placements = self.placements.clone();
         let mut hit_regions = self.hit_regions.clone();
         let mut moved_regions = Vec::new();
         let mut pending = moved.iter().copied().peekable();
         let mut anchors = changed_anchors.into_iter().peekable();
         let mut next_region = 0;
+        // The nodes around each one, which it follows, with the visible part of those that moved: a
+        // region spans its owner's, so the owner moving moves the span.
+        let mut around: Vec<(NativeId, Option<Option<NativeGeometryRect>>)> = Vec::new();
         // Only entries that change are written, so a chunk no change reaches stays shared with
         // the previous geometry.
         for (index, held) in self.placements.iter().enumerate() {
@@ -135,6 +129,17 @@ impl NativeInteractionGeometry {
                     placement.visible_child_anchor = anchor;
                 }
             }
+            let own = this_moved.then(|| reported[index].clipped_rect.map(native_geometry_rect));
+            let span = match held.native_owner {
+                Some(owner) => {
+                    while around.last()?.0 != owner {
+                        around.pop();
+                    }
+                    around.last()?.1
+                }
+                None => own,
+            };
+            around.push((held.native_node, own));
             let Some(region) = self
                 .hit_regions
                 .get(next_region)
@@ -142,10 +147,6 @@ impl NativeInteractionGeometry {
             else {
                 continue;
             };
-            let owner = held.native_owner.unwrap_or(held.native_node).get();
-            let span = owners
-                .binary_search_by_key(&owner, |(node, _)| *node)
-                .map_or(region.owner_span, |found| owners[found].1);
             let placement = if this_moved { placements.get(index)? } else { held };
             let (rect, clip_rect, visible) = if this_moved {
                 (placement.hit_rect(), placement.clipped_rect, placement.visible)
@@ -156,7 +157,7 @@ impl NativeInteractionGeometry {
                 rect,
                 clip_rect,
                 visible,
-                owner_span: span,
+                owner_span: span.unwrap_or(region.owner_span),
                 ..region.clone()
             };
             // Words can change lines inside a rectangle that stays where it is.

@@ -1,7 +1,5 @@
 //! The hit regions the engine retains, moved to match a geometry that follows the previous one.
 
-use std::collections::HashMap;
-
 use sytui_engine::{HitTestIndex, LayoutResult, LayoutVisibleChildAnchor};
 
 use super::super::{
@@ -39,6 +37,7 @@ pub(in crate::session) fn patch_hit_geometry(
             witness.clone(),
             bindings,
             &engine.placement_paint_levels(layout),
+            |node| engine.placement_index(node),
         )?,
     };
     // No overlay is shown over a patched geometry.
@@ -57,6 +56,7 @@ pub(in crate::session) fn patch_hit_geometry(
         Ok(regions) => regions,
         Err(error) => return Some(Err(error)),
     };
+    edited.updates.reserve_exact(patch.moved_regions.partition_point(|at| *at < edited.kept));
     for index in &patch.moved_regions {
         let mut region = edited.get(*index)?.clone();
         follow(&mut region, patch.geometry.hit_regions.get(*index)?);
@@ -81,7 +81,6 @@ pub(in crate::session) fn patch_hit_geometry(
         return Some(Err(error));
     }
     let EditedRegions { kept, updates, tail, .. } = edited;
-    let updates = updates.into_iter().collect();
     let tail = patch.origins.is_some().then_some((kept, tail));
     drop(retained);
     Some(engine.edit_hit_regions(updates, tail).map(|()| patch.geometry).map_err(|error| {
@@ -107,8 +106,9 @@ struct EditedRegions<'a> {
     retained: &'a HitTestIndex,
     /// The regions before this position stand where they did.
     kept: usize,
-    /// The changed ones among those.
-    updates: HashMap<usize, HitRegion>,
+    /// The changed ones among those, and where each stands in `updates`.
+    updates: Vec<(usize, HitRegion)>,
+    updated: Vec<Option<usize>>,
     /// All from there on.
     tail: Vec<HitRegion>,
 }
@@ -116,7 +116,11 @@ struct EditedRegions<'a> {
 impl<'a> EditedRegions<'a> {
     fn of(retained: &'a HitTestIndex) -> (Self, NewSlops) {
         let kept = retained.region_count();
-        (Self { retained, kept, updates: HashMap::new(), tail: Vec::new() }, Vec::new())
+        (Self::keeping(retained, kept, Vec::new()), Vec::new())
+    }
+
+    fn keeping(retained: &'a HitTestIndex, kept: usize, tail: Vec<HitRegion>) -> Self {
+        Self { retained, kept, updates: Vec::new(), updated: vec![None; kept], tail }
     }
 
     /// The regions of `geometry`, each that stood in `base` as it is retained. `None` when one of
@@ -161,7 +165,7 @@ impl<'a> EditedRegions<'a> {
                 Err(error) => return Some(Err(error)),
             }
         }
-        Some(Ok((Self { retained, kept, updates: HashMap::new(), tail }, slops)))
+        Some(Ok((Self::keeping(retained, kept, tail), slops)))
     }
 
     const fn len(&self) -> usize {
@@ -171,16 +175,21 @@ impl<'a> EditedRegions<'a> {
     fn get(&self, index: usize) -> Option<&HitRegion> {
         match index.checked_sub(self.kept) {
             Some(index) => self.tail.get(index),
-            None => self.updates.get(&index).or_else(|| self.retained.region(index)),
+            None => match self.updated[index] {
+                Some(at) => self.updates.get(at).map(|(_, region)| region),
+                None => self.retained.region(index),
+            },
         }
     }
 
     fn set(&mut self, index: usize, region: HitRegion) {
-        match index.checked_sub(self.kept) {
-            Some(index) => self.tail[index] = region,
-            None => {
-                self.updates.insert(index, region);
-            }
+        if let Some(index) = index.checked_sub(self.kept) {
+            self.tail[index] = region;
+        } else if let Some(at) = self.updated[index] {
+            self.updates[at].1 = region;
+        } else {
+            self.updated[index] = Some(self.updates.len());
+            self.updates.push((index, region));
         }
     }
 

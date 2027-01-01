@@ -11,7 +11,7 @@ use super::super::{
     NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryScroll, NativeGeometryTarget,
     NativeGeometryWitness, NativeId, NativeInteractionGeometry, NativePointerEvents, TargetBinding,
 };
-use super::geometry::{native_geometry_placement, native_pixel_box};
+use super::geometry::{native_geometry_placement, native_geometry_rect, native_pixel_box};
 use super::geometry_parts::region_parts;
 use super::geometry_patch::{GeometryPatch, anchor_for, anchor_of};
 
@@ -80,36 +80,28 @@ fn paint_orders(placements: &[LayoutPlacement], levels: &[i32]) -> Option<Vec<u3
 /// The placements of a layout as the regions over them refer to each other.
 struct PlacedTree<'a> {
     layout: &'a LayoutResult,
-    index_by_node: IdMap<u64, usize>,
     paint_orders: Vec<u32>,
 }
 
 impl PlacedTree<'_> {
-    /// The hit region of the placement at `index`, recorded as `entry`; `bound` holds which
-    /// placements have one.
+    /// The hit region of the placement at `index`, recorded as `entry`, whose owner is the one at
+    /// `owner`; `bound` holds which placements have one.
     fn region(
         &self,
         index: usize,
+        owner: usize,
         entry: &NativeGeometryPlacement,
         bound: &[bool],
     ) -> NativeGeometryHitRegion {
         let placements: &[LayoutPlacement] = &self.layout.placements;
         let placement = &placements[index];
         let target = native_target(placement);
-        let owner_index = match placement.owner_id {
-            Some(owner) => self.index_by_node.get(&owner).copied(),
-            None => Some(index),
-        };
         let mut region = NativeGeometryHitRegion {
             target,
-            owner: owner_index
-                .filter(|owner| bound[*owner])
-                .map_or(target, |owner| native_target(&placements[owner])),
+            owner: if bound[owner] { native_target(&placements[owner]) } else { target },
             rect: entry.hit_rect(),
             clip_rect: entry.clipped_rect,
-            owner_span: owner_index
-                .and_then(|owner| placements[owner].clipped_rect)
-                .map(super::geometry::native_geometry_rect),
+            owner_span: placements[owner].clipped_rect.map(native_geometry_rect),
             scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
             parts: None,
             visible: placement.visible,
@@ -131,7 +123,8 @@ impl NativeInteractionGeometry {
     /// names a node otherwise than natively: both take the whole assembly.
     ///
     /// The caller guarantees of the nodes both geometries place what [`Self::patched`] asks of
-    /// all. `paint_levels` holds the engine's resolved paint level of each placement.
+    /// all. `paint_levels` holds the engine's resolved paint level of each placement, and
+    /// `index_of` finds the placement of a node.
     pub(crate) fn following(
         &self,
         drawn: (&LayoutResult, Option<&HalfRows>),
@@ -139,6 +132,7 @@ impl NativeInteractionGeometry {
         witness: NativeGeometryWitness,
         bindings: &BindingEdit<'_>,
         paint_levels: &[i32],
+        index_of: impl Fn(u64) -> Option<usize>,
     ) -> Option<GeometryPatch> {
         let reported: &[LayoutPlacement] = &drawn.0.placements;
         let anchored = |placement| anchor_of(scroll_anchors, placement).is_some();
@@ -149,16 +143,9 @@ impl NativeInteractionGeometry {
         {
             return None;
         }
-        let tree = PlacedTree {
-            layout: drawn.0,
-            index_by_node: reported
-                .iter()
-                .enumerate()
-                .map(|(index, placement)| (placement.id, index))
-                .collect(),
-            paint_orders: paint_orders(reported, paint_levels)?,
-        };
-        let held_regions = self.regions_of(reported, &tree.index_by_node)?;
+        let tree =
+            PlacedTree { layout: drawn.0, paint_orders: paint_orders(reported, paint_levels)? };
+        let held_regions = self.regions_of(reported, &index_of)?;
         let bound = reported
             .iter()
             .zip(&held_regions)
@@ -175,10 +162,22 @@ impl NativeInteractionGeometry {
         let mut hit_regions = self.hit_regions.clone();
         let mut moved_regions = Vec::new();
         let mut origins = Vec::with_capacity(self.hit_regions.len());
+        // The placement above and those around it: a node follows the one it is in.
+        let mut around: Vec<usize> = Vec::new();
         for (index, placement) in reported.iter().enumerate() {
+            let owner = match placement.owner_id {
+                Some(owner) => {
+                    while reported[*around.last()?].id != owner {
+                        around.pop();
+                    }
+                    *around.last()?
+                }
+                None => index,
+            };
+            around.push(index);
             let anchor = match anchor_of(scroll_anchors, placement) {
                 Some(anchor) => {
-                    let child = reported.get(*tree.index_by_node.get(&anchor.child_id)?)?;
+                    let child = reported.get(index_of(anchor.child_id)?)?;
                     Some(anchor_for(anchor, native_target(child))?)
                 }
                 None => None,
@@ -198,7 +197,7 @@ impl NativeInteractionGeometry {
             if !bound[index] {
                 continue;
             }
-            let region = tree.region(index, &entry, &bound);
+            let region = tree.region(index, owner, &entry, &bound);
             let origin = held_regions[index].region().filter(|held| {
                 let held = &self.hit_regions[*held];
                 held.target == region.target && held.owner == region.owner
@@ -230,10 +229,12 @@ impl NativeInteractionGeometry {
     fn regions_of(
         &self,
         reported: &[LayoutPlacement],
-        index_by_node: &IdMap<u64, usize>,
+        index_of: impl Fn(u64) -> Option<usize>,
     ) -> Option<Vec<Held>> {
         let mut held = vec![Held::Absent; reported.len()];
         let mut next_region = 0;
+        // Most stand right behind the one before them still.
+        let mut next = 0;
         for placement in &self.placements {
             let node = placement.native_node;
             let has_region = self
@@ -245,10 +246,13 @@ impl NativeInteractionGeometry {
             if placement.node != node {
                 return None;
             }
-            if let Some(index) = index_by_node.get(&node.get())
-                && reported[*index].generation == placement.generation.get()
-            {
-                held[*index] = Held::Placed { region };
+            let is_at = |index: &usize| reported.get(*index).is_some_and(|at| at.id == node.get());
+            let index = Some(next).filter(is_at).or_else(|| index_of(node.get()).filter(is_at));
+            if let Some(index) = index {
+                next = index + 1;
+                if reported[index].generation == placement.generation.get() {
+                    held[index] = Held::Placed { region };
+                }
             }
         }
         (next_region == self.hit_regions.len()).then_some(held)

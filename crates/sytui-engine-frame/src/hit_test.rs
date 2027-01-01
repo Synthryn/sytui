@@ -468,11 +468,7 @@ impl HitTestIndex {
             }
             self.regions.replace_from(kept, tail);
         }
-        for (index, region) in updates {
-            if let Some(slot) = self.regions.region_mut(index) {
-                *slot = region;
-            }
-        }
+        self.regions.replace_at(updates);
         if replaces_tail {
             self.prune_captures();
         }

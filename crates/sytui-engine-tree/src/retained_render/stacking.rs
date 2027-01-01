@@ -103,8 +103,16 @@ impl Stacking<'_> {
             return *scope;
         }
         let state = self.state;
-        let Some(node) = state.nodes.get(&id) else { return ROOT };
+        let Some((node, may_shape)) = state.nodes.get_shaping(&id) else { return ROOT };
         let outer = node.parent.map_or(ROOT, |parent| self.scope(parent, order));
+        if !may_shape {
+            let scope = Scope { root: false, ..outer };
+            // Nothing asks for the scope of a node without children again.
+            if !node.children.is_empty() {
+                self.scopes.insert(id, scope);
+            }
+            return scope;
+        }
         let is_positioned = keyword(node, "position").is_some_and(|word| word != "static");
         // Whether the parent lays its children out as flex or grid items matters only to a node
         // that carries a `z-index`, so the parent is looked up only then.

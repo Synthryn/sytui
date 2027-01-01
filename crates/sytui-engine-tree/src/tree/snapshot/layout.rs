@@ -276,6 +276,12 @@ impl Engine {
             .then_some(self.state.cell_anchors.as_slice())
     }
 
+    /// Where the placement of `node` stands among those of the last solve.
+    #[must_use]
+    pub fn placement_index(&self, node: u64) -> Option<usize> {
+        self.state.layout_cache.placement_index(node)
+    }
+
     /// Return the level each placement of `layout` paints its box at, in placement order.
     ///
     /// Sorted by `(level, source order)` the placements run bottom first, as the painter

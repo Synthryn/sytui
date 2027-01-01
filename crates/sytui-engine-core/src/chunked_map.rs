@@ -83,6 +83,13 @@ impl<V, C> ChunkedMap<V, C> {
         self.chunks.get(&chunk_key(*id))?.get(*id)
     }
 
+    /// The value under `id`, and the chunk it is in.
+    #[must_use]
+    pub fn get_in_chunk(&self, id: &NodeId) -> Option<(&V, &Chunk<V, C>)> {
+        let chunk = self.chunks.get(&chunk_key(*id))?;
+        Some((chunk.get(*id)?, chunk))
+    }
+
     /// Whether `id` has a value.
     #[must_use]
     pub fn contains_key(&self, id: &NodeId) -> bool {

@@ -44,6 +44,15 @@ fn shapes_stacking(node: &RetainedNode) -> bool {
         )
 }
 
+fn range_shapes_stacking(range: &Range) -> bool {
+    let facts = range.cache();
+    facts.stacking.get().unwrap_or_else(|| {
+        let shapes = range.entries().iter().any(|(_, node)| shapes_stacking(node));
+        facts.stacking.set(Some(shapes));
+        shapes
+    })
+}
+
 fn has_input_selection(node: &RetainedNode) -> bool {
     let start = node.properties.get("inputSelectionStart");
     start.is_some() && start != node.properties.get("inputSelectionEnd")
@@ -179,14 +188,13 @@ impl NodeMap {
     /// When no node can form a stacking context or lift itself to a layer, every box paints in
     /// source order.
     pub(crate) fn shapes_stacking(&self) -> bool {
-        self.0.chunks().any(|range| {
-            let facts = range.cache();
-            facts.stacking.get().unwrap_or_else(|| {
-                let shapes = range.entries().iter().any(|(_, node)| shapes_stacking(node));
-                facts.stacking.set(Some(shapes));
-                shapes
-            })
-        })
+        self.0.chunks().any(range_shapes_stacking)
+    }
+
+    /// The node `id`, and whether it or one in its range can do that.
+    pub(crate) fn get_shaping(&self, id: &NodeId) -> Option<(&Arc<RetainedNode>, bool)> {
+        let (node, range) = self.0.get_in_chunk(id)?;
+        Some((node, range_shapes_stacking(range)))
     }
 
     /// Whether any node has a `translate`, which moves boxes after layout placed them.
