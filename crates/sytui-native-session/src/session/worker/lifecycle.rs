@@ -21,6 +21,7 @@ use super::dispatch::WakeNotifier;
 use super::outcome::{WorkerOutcome, publish_worker_outcome, publish_worker_panic};
 use super::runtime::WorkerRuntime;
 use super::scheduling::worker_loop;
+use super::stopped::output_watch;
 use crate::messages::INCOMPLETE_DISPOSAL;
 use crate::terminal::{NativeTerminal, NativeTerminalMode};
 use crate::{BindingError, BindingResult};
@@ -91,6 +92,7 @@ fn run_started_worker(
         let mut guard = crate::lock::lock(state);
         guard.terminal_observation = Some(runtime.terminal.observation());
         guard.startup_probes_in_flight = runtime.terminal.startup_probe_in_flight();
+        guard.pointer_rows_above = runtime.terminal.top_row();
     }
     if let Err(error) = initialize_physical_input_parser(state, &runtime.terminal) {
         #[expect(
@@ -107,7 +109,7 @@ fn run_started_worker(
         reason = "the receiver may already be gone; its side owns the outcome"
     )]
     let _ = startup_sender.send(Ok(Arc::clone(&restoration_owner)));
-    runtime.terminal.finish_opening();
+    runtime.terminal.finish_opening(output_watch(state, signal, notifier));
     supervise_worker_loop(state, signal, notifier, runtime, cancel);
     mark_worker_finished(finished);
     restoration_owner.release_after_worker_quiesced();

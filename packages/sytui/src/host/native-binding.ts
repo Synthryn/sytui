@@ -436,6 +436,38 @@ function markupProvider(
   };
 }
 
+/** The process terminal's line mode and input, apart from any session. */
+function consoleProvider(
+  candidate: NonNullable<ReturnType<typeof bindingCandidate>>,
+): Pick<NativeBinding, "restoreConsole" | "reclaimConsole" | "takeUnreadInput"> {
+  const nativeRestoreConsole = candidate.restoreConsole;
+  const nativeReclaimConsole = candidate.reclaimConsole;
+  const nativeTakeUnreadInput = candidate.takeUnreadInput;
+  return {
+    ...(typeof nativeRestoreConsole === "function"
+      ? {
+          restoreConsole: (): void => {
+            Reflect.apply(nativeRestoreConsole, undefined, []);
+          },
+        }
+      : {}),
+    ...(typeof nativeReclaimConsole === "function"
+      ? {
+          reclaimConsole: (): boolean =>
+            Reflect.apply(nativeReclaimConsole, undefined, []) === true,
+        }
+      : {}),
+    ...(typeof nativeTakeUnreadInput === "function"
+      ? {
+          takeUnreadInput: (): Uint8Array => {
+            const unread = Reflect.apply(nativeTakeUnreadInput, undefined, []);
+            return unread instanceof Uint8Array ? unread : new Uint8Array();
+          },
+        }
+      : {}),
+  };
+}
+
 export function asNativeBinding(
   value: unknown,
   artifactPath: string,
@@ -454,9 +486,6 @@ export function asNativeBinding(
     candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
   const nativeWrapWindow = candidate.wrapWindow;
   const nativeWrapRowCount = candidate.wrapRowCount;
-  const nativeRestoreConsole = candidate.restoreConsole;
-  const nativeReclaimConsole = candidate.reclaimConsole;
-  const nativeTakeInterrupt = candidate.takeInterrupt;
   const nativeChildPty = candidate.NativeChildPty;
   const nativeMessages = candidate.nativeMessages;
   if (typeof nativeMessages !== "function") {
@@ -488,24 +517,7 @@ export function asNativeBinding(
         }
       : {}),
     ...heldStderrProvider(candidate),
-    ...(typeof nativeRestoreConsole === "function"
-      ? {
-          restoreConsole: (): void => {
-            Reflect.apply(nativeRestoreConsole, undefined, []);
-          },
-        }
-      : {}),
-    ...(typeof nativeReclaimConsole === "function"
-      ? {
-          reclaimConsole: (): boolean =>
-            Reflect.apply(nativeReclaimConsole, undefined, []) === true,
-        }
-      : {}),
-    ...(typeof nativeTakeInterrupt === "function"
-      ? {
-          takeInterrupt: (): boolean => Reflect.apply(nativeTakeInterrupt, undefined, []) === true,
-        }
-      : {}),
+    ...consoleProvider(candidate),
     ...(typeof nativeWrapWindow === "function" && typeof nativeWrapRowCount === "function"
       ? {
           textWrap: nativeTextWrapProvider(

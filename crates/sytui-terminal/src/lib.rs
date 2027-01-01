@@ -234,7 +234,7 @@ pub use platform::{
 };
 pub use platform::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 #[cfg(unix)]
-pub use platform::{reclaim_console, take_interrupt};
+pub use platform::{reclaim_console, take_unread_input};
 
 /// Turn raw mode on again. Nothing but the session changes it on this platform.
 ///
@@ -246,12 +246,11 @@ pub const fn reclaim_console() -> std::io::Result<bool> {
     Ok(false)
 }
 
-/// Whether a Ctrl+C was typed while the terminal was last given back. Nothing is awaited then on
-/// this platform.
+/// The input that came while the terminal was last given back. None is read then on this platform.
 #[cfg(not(unix))]
 #[must_use]
-pub const fn take_interrupt() -> bool {
-    false
+pub const fn take_unread_input() -> Vec<u8> {
+    Vec::new()
 }
 
 /// Put back the modes of the terminal. There is none to put back on this platform.

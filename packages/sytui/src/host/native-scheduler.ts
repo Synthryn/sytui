@@ -2,6 +2,7 @@ import type { NativeSemanticEvent } from "./native.ts";
 import { DEFAULT_MACROTASK_SCHEDULER } from "./callback-registry.ts";
 import { nativeFailure } from "../runtime/native-safe.ts";
 import { holdProcess, noteNativeWake } from "../runtime/timers.ts";
+import { isNativeOutputStopped } from "./native-session-runtime-private.ts";
 import { NativeSliceSchedulerLifecycle } from "./native-scheduler-lifecycle.ts";
 import { NativeSliceSchedulerQueue } from "./native-scheduler-queue.ts";
 import { NativeSliceSchedulerState } from "./native-scheduler-state.ts";
@@ -59,7 +60,10 @@ export class NativeSliceScheduler {
       noteNativeWake();
       if (this.#state.closed) return;
       this.#state.wakePending = true;
-      void this.wake().catch((error: unknown) => {
+      const handled =
+        this.#state.active === null ? this.wake() : this.#queue.drainInputWhileStopped();
+      if (this.outputStopped) this.#state.onOutputStopped?.();
+      void handled.catch((error: unknown) => {
         this.#state.lastError ??= nativeFailure(error, "native scheduler wake failed");
       });
     });
@@ -80,6 +84,11 @@ export class NativeSliceScheduler {
 
   get active(): boolean {
     return this.#state.active !== null;
+  }
+
+  /** Whether a write waits for a terminal that has stopped reading. */
+  get outputStopped(): boolean {
+    return !this.#state.closed && isNativeOutputStopped(this.#state.session);
   }
 
   /** Handle one native wake edge; repeated wakes share one in-flight drain. */

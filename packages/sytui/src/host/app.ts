@@ -399,6 +399,7 @@ export class TerminalApp {
     this.#closeReason = reason;
     if (!preserveFailureState) this.#state = "closing";
     this.#lifecycleAbort.abort();
+    this.#host.keepInput();
     // A handler that lent the terminal may wait for the other program long after this close.
     if (this.#frames.held) this.#interaction.abandonCallbacks();
     this.#frames.close();

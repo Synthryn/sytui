@@ -5,6 +5,7 @@ use super::super::{
     HitTestResult, InputEvent, MutationBatch, ProtocolSemanticEvent, TerminalInputEvent,
 };
 use super::{CommitContext, ViewportSnapshot, pending_input_resident_bytes};
+use sytui_engine::CompositeFrame;
 
 #[derive(Debug)]
 pub(crate) struct PendingCommit {
@@ -46,6 +47,8 @@ pub(crate) struct PendingInput {
     /// The pointer is on a screen row the app does not draw: whatever row it reports, it is on
     /// nothing.
     pub(crate) off_view: bool,
+    /// The host has it already, from a wait for a stopped terminal: only the terminal half is left.
+    pub(crate) handed_on: bool,
     pub(crate) admission_id: u64,
     pub(crate) transaction: u64,
     pub(crate) context: Arc<CommitContext>,
@@ -76,6 +79,8 @@ pub(crate) enum InFlightWork {
     },
     Input {
         identity: InFlightInputIdentity,
+        /// What the host is told, should a stopped terminal hold the worker up over this input.
+        waiting: Option<Box<PendingInput>>,
         published: bool,
         retain_pending: bool,
     },
@@ -128,6 +133,7 @@ impl InFlightInputIdentity {
             target: None,
             hit_test: None,
             off_view: false,
+            handed_on: false,
             admission_id: self.admission_id,
             transaction: self.transaction,
             context_bytes: 0,
@@ -169,6 +175,7 @@ pub(crate) fn pending_inputs_from_records(
             target: None,
             hit_test: None,
             off_view: false,
+            handed_on: false,
             admission_id,
             transaction,
             context: Arc::clone(context),
@@ -216,6 +223,8 @@ pub(crate) struct AppliedCommit {
     /// Resident bytes `context` costs one pending input; computed once per commit.
     pub(crate) context_allocated_bytes: usize,
     pub(crate) hit_test: HitTestIndex,
+    /// The frame as it was composed and sent.
+    pub(crate) shown: CompositeFrame,
     pub(crate) applied: Arc<CompactNativeAppliedCommit>,
     pub(crate) applied_resident_bytes: usize,
     pub(crate) observable_text_bytes: usize,

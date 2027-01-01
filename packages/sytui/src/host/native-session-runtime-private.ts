@@ -19,6 +19,7 @@ import { isFunction } from "../runtime/guards.ts";
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 const freeze = Object.freeze;
 const LOADED_NATIVE_SESSION_IDENTITIES = new WeakSet<object>();
+const OUTPUT_STOPPED = new WeakMap<object, () => unknown>();
 export type NativeSessionOptionalInputCapabilities = Pick<
   NativeSessionHandle,
   "pendingInputDeadline" | "advanceInput" | "eof" | "signal" | "composition"
@@ -30,6 +31,10 @@ const LOADED_NATIVE_SESSION_OPTIONAL_INPUT_CAPABILITIES = new WeakMap<
 
 export const isLoadedNativeSession = (value: unknown): value is NativeSessionHandle =>
   typeof value === "object" && value !== null && LOADED_NATIVE_SESSION_IDENTITIES.has(value);
+
+/** Whether a write of the session waits for a terminal that has stopped reading. */
+export const isNativeOutputStopped = (session: object): boolean =>
+  OUTPUT_STOPPED.get(session)?.() === true;
 
 export function registerLoadedNativeSession(value: object): void {
   if (LOADED_NATIVE_SESSION_IDENTITIES.has(value)) return;
@@ -93,7 +98,7 @@ export function nativeSessionHandle(
   headless = false,
 ): NativeSessionHandle {
   assertNativeSessionValue(value, artifactPath, invalidNativeArtifact);
-  const { setWakeHandler, wakeCount, workerHasWork } = value;
+  const { outputStopped, setWakeHandler, wakeCount, workerHasWork } = value;
   const state = {
     disposed: false,
     disposing: false,
@@ -163,6 +168,7 @@ export function nativeSessionHandle(
     registerCustomSurfaceNativeSession,
   );
   registerLoadedNativeSession(createdHandle);
+  if (isFunction(outputStopped)) OUTPUT_STOPPED.set(createdHandle, () => outputStopped.call(value));
   if (isFunction(workerHasWork)) watchNativeWorker(value, workerHasWork);
   return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);
 }

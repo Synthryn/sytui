@@ -33,6 +33,7 @@ export function createNativeOrchestratorInputTransport<TReason>(
     wakeSlice: () => getSlice().wake(),
     isClosed: () => scheduler.closed,
     drain: () => fence.drainDeferredInputs(),
+    isOutputStopped: () => getSlice().outputStopped,
     onError,
   });
   registerNativeInputPublicationTransport(orchestrator, fence);
@@ -58,6 +59,7 @@ interface NativeInputPumpOptions {
   readonly wakeSlice: () => Promise<unknown>;
   readonly isClosed: () => boolean;
   readonly drain: () => Promise<void>;
+  readonly isOutputStopped: () => boolean;
   readonly onError: (error: unknown) => void;
 }
 
@@ -66,6 +68,7 @@ interface NativeInputPumpOptions {
  * slice to go idle: an app that commits continuously (streaming output) is never idle, and
  * input must not starve behind it. Ordering against commits is the fence's publication
  * watermark, which holds an input until the commit it was admitted for is published.
+ * Nor does it wait for a native drain that a stopped terminal holds up.
  */
 class NativeInputPump {
   readonly #options: NativeInputPumpOptions;
@@ -76,7 +79,12 @@ class NativeInputPump {
   }
 
   schedule(): void {
-    if (this.#options.isClosed() || this.#scheduled) return;
+    if (this.#options.isClosed()) return;
+    if (this.#options.isOutputStopped()) {
+      void this.#options.drain().catch(this.#options.onError);
+      return;
+    }
+    if (this.#scheduled) return;
     this.#scheduled = true;
     void Promise.resolve()
       .then(async () => {

@@ -206,6 +206,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       recordError: (error) => this.#recordError(error),
       routeInput: this.#inputTransport.routeBatch,
       routeInputRecords: this.#inputTransport.routeRecords,
+      deliverInput: this.#inputTransport.schedule,
       beforeSessionDispose: () => this.#prepareSessionDispose(options.beforeSessionDispose),
     });
     this.#admission = schedulers.admission;

@@ -23,7 +23,7 @@ import {
 
 const fs = vi.hoisted(() => ({ written: [] as { descriptor: number; text: string }[] }));
 const redirect = vi.hoisted(() => ({ events: [] as string[] }));
-const typed = vi.hoisted(() => ({ interrupt: false }));
+const typed = vi.hoisted(() => ({ unread: "" }));
 
 vi.mock("node:fs", async (importOriginal) => ({
   ...(await importOriginal<typeof NodeFs>()),
@@ -37,7 +37,7 @@ vi.mock("node:fs", async (importOriginal) => ({
 vi.mock("../../src/host/native-loader.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof NativeLoader>()),
   restoreNativeConsole: () => undefined,
-  takeNativeInterrupt: () => typed.interrupt,
+  takeNativeUnreadInput: () => Buffer.from(typed.unread),
   loadNativeBinding: () => ({
     heldStderr: {
       hold: () => {
@@ -79,7 +79,7 @@ function setup(options: Partial<StdioTerminalOptions> = {}) {
 function forget(): void {
   fs.written.length = 0;
   redirect.events.length = 0;
-  typed.interrupt = false;
+  typed.unread = "";
 }
 
 /** Makes the process's stdout look like a terminal; returns the undo. */
@@ -359,15 +359,15 @@ describe("lending the terminal", () => {
 
   it.each([
     [
-      "hands a Ctrl+C typed while it was given away to an app that keeps the key",
+      "hands what was typed while it was given away to an app that keeps Ctrl+C",
       false,
-      { outcome: "input", input: Uint8Array.of(0x03) },
+      { outcome: "input", input: Uint8Array.from(Buffer.from("a\u0003b")) },
     ],
-    ["hands no Ctrl+C on that has ended the app", true, { outcome: "eof" }],
+    ["hands nothing on once a Ctrl+C has ended the app", true, { outcome: "eof" }],
   ])("%s, and waits for nothing", async (_, ends, read) => {
     const { hooks, terminal } = setup();
     hooks.interrupt.mockReturnValue(ends);
-    typed.interrupt = true;
+    typed.unread = "a\u001b[<35;4;4M\u0003\u001b[0nb";
     // The app reads no further until the loan is over, as one does whose handler waits for it.
     const loan = await lendStdioTerminal(terminal.handle, hooks);
     expect(hooks.interrupt).toHaveBeenCalledOnce();
