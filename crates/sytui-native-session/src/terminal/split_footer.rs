@@ -128,8 +128,7 @@ pub(crate) struct SplitFooter {
     /// had for them (see `note_joined_lines`).
     joined: Option<(u16, u16)>,
     reflow: Reflow,
-    /// Whether this is a Kitty in which a backspace leads from the first column to the row before.
-    steps_back: bool,
+    backspace: climb::Backspace,
     above: Above,
     drawing: FooterDrawing,
     overlays: Overlays,
@@ -278,7 +277,7 @@ impl SplitFooter {
         let text = self.print_over_text(&mut out, size, (lines, inserted));
         let together = if text { None } else { self.frame_below_lines(size) };
         let tight = room == 0 || heights.iter().any(|&taken| taken > room);
-        let over = !text && together.is_none() && (tight || self.reflow == Reflow::Kitty);
+        let over = !text && together.is_none() && (tight || self.steps_back());
         if over {
             // The footer fills the screen, one line is taller than the area above, or Kitty is to read no line
             // above rows it can wrap: print over the footer and place it again below.
@@ -424,11 +423,11 @@ impl NativeTerminal {
             && !self.identity.is_rex()
             && (reflow == Reflow::Ghostty || !self.renders_kitty_graphics());
         let keys = Keys::of(self.keys_disambiguated());
-        let steps_back = self.identity.kitty_minor_version() >= Some((0, 43));
+        let backspace = climb::Backspace::of(reflow, &self.identity);
         let footer = self.split_footer.as_mut()?;
         footer.keys = keys;
         footer.reflow = reflow;
-        footer.steps_back = steps_back && reflow == Reflow::Kitty;
+        footer.backspace = backspace;
         footer.overlays.follow(overlays);
         Some(footer)
     }
@@ -726,7 +725,7 @@ impl NativeTerminal {
         self.footer_operation(cancel, |footer, size| {
             footer.together.looks = looks;
             footer.together.printed_ms = Some(now);
-            if looks == draw::Looks::Pictures && footer.reflow != Reflow::Kitty {
+            if looks == draw::Looks::Pictures && !footer.steps_back() {
                 // The frame alone does not draw those again. In Kitty the guard does.
                 footer.together.show(None);
             }

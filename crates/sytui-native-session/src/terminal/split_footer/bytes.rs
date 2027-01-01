@@ -99,8 +99,8 @@ pub(super) fn erase_but_for_a_mark(out: &mut Vec<u8>, rows: u16, background: &[u
     csi(out, u32::from(rows.saturating_sub(1)), 'A');
 }
 
-/// Ends the wrap of the row above into the cursor's in Kitty from 0.43 on, from the first cell of that, which is blank
-/// and stays so.
+/// Ends the wrap of the row above into the cursor's in Kitty from 0.43 on, from the first cell of that,
+/// which is blank and stays so.
 ///
 /// The wrap is kept in the last cell of the row above, and nothing done to this row ends it. U+FF9E joins the
 /// character before it: where the rows are wrapped it goes to that last cell, and the cursor stays. Where
@@ -108,6 +108,9 @@ pub(super) fn erase_but_for_a_mark(out: &mut Vec<u8>, rows: u16, background: &[u
 /// it ends the wrap, and here it keeps the row from being dropped by a resize on the way down and back up,
 /// which is right from either cell.
 pub(super) const END_WRAP: &[u8] = "\u{ff9e}\x08 \x08\n\x08\r\x1b[K".as_bytes();
+
+/// As [`END_WRAP`] where the other row is on the screen. This one can be at the foot, and nothing scrolls.
+pub(super) const END_WRAP_BELOW: &[u8] = "\u{ff9e}\x08 \x08\x08\r\x1b[B\x1b[K".as_bytes();
 
 /// Have the row above the cursor's on the screen in Kitty, where it can be the last one in the scrollback. The
 /// screen goes down by a row, and the cursor with it. At its foot that is a blank one.
@@ -138,8 +141,8 @@ pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]
     }
 }
 
-/// As [`print_lines`] in Kitty from 0.43 on, from a blank row on. A line ends in one step: if Kitty got narrower between two,
-/// a long one would have other rows, and the next would start on the last of them.
+/// As [`print_lines`] in Kitty from 0.43 on, from a blank row on. A line ends in one step: if Kitty got
+/// narrower between two, a long one would have other rows, and the next would start on the last of them.
 pub(super) fn print_lines_in_kitty(out: &mut Vec<u8>, lines: &[String], background: &[u8]) {
     if !lines.is_empty() {
         out.extend_from_slice(END_WRAP);

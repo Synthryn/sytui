@@ -375,6 +375,8 @@ void test(
       // Kitty tells its size in cells when asked.
       windowOptions: { getWinSizeChars: true },
     });
+    // Its secondary attributes stay those of xterm.js, in which no backspace leads to the row before as in Kitty
+    // from 0.43 on. So it gets what every Kitty understands.
     kitty.parser.registerCsiHandler({ prefix: ">", final: "q" }, () => {
       app.write("\u001bP>|kitty(0.51.1)\u001b\\");
       return true;

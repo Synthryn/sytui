@@ -268,7 +268,7 @@ impl SplitFooter {
                         self.slack = self.slack.saturating_add(std::mem::take(&mut self.spare));
                     }
                 }
-                self.clear_moved(out);
+                self.clear_moved(out, rows);
                 if self.spare > rows - height {
                     // The others have left the screen, and are between the lines and the footer when it gets
                     // taller again.

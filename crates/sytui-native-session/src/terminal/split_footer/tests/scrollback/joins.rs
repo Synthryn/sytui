@@ -1,7 +1,12 @@
 //! No row of an old footer is joined to a printed line, and no printed line to the next.
 
 use super::super::super::bytes;
+use super::super::super::climb::Backspace;
 use super::*;
+
+/// The last Kitty in which a backspace stays in the first column. It gets what it got before the others were
+/// told apart, and an old footer row can be joined to a printed line there.
+const OLDER: &str = "kitty(0.42.2)";
 
 /// How the footer's rows are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +28,9 @@ struct Case {
     size: (u16, u16),
     /// It has the size from before again when the app hears of it.
     back: bool,
+    /// The app lays its last lines out again once it has heard of the size.
+    rebuilds: bool,
+    older: bool,
 }
 
 /// Take the character from the printed line that it misses. A Kitty that gets just as narrow as what it has read
@@ -59,7 +67,15 @@ impl Case {
 
     /// A Kitty with lines above the footer, and the bytes of a frame or a print that it has not read.
     fn start(&self, print: bool) -> (Inline, String) {
-        let mut inline = Inline::new(false, 3, Emulated::Kitty);
+        let mut inline = Inline::unnamed(false, Emulated::Kitty);
+        let version = if self.older { OLDER } else { Emulated::Kitty.version() };
+        answer(&mut inline.terminal, version);
+        if self.older {
+            inline.screen.backspace = Backspace::Nowhere;
+        }
+        inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = self.rebuilds;
+        inline.shell("shell", 3);
+        inline.place(3);
         inline.write(12);
         inline.set_rows(self.height);
         self.draw(&mut inline, self.height);
@@ -93,16 +109,26 @@ impl Case {
         let (columns, rows) = if self.back { (COLUMNS, ROWS) } else { self.size };
         inline.resize(columns, rows);
         self.draw(&mut inline, self.height.min(rows));
+        overwrite(&mut inline.written, head, tail, self.size.0);
+        if self.rebuilds {
+            let lines = inline.written[inline.written.len() - 2..].to_vec();
+            inline.rewrite(&lines);
+            self.draw(&mut inline, self.height.min(rows));
+        }
         inline.set_rows(self.height + 1);
         print_lines(&mut inline);
         self.draw(&mut inline, (self.height + 1).min(rows));
         inline.set_rows(self.height);
         print_lines(&mut inline);
         self.draw(&mut inline, self.height.min(rows));
-        overwrite(&mut inline.written, head, tail, self.size.0);
+        if self.older {
+            let cut = cut_line(&inline.screen, &inline.written);
+            assert_eq!(cut, None, "between {head:?} and {tail:?}: {:#?}", inline.screen.text());
+            return Some(part + step(tail));
+        }
         let text = inline.screen.text();
         let shown: Vec<&String> = text.iter().filter(|row| inline.written.contains(row)).collect();
-        let Self { drawn, height, caret, size: (columns, rows), back } = self;
+        let Self { drawn, height, caret, size: (columns, rows), back, .. } = self;
         assert!(
             shown.iter().copied().eq(&inline.written),
             "{drawn:?}, {height} rows, caret {caret:?}, print {print}, {columns}x{rows}, back {back} between {head:?} and \
@@ -137,8 +163,15 @@ fn print_lines(inline: &mut Inline) {
     inline.drain();
 }
 
-fn at_each_cut(drawn: Drawn, print: bool) {
-    for (height, caret) in [(3, Some(0)), (6, Some(2)), (9, None)] {
+fn at_each_cut(drawn: Drawn, print: bool, older: bool) {
+    for (height, caret, rebuilds) in [
+        (1, None, true),
+        (2, Some(0), true),
+        (3, Some(1), true),
+        (3, Some(0), false),
+        (6, Some(2), false),
+        (9, None, false),
+    ] {
         for (size, back) in [
             ((39, ROWS), false),
             ((12, ROWS), true),
@@ -147,7 +180,12 @@ fn at_each_cut(drawn: Drawn, print: bool) {
             ((12, 5), false),
             ((25, 20), false),
         ] {
-            let case = Case { drawn, height, caret, size, back };
+            if rebuilds && back {
+                // The last lines can be in the scrollback then, where nothing tells the app of it or leads to
+                // them. They are there twice, as before.
+                continue;
+            }
+            let case = Case { drawn, height, caret, size, back, rebuilds, older };
             let mut part = Some(0);
             while let Some(at) = part {
                 part = case.run(print, at);
@@ -158,40 +196,144 @@ fn at_each_cut(drawn: Drawn, print: bool) {
 
 #[test]
 fn a_kitty_that_changes_while_it_reads_a_frame_joins_no_line_to_its_old_footer() {
-    at_each_cut(Drawn::Text, false);
+    at_each_cut(Drawn::Text, false, false);
 }
 
 #[test]
 fn a_kitty_that_changes_while_it_reads_a_print_joins_no_line_to_its_old_footer() {
-    at_each_cut(Drawn::Text, true);
-    at_each_cut(Drawn::Changed, true);
+    at_each_cut(Drawn::Text, true, false);
+    at_each_cut(Drawn::Changed, true, false);
 }
 
 #[test]
 fn a_kitty_that_changes_while_it_reads_pictures_joins_no_line_to_its_old_footer() {
     for drawn in [Drawn::Sized, Drawn::Blank] {
         for print in [false, true] {
-            at_each_cut(drawn, print);
+            at_each_cut(drawn, print, false);
         }
     }
 }
 
-/// A Kitty before 0.43 keeps a backspace in the first column, and the way up and the end of a wrap would leave
-/// the cursor in a wrong row.
+/// The lines of a print go above the footer's rows there, and those are wrapped while it reads them.
 #[test]
-fn a_kitty_that_keeps_a_backspace_in_its_row_gets_none_that_leaves_it() {
-    for (version, leaves) in
-        [("kitty(0.42.2)", false), ("kitty(0.43.0)", true), ("kitty(1.0.0)", true)]
-    {
-        let mut inline = Inline::unnamed(false, Emulated::Kitty);
-        answer(&mut inline.terminal, version);
-        inline.place(3);
-        inline.paint(3, None);
-        inline.terminal.write_above(&["item".to_owned()], &AtomicBool::new(false)).expect("print");
+#[ignore = "expected loss: a Kitty before 0.43 that changes its size in the middle of a print"]
+fn an_older_kitty_that_changes_while_it_reads_loses_no_line() {
+    for drawn in [Drawn::Text, Drawn::Changed, Drawn::Sized, Drawn::Blank] {
+        for print in [false, true] {
+            at_each_cut(drawn, print, true);
+        }
+    }
+}
+
+/// What Kitty gets for frames, changed cells and prints at several heights and sizes.
+fn writes(drawn: Drawn, older: bool) -> Vec<Vec<u8>> {
+    let case = Case {
+        drawn,
+        height: 3,
+        caret: Some(1),
+        size: (25, 8),
+        back: false,
+        rebuilds: false,
+        older,
+    };
+    let (mut inline, bytes) = case.start(true);
+    let mut all = vec![bytes.into_bytes()];
+    for (height, (columns, rows)) in [
+        (3, (COLUMNS, ROWS)),
+        (5, (COLUMNS, ROWS)),
+        (5, (25, ROWS)),
+        (3, (25, 8)),
+        (3, (COLUMNS, ROWS)),
+    ] {
+        inline.terminal.resize(columns, rows).expect("resize");
+        inline.width = columns;
+        inline.terminal.set_footer_rows(height, &AtomicBool::new(false)).expect("footer rows");
+        all.push(inline.terminal.take_output(usize::MAX).expect("output"));
+        let frame = case.frame(&mut inline, height);
+        for frame in [frame.as_bytes(), b"\x1b[1;2HR"] {
+            all.push(inline.terminal.split_footer_frame(frame).expect("split footer"));
+            let lines = [long(&mut inline), inline.line("item")];
+            inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+            all.push(inline.terminal.take_output(usize::MAX).expect("output"));
+        }
+    }
+    all
+}
+
+#[test]
+fn an_older_kitty_gets_what_it_got_before_the_others_were_told_apart() {
+    for (drawn, before) in [
+        (Drawn::Text, include_str!("joins/older_kitty_text.txt")),
+        (Drawn::Blank, include_str!("joins/older_kitty_pictures.txt")),
+    ] {
+        let now: Vec<String> =
+            writes(drawn, true).iter().map(|bytes| bytes.escape_ascii().to_string()).collect();
+        for (number, (now, before)) in now.iter().zip(before.lines()).enumerate() {
+            assert_eq!(now, before, "{drawn:?}, write {number}");
+        }
+        assert_eq!(now.len(), before.lines().count());
+    }
+}
+
+/// Kitty shows nothing of a synchronized update before its end.
+#[test]
+fn a_screen_that_goes_down_by_a_row_and_back_does_so_in_one_update() {
+    for drawn in [Drawn::Text, Drawn::Changed, Drawn::Sized, Drawn::Blank] {
+        let mut moved = 0;
+        for bytes in writes(drawn, false) {
+            let text = String::from_utf8(bytes).expect("terminal bytes are text");
+            if text.contains("\x1b[1+T") || text.contains("\x1bM") {
+                moved += 1;
+                let inside = text.strip_prefix("\x1b[?2026h").expect("an update");
+                assert_eq!(
+                    inside.find("\x1b[?2026l"),
+                    Some(inside.len() - 8),
+                    "{drawn:?}: {text:?}"
+                );
+            }
+        }
+        assert!(moved > 0, "{drawn:?}");
+    }
+}
+
+/// The print draws the footer again, with the cells changed since its last complete frame. They are no more
+/// after many prints than after a few.
+#[test]
+fn prints_between_single_cells_stay_short_in_kitty() {
+    let mut inline = Inline::new(false, 3, Emulated::Kitty);
+    inline.write(12);
+    inline.paint(3, None);
+    for _ in 0..400 {
+        inline.paint_changes("\x1b[1;2HR");
+        let line = inline.line("item");
+        inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("print");
         let output = inline.terminal.take_output(usize::MAX).expect("output");
-        let holds = |part: &[u8]| output.windows(part.len()).any(|bytes| bytes == part);
-        assert_eq!(holds(bytes::END_WRAP), leaves, "{version}");
-        assert_eq!(holds(b"\r\x08"), leaves, "{version}");
+        assert!(output.len() < 5000, "{}", output.len());
+        inline.read(&output);
+    }
+    inline.paint(3, None);
+    inline.check();
+}
+
+/// A line laid out again under a footer of one or two rows, in a Kitty that got another width, is there once.
+#[test]
+fn a_low_footer_in_a_new_width_does_not_move_the_lines_above_it() {
+    for height in [1, 2, 3] {
+        for (columns, rows) in [(25, ROWS), (36, 6), (50, ROWS), (50, 20)] {
+            let mut inline = Inline::new(false, 10, Emulated::Kitty);
+            inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
+            inline.set_rows(height);
+            inline.paint(height, None);
+            let start = inline.written.len();
+            inline.write(1);
+            print_lines(&mut inline);
+            inline.resize(columns, rows);
+            inline.paint(height, None);
+            let lines = inline.written[start..].to_vec();
+            inline.rewrite(&lines);
+            inline.paint(height, None);
+            inline.check();
+        }
     }
 }
 

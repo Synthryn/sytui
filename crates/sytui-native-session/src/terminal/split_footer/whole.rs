@@ -46,6 +46,7 @@ struct Text<'a> {
     style: Vec<u8>,
     columns: u16,
     reflow: Reflow,
+    steps_back: bool,
     /// Written on a row that has to hold something.
     mark: &'static str,
 }
@@ -82,7 +83,7 @@ impl Text<'_> {
         if self.mark == " " {
             self.fill(1);
         }
-        if self.reflow == Reflow::Kitty && self.at.column > self.columns / MOST_NARROWED {
+        if self.steps_back && self.at.column > self.columns / MOST_NARROWED {
             // A Kitty that gets just as narrow as what it has read of a row puts the cursor on its last character,
             // for the next to go over, and the way up would be a cell too long. It does not in a row
             // that has all its cells already.
@@ -106,7 +107,7 @@ impl Text<'_> {
         let plain = self.style.is_empty() && background.is_empty();
         // One step down from a row's end: if Kitty got narrower between two, the next row would be that row's own
         // second part, and the footer would have fewer rows than the way up counts.
-        let kitty = self.reflow == Reflow::Kitty;
+        let one_step = self.steps_back;
         if !plain {
             self.pass(RESET);
             self.pass(background);
@@ -126,10 +127,10 @@ impl Text<'_> {
             if fits {
                 // On a screen that has become too short for the footer, a line feed would scroll its first rows
                 // into the scrollback with each frame.
-                self.out.extend_from_slice(if kitty { bytes::NEXT_ROW } else { b"\r\x1b[B" });
+                self.out.extend_from_slice(if one_step { bytes::NEXT_ROW } else { b"\r\x1b[B" });
             } else {
                 self.over = &[];
-                self.out.extend_from_slice(if kitty { bytes::NEXT_LINE } else { b"\r\n" });
+                self.out.extend_from_slice(if one_step { bytes::NEXT_LINE } else { b"\r\n" });
             }
             if self.keeps && usize::from(self.at.row) + 2 == self.painted.len() {
                 // Rows of the old footer that were wrapped can be below this one, the last.
@@ -294,6 +295,7 @@ impl SplitFooter {
             style: Vec::new(),
             columns: size.0,
             reflow: self.reflow,
+            steps_back: self.steps_back(),
             mark: if self.reflow == Reflow::WezTerm { "\u{a0}" } else { " " },
         };
         text.lay_out(body)?;

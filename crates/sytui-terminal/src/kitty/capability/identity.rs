@@ -2,6 +2,7 @@
 // proof still decides the route.
 
 mod features;
+mod kitty_version;
 mod rex;
 mod text_sizing;
 
@@ -296,14 +297,6 @@ impl TerminalIdentity {
             self.version()
                 .is_some_and(|version| KNOWN.iter().any(|name| version.starts_with(name)))
         })
-    }
-
-    /// The major and minor version a Kitty named, `None` for any other terminal.
-    #[must_use]
-    pub fn kitty_minor_version(&self) -> Option<(u32, u32)> {
-        let version = self.version()?.strip_prefix("kitty(")?;
-        let mut parts = version.split(['.', ')']).map(str::parse::<u32>);
-        Some((parts.next()?.ok()?, parts.next()?.ok()?))
     }
 
     /// The DECSCUSR number of the cursor shape the terminal showed when it was asked.

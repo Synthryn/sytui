@@ -23,7 +23,7 @@ use crate::terminal::NativeTerminal;
 /// How long a frame waits for lines at most. They follow it within a millisecond or two.
 const LINES_WAIT_MS: u64 = 8;
 /// Bytes of single cells kept for that at most.
-const MOST_CHANGES: usize = 16 * 1024;
+const MOST_CHANGES: usize = 4 * 1024;
 
 /// What the footer is drawn with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,6 +53,8 @@ pub(super) struct Together {
     shown: Option<Arc<[u8]>>,
     /// The single cells drawn on it since, in Kitty.
     changes: Vec<u8>,
+    /// How many bytes of `shown` are of that kind.
+    changed: usize,
     /// When lines were printed last.
     pub(super) printed_ms: Option<u64>,
     pub(super) looks: Looks,
@@ -70,12 +72,19 @@ impl Together {
     pub(super) fn show(&mut self, frame: Option<Arc<[u8]>>) {
         self.shown = frame;
         self.changes.clear();
+        self.changed = 0;
+    }
+
+    /// The frame of [`Self::latest`] has been drawn below lines.
+    pub(super) fn show_again(&mut self, frame: Arc<[u8]>) {
+        self.shown = Some(frame);
     }
 
     /// Have `frame`, a few cells, drawn again with the complete one before it. After a great many of them it
     /// takes a new one.
     fn change(&mut self, frame: &[u8]) {
-        if self.shown.is_none() || self.changes.len() + frame.len() > MOST_CHANGES {
+        self.changed += frame.len();
+        if self.shown.is_none() || self.changed > MOST_CHANGES {
             self.show(None);
             return;
         }
@@ -125,7 +134,7 @@ impl SplitFooter {
     /// footer that clear covers its rows only, so the rows above keep what was written there.
     pub(super) fn frame(&mut self, size: (u16, u16), frame: &[u8]) -> Vec<u8> {
         // On the way to a new place the screen moves by a row and back (see `clear_moved`), which nobody is to see.
-        let moves = self.steps_back && self.placed.is_some() && !self.stands(size);
+        let moves = self.steps_back() && self.placed.is_some() && !self.stands(size);
         let out = self.frame_in_place(size, frame);
         if moves { bytes::one_block(&out) } else { out }
     }
@@ -177,7 +186,7 @@ impl SplitFooter {
             self.check.note_changes(self.text_is_as_before(before));
         }
         let kept = self.keeps_frame(size.1);
-        if complete.is_none() && self.reflow == Reflow::Kitty {
+        if complete.is_none() && self.steps_back() {
             self.together.change(frame);
         } else {
             self.together.show(complete.filter(|_| kept).map(|_| Arc::from(frame)));
@@ -228,6 +237,9 @@ impl SplitFooter {
             }
             self.hold_last_row(out, size.1);
             self.hold_cursor_row(out);
+            if complete {
+                self.hold_rows_below(out);
+            }
             if !feeds {
                 self.hold_foot(out, size.1);
             }
@@ -266,9 +278,7 @@ impl SplitFooter {
     fn keeps_frame(&self, rows: u16) -> bool {
         // Here a single line on a screen of a third of the rows is enough to push the footer's first row out.
         let pushed = self.reflow == Reflow::Ghostty && self.height(rows) >= rows / 3;
-        pushed
-            || self.reflow == Reflow::Kitty
-            || (self.reflow == Reflow::Tmux && self.is_tall(rows))
+        pushed || self.steps_back() || (self.reflow == Reflow::Tmux && self.is_tall(rows))
     }
 
     /// The frame to draw below lines printed now, if they go out together.
@@ -277,7 +287,10 @@ impl SplitFooter {
             return None;
         }
         match self.together.waiting.take() {
-            Some(waiting) => Some(waiting.frame),
+            Some(waiting) => {
+                self.together.show(None);
+                Some(waiting.frame)
+            }
             None => self.together.latest().filter(|_| !self.repaint),
         }
     }
@@ -297,7 +310,7 @@ impl SplitFooter {
         let body = after_clear(&frame).unwrap_or_default();
         let body = body.strip_suffix(END_SYNCHRONIZED).unwrap_or(body);
         self.background = bytes::canvas(body).to_vec();
-        if self.reflow == Reflow::Kitty {
+        if self.steps_back() {
             self.clear_rows(out, size.1);
         } else {
             self.clear_footer(out, size, self.spare);
@@ -318,7 +331,7 @@ impl SplitFooter {
         self.painted.resize_with(usize::from(self.height(size.1)), PaintedRow::default);
         self.draw(out, size, &frame, &body, true);
         self.together.parked = true;
-        self.together.show(Some(frame));
+        self.together.show_again(frame);
     }
 
     /// Whether the last operation has left the cursor where it rests; true once.

@@ -1,5 +1,7 @@
 //! The way up to the footer's top on a screen whose width is not known.
 
+use sytui_terminal::TerminalIdentity;
+
 use super::bytes::{Cell, csi};
 use super::place::Reflow;
 use super::{Above, SplitFooter, bytes};
@@ -10,7 +12,32 @@ pub(super) const MOST_NARROWED: u16 = 4;
 pub(super) const REVERSE_WRAP: &[u8] = b"\x1b[?45h";
 pub(super) const NO_REVERSE_WRAP: &[u8] = b"\x1b[?45l";
 
+/// Where a backspace leads from the first column.
+///
+/// Only in a Kitty in which it leads to the row before is an old footer row kept apart from printed lines at any
+/// width. An older one, and one that does not say which it is, gets none of what that takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Backspace {
+    #[default]
+    Nowhere,
+    ToRowBefore,
+}
+
+impl Backspace {
+    pub(super) fn of(reflow: Reflow, identity: &TerminalIdentity) -> Self {
+        if reflow == Reflow::Kitty && identity.is_kitty_that_steps_back() {
+            Self::ToRowBefore
+        } else {
+            Self::Nowhere
+        }
+    }
+}
+
 impl SplitFooter {
+    pub(super) const fn steps_back(&self) -> bool {
+        matches!(self.backspace, Backspace::ToRowBefore)
+    }
+
     /// A write as the terminal is to read it. `WezTerm` applies a synchronized block as one, and lets a
     /// resize in at its end: with the cursor in the first column there, the rest of the write would
     /// leave it a row too high. So all of the write is one block, and it is read at one size.
@@ -65,7 +92,11 @@ impl SplitFooter {
             && !self.settings.rebuilds
             && self.wraps_from(self.cursor.row, size.0 / 2)
         {
-            bytes::to_last_cell(out);
+            if self.steps_back() {
+                bytes::to_last_cell(out);
+            } else {
+                bytes::to_foot(out);
+            }
             let from = (last, self.cells_after_first(last));
             self.climb_by_cells(out, from, 0, size.0, size.1.saturating_sub(1));
         } else {
@@ -119,14 +150,22 @@ impl SplitFooter {
     ///
     /// Where Kitty has had another width, that row can go on from a wrapped one of an older footer, and the
     /// wrap ends. The other can be in the scrollback, and is on the screen for as long as this takes.
-    pub(super) fn clear_moved(&self, out: &mut Vec<u8>) {
+    pub(super) fn clear_moved(&self, out: &mut Vec<u8>, terminal_rows: u16) {
         out.extend_from_slice(b"\x1b[0m");
         self.clear_below(out);
-        if self.steps_back && !self.since.same_width() {
-            bytes::show_row_above(out);
-            out.extend_from_slice(bytes::END_WRAP);
-            out.extend_from_slice(b"\x1b[S\x1b[A");
+        if !self.steps_back() || self.since.same_width() {
+            return;
         }
+        if terminal_rows > 1 && self.height(terminal_rows) == 1 {
+            // The footer's row can be at the foot, where a line feed would scroll, or at the top with none above.
+            if self.at_bottom {
+                out.extend_from_slice(bytes::END_WRAP_BELOW);
+            }
+            return;
+        }
+        bytes::show_row_above(out);
+        out.extend_from_slice(bytes::END_WRAP_BELOW);
+        out.extend_from_slice(b"\x1b[S\x1b[A");
     }
 
     /// Print `lines` from the cursor's row on, which is blank, and so are those below it.
@@ -135,7 +174,7 @@ impl SplitFooter {
     /// one, which ends before they are printed. On a screen that is shorter or narrower than told the lines can
     /// start at its top, with the other row in the scrollback.
     pub(super) fn print_lines(&self, out: &mut Vec<u8>, size: (u16, u16), lines: &[String]) {
-        if !self.steps_back {
+        if !self.steps_back() {
             bytes::print_lines(out, lines, &self.background, false);
             return;
         }
@@ -156,8 +195,9 @@ impl SplitFooter {
     /// The terminal can have another width than `columns` by the time it reads this, and rows counted for
     /// that one would lead into the printed lines. Going back by the cells of each row leads to its start at
     /// any width: Ghostty goes on at the end of the row before where that is wrapped into this one, and
-    /// `WezTerm` and Kitty from 0.43 on always. From the first cell of the screen `WezTerm` goes on at its foot, so in a footer that
-    /// is taller than the screen the way ends there: `room` is how many rows are above the cursor.
+    /// `WezTerm` and Kitty from 0.43 on always. An older Kitty stays in the row, and rows of the footer can be
+    /// left behind. From the first cell of the screen `WezTerm` goes on at its foot, so in a footer that is
+    /// taller than the screen the way ends there: `room` is how many rows are above the cursor.
     pub(super) fn climb_by_cells(
         &self,
         out: &mut Vec<u8>,
@@ -182,7 +222,7 @@ impl SplitFooter {
             }
             room -= 1;
             let cells = within(self.cells_after_first(above), room);
-            bytes::up_by_cells(out, cells, kitty, self.steps_back);
+            bytes::up_by_cells(out, cells, kitty, self.steps_back());
             room -= cells / columns;
         }
         out.push(b'\r');
@@ -200,7 +240,7 @@ impl SplitFooter {
         for line in lines.iter().rev() {
             let cells = bytes::line_cells(line, kitty).saturating_sub(1);
             let cells = u16::try_from(cells).unwrap_or(u16::MAX);
-            bytes::up_by_cells(out, cells, kitty, self.steps_back);
+            bytes::up_by_cells(out, cells, kitty, self.steps_back());
         }
         out.push(b'\r');
         if !kitty {

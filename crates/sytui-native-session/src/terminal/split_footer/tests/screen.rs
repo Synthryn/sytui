@@ -6,6 +6,8 @@ mod kitty;
 
 use std::collections::BTreeMap;
 
+use super::super::climb::Backspace;
+
 #[derive(Clone, Default)]
 struct Line {
     cells: Vec<Option<char>>,
@@ -98,6 +100,8 @@ pub(crate) struct Screen {
     /// What it answers to the questions about its size and its cursor, in order.
     pub(crate) answers: Vec<String>,
     pub(crate) terminal: Emulated,
+    /// Where one leads from the first column in Kitty.
+    pub(in crate::terminal::split_footer) backspace: Backspace,
 }
 
 impl Screen {
@@ -116,6 +120,7 @@ impl Screen {
             main: None,
             answers: Vec::new(),
             terminal: Emulated::Ghostty,
+            backspace: Backspace::ToRowBefore,
         }
     }
 
@@ -270,9 +275,9 @@ impl Screen {
                         self.column = self.columns - 1;
                     }
                 }
-                // Kitty goes back to any.
+                // Kitty goes back to any, or to none.
                 '\x08' if self.column == 0 && self.terminal == Emulated::Kitty => {
-                    if self.row > 0 {
+                    if self.row > 0 && self.backspace == Backspace::ToRowBefore {
                         self.row -= 1;
                         self.column = self.columns - 1;
                     }
