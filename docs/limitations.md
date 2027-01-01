@@ -123,6 +123,8 @@ or 11 columns. Without a reported size a column is 8.
   program starts through a service, WMI or the task scheduler is not ended with the pane. A Node
   program hears of a new pane size (`process.stdout`'s `resize` event) only while it reads its input
   in raw mode, as full-screen programs do.
+- **Inline apps in tmux over a slow connection.** After a pane changes size, a key can take one round
+  trip to tmux longer to show, because the next write waits until tmux has said where the footer is.
 - **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
   terminal's own selection, copy, links, scrollback search and screen reader, and tmux copy mode, do
   not see it. `SYTUI_RENDERER=cell` draws all of it as terminal text, and `SYTUI_SCREEN_READER=1`
