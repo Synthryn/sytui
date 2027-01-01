@@ -14,6 +14,7 @@ import type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
 } from "./host-node-contracts.ts";
+import { takeNativeInterrupt } from "./native-loader.ts";
 import type { PlatformOpenPlan, PlatformTeardownPlan } from "./platform-adapter.ts";
 import { isSizeReadFailure, readSizeAgain } from "./resize-source.ts";
 import type { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
@@ -248,6 +249,8 @@ export class StdioLifecycle {
       if (failed !== null) throw new Error(failed);
       ownerSuspended = true;
       hooks.suspend();
+      // Typed before the terminal was lent, so it is the app's.
+      if (takeNativeInterrupt()) this.#onData(Uint8Array.of(0x03));
       lendStderr();
       this.#listenForInterrupts(false);
     } catch (cause: unknown) {

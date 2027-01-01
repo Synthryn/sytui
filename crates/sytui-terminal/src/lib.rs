@@ -227,7 +227,7 @@ pub use motion::{
 };
 pub use passthrough::wrap_tmux_passthrough;
 #[cfg(unix)]
-pub use platform::reclaim_console;
+pub use platform::{reclaim_console, take_interrupt};
 #[cfg(any(unix, windows))]
 pub use platform::restore_console;
 pub use platform::{
@@ -244,6 +244,13 @@ pub use platform::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 #[cfg(not(unix))]
 pub const fn reclaim_console() -> std::io::Result<bool> {
     Ok(false)
+}
+
+/// Whether a Ctrl+C was typed while the terminal was last given back. Nothing is awaited then on
+/// this platform.
+#[cfg(not(unix))]
+pub const fn take_interrupt() -> bool {
+    false
 }
 
 /// Put back the modes of the terminal. There is none to put back on this platform.

@@ -8,6 +8,7 @@
 use std::io::{self, Read, Stdin, Stdout, Write};
 use std::os::fd::AsFd;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -75,6 +76,14 @@ struct PosixState {
 /// The line mode and input flags from before raw mode, while it is on. Apart from the state, which
 /// stays locked while a write waits for the terminal.
 static ORIGINAL_MODE: Mutex<Option<(Termios, OFlags)>> = Mutex::new(None);
+
+/// A Ctrl+C was typed while a terminal was given back, and read with the answers that were awaited.
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a Ctrl+C was typed while the terminal was last given back. Tells it once.
+pub fn take_interrupt() -> bool {
+    INTERRUPTED.swap(false, Ordering::AcqRel)
+}
 
 fn keep_original_mode(mode: Option<(Termios, OFlags)>) {
     *ORIGINAL_MODE.lock().unwrap_or_else(PoisonError::into_inner) = mode;
@@ -336,12 +345,14 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
             return Ok(());
         }
         // The input flush that follows discards what arrived meanwhile.
+        INTERRUPTED.store(false, Ordering::Release);
         let window = state.control_write_window;
         match state.closing_question.take() {
             Some(earlier) if write_control(&mut state.output, CLOSING_QUESTION, window).is_ok() => {
                 let deadline = state.replies_due.max(Instant::now() + CLOSING_ANSWER_WINDOW);
                 let owed = earlier.saturating_add(CLOSING_QUESTION_STATUSES);
-                read_until_answered(&state.input, owed, deadline);
+                let interrupted = read_until_answered(&state.input, owed, deadline);
+                INTERRUPTED.store(interrupted, Ordering::Release);
             }
             _ => std::thread::sleep(state.replies_due.saturating_duration_since(Instant::now())),
         }
@@ -715,6 +726,30 @@ mod tests {
             let begun = Instant::now();
             read_until_answered(&app, 5, begun + Duration::from_secs(30));
             assert!(begun.elapsed() < Duration::from_secs(10), "the marked pair ends the wait");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_ctrl_c_dropped_by_the_closing_wait_is_told() -> Result<(), Box<dyn std::error::Error>> {
+        for (input, rest, expected) in [
+            (&b"key\x03"[..], &b"\x1b[0n"[..], true),
+            (b"\x1b[99;5", b"u\x1b[0n", true),
+            (b"\x1b[99;5:1u", b"\x1b[0n", true),
+            (b"\x1b[99;5:3u", b"\x1b[0n", false),
+            (b"c99;5u", b"\x1b[0n", false),
+        ] {
+            let (mut terminal, app) = raw_input()?;
+            terminal.write_all(input)?;
+            let typed = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(20));
+                terminal.write_all(rest).map(|()| terminal)
+            });
+            let dropped = read_until_answered(&app, 1, Instant::now() + Duration::from_secs(30));
+            assert_eq!(dropped, expected, "{input:?}");
+            let Ok(Ok(_terminal)) = typed.join() else {
+                return Err("the writer failed".into());
+            };
         }
         Ok(())
     }
