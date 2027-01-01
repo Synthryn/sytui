@@ -9,7 +9,7 @@ use pulldown_cmark::{
     Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
 };
 
-use crate::autolink::{hide_address_stars, restore_stars, split_autolinks};
+use crate::autolink::{hide_address_marks, restore_marks, split_autolinks};
 
 /// The kinds of node a parsed document holds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -167,7 +167,7 @@ pub fn parse(source: &str) -> Vec<Node> {
     let mut offsets = Utf16Offsets::new(source);
     let mut depth = 0_usize;
     let mut span = (0_usize, 0_usize);
-    let parsed = hide_address_stars(source);
+    let parsed = hide_address_marks(source);
     for (event, range) in Parser::new_ext(&parsed, options()).into_offset_iter() {
         if depth == 0 {
             span = (range.start, range.end);
@@ -188,7 +188,7 @@ pub fn parse(source: &str) -> Vec<Node> {
     }
     let mut blocks = builder.finish();
     if matches!(parsed, Cow::Owned(_)) {
-        restore_stars(&mut blocks);
+        restore_marks(&mut blocks);
     }
     blocks
 }
