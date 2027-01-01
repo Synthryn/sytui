@@ -600,6 +600,9 @@ export class NativeFacadeOperations<State> {
         runtime.preparedRootCommit = runtime.committedRootCommit = null;
         runtime.pendingNativePublications.length = 0;
         runtime.output.clear();
+        runtime.nativeInputCallbacks.cancelDeferredRoutes(
+          new Error("native input publication was invalidated"),
+        );
         this.#capabilities.setLastNativeCommit(null);
         runtime.started = false;
       },
@@ -696,7 +699,7 @@ export class NativeFacadeOperations<State> {
       return;
     const join = this.#publicationJoin;
     if (join !== null && samePublicationRoot(commit, join.prepared)) this.#publicationJoin = null;
-    runtime.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(String(commit.epoch));
+    runtime.nativeInputCallbacks.withdrawRoot(String(commit.epoch));
     abortNativeFacadeRootCommit(commit, {
       matchesContext: (context) => contextMatchesRoot(context, commit),
       invalidateAuthority: () => {

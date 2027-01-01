@@ -592,7 +592,6 @@ function failNativeCommit<State>(
 ): ReturnType<typeof handleNativeFacadeCommitFailure> {
   const failed = transaction === null ? undefined : context.pendingCommits.get(transaction);
   failNativeRenderLayout(context.interaction, error, failed?.context.frame);
-  const rootEpoch = failed?.context.rootEpoch;
   try {
     return handleNativeFacadeCommitFailure({
       transaction,
@@ -611,14 +610,6 @@ function failNativeCommit<State>(
       if (failed !== undefined && context.rootEpoch() > BigInt(failed.context.rootEpoch)) {
         context.getNativeReconciler()?.forceNativeFullFrame();
       } else context.forceFullFrameAfterNextRoot();
-    }
-    const inputFailure = new Error("native commit failed before input publication", {
-      cause: error,
-    });
-    if (recoveryRequired === true || rootEpoch === undefined) {
-      context.nativeInputCallbacks.cancelDeferredRoutesForFailure(inputFailure);
-    } else {
-      context.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(rootEpoch, inputFailure);
     }
   }
 }
