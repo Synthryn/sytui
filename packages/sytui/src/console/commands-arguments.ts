@@ -52,7 +52,7 @@ ${COMMON}  What a password field holds is taken out as well as it can be: an ear
   --text <text>      elements with this text
   --at <column,row>  the element at this cell, counted from 0,0
   --styles           each style value and the class it comes from, and the classes that do not apply
-  --limit <n>        at most n elements (default 500)
+  --limit <n>        at most n elements (default 500); a larger number holds the app up longer
 ${COMMON}`,
   screen: `usage: sytui screen [options]
   What a running app shows, one line per row.
