@@ -45,10 +45,19 @@ Then check that labels sit in the middle of their controls as Kitty draws them (
 python3 scripts/qualification/kitty-centring.py          # --out DIR keeps the screenshots
 ```
 
-The nightly CI run does both under a virtual display.
-
 It measures the ink of each label in Kitty's own screenshot and fails when one is more than 1.5 px
 off the middle, when controls of one size differ in height, or when a fill has a hole.
+
+Last, check even areas, page changes and tmux (needs tmux and Pillow):
+
+```sh
+python3 scripts/qualification/real-terminals.py          # --only seams|pages|tmux picks one
+```
+
+It fails on a line or gap inside an area of one colour, on text or pictures that differ between a page
+opened directly and the same page returned to, and on a refused picture command or stray characters
+in tmux. The nightly CI run does all three checks under a virtual display with the current Kitty; a
+person starts them for Kitty 0.32.2 (`--kitty PATH`), and Windows Terminal needs a look by eye.
 
 For a terminal nobody has recorded, ask a user to run
 `python3 scripts/termprobe.py --label NAME --out replies.json` in it and send the file.
