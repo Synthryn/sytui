@@ -458,6 +458,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Speed
 
+- Moving the mouse over buttons and fields stays fast on long pages: on 5,000 lines of Markdown the first frame took 196 ms and takes 40.
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
 - Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.
