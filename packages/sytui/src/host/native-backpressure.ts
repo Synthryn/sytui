@@ -1,15 +1,19 @@
+import { isPromiseLike } from "../runtime/guards.ts";
 import { sleep } from "../runtime/timers.ts";
 import { isNativeQueueFull } from "./native-messages.ts";
 
 const BACKPRESSURE_WAIT_LIMIT_MS = 10_000;
 const BACKPRESSURE_FIRST_DELAY_MS = 1;
 const BACKPRESSURE_MAX_DELAY_MS = 25;
+/** The most one wait counts as: in a longer one the app was at work, and the queue could not drain. */
+const BACKPRESSURE_COUNTED_DELAY_MS = 100;
 
-let lastProgress = 0;
+/** How often the worker finished something. */
+let progress = 0;
 
 /** The worker finished something, so a full queue is busy rather than stalled. */
 export function noteNativeProgress(): void {
-  lastProgress = performance.now();
+  progress += 1;
 }
 
 // A full queue drains. The permanent resident-limit refusal is not backpressure: no wait admits it.
@@ -22,11 +26,27 @@ export function retryWhileNativeBackpressured<Value>(
   operation: () => Value,
   canContinue: () => boolean = () => true,
 ): Value | Promise<Awaited<Value>> {
-  try {
-    return operation();
-  } catch (error: unknown) {
+  const retry = (error: unknown): Promise<Awaited<Value>> => {
     if (!isNativeBackpressure(error)) throw error;
     return retryAfterYield(operation, canContinue, error);
+  };
+  let result: Value;
+  try {
+    result = operation();
+  } catch (error: unknown) {
+    return retry(error);
+  }
+  return isPromiseLike(result) ? settledOrRetried(result, retry) : result;
+}
+
+async function settledOrRetried<Value>(
+  result: Value,
+  retry: (error: unknown) => Promise<Awaited<Value>>,
+): Promise<Awaited<Value>> {
+  try {
+    return await result;
+  } catch (error: unknown) {
+    return await retry(error);
   }
 }
 
@@ -35,15 +55,21 @@ export function nativeBackpressureWait(): {
   readonly wait: () => Promise<void>;
 } {
   // The limit bounds a stall, not the wait: completed work starts it again.
-  const started = performance.now();
+  let seen = progress;
+  let stalled = 0;
   let delay = BACKPRESSURE_FIRST_DELAY_MS;
   return {
-    expired: () =>
-      performance.now() - Math.max(started, lastProgress) >= BACKPRESSURE_WAIT_LIMIT_MS,
-    wait: () => {
+    expired: () => stalled >= BACKPRESSURE_WAIT_LIMIT_MS,
+    wait: async () => {
+      const began = performance.now();
       const current = delay;
       delay = Math.min(delay * 2, BACKPRESSURE_MAX_DELAY_MS);
-      return sleep(current);
+      await sleep(current);
+      stalled =
+        seen === progress
+          ? stalled + Math.min(performance.now() - began, BACKPRESSURE_COUNTED_DELAY_MS)
+          : 0;
+      seen = progress;
     },
   };
 }
