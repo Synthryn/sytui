@@ -50,6 +50,6 @@ export function getNativeInputPublicationTransport(
 export {
   cloneNativeCommitContext,
   cloneNativeSnapshot,
-  replaceInNativeSnapshot,
+  editNativeSnapshot,
 } from "./native-recovery-snapshot.ts";
 export { sameNativeData } from "./native-context-delta.ts";

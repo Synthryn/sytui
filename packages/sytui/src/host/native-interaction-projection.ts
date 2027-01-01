@@ -1,4 +1,4 @@
-import { carried, merged, patchedArray, type ListEdit } from "../runtime/list-edit.ts";
+import { alsoReplacing, patchedArray, type ListEdit } from "../runtime/list-edit.ts";
 import { positionIndex, type PositionIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import { sameArtifactData } from "./interaction-artifact-sharing.ts";
@@ -205,25 +205,13 @@ function patchRegions(
 ): ProjectedParts["hitRegions"] {
   const next = patchedArray(
     base.parts.hitRegions,
-    widened(edit, regionPositions),
+    alsoReplacing(edit, regionPositions),
     regionPositions.flatMap((position) => {
       const region = regions[position];
       return region === undefined ? [] : projectRegion(artifacts, index, region);
     }),
   );
   return sharedIfIdentical(next, artifacts.hitRegions);
-}
-
-/** `edit` that also replaces the entries at `positions` of the later list, which names its own. */
-function widened(edit: ListEdit, positions: readonly number[]): ListEdit {
-  const edited = new Set(edit.fresh);
-  const others = positions.filter((position) => !edited.has(position));
-  return others.length === 0
-    ? edit
-    : {
-        gone: merged(edit.gone, carried(others, edit.fresh, edit.gone)),
-        fresh: merged(edit.fresh, others),
-      };
 }
 
 function sharedIfIdentical<Entry>(
@@ -462,12 +450,9 @@ function patchTargets(
   if (nodes === undefined || byNode.size !== placements.length) return undefined;
   const positions = targetPositions(artifacts.targets);
   const shown = nodes.flatMap((node) => positions.positionOf(node) ?? []);
-  const edit = widened(
+  const edit = alsoReplacing(
     edits.artifactTargets,
-    merged(
-      shown.toSorted((a, b) => a - b),
-      [],
-    ),
+    shown.toSorted((a, b) => a - b),
   );
   const screen = evidence.commit.geometry?.witness;
   const entries = edit.fresh.flatMap(

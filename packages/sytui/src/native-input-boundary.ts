@@ -10,6 +10,7 @@ import type {
   NativeTargetBinding,
 } from "./host/index.ts";
 import {
+  alsoReplacing,
   carried,
   isInPlace,
   isSame,
@@ -432,13 +433,10 @@ function patchNativeTargets(
   nodes: readonly string[],
 ): Pick<EvidenceCore, "nativeTargets" | "unplaced"> {
   const byNode = targetsByNode(artifacts.targets);
-  const edited = new Set(edit.fresh);
-  const again = [...new Set(nodes)]
-    .flatMap((node) => byNode.positionOf(node) ?? [])
-    .filter((position) => !edited.has(position))
-    .toSorted((a, b) => a - b);
-  const gone = merged(edit.gone, carried(again, edit.fresh, edit.gone));
-  const fresh = merged(edit.fresh, again);
+  const { gone, fresh } = alsoReplacing(
+    edit,
+    [...new Set(nodes)].flatMap((node) => byNode.positionOf(node) ?? []).toSorted((a, b) => a - b),
+  );
   const isPlaced = (position: number): boolean => {
     const entry = artifacts.targets[position];
     return entry !== undefined && hasNativePlacement(nativeGeometry, entry.nodeId);

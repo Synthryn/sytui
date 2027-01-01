@@ -1,5 +1,7 @@
 import type { NativeCommitContext, NativeStyleStateEvidence } from "./native-context.ts";
 import type { NativeTargetBinding } from "./native-public-types.ts";
+import { incrementalIndex } from "./incremental-index.ts";
+import { listEdit } from "../runtime/list-edit.ts";
 
 interface NativeCommitContextDeltaWire {
   readonly serial: string;
@@ -14,23 +16,16 @@ export interface NativeContextTransport {
   readonly delta: NativeCommitContextDeltaWire;
 }
 
-interface Retained<Entry> {
-  readonly list: readonly Entry[];
-  /** Absent after a change that kept the keys: only a later one that moves them needs it. */
-  readonly byKey: ReadonlyMap<string, Entry> | undefined;
-}
-
 interface Admitted {
   readonly sessionGeneration: string;
   readonly serial: number;
-  readonly targets: Retained<NativeTargetBinding>;
-  readonly styles: Retained<NativeStyleStateEvidence>;
+  readonly targets: readonly NativeTargetBinding[];
+  readonly styles: readonly NativeStyleStateEvidence[];
 }
 
 interface Diff<Entry> {
   readonly changed: Entry[];
   readonly removed: string[];
-  readonly retained: Retained<Entry>;
 }
 
 const EMPTY: readonly never[] = Object.freeze([]);
@@ -49,67 +44,52 @@ export function sameNativeData(left: unknown, right: unknown): boolean {
   );
 }
 
+/** One of the two sets: how its entries are named, and the index that finds a name given twice. */
+interface KeyedSet<Entry> {
+  readonly keyOf: (entry: Entry) => unknown;
+  readonly index: (list: readonly Entry[]) => { readonly size: number };
+}
+
+const keyedSet = <Entry extends object>(keyOf: (entry: Entry) => unknown): KeyedSet<Entry> => ({
+  keyOf,
+  index: incrementalIndex(keyOf, keyOf, true),
+});
+
+const TARGETS = keyedSet((binding: NativeTargetBinding) => binding.publicNode);
+const STYLES = keyedSet((state: NativeStyleStateEvidence) => state.node);
+
+/** Whether each of `entries` of `list` has a key, and no two entries of it share one. */
+function isKeyed<Entry>(
+  list: readonly Entry[],
+  { keyOf, index }: KeyedSet<Entry>,
+  entries: readonly Entry[] = list,
+): boolean {
+  return (
+    entries.every((entry) => typeof keyOf(entry) === "string") && index(list).size === list.length
+  );
+}
+
 // Null when an entry lacks a key or two share one: the set is then sent in full for native to judge.
 function diff<Entry extends object>(
-  previous: Retained<Entry>,
+  previous: readonly Entry[],
   next: readonly Entry[],
-  keyOf: (entry: Entry) => unknown,
+  set: KeyedSet<Entry>,
 ): Diff<Entry> | null {
-  if (next === previous.list) {
-    return { changed: [], removed: [], retained: previous };
-  }
-  const same = sameEntries(previous, next, keyOf);
-  if (same !== null) return same;
-  const before = previous.byKey ?? retain(previous.list, keyOf)?.byKey;
-  if (before === undefined) return null;
-  const byKey = new Map<string, Entry>();
+  if (next === previous) return { changed: [], removed: [] };
+  const edit = listEdit(next, previous);
+  const gone = edit?.gone.flatMap((position) => previous[position] ?? []) ?? previous;
+  const fresh = edit?.fresh.flatMap((position) => next[position] ?? []) ?? next;
+  if (!isKeyed(next, set, fresh)) return null;
+  const before = new Map(gone.map((entry) => [String(set.keyOf(entry)), entry]));
   const changed: Entry[] = [];
-  for (const entry of next) {
-    const key = keyOf(entry);
-    if (typeof key !== "string" || byKey.has(key)) return null;
-    byKey.set(key, entry);
+  for (const entry of fresh) {
+    const key = String(set.keyOf(entry));
     const old = before.get(key);
-    if (old !== entry && !sameNativeData(old, entry)) changed.push(entry);
+    before.delete(key);
+    if (old === undefined || !sameNativeData(old, entry)) changed.push(entry);
   }
-  const removed: string[] = [];
-  for (const key of before.keys()) if (!byKey.has(key)) removed.push(key);
-  return { changed, removed, retained: { list: next, byKey } };
+  return { changed, removed: [...before.keys()] };
 }
-
-/** The difference when `next` holds the keys of `previous` in the same order. */
-function sameEntries<Entry extends object>(
-  previous: Retained<Entry>,
-  next: readonly Entry[],
-  keyOf: (entry: Entry) => unknown,
-): Diff<Entry> | null {
-  if (next.length !== previous.list.length) return null;
-  const changed: Entry[] = [];
-  for (let index = 0; index < next.length; index += 1) {
-    const old = previous.list[index];
-    const entry = next[index];
-    if (old === entry) continue;
-    if (old === undefined || entry === undefined || keyOf(old) !== keyOf(entry)) return null;
-    if (!sameNativeData(old, entry)) changed.push(entry);
-  }
-  if (changed.length === 0) return { changed, removed: [], retained: previous };
-  return { changed, removed: [], retained: { list: next, byKey: undefined } };
-}
-
-function retain<Entry extends object>(
-  list: readonly Entry[],
-  keyOf: (entry: Entry) => unknown,
-): Retained<Entry> | null {
-  const byKey = new Map<string, Entry>();
-  for (const entry of list) {
-    const key = keyOf(entry);
-    if (typeof key !== "string" || byKey.has(key)) return null;
-    byKey.set(key, entry);
-  }
-  return { list, byKey };
-}
-
-const targetKey = (binding: NativeTargetBinding): unknown => binding.publicNode;
-const styleKey = (state: NativeStyleStateEvidence): unknown => state.node;
 
 /**
  * Sends each context as changes since the last admitted one. Any doubt (failed or bypassed call,
@@ -139,20 +119,13 @@ export class NativeContextDeltaTracker {
       context.recoveryOfTransaction !== undefined
         ? null
         : admitted;
-    const changedTargets = previous === null ? null : diff(previous.targets, targets, targetKey);
-    const changedStyles = previous === null ? null : diff(previous.styles, styles, styleKey);
+    const changedTargets = previous === null ? null : diff(previous.targets, targets, TARGETS);
+    const changedStyles = previous === null ? null : diff(previous.styles, styles, STYLES);
     if (previous === null || changedTargets === null || changedStyles === null) {
-      const retainedTargets = retain(targets, targetKey);
-      const retainedStyles = retain(styles, styleKey);
       this.#planned =
-        retainedTargets === null || retainedStyles === null
-          ? null
-          : {
-              sessionGeneration: context.sessionGeneration,
-              serial,
-              targets: retainedTargets,
-              styles: retainedStyles,
-            };
+        isKeyed(targets, TARGETS) && isKeyed(styles, STYLES)
+          ? { sessionGeneration: context.sessionGeneration, serial, targets, styles }
+          : null;
       return {
         targetBindings: context.targetBindings,
         styleStates: context.styleStates,
@@ -162,8 +135,8 @@ export class NativeContextDeltaTracker {
     this.#planned = {
       sessionGeneration: context.sessionGeneration,
       serial,
-      targets: changedTargets.retained,
-      styles: changedStyles.retained,
+      targets,
+      styles,
     };
     return {
       targetBindings: changedTargets.changed,

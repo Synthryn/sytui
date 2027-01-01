@@ -193,6 +193,18 @@ function agreement(
   return undefined;
 }
 
+/** `edit` that also replaces the entries at the sorted `positions` of the later list. */
+export function alsoReplacing(edit: ListEdit, positions: readonly number[]): ListEdit {
+  const edited = new Set(edit.fresh);
+  const others = positions.filter((position) => !edited.has(position));
+  return others.length === 0
+    ? edit
+    : {
+        gone: merged(edit.gone, carried(others, edit.fresh, edit.gone)),
+        fresh: merged(edit.fresh, others),
+      };
+}
+
 /** The runs of entries an edit keeps, in order; `length` is that of the later list. */
 export function* keptRuns({ gone, fresh }: ListEdit, length: number): Generator<KeptRun> {
   let [base, next, lost, added] = [0, 0, 0, 0];
