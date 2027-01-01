@@ -1,4 +1,5 @@
 import { extractLayers } from "./text-selection-extract.ts";
+import { startOfDrag } from "./text-selection-follow.ts";
 import { withinBox } from "./text-selection-geometry.ts";
 import { asLayers } from "./text-selection-rows.ts";
 import type { ScrolledSelection } from "./text-selection-scroll.ts";
@@ -31,8 +32,7 @@ export function scrolledText(scrolled: ScrolledSelection): string {
         ? { column: 0, row: 0 }
         : { column: columns - 1, row: rows.length - 1 };
   const at = { above: 0, below: rows.length - 1, view: view.indexOf(anchor.row) }[side];
-  const forward = at < extent.row || (at === extent.row && extent.column >= anchor.from.column);
-  const range = { anchor: { ...(forward ? anchor.from : anchor.to), row: at }, extent };
+  const range = { anchor: startOfDrag(anchor, at, extent, rows.length).start, extent };
   // The pointer was held past the area or over its text: only where the drag began can be in a box.
   return extractLayers(layers, withinBox(layers.page, range, lookup), lookup, [range.anchor]);
 }

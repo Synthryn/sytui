@@ -5,6 +5,8 @@ import {
   unitAt,
   type SelectionUnit,
 } from "./text-selection-geometry.ts";
+import type { DragAnchor } from "./text-selection-follow.ts";
+import type { KeptRow } from "./text-selection-rows.ts";
 import type { TextInputWordPolicy } from "./text-input-navigation.ts";
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
 import type {
@@ -96,6 +98,45 @@ export function clickedFromGap(
   return isAfter ? after.point : null;
 }
 
+/** The text a drag to the pointer ends on, going down (`1`) or up (`-1`): under it or the last it passed. */
+export function reachedFromGap(
+  frame: TextSelectionFrame,
+  pointer: TextSelectionPoint,
+  side: -1 | 1,
+  box?: TextSelectionBox,
+): TextSelectionPoint | null {
+  const under = unitAt(selectionRow(frame, pointer.row).units, pointer.column)?.unit;
+  return under?.selectable === true
+    ? startOf(under)
+    : beside(frame, pointer, side === 1 ? -1 : 1, box);
+}
+
+/** The start of a drag from a gap in a scroll area, as the rows of the area keep it. */
+export function anchorOfGap(
+  frame: TextSelectionFrame,
+  gap: SelectionGap,
+  area: TextSelectionBox,
+  view: readonly KeptRow[],
+): DragAnchor | null {
+  const { column } = gap.point;
+  const pressed = textRow(frame, gap.point);
+  const row = view[pressed - area.row];
+  if (row === undefined) return null;
+  const edge = (side: -1 | 1): DragAnchor["from"] => {
+    const point = neighbour(frame, gap, side)?.point;
+    const isInside =
+      point !== undefined &&
+      point.row >= area.row &&
+      point.row < area.row + area.height &&
+      point.column >= area.column &&
+      point.column < area.column + area.width;
+    if (!isInside) return { column };
+    const below = point.row - pressed;
+    return { column: point.column, ...(below === 0 ? {} : { below }) };
+  };
+  return { row, from: edge(1), to: edge(-1), gap: column };
+}
+
 /** What a drag from a gap to the pointer selects: whole texts between the two, null for none. */
 export function selectionFromGap(
   frame: TextSelectionFrame,
@@ -106,9 +147,7 @@ export function selectionFromGap(
   const from = { column: gap.point.column, row: textRow(frame, gap.point) };
   const to = { column: pointer.column, row: textRow(frame, pointer) };
   const side = comparePoint(to, from) > 0 ? 1 : -1;
-  const under = unitAt(selectionRow(frame, pointer.row).units, pointer.column)?.unit;
-  const reached =
-    under?.selectable === true ? startOf(under) : beside(frame, pointer, side === 1 ? -1 : 1);
+  const reached = reachedFromGap(frame, pointer, side);
   if (reached === null || comparePoint(reached, from) * side <= 0) return null;
   for (const box of [...gap.boxes, undefined]) {
     const start = beside(frame, gap.point, side, box);

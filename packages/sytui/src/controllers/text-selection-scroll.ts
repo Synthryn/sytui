@@ -1,11 +1,17 @@
 import { normalizeFrame, type TextSelectionFrame } from "./text-selection-frame.ts";
-import { nearestSelectable, selectionAt } from "./text-selection-geometry.ts";
+import { comparePoint, nearestSelectable, selectionAt } from "./text-selection-geometry.ts";
 import {
   commitTextSelection,
   type TextSelectionPoint,
   type TextSelectionRange,
 } from "./text-selection-snapshot.ts";
-import { followRows, MAX_KEPT_ROWS, type FollowedRows } from "./text-selection-follow.ts";
+import { anchorOfGap, reachedFromGap } from "./text-selection-gap.ts";
+import {
+  followRows,
+  MAX_KEPT_ROWS,
+  startOfDrag,
+  type FollowedRows,
+} from "./text-selection-follow.ts";
 import { noProgress, PATIENCE, type HeldFrame } from "./text-selection-progress.ts";
 import { layersInside, readSources, rowsInside, type KeptRow } from "./text-selection-rows.ts";
 import { readySelectionFrame, type TextSelectionRuntime } from "./text-selection-state.ts";
@@ -184,23 +190,37 @@ export function moveScrolled(state: TextSelectionRuntime, pointer: TextSelection
   else if (row < top) [column, row] = [area.column, top];
   // A pointer over a box that covers the text reaches the text under it.
   const { page } = layersInside(frame, area, state.progress.sources);
-  const reached = nearestSelectable(page, { column, row });
+  const { anchor, side } = scrolled;
+  const anchorRow = side === "view" ? top + scrolled.view.indexOf(anchor.row) : top;
+  let reached: TextSelectionPoint | null;
+  if (anchor.gap === undefined) reached = nearestSelectable(page, { column, row });
+  else {
+    const gap = { column: anchor.gap, row: anchorRow };
+    const down = side === "above" || (side === "view" && comparePoint({ column, row }, gap) > 0);
+    const box = { ...area, row: top, height: scrolled.view.length };
+    reached = reachedFromGap(page, { column, row }, down ? 1 : -1, box);
+    // Turned back to where it began, the drag has passed no text.
+    const isEmpty = reached === null || comparePoint(reached, gap) > 0 !== down;
+    state.active = side !== "view" || !isEmpty;
+    state.focused = state.active;
+    if (!state.active) {
+      state.selection = null;
+      commitTextSelection(state);
+      return;
+    }
+    reached ??= { column, row };
+  }
   const focusRow = reached === null ? undefined : scrolled.view[reached.row - top];
   if (reached === null || focusRow === undefined) return;
   const unit = selectionAt(page, reached, "cell", state.wordPolicy);
-  const { anchor, side } = scrolled;
-  const anchorRow = side === "view" ? top + scrolled.view.indexOf(anchor.row) : top;
-  const forward =
-    side === "above" ||
-    (side === "view" &&
-      (reached.row > anchorRow ||
-        (reached.row === anchorRow && reached.column >= anchor.from.column)));
+  const inView = { column: reached.column, row: reached.row - top };
+  const begun = startOfDrag(anchor, anchorRow - top, inView, scrolled.view.length);
+  const forward = side === "above" || (side === "view" && begun.forward);
   const end = forward ? unit.extent : unit.anchor;
-  const start = forward ? anchor.from : anchor.to;
   const edges = {
     above: { column: area.column, row: top },
     below: { column: area.column + area.width - 1, row: bottom },
-    view: { ...start, row: anchorRow },
+    view: { ...begun.start, row: begun.start.row + top },
   };
   const screen = Object.freeze({
     anchor: Object.freeze(edges[side]),
@@ -220,10 +240,33 @@ function startScrolled(
   frame: TextSelectionFrame,
   area: TextSelectionScrollArea,
 ): ScrolledSelection | null {
-  const { selection, dragRange } = state;
-  if (selection === null) return null;
+  const { dragGap, dragRange } = state;
   const { sources } = state.progress;
   const view = rowsInside(frame, area, sources);
+  const rows = {
+    pinned: [],
+    footer: [],
+    view,
+    away: [],
+    side: "view" as const,
+    columns: frame.columns,
+    unicodeProfile: frame.unicodeProfile,
+  };
+  if (dragGap !== null) {
+    const anchor = anchorOfGap(frame, dragGap, area, view);
+    if (anchor === null) return null;
+    const { point } = dragGap;
+    // Without text on the way yet, the rows that scroll in bring it.
+    const screen = state.selection ?? { anchor: point, extent: point };
+    const focus = {
+      row: view[screen.extent.row - area.row] ?? anchor.row,
+      column: screen.extent.column,
+    };
+    state.progress = { ...noProgress(sources), offset: area.offset };
+    return { ...rows, anchor, focus, screen };
+  }
+  const { selection } = state;
+  if (selection === null) return null;
   const pressed = dragRange?.anchor ?? selection.anchor;
   const base = selectionAt(frame, pressed, state.granularity, state.wordPolicy);
   const row = view[pressed.row - area.row];
@@ -231,15 +274,9 @@ function startScrolled(
   if (row === undefined || focus === undefined) return null;
   state.progress = { ...noProgress(sources), offset: area.offset };
   return {
-    pinned: [],
-    footer: [],
-    view,
-    away: [],
-    side: "view",
+    ...rows,
     anchor: { row, from: base.anchor, to: base.extent },
     focus: { row: focus, column: selection.extent.column },
     screen: selection,
-    columns: frame.columns,
-    unicodeProfile: frame.unicodeProfile,
   };
 }
