@@ -43,7 +43,9 @@ export class ConsoleServer {
   readonly #answers: ConsoleAnswers;
   readonly #clock: ConsoleClock;
   readonly #silent = new Set<Socket>();
-  readonly #viewers = new Set<Viewer>();
+  /** Followers stay as long as they like, so they have places of their own. */
+  readonly #followers = new Set<Viewer>();
+  readonly #readers = new Set<Viewer>();
 
   constructor(answers: ConsoleAnswers, clock: ConsoleClock) {
     this.#answers = answers;
@@ -91,7 +93,7 @@ export class ConsoleServer {
   /** Everybody gets what is queued for them, and no more. */
   close(): void {
     for (const socket of this.#silent) socket.destroy();
-    for (const viewer of this.#viewers) viewer.end();
+    for (const viewer of [...this.#readers, ...this.#followers]) viewer.end();
   }
 
   #serve(socket: Socket, request: ConsoleRequest | FailureRecord): void {
@@ -104,12 +106,16 @@ export class ConsoleServer {
       refuse(request);
       return;
     }
-    if (this.#viewers.size >= CONSOLE_LIMITS.viewers) {
-      refuse(failure("too-many-viewers", `${CONSOLE_LIMITS.viewers} others read this app already`));
+    const follows = request.kind === "console" && request.follow;
+    const places = follows ? this.#followers : this.#readers;
+    const most = follows ? CONSOLE_LIMITS.followers : CONSOLE_LIMITS.viewers;
+    if (places.size >= most) {
+      const what = follows ? "follow" : "read";
+      refuse(failure("too-many-viewers", `${most} others ${what} this app already`));
       return;
     }
-    this.#viewers.add(viewer);
-    socket.once("close", () => this.#viewers.delete(viewer));
+    places.add(viewer);
+    socket.once("close", () => places.delete(viewer));
     const answer = (): void => {
       if (socket.destroyed) return;
       try {

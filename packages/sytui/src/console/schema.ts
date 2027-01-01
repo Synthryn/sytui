@@ -14,7 +14,9 @@ export const CONSOLE_LIMITS = Object.freeze({
   inputs: 100,
   requestBytes: 4096,
   answerBytes: 4_194_304,
+  /** Viewers that read once, and beside them those that follow. */
   viewers: 4,
+  followers: 4,
   queueBytes: 262_144,
   answerTimeoutMs: 2000,
   slowReaderMs: 10_000,

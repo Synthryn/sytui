@@ -231,14 +231,28 @@ describe("the server of a console", () => {
     },
   );
 
-  it("refuses a fifth viewer and takes the next once one has left", async () => {
+  it("refuses a fifth follower, takes the next once one has left, and answers others", async () => {
     const [first] = await follow(4);
 
-    expect(await view(ONCE).all).toMatchObject([{ type: "failure", reason: "too-many-viewers" }]);
+    expect(await view(FOLLOW).all).toMatchObject([{ type: "failure", reason: "too-many-viewers" }]);
+    expect(await view(ONCE).all).toEqual([answers.hello()]);
 
     first?.socket.destroy();
     await eventually(() => expect(followers.size).toBe(3));
-    expect(await view(ONCE).all).toEqual([answers.hello()]);
+    view(FOLLOW);
+    await eventually(() => expect(followers.size).toBe(4));
+  });
+
+  it("refuses a fifth that reads once while four others do", async () => {
+    const ready: (() => void)[] = [];
+    replaceServer({ ...answers, whenReadable: (answerNow) => void ready.push(answerNow) });
+    const seen = Array.from({ length: 4 }, () => view(ONCE));
+    await eventually(() => expect(ready).toHaveLength(4));
+
+    expect(await view(ONCE).all).toMatchObject([{ type: "failure", reason: "too-many-viewers" }]);
+
+    for (const answerNow of ready) answerNow();
+    for (const { all } of seen) expect(await all).toEqual([answers.hello()]);
   });
 
   it("drops what a viewer sends after its request, and lets go who sends on and on", async () => {
