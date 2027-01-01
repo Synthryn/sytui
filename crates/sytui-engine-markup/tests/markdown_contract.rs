@@ -269,3 +269,31 @@ fn footnotes_stand_where_they_are_defined_and_references_name_them() {
          footnote(a paragraph(\"first\"))"
     );
 }
+
+#[test]
+fn bare_addresses_are_links_where_commonmark_alone_reads_text() {
+    assert_eq!(
+        doc("go < https://a.io > there"),
+        "paragraph(\"go < \" link(->https://a.io \"https://a.io\") \" > there\")"
+    );
+    assert_eq!(doc("https://a.io"), "paragraph(link(->https://a.io \"https://a.io\"))");
+    assert_eq!(doc("me@a.io"), "paragraph(link(->mailto:me@a.io \"me@a.io\"))");
+}
+
+#[test]
+fn the_extensions_differ_from_github_in_four_places() {
+    // GitHub ends the address before a tail that looks like an entity.
+    assert_eq!(
+        doc("www.a.io/b?c&d;"),
+        "paragraph(link(->http://www.a.io/b?c&d; \"www.a.io/b?c&d;\"))"
+    );
+    // GitHub links an email address whose domain ends in one letter.
+    assert_eq!(doc("me@a.b"), "paragraph(\"me@a.b\")");
+    // GitHub links an address right behind a colon.
+    assert_eq!(doc("see:https://a.io"), "paragraph(\"see:https://a.io\")");
+    // GitHub shows the brackets of a task without text.
+    assert_eq!(
+        doc("- [ ]\n- [x] b"),
+        "list(ul item(unchecked) item(checked paragraph(tight \"b\")))"
+    );
+}
