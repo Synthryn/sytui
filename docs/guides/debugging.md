@@ -222,6 +222,8 @@ In the app, press `shift+f12` and then `tab` until the panel says `Pay`. It show
   characters inside words, and a value of several lines that is written in pieces. It also misses a password that the
   app prints after its field was cleared or removed. To take it out, an app with a console remembers what its password
   fields held at the last frame. The next frame replaces that, and closing the console drops it.
+- In a password field that your app drives through `advanced.inputBindings`, a new value is known to the console only once
+  your app has given it to the field as its `value`. Do not print it, or put it into an error, before that.
 - Keys and tokens are taken out where their form is known. Others are shown.
 - Pictures are not searched: `sytui screen --svg` can hold a secret that an image of the app shows, such as a QR code.
 
