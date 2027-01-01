@@ -1,3 +1,4 @@
+import { isRecord } from "../runtime/guards.ts";
 import { type Timer, startInterval } from "../runtime/timers.ts";
 import type { StdioOutputStream, StdioResizeSource } from "./stdio.ts";
 
@@ -24,6 +25,11 @@ const PROCESS_RESIZE_SOURCE: StdioResizeSource = Object.freeze({
 const WINDOWS_SIZE_CHECK_MS = 200;
 /** What Node and Bun call the method that reads the terminal size and emits "resize" on a change. */
 const READ_SIZE = "_refreshSize";
+
+/** Whether a stream's error is that Node could not read the size of its terminal. It works on. */
+export function isSizeReadFailure(cause: unknown): boolean {
+  return isRecord(cause) && cause["syscall"] === "getWindowSize";
+}
 
 /** Has a terminal stream read its size again, for a change that reached no listener. */
 export function readSizeAgain(output: StdioOutputStream): void {

@@ -37,6 +37,27 @@ vi.mock("../../src/host/native-loader.ts", () => ({
   loadNativeBinding: () => ({ heldStderr: { hold: () => false, release: () => null } }),
 }));
 
+describe("holdStderr", () => {
+  it("takes a size that cannot be read for no failure, until release", () => {
+    const sizeFailure = Object.assign(new Error("getWindowSize ENOTTY"), {
+      syscall: "getWindowSize",
+    });
+    const other = new Error("write EIO");
+    const before = process.stderr.listeners("error");
+    process.stderr.removeAllListeners("error");
+    try {
+      holdStderr(false);
+      expect(() => process.stderr.emit("error", sizeFailure)).not.toThrow();
+      expect(() => process.stderr.emit("error", other)).toThrow(other);
+      releaseStderr();
+      expect(() => process.stderr.emit("error", sizeFailure)).toThrow(sizeFailure);
+    } finally {
+      releaseStderr();
+      for (const listener of before) process.stderr.on("error", listener as () => void);
+    }
+  });
+});
+
 describe("holdStderr on Windows", () => {
   it("keeps stream writes until release when the descriptor cannot be held", () => {
     const platform = Object.getOwnPropertyDescriptor(process, "platform");
