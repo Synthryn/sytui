@@ -52,13 +52,14 @@ function changed(page: Page, below: (limit: number) => number, id: number): Page
  * hides a wrong one from every later question.
  */
 function view(page: Page, seen: (name: string) => void, mountedAt = 0): ReactElement {
+  const offset = { offsetRow: mountedAt };
   const on = (name: string) => ({ onPointerMove: () => seen(name) });
   return (
     <div className="relative flex h-full w-full flex-col">
       <div
         className="h-24 flex-none overflow-y-auto"
         data-testid="list"
-        offsetRow={mountedAt}
+        {...offset}
         {...on("list")}
       >
         {page.rows.map((row) => (

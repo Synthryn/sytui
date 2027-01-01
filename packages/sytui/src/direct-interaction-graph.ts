@@ -196,7 +196,7 @@ class Graph implements DirectInteractionGraph {
   holdOffset(node: bigint): void {
     if (node === this.pendingFocusTarget()) return;
     let at = this.resolve(node)?.parent;
-    while (at && at.props.offsetRow === undefined && at.props.offsetColumn === undefined) {
+    while (at && !at.props.offsetRow && !at.props.offsetColumn) {
       at = at.parent;
     }
     if (at) this.#heldOffset = node;

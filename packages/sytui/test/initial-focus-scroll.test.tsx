@@ -9,11 +9,8 @@ async function show(page: ReactElement): Promise<RenderResult> {
   return shown;
 }
 
-const list = (rows: readonly ReactElement[], offsetRow?: number): ReactElement => (
-  <div
-    className="flex h-full flex-col overflow-y-auto"
-    {...(offsetRow === undefined ? {} : { offsetRow })}
-  >
+const list = (rows: readonly ReactElement[], offsetRow: number): ReactElement => (
+  <div className="flex h-full flex-col overflow-y-auto" {...{ offsetRow }}>
     {rows}
   </div>
 );

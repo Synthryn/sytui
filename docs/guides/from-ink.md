@@ -41,8 +41,6 @@ Differences you will meet:
 - The mouse works: hover, click, wheel and selection.
 - `Input` reports `onChange` with the text, and key events have `modifiers` (`["ctrl"]`), not
   `ctrlKey`.
-- The first focusable element has focus at start without showing it: the first Tab shows it. A page
-  scrolls to it, except in a container mounted with `offsetRow` or `offsetColumn`, which the first
-  Tab scrolls.
+- The first focusable element has focus at start without showing it: the first Tab shows it.
 - The app takes the alternate screen. For output that stays in the shell, use inline mode
   (`advanced.screenMode: "split-footer"`, see [the API guide](api.md#inline-mode)).
