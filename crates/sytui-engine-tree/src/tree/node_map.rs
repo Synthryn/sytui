@@ -22,6 +22,7 @@ struct RangeFacts {
     /// `(resident, clone)` rich-style bytes.
     rich: Cell<Option<(usize, usize)>>,
     stacking: Cell<Option<bool>>,
+    translated: Cell<Option<bool>>,
     cell_fallback: Cell<Option<bool>>,
     input_selection: Cell<Option<bool>>,
 }
@@ -184,6 +185,19 @@ impl NodeMap {
                 let shapes = range.entries().iter().any(|(_, node)| shapes_stacking(node));
                 facts.stacking.set(Some(shapes));
                 shapes
+            })
+        })
+    }
+
+    /// Whether any node has a `translate`, which moves boxes after layout placed them.
+    pub(crate) fn translates(&self) -> bool {
+        self.0.chunks().any(|range| {
+            let facts = range.cache();
+            facts.translated.get().unwrap_or_else(|| {
+                let any =
+                    range.entries().iter().any(|(_, node)| node.styles.contains_key("translate"));
+                facts.translated.set(Some(any));
+                any
             })
         })
     }
