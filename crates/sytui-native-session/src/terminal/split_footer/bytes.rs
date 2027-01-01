@@ -79,6 +79,16 @@ pub(super) fn erase(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
     csi(out, u32::from(rows.saturating_sub(1)), 'A');
 }
 
+/// As [`erase`], with a space left on the last row, which is not blank at any time in between.
+pub(super) fn erase_but_for_a_mark(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
+    out.extend_from_slice(background);
+    for _ in 1..rows {
+        out.extend_from_slice(b"\x1b[2K\x1b[B");
+    }
+    out.extend_from_slice(b"\r \x1b[K\r");
+    csi(out, u32::from(rows.saturating_sub(1)), 'A');
+}
+
 /// As [`erase`], without moving the cursor.
 pub(super) fn erase_in_place(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
     out.extend_from_slice(background);
@@ -86,13 +96,17 @@ pub(super) fn erase_in_place(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
     csi(out, u32::from(rows), 'L');
 }
 
-/// Print each line and step to the start of the next one, scrolling at the screen's end.
-pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]) {
+/// Print each line and step to the start of the next one, scrolling at the screen's end. `clears`
+/// erases the row each of them starts on.
+pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8], clears: bool) {
     for line in lines {
         // A row may end in a reset, so the canvas background is set again for each one.
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(background);
         out.push(b'\r');
+        if clears {
+            out.extend_from_slice(b"\x1b[K");
+        }
         push_on_page(out, line.as_bytes(), background);
         out.extend_from_slice(b"\r\n");
     }
@@ -104,6 +118,22 @@ pub(super) fn to_line_start(out: &mut Vec<u8>, rows: usize) {
     out.push(b'\r');
     for _ in 1..rows {
         out.extend_from_slice(b"\x08\r");
+    }
+}
+
+/// Go back by `cells` cells of a line from the last column of the screen row the cursor is on: to the
+/// row that starts `cells` cells before, or the one after it, whatever the screen's width is. The
+/// terminal goes on at the end of the row before: Kitty with a backspace (`backspaces`), others in DEC
+/// mode 45 (see `SplitFooter::climb_by_cells`).
+pub(super) fn back_by_cells(out: &mut Vec<u8>, cells: u16, backspaces: bool) {
+    if cells == 0 {
+        return;
+    }
+    out.extend_from_slice(b"\x1b[9999C");
+    if backspaces {
+        out.extend(std::iter::repeat_n(b'\x08', usize::from(cells)));
+    } else {
+        csi(out, u32::from(cells), 'D');
     }
 }
 
@@ -190,6 +220,12 @@ pub(super) fn text_rows(line: &str, columns: u16) -> usize {
     wrapped_rows(plain(line).trim_end_matches(' '), columns)
 }
 
+/// Cells a printed line takes, with the blanks at its end or without.
+pub(super) fn line_cells(line: &str, blanks: bool) -> usize {
+    let text = plain(line);
+    text_width(if blanks { &text } else { text.trim_end_matches(' ') })
+}
+
 /// A wide character that does not fit starts the next row.
 fn wrapped_rows(text: &str, columns: u16) -> usize {
     let columns = usize::from(columns.max(1));
@@ -228,9 +264,16 @@ impl PaintedRow {
         self.cells.clear();
     }
 
-    /// Forget what is past `columns`.
+    /// The row was drawn on a screen of `columns`: what goes past its edge is written over the last cell.
     pub(super) fn cut(&mut self, columns: u16) {
-        self.cells.truncate(usize::from(columns));
+        let columns = usize::from(columns);
+        if self.cells.len() > columns {
+            let shown = self.cells.last().copied().unwrap_or_default();
+            self.cells.truncate(columns);
+            if let Some(edge) = self.cells.last_mut() {
+                *edge = shown;
+            }
+        }
     }
 
     /// Record `text` written from `column` on, and return its columns.
@@ -423,14 +466,45 @@ pub(super) fn text_width(text: &str) -> usize {
     segment_utf8(text.as_bytes(), profile).clusters().iter().map(|cluster| cluster.width).sum()
 }
 
+/// Bytes of the start of `text` that takes `columns` at most.
+pub(super) fn length_of_cells(text: &str, columns: usize) -> usize {
+    if text.is_ascii() {
+        return text.len().min(columns);
+    }
+    let mut taken = (0, 0);
+    for cluster in segment_utf8(text.as_bytes(), default_unicode_profile()).clusters() {
+        if taken.0 + cluster.width > columns {
+            break;
+        }
+        taken = (taken.0 + cluster.width, taken.1 + cluster.text.len());
+    }
+    taken.1
+}
+
 /// The zero-based cell of a cursor position parameter list; an omitted value is the first.
-fn address(parameters: &[u8]) -> Option<(u16, u16)> {
+pub(super) fn address(parameters: &[u8]) -> Option<(u16, u16)> {
     let text = std::str::from_utf8(parameters).ok()?;
     let (row, column) = text.split_once(';').unwrap_or((text, ""));
     let value = |text: &str| {
         if text.is_empty() { Some(1_u16) } else { text.parse().ok() }
     };
     Some((value(row)?.saturating_sub(1), value(column)?.saturating_sub(1)))
+}
+
+/// `bytes` as a single synchronized block, without those inside.
+pub(super) fn one_block(bytes: &[u8]) -> Vec<u8> {
+    let (begin, end) = (super::BEGIN_SYNCHRONIZED, super::END_SYNCHRONIZED);
+    let mut out = Vec::with_capacity(begin.len() + bytes.len() + end.len());
+    out.extend_from_slice(begin);
+    let mut rest = bytes;
+    while let Some(at) = rest.windows(begin.len()).position(|piece| piece == begin || piece == end)
+    {
+        out.extend_from_slice(&rest[..at]);
+        rest = &rest[at + begin.len()..];
+    }
+    out.extend_from_slice(rest);
+    out.extend_from_slice(end);
+    out
 }
 
 /// Whether `frame` leaves the cursor on a caret, or `None` when it does not touch it. A caret drawn

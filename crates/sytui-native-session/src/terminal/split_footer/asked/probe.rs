@@ -3,8 +3,8 @@
 //! Its answer only tells that the pane has another size than the app was told. The doubt starts then,
 //! and the writes after that ask as they do for a resize.
 
-use super::super::SplitFooter;
-use super::{ANSWER_WAIT_MS, Answers, FRAME_WAIT_MS, LOOK_AGAIN_MS, QUESTION, Size, SizeCheck};
+use super::super::{Reflow, SplitFooter};
+use super::{ANSWER_WAIT_MS, Answers, LOOK_AGAIN_MS, QUESTION, Size, SizeCheck};
 
 /// How long after a probe the next one may go out.
 const PROBE_EVERY_MS: u64 = 100;
@@ -42,6 +42,7 @@ impl SplitFooter {
             || !quiet
             || now_ms < check.probe_due_ms
             || check.answers != Answers::Now
+            || self.reflow != Reflow::Tmux
             || !self.is_tall(rows)
             || !self.may_ask()
         {
@@ -56,7 +57,7 @@ impl SplitFooter {
     /// `probe` was read by a pane of `size`, and the app has been told `told` now. What has been written
     /// since is not known to be where a pane of that size shows it.
     pub(super) fn probed(&mut self, probe: Probe, size: Size, told: Size, now_ms: u64) {
-        self.check.quick = now_ms.saturating_sub(probe.at_ms) < FRAME_WAIT_MS;
+        self.check.took_ms = Some(now_ms.saturating_sub(probe.at_ms));
         // Questions that went out since tell more, and so does a resize the app has heard of.
         if size == told || probe.told != told || self.check.asked.is_some() {
             return;

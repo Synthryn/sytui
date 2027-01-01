@@ -123,6 +123,83 @@ fn a_rewrite_leaves_alone_what_the_terminal_may_have_cut() {
     inline.check();
 }
 
+/// `WezTerm` applies a synchronized block as one, and what follows it a moment later.
+#[test]
+fn a_resize_at_the_end_of_a_synchronized_block_keeps_every_line() {
+    let mut inline = Inline::new(false, 3, Emulated::WezTerm);
+    for (from, to) in [(50, 79), (50, 31), (40, 41)] {
+        inline.resize(from, ROWS);
+        inline.paint(3, None);
+        let line = inline.line("item");
+        inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+        let output = inline.terminal.take_output(usize::MAX).expect("output");
+        let end = b"\x1b[?2026l";
+        let block = output.windows(end.len()).rposition(|piece| piece == end).expect("a block");
+        let (block, rest) = output.split_at(block + end.len());
+        inline.screen.apply(block);
+        inline.screen.resize(to, ROWS);
+        inline.read(rest);
+        inline.resize(to, ROWS);
+        inline.paint(3, None);
+        assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
+    }
+}
+
+/// A frame and a print bring blocks of their own, and the terminal takes sixteen bytes at a time.
+#[test]
+fn a_write_taken_in_parts_is_a_single_synchronized_block_in_wezterm() {
+    let (begin, end) = ("\x1b[?2026h", "\x1b[?2026l");
+    let mut inline = Inline::new(false, 3, Emulated::WezTerm);
+    inline.write(6);
+    let clock = inline.terminal.runtime_kitty_clock.clone();
+    let NativeTerminalBackend::Injected { io, .. } = &inline.terminal.backend else {
+        panic!("an injected terminal");
+    };
+    io.read_slowly(16, clock);
+    let lines: Vec<String> = (0..400).map(|_| inline.line("item")).collect();
+    inline.terminal.write_above(&lines, &AtomicBool::new(false)).expect("write above");
+    let print = inline.terminal.take_output(usize::MAX).expect("output");
+    inline.read(&print);
+    let frame = format!("{begin}\x1b[2J\x1b[H{FOOTER}{end}");
+    inline.send_frame(&frame).expect("frame");
+    let frame = inline.terminal.take_output(usize::MAX).expect("output");
+    inline.read(&frame);
+    for write in [print, frame] {
+        let write = String::from_utf8(write).expect("text");
+        assert!(write.starts_with(begin) && write.ends_with(end), "{write:?}");
+        assert_eq!((write.matches(begin).count(), write.matches(end).count()), (1, 1), "{write:?}");
+    }
+    assert_eq!(names(&inline.screen), inline.written);
+}
+
+/// The app closes with an answer still to come, and the screen has changed in the meantime.
+#[test]
+fn the_last_prints_of_a_closing_app_keep_every_line_without_an_answer() {
+    for terminal in [Emulated::Tmux, Emulated::Ghostty, Emulated::WezTerm] {
+        for (columns, rows) in [(COLUMNS, 7), (16, ROWS), (COLUMNS, 20)] {
+            let mut inline = Inline::new(false, 3, terminal);
+            inline.write(12);
+            inline.reshape(COLUMNS, ROWS + 1);
+            inline.terminal.resize(COLUMNS, ROWS + 1).expect("resize");
+            let line = inline.line("item");
+            inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+            let output = inline.terminal.take_output(usize::MAX).expect("output");
+            inline.screen.apply(&output);
+            inline.screen.answers.clear();
+            inline.screen.resize(columns, rows);
+            assert!(inline.terminal.footer_holds_operation());
+            inline.terminal.end_footer_answers();
+            for _ in 0..3 {
+                assert!(!inline.terminal.footer_holds_operation());
+                let line = inline.line("item");
+                inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
+            }
+            inline.drain();
+            assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
+        }
+    }
+}
+
 /// Each width moves a caret that stands past the text of its row somewhere else.
 #[test]
 fn a_caret_past_its_text_keeps_every_line_through_widths_without_a_frame() {
@@ -161,6 +238,31 @@ fn rows_laid_out_again_after_both_sizes_changed_are_there_once() {
                 inline.paint(3, None);
             }
         });
+    }
+}
+
+/// The text cursor is in an empty field in the first column, and the lines above are written again
+/// at each width. `WezTerm` has moved the cursor one row up when it reads the print.
+#[test]
+fn a_print_before_the_lines_are_written_again_keeps_them_all_in_wezterm() {
+    for shell in STARTS {
+        let mut inline = Inline::new(false, shell, Emulated::WezTerm);
+        inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
+        inline.caret_column = 1;
+        inline.write(2);
+        inline.paint(3, Some(2));
+        for (columns, untold) in [(24, 39), (20, 36), (30, 18)] {
+            inline.resize(columns, ROWS);
+            inline.paint(3, Some(2));
+            inline.write(1);
+            inline.paint(3, Some(2));
+            inline.rest();
+            inline.screen.resize(untold, ROWS);
+            inline.write(1);
+            inline.resize(untold, ROWS);
+            inline.paint(3, Some(2));
+            assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
+        }
     }
 }
 
@@ -266,7 +368,7 @@ fn a_screen_that_was_shorter_than_the_footer_leaves_no_row_of_it() {
 }
 
 /// The rows of a footer there are more of than the footer has.
-fn doubled(inline: &Inline, height: usize) -> usize {
+pub(super) fn doubled(inline: &Inline, height: usize) -> usize {
     let all = inline.screen.text();
     all.iter().filter(|line| line.contains(FOOTER)).count().saturating_sub(height)
 }
@@ -328,7 +430,7 @@ fn a_pane_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
 }
 
 /// `count` lines of all lengths.
-fn print(inline: &mut Inline, count: usize) {
+pub(super) fn print(inline: &mut Inline, count: usize) {
     let start = inline.written.len();
     let lines = (start..start + count).map(|n| format!("item {n:03} {}", "x".repeat(n * 17 % 90)));
     inline.written.extend(lines);
@@ -436,6 +538,38 @@ fn check_told(inline: &mut Inline, rows: u16, widths: &[u16], what: &str) {
         assert_eq!(names(&inline.screen), named, "{what}, {columns}");
         assert_eq!(cut_line(&inline.screen, &inline.written), None, "{what}, {columns}");
         inline.assert_footer_at_the_foot();
+    }
+}
+
+/// tmux wraps the footer's rows in a narrower pane and tells the app later. The frames drawn until then
+/// take the place of all of them, or what is above stays among the printed lines.
+#[test]
+fn frames_drawn_before_the_app_hears_of_a_narrower_pane_leave_no_wrapped_row() {
+    for (height, columns) in [(2, 20), (3, 20), (5, 20), (6, 20), (2, 13), (3, 14)] {
+        for caret in [None, Some(0), Some(height - 1)] {
+            let mut inline = Inline::new(false, 30, Emulated::Tmux);
+            inline.write(6);
+            inline.set_rows(height);
+            inline.paint(height, caret);
+            inline.paint(height, caret);
+
+            inline.screen.resize(columns, ROWS);
+            for _ in 0..3 {
+                let bytes = inline.frame(height, caret);
+                inline.read(&bytes);
+            }
+            inline.resize(columns, ROWS);
+            inline.paint(height, caret);
+            inline.write(1);
+            inline.paint(height, caret);
+
+            let at = format!("{height} rows, {columns} columns, caret {caret:?}");
+            assert_eq!(names(&inline.screen), inline.written, "{at}");
+            let mut left = inline.screen.text();
+            left.retain(|row| !row.is_empty() && !inline.written.contains(row));
+            assert_eq!(left.len(), usize::from(height), "{at}: {left:#?}");
+            inline.assert_one_footer();
+        }
     }
 }
 
@@ -553,67 +687,6 @@ fn a_footer_that_grows_while_the_height_changes_leaves_only_what_tmux_holds_back
                 let most = usize::from(held_back + no_room);
                 assert!(left <= most, "{at}: {left} rows stayed, not {most}");
             }
-        }
-    }
-}
-
-/// The app closes with an answer still to come, and the screen has changed in the meantime.
-#[test]
-fn the_last_prints_of_a_closing_app_keep_every_line_without_an_answer() {
-    for (columns, rows) in [(COLUMNS, 7), (16, ROWS), (COLUMNS, 20)] {
-        let mut inline = Inline::new(false, 3, Emulated::Tmux);
-        inline.write(12);
-        inline.terminal.set_footer_rows(4, &AtomicBool::new(false)).expect("taller");
-        let output = inline.terminal.take_output(usize::MAX).expect("output");
-        inline.screen.apply(&output);
-        inline.screen.answers.clear();
-        inline.screen.resize(columns, rows);
-        assert!(inline.terminal.footer_holds_operation());
-        inline.terminal.end_footer_answers();
-        for _ in 0..3 {
-            assert!(!inline.terminal.footer_holds_operation());
-            let line = inline.line("item");
-            inline.terminal.write_above(&[line], &AtomicBool::new(false)).expect("write above");
-        }
-        inline.drain();
-        assert_eq!(names(&inline.screen), inline.written, "{:#?}", inline.screen.text());
-    }
-}
-
-/// The app hears only of the last of two new heights. The footer is still there, so nothing goes into
-/// the scrollback for a new one, also where the size is the one the app knows.
-#[test]
-fn a_height_the_app_never_heard_of_leaves_no_second_footer() {
-    for emulated in [Emulated::Ghostty, Emulated::WezTerm] {
-        for heights in [[24, 24, 24], [24, 20, 24], [16, 24, 24]] {
-            let mut inline = Inline::new(false, 24, emulated);
-            inline.resize(79, 24);
-            inline.set_rows(8);
-            inline.paint(8, None);
-            print(&mut inline, 30);
-            inline.paint(8, None);
-            let before = inline.screen.text();
-
-            for rows in heights {
-                let same = inline.terminal.told_dimensions() == (79, rows);
-                inline.screen.resize(79, 8);
-                inline.screen.resize(79, rows);
-                inline.terminal.resize(79, rows).expect("resize");
-                if same {
-                    let cancel = AtomicBool::new(false);
-                    inline.terminal.replay_modes(true, &cancel).expect("replay");
-                }
-                inline.drain();
-                inline.paint(8, None);
-            }
-            // Kitty has blank rows below the footer then, which the next lines take.
-            let mut after = inline.screen.text();
-            after
-                .truncate(after.iter().rposition(|row| !row.is_empty()).map_or(0, |last| last + 1));
-            assert_eq!(after, before, "{emulated:?} {heights:?}");
-            print(&mut inline, 3);
-            inline.check();
-            inline.assert_one_footer();
         }
     }
 }

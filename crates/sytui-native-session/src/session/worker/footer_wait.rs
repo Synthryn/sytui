@@ -50,6 +50,24 @@ pub(super) fn gate_on_footer_size(
     CursorGate::Wait
 }
 
+/// Whether the terminal is asked for its size before the next work, which draws on the footer.
+pub(super) fn asks_footer_size_first(
+    work: &VecDeque<PendingWork>,
+    terminal: &NativeTerminal,
+) -> bool {
+    terminal.wants_footer_size()
+        && matches!(
+            work.front(),
+            Some(
+                PendingWork::Commit(_)
+                    | PendingWork::TerminalControl {
+                        command: NativeTerminalControl::SplitFooter { .. },
+                        ..
+                    }
+            )
+        )
+}
+
 /// Whether `event` can be an answer about the size or the cursor's row. They keep their order.
 fn is_size_answer(event: &InputEvent) -> bool {
     matches!(
@@ -103,6 +121,33 @@ mod tests {
                 let answer = reply(InputReplyKind::Csi, command);
                 assert!(matches!(gate(&terminal, [waiting, answer]), CursorGate::Prefer(1)));
             }
+        }
+    }
+
+    /// Kitty can have another size again by the time the first write after a resize goes out.
+    #[test]
+    fn what_draws_first_after_a_resize_waits_for_the_size_of_a_kitty() {
+        let cancel = AtomicBool::new(false);
+        for next in [commit, print] {
+            let mut terminal = NativeTerminal::new_injected(40, 12, 64 * 1024).expect("terminal");
+            terminal.enable_split_footer(SplitFooterSettings { rows: 3, ..Default::default() });
+            answer(&mut terminal, "kitty(0.51.1)");
+            terminal.write_above(&["item".to_owned()], &cancel).expect("print");
+            let asks = |terminal: &NativeTerminal, work: PendingWork| {
+                asks_footer_size_first(&VecDeque::from([work]), terminal)
+            };
+            assert!(!asks(&terminal, next()), "nothing has changed");
+            terminal.resize(30, 12).expect("resize");
+            assert!(!asks(&terminal, reply(InputReplyKind::Csi, "t")), "it draws nothing");
+            assert!(asks(&terminal, next()));
+            terminal.ask_footer_size_first();
+            assert!(!asks(&terminal, next()), "once is enough");
+            assert!(matches!(gate(&terminal, [next()]), CursorGate::Wait));
+            // One that does not answer is given up on, and not asked again.
+            terminal.pass_time_for_test(2_000);
+            assert!(matches!(gate(&terminal, [next()]), CursorGate::Run));
+            terminal.resize(40, 12).expect("resize");
+            assert!(!asks(&terminal, next()));
         }
     }
 

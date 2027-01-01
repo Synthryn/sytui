@@ -55,7 +55,7 @@ fn partial_mouse_mode_acquisition_is_restored_on_close() {
     session.close().expect("close restores partially acquired modes");
 
     let output = session.io().output().to_vec();
-    assert_eq!(output, b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l");
+    assert_eq!(output, b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1\x18\x1b[0m\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l");
     session.close().expect("restored close is idempotent");
     assert_eq!(session.io().output(), output);
 }
@@ -80,7 +80,7 @@ fn partial_mouse_acquisition_cleans_pending_csi_before_retry() {
 
     assert_eq!(
         session.io().output(),
-        b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1\x1b[0m\x1b[?1006h"
+        b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1\x18\x1b[0m\x1b[?1006h"
     );
     assert!(session.mouse_tracking);
     assert!(session.sgr_mouse);
@@ -102,7 +102,7 @@ fn partial_mouse_acquisition_cleans_pending_csi_before_release() {
     );
     session.release_mouse_mode_lease().expect("release cleans partial acquisition");
 
-    let output = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l";
+    let output = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1\x18\x1b[0m\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l";
     assert_eq!(session.io().output(), output);
     assert!(!session.mouse_tracking);
     assert!(!session.sgr_mouse);
@@ -128,7 +128,7 @@ fn partial_mouse_release_cleans_pending_csi_before_retry() {
 
     session.release_mouse_mode_lease().expect("one bounded retry releases mouse modes");
 
-    let output = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l";
+    let output = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?1\x18\x1b[0m\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l";
     assert_eq!(session.io().output(), output);
     assert!(!session.mouse_tracking);
     assert!(!session.sgr_mouse);
@@ -192,7 +192,7 @@ fn partial_mouse_retry_preserves_active_sync_and_cursor_modes() {
 
     assert_eq!(
         session.io().output(),
-        b"\x1b[?2026h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1\x1b[0m\x1b[?1006h"
+        b"\x1b[?2026h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1\x18\x1b[0m\x1b[?1006h"
     );
     assert!(session.intent.synchronized_output);
     assert!(session.intent.cursor_hidden);

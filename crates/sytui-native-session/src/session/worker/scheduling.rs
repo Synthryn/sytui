@@ -21,7 +21,7 @@ use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_pr
 use super::deferred_uploads::{DeferredUploads, execute_deferred_uploads};
 use super::dispatch::WakeNotifier;
 use super::footer_redraw::redraw_kept_footer;
-use super::footer_wait::gate_on_footer_size;
+use super::footer_wait::{asks_footer_size_first, gate_on_footer_size};
 use super::input::{
     execute_input, execute_resize, publish_terminal_observation, refresh_native_graphics_evidence,
     settle_pending_frame_after_deadline,
@@ -105,6 +105,15 @@ fn next_work(
         if !runtime.terminal_released && runtime.terminal.footer_check_is_due() {
             drop(guard);
             runtime.terminal.check_due_footer_size();
+            guard = crate::lock::lock(state);
+            continue;
+        }
+        if !runtime.terminal_released
+            && !guard.output_desynchronized
+            && asks_footer_size_first(&guard.work, &runtime.terminal)
+        {
+            drop(guard);
+            runtime.terminal.ask_footer_size_first();
             guard = crate::lock::lock(state);
             continue;
         }

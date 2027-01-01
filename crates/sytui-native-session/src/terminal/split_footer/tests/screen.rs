@@ -1,6 +1,9 @@
 //! An emulated terminal: a screen with scrollback that rewraps on a resize, as far as footer
 //! bytes need it, and the Kitty pictures placed on it.
 
+mod ghostty;
+mod kitty;
+
 use std::collections::BTreeMap;
 
 #[derive(Clone, Default)]
@@ -27,7 +30,7 @@ impl Line {
 /// scrollback where it gets taller, as far as nothing else is said.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Emulated {
-    /// The cursor stays on its cell, which counts as one of its line's.
+    /// The cursor stays on its cell, which counts as one of its line's (see `ghostty`).
     #[default]
     Ghostty,
     /// A shorter screen of the same width keeps the cursor on its screen row, as far as that row
@@ -45,6 +48,20 @@ pub(crate) enum Emulated {
     XtermJs,
     /// Lines are cut at a new width, and none is wrapped.
     Xterm,
+}
+
+impl Emulated {
+    /// The name it gives.
+    pub(crate) const fn version(self) -> &'static str {
+        match self {
+            Self::Ghostty => "ghostty 1.2.3",
+            Self::Kitty => "kitty(0.51.1)",
+            Self::WezTerm => "WezTerm 20240203-110809-5046fc22",
+            Self::Tmux => "tmux 3.8a",
+            Self::XtermJs => "xterm.js(5.6.0)",
+            Self::Xterm => "XTerm(390)",
+        }
+    }
 }
 
 /// What the main screen held when the alternate one was shown.
@@ -66,9 +83,11 @@ pub(crate) struct Screen {
     column: usize,
     /// DEC private mode 7: off, what runs past the last column overwrites it.
     autowrap: bool,
+    /// Whether going left goes on at the end of the row before.
+    reverse_wrap: bool,
     /// Text written now takes its cells and is not seen.
     concealed: bool,
-    saved: (usize, usize),
+    saved: Option<(usize, usize)>,
     /// The screen row of each placement, by image and placement id. Kitty moves them with a line
     /// feed at the last row and not with inserted or deleted lines; one that scrolled off the
     /// screen has a negative row.
@@ -89,8 +108,9 @@ impl Screen {
             row: 0,
             column: 0,
             autowrap: true,
+            reverse_wrap: false,
             concealed: false,
-            saved: (0, 0),
+            saved: None,
             pictures: BTreeMap::new(),
             main: None,
             answers: Vec::new(),
@@ -147,17 +167,27 @@ impl Screen {
         joined(self.lines.iter())
     }
 
+    pub(crate) fn size(&self) -> (u16, u16) {
+        let side = |cells: usize| u16::try_from(cells).expect("a side of a screen");
+        (side(self.columns), side(self.lines.len()))
+    }
+
     pub(crate) fn apply(&mut self, bytes: &[u8]) {
         // What a stalled terminal took can end inside a character.
         let text = String::from_utf8_lossy(bytes);
         let mut characters = text.chars().peekable();
+        // Kitty takes the byte that breaks a sequence off for a part of it.
+        let kitty = self.terminal == Emulated::Kitty;
         while let Some(character) = characters.next() {
             match character {
                 // A sequence cut short ends where the next one starts.
-                '\x1b' => match characters.next_if(|&next| next != '\x1b') {
+                '\x1b' => match characters.next_if(|&next| kitty || next != '\x1b') {
                     Some('[') => {
                         let mut parameters = String::new();
-                        while let Some(next) = characters.next_if(|&next| next != '\x1b') {
+                        while let Some(next) = characters.next_if(|&next| kitty || next != '\x1b') {
+                            if matches!(next, '\x18' | '\x1b') {
+                                break;
+                            }
                             if ('@'..='~').contains(&next) {
                                 self.control(&parameters, next);
                                 break;
@@ -171,8 +201,12 @@ impl Screen {
                         characters.next();
                         self.graphics(&command);
                     }
-                    Some('7') => self.saved = (self.row, self.column),
-                    Some('8') => (self.row, self.column) = self.saved,
+                    Some('7') => self.saved = Some((self.row, self.column)),
+                    Some('8') => {
+                        let (row, column) = self.saved.unwrap_or_default();
+                        self.row = row.min(self.lines.len() - 1);
+                        self.column = column.min(self.columns);
+                    }
                     // A command string ends at BEL or `ESC \`.
                     Some(']' | 'P' | '^') => {
                         let mut body = String::new();
@@ -187,15 +221,17 @@ impl Screen {
                         if end == Some('\x1b') {
                             characters.next();
                         }
-                        // A block of text sizing takes the cells its `w=` states.
+                        // A block of text sizing takes the cells its `w=` states, or those of its text, `s=`
+                        // times as many.
                         if let Some((keys, words)) =
-                            body.strip_prefix("66;w=").and_then(|rest| rest.split_once(';'))
+                            body.strip_prefix("66;").and_then(|rest| rest.split_once(';'))
                         {
-                            let cells: usize = keys
-                                .split(':')
-                                .next()
-                                .and_then(|width| width.parse().ok())
-                                .expect("width");
+                            let key = |name: &str| -> usize {
+                                let value = keys.split(':').find_map(|key| key.strip_prefix(name));
+                                value.map_or(0, |value| value.parse().expect("a number"))
+                            };
+                            let width = if key("w=") == 0 { words.len() } else { key("w=") };
+                            let cells = width * key("s=").max(1);
                             for character in format!("{words:<cells$}").chars().take(cells) {
                                 self.print(character);
                             }
@@ -203,10 +239,18 @@ impl Screen {
                     }
                     _ => {}
                 },
+                '\x18' => {}
                 '\r' => self.column = 0,
                 // tmux goes back to the row that is wrapped into this one.
                 '\x08' if self.column == 0 && self.terminal == Emulated::Tmux => {
                     if self.row > 0 && self.lines[self.row - 1].wrapped {
+                        self.row -= 1;
+                        self.column = self.columns - 1;
+                    }
+                }
+                // Kitty goes back to any.
+                '\x08' if self.column == 0 && self.terminal == Emulated::Kitty => {
+                    if self.row > 0 {
                         self.row -= 1;
                         self.column = self.columns - 1;
                     }
@@ -302,6 +346,9 @@ impl Screen {
         if parameters == "?7" {
             self.autowrap = last == 'h';
         }
+        if parameters == "?45" {
+            self.reverse_wrap = last == 'h';
+        }
         match (parameters, last) {
             ("?1049", 'h') => self.enter_alternate(),
             ("?1049", 'l') => self.leave_alternate(),
@@ -331,6 +378,7 @@ impl Screen {
             'A' => self.row = self.row.saturating_sub(count),
             'B' => self.row = (self.row + count).min(bottom),
             'C' => self.column = (self.column + count).min(right),
+            'D' => (0..count).for_each(|_| self.go_left()),
             'G' => self.column = (count - 1).min(right),
             'H' => {
                 self.row = (count - 1).min(bottom);
@@ -355,17 +403,23 @@ impl Screen {
             }
             'J' if first == 3 => self.history.clear(),
             'K' if first == 2 => self.lines[self.row] = Line::default(),
+            'K' if first == 0 => {
+                self.lines[self.row].cells.truncate(self.column);
+                self.lines[self.row].wrapped = false;
+            }
             'L' => {
                 for _ in 0..count.min(self.lines.len() - self.row) {
                     self.lines.pop();
                     self.lines.insert(self.row, Line::default());
                 }
+                self.end_moved_wraps();
             }
             'M' => {
                 for _ in 0..count.min(self.lines.len() - self.row) {
                     self.lines.remove(self.row);
                     self.lines.push(Line::default());
                 }
+                self.end_moved_wraps();
             }
             // Kitty's `CSI count + T`: scroll down, taking lines back from the scrollback.
             'T' if parameters.ends_with('+') => {
@@ -377,7 +431,8 @@ impl Screen {
                 }
             }
             'm' => self.attributes(parameters),
-            't' if first == 18 => {
+            // Ghostty says the size it has later on.
+            't' if first == 18 && self.terminal != Emulated::Ghostty => {
                 self.answers.push(format!("\x1b[8;{};{}t", self.lines.len(), self.columns));
             }
             'n' if first == 6 => {
@@ -387,6 +442,31 @@ impl Screen {
             // Questions the terminal answers.
             'n' => {}
             other => panic!("unexpected control {parameters}{other}"),
+        }
+    }
+
+    /// Go one cell to the left. Where that goes on in the row before, Ghostty asks for a row that is
+    /// wrapped into this one, and `WezTerm` goes on at the foot from the first row.
+    fn go_left(&mut self) {
+        if self.column > 0 {
+            self.column -= 1;
+            return;
+        }
+        let above = self.row.checked_sub(1);
+        self.row = match (self.reverse_wrap, self.terminal) {
+            (true, Emulated::Ghostty) if above.is_some_and(|row| self.lines[row].wrapped) => {
+                self.row - 1
+            }
+            (true, Emulated::WezTerm) => above.unwrap_or(self.lines.len() - 1),
+            _ => return,
+        };
+        self.column = self.columns - 1;
+    }
+
+    /// In Ghostty no row wraps into the next any more where inserted or deleted lines moved it.
+    fn end_moved_wraps(&mut self) {
+        if self.terminal == Emulated::Ghostty {
+            self.lines[self.row..].iter_mut().for_each(|line| line.wrapped = false);
         }
     }
 
@@ -400,23 +480,27 @@ impl Screen {
             (self.row, self.column) = (self.row.min(rows - 1), self.column.min(columns - 1));
             return;
         }
-        let (same_width, shorter) = (columns == self.columns, rows < self.lines.len());
-        let kitty = self.terminal == Emulated::Kitty && same_width;
-        if kitty && !shorter {
-            self.lines.resize(rows, Line::default());
+        if self.terminal == Emulated::Ghostty {
+            return self.resize_as_ghostty(columns, rows);
+        }
+        if self.terminal == Emulated::Kitty {
+            return self.resize_as_kitty(columns, rows);
+        }
+        let same_width = columns == self.columns;
+        if self.terminal == Emulated::WezTerm && same_width && rows == self.lines.len() {
             return;
         }
         let scrolled = self.history.len();
         let cursor = scrolled + self.row;
-        let row = self.row;
         let height = self.lines.len();
         let mut old: Vec<Line> = self.history.drain(..).chain(self.lines.drain(..)).collect();
         if self.terminal == Emulated::Tmux {
             let below = old.len() - cursor - 1;
             old.truncate(old.len() - below.min(height.saturating_sub(rows)));
         } else {
-            let held = if kitty { scrolled.max(1) } else { cursor + 1 };
-            while old.len() > held && old.last().is_some_and(|line| line.is_blank(self.terminal)) {
+            while old.len() > cursor + 1
+                && old.last().is_some_and(|line| line.is_blank(self.terminal))
+            {
                 old.pop();
             }
         }
@@ -445,11 +529,11 @@ impl Screen {
             logical.clear();
         }
         // The end of the content stays on screen; a cursor whose line left it stops at the top.
-        let first = new.len().saturating_sub(rows).max(if kitty { scrolled } else { 0 });
+        let first = new.len().saturating_sub(rows);
         self.history = new.drain(..first.min(new.len())).collect();
         new.resize(rows, Line::default());
         self.lines = new;
-        self.row = if kitty { row } else { self.row.saturating_sub(first) }.min(rows - 1);
+        self.row = self.row.saturating_sub(first).min(rows - 1);
         self.columns = columns;
     }
 
@@ -488,7 +572,9 @@ impl Screen {
                     self.column = if columns < self.columns { self.column } else { columns };
                 }
             }
-            (Emulated::Kitty | Emulated::Tmux, Some(at)) if at >= logical.len() => {
+            // At the same width it stays where it is, past the last column too.
+            (Emulated::WezTerm, Some(at)) => self.row = start + (at - self.column) / columns,
+            (Emulated::Tmux, Some(at)) if at >= logical.len() => {
                 self.row = start + count - 1;
                 self.column = at.min(columns - 1);
             }
