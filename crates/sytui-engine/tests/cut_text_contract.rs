@@ -70,10 +70,10 @@ fn text_without_ink_inside_its_clip_does_not_show_its_cells() {
     // The first row of a tall line is above its letters.
     let tall = cut("ace", &[("fontSize", PropertyValue::Integer(4))]);
     assert_eq!(letters(&tall), (String::new(), "ace".to_owned()));
-    // A row further down its picture is outside the box, and its cells are not.
+    // Moved a row down, its picture and its cells are both outside the box.
     let below = [("fontSize", PropertyValue::Integer(4)), ("translate", text("0 0 0 16 0 0"))];
     let moved = cut("ace", &below);
-    assert_eq!(letters(&moved), (String::new(), "ace".to_owned()));
+    assert_eq!(letters(&moved), (String::new(), String::new()));
     assert!(moved.graphics().placements().is_empty(), "{:?}", moved.graphics().placements());
 }
 

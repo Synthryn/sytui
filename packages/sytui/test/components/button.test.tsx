@@ -211,8 +211,10 @@ describe("Button", () => {
       role: "button",
       state: { expanded: true },
     });
-    expect(nodes.find((node) => node.name === "Pick")).toMatchObject({
-      role: "combobox",
+    expect(nodes.find((node) => node.role === "combobox")).toMatchObject({
+      // What a combobox shows is its value, not its name.
+      name: "",
+      value: "Pick",
       state: { expanded: false },
     });
   });

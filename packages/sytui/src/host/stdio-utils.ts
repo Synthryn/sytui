@@ -112,8 +112,23 @@ export function mergeAdmittedInputs(inputs: readonly Uint8Array[]): Uint8Array {
     }
     offset += input.byteLength;
   }
-  Object.defineProperty(merged, INPUT_ARRIVAL_RANGES, { value: Object.freeze(ranges) });
-  return merged;
+  return withArrivalRanges(merged, Object.freeze(ranges));
+}
+
+/** Gives `input`, which has none yet, its arrival ranges. */
+export function withArrivalRanges(
+  input: Uint8Array,
+  ranges: readonly InputArrivalRange[],
+): Uint8Array {
+  Object.defineProperty(input, INPUT_ARRIVAL_RANGES, { value: ranges });
+  return input;
+}
+
+/** A view of a part of an admitted input, which keeps its arrival ranges. */
+export function sliceAdmittedInput(input: Uint8Array, start: number, end: number): Uint8Array {
+  const [, fromStart] = splitInputArrivalRanges(inputArrivalRanges(input), start);
+  const [ranges] = splitInputArrivalRanges(fromStart, end - start);
+  return withArrivalRanges(input.subarray(start, end), ranges);
 }
 
 export function admittedInput(
@@ -127,7 +142,7 @@ export function admittedInput(
     arrivalRanges,
     taken.bytes.byteLength,
   );
-  Object.defineProperty(taken.bytes, INPUT_ARRIVAL_RANGES, { value: admittedRanges });
+  withArrivalRanges(taken.bytes, admittedRanges);
   return Object.freeze({
     outcome: "input" as const,
     input: taken.bytes,

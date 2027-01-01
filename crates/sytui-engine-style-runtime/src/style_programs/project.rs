@@ -211,7 +211,7 @@ fn outline(key: &str, value: &LoweredValue) -> Option<PropertyValue> {
         ("outline-style", LoweredValue::Keyword(word)) => text(word),
         ("outline-width", _) => outline_px(value).filter(|px| *px >= 0).map(PropertyValue::Integer),
         ("outline-offset", _) => outline_px(value).map(PropertyValue::Integer),
-        ("outline-color", LoweredValue::Color(Color::Rgba(rgba))) => text(rgba_text(*rgba)),
+        ("outline-color", LoweredValue::Color(color)) => color_text(*color),
         _ => None,
     }
 }
@@ -221,6 +221,18 @@ const fn paint_color(color: Color) -> Option<StylePaintColor> {
         Color::Rgba(Rgba { r, g, b, a }) => {
             Some(StylePaintColor::Rgba { red: r, green: g, blue: b, alpha: a })
         }
+        Color::Ansi16(index) => Some(StylePaintColor::Ansi16(index)),
+        Color::Ansi256(index) => Some(StylePaintColor::Ansi256(index)),
+        Color::CurrentColor { .. } => None,
+    }
+}
+
+/// The retained text of a colour; `currentColor` has none.
+fn color_text(color: Color) -> Option<PropertyValue> {
+    match color {
+        Color::Rgba(rgba) => text(rgba_text(rgba)),
+        Color::Ansi16(index) => text(format!("ansi16:{index}")),
+        Color::Ansi256(index) => text(format!("ansi256:{index}")),
         Color::CurrentColor { .. } => None,
     }
 }
@@ -407,10 +419,14 @@ impl<'a> Projector<'a> {
             return true;
         }
         if let Some(slot) = border_side(key, "-color") {
-            match &declaration.value {
-                LoweredValue::Color(Color::Rgba(rgba)) => {
+            let retained = match &declaration.value {
+                LoweredValue::Color(color) => color_text(*color),
+                _ => None,
+            };
+            match retained {
+                Some(PropertyValue::Text(color)) => {
                     self.border_colors[slot] =
-                        Some((declaration.program_id, key, rgba_text(*rgba)));
+                        Some((declaration.program_id, key, color.as_str().to_owned()));
                 }
                 _ => self.unretained(declaration),
             }
@@ -550,13 +566,11 @@ impl<'a> Projector<'a> {
                 Retention::Pair(length_key(key).zip(text(length_text(length))))
             }
             LoweredValue::Color(color) => Retention::Pair(match (key, color) {
-                ("color", Color::Rgba(rgba)) => text(rgba_text(*rgba)).map(|v| ("foreground", v)),
                 ("color", Color::CurrentColor { alpha: u8::MAX }) => {
                     text("inherit").map(|v| ("foreground", v))
                 }
-                ("background-color", Color::Rgba(rgba)) => {
-                    text(rgba_text(*rgba)).map(|v| ("background", v))
-                }
+                ("color", color) => color_text(*color).map(|v| ("foreground", v)),
+                ("background-color", color) => color_text(*color).map(|v| ("background", v)),
                 _ => None,
             }),
             LoweredValue::Gradient(_) | LoweredValue::Filter(_) | LoweredValue::Shadows(_) => {

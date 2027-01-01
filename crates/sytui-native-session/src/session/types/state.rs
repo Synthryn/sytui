@@ -410,8 +410,9 @@ impl SessionState {
     }
 
     /// Like [`Self::checked_pending_work_with_rich`] for work the queue byte bound must not refuse:
-    /// the one commit that recovers the output, which the queue drains behind, and a suspend or
-    /// resume, whose caller waits for it. The resident limit still applies.
+    /// the one commit that recovers the output, which the queue drains behind, a suspend or resume,
+    /// whose caller waits for it, and the route that the next frame names. The resident limit still
+    /// applies.
     pub(crate) fn checked_exempt_work(
         &self,
         additional: usize,

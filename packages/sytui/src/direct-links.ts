@@ -43,20 +43,22 @@ export class LinkOpening {
     this.#place = place;
   }
 
-  press({ pointer, button, target, column, row }: NativePointer): void {
-    if (!this.#enabled || button !== "primary" || target === null) return;
+  /** The link a press on `hit` opens by itself, and its address; null for none. */
+  at(hit: DirectInstance | undefined): Pick<Held, "link" | "address"> | null {
+    if (!this.#enabled) return null;
     // The innermost element that takes a press wins: a button inside a link is pressed alone.
-    let at = this.#graph.resolve(target);
-    while (at !== undefined) {
+    for (let at = hit; at !== undefined; at = at.parent ?? undefined) {
       const address = ownAddress(at);
-      if (address !== null) {
-        this.#held.set(pointer, { link: at, address, column, row });
-        return;
-      }
-      if (isPressable(at) && at.tag !== "a") return;
-      if (at.tag === "a") return;
-      at = at.parent ?? undefined;
+      if (address !== null) return { link: at, address };
+      if (isPressable(at) || at.tag === "a") return null;
     }
+    return null;
+  }
+
+  press({ pointer, button, target, column, row }: NativePointer): void {
+    if (button !== "primary" || target === null) return;
+    const opens = this.at(this.#graph.resolve(target));
+    if (opens !== null) this.#held.set(pointer, { ...opens, column, row });
   }
 
   /** A pointer that leaves the cell it pressed selects text: it no longer clicks. */

@@ -292,7 +292,8 @@ describe("Sidebar", () => {
       .accessibility()
       .nodes.filter((entry) => entry.role === "group")
       .map((entry) => entry.name);
-    expect(groups).toEqual(["Heading", "Bare", "Theirs"]);
+    // The group without a label has no name.
+    expect(groups).toEqual(["Heading", "", "Theirs"]);
     // No reference points at an element that is not there.
     const published = publishedProps();
     const ids = new Set(published.map((props) => props["id"]));

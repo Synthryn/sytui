@@ -45,3 +45,18 @@ describe("renderer close ownership", () => {
     expect(await rendererClose(false)).toBeUndefined();
   });
 });
+
+describe("a close between the request for a step and its turn", () => {
+  it("ends the run as every requested close does", async () => {
+    const { app, closeCalls } = fixture({ reads: [] });
+    await app.start();
+    const step = app.step.bind(app);
+    app.step = () => {
+      const asked = step();
+      void app.close();
+      return asked;
+    };
+    await expect(app.run()).resolves.toMatchObject({ outcome: "closed", error: null });
+    expect(closeCalls).toHaveLength(1);
+  });
+});

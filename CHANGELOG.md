@@ -96,6 +96,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Components and styling
 
+- `ansi16-red` and `ansi256-208` colour values send the terminal's own palette entry, in utilities, inline styles and themes.
 - `Chip`, `Notice`, `EmptyState`, `ResizablePanelGroup`, `Sidebar`, `TokenField`, `HoverCard` and `Pagination` components, and a `warning` theme colour.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`, `DialogDescription` and `DialogFooter`.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and `advanced.interrupts.failures`.
@@ -147,6 +148,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Input
 
+- `DirectInputHooks.pressReceiver(column, row)` tells which element a primary press at a cell would go to, without moving focus or running a handler.
 - `useFocusRequest` moves focus by element `id`, and `isFocusVisible` turns on when the user switches to the keys.
 - Pointer events report held `buttons` and a `clickCount`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, and hover events `pointerType`.
 - Where the terminal reports the mouse in pixels (mode 1016), sliders, colour areas and small targets follow the pointer within a cell, and pointer events carry `columnFraction` and `rowFraction`.
@@ -248,6 +250,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Behaviour of components
 
+- A click goes to the topmost element under the pointer, as in a browser, and from there to its handlers. An opaque layer over a button used to press the covered button; now the button gets nothing. Give a layer of your own that only decorates (an icon, a badge or a ring over a control) `pointer-events-none`. A hairline thinner than half a cell still leaves its cell to a terminal that reports the mouse in cells.
 - A closed `Select` steps through its options with Left and Right, and Space opens it after a typed letter unless it continues an option's name.
 - An empty required date or colour field is judged only after an edit.
 - Lists scroll to their focused row only when the keys or the program move focus; hovering scrolls nothing.
@@ -297,8 +300,12 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Packaging and documentation
 
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native module, and the CJK font licence opens with its copyright line.
-- `pnpm media` makes every documentation picture from the repository alone; the animation needs `ffmpeg`.
+- `pnpm media` builds the packages and makes every documentation picture from the repository alone; `pnpm media <directory>` writes them there to look at first. The animation needs `ffmpeg`.
 - The documentation site has a description per page, a sitemap, a link preview picture and a picture on each component page.
+
+#### Components and styling
+
+- Accessible names follow the web: a list, form, status, group or list item is no longer named by what it holds, only by `aria-label`, `aria-labelledby`, a fieldset's `legend` or `title`. Tests that found one by such a name can read the found node's `text` instead.
 
 ### Fixed
 
@@ -312,6 +319,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A dialog that opens or closes while the window changes size, or Ctrl+Z followed by `bg`, no longer ends the app.
 - Ctrl+C, `exit()`, SIGTERM and SIGHUP end an app at once, also while it animates, on a terminal that stopped reading, or while its terminal is lent. A pending style snapshot is kept when a signal ends the app.
 - Ctrl+C behind much unread input ends the app sooner, and it no longer hangs on a terminal that stops reading before the first page or while mouse modes switch.
+- A Ctrl+C that a busy app has not read for 5 s goes before the keys and text typed ahead of it, which are dropped. What the app does with the key stays the same. Ctrl+C also ends an app that stands still with more than 500 unread keys before it.
 - A signal that ends an app whose close takes too long puts the shell's own line mode back.
 - An app started in a terminal that has stopped reading waits for it instead of ending with an error, and Ctrl+C ends it. One that ends while it starts leaves no answers of the terminal in the shell.
 - An app starts with `TERM=vt100` or `ansi`, in a deleted folder, in a folder whose name holds a control character, and after a package file was touched while it ran. A wrong `footerAnchor`, `exitFooter`, `resizeScrollback`, `resizeScrollbackLimit`, `screenMode` or input binding is refused by name before the terminal opens.
@@ -333,8 +341,9 @@ Read this first when updating from 0.1.0-alpha.1:
 - Ctrl+Z while several page changes wait for the terminal no longer ends the app.
 - A flood of keys into a text field no longer ends the app with `commit bytes … exceed limit`. Between two frames only the last text and the last value of a property are kept.
 - Pasting more than 4 MiB into a busy app no longer ends it. The app stops reading until it has caught up, so nothing of the paste is lost.
-- An app stopped from outside (`kill -STOP`) hears keys again and repaints after `fg`. Before, only Ctrl+C reached it.
+- An app stopped from outside (`kill -STOP`), also while it starts, hears keys again and repaints after `fg`. Before, only Ctrl+C reached it.
 - A window resize at the moment `withTerminal` lends the terminal no longer ends the app.
+- Ctrl+C pressed just before `withTerminal` lends the terminal is no longer lost, and an app that closes at that moment, or is asked for its terminal while it closes, no longer ends with an error.
 - A key held with Hyper no longer ends the app. Key handlers receive it with `hyper` among its modifiers; it runs no command and does not move the focus.
 
 #### Split footer and inline mode
@@ -376,6 +385,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - `useApp().chordPending` and the `onKeyDownCapture` and `onKeyUpCapture` element props are in the types.
 - Page Up, Page Down, Home and End scroll the page before any focus shows, and an `onKeyDownCapture` handler counts every press of a held arrow key.
 - Copying rendered Markdown keeps the address of a link it refuses to open.
+- A selection drag that starts on the border or bar of a scroll area scrolls it and copies what it passed.
 
 #### Terminal panes
 
@@ -409,7 +419,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Scrolled boxes keep their place after a frame that could not be written.
 - `scrollToIndex` puts the item where you asked, also near the first and last items a feed has mounted, and fast Page Downs no longer skip to its end.
 - `followEnd` takes effect from the frame after it is set.
-- The type error for `onClick` on list, menu and tab items names what to use instead.
+- The type error for `onClick` on list, menu and tab items, and on a `Breadcrumb`, names what to use instead.
 - `DiffView` keeps its lines inside the block with `layout: "pixels"`, and the grip of a horizontal resize handle is drawn flat.
 
 #### Layout, CSS and colours
@@ -420,6 +430,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - Colours: `assessStyleContrast` reads hex, `rgb()`, `oklch()` and `color-mix()` and translucent text; a missing `var()` keeps the default; text stays readable on 16 colours, strong colours keep their hue, borders of different sides draw, gradients mix as in a browser, translucent borders and large radii paint evenly, and text opacity applies.
 - A CSS rule nested under a selector list, such as `.a, .b { &:hover { } }`, applies.
 - With a `colorDepth` of `"monochrome"` or `styleEnvironment.noColor`, the app is drawn in cells as under `NO_COLOR`, so fields keep their edge.
+- In 16 colours the scrim of a dialog dims a light page to grey, not to black, and in 16 and 256 colours the corners of a rounded box match the rest of it.
+- In cells a box with a gradient keeps its border.
 
 #### Text and languages
 
@@ -431,15 +443,18 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Drawing with pictures
 
+- Text no longer disappears where a box moved by `translate` was laid out, such as code beside a sheet while it slides in or out.
 - Pictures stay in place when overlays open over them, only what changed is sent, large ones spread over frames, scrolled fields redraw, translucent ones keep their opacity, photos stand upright, a picture that cannot be decoded says why and calls `onError`, and resize, tmux reattach and late pictures are handled.
 - Text and controls keep their place: labels level with values, short text centred, carets exact between letters, fields level with buttons, rows not half a row off, filled children meet rounded borders, popover arrows point from outside, `ProgressBar` and `Meter` fill from the start, braille draws as dots, and the pointer reaches the whole of a control.
 - The margin takes the page's background, opaque boxes stay opaque on translucent terminals, a plain fill hides text under it, and a cell inside a coloured box is always painted.
 - With `text: "terminal"` in Kitty, `pixel:` classes apply to the pixel surfaces and `cell:` classes do not.
+- A card with a shadow shows one border from its first frame, not two.
 
 #### Speed
 
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
+- Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.
 
 #### Testing and tools
 

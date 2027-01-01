@@ -1255,6 +1255,7 @@ export declare const Breadcrumb: ((_props: BreadcrumbProps) => ReactElement | nu
 ### BreadcrumbProps
 export interface BreadcrumbProps extends RenderProps<BreadcrumbRenderProps> {
     id?: Key;
+    onClick?: "SyTUI has no onClick: use onAction on Breadcrumbs";
 }
 
 ### BreadcrumbRenderProps

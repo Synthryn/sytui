@@ -23,6 +23,11 @@ import {
 } from "../../src/components/color-swatch-picker/index.ts";
 import { DateField, DateInput, DateSegment } from "../../src/components/date-field/index.ts";
 import { DatePicker } from "../../src/components/date-picker/index.ts";
+import {
+  EmptyState,
+  EmptyStateDescription,
+  EmptyStateTitle,
+} from "../../src/components/empty-state/index.ts";
 import { Group } from "../../src/components/group/group.ts";
 import { Markdown } from "../../src/components/markdown/index.ts";
 import { Menu, MenuItem } from "../../src/components/menu/index.ts";
@@ -198,6 +203,23 @@ const COMPONENTS: Readonly<Record<string, () => ReactElement>> = {
     ),
   notice: () =>
     h("div", { className: "flex flex-col" }, h(Notice, null, h(NoticeTitle, null, "ooo"))),
+  empty: () =>
+    h(
+      EmptyState,
+      { className: "py-0" },
+      h(EmptyStateTitle, { className: "text-[#ff0000]" }, "No projects yet"),
+      h(EmptyStateDescription, { className: "text-[#00ff00]" }, "Nothing here yet"),
+    ),
+  // A filled box over text, drawn away from where layout put it.
+  translated: () =>
+    h(
+      "div",
+      { className: "relative flex flex-col" },
+      h(CodeBlock, { code: "left half of the line right half of it" }),
+      h("div", {
+        className: "absolute top-4 left-0 w-[15ch] h-4 translate-x-full bg-[#0000ff]",
+      }),
+    ),
   popover: () =>
     h(
       DialogTrigger,

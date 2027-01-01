@@ -17,6 +17,33 @@ export function noteNativeProgress(): void {
   progress += 1;
 }
 
+type WorkerQuestion = (this: object) => unknown;
+
+/**
+ * Open native sessions, and how each is asked whether its worker still has work. Held weakly: a
+ * session that nobody disposed must neither stay for that nor count as busy for ever.
+ */
+const workers = new Map<WeakRef<object>, WorkerQuestion>();
+
+/** A terminal that stopped reading holds the worker for as long as it likes: that is no stall. */
+export function watchNativeWorker(session: object, hasWork: WorkerQuestion): void {
+  workers.set(new WeakRef(session), hasWork);
+}
+
+export function forgetNativeWorker(session: object): void {
+  for (const watched of workers.keys()) if (watched.deref() === session) workers.delete(watched);
+}
+
+/** Any session counts: a wait does not know its own, and lasting longer harms none of them. */
+function isWorkerBusy(): boolean {
+  for (const [watched, hasWork] of workers) {
+    const session = watched.deref();
+    if (session === undefined) workers.delete(watched);
+    else if (hasWork.call(session) === true) return true;
+  }
+  return false;
+}
+
 /**
  * Whether native takes the same request a little later: a full queue drains, and a screen that a
  * failed write left damaged is repaired. No wait admits what the permanent resident limit refuses.
@@ -59,7 +86,8 @@ export function nativeBackpressureWait(): {
   readonly expired: () => boolean;
   readonly wait: () => Promise<void>;
 } {
-  // The limit bounds a stall, not the wait: completed work starts it again.
+  // The limit bounds a stall, not the wait: completed work starts it again, and it does not run
+  // while the worker has work. What is left is a host that does not take what the worker finished.
   let seen = progress;
   let stalled = 0;
   let delay = BACKPRESSURE_FIRST_DELAY_MS;
@@ -71,7 +99,7 @@ export function nativeBackpressureWait(): {
       delay = Math.min(delay * 2, BACKPRESSURE_MAX_DELAY_MS);
       await sleep(current);
       stalled =
-        seen === progress
+        seen === progress && !isWorkerBusy()
           ? stalled + Math.min(performance.now() - began, BACKPRESSURE_COUNTED_DELAY_MS)
           : 0;
       seen = progress;

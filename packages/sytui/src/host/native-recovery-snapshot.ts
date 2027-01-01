@@ -85,6 +85,8 @@ interface NativeCommitSubmissionMetadata extends NativeCommitSubmissionSnapshot 
 const VALID_COMMIT_CONTEXTS = new WeakSet<object>();
 // Frozen style-state arrays that passed validation; the elements of a frozen clone cannot change.
 const VALID_STYLE_STATE_COLLECTIONS = new WeakSet<object>();
+// The same for their entries, which the array of the next commit shares.
+const VALID_STYLE_STATES = new WeakSet<object>();
 const FROZEN_SNAPSHOT_ROOTS = new WeakMap<object, number>();
 const NATIVE_COMMIT_SUBMISSION_METADATA = new WeakMap<object, NativeCommitSubmissionMetadata>();
 
@@ -698,26 +700,27 @@ function isValidStyleStateCollection(value: unknown): boolean {
     return true;
   }
   if (!isBoundedArray(value) || value.length > MAX_NATIVE_CONTEXT_COLLECTION_LENGTH) return false;
-  for (const state of value) {
-    if (!isPlainRecord(state)) return false;
-    if (
-      !isNonEmptyString(optionalDataProperty(state, "node")) ||
-      !isNonEmptyString(optionalDataProperty(state, "generation"))
-    ) {
-      return false;
-    }
-    if (
-      !isValidKeyValueStates(optionalDataProperty(state, "dataStates")) ||
-      !isValidKeyValueStates(optionalDataProperty(state, "aria")) ||
-      !isValidMarkerNames(optionalDataProperty(state, "groups")) ||
-      !isValidMarkerNames(optionalDataProperty(state, "peers")) ||
-      !isValidContainer(optionalDataProperty(state, "container")) ||
-      !isValidDirection(optionalDataProperty(state, "dir"))
-    ) {
-      return false;
-    }
-  }
+  for (const state of value) if (!isValidStyleState(state)) return false;
   if (FROZEN_SNAPSHOT_ROOTS.has(value)) VALID_STYLE_STATE_COLLECTIONS.add(value);
+  return true;
+}
+
+function isValidStyleState(state: unknown): boolean {
+  if (typeof state === "object" && state !== null && VALID_STYLE_STATES.has(state)) return true;
+  if (
+    !isPlainRecord(state) ||
+    !isNonEmptyString(optionalDataProperty(state, "node")) ||
+    !isNonEmptyString(optionalDataProperty(state, "generation")) ||
+    !isValidKeyValueStates(optionalDataProperty(state, "dataStates")) ||
+    !isValidKeyValueStates(optionalDataProperty(state, "aria")) ||
+    !isValidMarkerNames(optionalDataProperty(state, "groups")) ||
+    !isValidMarkerNames(optionalDataProperty(state, "peers")) ||
+    !isValidContainer(optionalDataProperty(state, "container")) ||
+    !isValidDirection(optionalDataProperty(state, "dir"))
+  ) {
+    return false;
+  }
+  if (FROZEN_SNAPSHOT_ROOTS.has(state)) VALID_STYLE_STATES.add(state);
   return true;
 }
 

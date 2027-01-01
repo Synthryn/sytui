@@ -22,6 +22,13 @@ await run(
 ).waitUntilExit();
 ```
 
+## The terminal's own colours
+
+`ansi16-red` (with `ansi16-bright-red` and the other names) and `ansi256-208` are colour values
+that send the terminal's own palette entry, so its colour scheme decides what shows:
+`text-[ansi16-red]`, `style={{ backgroundColor: "ansi256-21" }}` or a theme colour. They have no
+channels of their own, so an opacity modifier and `color-mix()` refuse them.
+
 ## Which rules apply
 
 Measured on the cell route with the testing API, on macOS, 2026-12-29: one element, one rule each,

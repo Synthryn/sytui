@@ -2,6 +2,7 @@ import { logEvent } from "./core/logging.ts";
 import type { HandlerErrorReporter } from "./runtime/handler-error-reporter.ts";
 import { suspendWithRows } from "./host/captured-output.ts";
 import { appTerminalLoan } from "./app-terminal-loan.ts";
+import type { InterruptDecision } from "./host/terminal-loan.ts";
 import { createSelectionInputRelay } from "./selection-paint.ts";
 import { createNodeTerminalApp } from "./host/terminal-factory.ts";
 import { streamIsTTY } from "./host/stdio-utils.ts";
@@ -350,6 +351,8 @@ export interface PublicAppAssemblyRequest<State> {
   readonly finishOutput?: PublicNativeAppOptions<State>["finishOutput"];
   readonly capturedRows?: PublicNativeAppOptions<State>["capturedRows"];
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
+  /** Ends the app for a Ctrl+C that no read delivers; `false` when the app keeps the key. */
+  readonly interrupt: InterruptDecision;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
   readonly onStalledInterrupt: (() => void) | undefined;
   readonly parserLimits: Readonly<Partial<InputLimits>> | undefined;
@@ -440,7 +443,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       assembled,
       request.interactionSurface,
       request.keymap,
-      request.lifecycle.signal,
+      request,
       request.interactionOptions,
       request.interactionLifecycle,
       request.textSelection,
@@ -502,7 +505,7 @@ function takeBackAfterStop(
   request: Pick<PublicAppAssemblyRequest<unknown>, "interactionLifecycle" | "jobControlOptions">,
   repaint: () => void,
 ): void {
-  onContinue(request.jobControlOptions, request.interactionLifecycle.signal, () => {
+  const takeBack = (): void => {
     try {
       if (!reclaimNativeConsole()) return;
     } catch (cause: unknown) {
@@ -512,7 +515,11 @@ function takeBackAfterStop(
     }
     readSizeAgain(process.stdout);
     repaint();
-  });
+  };
+  onContinue(request.jobControlOptions, request.interactionLifecycle.signal, takeBack);
+  // The terminal is the app's since the session exists: it may have been stopped and continued
+  // before anything listened.
+  takeBack();
 }
 
 function leaseNativeSession<State>(

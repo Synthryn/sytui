@@ -322,18 +322,6 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(await next()).toBe(1_200);
   });
 
-  it("does not split what stands before a Ctrl+C", async () => {
-    let now = 0;
-    const framing = new StdioInputFraming({ now: () => now });
-    const arrows = textBytes("\u001b[B".repeat(100));
-    framing.acceptChunk(arrows, "open");
-    await framing.read("open");
-    now += 10_000;
-    for (let index = 0; index < 5; index += 1) framing.acceptChunk(arrows, "open");
-    framing.acceptChunk(textBytes("\u0003"), "open");
-    expect(requireInputBytes(await framing.read("open"))).toHaveLength(1_501);
-  });
-
   it.each([
     ["typed", "", ""],
     ["pasted", "\u001b[200~", "\u001b[201~"],

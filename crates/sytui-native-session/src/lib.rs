@@ -105,6 +105,8 @@ pub fn reclaim_console() -> BindingResult<bool> {
         .map_err(|error| BindingError::internal(format!("console reclaim failed: {error}")))
 }
 #[cfg(feature = "napi")]
+pub use sytui_terminal::take_interrupt;
+#[cfg(feature = "napi")]
 pub use wrap_window::{
     NativeWrapRowCountRequest, NativeWrapWindowOutput, NativeWrapWindowRequest,
     NativeWrapWindowRow, native_wrap_row_count, native_wrap_window,

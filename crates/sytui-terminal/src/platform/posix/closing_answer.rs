@@ -7,6 +7,27 @@ use rustix::io::Errno;
 
 const STATUS_ANSWER: &[u8] = b"\x1b[0n";
 
+/// Ctrl+C: the byte, and the key as the Kitty keyboard protocol says it.
+const INTERRUPTS: [&[u8]; 3] = [b"\x03", b"\x1b[99;5u", b"\x1b[99;5:1u"];
+
+/// Finds a Ctrl+C in what is read and dropped.
+#[derive(Debug, Default)]
+struct Interrupt {
+    found: bool,
+    /// The end of what was read, in which a key may have begun.
+    tail: Vec<u8>,
+}
+
+impl Interrupt {
+    fn read(&mut self, chunk: &[u8]) {
+        self.tail.extend_from_slice(chunk);
+        self.found |=
+            INTERRUPTS.iter().any(|key| self.tail.windows(key.len()).any(|window| window == *key));
+        let begun = INTERRUPTS.iter().map(|key| key.len()).max().unwrap_or(1) - 1;
+        self.tail.drain(..self.tail.len().saturating_sub(begun));
+    }
+}
+
 /// Watches input for the end of the closing question's answer.
 #[derive(Debug)]
 struct ClosingAnswer {
@@ -72,40 +93,43 @@ impl ClosingAnswer {
 }
 
 /// Read and drop input until the closing question is answered, with `owed` status answers in all
-/// or the marked pair at its end, the input ends or `deadline` passes.
-pub(super) fn read_until_answered(input: impl AsFd, owed: usize, deadline: Instant) {
+/// or the marked pair at its end, the input ends or `deadline` passes. Tells whether a Ctrl+C was
+/// dropped.
+pub(super) fn read_until_answered(input: impl AsFd, owed: usize, deadline: Instant) -> bool {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
     let mut answer = ClosingAnswer::new(owed);
+    let mut interrupt = Interrupt::default();
     let mut chunk = [0_u8; 1024];
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return;
+            return interrupt.found;
         }
         let timeout = Timespec {
             tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
             tv_nsec: left.subsec_nanos().into(),
         };
         match poll(&mut [PollFd::new(&input, PollFlags::IN)], Some(&timeout)) {
-            Ok(0) => return,
+            Ok(0) => return interrupt.found,
             Ok(_) => {}
             Err(Errno::INTR) => continue,
-            Err(_) => return,
+            Err(_) => return interrupt.found,
         }
         let read = match rustix::io::read(&input, &mut chunk) {
-            Ok(0) => return,
+            Ok(0) => return interrupt.found,
             Ok(read) => read,
             Err(Errno::INTR | Errno::AGAIN) => continue,
-            Err(_) => return,
+            Err(_) => return interrupt.found,
         };
         // To the end of the chunk: what stays unread would be typed into the shell.
+        interrupt.read(&chunk[..read]);
         let mut answered = false;
         for &byte in &chunk[..read] {
             answered |= answer.ends_with(byte);
         }
         if answered {
-            return;
+            return interrupt.found;
         }
     }
 }

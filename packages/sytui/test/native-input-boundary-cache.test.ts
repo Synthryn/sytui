@@ -328,6 +328,27 @@ describe("native input boundary record reuse", () => {
     expect(second.commit.transaction).not.toBe(first.commit.transaction);
   });
 
+  it("keeps targets and focus candidates when one box grows", () => {
+    const directional = Object.freeze({ "1:down": 2n, "2:up": 1n });
+    const focusScopes: Scopes = [Object.freeze({ id: "root", nodeIds: [1n, 2n], directional })];
+    const input = { ...scene(), focusScopes };
+    const first = derive(input);
+    const wider = { ...rect(2), width: 5 };
+    const grown = {
+      ...input,
+      placements: input.placements.with(1, { ...placement(2, 1, 2), rect: wider }),
+      hitRegions: input.hitRegions.with(1, { ...hitRegion(2, 1, 2), rect: wider }),
+    };
+    const second = derive(grown);
+
+    expect(first.focusCandidates).toHaveLength(2);
+    expect(second.targets).toBe(first.targets);
+    expect(second.focusCandidates).toBe(first.focusCandidates);
+    expect(second.hitRegions?.[0]).toBe(first.hitRegions?.[0]);
+    expect(second.hitRegions?.[1]?.rect).toEqual(wider);
+    expect(second.hitRegions).toEqual(derive(structuredClone(grown)).hitRegions);
+  });
+
   it("derives again when one record is replaced", () => {
     const input = scene();
     const first = derive(input);

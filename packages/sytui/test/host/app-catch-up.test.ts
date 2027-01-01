@@ -27,6 +27,15 @@ describe("frames for the input in front of a Ctrl+C", () => {
     expect(frames.length - 1).toBe(expected);
   });
 
+  it("draws one that is asked for before the run, which would not begin without it", async () => {
+    const { app, frames } = fixture({ interruptWaiting: () => true, reads: [] });
+    await app.start();
+    await app.requestRender();
+    expect(frames).toHaveLength(2);
+    await app.whenIdle();
+    await app.close();
+  });
+
   it("starts none between reading the Ctrl+C and handling it", async () => {
     const trace: string[] = [];
     const quitRead = Promise.withResolvers<void>();

@@ -10,9 +10,10 @@ export const EmptyState = part(
   "flex flex-col items-center justify-center px-4 py-4 text-center text-foreground",
 );
 export const EmptyStateTitle = part("empty-state-title", "span", "font-bold");
+/** Inline text like the title, so that pixel text is centred between cells as well as on them. */
 export const EmptyStateDescription = part(
   "empty-state-description",
-  "div",
+  "span",
   "max-w-[52ch] text-muted-foreground",
 );
 /** The buttons or links, one free row below the text. */

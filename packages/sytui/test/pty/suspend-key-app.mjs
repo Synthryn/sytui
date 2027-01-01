@@ -19,6 +19,20 @@ function Screen() {
   return h("div", null, `pid ${process.pid} presses ${presses}`);
 }
 
+// Stopped from outside while it starts: the terminal is its own already, and nothing watches for
+// SIGCONT yet.
+if (process.argv.includes("--stop-at-start")) {
+  const on = process.on.bind(process);
+  process.on = (event, listener) => {
+    if (event === "SIGCONT") {
+      process.on = on;
+      process.stdout.write(`pid ${process.pid} `);
+      process.kill(process.pid, "SIGSTOP");
+    }
+    return on(event, listener);
+  };
+}
+
 const split = process.argv.includes("--split-footer");
 run(h(Screen), {
   advanced: {

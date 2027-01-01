@@ -370,63 +370,64 @@ fn actionable_region(target: u64, rect: InteractionRect, paint_order: u64) -> Hi
 }
 
 #[test]
-fn decorative_region_above_actionable_passes_pointer_through() {
+fn the_topmost_region_takes_the_pointer_from_an_actionable_one_beneath() {
     let rect = InteractionRect::new(0, 0, 4, 1);
-    let mut decorative = region(handle(3, 1), rect);
-    decorative.paint_order = 9;
+    let mut cover = region(handle(3, 1), rect);
+    cover.paint_order = 9;
     let mut index = HitTestIndex::new();
-    index.replace(&[actionable_region(2, rect, 1), decorative.clone()]).expect("regions");
-
-    let hit = index.hit_test(1, 0).expect("hit").expect("target");
-    assert_eq!(hit.target(), handle(2, 1));
-    assert!(hit.actionable());
-    assert!(!hit.selection_start_allowed());
-
-    index.replace(&[decorative]).expect("regions");
+    index.replace(&[actionable_region(2, rect, 1), cover.clone()]).expect("regions");
     let hit = index.hit_test(1, 0).expect("hit").expect("target");
     assert_eq!(hit.target(), handle(3, 1));
+    assert!(!hit.actionable());
     assert!(hit.selection_start_allowed());
+
+    cover.pointer_events = PointerEvents::None;
+    index.replace(&[actionable_region(2, rect, 1), cover]).expect("regions");
+    assert_eq!(index.hit_test(1, 0).expect("hit").expect("target").target(), handle(2, 1));
 }
 
 #[test]
-fn actionable_region_above_decorative_captures_and_higher_layers_still_block() {
+fn a_hairline_takes_a_cell_only_from_a_pointer_that_is_on_it() {
     let rect = InteractionRect::new(0, 0, 4, 1);
-    let mut decorative = region(handle(3, 1), rect);
-    decorative.paint_order = 1;
+    let area = |top, bottom| ExactArea { left: 0, top, right: 4 * 256, bottom };
+    let mut button = actionable_region(2, rect, 1);
+    button.exact = Some(area(0, 256));
+    let mut line = region(handle(3, 1), rect);
+    line.paint_order = 9;
+    line.exact = Some(area(244, 256));
     let mut index = HitTestIndex::new();
-    index.replace(&[decorative, actionable_region(2, rect, 9)]).expect("regions");
-    assert_eq!(index.hit_test(1, 0).expect("hit").expect("target").target(), handle(2, 1));
+    index.replace(&[button.clone(), line.clone()]).expect("regions");
+    let target = |index: &HitTestIndex, offset| {
+        index.hit_test_within(1, 0, offset).expect("hit").map(|hit| hit.target())
+    };
+    assert_eq!(target(&index, (0, 0)), Some(handle(2, 1)));
+    assert_eq!(target(&index, (128, 128)), Some(handle(2, 1)));
+    assert_eq!(target(&index, (128, 250)), Some(handle(3, 1)));
 
+    // Nothing else fills the cell.
+    index.replace(std::slice::from_ref(&line)).expect("regions");
+    assert_eq!(target(&index, (0, 0)), Some(handle(3, 1)));
+
+    // Half of the cell is not a hairline, and a handler keeps a thin area reachable.
+    let mut half = line.clone();
+    half.exact = Some(area(128, 256));
+    index.replace(&[button.clone(), half]).expect("regions");
+    assert_eq!(target(&index, (0, 0)), Some(handle(3, 1)));
+    line.actionable = true;
+    index.replace(&[button, line]).expect("regions");
+    assert_eq!(target(&index, (0, 0)), Some(handle(3, 1)));
+}
+
+#[test]
+fn a_higher_layer_blocks_an_actionable_region() {
+    let rect = InteractionRect::new(0, 0, 4, 1);
     let mut backdrop = region(handle(4, 1), rect);
     backdrop.layer = VisualLayer::Modal;
-    index.replace(&[actionable_region(2, rect, 1), backdrop]).expect("regions");
+    let mut index = HitTestIndex::new();
+    index.replace(&[actionable_region(2, rect, 9), backdrop]).expect("regions");
     let hit = index.hit_test(1, 0).expect("hit").expect("target");
     assert_eq!(hit.target(), handle(4, 1));
     assert!(hit.selection_start_allowed());
-}
-
-#[test]
-fn decorative_region_of_an_overlay_blocks_what_is_beneath_the_overlay() {
-    let rect = InteractionRect::new(0, 0, 4, 1);
-    let menu = NodeId::new(10).expect("menu");
-    let submenu = NodeId::new(11).expect("submenu");
-    let page_button = actionable_region(2, rect, 1);
-    let mut menu_item = actionable_region(3, rect, 2);
-    menu_item.surface = Some(menu);
-    let mut border = region(handle(4, 1), rect);
-    border.paint_order = 3;
-    let mut index = HitTestIndex::new();
-    let mut target = |regions: &[HitRegion]| {
-        index.replace(regions).expect("regions");
-        index.hit_test(1, 0).expect("hit").expect("target").target()
-    };
-
-    border.surface = Some(menu);
-    assert_eq!(target(&[page_button.clone(), border.clone()]), handle(4, 1));
-    assert_eq!(target(&[page_button.clone(), menu_item.clone(), border.clone()]), handle(3, 1));
-
-    border.surface = Some(submenu);
-    assert_eq!(target(&[page_button, menu_item, border]), handle(4, 1));
 }
 
 #[test]

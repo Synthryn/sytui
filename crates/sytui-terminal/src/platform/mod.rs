@@ -34,7 +34,7 @@ mod windows;
 #[cfg(unix)]
 pub use posix::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, reclaim_console,
-    restore_console,
+    restore_console, take_interrupt,
 };
 pub use tmux::{TmuxClientDiscards, tmux_discards, tmux_graphics};
 #[cfg(not(any(unix, windows)))]

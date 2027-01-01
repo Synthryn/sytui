@@ -12,6 +12,8 @@ export interface BreadcrumbRenderProps extends RenderValues {
 export interface BreadcrumbProps extends RenderProps<BreadcrumbRenderProps> {
   /** The breadcrumb's key, passed to `onAction`; unique in the trail. */
   id?: Key;
+  /** Not a prop: `onAction` of the `Breadcrumbs` runs with the key of the pressed step. */
+  onClick?: "SyTUI has no onClick: use onAction on Breadcrumbs";
 }
 
 export const BREADCRUMB_CLASS_NAME = "flex flex-row";

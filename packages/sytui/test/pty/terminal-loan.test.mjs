@@ -83,6 +83,30 @@ void test(
   },
 );
 
+void test(
+  "Ctrl+C typed while the terminal is being given away ends the app",
+  { skip },
+  async (t) => {
+    const session = open();
+    try {
+      await until(t.signal, () => session.screen().includes("status idle"), session.describe);
+      session.output = "";
+      session.terminal.write("\r");
+      // The app reads what comes until the terminal has answered this, and this one never does.
+      await until(
+        t.signal,
+        () => session.output.includes("\x1b[5n\x1b[c\x1b[5n"),
+        session.describe,
+      );
+      session.terminal.write("\x03");
+      assert.equal((await session.exited).exitCode, 0);
+      assert.ok(!session.output.includes("program ready"), session.describe());
+    } finally {
+      if (session.exit === null) session.terminal.kill("SIGKILL");
+    }
+  },
+);
+
 void test("the terminal can be lent again", { skip }, async (t) => {
   const session = open();
   try {

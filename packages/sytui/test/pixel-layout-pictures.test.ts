@@ -177,6 +177,22 @@ describe.skipIf(skip)('layout: "pixels"', () => {
     expect(Math.abs(before - after)).toBeLessThanOrEqual(5);
   });
 
+  it("centres an EmptyState's description under its title", async () => {
+    const screen = await shown("empty", "cells");
+    const middle = (color: "red" | "green"): number => {
+      const box = boxOf(screen, color);
+      return (box.left + box.right) / 2;
+    };
+    expect(Math.abs(middle("green") - middle("red"))).toBeLessThanOrEqual(2);
+  });
+
+  it("takes the text from under a translated box where it is drawn, not where layout put it", async () => {
+    const screen = await shown("translated", "cells");
+    expect(screen.cells[1]?.map((cell) => cell.text.padEnd(1)).join("")).toBe(
+      " left half of t".padEnd(30),
+    );
+  });
+
   it.each(["notice", "popover"])("keeps a bordered %s's text off its border", async (component) => {
     const screen = await shown(component);
     const word = band(screen, "red");

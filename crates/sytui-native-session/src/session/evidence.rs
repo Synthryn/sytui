@@ -438,6 +438,18 @@ impl NativeSession {
         Ok(state.completed_event_visible_len())
     }
 
+    /// Whether the worker still has work: it runs some, or some waits for it and not for the host.
+    /// A terminal that stopped reading, or that is lent, holds the worker for as long as it likes.
+    /// Work behind a failed write waits for the frame that the host repairs the screen with.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session state is unavailable.
+    pub fn worker_has_work_handle(&self) -> BindingResult<bool> {
+        let state = lock_state(&self.state)?;
+        Ok(state.in_flight > 0 || (!state.output_desynchronized && !state.work.is_empty()))
+    }
+
     /// Wait for one exact commit completion without spinning on the state
     /// mutex. This is used only by the synchronous component-test
     /// boundary; production hosts use the wake-driven asynchronous scheduler.

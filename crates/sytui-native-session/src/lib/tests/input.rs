@@ -21,6 +21,46 @@ fn input_and_resize_share_the_bounded_native_event_boundary() {
 }
 
 #[test]
+fn a_resize_during_a_paste_over_the_limit_reports_the_paste_and_then_the_size() {
+    let session = NativeSession::with_event_limit(4);
+    let chunk = vec![b'a'; 65_536];
+
+    assert_eq!(session.feed_input_handle(b"\x1b[200~").expect("paste start"), 0);
+    for _ in 0..65 {
+        assert_eq!(session.feed_input_handle(&chunk).expect("paste body"), 0);
+    }
+    let resize = session.resize_handle(100, 30).expect("resize during the paste");
+    assert_eq!(session.feed_input_handle(b"aa\x1b[201~").expect("paste end"), 0);
+    assert_eq!(session.feed_input_handle(b"\x1b[A").expect("arrow input"), 1);
+
+    let drain = drain_ready_input(&session, 3);
+    assert_eq!(
+        drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+        ["error", "resize", "key"]
+    );
+    assert_eq!(
+        drain.events[0].received.as_deref().map(<[String]>::concat).as_deref(),
+        Some("paste of 4259840 bytes exceeds the 4194304 byte limit")
+    );
+    assert_eq!(drain.events[1].sequence, resize.sequence);
+}
+
+#[test]
+fn a_resize_that_reports_a_dropped_paste_is_refused_whole_by_a_nearly_full_queue() {
+    let session = NativeSession::with_event_limit(1);
+    let chunk = vec![b'a'; 65_536];
+    session.feed_input_handle(b"\x1b[200~").expect("paste start");
+    for _ in 0..65 {
+        session.feed_input_handle(&chunk).expect("paste body");
+    }
+
+    let refused = session.resize_handle(100, 30).expect_err("two events do not fit");
+
+    assert_eq!(refused.message(), crate::messages::QUEUE_FULL_REFUSAL);
+    assert_eq!(session.pending_input_events_handle().expect("pending input"), 0);
+}
+
+#[test]
 fn explicit_deadline_advance_flushes_a_lone_escape_without_fabricating_bytes() {
     let session = NativeSession::with_event_limit(4);
 

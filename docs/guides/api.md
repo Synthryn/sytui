@@ -200,7 +200,7 @@ so as a `className` it replaces the defaults even when the prop was a string: ke
 State
 is exposed as `data-*` attributes and render props, and input arrives through
 callbacks such as `onPress`, `onChange` and `onSelectionChange`. Every component has a showcase page with its props,
-keyboard map, accessibility notes and a demo (`pnpm run showcase`).
+keyboard map, accessibility notes and a demo (`npx @synthryn/sytui-showcase`).
 
 Components that need a name for assistive technology take `aria-label` or a
 `Label` child; tests query by that role and name. The [product guide](product-guide.md#components)
