@@ -635,14 +635,17 @@ fn a_caret_on_another_row_draws_all_rows_where_they_may_have_moved() {
     let options =
         FramePipelineOptions { redraw: crate::Redraw::AllRows, ..FramePipelineOptions::new(8) };
     let sent = |previous: Option<&CompositeFrame>, before: usize, visible: bool| {
-        let caret = TextCursor::new(before, CursorShape::Bar, visible);
+        let caret = TextCursor::new(before, CursorShape::Bar, true);
         let run = TextRun::new("one\ntwo", TextStyle::default()).expect("text run");
         let frame = TextRunBuffer::new(&[run], default_unicode_profile())
             .expect("text buffer")
             .layout(8, TextLayoutOptions { cursor: Some(caret), ..TextLayoutOptions::default() })
             .expect("text frame");
-        let page =
+        let mut page =
             compose(8, 2, &[PaintSurface::new(frame, VisualLayer::Content, 0)]).expect("composite");
+        if !visible {
+            page.hide_cursor();
+        }
         let paint = FramePaintSnapshot::new(PaintIR::new(), 0, None);
         finish_frame(previous, 1, page, &options, paint, &mut FrameDiagnostics::default())
             .expect("frame")
@@ -650,7 +653,8 @@ fn a_caret_on_another_row_draws_all_rows_where_they_may_have_moved() {
     for visible in [true, false] {
         let first = sent(None, 1, visible);
         let beside = sent(Some(first.composite()), 2, visible);
-        assert!(!beside.ansi().clears_screen(), "{:?}", beside.ansi().as_str());
+        // The cell under a caret that is shown has changed.
+        assert_eq!(beside.ansi().clears_screen(), visible, "{:?}", beside.ansi().as_str());
         let below = sent(Some(beside.composite()), 5, visible);
         assert!(below.ansi().clears_screen(), "{:?}", below.ansi().as_str());
         assert!(below.ansi().as_str().contains("one"), "{:?}", below.ansi().as_str());

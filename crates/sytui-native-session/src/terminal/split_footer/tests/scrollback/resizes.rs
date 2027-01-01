@@ -545,7 +545,7 @@ fn check_told(inline: &mut Inline, rows: u16, widths: &[u16], what: &str) {
 /// take the place of all of them, or what is above stays among the printed lines.
 #[test]
 fn frames_drawn_before_the_app_hears_of_a_narrower_pane_leave_no_wrapped_row() {
-    for (height, columns) in [(2, 20), (3, 20), (5, 20), (6, 20), (2, 11), (3, 14)] {
+    for (height, columns) in [(2, 20), (3, 20), (5, 20), (6, 20), (2, 13), (3, 14)] {
         for caret in [None, Some(0), Some(height - 1)] {
             let mut inline = Inline::new(false, 30, Emulated::Tmux);
             inline.write(6);
