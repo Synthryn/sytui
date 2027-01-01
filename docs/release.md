@@ -60,6 +60,10 @@ in tmux. The nightly CI run does all three checks under a virtual display with t
 person starts it for Kitty 0.32.2 (`--kitty PATH`), which has no screenshot command and so leaves
 the even areas unmeasured, and Windows Terminal needs a look by eye.
 
+`python3 scripts/qualification/real-terminal-times.py` prints how long Kitty takes from a key to the
+finished answer, with SyTUI and with a bare echo; `--open "open -na Ghostty --args -e"` measures
+another terminal. It judges nothing: run it on a quiet machine and compare with the last release.
+
 For a terminal nobody has recorded, ask a user to run
 `python3 scripts/termprobe.py --label NAME --out replies.json` in it and send the file.
 
