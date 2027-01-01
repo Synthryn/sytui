@@ -17,8 +17,6 @@ const ROWS = 10;
 const HANG_MS = 60_000;
 /** How long the reader stays away. */
 const STALL_MS = 1500;
-/** Time for a resize to reach the app, and for the answer of its first frame after that. */
-const SETTLE_MS = 1000;
 const SHELL = Array.from({ length: 14 }, (_, line) => `shell line ${line + 1}`);
 // A shell that prints its lines, runs the app, and after a stop prints a line and continues it.
 const SCRIPT = `for i in $(seq 1 ${SHELL.length}); do echo "shell line $i"; done
@@ -374,12 +372,18 @@ void test(
       rows: ROWS,
       scrollback: 0,
       allowProposedApi: true,
+      // Kitty tells its size in cells when asked.
+      windowOptions: { getWinSizeChars: true },
     });
     kitty.parser.registerCsiHandler({ prefix: ">", final: "q" }, () => {
       app.write("\u001bP>|kitty(0.51.1)\u001b\\");
       return true;
     });
-    kitty.onData((answer) => app.write(answer));
+    let rowsTold = 0;
+    kitty.onData((answer) => {
+      if (answer.startsWith("\u001b[") && answer.endsWith("R")) rowsTold += 1;
+      app.write(answer);
+    });
     app.onData((chunk) => kitty.write(chunk));
     const lines = () =>
       Array.from({ length: kitty.rows }, (_, row) =>
@@ -402,9 +406,14 @@ void test(
     const resized = new Promise((resolve) => kitty.onResize(resolve));
     kitty.resize(COLUMNS, taller);
     await resized;
+    const toldBefore = rowsTold;
     app.resize(COLUMNS, taller);
-    // The app takes clicks again once it has read where its footer stands.
-    await sleep(SETTLE_MS);
+    // The app takes clicks again once it has read where its footer stands, and it reads that answer first.
+    await until(
+      t.signal,
+      () => rowsTold > toldBefore,
+      () => lines().join("\n"),
+    );
     await click(2);
     assert.ok(rowOf("clicks ") < taller - 1, `above the foot: ${lines().join("\n")}`);
     process.kill(Number(/pid (\d+)/.exec(lines()[rowOf("footer 0 pid")])[1]), "SIGUSR2");

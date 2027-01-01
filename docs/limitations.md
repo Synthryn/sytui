@@ -151,6 +151,9 @@ or 11 columns. Without a reported size a column is 8.
   in raw mode, as full-screen programs do.
 - **Inline apps in tmux over a slow connection.** After a pane changes size, a key can take one round
   trip to tmux longer to show, because the next write waits until tmux has said where the footer is.
+- **Inline apps in WezTerm over a slow connection.** Each key that changes the footer sends the whole footer,
+  about 1,400 bytes with 12 rows of 79 columns instead of about 70, because SyTUI can then find its place
+  after a resize it has not been told of.
 - **What the terminal can read.** On the Kitty route most text is drawn as pictures, so the
   terminal's own selection, copy, links, scrollback search and screen reader, and tmux copy mode, do
   not see it. `SYTUI_RENDERER=cell` draws all of it as terminal text, and `SYTUI_SCREEN_READER=1`

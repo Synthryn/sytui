@@ -12,7 +12,9 @@ use super::bytes::{self, Cell, PaintedRow, csi};
 use super::climb::MOST_NARROWED;
 use super::draw::{Looks, after_clear};
 use super::place::Reflow;
-use super::{Above, BEGIN_SYNCHRONIZED, END_SYNCHRONIZED, NativeTerminal, SplitFooter};
+use super::{
+    Above, BEGIN_SYNCHRONIZED, CLEAR_BELOW, END_SYNCHRONIZED, NativeTerminal, SplitFooter,
+};
 
 /// How long after a print Kitty gets whole frames: those go out again with the next lines.
 const PRINTS_ON_MS: u64 = 1_000;
@@ -26,6 +28,12 @@ struct Text<'a> {
     /// The rows this is drawn over, up to the first new one that exceeds what the terminal wraps of the one
     /// it replaces and is not too short to be wrapped. They are all there, at any width.
     over: &'a [PaintedRow],
+    /// It is drawn over them as they are: each row is erased where the one before it is complete.
+    ///
+    /// A Kitty that gets shorter drops blank rows below the cursor before it scrolls any off. If the rest of a
+    /// frame were blank while it is read, fewer of the footer's rows would be in the scrollback than are taken
+    /// back from there, and printed lines would come along to be erased.
+    keeps: bool,
     /// The caret, and the start of its row up to there: written again it leads to that cell.
     caret: Option<Cell>,
     lead: Vec<u8>,
@@ -104,7 +112,10 @@ impl Text<'_> {
                 self.over = &[];
                 self.out.extend_from_slice(b"\r\n");
             }
-            if fits || !background.is_empty() {
+            if self.keeps && usize::from(self.at.row) + 2 == self.painted.len() {
+                // Rows of the old footer that were wrapped can be below this one, the last.
+                self.out.extend_from_slice(CLEAR_BELOW);
+            } else if fits || self.keeps || !background.is_empty() {
                 self.out.extend_from_slice(b"\x1b[2K");
             }
             self.at = Cell { row: self.at.row + 1, column: 0 };
@@ -253,6 +264,7 @@ impl SplitFooter {
             out: Vec::with_capacity(body.len() * 2),
             painted: vec![PaintedRow::default(); usize::from(height)],
             over: if known { &self.painted } else { &[] },
+            keeps: known && height > 1 && self.reflow == Reflow::Kitty,
             caret: caret.filter(|caret| !clipped && caret.column < size.0),
             lead: Vec::new(),
             at: Cell::default(),
@@ -312,7 +324,8 @@ impl SplitFooter {
         if !first && !self.is_text(size) {
             return false;
         }
-        let Some(Text { painted, caret, out: text, lead, .. }) = self.as_text(size, frame, true)
+        let Some(Text { painted, caret, out: text, lead, keeps, .. }) =
+            self.as_text(size, frame, true)
         else {
             return false;
         };
@@ -320,7 +333,14 @@ impl SplitFooter {
         if synchronized {
             out.extend_from_slice(BEGIN_SYNCHRONIZED);
         }
-        self.clear_footer(out, size, 0);
+        if keeps {
+            self.climb_untold(out, size);
+            out.extend_from_slice(RESET);
+            out.extend_from_slice(&self.background);
+            out.extend_from_slice(b"\x1b[2K");
+        } else {
+            self.clear_footer(out, size, 0);
+        }
         self.put_text(out, size, (painted, caret, text, lead));
         if synchronized {
             out.extend_from_slice(END_SYNCHRONIZED);

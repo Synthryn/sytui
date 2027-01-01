@@ -6,6 +6,9 @@ use super::{Above, SplitFooter, bytes};
 
 /// How much narrower than told a tmux pane may be for a write to find the top of a footer it has wrapped.
 pub(super) const MOST_NARROWED: u16 = 4;
+/// With it a backspace in the first column goes on in the row before, where that is wrapped into this one.
+pub(super) const REVERSE_WRAP: &[u8] = b"\x1b[?45h";
+pub(super) const NO_REVERSE_WRAP: &[u8] = b"\x1b[?45l";
 
 impl SplitFooter {
     /// A write as the terminal is to read it. `WezTerm` applies a synchronized block as one, and lets a
@@ -126,7 +129,7 @@ impl SplitFooter {
             *room -= cells / columns;
         };
         if !kitty {
-            out.extend_from_slice(b"\x1b[?45h");
+            out.extend_from_slice(REVERSE_WRAP);
         }
         back(out, cells, &mut room);
         for above in (to..row).rev() {
@@ -139,7 +142,7 @@ impl SplitFooter {
         }
         out.push(b'\r');
         if !kitty {
-            out.extend_from_slice(b"\x1b[?45l");
+            out.extend_from_slice(NO_REVERSE_WRAP);
         }
     }
 
@@ -147,7 +150,7 @@ impl SplitFooter {
     pub(super) fn climb_over_lines(&self, out: &mut Vec<u8>, lines: &[String]) {
         let kitty = self.reflow == Reflow::Kitty;
         if !kitty {
-            out.extend_from_slice(b"\x1b[?45h");
+            out.extend_from_slice(REVERSE_WRAP);
         }
         for line in lines.iter().rev() {
             out.extend_from_slice(b"\x1b[A");
@@ -156,7 +159,7 @@ impl SplitFooter {
         }
         out.push(b'\r');
         if !kitty {
-            out.extend_from_slice(b"\x1b[?45l");
+            out.extend_from_slice(NO_REVERSE_WRAP);
         }
     }
 
