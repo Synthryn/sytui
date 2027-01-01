@@ -330,8 +330,9 @@ fn a_ghostty_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
 }
 
 /// The terminal gets shorter at any place in a write. The footer's rows are taken back from Kitty's scrollback
-/// afterwards, and no printed line with them. With `sized` text the footer is drawn as one with pictures is.
-fn write_read_by_a_shorter_screen(terminal: Emulated, print: bool, sized: bool) {
+/// afterwards, and no printed line with them. With `sized` text the footer is drawn as one with pictures is. A
+/// `menu` gets its rows at once.
+fn write_read_by_a_shorter_screen(terminal: Emulated, print: bool, sized: bool, menu: bool) {
     let compose = |inline: &mut Inline, height: u16, caret: Option<u16>| {
         let frame = inline.composed(height, caret);
         let first = if sized { "\x1b[H\x1b]66;s=1;~\x1b\\" } else { "\x1b[H" };
@@ -349,7 +350,11 @@ fn write_read_by_a_shorter_screen(terminal: Emulated, print: bool, sized: bool) 
             loop {
                 let mut inline = Inline::new(false, 3, terminal);
                 inline.write(12);
-                inline.set_rows(height);
+                if menu {
+                    inline.set_rows(height);
+                } else {
+                    inline.grow(height);
+                }
                 draw(&mut inline, height, caret);
                 if was_short {
                     // The rows Kitty adds are blank and below the footer.
@@ -382,9 +387,10 @@ fn write_read_by_a_shorter_screen(terminal: Emulated, print: bool, sized: bool) 
                 inline.write(1);
                 draw(&mut inline, height.min(rows), None);
                 inline.write(1);
+                inline.print_held();
                 let at = format!(
-                    "{terminal:?}, print {print}, sized {sized}, was short {was_short}, {height} rows, caret \
-                     {caret:?}, {part} bytes read at {rows}, {more} lines"
+                    "{terminal:?}, print {print}, sized {sized}, menu {menu}, was short {was_short}, {height} \
+                     rows, caret {caret:?}, {part} bytes read at {rows}, {more} lines"
                 );
                 assert_eq!(names(&inline.screen), inline.written, "{at}");
                 part += tail.first().map_or(1, |_| bytes::token_length(tail).min(9));
@@ -397,7 +403,9 @@ fn write_read_by_a_shorter_screen(terminal: Emulated, print: bool, sized: bool) 
 fn a_terminal_that_gets_shorter_while_it_reads_a_write_keeps_every_line() {
     for terminal in [Emulated::Kitty, Emulated::Ghostty] {
         for (print, sized) in [(false, false), (false, true), (true, false), (true, true)] {
-            write_read_by_a_shorter_screen(terminal, print, sized);
+            for menu in [false, true] {
+                write_read_by_a_shorter_screen(terminal, print, sized, menu);
+            }
         }
     }
 }
