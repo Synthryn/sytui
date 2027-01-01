@@ -99,12 +99,37 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      # As release.yml does before its build: only a fresh checkout lacks the untracked legal files.
+      - name: Check the release contract
+        run: |
+          node scripts/build/native-packages.mjs notices
+          node scripts/release/release-check.mjs
       - run: bash scripts/ci/hermetic.sh pnpm run build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-linux-x64-gnu
           path: packages/sytui/dist/native
           if-no-files-found: error
+
+  # Cross-built with a pinned linker that no other job here extracts, so a stale pin or a build that
+  # Alpine cannot load would otherwise show only in a release.
+  native-musl:
+    name: Native build (linux-x64-musl)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          gnu-closure: "false"
+          musl-closure: "true"
+      - run: bash scripts/ci/hermetic.sh pnpm run build
+        env:
+          SYTUI_NATIVE_CELL: linux-x64-musl
+      - name: Draw a frame on Alpine
+        run: bash scripts/release/container-frame.sh musl
 
   # The default shell is PowerShell 7, so the native build is exercised from it.
   windows:
@@ -479,6 +504,7 @@ jobs:
         dev-pr-tests,
         dev-targets,
         native,
+        native-musl,
         windows,
         node-compat,
         full,
