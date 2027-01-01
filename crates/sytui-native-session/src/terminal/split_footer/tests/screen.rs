@@ -201,6 +201,16 @@ impl Screen {
                         characters.next();
                         self.graphics(&command);
                     }
+                    Some('M') if self.row == 0 => {
+                        self.lines.pop();
+                        self.lines.insert(0, Line::default());
+                        self.scroll_pictures(1);
+                    }
+                    Some('M') => self.row -= 1,
+                    Some('E') => {
+                        self.column = 0;
+                        self.line_feed();
+                    }
                     Some('7') => self.saved = Some((self.row, self.column)),
                     Some('8') => {
                         let (row, column) = self.saved.unwrap_or_default();
@@ -255,6 +265,7 @@ impl Screen {
                         self.column = self.columns - 1;
                     }
                 }
+                '\x08' if kitty => self.column -= 1,
                 '\x08' => self.column = self.column.min(self.columns - 1).saturating_sub(1),
                 '\n' => self.line_feed(),
                 control if control.is_control() => {}
@@ -312,7 +323,24 @@ impl Screen {
         }
     }
 
+    /// Whether Kitty adds `character` to the cell before the cursor, also in a row wrapped into this one.
+    fn joins_cell_before(&self, character: char) -> bool {
+        let before = match self.column.checked_sub(1) {
+            Some(column) => Some((self.row, column)),
+            None => self
+                .row
+                .checked_sub(1)
+                .filter(|&row| self.lines[row].wrapped)
+                .zip(Some(self.columns - 1)),
+        };
+        let cell = before.and_then(|(row, column)| self.lines[row].cells.get(column));
+        self.terminal == Emulated::Kitty && character == '\u{ff9e}' && matches!(cell, Some(Some(_)))
+    }
+
     fn print(&mut self, character: char) {
+        if self.joins_cell_before(character) {
+            return;
+        }
         if self.column >= self.columns && !self.autowrap {
             self.column = self.columns - 1;
         }
@@ -320,6 +348,10 @@ impl Screen {
             self.lines[self.row].wrapped = true;
             self.column = 0;
             self.line_feed();
+        }
+        if self.terminal == Emulated::Kitty && self.column + 1 == self.columns {
+            // The wrap is kept in that cell.
+            self.lines[self.row].wrapped = false;
         }
         let cells = &mut self.lines[self.row].cells;
         if cells.len() <= self.column {
@@ -377,6 +409,11 @@ impl Screen {
         match last {
             'A' => self.row = self.row.saturating_sub(count),
             'B' => self.row = (self.row + count).min(bottom),
+            'b' => {
+                let cell = self.lines[self.row].cells[self.column - 1].expect("a character");
+                (0..count).for_each(|_| self.print(cell));
+            }
+            'E' => (self.row, self.column) = ((self.row + count).min(bottom), 0),
             'C' => self.column = (self.column + count).min(right),
             'D' => (0..count).for_each(|_| self.go_left()),
             'G' => self.column = (count - 1).min(right),
@@ -428,6 +465,13 @@ impl Screen {
                     self.lines.pop();
                     self.lines.insert(0, self.history.pop().unwrap_or_default());
                     self.scroll_pictures(1);
+                }
+            }
+            'S' => {
+                for _ in 0..count {
+                    self.history.push(self.lines.remove(0));
+                    self.lines.push(Line::default());
+                    self.scroll_pictures(-1);
                 }
             }
             'm' => self.attributes(parameters),

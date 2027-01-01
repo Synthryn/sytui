@@ -81,9 +81,6 @@ pub(super) struct Since {
     /// The last width, and how often it was another one than before.
     pub(super) width: u16,
     pub(super) turns: u16,
-    /// As those, for the height.
-    height: u16,
-    height_turns: u16,
 }
 
 impl Since {
@@ -95,8 +92,6 @@ impl Since {
             widest: columns,
             width: columns,
             turns: 0,
-            height: rows,
-            height_turns: 0,
         }
     }
 
@@ -109,8 +104,6 @@ impl Since {
         let turned = self.width != 0 && columns != self.width;
         self.turns = self.turns.saturating_add(u16::from(turned));
         self.width = columns;
-        self.height_turns = self.height_turns.saturating_add(u16::from(rows != self.height));
-        self.height = rows;
     }
 
     pub(super) fn at(mut self, size: (u16, u16)) -> Self {
@@ -158,23 +151,9 @@ impl SplitFooter {
             return;
         }
         let height = self.height(rows);
-        // The print took the row under the cursor, which the footer had left, for its own.
-        let rests_below = self.cursor.row + 1 >= height;
-        // After one change of the height the footer still ends at the foot.
-        let changed_once = self.since.same_width() && self.since.height_turns < 2;
         let pushed_off =
             (self.inserted + usize::from(height)).saturating_sub(usize::from(self.since.shortest));
-        let kept = match self.reflow {
-            Reflow::Tmux => false,
-            // With one row pushed off only the one the cursor is on can be blank, and the cursor is right
-            // below the others whatever Kitty drops. The lines are above them all.
-            Reflow::Kitty if rests_below && changed_once && pushed_off == 1 => {
-                let above = self.painted.len().checked_sub(2).and_then(|row| self.painted.get(row));
-                above.is_some_and(|row| row.written() > 0)
-            }
-            Reflow::Kitty => pushed_off == 0 && (rests_below || changed_once),
-            _ => pushed_off == 0,
-        };
+        let kept = self.reflow != Reflow::Tmux && pushed_off == 0;
         if !kept {
             self.painted.iter_mut().for_each(PaintedRow::clear);
         }

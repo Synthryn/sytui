@@ -285,15 +285,12 @@ impl SplitFooter {
         let text = self.print_over_text(&mut out, size, (lines, inserted));
         let together = if text { None } else { self.frame_below_lines(size) };
         let tight = room == 0 || heights.iter().any(|&taken| taken > room);
-        let over = !text && together.is_none() && tight;
+        let over = !text && together.is_none() && (tight || self.reflow == Reflow::Kitty);
         if over {
-            // The footer fills the screen, or one line is taller than the area above: print over
-            // the footer and place it again below.
-            self.home(&mut out, size.1);
-            csi(&mut out, u32::from(self.spare), 'A');
-            out.extend_from_slice(b"\x1b[0m");
-            self.clear_below(&mut out);
-            bytes::print_lines(&mut out, lines, &self.background, false);
+            // The footer fills the screen, one line is taller than the area above, or Kitty is to read no line
+            // above rows it can wrap: print over the footer and place it again below.
+            self.clear_rows(&mut out, size.1);
+            self.print_lines(&mut out, size, lines);
             let bottom = self.at_bottom || !self.settings.anchor_cursor;
             self.make_rows(&mut out, height, bottom);
             self.check.note_new_rows();
@@ -724,9 +721,9 @@ impl NativeTerminal {
         self.footer_operation(cancel, |footer, size| {
             footer.together.looks = looks;
             footer.together.printed_ms = Some(now);
-            if looks == draw::Looks::Pictures {
-                // The frame alone does not draw those again.
-                footer.together.shown = None;
+            if looks == draw::Looks::Pictures && footer.reflow != Reflow::Kitty {
+                // The frame alone does not draw those again. In Kitty the guard does.
+                footer.together.show(None);
             }
             footer.write_above(size, rows, &guard)
         })
