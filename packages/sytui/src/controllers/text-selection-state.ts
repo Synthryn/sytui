@@ -1,6 +1,7 @@
 import { normalizeFrame, type TextSelectionFrame } from "./text-selection-frame.ts";
 import { type TextInputWordPolicy } from "./text-input-navigation.ts";
 import type { ControllerError } from "./shared.ts";
+import type { SelectionEnds } from "./text-selection-extract.ts";
 import type { TextSelectionSourceLookup } from "./text-selection-source.ts";
 import { noProgress, type ScrollProgress } from "./text-selection-progress.ts";
 import type { ScrolledSelection, TextSelectionScroller } from "./text-selection-scroll.ts";
@@ -54,6 +55,8 @@ export interface TextSelectionRuntime {
   frameSlot: TextSelectionFrameSlot;
   readonly frame: TextSelectionFrame | null;
   selection: TextSelectionRange | null;
+  /** The cells `selection` was made between, where its range is not what says so. */
+  ends: SelectionEnds | undefined;
   granularity: TextSelectionGranularity;
   dragAnchor: TextSelectionPoint | null;
   dragRange: TextSelectionRange | null;
@@ -103,6 +106,7 @@ export function createTextSelectionRuntime(
       return this.frameSlot.read();
     },
     selection,
+    ends: undefined,
     granularity,
     dragAnchor: null,
     dragRange: null,

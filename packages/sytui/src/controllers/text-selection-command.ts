@@ -3,7 +3,6 @@ import { MULTI_CLICK_MS } from "./shared.ts";
 import { overColumn } from "../core/pointer-column.ts";
 import {
   adjacentPoint,
-  extractSelection,
   firstPoint,
   firstPointOnRow,
   lastPoint,
@@ -14,6 +13,7 @@ import {
   unitAt,
   withinBox,
 } from "./text-selection-geometry.ts";
+import { extractSelection, type SelectionEnds } from "./text-selection-extract.ts";
 import { readSources } from "./text-selection-rows.ts";
 import { noProgress } from "./text-selection-progress.ts";
 import { holdScrolledFrame, installScrolledFrame, moveScrolled } from "./text-selection-scroll.ts";
@@ -102,7 +102,15 @@ export function setTextSelectionFrame(
 function markedText(state: TextSelectionRuntime): string | null {
   const frame = state.selection === null || state.dragging ? null : state.frameSlot.read();
   if (frame === null || state.selection === null) return null;
-  return extractSelection(frame, withinBox(frame, state.selection, state.source), state.source);
+  const selection = withinBox(frame, state.selection, state.source);
+  return extractSelection(frame, selection, state.source, state.ends);
+}
+
+/** The ends of a selection that now reaches `point`: whole lines do not tell by their range. */
+function endsAt(state: TextSelectionRuntime, point: TextSelectionPoint): SelectionEnds | undefined {
+  if (state.granularity !== "line") return undefined;
+  const { ends = [], selection } = state;
+  return [(ends === "all" ? undefined : ends[0]) ?? selection?.anchor ?? point, point];
 }
 
 /**
@@ -148,6 +156,7 @@ export function setTextSelection(
 ): TextSelectionSnapshot {
   if (state.disposed) return createTextSelectionSnapshot(state);
   state.selection = normalizeSelection(selection, state.frame);
+  state.ends = undefined;
   state.clicked = false;
   state.scrolled = null;
   state.dragAnchor = null;
@@ -189,6 +198,7 @@ export function selectTextSelection(
   if (clickedUnit === undefined || !clickedUnit.unit.selectable) {
     return createTextSelectionSnapshot(state);
   }
+  state.ends = state.granularity === "line" ? [checked, checked] : undefined;
   state.selection = selectionAt(state.frame, checked, state.granularity, state.wordPolicy);
   state.clicked = false;
   state.dragAnchor = state.selection.anchor;
@@ -207,6 +217,7 @@ export function extendTextSelection(
   if (state.frame === null || checked === null) return createTextSelectionSnapshot(state);
   const anchor = state.selection?.anchor ?? checked;
   state.clicked = false;
+  state.ends = endsAt(state, checked);
   state.selection = selectionBetween(
     state.frame,
     anchor,
@@ -276,6 +287,8 @@ function pressSelection(
     return createTextSelectionSnapshot(state);
   }
   const anchor = extend && state.selection !== null ? state.selection.anchor : null;
+  if (anchor === null) state.ends = granularity === "line" ? [point, point] : undefined;
+  else state.ends = endsAt(state, point);
   state.selection =
     anchor === null
       ? selectionAt(frame, point, granularity, state.wordPolicy)
@@ -332,6 +345,7 @@ export function pointerTextSelection(
       moveScrolled(state, point);
       return createTextSelectionSnapshot(state);
     }
+    state.ends = endsAt(state, point);
     state.selection = selectionBetween(
       state.frame,
       state.dragRange?.anchor ?? state.dragAnchor,
@@ -347,7 +361,8 @@ export function pointerTextSelection(
     if (state.lastClick?.column !== point.column || state.lastClick.row !== point.row)
       state.clicked = false;
     if (state.scrolled !== null) moveScrolled(state, point);
-    else
+    else {
+      state.ends = endsAt(state, point);
       state.selection = selectionBetween(
         state.frame,
         state.dragRange?.anchor ?? state.dragAnchor ?? point,
@@ -355,6 +370,7 @@ export function pointerTextSelection(
         state.granularity,
         state.wordPolicy,
       );
+    }
     state.dragging = false;
     state.dragAnchor = null;
     state.dragRange = null;
@@ -450,6 +466,7 @@ function selectAllTextSelection(state: TextSelectionRuntime): TextSelectionSnaps
   const last = lastPoint(state.frame);
   if (first === null || last === null) return createTextSelectionSnapshot(state);
   state.granularity = "cell";
+  state.ends = "all";
   state.selection = Object.freeze({ anchor: first, extent: last });
   state.clicked = false;
   state.active = true;

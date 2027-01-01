@@ -1,5 +1,6 @@
-import { extractSelection, withinBox } from "./text-selection-geometry.ts";
-import { asFrame } from "./text-selection-rows.ts";
+import { extractLayers } from "./text-selection-extract.ts";
+import { withinBox } from "./text-selection-geometry.ts";
+import { asLayers } from "./text-selection-rows.ts";
 import type { ScrolledSelection } from "./text-selection-scroll.ts";
 import type { TextSelectionPoint, TextSelectionRange } from "./text-selection-snapshot.ts";
 
@@ -19,7 +20,7 @@ export const isScrolled = (
 export function scrolledText(scrolled: ScrolledSelection): string {
   const { view, away, side, anchor, focus, columns } = scrolled;
   const rows = side === "below" ? [...view, ...away] : [...away, ...view];
-  const { frame, lookup } = asFrame(rows, scrolled);
+  const { layers, lookup } = asLayers(rows, scrolled);
   const first = side === "below" ? 0 : away.length;
   const shown = view.indexOf(focus.row);
   // Without text on screen to end on, the selection ends at the edge it was held at.
@@ -32,5 +33,6 @@ export function scrolledText(scrolled: ScrolledSelection): string {
   const at = { above: 0, below: rows.length - 1, view: view.indexOf(anchor.row) }[side];
   const forward = at < extent.row || (at === extent.row && extent.column >= anchor.from.column);
   const range = { anchor: { ...(forward ? anchor.from : anchor.to), row: at }, extent };
-  return extractSelection(frame, withinBox(frame, range, lookup), lookup);
+  // The pointer was held past the area or over its text: only where the drag began can be in a box.
+  return extractLayers(layers, withinBox(layers.page, range, lookup), lookup, [range.anchor]);
 }

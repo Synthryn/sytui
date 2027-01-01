@@ -5174,6 +5174,18 @@ export interface NativeCompletionReceipt {
     readonly caches: NativePixelCaches | null;
 }
 
+### NativeCoveredSpan
+export interface NativeCoveredSpan {
+    readonly row: number;
+    readonly column: number;
+    readonly width: number;
+    readonly text: string;
+    readonly sourceStart: number | null;
+    readonly sourceEnd: number | null;
+    readonly sourceNode: string | null;
+    readonly cover: string | null;
+}
+
 ### NativeEventObservation
 export interface NativeEventObservation {
     readonly callbackToken?: string;
@@ -5295,6 +5307,7 @@ export interface NativeFrameSnapshot {
     readonly rows: number;
     readonly spans: readonly NativeFrameSpan[];
     readonly cells: readonly NativeFrameCell[];
+    readonly covered?: readonly NativeCoveredSpan[];
     readonly cursor: NativeFrameCursor | null;
 }
 
@@ -10426,6 +10439,11 @@ export interface TextSelectionControllerOptions {
     readonly onChange?: (snapshot: TextSelectionSnapshot) => void;
 }
 
+### TextSelectionCoveredSpan
+interface TextSelectionCoveredSpan extends TextSelectionSpan {
+    readonly cover?: string | null;
+}
+
 ### TextSelectionDispatch
 export interface TextSelectionDispatch {
     readonly handled: boolean;
@@ -10440,6 +10458,7 @@ export interface TextSelectionFrame {
     readonly rows: number;
     readonly spans: readonly TextSelectionSpan[];
     readonly cells?: readonly TextSelectionCell[];
+    readonly covered?: readonly TextSelectionCoveredSpan[];
 }
 
 ### TextSelectionGranularity
@@ -10523,6 +10542,8 @@ export interface TextSelectionSource {
     readonly texts: () => ReadonlyMap<string, string>;
     readonly box: string | null;
     readonly cell: string | null;
+    readonly path?: () => readonly TextSelectionStep[];
+    readonly cover?: (node: string) => string | null;
 }
 
 ### TextSelectionSourceLookup
@@ -10542,6 +10563,12 @@ interface TextSelectionSpan {
     readonly sourceNode?: string | null;
     readonly sourceStart?: number | null;
     readonly sourceEnd?: number | null;
+}
+
+### TextSelectionStep
+export interface TextSelectionStep {
+    readonly node: string;
+    readonly index: number;
 }
 
 ### TextSize

@@ -5,7 +5,8 @@ import {
   MAX_CONTROLLER_LISTENERS,
   type ControllerResult,
 } from "./shared.ts";
-import { extractSelection, withinBox } from "./text-selection-geometry.ts";
+import { extractSelection } from "./text-selection-extract.ts";
+import { withinBox } from "./text-selection-geometry.ts";
 import { isScrolled, scrolledText } from "./text-selection-scrolled-text.ts";
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
 import type { TextInputWordPolicy } from "./text-input-navigation.ts";
@@ -108,7 +109,7 @@ export function createTextSelectionSnapshot(state: TextSelectionRuntime): TextSe
       : isScrolled(scrolled, state.selection ?? selection)
         ? // The kept rows of a long drag never change, so they are read only when someone asks.
           readOnce(() => scrolledText(scrolled))
-        : always(extractSelection(frame, selection, state.source));
+        : always(extractSelection(frame, selection, state.source, state.ends));
   return Object.freeze({
     revision: state.revision,
     get frame() {

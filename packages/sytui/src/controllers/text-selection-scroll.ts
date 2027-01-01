@@ -7,7 +7,7 @@ import {
 } from "./text-selection-snapshot.ts";
 import { followRows, MAX_KEPT_ROWS, type FollowedRows } from "./text-selection-follow.ts";
 import { noProgress, PATIENCE, type HeldFrame } from "./text-selection-progress.ts";
-import { readSources, rowsInside, type KeptRow } from "./text-selection-rows.ts";
+import { layersInside, readSources, rowsInside, type KeptRow } from "./text-selection-rows.ts";
 import { readySelectionFrame, type TextSelectionRuntime } from "./text-selection-state.ts";
 
 /** A scroll area's visible content box on screen, and how far it is scrolled. */
@@ -182,10 +182,12 @@ export function moveScrolled(state: TextSelectionRuntime, pointer: TextSelection
   let { column, row } = pointer;
   if (row > bottom) [column, row] = [area.column + area.width - 1, bottom];
   else if (row < top) [column, row] = [area.column, top];
-  const reached = nearestSelectable(frame, { column, row });
+  // A pointer over a box that covers the text reaches the text under it.
+  const { page } = layersInside(frame, area, state.progress.sources);
+  const reached = nearestSelectable(page, { column, row });
   const focusRow = reached === null ? undefined : scrolled.view[reached.row - top];
   if (reached === null || focusRow === undefined) return;
-  const unit = selectionAt(frame, reached, "cell", state.wordPolicy);
+  const unit = selectionAt(page, reached, "cell", state.wordPolicy);
   const { anchor, side } = scrolled;
   const anchorRow = side === "view" ? top + scrolled.view.indexOf(anchor.row) : top;
   const forward =

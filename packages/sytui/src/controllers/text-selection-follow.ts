@@ -118,8 +118,8 @@ function countPinned(
   known: number,
 ): number {
   let same = 0;
-  for (const [at, { id }] of before.entries()) {
-    if (id === null || id !== shown[at]?.id) break;
+  for (const [at, { front }] of before.entries()) {
+    if (front === null || front !== shown[at]?.front) break;
     same += 1;
   }
   const [rest] = sharedRows(before.slice(same), shown.slice(same), 0);
