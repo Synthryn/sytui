@@ -99,21 +99,25 @@ fn a_frame_without_lines_goes_out_in_time() {
     assert!(asks(&output), "it asks: {output:?}");
 }
 
-/// Lines and keys would wait for the answers.
+/// Lines and keys would wait for the answers. A single late one can be the app's own delay.
 #[test]
 fn a_frame_without_lines_asks_nothing_of_a_tmux_that_answers_slowly() {
     let mut inline = chat(Emulated::Tmux);
-    for (answered_after, asked) in [(60, false), (5, true)] {
-        inline.pass(100);
-        let probed = inline.frame(TALL, Some(1));
-        assert!(probed.ends_with(b"\x1b[18t"));
-        inline.terminal.pass_time_for_test(answered_after);
-        inline.read(&probed);
-        assert_eq!(made(&mut inline, "alone"), b"");
-        let output = written_after(&mut inline, 8);
-        assert!(output.contains("alone"));
-        assert_eq!(asks(&output), asked, "{answered_after} ms");
-        inline.read(output.as_bytes());
+    for (answered_after, turns, asked) in [(60, 1, true), (60, 6, false), (5, 1, true)] {
+        let mut output = String::new();
+        for _ in 0..turns {
+            inline.pass(100);
+            let probed = inline.frame(TALL, Some(1));
+            assert!(probed.ends_with(b"\x1b[18t"));
+            inline.terminal.pass_time_for_test(answered_after);
+            inline.read(&probed);
+            assert_eq!(made(&mut inline, "alone"), b"");
+            output = written_after(&mut inline, 8);
+            assert!(output.contains("alone"));
+            inline.terminal.pass_time_for_test(answered_after);
+            inline.read(output.as_bytes());
+        }
+        assert_eq!(asks(&output), asked, "{answered_after} ms, {turns} times");
     }
 }
 

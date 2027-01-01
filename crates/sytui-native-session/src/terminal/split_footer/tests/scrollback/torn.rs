@@ -101,3 +101,28 @@ fn rows_a_narrower_pane_had_no_room_for_are_erased_when_they_come_back() {
         }
     }
 }
+
+/// An app that lays out a long reply takes in the answers late, though tmux gave them at once. A frame that did not
+/// ask after that would leave the rows a shorter pane has no room for once more, and nobody would know.
+#[test]
+fn a_busy_app_leaves_no_copy_in_a_pane_that_got_shorter_before_it_heard_of_that() {
+    for height in [TALL, ROWS] {
+        for rows in [8, 4] {
+            let (mut inline, mut bytes) = reply(height, None);
+            for _ in 0..3 {
+                inline.screen.apply(&bytes);
+                inline.terminal.pass_time_for_test(60);
+                inline.answer_sizes();
+                bytes = next_frame(&mut inline, height, None);
+            }
+            inline.screen.resize(COLUMNS, rows);
+            inline.read(&bytes);
+            inline.resize(COLUMNS, rows);
+            inline.paint(rows, None);
+            inline.resize(COLUMNS, ROWS);
+            inline.paint(height, None);
+            assert_eq!(names(&inline.screen), inline.written, "{height} rows on {rows}");
+            assert_eq!(doubled(&inline, usize::from(height)), 0, "{height} rows on {rows}");
+        }
+    }
+}

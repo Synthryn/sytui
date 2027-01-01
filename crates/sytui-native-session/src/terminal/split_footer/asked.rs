@@ -137,7 +137,7 @@ pub(super) struct SizeCheck {
     /// Its answer comes before all others.
     probe: Option<Probe>,
     probe_due_ms: u64,
-    /// How long the last answers took.
+    /// How long answers take at least, as [`Self::note_answer_time`] says.
     took_ms: Option<u64>,
     /// Answers to come that nobody waits for.
     owed: usize,
@@ -265,6 +265,12 @@ impl SizeCheck {
         if !self.owes_frame {
             self.note_move();
         }
+    }
+
+    /// Answers were taken in after `ms`. An app that lays out a long reply does that late however fast they came,
+    /// so the time goes down at once and up only bit by bit: a tmux is slow when one after the other is late.
+    fn note_answer_time(&mut self, ms: u64) {
+        self.took_ms = Some(self.took_ms.map_or(ms, |before| ms.min(before + before / 4 + 1)));
     }
 
     /// A frame that nobody waits for goes out: it asks where the answers come fast.
@@ -698,7 +704,7 @@ impl NativeTerminal {
         }
         let Asked { told, drawn, row, at_ms, .. } = *asked;
         check.asked = None;
-        check.took_ms = Some(now.saturating_sub(at_ms));
+        check.note_answer_time(now.saturating_sub(at_ms));
         let believed = if told == told_now { check.believed(size, told, now) } else { size };
         let steady = first == size;
         // A write that was made for the terminal's own size was read at that.
