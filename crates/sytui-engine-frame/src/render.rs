@@ -213,6 +213,15 @@ pub enum UnderlineSupport {
     Styled,
 }
 
+/// Who says how many cells letters joined into one cluster take; terminals do not agree on it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ClusterWidths {
+    /// The terminal counts them its own way.
+    Counted,
+    /// The frame states them, for a terminal that fits text into cells (OSC 66 with `w=`).
+    Stated,
+}
+
 impl AnsiCapabilities {
     /// Return a fully featured ANSI capability set.
     #[must_use]
@@ -271,9 +280,8 @@ pub struct AnsiEncodeOptions {
     /// The page's own background. A complete frame names it right after it clears the screen, for
     /// whoever writes rows beside the frame.
     pub canvas: Option<AnsiColor>,
-    /// Whether the terminal fits text into a stated number of cells (OSC 66 with `w=`). Letters
-    /// joined into one cluster are then sent with their width, which not every terminal counts alike.
-    pub states_widths: bool,
+    /// How the terminal learns the width of joined letters.
+    pub cluster_widths: ClusterWidths,
     /// Maximum encoded bytes admitted for this operation.
     pub maximum_bytes: usize,
 }
@@ -320,7 +328,7 @@ impl Default for AnsiEncodeOptions {
             scroll_grid: None,
             own_background: None,
             canvas: None,
-            states_widths: false,
+            cluster_widths: ClusterWidths::Counted,
             maximum_bytes: crate::MAX_TEXT_BUFFER_BYTES,
         }
     }

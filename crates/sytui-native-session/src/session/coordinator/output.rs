@@ -1,6 +1,6 @@
 //! Frame output options on the coordinator: profile, color depth and cursor admission.
 
-use sytui_engine::{Redraw, SentText, UnderlineSupport};
+use sytui_engine::{ClusterWidths, Redraw, SentText, UnderlineSupport};
 
 use super::super::{
     AnsiCapabilities, AnsiColorDepth, BindingError, BindingResult, CommitContext,
@@ -126,7 +126,9 @@ pub(in crate::session) fn frame_options(
     options.ansi.plain_output = plain_output;
     options.ansi.scroll_grid = terminal.scroll_grid();
     options.ansi.own_background = terminal.own_background_to_avoid();
-    options.ansi.states_widths = terminal.fits_text_into_cells();
+    if terminal.fits_text_into_cells() {
+        options.ansi.cluster_widths = ClusterWidths::Stated;
+    }
     options.ansi.maximum_bytes = terminal.maximum_output()?;
     Ok(options)
 }
@@ -569,7 +571,8 @@ mod tests {
                 format!("\x1bP>|{version}\x1b\\").as_bytes(),
             );
             terminal.hide_words_for_test(false, behind_tmux);
-            frame_options(&terminal, 80, &context).expect("options").ansi.states_widths
+            let options = frame_options(&terminal, 80, &context).expect("options");
+            options.ansi.cluster_widths == sytui_engine::ClusterWidths::Stated
         };
         assert!(states("kitty(0.51.1)", false));
         assert!(!states("kitty(0.51.1)", true));
