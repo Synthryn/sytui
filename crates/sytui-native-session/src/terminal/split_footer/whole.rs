@@ -58,13 +58,14 @@ impl Text<'_> {
         }
     }
 
-    /// Have the caret's row reach to it.
+    /// Have the caret's row reach to it, and each blank one in Kitty hold a space: the cursor can be on any
+    /// of them after a change of height, and is only taken along with a cell (see `hold_cursor_row`).
     fn end_row(&mut self) {
         if let Some(caret) = self.caret.filter(|caret| caret.row == self.at.row) {
-            // One in the first cell of an empty row needs something to be taken along with (see
-            // `hold_cursor_row`).
-            let blank = self.at.column == 0 && self.mark == " ";
-            self.fill(caret.column.max(u16::from(blank)));
+            self.fill(caret.column);
+        }
+        if self.mark == " " {
+            self.fill(1);
         }
     }
 

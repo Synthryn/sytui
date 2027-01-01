@@ -553,3 +553,23 @@ fn a_print_under_a_wezterm_cursor_that_moved_up_clears_no_line() {
         }
     }
 }
+
+/// A shorter Kitty leaves its cursor on the screen row it was on while the footer moves up from under it, so
+/// at the next width it is on another row of the footer, which may be blank.
+#[test]
+fn a_kitty_that_gets_shorter_and_then_narrower_keeps_the_whole_line() {
+    let mut inline = Inline::new(false, 0, Emulated::Kitty);
+    inline.screen.resize(COLUMNS, 10);
+    inline.paint_changes("\x1b[2J\x1b[H\x1b[1;6H\x1b[?25h");
+    let line = format!("item 000 {}", "x".repeat(46));
+    inline
+        .terminal
+        .write_above(std::slice::from_ref(&line), &AtomicBool::new(false))
+        .expect("print");
+    inline.drain();
+    inline.resize(COLUMNS, 9);
+    inline.resize(18, ROWS);
+    inline.paint_blank(None);
+    let text = inline.screen.text();
+    assert!(text.contains(&line), "{text:#?}");
+}
