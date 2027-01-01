@@ -262,6 +262,8 @@ vowel signs of Bengali, Tamil and Burmese (`মা`, `மொ`, `ဘာ`), also i
 - **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a
   render error. Decoded pictures are kept within 32 MiB. Put long content in `VirtualFeed` or a
   `Virtualizer`, which mount only the visible rows.
+- **Fast scrolling in a `Virtualizer`.** It mounts rows up to four pages ahead. A hard fling in a long
+  list can pass them and show blank rows for a frame, on a slow machine a blank screen.
 
 Behaviour the components and engine guarantee, or do not.
 
