@@ -458,6 +458,17 @@ fn widths_told_too_late_lose_no_line() {
     }
 }
 
+/// A frame that only changes single cells leaves no text to print over, and the next print counts screen
+/// rows. In a Kitty that got narrower without a word those are more than the footer's, and the write after
+/// it takes a printed line for one of them. Kitty is asked for its size only once it has told a new one.
+#[test]
+#[ignore = "expected loss: a print on a narrower Kitty that has not told so, after a frame of single cells"]
+fn a_print_after_single_cells_in_a_kitty_told_too_late_keeps_every_line() {
+    for seed in [12_153, 13_315, 19_082] {
+        finish(Run { late_widths: true, ..Run::new(Emulated::Kitty, seed) });
+    }
+}
+
 /// Without the cursor's row nobody knows how many rows above the footer are blank, so they stay.
 #[test]
 fn a_tmux_that_does_not_tell_where_its_cursor_is_keeps_every_line() {
