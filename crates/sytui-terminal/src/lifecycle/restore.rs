@@ -5,8 +5,8 @@ use super::changed::{background_bytes, cursor_shape_bytes};
 use super::model::{
     CutOutput, LifecycleState, Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR,
     RETRY_FOCUS_REPORTING, RETRY_INPUT_LEASE, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
-    RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError, SuspendSnapshot,
-    SuspendedInputModes, TerminalSession,
+    RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreIntent, RestoreOutcome, SessionError,
+    SuspendSnapshot, SuspendedInputModes, TerminalSession,
 };
 use super::mouse_encoding::mouse_tracking_bytes;
 use crate::config::shift_click_reported;
@@ -422,7 +422,11 @@ where
             let (mouse_tracking, sgr_mouse) = self.pending_mouse_modes();
             let focus_reporting = self.pending_focus_reporting();
             self.suspend_snapshot = Some(SuspendSnapshot {
-                intent: self.pending_restore_intent(),
+                intent: RestoreIntent {
+                    // One that the last write left open ends here: nothing goes on with it.
+                    synchronized_output: self.owns_synchronized_output(),
+                    ..self.pending_restore_intent()
+                },
                 mouse_modes: (mouse_tracking, sgr_mouse),
                 input_lease: self.pending_input_lease(),
                 input_modes: SuspendedInputModes {
