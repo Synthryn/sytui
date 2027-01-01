@@ -531,9 +531,7 @@ export class NativeFacadeOperations<State> {
   private detachDisposeResources(nativeRouteBridge: NativeInteractionRouteBridge): Promise<void> {
     const runtime = this.#runtime;
     if (runtime.detachedDisposeOperation !== null) return runtime.detachedDisposeOperation;
-    const orchestrator = runtime.orchestrator;
-    const nativeReconciler = runtime.nativeReconciler;
-    const session = runtime.session;
+    const { orchestrator, nativeReconciler, session } = runtime;
     const operation = detachNativeFacadeBridgeResources({
       routeBridge: nativeRouteBridge,
       orchestrator,
