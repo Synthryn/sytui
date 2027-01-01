@@ -180,5 +180,10 @@ describe("class merging by compiled CSS", () => {
       "rounded-md | bg-muted | h-12 | font-bold | w-full",
     );
     expect(badge({ tone: undefined, size: "lg" })).toBe("rounded-md | bg-primary | h-12");
+    // Only untyped code can pass a name the table does not have: it means the default.
+    const untyped = {};
+    Reflect.set(untyped, "tone", "default");
+    Reflect.set(untyped, "size", "toString");
+    expect(badge(untyped)).toBe("rounded-md | bg-primary | h-4");
   });
 });
