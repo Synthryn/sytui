@@ -9,6 +9,7 @@ mod bytes;
 mod climb;
 mod cut;
 mod draw;
+mod kept;
 mod overlay;
 mod place;
 mod rewrite;
@@ -519,7 +520,11 @@ impl NativeTerminal {
 
     /// The frame drawn on the footer, or `None` outside split-footer mode.
     pub(crate) fn split_footer_frame(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
-        let size = self.terminal_dimensions();
+        self.footer_frame_for(self.terminal_dimensions(), frame)
+    }
+
+    /// As [`Self::split_footer_frame`], for a `frame` that is laid out for a terminal of `size`.
+    fn footer_frame_for(&mut self, size: (u16, u16), frame: &[u8]) -> Option<Vec<u8>> {
         let live = self.live_dimensions();
         let (told, now) = (self.told_dimensions(), self.runtime_now_ms());
         let looks = self.footer_looks();
@@ -553,17 +558,6 @@ impl NativeTerminal {
         })
     }
 
-    /// As `split_footer_frame`, for a footer that is to stay on the terminal.
-    fn last_footer_frame(&mut self, frame: &[u8]) -> Vec<u8> {
-        let size = self.live_dimensions();
-        let Some(footer) = self.footer_mut() else { return Vec::new() };
-        // Nobody is there any more to take the answers in.
-        footer.check.drop_questions();
-        let lead = footer.take_rest(size);
-        let lead = cut::joined(lead, footer.end_overlay(size));
-        cut::joined(lead, self.split_footer_frame(frame).unwrap_or_default())
-    }
-
     /// The cell bytes to write when they differ from `frame`: confined to the footer, or with a
     /// clear that spares the static proof's image. ED 2 frees every image on screen, while
     /// erasing from the home cell down blanks the same cells and keeps them.
@@ -582,40 +576,6 @@ impl NativeTerminal {
             usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
         let rest = frame[synchronized..].strip_prefix(CLEAR_SCREEN)?;
         Some([&frame[..synchronized], b"\x1b[H", CLEAR_BELOW, rest].concat())
-    }
-
-    /// Whether a footer that is to stay on screen has to be drawn again to be readable there: it
-    /// was erased or moved and no frame has drawn it since, or it has pictures, which leave with the
-    /// app.
-    pub(crate) fn kept_footer_needs_redraw(&self, suspending: bool) -> bool {
-        !self.released
-            && self.split_footer.as_ref().is_some_and(|footer| {
-                (self.split_footer_needs_repaint()
-                    || self.has_graphics_state()
-                    || footer.together.waiting.is_some()
-                    || footer.overlay.is_some())
-                    && footer.placed.is_some()
-                    && (suspending || !footer.settings.clear_on_exit)
-            })
-    }
-
-    /// Draw `frame`, which holds no pictures, on the footer's rows now, ahead of leaving the
-    /// terminal.
-    pub(crate) fn redraw_split_footer(
-        &mut self,
-        frame: &[u8],
-        cancel: &AtomicBool,
-    ) -> BindingResult<()> {
-        self.end_footer_rest(|terminal| {
-            terminal.follow_footer_write(|terminal| {
-                let bytes = terminal.last_footer_frame(frame);
-                if !terminal.has_graphics_state() {
-                    return terminal.write_split_bytes(bytes, cancel);
-                }
-                terminal.graphics.invalidate_cell_cache();
-                terminal.replace_footer_graphics(&bytes, cancel)
-            })
-        })
     }
 
     /// Write a frame, which may be the footer's; see `follow_footer_write`.
