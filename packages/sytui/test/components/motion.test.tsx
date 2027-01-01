@@ -30,6 +30,9 @@ const restore = async (): Promise<void> => {
   vi.useRealTimers();
 };
 
+const spinners = (count: number) =>
+  h("div", null, ...Array.from({ length: count }, (_, key) => h(Spinner, { key })));
+
 describe("Spinner", () => {
   afterEach(restore);
 
@@ -42,6 +45,19 @@ describe("Spinner", () => {
     expect(looks[8]).toBe(looks[0]);
     await view.unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("turns with every other spinner in one frame, whenever each was mounted", async () => {
+    fakeIntervals();
+    const view = await mount(spinners(1), { painted: true });
+    await run(view, 30);
+    await view.rerender(spinners(2));
+    await run(view, 30);
+    await view.rerender(spinners(3));
+    await run(view, 100);
+    const drawn = view.writes();
+    for (let step = 0; step < 8; step += 1) await run(view, 10);
+    expect(view.writes()).toBe(drawn + 1);
   });
 
   it("is still and starts no timer under reduced motion", async () => {
