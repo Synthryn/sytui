@@ -408,6 +408,7 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Lists, tables, overlays and other components
 
+- An unknown `variant` or `tone` draws the default one and is logged with the names that exist; `Notice` no longer fails on one.
 - Keyboard focus is visible on every component; hover, pressed, read-only, invalid and disabled states have their own readable looks in every built-in theme, in 16 colours, without colour and in ASCII (where buttons, badges, chips, tags and brackets keep their shape).
 - Controls keep their size and shape: `Switch`, `Radio`, `ToggleButton`, `Button`, `Keyboard`, tabs, ticks and dots, tokens, sidebar parts and the select-all checkbox.
 - Lists: a keyboard drag scrolls to each target, items of one or two rows take drops, a tree item cannot be dropped into itself, Shift+Space selects a range, an empty list or tag list takes focus, type-ahead keeps Space to itself, and removing the focused row keeps focus on a neighbour. Search finds accented text.
@@ -427,6 +428,8 @@ Read this first when updating from 0.1.0-alpha.1:
 
 #### Layout, CSS and colours
 
+- On cells, shadows, outlines and radial gradient sizes follow the terminal's real cell size.
+- A repeating gradient with very many stops in `px` is always drawn.
 - Gradient stops take `px`, `rem` and `calc()`, also in repeating gradients. Before, such a gradient was not drawn.
 - Colour transitions mix in Oklab, as browsers do with Tailwind's palette: red to green passes through orange instead of olive.
 - On cells, a ring or outline keeps its place while an end of its box is scrolled out of view.
