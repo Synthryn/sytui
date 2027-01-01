@@ -50,6 +50,8 @@ struct Run {
     rebuilds: bool,
     /// The width changes too before the app is told.
     late_widths: bool,
+    /// Something is pressed before the footer gets another height.
+    presses: bool,
 }
 
 impl Run {
@@ -74,6 +76,7 @@ impl Run {
             lines: Vec::new(),
             rebuilds,
             late_widths: false,
+            presses: false,
         }
     }
 
@@ -321,6 +324,10 @@ impl Run {
             5 => {
                 self.height = self.numbers.between(1, 9);
                 self.steps.push(format!("footer of {}", self.height));
+                if self.presses {
+                    let key = sytui_terminal::InputEvent::Text("/".to_owned());
+                    self.inline.terminal.note_typing(&key);
+                }
                 self.inline.ask_first();
                 if self.refuses() {
                     let cancel = AtomicBool::new(false);
@@ -476,6 +483,21 @@ fn widths_told_too_late_lose_no_line() {
     }
     for seed in [1913, 1992, 9394, 22_071, 27_867, 35_109, 39_533, 39_704] {
         finish(Run { late_widths: true, ..Run::new(Emulated::Tmux, seed) });
+    }
+}
+
+/// As those, with small menus on a screen of their own.
+#[test]
+fn small_menus_lose_no_line() {
+    for terminal in [Emulated::WezTerm, Emulated::Tmux] {
+        for late_widths in [false, true] {
+            for seed in 0..RUNS {
+                let mut run = Run { late_widths, presses: true, ..Run::new(terminal, seed) };
+                // Every other one has no rest between its sizes.
+                run.inline.hurried = seed % 2 == 1;
+                finish(run);
+            }
+        }
     }
 }
 

@@ -118,6 +118,11 @@ or 11 columns. Without a reported size a column is 8.
   way back to a text cursor in the first column. With `advanced.footerAnchor: "cursor"` the footer can
   stand higher up, and there a line can still be lost while the text cursor is in the first column, as in
   an empty field with nothing before it. Put a prompt or a space before the field.
+- **Blank rows after an inline menu.** When a menu or page above the prompt closes, Kitty takes its
+  printed lines back, and tmux and WezTerm have shown the menu on the alternate screen, so no blank rows stay.
+  In Ghostty, and in tmux with `alternate-screen off` or with pictures, as many blank rows stay above the footer as the menu
+  had; the next printed lines fill them. In tmux and WezTerm that is so for what grows by one row, and for a
+  menu of two to four rows that no key or click has opened or that something was printed under.
 - **WezTerm, Kitty and Ghostty.** After a resize right behind a print, rows of the old footer can stay
   above the new one. They are more with a footer that is taller than the window, and on a busy machine.
   Where the window changes its size again before the app has heard of the last change, a printed line can

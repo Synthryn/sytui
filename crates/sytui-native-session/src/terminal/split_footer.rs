@@ -26,6 +26,7 @@ use sytui_terminal::{KittyFrameEnvelope, KittyScrollGuard};
 use self::asked::SizeCheck;
 use self::bytes::{Cell, PaintedRow, csi};
 use self::draw::{Together, Waiting};
+pub(super) use self::overlay::Keys;
 use self::overlay::{Overlay, Overlays};
 use self::place::{Reflow, Since};
 use self::top::TopRow;
@@ -130,6 +131,7 @@ pub(crate) struct SplitFooter {
     above: Above,
     drawing: FooterDrawing,
     overlays: Overlays,
+    keys: Keys,
     /// The rows the footer had before the screen became too short for them, while it fills that.
     cut: u16,
     /// Set while the alternate screen is shown.
@@ -237,17 +239,6 @@ impl SplitFooter {
         out.extend_from_slice(END_SYNCHRONIZED);
         self.repaint = true;
         out
-    }
-
-    /// Print `lines` above the footer, on the main screen.
-    fn write_above(
-        &mut self,
-        size: (u16, u16),
-        lines: &[String],
-        images: &KittyScrollGuard,
-    ) -> Vec<u8> {
-        self.keep_lines(lines);
-        self.on_main_screen(size, |footer| footer.print_above(size, lines, images))
     }
 
     /// Print `lines` above the footer. The screen scrolls for those the spare rows do not take,
@@ -428,11 +419,12 @@ impl NativeTerminal {
     /// The footer, told what the terminal can do as far as it has answered by now.
     fn footer_mut(&mut self) -> Option<&mut SplitFooter> {
         let reflow = self.reflow();
-        // tmux would keep the footer's pictures on the main screen.
-        let overlays = reflow == Reflow::Tmux
-            && self.identity.has_alternate_screen()
+        // The footer's pictures would stay on the main screen.
+        let overlays = reflow.keeps_lines_under_menus(self.identity.has_alternate_screen())
             && !self.renders_kitty_graphics();
+        let keys = Keys::of(self.keys_disambiguated());
         let footer = self.split_footer.as_mut()?;
+        footer.keys = keys;
         footer.reflow = reflow;
         footer.overlays.follow(overlays);
         Some(footer)
