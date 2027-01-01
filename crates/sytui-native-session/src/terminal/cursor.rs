@@ -7,7 +7,9 @@
 
 use std::time::Duration;
 
-use sytui_terminal::{CursorPositionProbe, ProbeEvent, ProbeGeneration};
+use sytui_terminal::{
+    CursorPositionProbe, InputEvent, InputReplyKind, ProbeEvent, ProbeGeneration, TerminalInputEvent,
+};
 
 use super::{NativeTerminal, NativeTerminalBackend};
 use crate::{BindingError, BindingResult};
@@ -76,6 +78,19 @@ impl NativeTerminal {
         }
         self.write_probe_query_with_da1(&start)?;
         Ok(true)
+    }
+
+    /// Whether `record` is what the cursor probe waits for. The footer asks for the cursor as well.
+    pub(super) fn answers_cursor_probe(&self, record: &TerminalInputEvent) -> bool {
+        let InputEvent::Reply { kind: InputReplyKind::Csi, command, payload } = &record.event
+        else {
+            return false;
+        };
+        command == "R"
+            && self
+                .cursor_probe
+                .as_ref()
+                .is_some_and(|probe| probe.is_active() && probe.challenge().accepts(payload))
     }
 
     pub(super) fn apply_cursor_probe_event(&mut self, event: &ProbeEvent) {
