@@ -90,6 +90,24 @@ describe("Pagination", () => {
     expect(view.cell("1").background).not.toEqual(other);
   });
 
+  it.each(["truecolor", "ansi16"] as const)(
+    "shows the disabled current page unlike the others and the enabled one in %s",
+    async (colorDepth) => {
+      const look = async (label: string, isDisabled: boolean): Promise<unknown[]> => {
+        const view = await mount(h(Pagination, { pageCount: 3, defaultPage: 2, isDisabled }), {
+          painted: true,
+          styleEnvironment: { colorDepth },
+        });
+        const cell = view.cell(label);
+        // The page is black, drawn by the terminal: a black fill does not show on it.
+        return [cell.background ?? 0, cell.foreground, cell.underline];
+      };
+      const disabled = await look("2", true);
+      expect(disabled).not.toEqual(await look("2", false));
+      expect(disabled).not.toEqual(await look("3", true));
+    },
+  );
+
   it("uses no drawing glyph that ASCII lacks", async () => {
     const view = await mount(h(Pagination, { pageCount: 20 }), {
       styleEnvironment: { ascii: true },
