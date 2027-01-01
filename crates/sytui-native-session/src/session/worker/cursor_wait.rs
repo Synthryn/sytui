@@ -144,6 +144,7 @@ pub(super) mod tests {
             target: None,
             hit_test: None,
             off_view: false,
+            handed_on: false,
             admission_id: 0,
             transaction: 0,
             context: std::sync::Arc::new(CommitContext::default()),

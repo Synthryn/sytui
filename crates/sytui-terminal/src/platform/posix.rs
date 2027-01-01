@@ -8,7 +8,6 @@
 use std::io::{self, Read, Stdin, Stdout, Write};
 use std::os::fd::AsFd;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -21,7 +20,7 @@ use rustix::termios::{
 
 mod closing_answer;
 
-use closing_answer::read_until_answered;
+use closing_answer::{read_until_answered, read_waiting};
 
 use super::{
     TerminalAdapterError, TerminalHandleCount, TerminalObservation, TerminalOwnershipLease,
@@ -77,13 +76,14 @@ struct PosixState {
 /// stays locked while a write waits for the terminal.
 static ORIGINAL_MODE: Mutex<Option<(Termios, OFlags)>> = Mutex::new(None);
 
-/// A Ctrl+C was typed while a terminal was given back, and read with the answers that were awaited.
-static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+/// The input that came while the terminal was last given back. The shell must not get it.
+static UNREAD_INPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
-/// Whether a Ctrl+C was typed while the terminal was last given back. Tells it once.
+/// The input that came while the terminal was last given back, in order: what was typed, with the
+/// terminal's answers and reports in between. Returns it once.
 #[must_use]
-pub fn take_interrupt() -> bool {
-    INTERRUPTED.swap(false, Ordering::AcqRel)
+pub fn take_unread_input() -> Vec<u8> {
+    std::mem::take(&mut UNREAD_INPUT.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
 fn keep_original_mode(mode: Option<(Termios, OFlags)>) {
@@ -327,6 +327,8 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
             return Err(PlatformError::Failed);
         }
         state.raw_mode = true;
+        // Typed before a stop, and nobody asked for it.
+        drop(take_unread_input());
         state.replies_due = Instant::now() + STARTUP_REPLY_WINDOW;
         let mut flags = state.original_flags;
         flags.insert(OFlags::NONBLOCK);
@@ -345,18 +347,19 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         if !state.raw_mode {
             return Ok(());
         }
-        // The input flush that follows discards what arrived meanwhile.
-        INTERRUPTED.store(false, Ordering::Release);
+        let mut unread = Vec::new();
         let window = state.control_write_window;
         match state.closing_question.take() {
             Some(earlier) if write_control(&mut state.output, CLOSING_QUESTION, window).is_ok() => {
                 let deadline = state.replies_due.max(Instant::now() + CLOSING_ANSWER_WINDOW);
                 let owed = earlier.saturating_add(CLOSING_QUESTION_STATUSES);
-                let interrupted = read_until_answered(&state.input, owed, deadline);
-                INTERRUPTED.store(interrupted, Ordering::Release);
+                read_until_answered(&state.input, owed, deadline, &mut unread);
             }
             _ => std::thread::sleep(state.replies_due.saturating_duration_since(Instant::now())),
         }
+        // The flush that follows would drop it.
+        read_waiting(&state.input, &mut unread);
+        *UNREAD_INPUT.lock().unwrap_or_else(PoisonError::into_inner) = unread;
         leave_raw_mode(&mut state).map_err(|_| PlatformError::Failed)
     }
 
@@ -598,7 +601,7 @@ mod tests {
     use rustix::io::Errno;
     use rustix::pty::{grantpt, ptsname, unlockpt};
 
-    use super::{hung_up, read_until_answered, write_all_within};
+    use super::{hung_up, read_until_answered, read_waiting, write_all_within};
     use crate::PlatformError;
 
     /// A pty whose slave queue is full to the byte and whose master nobody reads.
@@ -707,7 +710,7 @@ mod tests {
             let (mut terminal, mut app) = raw_input()?;
             terminal.write_all(input)?;
             let begun = Instant::now();
-            read_until_answered(&app, answers, begun + Duration::from_secs(30));
+            read_until_answered(&app, answers, begun + Duration::from_secs(30), &mut Vec::new());
             assert!(begun.elapsed() < Duration::from_secs(10), "the last answer ends the wait");
             terminal.write_all(b"next")?;
             let mut rest = [0_u8; 64];
@@ -725,33 +728,30 @@ mod tests {
             let (mut terminal, app) = raw_input()?;
             terminal.write_all(input)?;
             let begun = Instant::now();
-            read_until_answered(&app, 5, begun + Duration::from_secs(30));
+            read_until_answered(&app, 5, begun + Duration::from_secs(30), &mut Vec::new());
             assert!(begun.elapsed() < Duration::from_secs(10), "the marked pair ends the wait");
         }
         Ok(())
     }
 
     #[test]
-    fn a_ctrl_c_dropped_by_the_closing_wait_is_told() -> Result<(), Box<dyn std::error::Error>> {
-        for (input, rest, expected) in [
-            (&b"key\x03"[..], &b"\x1b[0n"[..], true),
-            (b"\x1b[99;5", b"u\x1b[0n", true),
-            (b"\x1b[99;5:1u", b"\x1b[0n", true),
-            (b"\x1b[99;5:3u", b"\x1b[0n", false),
-            (b"c99;5u", b"\x1b[0n", false),
-        ] {
-            let (mut terminal, app) = raw_input()?;
-            terminal.write_all(input)?;
-            let typed = std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(20));
-                terminal.write_all(rest).map(|()| terminal)
-            });
-            let dropped = read_until_answered(&app, 1, Instant::now() + Duration::from_secs(30));
-            assert_eq!(dropped, expected, "{input:?}");
-            let Ok(Ok(_terminal)) = typed.join() else {
-                return Err("the writer failed".into());
-            };
-        }
+    fn what_the_closing_wait_reads_is_kept_in_order() -> Result<(), Box<dyn std::error::Error>> {
+        let (mut terminal, app) = raw_input()?;
+        terminal.write_all(b"ke")?;
+        let typed = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            terminal.write_all(b"y\x1b[0n\x03").map(|()| terminal)
+        });
+        let mut unread = Vec::new();
+        read_until_answered(&app, 1, Instant::now() + Duration::from_secs(30), &mut unread);
+        let Ok(Ok(mut terminal)) = typed.join() else {
+            return Err("the writer failed".into());
+        };
+        terminal.write_all(b"late")?;
+        read_waiting(&app, &mut unread);
+        assert_eq!(unread, b"key\x1b[0n\x03late");
+        read_waiting(&app, &mut unread);
+        assert_eq!(unread.len(), 12, "an empty terminal is not waited for");
         Ok(())
     }
 
@@ -767,7 +767,7 @@ mod tests {
             terminal.write_all(input)?;
             let window = Duration::from_millis(20);
             let begun = Instant::now();
-            read_until_answered(&app, 5, begun + window);
+            read_until_answered(&app, 5, begun + window, &mut Vec::new());
             assert!(begun.elapsed() >= window, "the closing answer is still owed");
         }
         Ok(())
@@ -780,7 +780,7 @@ mod tests {
         terminal.write_all(b"\x1b[0n")?;
         let window = Duration::from_millis(20);
         let begun = Instant::now();
-        read_until_answered(&app, 2, begun + window);
+        read_until_answered(&app, 2, begun + window, &mut Vec::new());
         assert!(begun.elapsed() >= window, "the closing answer is still owed");
         Ok(())
     }

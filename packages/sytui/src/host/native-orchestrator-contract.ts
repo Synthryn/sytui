@@ -169,6 +169,8 @@ export interface NativeOrchestratorOptions {
   readonly onOutputPending?: () => void | Promise<void>;
   /** Runs before each drain without a commit: a wake can stand for a changed drawing route. */
   readonly onNativeWake?: () => void;
+  /** Runs for each wake while a write waits for a terminal that has stopped reading. */
+  readonly onOutputStopped?: () => void;
   readonly signal?: AbortSignal;
   readonly columns?: number;
   readonly rows?: number;

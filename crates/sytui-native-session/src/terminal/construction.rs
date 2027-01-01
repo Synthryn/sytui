@@ -11,7 +11,8 @@ use sytui_terminal::{
 };
 
 use super::io::{
-    DirectPhysicalIo, InjectedTerminalIo, InjectedTerminalPlatform, PhysicalSessionPlatform,
+    DirectPhysicalIo, InjectedTerminalIo, InjectedTerminalPlatform, OutputWatch,
+    PhysicalSessionPlatform,
 };
 #[cfg(test)]
 use super::io::{OutputDelayHook, RestorationHook};
@@ -389,9 +390,9 @@ impl NativeTerminal {
     }
 
     /// The host has the session, so from now on writes may wait for the terminal.
-    pub(crate) fn finish_opening(&self) {
+    pub(crate) fn finish_opening(&self, watch: OutputWatch) {
         if let NativeTerminalBackend::Physical { session, .. } = &self.backend {
-            session.io().finish_opening();
+            session.io().finish_opening(watch);
         }
     }
 

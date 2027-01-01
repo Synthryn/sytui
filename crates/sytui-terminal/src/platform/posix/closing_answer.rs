@@ -3,30 +3,10 @@
 use std::os::fd::AsFd;
 use std::time::Instant;
 
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 
 const STATUS_ANSWER: &[u8] = b"\x1b[0n";
-
-/// Ctrl+C: the byte, and the key as the Kitty keyboard protocol says it.
-const INTERRUPTS: [&[u8]; 3] = [b"\x03", b"\x1b[99;5u", b"\x1b[99;5:1u"];
-
-/// Finds a Ctrl+C in what is read and dropped.
-#[derive(Debug, Default)]
-struct Interrupt {
-    found: bool,
-    /// The end of what was read, in which a key may have begun.
-    tail: Vec<u8>,
-}
-
-impl Interrupt {
-    fn read(&mut self, chunk: &[u8]) {
-        self.tail.extend_from_slice(chunk);
-        self.found |=
-            INTERRUPTS.iter().any(|key| self.tail.windows(key.len()).any(|window| window == *key));
-        let begun = INTERRUPTS.iter().map(|key| key.len()).max().unwrap_or(1) - 1;
-        self.tail.drain(..self.tail.len().saturating_sub(begun));
-    }
-}
 
 /// Watches input for the end of the closing question's answer.
 #[derive(Debug)]
@@ -92,44 +72,62 @@ impl ClosingAnswer {
     }
 }
 
-/// Read and drop input until the closing question is answered, with `owed` status answers in all
-/// or the marked pair at its end, the input ends or `deadline` passes. Tells whether a Ctrl+C was
-/// dropped.
-pub(super) fn read_until_answered(input: impl AsFd, owed: usize, deadline: Instant) -> bool {
-    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+/// Most reads of what already waits: a terminal that never stops sending must not hold the exit.
+const WAITING_READS: usize = 64;
 
+/// Read input into `unread` until the closing question is answered, with `owed` status answers in
+/// all or the marked pair at its end, the input ends or `deadline` passes.
+pub(super) fn read_until_answered(
+    input: impl AsFd,
+    owed: usize,
+    deadline: Instant,
+    unread: &mut Vec<u8>,
+) {
     let mut answer = ClosingAnswer::new(owed);
-    let mut interrupt = Interrupt::default();
-    let mut chunk = [0_u8; 1024];
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return interrupt.found;
+            return;
         }
         let timeout = Timespec {
             tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
             tv_nsec: left.subsec_nanos().into(),
         };
-        match poll(&mut [PollFd::new(&input, PollFlags::IN)], Some(&timeout)) {
-            Ok(0) => return interrupt.found,
-            Ok(_) => {}
-            Err(Errno::INTR) => continue,
-            Err(_) => return interrupt.found,
-        }
-        let read = match rustix::io::read(&input, &mut chunk) {
-            Ok(0) => return interrupt.found,
-            Ok(read) => read,
+        let before = unread.len();
+        match read_within(&input, &timeout, unread) {
+            Ok(true) => {}
             Err(Errno::INTR | Errno::AGAIN) => continue,
-            Err(_) => return interrupt.found,
-        };
+            Ok(false) | Err(_) => return,
+        }
         // To the end of the chunk: what stays unread would be typed into the shell.
-        interrupt.read(&chunk[..read]);
         let mut answered = false;
-        for &byte in &chunk[..read] {
+        for &byte in &unread[before..] {
             answered |= answer.ends_with(byte);
         }
         if answered {
-            return interrupt.found;
+            return;
         }
     }
+}
+
+/// Read the input that already waits into `unread`.
+pub(super) fn read_waiting(input: impl AsFd, unread: &mut Vec<u8>) {
+    let now = Timespec { tv_sec: 0, tv_nsec: 0 };
+    for _ in 0..WAITING_READS {
+        match read_within(&input, &now, unread) {
+            Ok(true) | Err(Errno::INTR) => {}
+            Ok(false) | Err(_) => return,
+        }
+    }
+}
+
+/// Append one chunk to `unread`; false if none came in time or the input ended.
+fn read_within(input: impl AsFd, timeout: &Timespec, unread: &mut Vec<u8>) -> Result<bool, Errno> {
+    if poll(&mut [PollFd::new(&input, PollFlags::IN)], Some(timeout))? == 0 {
+        return Ok(false);
+    }
+    let mut chunk = [0_u8; 1024];
+    let read = rustix::io::read(&input, &mut chunk)?;
+    unread.extend_from_slice(&chunk[..read]);
+    Ok(read > 0)
 }

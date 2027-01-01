@@ -62,7 +62,9 @@ exit status 1, and the receipt holds the `error`.
 The in-app exit is `useApp().exit()` from `@synthryn/sytui`; the handle's `exit()`
 does the same from outside the tree. Both are idempotent and settle
 `waitUntilExit()` once the terminal is restored. `useApp()` throws outside an
-application started with `run`. `rerender(element)` replaces the tree;
+application started with `run`. A program that changes its screen mode ends one run and starts the
+next: keys typed while the first closes reach the second if it starts within a second, and for about
+a hundredth of a second between the two the terminal is the shell's and shows what is typed. `rerender(element)` replaces the tree;
 components that stay mounted keep their state. `setKeymap(keymap)` replaces the application keymap
 without remounting (`null` removes it), `id` is `RunOptions.id` or a generated one, unique among the
 running apps, and `config` is a promise of the merged [configuration](#configuration).
@@ -583,7 +585,7 @@ writes and notifications wait. Then it takes a new window size and draws the who
 included. The call settles as `work` does, with its result or its own error. If the terminal cannot be taken
 back, it rejects with `SYTUI_APP_TERMINAL_NOT_RETURNED`, or with an `AggregateError` of both failures.
 Inside `work`, do not wait for the app: `invalidate()`, `whenIdle()`, `step()` and `run()` reject.
-Ctrl+C reaches the other
+Keys typed while the terminal is being given away reach the app once it is back. Ctrl+C reaches the other
 program and does not end the app. The call rejects with `SytuiAppError` before the app has started,
 once it is closing, while another call runs, and where there is no terminal to give: headless apps
 and Windows.
@@ -964,8 +966,15 @@ terminal stays open and go on where they stopped. Set `SYTUI_WRITE_RETRY_MS=<mil
 the run with an error instead after that long with zero bytes drained; every drained byte renews
 the wait. In split-footer mode, scrollback rows and footer heights of which the terminal took nothing
 are sent again instead; rows it took in part end the run. A closed terminal or an I/O error ends the run at once. Ctrl+C, SIGTERM and closing the
-app still end it within a few seconds while the terminal is stopped, unless the app turned the
-interrupt key off. Closing then waits half a second for the last frame and drops the rest of it, also
+app still end it within a few seconds while the terminal is stopped.
+
+Half a second after such a terminal took its last byte, your handlers get keys, pastes, mouse events
+and resizes again, in order and each once. An app that turned the interrupt key off can therefore
+end itself with `exit()` on its own Ctrl+C. Mouse events are matched with the last page that was
+written; before the first page they reach nothing. What handlers change is drawn together once the
+terminal reads again. On Windows input waits until the terminal reads.
+
+Closing such an app waits half a second for the last frame and drops the rest of it, also
 on a link that is slow but still reading. Suspending (SIGTSTP) waits up to 5 seconds for the terminal
 to read again. After that the suspend is dropped and the app keeps running; suspend again once the
 terminal reads. Resuming (SIGCONT) waits until the terminal reads again or closes. Ctrl+C and SIGTERM

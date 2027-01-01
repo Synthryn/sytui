@@ -73,6 +73,8 @@ export interface NativeSliceSchedulerOptions {
   readonly onOutputPending?: () => void | Promise<void>;
   /** Runs before each drain without a commit: a wake can stand for a changed drawing route. */
   readonly onNativeWake?: () => void;
+  /** Runs for each wake while a write waits for a terminal that has stopped reading. */
+  readonly onOutputStopped?: () => void;
   /** Routes token-bearing input to callbacks owned by the host registry. */
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Initial source preference when both native queues have work. */

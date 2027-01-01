@@ -69,6 +69,8 @@ export interface NodeTerminalHandle {
     plan: PlatformOpenPlan,
   ): NodeTerminalHandleOpenResult | Promise<NodeTerminalHandleOpenResult>;
   read(): NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>;
+  /** Told as the app begins to close: it reads no more, and what is typed is for the next one. */
+  keepInput?(): void;
   /** Told after each frame, so that the time it took does not count as handling input. */
   frameDrawn?(): void;
   /** Told as the handlers get to each event of a read, so that a slow read is not taken for a stuck one. */
@@ -97,6 +99,8 @@ export interface NodeTerminalNativeInputIngress {
     bytes: Uint8Array,
     arrivalRanges?: readonly InputArrivalRange[],
   ) => void | Promise<NodeTerminalNativeInputResult | void>;
+  /** Whether a write waits for a terminal that has stopped reading. */
+  readonly outputStopped?: () => boolean;
   /** Rust-owned parser deadline generation used to fence timeout races. */
   readonly pendingDeadline?: () => NativeInputDeadline;
   /** Advance one still-current Rust parser deadline generation. */

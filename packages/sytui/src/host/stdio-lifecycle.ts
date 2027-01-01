@@ -14,7 +14,7 @@ import type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
 } from "./host-node-contracts.ts";
-import { takeNativeInterrupt } from "./native-loader.ts";
+import { takeNativeUnreadInput } from "./native-loader.ts";
 import type { PlatformOpenPlan, PlatformTeardownPlan } from "./platform-adapter.ts";
 import { isSizeReadFailure, readSizeAgain } from "./resize-source.ts";
 import type { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
@@ -23,6 +23,7 @@ import type { StdioInputFraming } from "./stdio-framing.ts";
 import type { StdioOutputIo } from "./stdio-io.ts";
 import {
   asJobControlSignalSource,
+  concatBytes,
   describeCause,
   describeCleanupFailures,
   describeModeReport,
@@ -40,6 +41,7 @@ import type {
 import type { StdioProcessSignal } from "./stdio-signals.ts";
 import type { StdioTerminalMode } from "./stdio-mode.ts";
 import type { InterruptDecision, TerminalLoan } from "./terminal-loan.ts";
+import { holdsInterrupt, keepForNextApp, takeKeptInput, typedInput } from "./typeahead.ts";
 import type { ScreenMode } from "./screen.ts";
 
 export type StdioHandleState = "closed" | "closing" | "new" | "open";
@@ -119,8 +121,15 @@ export class StdioLifecycle {
   #outputResizeAttached = false;
   #resizeSourceAttached = false;
 
+  /** What is typed once the app closes, for the one that follows it; null before that. */
+  #forNextApp: Uint8Array[] | null = null;
+
   readonly #onData = (chunk: unknown): void => {
-    this.#framing.acceptChunk(chunk, this.#state);
+    if (this.#forNextApp === null) this.#framing.acceptChunk(chunk, this.#state);
+    // The session reads the terminal while this thread waits for it, so what it read came first.
+    else if (typeof chunk === "string" || chunk instanceof Uint8Array) {
+      this.#forNextApp.push(takeNativeUnreadInput(), Buffer.from(chunk));
+    }
     if (this.#state === "open") this.#interruptWatch?.accept(chunk);
   };
 
@@ -204,6 +213,20 @@ export class StdioLifecycle {
     }
   };
 
+  /**
+   * The app closes and handles no more input: what it has not read, and what is typed until the
+   * terminal is given back, goes to the next app on the process's own terminal.
+   */
+  keepInput(): void {
+    if (this.#forNextApp !== null || this.#state !== "open" || !this.#ownsProcessTerminal()) return;
+    if (this.#loan !== null || this.#jobControlPhase !== "active") return;
+    this.#forNextApp = [...this.#framing.takeQueuedInput()];
+  }
+
+  #ownsProcessTerminal(): boolean {
+    return this.#input === process.stdin && this.#inputIsTTY && this.#openInteractive;
+  }
+
   /** A terminal that is suspended or lent is read again when it is taken back. */
   holdInput(hold: boolean): void {
     if (hold) this.#inputFlow.hold();
@@ -246,14 +269,14 @@ export class StdioLifecycle {
     const loan: ActiveLoan = { hooks, interrupts: null };
     this.#loan = loan;
     let ownerSuspended = false;
-    let interrupted = false;
+    let typed: Uint8Array = new Uint8Array();
     try {
       const failed = this.#giveBackModes();
       if (failed !== null) throw new Error(failed);
       ownerSuspended = true;
       hooks.suspend();
       // Typed before the terminal was lent, so it is the app's.
-      interrupted = takeNativeInterrupt();
+      typed = typedInput(takeNativeUnreadInput());
       lendStderr();
       this.#listenForInterrupts(false);
     } catch (cause: unknown) {
@@ -268,7 +291,7 @@ export class StdioLifecycle {
     }
     // A paused stdin stops reading one turn later.
     await new Promise<void>((resolve) => void startImmediate(resolve));
-    const keepsInterrupt = interrupted && !hooks.interrupt();
+    const ends = holdsInterrupt(typed) && hooks.interrupt();
     let returned: boolean | undefined;
     return Object.freeze({
       run: async <Result>(work: () => Promise<Result> | Result): Promise<Result> =>
@@ -277,7 +300,7 @@ export class StdioLifecycle {
         if (returned !== undefined) return returned;
         returned = false;
         returned = this.#endLoan(loan);
-        if (returned && keepsInterrupt) this.#onData(Uint8Array.of(0x03));
+        if (returned && !ends && typed.byteLength > 0) this.#onData(typed);
         return returned;
       },
     });
@@ -437,6 +460,8 @@ export class StdioLifecycle {
       if (this.#framing.queueFailure !== null) throw new Error(this.#framing.queueFailure);
       this.#holdStderr();
       this.#state = "open";
+      const typed = this.#ownsProcessTerminal() ? takeKeptInput() : null;
+      if (typed !== null) this.#onData(typed);
       return Object.freeze({ outcome: "opened" });
     } catch (cause: unknown) {
       const failures: CleanupFailure[] = [];
@@ -514,6 +539,9 @@ export class StdioLifecycle {
     this.#state = "closed";
     if (result.outcome === "closed") this.#closeResult = result;
     this.#framing.close();
+    if (this.#forNextApp !== null) {
+      keepForNextApp(concatBytes([...this.#forNextApp, takeNativeUnreadInput()]));
+    }
     this.#interruptWatch?.close();
     return result;
   }

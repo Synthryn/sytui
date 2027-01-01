@@ -84,6 +84,11 @@ export class NodeTerminalHost {
     return this.#runtime.reader.nativeInputRouting;
   }
 
+  /** The app closes: see {@link NodeTerminalHandle.keepInput}. */
+  keepInput(): void {
+    this.#runtime.handle.keepInput?.();
+  }
+
   frameDrawn(): void {
     this.#runtime.handle.frameDrawn?.();
   }
