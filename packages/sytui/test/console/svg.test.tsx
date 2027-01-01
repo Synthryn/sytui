@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { onlyDraws } from "../../src/console/client-svg.ts";
-import { readPage } from "../../src/console/elements-tree.ts";
+import { readPage, type Page } from "../../src/console/elements-tree.ts";
+import { readCells, type ScreenCells } from "../../src/console/screen-cells.ts";
 import { screenRecord } from "../../src/console/screen.ts";
 import { screenSvg } from "../../src/console/svg.ts";
 import { CONSOLE_LIMITS } from "../../src/console/schema.ts";
@@ -26,13 +27,13 @@ const flat = (elements: readonly XmlElement[]) =>
 const texts = (elements: readonly XmlElement[]): string[] =>
   elements.filter(({ name }) => name === "text").map(({ text }) => text);
 
-/** The picture as it is where the terminal draws graphics. */
-function onGraphics(app: WatchedApp): string {
+/** The page as it is where the terminal draws graphics. */
+function graphicsPage(app: WatchedApp): Page {
   const view = app.view();
   const session = view.session();
   const observed = session?.terminalObservation?.() ?? null;
   if (session === null || observed === null) throw new Error("the session is open");
-  const page = readPage(
+  return readPage(
     {
       ...view,
       session: () => ({
@@ -45,8 +46,24 @@ function onGraphics(app: WatchedApp): string {
     app.commit(),
     null,
   );
-  return screenRecord(page, true)?.svg ?? "";
 }
+
+const onGraphics = (app: WatchedApp): string => screenRecord(graphicsPage(app), true)?.svg ?? "";
+
+/** The screen with the first `count` cells on a ground of #ffcc00, as the engine packs it. */
+function selected(page: Page, count: number): ScreenCells {
+  const screen = readCells(page);
+  if (screen === null) throw new Error("the frame is held");
+  const styleId = String((1n << 63n) | (((1n << 24n) | 0xffcc00n) << 33n));
+  const cells = screen.cells.map((cell, index) => (index < count ? { ...cell, styleId } : cell));
+  return { ...screen, cells };
+}
+
+/** The colours of the boxes of a picture, the lowest first. */
+const groundsOf = (svg: string): readonly string[] =>
+  parseXml(svg).flatMap(({ name, attributes }) =>
+    name === "rect" ? [attributes.get("fill") ?? ""] : [],
+  );
 
 const RED_DOT = Buffer.from(encodePng(1, 1, Uint8Array.of(255, 0, 0))).toString("base64");
 
@@ -201,6 +218,35 @@ describe("the picture of the screen", () => {
     });
     // The second text has no ground to draw.
     expect(boxes.filter((box) => "opacity" in box)).toHaveLength(1);
+  });
+
+  it("draws a box over the ground around it, and selected text over the box", async () => {
+    const app = await open(
+      <div className="h-full w-full bg-[#101010]">
+        <p className="h-4 w-16 rounded-full bg-[#123456]">selected</p>
+      </div>,
+    );
+    const page = graphicsPage(app);
+    const fills = groundsOf(screenSvg(page, selected(page, 4)));
+    // The first is the picture's own ground; the cells around the box have a colour of a palette.
+    expect(fills.slice(1).filter((fill, index, all) => fill !== all[index - 1])).toEqual([
+      "rgb(0,95,95)",
+      "rgb(18,18,18)",
+      "#101010",
+      "#123456",
+      "#ffcc00",
+    ]);
+  });
+
+  it("draws the box on top last, wherever it stands in the page", async () => {
+    const app = await open(
+      <div className="relative h-full w-full">
+        <div className="absolute top-0 left-0 z-10 h-4 w-8 bg-[#aa0000]">top</div>
+        <div className="h-4 w-16 bg-[#00aa00]">below</div>
+      </div>,
+    );
+    const boxes = flat(parseXml(onGraphics(app))).filter(({ name }) => name === "rect");
+    expect(boxes.at(-1)).toMatchObject({ fill: "#aa0000" });
   });
 
   it("keeps the letters of a proportional font together", async () => {

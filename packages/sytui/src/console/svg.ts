@@ -2,8 +2,8 @@ import { shownRect } from "./elements-clip.ts";
 import type { Page, PageElement } from "./elements-tree.ts";
 import { CONSOLE_LIMITS } from "./schema.ts";
 import type { ScreenCells, ScreenGlyph } from "./screen-cells.ts";
-import { boxes } from "./svg-boxes.ts";
-import { styleReader, type CellStyle } from "./svg-style.ts";
+import { boxes, NO_BOXES } from "./svg-boxes.ts";
+import { apart, styleReader, type CellStyle } from "./svg-style.ts";
 import { escapeXml, INK, scaled, tag, type Cell } from "./svg-tag.ts";
 
 /** The size of a cell where the terminal has not told it. */
@@ -18,11 +18,12 @@ export function cellOf({ commit }: Pick<Page, "commit">): Cell | null {
   return box === undefined ? null : { width: box.cellWidth, height: box.cellHeight };
 }
 
-/** The coloured ground, one box for cells of one colour side by side. */
+/** The coloured ground of the `wanted` colours, one box for cells of one colour side by side. */
 function grounds(
   { columns, rows, cells }: ScreenCells,
   styleOf: (styleId: string) => CellStyle,
   cell: Cell,
+  wanted: (color: string) => boolean,
 ): string {
   const parts: string[] = [];
   for (let row = 0; row < rows; row += 1) {
@@ -32,7 +33,7 @@ function grounds(
       const own = column === columns ? undefined : cells[row * columns + column];
       const next = own === undefined ? null : styleOf(own.styleId).background;
       if (next === color && column < columns) continue;
-      if (color !== null) {
+      if (color !== null && wanted(color)) {
         const attributes = {
           x: start * cell.width,
           y: row * cell.height,
@@ -47,6 +48,24 @@ function grounds(
     }
   }
   return parts.join("");
+}
+
+/** As far apart are a colour and what a palette of 256 has for it. */
+const PALETTE_STEP = 64;
+
+/** Whether a colour of a cell is one of `fills`, each colour looked up once. */
+function isOneOf(fills: ReadonlySet<string>): (color: string) => boolean {
+  const known = new Map<string, boolean>();
+  return (color) => {
+    let found = known.get(color);
+    if (found === undefined) {
+      found =
+        fills.has(color) ||
+        (!color.startsWith("#") && [...fills].some((fill) => apart(fill, color) < PALETTE_STEP));
+      known.set(color, found);
+    }
+    return found;
+  };
 }
 
 /** Letters every font has, in one cell or, in a proportional font, several in one. */
@@ -201,13 +220,19 @@ const fits = (svg: string, more = 0): boolean =>
 export function screenSvg(page: Page, screen: ScreenCells): string {
   const cell = cellOf(page) ?? USUAL_CELL;
   const styleOf = styleReader();
-  const ground = grounds(screen, styleOf, cell);
   const text = pieces(screen.glyphs)
     .map((run) => textOf(run, styleOf(run.styleId), cell))
     .join("");
   // On the other route the picture is drawn in the cells already.
   const graphics = page.view.session()?.terminalObservation?.()?.paintedBackend === "kitty";
-  const under = (graphics ? boxes(page, cell) : "") + ground;
+  const { svg: drawn, fills } = graphics ? boxes(page, cell) : NO_BOXES;
+  const covered = isOneOf(fills);
+  // A cell that only a part of a box lies on keeps the colour around it, which goes under the box.
+  // Another colour, as that of selected text, is drawn over the boxes.
+  const under =
+    grounds(screen, styleOf, cell, covered) +
+    drawn +
+    grounds(screen, styleOf, cell, (color) => !covered(color));
   const draw = (addressOf: Address, note: string): string =>
     picture(
       page,

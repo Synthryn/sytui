@@ -19,6 +19,7 @@ import {
 } from "./overlay-record.ts";
 import type { Inspected, OverlayStore } from "./overlay-store.ts";
 import type { ConsoleBox, ElementClass } from "./schema.ts";
+import { apart } from "./svg-style.ts";
 
 /** What is shown, and who is told when it changes. */
 type Shown = Pick<OverlayStore, "subscribe" | "snapshot">;
@@ -120,17 +121,6 @@ export function panelLayout(inspected: Inspected): PanelLayout {
     room,
     most: Math.max(0, lines - room),
   };
-}
-
-/** Of `#rrggbb`, or of `rgb(r,g,b)` as a colour of the terminal's palette is told. */
-const channels = (color: string): readonly number[] =>
-  color.startsWith("#")
-    ? [1, 3, 5].map((from) => Number.parseInt(color.slice(from, from + 2), 16))
-    : (color.match(/\d+/gu) ?? []).map(Number);
-
-function isAlike(one: string, other: string): boolean {
-  const against = channels(other);
-  return Math.hypot(...channels(one).map((value, index) => value - (against[index] ?? 0))) < ALIKE;
 }
 
 const text = (value: string, style?: object, className = "truncate"): ReactElement =>
@@ -350,7 +340,7 @@ function Overlay({ store, own }: { readonly store: Shown; readonly own: OwnRoots
   const inspected = useSyncExternalStore(store.subscribe, store.snapshot);
   if (inspected === null) return null;
   const { box, shown, visibility } = inspected.record;
-  const color = inspected.grounds.some((ground) => isAlike(ground, MARK)) ? OTHER_MARK : MARK;
+  const color = inspected.grounds.some((ground) => apart(ground, MARK) < ALIKE) ? OTHER_MARK : MARK;
   return createElement(
     Fragment,
     null,

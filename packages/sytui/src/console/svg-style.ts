@@ -11,6 +11,18 @@ export interface CellStyle {
   readonly struck: boolean;
 }
 
+/** Of `#rrggbb`, or of `rgb(r,g,b)` as a colour of the terminal's palette is told. */
+const channels = (color: string): readonly number[] =>
+  color.startsWith("#")
+    ? [1, 3, 5].map((from) => Number.parseInt(color.slice(from, from + 2), 16))
+    : (color.match(/\d+/gu) ?? []).map(Number);
+
+/** How far two colours lie from each other in red, green and blue. */
+export function apart(one: string, other: string): number {
+  const against = channels(other);
+  return Math.hypot(...channels(one).map((value, index) => value - (against[index] ?? 0)));
+}
+
 const PLAIN: CellStyle = {
   foreground: null,
   background: null,
