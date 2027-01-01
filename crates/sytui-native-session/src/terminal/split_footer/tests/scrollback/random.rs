@@ -531,6 +531,15 @@ fn lines_laid_out_again_do_not_put_a_footer_at_the_foot() {
     }
 }
 
+/// A frame read by a narrower Kitty wraps its rows over those of the footer before it. None of their text stays
+/// behind: a wider one would join it, and the way up would lead to a printed line.
+#[test]
+fn a_frame_wrapped_over_an_older_one_leaves_none_of_it() {
+    for seed in [13637, 11074] {
+        finish(Run { late_widths: true, ..Run::new(Emulated::Kitty, seed) });
+    }
+}
+
 /// The sizes of a dragged window and the writes between them follow each other within a moment.
 #[test]
 fn a_dragged_window_loses_no_line() {

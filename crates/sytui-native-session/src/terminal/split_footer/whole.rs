@@ -99,6 +99,11 @@ impl Text<'_> {
         }
         while self.at.row < to.row {
             self.end_row();
+            if self.keeps {
+                // On a narrower screen it goes on over rows that have not been erased yet. At the edge this
+                // erases nothing in Kitty.
+                self.out.extend_from_slice(b"\x1b[K");
+            }
             let row = usize::from(self.at.row);
             let least = self.columns / MOST_NARROWED;
             let fits = self.over.get(row).is_some_and(|old| {
