@@ -681,6 +681,7 @@ fn a_full_queue_takes_the_route_that_the_next_frame_names() {
     let session = NativeSession::with_event_limit_and_render_hook(1, Arc::clone(&hook));
     session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
     hook.entered.wait();
+    session.state.lock().expect("session state").maximum_pending_work_bytes = 1;
 
     // The first one fills the queue.
     let bound = ["host-2", "host-3"].map(|generation| {

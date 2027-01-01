@@ -502,7 +502,7 @@ function takeBackAfterStop(
   request: Pick<PublicAppAssemblyRequest<unknown>, "interactionLifecycle" | "jobControlOptions">,
   repaint: () => void,
 ): void {
-  onContinue(request.jobControlOptions, request.interactionLifecycle.signal, () => {
+  const takeBack = (): void => {
     try {
       if (!reclaimNativeConsole()) return;
     } catch (cause: unknown) {
@@ -512,7 +512,11 @@ function takeBackAfterStop(
     }
     readSizeAgain(process.stdout);
     repaint();
-  });
+  };
+  onContinue(request.jobControlOptions, request.interactionLifecycle.signal, takeBack);
+  // The terminal is the app's since the session exists: it may have been stopped and continued
+  // before anything listened.
+  takeBack();
 }
 
 function leaseNativeSession<State>(
