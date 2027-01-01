@@ -1,40 +1,25 @@
 import { shownRect } from "./elements-clip.ts";
 import { pixelsOf } from "./elements.ts";
-import type { Page, PageElement } from "./elements-tree.ts";
-import { PageStyles } from "./styles.ts";
-import type { Resolved } from "./styles-cascade.ts";
-import { scaled, tag, type Cell } from "./svg-tag.ts";
+import type { Page } from "./elements-tree.ts";
+import { computedOf, type Computed } from "./styles-computed.ts";
+import { INK, scaled, tag, type Cell } from "./svg-tag.ts";
 
-type Styles = ReadonlyMap<string, Resolved>;
+/** CSS pixels to the height of a cell. */
+const CELL_PIXELS = 16;
 
-/** A line whose colour is not known. */
-const LINE = "#808080";
-const COLOR =
-  /^(?:#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})|(?:rgba?|hsla?|oklab|oklch)\([\d\s.,%/a-z-]+\)|black|white)$/iu;
-const VARIABLE = /^var\((--[\w-]+)\)$/u;
-
-/** A colour a picture can name, with the theme's own value for a theme colour; null without one. */
-function colorOf(page: Page, { instance }: PageElement, styles: Styles, name: string) {
-  let value = styles.get(name)?.value.trim() ?? "";
-  const variable = VARIABLE.exec(value)?.[1];
-  if (variable !== undefined) {
-    const defaults = page.view.direct
-      .classRecords(instance.handle.node)
-      .flatMap(({ customPropertyDefaults }) => customPropertyDefaults);
-    value = defaults.find((one) => one.name === variable)?.value.trim() ?? "";
-  }
-  return COLOR.test(value) ? value : null;
+/** A colour of the element; null where it has none or the terminal decides. */
+function colorOf(used: Computed, property: string): string | null {
+  const color = used(property);
+  return color?.kind !== "color" || /^#.{6}00$/u.test(color.text) ? null : color.text;
 }
 
-function hasBorder(styles: Styles): boolean {
-  const width = Number.parseFloat(styles.get("border-top-width")?.value ?? "0");
-  return width > 0 && !/^(?:none|hidden)$/u.test(styles.get("border-top-style")?.value ?? "none");
-}
+const hasBorder = (used: Computed): boolean =>
+  !["none", "hidden"].includes(used("border-top-style")?.text ?? "none");
 
-function roundingOf(styles: Styles, height: number): number | null {
-  const value = styles.get("border-top-left-radius")?.value ?? "0";
-  if (/^0(?:px|rem)?$/u.test(value)) return null;
-  return /infinity|9999/u.test(value) ? height / 2 : Math.min(4, height / 2);
+function roundingOf(used: Computed, cell: Cell, height: number): number | null {
+  const radius = used("border-top-left-radius");
+  if (radius?.kind !== "length" || radius.pixels === null || radius.pixels <= 0) return null;
+  return Math.min((radius.pixels * cell.height) / CELL_PIXELS, height / 2);
 }
 
 /**
@@ -42,15 +27,19 @@ function roundingOf(styles: Styles, height: number): number | null {
  * graphics: the cells then hold none of them.
  */
 export function boxes(page: Page, cell: Cell): string {
-  const all = new PageStyles(page);
+  const opacities = new Map<string, number>();
   const parts: string[] = [];
   for (const element of page.elements) {
     const { placement, instance, id } = element;
     const shown = shownRect(placement);
-    const styles = shown === null ? null : all.of(instance);
-    if (shown === null || styles === null) continue;
-    const ground = colorOf(page, element, styles, "background-color");
-    const border = hasBorder(styles);
+    if (shown === null) continue;
+    const used = computedOf(page, instance);
+    const own = used("opacity");
+    const around = opacities.get(element.parent?.id ?? "") ?? 1;
+    const opacity = around * (own?.kind === "number" ? own.number : 1);
+    opacities.set(id, opacity);
+    const ground = colorOf(used, "background-color");
+    const border = hasBorder(used);
     if (ground === null && !border) continue;
     const { rect } = placement;
     const exact = page.view.pixelLayout ? pixelsOf(placement) : null;
@@ -68,9 +57,10 @@ export function boxes(page: Page, cell: Cell): string {
       y: box.y + inset,
       width: Math.max(0, box.width - 2 * inset),
       height: Math.max(0, box.height - 2 * inset),
-      rx: roundingOf(styles, box.height),
+      rx: roundingOf(used, cell, box.height),
       fill: ground ?? "none",
-      stroke: border ? (colorOf(page, element, styles, "border-top-color") ?? LINE) : null,
+      stroke: border ? (colorOf(used, "border-top-color") ?? INK) : null,
+      opacity: opacity === 1 ? null : opacity,
       "clip-path": isWhole ? null : `url(#${clip})`,
     };
     parts.push(`${tag("rect", attributes)}/>`);

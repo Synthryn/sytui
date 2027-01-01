@@ -1,3 +1,6 @@
+/** What stands for the terminal's own colour of text and lines. */
+export const INK = "#ffffff";
+
 /** Text as XML may hold it, also between quotes. */
 export function escapeXml(text: string): string {
   return text

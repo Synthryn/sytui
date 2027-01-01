@@ -4,14 +4,13 @@ import { CONSOLE_LIMITS } from "./schema.ts";
 import type { ScreenCells, ScreenGlyph } from "./screen-cells.ts";
 import { boxes } from "./svg-boxes.ts";
 import { styleReader, type CellStyle } from "./svg-style.ts";
-import { escapeXml, scaled, tag, type Cell } from "./svg-tag.ts";
+import { escapeXml, INK, scaled, tag, type Cell } from "./svg-tag.ts";
 
 /** The size of a cell where the terminal has not told it. */
 const USUAL_CELL = { width: 8, height: 16 };
 /** Room for the text rows and the other fields of the same answer. */
 const RESERVED_BYTES = 262_144;
 const GROUND = "#000000";
-const INK = "#ffffff";
 
 /** The size of a cell in pixels, as the last frame was laid out. */
 export function cellOf({ commit }: Pick<Page, "commit">): Cell | null {

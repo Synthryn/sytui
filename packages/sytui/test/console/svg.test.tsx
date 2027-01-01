@@ -5,7 +5,9 @@ import { readPage } from "../../src/console/elements-tree.ts";
 import { screenRecord } from "../../src/console/screen.ts";
 import { screenSvg } from "../../src/console/svg.ts";
 import { CONSOLE_LIMITS } from "../../src/console/schema.ts";
-import { Image } from "../../src/index.ts";
+import { readNativeComputedStyle } from "../../src/host/native-computed-style.ts";
+import type { NativeInputTarget } from "../../src/host/native-public-types.ts";
+import { Image, ThemeProvider } from "../../src/index.ts";
 import { encodePng } from "../../src/components/shared/png.ts";
 import { closeApps, open, type WatchedApp } from "./page-app.tsx";
 import { parseXml, type XmlElement } from "./parse-xml.ts";
@@ -36,6 +38,8 @@ function onGraphics(app: WatchedApp): string {
       session: () => ({
         ...session,
         terminalObservation: () => ({ ...observed, paintedBackend: "kitty" as const }),
+        readComputedStyle: (node: NativeInputTarget) =>
+          readNativeComputedStyle(session, node) ?? {},
       }),
     },
     app.commit(),
@@ -158,7 +162,7 @@ describe("the picture of the screen", () => {
   it("has the frame and the ground of a box that is no longer in the cells", async () => {
     const app = await open(
       <div className="h-8 overflow-hidden">
-        <p className="h-12 w-16 rounded border bg-red-500">text</p>
+        <p className="h-12 w-16 rounded-[4px] border bg-[#fb2c36]">text</p>
       </div>,
     );
     const svg = onGraphics(app);
@@ -170,11 +174,33 @@ describe("the picture of the screen", () => {
         width: "63",
         height: "47",
         rx: "4",
-        fill: expect.stringMatching(/^(?:oklch\(|#)/u) as unknown,
-        stroke: "#808080",
+        fill: "#fb2c36",
+        // The terminal's own colour.
+        stroke: "#ffffff",
         "clip-path": expect.stringMatching(/^url\(#box-\d+\)$/u) as unknown,
       }),
     );
+  });
+
+  it("has the colours of the theme around a box, and a faded box faded", async () => {
+    const app = await open(
+      <ThemeProvider theme={{ "--color-primary": "#123456", "--color-border": "#654321" }}>
+        <div className="opacity-50">
+          <p className="w-16 rounded-full border border-border bg-primary">text</p>
+          <p className="w-8 bg-transparent">none</p>
+        </div>
+      </ThemeProvider>,
+    );
+    const boxes = flat(parseXml(onGraphics(app))).filter(({ name }) => name === "rect");
+    expect(boxes[1]).toMatchObject({
+      fill: "#123456",
+      stroke: "#654321",
+      opacity: "0.5",
+      height: "47",
+      rx: "24",
+    });
+    // The second text has no ground to draw.
+    expect(boxes.filter((box) => "opacity" in box)).toHaveLength(1);
   });
 
   it("keeps the letters of a proportional font together", async () => {
