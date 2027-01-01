@@ -61,6 +61,13 @@ struct FrameOutcome {
     costs: NativeWorkerCompletionReceipt,
 }
 
+fn fail_publication(guard: &mut SessionState, reporter: CommitReporter<'_>, error: BindingError) {
+    guard.worker_failure = Some(error);
+    finish_in_flight(guard, true, reporter.resident_bytes, false);
+    guard.in_flight_work = None;
+    reporter.signal.notify_all();
+}
+
 impl CommitExecution<'_> {
     /// `None` after the failure was published to every waiter.
     pub(super) fn write_output(
@@ -178,6 +185,7 @@ impl CommitExecution<'_> {
                 context: Arc::clone(&plan.applied_context),
                 context_allocated_bytes: plan.context_allocated_bytes,
                 hit_test: self.hit_test,
+                shown: self.frame.composite().clone(),
                 applied,
                 applied_resident_bytes: self.applied_resident_bytes,
                 observable_text_bytes: self.observable_text_bytes,
@@ -190,11 +198,7 @@ impl CommitExecution<'_> {
                 &plan.applied_context,
                 &self.frame,
             ) {
-                guard.worker_failure = Some(error);
-                finish_in_flight(&mut guard, true, reporter.resident_bytes, false);
-                guard.in_flight_work = None;
-                reporter.signal.notify_all();
-                return;
+                return fail_publication(&mut guard, reporter, error);
             }
         }
         guard.motion_hold = runtime.terminal.motion_hold();

@@ -225,6 +225,14 @@ impl TerminalPlatform for InjectedTerminalPlatform {
     }
 }
 
+/// How long a terminal takes nothing at all before it counts as stopped. One that is only slow
+/// takes a part of a frame far more often.
+const STOPPED_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Told `true` again and again while a write waits for a terminal that has stopped reading, and
+/// `false` once it reads again. Runs on the thread that writes.
+pub(crate) type OutputWatch = Box<dyn FnMut(bool) + Send>;
+
 // Frame writes use a separate descriptor so a stalled write cannot hold the
 // platform adapter's mode/restoration mutex.
 pub(super) struct DirectPhysicalIo {
@@ -237,6 +245,9 @@ pub(super) struct DirectPhysicalIo {
     held_begun: bool,
     /// The terminal has taken a byte.
     reached: bool,
+    /// How long the terminal has taken nothing of the write under way.
+    stopped_for: std::time::Duration,
+    watch: Mutex<Option<OutputWatch>>,
     #[cfg(test)]
     output_delay_hook: Arc<Mutex<Option<Arc<OutputDelayHook>>>>,
 }
@@ -260,21 +271,49 @@ impl DirectPhysicalIo {
             held: VecDeque::new(),
             held_begun: false,
             reached: false,
+            stopped_for: std::time::Duration::ZERO,
+            watch: Mutex::new(None),
             #[cfg(test)]
             output_delay_hook: Arc::new(Mutex::new(None)),
         })
     }
 
-    /// From now on a full terminal refuses writes, and the caller waits for it.
-    pub(super) fn finish_opening(&self) {
+    /// From now on a full terminal refuses writes, and the caller waits for it. `watch` is told
+    /// when it has stopped reading.
+    pub(super) fn finish_opening(&self, watch: OutputWatch) {
         self.opening.store(false, Ordering::Release);
+        *crate::lock::lock(&self.watch) = Some(watch);
+    }
+
+    /// The terminal refused a write for `waited` more.
+    fn note_refusal(&mut self, waited: std::time::Duration) {
+        self.stopped_for = self.stopped_for.saturating_add(waited);
+        if self.stopped_for >= STOPPED_AFTER {
+            self.tell_watch(true);
+        }
+    }
+
+    fn note_progress(&mut self) {
+        let waited = std::mem::take(&mut self.stopped_for);
+        if waited >= STOPPED_AFTER {
+            self.tell_watch(false);
+        }
+    }
+
+    fn tell_watch(&mut self, stopped: bool) {
+        if let Some(watch) = crate::lock::lock(&self.watch).as_mut() {
+            watch(stopped);
+        }
     }
 
     fn send(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         #[cfg(test)]
         self.wait_for_output_release(bytes)?;
         let sent = self.output.write(bytes).map_err(|error| terminal_io_error(&error))?;
-        self.reached |= sent > 0;
+        if sent > 0 {
+            self.reached = true;
+            self.note_progress();
+        }
         Ok(sent)
     }
 
@@ -482,6 +521,7 @@ impl TerminalIo for DirectPhysicalIo {
     fn wait_writable(&mut self, timeout: std::time::Duration) -> bool {
         use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
+        let waited = timeout;
         let timeout = Timespec {
             tv_sec: i64::try_from(timeout.as_secs()).unwrap_or(i64::MAX),
             tv_nsec: timeout.subsec_nanos().into(),
@@ -490,6 +530,10 @@ impl TerminalIo for DirectPhysicalIo {
         // A descriptor poll cannot watch, an interrupted wait, and any other failure fall back
         // to the caller's fixed pause; a hang-up is left for the next write to report.
         match poll(&mut descriptors, Some(&timeout)) {
+            Ok(0) => {
+                self.note_refusal(waited);
+                true
+            }
             Ok(_) => !descriptors[0].revents().contains(PollFlags::NVAL),
             Err(_) => false,
         }

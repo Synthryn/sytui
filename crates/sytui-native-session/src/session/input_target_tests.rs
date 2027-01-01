@@ -176,6 +176,7 @@ fn pending_event(engine: &Engine, mut event: SemanticEvent) -> PendingInput {
         target,
         hit_test: None,
         off_view: false,
+        handed_on: false,
         admission_id: sequence,
         transaction: 1,
         context: std::sync::Arc::new(CommitContext::default()),
