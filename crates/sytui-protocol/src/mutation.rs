@@ -4,6 +4,7 @@ mod decode_value;
 mod decoding;
 mod encoding;
 mod model;
+#[cfg(feature = "unsent-mutations")]
 mod paint_value;
 mod programs;
 #[cfg(feature = "unsent-mutations")]

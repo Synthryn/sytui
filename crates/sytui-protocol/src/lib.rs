@@ -42,11 +42,13 @@ pub use error::{
     RevisionError, ValueError, ValueKind,
 };
 pub use event::{
-    CommandOutcome, DiagnosticSeverity, EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_COMMAND,
-    EVENT_TAG_DIAGNOSTIC, EVENT_TAG_FOCUS, EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE, EVENT_TAG_POINTER,
-    EVENT_TAG_RESIZE, EventBatch, EventKind, KeyPhase, LifecycleOutcome, MAX_POINTER_COORDINATE,
-    MAX_POINTER_DELTA, Modifiers, PointerButton, PointerPhase, SemanticEvent,
+    CommandOutcome, EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_COMMAND, EVENT_TAG_DIAGNOSTIC,
+    EVENT_TAG_FOCUS, EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE, EVENT_TAG_POINTER, EVENT_TAG_RESIZE,
+    EventBatch, EventKind, KeyPhase, MAX_POINTER_COORDINATE, MAX_POINTER_DELTA, Modifiers,
+    PointerButton, PointerPhase, SemanticEvent,
 };
+#[cfg(feature = "unsent-mutations")]
+pub use event::{DiagnosticSeverity, LifecycleOutcome};
 pub use mutation::{
     MAX_PROGRAM_OPERATION_ITEMS, MAX_PROGRAM_PACKET_BYTES, MAX_THEME_SCOPE_OPERATION_VARIABLES,
     MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_ATTACH_PROGRAMS,

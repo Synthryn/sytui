@@ -83,12 +83,14 @@ fn encode_event(bytes: &mut Vec<u8>, event: &SemanticEvent) -> Result<(), Protoc
             put_text(bytes, command)?;
             bytes.push(outcome.tag());
         }
+        #[cfg(feature = "unsent-mutations")]
         SemanticEvent::Diagnostic { target, severity, code, detail, .. } => {
             put_optional_handle(bytes, *target);
             bytes.push(severity.tag());
             put_text(bytes, code)?;
             put_text(bytes, detail)?;
         }
+        #[cfg(feature = "unsent-mutations")]
         SemanticEvent::Lifecycle { session, outcome, detail, .. } => {
             put_u64(bytes, session.get());
             bytes.push(outcome.tag());

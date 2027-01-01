@@ -37,6 +37,7 @@ import { retryWhileNativeBackpressured } from "./native-backpressure.ts";
 import { feedEscapeWindowSegments } from "./native-input-parts.ts";
 import { inputArrivalRanges } from "./stdio-utils.ts";
 import { mayInterrupt } from "./interrupt-key.ts";
+import { raceWithEnd, type RaceWithEnd } from "../runtime/race-end.ts";
 
 type ReadRace =
   | Readonly<{ readonly kind: "closed" }>
@@ -69,7 +70,7 @@ export class NodeHostReader {
   readonly #session: TerminalSession;
   readonly #scheduler: NodeHostTeardownScheduler;
   readonly #teardownTimeoutMs: number;
-  readonly #readCancellation: Promise<void>;
+  readonly #untilCancelled: RaceWithEnd;
   readonly #readClock: () => number;
   readonly #state: () => NodeTerminalHostState;
   readonly #onLateIssue: (issue: NodeHostTeardownIssue) => void;
@@ -96,7 +97,7 @@ export class NodeHostReader {
     this.#session = options.session;
     this.#scheduler = options.scheduler;
     this.#teardownTimeoutMs = options.teardownTimeoutMs;
-    this.#readCancellation = options.readCancellation;
+    this.#untilCancelled = raceWithEnd(options.readCancellation);
     this.#readClock = options.readClock;
     this.#state = options.state;
     this.#onLateIssue = options.onLateIssue;
@@ -240,7 +241,7 @@ export class NodeHostReader {
     }
     const pending = this.#pendingHandleRead;
     if (pending !== null && this.handleReadFenceChanged(pending)) {
-      const settled = await Promise.race([pending.operation, this.#readCancellation]);
+      const settled = await this.#untilCancelled(pending.operation);
       if (settled === undefined) return null;
       if (this.#pendingHandleRead?.operation === pending.operation) this.#pendingHandleRead = null;
       return this.beginHandleRead();
@@ -296,12 +297,11 @@ export class NodeHostReader {
   ): Promise<ReadRace> {
     const races: Promise<ReadRace>[] = [
       operation.then((result) => Object.freeze({ kind: "read" as const, result })),
-      this.#readCancellation.then(() => Object.freeze({ kind: "closed" as const })),
     ];
     if (deadline !== null) {
       races.push(deadline.expired.then(() => Object.freeze({ kind: "deadline" as const })));
     }
-    return Promise.race(races);
+    return (await this.#untilCancelled(...races)) ?? Object.freeze({ kind: "closed" as const });
   }
 
   private async consumeHandleRead(

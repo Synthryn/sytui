@@ -65,6 +65,7 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
             "warnings",
           ],
         ],
+        [command, ["clippy", "-p", "sytui-napi", "--locked", "--", "-D", "warnings"]],
         [command, ["test", "--workspace", "--all-features", "--locked", "--no-run"]],
         [command, ["metadata", "--no-deps", "--format-version", "1", "--locked"]],
         [command, [...TEST_WORKSPACE, "--lib"]],
@@ -110,7 +111,7 @@ void test("local Rust test threads: literal opt-in caps every command", () => {
     });
 
     assert.equal(status, 0);
-    assert.equal(calls.length, 8);
+    assert.equal(calls.length, 9);
     assert.equal(
       calls.every(
         ({ actualCommand, options }) =>
@@ -149,7 +150,7 @@ void test("local Rust test threads: non-literal opt-in preserves inherited threa
     });
 
     assert.equal(status, 0);
-    assert.equal(calls.length, 8);
+    assert.equal(calls.length, 9);
     assert.equal(
       calls.every(
         ({ actualCommand, options }) =>
@@ -189,7 +190,7 @@ void test("local Rust test threads: absent threads remain absent by default", ()
     });
 
     assert.equal(status, 0);
-    assert.equal(calls.length, 8);
+    assert.equal(calls.length, 9);
     assert.equal(
       calls.every(
         ({ actualCommand, options }) =>
@@ -215,7 +216,7 @@ const verbs = (scope) => {
 };
 
 void test("scope selects the static checks or the test checks", () => {
-  assert.deepEqual(verbs("static"), ["fmt", "clippy"]);
+  assert.deepEqual(verbs("static"), ["fmt", "clippy", "clippy"]);
   assert.deepEqual(verbs("tests").slice(0, 2), ["test", "metadata"]);
   assert.ok(!verbs("tests").includes("clippy"));
   assert.deepEqual(verbs("build"), ["test"]);
@@ -279,7 +280,7 @@ void test("CI development limits override resource settings without changing fla
     }),
     0,
   );
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 9);
   for (const { options } of calls) {
     assert.equal(options.env.CARGO_PROFILE_DEV_DEBUG, "0");
     assert.equal(options.env.CARGO_PROFILE_TEST_DEBUG, "0");

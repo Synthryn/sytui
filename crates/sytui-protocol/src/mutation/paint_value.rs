@@ -1,5 +1,6 @@
 use alloc::vec::Vec;
 
+use super::model::MUTATION_TAG_SET_STYLE;
 use super::wire_read::{read_u16, read_u32, take};
 use crate::{
     CodecError, MAX_STYLE_PAINT_STOPS, ProtocolError, StyleGradientStop, StyleGradientValue,
@@ -73,6 +74,29 @@ fn read_stop(bytes: &[u8], cursor: &mut usize) -> Result<StyleGradientStop, Prot
     StyleGradientStop::new(read_u16(bytes, cursor)?, read_color(bytes, cursor)?)
 }
 
+/// Validate the gradient or shadow of value kind `kind`, which only `SetStyle` may carry.
+///
+/// Returns the bytes the queue and the wire charge for it, as `scan_property_value` reports them.
+pub(super) fn scan(
+    bytes: &[u8],
+    cursor: &mut usize,
+    tag: u8,
+    kind: u8,
+) -> Result<(usize, usize, usize, usize), ProtocolError> {
+    if tag != MUTATION_TAG_SET_STYLE {
+        return Err(CodecError::InvalidOperation { tag }.into());
+    }
+    // The kind byte, read already, is part of the value's wire size.
+    let start = *cursor - 1;
+    let rich_bytes = if kind == 4 {
+        scan_gradient(bytes, cursor)?
+    } else {
+        read_shadow(bytes, cursor)?;
+        0
+    };
+    Ok((0, 0, rich_bytes, *cursor - start))
+}
+
 pub(super) fn gradient_size(value: Option<&StyleGradientValue>) -> usize {
     1 + value.map_or(0, |gradient| {
         2 + gradient.stops().iter().map(|stop| 2 + color_size(stop.color())).sum::<usize>()
@@ -98,7 +122,7 @@ pub(super) fn put_gradient(
 }
 
 /// Validate all stops before the batch decoder may allocate their storage.
-pub(super) fn scan_gradient(bytes: &[u8], cursor: &mut usize) -> Result<usize, ProtocolError> {
+fn scan_gradient(bytes: &[u8], cursor: &mut usize) -> Result<usize, ProtocolError> {
     if !read_present(bytes, cursor)? {
         return Ok(0);
     }

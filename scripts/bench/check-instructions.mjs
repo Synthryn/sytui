@@ -5,13 +5,13 @@
  * half a percent is a change in the work done. Linux only. `--write` records the current figures;
  * they hold for the architecture and toolchain that measured them.
  */
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { parseArgs, promisify } from "node:util";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const RECORDED = fileURLToPath(new URL("instructions.json", import.meta.url));
@@ -58,23 +58,21 @@ export function instructionReport(arch, measured, recorded) {
   return [...differences, "if the change is meant, accept it with --write"];
 }
 
-function run(command, args) {
-  const result = spawnSync(command, args, {
+const execute = promisify(execFile);
+
+/** Runs a command to its end; its failure carries what it wrote to stderr. */
+async function run(command, args) {
+  const { stdout } = await execute(command, args, {
     cwd: ROOT,
-    encoding: "utf8",
     env: { ...process.env, CARGO_INCREMENTAL: "0" },
     maxBuffer: 64 * 1024 * 1024,
   });
-  if (result.status !== 0)
-    throw new Error(
-      `${command} ${args.join(" ")} failed:\n${result.error?.message ?? result.stderr}`,
-    );
-  return result.stdout;
+  return stdout;
 }
 
 /** Builds the frame bench and returns its executable. */
-function benchExecutable() {
-  const messages = run("cargo", [
+async function benchExecutable() {
+  const messages = await run("cargo", [
     "bench",
     "-p",
     "sytui-engine",
@@ -96,9 +94,9 @@ function benchExecutable() {
   throw new Error("cargo built no frame_bench executable");
 }
 
-function count(executable, scenario, frames, dir) {
-  const out = join(dir, "callgrind.out");
-  run("valgrind", [
+async function count(executable, scenario, frames, dir) {
+  const out = join(dir, `${scenario}-${frames}.out`);
+  await run("valgrind", [
     "--tool=callgrind",
     `--callgrind-out-file=${out}`,
     executable,
@@ -110,24 +108,34 @@ function count(executable, scenario, frames, dir) {
   return totalInstructions(readFileSync(out, "utf8"));
 }
 
-function measure(scenarios) {
-  const executable = benchExecutable();
+/** Counts side by side, one process per core: what else runs does not change a count. */
+async function measure(scenarios) {
+  const executable = await benchExecutable();
   const dir = mkdtempSync(join(os.tmpdir(), "sytui-instructions-"));
+  const totals = new Map();
+  const waiting = scenarios.flatMap((name) => [LONG, SHORT].map((frames) => ({ name, frames })));
+  const work = async () => {
+    for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+      const total = await count(executable, next.name, next.frames, dir);
+      totals.set(`${next.name} ${next.frames}`, total);
+    }
+  };
   try {
-    return Object.fromEntries(
-      scenarios.map((name) => {
-        const work = count(executable, name, LONG, dir) - count(executable, name, SHORT, dir);
-        return [name, Math.round(work / (LONG - SHORT))];
-      }),
-    );
+    await Promise.all(Array.from({ length: os.availableParallelism() }, work));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+  return Object.fromEntries(
+    scenarios.map((name) => {
+      const frames = totals.get(`${name} ${LONG}`) - totals.get(`${name} ${SHORT}`);
+      return [name, Math.round(frames / (LONG - SHORT))];
+    }),
+  );
 }
 
-function main() {
+async function main() {
   const { values } = parseArgs({ options: { write: { type: "boolean", default: false } } });
-  const measured = measure(frameScenarios(JSON.parse(readFileSync(COUNTS, "utf8")).counts));
+  const measured = await measure(frameScenarios(JSON.parse(readFileSync(COUNTS, "utf8")).counts));
   const arch = `${process.platform}-${process.arch}`;
   if (values.write) {
     writeFileSync(RECORDED, `${JSON.stringify({ arch, instructions: measured }, null, 2)}\n`);
@@ -139,4 +147,4 @@ function main() {
   if (report.length > 0) process.exitCode = 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

@@ -3,9 +3,11 @@
 use alloc::vec::Vec;
 
 use super::validation::validate_events;
+#[cfg(feature = "unsent-mutations")]
+use crate::SessionId;
 use crate::{
     BoundedText, CallbackToken, CodecError, EventSequence, HostHandle, Limits, PointerId,
-    ProtocolError, ProtocolRevision, Revision, SessionId, ValueError, ValueKind,
+    ProtocolError, ProtocolRevision, Revision, ValueError, ValueKind,
 };
 
 /// Magic bytes reserved for a semantic event batch.
@@ -47,8 +49,10 @@ pub enum EventKind {
     /// A command and its outcome.
     Command,
     /// A diagnostic message.
+    #[cfg(feature = "unsent-mutations")]
     Diagnostic,
     /// A session lifecycle change.
+    #[cfg(feature = "unsent-mutations")]
     Lifecycle,
 }
 
@@ -62,7 +66,9 @@ impl EventKind {
             Self::Resize => EVENT_TAG_RESIZE,
             Self::Focus => EVENT_TAG_FOCUS,
             Self::Command => EVENT_TAG_COMMAND,
+            #[cfg(feature = "unsent-mutations")]
             Self::Diagnostic => EVENT_TAG_DIAGNOSTIC,
+            #[cfg(feature = "unsent-mutations")]
             Self::Lifecycle => EVENT_TAG_LIFECYCLE,
         }
     }
@@ -266,6 +272,7 @@ impl CommandOutcome {
 }
 
 /// Severity attached to a bounded diagnostic.
+#[cfg(feature = "unsent-mutations")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DiagnosticSeverity {
@@ -277,6 +284,7 @@ pub enum DiagnosticSeverity {
     Error,
 }
 
+#[cfg(feature = "unsent-mutations")]
 impl DiagnosticSeverity {
     /// The wire tag.
     #[must_use]
@@ -299,6 +307,7 @@ impl DiagnosticSeverity {
 }
 
 /// Lifecycle result that does not carry a user callback or component key.
+#[cfg(feature = "unsent-mutations")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LifecycleOutcome {
@@ -316,6 +325,7 @@ pub enum LifecycleOutcome {
     Disposed,
 }
 
+#[cfg(feature = "unsent-mutations")]
 impl LifecycleOutcome {
     /// The wire tag.
     #[must_use]
@@ -419,6 +429,7 @@ pub enum SemanticEvent {
         outcome: CommandOutcome,
     },
     /// A parser or runtime diagnostic raised as an event.
+    #[cfg(feature = "unsent-mutations")]
     Diagnostic {
         /// Position in the event stream.
         sequence: EventSequence,
@@ -432,6 +443,7 @@ pub enum SemanticEvent {
         detail: BoundedText,
     },
     /// A lifecycle change.
+    #[cfg(feature = "unsent-mutations")]
     Lifecycle {
         /// Position in the event stream.
         sequence: EventSequence,
@@ -454,7 +466,9 @@ impl SemanticEvent {
             Self::Resize { .. } => EventKind::Resize,
             Self::Focus { .. } => EventKind::Focus,
             Self::Command { .. } => EventKind::Command,
+            #[cfg(feature = "unsent-mutations")]
             Self::Diagnostic { .. } => EventKind::Diagnostic,
+            #[cfg(feature = "unsent-mutations")]
             Self::Lifecycle { .. } => EventKind::Lifecycle,
         }
     }
@@ -467,9 +481,9 @@ impl SemanticEvent {
             | Self::Pointer { sequence, .. }
             | Self::Resize { sequence, .. }
             | Self::Focus { sequence, .. }
-            | Self::Command { sequence, .. }
-            | Self::Diagnostic { sequence, .. }
-            | Self::Lifecycle { sequence, .. } => *sequence,
+            | Self::Command { sequence, .. } => *sequence,
+            #[cfg(feature = "unsent-mutations")]
+            Self::Diagnostic { sequence, .. } | Self::Lifecycle { sequence, .. } => *sequence,
         }
     }
 
@@ -501,9 +515,11 @@ impl SemanticEvent {
                     + text_size(command)
                     + 1
             }
+            #[cfg(feature = "unsent-mutations")]
             Self::Diagnostic { target, code, detail, .. } => {
                 base + option_handle_size(*target) + 1 + text_size(code) + text_size(detail)
             }
+            #[cfg(feature = "unsent-mutations")]
             Self::Lifecycle { detail, .. } => {
                 base + core::mem::size_of::<u64>() + 1 + option_text_size(detail.as_ref())
             }

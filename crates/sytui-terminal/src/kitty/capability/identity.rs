@@ -54,6 +54,10 @@ pub struct IdentityQuestions {
     /// The DECRQSS questions: whether a 24-bit colour and a wavy underline are kept, and the
     /// cursor shape in use, so that leaving can put it back.
     pub settings: bool,
+    /// The terminal is tmux, which answers none of the `settings` questions but the cursor shape.
+    /// tmux 3.4 with sixel support reads the others as pictures: its next erase then drops what a
+    /// pane passes through until it has drawn the pane again.
+    pub tmux: bool,
     /// Draw one scaled cell at the top left corner and ask where the cursor went. Only for a
     /// screen the application is about to paint over.
     pub text_sizing: bool,
@@ -144,8 +148,10 @@ impl TerminalIdentity {
         query.extend_from_slice(SIDE_MARGINS_QUERY);
         query.extend_from_slice(BIDI_LAYOUT_QUERY);
         if questions.settings {
-            query.extend_from_slice(TRUE_COLOR_QUERY);
-            query.extend_from_slice(WAVY_UNDERLINE_QUERY);
+            if !questions.tmux {
+                query.extend_from_slice(TRUE_COLOR_QUERY);
+                query.extend_from_slice(WAVY_UNDERLINE_QUERY);
+            }
             query.extend_from_slice(CURSOR_SHAPE_QUERY);
         }
         if questions.text_sizing {

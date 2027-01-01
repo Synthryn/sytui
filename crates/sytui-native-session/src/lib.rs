@@ -11,10 +11,12 @@ pub mod custom_surface;
 pub mod error;
 #[cfg(unix)]
 pub mod held_stderr;
-#[cfg(feature = "napi")]
+#[cfg(feature = "markup")]
 pub mod markup;
 #[cfg(feature = "napi")]
 pub mod motion;
+#[cfg(feature = "napi")]
+pub mod picture;
 #[cfg(all(feature = "napi", target_os = "linux"))]
 pub mod sealed_executable;
 pub mod session;
@@ -41,11 +43,11 @@ pub use custom_surface::{
     NativeCustomSurfaceSpan, NativeCustomSurfaceStyle,
 };
 pub use error::{BindingError, BindingErrorKind, BindingResult};
-#[cfg(feature = "napi")]
+#[cfg(feature = "markup")]
 pub use markup::{
     NativeDiffRequest, NativeHighlightLine, NativeHighlightOutput, NativeHighlightRequest,
     NativeHighlightToken, NativeMarkdownNode, NativeMarkdownRequest, native_diff_text,
-    native_highlight_code, native_image_error, native_markdown_parse,
+    native_highlight_code, native_markdown_parse,
 };
 #[cfg(feature = "napi")]
 pub use motion::{
@@ -56,6 +58,8 @@ pub use motion::{
     NativeMotionSteps, NativeMotionTimeline, NativeMotionTiming, NativeMotionTransition,
     NativeMotionTransitionTrack, NativeMotionValue,
 };
+#[cfg(feature = "napi")]
+pub use picture::native_image_error;
 #[cfg(all(feature = "napi", target_os = "linux"))]
 pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};
 pub use session::{

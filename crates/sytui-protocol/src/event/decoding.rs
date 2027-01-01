@@ -3,10 +3,13 @@
 use alloc::vec::Vec;
 
 use super::model::{
-    CommandOutcome, DiagnosticSeverity, EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_COMMAND,
-    EVENT_TAG_DIAGNOSTIC, EVENT_TAG_FOCUS, EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE, EVENT_TAG_POINTER,
-    EVENT_TAG_RESIZE, EventBatch, KeyPhase, LifecycleOutcome, Modifiers, PointerButton,
-    PointerPhase, SemanticEvent,
+    CommandOutcome, EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_COMMAND, EVENT_TAG_FOCUS,
+    EVENT_TAG_KEY, EVENT_TAG_POINTER, EVENT_TAG_RESIZE, EventBatch, KeyPhase, Modifiers,
+    PointerButton, PointerPhase, SemanticEvent,
+};
+#[cfg(feature = "unsent-mutations")]
+use super::model::{
+    DiagnosticSeverity, EVENT_TAG_DIAGNOSTIC, EVENT_TAG_LIFECYCLE, LifecycleOutcome,
 };
 use super::validation::{coordinate, delta, usize_from_u32, validate_events};
 use crate::{
@@ -166,6 +169,7 @@ fn decode_event(
             command: read_text(bytes, cursor, maximum_text_bytes)?,
             outcome: CommandOutcome::from_tag(take(bytes, cursor, 1)?[0])?,
         }),
+        #[cfg(feature = "unsent-mutations")]
         EVENT_TAG_DIAGNOSTIC => Ok(SemanticEvent::Diagnostic {
             sequence,
             target: read_optional_handle(bytes, cursor, tag)?,
@@ -173,6 +177,7 @@ fn decode_event(
             code: read_text(bytes, cursor, maximum_text_bytes)?,
             detail: read_text(bytes, cursor, maximum_text_bytes)?,
         }),
+        #[cfg(feature = "unsent-mutations")]
         EVENT_TAG_LIFECYCLE => Ok(SemanticEvent::Lifecycle {
             sequence,
             session: SessionId::new(read_u64(bytes, cursor)?)?,
@@ -239,6 +244,7 @@ fn scan_event(
             CommandOutcome::from_tag(take(bytes, cursor, 1)?[0])?;
             (command_bytes, 0)
         }
+        #[cfg(feature = "unsent-mutations")]
         EVENT_TAG_DIAGNOSTIC => {
             scan_optional_handle(bytes, cursor, tag)?;
             DiagnosticSeverity::from_tag(take(bytes, cursor, 1)?[0])?;
@@ -250,6 +256,7 @@ fn scan_event(
             let total = code_bytes.checked_add(detail_bytes).ok_or(CodecError::LengthOverflow)?;
             (total, total)
         }
+        #[cfg(feature = "unsent-mutations")]
         EVENT_TAG_LIFECYCLE => {
             SessionId::new(read_u64(bytes, cursor)?)?;
             LifecycleOutcome::from_tag(take(bytes, cursor, 1)?[0])?;

@@ -361,6 +361,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - Whether an app runs in tmux is decided by the terminal's name, not an inherited `TMUX`: pictures show again in windows opened from a tmux shell, copy on select works there, and `useEnvironment()` reports tmux only where it is (also over SSH).
 - In tmux, a split footer no longer loses a printed line, shows one twice or mixes its text into other rows when the pane changes size, and typing and printing go on while tmux answers slowly.
 - In tmux: pictures no longer go missing or cut holes when sheets, palettes and dialogs open, a missing `tmux` program or failed copy no longer ends the app, and a selection is copied by default. A clipboard write also reaches `set-clipboard on` when `load-buffer` fails, and a write tmux would drop fails.
+- In tmux 3.4 as Ubuntu 24.04 builds it, the first pictures of a page no longer go missing: tmux read one of SyTUI's questions as a picture of its own and then dropped what followed.
 - In Rex: no coloured strip or old footer rows at the edge, a Kitty window opened from a pane is treated as Kitty, and older versions and VS Code keep synchronized frames.
 - Windows: console modes and code page come back after a closed window or a blocked write; closing the window runs the shutdown; a failed start no longer mentions terminfo; logs go under `%LOCALAPPDATA%`; old picture files are removed; stderr no longer writes over the page.
 - Under GNU screen, titles and notifications are ASCII and arrive whole, and `FORCE_COLOR=3` gives 24-bit colour. Apple Terminal over SSH no longer prints picture questions. Kitty before 0.40 shows headings at normal size.
@@ -455,6 +456,8 @@ Read this first when updating from 0.1.0-alpha.1:
 - Typing, hovering and focus moves in large apps do work only for what changed, keys are handled before the next frame, long code and diffs are highlighted once, large pictures are not decoded every frame, scrolling sends far fewer bytes, and program output without line breaks no longer grows memory.
 - A long text typed or pasted without bracketed paste onto a list, tab list or select no longer blocks the app for seconds.
 - Typing in a field stays fast on long pages that hold a button or a growing field, and a scrolled line no longer lays out the whole page again.
+- Everything that turns or moves on its own (`Spinner`, an indeterminate `ProgressBar`) steps in one frame, and such a frame no longer checks the whole page again: a page with several spinners takes about a quarter of the processor time it took.
+- Key presses and pointer moves no longer leave a little memory behind each for as long as the app runs.
 
 #### Testing and tools
 

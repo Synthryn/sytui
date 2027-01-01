@@ -74,6 +74,7 @@ impl EngineState {
                 self.programs.set_scope(*scope_id, *parent_scope_id, variables)
             }
             Mutation::RemoveThemeScope { scope_id } => self.programs.remove_scope(*scope_id),
+            #[cfg(feature = "unsent-mutations")]
             Mutation::InsertText { handle, offset, text } => {
                 self.insert_text(*handle, *offset, text.as_str())
             }
@@ -106,7 +107,6 @@ impl EngineState {
             | Mutation::SetProperty { handle, .. }
             | Mutation::RemoveProperty { handle, .. }
             | Mutation::SetStyle { handle, .. }
-            | Mutation::InsertText { handle, .. }
             | Mutation::CreateView { handle, .. }
             | Mutation::CreateText { handle, .. }
             | Mutation::AttachPrograms { handle, .. } => {
@@ -116,6 +116,7 @@ impl EngineState {
             Mutation::CallbackToken { handle, .. }
             | Mutation::RemoveStyle { handle, .. }
             | Mutation::DeleteText { handle, .. }
+            | Mutation::InsertText { handle, .. }
             | Mutation::SetStyleClasses { handle, .. }
             | Mutation::SetStyleAuthoring { handle, .. }
             | Mutation::SetCustomPaint { handle, .. } => {
@@ -469,6 +470,7 @@ impl EngineState {
         Ok(!invalidation.parameters().is_empty())
     }
 
+    #[cfg(feature = "unsent-mutations")]
     pub(in super::super) fn insert_text(
         &mut self,
         handle: HostHandle,

@@ -123,10 +123,12 @@ pub(crate) fn add_protocol_event_allocated_bytes(
         ProtocolSemanticEvent::Command { command, .. } => {
             add_resident_bytes(total, command.len())?;
         }
+        #[cfg(feature = "unsent-mutations")]
         ProtocolSemanticEvent::Diagnostic { code, detail, .. } => {
             add_resident_bytes(total, code.len())?;
             add_resident_bytes(total, detail.len())?;
         }
+        #[cfg(feature = "unsent-mutations")]
         ProtocolSemanticEvent::Lifecycle { detail: Some(detail), .. } => {
             add_resident_bytes(total, detail.len())?;
         }

@@ -25,7 +25,9 @@ impl SemanticEvent {
                 }
             }
             Self::Command { command, .. } => non_empty(command, ValueKind::Text)?,
+            #[cfg(feature = "unsent-mutations")]
             Self::Diagnostic { code, .. } => non_empty(code, ValueKind::Text)?,
+            #[cfg(feature = "unsent-mutations")]
             Self::Lifecycle { detail, .. } => {
                 if let Some(detail) = detail {
                     limits.validate_batch(0, 0, 0, detail.len(), 0)?;
@@ -40,12 +42,15 @@ impl SemanticEvent {
         match self {
             Self::Key { key, text, .. } => key.len() + text.as_ref().map_or(0, BoundedText::len),
             Self::Command { command, .. } => command.len(),
+            #[cfg(feature = "unsent-mutations")]
             Self::Diagnostic { code, detail, .. } => code.len() + detail.len(),
+            #[cfg(feature = "unsent-mutations")]
             Self::Lifecycle { detail, .. } => detail.as_ref().map_or(0, BoundedText::len),
             Self::Pointer { .. } | Self::Resize { .. } | Self::Focus { .. } => 0,
         }
     }
 
+    #[cfg(feature = "unsent-mutations")]
     fn diagnostic_bytes(&self) -> usize {
         match self {
             Self::Diagnostic { code, detail, .. } => code.len() + detail.len(),
@@ -72,6 +77,7 @@ pub(super) fn validate_events(
 
     let mut encoded_size = EVENT_HEADER_BYTES;
     let mut text_bytes = 0_usize;
+    #[cfg(feature = "unsent-mutations")]
     let mut diagnostic_bytes = 0_usize;
     for event in events {
         event.validate(limits)?;
@@ -80,12 +86,16 @@ pub(super) fn validate_events(
             .ok_or(crate::CodecError::LengthOverflow)?;
         text_bytes =
             text_bytes.checked_add(event.text_bytes()).ok_or(crate::CodecError::LengthOverflow)?;
-        diagnostic_bytes = diagnostic_bytes
-            .checked_add(event.diagnostic_bytes())
-            .ok_or(crate::CodecError::LengthOverflow)?;
+        #[cfg(feature = "unsent-mutations")]
+        {
+            diagnostic_bytes = diagnostic_bytes
+                .checked_add(event.diagnostic_bytes())
+                .ok_or(crate::CodecError::LengthOverflow)?;
+        }
     }
     limits.validate_event_bytes(encoded_size)?;
     limits.validate_batch(0, events.len(), 0, text_bytes, 0)?;
+    #[cfg(feature = "unsent-mutations")]
     limits.validate_diagnostic_bytes(diagnostic_bytes)?;
     Ok(encoded_size)
 }

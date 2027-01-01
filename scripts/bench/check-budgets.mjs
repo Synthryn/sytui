@@ -5,7 +5,7 @@
  * Times are judged only on the machine budgets.json names and at a load of 1.0 or less; memory, CPU
  * share and encoded bytes everywhere.
  *
- *   node scripts/bench/check-budgets.mjs [--runs N] [--build] [--only SCENARIO] [--skip-frame-bench] [--write-baseline] [--quick] [--warm]
+ *   node scripts/bench/check-budgets.mjs [--runs N] [--build] [--only SCENARIO,...] [--skip-frame-bench] [--write-baseline] [--quick] [--warm]
  *
  * Every scenario runs `runs` times and each metric is the median, so one noisy run cannot fail the
  * gate. Exit status 1 lists every exceeded budget or frame-bench regression in a table.
@@ -77,6 +77,8 @@ export function parseBudgets(text) {
     if (!(entry.scenario in config.scenarios)) throw new Error(`${where} names unknown scenario`);
     if (typeof entry.metric !== "string" || entry.metric === "")
       throw new Error(`${where} needs a metric`);
+    if (entry.over !== undefined && !(entry.over in config.scenarios))
+      throw new Error(`${where} is measured over an unknown scenario`);
     if (!isPositive(entry.max)) throw new Error(`${where} needs a positive max`);
   }
   const frame = config.frameBench;
@@ -121,7 +123,10 @@ export function medianReport(reports) {
   );
 }
 
-/** Memory and CPU rows hold on any machine; the rest are timings calibrated on the baseline machine. */
+/**
+ * Memory and CPU rows hold on any machine, and so does a row `over` a scenario measured beside it. The
+ * rest are timings calibrated on the baseline machine.
+ */
 const HOST_INDEPENDENT_UNITS = new Set(["MB", "%"]);
 
 /** `{platform, cpu}` of this host in the form baseline.json records its machine. */
@@ -148,12 +153,17 @@ export function hostMismatch(host, machine) {
 
 /**
  * One row per budget: `{label, scenario, metric, value, max, unit, ok, gated}`; unmeasured fails.
+ * A budget with `over` judges what its scenario takes beyond that one.
  * A timing row on a non-baseline host (`gateTiming` false) is measured but `gated` is false.
  */
 export function evaluate(medians, budgets, gateTiming = true) {
   return budgets.map((budget) => {
-    const value = medians[budget.scenario]?.get(budget.metric) ?? null;
-    const gated = gateTiming || HOST_INDEPENDENT_UNITS.has(budget.unit);
+    const measured = medians[budget.scenario]?.get(budget.metric) ?? null;
+    const floor =
+      budget.over === undefined ? 0 : (medians[budget.over]?.get(budget.metric) ?? null);
+    const value = measured === null || floor === null ? null : measured - floor;
+    const gated =
+      gateTiming || budget.over !== undefined || HOST_INDEPENDENT_UNITS.has(budget.unit);
     return { ...budget, value, ok: value !== null && value <= budget.max, gated };
   });
 }
@@ -177,6 +187,9 @@ export const QUICK_SCENARIOS = Object.freeze([
   "leaf-2000-direct",
   "leaf-2000-direct-frame",
   "counter",
+  "echo",
+  "counter-cell",
+  "counter-tab",
   "select-spam",
   "colorarea-drag",
   "shared-element-swap",
@@ -255,7 +268,7 @@ async function measureScenario(name, options, runs, measure, warm, failures) {
     process.stderr.write(`perf: ${name} ${index + 1}/${runs}\n`);
     const report = await measure({
       scenarioName: options.fixture ?? name,
-      route: "kitty",
+      route: options.route ?? "kitty",
       keys: options.keys,
       cols: 150,
       rows: 45,
@@ -328,9 +341,13 @@ async function main() {
 
   const { measure } = await import("./pty-latency/run.mjs");
   const medians = {};
+  const only = values.only?.split(",");
+  const floors = new Set(
+    config.budgets.filter(({ scenario }) => only?.includes(scenario)).map(({ over }) => over),
+  );
   const selected = Object.entries(config.scenarios).filter(
     ([name]) =>
-      (values.only === undefined || name === values.only) &&
+      (only === undefined || only.includes(name) || floors.has(name)) &&
       (!values.quick || QUICK_SCENARIOS.includes(name)),
   );
   // Read before measuring: the runs themselves raise the load.
@@ -347,8 +364,9 @@ async function main() {
     const reports = await measureScenario(name, options, count, measure, values.warm, failures);
     medians[name] = medianReport(reports);
     const flat = reports.map((report) => flatten(report));
-    for (const { metric, max } of limits) {
-      const over = flat.filter((entry) => entry.get(metric) > max).length;
+    for (const { metric, max, over: floor } of limits) {
+      const limit = max + (medians[floor]?.get(metric) ?? 0);
+      const over = flat.filter((entry) => entry.get(metric) > limit).length;
       overRuns.set(`${name} ${metric}`, `${over}/${count}`);
     }
   }

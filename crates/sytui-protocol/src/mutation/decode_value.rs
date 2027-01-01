@@ -139,7 +139,9 @@ pub(super) fn read_property_value(
             )?;
             Ok(PropertyValue::Bytes(BoundedBytes::try_from_slice(payload, maximum_media_bytes)?))
         }
+        #[cfg(feature = "unsent-mutations")]
         4 => Ok(PropertyValue::Gradient(super::paint_value::read_gradient(bytes, cursor)?)),
+        #[cfg(feature = "unsent-mutations")]
         5 => Ok(PropertyValue::Shadow(super::paint_value::read_shadow(bytes, cursor)?)),
         _ => Err(CodecError::InvalidOperation { tag: kind }.into()),
     }

@@ -58,7 +58,21 @@ xvfb-run python3 scripts/qualification/kitty-input-method.py
 It plays the input method: Kitty tells it where the caret is while text is composed, committed and
 typed and while the caret moves, and it fails when that place is not at the caret of the field.
 
-The nightly CI run does all three under a virtual display.
+Last, check even areas, page changes and tmux (needs tmux and Pillow):
+
+```sh
+python3 scripts/qualification/real-terminals.py          # --only seams|pages|tmux picks one
+```
+
+It fails on a line or gap inside an area of one colour, on text or pictures that differ between a page
+opened directly and the same page returned to, and on a refused picture command or stray characters
+in tmux. The nightly CI run does all these checks under a virtual display with the current Kitty; a
+person starts it for Kitty 0.32.2 (`--kitty PATH`), which has no screenshot command and so leaves
+the even areas unmeasured, and Windows Terminal needs a look by eye.
+
+`python3 scripts/qualification/real-terminal-times.py` prints how long Kitty takes from a key to the
+finished answer, with SyTUI and with a bare echo; `--open "open -na Ghostty --args -e"` measures
+another terminal. It judges nothing: run it on a quiet machine and compare with the last release.
 
 For a terminal nobody has recorded, ask a user to run
 `python3 scripts/termprobe.py --label NAME --out replies.json` in it and send the file.

@@ -8,10 +8,10 @@ use super::model::{
     MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_ATTACH_PROGRAMS,
     MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT,
     MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_INSERT_BEFORE,
-    MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REGISTER_PROGRAMS, MUTATION_TAG_REMOVE,
-    MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_THEME_SCOPE, MUTATION_TAG_RETIRE_PROGRAMS,
-    MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_TEXT,
-    MUTATION_TAG_SET_THEME_SCOPE, Mutation, MutationBatch,
+    MUTATION_TAG_REGISTER_PROGRAMS, MUTATION_TAG_REMOVE, MUTATION_TAG_REMOVE_PROPERTY,
+    MUTATION_TAG_REMOVE_THEME_SCOPE, MUTATION_TAG_RETIRE_PROGRAMS, MUTATION_TAG_SET_PROPERTY,
+    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_TEXT, MUTATION_TAG_SET_THEME_SCOPE, Mutation,
+    MutationBatch,
 };
 use super::validation::{usize_from_u32, validate_operations};
 use super::wire_read::{read_handle, read_i64, read_text, read_u16, read_u32, read_u64, take};
@@ -275,11 +275,6 @@ fn decode_operation(
             name: read_text(bytes, cursor, maximum_text_bytes)?,
             value: read_property_value(bytes, cursor, maximum_text_bytes, maximum_media_bytes)?,
         }),
-        MUTATION_TAG_INSERT_TEXT => Ok(Mutation::InsertText {
-            handle: read_handle(bytes, cursor)?,
-            offset: read_u32(bytes, cursor)?,
-            text: read_text(bytes, cursor, maximum_text_bytes)?,
-        }),
         MUTATION_TAG_REGISTER_PROGRAMS
         | MUTATION_TAG_ATTACH_PROGRAMS
         | MUTATION_TAG_RETIRE_PROGRAMS
@@ -410,15 +405,6 @@ fn scan_tree_operation(
             }
             name_bytes
         }
-        MUTATION_TAG_INSERT_TEXT => {
-            scan_handle(bytes, cursor)?;
-            read_u32(bytes, cursor)?;
-            let text_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
-            if text_bytes == 0 {
-                return Err(CodecError::InvalidOperation { tag }.into());
-            }
-            text_bytes
-        }
         _ => return Err(CodecError::UnknownOperation { tag }.into()),
     };
     Ok(text_bytes)
@@ -454,7 +440,6 @@ fn scan_property_value(
     limits: &Limits,
     tag: u8,
 ) -> Result<(usize, usize, usize, usize), ProtocolError> {
-    let start = *cursor;
     let kind = take(bytes, cursor, 1)?[0];
     match kind {
         0 => match take(bytes, cursor, 1)?[0] {
@@ -480,18 +465,8 @@ fn scan_property_value(
             take(bytes, cursor, length)?;
             Ok((0, length, 0, 0))
         }
-        4 | 5 => {
-            if tag != MUTATION_TAG_SET_STYLE {
-                return Err(CodecError::InvalidOperation { tag }.into());
-            }
-            let rich_bytes = if kind == 4 {
-                super::paint_value::scan_gradient(bytes, cursor)?
-            } else {
-                super::paint_value::read_shadow(bytes, cursor)?;
-                0
-            };
-            Ok((0, 0, rich_bytes, *cursor - start))
-        }
+        #[cfg(feature = "unsent-mutations")]
+        4 | 5 => super::paint_value::scan(bytes, cursor, tag, kind),
         _ => Err(CodecError::InvalidOperation { tag }.into()),
     }
 }
