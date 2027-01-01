@@ -93,6 +93,31 @@ export function pressKeepsText(instance: DirectInstance): boolean {
   return pressable;
 }
 
+const SELECTABLE_CLASS = /(?:^|\s)select-text(?:\s|$)/u;
+
+/**
+ * The elements a selection can start in from `instance`, innermost first and up to the outermost
+ * one marked `selectable` or `select-text`; empty when none is, or in a control. As in a browser,
+ * `select-none` further out does not reach into an element that allows selecting; a text run in it
+ * is still the label of what is pressed.
+ */
+export function selectableAround(instance: DirectInstance | undefined): readonly DirectInstance[] {
+  const around: DirectInstance[] = [];
+  let count = 0;
+  let allows = false;
+  let at = instance ?? null;
+  for (; at !== null && at.kind !== "overlay"; at = at.parent) {
+    const { className, selectable } = at.props;
+    const classes = typeof className === "string" ? className : "";
+    if (isControl(at) && !(allows && NOT_SELECTABLE_CLASS.test(classes))) return [];
+    around.push(at);
+    const hasClass = SELECTABLE_CLASS.test(classes);
+    if (selectable === true || hasClass) count = around.length;
+    allows ||= hasClass || (selectable === true && at.kind !== "text");
+  }
+  return around.slice(0, count);
+}
+
 export function isFocusable(instance: DirectInstance): boolean {
   // An item with virtual focus is pressable but never takes native focus from its input.
   if (isDisabled(instance) || instance.props.focusable === false) return false;

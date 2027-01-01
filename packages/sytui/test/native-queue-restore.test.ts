@@ -110,6 +110,7 @@ describe("a later empty commit of an already admitted direct frame", () => {
           events: {
             takeScroll: () => undefined,
             pressKeepsText: () => false,
+            selectableBoxes: () => [],
             selectionStarted: () => undefined,
             pointerHeld: () => false,
             pointerFocus: () => null,

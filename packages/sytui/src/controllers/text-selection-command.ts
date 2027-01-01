@@ -14,6 +14,7 @@ import {
   withinBox,
 } from "./text-selection-geometry.ts";
 import { extractSelection, type SelectionEnds } from "./text-selection-extract.ts";
+import { clickedFromGap, hasTextAround, selectionFromGap } from "./text-selection-gap.ts";
 import { readSources } from "./text-selection-rows.ts";
 import { noProgress } from "./text-selection-progress.ts";
 import { holdScrolledFrame, installScrolledFrame, moveScrolled } from "./text-selection-scroll.ts";
@@ -255,7 +256,7 @@ export function dispatchTextSelectionPointer(
         ? before.dragging
         : action === "move" || action === "release"
           ? before.dragging
-          : selectablePoint) &&
+          : selectablePoint || (input.within !== undefined && after.dragging)) &&
       (input.button === undefined || input.button === "none" || input.button === "primary"),
     changed: after.revision !== before.revision,
     snapshot: after,
@@ -283,17 +284,29 @@ function pressSelection(
   // Terminals keep Shift+click for their own selection, so Ctrl+click extends too.
   const extend = hasModifier(input.modifiers, "shift") || hasModifier(input.modifiers, "control");
   const clickedUnit = unitAt(selectionRow(frame, point.row).units, point.column);
-  if (clickedUnit === undefined || !clickedUnit.unit.selectable) {
-    return createTextSelectionSnapshot(state);
-  }
   const anchor = extend && state.selection !== null ? state.selection.anchor : null;
-  if (anchor === null) state.ends = granularity === "line" ? [point, point] : undefined;
-  else state.ends = endsAt(state, point);
-  state.selection =
-    anchor === null
-      ? selectionAt(frame, point, granularity, state.wordPolicy)
-      : selectionBetween(frame, anchor, point, granularity, state.wordPolicy);
-  state.dragAnchor = state.selection.anchor;
+  let start: TextSelectionPoint | null = point;
+  state.dragGap = null;
+  if (clickedUnit === undefined || !clickedUnit.unit.selectable) {
+    const gap = { point, boxes: input.within ?? [] };
+    if (!hasTextAround(frame, gap)) return createTextSelectionSnapshot(state);
+    if (anchor === null) {
+      start = granularity === "cell" ? null : clickedFromGap(frame, gap, granularity);
+      if (start === null) state.dragGap = gap;
+    }
+  }
+  if (start === null) {
+    state.granularity = "cell";
+    state.ends = undefined;
+    state.selection = null;
+  } else if (anchor === null) {
+    state.ends = granularity === "line" ? [start, start] : undefined;
+    state.selection = selectionAt(frame, start, granularity, state.wordPolicy);
+  } else {
+    state.ends = endsAt(state, point);
+    state.selection = selectionBetween(frame, anchor, point, granularity, state.wordPolicy);
+  }
+  state.dragAnchor = state.selection?.anchor ?? point;
   state.dragRange = state.selection;
   state.dragging = true;
   state.dragPointer = point;
@@ -303,13 +316,36 @@ function pressSelection(
   state.progress = noProgress(
     state.dragArea === null ? undefined : readSources(frame, state.source, new Map()),
   );
-  state.clicked = clickCount === 1 && anchor === null;
-  state.active = true;
-  state.focused = true;
+  state.clicked = clickCount === 1 && anchor === null && start !== null;
+  state.active = start !== null;
+  state.focused = start !== null;
   state.lastClick = point;
   state.lastClickAt = at;
   state.lastClickCount = clickCount;
   return commitTextSelection(state);
+}
+
+/** Moves the free end of a drag to the pointer. */
+function dragTo(
+  state: TextSelectionRuntime,
+  frame: TextSelectionFrame,
+  point: TextSelectionPoint,
+): void {
+  if (state.dragGap !== null) {
+    state.selection = selectionFromGap(frame, state.dragGap, point, state.wordPolicy);
+    // Nothing is selected until the drag reaches text, and the keys stay with the app.
+    state.active = state.selection !== null;
+    state.focused = state.active;
+    return;
+  }
+  state.ends = endsAt(state, point);
+  state.selection = selectionBetween(
+    frame,
+    state.dragRange?.anchor ?? state.dragAnchor ?? point,
+    point,
+    state.granularity,
+    state.wordPolicy,
+  );
 }
 
 export function pointerTextSelection(
@@ -345,31 +381,17 @@ export function pointerTextSelection(
       moveScrolled(state, point);
       return createTextSelectionSnapshot(state);
     }
-    state.ends = endsAt(state, point);
-    state.selection = selectionBetween(
-      state.frame,
-      state.dragRange?.anchor ?? state.dragAnchor,
-      point,
-      state.granularity,
-      state.wordPolicy,
-    );
+    dragTo(state, state.frame, point);
     return commitTextSelection(state);
   }
   if (action === "release") {
     installScrolledFrame(state);
     if (!state.dragging) return createTextSelectionSnapshot(state);
-    if (state.lastClick?.column !== point.column || state.lastClick.row !== point.row)
+    // A release where the press was leaves what the press selected.
+    if (state.lastClick?.column !== point.column || state.lastClick.row !== point.row) {
       state.clicked = false;
-    if (state.scrolled !== null) moveScrolled(state, point);
-    else {
-      state.ends = endsAt(state, point);
-      state.selection = selectionBetween(
-        state.frame,
-        state.dragRange?.anchor ?? state.dragAnchor ?? point,
-        point,
-        state.granularity,
-        state.wordPolicy,
-      );
+      if (state.scrolled !== null) moveScrolled(state, point);
+      else dragTo(state, state.frame, point);
     }
     state.dragging = false;
     state.dragAnchor = null;

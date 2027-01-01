@@ -22,6 +22,7 @@ import {
   pointOf,
   publicInstanceOf,
   type DirectInstance,
+  type DirectRect,
   type DirectScrollIntoViewOptions,
   type DirectScrollPosition,
 } from "./react/index.ts";
@@ -81,6 +82,7 @@ import {
   isFocusable,
   pressCommandNode,
   pressKeepsText,
+  selectableAround,
   propFunction,
 } from "./direct-interaction-props.ts";
 
@@ -269,6 +271,10 @@ class Events implements DirectInputHooks {
   pressKeepsText(node: bigint): boolean {
     const instance = this.#graph.resolve(node);
     return instance !== undefined && pressKeepsText(instance);
+  }
+
+  selectableBoxes(node: bigint): readonly DirectRect[] {
+    return this.#scroll.shownRects(selectableAround(this.#graph.resolve(node)));
   }
 
   selectionStarted(): void {

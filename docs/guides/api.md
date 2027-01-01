@@ -118,7 +118,8 @@ an item keeps the width of its longest word, so the word is clipped instead: giv
 Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `focusable`, `role`,
 `aria-*`, `data-*`, `title`, `href`, `src`, `alt`, `type`, `name`, `value`,
 `defaultValue`, `checked`, `placeholder`, `autoFocus`, and on `span` `selectable`, which lets the
-pointer select its text. `focusable` makes the element take the focus and a place in the Tab order
+pointer select its text. On an element around such text, `selectable` or the class `select-text`
+lets a drag start beside the text too. `focusable` makes the element take the focus and a place in the Tab order
 (`tabIndex={-1}` takes it out of that order, leaving `ref.focus()` and a click);
 `focusable={false}` keeps the focus off it, also with a press handler or `tabIndex={0}`. White space in text is kept as written, except where text shares a line with
 inline elements: there leading, repeated and trailing spaces collapse as in HTML (`whitespace-pre`

@@ -61,6 +61,14 @@ export interface TextSelectionControllerOptions {
   readonly onChange?: (snapshot: TextSelectionSnapshot) => void;
 }
 
+/** A box on the screen, in cells. */
+export interface TextSelectionBox {
+  readonly column: number;
+  readonly row: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface TextSelectionPointerInput {
   readonly action?: "cancel" | "move" | "press" | "release" | "wheel";
   readonly button?: "none" | "primary" | "middle" | "secondary";
@@ -72,6 +80,11 @@ export interface TextSelectionPointerInput {
   readonly modifiers?: readonly string[];
   /** When the report arrived; multi-clicks count by it, not by when the app got to it. */
   readonly arrivedAtMs?: number;
+  /**
+   * On a press: the boxes around the pointer whose text can be selected, innermost first. With
+   * them a press on no text starts at the nearest text; without them it changes nothing.
+   */
+  readonly within?: readonly TextSelectionBox[];
 }
 
 export interface TextSelectionKeyboardInput {

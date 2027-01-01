@@ -137,6 +137,17 @@ function Watched({ onClick }: { onClick: () => void }): ReactElement {
   );
 }
 
+/** Two lines with an empty row between them, a label, a button, and empty rows below. */
+const page = (press: () => void = () => undefined): ReactElement => (
+  <>
+    <span selectable>first words</span>
+    <div className="h-[1rem]" />
+    <span selectable>second words</span>
+    <span>a label</span>
+    <button onClick={press}>press me</button>
+  </>
+);
+
 describe("a press on text", () => {
   afterEach(async () => {
     for (const app of open.splice(0)) await app.close();
@@ -391,5 +402,127 @@ describe("a press on text", () => {
         expect(presses).toBe(1);
       },
     );
+  });
+
+  describe("beside text", () => {
+    type Cell = readonly [column: number, row: number];
+    const column = "flex flex-col h-full w-full px-[1rem]";
+    const LEFT = 2;
+    const GAP: Cell = [10, 1];
+    const around: readonly [string, (body: ReactNode) => ReactElement][] = [
+      ["selectable", (body) => <div selectable className={column} children={body} />],
+      ["select-text", (body) => <div className={`select-text ${column}`} children={body} />],
+      [
+        "select-text in select-none",
+        (body) => (
+          <div className={`select-none ${column}`}>
+            <div className="select-text flex flex-col h-full w-full">{body}</div>
+          </div>
+        ),
+      ],
+    ];
+
+    async function dragOver(run: Run, from: Cell, to: Cell): Promise<string> {
+      await run.down(...from);
+      await run.move(...to);
+      await run.up(...to);
+      return run.selection.copy();
+    }
+
+    async function clicks(run: Run, at: Cell, count: number): Promise<string> {
+      for (let index = 0; index < count; index += 1) {
+        await run.down(...at);
+        await run.up(...at);
+      }
+      return run.selection.copy();
+    }
+
+    it.each(around)("starts a drag at the nearest text in an element with %s", async (_n, box) => {
+      const run = await mount(box(page()));
+      expect(await dragOver(run, GAP, [LEFT + 6, 0])).toBe("words");
+      expect(run.copied).toEqual(["words"]);
+    });
+
+    it.each<readonly [string, Cell, Cell, string]>([
+      ["the gap, down", GAP, [LEFT + 5, 2], "second"],
+      ["the left padding", [0, 2], [LEFT + 5, 2], "second"],
+      ["past the end of a line", [30, 2], [LEFT + 7, 2], "words"],
+      ["below the last line", [5, 7], [LEFT + 7, 2], "words"],
+      ["text that is not selectable", [LEFT + 2, 3], [LEFT + 7, 2], "words"],
+    ])("starts a drag from %s", async (_name, from, to, expected) => {
+      const run = await mount(<div className={`select-text ${column}`}>{page()}</div>);
+      expect(await dragOver(run, from, to)).toBe(expected);
+    });
+
+    it("selects nothing by a drag that reaches no text", async () => {
+      const run = await mount(<div className={`select-text ${column}`}>{page()}</div>);
+      expect(await dragOver(run, GAP, [20, 1])).toBe("");
+      expect(run.copied).toEqual([]);
+      expect(run.selection.active).toBe(false);
+    });
+
+    it.each<readonly [string, Cell, number, string]>([
+      ["a double click before a line", [0, 2], 2, "second"],
+      ["a triple click past the end of a line", [30, 0], 3, "first words"],
+      ["a double click in the gap", GAP, 2, ""],
+    ])("selects what is next to %s", async (_name, at, count, expected) => {
+      const run = await mount(<div className={`select-text ${column}`}>{page()}</div>);
+      expect(await clicks(run, at, count)).toBe(expected);
+    });
+
+    it("takes a selection away and presses the box by a click", async () => {
+      let presses = 0;
+      const run = await mount(
+        <div className={`select-text ${column}`} onClick={() => (presses += 1)}>
+          {page()}
+        </div>,
+      );
+      expect(await dragOver(run, [LEFT, 0], [LEFT + 4, 0])).toBe("first");
+      expect(presses).toBe(0);
+      expect(await clicks(run, GAP, 1)).toBe("");
+      expect(run.selection.snapshot.hasSelection).toBe(false);
+      expect(presses).toBe(1);
+    });
+
+    it("leaves a drag that starts on a control to the control", async () => {
+      let presses = 0;
+      const run = await mount(
+        <div className={`select-text ${column}`}>{page(() => (presses += 1))}</div>,
+      );
+      expect(await dragOver(run, [LEFT + 1, 4], [LEFT + 2, 4])).toBe("");
+      expect(presses).toBe(1);
+      expect(await dragOver(run, [LEFT + 1, 4], [LEFT + 2, 2])).toBe("");
+    });
+
+    it("starts nothing in an element that does not say so", async () => {
+      const run = await mount(<div className={column}>{page()}</div>);
+      expect(await dragOver(run, [LEFT, 0], [LEFT + 4, 0])).toBe("first");
+      expect(await dragOver(run, GAP, [LEFT + 6, 0])).toBe("first");
+    });
+
+    it("scrolls a feed when the drag is held at its upper edge", async () => {
+      const items = Array.from({ length: 60 }, (_, index) => index);
+      const run = await mount(
+        <div className="select-text flex flex-col h-full w-full">
+          <VirtualFeed
+            items={items}
+            getKey={(item) => item}
+            initialPosition="tail"
+            renderItem={(item) => (
+              <div className="flex flex-col">
+                <span selectable>{`item ${String(item)}.`}</span>
+                <div className="h-[1rem]" />
+              </div>
+            )}
+          />
+        </div>,
+      );
+      await run.down(20, 5);
+      await run.move(4, 2);
+      await run.move(0, 0);
+      await eventually(() => expect(run.selection.copy()).toContain("item 40."));
+      await run.up(0, 0);
+      expect(run.selection.copy()).toContain("item 57.");
+    });
   });
 });

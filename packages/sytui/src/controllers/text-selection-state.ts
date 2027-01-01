@@ -2,6 +2,7 @@ import { normalizeFrame, type TextSelectionFrame } from "./text-selection-frame.
 import { type TextInputWordPolicy } from "./text-input-navigation.ts";
 import type { ControllerError } from "./shared.ts";
 import type { SelectionEnds } from "./text-selection-extract.ts";
+import type { SelectionGap } from "./text-selection-gap.ts";
 import type { TextSelectionSourceLookup } from "./text-selection-source.ts";
 import { noProgress, type ScrollProgress } from "./text-selection-progress.ts";
 import type { ScrolledSelection, TextSelectionScroller } from "./text-selection-scroll.ts";
@@ -60,6 +61,8 @@ export interface TextSelectionRuntime {
   granularity: TextSelectionGranularity;
   dragAnchor: TextSelectionPoint | null;
   dragRange: TextSelectionRange | null;
+  /** Set when the drag was pressed between texts: its start is beside the text, not on it. */
+  dragGap: SelectionGap | null;
   dragging: boolean;
   scroller: TextSelectionScroller | undefined;
   /** The scroll area a drag was pressed in. */
@@ -110,6 +113,7 @@ export function createTextSelectionRuntime(
     granularity,
     dragAnchor: null,
     dragRange: null,
+    dragGap: null,
     dragging: false,
     scroller: undefined,
     dragArea: null,
