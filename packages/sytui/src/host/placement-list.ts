@@ -7,6 +7,7 @@ import {
   type ListRevision,
 } from "../runtime/list-edit.ts";
 import { shiftPlacement } from "./geometry-translation.ts";
+import { isOffScreen, type ScreenSize } from "./native-interaction-reveal.ts";
 import type {
   NativeGeometryHitRegion,
   NativeGeometryPlacement,
@@ -88,6 +89,29 @@ export class PlacementList implements Entries<NativeGeometryPlacement> {
     return this.#replaced.get(position) ?? this.#settled[position];
   }
 
+  /**
+   * The nodes among those `run` moved to where they are in this list that show nowhere and came
+   * onto the screen or left it by that, found without building a placement.
+   */
+  crossedScreen(run: PositionShift, screen: ScreenSize): readonly string[] {
+    const crossed: string[] = [];
+    let at = 0;
+    for (let position = run.start; position < run.start + run.count; position += 1) {
+      const replaced = this.#replaced.get(position);
+      const placement = replaced ?? this.#settled[position];
+      if (placement === undefined || placement.visible) continue;
+      while (position >= endOf(this.#moves[at])) at += 1;
+      const move = this.#moves[at];
+      const by =
+        replaced !== undefined || move === undefined || position < move.start ? STILL : move;
+      const before = { columns: by.columns - run.columns, rows: by.rows - run.rows };
+      if (isOffScreen(placement.rect, screen, by) !== isOffScreen(placement.rect, screen, before)) {
+        crossed.push(placement.node);
+      }
+    }
+    return crossed;
+  }
+
   /** Every placement in order, as one array. */
   toArray(): readonly NativeGeometryPlacement[] {
     if (this.#array !== undefined) return this.#array;
@@ -163,6 +187,11 @@ export class PlacementList implements Entries<NativeGeometryPlacement> {
       : next;
   }
 }
+
+const STILL = Object.freeze({ columns: 0, rows: 0 });
+
+const endOf = (move: PositionShift | undefined): number =>
+  move === undefined ? Infinity : move.start + move.count;
 
 /** What an entry at each of `removed` leaves of `entries`, at the positions they then have. */
 function carriedEntries(
