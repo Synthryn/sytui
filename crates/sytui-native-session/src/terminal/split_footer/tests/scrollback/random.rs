@@ -520,6 +520,17 @@ fn a_print_under_the_top_of_a_taller_kitty_moves_the_row_of_its_footer() {
     whole_run(Emulated::Kitty, 1390);
 }
 
+/// A footer that was at the foot has blank rows below it where the terminal joined or added some, and lines
+/// laid out again leave it above them.
+#[test]
+fn lines_laid_out_again_do_not_put_a_footer_at_the_foot() {
+    for (terminal, seed) in
+        [(Emulated::Ghostty, 2449), (Emulated::Ghostty, 4164), (Emulated::Kitty, 15465)]
+    {
+        whole_run(terminal, seed);
+    }
+}
+
 /// The sizes of a dragged window and the writes between them follow each other within a moment.
 #[test]
 fn a_dragged_window_loses_no_line() {

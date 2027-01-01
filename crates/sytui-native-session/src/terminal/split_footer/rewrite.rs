@@ -105,7 +105,15 @@ impl SplitFooter {
         // Kitty's footer stays where the lines end: how many rows are blank below it may not be known.
         let kitty = self.reflow == Reflow::Kitty;
         bytes::reserve(&mut out, height, bottom && !kitty);
-        self.at_bottom = (bottom && !(kitty && foot_gap.is_none())) || freed == Some(0);
+        // `below` does not count the rows Kitty and Ghostty have left blank below a footer since it was at the
+        // foot: those Kitty added, and those of joined rows.
+        let larger = moved.is_some() && (grown > 0 || self.since.narrowest < columns);
+        let sure = match self.reflow {
+            Reflow::Kitty | Reflow::Ghostty => self.at_bottom && !larger,
+            _ => true,
+        };
+        self.at_bottom =
+            (bottom && !kitty) || (foot_gap.is_some() && (bottom || blank == 0) && sure);
         self.below = freed.filter(|_| !bottom);
         self.slack = if bottom { 0 } else { blank };
         self.cursor = Cell::default();
