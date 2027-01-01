@@ -3,6 +3,7 @@ import type { Socket } from "node:net";
 import { fireAndReport } from "../runtime/promise-observation.ts";
 import type { Timer } from "../runtime/timers.ts";
 import type { ConsoleClock } from "./log-clock.ts";
+import { CONSOLE_LIMITS } from "./schema.ts";
 
 /**
  * How the two ends of a pipe show each other that they know the secret of the app's file, without
@@ -29,6 +30,11 @@ const TEXT = String.raw`[\w-]{43}`;
 const NONCE = new RegExp(`^${TEXT}$`, "u");
 const NONCE_AND_PROOF = new RegExp(`^(${TEXT}) (${TEXT})$`, "u");
 const LONGEST_LINE = 87;
+/**
+ * What may come together with a line: a request and its line break. The rest of a full piece would
+ * be stored, and on Windows a full store can make Node wait for ever in a call that blocks the app.
+ */
+const MOST_AFTER_LINE = CONSOLE_LIMITS.requestBytes + 1;
 
 function proofOf(
   { pipe, secret }: PipeSecret,
@@ -76,7 +82,7 @@ export async function greetApp(socket: Socket, known: PipeSecret): Promise<boole
   return true;
 }
 
-/** The next line; null when it is too long or the connection ends. What follows it stays unread. */
+/** The next line; null when it or what follows is too long, or at the end. What follows stays unread. */
 function readLine(socket: Socket): Promise<string | null> {
   return new Promise((resolve) => {
     let line = Buffer.alloc(0);
@@ -90,14 +96,15 @@ function readLine(socket: Socket): Promise<string | null> {
     const ended = (): void => settle(null);
     const read = (chunk: Buffer): void => {
       const end = chunk.indexOf("\n");
-      if (line.length + (end < 0 ? chunk.length : end) > LONGEST_LINE) {
+      const after = end < 0 ? 0 : chunk.length - end - 1;
+      if (line.length + (end < 0 ? chunk.length : end) > LONGEST_LINE || after > MOST_AFTER_LINE) {
         settle(null);
         return;
       }
       line = Buffer.concat([line, end < 0 ? chunk : chunk.subarray(0, end)]);
       if (end < 0) return;
       settle(line.toString("latin1"));
-      if (end + 1 < chunk.length) socket.unshift(chunk.subarray(end + 1));
+      if (after > 0) socket.unshift(chunk.subarray(end + 1));
     };
     if (socket.destroyed) {
       resolve(null);

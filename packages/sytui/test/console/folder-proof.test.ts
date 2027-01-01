@@ -72,12 +72,11 @@ describe("the two ends of a pipe", () => {
     return {
       socket,
       heard: () => heard,
-      closed: once(
-        socket.on("data", (chunk: Buffer) => {
+      closed: new Promise((resolve) => {
+        socket.once("close", resolve).on("data", (chunk: Buffer) => {
           heard += chunk.toString("latin1");
-        }),
-        "close",
-      ),
+        });
+      }),
     };
   }
 
@@ -213,6 +212,36 @@ describe("the two ends of a pipe", () => {
 
     socket.write("x".repeat(88));
     await closed;
+
+    expect(welcomed).toEqual([]);
+  });
+
+  /** Proves that it knows the secret, and sends `more` in the same piece. */
+  async function prove(more: string): Promise<Peer> {
+    const peer = dial();
+    const turns = [
+      (line: string, socket: Socket): void => {
+        peer.socket.write(`${line}\n`);
+        peer.socket.once("data", (chunk: Buffer) => socket.write(chunk));
+      },
+      (line: string): void => void peer.socket.write(`${line}\n${more}`),
+    ];
+    const at = await listener((line, socket) => turns.shift()?.(line, socket));
+    await greetApp(viewer(at), known);
+    return peer;
+  }
+
+  it("meet when the longest request comes in one piece with the proof", async () => {
+    await prove("x".repeat(4097));
+
+    await eventually(() => expect(asked).toHaveLength(4097));
+  });
+
+  // 44 bytes of proof and its line break. On Windows a full piece of 64 KiB could block the process,
+  // and with it this test, for ever.
+  it.each([4098, 65_536 - 44])("part when %i bytes come with the proof", async (length) => {
+    const { socket } = await prove("x".repeat(length));
+    await eventually(() => expect([socket.closed, welcomed.length > 0]).toContain(true));
 
     expect(welcomed).toEqual([]);
   });
