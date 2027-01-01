@@ -296,7 +296,7 @@ Read this first when updating from 0.1.0-alpha.1:
 #### Packaging and documentation
 
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native module, and the CJK font licence opens with its copyright line.
-- `pnpm media` makes every documentation picture from the repository alone; the animation needs `ffmpeg`.
+- `pnpm media` builds the packages and makes every documentation picture from the repository alone; `pnpm media <directory>` writes them there to look at first. The animation needs `ffmpeg`.
 - The documentation site has a description per page, a sitemap, a link preview picture and a picture on each component page.
 
 ### Fixed

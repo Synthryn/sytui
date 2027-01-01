@@ -1,4 +1,5 @@
-// Makes every picture in docs/public/media with `pnpm media`, after `pnpm run build`.
+// `pnpm media` builds the packages and makes every picture in docs/public/media, or in
+// the directory it is given.
 // SyTUI draws each one on the Kitty graphics route: `capture` runs app.mjs behind a scripted
 // terminal and resvg rasterises what it shows, the cell text in the engine's bundled monospace
 // font. The animation also needs ffmpeg; without it the still pictures are made and the command
@@ -27,15 +28,10 @@ import { Resvg } from "@resvg/resvg-js";
 const CELL = [12, 24];
 
 const root = resolve(import.meta.dirname, "../..");
-const media = join(root, "docs/public/media");
+const media = resolve(process.argv[2] ?? join(root, "docs/public/media"));
 const app = join(import.meta.dirname, "app.mjs");
 const fonts = join(root, "crates/sytui-engine-text/assets/fonts");
 
-for (const built of ["packages/sytui/dist/testing-pixels.js", "showcase/dist/index.js"]) {
-  if (!existsSync(join(root, built))) {
-    throw new Error(`${built} is missing: run \`pnpm run build\` and then \`pnpm media\``);
-  }
-}
 const { capture } = await import("@synthryn/sytui/testing/pixels");
 const { COMPONENT_DOCS } = await import(pathToFileURL(join(root, "showcase/dist/index.js")).href);
 
