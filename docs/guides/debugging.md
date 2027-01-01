@@ -74,8 +74,9 @@ comes first and what is written follows in brackets: `height: 2 cells  (2lh)  fr
 classes that do not apply, and why: `text-green-500  lost to text-zinc-400`, `hover:bg-red-500  off` while its condition
 does not hold, `not a Tailwind class` or `SyTUI does not draw this`.
 
-With `--at`, a line below says which element a press at that cell goes to, where the app tells it:
-`a press here goes to button "Pay" (id 14)`.
+With `--at`, a line below says which element a press at that cell goes to:
+`a press here goes to button "Pay" (id 14)`, or `a press here goes to nobody`. The app decides it as it does for a real
+press, and nothing in it changes.
 
 **`sytui screen`** prints the text on the screen, one line per row. `--svg screen.svg` also writes a picture.
 
@@ -199,8 +200,11 @@ In the app, press `shift+f12` and then `tab` until the panel says `Pay`. It show
 ### What to know about the answers
 
 - `null` in JSON means not known, not zero or none.
-- `pointer`, told with `--at`, is what a press at that cell goes to. Its `id` is `null` when nobody takes the press, and
-  `pointer` itself is `null` while the app does not tell.
+- `pointer`, told with `--at`, is what a press at that cell goes to. Its `id` is `null` when nobody takes the press: a
+  disabled button, an opaque layer over it, or an open dialog. `pointer` itself is `null` where the element inspector
+  lies over the cell.
+- A menu or popover that closes on a press beside it can keep that press for itself. `pointer` does not tell this: it
+  names the element below, and the first click may only close the menu.
 - Each style in JSON has the `value` as it is written and `computed`, what the engine makes of it. `computed` is `null`
   where the engine does not tell it yet: then the value it uses can differ from the written one.
 - `classes`, told with `--styles`, has every class on the element, also those SyTUI gives a tag or a component. `lost`
