@@ -1,7 +1,7 @@
 import { retainedNativeFrame } from "../host/native-frame.ts";
 import type { NativeFrameCell } from "../host/index.ts";
 import { WITHHELD } from "./elements-text.ts";
-import type { Page } from "./elements-tree.ts";
+import { ownText, type Page } from "./elements-tree.ts";
 
 /** One character as it is drawn; a wide one covers two cells. */
 export interface ScreenGlyph {
@@ -32,6 +32,8 @@ const BULLET = "•";
 const SHORTEST_PART = 4;
 /** What a terminal never shows, and what would turn the text around it. */
 const UNDRAWN = /[\p{Cc}\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]/gu;
+/** Drawn as nothing; an app puts them where a long word may wrap. */
+const UNSEEN = /[\u00AD\u200B\u2060\uFEFF]/gu;
 
 const isBlank = ({ text }: Drawn): boolean => text.trim() === "";
 
@@ -80,13 +82,31 @@ function hiddenIn(page: Page, drawn: readonly Drawn[]): ReadonlySet<number> {
   }
   const long = page.masked.filter((value) => value.length >= SHORTEST_PART);
   for (const places of rows.values()) hideValues(drawn, places, long, hidden);
-  for (const places of sources.values()) {
+  for (const [source, places] of sources) {
     hideValues(drawn, places, long, hidden);
-    const text = textOf(drawn, places, hidden);
-    // The cleaner answers with one word for a text that holds a secret, wherever in it that is.
-    if (page.clean(text) === WITHHELD) for (const place of places) hidden.add(place);
+    if (isSecret(page, source, drawn, places, hidden))
+      for (const place of places) hidden.add(place);
   }
   return hidden;
+}
+
+/** Whether the text of a source looks like a secret, also one that is too long for a row. */
+function isSecret(
+  page: Page,
+  source: string,
+  drawn: readonly Drawn[],
+  places: readonly number[],
+  hidden: ReadonlySet<number>,
+): boolean {
+  // The cleaner answers with one word for a text that holds a secret, wherever in it that is.
+  const holdsSecret = (text: string): boolean => page.clean(text.replace(UNSEEN, "")) === WITHHELD;
+  if (holdsSecret(textOf(drawn, places, hidden, " "))) return true;
+  const isWrapped = drawn[places[0] ?? 0]?.row !== drawn[places.at(-1) ?? 0]?.row;
+  if (!isWrapped || !holdsSecret(textOf(drawn, places, hidden, ""))) return false;
+  // Two words with a line end between them can look like one secret; their own text has the blank.
+  const element = page.view.direct.elementOf(BigInt(source));
+  const own = element === undefined ? null : ownText(element);
+  return own === null || holdsSecret(own);
 }
 
 /** Marks where one of `values` is drawn, also over the end of a line: blanks do not count. */
@@ -116,19 +136,20 @@ function hideValues(
   }
 }
 
-/** The words of one element as they are read, with a blank where there is one on screen. */
+/** The words of one element as they are read, with a blank where there is one in a row. */
 function textOf(
   drawn: readonly Drawn[],
   places: readonly number[],
   hidden: ReadonlySet<number>,
+  rowEnd: "" | " ",
 ): string {
   let text = "";
   let last: Drawn | undefined;
   for (const place of places) {
     const glyph = drawn[place];
     if (glyph === undefined) continue;
-    const joined = last?.row === glyph.row && last.column + last.width === glyph.column;
-    if (last !== undefined && !joined) text += " ";
+    if (last !== undefined && last.row !== glyph.row) text += rowEnd;
+    else if (last !== undefined && last.column + last.width !== glyph.column) text += " ";
     text += hidden.has(place) ? BULLET : glyph.text;
     last = glyph;
   }
