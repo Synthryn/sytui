@@ -115,6 +115,20 @@ impl SplitFooter {
         self.clear_below(out);
     }
 
+    /// Clear a footer the terminal has moved, from its first row on, which the cursor is at the start of.
+    ///
+    /// Where Kitty has had another width, that row can go on from a wrapped one of an older footer, and the
+    /// wrap ends. The other can be in the scrollback, and is on the screen for as long as this takes.
+    pub(super) fn clear_moved(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(b"\x1b[0m");
+        self.clear_below(out);
+        if self.reflow == Reflow::Kitty && !self.since.same_width() {
+            bytes::show_row_above(out);
+            out.extend_from_slice(bytes::END_WRAP);
+            out.extend_from_slice(b"\x1b[S\x1b[A");
+        }
+    }
+
     /// Print `lines` from the cursor's row on, which is blank, and so are those below it.
     ///
     /// In a Kitty that got narrower while it read the footer, a row of an old one can be wrapped into that

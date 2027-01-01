@@ -421,11 +421,6 @@ impl Screen {
         match last {
             'A' => self.row = self.row.saturating_sub(count),
             'B' => self.row = (self.row + count).min(bottom),
-            'b' => {
-                let cell = self.lines[self.row].cells[self.column - 1].expect("a character");
-                (0..count).for_each(|_| self.print(cell));
-            }
-            'E' => (self.row, self.column) = ((self.row + count).min(bottom), 0),
             'C' => self.column = (self.column + count).min(right),
             'D' => (0..count).for_each(|_| self.go_left()),
             'G' => self.column = (count - 1).min(right),
@@ -470,6 +465,29 @@ impl Screen {
                 }
                 self.end_moved_wraps();
             }
+            'm' => self.attributes(parameters),
+            // Ghostty says the size it has later on.
+            't' if first == 18 && self.terminal != Emulated::Ghostty => {
+                self.answers.push(format!("\x1b[8;{};{}t", self.lines.len(), self.columns));
+            }
+            'n' if first == 6 => {
+                let column = self.column.min(self.columns - 1);
+                self.answers.push(format!("\x1b[{};{}R", self.row + 1, column + 1));
+            }
+            // Questions the terminal answers.
+            'n' => {}
+            _ => self.kitty_control(parameters, count, last),
+        }
+    }
+
+    /// What only Kitty gets.
+    fn kitty_control(&mut self, parameters: &str, count: usize, last: char) {
+        match last {
+            'b' => {
+                let cell = self.lines[self.row].cells[self.column - 1].expect("a character");
+                (0..count).for_each(|_| self.print(cell));
+            }
+            'E' => (self.row, self.column) = ((self.row + count).min(self.lines.len() - 1), 0),
             // Kitty's `CSI count + T`: scroll down, taking lines back from the scrollback.
             'T' if parameters.ends_with('+') => {
                 let count = parameters.trim_end_matches('+').parse().expect("a count");
@@ -486,17 +504,6 @@ impl Screen {
                     self.scroll_pictures(-1);
                 }
             }
-            'm' => self.attributes(parameters),
-            // Ghostty says the size it has later on.
-            't' if first == 18 && self.terminal != Emulated::Ghostty => {
-                self.answers.push(format!("\x1b[8;{};{}t", self.lines.len(), self.columns));
-            }
-            'n' if first == 6 => {
-                let column = self.column.min(self.columns - 1);
-                self.answers.push(format!("\x1b[{};{}R", self.row + 1, column + 1));
-            }
-            // Questions the terminal answers.
-            'n' => {}
             other => panic!("unexpected control {parameters}{other}"),
         }
     }

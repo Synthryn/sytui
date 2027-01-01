@@ -268,15 +268,7 @@ impl SplitFooter {
                         self.slack = self.slack.saturating_add(std::mem::take(&mut self.spare));
                     }
                 }
-                out.extend_from_slice(b"\x1b[0m");
-                self.clear_below(out);
-                if self.reflow == Reflow::Kitty && !self.since.same_width() {
-                    // The first cleared row can go on from a wrapped one, also from one in the scrollback.
-                    bytes::show_row_above(out);
-                    out.extend_from_slice(bytes::END_WRAP);
-                    // That one goes back.
-                    out.extend_from_slice(b"\x1b[S\x1b[A");
-                }
+                self.clear_moved(out);
                 if self.spare > rows - height {
                     // The others have left the screen, and are between the lines and the footer when it gets
                     // taller again.
