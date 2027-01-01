@@ -1979,6 +1979,7 @@ export interface ChildScreen {
     readonly mouse: 0 | 1000 | 1002 | 1003;
     readonly mouseSgr: boolean;
     readonly historyRows: number;
+    readonly scrolledOff: number;
     readonly scrolledRows: number;
     readonly styles: readonly ChildScreenStyle[];
     readonly lines: readonly (readonly ChildScreenRun[])[];

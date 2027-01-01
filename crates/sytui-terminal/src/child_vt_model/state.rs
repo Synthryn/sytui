@@ -452,6 +452,8 @@ impl ChildVtModel {
             return;
         }
         let screen = &mut self.primary;
+        screen.scrolled_off =
+            screen.scrolled_off.saturating_add(u64::try_from(amount).unwrap_or(u64::MAX));
         let scrollback = Arc::make_mut(&mut screen.scrollback);
         // The rows are about to be scrolled away, so their cells are taken, not copied: the row
         // history gives up is swapped in and blanked by the scroll.

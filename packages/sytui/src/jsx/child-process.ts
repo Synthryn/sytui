@@ -62,7 +62,12 @@ export interface ChildScreen {
   readonly mouseSgr: boolean;
   /** Rows of history above the live screen. */
   readonly historyRows: number;
-  /** How many of those rows this view is scrolled back by; 0 is the live screen. */
+  /**
+   * Rows that went from the screen into the history so far. It goes on when the history is full and
+   * drops its oldest rows, so a view scrolled back by this much more still shows the same rows.
+   */
+  readonly scrolledOff: number;
+  /** How many rows of the history this view is scrolled back by; 0 is the live screen. */
   readonly scrolledRows: number;
   readonly styles: readonly ChildScreenStyle[];
   readonly lines: readonly (readonly ChildScreenRun[])[];
