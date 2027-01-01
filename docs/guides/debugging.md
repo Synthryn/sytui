@@ -69,7 +69,7 @@ ID  ELEMENT  NAME              TESTID  BOX        STATE
 Without a selector it lists every element. Pick some with `--role button --name Pay`, `--testid order`,
 `--text Water`, `--id 15` or `--at 2,7` (the cell at column 2, row 7).
 
-`--styles` adds each style value and the class it comes from. Where the engine tells what it makes of a value, that
+`--styles` adds each style value and the class it comes from. What the engine makes of a value
 comes first and what is written follows in brackets: `height: 2 cells  (2lh)  from h-[2lh]`. Below the styles stand the
 classes that do not apply, and why: `text-green-500  lost to text-zinc-400`, `hover:bg-red-500  off` while its condition
 does not hold, `not a Tailwind class` or `SyTUI does not draw this`.
@@ -186,7 +186,7 @@ This order has a button, and the screen shows none:
    $ npx sytui inspect --id 15 --styles
    ID  ELEMENT  NAME  TESTID  BOX       STATE
    15  section        order   1,5 34x6
-       height: 6lh  from h-[6lh]
+       height: 6 cells  (6lh)  from h-[6lh]
        overflow: hidden  from overflow-hidden
        ...
    ```
@@ -205,16 +205,19 @@ In the app, press `shift+f12` and then `tab` until the panel says `Pay`. It show
   lies over the cell.
 - A menu or popover that closes on a press beside it can keep that press for itself. `pointer` does not tell this: it
   names the element below, and the first click may only close the menu.
-- Each style in JSON has the `value` as it is written and `computed`, what the engine makes of it. `computed` is `null`
-  where the engine does not tell it yet: then the value it uses can differ from the written one.
+- Each style in JSON has the `value` as it is written and `computed`, what the engine makes of it now: the colour of the
+  theme, a percentage as cells, a transition where it stands. Colours are told before anything is blended. A length has
+  `cells` and the `pixels` of CSS, 16 to the height of a cell. Sides that differ are a list in the order of CSS:
+  `padding: 1 cell 2 cells` is above and below, then left and right.
+- `computed` is `null` where the terminal decides, as for its own text colour, or where the value is not known, as for a
+  shadow.
 - `classes`, told with `--styles`, has every class on the element, also those SyTUI gives a tag or a component. `lost`
   means that each of its values comes from something else, and `to` names it, or is `null` where that is more than one.
   `rejected` has a `reason`: `unknown` is no Tailwind class, `unsupported` is one SyTUI does not draw. The state
   `unknown` means not told.
 - Of a long text, `sytui inspect` shows the first 8,192 characters, and `--text` finds nothing behind them.
 - Four commands can follow an app with `--follow` at the same time. Four others can read it beside them.
-- The picture of `--svg` is approximate. Fonts, theme colours on the graphics route, shadows and gradients can look
-  different in the terminal.
+- The picture of `--svg` is approximate. Fonts, shadows and gradients can look different in the terminal.
 - What password fields hold is taken out as well as it can be. It misses changed or split copies, values under four
   characters inside words, and a value of several lines that is written in pieces. It also misses a password that the
   app prints after its field was cleared or removed. To take it out, an app with a console remembers what its password
