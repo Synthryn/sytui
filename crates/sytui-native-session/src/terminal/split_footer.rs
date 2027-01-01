@@ -713,9 +713,8 @@ impl NativeTerminal {
         let moves = self.split_footer_needs_repaint()
             || size != self.terminal_dimensions()
             || room == 0
-            || self.split_footer.as_ref().is_some_and(|footer| !footer.at_bottom)
             || rows.iter().any(|row| bytes::screen_rows(row, size.0) > room);
-        let guard = if moves { None } else { self.footer_scroll_guard() };
+        let guard = if moves { None } else { self.footer_scroll_guard(size, rows) };
         if guard.is_none() {
             self.retire_footer_graphics(cancel);
         }
@@ -734,12 +733,13 @@ impl NativeTerminal {
 
     /// What keeps the footer's pictures in place, or `None` when they cannot be placed again: they
     /// were drawn before a resize or a change of font size, or the proof has not come back since.
-    fn footer_scroll_guard(&self) -> Option<KittyScrollGuard> {
+    fn footer_scroll_guard(&self, size: (u16, u16), lines: &[String]) -> Option<KittyScrollGuard> {
         if !self.has_graphics_state() {
             return Some(KittyScrollGuard::default());
         }
+        let down = self.split_footer.as_ref()?.pictures_move_down(size, lines)?;
         let evidence = self.trusted_graphics_evidence()?;
-        self.graphics.scroll_guard(&evidence.geometry, &evidence.graphics).ok()
+        self.graphics.scroll_guard(&evidence.geometry, &evidence.graphics, down).ok()
     }
 
     /// Lay the rows above the footer out again after the width changed.

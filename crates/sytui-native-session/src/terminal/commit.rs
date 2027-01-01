@@ -433,6 +433,7 @@ impl NativeTerminal {
                     }
                 };
             self.graphics = candidate;
+            self.note_placed_pictures();
             self.pictures_pending = deferred;
             self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
                 .map_err(CommittedFrameError::Output)?;

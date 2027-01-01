@@ -8,7 +8,7 @@
 use std::collections::VecDeque;
 
 use super::asked::{ANSWER_WAIT_MS, ROW_QUESTION};
-use super::bytes::csi;
+use super::bytes::{self, csi};
 use super::place::Reflow;
 use super::{NativeTerminal, SplitFooter};
 
@@ -31,6 +31,8 @@ struct Question {
 #[derive(Clone, Debug, Default)]
 pub(super) struct TopRow {
     known: Option<u16>,
+    /// The one the pictures on the screen were placed for.
+    pictures: Option<u16>,
     /// Those without an answer so far, in order.
     open: VecDeque<Question>,
 }
@@ -42,6 +44,11 @@ impl TopRow {
         for question in &mut self.open {
             question.moves = None;
         }
+    }
+
+    /// Pictures are placed for a footer that starts at `row`.
+    pub(super) const fn note_pictures(&mut self, row: u16) {
+        self.pictures = Some(row);
     }
 
     /// The footer moves down by `rows`, or up, to the row `lowest` at most.
@@ -79,6 +86,13 @@ impl TopRow {
         self.open.iter().any(|question| now_ms.saturating_sub(question.at_ms) < ANSWER_WAIT_MS)
     }
 
+    /// This for the footer of the other screen. Answers come in order, whichever is shown.
+    pub(super) fn on_another_screen(mut self) -> Self {
+        self.forget();
+        self.pictures = None;
+        self
+    }
+
     /// The answers on the way were discarded.
     pub(super) fn drop_questions(&mut self) {
         self.open.clear();
@@ -99,6 +113,16 @@ impl SplitFooter {
             return Some(foot);
         }
         self.top_row.known.filter(|_| self.stands(size))
+    }
+
+    /// How much further down than its pictures were placed for the footer starts once `lines` are printed above
+    /// it, which fit beside it. `None` while that is not known.
+    pub(super) fn pictures_move_down(&self, size: (u16, u16), lines: &[String]) -> Option<u16> {
+        let count: usize = lines.iter().map(|line| bytes::screen_rows(line, size.0)).sum();
+        let down = count.saturating_sub(usize::from(self.spare));
+        let lowest = size.1 - self.height(size.1);
+        let top = usize::from(self.top(size)?).saturating_add(down).min(usize::from(lowest));
+        u16::try_from(top).ok()?.checked_sub(self.top_row.pictures?)
     }
 
     /// Ask for the row of the cursor, which is in the footer's first cell, where pictures and the mouse have
@@ -150,6 +174,15 @@ impl NativeTerminal {
     pub(crate) fn top_row(&self) -> Option<u16> {
         let Some(footer) = &self.split_footer else { return Some(0) };
         footer.top(self.terminal_dimensions())
+    }
+
+    /// A frame has placed pictures, from that row on.
+    pub(in crate::terminal) fn note_placed_pictures(&mut self) {
+        if let Some(row) = self.top_row()
+            && let Some(footer) = &mut self.split_footer
+        {
+            footer.top_row.note_pictures(row);
+        }
     }
 
     /// The cursor was on `row`. An answer for the blank rows of a write comes between those about its size,

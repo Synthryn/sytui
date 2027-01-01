@@ -304,21 +304,29 @@ fn a_footer_above_the_foot_has_its_picture_and_the_pointer_on_its_own_rows() {
             shown.draw();
         }
         let rows = sizes[sizes.len() - 1].1;
-        for printed in 0..6 {
-            shown.draw();
-            // Its row is known with the answer to the first frame, and the next one has the picture.
-            shown.draw();
+        let placed = |shown: &Shown, when: String| {
             let text = shown.screen.visible();
             let top = text.iter().position(|line| line == "~one").expect("the footer");
-            let case = format!("{version} {sizes:?}, {printed} printed: {text:#?}");
-            assert!(printed > 0 || top + 3 < usize::from(rows), "{case}");
+            let case = format!("{version} {sizes:?}, {when}: {text:#?}");
             assert_eq!(
                 shown.screen.picture_rows(),
                 [isize::try_from(top + 1).expect("row")],
                 "{case}"
             );
             assert_eq!(shown.terminal.top_row().map(usize::from), Some(top), "{case}");
+            top
+        };
+        // The row is known with the answer to the first frame, and the next one has the picture.
+        shown.draw();
+        assert!(placed(&shown, "drawn".to_owned()) + 3 < usize::from(rows), "above the foot");
+        for printed in 1..8 {
+            // The picture moves along in the same write, also where no frame comes between two.
             shown.write(&["item"]);
+            placed(&shown, format!("{printed} printed"));
+            if printed % 3 == 0 {
+                shown.draw();
+                placed(&shown, format!("{printed} printed, drawn"));
+            }
         }
     }
 }
