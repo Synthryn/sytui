@@ -111,8 +111,11 @@ void test("inputFrameTotals keeps measured key and pointer frames and skips othe
     frame("key", null),
     "{not json",
     frame("key", 25),
+    frame("pointer", null),
+    frame("state", 18),
+    frame("state", 90),
     "",
   ].join("\n");
-  assert.deepEqual(inputFrameTotals(lines), [39.5, 12, 25]);
+  assert.deepEqual(inputFrameTotals(lines), [39.5, 12, 25, 18]);
   assert.deepEqual(parseBudget("frame.p95=16"), [{ metric: "frame", limit: "p95", max: 16 }]);
 });

@@ -33,8 +33,13 @@ export function measureBursts(chunks, sends, gapMs = 50) {
   });
 }
 
+/**
+ * Totals of the frames that answer a key or a pointer report. One without a total was replaced by a
+ * newer frame before it reached the terminal; the next one that did reach it is the answer.
+ */
 export function inputFrameTotals(jsonl) {
   const totals = [];
+  let awaited = false;
   for (const line of jsonl.split("\n")) {
     let record;
     try {
@@ -42,12 +47,11 @@ export function inputFrameTotals(jsonl) {
     } catch {
       continue;
     }
-    if (
-      record?.event === "sytui.profile.frame" &&
-      (record.trigger === "key" || record.trigger === "pointer") &&
-      typeof record.total_ms === "number"
-    )
-      totals.push(record.total_ms);
+    if (record?.event !== "sytui.profile.frame") continue;
+    awaited ||= record.trigger === "key" || record.trigger === "pointer";
+    if (!awaited || typeof record.total_ms !== "number") continue;
+    totals.push(record.total_ms);
+    awaited = false;
   }
   return totals;
 }

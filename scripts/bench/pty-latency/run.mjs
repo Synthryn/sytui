@@ -29,9 +29,7 @@ const KEY_QUIET_S = 0.2;
 const FRAME_SPLIT_MS = 5;
 const ESC = String.fromCodePoint(27);
 const clickAt = (column, row) => `\x1b[<0;${column};${row}M\x1b[<0;${column};${row}m`;
-// The showcase title is shaped pixel text on the Kitty route, so its first frame is also marked by
-// its first picture. The capability query, which is a graphics command too, must not count.
-const SHOWCASE_READY = `Overview|${ESC}_G[^;${ESC}]*a=[Tp]`;
+const SHOWCASE_READY = "Overview";
 
 // The overview page has no sidebar: scenarios that click it start on the Button page.
 const SIDEBAR_APP = ["showcase/dist/main.js", "button"];
@@ -53,7 +51,8 @@ const PICTURE = new RegExp(`${ESC}_G[^;${ESC}]*a=[Tp]`, "u");
 const PICTURE_CHANGE = new RegExp(`${ESC}_G[^;${ESC}]*a=[Tpf]`, "u");
 
 // `at(text, fixed)` is the 1-based cell where `text` stands on screen. On the Kitty route words are
-// pictures, so a target named by a word also gives its cell at 150x45; a glyph is a cell on both routes.
+// pictures, so a target also gives its cell at 150x45, unless it is a cell on both routes, and the first
+// picture marks the first frame as `ready` does in text.
 const SCENARIOS = {
   "showcase-tab": {
     command: SIDEBAR_APP,
@@ -102,14 +101,14 @@ const SCENARIOS = {
     ready: SHOWCASE_READY,
     // The first press opens the list at its trigger.
     key: (index, at) =>
-      index === 0 ? clickAt(...at("Medium", [48, 16])) : index % 2 === 1 ? "\x1b[B" : "\x1b[A",
+      index === 0 ? clickAt(...at("Medium", [48, 20])) : index % 2 === 1 ? "\x1b[B" : "\x1b[A",
   },
   // Press on the plane left of its thumb, then each step sweeps across it in one read.
   "colorarea-drag": {
     command: ["showcase/dist/main.js", "color-area"],
     ready: SHOWCASE_READY,
     key: (index, at) => {
-      const [thumb, row] = at("◆");
+      const [thumb, row] = at("◆", [70, 20]);
       const sweep = Array.from({ length: 27 }, (_, step) => {
         const column = thumb - 22 + (index % 2 === 0 ? step : 26 - step);
         return `\x1b[<32;${column};${row}M`;
@@ -133,7 +132,7 @@ const SCENARIOS = {
     ready: SHOWCASE_READY,
     key: (index) => (index === 0 ? "\t\t" : index % 12 < 6 ? "\x1b[B" : "\x1b[A"),
   },
-  // `shows` is the text that answers a key, or `PICTURE_CHANGE` where it is drawn.
+  // `shows` is the text that answers a key; on the Kitty route any change of a picture does.
   echo: {
     command: ["scripts/bench/pty-latency/fixtures/echo.mjs"],
     ready: "count: ",
@@ -148,9 +147,9 @@ const SCENARIOS = {
   },
   "counter-tab": {
     command: ["scripts/bench/pty-latency/fixtures/counter-tab.mjs"],
-    ready: `count|${PICTURE.source}`,
+    ready: "count",
     key: () => "j",
-    shows: () => PICTURE_CHANGE,
+    shows: (index) => `${index + 1}`,
   },
   // Page clicks over SSH: a 4 Mbit/s link, 25 ms each way. Output is read no faster than the link
   // carries it, so an app that writes more than that waits, and the next answer is late.
@@ -330,9 +329,12 @@ function frameIntervals(chunks, start, end) {
   return starts.slice(1).map((ms, index) => ms - starts[index]);
 }
 
+/** What marks the first frame of a scenario on `route`. */
+const readyOn = (route, text) => (route === "cell" ? text : `${text}|${PICTURE.source}`);
+
 // Times are in seconds. `at` counts from the previous step, `quiet` is the output silence required
 // before a step, and `wait` bounds how long its conditions are awaited.
-function buildSteps(scenario, keys, idleSeconds) {
+function buildSteps(scenario, route, keys, idleSeconds) {
   return [
     // Probes may time out before the first frame (cell route), so wait for the frame itself.
     // A running animation never goes quiet, so its first step waits for the marker alone.
@@ -351,7 +353,7 @@ function buildSteps(scenario, keys, idleSeconds) {
           quiet: KEY_QUIET_S,
           wait: 3,
           send: (at) => scenario.key(index, at),
-          shows: scenario.shows?.(index),
+          shows: route === "cell" ? scenario.shows?.(index) : scenario.shows && PICTURE_CHANGE,
         }))
       : scenario.pages.map((_, index) => ({
           at: index === 0 ? 0.05 : 1 / scenario.pages.length,
@@ -640,10 +642,10 @@ export async function measure({
   try {
     measured = await runSteps({
       terminal,
-      readyMarker: scenario.ready,
+      readyMarker: readyOn(route, scenario.ready),
       pages: scenario.pages,
       link: scenario.link,
-      steps: buildSteps(scenario, keys, idleSeconds),
+      steps: buildSteps(scenario, route, keys, idleSeconds),
       silent: route === "cell",
       replyDelayMs,
       geometry: { cols, rows, cellPixelWidth, cellPixelHeight },
