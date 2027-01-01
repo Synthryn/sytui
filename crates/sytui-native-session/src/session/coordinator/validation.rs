@@ -8,8 +8,8 @@ use super::super::{
 };
 use crate::types::{IdMap, presented_at};
 use sytui_engine::{
-    ExactArea, HalfRows, LayoutOverlay, LayoutPlacements, LayoutResult, LayoutUnits, VisitStage,
-    count_visits,
+    ExactArea, HalfRows, HitTestIndex, LayoutOverlay, LayoutPlacements, LayoutResult, LayoutUnits,
+    NodeSnapshotRef, VisitStage, count_visits,
 };
 use sytui_protocol::PropertyValue;
 
@@ -112,8 +112,7 @@ pub(in crate::session) fn patch_hit_geometry(
     witness: crate::NativeGeometryWitness,
 ) -> Option<BindingResult<NativeInteractionGeometry>> {
     let retained = engine.hit_test_snapshot();
-    // A slop area follows its parent's bounds, which a move elsewhere can change.
-    if retained.region_count() != base.hit_regions.len() || retained.has_slop() {
+    if retained.region_count() != base.hit_regions.len() {
         return None;
     }
     let half_rows = engine.half_rows(layout);
@@ -149,6 +148,11 @@ pub(in crate::session) fn patch_hit_geometry(
             }
         }
     }
+    if !patch.moved_regions.is_empty()
+        && let Err(error) = regrow_hit_slop(engine, &retained, &mut updates)
+    {
+        return Some(Err(error));
+    }
     drop(retained);
     Some(engine.replace_hit_regions_at(updates).map(|()| patch.geometry).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry patch failed: {error}"))
@@ -158,53 +162,121 @@ pub(in crate::session) fn patch_hit_geometry(
 /// The cell size that converts pixel hit slop when the terminal reported none (the 8x16 cell route).
 const REFERENCE_CELL: (u32, u32) = (8, 16);
 
-/// Grows every region whose node has a `hitSlop` property (a minimum hit size in pixels) to the
-/// whole cells covering it, clipped to the parent region's visible rectangle. `slops` lists the
-/// `(region index, pixels)` of those regions, found while the regions were built.
+/// Grows every region whose node has a `hitSlop` property to its [`hit_slop_areas`]. `slops` lists
+/// the `(region index, pixels)` of those regions, found while the regions were built.
 fn apply_hit_slop(
     engine: &Engine,
     mut regions: Vec<HitRegion>,
     slops: &[(usize, u32)],
 ) -> BindingResult<Vec<HitRegion>> {
-    if slops.is_empty() {
-        return Ok(regions);
-    }
-    let (cell_width, cell_height) =
-        engine.cell_pixel_metrics().map_or(REFERENCE_CELL, |cell| (cell.width(), cell.height()));
-    let first_by_node = regions.iter().enumerate().fold(
-        std::collections::BTreeMap::new(),
-        |mut by_node, (index, region)| {
-            by_node.entry(region.target.node().get()).or_insert(index);
-            by_node
-        },
-    );
-    let slop_error =
-        |error| BindingError::invalid_input(format!("native hit slop failed: {error}"));
-    let mut areas = Vec::with_capacity(slops.len());
-    for (index, pixels) in slops {
-        let region = &regions[*index];
-        let node = engine.node_ref(region.target).map_err(|error| {
-            BindingError::invalid_input(format!("native hit target style failed: {error}"))
-        })?;
-        let parent = node
-            .parent()
-            .and_then(|parent| first_by_node.get(&parent.node().get()))
-            .map(|index| &regions[*index]);
-        let bounds = match parent {
-            Some(parent) => parent.visible_bounds().map_err(slop_error)?,
-            None => region.rect,
-        };
-        areas.push((
-            *index,
-            region
-                .hit_slop_area(pixels.div_ceil(cell_width), pixels.div_ceil(cell_height), bounds)
-                .map_err(slop_error)?,
-        ));
-    }
+    let areas = hit_slop_areas(engine, slops, regions.len(), |index| regions.get(index))?;
     for (index, area) in areas {
         regions[index].slop = Some(area);
     }
     Ok(regions)
+}
+
+/// Grows the `retained` regions again that have a hit slop, with `updates` in place: such an area
+/// follows its parent's bounds, so a move of one region can change that of another.
+fn regrow_hit_slop(
+    engine: &Engine,
+    retained: &HitTestIndex,
+    updates: &mut Vec<(usize, HitRegion)>,
+) -> BindingResult<()> {
+    let count = retained.region_count();
+    let mut slops = Vec::new();
+    for index in 0..count {
+        if let Some(region) = retained.region(index).filter(|region| region.slop.is_some())
+            && let Some(pixels) = hit_slop_pixels(&hit_slop_node(engine, region)?)
+        {
+            slops.push((index, pixels));
+        }
+    }
+    if slops.is_empty() {
+        return Ok(());
+    }
+    let mut moved = updates
+        .iter()
+        .enumerate()
+        .map(|(at, (index, _))| (*index, at))
+        .collect::<std::collections::HashMap<_, _>>();
+    let areas = hit_slop_areas(engine, &slops, count, |index| match moved.get(&index) {
+        Some(at) => updates.get(*at).map(|(_, region)| region),
+        None => retained.region(index),
+    })?;
+    for (index, area) in areas {
+        let slop = Some(area);
+        if let Some(at) = moved.get(&index) {
+            updates[*at].1.slop = slop;
+        } else if let Some(held) = retained.region(index).filter(|held| held.slop != slop) {
+            moved.insert(index, updates.len());
+            updates.push((index, HitRegion { slop, ..held.clone() }));
+        }
+    }
+    Ok(())
+}
+
+fn hit_slop_node<'a>(engine: &'a Engine, region: &HitRegion) -> BindingResult<NodeSnapshotRef<'a>> {
+    engine.node_ref(region.target).map_err(|error| {
+        BindingError::invalid_input(format!("native hit target style failed: {error}"))
+    })
+}
+
+/// The minimum hit size in pixels a node asks for.
+fn hit_slop_pixels(node: &NodeSnapshotRef<'_>) -> Option<u32> {
+    match node.properties().get("hitSlop") {
+        Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
+        _ => None,
+    }
+    .filter(|pixels| *pixels > 0)
+}
+
+/// The hit area of each region in `slops`, `(region index, pixels)`: the whole cells covering that
+/// many pixels, clipped to the parent region's visible rectangle. `region` gives each of the
+/// `count` regions.
+fn hit_slop_areas<'r>(
+    engine: &Engine,
+    slops: &[(usize, u32)],
+    count: usize,
+    region: impl Fn(usize) -> Option<&'r HitRegion>,
+) -> BindingResult<Vec<(usize, InteractionRect)>> {
+    if slops.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (cell_width, cell_height) =
+        engine.cell_pixel_metrics().map_or(REFERENCE_CELL, |cell| (cell.width(), cell.height()));
+    let mut grown = Vec::with_capacity(slops.len());
+    // The first region of each parent, the one its visible rectangle is read from.
+    let mut parents = IdMap::<u64, Option<&HitRegion>>::default();
+    for (index, pixels) in slops {
+        let Some(held) = region(*index) else { continue };
+        let parent = hit_slop_node(engine, held)?.parent_id().map(NodeId::get);
+        if let Some(parent) = parent {
+            parents.insert(parent, None);
+        }
+        grown.push((*index, held, *pixels, parent));
+    }
+    for index in 0..count {
+        if let Some(held) = region(index)
+            && let Some(first) = parents.get_mut(&held.target.node().get())
+        {
+            first.get_or_insert(held);
+        }
+    }
+    let slop_error =
+        |error| BindingError::invalid_input(format!("native hit slop failed: {error}"));
+    grown
+        .into_iter()
+        .map(|(index, held, pixels, parent)| {
+            let bounds = match parent.and_then(|parent| parents.get(&parent).copied().flatten()) {
+                Some(parent) => parent.visible_bounds().map_err(slop_error)?,
+                None => held.rect,
+            };
+            let (columns, rows) = (pixels.div_ceil(cell_width), pixels.div_ceil(cell_height));
+            let area = held.hit_slop_area(columns, rows, bounds).map_err(slop_error)?;
+            Ok((index, area))
+        })
+        .collect()
 }
 
 /// The hit region of `region` and the `hitSlop` pixels its node asks for, if any.
@@ -293,11 +365,7 @@ impl HitNodeFacts {
                     "none" => Some(PointerEvents::None),
                     _ => None,
                 });
-            let slop_pixels = match node.properties().get("hitSlop") {
-                Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
-                _ => None,
-            }
-            .filter(|pixels| *pixels > 0);
+            let slop_pixels = hit_slop_pixels(&node);
             nodes.insert(
                 node.handle().node().get(),
                 NodeFacts {

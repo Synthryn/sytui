@@ -434,13 +434,6 @@ impl HitTestIndex {
         self.regions.get(index)
     }
 
-    /// Whether any region asks for a hit area larger than itself; such an area follows the
-    /// bounds of other regions, so moving one region can change another's.
-    #[must_use]
-    pub fn has_slop(&self) -> bool {
-        self.regions.iter().any(|region| region.slop.is_some())
-    }
-
     /// Whether a region has an [`ExactArea`].
     #[must_use]
     pub fn has_exact(&self) -> bool {

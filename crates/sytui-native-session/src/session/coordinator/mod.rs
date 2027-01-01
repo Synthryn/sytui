@@ -5,6 +5,8 @@ mod motion;
 mod orchestration;
 mod output;
 #[cfg(test)]
+mod patched_hits_tests;
+#[cfg(test)]
 mod pixel_box_tests;
 mod reveal;
 #[cfg(test)]
