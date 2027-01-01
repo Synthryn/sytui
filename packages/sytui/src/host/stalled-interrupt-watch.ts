@@ -1,13 +1,12 @@
-import { isCtrlCInterruptKey } from "./interrupt-key.ts";
+import { InputPosition, pressedInterrupt } from "./interrupt-search.ts";
 import { StallTimer } from "../runtime/stall-timer.ts";
 import type { startEngineTimer } from "../runtime/timers.ts";
-import { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 
 /** Nothing read, handled or drawn for this long means that what is ahead is stuck, not slow. */
 const STALLED_INPUT_MS = 750;
 
 interface UnreadChunk {
-  readonly bytes: string | Uint8Array;
+  readonly bytes: Uint8Array;
   readonly atMs: number;
 }
 
@@ -20,6 +19,9 @@ interface UnreadChunk {
 export class StalledInterruptWatch {
   readonly #onInterrupt: () => void;
   readonly #start: typeof startEngineTimer | undefined;
+  /** Where the input stands before the first unread chunk. */
+  readonly #position = new InputPosition();
+  /** What was not searched yet. */
   #unread: UnreadChunk[] = [];
   #timer: StallTimer | undefined;
 
@@ -30,7 +32,8 @@ export class StalledInterruptWatch {
 
   accept(chunk: unknown): void {
     if (typeof chunk !== "string" && !(chunk instanceof Uint8Array)) return;
-    this.#unread.push({ bytes: chunk, atMs: performance.now() });
+    const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    this.#unread.push({ bytes, atMs: performance.now() });
     this.#timer ??= this.#arm();
   }
 
@@ -43,7 +46,9 @@ export class StalledInterruptWatch {
   settle(inputWaiting: boolean): void {
     this.#timer?.cancel();
     this.#timer = inputWaiting ? this.#arm() : undefined;
-    if (!inputWaiting) this.#unread = [];
+    if (inputWaiting) return;
+    for (const { bytes, atMs } of this.#unread) this.#position.pass(bytes, atMs);
+    this.#unread = [];
   }
 
   close(): void {
@@ -64,18 +69,12 @@ export class StalledInterruptWatch {
     );
   }
 
+  /** Each chunk is searched once: one that had no Ctrl+C does not get one. */
   #holdsInterrupt(): boolean {
-    const decoder = new TerminalInputDecoder();
-    for (const { bytes, atMs } of this.#unread) {
-      // The parser gives back what was too much for one turn.
-      for (let rest = bytes; rest.length > 0;) {
-        const fed = decoder.feed(rest, { atMs });
-        if (fed.events.some((event) => event.type === "key" && isCtrlCInterruptKey(event))) {
-          return true;
-        }
-        rest = fed.remainder;
-      }
-    }
-    return false;
+    const unread = this.#unread;
+    this.#unread = [];
+    return unread.some(
+      ({ bytes, atMs }) => pressedInterrupt(bytes, this.#position.pass(bytes, atMs)) !== null,
+    );
   }
 }
