@@ -92,7 +92,11 @@ for (const mode of ["full-screen", "split-footer"]) {
         name: "xterm-256color",
       });
       const model = createTerminalModel(100, 30);
-      terminal.onData((chunk) => model.replay(chunk));
+      let output = "";
+      terminal.onData((chunk) => {
+        model.replay(chunk);
+        output += chunk;
+      });
       let exit = null;
       terminal.onExit((result) => {
         exit = result;
@@ -104,8 +108,13 @@ for (const mode of ["full-screen", "split-footer"]) {
         process.kill(pid, "SIGSTOP");
         await until(t.signal, () => stopped(pid), screen);
         // The shell took the terminal's line mode for itself.
+        output = "";
         terminal.write("\r");
-        await until(t.signal, () => !stopped(pid), screen);
+        await until(
+          t.signal,
+          () => output.includes("presses 0"),
+          () => `the app never repainted:\n${screen()}`,
+        );
         terminal.write("q");
         await until(t.signal, () => exit !== null, screen);
         assert.equal(exit.exitCode, 0);
