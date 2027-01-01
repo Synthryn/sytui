@@ -307,6 +307,36 @@ fn a_print_that_finds_wezterm_wider_takes_the_rows_a_print_has_freed() {
     }
 }
 
+/// An app that lays its lines out again does so too with the text cursor in an empty field, which `WezTerm`
+/// moves up at each new width.
+#[test]
+fn lines_are_laid_out_again_in_wezterm_with_a_caret_in_an_empty_field() {
+    for before in [3, 30] {
+        for columns in [30, 25] {
+            let mut inline = Inline::new(false, 0, Emulated::WezTerm);
+            inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
+            inline.caret_column = 1;
+            inline.write(before);
+            inline.paint(3, Some(2));
+            for at in [columns, COLUMNS] {
+                inline.resize(at, ROWS);
+                let old = inline.written.clone();
+                let new: Vec<String> =
+                    old.iter().map(|line| format!("{} at {at}", &line[..8])).collect();
+                let cancel = AtomicBool::new(false);
+                inline.terminal.rewrite_above(&old, &new, 0, &cancel).expect("rewrite");
+                inline.drain();
+                inline.paint(3, Some(2));
+                inline.written = new;
+                let text = inline.screen.text();
+                let shown: Vec<_> = text.iter().filter(|line| line.starts_with("item")).collect();
+                assert_eq!(shown, inline.written.iter().collect::<Vec<_>>(), "{before} {at}");
+                inline.assert_one_footer();
+            }
+        }
+    }
+}
+
 /// The same in a narrower Ghostty, for one line and for more than the free rows take.
 #[test]
 fn a_print_that_finds_ghostty_narrower_leaves_no_blank_rows_above_its_lines() {

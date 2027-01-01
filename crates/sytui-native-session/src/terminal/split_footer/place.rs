@@ -125,6 +125,10 @@ impl Since {
     pub(super) fn same_width(self) -> bool {
         self.narrowest == self.widest
     }
+
+    pub(super) fn was_wider_than(self, columns: u16) -> bool {
+        self.widest > columns
+    }
 }
 
 impl SplitFooter {

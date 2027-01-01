@@ -23,8 +23,9 @@ impl SplitFooter {
         if moved.is_some() {
             self.resized(size);
         }
-        if moved.is_some() && self.loses_track(size) {
-            self.above = Above::Unknown;
+        let exact = moved.is_some_and(|(_, old_rows)| self.is_exact_from_the_foot(old_rows));
+        if moved.is_some() {
+            self.doubt_lines(size, exact);
         }
         if let Some((_, old_rows)) = moved.filter(|_| self.at_bottom) {
             self.doubt_reach(old_rows);
@@ -73,7 +74,7 @@ impl SplitFooter {
         }
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
         match self.placed {
-            Some(_) if moved.is_some() => self.home_after_resize(&mut out, size, false),
+            Some(_) if moved.is_some() => self.home_after_resize(&mut out, size, exact),
             Some(_) if self.is_text(size) => self.climb_untold(&mut out, size),
             Some(_) => self.home(&mut out, rows),
             None => self.settle(&mut out, size),

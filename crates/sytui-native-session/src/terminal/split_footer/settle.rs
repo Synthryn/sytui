@@ -49,9 +49,7 @@ impl SplitFooter {
                 .saturating_add(self.rows_to_cursor(columns));
             bytes::to_top(out, row);
         }
-        if self.loses_track(size) {
-            self.above = Above::Unknown;
-        }
+        self.doubt_lines(size, exact);
         if self.may_leave_rows(size) && !exact {
             // The blank rows are above those, or have become part of one.
             self.spare = 0;
@@ -159,6 +157,34 @@ impl SplitFooter {
             && (self.since.shortest < rows || !self.at_bottom)
     }
 
+    /// Whether no screen since the footer was placed was too short for all its rows, wrapped ones too.
+    fn was_shown_whole(&self, old_rows: u16) -> bool {
+        self.reflowed(self.height(old_rows), self.since.narrowest) <= self.since.shortest
+    }
+
+    /// Whether the way up from the foot leads to the footer's first row, wherever `WezTerm` has moved a cursor in
+    /// the first column.
+    pub(super) fn is_exact_from_the_foot(&self, old_rows: u16) -> bool {
+        self.starts_at_the_foot() && !self.last_row_is_blank() && self.was_shown_whole(old_rows)
+    }
+
+    /// Note what a resize leaves open about the rows above the footer, whose first row is found for certain
+    /// where the way there is `exact`. With another height lines have left the screen or come back, and it is
+    /// not known how many. A wider `WezTerm` joins wrapped lines, and where it has too few to fill the screen the
+    /// footer leaves the foot, with blank rows below it.
+    pub(super) fn doubt_lines(&mut self, size: (u16, u16), exact: bool) {
+        if !self.loses_track(size) {
+            return;
+        }
+        let since = self.since.at(size);
+        let was_wider = self.placed.is_some_and(|(columns, _)| since.was_wider_than(columns));
+        if !exact || !since.same_height() {
+            self.above = Above::Unknown;
+        } else if was_wider || since.narrowest < size.0 {
+            self.above = self.above.max(Above::LinesFurtherUp);
+        }
+    }
+
     /// Put the footer on screen, or take up its new position after the terminal changed size.
     pub(super) fn settle(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
         self.settle_over(out, size, &[]);
@@ -191,11 +217,9 @@ impl SplitFooter {
                 self.come_down(out);
                 let found = !self.may_leave_rows(size);
                 // With a part of it in the scrollback the next row would go on from a wrapped one there.
-                let fits = self.reflowed(self.height(old_rows), self.since.narrowest)
-                    <= self.since.shortest;
-                // The way up from the foot never ends above it, wherever `WezTerm` has moved the cursor.
-                let from_foot = self.starts_at_the_foot() && !self.last_row_is_blank();
-                let whole = (found || from_foot) && self.stale == 0 && fits;
+                let fits = self.was_shown_whole(old_rows);
+                let exact = self.is_exact_from_the_foot(old_rows);
+                let whole = ((found && fits) || exact) && self.stale == 0;
                 let stale = self.shown_again(out, old_rows, rows);
                 let taken = self.taken(self.height(old_rows), columns).saturating_add(stale);
                 let most = taken.max(self.reflowed(self.height(old_rows), columns));
@@ -219,7 +243,7 @@ impl SplitFooter {
                 if joined || (self.reflow == Reflow::WezTerm && self.since.narrowest < columns) {
                     self.below = None;
                 }
-                self.home_after_resize(out, size, from_foot && fits);
+                self.home_after_resize(out, size, exact);
                 if stale > 0 {
                     csi(out, u32::from(stale + self.spare), 'A');
                     if !bottom {
