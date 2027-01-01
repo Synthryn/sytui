@@ -491,6 +491,26 @@ impl SplitFooter {
         }
     }
 
+    /// As [`Self::hold_cursor_row`], on the blank rows below that one where it is Kitty for certain: a print draws
+    /// them anew there. A change of height moves the footer up and leaves the cursor, on any of them.
+    pub(super) fn hold_rows_below(&mut self, out: &mut Vec<u8>) {
+        if !self.is_kitty() || self.rows_below_may_be_gone() {
+            return;
+        }
+        let (first, mut at) = (self.cursor.row, self.cursor.row);
+        for row in first..u16::try_from(self.painted.len()).unwrap_or(u16::MAX) {
+            if self.painted[usize::from(row)].written() == 0 {
+                csi(out, u32::from(row - at), 'B');
+                self.mark_row(out, row);
+                at = row;
+            }
+        }
+        if at > first {
+            csi(out, u32::from(at - first), 'A');
+            csi(out, u32::from(self.cursor.column) + 1, 'G');
+        }
+    }
+
     /// Write a space on the footer's last row where the frame left it blank, as one drawn with
     /// pictures does. Kitty drops blank rows at the foot of a screen that gets shorter, with the
     /// cursor on them too: the footer would stand lower than its height, and what is erased from

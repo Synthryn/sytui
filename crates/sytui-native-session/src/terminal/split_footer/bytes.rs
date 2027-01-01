@@ -9,6 +9,11 @@ use sytui_engine::{default_unicode_profile, segment_utf8};
 /// Far enough to reach any screen edge with a relative move, which stops there.
 const EDGE: u32 = 9999;
 
+/// To the start of the next row in one step, which scrolls at the foot of the screen.
+pub(super) const NEXT_LINE: &[u8] = b"\x1bE";
+/// As [`NEXT_LINE`], without scrolling.
+pub(super) const NEXT_ROW: &[u8] = b"\x1b[E";
+
 /// Append `CSI count final`; nothing for zero, which terminals would read as one.
 pub(super) fn csi(out: &mut Vec<u8>, count: u32, final_byte: char) {
     if count > 0 {
@@ -19,6 +24,11 @@ pub(super) fn csi(out: &mut Vec<u8>, count: u32, final_byte: char) {
 /// To the last screen row.
 pub(super) fn to_foot(out: &mut Vec<u8>) {
     csi(out, EDGE, 'B');
+}
+
+/// To the last cell of the last screen row in one step.
+pub(super) fn to_last_cell(out: &mut Vec<u8>) {
+    out.extend_from_slice(format!("\x1b[{EDGE};{EDGE}H").as_bytes());
 }
 
 /// Delete the cursor's row and all below it.
@@ -89,6 +99,25 @@ pub(super) fn erase_but_for_a_mark(out: &mut Vec<u8>, rows: u16, background: &[u
     csi(out, u32::from(rows.saturating_sub(1)), 'A');
 }
 
+/// Ends the wrap of the row above into the cursor's in Kitty from 0.43 on, from the first cell of that,
+/// which is blank and stays so.
+///
+/// The wrap is kept in the last cell of the row above, and nothing done to this row ends it. U+FF9E joins the
+/// character before it: where the rows are wrapped it goes to that last cell, and the cursor stays. Where
+/// they are not it takes the first cell here. So a backspace leads to the cell a space belongs in: there
+/// it ends the wrap, and here it keeps the row from being dropped by a resize on the way down and back up,
+/// which is right from either cell.
+pub(super) const END_WRAP: &[u8] = "\u{ff9e}\x08 \x08\n\x08\r\x1b[K".as_bytes();
+
+/// As [`END_WRAP`] where the other row is on the screen. This one can be at the foot, and nothing scrolls.
+pub(super) const END_WRAP_BELOW: &[u8] = "\u{ff9e}\x08 \x08\x08\r\x1b[B\x1b[K".as_bytes();
+
+/// Have the row above the cursor's on the screen in Kitty, where it can be the last one in the scrollback. The
+/// screen goes down by a row, and the cursor with it. At its foot that is a blank one.
+pub(super) fn show_row_above(out: &mut Vec<u8>) {
+    out.extend_from_slice(b"\x1b[1+T\n");
+}
+
 /// As [`erase`], without moving the cursor.
 pub(super) fn erase_in_place(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
     out.extend_from_slice(background);
@@ -109,6 +138,17 @@ pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]
         }
         push_on_page(out, line.as_bytes(), background);
         out.extend_from_slice(b"\r\n");
+    }
+}
+
+/// As [`print_lines`] in Kitty, from a blank row on. A line ends in one step: if Kitty got
+/// narrower between two, a long one would have other rows, and the next would start on the last of them.
+pub(super) fn print_lines_in_kitty(out: &mut Vec<u8>, lines: &[String], background: &[u8]) {
+    for line in lines {
+        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(background);
+        push_on_page(out, line.as_bytes(), background);
+        out.extend_from_slice(NEXT_LINE);
     }
 }
 
@@ -134,6 +174,20 @@ pub(super) fn back_by_cells(out: &mut Vec<u8>, cells: u16, backspaces: bool) {
         out.extend(std::iter::repeat_n(b'\x08', usize::from(cells)));
     } else {
         csi(out, u32::from(cells), 'D');
+    }
+}
+
+/// Go up from the first screen row of a line to the line before and back over `cells` cells of that, as in
+/// [`back_by_cells`]. With `steps_back` a backspace leads there from the first column.
+pub(super) fn up_by_cells(out: &mut Vec<u8>, cells: u16, backspaces: bool, steps_back: bool) {
+    if steps_back {
+        // Up and to the last column in one step: a Kitty that gets narrower between two would wrap the line there,
+        // and the way back from the end of its first part would lead into the line before.
+        out.push(b'\r');
+        out.extend(std::iter::repeat_n(b'\x08', usize::from(cells) + 1));
+    } else {
+        out.extend_from_slice(b"\x1b[A");
+        back_by_cells(out, cells, backspaces);
     }
 }
 

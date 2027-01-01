@@ -22,7 +22,10 @@ fn footer_of(columns: u16, rows: u16, settings: SplitFooterSettings) -> NativeTe
 
 /// Give the terminal's answer to the version question.
 pub(crate) fn answer(terminal: &mut NativeTerminal, version: &str) {
-    let answer = format!("\x1bP>|{version}\x1b\\");
+    let mut answer = format!("\x1bP>|{version}\x1b\\");
+    if let Some(minor) = version.strip_prefix("kitty(0.").and_then(|rest| rest.split('.').next()) {
+        answer = format!("{answer}\x1b[>1;4000;{minor}c");
+    }
     for record in sytui_terminal::InputParser::new().feed(answer.as_bytes(), 1).events {
         assert!(terminal.identity.observe(&record), "a version answer");
     }

@@ -276,6 +276,7 @@ impl SplitFooter {
             recent: Arc::clone(&self.recent),
             background: std::mem::take(&mut self.background),
             reflow: self.reflow,
+            backspace: self.backspace,
             overlays: self.overlays,
             keys: self.keys,
             drawing: self.drawing,

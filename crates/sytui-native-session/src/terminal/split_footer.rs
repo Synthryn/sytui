@@ -132,6 +132,7 @@ pub(crate) struct SplitFooter {
     /// with its footer above the foot (see `note_wrapped_lines`).
     wrapped: Option<(u16, u16)>,
     reflow: Reflow,
+    backspace: climb::Backspace,
     above: Above,
     drawing: FooterDrawing,
     overlays: Overlays,
@@ -269,15 +270,12 @@ impl SplitFooter {
         let text = self.print_over_text(&mut out, size, (lines, inserted));
         let together = if text { None } else { self.frame_below_lines(size) };
         let tight = room == 0 || heights.iter().any(|&taken| taken > room);
-        let over = !text && together.is_none() && tight;
+        let over = !text && together.is_none() && (tight || self.is_kitty());
         if over {
-            // The footer fills the screen, or one line is taller than the area above: print over
-            // the footer and place it again below.
-            self.home(&mut out, size.1);
-            csi(&mut out, u32::from(self.spare), 'A');
-            out.extend_from_slice(b"\x1b[0m");
-            self.clear_below(&mut out);
-            bytes::print_lines(&mut out, lines, &self.background, false);
+            // The footer fills the screen, one line is taller than the area above, or Kitty is to read no line
+            // above rows it can wrap: print over the footer and place it again below.
+            self.clear_rows(&mut out, size.1);
+            self.print_lines(&mut out, size, lines);
             let bottom = self.at_bottom || !self.settings.anchor_cursor;
             self.make_rows(&mut out, height, bottom);
             self.check.note_new_rows();
@@ -418,9 +416,11 @@ impl NativeTerminal {
             && !self.identity.is_rex()
             && (reflow == Reflow::Ghostty || !self.renders_kitty_graphics());
         let keys = Keys::of(self.keys_disambiguated());
+        let backspace = climb::Backspace::of(reflow, &self.identity);
         let footer = self.split_footer.as_mut()?;
         footer.keys = keys;
         footer.reflow = reflow;
+        footer.backspace = backspace;
         footer.overlays.follow(overlays);
         Some(footer)
     }
@@ -677,9 +677,9 @@ impl NativeTerminal {
         self.footer_operation(cancel, |footer, size| {
             footer.together.looks = looks;
             footer.together.printed_ms = Some(now);
-            if looks == draw::Looks::Pictures {
-                // The frame alone does not draw those again.
-                footer.together.shown = None;
+            if looks == draw::Looks::Pictures && !footer.is_kitty() {
+                // The frame alone does not draw those again. In Kitty the guard does.
+                footer.together.show(None);
             }
             footer.write_above(size, rows, &guard)
         })

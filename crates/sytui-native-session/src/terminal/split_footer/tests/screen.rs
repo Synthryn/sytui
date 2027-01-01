@@ -6,6 +6,8 @@ mod kitty;
 
 use std::collections::BTreeMap;
 
+use super::super::climb::Backspace;
+
 #[derive(Clone, Default)]
 struct Line {
     cells: Vec<Option<char>>,
@@ -99,6 +101,8 @@ pub(crate) struct Screen {
     /// What it answers to the questions about its size and its cursor, in order.
     pub(crate) answers: Vec<String>,
     pub(crate) terminal: Emulated,
+    /// Where one leads from the first column in Kitty.
+    pub(in crate::terminal::split_footer) backspace: Backspace,
 }
 
 impl Screen {
@@ -117,6 +121,7 @@ impl Screen {
             main: None,
             answers: Vec::new(),
             terminal: Emulated::Ghostty,
+            backspace: Backspace::ToRowBefore,
         }
     }
 
@@ -220,6 +225,16 @@ impl Screen {
                         characters.next();
                         self.graphics(&command);
                     }
+                    Some('M') if self.row == 0 => {
+                        self.lines.pop();
+                        self.lines.insert(0, Line::default());
+                        self.scroll_pictures(1);
+                    }
+                    Some('M') => self.row -= 1,
+                    Some('E') => {
+                        self.column = 0;
+                        self.line_feed();
+                    }
                     Some('7') => self.saved = Some((self.row, self.column)),
                     Some('8') => {
                         let (row, column) = self.saved.unwrap_or_default();
@@ -267,13 +282,14 @@ impl Screen {
                         self.column = self.columns - 1;
                     }
                 }
-                // Kitty goes back to any.
+                // Kitty goes back to any, or to none.
                 '\x08' if self.column == 0 && self.terminal == Emulated::Kitty => {
-                    if self.row > 0 {
+                    if self.row > 0 && self.backspace == Backspace::ToRowBefore {
                         self.row -= 1;
                         self.column = self.columns - 1;
                     }
                 }
+                '\x08' if kitty => self.column -= 1,
                 '\x08' => self.column = self.column.min(self.columns - 1).saturating_sub(1),
                 '\n' => self.line_feed(),
                 control if control.is_control() => {}
@@ -331,7 +347,24 @@ impl Screen {
         }
     }
 
+    /// Whether Kitty adds `character` to the cell before the cursor, also in a row wrapped into this one.
+    fn joins_cell_before(&self, character: char) -> bool {
+        let before = match self.column.checked_sub(1) {
+            Some(column) => Some((self.row, column)),
+            None => self
+                .row
+                .checked_sub(1)
+                .filter(|&row| self.lines[row].wrapped)
+                .zip(Some(self.columns - 1)),
+        };
+        let cell = before.and_then(|(row, column)| self.lines[row].cells.get(column));
+        self.terminal == Emulated::Kitty && character == '\u{ff9e}' && matches!(cell, Some(Some(_)))
+    }
+
     fn print(&mut self, character: char) {
+        if self.joins_cell_before(character) {
+            return;
+        }
         if self.column >= self.columns && !self.autowrap {
             self.column = self.columns - 1;
         }
@@ -339,6 +372,10 @@ impl Screen {
             self.lines[self.row].wrapped = true;
             self.column = 0;
             self.line_feed();
+        }
+        if self.terminal == Emulated::Kitty && self.column + 1 == self.columns {
+            // The wrap is kept in that cell.
+            self.lines[self.row].wrapped = false;
         }
         let cells = &mut self.lines[self.row].cells;
         if cells.len() <= self.column {
@@ -440,15 +477,6 @@ impl Screen {
                 }
                 self.end_moved_wraps();
             }
-            // Kitty's `CSI count + T`: scroll down, taking lines back from the scrollback.
-            'T' if parameters.ends_with('+') => {
-                let count = parameters.trim_end_matches('+').parse().expect("a count");
-                for _ in 0..count {
-                    self.lines.pop();
-                    self.lines.insert(0, self.history.pop().unwrap_or_default());
-                    self.scroll_pictures(1);
-                }
-            }
             'm' => self.attributes(parameters),
             // Ghostty says the size it has later on.
             't' if first == 18 && self.terminal != Emulated::Ghostty => {
@@ -460,6 +488,34 @@ impl Screen {
             }
             // Questions the terminal answers.
             'n' => {}
+            _ => self.kitty_control(parameters, count, last),
+        }
+    }
+
+    /// What only Kitty gets.
+    fn kitty_control(&mut self, parameters: &str, count: usize, last: char) {
+        match last {
+            'b' => {
+                let cell = self.lines[self.row].cells[self.column - 1].expect("a character");
+                (0..count).for_each(|_| self.print(cell));
+            }
+            'E' => (self.row, self.column) = ((self.row + count).min(self.lines.len() - 1), 0),
+            // Kitty's `CSI count + T`: scroll down, taking lines back from the scrollback.
+            'T' if parameters.ends_with('+') => {
+                let count = parameters.trim_end_matches('+').parse().expect("a count");
+                for _ in 0..count {
+                    self.lines.pop();
+                    self.lines.insert(0, self.history.pop().unwrap_or_default());
+                    self.scroll_pictures(1);
+                }
+            }
+            'S' => {
+                for _ in 0..count {
+                    self.history.push(self.lines.remove(0));
+                    self.lines.push(Line::default());
+                    self.scroll_pictures(-1);
+                }
+            }
             other => panic!("unexpected control {parameters}{other}"),
         }
     }
