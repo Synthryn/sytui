@@ -1,6 +1,5 @@
 /** @jsxImportSource @synthryn/sytui */
 /** A frame that waits for room while the frame before it is given up. */
-/* oxlint-disable typescript/unbound-method, typescript/no-this-alias -- the output stream is spied on at its prototype to capture what the app writes */
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SharedElement, SharedElementTransition } from "../src/index.ts";
@@ -119,19 +118,16 @@ function Changing() {
   return <Scene right={changed} label={changed ? "after" : "before"} />;
 }
 
-/** Collects what the app writes to the terminal. */
-function watchOutput(): { text: string } {
-  const output = { text: "" };
-  const write = TestOutputStream.prototype.write;
-  vi.spyOn(TestOutputStream.prototype, "write").mockImplementation(function (
-    this: TestOutputStream,
-    ...args
-  ) {
-    const [data]: unknown[] = args;
-    output.text += data instanceof Uint8Array ? Buffer.from(data).toString() : String(data);
-    return Reflect.apply(write, this, args);
-  });
-  return output;
+/** Follows what the app writes to the terminal. */
+function watchOutput(): { readonly forget: () => void; readonly text: () => string } {
+  const write = vi.spyOn(TestOutputStream.prototype, "write");
+  return {
+    forget: () => write.mockClear(),
+    text: () =>
+      write.mock.calls
+        .map(([data]) => (data instanceof Uint8Array ? Buffer.from(data).toString() : String(data)))
+        .join(""),
+  };
 }
 
 describe("a repaint that waits for room behind a frame that is given up", () => {
@@ -145,7 +141,7 @@ describe("a repaint that waits for room behind a frame that is given up", () => 
     async (roomAfter) => {
       const output = watchOutput();
       const view = await render(<Scene right={false} label="first" />, { columns: 40, rows: 5 });
-      output.text = "";
+      output.forget();
 
       Object.assign(lab, { armed: true, roomAfter, fullFrames: 0 });
       await view.rerender(<Scene right label="second" />);
@@ -153,7 +149,7 @@ describe("a repaint that waits for room behind a frame that is given up", () => 
       expect(lab.refusals).toBeGreaterThan(0);
       expect(lab.givenUp).toBe(1);
       expect(lab.fullFrames).toBe(1);
-      expect(output.text).toContain(CLEAR_SCREEN);
+      expect(output.text()).toContain(CLEAR_SCREEN);
       expect(view.frame()).toContain("second");
       expect(view.frame()).not.toContain("first");
 
