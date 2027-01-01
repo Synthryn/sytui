@@ -57,7 +57,7 @@ const MAX_PENDING = 64;
 export class FrameProfiler {
   readonly options: ResolvedProfile;
   readonly overlay: OverlayStore;
-  readonly #file: string;
+  #file: string | undefined;
   readonly #now: () => number;
   readonly #causes = new InputCauses(() => this.#root?.pendingWork() ?? 0);
   readonly #pending = new Map<string, FrameRecord>();
@@ -86,7 +86,7 @@ export class FrameProfiler {
   constructor(options: ResolvedProfile) {
     this.options = options;
     this.#now = options.now ?? (() => performance.now());
-    this.#file = options.file ?? logFilePath();
+    this.#file = options.file;
     this.overlay = new OverlayStore(() => this.#overlayLabel());
     this.#idleSince =
       options.observedOnly === true ? null : { wall: this.#now(), cpu: cpuMicros() };
@@ -390,6 +390,8 @@ export class FrameProfiler {
   }
 
   #write(level: LogLevel, event: string, fields: Readonly<Record<string, LogValue>>): void {
+    // The default path makes its folder, so it is asked for only when something goes there.
+    this.#file ??= logFilePath();
     appendLogRecord(this.#file, level, event, fields);
   }
 }
