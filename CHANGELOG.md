@@ -277,7 +277,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A Markdown link whose address is refused shows the address after its label.
 - A `StrictMode` deeper than the app's top element no longer makes the whole app strict.
 - A fast scroll in a windowed list mounts further ahead, so fewer blank rows show.
-- A `Button` with `className="h-auto"` grows with its content and is never lower than its size.
+- A `Button` with `className="h-auto"` grows with its content and is never lower than its size, also where a `className` function adds `h-auto` to `defaultClassName`.
 
 #### Terminals, input and settings
 
