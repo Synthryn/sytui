@@ -239,6 +239,35 @@ test(
   },
 );
 
+for (const [session, environment] of [
+  ["", {}],
+  [" and its session takes no signal", { SYTUI_TEST_STALL_REFUSES_SIGNALS: "1" }],
+]) {
+  test(
+    `Ctrl+C ends a start whose terminal does not read${session}, and restores termios`,
+    { skip },
+    async (t) => {
+      const run = await startChild(t, "blocked", environment);
+      run.pause();
+      await run.until(() => run.lastEvent("raw") !== null, "the run never started");
+      run.write(CTRL_C);
+      await run.until(() => !run.alive(), "Ctrl+C did not end the start");
+      assert.equal(run.lastEvent("run-error"), null, run.summary());
+      assert.equal(run.lastEvent("ready"), null, "the start was over");
+      assert.ok(run.lastEvent("closed") !== null, run.summary());
+      run.resume();
+      await run.until(
+        () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
+        "no termios receipt",
+      );
+      assert.ok(
+        run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
+        "termios was not restored",
+      );
+    },
+  );
+}
+
 /** Stops reading and forces full frames until one no longer fits the terminal's queue. */
 async function stall(run) {
   run.pause();

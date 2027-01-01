@@ -1,6 +1,7 @@
 import { appTerminalLoan, shareAppTerminalLoan } from "./app-terminal-loan.ts";
 import { SytuiAppError } from "./errors.ts";
 import { settlesWithin } from "./runtime/settle-within.ts";
+import { ReentrantQueueWaitError } from "./host/interaction-handlers.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
 import { nativeClipboard } from "./terminal-services/clipboard.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
@@ -221,7 +222,7 @@ export function attachNativeFacade<State>(
         await whenStartedAndIdle(app, runStart.pending);
         await bridge.whenIdle();
       } catch (cause: unknown) {
-        if (cause instanceof NativeInputIdleError) throw cause;
+        if (isRefusedWait(cause)) throw cause;
         await observeNativeFailure(closeAfterFailure(app, bridge, cause));
       }
     },
@@ -259,6 +260,11 @@ function refusedOnceClosing(
 }
 
 /** Held from the first run's admission until that run has started, so a close can wait for it. */
+/** A handler cannot wait for its own end. Only its call is refused: the app goes on. */
+function isRefusedWait(cause: unknown): boolean {
+  return cause instanceof NativeInputIdleError || cause instanceof ReentrantQueueWaitError;
+}
+
 async function whenStartedAndIdle<State>(
   app: SytuiApp<State>,
   pendingStart: () => Promise<void> | null,
