@@ -149,7 +149,7 @@ impl SplitFooter {
         self.lose_rest(size);
         self.since.add(size);
         if let Some(overlay) = &mut self.overlay {
-            // tmux gives the main screen the new size when it shows it again.
+            // tmux gives the main screen the new size when it shows it again, any other at once.
             overlay.main.resized(size);
             return;
         }

@@ -70,6 +70,7 @@ pub(crate) fn execute_commit(
     runtime.terminal.retire_moved_footer_graphics(cancel);
     runtime.detached_context = Some(pending.context.clone());
     runtime.committed_viewport = Some(pending.viewport);
+    runtime.committed_transaction = pending.transaction;
 
     #[cfg(test)]
     runtime.wait_for_render_release();

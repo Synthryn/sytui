@@ -5,6 +5,9 @@
 //! worker re-renders the committed scene on its own until every image is
 //! resident. The follow-up is bounded, yields to any queued work, waits for the
 //! host to drain the previous frame, and ends with the session.
+//!
+//! Lines printed under an open menu clear its rows, and nothing in the app may change after that, so
+//! the same frame draws the menu again.
 
 use crate::session::types::lock_state;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
@@ -73,6 +76,31 @@ impl DeferredUploads {
         })
     }
 
+    /// The whole committed scene, at once: a print has cleared the rows it was drawn on.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The deferred-upload follow-up needs a real monotonic deadline for the worker wait."
+    )]
+    pub(crate) fn redraw(runtime: &WorkerRuntime) -> Option<Self> {
+        let mut context = runtime.detached_context.clone()?;
+        context.full_frame = true;
+        context.recovery_of_transaction = None;
+        context.reveal_focus = false;
+        context.scroll.commands.clear();
+        let transaction = runtime.committed_transaction;
+        Some(Self {
+            viewport: runtime.committed_viewport?,
+            transaction,
+            frame: context.frame.clone().unwrap_or_else(|| format!("native-{transaction}")),
+            root_epoch: context.root_epoch,
+            context,
+            cursor_requires_physical_proof: false,
+            deferred: usize::MAX,
+            remaining: MAX_DEFERRED_UPLOAD_FRAMES,
+            due: Instant::now(),
+        })
+    }
+
     #[expect(
         clippy::disallowed_methods,
         reason = "The deferred-upload follow-up needs a real monotonic deadline for the worker wait."
@@ -117,6 +145,7 @@ impl DeferredUploads {
             Step::Retry if self.remaining > 1 => self.remaining -= 1,
             // Stop when a frame admitted nothing new: what remains cannot fit this terminal.
             Step::Wrote(left) if left > 0 && left < self.deferred && self.remaining > 1 => {
+                self.context.full_frame = false;
                 self.deferred = left;
                 self.remaining -= 1;
             }
@@ -158,7 +187,10 @@ fn follow_up_frame(
             return Step::End;
         }
         // A held terminal admits no upload, so a frame now would only look like no progress.
-        if !guard.output.is_empty() || runtime.terminal.graphics_uploads_held() {
+        if !guard.output.is_empty()
+            || runtime.terminal.graphics_uploads_held()
+            || runtime.terminal.footer_holds_operation()
+        {
             return Step::Wait;
         }
         guard.maximum_output
