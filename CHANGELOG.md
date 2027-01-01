@@ -322,6 +322,7 @@ Read this first when updating from 0.1.0-alpha.1:
 - A key pressed while a frame is replaced before it is shown is delivered. Before, the app could end without a message.
 - Many quick clicks on a button that the next frame moves or removes no longer end the app.
 - An open popover or menu whose trigger disappears is hidden until the trigger is back. Before, the app ended with an error.
+- `whenIdle()` called in a hook the app waits for, such as `onKeyAsync`, only rejects. Before, it also closed the app.
 - A window resize no longer ends the app with `getWindowSize ENOTTY` when Node cannot read the size of its stderr or stdout.
 
 #### Split footer and inline mode
