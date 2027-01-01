@@ -160,9 +160,6 @@ export class NativeGeometryAssembler {
     if (!this.#primed) {
       throw fail("the artifact returned a geometry delta without a baseline", artifactPath);
     }
-    if (packed.shifts.length > 0 && packed.removedPlacements.length > 0) {
-      throw fail("the artifact shifted placements of a list it also removed from", artifactPath);
-    }
     const hitRegions = packed.hitRegions;
     this.#patchPlacements(packed, artifactPath, fail);
     const hitRegionsChanged = this.#mergeHitRegions(
