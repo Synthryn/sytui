@@ -4,7 +4,7 @@ import type { TextSelectionSourceLookup, TextSelectionStep } from "./text-select
 type Span = TextSelectionFrame["spans"][number];
 
 /** The text of one box that is drawn over other text. */
-export interface CoveringText {
+interface CoveringText {
   readonly box: string;
   readonly frame: TextSelectionFrame;
 }
