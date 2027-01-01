@@ -179,6 +179,7 @@ export class StdioInputFraming {
       return Promise.resolve({ outcome: "input", input });
     }
     if (this.#eof) return Promise.resolve({ outcome: "eof" });
+    this.#silence.rest();
     return new Promise<NodeTerminalHandleReadResult>((resolve) => {
       this.#pendingReads.push(resolve);
     });

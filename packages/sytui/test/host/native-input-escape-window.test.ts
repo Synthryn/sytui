@@ -159,6 +159,16 @@ describe("a key that arrives in two halves", () => {
     },
   );
 
+  it("is looked for only until the app waits for input again", async () => {
+    const framing = new StdioInputFraming({ now: () => Date.now() });
+    framing.acceptChunk(Buffer.from("\u001b"), "open");
+    await framing.read("open");
+    expect(vi.getTimerCount()).toBe(1);
+    void framing.read("open");
+    expect(vi.getTimerCount()).toBe(0);
+    framing.close();
+  });
+
   it("leaves a Ctrl+C alone that was read late", async () => {
     const fed = await feedsFor(["\u001b", "\u0003"], { afterMs: 300, blocked: true });
     expect(fed).toEqual([JSON.stringify("\u001b"), "Escape", JSON.stringify("\u0003")]);
