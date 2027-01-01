@@ -6,13 +6,12 @@ use std::{
 };
 
 use sytui_engine::{
-    HalfRows, LayoutOverlay, LayoutPlacement, LayoutRect, LayoutResult, LayoutScrollMargin,
-    LayoutScrollPadding, LayoutVisibleChildAnchor,
+    HalfRows, IdMap, IdSet, LayoutOverlay, LayoutPlacement, LayoutRect, LayoutResult,
+    LayoutScrollMargin, LayoutScrollPadding, LayoutVisibleChildAnchor,
 };
 
 use crate::error::{BindingError, BindingResult};
 
-use super::super::id_map::{IdMap, IdSet};
 use super::super::{
     ChunkedList, NativeGeometryAxes, NativeGeometryHitRegion, NativeGeometryPixelBox,
     NativeGeometryPlacement, NativeGeometryRect, NativeGeometryScroll, NativeGeometrySides,
@@ -440,7 +439,7 @@ fn bound_hit_regions(
         .collect()
 }
 
-fn native_geometry_placement(
+pub(super) fn native_geometry_placement(
     placement: &LayoutPlacement,
     backdrop_ids: &BTreeSet<u64>,
     modal_scopes: &BTreeMap<u64, u64>,

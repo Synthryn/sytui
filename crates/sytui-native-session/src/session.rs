@@ -102,8 +102,8 @@ use frame_conversion::{
     compact_native_event_resident_bytes,
 };
 use semantic_observables::{
-    AuthoritySnapshot, authority_snapshot, focusable_node, native_input_dispatch,
-    native_input_observation, patches_observables, property_bool, property_bounded_text,
+    AuthoritySnapshot, authority_snapshot, focusable_node, keeps_hit_states, keeps_routes,
+    native_input_dispatch, native_input_observation, property_bool, property_bounded_text,
     property_text, semantic_focusable_node,
 };
 

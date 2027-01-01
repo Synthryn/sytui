@@ -221,7 +221,7 @@ impl Page {
             return Vec::new();
         }
         let Some(row) = self.random.pick(&self.rows) else { return self.added_row() };
-        match self.random.below(18) {
+        match self.random.below(21) {
             0..5 => {
                 let typed = "typed text".get(..self.random.below(10)).unwrap_or_default();
                 vec![
@@ -253,9 +253,18 @@ impl Page {
                 let slop = [0, 32, 80][self.random.below(3)];
                 vec![property(button(row), "hitSlop", PropertyValue::Integer(slop))]
             }
-            12..17 => {
+            12..=17 => {
                 let over = [None, Some(row), Some(button(row))][self.random.below(3)];
                 self.hover(over)
+            }
+            18..=20 => {
+                let mut added = self.added_row();
+                added.push(Mutation::InsertBefore {
+                    parent: handle(LIST),
+                    child: handle(self.next_node - PARTS),
+                    before: handle(row),
+                });
+                added
             }
             _ => {
                 let width = 1 + i64::try_from(self.random.below(8)).expect("small number");
@@ -301,6 +310,9 @@ impl Page {
     fn commit(&mut self, operations: Vec<Mutation>) -> bool {
         let context = self.context();
         let mut candidate = self.engine.fork_for_commit();
+        // A commit that deletes looks through the regions held for those of the deleted nodes.
+        let deletes = operations.iter().any(|change| matches!(change, Mutation::Delete { .. }));
+        let searched = if deletes { candidate.hit_test_snapshot().region_count() } else { 0 };
         let previous = PreviousReceipt {
             authority: self.authority.as_ref(),
             dispatcher: self.dispatcher.as_ref(),
@@ -310,7 +322,7 @@ impl Page {
         let mut next = pending(self.transaction, context.clone(), operations);
         let _earlier = take_visits();
         let changed = apply(&mut candidate, &self.terminal, &mut next, self.focused, previous);
-        let patched = take_visits().hit_regions == 0;
+        let patched = take_visits().hit_regions < searched + candidate.node_count();
 
         let mut rebuilt = candidate.fork_for_commit();
         let none = PreviousReceipt { authority: None, dispatcher: None, geometry: None };
@@ -387,6 +399,25 @@ fn patched_hit_regions_answer_every_cell_like_rebuilt_ones() {
     }
     // Most commits of a page in use only type, scroll or hover, and those are patched.
     assert!(patched > PAGES * COMMITS / 3, "only {patched} commits were patched");
+}
+
+#[test]
+fn a_row_that_comes_or_goes_builds_the_hit_regions_of_no_other() {
+    let mut page = Page::new(3);
+    let mut next = Random(7);
+    for commit in 0..COMMITS {
+        let row = page.random.pick(&page.rows).expect("row");
+        let operations = if next.below(3) == 0 {
+            page.rows.retain(|held| *held != row);
+            vec![Mutation::Delete { handle: handle(row) }]
+        } else {
+            let mut added = page.added_row();
+            let child = handle(page.next_node - PARTS);
+            added.push(Mutation::InsertBefore { parent: handle(LIST), child, before: handle(row) });
+            added
+        };
+        assert!(page.commit(operations), "commit {commit} built all");
+    }
 }
 
 #[test]

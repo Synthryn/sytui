@@ -46,6 +46,20 @@ impl RegionStore {
         Arc::make_mut(chunk).get_mut(index % CHUNK)
     }
 
+    /// Replaces the regions from `index` on, sharing the chunks before it.
+    pub(super) fn replace_from(&mut self, index: usize, regions: Vec<HitRegion>) {
+        let whole = index / CHUNK;
+        let mut rest = match self.chunks.get(whole) {
+            Some(chunk) => chunk[..index % CHUNK].to_vec(),
+            None => Vec::new(),
+        };
+        rest.extend(regions);
+        self.chunks.truncate(whole);
+        let Self { chunks, len } = Self::from_vec(rest);
+        self.chunks.extend(chunks);
+        self.len = whole * CHUNK + len;
+    }
+
     /// Keeps the regions `keep` accepts, in order; nothing is copied when it accepts all.
     pub(super) fn retain(&mut self, mut keep: impl FnMut(&HitRegion) -> bool) {
         if self.iter().all(&mut keep) {

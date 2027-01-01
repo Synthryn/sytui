@@ -6,9 +6,9 @@ use super::super::{
     NativeInteractionGeometry, NodeGeneration, NodeId, PaintRect, PointerEvents, ScrollOffset,
     SessionId, VisualLayer, property_bool,
 };
-use crate::types::{IdMap, presented_at};
+use crate::types::presented_at;
 use sytui_engine::{
-    ExactArea, HalfRows, HitTestIndex, LayoutOverlay, LayoutPlacements, LayoutResult, LayoutUnits,
+    ExactArea, HalfRows, IdMap, LayoutOverlay, LayoutPlacements, LayoutResult, LayoutUnits,
     NodeSnapshotRef, VisitStage, count_visits,
 };
 use sytui_protocol::PropertyValue;
@@ -47,14 +47,14 @@ enum Drawn<'a> {
 
 /// Where the boxes of a layout are drawn, for pointers that report pixels; absent where all of
 /// them are drawn on their cells.
-struct ExactAreas<'a> {
+pub(super) struct ExactAreas<'a> {
     drawn: Drawn<'a>,
     cells: &'a LayoutPlacements,
     by_node: IdMap<u64, usize>,
 }
 
 impl<'a> ExactAreas<'a> {
-    fn of(
+    pub(super) fn of(
         layout: &'a LayoutResult,
         overlays: &[LayoutOverlay],
         half_rows: Option<&'a HalfRows>,
@@ -72,7 +72,7 @@ impl<'a> ExactAreas<'a> {
 
     /// The visible part of the box `region` stands for; `None` where the box is on its cells, and
     /// where the region is something else, such as the lines of an inline element.
-    fn of_region(&self, region: &HitRegion) -> Option<ExactArea> {
+    pub(super) fn of_region(&self, region: &HitRegion) -> Option<ExactArea> {
         let index = *self.by_node.get(&region.target.node().get())?;
         let placement = self.cells.get(index)?;
         let clip = placement.clipped_rect?;
@@ -101,64 +101,6 @@ impl<'a> ExactAreas<'a> {
     }
 }
 
-/// The geometry of `layout` patched from `base`, the presented geometry, with the engine's
-/// retained hit regions moved to match; `None` when the layout is not a patch of `base` or the
-/// retained regions do not pair with its regions, leaving the engine untouched.
-pub(in crate::session) fn patch_hit_geometry(
-    engine: &mut Engine,
-    base: &NativeInteractionGeometry,
-    layout: &sytui_engine::LayoutResult,
-    scroll_anchors: &[sytui_engine::LayoutVisibleChildAnchor],
-    witness: crate::NativeGeometryWitness,
-) -> Option<BindingResult<NativeInteractionGeometry>> {
-    let retained = engine.hit_test_snapshot();
-    if retained.region_count() != base.hit_regions.len() {
-        return None;
-    }
-    let half_rows = engine.half_rows(layout);
-    let patch = base.patched((layout, half_rows.as_ref()), scroll_anchors, witness)?;
-    // No overlay is shown over a patched geometry.
-    let areas = ExactAreas::of(layout, &[], half_rows.as_ref());
-    let mut updates = Vec::with_capacity(patch.moved_regions.len());
-    for index in &patch.moved_regions {
-        let (Some(held), Some(moved)) =
-            (retained.region(*index), patch.geometry.hit_regions.get(*index))
-        else {
-            return None;
-        };
-        let mut region = held.clone();
-        region.rect = native_interaction_rect(&moved.rect);
-        region.clip_rect = moved.clip_rect.as_ref().map(native_interaction_rect);
-        region.owner_span = moved.owner_span.as_ref().map(native_interaction_rect);
-        region.parts = moved.parts.as_deref().map(native_parts);
-        region.visible = moved.visible;
-        region.exact = areas.as_ref().and_then(|areas| areas.of_region(&region));
-        updates.push((*index, region));
-    }
-    // A box can move by less than a cell where its cells stay the same, and has no area of its own
-    // once it is drawn on its cells again.
-    let had_areas = retained.has_exact();
-    if areas.is_some() || had_areas {
-        let moved = &patch.moved_regions;
-        for index in (0..retained.region_count()).filter(|at| moved.binary_search(at).is_err()) {
-            let held = retained.region(index)?;
-            let exact = areas.as_ref().and_then(|areas| areas.of_region(held));
-            if exact != held.exact {
-                updates.push((index, HitRegion { exact, ..held.clone() }));
-            }
-        }
-    }
-    if !patch.moved_regions.is_empty()
-        && let Err(error) = regrow_hit_slop(engine, &retained, &mut updates)
-    {
-        return Some(Err(error));
-    }
-    drop(retained);
-    Some(engine.replace_hit_regions_at(updates).map(|()| patch.geometry).map_err(|error| {
-        BindingError::invalid_input(format!("native hit geometry patch failed: {error}"))
-    }))
-}
-
 /// The cell size that converts pixel hit slop when the terminal reported none (the 8x16 cell route).
 const REFERENCE_CELL: (u32, u32) = (8, 16);
 
@@ -176,54 +118,17 @@ fn apply_hit_slop(
     Ok(regions)
 }
 
-/// Grows the `retained` regions again that have a hit slop, with `updates` in place: such an area
-/// follows its parent's bounds, so a move of one region can change that of another.
-fn regrow_hit_slop(
-    engine: &Engine,
-    retained: &HitTestIndex,
-    updates: &mut Vec<(usize, HitRegion)>,
-) -> BindingResult<()> {
-    let count = retained.region_count();
-    let mut slops = Vec::new();
-    for index in 0..count {
-        if let Some(region) = retained.region(index).filter(|region| region.slop.is_some())
-            && let Some(pixels) = hit_slop_pixels(&hit_slop_node(engine, region)?)
-        {
-            slops.push((index, pixels));
-        }
-    }
-    if slops.is_empty() {
-        return Ok(());
-    }
-    let mut moved = updates
-        .iter()
-        .enumerate()
-        .map(|(at, (index, _))| (*index, at))
-        .collect::<std::collections::HashMap<_, _>>();
-    let areas = hit_slop_areas(engine, &slops, count, |index| match moved.get(&index) {
-        Some(at) => updates.get(*at).map(|(_, region)| region),
-        None => retained.region(index),
-    })?;
-    for (index, area) in areas {
-        let slop = Some(area);
-        if let Some(at) = moved.get(&index) {
-            updates[*at].1.slop = slop;
-        } else if let Some(held) = retained.region(index).filter(|held| held.slop != slop) {
-            moved.insert(index, updates.len());
-            updates.push((index, HitRegion { slop, ..held.clone() }));
-        }
-    }
-    Ok(())
-}
-
-fn hit_slop_node<'a>(engine: &'a Engine, region: &HitRegion) -> BindingResult<NodeSnapshotRef<'a>> {
+pub(super) fn hit_slop_node<'a>(
+    engine: &'a Engine,
+    region: &HitRegion,
+) -> BindingResult<NodeSnapshotRef<'a>> {
     engine.node_ref(region.target).map_err(|error| {
         BindingError::invalid_input(format!("native hit target style failed: {error}"))
     })
 }
 
 /// The minimum hit size in pixels a node asks for.
-fn hit_slop_pixels(node: &NodeSnapshotRef<'_>) -> Option<u32> {
+pub(super) fn hit_slop_pixels(node: &NodeSnapshotRef<'_>) -> Option<u32> {
     match node.properties().get("hitSlop") {
         Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
         _ => None,
@@ -234,7 +139,7 @@ fn hit_slop_pixels(node: &NodeSnapshotRef<'_>) -> Option<u32> {
 /// The hit area of each region in `slops`, `(region index, pixels)`: the whole cells covering that
 /// many pixels, clipped to the parent region's visible rectangle. `region` gives each of the
 /// `count` regions.
-fn hit_slop_areas<'r>(
+pub(super) fn hit_slop_areas<'r>(
     engine: &Engine,
     slops: &[(usize, u32)],
     count: usize,
@@ -280,7 +185,7 @@ fn hit_slop_areas<'r>(
 }
 
 /// The hit region of `region` and the `hitSlop` pixels its node asks for, if any.
-fn native_hit_region(
+pub(super) fn native_hit_region(
     facts: &mut HitNodeFacts,
     region: &NativeGeometryHitRegion,
     bind_modal_scope: bool,
@@ -339,9 +244,35 @@ struct NodeFacts {
     slop_pixels: Option<u32>,
 }
 
-/// The facts of every node, read in one pass over the tree, and whether each is actionable,
-/// remembered per node so the regions of one subtree share one walk up the tree.
-struct HitNodeFacts {
+impl NodeFacts {
+    fn of(node: &NodeSnapshotRef<'_>) -> Self {
+        let word = |name: &str| match node.styles().get(name) {
+            Some(PropertyValue::Text(value)) => Some(value.as_str()),
+            _ => None,
+        };
+        let pointer_events = word("pointerEvents").or_else(|| word("pointer-events"));
+        Self {
+            generation: node.handle().generation().get(),
+            parent: node.parent_id().map(NodeId::get),
+            actionable: node.callback_token().is_some()
+                || property_bool(node.properties(), "actionable"),
+            pointer_events: pointer_events.map(|value| match value {
+                "auto" => Some(PointerEvents::Auto),
+                "none" => Some(PointerEvents::None),
+                _ => None,
+            }),
+            hidden: word("visibility").map(|value| value == "hidden"),
+            disabled: property_bool(node.styles(), "disabled")
+                || property_bool(node.properties(), "disabled"),
+            slop_pixels: hit_slop_pixels(node),
+        }
+    }
+}
+
+/// The facts of every node, read in one pass over the tree, or of those around a few regions, and
+/// whether each is actionable, remembered per node so the regions of one subtree share one walk up
+/// the tree.
+pub(super) struct HitNodeFacts {
     nodes: IdMap<u64, NodeFacts>,
     actionable: IdMap<u64, bool>,
 }
@@ -351,36 +282,24 @@ impl HitNodeFacts {
         let mut nodes = IdMap::default();
         count_visits(VisitStage::HitRegions, engine.node_count());
         engine.visit_nodes(|node| {
-            let pointer_events = ["pointerEvents", "pointer-events"]
-                .iter()
-                .find_map(|name| match node.styles().get(*name) {
-                    Some(PropertyValue::Text(value)) => Some(value.as_str()),
-                    _ => None,
-                })
-                .map(|value| match value {
-                    "auto" => Some(PointerEvents::Auto),
-                    "none" => Some(PointerEvents::None),
-                    _ => None,
-                });
-            let slop_pixels = hit_slop_pixels(&node);
-            nodes.insert(
-                node.handle().node().get(),
-                NodeFacts {
-                    generation: node.handle().generation().get(),
-                    parent: node.parent_id().map(NodeId::get),
-                    actionable: node.callback_token().is_some()
-                        || property_bool(node.properties(), "actionable"),
-                    pointer_events,
-                    hidden: match node.styles().get("visibility") {
-                        Some(PropertyValue::Text(value)) => Some(value.as_str() == "hidden"),
-                        _ => None,
-                    },
-                    disabled: property_bool(node.styles(), "disabled")
-                        || property_bool(node.properties(), "disabled"),
-                    slop_pixels,
-                },
-            );
+            nodes.insert(node.handle().node().get(), NodeFacts::of(&node));
         });
+        Self { nodes, actionable: IdMap::default() }
+    }
+
+    /// The facts of `targets` and everything around them.
+    pub(super) fn around(engine: &Engine, targets: impl Iterator<Item = u64>) -> Self {
+        let mut nodes = IdMap::default();
+        for target in targets {
+            let mut next = NodeId::new(target).ok();
+            while let Some(id) = next.filter(|id| !nodes.contains_key(&id.get()))
+                && let Some(node) = engine.scene_node(id)
+            {
+                nodes.insert(id.get(), NodeFacts::of(&node));
+                next = node.parent_id();
+            }
+        }
+        count_visits(VisitStage::HitRegions, nodes.len());
         Self { nodes, actionable: IdMap::default() }
     }
 
@@ -506,7 +425,7 @@ pub(in crate::session) fn native_interaction_rect(
     InteractionRect::new(i64::from(rect.column), i64::from(rect.row), rect.width, rect.height)
 }
 
-fn native_parts(parts: &[crate::NativeGeometryRect]) -> Vec<InteractionRect> {
+pub(super) fn native_parts(parts: &[crate::NativeGeometryRect]) -> Vec<InteractionRect> {
     parts.iter().map(native_interaction_rect).collect()
 }
 

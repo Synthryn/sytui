@@ -9,7 +9,9 @@ use super::super::{
     AuthoritySnapshot, BindingError, BindingResult, CommitContext, Engine, HitRegion, HostHandle,
     LayoutResult, NativeInputDispatcher, NativeInteractionGeometry, PendingCommit,
 };
-use super::validation::{native_hit_regions, patch_hit_geometry, topmost_modal_scope};
+use super::hit_patch::patch_hit_geometry;
+use super::validation::{native_hit_regions, topmost_modal_scope};
+use crate::types::BindingEdit;
 
 /// What the receipt of the commit before this candidate already derived.
 #[derive(Clone, Copy)]
@@ -25,23 +27,31 @@ pub(in crate::session) struct PreviousReceipt<'a> {
 }
 
 impl PreviousReceipt<'_> {
-    /// The previous geometry when it was assembled from the same inputs as the candidate's,
-    /// bar the layout, and carries no rounded hit mask layered onto it after the commit.
-    pub(super) fn comparable_geometry(
+    /// The previous geometry and what the candidate binds otherwise, when it was assembled from
+    /// the same inputs as the candidate's, bar that and the layout, and carries no rounded hit
+    /// mask layered onto it after the commit.
+    pub(super) fn comparable_geometry<'c>(
         &self,
-        context: &CommitContext,
-    ) -> Option<&Arc<NativeInteractionGeometry>> {
+        context: &'c CommitContext,
+    ) -> Option<Base<'_, 'c>> {
         let (previous, geometry) = self.geometry?;
         (geometry.packed.is_none()
             && previous.session_generation == context.session_generation
             && previous.columns == context.columns
             && previous.rows == context.rows
-            && previous.target_bindings == context.target_bindings
             && previous.overlays == context.overlays
             && previous.overlay_backdrops == context.overlay_backdrops
             && geometry.hit_regions.iter().all(|region| region.rounded_mask.is_none()))
-        .then_some(geometry)
+        .then(|| BindingEdit::between(&previous.target_bindings, &context.target_bindings))
+        .flatten()
+        .map(|bindings| Base { geometry, bindings })
     }
+}
+
+/// The geometry a commit can follow, and what it binds otherwise.
+pub(super) struct Base<'g, 'c> {
+    geometry: &'g Arc<NativeInteractionGeometry>,
+    bindings: BindingEdit<'c>,
 }
 
 /// The geometry of one commit. `shared` is the previous commit's when it is still exact; the
@@ -51,18 +61,21 @@ pub(super) struct CommitGeometry {
     pub(super) shared: Option<Arc<NativeInteractionGeometry>>,
 }
 
-/// `base` is the previous geometry when the commit left every node's hit state, binding and
-/// stacking alone, so only a move can make it differ. `solved_nothing` says nothing moved.
+/// `base` is the previous geometry when the commit left the hit state and stacking of every node
+/// that was there alone, so only a move, a node that came or went and a binding can make it
+/// differ. `solved_nothing` says nothing moved, came or went.
 pub(super) fn commit_geometry(
     candidate: &mut Engine,
     pending: &PendingCommit,
     transaction: u64,
     layout: &LayoutResult,
-    base: Option<&Arc<NativeInteractionGeometry>>,
+    base: Option<Base<'_, '_>>,
     solved_nothing: bool,
 ) -> BindingResult<CommitGeometry> {
     let witness = pending.context.geometry_witness(transaction, layout.viewport.rows);
-    if let Some(shared) = base.filter(|_| solved_nothing) {
+    if let Some(Base { geometry: shared, .. }) =
+        base.as_ref().filter(|base| solved_nothing && base.bindings.is_same())
+    {
         // The retained hit map and modal scope of the forked engine are still current.
         debug_assert_eq!(stale_part(candidate, pending, transaction, layout, shared), None);
         let geometry = shared.without_entries(witness);
@@ -72,9 +85,9 @@ pub(super) fn commit_geometry(
     let backdrops = &pending.context.overlay_backdrops;
     let base = base.filter(|_| overlays.is_empty() && backdrops.is_empty());
     let anchors = scroll_anchors(candidate, layout)?.to_vec();
-    if let Some(patched) =
-        base.and_then(|base| patch_hit_geometry(candidate, base, layout, &anchors, witness))
-    {
+    if let Some(patched) = base.and_then(|Base { geometry, bindings }| {
+        patch_hit_geometry(candidate, geometry, &bindings, layout, &anchors, &witness)
+    }) {
         let geometry = patched?;
         debug_assert_eq!(stale_part(candidate, pending, transaction, layout, &geometry), None);
         return Ok(CommitGeometry { geometry, shared: None });

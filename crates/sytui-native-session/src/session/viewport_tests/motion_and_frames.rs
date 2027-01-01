@@ -289,7 +289,7 @@ pub(super) fn authority_snapshot_accounting_replaces_and_releases_retained_text(
     let first_bytes = {
         let state = session.state.lock().expect("state lock");
         let applied = state.last_applied_commit.as_ref().expect("applied snapshot");
-        let actual = applied.observables.recount_text_bytes();
+        let actual = applied.observables.text_bytes();
         assert_eq!(state.retained_observable_text_bytes, actual);
         actual
     };
@@ -313,7 +313,7 @@ pub(super) fn authority_snapshot_accounting_replaces_and_releases_retained_text(
     let replacement_bytes = {
         let state = session.state.lock().expect("state lock");
         let applied = state.last_applied_commit.as_ref().expect("replacement snapshot");
-        let actual = applied.observables.recount_text_bytes();
+        let actual = applied.observables.text_bytes();
         assert_eq!(state.retained_observable_text_bytes, actual);
         actual
     };

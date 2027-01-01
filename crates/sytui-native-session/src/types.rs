@@ -6,8 +6,6 @@ mod frame_inspection;
 #[cfg(feature = "napi")]
 mod frame_napi;
 mod geometry_model;
-mod id_map;
-pub(crate) use id_map::IdMap;
 #[cfg(feature = "napi")]
 mod geometry_napi;
 mod inspection;
@@ -15,7 +13,7 @@ mod model;
 mod options;
 mod receipts;
 mod validation;
-pub(crate) use validation::presented_at;
+pub(crate) use validation::{BindingEdit, presented_at};
 
 pub use chunked_list::ChunkedList;
 pub use computed::{NativeComputedStyleProperty, NativeComputedStyleValue};

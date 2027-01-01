@@ -21,6 +21,9 @@ pub(crate) struct GeometryPatch {
     pub(crate) geometry: NativeInteractionGeometry,
     /// Positions into `geometry.hit_regions`, ascending.
     pub(crate) moved_regions: Vec<usize>,
+    /// Where the region at each position stood in the previous geometry, `None` for a new one;
+    /// absent when each stands where it did.
+    pub(crate) origins: Option<Vec<Option<usize>>>,
 }
 
 impl NativeInteractionGeometry {
@@ -176,6 +179,7 @@ impl NativeInteractionGeometry {
                 packed: None,
             },
             moved_regions,
+            origins: None,
         })
     }
 }
@@ -199,20 +203,33 @@ impl NativeInteractionGeometry {
             placement.native_node.get() == expected.child_id
                 && placement.generation.get() == expected.child_generation
         })?;
-        Some(NativeGeometryVisibleChildAnchor {
-            child: NativeGeometryTarget {
+        anchor_for(
+            expected,
+            NativeGeometryTarget {
                 node: child.node,
                 generation: child.generation,
                 native_node: child.native_node,
             },
-            intra_child_row: expected.intra_child_row,
-            viewport_row: expected.viewport_row,
-        })
+        )
     }
 }
 
+/// The anchor record for `expected` at `child`, `None` when that is another generation.
+pub(super) fn anchor_for(
+    expected: &LayoutVisibleChildAnchor,
+    child: NativeGeometryTarget,
+) -> Option<NativeGeometryVisibleChildAnchor> {
+    (child.generation.get() == expected.child_generation).then_some(
+        NativeGeometryVisibleChildAnchor {
+            child,
+            intra_child_row: expected.intra_child_row,
+            viewport_row: expected.viewport_row,
+        },
+    )
+}
+
 /// The anchor the layout reports for `placement`, when it owns one.
-fn anchor_of<'a>(
+pub(super) fn anchor_of<'a>(
     anchors: &'a [LayoutVisibleChildAnchor],
     placement: &LayoutPlacement,
 ) -> Option<&'a LayoutVisibleChildAnchor> {

@@ -7,10 +7,11 @@ use super::super::{
     PendingCommit, SemanticEvent, StyleCacheContext, StyleCapabilityEvidence, StyleCapabilityTier,
     StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations, StyleMotionEvidence,
     StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, authority_snapshot,
-    capability_observed_value, patches_observables, semantic_focusable_node, text_sizing_enabled,
+    capability_observed_value, keeps_hit_states, keeps_routes, semantic_focusable_node,
+    text_sizing_enabled,
 };
 use crate::messages::RESIDENT_LIMIT_REFUSAL;
-use sytui_engine::{FramePhase, FramePhaseTrace, StyleStates};
+use sytui_engine::{FramePhase, FramePhaseTrace, StyleStates, uncounted};
 
 use super::geometry::{CommitGeometry, PreviousReceipt, commit_geometry};
 use super::output::{
@@ -273,10 +274,10 @@ pub(in crate::session) fn apply_pending_commit(
     let solved_nothing = solves_after.solves > solves_before.solves
         && solves_after.solves - solves_before.solves
             == solves_after.no_op_solves - solves_before.no_op_solves;
-    // Such a batch leaves structure and callbacks alone, and the engine reports a restyle that
-    // changed stacking or what a pointer hits, so the previous geometry can differ by moves only.
-    let patchable = patches_observables(&pending.batch);
-    let base = (patchable && candidate.hit_style_revision() == hit_styles)
+    // Such a batch leaves what a pointer hits and the callbacks of the nodes that were there alone,
+    // and the engine reports a restyle that changed the former or the stacking, so the previous
+    // geometry can differ by moves and by nodes that came or went only.
+    let base = (keeps_hit_states(&pending.batch) && candidate.hit_style_revision() == hit_styles)
         .then(|| previous.comparable_geometry(&pending.context))
         .flatten();
     let CommitGeometry { geometry, shared } =
@@ -320,17 +321,24 @@ pub(in crate::session) fn apply_pending_commit(
     event.applied = Some(applied);
     let focused_node =
         committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;
-    let patched = match previous.authority.filter(|_| patchable) {
+    let fresh = || authority_snapshot(candidate, transaction, &pending.context, focused_node);
+    let patched = match previous.authority {
         Some(snapshot) => {
             snapshot.patched(candidate, transaction, &pending.context, focused_node)?
         }
         None => None,
     };
     let observables = match patched {
-        Some(snapshot) => snapshot,
-        None => authority_snapshot(candidate, transaction, &pending.context, focused_node)?,
+        Some(snapshot) => {
+            debug_assert_eq!(
+                Ok(format!("{:?}", snapshot.to_native())),
+                uncounted(fresh).map(|fresh| format!("{:?}", fresh.to_native())),
+            );
+            snapshot
+        }
+        None => fresh()?,
     };
-    let input_dispatcher = if patchable
+    let input_dispatcher = if keeps_routes(&pending.batch)
         && previous
             .dispatcher
             .is_some_and(|routes| routes.bound_under(&pending.context.target_bindings))

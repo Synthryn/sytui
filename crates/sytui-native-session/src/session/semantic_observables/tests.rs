@@ -2,7 +2,7 @@ use super::*;
 
 use crate::BindingErrorKind;
 use sytui_protocol::{
-    CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, NodeGeneration, NodeId, PropertyValue, SessionId,
+    CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, NodeGeneration, PropertyValue, SessionId,
     TransactionId,
 };
 
@@ -107,7 +107,7 @@ fn aggregate_clipped_text_is_rejected_before_snapshot_construction() {
 fn repeated_class_tokens_are_charged_per_retained_occurrence() {
     let engine = class_heavy_scene(2);
 
-    let error = preflight_authority_snapshot(&engine, 1_000)
+    let error = bounded_snapshot(&engine, 2, &CommitContext::default(), None, 1_000)
         .expect_err("repeated class strings exceed the snapshot budget");
 
     assert_eq!(error.kind(), BindingErrorKind::InvalidState);
@@ -123,7 +123,6 @@ fn retained_snapshot_text_stays_within_budget() {
     let text_bytes = snapshot.text_bytes();
 
     assert_eq!(text_bytes, MAX_TEXT_BYTES as usize * 3 + 6);
-    assert_eq!(text_bytes, snapshot.recount_text_bytes());
     assert_eq!(snapshot.to_native().style.classes, ["p-1", "p-1"]);
     assert!(text_bytes <= MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES);
 }
@@ -225,7 +224,6 @@ fn text_updates_patch_to_exactly_the_rebuilt_snapshot() {
         ],
     )
     .expect("batch");
-    assert!(patches_observables(&batch));
     engine.apply_batch(&batch).expect("batch applies");
 
     let patched =
@@ -233,23 +231,21 @@ fn text_updates_patch_to_exactly_the_rebuilt_snapshot() {
     let rebuilt = authority_snapshot(&engine, 2, &context, Some(handle(3))).expect("rebuilt");
     assert_eq!(format!("{:?}", patched.to_native()), format!("{:?}", rebuilt.to_native()));
     assert_eq!(patched.text_bytes(), rebuilt.text_bytes());
-    assert_eq!(patched.text_bytes(), patched.recount_text_bytes());
     assert_ne!(patched.text_bytes(), before.text_bytes());
 }
 
 #[test]
-fn batches_that_change_observables_are_not_patchable() {
+fn batches_that_change_routes_or_hit_states_are_told_apart() {
+    let batch = |mut operations: Vec<Mutation>| {
+        operations
+            .push(Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") });
+        MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch")
+    };
     let patches = |other: Mutation| {
-        let batch = MutationBatch::new(
-            CURRENT_PROTOCOL_REVISION,
-            vec![
-                Mutation::SetText { handle: handle(3), text: bounded_text("x") },
-                other,
-                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
-            ],
-        )
-        .expect("batch");
-        patches_observables(&batch)
+        let edit = Mutation::SetText { handle: handle(3), text: bounded_text("x") };
+        let batch = batch(vec![edit, other]);
+        assert_eq!(keeps_routes(&batch), keeps_hit_states(&batch));
+        keeps_routes(&batch)
     };
     let property = |name: &str| Mutation::SetProperty {
         handle: handle(3),
@@ -276,6 +272,20 @@ fn batches_that_change_observables_are_not_patchable() {
         name: bounded_text("focusable"),
         value: PropertyValue::Bool(true),
     }));
+    // What a node the batch brings says is not a change of one that was there.
+    let create = Mutation::CreateView { handle: handle(4), parent: handle(1) };
+    let append = |child| Mutation::Append { parent: handle(1), child: handle(child) };
+    let role = Mutation::SetProperty {
+        handle: handle(4),
+        name: bounded_text("disabled"),
+        value: PropertyValue::Bool(true),
+    };
+    let brought = batch(vec![create.clone(), append(4), role.clone()]);
+    assert!(keeps_hit_states(&brought) && !keeps_routes(&brought));
+    assert!(keeps_hit_states(&batch(vec![Mutation::Delete { handle: handle(3) }])));
+    // One that only changes its place inherits from others there.
+    assert!(!keeps_hit_states(&batch(vec![create, append(3)])));
+    assert!(!keeps_hit_states(&batch(vec![role])));
 }
 
 #[test]
@@ -317,7 +327,6 @@ fn typing_patches_the_value_and_its_projection_to_exactly_the_rebuilt_snapshot()
             ],
         )
         .expect("batch");
-        assert!(patches_observables(&batch));
         engine.apply_batch(&batch).expect("batch applies");
         held = held
             .patched(&engine, transaction, &context, None)
@@ -326,7 +335,103 @@ fn typing_patches_the_value_and_its_projection_to_exactly_the_rebuilt_snapshot()
         let rebuilt = authority_snapshot(&engine, transaction, &context, None).expect("rebuilt");
         assert_eq!(format!("{:?}", held.to_native()), format!("{:?}", rebuilt.to_native()));
         assert_eq!(held.to_native().semantic_snapshot.nodes[0].value.as_deref(), Some(value));
-        assert_eq!(held.text_bytes(), held.recount_text_bytes());
         assert_eq!(held.text_bytes(), rebuilt.text_bytes());
     }
+}
+
+/// Deterministic xorshift, so a failing sequence replays.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, bound: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % bound as u64).expect("index")
+    }
+}
+
+/// One change of a tree whose nodes `live` are known; the tree refuses some.
+fn change(random: &mut Random, live: &mut Vec<u64>, last: &mut u64) -> Mutation {
+    let node = |random: &mut Random, live: &[u64]| handle(live[random.below(live.len())]);
+    let flag = |name: &str, on: bool| (bounded_text(name), PropertyValue::Bool(on));
+    let picked = node(random, live);
+    let other = node(random, live);
+    match random.below(12) {
+        0 | 1 => {
+            *last += 1;
+            live.push(*last);
+            Mutation::CreateView { handle: handle(*last), parent: picked }
+        }
+        2 | 3 => {
+            *last += 1;
+            live.push(*last);
+            let text = bounded_text(&format!("text {last}"));
+            Mutation::CreateText { handle: handle(*last), parent: picked, text }
+        }
+        4 => Mutation::SetText { handle: picked, text: bounded_text(&"x".repeat(random.below(9))) },
+        5 => Mutation::Append { parent: picked, child: other },
+        6 => Mutation::InsertBefore { parent: picked, child: other, before: node(random, live) },
+        7 => Mutation::Remove { parent: picked, child: other },
+        8 => Mutation::Delete { handle: picked },
+        9 => {
+            let (name, value) = flag("focusable", random.below(2) == 0);
+            Mutation::SetStyle { handle: picked, name, value }
+        }
+        10 => {
+            let (name, value) = flag("cellFallback", random.below(2) == 0);
+            Mutation::SetProperty { handle: picked, name, value }
+        }
+        _ => Mutation::SetProperty {
+            handle: picked,
+            name: bounded_text("semanticRole"),
+            value: PropertyValue::Text(bounded_text(["button", "textbox", "x"][random.below(3)])),
+        },
+    }
+}
+
+#[test]
+fn nodes_that_come_and_go_patch_to_exactly_the_rebuilt_snapshot() {
+    let context = CommitContext::default();
+    let (mut patches, mut rebuilds, mut shrunk) = (0, 0, 0);
+    for seed in 1..=20_u64 {
+        let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let mut engine = Engine::new();
+        apply(&mut engine, vec![Mutation::CreateRoot { handle: handle(1) }], 1);
+        let mut held = authority_snapshot(&engine, 1, &context, None).expect("snapshot");
+        let (mut live, mut last) = (vec![1], 1);
+        for transaction in 2..150 {
+            // Several commits of the engine may pass between two snapshots, and a refused change
+            // leaves the tree as it was.
+            for _ in 0..=random.below(4) {
+                let mut operations = vec![change(&mut random, &mut live, &mut last)];
+                operations.push(Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                });
+                let _refused = MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+                    .is_ok_and(|batch| engine.apply_batch(&batch).is_err());
+                live.retain(|id| *id == 1 || engine.node_ref(handle(*id)).is_ok());
+            }
+            let rebuilt = authority_snapshot(&engine, transaction, &context, None).expect("fresh");
+            let before = held.nodes.len();
+            held = if let Some(patched) =
+                held.patched(&engine, transaction, &context, None).expect("patch")
+            {
+                patches += 1;
+                patched
+            } else {
+                rebuilds += 1;
+                rebuilt.clone()
+            };
+            shrunk += usize::from(held.nodes.len() < before);
+            assert_eq!(
+                format!("{:?}", held.to_native()),
+                format!("{:?}", rebuilt.to_native()),
+                "seed {seed}, transaction {transaction}"
+            );
+            assert_eq!(held.text_bytes(), rebuilt.text_bytes());
+            assert_eq!(held.nodes.len(), rebuilt.nodes.len());
+        }
+    }
+    assert!(patches > 2000 && rebuilds > 10 && shrunk > 50, "{patches} {rebuilds} {shrunk}");
 }

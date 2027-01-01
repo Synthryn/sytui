@@ -129,12 +129,11 @@ fn input_caret_displayed_value_matches(
         return false;
     }
     applied.observables.scene_node(native_node).is_some_and(|node| {
-        let is_text = node.kind == "text";
         // The public standalone Input can be the scene's text-bearing root.
-        let is_standalone_input_root = node.kind == "view"
-            && applied.observables.scene_root_id() == Some(native_node)
+        let is_standalone_input_root = !node.is_text
+            && applied.observables.is_scene_root(native_node)
             && node.children.is_empty();
-        (is_text || is_standalone_input_root)
+        (node.is_text || is_standalone_input_root)
             && node.text.as_deref() == Some(expected_displayed_value)
     })
 }
