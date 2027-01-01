@@ -364,6 +364,9 @@ Read this first when updating from 0.1.0-alpha.1:
 - A kept footer no longer disappears when the app ends while the window is being resized, and in Ghostty lines printed during a resize have no blank rows between them.
 - With mouse capture on, a click, wheel step or pointer above a split footer no longer ends the app, and presses nothing in the footer. A drag that leaves the footer upwards keeps its selection or slider.
 - A menu that closes, also a small one opened with a key or a click, leaves no blank rows above the prompt in WezTerm, in Ghostty and in tmux before 3.7. Lines printed while it is open no longer clear it, and keys are reported the same way meanwhile.
+- A menu that closes after the window got narrower no longer erases the last printed line.
+- An app stopped with Ctrl+Z right after a print under an open menu goes on with `fg`.
+- With `resizeScrollback: "rebuild"`, lines no longer appear twice after a tmux pane gets narrower while the footer stands above the bottom.
 - An invalid exit code in `<Scrollback mark>` no longer stops later items, and Kitty no longer erases messages marked as prompts on resize.
 
 #### tmux, Rex, Windows, SSH and other terminals
